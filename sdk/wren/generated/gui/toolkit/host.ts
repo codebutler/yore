@@ -129,6 +129,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       focusStop: (_a, _c) => {
         o.focusStop();
       },
+      keepFocusOnPress: (_a, _c) => {
+        o.keepFocusOnPress();
+      },
       ariaLabel: (a, _c) => {
         o.ariaLabel(a.value);
       },

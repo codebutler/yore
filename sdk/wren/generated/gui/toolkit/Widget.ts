@@ -274,6 +274,12 @@ export const Widget = defineClass("Widget", {
       "Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.",
       { fluent: true },
     ),
+    keepFocusOnPress: method(
+      {},
+      t.void,
+      "Leaves the focus where it is when the widget is pressed: a toolbar button that acts on the focused editor does not take the focus from it. Tab still reaches it.",
+      { fluent: true },
+    ),
     bindTooltip: method(
       { signal: t.follows(t.string) },
       t.void,

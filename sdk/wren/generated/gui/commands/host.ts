@@ -84,8 +84,8 @@ export const membersCommand = (o: M.Command): ClassImpl<typeof D.Command> => {
         const r = o.menuItem();
         return wrapMenu.wrap(r);
       },
-      toolButton: (_a, _c) => {
-        const r = o.toolButton();
+      toolButton: (a, _c) => {
+        const r = o.toolButton(opt(a.look));
         return wrapButton.wrap(r);
       },
     },

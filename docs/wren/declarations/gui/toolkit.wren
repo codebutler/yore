@@ -721,6 +721,11 @@ class Widget is WidgetNode {
   // so the widget, not its internals, is the stop.
   focusStop() as Widget
 
+  // Leaves the focus where it is when the widget is pressed: a toolbar button
+  // that acts on the focused editor does not take the focus from it. Tab
+  // still reaches it.
+  keepFocusOnPress() as Widget
+
   // Follows a signal with the widget's tooltip.
   bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Widget
 

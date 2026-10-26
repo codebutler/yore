@@ -156,11 +156,21 @@ class Command {
   // `Menu` submenu is filled each time the row opens.
   menuItem() as Menu
 
-  // A tool-look button that follows the command: its glyph, or its label as
-  // text when it has none; a tooltip of "Label (hint)"; pressed while
-  // checked; disabled while the command is. A command with a submenu opens
-  // it.
+  // A toolbar button that follows the command: in the "tool" look (the
+  // default) its glyph, or its label as text when it has none; in the
+  // "iconLabel" look its glyph over its label. Its tooltip reads "Label
+  // (hint)"; it is pressed while checked and disabled while the command is,
+  // and a command with a submenu opens it. Pressing it leaves the focus where
+  // it was, so the command acts on the focused editor.
   toolButton() as Button
+
+  // A toolbar button that follows the command: in the "tool" look (the
+  // default) its glyph, or its label as text when it has none; in the
+  // "iconLabel" look its glyph over its label. Its tooltip reads "Label
+  // (hint)"; it is pressed while checked and disabled while the command is,
+  // and a command with a submenu opens it. Pressing it leaves the focus where
+  // it was, so the command acts on the focused editor.
+  toolButton(look as "tool" or "iconLabel") as Button
 
   // The command was run: the handler runs.
   onRun(fn as Fn(CommandRunEvent))

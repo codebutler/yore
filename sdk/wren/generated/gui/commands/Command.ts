@@ -151,9 +151,9 @@ export const Command = defineClass("Command", {
       "A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens.",
     ),
     toolButton: method(
-      {},
+      { look: t.optional(t.enum(["tool", "iconLabel"])) },
       t.handle(Button),
-      'A tool-look button that follows the command: its glyph, or its label as text when it has none; a tooltip of "Label (hint)"; pressed while checked; disabled while the command is. A command with a submenu opens it.',
+      'A toolbar button that follows the command: in the "tool" look (the default) its glyph, or its label as text when it has none; in the "iconLabel" look its glyph over its label. Its tooltip reads "Label (hint)"; it is pressed while checked and disabled while the command is, and a command with a submenu opens it. Pressing it leaves the focus where it was, so the command acts on the focused editor.',
     ),
   },
   events: { Run: event({ e: t.value(CommandRunEvent) }, "The command was run: the handler runs.") },

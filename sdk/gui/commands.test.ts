@@ -5,6 +5,7 @@ import { RecordingRenderer } from "./widget-kernel.ts";
 import { Menu, sourceRows } from "./internal/menu-tree.ts";
 import { signal } from "../std/signal.ts";
 import { formatShortcut } from "./shortcuts.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
 describe("Command", () => {
   test("runs only while enabled", () => {
@@ -97,6 +98,26 @@ describe("Command", () => {
     expect(button.getTooltip()).toBe("Go there (" + formatShortcut("mod+p") + ")");
     command.shortcut(null);
     expect(button.getTooltip()).toBe("Go there");
+  });
+
+  test("a toolButton keeps the focus where it is when pressed", () => {
+    const button = new Command("copy", "Copy").toolButton();
+    expect(widgetKernel(button).state.control.pressFocus).toBe("keep");
+  });
+
+  test("an iconLabel toolButton shows its glyph over its label", () => {
+    const command = new Command("save", "Save").icon("save").shortcut("mod+s");
+    const button = command.toolButton("iconLabel");
+    expect(button.getLook()).toBe("iconLabel");
+    expect(button.getIconName()).toBe("save");
+    expect(button.getText()).toBe("Save");
+    expect(button.getTooltip()).toBe("Save (" + formatShortcut("mod+s") + ")");
+    command.label("Save All");
+    expect(button.getText()).toBe("Save All");
+    expect(button.getTooltip()).toBe("Save All (" + formatShortcut("mod+s") + ")");
+    command.icon(null);
+    expect(button.getIconName()).toBe("");
+    expect(button.getText()).toBe("Save All");
   });
 
   test("a Menu submenu is read when asked", async () => {

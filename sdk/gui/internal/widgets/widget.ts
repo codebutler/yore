@@ -742,6 +742,13 @@ export class Widget extends WidgetNode {
     return this.control({ focusStop: true });
   }
 
+  /** Leaves the focus where it is when the widget is pressed: a toolbar
+   *  button that acts on the focused editor does not take the focus from it.
+   *  Tab still reaches it. */
+  keepFocusOnPress(): this {
+    return this.control({ pressFocus: "keep" });
+  }
+
   /** Follows a signal with the widget's tooltip. */
   bindTooltip(value: ReadSignal<string>): this {
     return this.own(effect(() => this.tooltip(value.get())));

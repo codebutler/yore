@@ -34,6 +34,10 @@ import { Menu, menuOpening } from "./internal/menu-tree.ts";
 import { Button } from "./internal/widgets/button.ts";
 import { formatShortcut } from "./shortcuts.ts";
 
+/** How a command's toolbar button looks: "tool", a glyph (or its label when
+ *  it has none), or "iconLabel", its glyph over its label. */
+export type ToolButtonLook = "tool" | "iconLabel";
+
 // A menu row has no release hook, and menus are rebuilt each time they open,
 // so the effects that keep a row current must not keep the row alive: they
 // reach it through a WeakRef, and a row's effects are disposed once the row
@@ -269,18 +273,24 @@ export class Command {
   }
 
   /**
-   * A tool-look button that follows the command: its glyph, or its label as
-   * text when it has none; a tooltip of "Label (hint)"; pressed while checked;
-   * disabled while the command is. A command with a submenu opens it.
+   * A toolbar button that follows the command: in the "tool" look (the
+   * default) its glyph, or its label as text when it has none; in the
+   * "iconLabel" look its glyph over its label. Its tooltip reads
+   * "Label (hint)"; it is pressed while checked and disabled while the
+   * command is, and a command with a submenu opens it. Pressing it leaves
+   * the focus where it was, so the command acts on the focused editor.
    */
-  toolButton(): Button {
-    const button = new Button().look("tool");
-    // Task 7 adds keepFocusOnPress() here, so a click leaves the editor focused.
+  toolButton(look: ToolButtonLook = "tool"): Button {
+    const button = new Button().look(look).keepFocusOnPress();
     button.own(
       effect(() => {
         const icon = this.#icon.get();
         const label = this.#label.get();
-        if (icon) button.text("").icon(icon);
+        if (look === "iconLabel") {
+          button.iconName(icon ?? "").text(label);
+          // An iconLabel caption is also its tooltip: put the command's back.
+          button.tooltip(this.getTooltip());
+        } else if (icon) button.text("").icon(icon);
         else button.iconName("").text(label);
         button.ariaLabel(label);
       }),

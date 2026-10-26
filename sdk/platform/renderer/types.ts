@@ -1149,6 +1149,13 @@ export interface ControlState {
    *  peer's focus gained/lost is reported back as an ordinary focus
    *  observation on this control. */
   readonly focusStop?: boolean;
+  /** What a pointer press does to the focus. Absent, a press focuses the
+   *  control as usual; "keep" leaves the focus where it was (a toolbar button
+   *  that acts on the focused editor). Shared button, check and slider policy
+   *  then requests no press focus, and a renderer whose native peer takes
+   *  focus on press (a DOM `<button>`) prevents that default. Keyboard focus
+   *  (Tab) is unchanged. */
+  readonly pressFocus?: "keep";
 }
 
 export interface SemanticsState {

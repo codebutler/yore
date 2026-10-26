@@ -2840,9 +2840,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
         return { type: "ignored" };
       },
       publishPress: (input) => this.#dispatch(this.#checkPressEvent(input)),
-      requestFocus: (id) => {
-        this.#requestFocus(id, false);
-      },
+      requestFocus: (id) => this.#requestPressFocus(id),
       applyEffect: (id, effect) => this.#applyCheckEffect(id, effect),
       restoreEffect: (input) => ({
         type: "restore-native-checks",
@@ -3151,9 +3149,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
           { type: "pointer", id: pointer.id, phase: pointer.phase, ...pointer.sample },
           false,
         ),
-      requestFocus: (id) => {
-        this.#requestFocus(id, false);
-      },
+      requestFocus: (id) => this.#requestPressFocus(id),
       keyExecutor: () => this.renderer.inputConfig.sliderExecutor.key,
       prepareKey: (id, operation, key, phase) =>
         this.renderer.prepareSliderKey?.(this.#tree, { id, operation, key, phase }),
@@ -3789,6 +3785,15 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   }
 
   restoreFocus = (id: WidgetId): boolean => this.#requestFocus(id, false);
+
+  /** The focus a pointer press on a control requests, unless the control
+   *  declares `pressFocus: "keep"` (a toolbar button acting on the focused
+   *  editor): then the focus stays where it is. */
+  #requestPressFocus(id: WidgetId): void {
+    const target = this.#find(id);
+    if (target && widgetKernel(target).state.control.pressFocus === "keep") return;
+    this.#requestFocus(id, false);
+  }
 
   ownsFocus = (id: WidgetId): boolean => {
     const target = this.#find(id);
@@ -4642,7 +4647,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       input.type === "button-pointer" &&
       input.phase === "down"
     )
-      this.#requestFocus(input.id, false);
+      this.#requestPressFocus(input.id);
     let finalResponse = response;
     let activationRouteInvalidated = false;
     if (transitioned.effect.type === "activate" && this.ownsFocus(input.id)) {

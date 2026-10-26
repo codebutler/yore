@@ -3337,6 +3337,41 @@ function eventAttachment(tree: DomTree, event: Event): Attachment | null {
   return null;
 }
 
+/** Controls whose native peer takes the focus when pressed. */
+const PRESS_FOCUS_CONTROLS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
+  "button",
+  "checkbox",
+  "radio",
+  "slider",
+  "text-field",
+  "text-area",
+]);
+
+/** Whether a press keeps the focus where it is, given the widgets on its
+ *  path from the innermost out: the nearest control on it decides (what sits
+ *  inside the control, its glyph or its label, defers to it), by declaring
+ *  `pressFocus: "keep"`. */
+export function pathKeepsFocus(
+  path: readonly { readonly kind: WidgetKind; readonly controlState: ControlState }[],
+): boolean {
+  for (const widget of path) {
+    if (widget.controlState.pressFocus === "keep") return true;
+    if (PRESS_FOCUS_CONTROLS.has(widget.kind)) return false;
+  }
+  return false;
+}
+
+function pressKeepsFocus(tree: DomTree, event: Event): boolean {
+  const path: Attachment[] = [];
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
+    const attachment = id === undefined ? undefined : tree.attachments.get(id);
+    if (attachment) path.push(attachment);
+  }
+  return pathKeepsFocus(path);
+}
+
 function clickAttachment(tree: DomTree, event: Event): Attachment | null {
   const nodes: (Attachment | null)[] = [];
   for (const value of event.composedPath()) {
@@ -3517,6 +3552,21 @@ function installEventRouting(
   };
   listen(tree, root, "pointerdown", recordPress, true);
   listen(tree, root, "pointerup", recordPress, true);
+  // A control that keeps the focus on press (`pressFocus: "keep"`: a toolbar
+  // button acting on the focused editor) must not take it, and a native
+  // button focuses itself on mousedown — so that default is prevented. Not on
+  // pointerdown: cancelling it also cancels the compatibility mouse events
+  // and a native drag. The nearest control on the path decides, so a field
+  // inside such a control still takes the focus.
+  listen(
+    tree,
+    root,
+    "mousedown",
+    (nativeEvent) => {
+      if (pressKeepsFocus(tree, nativeEvent)) nativeEvent.preventDefault();
+    },
+    true,
+  );
   const clickPointerType = (event: MouseEvent): "mouse" | "touch" | "pen" | "unknown" =>
     typeof PointerEvent !== "undefined" && event instanceof PointerEvent
       ? pointerType(event.pointerType)

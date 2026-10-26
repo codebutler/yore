@@ -127,7 +127,14 @@ export class Toolbar extends Box {
     if (!this.#holder || !this.#more) {
       this.#holder = new Box().hidden();
       this.#more = toolButtonRows(
-        new Button().look("tool").icon("overflow").tooltip("More").ariaLabel("More").hidden(),
+        new Button()
+          .look("tool")
+          .icon("overflow")
+          .tooltip("More")
+          .ariaLabel("More")
+          // Its rows act on the focused editor, as the buttons they stand for do.
+          .keepFocusOnPress()
+          .hidden(),
         () => this.#overflowItems(),
       );
       super.insert(this.#holder, this.childNodes.length);

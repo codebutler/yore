@@ -178,15 +178,16 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
   // can show.
   const sharing = signal(false);
   const speaking = computed(() => opts.speaking());
+  // A file that cannot be previewed has no preview to be on: the row is
+  // greyed out and unchecked, not a disabled ✓.
+  const previewOn = computed(() => previewToggleVisible.get() && previewToggleActive.get());
   const previewCommand = new Command("text.preview", "Preview")
     .icon("eye")
     .group("View")
     .bindEnabled(previewToggleVisible)
-    .bindChecked(previewToggleActive)
+    .bindChecked(previewOn)
     .onRun(() => opts.onPreviewToggle());
-  effect(
-    () => void previewCommand.tooltip(previewToggleActive.get() ? "Hide preview" : "Show preview"),
-  );
+  effect(() => void previewCommand.tooltip(previewOn.get() ? "Hide preview" : "Show preview"));
   const wordWrapCommand = new Command("text.word-wrap", "Word Wrap")
     .group("View")
     .bindChecked(opts.wordWrap)

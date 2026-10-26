@@ -81,6 +81,8 @@ test("the commands follow and drive the view's state", () => {
   // The preview toggle is only offered for a previewable file.
   const preview = win.command("text.preview")!;
   expect(preview.isEnabled()).toBe(false);
+  // Not previewable: greyed out, and not checked (no preview is on).
+  expect(preview.isChecked()).toBe(false);
   view.setPreviewToggleVisible(true);
   expect(preview.isEnabled()).toBe(true);
   expect(preview.isChecked()).toBe(true);

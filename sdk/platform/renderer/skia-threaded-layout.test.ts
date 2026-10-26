@@ -13,6 +13,7 @@ import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { ThreadedSceneLayout } from "./threaded-scene-layout.ts";
+import { endLayoutThreads } from "./skia-layout-thread.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -24,6 +25,8 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
 const workers: Worker[] = [];
 let release: Array<() => void> = [];
 beforeAll(() => {
+  // Start from no pooled workers, so every worker here is one this file made.
+  endLayoutThreads();
   release = [
     bindTestStorage(new Map([["yore.skia.layoutThread", "always"]])),
     bindModuleWorkerFactory((url) => {
@@ -34,16 +37,15 @@ beforeAll(() => {
   ];
 });
 afterAll(() => {
+  endLayoutThreads();
   for (const undo of release) undo();
 });
 
-function mountWindow() {
+function mountWindow(content: Box = new Box().w(100).h(40)) {
   const surface = kit.MakeSurface(640, 480)!;
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
-  const root = new Window({ frame: { name: "Threaded", width: 480, height: 300 } }).child(
-    new Box().w(100).h(40),
-  );
+  const root = new Window({ frame: { name: "Threaded", width: 480, height: 300 } }).child(content);
   const mounted = root.mount(renderer, {
     kit,
     surface,
@@ -108,6 +110,46 @@ test("a worker that dies with a request outstanding leaves the window current on
     await Promise.resolve(); // the host's relayout
     expect(tree.rect(tree.scene.rootId).width).toBe(481);
     expect((tree.layout as ThreadedSceneLayout).stats.failed).toBe("worker lost");
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);
+
+test("a scroll in a threaded window tells visibility observers, though no layout is requested", async () => {
+  const rows = Array.from({ length: 10 }, (_, i) => i);
+  const seen: string[] = [];
+  const scroller = new Box().w(100).h(100).scroll().flexCol();
+  for (const i of rows)
+    scroller.child(
+      new Box()
+        .w(100)
+        .h(50)
+        .flexNone()
+        .observeVisibility(
+          scroller,
+          0,
+          () => seen.push(`show ${i}`),
+          () => seen.push(`hide ${i}`),
+        ),
+    );
+  const { tree, mounted, text, surface } = mountWindow(scroller);
+  try {
+    await firstLayout(tree);
+    await Promise.resolve();
+    seen.length = 0;
+    const requests = (tree.layout as ThreadedSceneLayout).stats.requests;
+    // An offset that changes by any route (here without scrollTo's own
+    // visibility pass): the next flush places the stored nodes elsewhere,
+    // which is a geometry change for the observers.
+    tree.scrollOffsets.set(scroller.id, { left: 0, top: 200 });
+    tree.flush();
+    await Promise.resolve();
+    expect((tree.layout as ThreadedSceneLayout).stats.requests).toBe(requests);
+    // Rows that left the viewport and rows that came in are reported.
+    expect(seen).toContain("hide 0");
+    expect(seen).toContain("show 5");
   } finally {
     mounted.unmount();
     text.dispose();

@@ -490,6 +490,14 @@ export class YogaLayoutBox {
     this.#node.calculateLayout(width, height, Direction.LTR);
   }
 
+  /** Whether an input under this box changed since its last `calculate`:
+   *  Yoga marks a changed node and its ancestors. A root that is not dirty
+   *  computes exactly the layout it computed last time. */
+  get dirty(): boolean {
+    this.#assertLive();
+    return this.#node.isDirty();
+  }
+
   bounds(): Rect {
     this.#assertLive();
     const { left, top, width, height } = this.#node.getComputedLayout();

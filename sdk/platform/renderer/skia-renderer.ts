@@ -1295,6 +1295,7 @@ export class SkiaTree {
     return {
       revision: this.scene.revision,
       fonts: this.target.text.fontRevision,
+      textMeasurements: this.#textMeasurementRevision,
       widgetMotionTime: this.widgetMotion.active ? this.#motionTime : null,
       images: this.images.revision,
       environment: this.target.environment,
@@ -1325,6 +1326,33 @@ export class SkiaTree {
 
   /** The text renderer's font revision this tree's layout measured with. */
   #measuredFonts = 0;
+  #measuredText = 0;
+  #textMeasurementRevision = 0;
+  readonly #textMeasureScopes = new Map<
+    WidgetId,
+    {
+      version(): unknown;
+      active(): boolean;
+      changed(): void;
+    }
+  >();
+  #textMeasureScope(id: WidgetId = this.scene.rootId) {
+    let scope = this.#textMeasureScopes.get(id);
+    if (!scope) {
+      scope = {
+        // Content snapshots change on text edits, but not unrelated mutations
+        // elsewhere in this window. Deleted nodes no longer need an answer.
+        version: () => this.scene.get(id).state.content,
+        active: () => !this.stopped && this.scene.has(id),
+        changed: () => {
+          this.#textMeasurementRevision++;
+          this.target.invalidate?.();
+        },
+      };
+      this.#textMeasureScopes.set(id, scope);
+    }
+    return scope;
+  }
 
   flush(expandedOnly = false): void {
     if (this.stopped) throw new Error("Skia tree is unmounted");
@@ -1335,7 +1363,13 @@ export class SkiaTree {
       noteSkippedFlush();
       return;
     }
-    if (this.#measuredFonts !== this.target.text.fontRevision) {
+    for (const id of this.#textMeasureScopes.keys())
+      if (!this.scene.has(id)) this.#textMeasureScopes.delete(id);
+    if (
+      this.#measuredFonts !== this.target.text.fontRevision ||
+      this.#measuredText !== this.#textMeasurementRevision
+    ) {
+      this.#measuredText = this.#textMeasurementRevision;
       this.layout.invalidateTextMeasurements();
       this.#measuredFonts = this.target.text.fontRevision;
     }
@@ -1416,7 +1450,7 @@ export class SkiaTree {
       frameCollapsed: this.collapsed,
       frameUnsaved: this.frameProjectionState?.unsaved ?? false,
       frameMaximized: this.frameProjectionState?.maximized ?? false,
-      measureText: (value, style, width, styled, wrap) => {
+      measureText: (value, style, width, styled, wrap, owner) => {
         const charge = budget.beginDetail(rootId, "text");
         try {
           return this.target.text.measure(
@@ -1425,15 +1459,21 @@ export class SkiaTree {
             width,
             styled ? { state: styled } : null,
             wrap,
+            this.#textMeasureScope(owner),
           );
         } finally {
           budget.end(charge);
         }
       },
-      intrinsicText: (value, style, styled) => {
+      intrinsicText: (value, style, styled, owner) => {
         const charge = budget.beginDetail(rootId, "text");
         try {
-          return this.target.text.intrinsic(value, style, styled ? { state: styled } : null);
+          return this.target.text.intrinsic(
+            value,
+            style,
+            styled ? { state: styled } : null,
+            this.#textMeasureScope(owner),
+          );
         } finally {
           budget.end(charge);
         }

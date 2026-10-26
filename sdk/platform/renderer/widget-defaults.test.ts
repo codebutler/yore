@@ -511,3 +511,90 @@ test("a bare text field takes the base sheet's frame, a bare box does not", () =
   expect(focused.paint.outline).toMatchObject({ offset: -1, width: 1 });
   expect(resolveWidgetStyle({}, { recipe: "bare-input" }).paint.border).toBeUndefined();
 });
+
+describe("overlay washes", () => {
+  test("an untinted button's hover is unchanged", () => {
+    const r = resolveWidgetStyle({}, { recipe: "button" }, { kind: "button", hovered: true });
+    expect(r.paint.background).toEqual(accent(0.1));
+    expect(r.paint.overlay).toBeUndefined();
+  });
+  test("a tinted button keeps its tint and gains the hover wash", () => {
+    const r = resolveWidgetStyle(
+      {},
+      { recipe: "button", background: accent(0.07) },
+      { kind: "button", hovered: true },
+    );
+    expect(r.paint.background).toEqual(accent(0.07));
+    expect(r.paint.overlay).toEqual(accent(0.1));
+  });
+  test("pressed replaces the hover wash", () => {
+    const r = resolveWidgetStyle(
+      {},
+      { recipe: "button", background: accent(0.07) },
+      { kind: "button", hovered: true, pressed: true },
+    );
+    expect(r.paint.overlay).toEqual(accent(0.18));
+  });
+  test("a tinted button at rest has no overlay", () => {
+    const r = resolveWidgetStyle(
+      {},
+      { recipe: "button", background: accent(0.07) },
+      { kind: "button" },
+    );
+    expect(r.paint.overlay).toBeUndefined();
+  });
+  test("an authored hover background is final", () => {
+    const r = resolveWidgetStyle(
+      {},
+      {
+        recipe: "button",
+        background: accent(0.07),
+        states: { hover: { background: accent(0.16) } },
+      },
+      { kind: "button", hovered: true },
+    );
+    expect(r.paint.background).toEqual(accent(0.16));
+    expect(r.paint.overlay).toBeUndefined();
+  });
+  test("an authored hover that sets only a border keeps the wash", () => {
+    const r = resolveWidgetStyle(
+      {},
+      {
+        recipe: "button",
+        background: accent(0.07),
+        states: { hover: { border: { width: 1, pattern: "solid", color: accent(1) } } },
+      },
+      { kind: "button", hovered: true },
+    );
+    expect(r.paint.overlay).toEqual(accent(0.1));
+  });
+  test("tool and tint buttons wash too", () => {
+    for (const recipe of ["tool-button", "tint-button"] as const) {
+      const r = resolveWidgetStyle(
+        {},
+        { recipe, background: { token: "success", opacity: 0.2 } },
+        { kind: "button", hovered: true },
+      );
+      expect(r.paint.background).toEqual({ token: "success", opacity: 0.2 });
+      expect(r.paint.overlay).toBeDefined();
+    }
+  });
+  test("a recipe that does not opt in is unchanged", () => {
+    // The select's hover sets a background, as a button's does.
+    const r = resolveWidgetStyle(
+      {},
+      { recipe: "select", background: accent(0.07) },
+      { kind: "box", hovered: true },
+    );
+    expect(r.paint.background).toEqual(accent(0.07));
+    expect(r.paint.overlay).toBeUndefined();
+  });
+  test("a disabled tinted button gets no wash", () => {
+    const r = resolveWidgetStyle(
+      {},
+      { recipe: "button", background: accent(0.07) },
+      { kind: "button", hovered: true, enabled: false },
+    );
+    expect(r.paint.overlay).toBeUndefined();
+  });
+});

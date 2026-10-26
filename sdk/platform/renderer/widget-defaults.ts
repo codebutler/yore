@@ -28,6 +28,7 @@ export const ICON_LAYOUT_DEFAULTS = {
 } as const satisfies LayoutState;
 
 export const BUTTON_DEFAULTS = {
+  washStates: true,
   layout: {
     boxSizing: "border-box",
     align: "center",
@@ -57,12 +58,19 @@ export const BUTTON_DEFAULTS = {
   },
   // Disabled controls still receive hover observations; activation is rejected by input policy.
   disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
-} as const satisfies { layout: LayoutState; paint: PaintState; disabled: PaintState };
+} as const satisfies {
+  washStates: true;
+  layout: LayoutState;
+  paint: PaintState;
+  disabled: PaintState;
+};
 
 export interface WidgetRecipeDefaults {
   readonly layout: LayoutState;
   readonly paint: PaintState;
   readonly disabled?: PaintState;
+  /** Its state backgrounds wash over an authored background instead of losing to it. */
+  readonly washStates?: true;
   /** Any focus, pointer or keyboard (`:focus`): a text field's ring. */
   readonly focused?: PaintRefinementState;
   /** Focus anywhere inside (`:focus-within`). */
@@ -105,6 +113,7 @@ export const TOOLBAR_DEFAULTS = {
 } as const satisfies WidgetRecipeDefaults;
 
 export const TOOL_BUTTON_DEFAULTS = {
+  washStates: true,
   layout: {
     boxSizing: "border-box",
     mode: "row",
@@ -193,6 +202,7 @@ export function drawsMenuCaret(
 }
 
 export const TINT_BUTTON_DEFAULTS = {
+  washStates: true,
   layout: {
     boxSizing: "border-box",
     align: "center",
@@ -1057,7 +1067,13 @@ export function resolveWidgetStyle(
         ...(underlineColor === undefined ? {} : { underlineColor }),
       },
     };
+    // A state that chooses a new fill replaces any wash laid over the old one.
+    if (other.background !== undefined && other.overlay === undefined) {
+      const { overlay: _replaced, ...rest } = resolvedPaint;
+      resolvedPaint = rest;
+    }
   };
+  const backgroundBeforeStates = resolvedPaint.background;
   if (context.enabled !== false) {
     if (context.hovered) apply(defaults?.paint.states?.hover);
     if (context.pressed) apply(defaults?.paint.states?.pressed);
@@ -1075,6 +1091,15 @@ export function resolveWidgetStyle(
   if (context.lastSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.lastSibling };
   if (context.firstSibling === false)
     resolvedPaint = { ...resolvedPaint, ...defaults?.nonFirstSibling };
+  // A recipe that washes: its state backgrounds paint over an authored
+  // background (as `overlay`) instead of being outranked by it.
+  if (
+    defaults?.washStates &&
+    paint.background !== undefined &&
+    resolvedPaint.background !== backgroundBeforeStates
+  ) {
+    resolvedPaint = { ...resolvedPaint, overlay: resolvedPaint.background };
+  }
   // Authored static values outrank recipe pseudo-classes (DOM inline styles).
   resolvedPaint = {
     ...resolvedPaint,

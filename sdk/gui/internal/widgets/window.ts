@@ -1124,19 +1124,22 @@ export class Window extends WindowBody {
     return this;
   }
 
-  /** Whether the strip is drawn: the toolbar shows a command or an item, the
-   *  user has not hidden it, the window has commands, and it is not rolled
-   *  up to its titlebar. */
-  #toolbarShown(): boolean {
+  /** Whether the window wants its strip: the toolbar shows a command or an
+   *  item, the user has not hidden it, and the window has commands. */
+  #toolbarWanted(): boolean {
     if (this.toolbarHidden() || this.#commands.get().length === 0) return false;
-    if (!this.toolbarEntries().some((entry) => !TOOLBAR_SPACERS.has(entry))) return false;
-    this.#frameStateTick.get();
-    return !(this.#frame.lifecycle === "mounted" && this.frameState().collapsed);
+    return this.toolbarEntries().some((entry) => !TOOLBAR_SPACERS.has(entry));
   }
 
-  /** Makes the slot the first time the window gets a toolbar, and puts it in
-   *  the frame or takes it out as #toolbarShown says. The slot and its
-   *  effect belong to the window, not to the view that declared the toolbar. */
+  /** Whether the window is rolled up to its titlebar. */
+  #toolbarRolledUp(): boolean {
+    this.#frameStateTick.get();
+    return this.#frame.lifecycle === "mounted" && (this.frameState().collapsed ?? false);
+  }
+
+  /** Makes the slot the first time the window gets a toolbar, and keeps it
+   *  in the frame while #toolbarWanted says. The slot and its effect belong
+   *  to the window, not to the view that declared the toolbar. */
   #ensureToolbarSlot(): void {
     if (this.#toolbarSlot) return;
     const slot = new WindowToolbar({
@@ -1148,8 +1151,9 @@ export class Window extends WindowBody {
     this.#toolbarSlot = slot;
     const stop = root((dispose) => {
       effect(() => {
-        const shown = this.#toolbarShown();
-        untrack(() => this.#placeToolbarSlot(slot, shown));
+        const wanted = this.#toolbarWanted();
+        const rolledUp = this.#toolbarRolledUp();
+        untrack(() => this.#placeToolbarSlot(slot, wanted, rolledUp));
       });
       return dispose;
     });
@@ -1165,12 +1169,18 @@ export class Window extends WindowBody {
    * not sized to its content by the frame), the frame grows or shrinks by
    * the strip so the content keeps its size, as a body sized with
    * `contentWidth`/`setBodySize` before the view declared its toolbar must.
+   *
+   * Rolling the window up only hides the strip: the frame keeps its room
+   * for it, so rolling down again changes nothing. (A strip that comes or
+   * goes while the window is rolled up cannot be measured, so the content
+   * takes the difference then.)
    */
-  #placeToolbarSlot(slot: WindowToolbar, shown: boolean): void {
+  #placeToolbarSlot(slot: WindowToolbar, wanted: boolean, rolledUp: boolean): void {
     const frame = this.#frame;
-    if (shown === (slot.parent === frame)) return;
-    const before = this.#bodyHeightForToolbar();
-    if (shown) frame.insert(slot, frame.childNodes.indexOf(this));
+    if (slot.isHidden() !== rolledUp) slot.hidden(rolledUp);
+    if (wanted === (slot.parent === frame)) return;
+    const before = rolledUp ? null : this.#bodyHeightForToolbar();
+    if (wanted) frame.insert(slot, frame.childNodes.indexOf(this));
     else frame.remove(slot);
     if (before === null) return;
     try {

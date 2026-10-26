@@ -31,11 +31,14 @@ beforeEach(() => {
 });
 afterEach(() => release());
 
-/** The toolbar slot in the window's frame, or null when none is drawn. */
-const slotOf = (win: Window): WindowToolbar | null =>
-  (windowFrameNode(win).childNodes.find((child) => child instanceof WindowToolbar) as
+/** The toolbar slot in the window's frame, or null when none is drawn (none
+ *  in the frame, or hidden there while the window is rolled up). */
+const slotOf = (win: Window): WindowToolbar | null => {
+  const slot = windowFrameNode(win).childNodes.find((child) => child instanceof WindowToolbar) as
     | WindowToolbar
-    | undefined) ?? null;
+    | undefined;
+  return slot && !slot.isHidden() ? slot : null;
+};
 
 /** The widgets the drawn toolbar shows, in order. */
 const shown = (win: Window) => slotOf(win)?.bar()?.childNodes ?? [];
@@ -364,8 +367,26 @@ test("contentWidth stays exact with a strip", () => {
   expect(after.body().width).toBe(200);
   expect(after.body().height).toBe(100);
   expect(after.win.frame().height).toBeGreaterThan(frame);
+  const withStrip = after.win.frame().height;
   after.win.setToolbarHidden(true);
   expect(after.body().height).toBe(100);
   expect(after.win.frame().height).toBe(frame);
+  after.win.setToolbarHidden(false);
+  expect(after.body().height).toBe(100);
+  expect(after.win.frame().height).toBe(withStrip);
   after.dispose();
+});
+
+test("rolling a window up and down keeps its size and its strip", () => {
+  const { win, body, dispose } = skiaWindow();
+  win.toolbar(["bold"], { id: "main" });
+  win.setBodySize(200, 100);
+  const frame = win.frame().height;
+  for (let cycle = 0; cycle < 2; cycle++) {
+    windowSystem(win).applyFrameState({ collapsed: true });
+    windowSystem(win).applyFrameState({ collapsed: false });
+    expect(win.frame().height).toBe(frame);
+    expect(body().height).toBe(100);
+  }
+  dispose();
 });

@@ -3515,6 +3515,25 @@ function installEventRouting(
   };
   listen(tree, root, "pointerdown", recordPress, true);
   listen(tree, root, "pointerup", recordPress, true);
+  // A control that keeps the focus when pressed (ControlState.pressFocus, a
+  // toolbar button): the browser focuses a native button on mousedown, and
+  // only cancelling the mousedown stops it. The click still follows.
+  listen(
+    tree,
+    root,
+    "mousedown",
+    (event) => {
+      for (let at = pathAttachment(tree, event); at; ) {
+        const press = at.controlState.pressFocus;
+        if (press !== undefined) {
+          if (press === "keep") event.preventDefault();
+          return;
+        }
+        at = at.parent === null ? null : (tree.attachments.get(at.parent) ?? null);
+      }
+    },
+    true,
+  );
   const clickPointerType = (event: MouseEvent): "mouse" | "touch" | "pen" | "unknown" =>
     typeof PointerEvent !== "undefined" && event instanceof PointerEvent
       ? pointerType(event.pointerType)

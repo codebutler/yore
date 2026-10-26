@@ -11,17 +11,6 @@ export interface HugeInputExemption {
   readonly reviewBy: string;
 }
 export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
-  ...["CodeEditor", "Input", "SearchField", "TextArea"].map(
-    (widget): HugeInputExemption => ({
-      widget,
-      cases: ["line"],
-      budget: "shaped",
-      issue: 1997,
-      reason:
-        "Editor caret preparation still shapes the entire 100K-character line synchronously through editingLayout; ordinary text paint is bounded.",
-      reviewBy: "2026-11-26",
-    }),
-  ),
   ...[
     "DataTable",
     "Table",

@@ -313,6 +313,7 @@ async function run(
     for (const node of inserted) attempt(() => node.dispose());
     attempt(() => layout?.dispose());
     attempt(() => scene?.dispose());
+    await attemptAsync(() => withinDeadline(text.layoutsSettled(), "text layout retirement"));
     attempt(() => text.dispose());
     attempt(() => keyboard?.dispose());
     attempt(() => scheduler?.dispose());

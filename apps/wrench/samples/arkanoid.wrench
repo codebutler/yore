@@ -85,40 +85,44 @@ forms:
         KeyDown: formKeyDown
         Load: formLoad
     controls:
+      - id: c_toolbar
+        type: Toolbar
+        name: toolbar
+        x: 0
+        y: 0
+        width: 640
+        height: 34
+        tabIndex: 0
+        props:
+          widthSizing: fill
       - id: c_new
         type: Button
         name: newButton
-        x: 8
-        y: 4
-        width: 90
+        width: 30
         height: 26
-        tabIndex: 0
+        tabIndex: 1
+        parent: c_toolbar
         handlers:
           Click: newClick
         props:
-          text: New Game
+          text: ""
+          iconName: reload
+          look: tool
+          tooltip: New Game
       - id: c_pause
         type: Button
         name: pauseButton
-        x: 104
-        y: 4
-        width: 70
+        width: 30
         height: 26
-        tabIndex: 1
+        tabIndex: 2
+        parent: c_toolbar
         handlers:
           Click: pauseClick
         props:
-          text: Pause
-      - id: c_score
-        type: Text
-        name: scoreText
-        x: 184
-        y: 9
-        width: 180
-        height: 20
-        tabIndex: 2
-        props:
-          text: Score 0
+          text: ""
+          iconName: pause
+          look: tool
+          tooltip: Pause
       - id: c_board
         type: Canvas
         name: board
@@ -135,6 +139,26 @@ forms:
         props:
           heightSizing: fill
           widthSizing: fill
+      - id: c_status
+        type: StatusBar
+        name: statusBar
+        x: 0
+        y: 454
+        width: 640
+        height: 26
+        tabIndex: 4
+        props:
+          widthSizing: fill
+      - id: c_score
+        type: Text
+        name: scoreText
+        width: 150
+        height: 20
+        tabIndex: 5
+        parent: c_status
+        props:
+          text: SCORE 0
+          verticalAlignment: middle
     menus: []
     code: |
       import "gui/form" for Form
@@ -148,8 +172,10 @@ forms:
           board.animate = true
         }
         sync_() {
-          scoreText.text = "Score %(_game.score)"
-          pauseButton.text = _game.paused ? "Resume" : "Pause"
+          scoreText.text = "SCORE %(_game.score)"
+          var over = _game.phase == "gameover"
+          pauseButton.iconName = over || _game.paused ? "play" : "pause"
+          pauseButton.tooltip = over ? "New Game" : (_game.paused ? "Resume" : "Pause")
         }
         newClick(e as Any) {
           _game.reset()
@@ -186,6 +212,7 @@ modules:
       import "gui/drawing" for Paint, Painter
       import "std/color" for Color
       import "std/font" for Font
+      import "system/audio" for Audio
       import "system/screen" for Screen
       import "random" for Random
 
@@ -206,6 +233,7 @@ modules:
         _bricks as List(of List(of Num))
         _lastHit as String
         _hitWait as Num
+        _row as Num
 
         construct new(desktop as Bool) {
           _desktop = desktop
@@ -215,6 +243,7 @@ modules:
           _bricks = []
           _lastHit = ""
           _hitWait = 0
+          _row = 0
           _paused = false
           _score = 0
           _phase = "aim"
@@ -242,6 +271,30 @@ modules:
           _hitWait = 0
           makeBricks_()
         }
+        // Each cue is a few synthesized tones on the desktop's sound.
+        sound_(cue as String) {
+          var at = Audio.now()
+          if (cue == "paddle") {
+            Audio.tone({"freq": 330, "duration": 0.05, "volume": 0.08, "type": "square"})
+          } else if (cue == "brick") {
+            // Higher rows ring higher.
+            Audio.tone({"freq": 520 + (4 - _row) * 110, "duration": 0.06, "volume": 0.07, "type": "square"})
+          } else if (cue == "wall") {
+            Audio.tone({"freq": 220, "duration": 0.03, "volume": 0.05, "type": "triangle"})
+          } else if (cue == "window") {
+            Audio.tone({"freq": 180, "endFreq": 90, "duration": 0.12, "volume": 0.1, "type": "sawtooth"})
+          } else if (cue == "launch") {
+            Audio.tone({"freq": 440, "endFreq": 880, "duration": 0.1, "volume": 0.06, "type": "triangle"})
+          } else if (cue == "wave") {
+            var notes = [523, 659, 784, 1047]
+            for (i in 0...4) Audio.tone({"freq": notes[i], "duration": 0.09, "volume": 0.07,
+              "type": "square", "at": at + i * 0.08})
+          } else if (cue == "lost") {
+            var notes = [392, 330, 262, 196]
+            for (i in 0...4) Audio.tone({"freq": notes[i], "duration": 0.16, "volume": 0.08,
+              "type": "triangle", "at": at + i * 0.15})
+          }
+        }
         makeBricks_() {
           _bricks = []
           if (_desktop || _width - 48 < 80) return
@@ -264,6 +317,7 @@ modules:
           _vx = angle.cos * _speed
           _vy = angle.sin * _speed
           _phase = "play"
+          sound_("launch")
         }
         pause() {
           if (_phase == "gameover") {
@@ -312,17 +366,21 @@ modules:
           if (x < 4) {
             x = 4
             _vx = _vx.abs
+            sound_("wall")
           }
           if (x > _width - 4) {
             x = _width - 4
             _vx = -_vx.abs
+            sound_("wall")
           }
           if (y < 4) {
             y = 4
             _vy = _vy.abs
+            sound_("wall")
           }
           if (y - 4 > _height) {
             _phase = "gameover"
+            sound_("lost")
             return
           }
           var paddleY = _height - 38
@@ -334,6 +392,7 @@ modules:
             _vx = angle.cos * _speed
             _vy = angle.sin * _speed
             _score = _score + 1
+            sound_("paddle")
           } else if (_desktop) {
             for (rect in Screen.obstacles()) {
               if (!overlap_(x, y, rect.left, rect.top, rect.width, rect.height)) continue
@@ -343,6 +402,7 @@ modules:
               if (rect.id != _lastHit || _hitWait == 0) {
                 _score = _score + 1
                 _hitWait = 0.2
+                sound_("window")
                 if (rect.window != null) {
                   rect.window.collapse()
                   var bounds = rect.window.bounds
@@ -363,7 +423,13 @@ modules:
               _bricks.removeAt(i)
               _score = _score + 1
               speedUp_()
-              if (_bricks.isEmpty) makeBricks_()
+              _row = brick[4]
+              if (_bricks.isEmpty) {
+                makeBricks_()
+                sound_("wave")
+              } else {
+                sound_("brick")
+              }
               break
             }
           }
@@ -442,6 +508,8 @@ tests:
           form.pointer("board", "down", 320, 300)
           form.frame("board", 0.016)
           form.click("pauseButton")
-          Expect.value(form["pauseButton"].text).toEqual("Resume")
+          Expect.value(form["pauseButton"].iconName).toEqual("play")
+          Expect.value(form["pauseButton"].tooltip).toEqual("Resume")
+          Expect.value(form["scoreText"].text).toEqual("SCORE 0")
         }
       }

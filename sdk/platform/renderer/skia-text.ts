@@ -1,3 +1,6 @@
+import { editingProxy, hasLongEditorLine } from "./skia-editing-proxy.ts";
+import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextTiles } from "./skia-text-tiles.ts";
 import { SkiaTextRasterThread } from "./skia-text-raster-thread.ts";
 import { hasModuleWorkerFactory } from "../make-worker.ts";
@@ -8,6 +11,7 @@ import type {
   SkiaCanvas as Canvas,
   SkiaPaint as Paint,
   SkiaSvgDocument,
+  InputColor,
 } from "./skia-api.ts";
 import {
   SkiaParagraphText,
@@ -47,6 +51,12 @@ export class SkiaText {
 
   get measurementRevision(): number {
     return this.#measurementRevision;
+  }
+  /** The faces and stacks this renderer shapes with, at `fontRevision`: what
+   *  a thread that must shape identically (a layout worker, #1974) builds
+   *  its own collection from. */
+  get fontAssets(): NativeFontAssets<NonNullable<TypographyState["family"]>> {
+    return this.#assets;
   }
   onMeasurementsChanged(listener: () => void): () => void {
     this.#measurementListeners.add(listener);
@@ -97,6 +107,7 @@ export class SkiaText {
   }
 
   readonly #pendingLayouts = new Set<Promise<unknown>>();
+  readonly #workerBuilds = new Set<AbortController>();
 
   constructor(
     readonly kit: CanvasKit,
@@ -419,14 +430,48 @@ export class SkiaText {
   }
 
   get asyncEditingLayout(): boolean {
-    return this.kit.ParagraphBuilder.runAsync !== undefined;
+    return !!this.#rasterThread || this.kit.ParagraphBuilder.runAsync !== undefined;
+  }
+
+  canDeferEditing(value: string): boolean {
+    return (
+      this.kit.ParagraphBuilder.runAsync !== undefined ||
+      (!!this.#rasterThread && hasLongEditorLine(value))
+    );
   }
 
   editingLayoutAsync(
     ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
     if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
-    const operation = this.#paragraph.editingLayoutAsync(...args);
+    return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
+  }
+
+  /** Plain editor surfaces replay pending geometry through their input queue.
+   * Rich layout callers still require an eagerly queryable native owner. */
+  deferredEditingLayout(
+    changed: () => void,
+    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
+  ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
+    if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
+    if (!this.#rasterThread || !hasLongEditorLine(args[0]))
+      return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
+    // Worker builds own a separate font provider. A failed worker must not
+    // hold the main-thread font-change barrier while its editor stays open.
+    const owner = args[6],
+      controller = new AbortController();
+    const abort = () => controller.abort(owner!.reason);
+    if (owner?.aborted) abort();
+    else owner?.addEventListener("abort", abort, { once: true });
+    args[6] = controller.signal;
+    this.#workerBuilds.add(controller);
+    return this.#workerEditingLayout(changed, ...args).finally(() => {
+      owner?.removeEventListener("abort", abort);
+      this.#workerBuilds.delete(controller);
+    });
+  }
+
+  #trackEditingLayout(operation: ReturnType<SkiaParagraphText["editingLayoutAsync"]>) {
     this.#pendingLayouts.add(operation);
     // The requesting surface owns success/failure and result disposal. This
     // service tracks only the lifetime barrier protecting its shared fonts.
@@ -435,6 +480,139 @@ export class SkiaText {
       () => this.#pendingLayouts.delete(operation),
     );
     return operation;
+  }
+
+  async #workerEditingLayout(
+    changed: () => void,
+    value: string,
+    style: TypographyState,
+    width: number,
+    color: InputColor = this.kit.BLACK,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+    signal?: AbortSignal,
+  ): Promise<ReturnType<SkiaParagraphText["editingLayout"]>> {
+    if (signal?.aborted) throw signal.reason;
+    const raster = this.#rasterThread!,
+      tiles = this.#tiles!;
+    const colors: Record<string, readonly number[]> = {};
+    for (const { format } of styled?.state.ranges ?? [])
+      for (const value of [format.foreground, format.background, format.decorationColor])
+        if (value !== undefined && paint)
+          colors[JSON.stringify(value)] = Array.from(paint.color(value));
+    const input: RasterParagraphInput = {
+      text: value,
+      style,
+      width,
+      color: Array.from(color),
+      colors,
+      styled,
+      wrap: null,
+      editing: true,
+    };
+    const started = performance.now();
+    let metrics;
+    let failures = 0;
+    for (;;) {
+      try {
+        metrics = await raster.measure(
+          { text: value, style, width, styled, wrap: null },
+          input,
+          signal,
+        );
+        break;
+      } catch (error) {
+        if (signal?.aborted || this.#disposed) {
+          raster.drop(input);
+          throw signal?.reason ?? error;
+        }
+        textMeasureTrace("editor-retry", {
+          length: value.length,
+          error: String(error),
+          attempt: ++failures,
+        });
+        if (failures >= 3) {
+          // Keep stale/loading paint without hammering a deterministic failure.
+          // A new document/font generation retries with a fresh owner; both
+          // owner cancellation and renderer disposal release this parked build.
+          await new Promise<never>((_resolve, reject) => {
+            if (signal!.aborted) reject(signal!.reason);
+            else signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+          });
+        }
+        await new Promise<void>((resolve, reject) => {
+          const abort = () => {
+            clearTimeout(timer);
+            reject(signal!.reason);
+          };
+          const timer = setTimeout(
+            () => {
+              signal?.removeEventListener("abort", abort);
+              resolve();
+            },
+            50 * 2 ** (failures - 1),
+          );
+          signal?.addEventListener("abort", abort, { once: true });
+        });
+      }
+    }
+    if (signal?.aborted || this.#disposed) {
+      raster.drop(input);
+      throw signal?.reason ?? new Error("Text renderer is disposed");
+    }
+    textMeasureTrace("editor-ready", { length: value.length, ms: performance.now() - started });
+    // A retained shape may survive later paragraph generations. Only its
+    // owner disposal cancels geometry queries; the build signal ends at adoption.
+    const queries = new AbortController();
+    let active = true;
+    const scope: TextMeasureScope = {
+      version: () => 0,
+      active: () => active && !this.#disposed,
+      changed,
+    };
+    let painted = false;
+    return editingProxy(
+      metrics,
+      (calls) => {
+        textMeasureTrace("editor-query", { count: calls.length, length: value.length });
+        return raster.queries(input, calls, queries.signal);
+      },
+      (canvas, x, y) => {
+        tiles.draw(
+          canvas,
+          input,
+          x,
+          y,
+          metrics,
+          null,
+          paint,
+          scope,
+          (tile) => {
+            const size = typeof style.size === "number" ? style.size : 14;
+            const start = Math.min(value.length, Math.floor(tile.left / Math.max(1, size * 0.6)));
+            this.#paragraph.draw(
+              canvas,
+              value.slice(start, start + 256),
+              style,
+              x + tile.left,
+              y + tile.top,
+              tile.width,
+              color,
+            );
+          },
+          (ready) => {
+            painted = ready;
+          },
+          true,
+        );
+      },
+      () => {
+        active = false;
+        queries.abort(new Error("Editing layout is disposed"));
+        raster.drop(input);
+      },
+      () => painted,
+    );
   }
 
   /** Lifetime barrier only: each requesting surface owns operation failures. */
@@ -512,6 +690,7 @@ export class SkiaText {
     if (this.#pendingLayouts.size)
       throw new Error("Text layouts must be awaited before renderer disposal");
     this.#disposed = true;
+    for (const build of this.#workerBuilds) build.abort(new Error("Text renderer is disposed"));
     this.#deferred?.dispose();
     this.#rasterThread?.dispose();
     this.#measurementListeners.clear();

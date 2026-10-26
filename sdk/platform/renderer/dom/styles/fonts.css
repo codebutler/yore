@@ -2,7 +2,8 @@
    self-contained + offline (no boot-time phone-home) and COEP-safe. The
    @font-face blocks + unicode-range subsetting are exactly Google's CSS2
    output; only the woff2 src URLs are rewritten to local fonts/*.woff2.
-   Refresh: re-run the mirror (see issue #72). */
+   Refresh: re-run the mirror (see issue #72). Bitcount's two files then
+   need their colour tables removed again (fonts/CORE-RENDERER-SOURCE.md). */
 /* latin-ext */
 @font-face {
   font-family: 'Bitcount Single Ink';

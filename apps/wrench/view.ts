@@ -164,9 +164,11 @@ import {
   basePropertyKey,
   canOverrideOnMobile,
   eventOfKey,
+  parseStatePropertyKey,
   specsFor,
   unsetDerivedValues,
 } from "./props.ts";
+import { STATE_LABELS, STATE_NAMES, stateField } from "../../sdk/wren/runtime/state-looks.ts";
 import {
   buildCodeView,
   type CodeCollaboration,
@@ -1246,6 +1248,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindBound(store.bound)
     .onEditFormula((request) => openFormulaPopover(request))
     .onRowContext((key, x, y) => {
+      const stateRow = parseStatePropertyKey(key);
+      if (stateRow) {
+        // A state look's row: put the field back to the control's own, or
+        // take the whole look away (its section has no header buttons).
+        if (store.readOnly.get() || store.running.get() || store.selectedTray.get() !== null)
+          return;
+        const label = STATE_LABELS[stateRow.state];
+        const items = [
+          new Menu(`Reset ${stateField(stateRow.field)?.label ?? stateRow.field}`).onClick(() => {
+            const message = store.editProperty({ key, value: "", phase: "commit" });
+            if (message) opts.onRejected(message);
+          }),
+          new Menu(`Remove ${label} Look`).onClick(() => {
+            const message = store.setStateLook(stateRow.state, false);
+            if (message) opts.onRejected(message);
+          }),
+        ];
+        openContextMenu(x, y, new Menu().replaceItems(items), environment());
+        return;
+      }
       if (
         store.readOnly.get() ||
         store.running.get() ||
@@ -5091,6 +5113,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       lockRow(),
     ];
   }
+  /** Hover / Pressed / Selected / Focused looks for the selected controls:
+   *  checked while every one has the look; a click adds or removes it for all. */
+  function stateLookRows(): Menu[] {
+    const blocked =
+      store.selected.get().length === 0 || store.running.get() || store.readOnly.get();
+    return STATE_NAMES.map((state) => {
+      const has = store.hasStateLook(state);
+      return new Menu(STATE_LABELS[state])
+        .indicator("check")
+        .checked(has)
+        .enabled(!blocked)
+        .onClick(() => {
+          const message = store.setStateLook(state, !has);
+          if (message) opts.onRejected(message);
+        });
+    });
+  }
   function orderMenuItems(): Menu[] {
     const none = store.selected.get().length === 0;
     return [
@@ -5123,6 +5162,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       menuRow("Wrap in Vertical Box", "wrap-vertical", { disabled: cannotWrap }),
       new Menu().separator(),
       liveMenu("Order", orderMenuItems).icon("wrench-bring-front"),
+      liveMenu("State Looks", stateLookRows),
       ...formatMenuItems(),
       new Menu().separator(),
       menuRow("Tab Order", "tab-order", {

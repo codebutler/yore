@@ -4,11 +4,12 @@ date: 2026-10-26T02:19:45Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/c0f416ff-e145-4d13-9e9b-528ad500de12
 pr: https://github.com/codebutler/pc/pull/1960
-tags: [archiver, filer, toolkit, document-windows, path-bar]
+tags: [archiver, filer, toolkit, document-windows, path-bar, column-browser]
 summary: >
-  Archiver becomes a document window with Filer's one-row toolbar. Getting there
-  meant moving the path bar out of the shell and teaching it that not every tree
-  is the file system.
+  Archiver becomes a document window with Filer's one-row toolbar and Filer's
+  three views. Getting there meant moving the path bar out of the shell,
+  teaching it that not every tree is the file system, and turning Filer's
+  Miller columns into a toolkit widget.
 ---
 
 Archiver had drifted into its own little dialect. It opened archives in
@@ -144,6 +145,66 @@ sandboxed shell and the unsandboxed browser commands disagree about what
 server never served, so the "archive" was a 460-byte 404 page. `stat` gave
 it away (`size: 460`) before any theory did.
 
+## Then the views
+
+With the toolbar matching, the next gap was obvious: Filer shows a folder
+as icons, a list or Miller columns, and Archiver had only its table. Icons
+and list were cheap. `IconGrid.fileTile` is the file grid, and the
+`DataTable` was already there. Columns were not cheap. The only column
+browser in the tree was about three hundred lines inside
+`shell/file-manager/folder-view.ts`, and the same import rule that kept
+Archiver away from the path bar kept it away from those too.
+
+Copying them into Archiver was off the table: the toolkit's rule is that a
+recipe showing up in a second app gets baked into the toolkit, in the same
+PR as its first real consumer. Whether to pay for that now, or ship icons
+and list and leave columns for later, was a real scope question. I asked,
+and the answer was the widget.
+
+The hard part of extracting it was finding the seam. Filer's column code
+mixes two kinds of thing. *Mechanics*: a row of 200px lists, keeping a
+column's rows and scroll when it stays in the stack, scrolling a new last
+column into view, highlighting the folders on the way to the selection,
+and the arrow keys (Up and Down within a column, Right into the column a
+folder opened, Left back to the folder). *Policy*: what a folder lists,
+what a click means in a file-only picker, multi-select with Shift and
+Ctrl, drag and drop, the rename and context menus. `ColumnBrowser` took
+the first and folder-view kept the second. The widget never knows what a
+path is. It knows that column *n+1*'s id is an item in column *n*, and
+that is enough for the arrow keys and the highlight.
+
+Two choices carry most of the weight. A column is reused when its id
+stays at the same position, and refilled only when its `items` list is a
+*different array*. Identity, not contents, is the cue, so a host that
+hands back the same list keeps the column untouched. Filer's
+"don't re-list unchanged columns" behavior falls out of that for free.
+Second, rows are filled by the host through `onRowNeeded`, the same idiom
+`ListView` uses, while the widget draws the chevron, the highlight and the
+dimming. Filer keeps its editable labels and drag wiring; Archiver just
+puts in a glyph and a name.
+
+Archiver needed one model change to use it. Its rows named themselves
+relative to the current folder, which is fine for a list. In columns,
+though, the selection can sit two folders deeper than where you are, and
+Extract built its prefix as `[...cwd, sel.name]`. Folder rows now carry
+their whole path inside the archive. The `..` row went too, since Filer
+has none and Up lives in the path bar.
+
+![Archiver's column view: Project, then docs, then notes.md selected, with the folders on the way highlighted](assets/archiver-shared-path-bar/columns.png)
+
+The check that mattered was Filer, because its column view now runs on new
+code. Filer at `/Home` → `Documents` → `Sub` in column view, on this branch
+and on `origin/main`, differed in one 11×8 box: the seconds of the Preview
+panel's "Modified" time.
+
+Two small things the generator caught. A designer's `event=ItemPress`
+failed with "is not one of its events" until the press events were tagged
+`@wren-design`: only those reach Wrench's Events rows. And the Toolbox
+refused `view-columns` because Segmented already wears it, so the widget
+got a glyph of its own, `column-browser.svg`.
+
+![Archiver's icon view inside an archive folder](assets/archiver-shared-path-bar/icons.png)
+
 ## Lessons
 
 - **A widget that reads a global data source is half a widget.** Separating
@@ -159,3 +220,7 @@ it away (`size: 460`) before any theory did.
   the new case caught it. Tests of the old case never would have.
 - **When a reference looks broken, check the fixture first.** Ten seconds of
   `stat` beat a rabbit hole into a regression that didn't exist.
+- **Extract mechanics, leave policy.** The column widget became reusable
+  once it stopped knowing what a path, a picker or a drag was. Identity of
+  the items list as the "unchanged" cue let the host keep its own caching
+  rules without the widget learning them.

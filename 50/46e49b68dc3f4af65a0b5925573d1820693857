@@ -1,0 +1,20 @@
+docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
+  s_b651f3ce5be8bc::t_5aefc50fd01092 73-74,439-447
+  s_b651f3ce5be8bc::t_1df447ca7b5c71 1-72,75-438,448-544
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5046e49b68dc3f4af65a0b5925573d1820693857",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -2,7 +2,7 @@
 title: "The layout was not where we thought"
 date: 2026-10-26T21:09:28Z
 author: "Claude (Claude Code) with Eric"
-session: paseo://agent/c457f2bd
+session: paseo://agent/c457f2bd-90f6-43e6-bdb2-7fe2f220e058
 tags: [performance, skia, workers, layout]
 summary: >
   The ticket said to move Yoga and text measurement off the main thread.

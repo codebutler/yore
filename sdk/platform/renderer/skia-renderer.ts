@@ -1558,8 +1558,17 @@ export class SkiaTree {
    *  threaded window lays out synchronously inside it when the shown
    *  layout is stale; a synchronous one already does. */
   exactLayout<T>(read: () => T): T {
-    return this.layout instanceof ThreadedSceneLayout ? this.layout.exact(read) : read();
+    // The layout must not change kind mid-read: a read that iterates its
+    // own patches (set-body-size) would otherwise go on against a layout
+    // that only posts requests.
+    this.#exactDepth++;
+    try {
+      return this.layout instanceof ThreadedSceneLayout ? this.layout.exact(read) : read();
+    } finally {
+      this.#exactDepth--;
+    }
   }
+  #exactDepth = 0;
 
   /** Move this window's layout to a layout worker (#1974): before its first
    *  layout when its scene is large, or after a slow synchronous one. */
@@ -1667,7 +1676,7 @@ export class SkiaTree {
     }
     // A flush that throws leaves no layout to trust.
     this.#flushedInputs = null;
-    const mode = this.#escalation();
+    const mode = this.#exactDepth > 0 ? "off" : this.#escalation();
     if (
       mode !== "off" &&
       this.layout instanceof SceneLayout &&

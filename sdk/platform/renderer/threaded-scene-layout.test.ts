@@ -2,7 +2,7 @@
 // it agrees with a synchronous SceneLayout node for node, scrolls without a
 // request, survives a fallback plus a dropped answer, and answers an exact
 // read after a host resize.
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -19,7 +19,12 @@ import { plainEqual } from "./plain-equal.ts";
 import type { SkiaApi } from "./skia-api.ts";
 import type { WidgetId } from "./types.ts";
 
-const unbind = bindModuleWorkerFactory((url) => new Worker(url, { type: "module" }));
+// Real module workers, bound only while this file runs (other files bind
+// fakes of their own inside their tests).
+let unbind = () => {};
+beforeAll(() => {
+  unbind = bindModuleWorkerFactory((url) => new Worker(url, { type: "module" }));
+});
 afterAll(() => unbind());
 
 const kit = (await init({

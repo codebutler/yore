@@ -11,7 +11,7 @@ const input = {
   wrap: null,
 };
 const tile = { left: 0, top: 0, width: 180, height: 128, scale: 1 };
-function fixture() {
+function fixture(timeout = () => 1000) {
   const workers: {
     onmessage: ((event: unknown) => void) | null;
     onerror: ((event: unknown) => void) | null;
@@ -38,7 +38,7 @@ function fixture() {
     workers.push(worker);
     return worker as unknown as Worker;
   });
-  const thread = new SkiaTextRasterThread({ faces: {}, stacks: {} }, () => 10);
+  const thread = new SkiaTextRasterThread({ faces: {}, stacks: {} }, timeout);
   return {
     thread,
     workers,
@@ -59,8 +59,16 @@ test("raster transport initializes lazily and returns pixels by request ID", asy
       pixels: new Uint8Array(4),
       width: 1,
       height: 1,
-      metrics: { width: 1, height: 1 },
+      metrics: {
+        width: 1,
+        height: 1,
+        baseline: 1,
+        minContentWidth: 1,
+        maxContentWidth: 1,
+        lines: 1,
+      },
       icons: [],
+      glyphs: [],
     };
     f.workers[0].onmessage!({ data: { id: 1, result } });
     expect(await pending).toEqual(result);
@@ -70,15 +78,25 @@ test("raster transport initializes lazily and returns pixels by request ID", asy
 });
 for (const failure of ["load", "messageerror", "timeout", "error"] as const)
   test(`raster ${failure} retires the worker; stale events cannot kill its replacement`, async () => {
-    const f = fixture();
+    const f = fixture(failure === "timeout" ? () => 10 : undefined);
     try {
       const pending = f.thread.raster(input, tile, null);
-      const rejected = expect(pending).rejects.toThrow();
+      const rejected = pending.catch((error: Error) => error);
       if (failure === "load")
         f.workers[0].onmessage!({ data: { id: 1, error: "CanvasKit load failed" } });
       if (failure === "messageerror") f.workers[0].onmessageerror!();
       if (failure === "error") f.workers[0].onerror!({ message: "crashed" });
-      await rejected;
+      const error = await rejected;
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toContain(
+        failure === "load"
+          ? "CanvasKit load failed"
+          : failure === "messageerror"
+            ? "Invalid text raster message"
+            : failure === "error"
+              ? "crashed"
+              : "exceeded",
+      );
       expect(f.workers[0].terminated).toBe(true);
       const next = f.thread.raster(input, tile, null);
       f.workers[0].onerror!({ message: "late" });
@@ -89,3 +107,46 @@ for (const failure of ["load", "messageerror", "timeout", "error"] as const)
       f.dispose();
     }
   });
+
+test("measure and paint use one worker, and drops are forwarded in order", async () => {
+  const f = fixture();
+  try {
+    const request = {
+      text: input.text,
+      style: input.style,
+      width: input.width,
+      styled: input.styled,
+      wrap: input.wrap,
+    };
+    const pending = f.thread.measure(request, input);
+    expect(f.workers[0].messages[1]).toMatchObject({ type: "measure", request, input });
+    const metrics = {
+      width: 180,
+      height: 100,
+      baseline: 14,
+      minContentWidth: 10,
+      maxContentWidth: 1000,
+      lines: 6,
+    };
+    f.workers[0].onmessage!({ data: { id: 1, result: metrics } });
+    expect(await pending).toEqual(metrics);
+    f.thread.drop(input);
+    expect(f.workers[0].messages[2]).toEqual({ type: "drop", input });
+    expect(f.workers).toHaveLength(1);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("malformed successful responses retire the worker before cache admission", async () => {
+  const f = fixture();
+  try {
+    const pending = f.thread.raster(input, tile, null);
+    const rejected = pending.catch((error: Error) => error);
+    f.workers[0].onmessage!({ data: { id: 1, result: { pixels: new Uint8Array(4) } } });
+    expect(((await rejected) as Error).message).toBe("Invalid text raster worker response");
+    expect(f.workers[0].terminated).toBe(true);
+  } finally {
+    f.dispose();
+  }
+});

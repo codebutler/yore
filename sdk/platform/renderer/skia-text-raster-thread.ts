@@ -1,18 +1,29 @@
 import { createModuleWorker } from "../make-worker.ts";
-import { measureTimeoutMs, type MeasureWorkerInit } from "./skia-measure-thread.ts";
-import type { ParagraphSelection } from "./skia-paragraph.ts";
+import {
+  measureTimeoutMs,
+  type MeasureWorkerInit,
+  type MeasureRequest,
+} from "./skia-measure-thread.ts";
+import type { ParagraphMetrics, ParagraphSelection } from "./skia-paragraph.ts";
 import type { RasterParagraphInput, TextRasterTile, TextRasterResult } from "./skia-text-raster.ts";
 
-export interface TextRasterRequest {
-  readonly type: "raster";
-  readonly id: number;
-  readonly input: RasterParagraphInput;
-  readonly tile: TextRasterTile;
-  readonly selection: ParagraphSelection | null;
-}
+export type TextRasterRequest =
+  | {
+      readonly type: "raster";
+      readonly id: number;
+      readonly input: RasterParagraphInput;
+      readonly tile: TextRasterTile;
+      readonly selection: ParagraphSelection | null;
+    }
+  | {
+      readonly type: "measure";
+      readonly id: number;
+      readonly request: Omit<MeasureRequest, "type" | "id">;
+      readonly input?: RasterParagraphInput;
+    }
+  | { readonly type: "drop"; readonly input: RasterParagraphInput };
 
-/** Serialized by the tile queue; worker failure retires both native layouts
- * and fonts. A later request can retry in a freshly initialized worker. */
+/** One CanvasKit heap owns measurement, retained layouts, pixels and geometry. */
 export class SkiaTextRasterThread {
   #worker: Worker | null = null;
   #next = 0;
@@ -20,7 +31,8 @@ export class SkiaTextRasterThread {
   readonly #pending = new Map<
     number,
     {
-      resolve(value: TextRasterResult): void;
+      kind: "measure" | "raster";
+      resolve(value: TextRasterResult | ParagraphMetrics): void;
       reject(error: unknown): void;
       timer: ReturnType<typeof setTimeout>;
     }
@@ -34,13 +46,48 @@ export class SkiaTextRasterThread {
     tile: TextRasterTile,
     selection: ParagraphSelection | null,
   ): Promise<TextRasterResult> {
+    return this.#request(
+      { type: "raster", id: ++this.#next, input, tile, selection },
+      input.text.length,
+    ) as Promise<TextRasterResult>;
+  }
+  measure(
+    request: Omit<MeasureRequest, "type" | "id">,
+    input?: RasterParagraphInput,
+  ): Promise<ParagraphMetrics> {
+    return this.#request(
+      { type: "measure", id: ++this.#next, request, input },
+      request.text.length,
+    ) as Promise<ParagraphMetrics>;
+  }
+  drop(input: RasterParagraphInput): void {
+    // FIFO delivery releases even a layout which was running when its owner died.
+    try {
+      this.#worker?.postMessage({ type: "drop", input } satisfies TextRasterRequest);
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+  #request(
+    request: Exclude<TextRasterRequest, { type: "drop" }>,
+    length: number,
+  ): Promise<TextRasterResult | ParagraphMetrics> {
     if (this.#disposed) return Promise.reject(new Error("Text raster worker is disposed"));
     if (!this.#worker) {
-      const worker = createModuleWorker(new URL("./skia-text-raster-worker.ts", import.meta.url));
+      let worker: Worker;
+      try {
+        worker = createModuleWorker(new URL("./skia-text-raster-worker.ts", import.meta.url));
+      } catch (error) {
+        return Promise.reject(error);
+      }
       this.#worker = worker;
       worker.onmessage = ({
         data,
-      }: MessageEvent<{ id: number; result?: TextRasterResult; error?: string }>) => {
+      }: MessageEvent<{
+        id: number;
+        result?: TextRasterResult | ParagraphMetrics;
+        error?: string;
+      }>) => {
         if (this.#worker !== worker) return;
         if (data.error) {
           this.#fail(new Error(data.error));
@@ -48,13 +95,41 @@ export class SkiaTextRasterThread {
         }
         const pending = this.#pending.get(data.id);
         if (!pending) return;
-        if (!data.result) {
+        const result = data.result;
+        const metrics =
+          pending.kind === "measure"
+            ? (result as ParagraphMetrics)
+            : (result as TextRasterResult | undefined)?.metrics;
+        const validMetrics =
+          metrics &&
+          [
+            metrics.width,
+            metrics.height,
+            metrics.baseline,
+            metrics.minContentWidth,
+            metrics.maxContentWidth,
+            metrics.lines,
+          ].every(Number.isFinite);
+        const tile = result as TextRasterResult | undefined;
+        const validTile =
+          tile &&
+          tile.pixels instanceof Uint8Array &&
+          Number.isInteger(tile.width) &&
+          tile.width > 0 &&
+          tile.width <= 512 &&
+          Number.isInteger(tile.height) &&
+          tile.height > 0 &&
+          tile.height <= 512 &&
+          tile.pixels.byteLength === tile.width * tile.height * 4 &&
+          Array.isArray(tile.glyphs) &&
+          Array.isArray(tile.icons);
+        if (!result || !validMetrics || (pending.kind === "raster" && !validTile)) {
           this.#fail(new Error("Invalid text raster worker response"));
           return;
         }
         this.#pending.delete(data.id);
         clearTimeout(pending.timer);
-        pending.resolve(data.result);
+        pending.resolve(result);
       };
       worker.onerror = (error) => {
         if (this.#worker === worker) this.#fail(new Error(error.message));
@@ -73,22 +148,15 @@ export class SkiaTextRasterThread {
         return Promise.reject(error);
       }
     }
-    const id = ++this.#next;
     return new Promise((resolve, reject) => {
-      const timeout = this.timeout(input.text.length);
+      const timeout = this.timeout(length);
       const timer = setTimeout(
         () => this.#fail(new Error(`Text raster exceeded ${timeout}ms`)),
         timeout,
       );
-      this.#pending.set(id, { resolve, reject, timer });
+      this.#pending.set(request.id, { kind: request.type, resolve, reject, timer });
       try {
-        this.#worker!.postMessage({
-          type: "raster",
-          id,
-          input,
-          tile,
-          selection,
-        } satisfies TextRasterRequest);
+        this.#worker!.postMessage(request);
       } catch (error) {
         this.#fail(error);
       }

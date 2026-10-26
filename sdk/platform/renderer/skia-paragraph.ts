@@ -239,7 +239,26 @@ export interface ParagraphSelection {
 export interface PreparedParagraphPaint {
   readonly metrics: ParagraphMetrics;
   draw(canvas: Canvas, x: number, y: number, selection?: ParagraphSelection | null): void;
+  glyphs(clip: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  }): readonly ParagraphPaintGlyph[];
   dispose(): void;
+}
+
+/** Worker-produced, paragraph-local interaction geometry for visible clusters. */
+export interface ParagraphPaintGlyph {
+  readonly from: number;
+  readonly to: number;
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly leftOffset: number;
+  readonly rightOffset: number;
+  readonly link: number | null;
 }
 
 export interface ParagraphMetrics {
@@ -264,7 +283,7 @@ const MEASURE_CACHE_LIMIT = 4096;
 // handles and retained text/key storage are both bounded; large documents stay
 // transient. Styled paragraphs keep their live range-color/placeholder path.
 const DRAW_CACHE_LIMIT = 256;
-const DRAW_CACHE_CODE_UNITS = 65_536;
+export const DRAW_CACHE_CODE_UNITS = 65_536;
 // Once frames are counted (`beginFrame`), what the current and the previous
 // frame drew is the working set: it is kept past the soft bounds above, so a
 // window that shows more distinct texts than they allow (a spreadsheet's
@@ -1183,12 +1202,76 @@ export class SkiaParagraphText {
           add(segment.left, segment.top, segment.width, { from: segment.start, to: segment.end });
       } else metrics = add(0, 0, width, null);
     } catch (error) {
-      for (const part of parts) this.#deleteParagraph(part.paragraph);
+      const errors: unknown[] = [error];
+      for (const part of parts) {
+        try {
+          this.#deleteParagraph(part.paragraph);
+        } catch (failure) {
+          errors.push(failure);
+        }
+      }
+      throwFailures(errors, "Prepared paragraph construction failed");
       throw error;
     }
     let disposed = false;
+    const collapsed = this.#collapse(value, style, styled);
+    const links: { from: number; to: number; link: number | null }[] = [];
+    let position = 0;
+    for (const piece of collapsed.pieces ?? []) {
+      const end = position + pieceLength(piece);
+      links.push({ from: position, to: end, link: piece.range?.link ?? null });
+      position = end;
+    }
     const prepared: PreparedParagraphPaint = {
       metrics: Object.freeze(metrics),
+      glyphs: (clip) => {
+        if (disposed) throw new Error("Prepared paragraph paint is disposed");
+        const glyphs: ParagraphPaintGlyph[] = [];
+        for (const part of parts) {
+          const ox = part.left + this.#alignOffset(style, part.width, part.metrics);
+          const oy = part.top;
+          const from = part.range?.from ?? 0;
+          for (const line of part.paragraph.getLineMetrics()) {
+            if (
+              oy + line.baseline + line.descent < clip.top ||
+              oy + line.baseline - line.ascent > clip.top + clip.height
+            )
+              continue;
+            for (let index = line.startIndex; index < line.endIndex; index++) {
+              const boxes = part.paragraph.getRectsForRange(
+                index,
+                index + 1,
+                this.kit.RectHeightStyle.Max,
+                this.kit.RectWidthStyle.Tight,
+              );
+              for (const { rect } of boxes) {
+                const [l, t, r, b] = rect;
+                if (ox + r < clip.left || ox + l > clip.left + clip.width || r <= l) continue;
+                const py = (t + b) / 2;
+                const info = part.paragraph.getClosestGlyphInfoAtCoordinate((l + r) / 2, py);
+                const start = info?.graphemeClusterTextRange.start ?? index;
+                const end = info?.graphemeClusterTextRange.end ?? index + 1;
+                if (start < index) continue;
+                const absolute = from + start;
+                glyphs.push({
+                  from: absolute,
+                  to: from + end,
+                  left: ox + l,
+                  top: oy + t,
+                  right: ox + r,
+                  bottom: oy + b,
+                  leftOffset: from + part.paragraph.getGlyphPositionAtCoordinate(l + 0.01, py).pos,
+                  rightOffset: from + part.paragraph.getGlyphPositionAtCoordinate(r - 0.01, py).pos,
+                  link:
+                    links.find((link) => absolute >= link.from && absolute < link.to)?.link ?? null,
+                });
+                index = Math.max(index, end - 1);
+              }
+            }
+          }
+        }
+        return glyphs;
+      },
       draw: (canvas, x, y, selection = null) => {
         if (disposed) throw new Error("Prepared paragraph paint is disposed");
         for (const part of parts)

@@ -249,3 +249,52 @@ test("the estimate avoids fallback glyphs but preserves offsets and exact worker
   expect(submitted[0].text).toBe(original.text);
   cache.dispose();
 });
+
+test("a recovered raster publishes exact size after measurement retries are exhausted", async () => {
+  let attempts = 0;
+  const cache = new SkiaDeferredMeasure(
+    () => metrics,
+    async () => {
+      attempts++;
+      throw new Error("load failed");
+    },
+    () => {},
+  );
+  try {
+    for (let i = 0; i < 4; i++) {
+      cache.measure(request);
+      await Bun.sleep(0);
+    }
+    expect(attempts).toBe(3);
+    const exact = { ...metrics, height: 1234, lines: 50 };
+    expect(cache.complete(request, exact)).toBe(true);
+    expect(cache.measure(request)).toEqual(exact);
+    expect(cache.complete(request, exact)).toBe(false);
+    expect(attempts).toBe(3);
+  } finally {
+    cache.dispose();
+  }
+});
+
+test("a late measurement failure cannot evict exact dimensions published by raster", async () => {
+  let reject!: (error: unknown) => void;
+  const cache = new SkiaDeferredMeasure(
+    () => metrics,
+    () =>
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    () => {},
+  );
+  try {
+    cache.measure(request);
+    await Bun.sleep(0);
+    const exact = { ...metrics, height: 4321 };
+    cache.complete(request, exact);
+    reject(new Error("obsolete failure"));
+    await Bun.sleep(0);
+    expect(cache.measure(request)).toEqual(exact);
+  } finally {
+    cache.dispose();
+  }
+});

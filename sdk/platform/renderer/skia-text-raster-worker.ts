@@ -8,16 +8,26 @@ const scope = self as unknown as {
   onmessage: (event: MessageEvent<MeasureWorkerInit | TextRasterRequest>) => void;
 };
 let ready: Promise<SkiaTextRaster>;
-scope.onmessage = ({ data }: MessageEvent<MeasureWorkerInit | TextRasterRequest>) => {
+scope.onmessage = ({ data }) => {
   if (data.type === "init") {
     ready = loadDrawingKit({ root: data.root }).then((kit) => new SkiaTextRaster(kit, data.fonts));
     return;
   }
   void ready
     .then((raster) => {
+      if (data.type === "drop") {
+        raster.drop(data.input);
+        return;
+      }
+      if (data.type === "measure") {
+        scope.postMessage({ id: data.id, result: raster.measure(data.request, data.input) });
+        return;
+      }
       const result = raster.raster(data.input, data.tile, data.selection);
       const pixels = new Uint8Array(result.pixels);
       scope.postMessage({ id: data.id, result: { ...result, pixels } }, [pixels.buffer]);
     })
-    .catch((error: unknown) => scope.postMessage({ id: data.id, error: String(error) }));
+    .catch((error: unknown) => {
+      if (data.type !== "drop") scope.postMessage({ id: data.id, error: String(error) });
+    });
 };

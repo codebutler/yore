@@ -87,46 +87,74 @@ ten reported cores, and device-pixel ratio one. They describe that environment,
 not a hardware-GPU promise. The durable result is the ownership change: an
 expensive measurement can finish later without owning the page until it does.
 
-The paint follow-up keeps the native paragraph in a second worker, cached per
-width, typography, colors, and inline formatting. CanvasKit paragraphs cannot
-be transferred to the browser thread. Instead, the worker paints the visible
-clip into 512-by-512 pixel tiles and transfers their RGBA buffers. The page
-retains small native images and uploads within an eight-millisecond admission
-budget. Scrolling requests new tiles from the same laid-out paragraph; it does
-not shape the paragraph again. Edits, closed windows, and superseded viewports
-drop stale queued work. Both retained input and pixel memory have size limits.
+The paint follow-up keeps native paragraphs, measurements, raster tiles, and
+visible glyph geometry in one CanvasKit worker. CanvasKit paragraphs cannot be
+transferred to the browser thread. Instead, the worker paints the visible clip
+into 512-by-512 pixel tiles and transfers their RGBA buffers. When layout and
+paint ask for the same width in one frame, measurement prepares the same native
+paragraph that the tiles will use. There is no second heap or second full layout
+for that case.
 
-This changes the interim display: a long paragraph occupies its estimated
-space while its pixels are pending. It does not show a synchronous partial
-paragraph. Once exact measurement and the visible tiles arrive, the requesting
-window redraws. Worker failures retry at most three times for the retained tile,
-then leave it blank; they never trigger full-text work on the main thread.
+Review found a trap in the first tile cache: selecting text changed the tile
+key. Until the replacement arrived, the paragraph disappeared. Hover and theme
+changes could do the same. Selection now draws on the main thread from the
+worker's visible glyph rectangles. Color hover uses that geometry too; theme
+replacement keeps old pixels until new ones arrive. A font-changing hover still
+needs worker layout, with the same stale-pixel protection. Pixel tests compare
+selection and color hover against native paragraph painting.
 
-A fresh sample still cost about 28 ms to shape. Halving its length did not help.
-Replacing non-ASCII characters in the provisional sample with a same-length
-Latin proxy reduced that cost to about 12 ms. This is only an estimate: hard
-breaks and styled offsets survive, and the original text goes to both workers.
-The visible ROM characters, soft hyphens, and missing-glyph boxes are unchanged.
+The same rectangles answer caret offsets, links, and word lookup. This was
+necessary: a real pointer click into the ROM took 4,052 ms on the measurement-only
+baseline, then another 4,076 ms repainting. After the geometry change, the click
+took 4.42 ms and its repaint took 1.10 ms. Drag selection took 1.20 ms with a
+1.47 ms repaint. Neither interaction laid out a paragraph on the main thread;
+the frame-clock gaps were 16.7 ms, with no long tasks.
+
+Tiling starts above the existing 65,536-character draw-cache limit. The
+5,400-character ordinary-text control stays on its previous path: 50.5 ms
+before versus 39.5 ms after in the measured run, and about 1 ms for either
+cached repaint. The new tile path preserves full device resolution and admits
+at most 2 MiB of images per frame. Timing `MakeImage` was the wrong budget:
+it creates a CPU image, while the GPU work occurs later in `surface.flush()`.
+
+Both sides release obsolete work. Main-side eviction, edits, width changes,
+and window closure send explicit drops for worker layouts. Retained input has
+an eight-million-code-unit bound; the worker also budgets native layout at a
+conservative 128 bytes per retained code unit, capped at 256 MiB. Pixel and
+geometry retention on the page is separately capped. Queues drop stale viewport
+requests and admit a bounded number of tiles at a time.
+
+A broken worker keeps existing pixels. If it never produced a tile, the page
+paints a bounded 256-character excerpt at the estimated viewport offset. This
+is a degraded preview, not exact full-paragraph rendering. Three immediate
+attempts are followed by a cooldown; successful work can also reopen retries.
+Forcing startup failure in the browser left the excerpt visible, and restoring
+the worker let the full paragraph return automatically. A recovered raster
+also publishes exact dimensions after measurement retries have been exhausted.
+
+A fresh estimate still cost about 28 ms to shape. Halving its sample length did
+not help. Replacing non-ASCII characters in the provisional sample with a
+same-length Latin proxy reduced that cost to about 12 ms. The original text
+goes to the worker; visible ROM characters, soft hyphens, and missing-glyph
+boxes are unchanged.
 
 With the actual ROM paragraph mounted in a scrolling Text widget, the previous
 implementation took 3,447 ms for its first frame and 3,235 ms for its exact-size
-repaint. In the final instrumented tiled run, admission took 29.3 ms and the
-fully visible frame took 3.39 ms, with zero main-thread paragraph layouts after
-the estimate. The worst animation-frame gap was 33.3 ms and there were no long
-tasks. An uncached scroll measured 2.46 ms; returning to cached tiles took
-1.17 ms. Both scroll phases had a worst gap of 16.7 ms. The ordinary short-text
-control took 26 ms.
+repaint. A repeat of the revised tiled path took 27.3 ms for estimated admission
+and 2.08 ms for visible text. The worst animation-frame gap was 33.3 ms, with no
+long tasks. An uncached scroll took 1.29 ms with a 33.3 ms gap. The main thread
+made three small sample layouts during admission and none for the full text.
 
-Those are measured runs, not a universal frame-time guarantee. An earlier run
-had a 166 ms visible frame, with 164 ms inside `surface.flush()`. The same tile
-pipeline with ordinary 5,400-character ASCII text produced an 82 ms frame,
-80 ms in that flush. An initial uninstrumented trial reached 794 ms; it did not
-repeat after adding flush/upload/draw timings. Uploads and tile draws in the
-166 ms run were each below one millisecond. The later WebGL call trace caught
-only a 6.9 ms `getShaderParameter` wait. That evidence isolates the remaining
-spikes to the native flush in the measured trials; it does not explain every
-spike or justify calling it an unavoidable GPU floor.
+Those are measured runs, not a universal frame-time guarantee. An earlier tile
+run had a 166 ms visible frame, with 164 ms inside `surface.flush()`. Ordinary
+5,400-character ASCII through the original tile experiment also produced an
+82 ms frame, 80 ms in that flush. The revised path had one 69 ms visible frame,
+68 ms in flush; the forced-failure excerpt had a 157 ms frame, 143 ms in flush.
+An initial uninstrumented trial reached 794 ms. A later WebGL call trace caught
+only a 6.9 ms `getShaderParameter` wait. This evidence locates the measured
+spikes in the native flush; it does not explain every spike or justify calling
+it an unavoidable GPU floor.
 
-The important ownership change now covers both measurement and painting. A
-full paragraph can take seconds to shape without holding the desktop's main
+The ownership change now covers measurement, painting, and visible hit-testing.
+A full paragraph can take seconds to shape without holding the desktop's main
 thread. The next frame only needs the pieces that can actually be seen.

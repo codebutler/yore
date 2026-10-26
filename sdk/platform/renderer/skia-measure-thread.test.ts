@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
-import { SkiaMeasureThread, measureTimeoutMs } from "./skia-measure-thread.ts";
+import { measureTimeoutMs } from "./skia-measure-thread.ts";
+import { SkiaTextRasterThread as SkiaMeasureThread } from "./skia-text-raster-thread.ts";
 
 function fixture(timeout = measureTimeoutMs) {
   const workers: {
@@ -51,7 +52,7 @@ test("measurement worker starts lazily and returns metrics by request id", async
       type: "init",
       fonts: { faces: {}, stacks: {} },
     });
-    expect(f.workers[0].messages[1]).toMatchObject({ type: "measure", ...request, id: 1 });
+    expect(f.workers[0].messages[1]).toMatchObject({ type: "measure", request, id: 1 });
     const metrics = {
       width: 42,
       height: 20,
@@ -60,7 +61,7 @@ test("measurement worker starts lazily and returns metrics by request id", async
       maxContentWidth: 42,
       lines: 1,
     };
-    f.workers[0].onmessage!({ data: { id: 1, metrics } });
+    f.workers[0].onmessage!({ data: { id: 1, result: metrics } });
     expect(await pending).toEqual(metrics);
   } finally {
     f.dispose();
@@ -93,11 +94,19 @@ for (const failure of ["load", "messageerror", "timeout"] as const) {
     const f = fixture(() => 10);
     try {
       const pending = f.thread.measure(request);
-      const rejected = expect(pending).rejects.toThrow();
+      const rejected = pending.catch((error: Error) => error);
       if (failure === "load")
         f.workers[0].onmessage!({ data: { id: 1, error: "CanvasKit load failed" } });
       if (failure === "messageerror") f.workers[0].onmessageerror!();
-      await rejected;
+      const error = await rejected;
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toContain(
+        failure === "load"
+          ? "CanvasKit load failed"
+          : failure === "messageerror"
+            ? "Invalid text raster message"
+            : "exceeded",
+      );
       expect(f.workers[0].terminated).toBe(true);
       const next = f.thread.measure(request);
       expect(f.workers).toHaveLength(2);

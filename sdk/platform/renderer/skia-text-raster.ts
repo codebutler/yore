@@ -3,12 +3,14 @@ import { NativeFontCollection } from "./native-font-collection.ts";
 import {
   SkiaParagraphText,
   type PreparedParagraphPaint,
+  type ParagraphPaintGlyph,
   type ParagraphMetrics,
   type ParagraphSelection,
   type StyledParagraph,
 } from "./skia-paragraph.ts";
 import type { NativeFontAssets } from "../font-assets.ts";
 import type { TypographyState } from "./types.ts";
+import type { MeasureRequest } from "./skia-measure-thread.ts";
 import type { WrapBand } from "./float-wrap.ts";
 
 export interface RasterParagraphInput {
@@ -38,12 +40,28 @@ export interface TextRasterResult {
   readonly height: number;
   readonly metrics: ParagraphMetrics;
   readonly icons: readonly TextRasterIcon[];
+  readonly glyphs: readonly ParagraphPaintGlyph[];
 }
 interface Entry {
   readonly text: string;
   readonly context: string;
+  readonly layoutContext: string;
   readonly cost: number;
   readonly paint: PreparedParagraphPaint;
+}
+
+/** Stable layout identity; transient selection and resolved theme colors are
+ * paint state. A worker may retain a replacement color variant behind it. */
+export function textRasterContext(
+  input: Pick<RasterParagraphInput, "style" | "width" | "styled" | "wrap">,
+): string {
+  return JSON.stringify([
+    input.style,
+    input.width,
+    input.styled?.state.ranges,
+    input.styled?.state.links,
+    input.wrap,
+  ]);
 }
 
 /** Worker-side layouts live across tile requests. Only small clipped raster
@@ -83,12 +101,17 @@ export class SkiaTextRaster {
       this.#lru.add(hit);
       return hit.paint;
     }
+    // Conservative native-layout estimate: glyph IDs/positions, clusters,
+    // line records, runs and paragraph copies. Separate from input retention.
     const cost = text.length + context.length;
-    if (cost > this.limits.units)
+    const nativeBytes = (units: number) => units * 128;
+    if (cost > this.limits.units || nativeBytes(cost) > 256 * 1024 * 1024)
       throw new Error("Text raster input exceeds retained layout budget");
     while (
       this.#lru.size &&
-      (this.#lru.size >= this.limits.entries || this.#units + cost > this.limits.units)
+      (this.#lru.size >= this.limits.entries ||
+        this.#units + cost > this.limits.units ||
+        nativeBytes(this.#units + cost) > 256 * 1024 * 1024)
     )
       this.#evict(this.#lru.values().next().value!);
     const paint = this.#paragraphs.preparePaint(
@@ -113,13 +136,38 @@ export class SkiaTextRaster {
       },
       input.wrap,
     );
-    const entry = { text, context, cost, paint };
+    const entry = { text, context, layoutContext: textRasterContext(input), cost, paint };
     let contexts = this.#texts.get(text);
     if (!contexts) this.#texts.set(text, (contexts = new Map()));
     contexts.set(context, entry);
     this.#lru.add(entry);
     this.#units += cost;
     return paint;
+  }
+  measure(
+    request: Omit<MeasureRequest, "type" | "id">,
+    input?: RasterParagraphInput,
+  ): ParagraphMetrics {
+    // Paint admission happens before the deferred measure queue's microtask.
+    // If that frame supplied paint inputs, retain the exact same native layout.
+    return input
+      ? this.#layout(input).metrics
+      : this.#paragraphs.measure(
+          request.text,
+          request.style,
+          request.width,
+          request.styled,
+          request.wrap,
+        );
+  }
+  drop(input: RasterParagraphInput): void {
+    const context = textRasterContext(input);
+    for (const entry of this.#lru)
+      if (
+        entry.text === (input.styled?.state.text ?? input.text) &&
+        entry.layoutContext === context
+      )
+        this.#evict(entry);
   }
   raster(
     input: RasterParagraphInput,
@@ -161,7 +209,14 @@ export class SkiaTextRaster {
         colorSpace: this.kit.ColorSpace.SRGB,
       });
       if (!(pixels instanceof Uint8Array)) throw new Error("Could not read text raster tile");
-      return { pixels, width, height, metrics: paint.metrics, icons: this.#icons };
+      return {
+        pixels,
+        width,
+        height,
+        metrics: paint.metrics,
+        icons: this.#icons,
+        glyphs: paint.glyphs(tile),
+      };
     } finally {
       this.#tile = null;
       surface.dispose();

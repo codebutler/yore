@@ -31,6 +31,7 @@ const result = (): TextRasterResult => ({
   pixels: new Uint8Array(512 * 512 * 4),
   metrics,
   icons: [],
+  glyphs: [],
 });
 function fixture() {
   const requests: TextRasterTile[] = [];
@@ -163,15 +164,15 @@ test("disposed and edited owners do not receive obsolete raster completion", asy
   expect(f.changed()).toBe(0);
 });
 
-test("large clips reduce tile resolution rather than truncating visible content", () => {
+test("large clips preserve full device resolution and complete coverage", () => {
   const canvas = {
-    getTotalMatrix: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    getTotalMatrix: () => [3, 0, 0, 0, 3, 0, 0, 0, 1],
     getDeviceClipBounds: () => new Int32Array([0, 0, 16000, 9000]),
   } as Parameters<typeof visibleTextTiles>[0];
   const tiles = visibleTextTiles(canvas, 0, 0, 16000, { ...metrics, width: 16000, height: 9000 })!;
-  expect(tiles.length).toBeLessThanOrEqual(48);
-  expect(Math.max(...tiles.map((t) => t.left + t.width))).toBeGreaterThanOrEqual(16000);
-  expect(Math.max(...tiles.map((t) => t.top + t.height))).toBeGreaterThanOrEqual(9000);
+  expect(tiles.every((tile) => tile.scale === 3)).toBe(true);
+  expect(Math.max(...tiles.map((t) => t.left + t.width))).toBeGreaterThanOrEqual(16000 / 3);
+  expect(Math.max(...tiles.map((t) => t.top + t.height))).toBeGreaterThanOrEqual(9000 / 3);
 });
 
 test("a full tile queue wakes waiting owners when admission becomes available", async () => {
@@ -208,7 +209,7 @@ test("input-size eviction drops queued paragraphs and late running results", asy
   try {
     // Three entries exceed the eight-million-code-unit budget, well before
     // the entry-count cap. The first is running and the second is queued.
-    for (let i = 0; i < 4; i++)
+    for (let i = 0; i < 4; i++) {
       f.tiles.draw(
         f.canvas,
         { ...input, text: String(i).repeat(3_000_000) },
@@ -219,6 +220,8 @@ test("input-size eviction drops queued paragraphs and late running results", asy
         null,
         { version: () => 0, active: () => true, changed: () => {} },
       );
+      if (i === 0) await Bun.sleep(0);
+    }
     await Bun.sleep(0);
     expect(f.requests).toHaveLength(1);
     f.pending.shift()!(result());
@@ -235,5 +238,164 @@ test("input-size eviction drops queued paragraphs and late running results", asy
     expect(f.textPrefixes).toEqual(["0", "2", "3"]);
   } finally {
     f.dispose();
+  }
+});
+
+function pixels(canvas: ReturnType<typeof fixture>["canvas"]) {
+  return canvas.readPixels(0, 0, {
+    width: 200,
+    height: 100,
+    colorType: kit.ColorType.RGBA_8888,
+    alphaType: kit.AlphaType.Unpremul,
+    colorSpace: kit.ColorSpace.SRGB,
+  }) as Uint8Array;
+}
+
+test("selection and hover keep ready pixels; theme replacement keeps stale pixels until ready", async () => {
+  const f = fixture();
+  const styled = {
+    ...input,
+    styled: {
+      state: {
+        text: input.text,
+        ranges: [{ start: 0, end: 20, link: 0, format: {} }],
+        links: [{ href: "https://example.test", hover: { foreground: "accent" as const } }],
+      },
+    },
+    colors: { '"accent"': [0, 0, 1, 1] },
+  };
+  const draw = (request = styled, selection: Parameters<typeof f.tiles.draw>[6] = null) => {
+    f.canvas.clear(kit.WHITE);
+    f.tiles.beginFrame();
+    f.tiles.draw(
+      f.canvas,
+      request,
+      0,
+      0,
+      metrics,
+      selection,
+      { color: () => kit.BLUE, icon: () => {} },
+      f.owner,
+    );
+  };
+  try {
+    draw();
+    await Bun.sleep(0);
+    const ready = result();
+    for (let i = 0; i < ready.pixels.length; i += 4) {
+      ready.pixels[i] = 255;
+      ready.pixels[i + 3] = 255;
+    }
+    f.pending.shift()!(ready);
+    await Bun.sleep(0);
+    draw();
+    const before = pixels(f.canvas);
+    draw(styled, { from: 0, to: 4, color: kit.BLUE });
+    expect(pixels(f.canvas)).toEqual(before);
+    draw(styled, { from: 0, to: 5, color: kit.BLUE });
+    expect(pixels(f.canvas)).toEqual(before);
+    draw({ ...styled, styled: { ...styled.styled, hoverLink: 0 } } as typeof styled);
+    expect(pixels(f.canvas)).toEqual(before);
+    await Bun.sleep(0);
+    expect(f.requests).toHaveLength(1);
+    draw({ ...styled, color: [0, 1, 0, 1] });
+    expect(pixels(f.canvas)).toEqual(before);
+    await Bun.sleep(0);
+    expect(f.requests).toHaveLength(2);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("failed tiles use bounded fallback, and a successful respawn permits recovery", async () => {
+  const surface = kit.MakeSurface(200, 100)!;
+  let fail = true,
+    calls = 0,
+    fallback = 0;
+  const tiles = new SkiaTextTiles(
+    kit,
+    async () => {
+      calls++;
+      if (fail) throw new Error("load failure");
+      return result();
+    },
+    () => {},
+  );
+  const owner = { active: () => true, version: () => 0, changed: () => {} };
+  const draw = (request = input, scope = owner) => {
+    tiles.beginFrame();
+    tiles.draw(surface.getCanvas(), request, 0, 0, metrics, null, null, scope, () => fallback++);
+  };
+  try {
+    for (let i = 0; i < 6; i++) {
+      draw();
+      await Bun.sleep(0);
+    }
+    expect(calls).toBe(3);
+    expect(fallback).toBeGreaterThan(0);
+    fail = false;
+    draw({ ...input, text: input.text + "other" }, { ...owner });
+    await Bun.sleep(0);
+    draw();
+    await Bun.sleep(0);
+    expect(calls).toBe(5);
+  } finally {
+    tiles.dispose();
+    surface.dispose();
+  }
+});
+
+test("GPU-bound image admission is limited to two MiB per frame", async () => {
+  const surface = kit.MakeSurface(200, 1200)!;
+  let ready = 0;
+  const tiles = new SkiaTextTiles(
+    kit,
+    async () => {
+      ready++;
+      return result();
+    },
+    () => {},
+  );
+  const draw = () => tiles.draw(surface.getCanvas(), input, 0, 0, metrics, null, null);
+  try {
+    tiles.beginFrame();
+    draw();
+    await Bun.sleep(0);
+    expect(ready).toBe(3);
+    tiles.beginFrame();
+    draw();
+    expect(tiles.resourceCount).toBe(2);
+    tiles.beginFrame();
+    draw();
+    expect(tiles.resourceCount).toBe(3);
+  } finally {
+    tiles.dispose();
+    surface.dispose();
+  }
+});
+
+test("owner closure, edits and width changes send explicit worker drops", async () => {
+  const surface = kit.MakeSurface(200, 100)!;
+  const dropped: RasterParagraphInput[] = [];
+  const tiles = new SkiaTextTiles(
+    kit,
+    async () => result(),
+    () => {},
+    (request) => dropped.push(request),
+  );
+  let active = true;
+  const owner = { active: () => active, version: () => 0, changed: () => {} };
+  try {
+    tiles.draw(surface.getCanvas(), input, 0, 0, metrics, null, null, owner);
+    await Bun.sleep(0);
+    tiles.draw(surface.getCanvas(), { ...input, width: 150 }, 0, 0, metrics, null, null, owner);
+    await Bun.sleep(0);
+    expect(dropped.map((r) => r.width)).toEqual([180]);
+    active = false;
+    tiles.beginFrame();
+    expect(dropped.map((r) => r.width)).toEqual([180, 150]);
+  } finally {
+    tiles.dispose();
+    surface.dispose();
   }
 });

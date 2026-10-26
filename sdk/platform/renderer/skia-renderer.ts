@@ -1361,7 +1361,11 @@ export class SkiaTree {
     const measured = this.#textMeasureScope(id);
     let painted = this.#textPaintScopes.get(measured);
     if (!painted) {
-      painted = { ...measured, changed: () => this.target.invalidate?.() };
+      painted = {
+        ...measured,
+        changed: () => this.target.invalidate?.(),
+        measured: measured.changed,
+      };
       this.#textPaintScopes.set(measured, painted);
     }
     return painted;

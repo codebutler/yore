@@ -657,27 +657,14 @@ evaluate(() => {
 });
 await start("address-book.wrench");
 async function titleMenuItem(label) {
+  // The title opens the window's Command Palette; typing the row's label
+  // finds it (the form's File ▸ rows are searchable leaves), Enter runs it.
   ab("click", '.yore-window[label="Address Book"] .yore-title');
-  // The menu renderer has no semantic roles yet; locate its visible caption
-  // and click the row with real pointer input.
-  for (const caption of ["File", label]) {
-    const [x, y] = evaluate((caption) => {
-      for (const menu of document.querySelectorAll(".yore-context-menu")) {
-        const text = [...(menu.shadowRoot?.querySelectorAll("span") ?? [])].find(
-          (node) => node.textContent === caption,
-        );
-        if (text) {
-          const r = text.parentElement.getBoundingClientRect();
-          return [r.left + r.width / 2, r.top + r.height / 2];
-        }
-      }
-      throw new Error(`Missing menu item: ${caption}`);
-    }, caption);
-    ab("mouse", "move", String(Math.round(x)), String(Math.round(y)));
-    ab("mouse", "down");
-    ab("mouse", "up");
-    await sleep(200);
-  }
+  await sleep(300);
+  ab("keyboard", "type", label);
+  await sleep(200);
+  ab("press", "Enter");
+  await sleep(200);
 }
 for (const label of ["Print Directory", "Print Contact"]) {
   await titleMenuItem(label);

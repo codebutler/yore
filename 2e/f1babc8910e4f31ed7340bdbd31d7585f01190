@@ -1,0 +1,19 @@
+sdk/platform/renderer/skia-text-tiles.test.ts
+  s_4283cc4f728252::t_adb3653b7c9be3 37,41,43,61,188-191,235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2ef1babc8910e4f31ed7340bdbd31d7585f01190",
+  "prompts": {},
+  "sessions": {
+    "s_4283cc4f728252": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-3660-7760-a0a0-3230ce920fa4",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

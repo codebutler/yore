@@ -143,6 +143,19 @@ declares no stop, where the DOM refuses it. Closing that in shared policy
 would affect VectorCanvas, the editors and terminals, which the Skia
 renderer focuses directly, so it gets its own ticket.
 
+Once the focus rules were gone, two more run-window behaviours copied from
+VB6 were still in the Wren runtime. A Label's access key focused "the
+control after it in Tab order"; TypeScript says which control a label names
+with `Text.labelFor`, which Wren already had, so that rule was deleted and
+Address Book's contact card names its fields in its Load handler. Enter and
+Escape pressed a form's Default and Cancel buttons through Wrench's own
+`pressFlag`. That one is a real desktop convention, so it moved into the
+toolkit: `Button.defaultButton(true)` and `cancelButton(true)` declare a
+closed `windowAction`, and shared key policy presses the first eligible one
+when nothing else took the key, on both renderers. Wrench's Properties rows
+are now the Button's own (`@wren-design`), and the system dialog's
+hand-rolled Enter/Escape handler is the last copy of the rule left.
+
 ## The convention had a cost
 
 "Toolbar buttons don't take focus" is a desktop-wide rule, and it changed

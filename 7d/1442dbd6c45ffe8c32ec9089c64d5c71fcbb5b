@@ -1,0 +1,26 @@
+apps/wrench/collab-sync.test.ts
+  s_b728a7805eb190::t_a025f1f0a232e6 563-576,581-586
+  s_b728a7805eb190::t_99005efbaea02e 577-580
+sdk/wren/runtime/form-model.test.ts
+  s_b728a7805eb190::t_7eef323d5a7089 182-202
+  s_b728a7805eb190::t_d1cda44c5afcab 1164-1165
+  s_b728a7805eb190::t_fb332950c85397 1187,1189-1202,1205-1214
+sdk/wren/runtime/form-model.ts
+  s_b728a7805eb190::t_d32d99e769083c 1566-1568,1573-1576,1586-1592,1706-1707,1712,1866
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d1442dbd6c45ffe8c32ec9089c64d5c71fcbb5b",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

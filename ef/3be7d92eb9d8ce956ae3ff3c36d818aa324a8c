@@ -1,0 +1,21 @@
+test-fixtures/wrench/address-book.wrench
+  s_b1cd9c7b3d6aaa::t_4d981bf4389e37 247-250
+sdk/wren/runtime/print-view.ts
+  s_b1cd9c7b3d6aaa::t_fed2717e2819b0 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef3be7d92eb9d8ce956ae3ff3c36d818aa324a8c",
+  "prompts": {},
+  "sessions": {
+    "s_b1cd9c7b3d6aaa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4de6ea5-fb89-4c0f-b232-b06de8fa93ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

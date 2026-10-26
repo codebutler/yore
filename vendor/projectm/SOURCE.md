@@ -110,3 +110,46 @@ Reproduce:
 ```
 EM_CACHE=/private/tmp/emcache PROJECTM_REF=4967dc003e5206d7df3ff447287f7609c47d2343 bash vendor/projectm/build.sh
 ```
+
+## Presets
+
+`cream-of-the-crop.pack` is the projectM Cream of the Crop collection as ONE
+file, built by `bun vendor/projectm/build-presets.mjs` (shallow clones at
+pinned commits; `PRESETS_REF` / `TEXTURES_REF` override a pin). The file is a
+`YMDP` pack (layout: `sdk/lib/milkdrop/preset-pack.ts`) gzipped at level 9; a
+worker reads it with `DecompressionStream("gzip")` then `decodePresetPack`.
+The build is deterministic (same pins, same bytes).
+
+- Presets:   https://github.com/projectM-visualizer/presets-cream-of-the-crop @ `0180df21f5e0bd39b9060cc5de420ed2f1f9e509`
+- Textures:  https://github.com/projectM-visualizer/presets-milkdrop-texture-pack @ `6368812f27bc747b517218fbf89d21d59afce4d9`
+- Curated by Jason Fletcher (ISOSCELES). The collection's `LICENSE.md` is
+  reproduced in `PRESETS-LICENSE.md`. The texture pack carries no licence
+  file of its own; it is the textures MilkDrop released plus ones its presets use.
+
+Contents (built 2026-10-25):
+
+| | |
+|---|---|
+| Presets | 9795 (`*.milk`, sorted by path; `name` = file name without `.milk`, `folder` = its directory) |
+| Textures | 67 JPEGs from the texture pack, 3.53 MB raw / 3.30 MB packed |
+| Pack, raw | 116.10 MB |
+| Pack, gzipped (`cream-of-the-crop.pack`) | 12.85 MB (13,469,248 bytes) |
+
+**Texture decision: included.** The rule was to include the texture pack when
+it packs to 10 MB or less; it packs to 3.30 MB. The builder re-checks this on
+every run and omits the textures (printing it) if a future pin grows past 10 MB.
+The textures are stored with their pack-relative path (`textures/<name>.jpg`);
+the engine reads them from a module-FS search path (`pm_set_texture_path`).
+
+**Which presets reference textures.** In each preset's `warp_N=` / `comp_N=`
+shader lines the builder collects every `sampler_<name>`, strips a
+filter/wrap prefix (`fw_` `pw_` `fc_` `pc_`), drops the engine's own samplers
+(`main`, `noise_lq`, `noise_lq_lite`, `noise_mq`, `noise_hq`, `noisevol_lq`,
+`noisevol_hq`, `blur1`..`blur3`, and anything starting `randNN`), and treats the
+rest as a texture file name (lowercased, no extension). Result: **1682 of 9795
+presets sample a named texture; 361 of those sample one the texture pack does
+not contain** (e.g. `pic` 86, `rose` 76, `shub1` 59, `state` 55, `grad3` 47,
+`portal1` 14, `test` 9, `skull` 8). Those presets are in the pack and load,
+but projectM will draw them without that texture. Neither repository has
+those files, so they are not shipped. The count is a heuristic over shader
+text (it does not run projectM), so treat it as an estimate of exposure.

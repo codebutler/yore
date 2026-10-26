@@ -1,0 +1,28 @@
+sdk/platform/renderer/skia-text-raster-thread.ts
+  s_ca1b4167c58db2::t_d6090df30e4f01 45,65,70,77,82,96,98,116-117,129,165,191-201,213
+sdk/platform/renderer/skia-text-raster-thread.test.ts
+  s_ca1b4167c58db2::t_d6090df30e4f01 181-210
+sdk/platform/renderer/skia-editor-worker.test.ts
+  s_ca1b4167c58db2::t_5866cd4bdf7898 5,158-172
+sdk/platform/renderer/skia-text.ts
+  s_ca1b4167c58db2::t_d6090df30e4f01 490-500
+  s_ca1b4167c58db2::t_8d83007ab16dda 506-508,519,526
+blog/2026-10-26-long-lines-belong-in-the-text-worker.md
+  s_ca1b4167c58db2::t_1a13468f058916 67-75,90-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "263d001e9a7880662f40c3336a3ea6bfe78fe709",
+  "prompts": {},
+  "sessions": {
+    "s_ca1b4167c58db2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a0f-0a63-7193-b2a6-2da84001e92e",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

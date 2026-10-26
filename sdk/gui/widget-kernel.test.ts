@@ -50,6 +50,99 @@ class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
 }
 
 describe("widget kernel", () => {
+  test("node lookup follows subtree reparent, detach, and slot reattach", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("row");
+    const left = new WidgetNode("column");
+    const right = new WidgetNode("column");
+    const slot = new WidgetNode("column");
+    const calls: string[] = [];
+    const field = new WidgetNode("text-field").onInputEvent(() => calls.push("field"));
+    slot.append(field);
+    left.append(slot);
+    root.append(left).append(right);
+    const mounted = root.mount(renderer, "desktop");
+    const send = () => renderer.emit({ type: "input", id: field.id, value: "x" });
+
+    send();
+    right.append(slot);
+    send();
+    right.remove(slot);
+    expect(send()).toEqual({ type: "ignored" });
+    left.append(slot);
+    send();
+    expect(calls).toEqual(["field", "field", "field"]);
+    mounted.dispose();
+  });
+
+  test("node lookup transfers a subtree between mounted roots", () => {
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const first = new WidgetNode("column");
+    const second = new WidgetNode("column");
+    const calls: string[] = [];
+    const branch = new WidgetNode("column");
+    const field = new WidgetNode("text-field").onInputEvent(() => calls.push("field"));
+    branch.append(field);
+    first.append(branch);
+    const firstMount = first.mount(firstRenderer, "first");
+    const secondMount = second.mount(secondRenderer, "second");
+    const send = (renderer: RecordingRenderer) =>
+      renderer.emit({ type: "input", id: field.id, value: "x" });
+
+    send(firstRenderer);
+    second.append(branch);
+    expect(send(firstRenderer)).toEqual({ type: "ignored" });
+    send(secondRenderer);
+    first.append(branch);
+    expect(send(secondRenderer)).toEqual({ type: "ignored" });
+    send(firstRenderer);
+    expect(calls).toEqual(["field", "field", "field"]);
+    firstMount.dispose();
+    secondMount.dispose();
+  });
+
+  test("node lookup drops a subtree disposed during dispatch", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const calls: string[] = [];
+    const victim = new WidgetNode("column");
+    const nested = new WidgetNode("text-field").onInputEvent(() => calls.push("stale"));
+    victim.append(nested);
+    const trigger = new WidgetNode("text-field").onInputEvent(() => victim.dispose());
+    root.append(trigger).append(victim).mount(renderer, "desktop");
+
+    renderer.emit({ type: "input", id: trigger.id, value: "remove" });
+    expect(renderer.emit({ type: "input", id: nested.id, value: "late" })).toEqual({
+      type: "ignored",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  test("node lookup follows keyed each reorder and removal", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const keyed = new KeyedChildren<string, string>();
+    const calls: string[] = [];
+    const make = (key: string) => ({
+      node: new WidgetNode("text-field").onInputEvent(() => calls.push(key)),
+    });
+    const rows = (keys: string[]) => keyed.reconcile(keys, (key) => key, make);
+    const [a, b] = rows(["a", "b"]);
+    root.replaceChildren([a, b]);
+    const mounted = root.mount(renderer, "desktop");
+
+    root.replaceChildren(rows(["b", "a"]));
+    renderer.emit({ type: "input", id: a.id, value: "a" });
+    renderer.emit({ type: "input", id: b.id, value: "b" });
+    root.replaceChildren(rows(["b"]));
+    expect(renderer.emit({ type: "input", id: a.id, value: "late" })).toEqual({
+      type: "ignored",
+    });
+    expect(calls).toEqual(["a", "b"]);
+    mounted.dispose();
+  });
+
   test("drops child patches for a subtree removed before flush", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column");
@@ -3253,6 +3346,27 @@ describe("widget kernel", () => {
 });
 
 describe("content generations", () => {
+  test("node lookup replaces disposed generation content with a new generation", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const calls: string[] = [];
+    root.mount(renderer, "desktop");
+    const firstGeneration = root.beginContentGeneration();
+    const first = new WidgetNode("text-field").onInputEvent(() => calls.push("first"));
+    root.append(first);
+    renderer.emit({ type: "input", id: first.id, value: "one" });
+
+    firstGeneration();
+    expect(renderer.emit({ type: "input", id: first.id, value: "late" })).toEqual({
+      type: "ignored",
+    });
+    root.beginContentGeneration();
+    const second = new WidgetNode("text-field").onInputEvent(() => calls.push("second"));
+    root.append(second);
+    renderer.emit({ type: "input", id: second.id, value: "two" });
+    expect(calls).toEqual(["first", "second"]);
+  });
+
   test("disposing a generation restores state, children, handlers, and cleanups", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column").layout({ mode: "column" });

@@ -20,6 +20,7 @@ import type { EditingRequest, EditingPresentation } from "../platform/renderer/e
 // string protocol.
 
 import { flagLog, perfPhase } from "../platform/perf-debug.ts";
+import { readPersistentValue } from "../platform/renderer/persistent-storage.ts";
 import {
   describeBudgetWindow,
   forgetBudgetWindow,
@@ -295,6 +296,10 @@ function emptyState(): WidgetState {
 
 function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   if (node._root !== root) invalidateTooltip(node);
+  if (node._root !== root) {
+    node._root?.unindexNode(node);
+    root?.indexNode(node);
+  }
   node._root = root;
   node._detachedRoot = null;
   // Recompute only while attached. Clearing the root on dispose must keep
@@ -306,6 +311,7 @@ function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): 
 
 function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   invalidateTooltip(node);
+  node._root?.unindexNode(node);
   node._root = null;
   node._detachedRoot = root;
   if (root) node._hosted = !!root.environment;
@@ -1862,6 +1868,7 @@ export class WidgetNode {
       this.parent = null;
       const index = parent.childNodes.indexOf(this);
       if (index >= 0) parent.childNodes.splice(index, 1);
+      root?.unindexSubtree(this);
       parent.#queueChildren();
     }
     while (this.childNodes.length) this.childNodes[0].dispose();
@@ -1874,6 +1881,7 @@ export class WidgetNode {
     this._lifecycle = "disposed";
     this._publishLifecycle();
     if (root) root.queue({ type: "dispose", id: this.id });
+    root?.unindexNode(this);
     this._root = null;
     this._detachedRoot = null;
   }
@@ -2128,6 +2136,9 @@ const carriedEditing = new WeakMap<WidgetNode, TextEditingCarry>();
 
 class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
+  readonly #nodesById = new Map<WidgetId, WidgetNode>();
+  // Reload after enabling: localStorage["yore.kernel.indexDebug"] = "1".
+  readonly #indexDebug = readPersistentValue("yore.kernel.indexDebug") === "1";
   #childrenSources = new Map<WidgetId, WidgetNode>();
   readonly #editors = new Map<
     WidgetId,
@@ -2217,6 +2228,14 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     readonly environment?: UiEnvironment,
     readonly options: WidgetMountOptions = {},
   ) {
+    if (this.#indexDebug) console.info("[kernel-index] checking root", node.id);
+    // The renderer may report events during its first mount, before setRoot
+    // assigns ownership to the already-built widget tree.
+    const index = (node: WidgetNode): void => {
+      this.indexNode(node);
+      for (const child of node.childNodes) index(child);
+    };
+    index(node);
     this.semanticGroupScope = options.semanticGroupScope ?? createSemanticGroupScope();
     this.#checkController = mountedCheckControllerFor(this.semanticGroupScope);
     this.#checkContract = this.#createCheckContract();
@@ -2231,6 +2250,19 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   }
 
   readonly semanticGroupScope: SemanticGroupScope;
+
+  indexNode(node: WidgetNode): void {
+    this.#nodesById.set(node.id, node);
+  }
+
+  unindexNode(node: WidgetNode): void {
+    if (this.#nodesById.get(node.id) === node) this.#nodesById.delete(node.id);
+  }
+
+  unindexSubtree(node: WidgetNode): void {
+    this.unindexNode(node);
+    for (const child of node.childNodes) this.unindexSubtree(child);
+  }
 
   start(snapshot: RenderSnapshot): void {
     if (this.#started) return;
@@ -4446,15 +4478,30 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   }
 
   #find(id: WidgetId): WidgetNode | null {
-    const visit = (node: WidgetNode): WidgetNode | null => {
-      if (node.id === id) return node;
-      for (const child of node.childNodes) {
-        const found = visit(child);
-        if (found) return found;
-      }
-      return null;
+    const found = this.#nodesById.get(id) ?? null;
+    if (this.#indexDebug) this.#checkNodeIndex();
+    return found;
+  }
+
+  #checkNodeIndex(): void {
+    const visited = new Map<WidgetId, WidgetNode>();
+    const visit = (node: WidgetNode): void => {
+      if (node.lifecycle === "disposed") return;
+      visited.set(node.id, node);
+      for (const child of node.childNodes) visit(child);
     };
-    return visit(this.node);
+    visit(this.node);
+    if (
+      visited.size === this.#nodesById.size &&
+      [...visited].every(([id, node]) => this.#nodesById.get(id) === node)
+    )
+      return;
+    console.error("[kernel-index] index differs from live widget DFS", {
+      root: this.node.id,
+      indexed: [...this.#nodesById.keys()],
+      visited: [...visited.keys()],
+    });
+    throw new Error("[kernel-index] widget index is inconsistent");
   }
 
   #keyResult(
@@ -5249,6 +5296,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     attempt(() => this.renderer.unmount(this.#tree));
     forgetBudgetWindow(this.node.id);
     setRoot(this.node, null);
+    this.#nodesById.clear();
     if (this.node.lifecycle !== "disposed") attempt(() => setLifecycle(this.node, "detached"));
     this.#unmounting = false;
     if (failures.length === 1) throw failures[0];

@@ -136,7 +136,9 @@ export function resolveSizing(sizing: WidgetSizing, context: SizingContext): Par
       out[min] = value.min !== undefined ? px(value.min) : mode === "fill" ? px(0) : AUTO;
       continue;
     }
-    out[min] = value.min !== undefined ? px(value.min) : AUTO;
+    // Fill implies a zero minimum here too (as across a flow): otherwise a
+    // grid item or block child can never shrink below its content's size.
+    out[min] = value.min !== undefined ? px(value.min) : mode === "fill" ? px(0) : AUTO;
     if (mode === "fixed" && value.mode === "fixed") out[axis] = px(value.size);
     else if (context.container === "absolute")
       // Positioned: Fill is "stretch between my offsets" (the caller sets

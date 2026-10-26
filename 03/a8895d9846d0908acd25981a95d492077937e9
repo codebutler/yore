@@ -1,0 +1,21 @@
+blog/2026-10-26-internet-on-by-default.md
+  s_d95616513f2c20::t_4accaa6a4fbc63 6
+sdk/system/vnet/internal/wan/wisp-client.ts
+  s_d95616513f2c20::t_772545c328cdf1 558
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "03a8895d9846d0908acd25981a95d492077937e9",
+  "prompts": {},
+  "sessions": {
+    "s_d95616513f2c20": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a1f21cd-7267-4b3b-9782-3ced0e406662",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

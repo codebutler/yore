@@ -212,6 +212,26 @@ interface IndexRange {
   readonly to: number;
 }
 
+/** What an inline box reads as in `ParagraphSelectionText.words`. */
+const OBJECT = "\uFFFC";
+
+/** A paragraph's text in its index space (`SkiaParagraphText.selectionText`). */
+export interface ParagraphSelectionText {
+  /** How many indexes the paragraph has. */
+  readonly length: number;
+  /** One character per index (an inline box is U+FFFC), for word lookup. */
+  readonly words: string;
+  /** The text of [from, to), as it copies. */
+  slice(from: number, to: number): string;
+}
+
+/** A selected range a paragraph draw fills behind its glyphs. */
+export interface ParagraphSelection {
+  readonly from: number;
+  readonly to: number;
+  readonly color: InputColor;
+}
+
 export interface ParagraphMetrics {
   readonly width: number;
   readonly height: number;
@@ -1032,6 +1052,7 @@ export class SkiaParagraphText {
     paint: StyledParagraphPaint | null = null,
     wrap: readonly WrapBand[] | null = null,
     canvasText = false,
+    selection: ParagraphSelection | null = null,
   ): ParagraphMetrics {
     if (this.#wraps(style, width, wrap)) {
       // Each run of lines at the width its band leaves, where its band says.
@@ -1048,10 +1069,24 @@ export class SkiaParagraphText {
           paint,
           { from: segment.start, to: segment.end },
           canvasText,
+          selection,
         );
       return this.measure(value, style, width, styled, wrap);
     }
-    return this.#draw(canvas, value, style, x, y, width, color, styled, paint, null, canvasText);
+    return this.#draw(
+      canvas,
+      value,
+      style,
+      x,
+      y,
+      width,
+      color,
+      styled,
+      paint,
+      null,
+      canvasText,
+      selection,
+    );
   }
 
   #draw(
@@ -1066,6 +1101,7 @@ export class SkiaParagraphText {
     paint: StyledParagraphPaint | null,
     range: IndexRange | null,
     canvasText: boolean,
+    selection: ParagraphSelection | null,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
     const render = (paragraph: Paragraph, metrics: ParagraphMetrics, boxes: readonly Piece[]) => {
@@ -1079,15 +1115,8 @@ export class SkiaParagraphText {
         canvas.restore();
         return;
       }
-      const offset =
-        !style.ellipsis &&
-        (style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
-          ? style.align === "right"
-            ? width - metrics.width
-            : style.align === "center"
-              ? (width - metrics.width) / 2
-              : 0
-          : 0;
+      const offset = this.#alignOffset(style, width, metrics);
+      if (selection) this.#fillSelection(canvas, paragraph, selection, range, x + offset, y);
       canvas.drawParagraph(paragraph, x + offset, y);
       if (boxes.length && paint)
         this.#drawBoxes(canvas, paragraph, boxes, style, color, styled, paint, x + offset, y);
@@ -1511,77 +1540,19 @@ export class SkiaParagraphText {
     y: number,
     wrap: readonly WrapBand[] | null = null,
   ): number | null {
-    if (!this.#wraps(style, width, wrap))
-      return this.#linkAt(value, style, width, styled, x, y, null);
-    const segment = this.#segmentAt(this.#segments(value, style, width, styled, wrap), y);
-    return this.#linkAt(value, style, segment.width, styled, x - segment.left, y - segment.top, {
-      from: segment.start,
-      to: segment.end,
+    return this.#at(value, style, width, styled, x, y, wrap, null, (paragraph, px, py, from) => {
+      const index = this.#glyphUnder(paragraph, px, py, Infinity);
+      if (index === null) return null;
+      // A wrap segment's paragraph starts partway into the pieces.
+      const target = index + from;
+      let at = 0;
+      for (const piece of this.#collapse(value, style, styled).pieces ?? []) {
+        const length = pieceLength(piece);
+        if (target < at + length) return piece.range?.link ?? null;
+        at += length;
+      }
+      return null;
     });
-  }
-
-  #linkAt(
-    value: string,
-    style: TypographyState,
-    width: number,
-    styled: StyledParagraph,
-    x: number,
-    y: number,
-    range: IndexRange | null,
-  ): number | null {
-    let found: number | null = null;
-    this.#layout(
-      value,
-      style,
-      width,
-      this.kit.BLACK,
-      (paragraph, metrics) => {
-        const offset =
-          !style.ellipsis &&
-          (style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
-            ? style.align === "right"
-              ? width - metrics.width
-              : style.align === "center"
-                ? (width - metrics.width) / 2
-                : 0
-            : 0;
-        const px = x - offset;
-        const { pos } = paragraph.getGlyphPositionAtCoordinate(px, y);
-        const pieces = this.#collapse(value, style, styled).pieces ?? [];
-        for (const index of [pos, pos - 1]) {
-          if (index < 0) continue;
-          const [rect] = paragraph.getRectsForRange(
-            index,
-            index + 1,
-            this.kit.RectHeightStyle.Max,
-            this.kit.RectWidthStyle.Tight,
-          );
-          if (!rect) continue;
-          const [l, t, r, b] = rect.rect;
-          if (px < l || px > r || y < t || y > b) continue;
-          // A wrap segment's paragraph starts partway into the pieces.
-          const target = index + (range?.from ?? 0);
-          let at = 0;
-          for (const piece of pieces) {
-            const length = pieceLength(piece);
-            if (target < at + length) {
-              found = piece.range?.link ?? null;
-              break;
-            }
-            at += length;
-          }
-          break;
-        }
-      },
-      style.ellipsis,
-      styled,
-      null,
-      false,
-      undefined,
-      false,
-      range,
-    );
-    return found;
   }
 
   /** The word under (x, y), relative to the paragraph's top-left, laid out
@@ -1596,56 +1567,131 @@ export class SkiaParagraphText {
     y: number,
     wrap: readonly WrapBand[] | null = null,
   ): string {
-    if (!this.#wraps(style, width, wrap))
-      return this.#wordAt(value, style, width, styled, x, y, null);
-    const segment = this.#segmentAt(this.#segments(value, style, width, styled, wrap), y);
-    return this.#wordAt(value, style, segment.width, styled, x - segment.left, y - segment.top, {
-      from: segment.start,
-      to: segment.end,
-    });
+    return this.#at(
+      value,
+      style,
+      width,
+      styled,
+      x,
+      y,
+      wrap,
+      "",
+      (paragraph, px, py, _from, content) => {
+        const index = this.#glyphUnder(paragraph, px, py, content.length);
+        return index === null ? "" : wordAround(content, index);
+      },
+    );
   }
 
-  #wordAt(
+  /** The caret offset nearest (x, y), relative to the paragraph's top-left,
+   *  laid out at width as draw lays it out: an index into the paragraph's
+   *  index space (`selectionText`). A point past a line's end is that end;
+   *  above the first line or below the last, the line's nearest place. */
+  offsetAt(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     x: number,
     y: number,
-    range: IndexRange | null,
-  ): string {
-    let word = "";
-    this.#layout(
+    wrap: readonly WrapBand[] | null = null,
+  ): number {
+    if (style.vertical) return 0;
+    return this.#at(
       value,
       style,
       width,
+      styled,
+      x,
+      y,
+      wrap,
+      0,
+      (paragraph, px, py, from, content) =>
+        from +
+        Math.max(0, Math.min(content.length, paragraph.getGlyphPositionAtCoordinate(px, py).pos)),
+    );
+  }
+
+  /** The paragraph's text in its index space — what `offsetAt` and a
+   *  selection range count: one index per character, and one per inline box
+   *  (an icon or object box copies as nothing, a raised run as its text). */
+  selectionText(
+    value: string,
+    style: TypographyState,
+    styled: StyledParagraph | null,
+  ): ParagraphSelectionText {
+    const { pieces, content } = this.#collapse(value, style, styled);
+    if (!pieces)
+      return {
+        length: content.length,
+        words: content,
+        slice: (from, to) => content.slice(from, to),
+      };
+    const starts: number[] = [];
+    let length = 0;
+    let words = "";
+    for (const piece of pieces) {
+      starts.push(length);
+      length += pieceLength(piece);
+      words += piece.kind === "text" ? piece.text : piece.kind === "tab" ? "\t" : OBJECT;
+    }
+    return {
+      length,
+      words,
+      slice(from, to) {
+        let out = "";
+        pieces.forEach((piece, i) => {
+          const start = starts[i]!;
+          const end = start + pieceLength(piece);
+          if (end <= from || start >= to) return;
+          if (piece.kind === "text") out += piece.text.slice(Math.max(0, from - start), to - start);
+          else if (piece.kind !== "icon" && piece.kind !== "box") out += piece.text;
+        });
+        return out;
+      },
+    };
+  }
+
+  /** Lays the paragraph out at width as draw does — the wrap segment holding
+   *  y, when it sits beside floats — and asks `use` with the point in that
+   *  paragraph's frame (the alignment offset of an overflowing single line
+   *  removed), the segment's first index, and its content. */
+  #at<T>(
+    value: string,
+    style: ParagraphTypography,
+    width: number,
+    styled: StyledParagraph | null,
+    x: number,
+    y: number,
+    wrap: readonly WrapBand[] | null,
+    fallback: T,
+    use: (paragraph: Paragraph, x: number, y: number, from: number, content: string) => T,
+  ): T {
+    let range: IndexRange | null = null;
+    let lineWidth = width;
+    let px = x;
+    let py = y;
+    if (this.#wraps(style, width, wrap)) {
+      const segment = this.#segmentAt(this.#segments(value, style, width, styled, wrap), y);
+      range = { from: segment.start, to: segment.end };
+      lineWidth = segment.width;
+      px -= segment.left;
+      py -= segment.top;
+    }
+    let result = fallback;
+    this.#layout(
+      value,
+      style,
+      lineWidth,
       this.kit.BLACK,
       (paragraph, metrics, _boxes, content) => {
-        const offset =
-          !style.ellipsis &&
-          (style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
-            ? style.align === "right"
-              ? width - metrics.width
-              : style.align === "center"
-                ? (width - metrics.width) / 2
-                : 0
-            : 0;
-        const px = x - offset;
-        const { pos } = paragraph.getGlyphPositionAtCoordinate(px, y);
-        for (const index of [pos, pos - 1]) {
-          if (index < 0 || index >= content.length) continue;
-          const [rect] = paragraph.getRectsForRange(
-            index,
-            index + 1,
-            this.kit.RectHeightStyle.Max,
-            this.kit.RectWidthStyle.Tight,
-          );
-          if (!rect) continue;
-          const [l, t, r, b] = rect.rect;
-          if (px < l || px > r || y < t || y > b) continue;
-          word = wordAround(content, index);
-          break;
-        }
+        result = use(
+          paragraph,
+          px - this.#alignOffset(style, lineWidth, metrics),
+          py,
+          range?.from ?? 0,
+          content,
+        );
       },
       style.ellipsis,
       styled,
@@ -1655,7 +1701,76 @@ export class SkiaParagraphText {
       false,
       range,
     );
-    return word;
+    return result;
+  }
+
+  /** Fills the part of `selection` this paragraph (or wrap segment `range`)
+   *  holds, behind where its glyphs will be drawn at (x, y). */
+  #fillSelection(
+    canvas: Canvas,
+    paragraph: Paragraph,
+    selection: ParagraphSelection,
+    range: IndexRange | null,
+    x: number,
+    y: number,
+  ): void {
+    const from = range?.from ?? 0;
+    const start = Math.max(selection.from, from) - from;
+    const end = Math.min(selection.to, range?.to ?? Infinity) - from;
+    if (end <= start) return;
+    const rects = paragraph.getRectsForRange(
+      start,
+      end,
+      this.kit.RectHeightStyle.Max,
+      this.kit.RectWidthStyle.Tight,
+    );
+    if (!rects.length) return;
+    const fill = new this.kit.Paint();
+    try {
+      fill.setColor(selection.color);
+      for (const { rect } of rects)
+        canvas.drawRect(
+          this.kit.LTRBRect(x + rect[0], y + rect[1], x + rect[2], y + rect[3]),
+          fill,
+        );
+    } finally {
+      fill.delete();
+    }
+  }
+
+  /** How far draw moves an overflowing single line (or a `nowrap` one) for
+   *  its alignment. */
+  #alignOffset(style: TypographyState, width: number, metrics: ParagraphMetrics): number {
+    if (
+      style.ellipsis ||
+      !(style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
+    )
+      return 0;
+    return style.align === "right"
+      ? width - metrics.width
+      : style.align === "center"
+        ? (width - metrics.width) / 2
+        : 0;
+  }
+
+  /** The index of the glyph whose box holds (x, y), below `limit`; null off
+   *  every glyph. */
+  #glyphUnder(paragraph: Paragraph, x: number, y: number, limit: number): number | null {
+    const { pos } = paragraph.getGlyphPositionAtCoordinate(x, y);
+    for (const index of [pos, pos - 1]) {
+      if (index < 0 || index >= limit) continue;
+      const [rect] = paragraph.getRectsForRange(
+        index,
+        index + 1,
+        this.kit.RectHeightStyle.Max,
+        this.kit.RectWidthStyle.Tight,
+      );
+      if (!rect) continue;
+      const [l, t, r, b] = rect.rect;
+      if (x < l || x > r || y < t || y > b) continue;
+      return index;
+    }
+    return null;
   }
 
   #rangeTextStyle(

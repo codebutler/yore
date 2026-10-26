@@ -8,11 +8,16 @@
 // DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
 // tsconfig.nodom.json.
 
-import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
+import {
+  chooseDocument,
+  noteDocumentRecent,
+  type DocumentCfg,
+} from "../../sdk/system/documents.ts";
 import { list, readBlob, stat, watch, type FileEntry } from "../../sdk/system/files.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
-import { SYSTEMS, systemForFilename } from "./manifest.ts";
+import { ROM_EXTS, SYSTEMS, systemForFilename } from "./manifest.ts";
 import { Box, Canvas, IconGrid, hexColor as hex, Text } from "../../sdk/gui/toolkit.ts";
 import { startRetro, type RetroSession } from "../../sdk/lib/retro.ts";
 import type { RetroView } from "./view.ts";
@@ -203,6 +208,20 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     }
   }
 
+  // Open ROM… is the desktop's document dialog: ROMs only, with the games
+  // opened lately on its Recent tab.
+  const roms: DocumentCfg = {
+    appLabel: "Retro",
+    fileIcon: "px-gamepad",
+    canCreate: false,
+    fileAccept: ROM_EXTS.map((extension) => `.${extension}`).join(","),
+    startFolder: "/Home",
+    open: async (path) => {
+      const entry = await stat(path);
+      if (entry) await loadRom(entry);
+    },
+  };
+
   async function loadRom(entryVal: unknown): Promise<void> {
     const entry = entryVal as {
       path: string;
@@ -226,6 +245,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     let buf: ArrayBuffer;
     try {
       buf = await (await readBlob(entry.path)).arrayBuffer();
+      noteDocumentRecent(roms, entry.path);
     } catch (e) {
       if (typeof entry.file === "string") {
         try {
@@ -294,15 +314,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
   }
 
   async function openRomPicker(): Promise<void> {
-    const path = await openFileDialog({
-      title: "Open ROM",
-      folder: "/Home",
-      okLabel: "Open",
-      parent: parentWindow,
-    });
-    if (!path) return;
-    const entry = await stat(path);
-    if (entry) await loadRom(entry);
+    await chooseDocument(roms, { parent: parentWindow });
   }
 
   const updateButtons = (): void => {

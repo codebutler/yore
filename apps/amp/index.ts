@@ -48,7 +48,7 @@ import {
 } from "../../sdk/system/tray.ts";
 import { openMenu, openContextMenu } from "../../sdk/gui/menu.ts";
 import { Menu, type Window, type WindowKeySample } from "../../sdk/gui/toolkit.ts";
-import { openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
+import { getProc, openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi-playback.ts";
 import { createBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
@@ -66,7 +66,11 @@ import { createAmpStore } from "./store.ts";
 import { createAmpDriver } from "./amp-window.ts";
 import { buildControlsView, buildPlaylistView, buildSequencerView, buildVizView } from "./view.ts";
 import type { PanelId } from "./store.ts";
-import { openFileDialog } from "../../sdk/system/dialog.ts";
+import {
+  chooseDocument,
+  noteDocumentRecent,
+  type DocumentCfg,
+} from "../../sdk/system/documents.ts";
 
 // Default cluster geometry (multiples of the 10px cell grid).
 const PLAYER_W = 360;
@@ -1000,6 +1004,7 @@ export function create() {
   // ── file opening ──────────────────────────────────────────────────────────
   async function openFile(entry: AmpOpenEntry | null | undefined): Promise<void> {
     if (!entry) return;
+    if (entry.path) noteDocumentRecent(music, entry.path);
     if (entry.path && isMidiEntry(entry)) {
       // Explicit Open re-reads the file so edits since the previous playback
       // are heard even when the same inode is already selected.
@@ -1017,13 +1022,24 @@ export function create() {
     return openAndPlay(item);
   }
 
+  // Eject is the desktop's document dialog: music only, with the files
+  // played lately on its Recent tab.
+  const music: DocumentCfg = {
+    appLabel: "Amp",
+    fileIcon: "px-audio-waveform",
+    canCreate: false,
+    fileAccept: "audio/*,.mid,.midi,.rmi",
+    startFolder: "/Home/Music",
+    open: (path) => openPath(path),
+  };
+
+  // A screen modal, not a sheet: the player window is smaller than the
+  // dialog, and the cluster's other windows would paint over a sheet on it.
   async function openFilePicker(): Promise<void> {
-    const path = await openFileDialog({
-      title: "Open Music",
-      folder: "/Home/Music",
-      okLabel: "Open",
-    });
-    if (!path) return;
+    await chooseDocument(music, { signal: getProc("amp").signal });
+  }
+
+  async function openPath(path: string): Promise<void> {
     let entry: AmpOpenEntry | undefined;
     try {
       const record = await vfsStat(path);

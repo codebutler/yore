@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-26T21:09:28Z</updated>
+  <updated>2026-10-26T21:26:00Z</updated>
+  <entry>
+    <title>A hundred thousand characters behind one caret</title>
+    <id>2026-10-26-long-lines-belong-in-the-text-worker</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-long-lines-belong-in-the-text-worker.md"/>
+    <published>2026-10-26T21:26:00Z</published>
+    <updated>2026-10-26T21:26:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="performance"/>
+    <category term="skia"/>
+    <category term="editing"/>
+    <category term="workers"/>
+    <summary>Long plain-text editor lines now keep their native paragraphs in the existing text worker. Exact geometry comes back on demand, while clipped tiles keep painting and the desktop stays responsive.</summary>
+    <content type="text/markdown" src="2026-10-26-long-lines-belong-in-the-text-worker.md"/>
+  </entry>
   <entry>
     <title>The layout was not where we thought</title>
     <id>2026-10-26-the-layout-was-not-where-we-thought</id>

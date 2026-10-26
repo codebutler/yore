@@ -58,7 +58,11 @@ export class Select extends Widget {
   /** Makes a drop-down list of options. */
   constructor(entries: readonly SelectEntry[] = []) {
     super("box", "select");
-    this.#label = new Text().style("inline").grow().minW(0).nowrap().ellipsis().noPointer();
+    // Basis auto, not grow()'s 0: a Select that hugs its content sizes from
+    // the label's text. A browser measures the text even at basis 0, but
+    // Yoga (the Skia renderer's layout) sizes the row from the basis and
+    // gave the label no width at all.
+    this.#label = new Text().style("inline").growAuto().minW(0).nowrap().ellipsis().noPointer();
     this.#caret = new Icon("chevron-down-2").w(14).h(14).flexNone().noPointer().opacity(0.55);
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
       .bindSelected(this.#open)

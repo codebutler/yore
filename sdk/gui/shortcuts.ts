@@ -44,6 +44,38 @@ export function parseChord(chord: string): Chord {
   return out;
 }
 
+/** The parts of a key press a chord is matched against. */
+export interface ChordSample {
+  readonly key: string;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  /** Whether the focus is in a text field. */
+  readonly inText: boolean;
+  /** Whether the focus is in a control that uses the key itself (a list's arrows). */
+  readonly inLocalControl?: boolean;
+}
+
+/** Whether a key press runs a parsed chord: plain chords yield to text fields and local controls. */
+export function chordMatches(c: Chord, e: ChordSample): boolean {
+  if (c.key !== e.key.toLowerCase()) return false;
+  const hasModifier = c.ctrl || c.meta || c.mod;
+  // Typing wins: plain bindings step aside while a text input has focus.
+  if (!hasModifier && e.inText) return false;
+  // Focused retained controls (splitters, listboxes, trees, etc.) get the
+  // same first refusal for their unmodified navigation keys.
+  if (!hasModifier && e.inLocalControl) return false;
+  if (c.mod ? !(e.ctrl || e.meta) : c.ctrl !== e.ctrl || c.meta !== e.meta) return false;
+  if (c.alt !== e.alt) return false;
+  // Shift is part of the produced character for printable keys ("+" is
+  // shift+"=") — only enforce it for special keys (arrows, home/end, enter…),
+  // where a shifted press usually means selection and must pass through.
+  if (c.key.length > 1 && c.shift !== e.shift) return false;
+  if (c.key.length === 1 && c.shift && !e.shift) return false;
+  return true;
+}
+
 const KEY_NAMES: Readonly<Record<string, string>> = {
   arrowup: "Up",
   arrowdown: "Down",

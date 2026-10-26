@@ -23,6 +23,7 @@ import { Font as T_Font } from "../../../../std/font.ts";
 import type { AxisSizing as S_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
+import { wrapCommand } from "../commands/host.ts";
 import { wrapDocument } from "../document/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
@@ -1938,6 +1939,27 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       getMenu: (_a, _c) => {
         const r = o.getMenu();
         return r == null ? null : wrapMenu.wrap(r);
+      },
+      addCommand: (a, _c) => {
+        o.addCommand(wrapCommand.unwrap(a.command));
+      },
+      removeCommand: (a, _c) => {
+        o.removeCommand(a.id);
+      },
+      commands: (_a, _c) => {
+        const r = o.commands();
+        return r.map((x) => wrapCommand.wrap(x));
+      },
+      command: (a, _c) => {
+        const r = o.command(a.id);
+        return r == null ? null : wrapCommand.wrap(r);
+      },
+      titleCommands: (a, _c) => {
+        o.titleCommands([...a.entries]);
+      },
+      getTitleCommands: (_a, _c) => {
+        const r = o.getTitleCommands();
+        return [...r];
       },
       show: (_a, c) => {
         o.show(c.window, c.signal, c.drawing ?? undefined, c.app);

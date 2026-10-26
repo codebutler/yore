@@ -2767,6 +2767,16 @@ class Window is Widget {
   // menu is live: bind its items' state, or fill it from `onOpen`.
   menu=(value as Menu)
 
+  // Sets the commands the title palette lists, in order: command ids, and
+  // "separator" for a rule between groups. An id the window has no command
+  // for is skipped when the palette is drawn.
+  titleCommands as List(of String)
+
+  // Sets the commands the title palette lists, in order: command ids, and
+  // "separator" for a rule between groups. An id the window has no command
+  // for is skipped when the palette is drawn.
+  titleCommands=(value as List(of String))
+
   // The document the window shows, or null when it shows none.
   document as Document or Null // read-only
 
@@ -2828,6 +2838,28 @@ class Window is Widget {
 
   // The window's titlebar menu, or null.
   getMenu() as Menu or Null
+
+  // Adds a command to the window: its key chords run it while the window has
+  // the focus, and the title palette and menus can list it. Throws when the
+  // window already has a command with the same id.
+  addCommand(command as Command) as Window
+
+  // Takes the command with this id off the window, and its keys with it.
+  removeCommand(id as String) as Window
+
+  // The window's commands in the order they were added.
+  commands() as List(of Command)
+
+  // The command with this id, or null.
+  command(id as String) as Command or Null
+
+  // Sets the commands the title palette lists, in order: command ids, and
+  // "separator" for a rule between groups. An id the window has no command
+  // for is skipped when the palette is drawn.
+  titleCommands(entries as List(of String)) as Window
+
+  // The command ids and separators the title palette lists.
+  getTitleCommands() as List(of String)
 
   // Shows the window. The first time, it goes on the desktop as a window of
   // the program `owner` belongs to (a script's own window, supplied for it);

@@ -47,6 +47,8 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
 import { openMenu } from "../menu-engine.ts";
 import { menuForShortcut, type Menu } from "../menu-tree.ts";
+import type { Command } from "../../commands.ts";
+import { chordMatches, parseChord } from "../../shortcuts.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
@@ -579,6 +581,85 @@ export class Window extends WindowBody {
   /** The window's titlebar menu, or null. */
   getMenu(): Menu | null {
     return this.#menu;
+  }
+
+  readonly #commands = signal<readonly Command[]>([]);
+  readonly #titleCommands = signal<readonly string[]>([]);
+  #commandKeys = false;
+
+  /**
+   * Adds a command to the window: its key chords run it while the window
+   * has the focus, and the title palette and menus can list it. Throws when
+   * the window already has a command with the same id.
+   *
+   * @example
+   * ```wren
+   * import "gui/commands" for Command
+   * import "gui/toolkit" for Window
+   * var win = Window.new().title("Notes")
+   * win.addCommand(Command.new("save", "Save").shortcut("mod+s"))
+   * System.print(win.command("save").getLabel()) //> Save
+   * ```
+   */
+  addCommand(command: Command): this {
+    if (untrack(() => this.#commands.get()).some((c) => c.id === command.id)) {
+      throw new Error(`duplicate command id: ${command.id}`);
+    }
+    this.#commands.set([...untrack(() => this.#commands.get()), command]);
+    if (!this.#commandKeys) {
+      this.#commandKeys = true;
+      this.onKeyStroke((sample) => {
+        if (sample.kind !== "down" || sample.repeat) return;
+        for (const command of untrack(() => this.#commands.get())) {
+          for (const chord of command.getShortcuts()) {
+            if (!chordMatches(parseChord(chord), sample)) continue;
+            // A disabled command leaves its key for whoever is next.
+            if (!command.run()) continue;
+            return { type: "consume" };
+          }
+        }
+        return;
+      });
+    }
+    return this;
+  }
+
+  /** Takes the command with this id off the window, and its keys with it. */
+  removeCommand(id: string): this {
+    this.#commands.set(untrack(() => this.#commands.get()).filter((c) => c.id !== id));
+    return this;
+  }
+
+  /** The window's commands in the order they were added. */
+  commands(): readonly Command[] {
+    return this.#commands.get();
+  }
+
+  /** The command with this id, or null. */
+  command(id: string): Command | null {
+    return this.#commands.get().find((c) => c.id === id) ?? null;
+  }
+
+  /**
+   * Sets the commands the title palette lists, in order: command ids, and
+   * "separator" for a rule between groups. An id the window has no command
+   * for is skipped when the palette is drawn.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * var win = Window.new().titleCommands(["save", "separator", "print"])
+   * System.print(win.getTitleCommands().count) //> 3
+   * ```
+   */
+  titleCommands(entries: readonly string[]): this {
+    this.#titleCommands.set(entries.slice());
+    return this;
+  }
+
+  /** The command ids and separators the title palette lists. */
+  getTitleCommands(): readonly string[] {
+    return this.#titleCommands.get();
   }
 
   protected override printDefaults(): PrintOptions {

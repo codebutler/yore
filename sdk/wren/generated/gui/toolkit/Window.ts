@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Command } from "../commands/Command.ts";
 import { Document } from "../document/Document.ts";
 import { Menu } from "./Menu.ts";
 import { PageSetup } from "./PageSetup.ts";
@@ -112,6 +113,14 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Menu, Window\nvar file = Menu.new()\nfile.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })\nvar win = Window.new().title("Notes").menu(file)\nSystem.print(win.getMenu().items().count) //> 1\n```',
       },
     ),
+    titleCommands: prop(
+      t.list(t.string),
+      'Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.',
+      {
+        wren: { get: "return this.getTitleCommands()", set: "this.titleCommands(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().titleCommands(["save", "separator", "print"])\nSystem.print(win.getTitleCommands().count) //> 3\n```',
+      },
+    ),
     document: prop(
       t.optional(t.handle(Document)),
       "The document the window shows, or null when it shows none.",
@@ -193,6 +202,46 @@ export const Window = defineClass("Window", {
       },
     ),
     getMenu: method({}, t.optional(t.handle(Menu)), "The window's titlebar menu, or null."),
+    addCommand: method(
+      { command: t.handle(Command) },
+      t.void,
+      "Adds a command to the window: its key chords run it while the window has the focus, and the title palette and menus can list it. Throws when the window already has a command with the same id.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/commands" for Command\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nwin.addCommand(Command.new("save", "Save").shortcut("mod+s"))\nSystem.print(win.command("save").getLabel()) //> Save\n```',
+      },
+    ),
+    removeCommand: method(
+      { id: t.string },
+      t.void,
+      "Takes the command with this id off the window, and its keys with it.",
+      { fluent: true },
+    ),
+    commands: method(
+      {},
+      t.list(t.handle(Command)),
+      "The window's commands in the order they were added.",
+    ),
+    command: method(
+      { id: t.string },
+      t.optional(t.handle(Command)),
+      "The command with this id, or null.",
+    ),
+    titleCommands: method(
+      { entries: t.list(t.string) },
+      t.void,
+      'Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.',
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().titleCommands(["save", "separator", "print"])\nSystem.print(win.getTitleCommands().count) //> 3\n```',
+      },
+    ),
+    getTitleCommands: method(
+      {},
+      t.list(t.string),
+      "The command ids and separators the title palette lists.",
+    ),
     show: method(
       {},
       t.void,

@@ -12,11 +12,10 @@
 // together. This is the deliberate DOM adaptation: GPUI's authoring structure
 // without the immediate-mode redraw that would blow away live DOM state.
 
-import type { WindowKeySample } from "./internal/widgets/window.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "../std/signal.ts";
 import type { Window } from "./internal/widgets/window.ts";
 import type { PaletteCommand } from "./internal/palette-commands.ts";
-import { formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
+import { chordMatches, formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
 export { formatShortcut } from "./shortcuts.ts";
@@ -114,24 +113,6 @@ export interface ViewCx {
 // component — a function, not a class with render().
 export type ViewRoot = Window;
 export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
-
-function chordMatches(c: Chord, e: WindowKeySample): boolean {
-  if (c.key !== e.key.toLowerCase()) return false;
-  const hasModifier = c.ctrl || c.meta || c.mod;
-  // Typing wins: plain bindings step aside while a text input has focus.
-  if (!hasModifier && e.inText) return false;
-  // Focused retained controls (splitters, listboxes, trees, etc.) get the
-  // same first refusal for their unmodified navigation keys.
-  if (!hasModifier && e.inLocalControl) return false;
-  if (c.mod ? !(e.ctrl || e.meta) : c.ctrl !== e.ctrl || c.meta !== e.meta) return false;
-  if (c.alt !== e.alt) return false;
-  // Shift is part of the produced character for printable keys ("+" is
-  // shift+"=") — only enforce it for special keys (arrows, home/end, enter…),
-  // where a shifted press usually means selection and must pass through.
-  if (c.key.length > 1 && c.shift !== e.shift) return false;
-  if (c.key.length === 1 && c.shift && !e.shift) return false;
-  return true;
-}
 
 // Build `setup` against `window` under a Solid ownership root, so all of its
 // bindings/effects/entities auto-dispose together when `dispose` is called.

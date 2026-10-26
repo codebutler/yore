@@ -1,0 +1,32 @@
+docs/collection-windowing.md
+  s_8e3a4c3b309d8c::t_515d27127d6510 11
+sdk/gui/internal/widgets/sidebar.ts
+  s_8e3a4c3b309d8c::t_d01c665194403e 97-101
+  s_8e3a4c3b309d8c::t_0741a34fcf8f95 105-107
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_8e3a4c3b309d8c::t_72551705c9cc3d 14,56-65,69
+  s_8e3a4c3b309d8c::t_926c800378ce19 66-68
+  s_8e3a4c3b309d8c::t_426b6aebe212e7 70-71
+sdk/gui/internal/widgets/property-grid.ts
+  s_8e3a4c3b309d8c::t_d01c665194403e 517-525,773-777
+sdk/gui/internal/widgets/sidebar.test.ts
+  s_8e3a4c3b309d8c::t_72551705c9cc3d 3,6,24-33
+  s_8e3a4c3b309d8c::t_926c800378ce19 34-36
+  s_8e3a4c3b309d8c::t_e13ec6fabacd00 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b296aa0e2d9a8f72ad40ed2723ab2fd6498d0ec3",
+  "prompts": {},
+  "sessions": {
+    "s_8e3a4c3b309d8c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e242-7082-b90a-e2cceab50744",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -91,9 +91,11 @@ nothing left to do. The store's `pickArchive`/`openViaPicker`/`setOnTitle`
 plumbing went with it.
 
 The window recorded recents through `noteDocumentRecent`, a helper for "an
-app that opens documents without a document window". Archiver was the only
-caller. Document windows record their own recents, so the helper and its
-line in the rules file are gone.
+app that opens documents without a document window". Archiver was its only
+caller when this started, so the first pass deleted it. By merge time `main`
+had given it five new callers (Wine, Amp, Flash, Retro, WASM-4), so it
+stayed. Archiver just stopped calling it: document windows record their own
+recents.
 
 One small trap: the old code relied on `mountToolkitInstanceWindow`'s cache to
 reuse a window, then re-ran `loadArchive` on it anyway. With `followById` in

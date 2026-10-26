@@ -326,6 +326,7 @@ test("Window exposes guest chrome and state through semantic commands", () => {
     collapsed: false,
     maximized: false,
     attention: false,
+    notResponding: false,
     offDesktop: false,
     taskButtonHidden: false,
     pinned: false,

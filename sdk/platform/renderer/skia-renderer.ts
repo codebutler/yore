@@ -125,6 +125,7 @@ import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./sc
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
 import { noteWindowPicture, forgetWindowPicture } from "./skia-picture-debug.ts";
+import { windowWorkDeferred } from "../window-work.ts";
 import { windowBudget } from "../window-budget.ts";
 import { frameDebug, frameDebugUnmount } from "./skia-frame-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
@@ -897,6 +898,9 @@ export class SkiaTree {
   /** A completed window raster, owned by this mounted lifetime. */
   cachedPicture: Image | null = null;
   #pictureInputs: unknown = null;
+  #pictureRect: Rect | null = null;
+  #pictureBody: Rect | null = null;
+  #pictureScale = 1;
   #paintRevision = 0;
   #layoutRevision = 0;
 
@@ -908,6 +912,10 @@ export class SkiaTree {
   /** Reuse only a complete presentation. Animated paints continue sampling
    * their clock; asynchronous producers invalidate this tree alone. */
   paintCached(canvas: SkiaCanvas): void {
+    if (windowWorkDeferred(this.scene.rootId) && this.cachedPicture) {
+      this.#drawCachedPicture(canvas);
+      return;
+    }
     const paint = (canvas: SkiaCanvas) =>
       this.painter.paint(
         canvas,
@@ -918,10 +926,7 @@ export class SkiaTree {
       );
     // Other roots may intentionally paint outside their layout bounds. Window
     // frames use the same 16px capture gutter as window-effect snapshots.
-    if (
-      this.scene.get(this.scene.rootId).kind !== "application-window" ||
-      this.windowMirrors.size
-    ) {
+    if (this.scene.get(this.scene.rootId).kind !== "application-window") {
       paint(canvas);
       return;
     }
@@ -946,6 +951,9 @@ export class SkiaTree {
     };
     const reuse =
       this.cachedPicture !== null &&
+      // Mirrors depend on another tree's live presentation. Capture each time
+      // so a suspended mirror window still has a last completed picture.
+      this.windowMirrors.size === 0 &&
       !this.painter.animating &&
       !this.widgetMotion.active &&
       plainEqual(inputs, this.#pictureInputs);
@@ -973,19 +981,66 @@ export class SkiaTree {
         const next = backing.makeImageSnapshot();
         this.cachedPicture?.delete();
         this.cachedPicture = next;
+        this.#pictureRect = { ...rect };
+        this.#pictureScale = scale;
+        const body = this.scene
+          .get(this.scene.rootId)
+          .children.find((id) => this.scene.get(id).kind === "window-body");
+        this.#pictureBody = body === undefined ? null : { ...this.layout.windowBodyViewport(body) };
         this.#pictureInputs = plainClone(inputs);
       } finally {
         backing.dispose();
       }
     }
-    const rect = this.layout.get(this.scene.rootId).rect;
+    this.#drawCachedPicture(canvas);
+  }
+
+  #drawCachedPicture(canvas: SkiaCanvas): void {
+    const rect = this.#pictureRect!;
     canvas.save();
     try {
       canvas.translate(rect.left - 16, rect.top - 16);
-      canvas.scale(1 / scale, 1 / scale);
+      canvas.scale(1 / this.#pictureScale, 1 / this.#pictureScale);
       canvas.drawImage(this.cachedPicture!, 0, 0);
     } finally {
       canvas.restore();
+    }
+    if (!this.frameProjectionState?.notResponding) return;
+    // Frame-owned presentation over the last completed image. No body walk,
+    // text remeasurement or app callback is needed to identify the stall.
+    const { kit, palette, text } = this.target;
+    const paint = new kit.Paint();
+    try {
+      const body = this.#pictureBody;
+      paint.setColor(kit.Color(...palette.background.rgb, 0.55));
+      if (body) canvas.drawRect(kit.LTRBRect(body.left, body.top, body.right, body.bottom), paint);
+      const options = this.scene.get(this.scene.rootId).state.content.windowFrame;
+      const title = `${(options?.label ?? options?.name ?? "Window").slice(0, 70)} (Not Responding)`;
+      const height = Math.max(20, (body?.top ?? rect.top + 20) - rect.top);
+      canvas.save();
+      canvas.clipRect(
+        kit.LTRBRect(rect.left + 45, rect.top + 2, rect.right - 45, rect.top + height - 2),
+        kit.ClipOp.Intersect,
+        false,
+      );
+      paint.setColor(kit.Color(...palette.background.rgb, 1));
+      canvas.drawRect(
+        kit.LTRBRect(rect.left + 45, rect.top + 2, rect.right - 45, rect.top + height - 2),
+        paint,
+      );
+      paint.setColor(kit.Color(...palette.foreground.rgb, 1));
+      text.draw(
+        canvas,
+        title,
+        { family: "ui", size: 14, align: "center" },
+        rect.left + 45,
+        rect.top + 2,
+        Math.max(1, rect.width - 90),
+        paint,
+      );
+      canvas.restore();
+    } finally {
+      paint.delete();
     }
   }
 
@@ -1425,6 +1480,7 @@ export class SkiaTree {
 
   flush(expandedOnly = false): void {
     if (this.stopped) throw new Error("Skia tree is unmounted");
+    if (windowWorkDeferred(this.scene.rootId) && this.cachedPicture) return;
     const motionWasActive = this.widgetMotion.active;
     if (motionWasActive) this.#motionTime = this.target.clock?.now() ?? performance.now();
     const inputs = this.#layoutInputs(expandedOnly);
@@ -2639,6 +2695,7 @@ export class SkiaWidgetRenderer
           tree.target.scale !== target.scale
         )
           throw new Error("Composed Skia roots must share a surface, engine, and scale");
+        if (windowWorkDeferred(tree.scene.rootId) && tree.cachedPicture) continue;
         const charge = budget.begin(tree.scene.rootId, "paint");
         try {
           this.#observing = "flush";
@@ -7216,6 +7273,7 @@ export class SkiaWidgetRenderer
       "collapsed",
       "maximized",
       "attention",
+      "notResponding",
       "offDesktop",
       "taskButtonHidden",
       "pinned",

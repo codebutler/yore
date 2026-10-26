@@ -475,6 +475,28 @@ export class DomWindowFrameAttachment {
    *  html-in-canvas hosts the element stays opaque and flat (an animating
    *  opacity freezes in the host's raster cache) and the compositor fades
    *  the alpha published in `--yore-presence-alpha`. */
+  private notRespondingLabel: HTMLElement | null = null;
+  private responsiveOpacity: string | null = null;
+  private paintResponsiveness(notResponding: boolean): void {
+    if (notResponding && this.titleLabel && !this.notRespondingLabel) {
+      this.notRespondingLabel = this.element.ownerDocument.createElement("span");
+      this.notRespondingLabel.textContent = " (Not Responding)";
+      this.titleLabel.after(this.notRespondingLabel);
+    } else if (!notResponding) {
+      this.notRespondingLabel?.remove();
+      this.notRespondingLabel = null;
+    }
+    if (this.bodyHost) {
+      if (notResponding) {
+        this.responsiveOpacity ??= this.bodyHost.style.opacity;
+        this.bodyHost.style.opacity = "0.45";
+      } else if (this.responsiveOpacity !== null) {
+        this.bodyHost.style.opacity = this.responsiveOpacity;
+        this.responsiveOpacity = null;
+      }
+    }
+  }
+
   private paintPresence(state: { visible: boolean; active: boolean | undefined }): void {
     const target = presenceTarget({
       visible: state.visible,
@@ -1488,6 +1510,7 @@ export class DomWindowFrameAttachment {
         // an inactive paper window hides, an unsaved close turns red).
         this.chromeState = state;
         this.paintPresence(state);
+        this.paintResponsiveness(state.notResponding);
         this.onChromeChange?.();
         this.paintBodyEdge();
         // Hiding a focused native title descendant may synchronously dispatch
@@ -1554,6 +1577,7 @@ export class DomWindowFrameAttachment {
         this.frameProjectionAcceptedState = previousState;
         this.chromeState = previousState;
         this.paintPresence(previousState ?? { visible: false, active: undefined });
+        this.paintResponsiveness(previousState?.notResponding ?? false);
         this.onChromeChange?.();
         this.paintBodyEdge();
         rolledBack = true;

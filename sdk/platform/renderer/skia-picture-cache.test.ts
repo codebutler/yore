@@ -1,3 +1,5 @@
+import { ownWindowWork } from "../window-work.ts";
+import { windowSystem } from "../../gui/internal/window-system.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -90,6 +92,27 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
     root.setActive(true);
     draw();
     expect(walks).toBe(6);
+    const work = ownWindowWork(root.frameId());
+    try {
+      work.set(true);
+      windowSystem(root).applyFrameState({ notResponding: true });
+      const layout = tree.layout.flush.bind(tree.layout);
+      tree.layout.flush = () => {
+        throw new Error("Suspended layout ran");
+      };
+      caption.text("Pending while suspended");
+      mounted.flush();
+      const stalled = draw();
+      expect(walks).toBe(6);
+      expect(stalled).not.toEqual(dark);
+      tree.layout.flush = layout;
+      work.set(false);
+      windowSystem(root).applyFrameState({ notResponding: false });
+      expect(draw()).not.toEqual(stalled);
+      expect(walks).toBe(7);
+    } finally {
+      work.dispose();
+    }
   } finally {
     mounted.dispose();
     expect(tree.cachedPicture).toBeNull();

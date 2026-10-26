@@ -34,3 +34,56 @@ export function textareaEdit(document: string, value: string, anchor: number, fo
   const offsets = textareaProjection(result).offsets;
   return { edit, selection: { anchor: offsets[anchor], focus: offsets[focus] } };
 }
+
+export interface TextareaWindow {
+  readonly from: number;
+  readonly to: number;
+  readonly text: string;
+}
+
+/** Keep Chromium's editable textarea small even when the shared document is huge. */
+export function textareaWindow(
+  document: string,
+  focus: number,
+  previous?: TextareaWindow | null,
+): TextareaWindow {
+  if (document.length <= 16_384) return { from: 0, to: document.length, text: document };
+  if (previous && focus >= previous.from + 512 && focus <= previous.to - 512) return previous;
+  let from = Math.max(0, focus - 2_048);
+  let to = Math.min(document.length, Math.max(focus + 2_048, from + 4_096));
+  // Never cut a CRLF or surrogate pair in half: browser textarea offsets
+  // normalize CRLF and editing offsets must still refer to source bytes.
+  if (
+    from &&
+    ((document[from] === "\n" && document[from - 1] === "\r") ||
+      /[\uDC00-\uDFFF]/.test(document[from]))
+  )
+    from--;
+  if (
+    to < document.length &&
+    ((document[to] === "\n" && document[to - 1] === "\r") || /[\uDC00-\uDFFF]/.test(document[to]))
+  )
+    to++;
+  return { from, to, text: document.slice(from, to) };
+}
+
+export function textareaWindowEdit(
+  window: TextareaWindow,
+  value: string,
+  anchor: number,
+  focus: number,
+) {
+  const change = textareaEdit(window.text, value, anchor, focus);
+  if (!change) return null;
+  return {
+    edit: {
+      ...change.edit,
+      from: window.from + change.edit.from,
+      to: window.from + change.edit.to,
+    },
+    selection: {
+      anchor: window.from + change.selection.anchor,
+      focus: window.from + change.selection.focus,
+    },
+  };
+}

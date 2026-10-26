@@ -38,7 +38,8 @@ import type { TextRangeFormat } from "../types.ts";
 import { domFontFamily } from "./dom-fonts.ts";
 import { iconAsset } from "../icon-assets.ts";
 import { cssColor } from "./css-color.ts";
-import { textareaEdit } from "./textarea-edit.ts";
+import { textareaWindow, textareaWindowEdit } from "./textarea-edit.ts";
+import type { TextareaWindow } from "./textarea-edit.ts";
 import type { DesktopKeySample, DesktopPointerSample } from "../../desktop-input-routing.ts";
 
 type EditorKeyObservation = Pick<
@@ -125,6 +126,19 @@ export class CodeEditorSurface {
   readonly #observer: ResizeObserver;
   #runs: TextRun[] = [];
   #key = "";
+  #projectedDocument = "";
+  #projected: {
+    from: number;
+    to: number;
+    first: number;
+    last: number;
+    total: number;
+    lineHeight: number;
+    insetX: number;
+    insetY: number;
+  } | null = null;
+  #inputDocument = "";
+  #inputWindow: TextareaWindow | null = null;
   readonly #viewportLines = new EditorViewportLines();
   readonly #keyboardPlatform = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "mac" : "other";
   #disposed = false;
@@ -319,8 +333,9 @@ export class CodeEditorSurface {
         if (this.#composing || !this.#view) return;
         const { selectionStart: start, selectionEnd: end, selectionDirection } = this.#input;
         const backwards = selectionDirection === "backward";
-        const change = textareaEdit(
-          this.#view.document,
+        if (!this.#inputWindow) return;
+        const change = textareaWindowEdit(
+          this.#inputWindow,
           this.#input.value,
           backwards ? end : start,
           backwards ? start : end,
@@ -1075,6 +1090,18 @@ export class CodeEditorSurface {
     return range;
   }
   #caret(offset: number, association: -1 | 0 | 1 = 0): DOMRect {
+    const projected = this.#projected;
+    if (projected && (offset < projected.from || offset > projected.to)) {
+      // The insertion point is outside the mounted rows. Geometry for reveal
+      // and the hidden input can use its row without laying out the document.
+      const box = this.#text.getBoundingClientRect();
+      return new DOMRect(
+        box.left + projected.insetX,
+        box.top + projected.insetY + this.#viewportLines.lineAt(offset) * projected.lineHeight,
+        1,
+        projected.lineHeight,
+      );
+    }
     // A glyph's left edge is not its leading edge in an RTL run. Ask the
     // browser for the insertion point, including combining/ligature shaping.
     const rectangles = this.#range(offset, offset).getClientRects();
@@ -1266,10 +1293,17 @@ export class CodeEditorSurface {
     if (this.#disposed || this.#rendering || !this.host.isConnected) return;
     this.#geometryRevision++;
     this.#rendering = true;
+    const debug = localStorage.getItem("yore.editor.renderDebug") === "1";
+    const started = debug ? performance.now() : 0;
+    let readAt = 0,
+      mountedAt = 0,
+      chromeAt = 0,
+      inputAt = 0;
     try {
       const view = this.#apply({ type: "read" });
+      if (debug) readAt = performance.now();
       this.#blink.enable(this.#focused && !view.state.composing && !prefersReducedMotion());
-      const lineCount = view.state.text.split("\n").length;
+      const lineCount = this.#viewportLines.lineCount(view.state.text);
       const gutter = codeEditorGutterWidth({
         lineCount,
         lineNumbers: this.#state.lineNumbers,
@@ -1298,6 +1332,14 @@ export class CodeEditorSurface {
               lineHeight,
             )
           : null;
+      this.#projected = visible
+        ? {
+            ...visible,
+            lineHeight,
+            insetX: inset.x + gutter,
+            insetY: inset.y,
+          }
+        : null;
       let syntax = view.syntax;
       if (visible) {
         let low = 0,
@@ -1317,7 +1359,6 @@ export class CodeEditorSurface {
         syntax = clipped;
       }
       const key = JSON.stringify([
-        view.state.text,
         syntax,
         visible,
         view.inlayHints,
@@ -1325,8 +1366,9 @@ export class CodeEditorSurface {
         this.#state.wrap,
         this.#state.placeholder,
       ]);
-      if (key !== this.#key) {
+      if (key !== this.#key || view.state.text !== this.#projectedDocument) {
         this.#key = key;
+        this.#projectedDocument = view.state.text;
         this.#runs = [];
         this.#text.replaceChildren();
         this.#text.style.whiteSpace = this.#state.wrap ? "break-spaces" : "pre";
@@ -1336,19 +1378,28 @@ export class CodeEditorSurface {
           this.#state.wrap || (this.#state.commandLine && !view.state.text)
             ? "100%"
             : "max-content";
-        const boundaries = new Set([0, view.state.text.length]);
+        const from = visible?.from ?? 0;
+        const to = visible?.to ?? view.state.text.length;
+        if (visible && visible.first) {
+          const spacer = document.createElement("div");
+          spacer.style.height = `${visible.first * lineHeight}px`;
+          this.#text.append(spacer);
+        }
+        const boundaries = new Set([from, to]);
         for (const range of syntax) {
           boundaries.add(range.start);
           boundaries.add(range.end);
         }
-        for (const hint of view.inlayHints) boundaries.add(hint.offset);
+        for (const hint of view.inlayHints)
+          if (hint.offset >= from && hint.offset <= to) boundaries.add(hint.offset);
         for (const fold of view.hiddenFolds) {
-          boundaries.add(fold.from);
-          boundaries.add(fold.to);
+          if (fold.from > from && fold.from < to) boundaries.add(fold.from);
+          if (fold.to > from && fold.to < to) boundaries.add(fold.to);
         }
         const points = [...boundaries].sort((a, b) => a - b);
         const hints = new Map<number, (typeof view.inlayHints)[number][]>();
         for (const hint of view.inlayHints) {
+          if (hint.offset < from || hint.offset > to) continue;
           const list = hints.get(hint.offset) ?? [];
           list.push(hint);
           hints.set(hint.offset, list);
@@ -1399,25 +1450,50 @@ export class CodeEditorSurface {
             this.#text.append(label);
           }
           if (end > start) {
-            const span = document.createElement("span");
             // The shared session resolves overlays into ordered, disjoint
             // ranges. Advance once rather than rescanning them for each span.
             while (syntaxIndex < syntax.length && syntax[syntaxIndex].end <= start) syntaxIndex++;
             const range = syntax[syntaxIndex];
-            if (range && range.start <= start && range.end >= end) this.#format(span, range.format);
-            const node = document.createTextNode(view.state.text.slice(start, end));
-            span.append(node);
-            this.#text.append(span);
-            this.#runs.push({ node, start, end });
+            for (let part = start; part < end; ) {
+              let next = Math.min(end, part + 4_096);
+              if (next < end && /[\uDC00-\uDFFF]/.test(view.state.text[next])) next++;
+              if (
+                next < end &&
+                view.state.text[next - 1] === "\r" &&
+                view.state.text[next] === "\n"
+              )
+                next++;
+              const span = document.createElement("span");
+              if (range && range.start <= start && range.end >= end)
+                this.#format(span, range.format);
+              // CSS can collapse a lone CR in a Text node. Project it as one LF
+              // so each indexed visual row has the same height and source offset.
+              const node = document.createTextNode(
+                view.state.text
+                  .slice(part, next)
+                  .replace(/\r/g, (_, index: number) =>
+                    view.state.text[part + index + 1] === "\n" ? "\r" : "\n",
+                  ),
+              );
+              span.append(node);
+              this.#text.append(span);
+              this.#runs.push({ node, start: part, end: next });
+              part = next;
+            }
           }
         }
         const sentinel = document.createTextNode("\u200b");
         this.#text.append(sentinel);
         this.#runs.push({
           node: sentinel,
-          start: view.state.text.length,
-          end: view.state.text.length,
+          start: to,
+          end: to,
         });
+        if (visible && visible.last < visible.total) {
+          const spacer = document.createElement("div");
+          spacer.style.height = `${(visible.total - visible.last) * lineHeight}px`;
+          this.#text.append(spacer);
+        }
         if (!view.state.text && this.#state.placeholder) {
           const placeholder = document.createElement("span");
           placeholder.textContent = this.#state.placeholder;
@@ -1432,6 +1508,7 @@ export class CodeEditorSurface {
           this.#text.append(placeholder);
         }
       }
+      if (debug) mountedAt = performance.now();
       this.#marks.replaceChildren();
       this.#gutterMarks.replaceChildren();
       this.#caretMarks.length = 0;
@@ -1535,12 +1612,19 @@ export class CodeEditorSurface {
             mark(local(rect), cssColor(CODE_EDITOR_MARK_LOOK.search));
       const gutterRows: { line: number; offset: number; lineText: string; row: DOMRect }[] = [];
       let lineOffset = visible?.from ?? 0,
-        lineNumber = (visible?.first ?? 0) + 1,
+        lineNumber = visible?.logicalFirst ?? 1,
         previousTop = -Infinity;
       for (const lineText of view.state.text.slice(visible?.from ?? 0, visible?.to).split("\n")) {
         const offset = lineOffset,
           line = lineNumber++;
         lineOffset += lineText.length + 1;
+        if (
+          visible &&
+          offset === visible.from &&
+          offset > 0 &&
+          view.state.text[offset - 1] !== "\n"
+        )
+          continue;
         if (view.hiddenFolds.some((fold) => offset > fold.from && offset < fold.to)) continue;
         const caret = caretAt(offset);
         // A collapsed DOM range at the start of a blank line may resolve to
@@ -1749,16 +1833,27 @@ export class CodeEditorSurface {
       }
       const selectionRects = (anchor: number, focus: number) =>
         editorSelectionRects(
-          view.state.text,
-          anchor,
-          focus,
+          visible ? view.state.text.slice(visible.from, visible.to) : view.state.text,
+          visible ? Math.max(visible.from, Math.min(visible.to, anchor)) - visible.from : anchor,
+          visible ? Math.max(visible.from, Math.min(visible.to, focus)) - visible.from : focus,
           Array.from(
-            this.#range(Math.min(anchor, focus), Math.max(anchor, focus)).getClientRects(),
+            this.#range(
+              visible
+                ? Math.max(visible.from, Math.min(visible.to, Math.min(anchor, focus)))
+                : Math.min(anchor, focus),
+              visible
+                ? Math.max(visible.from, Math.min(visible.to, Math.max(anchor, focus)))
+                : Math.max(anchor, focus),
+            ).getClientRects(),
             local,
           ),
-          caretAt,
+          (at) => caretAt(at + (visible?.from ?? 0)),
           box.right,
-          (at) => view.hiddenFolds.some((fold) => at > fold.from && at < fold.to),
+          (at) =>
+            view.hiddenFolds.some(
+              (fold) =>
+                at + (visible?.from ?? 0) > fold.from && at + (visible?.from ?? 0) < fold.to,
+            ),
           lineHeight,
         );
       for (const peer of view.remoteSelections) {
@@ -1852,18 +1947,54 @@ export class CodeEditorSurface {
         signature: view.signatureHelp ? bounds(this.#caret(view.signatureHelp.offset)) : null,
         tip: view.dataTip ? bounds(this.#caret(view.dataTip.offset)) : null,
       });
+      if (debug) chromeAt = performance.now();
       if (!this.#composing) {
-        this.#input.value = view.document;
-        const normalized = (offset: number) =>
-          view.document.slice(0, offset).replace(/\r\n/g, "\n").length;
         const selection = view.selections[view.primarySelection];
+        const inputWindow = textareaWindow(
+          view.document,
+          selection.focus,
+          view.document === this.#inputDocument ? this.#inputWindow : null,
+        );
+        if (
+          view.document !== this.#inputDocument ||
+          inputWindow.from !== this.#inputWindow?.from ||
+          inputWindow.to !== this.#inputWindow?.to
+        ) {
+          this.#input.value = inputWindow.text;
+          this.#inputDocument = view.document;
+          this.#inputWindow = inputWindow;
+        }
+        const normalized = (offset: number) =>
+          inputWindow.text
+            .slice(
+              0,
+              Math.max(0, Math.min(inputWindow.to - inputWindow.from, offset - inputWindow.from)),
+            )
+            .replace(/\r\n/g, "\n").length;
         this.#input.setSelectionRange(
           normalized(Math.min(selection.anchor, selection.focus)),
           normalized(Math.max(selection.anchor, selection.focus)),
           selection.anchor > selection.focus ? "backward" : "forward",
         );
       }
+      if (debug) inputAt = performance.now();
     } finally {
+      if (debug)
+        console.debug(
+          "[editor-render]",
+          JSON.stringify({
+            documentChars: this.#view?.document.length ?? 0,
+            mountedChars: this.#projected
+              ? this.#projected.to - this.#projected.from
+              : (this.#view?.document.length ?? 0),
+            runs: this.#runs.length,
+            readMs: readAt ? Math.round(readAt - started) : 0,
+            mountMs: mountedAt ? Math.round(mountedAt - readAt) : 0,
+            geometryMs: chromeAt ? Math.round(chromeAt - mountedAt) : 0,
+            inputMs: inputAt ? Math.round(inputAt - chromeAt) : 0,
+            totalMs: Math.round(performance.now() - started),
+          }),
+        );
       this.#rendering = false;
     }
   }

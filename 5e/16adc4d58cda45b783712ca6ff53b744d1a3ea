@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_4283cc4f728252::t_6c61a1e92b61aa 1366-1371
+sdk/platform/renderer/skia-text-picture-cache.test.ts
+  s_4283cc4f728252::t_6c61a1e92b61aa 1-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e16adc4d58cda45b783712ca6ff53b744d1a3ea",
+  "prompts": {},
+  "sessions": {
+    "s_4283cc4f728252": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-3660-7760-a0a0-3230ce920fa4",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

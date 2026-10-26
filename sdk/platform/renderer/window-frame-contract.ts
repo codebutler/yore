@@ -411,9 +411,12 @@ export interface WindowFrameRendererContract<TTree> {
 export interface WindowFrameContextSample {
   readonly x: number;
   readonly y: number;
-  /** The right-click landed on the titlebar itself: not a caption button,
-   *  not the document title. Shared window policy offers the frame menu there. */
+  /** The right-click landed on the titlebar itself, its title included, not
+   *  a caption button. Shared window policy offers the frame menu there. */
   readonly titlebar: boolean;
+  /** It landed on a document window's title icon (the file's proxy), where
+   *  shared window policy offers the file's path menu instead. */
+  readonly titleIcon: boolean;
 }
 
 /** Answers a frame right-click: `prevent-default` keeps the desktop's own menu

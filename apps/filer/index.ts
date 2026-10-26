@@ -38,6 +38,13 @@ export function openFile(entry: { path?: string } | null | undefined): void {
   void openFiler(entry?.path || "/");
 }
 
+/** Shows `path` selected in its folder's window — a file or a folder (the
+ *  path menu of a document window's title icon opens its folders this way).
+ *  A window already showing that folder is raised as it is. */
+export async function reveal(path: string): Promise<void> {
+  await openFiler(path.slice(0, path.lastIndexOf("/")) || "/", undefined, path);
+}
+
 /** yfp://<host>/<path> → /Neighbors/<host>/<path> (Yore File Protocol);
  *  file:///<path> → that file shown, selected, in its folder's window. A
  *  link may come from anyone's document, so it never runs what it names (an

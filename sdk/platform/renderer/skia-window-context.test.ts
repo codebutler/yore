@@ -18,13 +18,19 @@ const uiFont = new Uint8Array(
   readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
 ).buffer;
 
-function fixture(titled = false) {
+function fixture(titled = false, document = false) {
   const surface = kit.MakeSurface(titled ? 240 : 80, titled ? 160 : 80)!;
   const text = new SkiaText(kit, titled ? { ui: uiFont, mono: uiFont } : {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
     frame: titled
-      ? { name: "context", noResize: true, width: 240, height: 160 }
+      ? {
+          name: "context",
+          noResize: true,
+          width: 240,
+          height: 160,
+          ...(document ? { document: true, documentIcon: "px-file-text" } : {}),
+        }
       : { name: "context", noTitlebar: true, noResize: true, width: 80, height: 80 },
   });
   const child = new Box().w(40).h(40);
@@ -331,6 +337,36 @@ test("a titlebar right-click no frame handler took reports the frame menu", () =
     take = false;
     f.pointer({ x: 60, y });
     expect(menus).toHaveLength(2);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("a right-click on a document's title icon is reported as the icon's", () => {
+  const f = fixture(true, true);
+  const samples: { titlebar: boolean; titleIcon: boolean }[] = [];
+  try {
+    const frame = windowFrameNode(f.root);
+    const titlebar = frame.childNodes.find((node) => node.kind === "window-titlebar")!;
+    const title = titlebar.childNodes.find((node) => node.kind === "window-title")!;
+    const [icon, label] = title.childNodes;
+    expect(icon.kind).toBe("icon");
+    // Capture the raw samples the renderer reports.
+    f.tree.contextMenuListeners.add({
+      handler: (sample) => {
+        samples.push({ titlebar: sample.titlebar, titleIcon: sample.titleIcon });
+      },
+    });
+    const at = (id: typeof icon.id) => {
+      const rect = f.tree.rect(id);
+      return { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
+    };
+    f.pointer(at(icon.id));
+    f.pointer(at(label.id));
+    expect(samples).toEqual([
+      { titlebar: true, titleIcon: true },
+      { titlebar: true, titleIcon: false },
+    ]);
   } finally {
     f.dispose();
   }

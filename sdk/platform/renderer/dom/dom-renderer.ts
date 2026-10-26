@@ -1691,6 +1691,8 @@ function applyContent(
   if ("documentTitle" in changes && kind === "window-title") {
     setAttribute(element, "data-document-title", changes.documentTitle ? "" : undefined);
   }
+  if ("windowTitleIcon" in changes)
+    setAttribute(element, "data-window-title-icon", changes.windowTitleIcon ? "" : undefined);
   if ("windowTitleLabel" in changes && kind === "window-title-label") {
     setLeadingText(element, changes.windowTitleLabel ?? "");
   }
@@ -3808,7 +3810,7 @@ function installEventRouting(
       id: target.id,
       paths,
       itemId,
-      point: { x: event.clientX, y: event.clientY },
+      point: { x: event.clientX, y: event.clientY, modifiers: { alt: event.altKey } },
       external,
     });
     if (
@@ -3857,7 +3859,7 @@ function installEventRouting(
         tree.events({
           type: "file-drop",
           id: target.id,
-          point: { x: event.clientX, y: event.clientY },
+          point: { x: event.clientX, y: event.clientY, modifiers: { alt: event.altKey } },
           drop: { type: "internal", paths, itemId },
         }),
       );

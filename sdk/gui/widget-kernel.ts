@@ -2069,7 +2069,12 @@ export class WidgetNode {
             type: "file-drop-over",
             accepted,
             ...(event.external ? { targetRevision: this.#fileDropRevision } : {}),
-            effect: accepted ? (target.dropEffect ?? "copy") : "none",
+            // Alt (Option) asks for a copy where the target would move.
+            effect: !accepted
+              ? "none"
+              : event.point?.modifiers?.alt && target.dropEffect === "move"
+                ? "copy"
+                : (target.dropEffect ?? "copy"),
           });
         }
       } else if (event.type === "file-drop-error") {

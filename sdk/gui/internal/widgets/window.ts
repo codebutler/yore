@@ -46,6 +46,8 @@ import { WindowTitleBar } from "../window-frame/title-bar.ts";
 import { WindowTitle } from "../window-frame/title.ts";
 import { titleChevronShown, WindowTitleChevron } from "../window-frame/title-chevron.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
+import { WindowTitleIcon } from "../window-frame/title-icon.ts";
+import type { FileDragSource } from "../../../platform/renderer/file-transfer-contract.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
 import { openMenu } from "../menu-engine.ts";
@@ -208,6 +210,18 @@ export interface DeferredWindowReveal {
 }
 
 /**
+ * What a document window's title icon stands for: its file, the way a macOS
+ * proxy icon does. The window system installs it (`setTitleIconProxy`).
+ */
+export interface WindowTitleIconProxy {
+  /** The file drag a press on the icon starts: the same payload a Filer
+   *  tile's drag carries. */
+  readonly drag: FileDragSource;
+  /** Opens the icon's menu at a point (a right-click or ⌘-click on it). */
+  readonly menu: (point: { readonly x: number; readonly y: number }) => void;
+}
+
+/**
  * The window system's half of a Window: its identity in the desktop's
  * policy (group, instance key, document), its frame state and the frame
  * commands no program needs. sdk/system, shell and the toolkit reach it
@@ -279,6 +293,14 @@ export interface WindowSystem {
    * own modal form, holds the window), until the returned disposer runs.
    */
   blockTitlePress(blocked: () => boolean): Dispose;
+  /**
+   * Makes the title icon (a document window's) a proxy for its file until
+   * the returned disposer runs: a press on it that becomes a drag starts
+   * `proxy.drag`, and a right-click or ⌘-click (Ctrl-click off a Mac) on it
+   * opens `proxy.menu` instead of the Window menu. A plain click on it stays
+   * a title click. A window without a title icon ignores it.
+   */
+  setTitleIconProxy(proxy: WindowTitleIconProxy): Dispose;
   /** The curated list the window's Command Palette opens on, its legacy
    *  title menu read (what the title shows with nothing typed). */
   paletteList(): Promise<PaletteList>;
@@ -403,6 +425,7 @@ export class Window extends WindowBody {
           w.#titleBlocks.add(blocked);
           return () => void w.#titleBlocks.delete(blocked);
         },
+        setTitleIconProxy: (proxy) => w.#setTitleIconProxy(proxy),
         paletteList: async () => curatedList(w, (await w.#legacyMenu()).rows),
         watchFrameState: () => {
           w.#frameStateTick.get();
@@ -505,31 +528,45 @@ export class Window extends WindowBody {
   // when it is open. A double-click's second press closes it and rolls a
   // plain window up (a document window renames in place: its handler hears
   // the same press after this one). The chevron after it shows on hover, on
-  // the active window and on touch.
+  // the active window and on touch. A document's title icon is a proxy for
+  // its file (#wireTitleIcon).
   #wireTitle(): void {
     let title: WindowTitle | null = null;
     let chevron: WindowTitleChevron | null = null;
+    let icon: WindowTitleIcon | null = null;
     const nodes: WidgetNode[] = [...this.#frame.childNodes];
     for (const node of nodes) {
       if (node instanceof WindowTitle) title = node;
       else if (node instanceof WindowTitleChevron) chevron = node;
+      else if (node instanceof WindowTitleIcon) icon = node;
       nodes.push(...node.childNodes);
     }
     if (!title || !chevron) return;
     const pill = title;
     const arrow = chevron;
     this.#titlePill = pill;
+    if (icon) this.#wireTitleIcon(icon);
+    const pillBounds = (event: { readonly bounds: Rect }): Rect => {
+      try {
+        return pill.measure();
+      } catch {
+        return event.bounds;
+      }
+    };
     widgetKernel(pill).onPressEvent((event) => {
       if (this.lifecycle !== "mounted") return;
       // A modal holds the window: its title does nothing, rename included.
-      for (const blocked of this.#titleBlocks) if (blocked()) return { type: "consume" };
+      if (this.#titleBlocked()) return { type: "consume" };
       if (event.clickCount > 1) {
         this.#closePalette();
         // A plain window's title rolls it up like the rest of its titlebar;
         // a document window's renames (its own handler, after this one).
         if (!this.#frameOptions.document && windowCanCollapse(this.#frameOptions))
           this.#policy.emit({ type: "intent", intent: { type: "collapse" } });
-      } else if (!this.#closePalette()) this.#openPalette({ anchor: event.bounds });
+      } else if (!this.#closePalette())
+        // A press on the icon inside reports the icon's box; the palette
+        // still hangs under the whole title.
+        this.#openPalette({ anchor: event.id === pill.id ? event.bounds : pillBounds(event) });
       return;
     });
     const hovered = signal(false);
@@ -551,6 +588,54 @@ export class Window extends WindowBody {
         untrack(() => arrow.shown(on));
       }),
     );
+  }
+
+  // A document window's title icon stands in for its file. Its own press
+  // handler takes only a ⌘-click (Ctrl-click off a Mac) for the path menu;
+  // a plain press bubbles on to the title (the palette, a double-click's
+  // rename). A press that becomes a drag is the renderer's file drag of the
+  // proxy's source — the icon blocks the window drag — and a right-click on
+  // it reaches #listenForContext flagged `titleIcon`.
+  #wireTitleIcon(icon: WindowTitleIcon): void {
+    this.#titleIcon = icon;
+    widgetKernel(icon).onPressEvent((event) => {
+      const proxy = this.#titleIconProxy;
+      if (this.lifecycle !== "mounted" || !proxy) return;
+      if (!event.modifiers.meta && !event.modifiers.ctrl) return;
+      if (this.#titleBlocked()) return { type: "consume" };
+      this.#closePalette();
+      proxy.menu({ x: event.bounds.left, y: event.bounds.bottom });
+      return { type: "consume" };
+    });
+  }
+
+  #titleIcon: WindowTitleIcon | null = null;
+  #titleIconProxy: WindowTitleIconProxy | null = null;
+
+  #setTitleIconProxy(proxy: WindowTitleIconProxy): Dispose {
+    const icon = this.#titleIcon;
+    if (!icon) return () => {};
+    this.#titleIconProxy = proxy;
+    widgetKernel(icon).fileDragSource({
+      ...proxy.drag,
+      // A drag of the file is no press on the title: an open palette goes.
+      onStart: (paths) => {
+        this.#closePalette();
+        proxy.drag.onStart?.(paths);
+      },
+    });
+    this.#listenForContext();
+    return () => {
+      if (this.#titleIconProxy !== proxy) return;
+      this.#titleIconProxy = null;
+      if (icon.lifecycle !== "disposed") widgetKernel(icon).fileDragSource(null);
+      this.#releaseContextListener();
+    };
+  }
+
+  #titleBlocked(): boolean {
+    for (const blocked of this.#titleBlocks) if (blocked()) return true;
+    return false;
   }
 
   /** The renderer mounts the frame; the Window itself is its content child. */
@@ -1683,7 +1768,18 @@ export class Window extends WindowBody {
             },
           });
         }
-        if (response || !sample.titlebar || this.#frameMenuHandlers.size === 0) return response;
+        if (response || !sample.titlebar) return response;
+        // On a document's title icon: its file's path menu, not the Window
+        // menu (nothing while a modal holds the window).
+        const proxy = this.#titleIconProxy;
+        if (sample.titleIcon && proxy) {
+          if (!this.#titleBlocked()) {
+            this.#closePalette();
+            proxy.menu({ x: sample.x, y: sample.y });
+          }
+          return { type: "prevent-default" };
+        }
+        if (this.#frameMenuHandlers.size === 0) return response;
         for (const handler of Array.from(this.#frameMenuHandlers))
           handler({ x: sample.x, y: sample.y });
         return { type: "prevent-default" };
@@ -1693,7 +1789,7 @@ export class Window extends WindowBody {
   }
 
   #releaseContextListener(): void {
-    if (this.#contextHandlers.size || this.#frameMenuHandlers.size) return;
+    if (this.#contextHandlers.size || this.#frameMenuHandlers.size || this.#titleIconProxy) return;
     const release = this.#contextListener;
     this.#contextListener = null;
     release?.();

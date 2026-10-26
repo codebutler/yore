@@ -63,7 +63,7 @@ import {
   ICON_W,
   ICON_H,
 } from "./section-layout.ts";
-import { dropOnFolder } from "../file-manager/drop-action.ts";
+import { dropKeys, dropOnFolder } from "../file-manager/drop-action.ts";
 import { importExternalDropFilesInto } from "../file-manager/external-drop.ts";
 import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../file-manager/quick-look.ts";
@@ -185,7 +185,7 @@ function createDesktop() {
         for (let index = 0; index < paths.length; index += 1) {
           const source = paths[index];
           const name = source.slice(source.lastIndexOf("/") + 1);
-          const moved = await dropOnFolder(source, "/Home/Desktop");
+          const moved = await dropOnFolder(source, "/Home/Desktop", dropKeys(point));
           if (moved) {
             const area = iconArea();
             const position = snapToCell(
@@ -526,8 +526,9 @@ function createDesktop() {
             ? (position) => spec.persistPosition!(savedPosition(position))
             : undefined,
           onDrop: spec.folderDropPath
-            ? async (paths) => {
-                for (const path of paths) await dropOnFolder(path, spec.folderDropPath!);
+            ? async (paths, point) => {
+                for (const path of paths)
+                  await dropOnFolder(path, spec.folderDropPath!, dropKeys(point));
               }
             : spec.onAcceptDrop
               ? async (paths) => {

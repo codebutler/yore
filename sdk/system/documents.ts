@@ -37,7 +37,7 @@ import {
   type FileSession,
   type SessionParticipant,
 } from "./files.ts";
-import { literalCaption, liveMenu } from "../gui/menu.ts";
+import { literalCaption, liveMenu, openMenu } from "../gui/menu.ts";
 import { Menu } from "../gui/toolkit.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import { onWindowTitlePress } from "./windows/internal/window-title.ts";
@@ -47,6 +47,9 @@ import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
 import { getInstanceWindow } from "./windows/mount.ts";
 import { buildExportMenuItem } from "./documents/internal/doc-export.ts";
+import { prepareFileDragSnapshot } from "./files/internal/file-transfer.ts";
+import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
+import { notify } from "./notify.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import {
   getWindowHistory,
@@ -332,7 +335,127 @@ export function installDocumentWindow(
   // rename starts here.
   installDocumentRename(win, live, () => windowSystem(win).closeCommandPalette());
   installDocumentDirtyTracking(win, live);
+  installDocumentProxy(win, live);
   installDocumentSession(win);
+}
+
+// The title icon is a proxy for the window's file, as on a Mac: dragging it
+// drags the file with Filer's payload (a Filer folder or the desktop moves
+// it on the same backend and copies it across, Alt copies), and a
+// right-click or ⌘-click opens the path menu. The drag's paths are read
+// synchronously, so the path is kept here and followed by inode: after a
+// drop moves the file, the window — and the next drag — go with it. A draft
+// dropped out of its Drafts folder is a draft no more: the close prompt,
+// the dirty flag and recents read the path (installDocumentDirtyTracking
+// follows the same move), which is all rename's promotion changes beyond
+// the move itself.
+export function installDocumentProxy(
+  win: DocWin,
+  documentCfg: DocumentCfg,
+  prepare: typeof prepareFileDragSnapshot = prepareFileDragSnapshot,
+): void {
+  const id = windowSystem(win).instanceKey();
+  if (!id) return;
+  const vfs = documentVfs(documentCfg);
+  let path: string | null = null;
+  let moved = false;
+  let active = true;
+  // The renderer keeps the bytes it prepared for a drag out of the browser
+  // (read as the pointer comes over the icon) until its source changes, so
+  // every save hands it a fresh source — after any drag in flight ends.
+  let dragging = false;
+  let stale = false;
+  let release: () => void = () => {};
+  const install = () => {
+    release = windowSystem(win).setTitleIconProxy({
+      drag: {
+        paths: () => (path ? [path] : []),
+        // The editor's pending save first, as Duplicate does: the export is
+        // the document as it is now.
+        prepareExport: async (paths) => {
+          await getWindowRevert(win)?.flush?.();
+          return prepare(paths);
+        },
+        onExportError: (error) =>
+          notify(`Couldn’t export “${basename(path ?? "")}”: ${errorText(error)}`),
+        onStart: () => {
+          dragging = true;
+        },
+        onEnd: () => {
+          dragging = false;
+          if (stale && active) {
+            stale = false;
+            install();
+          }
+        },
+      },
+      menu: ({ x, y }) => {
+        if (path) openMenu({ menu: documentPathMenu(path), x, y }, desktopEnvironment());
+      },
+    });
+  };
+  void currentPath(win, vfs).then((resolved) => {
+    // A move heard first is newer than this read.
+    if (active && !moved) path = resolved;
+  });
+  const unfollow = followById(vfs, String(id), {
+    onPath: (next) => {
+      moved = true;
+      path = next ?? null;
+    },
+    onGone: () => {
+      moved = true;
+      path = null;
+    },
+    onChange: () => {
+      if (!active) return;
+      if (dragging) stale = true;
+      else install();
+    },
+  });
+  install();
+  win.own(() => {
+    active = false;
+    unfollow();
+    release();
+  });
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * The path menu of a document window's title icon: the file's folders from
+ * the nearest out to `/Home` (to the root for a file outside it). Choosing
+ * one opens it in Filer with the item under it selected — the file itself
+ * in the nearest folder.
+ */
+export function documentPathMenu(
+  path: string,
+  reveal: (item: string) => void = revealInFiler,
+): Menu {
+  const rows: Menu[] = [];
+  let item = path;
+  while (item !== "/" && item !== "/Home") {
+    const folder = dirname(item);
+    const shown = item;
+    rows.push(
+      new Menu(folder === "/" ? "Yore Computer" : basename(folder))
+        .icon(folder === "/" ? "computer" : folder === "/Home" ? "home" : "folder")
+        .onClick(() => reveal(shown)),
+    );
+    item = folder;
+  }
+  return new Menu().replaceItems(rows);
+}
+
+function revealInFiler(item: string): void {
+  void (async () => {
+    const { loadAppModule } = await import("./apps.ts");
+    const filer = await loadAppModule("filer");
+    await filer.reveal?.(item);
+  })().catch((error) => console.warn("[document] reveal in Filer failed:", error));
 }
 
 // Every document window is a session on its file (sdk/system/files.ts

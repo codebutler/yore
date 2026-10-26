@@ -1,0 +1,230 @@
+import { expect, test } from "bun:test";
+import { Command } from "../gui/commands.ts";
+import { Window } from "../gui/toolkit.ts";
+import { windowSystem } from "../gui/internal/window-system.ts";
+import { windowFrameNode } from "../gui/internal/window-frame/frame-node.ts";
+import { WindowTitleIcon } from "../gui/internal/window-frame/title-icon.ts";
+import { recordingEnvironment } from "../gui/test-environment.ts";
+import type { WidgetNode } from "../gui/widget-kernel.ts";
+import type { WindowFrameTitleEdit } from "../platform/renderer/window-frame-contract.ts";
+import {
+  documentPathMenu,
+  installDocumentClose,
+  installDocumentProxy,
+  installDocumentRename,
+  type DocumentCfg,
+} from "./documents.ts";
+import type { AppVfs } from "./files/internal/vfs-instance.ts";
+import { getWindowCloseAction, setWindowRevert } from "./windows/internal/window-policy-state.ts";
+
+const titleBox = { left: 100, top: 10, right: 200, bottom: 30, width: 100, height: 20 };
+const iconBox = { left: 110, top: 12, right: 126, bottom: 28, width: 16, height: 16 };
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function find(node: WidgetNode, test: (node: WidgetNode) => boolean): WidgetNode | undefined {
+  if (test(node)) return node;
+  for (const child of node.childNodes) {
+    const found = find(child, test);
+    if (found) return found;
+  }
+}
+
+// One file, inode "inode-1", that moves the way the VFS moves files: the
+// watchers hear `{ kind: "move", id, to }`.
+function fakeVfs(start: string) {
+  let path: string | null = start;
+  const watchers = new Set<(event: object) => void>();
+  const removed: string[] = [];
+  const vfs = {
+    pathFor: async (id: string) => (id === "inode-1" ? path : null),
+    statById: async () => (path ? { id: "inode-1", path } : null),
+    isWritablePath: () => true,
+    watch: (_path: string, handler: (event: object) => void) => {
+      watchers.add(handler);
+      return { cancel: () => void watchers.delete(handler) };
+    },
+    move: async (from: string, to: string) => {
+      if (from !== path) throw new Error(`no file at ${from}`);
+      path = to;
+      for (const watcher of Array.from(watchers)) watcher({ kind: "move", id: "inode-1", to });
+    },
+    remove: async (at: string) => void removed.push(at),
+    moveToTrash: async (at: string) => void removed.push(at),
+  } as unknown as AppVfs;
+  // A save: the watchers hear a write on the inode.
+  const save = () => {
+    for (const watcher of Array.from(watchers)) watcher({ kind: "write", id: "inode-1" });
+  };
+  return { vfs, removed, save, path: () => path };
+}
+
+function fixture(start: string) {
+  const files = fakeVfs(start);
+  const host = recordingEnvironment(800);
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (tree, request) =>
+    request.type === "measure" ? { type: "rect", rect: titleBox } : command(tree, request);
+  const win = new Window({
+    frame: { name: "notes.txt", document: true, documentIcon: "px-file-text" },
+  });
+  win.addCommand(new Command("window.close", "Close").group("Window"));
+  const icon = find(windowFrameNode(win), (node) => node instanceof WindowTitleIcon)!;
+  host.environment.mount(win);
+  win.setVisibility(true).activate();
+  windowSystem(win).configure({ app: "text", instanceKey: "inode-1" });
+  const tree = host.renderer.mounts[0]!;
+  const cfg: DocumentCfg = {
+    appLabel: "Text",
+    draftBody: { type: "txt", creator: "text", body: "" },
+    open: () => {},
+    vfs: files.vfs,
+  };
+  const pressIcon = (clickCount: number) =>
+    host.renderer.emit(
+      {
+        type: "press",
+        id: icon.id,
+        button: 0,
+        clientX: 118,
+        clientY: 20,
+        clickCount,
+        bounds: iconBox,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      },
+      tree,
+    );
+  const dragPaths = () => {
+    const response = host.renderer.emit({ type: "file-drag-start", id: icon.id }, tree);
+    host.renderer.emit({ type: "file-drag-end", id: icon.id }, tree);
+    return response.type === "file-drag-start" ? response.paths : null;
+  };
+  const prepareDrag = () => host.renderer.emit({ type: "file-drag-prepare", id: icon.id }, tree);
+  return { host, win, cfg, files, pressIcon, dragPaths, prepareDrag };
+}
+
+test("dragging the icon starts the file's Filer drag", async () => {
+  const { host, win, cfg, dragPaths } = fixture("/Home/Documents/Text/notes.txt");
+  try {
+    installDocumentProxy(win, cfg);
+    await tick();
+    // The same payload a Filer tile drag carries: the file's own path.
+    expect(dragPaths()).toEqual(["/Home/Documents/Text/notes.txt"]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a click on the icon opens the palette; double-click renames", async () => {
+  const { host, win, cfg, pressIcon } = fixture("/Home/Documents/Text/notes.txt");
+  try {
+    const edits: WindowFrameTitleEdit[] = [];
+    windowSystem(win).beginTitleEdit = (edit) => {
+      edits.push(edit);
+      return () => {};
+    };
+    installDocumentProxy(win, cfg);
+    installDocumentRename(win, cfg, () => windowSystem(win).closeCommandPalette());
+    pressIcon(1);
+    expect(windowSystem(win).commandPalette()).not.toBeNull();
+    pressIcon(2);
+    expect(windowSystem(win).commandPalette()).toBeNull();
+    await tick();
+    expect(edits.map((edit) => edit.initial)).toEqual(["notes.txt"]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a moved document window follows its file", async () => {
+  const { host, win, cfg, files, dragPaths } = fixture("/Home/Documents/Text/notes.txt");
+  try {
+    installDocumentProxy(win, cfg);
+    await tick();
+    // A drop on another folder moves the file (same backend).
+    await files.vfs.move("/Home/Documents/Text/notes.txt", "/Home/Desktop/notes.txt");
+    expect(dragPaths()).toEqual(["/Home/Desktop/notes.txt"]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("dropping a draft into Documents promotes it", async () => {
+  const draft = "/Home/Library/Text/Drafts/Draft";
+  const before = fixture(draft);
+  try {
+    // Still a draft: closing it removes it.
+    installDocumentClose(before.win, before.cfg);
+    await getWindowCloseAction(before.win)!();
+    expect(before.files.removed).toEqual([draft]);
+  } finally {
+    before.host.environment.dispose();
+  }
+  const { host, win, cfg, files, dragPaths } = fixture(draft);
+  try {
+    installDocumentProxy(win, cfg);
+    installDocumentClose(win, cfg);
+    await tick();
+    expect(dragPaths()).toEqual([draft]);
+    // The icon dropped on Documents: Filer's drop moves it out of Drafts,
+    // and it is a document now — closing it keeps it.
+    await files.vfs.move(draft, "/Home/Documents/Draft");
+    expect(dragPaths()).toEqual(["/Home/Documents/Draft"]);
+    await getWindowCloseAction(win)!();
+    expect(files.removed).toEqual([]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("the path menu lists the folders up to /Home", () => {
+  const revealed: string[] = [];
+  const menu = documentPathMenu("/Home/Documents/Text/notes.txt", (path) => revealed.push(path));
+  expect(menu.items().map((item) => item.getText())).toEqual(["Text", "Documents", "Home"]);
+  // Each row opens its folder in Filer with the item under it selected.
+  for (const item of menu.items()) item.click();
+  expect(revealed).toEqual([
+    "/Home/Documents/Text/notes.txt",
+    "/Home/Documents/Text",
+    "/Home/Documents",
+  ]);
+  // A file outside /Home walks to the root.
+  expect(
+    documentPathMenu("/Discs/Omnia/a.txt", () => {})
+      .items()
+      .map((item) => item.getText()),
+  ).toEqual(["Omnia", "Discs", "Yore Computer"]);
+});
+
+test("a drag out of the browser exports the document as saved now", async () => {
+  const { host, win, cfg, files, prepareDrag } = fixture("/Home/Documents/Text/notes.txt");
+  try {
+    const order: string[] = [];
+    setWindowRevert(win, { flush: async () => void order.push("flush"), apply: async () => {} });
+    installDocumentProxy(win, cfg, async (paths) => {
+      order.push(`prepare ${paths.join()}`);
+      return null;
+    });
+    await tick();
+    prepareDrag();
+    await tick();
+    // The editor's pending save lands before the bytes are read.
+    expect(order).toEqual(["flush", "prepare /Home/Documents/Text/notes.txt"]);
+    // Prepared once while nothing changes…
+    prepareDrag();
+    await tick();
+    expect(order).toHaveLength(2);
+    // …and again after a save, so the export is never the old bytes.
+    files.save();
+    await tick();
+    prepareDrag();
+    await tick();
+    expect(order).toEqual([
+      "flush",
+      "prepare /Home/Documents/Text/notes.txt",
+      "flush",
+      "prepare /Home/Documents/Text/notes.txt",
+    ]);
+  } finally {
+    host.environment.dispose();
+  }
+});

@@ -321,9 +321,9 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
             tile.background(accentColor(0.28)).outline(accentColor(0.8), 1, 0, "dashed");
           },
           onLeave: paintSelection,
-          onDrop: (paths) => {
+          onDrop: (paths, point) => {
             paintSelection();
-            return model.onDrop?.(paths);
+            return model.onDrop?.(paths, point);
           },
           onExternalDropError: (error) =>
             notify(

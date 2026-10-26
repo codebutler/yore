@@ -122,6 +122,8 @@ export interface AppInstance {
   openCompose?(...args: unknown[]): unknown;
   openConsole?(...args: unknown[]): unknown;
   openWith?(...args: unknown[]): unknown;
+  /** Shows a path selected in its folder (Filer's intent). */
+  reveal?(path: string): unknown;
   runFileAction?(id: string, ctx: { entry: unknown }): unknown;
 }
 

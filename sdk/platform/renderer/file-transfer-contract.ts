@@ -59,6 +59,9 @@ export interface ExternalDropLeaf {
 export interface FileDropPoint {
   readonly x: number;
   readonly y: number;
+  /** The keys held as it dropped (absent where the host cannot tell): Alt
+   *  (Option on a Mac) asks for a copy where the target would move. */
+  readonly modifiers?: { readonly alt: boolean };
 }
 
 export interface FileDropTarget {

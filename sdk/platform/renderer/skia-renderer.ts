@@ -4525,7 +4525,7 @@ export class SkiaWidgetRenderer
 
   #finishFileDrag(
     drag: SkiaFileDrag,
-    drop?: { owner: SkiaFileDragOwner; x: number; y: number },
+    drop?: { owner: SkiaFileDragOwner; x: number; y: number; alt: boolean },
     skipSource = false,
   ): void {
     if (this.#fileDrag !== drag) return;
@@ -4557,7 +4557,7 @@ export class SkiaWidgetRenderer
         drop.owner.tree.events({
           type: "file-drop",
           id: drop.owner.id,
-          point: { x: drop.x, y: drop.y },
+          point: { x: drop.x, y: drop.y, modifiers: { alt: drop.alt } },
           drop: { type: "internal", paths: drag.paths, itemId: drag.itemId },
         }),
       );
@@ -4740,7 +4740,7 @@ export class SkiaWidgetRenderer
         paths: drag.paths,
         itemId: drag.itemId,
         external: false,
-        point: { x: sample.x, y: sample.y },
+        point: { x: sample.x, y: sample.y, modifiers: { alt: sample.modifiers?.alt === true } },
       });
       if (!owns()) return true;
       // Kernel rejects a callback-replaced target synchronously, before its
@@ -4756,7 +4756,9 @@ export class SkiaWidgetRenderer
     if (sample.type === "up" && ((sample.button ?? 0) === 0 || sample.buttons === 0))
       this.#finishFileDrag(
         drag,
-        accepted && next ? { owner: next, x: sample.x, y: sample.y } : undefined,
+        accepted && next
+          ? { owner: next, x: sample.x, y: sample.y, alt: sample.modifiers?.alt === true }
+          : undefined,
       );
     return true;
   }
@@ -5867,8 +5869,9 @@ export class SkiaWidgetRenderer
       const listeners = [...tree.contextMenuListeners];
       // Where on the frame the right-click landed, as the DOM frame reports
       // it: the titlebar itself (its title included, not a caption button),
-      // or the Maximize button.
+      // a document's title icon on it, or the Maximize button.
       let titlebar = false;
+      let onTitleIcon = false;
       let frameControl: WidgetId | null = null;
       for (const candidate of contextPath) {
         const node = tree.scene.get(candidate);
@@ -5876,11 +5879,13 @@ export class SkiaWidgetRenderer
           frameControl = candidate;
           break;
         }
+        if (node.state.content.windowTitleIcon) onTitleIcon = true;
         if (node.kind === "window-titlebar") {
           titlebar = true;
           break;
         }
       }
+      const titleIcon = titlebar && onTitleIcon;
       const currentContext = () =>
         this.#current(tree) &&
         tree.pointerPresentation === observation &&
@@ -5915,7 +5920,7 @@ export class SkiaWidgetRenderer
       for (const listener of listeners) {
         if (!currentContext()) break;
         if (!tree.contextMenuListeners.has(listener)) continue;
-        const answer = listener.handler({ x: sample.x, y: sample.y, titlebar });
+        const answer = listener.handler({ x: sample.x, y: sample.y, titlebar, titleIcon });
         // A listener removed or a gesture superseded while it ran answers nothing.
         if (
           answer &&

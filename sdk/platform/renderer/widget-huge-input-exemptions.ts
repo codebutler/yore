@@ -1,7 +1,7 @@
 // Temporary gaps in the huge-input gate, not permission to swallow errors.
 // Exact widget + scenario + budget only; a new designer control inherits none.
-// Remove entries as their linked work lands. Review deadline is enforced by
-// the gate so unfinished work cannot become a permanent silent exception.
+// Remove entries as their linked work lands. Past review dates warn; full-file runs reject exemptions that no longer
+// reproduce, without breaking unrelated PRs just because a date passed.
 export interface HugeInputExemption {
   readonly widget: string;
   readonly cases: readonly string[];
@@ -10,78 +10,18 @@ export interface HugeInputExemption {
   readonly reason: string;
   readonly reviewBy: string;
 }
-const paint = (widget: string, cases: readonly string[]): HugeInputExemption => ({
-  widget,
-  cases,
-  budget: "shaped",
-  issue: 1971,
-  reason: "Whole-paragraph paint still shapes unbounded text; awaiting viewport paint tiles.",
-  reviewBy: "2026-11-26",
-});
 export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
-  paint("Artboard", ["line", "text"]),
-  paint("AssistantCharacter", ["line", "text"]),
-  paint("Badge", ["line", "text"]),
-  paint("Box", ["line", "text"]),
-  paint("Button", ["line", "text"]),
-  paint("Canvas", ["line", "text"]),
-  paint("Checkbox", ["line", "text"]),
-  paint("ColorPicker", ["line", "text"]),
-  paint("ColorPickerPanel", ["line", "text"]),
-  paint("ColumnBrowser", ["line", "text"]),
-  paint("Console", ["line", "text"]),
-  paint("DataTable", ["line", "text"]),
-  paint("DockLayout", ["line", "text"]),
-  paint("DocumentLayout", ["line", "text"]),
-  paint("DocumentTabs", ["line", "text"]),
-  paint("EmptyState", ["line", "text"]),
-  paint("EngineSurface", ["line", "text"]),
-  paint("FileList", ["line", "text"]),
-  paint("FolderList", ["line", "text"]),
-  paint("FormRow", ["line", "text"]),
-  paint("Frame", ["line", "text"]),
-  paint("Icon", ["line", "text"]),
-  paint("IconGrid", ["line", "text"]),
-  paint("Image", ["line", "text"]),
-  paint("Link", ["line", "text"]),
-  paint("ListDetail", ["line", "text"]),
-  paint("ListView", ["line", "text"]),
-  paint("MarkdownView", ["line", "text"]),
-  paint("MediaControls", ["line", "text"]),
-  paint("MeshView", ["line", "text"]),
-  paint("NavGroup", ["line", "text"]),
-  paint("Notice", ["line", "text"]),
-  paint("PdfPages", ["line", "text"]),
-  paint("Progress", ["line", "text"]),
-  paint("PropertyGrid", ["line", "text"]),
-  paint("Radio", ["line", "text"]),
-  paint("Repeater", ["line", "text"]),
-  paint("Segmented", ["line", "text"]),
-  paint("Select", ["line", "text"]),
-  paint("Shape", ["line", "text"]),
-  paint("Sheet", ["line", "text"]),
-  paint("Sidebar", ["line", "text"]),
-  paint("Slide", ["line", "text"]),
-  paint("Slider", ["line", "text"]),
-  paint("Spacer", ["line", "text"]),
-  paint("SplitView", ["line", "text"]),
-  paint("StatTile", ["line", "text"]),
-  paint("StatusBar", ["line", "text"]),
-  paint("StatusToggle", ["line", "text"]),
-  paint("TabbedPane", ["line", "text"]),
-  paint("Table", ["line", "text"]),
-  paint("Text", ["line", "text"]),
-  paint("Throbber", ["line", "text"]),
-  paint("Toolbar", ["line", "text"]),
-  paint("ToolbarSeparator", ["line", "text"]),
-  paint("ToolPalette", ["line", "text"]),
-  paint("Tree", ["line", "text"]),
-  paint("VectorCanvas", ["line", "text"]),
-  paint("WebView", ["line", "text"]),
-  paint("CodeEditor", ["line"]),
-  paint("Input", ["line"]),
-  paint("SearchField", ["line"]),
-  paint("TextArea", ["line"]),
+  ...["CodeEditor", "Input", "SearchField", "TextArea"].map(
+    (widget): HugeInputExemption => ({
+      widget,
+      cases: ["line"],
+      budget: "shaped",
+      issue: 1997,
+      reason:
+        "Editor caret preparation still shapes the entire 100K-character line synchronously through editingLayout; ordinary text paint is bounded.",
+      reviewBy: "2026-11-26",
+    }),
+  ),
   ...[
     "DataTable",
     "Table",
@@ -103,7 +43,7 @@ export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
       budget: "nodes",
       issue: 1994,
       reason:
-        "Eager collection realization crosses 1,024 child nodes before mounting; the watchdog stops construction before 100K rows exhaust CI.",
+        "Eager collection realization crosses the 256-node budget (384 for DockLayout) before mounting; the watchdog stops construction before 100K rows exhaust CI.",
       reviewBy: "2026-11-26",
     }),
   ),

@@ -44,24 +44,35 @@ in a fake worker transport, since the budget being tested is the rendering
 thread's work. The worker's protocol and completion have separate tests.
 
 The gate found real unfinished work. Several collection widgets still eagerly
-realize every row. An insertion watchdog stops them at child 1,025, before a
+realize every row. An insertion watchdog normally stops them at child 257, before a
 100,000-row fixture consumes the shared runner. That gives a measured lower
 bound and an actionable failure, while their smaller fixtures still render.
-Ordinary text paint also still requests whole huge paragraphs. Those failures
-are linked to the paint-tiling work in #1971. Collection windowing is tracked
-in #1994. Four desktop-host capabilities have retained layout coverage here,
-but need richer hosts for native painting; that gap is #1995.
+Paint tiling in #1971 landed during review, so its ordinary text exemptions
+are gone. Removing them exposed a separate editor path: preparing the caret
+still shapes an entire 100K-character line in CodeEditor, Input, SearchField
+and TextArea. That measured gap is #1997. Collection windowing is tracked in
+#1994. Four desktop-host capabilities have retained layout coverage after an
+actual native mount/draw attempt confirms their missing service; that gap is
+#1995.
 
 Each exemption names the widget, scenario, budget, issue and review date.
-A new widget inherits none. An exemption that no longer reproduces fails the
-inventory test, prompting its removal. A binary-input crash cannot disappear
-behind an unrelated large-text shaping exemption.
+A new widget inherits none. An exemption that no longer reproduces fails a
+complete matrix run, prompting its removal. A filtered test has no evidence
+about skipped cases and cannot call those exemptions obsolete. Past review
+dates warn rather than failing unrelated PRs. A binary-input crash cannot
+disappear behind an unrelated large-text shaping exemption.
 
 In one headless run, 100,000 ListView rows occupied 62 scene nodes. The
 windowed Markdown fixture occupied 35. The 10 MiB CodeEditor shaped 12,929
 units for its first frame and the same count after scrolling. These are much
 more useful regression limits than requiring identical milliseconds on a
-shared machine. A generous wall-clock ceiling remains a secondary check.
+shared machine. The default node cap is 256; DockLayout gets 384 for its small
+control's reconstruction and Sheet gets 960 for its two-dimensional viewport.
+The 30-second wall ceiling is only a backstop. A synthetic native submission
+of 32,769 units and a synthetic 1,000-child collection prove the guards work
+independently of any real widget bug. The complete gate passed 308 tests in
+5.62 seconds. Cleanup restores the global hooks in both `finally` and
+`afterEach`; an induced timeout verified the latter path.
 
 The browser check used Skia with SwiftShader, ten logical cores and DPR 1.
 A 100K-row list beside a 10 MB editor document containing the problematic

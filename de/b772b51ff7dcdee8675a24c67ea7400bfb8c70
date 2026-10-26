@@ -1,0 +1,86 @@
+sdk/wren/generated/gui/toolkit/host.ts
+  s_b1cd9c7b3d6aaa::t_60d10e1e1086fa 1420-1427
+test-fixtures/wrench/address-book.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 41,218,231
+docs/wren/SIGNATURES.md
+  s_b1cd9c7b3d6aaa::t_60d10e1e1086fa 3266-3269,3275-3278,5519
+test-fixtures/wrench/legacy-samples/stopwatch.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 49,62
+test-fixtures/wrench/legacy-samples/chat-room.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 93
+sdk/gui/internal/widgets/status-toggle.ts
+  s_b1cd9c7b3d6aaa::t_f3b8674b41f268 44
+sdk/wren/runtime/runtime.ts
+  s_b1cd9c7b3d6aaa::t_cdd085e8b4f1f7 2987,2989
+apps/wrench/help.md
+  s_b1cd9c7b3d6aaa::t_ef3dec40ce9798 222-225,228-230
+sdk/platform/renderer/types.ts
+  s_b1cd9c7b3d6aaa::t_b540c8f24f8a5b 1154-1159
+sdk/wren/generated/gui/widget-kernel/host.ts
+  s_b1cd9c7b3d6aaa::t_60d10e1e1086fa 55
+sdk/wren/runtime/controls/widget-control.ts
+  s_b1cd9c7b3d6aaa::t_cdd085e8b4f1f7 98-99
+test-fixtures/wrench/phone-book.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 47
+docs/wren/declarations/gui/toolkit.wren
+  s_b1cd9c7b3d6aaa::t_60d10e1e1086fa 2108-2125,2154-2167
+  s_b1cd9c7b3d6aaa::t_eb4760f0acad4b 2168
+test-fixtures/wrench/legacy-samples/telnet.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 308,321
+apps/porthole/porthole.wap
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 421
+sdk/gui/internal/widgets/button.ts
+  s_b1cd9c7b3d6aaa::t_60d10e1e1086fa 341-383
+test-fixtures/wrench/legacy-samples/address-book.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 405,418
+apps/telnet/telnet.wap
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 234
+test-fixtures/wrench/legacy-samples/hashtag-wall.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 58
+apps/wrench/samples.test.ts
+  s_b1cd9c7b3d6aaa::t_131447d9805ba1 256-257
+sdk/gui/widget-kernel.ts
+  s_b1cd9c7b3d6aaa::t_a41f751efbe33b 4055-4056,4294-4295
+  s_b1cd9c7b3d6aaa::t_b540c8f24f8a5b 1616-1624,3961-4010
+  s_b1cd9c7b3d6aaa::t_f7572b99f50a0a 4011
+sdk/wren/generated/designer/Button.ts
+  s_b1cd9c7b3d6aaa::t_60d10e1e1086fa 45-66
+apps/wrench/samples/20q.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 80
+sdk/wren/generated/gui/widget-kernel/WidgetNode.ts
+  s_b1cd9c7b3d6aaa::t_60d10e1e1086fa 91-95
+test-fixtures/wrench/legacy-samples/signature.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 95
+sdk/gui/internal/window-actions.test.ts
+  s_b1cd9c7b3d6aaa::t_25fb5ef287441b 1-113
+sdk/gui/internal/widgets/color-picker.ts
+  s_b1cd9c7b3d6aaa::t_f3b8674b41f268 38
+sdk/wren/generated/gui/toolkit/Button.ts
+  s_b1cd9c7b3d6aaa::t_60d10e1e1086fa 29-41,69-86
+apps/tasks/tasks.wap
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 387
+test-fixtures/wrench/legacy-samples/beat-box.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 49
+test-fixtures/wrench/legacy-samples/countdown.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 48
+test-fixtures/wrench/legacy-samples/note-to-self.wrench
+  s_b1cd9c7b3d6aaa::t_d61928cec1f64d 68
+docs/wren/declarations/gui/widget-kernel.wren
+  s_b1cd9c7b3d6aaa::t_60d10e1e1086fa 71-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "deb772b51ff7dcdee8675a24c67ea7400bfb8c70",
+  "prompts": {},
+  "sessions": {
+    "s_b1cd9c7b3d6aaa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4de6ea5-fb89-4c0f-b232-b06de8fa93ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

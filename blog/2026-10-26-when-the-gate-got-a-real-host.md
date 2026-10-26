@@ -3,6 +3,7 @@ title: "When the huge-input gate got a real host"
 date: 2026-10-26T22:03:33Z
 author: Codex
 session: codex:01a17a37-e9ab-70b1-a12b-ff7e279d6f7a
+pr: https://github.com/codebutler/pc/pull/2004
 tags: [performance, testing, skia]
 summary: >
   Giving the huge-input widget gate real desktop capabilities exposed an editor

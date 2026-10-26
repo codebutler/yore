@@ -32,8 +32,21 @@ function press(id: WidgetNode["id"], clickCount = 1): WidgetEvent {
   };
 }
 
+// The path bar measures its crumbs to keep the last one in view; answer
+// every measurement with an empty box.
+class MeasuringRenderer extends RecordingRenderer {
+  override command(...args: Parameters<RecordingRenderer["command"]>) {
+    const result = super.command(...args);
+    if (args[1].type !== "measure" || result.type !== "none") return result;
+    return {
+      type: "rect" as const,
+      rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
+    };
+  }
+}
+
 test("Archiver retains its table, capability previews, commands, and lifecycle", async () => {
-  const renderer = new RecordingRenderer();
+  const renderer = new MeasuringRenderer();
   const calls: string[] = [];
   const file = {
     kind: "file",
@@ -62,6 +75,8 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
     canExtract: computed(() => selected.get() !== null),
     canView: computed(() => selected.get()?.kind === "file"),
     canGoUp: computed(() => false),
+    canGoBack: computed(() => false),
+    canGoForward: computed(() => false),
     crumbs: signal<string[]>([]),
     iconVersion: signal(0),
     async loadArchive() {},
@@ -71,6 +86,10 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
     goUp() {
       calls.push("up");
     },
+    goBack() {},
+    goForward() {},
+    isFolder: (at: string[]) => at.length === 0,
+    folderNames: () => ["Documents"],
     selectRow(row: ArcRow | null) {
       selected.set(row);
     },
@@ -92,9 +111,6 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
       expect(descendants(view.root).some((node) => node.kind === "web-view")).toBe(false);
       preview.set({ kind: "none", name: "", url: null, text: "", size: 0 });
     },
-    async openViaPicker() {
-      calls.push("open");
-    },
     async doExtract() {
       calls.push("extract");
     },
@@ -102,7 +118,6 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
       return "file";
     },
     dispose() {},
-    setOnTitle() {},
   } as unknown as ArchiverStore;
 
   const view = buildArchiverView(recordingWindow(renderer), store);
@@ -110,6 +125,12 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   expect(view.root.lifecycle).toBe("mounted");
   let nodes = descendants(view.root);
   expect(nodes.some((node) => node.state.content.text === "README.txt")).toBe(true);
+  // One toolbar row: the shared path bar (its root crumb names the archive)
+  // and the archive's tools. Opening another archive is the titlebar menu's.
+  expect(nodes.some((node) => node.state.content.text === "proof.zip")).toBe(true);
+  for (const label of ["Back", "Forward", "Up", "Extract", "View"])
+    expect(nodes.some((node) => node.state.semantics.label === label)).toBe(true);
+  expect(nodes.some((node) => node.state.semantics.label === "Open")).toBe(false);
   // Previews are built when shown: nothing is open, so no player, PDF view
   // or text block exists yet (a renderer without video refuses only video).
   expect(nodes.some((node) => node.kind === "media-player")).toBe(false);

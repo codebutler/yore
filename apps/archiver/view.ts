@@ -1,11 +1,11 @@
-// Archiver's window — toolbar, in-archive path bar, entry table, status bar,
+// Archiver's window — a one-row toolbar (the shared path bar over the
+// archive's folders, plus Extract and View), the entry table, status bar,
 // and the preview overlay — built on the retained sdk/gui toolkit. All state comes
 // from store.ts; this file only builds widgets and wires clicks/signals.
 
 import {
   Box,
   Toolbar,
-  ToolbarSeparator,
   DataTable,
   StatusBar,
   Icon,
@@ -14,13 +14,11 @@ import {
   MediaControls,
   VideoPlayer,
   PdfPages,
-  each,
   foregroundColor as fg,
   buttonColor as bgButton,
   inputColor as bgInput,
   windowColor as bgWindow,
   percent,
-  transparentColor as transparent,
   Style,
   Text,
   Button,
@@ -30,6 +28,7 @@ import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { saveMediaSource } from "../../sdk/system/media-save.ts";
 import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
+import { PathBar, type PathBarFolders } from "../../sdk/system/files/path-bar.ts";
 import type { ArchiverStore, ArcRow } from "./store.ts";
 import { formatSize, entryVisual, formatDate } from "./tree.ts";
 
@@ -39,28 +38,15 @@ export interface ArchiverViewHandle {
 }
 
 function toolButton(icon: string, label: string, onClick: () => void): Button {
-  return new Button(label).look("iconLabel").iconName(icon).onClick(onClick);
+  return new Button().look("tool").icon(icon).tooltip(label).ariaLabel(label).onClick(onClick);
 }
 
-function crumbButton(label: string, icon: string | null, onClick: () => void): Button {
-  const b = new Button()
-    .look("ghost")
-    .inlineFlex()
-    .items("center")
-    .gap(4)
-    .padX(6)
-    .padY(1)
-    .lineHeight(18 / 14)
-    .rounded(4)
-    .border(transparent())
-    .foreground(fg(0.9))
-    .minW(0)
-    .cursor("pointer")
-    .hover(new Style().background(fg(0.08)))
-    .onClick(onClick);
-  if (icon) b.child(new Icon(icon).w(14).h(14));
-  b.child(new Text(label).style("inline"));
-  return b;
+// In-archive folders as the path bar's slash paths ("/docs/img").
+function archivePath(crumbs: readonly string[]): string {
+  return "/" + crumbs.join("/");
+}
+function archiveCrumbs(path: string): string[] {
+  return path.split("/").filter(Boolean);
 }
 
 export function buildArchiverView(window: Window, store: ArchiverStore): ArchiverViewHandle {
@@ -69,75 +55,48 @@ export function buildArchiverView(window: Window, store: ArchiverStore): Archive
 
 function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   // ── Toolbar ──────────────────────────────────────────────────────
-  const openBtn = toolButton("folder", "Open", () => void store.openViaPicker());
+  // One row, like Filer's: the shared path bar (Back/Forward/Up and the
+  // in-archive breadcrumb) and the archive's own tools. Opening another
+  // archive is the titlebar menu's Open….
+  const folders: PathBarFolders = {
+    isFolder: async (path) => store.isFolder(archiveCrumbs(path)),
+    list: async (path) => {
+      const at = archiveCrumbs(path);
+      return store
+        .folderNames(at)
+        .map((name) => ({ path: archivePath([...at, name]), label: name }));
+    },
+  };
+  // Rebuilt when the folder or the history changes (Filer does the same):
+  // its nav buttons read their enabled state as it is built.
+  const pathBar = bindWidget(
+    () =>
+      new PathBar({
+        path: archivePath(store.crumbs.get()),
+        variant: "toolbar",
+        folders,
+        rootLabel: store.archiveName.get() || "/",
+        onNavigate: (path) => store.navigate(archiveCrumbs(path)),
+        goBack: () => store.goBack(),
+        goForward: () => store.goForward(),
+        goUp: () => store.goUp(),
+        canGoBack: () => store.canGoBack.get(),
+        canGoForward: () => store.canGoForward.get(),
+        canGoUp: () => store.canGoUp.get(),
+      }),
+  )
+    .grow()
+    .minW(0);
+
   const extractBtn = toolButton("download", "Extract", () => void store.doExtract());
   const viewBtn = toolButton("eye", "View", () => {
     const sel = store.selected.get();
     if (sel && sel.kind === "file") void store.openView(sel.entry);
   });
-  const sep = new ToolbarSeparator();
-  const upBtn = toolButton("arrow-up", "Up", () => store.goUp());
   extractBtn.bindEnabled(computed(() => store.canExtract.get()));
   viewBtn.bindEnabled(computed(() => store.canView.get()));
-  upBtn.bindEnabled(computed(() => store.canGoUp.get()));
 
-  const toolbar = new Toolbar()
-    .child(openBtn)
-    .child(extractBtn)
-    .child(viewBtn)
-    .child(sep)
-    .child(upBtn);
-
-  // ── Path bar (in-archive breadcrumb) ────────────────────────────────
-  // Rebuilt as a whole whenever the archive/folder changes — a handful of
-  // crumb widgets, not a list worth `each()`-style identity retention.
-  interface Crumb {
-    key: string;
-    label: string;
-    icon: string | null;
-    onClick: () => void;
-  }
-  const crumbItems = computed<Crumb[]>(() => {
-    if (!store.archiveOpen.get()) return [];
-    const out: Crumb[] = [
-      {
-        key: "root",
-        label: store.archiveName.get(),
-        icon: "archive",
-        onClick: () => store.navigate([]),
-      },
-    ];
-    const crumbs = store.crumbs.get();
-    crumbs.forEach((seg, i) => {
-      out.push({
-        key: `c${i}`,
-        label: seg,
-        // A leading chevron folded into the crumb button itself (rather than
-        // a separate non-interactive separator widget between crumbs) — a
-        // small simplification from the classic markup's standalone
-        // `.arc-crumb-sep` span; visually equivalent, slightly larger hit
-        // target per crumb.
-        icon: "chevron-right",
-        onClick: () => store.navigate(crumbs.slice(0, i + 1)),
-      });
-    });
-    return out;
-  });
-  const pathBar = each(
-    crumbItems,
-    (item) => crumbButton(item.label, item.icon, item.onClick),
-    new Box()
-      .flexRow()
-      .items("center")
-      .gap(2)
-      .padX(8)
-      .padY(4)
-      .minH(26)
-      .flexNone()
-      .borderTop(fg(0.15))
-      .borderBottom(fg(0.15))
-      .background(bgInput()),
-  );
+  const toolbar = new Toolbar().items("stretch").child(pathBar).child(extractBtn).child(viewBtn);
 
   // ── Entry table ──────────────────────────────────────────────────
   // The Name-column glyph. Files resolve through the store, which serves the
@@ -365,15 +324,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   preview.bindVisible(computed(() => store.preview.get().kind !== "none"));
 
   const root = window;
-  root
-    .fill()
-    .minH(0)
-    .relative()
-    .child(toolbar)
-    .child(pathBar)
-    .child(listArea)
-    .child(status)
-    .child(preview);
+  root.fill().minH(0).relative().child(toolbar).child(listArea).child(status).child(preview);
 
   return { root };
 }

@@ -642,12 +642,6 @@ export function launchDocumentDialog(
   return launch;
 }
 
-/** Remember `path` among the app's recent documents, for an app that opens
- *  documents without a document window (a document window records its own). */
-export function noteDocumentRecent(documentCfg: DocumentCfg, path: string): void {
-  noteRecent(documentCfg, path);
-}
-
 async function openDocumentDialog(
   documentCfg: DocumentCfg,
   win: DocWin,

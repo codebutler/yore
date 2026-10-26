@@ -27,6 +27,7 @@ import {
   attachLayoutThread,
   layoutThreadsAvailable,
   layoutThreadTrace,
+  layoutThreadTracing,
   type LayoutDeltaMessage,
   type LayoutRequestValues,
   type LayoutThreadWindow,
@@ -45,8 +46,10 @@ export const LAYOUT_THREAD_SETTING = "yore.skia.layoutThread";
 export const DEFAULT_LAYOUT_THREAD_MODE: LayoutThreadMode = "auto";
 /** A scene this large escalates before its first layout (~37 µs a node a pass). */
 export const ESCALATE_NODES = 1500;
-/** A synchronous flush this slow escalates its window. */
-export const ESCALATE_FLUSH_MS = 16;
+/** A synchronous flush this slow (two frames) escalates its window. One frame
+ *  would escalate ordinary windows on a loaded machine (Help's cold layout is
+ *  15.5 ms at a load average of 25) and give them a layout's lag for nothing. */
+export const ESCALATE_FLUSH_MS = 33;
 
 export function layoutThreadMode(): LayoutThreadMode {
   if (!layoutThreadsAvailable()) return "off";
@@ -214,7 +217,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     let node = this.#store.get(id);
     if (!node && this.#attached(id)) {
       // A read the caller cannot do without: lay out now rather than fail.
-      this.#settle(`read of #${id} (${this.#scene.get(id).kind}) before its first layout`);
+      this.#settle(`read of #${id} (${this.#scene.get(id).kind}) before its first layout`, caller());
       queueMicrotask(() => {
         if (!this.#disposed) this.#host.laidOut();
       });
@@ -234,7 +237,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#live();
     let rect = this.#viewports.get(id);
     if (!rect && this.#attached(id)) {
-      this.#settle(`viewport of #${id} before its first layout`);
+      this.#settle(`viewport of #${id} before its first layout`, caller());
       rect = this.#viewports.get(id);
     }
     if (!rect) throw new Error(`Node ${id} has no Window body viewport`);
@@ -442,7 +445,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
   /** Lay out here, now, scroll-free, and show it under a generation the
    *  worker never produced: the in-flight answer is dropped and the next
    *  request is answered in full. */
-  #settle(reason: string): void {
+  #settle(reason: string, from = ""): void {
     const environment = this.#environment;
     if (!environment) throw new Error("A threaded layout read before its first flush");
     const started = performance.now();
@@ -459,7 +462,8 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.stats.settleReasons.set(key, (this.stats.settleReasons.get(key) ?? 0) + 1);
     this.stats.mainMs += performance.now() - started;
     layoutThreadTrace(
-      `window #${this.#scene.rootId} laid out on the main thread (${reason}): ${Math.round(performance.now() - started)} ms`,
+      `window #${this.#scene.rootId} laid out on the main thread (${reason}): ` +
+        `${Math.round(performance.now() - started)} ms${from}`,
     );
   }
 
@@ -534,6 +538,14 @@ export function sceneSnapshot(scene: RetainedScene): RenderSnapshot {
     return { id, kind: node.kind, state: node.state, children: node.children.map(snapshot) };
   };
   return snapshot(scene.rootId);
+}
+
+/** Who asked, for a trace line: a read before the first layout is a caller
+ *  the threaded path does not yet serve from the shown layout. */
+function caller(): string {
+  if (!layoutThreadTracing()) return "";
+  const frames = new Error().stack?.split("\n").slice(3, 7) ?? [];
+  return ` from ${frames.map((frame) => frame.trim().replace(/^at /, "")).join(" < ")}`;
 }
 
 const KEEP = 200;

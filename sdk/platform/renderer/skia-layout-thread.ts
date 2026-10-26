@@ -319,3 +319,7 @@ export function setLayoutThreadTrace(listener: ((line: string) => void) | null):
 export function layoutThreadTrace(line: string): void {
   traceListener?.(line);
 }
+/** Whether trace lines are wanted (worth building a caller's stack for). */
+export function layoutThreadTracing(): boolean {
+  return traceListener !== null;
+}

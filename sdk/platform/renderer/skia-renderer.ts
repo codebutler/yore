@@ -1405,6 +1405,7 @@ export class SkiaTree {
   }
 
   #escalation(): LayoutThreadMode {
+    if (this.#layoutThreadMode === null) layoutThreadDebug();
     return (this.#layoutThreadMode ??=
       this.scene.get(this.scene.rootId).kind === "application-window" ? layoutThreadMode() : "off");
   }
@@ -3561,7 +3562,11 @@ export class SkiaWidgetRenderer
       attached &&
       tree.visible &&
       ancestry.every((ancestor) => {
-        const realized = tree.layout.get(ancestor);
+        // Authored state for a node a layout worker has not laid out yet
+        // (as `#admits`): resolution only ever adds a `hidden` (#1974).
+        const realized = tree.layout.has(ancestor)
+          ? tree.layout.get(ancestor)
+          : tree.scene.get(ancestor).state;
         return !realized.layout.hidden && realized.paint.visibility !== "hidden";
       });
     return { attached, displayed };

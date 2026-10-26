@@ -176,6 +176,13 @@ export interface SkiaApi {
   TextBaseline: { Alphabetic: SkiaEnum };
   Paint: { new (): SkiaPaint };
   PathBuilder: { new (): SkiaPathBuilder };
+  /** Path verb codes for `SkiaPathBuilder.addVerbsPointsWeights`. */
+  readonly MOVE_VERB: number;
+  readonly LINE_VERB: number;
+  readonly QUAD_VERB: number;
+  readonly CONIC_VERB: number;
+  readonly CUBIC_VERB: number;
+  readonly CLOSE_VERB: number;
   /** Constructor-normalized style values are passed through without inspection. */
   ParagraphStyle: { new (style: SkiaParagraphStyle): object };
   TextStyle: { new (style: SkiaTextStyle): object };
@@ -319,6 +326,13 @@ export interface SkiaPath {
 }
 
 export interface SkiaPathBuilder {
+  /** Many verbs in one call (the kit's `*_VERB` codes): two numbers a
+   *  point, one weight a conic. The verbs should start with a move. */
+  addVerbsPointsWeights(
+    verbs: Uint8Array,
+    points: Float32Array,
+    weights?: Float32Array,
+  ): SkiaPathBuilder;
   conicTo(x1: number, y1: number, x: number, y: number, weight: number): SkiaPathBuilder;
   arcToTangent(x1: number, y1: number, x: number, y: number, radius: number): SkiaPathBuilder;
   addRect(rect: InputRect): SkiaPathBuilder;

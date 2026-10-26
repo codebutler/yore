@@ -259,6 +259,12 @@ YORE_EXPORT int ys_path_move(uint32_t h, float x, float y) YORE_NOEXCEPT;
 YORE_EXPORT int ys_path_line(uint32_t h, float x, float y) YORE_NOEXCEPT;
 YORE_EXPORT int ys_path_close(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_path_detach(uint32_t h) YORE_NOEXCEPT;
+/* Many path verbs in one call (CanvasKit's addVerbsPointsWeights): SkPath
+   verb codes 0-5, two floats a point, one weight a conic. */
+YORE_EXPORT int ys_path_add_verbs(uint32_t h, const uint8_t *verbs,
+                                  size_t verb_bytes, const float *points,
+                                  size_t point_bytes, const float *weights,
+                                  size_t weight_bytes) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_filter_luma(void) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_filter_matrix(const float *p, size_t n) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_filter_blend(const float *p, size_t n,

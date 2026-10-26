@@ -1,8 +1,9 @@
 // ROM extensions per system. The system key doubles as the EmulatorJS
 // `EJS_core` value (it resolves system → core internally: nes→fceumm,
 // snes→snes9x, gb→gambatte, gba→mgba, segaMD/segaMS/segaGG→
-// genesis_plus_gx). Leaf data — file-opener.js imports ROM_EXTS for
-// default double-click routing, like Archiver's ARCHIVE_EXTS.
+// genesis_plus_gx). ROM_EXTS is Retro's `openExts`; where another app
+// claims the same extension first (Text's `.md`), a ROM needs creator
+// "retro" to open here (the bundled games are seeded with it).
 //
 // .bin is deliberately NOT claimed for Genesis — it's far too generic an
 // extension to default-route every .bin file to the emulator.

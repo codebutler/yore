@@ -176,6 +176,13 @@ export interface SkiaWorkerSurfaceLease {
 }
 
 export interface SkiaWorkerSurfaces {
+  /** A Painter can draw on the surfaces this host opens: they are canvases
+   *  the drawing thread's own CanvasKit makes a surface on (the browser's
+   *  OffscreenCanvas). A painter worker then draws there and its frames
+   *  arrive like an engine worker's, instead of as pictures the renderer
+   *  replays on this thread (#1959). Absent where a lease is a native pixel
+   *  buffer or GPU context the thread's CanvasKit cannot draw on. */
+  readonly painterSurfaces?: true;
   open(
     width: number,
     height: number,
@@ -3141,6 +3148,17 @@ export class SkiaWidgetRenderer
         if (command.action.type === "begin-drawing") {
           if (tree.drawingCanvases.has(command.id) || tree.workerCanvases.has(command.id))
             throw new Error("Canvas: rendering control was already claimed");
+          const host = tree.target.workerSurfaces;
+          if (host?.painterSurfaces) {
+            const lease = host.open(
+              Math.max(1, Math.floor(command.action.width)),
+              Math.max(1, Math.floor(command.action.height)),
+              "offscreen",
+              () => acceptWorkerCanvasFrame(tree, command.id),
+            );
+            tree.workerCanvases.set(command.id, { lease, image: null, due: false });
+            return { type: "canvas-drawing", target: lease.transfer };
+          }
           tree.drawingCanvases.set(command.id, {
             surface: null,
             image: null,

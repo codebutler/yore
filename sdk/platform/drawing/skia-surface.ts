@@ -7,6 +7,7 @@ import type {
   SkiaImageFilter as ImageFilter,
   SkiaPaint as KitPaint,
   SkiaPath as KitPath,
+  SkiaPathBuilder,
   SkiaPathEffect as KitPathEffect,
   SkiaShader as KitShader,
   SkiaSurface as KitSurfaceHandle,
@@ -372,102 +373,7 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   }
 
   #buildPath(spec: PathSpec): KitPath {
-    const kit = this.#kit;
-    const fill = spec.fill === "evenOdd" ? kit.FillType.EvenOdd : kit.FillType.Winding;
-    if (spec.kind === "op") {
-      const a = this.#buildPath(spec.a);
-      const b = this.#buildPath(spec.b);
-      try {
-        const out = kit.Path.MakeFromOp(a, b, kit.PathOp[OPS[spec.op]]);
-        if (out) {
-          out.setFillType(fill);
-          return out;
-        }
-        return this.#buildPath({ kind: "verbs", verbs: [], fill: spec.fill });
-      } finally {
-        a.delete();
-        b.delete();
-      }
-    }
-    const b = new kit.PathBuilder();
-    try {
-      const v = spec.verbs;
-      for (let i = 0; i < v.length; ) {
-        const op = v[i++];
-        const n = (count: number) => {
-          const args = v.slice(i, i + count) as number[];
-          i += count;
-          return args;
-        };
-        switch (op) {
-          case PATH_VERBS.moveTo: {
-            const [x, y] = n(2);
-            b.moveTo(x!, y!);
-            break;
-          }
-          case PATH_VERBS.lineTo: {
-            const [x, y] = n(2);
-            b.lineTo(x!, y!);
-            break;
-          }
-          case PATH_VERBS.quadTo: {
-            const [x1, y1, x, y] = n(4);
-            b.quadTo(x1!, y1!, x!, y!);
-            break;
-          }
-          case PATH_VERBS.cubicTo: {
-            const [x1, y1, x2, y2, x, y] = n(6);
-            b.cubicTo(x1!, y1!, x2!, y2!, x!, y!);
-            break;
-          }
-          case PATH_VERBS.conicTo: {
-            const [x1, y1, x, y, w] = n(5);
-            b.conicTo(x1!, y1!, x!, y!, w!);
-            break;
-          }
-          case PATH_VERBS.close:
-            b.close();
-            break;
-          case PATH_VERBS.arcTo: {
-            const [x1, y1, x2, y2, r] = n(5);
-            b.arcToTangent(x1!, y1!, x2!, y2!, r!);
-            break;
-          }
-          case PATH_VERBS.addRect: {
-            const [x, y, w, h] = n(4);
-            b.addRect(kit.XYWHRect(x!, y!, w!, h!));
-            break;
-          }
-          case PATH_VERBS.addOval: {
-            const [x, y, w, h] = n(4);
-            b.addOval(kit.XYWHRect(x!, y!, w!, h!));
-            break;
-          }
-          case PATH_VERBS.addCircle: {
-            const [x, y, r] = n(3);
-            b.addCircle(x!, y!, r!);
-            break;
-          }
-          case PATH_VERBS.addRRect: {
-            const [x, y, w, h, tl, tr, br, bl] = n(8);
-            b.addRRect(rrect(x!, y!, w!, h!, [tl!, tr!, br!, bl!]));
-            break;
-          }
-          case PATH_VERBS.arc: {
-            const [x, y, w, h, start, sweep] = n(6);
-            b.addArc(kit.XYWHRect(x!, y!, w!, h!), start!, sweep!);
-            break;
-          }
-          default:
-            throw new Error(`Path: unknown verb ${op}`);
-        }
-      }
-      const path = b.detach();
-      path.setFillType(fill);
-      return path;
-    } finally {
-      b.delete();
-    }
+    return buildKitPath(this.#kit, spec);
   }
 
   #dropPaints(): void {
@@ -776,6 +682,169 @@ const OPS = {
   difference: "Difference",
   xor: "XOR",
 } as const;
+
+/** How many numbers follow each verb code in a PathSpec's `verbs`. */
+const VERB_ARGS: Record<number, number> = {
+  [PATH_VERBS.moveTo]: 2,
+  [PATH_VERBS.lineTo]: 2,
+  [PATH_VERBS.quadTo]: 4,
+  [PATH_VERBS.cubicTo]: 6,
+  [PATH_VERBS.conicTo]: 5,
+  [PATH_VERBS.close]: 0,
+  [PATH_VERBS.arcTo]: 5,
+  [PATH_VERBS.addRect]: 4,
+  [PATH_VERBS.addOval]: 4,
+  [PATH_VERBS.addCircle]: 3,
+  [PATH_VERBS.addRRect]: 8,
+  [PATH_VERBS.arc]: 6,
+};
+
+/** A path's recipe as a Skia path.
+ *
+ *  A run of moves, lines, curves and closes that begins with a move goes to
+ *  the builder in one call (`addVerbsPointsWeights`) where the kit has it:
+ *  a waveform is one path of a thousand points, and one call per point
+ *  across the JS/wasm boundary cost more than stroking it (#1959). Anything
+ *  else, and a run that continues from an earlier verb's end point, takes one
+ *  builder call per verb, so both build the same path. */
+export function buildKitPath(kit: CanvasKit, spec: PathSpec): KitPath {
+  const fill = spec.fill === "evenOdd" ? kit.FillType.EvenOdd : kit.FillType.Winding;
+  if (spec.kind === "op") {
+    const a = buildKitPath(kit, spec.a);
+    const b = buildKitPath(kit, spec.b);
+    try {
+      const out = kit.Path.MakeFromOp(a, b, kit.PathOp[OPS[spec.op]]);
+      if (out) {
+        out.setFillType(fill);
+        return out;
+      }
+      return buildKitPath(kit, { kind: "verbs", verbs: [], fill: spec.fill });
+    } finally {
+      a.delete();
+      b.delete();
+    }
+  }
+  const b = new kit.PathBuilder();
+  try {
+    const v = spec.verbs;
+    for (let i = 0; i < v.length; ) {
+      const op = v[i]!;
+      if (op === PATH_VERBS.moveTo) {
+        i = addRun(kit, b, v, i);
+        continue;
+      }
+      i++;
+      const count = VERB_ARGS[op];
+      if (count === undefined) throw new Error(`Path: unknown verb ${op}`);
+      const a = (k: number) => v[i + k]!;
+      switch (op) {
+        case PATH_VERBS.lineTo:
+          b.lineTo(a(0), a(1));
+          break;
+        case PATH_VERBS.quadTo:
+          b.quadTo(a(0), a(1), a(2), a(3));
+          break;
+        case PATH_VERBS.cubicTo:
+          b.cubicTo(a(0), a(1), a(2), a(3), a(4), a(5));
+          break;
+        case PATH_VERBS.conicTo:
+          b.conicTo(a(0), a(1), a(2), a(3), a(4));
+          break;
+        case PATH_VERBS.close:
+          b.close();
+          break;
+        case PATH_VERBS.arcTo:
+          b.arcToTangent(a(0), a(1), a(2), a(3), a(4));
+          break;
+        case PATH_VERBS.addRect:
+          b.addRect(kit.XYWHRect(a(0), a(1), a(2), a(3)));
+          break;
+        case PATH_VERBS.addOval:
+          b.addOval(kit.XYWHRect(a(0), a(1), a(2), a(3)));
+          break;
+        case PATH_VERBS.addCircle:
+          b.addCircle(a(0), a(1), a(2));
+          break;
+        case PATH_VERBS.addRRect:
+          b.addRRect(rrect(a(0), a(1), a(2), a(3), [a(4), a(5), a(6), a(7)]));
+          break;
+        case PATH_VERBS.arc:
+          b.addArc(kit.XYWHRect(a(0), a(1), a(2), a(3)), a(4), a(5));
+          break;
+      }
+      i += count;
+    }
+    const path = b.detach();
+    path.setFillType(fill);
+    return path;
+  } finally {
+    b.delete();
+  }
+}
+
+/** Per PathSpec verb code: the numbers that follow it in a run of point
+ *  verbs (moves, lines, curves, closes), or -1 for a verb that ends a run. */
+const RUN_ARGS = Int8Array.from({ length: 16 }, (_, op) =>
+  op === PATH_VERBS.moveTo || op === PATH_VERBS.lineTo
+    ? 2
+    : op === PATH_VERBS.quadTo
+      ? 4
+      : op === PATH_VERBS.cubicTo
+        ? 6
+        : op === PATH_VERBS.conicTo
+          ? 5
+          : op === PATH_VERBS.close
+            ? 0
+            : -1,
+);
+
+/** The run of point verbs starting at `start` (a move), added in one call:
+ *  where the run ends. */
+function addRun(kit: CanvasKit, b: SkiaPathBuilder, v: readonly number[], start: number): number {
+  // The kit's code for each PathSpec point verb.
+  const codes = new Uint8Array(6);
+  codes[PATH_VERBS.moveTo] = kit.MOVE_VERB;
+  codes[PATH_VERBS.lineTo] = kit.LINE_VERB;
+  codes[PATH_VERBS.quadTo] = kit.QUAD_VERB;
+  codes[PATH_VERBS.cubicTo] = kit.CUBIC_VERB;
+  codes[PATH_VERBS.conicTo] = kit.CONIC_VERB;
+  codes[PATH_VERBS.close] = kit.CLOSE_VERB;
+  let i = start,
+    verbs = 0,
+    numbers = 0,
+    weights = 0;
+  // Count first, so the arrays are made once at their size.
+  for (; i < v.length; ) {
+    const count = RUN_ARGS[v[i]!] ?? -1;
+    if (count < 0) break;
+    if (count === 5) weights++;
+    verbs++;
+    numbers += count;
+    i += 1 + count;
+  }
+  const end = i;
+  const verbList = new Uint8Array(verbs);
+  const pointList = new Float32Array(numbers - weights);
+  const weightList = weights ? new Float32Array(weights) : undefined;
+  let vi = 0,
+    pi = 0,
+    wi = 0;
+  for (i = start; i < end; ) {
+    const op = v[i++]!;
+    const count = RUN_ARGS[op]!;
+    verbList[vi++] = codes[op]!;
+    if (count === 5) {
+      pointList[pi++] = v[i]!;
+      pointList[pi++] = v[i + 1]!;
+      pointList[pi++] = v[i + 2]!;
+      pointList[pi++] = v[i + 3]!;
+      weightList![wi++] = v[i + 4]!;
+    } else for (let k = 0; k < count; k++) pointList[pi++] = v[i + k]!;
+    i += count;
+  }
+  b.addVerbsPointsWeights(verbList, pointList, weightList);
+  return end;
+}
 
 /** A CanvasKit rounded rect: the box, then each corner's x and y radius. */
 function rrect(x: number, y: number, w: number, h: number, radii: CornerRadii): Float32Array {

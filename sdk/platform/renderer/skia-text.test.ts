@@ -148,7 +148,7 @@ test("plain preformatted text preserves spaces and hard lines without soft wrapp
   }
 });
 
-test("display role preserves Bitcount color glyphs and fractional browser advances", () => {
+test("display role inks Bitcount in the text colour and keeps fractional browser advances", () => {
   const bytes = new Uint8Array(readFileSync(new URL("../../../fonts/gf-02.woff2", import.meta.url)))
     .buffer;
   const text = new SkiaText(kit, { display: bytes });
@@ -161,7 +161,9 @@ test("display role preserves Bitcount color glyphs and fractional browser advanc
     for (const value of ["0123456789", ".-", "Error"])
       expect(text.measure(value, style).width).toBeGreaterThan(0);
     surface.getCanvas().clear(kit.WHITE);
-    paint.setColor(kit.BLACK);
+    // The display face has no colour tables (fonts/CORE-RENDERER-SOURCE.md): it
+    // inks in the paint, so the theme accent reaches it.
+    paint.setColor(kit.Color(0, 160, 0, 1));
     text.draw(surface.getCanvas(), "Error", style, 10, 10, 280, paint);
     const image = surface.makeImageSnapshot();
     try {
@@ -172,10 +174,14 @@ test("display role preserves Bitcount color glyphs and fractional browser advanc
         alphaType: kit.AlphaType.Unpremul,
         colorSpace: kit.ColorSpace.SRGB,
       })!;
-      let colored = 0;
-      for (let i = 0; i < pixels.length; i += 4)
-        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) colored++;
-      expect(colored).toBeGreaterThan(20);
+      let inked = 0,
+        palette = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 1] > pixels[i] + 60 && pixels[i + 1] > pixels[i + 2] + 60) inked++;
+        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) palette++;
+      }
+      expect(inked).toBeGreaterThan(20);
+      expect(palette).toBe(0);
     } finally {
       image.delete();
     }
@@ -453,7 +459,7 @@ test("ellipsis preserves natural metrics and uses native aligned truncation", ()
   }
 });
 
-test("ellipsis preserves display color glyphs when truncated", () => {
+test("ellipsis keeps display glyphs inked in the text colour when truncated", () => {
   const display = new Uint8Array(
     readFileSync(new URL("../../../fonts/gf-02.woff2", import.meta.url)),
   ).buffer;
@@ -462,7 +468,7 @@ test("ellipsis preserves display color glyphs when truncated", () => {
   const paint = new kit.Paint();
   try {
     surface.getCanvas().clear(kit.WHITE);
-    paint.setColor(kit.BLACK);
+    paint.setColor(kit.Color(0, 160, 0, 1));
     const style = {
       family: "display",
       size: 20,
@@ -485,10 +491,14 @@ test("ellipsis preserves display color glyphs when truncated", () => {
         alphaType: kit.AlphaType.Unpremul,
         colorSpace: kit.ColorSpace.SRGB,
       })!;
-      let colored = 0;
-      for (let i = 0; i < pixels.length; i += 4)
-        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) colored++;
-      expect(colored).toBeGreaterThan(10);
+      let inked = 0,
+        palette = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 1] > pixels[i] + 60 && pixels[i + 1] > pixels[i + 2] + 60) inked++;
+        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) palette++;
+      }
+      expect(inked).toBeGreaterThan(10);
+      expect(palette).toBe(0);
     } finally {
       image.delete();
     }
@@ -667,4 +677,72 @@ test("zero-basis row text wraps at available width without shrinking below its w
     scene.dispose();
     text.dispose();
   }
+});
+
+test("worker measurements publish a layout revision and retire with their font generation", async () => {
+  const { bindModuleWorkerFactory } = await import("../make-worker.ts");
+  const workers: {
+    messages: Record<string, unknown>[];
+    onmessage?: (event: unknown) => void;
+    terminated: boolean;
+    postMessage(message: Record<string, unknown>): void;
+    terminate(): void;
+  }[] = [];
+  const unbind = bindModuleWorkerFactory(() => {
+    const worker = {
+      messages: [] as Record<string, unknown>[],
+      terminated: false,
+      postMessage(message: Record<string, unknown>) {
+        this.messages.push(message);
+      },
+      terminate() {
+        this.terminated = true;
+      },
+    };
+    workers.push(worker);
+    return worker as unknown as Worker;
+  });
+  const text = new SkiaText(kit, { ui: face });
+  const value = "alpha beta ".repeat(500);
+  const style = { family: "ui", size: 14 } as const;
+  let changed = 0;
+  const stop = text.onMeasurementsChanged(() => changed++);
+  try {
+    const estimate = text.measure(value, style, 100);
+    await Bun.sleep(0);
+    expect(workers).toHaveLength(1);
+    await text.registerFallbackFont("late", face.slice(0));
+    expect(workers[0].terminated).toBe(true);
+    text.measure(value, style, 100);
+    await Bun.sleep(0);
+    expect(workers).toHaveLength(2);
+    expect(workers[1].messages[0]).toMatchObject({
+      fonts: { stacks: { ui: ["single-ui", "late"] } },
+    });
+    const metrics = {
+      width: 100,
+      height: 999,
+      baseline: 12,
+      minContentWidth: 8,
+      maxContentWidth: 5000,
+      lines: 50,
+    };
+    workers[0].onmessage!({ data: { id: 1, metrics } });
+    await Bun.sleep(0);
+    expect(changed).toBe(0);
+    expect(text.measurementRevision).toBe(0);
+    workers[1].onmessage!({ data: { id: 1, metrics } });
+    await Bun.sleep(0);
+    expect(changed).toBe(1);
+    expect(text.measurementRevision).toBe(1);
+    expect(text.fontRevision).toBe(1);
+    expect(text.measure(value, style, 100)).toEqual({ width: 100, height: 999, baseline: 12 });
+    expect(estimate.height).not.toBe(999);
+    expect(workers[1].messages).toHaveLength(2);
+  } finally {
+    stop();
+    text.dispose();
+    unbind();
+  }
+  expect(workers.every((worker) => worker.terminated)).toBe(true);
 });

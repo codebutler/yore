@@ -168,9 +168,8 @@ export function createAmpDriver(
 
   // ── now-playing marquee ─────────────────────────────────────────────────
   function attachNowPlaying(host: Box): void {
-    // Bitcount's colored glyphs ignore foreground; the technical face follows the accent.
     host
-      .technicalFont()
+      .displayFont()
       .size(16)
       .lineHeight(1.1)
       .align("left")

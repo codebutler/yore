@@ -75,12 +75,14 @@ export interface SceneLayoutEnvironment {
     /** Text beside a float in a `flow` container: the bands its lines
      *  wrap around (float-wrap.ts). */
     wrap?: readonly WrapBand[] | null,
+    owner?: WidgetId,
   ) => { width: number; height: number };
   /** Native shaping contributions, with the same purity contract as measureText. */
   readonly intrinsicText?: (
     text: string,
     style: TypographyState,
     styled?: StyledTextState | null,
+    owner?: WidgetId,
   ) => { minWidth: number; maxWidth: number };
   /** Shape one DOM-style inline formatting context. The paragraph service
    * supplies line breaks and exact child boxes; layout owns widget placement. */
@@ -572,6 +574,24 @@ export class SceneLayout {
         }
         if (node.parent !== null && inlineContexts.has(node.parent))
           resolved.layout = { ...resolved.layout, position: "absolute" };
+        else if (
+          parentStyle &&
+          !withinInline &&
+          (parentStyle.layout.mode === undefined || parentStyle.layout.mode === "block") &&
+          (resolved.layout.alignSelf === undefined || resolved.layout.alignSelf === "auto") &&
+          inlineFormattingChild(node)
+        ) {
+          // An inline-level box in a DOM block sits on a line box: it is as
+          // wide as its content (an unwrapped run past the block's edge
+          // overflows it) and placed by the block's text alignment. Yoga's
+          // column would stretch it to the block's width instead, so a
+          // marquee's strip measured as fitting and never scrolled (Amp).
+          const textAlign = parentStyle.paint.typography?.align;
+          resolved.layout = {
+            ...resolved.layout,
+            alignSelf: textAlign === "center" ? "center" : textAlign === "right" ? "end" : "start",
+          };
+        }
         if (isFrameChromeKind(node.kind)) {
           const chrome = frameChromeStyle(
             node.kind,
@@ -771,7 +791,7 @@ export class SceneLayout {
           intrinsicMinimum =
             prior && plainEqual(prior.inputs, textInputs) && prior.intrinsicMinimum !== undefined
               ? prior.intrinsicMinimum
-              : environment.intrinsicText(text, paint.typography!, styled).minWidth;
+              : environment.intrinsicText(text, paint.typography!, styled, id).minWidth;
           const edges =
             resolved.layout.boxSizing === "content-box"
               ? 0
@@ -903,6 +923,7 @@ export class SceneLayout {
                 width === undefined ? undefined : Math.max(0, width - lead),
                 styled,
                 textWrap ?? null,
+                id,
               );
               return {
                 width: measured.width + lead,
@@ -1082,12 +1103,16 @@ export class SceneLayout {
             style.paint.typography!,
             contentRect.width,
             style.styledText,
+            null,
+            id,
           );
           const natural = environment.measureText(
             style.text,
             style.paint.typography!,
             undefined,
             style.styledText,
+            null,
+            id,
           );
           // Paragraph measurement reports the longest painted line. The
           // anonymous flex item still owns its allocated wrapping width, or a
@@ -1159,6 +1184,8 @@ export class SceneLayout {
             style.paint.typography!,
             contentRect.width,
             style.styledText,
+            null,
+            id,
           );
           const offset =
             (contentRect.height - height) * (style.layout.verticalAlignment === "middle" ? 0.5 : 1);
@@ -1598,8 +1625,14 @@ export class SceneLayout {
           if (bands.length) textWrap = bands;
           const styled = node.state.content.styledText ?? null;
           height =
-            environment.measureText(text, paint.typography!, box.width, styled, textWrap ?? null)
-              .height + box.extra;
+            environment.measureText(
+              text,
+              paint.typography!,
+              box.width,
+              styled,
+              textWrap ?? null,
+              id,
+            ).height + box.extra;
         } else {
           // A box beside a float is narrowed to the room left, for its whole
           // height (a block formatting context beside a CSS float).

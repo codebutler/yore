@@ -58,7 +58,6 @@ import {
   DataTable,
   Icon,
   IconGrid,
-  accentColor,
   dangerColor,
   signal,
   type FileTile,
@@ -66,7 +65,8 @@ import {
   type IconGridKeyInput,
   type Widget,
   Text,
-  ListView,
+  ColumnBrowser,
+  type ColumnBrowserItem,
   type ListViewRow,
 } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
@@ -111,12 +111,13 @@ export interface FolderEntry {
 
 export type FolderViewMode = "icons" | "list" | "columns";
 
-// One Miller column: a folder's listing in its own vertical scroller.
+// One Miller column: a folder's listing, as the ColumnBrowser shows it.
 interface FolderColumn {
   path: string;
-  box: Box;
   entries: FolderEntry[];
-  rows: Map<string, Widget>;
+  /** What the browser was given for this listing; the same list keeps the
+   *  column's rows and scroll. */
+  items: readonly ColumnBrowserItem[];
   labels: Map<string, IconGridLabel>;
 }
 
@@ -159,26 +160,6 @@ export function columnPlainClick(
   if (entry && !selectable && entry.type !== "folder") return null;
   if (entry && !selectable) return { focus: path, selection };
   return { focus: path, selection: new Set([path]) };
-}
-
-/**
- * Next row for an arrow key. Unselectable files are skipped so a dimmed row
- * in a type-filtered picker does not trap keyboard focus. Unselectable
- * folders still count: the browser has to be able to land on them.
- * Returns null when every row in that direction is an unselectable file.
- */
-export function columnArrowIndex(
-  entries: readonly { type: string; selectable: boolean }[],
-  from: number,
-  step: 1 | -1,
-): number | null {
-  if (!entries.length) return null;
-  const start = from < 0 ? (step > 0 ? -1 : entries.length) : from;
-  for (let index = start + step; index >= 0 && index < entries.length; index += step) {
-    const entry = entries[index]!;
-    if (entry.selectable || entry.type === "folder") return index;
-  }
-  return null;
 }
 
 /**
@@ -354,13 +335,15 @@ export function createFolderView(opts: {
   // Column mode. The strip survives refresh() so each column keeps its
   // scroll position; `columns` is the rendered stack, left to right.
   // `focus` is the last-clicked entry (it may be unselectable — a folder in
-  // a file-only picker); `selected` mirrors selectionSet so row highlights
-  // are reactive instead of rebuilt.
-  let columnStrip: Box | null = null;
+  // a file-only picker); the browser's marks follow it and the selection
+  // (syncColumnMarks), so rows are highlighted without being rebuilt.
+  let columnStrip: ColumnBrowser | null = null;
   let columns: FolderColumn[] = [];
+  // Columns already made drop targets (the browser keeps a column's widget
+  // while its folder stays in the stack).
+  const dropTargets = new WeakSet<Widget>();
   let columnGeneration = 0;
   const focus = signal<string | null>(deepestUnder(selectionSet));
-  const selected = signal<ReadonlySet<string>>(new Set(selectionSet));
 
   // The deepest selected path below the current folder — where a rebuilt
   // column view re-opens its drill.
@@ -471,7 +454,7 @@ export function createFolderView(opts: {
   }
 
   function notifySelection() {
-    selected.set(new Set(selectionSet));
+    syncColumnMarks();
     onSelectionChange(new Set(selectionSet));
   }
 
@@ -914,17 +897,56 @@ export function createFolderView(opts: {
 
   // ── Column mode ────────────────────────────────────────────────────────
 
-  function buildColumnStrip(): Box {
-    const strip = new Box().flexRow().items("stretch").grow().minH(0).minW(0).scrollX();
-    // Right-click past the last column acts on the deepest open folder.
-    strip.onRightClick((event) => {
-      openFolderMenu(event.x, event.y, browsedFolder(), {
-        onRefresh: () => refresh(),
-        parent: opts.parent ?? null,
+  function buildColumnStrip(): ColumnBrowser {
+    const strip = new ColumnBrowser()
+      .columnWidth(COLUMN_WIDTH)
+      .onRowNeeded(({ column, item, row }) => {
+        const owner = columns.find((c) => c.path === column);
+        const entry = owner?.entries.find((e) => e.path === item.id);
+        if (owner && entry) buildColumnRow(entry, owner, row);
+      })
+      .onItemPress((press) => {
+        const column = columns.find((c) => c.path === press.column);
+        const entry = column?.entries.find((e) => e.path === press.id);
+        if (!column || !entry) return;
+        if (press.clickCount > 1) onOpen(entry);
+        else clickColumnEntry(entry, column, press);
+      })
+      // Clicking a column's empty space backs the focus out to that column's
+      // folder (Finder's behavior).
+      .onColumnPress((path) => focusEntry(path === currentPath ? null : path))
+      .onFocusRequest((path) => focusEntry(path))
+      .onContextMenu(({ column, id, x, y }) => {
+        const entry = id ? getEntry(id) : undefined;
+        if (entry) {
+          openIconMenu(x, y, menuEntry(entry), {
+            onOpen: (value) => onOpen(value as FolderEntry),
+            onRename: (onCommit) => {
+              const label = columns.find((c) => c.labels.has(entry.path))?.labels.get(entry.path);
+              if (label) void commitIconGridLabelRename(label, onCommit);
+            },
+            parent: opts.parent ?? null,
+          });
+          return;
+        }
+        // Right-click past the last column acts on the deepest open folder.
+        openFolderMenu(x, y, column ?? browsedFolder(), {
+          onRefresh: () => refresh(),
+          parent: opts.parent ?? null,
+        });
       });
-      return { type: "consume" };
-    });
     return strip;
+  }
+
+  // What the browser highlights besides the open branches: the selection,
+  // and a focus this mode can't select (a folder in a file-only picker).
+  function syncColumnMarks(): void {
+    if (!columnStrip) return;
+    const f = focus.get();
+    const marks = [...selectionSet];
+    const entry = f ? getEntry(f) : undefined;
+    if (f && entry && !isGridEntrySelectable(entry)) marks.push(f);
+    columnStrip.selectedItems(marks).focusedItem(f);
   }
 
   // The folders whose listings form the stack: the current folder, then
@@ -988,171 +1010,73 @@ export function createFolderView(opts: {
     const previous = columns;
     const next: FolderColumn[] = listings.map((listing, i) => {
       const existing = previous[i];
-      if (existing && existing.path === listing.path) {
-        if (listing.fresh) fillColumn(existing, listing);
-        return existing;
-      }
-      const column = createColumn(listing.path);
-      fillColumn(column, listing);
-      return column;
-    });
-    const added = next.length > 0 && next[next.length - 1] !== previous[next.length - 1];
-    columns = next;
-    strip.replaceChildren(next.map((c) => c.box));
-    for (const column of previous) if (!next.includes(column)) column.box.dispose();
-    if (added) reveal(next[next.length - 1].box);
-  }
-
-  // Scroll a freshly mounted widget into view once the renderer has it.
-  function reveal(widget: Widget, block: "nearest" | "end" = "nearest") {
-    setTimeout(() => {
-      if (!destroyed && widget.lifecycle === "mounted") widget.scrollIntoView(block);
-    }, 0);
-  }
-
-  function createColumn(path: string): FolderColumn {
-    const box = widgetKernel(
-      new Box()
-        .flexCol()
-        .flexNone()
-        .w(COLUMN_WIDTH)
-        .minH(0)
-        .padY(2)
-        .scrollY()
-        .thinScrollbar()
-        .borderRight(accentColor(0.2)),
-    )
-      .semantics({ role: "list" })
-      .ariaLabel(path === "/" ? "Yore Computer" : path.slice(path.lastIndexOf("/") + 1));
-    const column: FolderColumn = { path, box, entries: [], rows: new Map(), labels: new Map() };
-    // Clicking a column's empty space backs the focus out to that column's
-    // folder (Finder's behavior) — rows consume their own presses.
-    box.onClick(() => {
-      focusEntry(path === currentPath ? null : path);
-    });
-    box.onRightClick((event) => {
-      openFolderMenu(event.x, event.y, path, {
-        onRefresh: () => refresh(),
-        parent: opts.parent ?? null,
-      });
-      return { type: "consume" };
-    });
-    if (isFolderWritable(path)) configureFolderDropTarget(box, path);
-    return column;
-  }
-
-  function fillColumn(column: FolderColumn, listing: ColumnListing): void {
-    const old = [...column.box.childNodes];
-    column.entries = listing.entries;
-    column.rows.clear();
-    column.labels.clear();
-    const children: Widget[] = listing.err
-      ? [
-          new Text()
-            .style("inline")
-            .p(8)
-            .foreground(dangerColor())
-            .uiFont()
-            .selectable()
-            .normalWhitespace()
-            .text("Cannot list " + listing.path + ": " + listing.err.message),
-        ]
-      : [
-          new ListView<string>()
-
-            .picking(false)
-            .onRowNeeded(({ index, row }) => {
-              const entry = listing.entries[index];
-              if (entry) buildColumnRow(entry, column, row);
-            })
-            .rows(
-              listing.entries.map((entry) => ({
+      if (existing && existing.path === listing.path && !listing.fresh) return existing;
+      return {
+        path: listing.path,
+        entries: listing.entries,
+        labels: new Map(),
+        items: listing.err
+          ? []
+          : listing.entries.map((entry) => {
+              const selectable = isGridEntrySelectable(entry);
+              return {
                 id: entry.path,
                 label: (entry.label || entry.name || "") as string,
-              })),
-            )
-            .thinScrollbar()
-            .grow()
-            .minH(0),
-        ];
-    column.box.replaceChildren(children);
-    for (const node of old) node.dispose();
+                branch: entry.type === "folder",
+                landable: selectable || entry.type === "folder",
+                muted: !selectable && entry.type !== "folder",
+              };
+            }),
+      };
+    });
+    columns = next;
+    syncColumnMarks();
+    strip.columns(
+      next.map((column, i) => ({
+        id: column.path,
+        label:
+          column.path === "/"
+            ? "Yore Computer"
+            : column.path.slice(column.path.lastIndexOf("/") + 1),
+        items: column.items,
+        error: listings[i]!.err
+          ? "Cannot list " + column.path + ": " + listings[i]!.err!.message
+          : null,
+      })),
+    );
+    for (const column of next) {
+      const box = strip.columnWidget(column.path);
+      if (box && !dropTargets.has(box) && isFolderWritable(column.path)) {
+        dropTargets.add(box);
+        configureFolderDropTarget(box, column.path);
+      }
+    }
   }
 
-  function buildColumnRow(entry: FolderEntry, column: FolderColumn, host: ListViewRow): Widget {
-    const selectable = isGridEntrySelectable(entry);
+  function buildColumnRow(entry: FolderEntry, column: FolderColumn, row: ListViewRow): void {
     const label = new IconGridLabel((entry.label || entry.name || "") as string)
       .grow()
       .minW(0)
       .nowrap()
       .ellipsis();
     column.labels.set(entry.path, label);
-    const chevron =
-      entry.type === "folder"
-        ? new Icon("chevron-right").w(12).h(12).flexNone().opacity(0.6)
-        : undefined;
-    // Highlighted when selected, when it's an unselectable focus, or when
-    // it's a folder on the drill path to the focus (the open columns).
-    const highlighted = {
-      get: () => {
-        const f = focus.get();
-        if (selected.get().has(entry.path)) return true;
-        if (f === entry.path) return !selectable;
-        return !!f && isUnder(f, entry.path);
-      },
-    };
-    const row = widgetKernel(
-      host
-        .leading(rowGlyph(entry))
-        .trailing(chevron ?? null)
-        .bindSelected(highlighted)
-        .padY(2)
-        .padX(6)
-        .gap(6)
-        .cursor("default"),
-    )
-      .semantics({ role: "listitem" })
-      .ariaLabel((entry.label || entry.name || "") as string)
-      .child(label);
-    if (!selectable && entry.type !== "folder") row.opacity(0.45);
-    column.rows.set(entry.path, row);
+    row.leading(rowGlyph(entry)).child(label);
     wireRowTransfer(
       row,
       entry,
       () => selectionSet,
       (path) => rowWidget(path),
     );
-    row.onClick((sample) => {
-      if (sample.clickCount > 1) onOpen(entry);
-      else clickColumnEntry(entry, column, sample);
-      return { type: "consume" };
-    });
-    row.onRightClick((event) => {
-      openIconMenu(event.x, event.y, menuEntry(entry), {
-        onOpen: (value) => onOpen(value as FolderEntry),
-        onRename: (onCommit) => {
-          const label = column.labels.get(entry.path);
-          if (label) void commitIconGridLabelRename(label, onCommit);
-        },
-        parent: opts.parent ?? null,
-      });
-      return { type: "consume" };
-    });
-    return row;
   }
 
   function rowWidget(path: string): Widget | undefined {
-    for (const column of columns) {
-      const row = column.rows.get(path);
-      if (row) return row;
-    }
-    return undefined;
+    return columnStrip?.itemWidget(path) ?? undefined;
   }
 
   function clickColumnEntry(
     entry: FolderEntry,
     column: FolderColumn,
-    info: { shift: boolean; ctrl: boolean; meta: boolean },
+    info: { readonly shift: boolean; readonly ctrl: boolean; readonly meta: boolean },
   ): void {
     const f = focus.get();
     const sameColumn = !!f && parentOf(f) === column.path;
@@ -1210,60 +1134,6 @@ export function createFolderView(opts: {
     void syncColumns();
   }
 
-  // ←/→ move between columns, ↑/↓ within the focused column.
-  function handleColumnKey(e: IconGridKeyInput): boolean {
-    if (e.metaKey || e.ctrlKey || e.altKey) return false;
-    const f = focus.get();
-    const index = f ? columns.findIndex((c) => c.path === parentOf(f)) : -1;
-    const column = index >= 0 ? columns[index] : columns[0];
-    if (!column) return false;
-    const move = (target: FolderColumn, path: string | undefined) => {
-      if (!path) return;
-      focusEntry(path);
-      const row = target.rows.get(path);
-      if (row?.lifecycle === "mounted") row.scrollIntoView("nearest");
-    };
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const at = f ? column.entries.findIndex((entry) => entry.path === f) : -1;
-      const step = e.key === "ArrowDown" ? 1 : -1;
-      const to = columnArrowIndex(
-        column.entries.map((entry) => ({
-          type: entry.type,
-          selectable: isGridEntrySelectable(entry),
-        })),
-        at,
-        step,
-      );
-      if (to !== null) move(column, column.entries[to]?.path);
-      return true;
-    }
-    const firstLandable = (target: FolderColumn) => {
-      const to = columnArrowIndex(
-        target.entries.map((entry) => ({
-          type: entry.type,
-          selectable: isGridEntrySelectable(entry),
-        })),
-        -1,
-        1,
-      );
-      return to === null ? undefined : target.entries[to]?.path;
-    };
-    if (e.key === "ArrowRight") {
-      if (!f) {
-        move(column, firstLandable(column));
-        return true;
-      }
-      const drilled = columns[index + 1];
-      if (drilled && drilled.path === f) move(drilled, firstLandable(drilled));
-      return true;
-    }
-    if (e.key === "ArrowLeft") {
-      if (index > 0) move(columns[index - 1], column.path);
-      return true;
-    }
-    return false;
-  }
-
   function getEntry(path: string): FolderEntry | undefined {
     for (const column of columns) {
       const entry = column.entries.find((e) => e.path === path);
@@ -1282,7 +1152,8 @@ export function createFolderView(opts: {
   // The surrounding window/dialog routes finite key values here; IconGrid
   // owns the spatial navigation algorithm and emits the resulting ids.
   function handleArrowKey(e: IconGridKeyInput): boolean {
-    if (showingColumns()) return handleColumnKey(e);
+    // ←/→ move between columns, ↑/↓ within the focused column.
+    if (showingColumns()) return columnStrip?.handleKey(e) ?? false;
     return iconGrid?.handleKey(e) ?? false;
   }
 

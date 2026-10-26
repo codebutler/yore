@@ -36,6 +36,10 @@ const symbols = {
   ys_path_tangent: { args: ["u32", "f32", "f32", "f32", "f32", "f32"], returns: "i32" },
   ys_path_add_rect: { args: ["u32", "buffer", "buffer_length", "i32"], returns: "i32" },
   ys_path_add_circle: { args: ["u32", "f32", "f32", "f32"], returns: "i32" },
+  ys_path_add_verbs: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_path_op: { args: ["u32", "u32", "i32"], returns: "u32" },
   ys_corner: { args: ["f32"], returns: "u32" },
   ys_filter_shadow_only: {
@@ -695,6 +699,12 @@ export function createNativeSkia(
     addArc(value: API.InputRect, start: number, sweep: number) {
       return this.arcToOval(value, start, sweep, true);
     }
+    addVerbsPointsWeights(verbs: Uint8Array, points: Float32Array, weights?: Float32Array) {
+      const w = weights ?? new Float32Array(0);
+      // ys_path_add_verbs checks the spans and that each value is finite.
+      status(s.ys_path_add_verbs(this.handle, verbs, verbs, points, points, w, w));
+      return this;
+    }
     detach() {
       return new Path(s.ys_path_detach(this.handle));
     }
@@ -1286,6 +1296,13 @@ export function createNativeSkia(
     StrokeCap: { Butt: enumeration(0), Round: enumeration(1), Square: enumeration(2) },
     StrokeJoin: { Miter: enumeration(0), Round: enumeration(1), Bevel: enumeration(2) },
     FillType: { Winding: enumeration(0), EvenOdd: enumeration(1) },
+    // SkPath::Verb, as CanvasKit numbers them.
+    MOVE_VERB: 0,
+    LINE_VERB: 1,
+    QUAD_VERB: 2,
+    CONIC_VERB: 3,
+    CUBIC_VERB: 4,
+    CLOSE_VERB: 5,
     FontSlant: { Upright: enumeration(0), Italic: enumeration(1), Oblique: enumeration(2) },
     FontWeight: { Normal: enumeration(400), Bold: enumeration(700) },
     TextAlign: {

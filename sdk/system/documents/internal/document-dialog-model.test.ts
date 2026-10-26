@@ -62,6 +62,7 @@ test("recentRows keeps paths once, newest first, and splits name from folder", (
 
 test("Existing starts beside the newest recent, else in Documents", () => {
   expect(existingStartFolder([])).toBe("/Home/Documents");
+  expect(existingStartFolder([], "/Home/Music")).toBe("/Home/Music");
   expect(existingStartFolder(recentRows(["/Home/Projects/A.wrench"]))).toBe("/Home/Projects");
 });
 

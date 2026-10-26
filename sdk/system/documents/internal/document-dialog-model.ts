@@ -91,9 +91,9 @@ export function recentRows(stored: unknown): RecentRow[] {
 }
 
 /** Where the Existing tab starts browsing: the folder of the newest recent,
- *  else Documents. */
-export function existingStartFolder(rows: readonly RecentRow[]): string {
-  return rows[0]?.folder ?? "/Home/Documents";
+ *  else the app's start folder, else Documents. */
+export function existingStartFolder(rows: readonly RecentRow[], startFolder?: string): string {
+  return rows[0]?.folder ?? startFolder ?? "/Home/Documents";
 }
 
 /** An icon name from a DocumentCfg glyph class (`px-wrench` → `wrench`). */

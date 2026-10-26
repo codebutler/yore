@@ -7,6 +7,8 @@ import {
   type KeyOperationReceipt,
   type RootKeyRoute,
 } from "./input-routing-scope.ts";
+import { forgetBudgetWindow, windowBudget } from "../../platform/window-budget.ts";
+import type { WidgetId } from "../../platform/renderer/types.ts";
 
 const key = (kind: "down" | "up" = "down", repeat = false): KeyInput => ({
   kind,
@@ -62,6 +64,42 @@ describe("InputRoutingScope", () => {
     scope.selectLead(lead);
     expect(scope.dispatch(key())).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(calls).toEqual(["sibling:public", "lead:shortcut", "sibling:default"]);
+  });
+
+  test("a group lead's shortcut is charged to the lead, the rest to the focused window", () => {
+    const busy = (ms: number) => {
+      const until = performance.now() + ms;
+      while (performance.now() < until);
+    };
+    const calls: string[] = [];
+    const focusedFrame = 9101 as WidgetId;
+    const leadFrame = 9102 as WidgetId;
+    const focused: RootKeyRoute = { ...route("sibling", calls), budgetFrame: focusedFrame };
+    const lead: RootKeyRoute = {
+      ...route("lead", calls),
+      budgetFrame: leadFrame,
+      shortcut: () => {
+        busy(8);
+        return { type: "ignored" };
+      },
+    };
+    const scope = new InputRoutingScope();
+    scope.focus.observe({ root: focused, id: 7 }, true);
+    scope.selectLead(lead);
+    const budget = windowBudget();
+    const stop = budget.subscribe(() => {});
+    try {
+      scope.dispatch(key());
+      budget.endFrame();
+      const leadKey = budget.read(leadFrame)!.byKind.key;
+      const focusedKey = budget.read(focusedFrame)!.byKind.key;
+      expect(leadKey).toBeGreaterThanOrEqual(8);
+      expect(focusedKey).toBeLessThan(leadKey);
+    } finally {
+      stop();
+      forgetBudgetWindow(focusedFrame);
+      forgetBudgetWindow(leadFrame);
+    }
   });
 
   test("public cancellation skips shortcut but reaches the closed default stage", () => {

@@ -13,7 +13,7 @@ this document does not claim to reconstruct those exact historical responses.
 | Monospace primary (Settings choice) | `DepartureMono-Regular.woff2` | Departure Mono, Version 1.500 | `licenses/Departure-Mono-OFL.txt` |
 | Monospace primary (Settings choice) | `IosevkaTermSlab-Regular.woff2` | Iosevka Term Slab, Version 34.9.0 | `licenses/Iosevka-OFL.txt` |
 | UI/display geometric-symbol fallback | `MonaspaceKryptonVar.woff2` | Monaspace Krypton Var, Version 1.400 | `licenses/Monaspace-OFL.txt` |
-| Display primary | `gf-02.woff2` | Bitcount Single Ink, Version 1.002 | `licenses/Bitcount-Single-Ink-OFL.txt` |
+| Display primary | `gf-02.woff2` | Bitcount Single Ink, Version 1.002, colour tables removed (below) | `licenses/Bitcount-Single-Ink-OFL.txt` |
 | Technical (shell hostname) primary | `gf-19.woff2` | Share Tech Mono, Version 1.003 | `licenses/Share-Tech-Mono-OFL.txt` |
 | Handwriting (a note pad) primary | `gf-06.woff2` | Comic Neue, Version 2.003 | `licenses/Comic-Neue-OFL.txt` |
 | UI, monospace and display symbol fallback | `NotoSansSymbols-Regular.ttf` | Noto Sans Symbols, Version 2.003 | `licenses/Noto-Sans-Symbols-OFL.txt` |
@@ -126,6 +126,27 @@ the notice; the copied `LICENSE` is the notice.
 
 The Noto TTF embeds its complete OFL notice in name record 13 and the OFL URL
 in name record 14. The copied notice is byte-identical to the release archive.
+
+`gf-02.woff2` is a modified version of the Google Fonts subset: its `COLR` and
+`CPAL` tables are removed, so each glyph draws as its plain `glyf` outline in the
+text colour. The colour glyphs ignored the text colour in both renderers, so
+display text (Amp's readouts, Calc's display) could not follow the theme accent.
+The outlines are the coverage of the colour glyphs: tinting the original glyphs
+with the text colour gives the same shapes. The OFL permits modified versions,
+and Bitcount declares no Reserved Font Name. The embedded name records are
+unchanged. The DOM's latin-ext subset of the same face, `gf-01.woff2`, has the
+same two tables removed. To derive either again from its original subset
+(SHA-256 `b2d0d68bd20395b32515f7b1df336afb144dde0654313a1b52e6df4c8496e207` and
+`b32cd97689542a99b0590a4c5375e82fd2fca0b1bee01d736fcd7f71b108bc53`, in git
+history):
+
+```sh
+uv run --with 'fonttools[woff]' python -c "
+from fontTools.ttLib import TTFont
+f = TTFont('gf-02.woff2', recalcTimestamp=False)
+del f['COLR']; del f['CPAL']
+f.save('gf-02.woff2')"
+```
 
 The Bitcount font embeds “Copyright 2024 The Bitcount Project Authors
 (https://github.com/petrvanblokland/TYPETR-Bitcount)”; the current upstream notice

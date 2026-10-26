@@ -1,0 +1,19 @@
+blog/2026-10-26-when-the-gate-got-a-real-host.md
+  s_4edbe0891271f3::t_63f91c300a782d 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "76ff7db482ff9ee219c8ad7c8cd318f334eec2bf",
+  "prompts": {},
+  "sessions": {
+    "s_4edbe0891271f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e9ab-70b1-a12b-ff7e279d6f7a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

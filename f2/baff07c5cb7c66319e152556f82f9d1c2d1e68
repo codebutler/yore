@@ -1,0 +1,32 @@
+apps/beacon/view.ts
+  s_dbd5e4a8fb647e::t_48fab160c719ae 420,425
+  s_dbd5e4a8fb647e::t_962a5e7a69dc73 443,445-449,452-455
+  s_dbd5e4a8fb647e::t_b0c8417c39b3c4 8-9
+  s_dbd5e4a8fb647e::t_4e5dbd64758416 53-63,121-125,1075-1077,1084-1097,1099-1105,1108
+  s_dbd5e4a8fb647e::t_88d912b93b65f6 556-557,561,563,567-576,578,582,584-586
+  s_dbd5e4a8fb647e::t_6e7e2a89515c3a 684-686,696-697,701-704,787-796,798-802,809-830
+  s_dbd5e4a8fb647e::t_9c7951cf27a12d 86,211-213
+  s_dbd5e4a8fb647e::t_bab5d94508d4f9 1098
+apps/beacon/service/store.ts
+  s_dbd5e4a8fb647e::t_f8f506ba2350be 49-56,58
+.claude/rules/gui-apps.md
+  s_dbd5e4a8fb647e::t_3fe53f08328fe1 264,622-624
+apps/beacon/help.md
+  s_dbd5e4a8fb647e::t_bbbbd6efc37c37 14-16,19,23-24,30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2baff07c5cb7c66319e152556f82f9d1c2d1e68",
+  "prompts": {},
+  "sessions": {
+    "s_dbd5e4a8fb647e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50fb9848-0446-49f5-8e00-317eebba3639",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

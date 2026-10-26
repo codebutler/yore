@@ -120,6 +120,47 @@ and an alert went side by side through both renderers; they came out the same.
 A live `setAccent("green")` then repainted both readouts on both renderers,
 which was what #1609 had wanted in the first place.
 
+## Afterward: the Calc that "didn't open"
+
+While checking the font change, Calc was opened on the Skia desktop with a
+track playing, and no window appeared within five seconds. The first PR said
+so: Calc doesn't open under Skia. That was wrong. On an idle Skia desktop Calc
+opened in 0.3 s. With Amp playing it took 26 s, and the claim had been written
+from one screenshot taken too early.
+
+The freeze-diagnosis rule is to measure, so the next step was a timer from
+`openApp("calc")` until the window exists, plus a `longtask` observer and an
+rAF counter, run in four cases:
+
+| Case | Calc window | fps | long tasks |
+|---|---|---|---|
+| Skia, Amp stopped | 0.3 s | 60 | 0 |
+| DOM, Amp playing | 1.0 s | 60 | 0 |
+| Skia, Amp playing | 24.7–26.4 s | 12–13 | 310+ |
+
+Every frame was one ~80 ms long task. A CDP profile put 2.2 s of every 3 s in
+`drawingImage → replayPicture → drawPath`. Under DOM, Amp's visualizer worker
+draws on a transferred `OffscreenCanvas`. Under Skia, the worker sends each
+frame as a list of commands, and the renderer replays them on the main
+thread. Amp's MilkDrop trail is 61 stroked paths of about a thousand points,
+sixty times a second, and all of that work had come back to the thread the
+worker existed to spare. A one-line A/B that skipped only the replay took the
+desktop back to 59 fps with no long tasks, which settled the cause.
+
+The fix needed no new transport, because browser Skia already had one: engine
+workers draw on a leased `OffscreenCanvas` and send `ImageBitmap` frames
+through a private port. Painter workers now use it too. The browser host's
+worker surfaces declare `painterSurfaces`. The renderer leases a canvas
+instead of opening a command stream, and the worker publishes a snapshot each
+time it flushes a frame. The native host keeps the command stream, because its
+leases are pixel buffers a worker's CanvasKit can't draw on. Paths now build
+their point runs in one `addVerbsPointsWeights` call: 5.7 → 1.6 ms a frame in
+CanvasKit, and no change on native, where Bun's FFI calls were already cheap.
+That last number got measured only because the first native version came out
+slower than what it replaced. Amp playing under Skia now runs at 57–60 fps
+with no long tasks, and Calc opens in under 1.5 s. That's #1959, fixed in
+[#1962](https://github.com/codebutler/pc/pull/1962).
+
 ## What to take from it
 
 - **Compare against the past, not just the other renderer.** The two renderers
@@ -132,6 +173,8 @@ which was what #1609 had wanted in the first place.
 - **"It fits" is a measurement; check what was measured.** The marquee code was
   right. The width it read came from a layout that stretched the box to its
   container. When a check never fires, print both sides of the comparison.
+- **"It doesn't open" may just mean "it hasn't opened yet".** Time it, and run
+  it again with the other app quiet. The 26 s Calc was a 12 fps desktop.
 - **A paint test can pass while the bug is in layout.** The first marquee test
   drew a strip that was already wide and passed before the fix. Only the layout
   test guards this.

@@ -1,0 +1,31 @@
+sdk/platform/renderer/dom/textarea-edit.test.ts
+  s_1b7f28864cfe4a::t_185def0f01b63a 6,67-77,84-97
+  s_1b7f28864cfe4a::t_a5dd1fbcc7e67d 78-83
+sdk/platform/renderer/editor-viewport-lines.ts
+  s_1b7f28864cfe4a::t_764cd82f261cc0 23-53
+sdk/platform/renderer/editor-viewport-lines.test.ts
+  s_1b7f28864cfe4a::t_a5dd1fbcc7e67d 50-52
+  s_1b7f28864cfe4a::t_adab3eeaf325cb 48-49,53-63
+sdk/platform/renderer/dom/textarea-edit.ts
+  s_1b7f28864cfe4a::t_5e14d83dd8a758 44-45,51,54-61,64-67,84-90
+  s_1b7f28864cfe4a::t_5cf623a95e8ccc 91-92
+sdk/platform/renderer/dom/code-editor.ts
+  s_1b7f28864cfe4a::t_e356033545e7c2 41-45,146,342-353,363,1115,1117,1143-1145,1147-1151,1294-1300,1991,2002
+  s_1b7f28864cfe4a::t_a5dd1fbcc7e67d 1146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cce7e673738c0ad3a80bbada5136477f8ab7985b",
+  "prompts": {},
+  "sessions": {
+    "s_1b7f28864cfe4a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-441b-7960-9bdf-4f5723a31a1c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

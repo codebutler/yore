@@ -97,9 +97,10 @@ the builder's call; it must read as "held in" over a tinted background.
 
 Add `@wren-design` rows (in the TypeScript, regenerated — never hand-edited)
 for: corner radius (Box, Button, Text), padding as two rows, Horizontal
-Padding and Vertical Padding (Figma's shape), on Box, Button and Text —
-replacing Box's single all-sides Padding row, since Calc needs `padX` ≠
-`padY` *(builder check; my call)*, line height (Text, Button), no-wrap (Text), accessible name (every
+Padding and Vertical Padding (Figma's shape), on Button and Text, since
+Calc needs `padX` ≠ `padY` *(builder check; my call)* — Box keeps its
+single all-sides Padding row, which every flow consumer carries *(planning;
+my call)*, line height (Text; Button's recipe line height is in px), no-wrap (Text), accessible name (every
 control; the `ariaLabel` setter), grid column span (a "layout in parent"
 row, shown when the parent's flow is `grid`, beside Width/Height sizing),
 and grid row tracks on a grid Box (`gridRows`, fractions). Each row must be

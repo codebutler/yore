@@ -138,7 +138,10 @@ async function handle(data: LayoutToWorker): Promise<void> {
       return;
     }
     case "layout": {
-      const measure = await ready;
+      await ready;
+      // The current measurer: a `fonts` message replaces (and disposes) the
+      // one `init` made.
+      const measure = text;
       const entry = windows.get(data.window);
       if (!entry || !measure) return;
       scope.postMessage(layOut(data.window, entry, measure, data));

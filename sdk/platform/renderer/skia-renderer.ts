@@ -1579,7 +1579,17 @@ export class SkiaTree {
     this.layout = new ThreadedSceneLayout(
       this.scene,
       this.target.text,
-      { laidOut: () => this.#threadedLaidOut() },
+      {
+        laidOut: () => this.#threadedLaidOut(),
+        relayout: () => {
+          this.#flushedInputs = null;
+          queueMicrotask(() => {
+            if (this.stopped) return;
+            this.flush();
+            this.#threadedLaidOut();
+          });
+        },
+      },
       seeded ? { layout: sync, scrollOffset: (id) => this.scrollOffsets.get(id) } : null,
     );
     sync.dispose();
@@ -1660,7 +1670,13 @@ export class SkiaTree {
     const motionWasActive = this.motionActive;
     if (motionWasActive) this.#motionTime = this.target.clock?.now() ?? performance.now();
     const inputs = this.#layoutInputs(expandedOnly);
-    if (this.#flushedInputs !== null && plainEqual(this.#flushedInputs, inputs)) {
+    if (
+      this.#flushedInputs !== null &&
+      plainEqual(this.#flushedInputs, inputs) &&
+      // An exact read whose threaded layout is still answering older inputs
+      // must reach it, though nothing this tree reads changed since (#1974).
+      !(this.layout instanceof ThreadedSceneLayout && this.layout.wantsSettle)
+    ) {
       noteSkippedFlush();
       return;
     }

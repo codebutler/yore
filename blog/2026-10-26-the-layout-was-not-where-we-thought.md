@@ -154,11 +154,23 @@ typing in its search box filters at a 46–51 ms request-to-layout round trip:
 
 ![Glyphs filtered to "arrow" with its layout done in a worker](assets/the-layout-was-not-where-we-thought/glyphs-threaded-search.png)
 
-The launch still has a 400 ms long task, and that is honest work left over.
-It is the first paint of 5,500 tiles, which this change does not move. A
-worker also does not make the 200 ms smaller; Glyphs itself still shows its
-layout that much later. The real cost fix is #1991: make the style pass
-incremental, so a hover that changes 4 nodes costs 4 nodes.
+The launch still has a 400 ms long task, and the first version of this post
+said it was the first paint of 5,500 tiles. Review measured otherwise. The
+task ends before that paint, which takes about 38 ms. A profile put 267 ms of
+it in the widget kernel's `#find`, which searches the whole widget tree once
+per dispatched event. Glyphs' first layout reports a visibility event for
+each of its ~2,500 lazy tiles, so the burst is quadratic. That is #2000, a
+kernel fix rather than a layout one. A worker also does not make the layout
+cheaper: Glyphs itself shows its layout ~200 ms later at launch. The cost
+fix is #1991, an incremental style pass, so a hover that changes 4 nodes
+costs 4 nodes.
+
+The review found three more real bugs in the first push. An exact read could
+return stale geometry because the tree's own flush-skip check stopped it
+before it reached the threaded layout. The worker kept measuring with the
+`SkiaText` that a font change had disposed. A fallback measured with the main
+thread's text estimates was never told when the exact measurement landed.
+Each now has a test that fails without its fix.
 
 ## Lessons
 
@@ -170,3 +182,5 @@ incremental, so a hover that changes 4 nodes costs 4 nodes.
   what it is a diff *of*, or a single dropped message corrupts it silently.
 - **Instrument the fallback, not just the fast path.** The settle trace
   turned "something forced a synchronous layout" into a stack, three times.
+- **Attribute the residue too.** "What's left is paint" sounded right and
+  was wrong. A profile named the kernel's tree search in one minute.

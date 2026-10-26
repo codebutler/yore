@@ -100,6 +100,9 @@ export interface ThreadedLayoutHost {
   /** A delta (or a synchronous fallback outside a flush) changed the
    *  shown layout: observe sizes and visibility, repaint. */
   laidOut(): void;
+  /** The shown layout can no longer be brought current by a delta (the
+   *  worker died): flush again, whatever the host last flushed with. */
+  relayout(): void;
 }
 
 let observeStats: ((layout: ThreadedSceneLayout, stats: ThreadedLayoutStats) => void) | null = null;
@@ -137,6 +140,9 @@ export class ThreadedSceneLayout implements LaidOutScene {
   #lastRequest: LayoutRequest | null = null;
   /** The request the shown layout answers. */
   #shown: LayoutRequest | null = null;
+  /** The shown layout is the main thread's own (a fallback), measured with
+   *  the main thread's text — which may answer with estimates (#1984). */
+  #shownFromFallback = false;
   #passes = 0;
   #motionActive = false;
   #exact = 0;
@@ -206,6 +212,11 @@ export class ThreadedSceneLayout implements LaidOutScene {
    *  registration changes layout at an unchanged revision). */
   get current(): boolean {
     return this.#shown !== null && this.#shown === this.#lastRequest;
+  }
+  /** Inside an exact read with a stale shown layout: the host must flush
+   *  even if its own inputs look unchanged, so this layout can settle. */
+  get wantsSettle(): boolean {
+    return !this.#disposed && this.#exact > 0 && !this.current;
   }
 
   has(id: WidgetId): boolean {
@@ -297,6 +308,13 @@ export class ThreadedSceneLayout implements LaidOutScene {
 
   invalidateTextMeasurements(): void {
     this.#fallback.invalidateTextMeasurements();
+    // A fallback measured with the main thread's text, which can answer a
+    // long paragraph with an estimate and the exact size later: what it
+    // showed is stale now, and the next flush asks the worker (exact) again.
+    if (this.#shownFromFallback) {
+      this.#shown = null;
+      this.#lastRequest = null;
+    }
   }
 
   dispose(): void {
@@ -419,6 +437,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       for (const [id, rect] of message.viewports) this.#viewports.set(id, rect);
       this.#generation = message.seq;
       this.#shown = answered;
+      this.#shownFromFallback = false;
       this.#passes = message.passes;
       this.#motionActive = message.motionActive;
       this.stats.deltas++;
@@ -441,8 +460,10 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#thread = null;
     this.#inFlight = null;
     this.#waiting = null;
-    // The next flush lays out synchronously (`flush` → `#settle`).
-    this.#host.laidOut();
+    this.#shown = null;
+    // No answer will come: the host flushes again, and that flush lays out
+    // synchronously (`flush` → `#settle`), whatever it last flushed with.
+    this.#host.relayout();
   }
 
   /** Lay out here, now, scroll-free, and show it under a generation the
@@ -458,6 +479,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     // It answers the latest inputs: what was waiting is covered, and the
     // in-flight answer is older than it.
     this.#shown = this.#lastRequest;
+    this.#shownFromFallback = true;
     this.#waiting = null;
     this.#passes = this.#fallback.lastFlushPasses;
     this.stats.settles++;

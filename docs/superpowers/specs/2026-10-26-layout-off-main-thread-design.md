@@ -111,9 +111,10 @@ across opening Glyphs, ms of main-thread self time:
 
 The Glyphs launch is one **625 ms long task** (worst heartbeat gap 617 ms;
 idle control: worst gap 17 ms, no long tasks). Layout is ~200 ms of it; the
-kernel's `update` (building the widget tree and applying it to the scene,
-#1973's territory) and the first paint (#1985's) are the rest. Moving layout
-off main removes the layout third, not the whole stall.
+rest is mostly event dispatch (the kernel's per-event tree search, #2000;
+§ 17 has the profile) and the kernel's `update` (building the widget tree
+and applying it to the scene, #1973's territory). Moving layout off main
+removes the layout third, not the whole stall.
 
 ### 2.2 Where layout time goes (per window, flush probe)
 
@@ -663,7 +664,7 @@ What the implementation changed from the plan above, and what it measured.
 | | `off` (sync) | `auto` (threaded) |
 |---|---:|---:|
 | launch: Glyphs' main-thread `layout` (window budget) | 265–271 ms | 14–16 ms |
-| launch: longest task / worst frame gap | 657–696 / 667–700 ms | 359–411 / 400–500 ms (first paint, #1985's) |
+| launch: longest task / worst frame gap | 657–696 / 667–700 ms | 359–411 / 400–500 ms (event dispatch, #2000) |
 | 30 hovers: main-thread flush time | 938–1,026 ms | 132–138 ms |
 | 30 hovers: worst gap / long tasks | 100 ms / 2–3 | 50–67 ms / 0–4 (≤ 54 ms) |
 | 10 scroll steps: `scrollTo` time | 336–371 ms | 103–120 ms |
@@ -673,7 +674,23 @@ What the implementation changed from the plan above, and what it measured.
 | verify mode: nodes differing from a main-thread layout | — | 0 (24 verified deltas) |
 | pixels differing after launch (`png-diff.mjs`) | — | 0 |
 
-The remaining launch stall is the first paint of 5,500 tiles; the
-remaining scroll cost is paint. Both are main-thread work this design does
-not move.
+The remaining launch task is not paint (an earlier draft of this section
+said it was; review measured otherwise). A CPU profile of an `auto` launch
+puts 267 ms of it in the widget kernel's `#find`, a depth-first search of
+the whole widget tree run once per dispatched event (`widget-kernel.ts`).
+Glyphs' first layout reports a visibility for each of ~2,500 lazy tiles, so
+the burst is quadratic (2,477 × 5,493 nodes); the window budget charges
+306 ms of that launch to `event`. The first full paint comes after the
+task and takes ~38 ms. That is #2000. The scroll steps' remaining long tasks
+are paint (254 ms of self time under the painter across the sweep, none in
+dispatch). Neither is layout, and this design moves neither.
+
+**Review fixes (after #1998's first review).** An exact read now reaches a
+threaded layout even when the tree's own inputs are unchanged since the
+request was posted (`wantsSettle`). The worker measures with its current
+`SkiaText` after a font change, not the one `init` made and `fonts`
+disposed. A shown fallback is stale once the main thread's deferred text
+measurement (#1984) lands, so the next flush asks the worker again. A worker
+that dies makes the tree flush again (`relayout`), and that flush lays out on
+main. Each has a regression test that fails without its fix.
 

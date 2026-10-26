@@ -22,8 +22,13 @@ import type { WidgetId } from "./types.ts";
 // Real module workers, bound only while this file runs (other files bind
 // fakes of their own inside their tests).
 let unbind = () => {};
+const workers: Worker[] = [];
 beforeAll(() => {
-  unbind = bindModuleWorkerFactory((url) => new Worker(url, { type: "module" }));
+  unbind = bindModuleWorkerFactory((url) => {
+    const worker = new Worker(url, { type: "module" });
+    workers.push(worker);
+    return worker;
+  });
 });
 afterAll(() => unbind());
 
@@ -59,14 +64,20 @@ function environment(
 }
 
 /** A threaded layout and a promise per landed delta. */
-function threaded(scene: RetainedScene) {
+function threaded(scene: RetainedScene, measurer: SkiaText = text) {
   let landed: (() => void) | null = null;
-  const layout = new ThreadedSceneLayout(scene, text, { laidOut: () => landed?.() }, null);
+  const relayouts = { count: 0 };
+  const layout = new ThreadedSceneLayout(
+    scene,
+    measurer,
+    { laidOut: () => landed?.(), relayout: () => relayouts.count++ },
+    null,
+  );
   const next = () =>
     new Promise<void>((resolve) => {
       landed = resolve;
     });
-  return { layout, next };
+  return { layout, next, relayouts };
 }
 
 function same(scene: RetainedScene, a: { get(id: WidgetId): unknown }, b: SceneLayout): number {
@@ -205,6 +216,105 @@ test("reading a node before its first layout lays out here rather than failing",
     layout.flush(scene, environment());
     expect(layout.get(target.id).rect.width).toBe(50);
     expect(layout.stats.settles).toBe(1);
+  } finally {
+    layout.dispose();
+  }
+}, 60_000);
+
+test("a font change reaches the worker's measurer, which is not the disposed one", async () => {
+  const measurer = new SkiaText(kit, singleFaceFontAssets({ ui: face }));
+  const { scene, target } = sampleScene();
+  const { layout, next } = threaded(scene, measurer);
+  const sync = new SceneLayout();
+  try {
+    let landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    await measurer.registerFallbackFont("extra", face.slice(0));
+    scene.apply([
+      { type: "layout", id: target.id, changes: { height: { unit: "px", value: 44 } } },
+    ]);
+    landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    expect(layout.stats.failed).toBeNull();
+    sync.flush(scene, environment());
+    expect(layout.get(target.id).rect.height).toBe(44);
+  } finally {
+    layout.dispose();
+    sync.dispose();
+    measurer.dispose();
+  }
+}, 60_000);
+
+test("a fallback measured with estimates is relaid out when the exact measurement lands", async () => {
+  // A main-thread SkiaText made with a worker factory bound answers a long
+  // paragraph with an estimate first (#1984); a fallback that used it must
+  // not stay current once the exact answer is in.
+  const measurer = new SkiaText(kit, singleFaceFontAssets({ ui: face }));
+  const long = new Text("i ".repeat(128) + "WWWW ".repeat(3000)).w(398).shrink(0);
+  const root = new Box().w(400).flexCol().child(long);
+  const scene = new RetainedScene(root.snapshot());
+  const env = (): SceneLayoutEnvironment => ({
+    ...environment(400),
+    measureText: (value, style, available, styled, wrap) =>
+      measurer.measure(value, style, available, styled ? { state: styled } : null, wrap),
+    intrinsicText: (value, style, styled) =>
+      measurer.intrinsic(value, style, styled ? { state: styled } : null),
+  });
+  const { layout, next } = threaded(scene, measurer);
+  const exact = new SceneLayout();
+  try {
+    const exactLanded = new Promise<void>((resolve) => {
+      const stop = measurer.onMeasurementsChanged(() => {
+        stop();
+        resolve();
+      });
+    });
+    layout.flush(scene, env());
+    layout.exact(() => layout.flush(scene, env())); // falls back: an estimate
+    const estimated = layout.get(long.id).rect.height;
+    expect(layout.stats.settles).toBe(1);
+    await exactLanded;
+    // What SkiaTree does when its text measurements change.
+    layout.invalidateTextMeasurements();
+    expect(layout.current).toBe(false);
+    let landed = next();
+    layout.flush(scene, env());
+    await landed;
+    // The in-flight answer from before the fallback may be dropped; wait for
+    // the one that answers the latest request.
+    for (let i = 0; i < 4 && !layout.current; i++) {
+      landed = next();
+      await landed;
+    }
+    exact.flush(scene, env());
+    expect(layout.current).toBe(true);
+    expect(layout.get(long.id).rect.height).toBe(exact.get(long.id).rect.height);
+    expect(layout.get(long.id).rect.height).not.toBe(estimated);
+  } finally {
+    layout.dispose();
+    exact.dispose();
+    measurer.dispose();
+  }
+}, 120_000);
+
+test("a worker that dies asks the host to flush, and that flush lays out here", async () => {
+  const { scene, target } = sampleScene();
+  const { layout, next, relayouts } = threaded(scene);
+  try {
+    const landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    scene.apply([{ type: "layout", id: target.id, changes: { width: { unit: "px", value: 81 } } }]);
+    layout.flush(scene, environment()); // posted; no answer will come
+    for (const worker of workers)
+      worker.onerror?.(new ErrorEvent("error", { message: "worker lost" }));
+    expect(relayouts.count).toBe(1);
+    expect(layout.stats.failed).toBe("worker lost");
+    layout.flush(scene, environment());
+    expect(layout.get(target.id).rect.width).toBe(81);
+    expect(layout.current).toBe(true);
   } finally {
     layout.dispose();
   }

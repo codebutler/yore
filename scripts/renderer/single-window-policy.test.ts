@@ -18,6 +18,14 @@ import { PNG } from "pngjs";
 // first past 5s. Only this hook gets the long timeout.
 beforeAll(() => loadCalculatorHost(), 60_000);
 
+// A retained RGBA8 window image adds one premultiply/composite rounding
+// boundary. Permit one RGB code value, while keeping alpha exact.
+function expectCompositedPixel(actual: ArrayLike<number>, expected: readonly number[]): void {
+  for (let channel = 0; channel < 3; channel++)
+    expect(Math.abs(actual[channel]! - expected[channel]!)).toBeLessThanOrEqual(1);
+  expect(actual[3]).toBe(expected[3]);
+}
+
 test("isolated host handles real frame-control clicks and renders visibility transitions", async () => {
   const out = mkdtempSync(join(tmpdir(), "yore-frame-policy-"));
   try {
@@ -43,7 +51,7 @@ test("isolated host handles real frame-control clicks and renders visibility tra
     const keyIndex = (keyY * initial.width + keyX) * 4;
     const activeKey = [...initial.data.subarray(keyIndex, keyIndex + 4)];
     const hostBackground = [...initial.data.subarray(0, 4)];
-    expect([...inactive.data.subarray(keyIndex, keyIndex + 4)]).toEqual([
+    expectCompositedPixel(inactive.data.subarray(keyIndex, keyIndex + 4), [
       ...activeKey
         .slice(0, 3)
         .map((channel, index) => Math.round(channel * 0.92 + hostBackground[index] * 0.08)),
@@ -168,8 +176,8 @@ test("calculator operation scenarios paint results and clear the pending operato
     const x = Math.floor(plus.rect.left) + 16 + 5;
     const y = Math.floor(plus.rect.top) + 16 + 5;
     const index = (y * pending.width + x) * 4;
-    expect([...pending.data.subarray(index, index + 4)]).toEqual([185, 197, 219, 255]);
-    expect([...cleared.data.subarray(index, index + 4)]).toEqual([228, 234, 242, 255]);
+    expectCompositedPixel(pending.data.subarray(index, index + 4), [185, 197, 219, 255]);
+    expectCompositedPixel(cleared.data.subarray(index, index + 4), [228, 234, 242, 255]);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

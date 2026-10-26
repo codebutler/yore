@@ -7,7 +7,7 @@
 // when it mounts an app window (never a dialog, sheet or alert), outside any
 // content generation, so a view rebuild keeps them.
 
-import { effect, root, untrack, type Dispose } from "../../../std/signal.ts";
+import { batch, effect, root, untrack, type Dispose } from "../../../std/signal.ts";
 import { Command } from "../../../gui/commands.ts";
 import { Menu, type Window } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
@@ -116,18 +116,10 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
     new Command("window.tile", "Tile").icon("grid-2x2").enabled(win.canMaximize()).submenu(tiles),
   );
 
-  const desktops = actions.desktops();
-  if (desktops.length > 1) {
-    const rows = desktops.map(({ index, label }) => {
-      const row = new Command(`window.move-to-desktop-${index + 1}`, label)
-        .group(WINDOW_COMMAND_GROUP)
-        .onRun(() => actions.moveToDesktop(win, index));
-      stops.push(effect(() => void row.checked(actions.windowDesktop(win) === index)));
-      return row;
-    });
-    add(new Command("window.move-to-desktop", "Move to Desktop").icon("monitor").submenu(rows));
-  }
-
+  // Move to Desktop ▸ comes and goes with the desktops (there is none until
+  // the virtual desktops start, and a window can mount before they do), so
+  // it and the commands after it are (re)placed by an effect below.
+  const firstLate = commands.length;
   add(
     new Command("window.close", "Close")
       .icon("close")
@@ -145,8 +137,52 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
   );
 
   for (const command of commands) win.addCommand(command);
+
+  // The commands after Move to Desktop ▸ (Close, Command Palette): taken off
+  // and put back after it whenever it comes or goes, so the order holds.
+  const after = commands.slice(firstLate);
+  let moveTo: { command: Command; stop: Dispose } | null = null;
+  const placeMoveTo = (count: number) => {
+    const old = moveTo;
+    moveTo = null;
+    if (old) {
+      old.stop();
+      if (win.command(old.command.id) === old.command) win.removeCommand(old.command.id);
+    }
+    if (count <= 1) return;
+    root((stop) => {
+      const desktops = untrack(() => actions.desktops());
+      const rows = desktops.map(({ index, label }) => {
+        const row = new Command(`window.move-to-desktop-${index + 1}`, label)
+          .group(WINDOW_COMMAND_GROUP)
+          .onRun(() => actions.moveToDesktop(win, index));
+        effect(() => void row.checked(actions.windowDesktop(win) === index));
+        return row;
+      });
+      const command = new Command("window.move-to-desktop", "Move to Desktop")
+        .icon("monitor")
+        .group(WINDOW_COMMAND_GROUP)
+        .submenu(rows);
+      moveTo = { command, stop };
+    });
+    for (const command of after)
+      if (win.command(command.id) === command) win.removeCommand(command.id);
+    win.addCommand(moveTo!.command);
+    for (const command of after) win.addCommand(command);
+  };
+  let placed = -1;
+  stops.push(
+    effect(() => {
+      const count = actions.desktops().length;
+      if (count === placed) return;
+      placed = count;
+      untrack(() => batch(() => placeMoveTo(count)));
+    }),
+  );
+
   return () => {
     for (const stop of stops.splice(0)) stop();
+    placeMoveTo(0);
     for (const command of commands)
       if (win.command(command.id) === command) win.removeCommand(command.id);
   };

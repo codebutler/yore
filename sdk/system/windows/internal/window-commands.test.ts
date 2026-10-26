@@ -241,6 +241,48 @@ test("move-to-desktop appears only with two desktops", async () => {
   }
 });
 
+test("move-to-desktop follows the desktops starting after the window mounted", async () => {
+  const host = fixture();
+  try {
+    const win = await host.mounts.mountWindow({ app: "probe", title: "Early" }, null);
+    for (const command of win.commands()) win.removeCommand(command.id);
+    const count = signal(1);
+    const { actions } = fakeActions();
+    const stop = addWindowCommands(win, { ...actions, desktops: () => desktops(count.get()) });
+    expect(win.command("window.move-to-desktop")).toBeNull();
+    const close = win.command("window.close");
+
+    // The virtual desktops start: the row comes, in its place before Close.
+    count.set(4);
+    expect(win.commands().map((command) => command.id)).toEqual([
+      "window.minimize",
+      "window.maximize",
+      "window.roll-up",
+      "window.tile",
+      "window.move-to-desktop",
+      "window.close",
+      "window.command-palette",
+    ]);
+    expect(win.command("window.close")).toBe(close);
+    const rows = win.command("window.move-to-desktop")!.getChildren();
+    expect(rows.map((row) => row.getLabel())).toEqual([
+      "Desktop 1",
+      "Desktop 2",
+      "Desktop 3",
+      "Desktop 4",
+    ]);
+
+    // And they stop: it goes again.
+    count.set(1);
+    expect(win.command("window.move-to-desktop")).toBeNull();
+    expect(win.command("window.close")).toBe(close);
+    stop();
+    expect(win.commands()).toEqual([]);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("the titlebar menu lists the Window commands, then later groups", async () => {
   const host = fixture();
   try {

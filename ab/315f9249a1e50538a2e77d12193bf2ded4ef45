@@ -1,0 +1,38 @@
+sdk/platform/renderer/dom/window.ts
+  s_6832e8f142d46c::t_c37bced1884c2a 56
+sdk/platform/renderer/skia-window-context.test.ts
+  s_6832e8f142d46c::t_29d3c11e4319fb 2,4,17-20,23
+  s_6832e8f142d46c::t_95352d37fcc3a6 21-22,26-28,42-45,287-322
+  s_6832e8f142d46c::t_2426b36e1b3147 323-326
+sdk/platform/renderer/window-frame-contract.ts
+  s_6832e8f142d46c::t_6cd5fbde63990f 413-415
+sdk/gui/internal/widgets/window.ts
+  s_6832e8f142d46c::t_884371f74b1f46 218-220,334-336
+  s_6832e8f142d46c::t_903b97254be146 1419-1420
+  s_6832e8f142d46c::t_afbdb5c369107f 16,210-217,330-333,337,1377-1407,1409-1418,1421-1431
+  s_6832e8f142d46c::t_8d94cf9d2007b7 1408
+sdk/gui/internal/window-frame/application-window.ts
+  s_6832e8f142d46c::t_2610e00ac1691c 138-148,233
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_6832e8f142d46c::t_e4b09436fee9a1 1305-1307,1309-1326,1393
+  s_6832e8f142d46c::t_cd69dc7c3b33eb 16,1308
+sdk/platform/renderer/skia-renderer.ts
+  s_6832e8f142d46c::t_1addbf2880b116 5929-5956
+  s_6832e8f142d46c::t_56c3dc1bde4e3a 5868-5884,5919
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab315f9249a1e50538a2e77d12193bf2ded4ef45",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

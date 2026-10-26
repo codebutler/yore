@@ -1,0 +1,49 @@
+sdk/gui/view.ts
+  s_621d659b617682::t_9b50e5a878d5f1 21,119-125,186
+sdk/gui/internal/shadow-tree.ts
+  s_621d659b617682::t_08ae7d336dbc5c 489
+  s_621d659b617682::t_ac1b1e51e037ff 18,42,48,182,233,276,306,372,394,402,462
+  s_621d659b617682::t_86d06841f50e28 1-17,19-41,43-47,49-181,183-232,234-275,277-305,307-313,317-371,373-393,395-401,403-461,463-488,490-499
+  s_621d659b617682::t_591cf3e2e3f05f 314-316
+sdk/gui/internal/remote-root.test.ts
+  s_621d659b617682::t_591cf3e2e3f05f 284-291
+  s_621d659b617682::t_89bea65e7ec30e 87-88,107
+  s_621d659b617682::t_ad5234f5f76dc0 1-86,89-106,108-283,292-344
+sdk/gui/internal/window-keymap.ts
+  s_621d659b617682::t_9c3d3fef297f23 1-35
+sdk/gui/internal/app-worker-protocol.ts
+  s_621d659b617682::t_3a7b389816f0f8 13-202,207-236,243,250-265,269-275
+  s_621d659b617682::t_ac1b1e51e037ff 266-268
+  s_621d659b617682::t_591cf3e2e3f05f 203-206,237-242,244-249
+  s_621d659b617682::t_a4bd1aa6621369 1-12
+sdk/gui/widget-kernel.ts
+  s_621d659b617682::t_16ac3ea0a08c11 296,307,319,508-516,518-560,618-619,1892,1970-1975,1977,2198,5382-5400
+  s_621d659b617682::t_68e67dd1ff9b76 579,1976,1978-1980,1985,1992-1995
+  s_621d659b617682::t_cef3738774140f 517
+  s_621d659b617682::t_b3e6d4ad98d0a5 5401
+sdk/gui/internal/remote-root.ts
+  s_621d659b617682::t_d4c43441591f38 374
+  s_621d659b617682::t_ac1b1e51e037ff 46,64,350
+  s_621d659b617682::t_cd17cc38fab074 1-24,29-45,47-63,65-196,201-349,351-355,361-373,375-521
+  s_621d659b617682::t_b2920c96c58d48 356-360
+  s_621d659b617682::t_591cf3e2e3f05f 25-28,197-200
+sdk/gui/internal/widget-kernel-access.ts
+  s_621d659b617682::t_8f29a94bf84c6a 77-78
+  s_621d659b617682::t_68e67dd1ff9b76 79-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a87b360a03558142f5aec1fee585fecb26835ade",
+  "prompts": {},
+  "sessions": {
+    "s_621d659b617682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85de6f3d-9c9c-468e-a4a3-34e0ef00779e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

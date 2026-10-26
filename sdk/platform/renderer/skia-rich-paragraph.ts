@@ -14,8 +14,12 @@ import {
   EDITOR_LINE_LIMIT,
   EditingUnavailable,
 } from "./skia-editing-proxy.ts";
-import { TEXT_RASTER_NATIVE_UNIT_LIMIT } from "./skia-text-raster.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import {
+  RICH_PARAGRAPH_EXCERPT,
+  richParagraphCapacityNotice,
+  richParagraphOverCapacity,
+} from "./rich-paragraph-capacity.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
 type LineMetrics = ReturnType<Shape["getLineMetrics"]>[number];
@@ -77,7 +81,7 @@ export class SkiaRichParagraph {
     if (signal.aborted) throw signal.reason;
     // Reserve room for the styled context in the same worker allocation cap.
     // Refuse only this paragraph; neighbouring blocks remain fully editable.
-    if (source.length >= TEXT_RASTER_NATIVE_UNIT_LIMIT - 65536)
+    if (richParagraphOverCapacity(source.length))
       return this.#refused(
         text,
         source,
@@ -227,8 +231,8 @@ export class SkiaRichParagraph {
     signal: AbortSignal,
     reason: string,
   ): Promise<SkiaRichParagraph> {
-    const preview = new RichTextWhitespace(source.slice(0, 256));
-    const notice = `${preview.text}…\n[${reason}. Showing an excerpt; other paragraphs remain editable.]`;
+    const preview = new RichTextWhitespace(source.slice(0, RICH_PARAGRAPH_EXCERPT));
+    const notice = `${preview.text}…\n[${richParagraphCapacityNotice(reason)}]`;
     const shape = await text.editingLayoutAsync(
       notice,
       { ...style, nowrap: false, pre: false, wrapAnywhere: true },

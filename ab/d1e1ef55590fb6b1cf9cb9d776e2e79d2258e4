@@ -1,0 +1,51 @@
+sdk/system/windows/internal/window-commands.test.ts
+  s_6832e8f142d46c::t_3307a3d9824d4e 11-16,22,258-326
+  s_6832e8f142d46c::t_7081da6b4f8186 327-328
+sdk/gui/internal/widgets/window-toolbar.test.ts
+  s_6832e8f142d46c::t_52e75843a3e596 517-525,530-539,544-553
+  s_6832e8f142d46c::t_3b2d1427225b7f 526-529,540-543
+sdk/system/windows/internal/window-actions.ts
+  s_6832e8f142d46c::t_400e1867c1c1f9 28-34,540,544-546,549-550
+sdk/system/windows/internal/window-commands.ts
+  s_6832e8f142d46c::t_f7cfe6eb3d2ea3 10,198,200-207
+  s_6832e8f142d46c::t_093eac83e7cb69 15,21-23,26,28,155-166,168,172-178,181-197,208,210-222
+  s_6832e8f142d46c::t_400e1867c1c1f9 167,169-171,199,209
+  s_6832e8f142d46c::t_2c41f7ae840f32 179-180
+  s_6832e8f142d46c::t_53374d9604ad06 223
+sdk/gui/internal/toolbar-customize-host.ts
+  s_6832e8f142d46c::t_947f573af4b260 1-25
+sdk/gui/internal/widgets/toolbar-customizer.test.ts
+  s_6832e8f142d46c::t_e5ef5f30e8bab3 1-225,228-230,232,234-235,237-240,261-322
+  s_6832e8f142d46c::t_93a36373140838 226-227,231,233,236
+  s_6832e8f142d46c::t_d55b7f33eb5e2d 241-260
+sdk/gui/internal/widgets/window-toolbar.ts
+  s_6832e8f142d46c::t_f12cfd20d13d96 30-32,52-57
+sdk/gui/internal/widgets/window.ts
+  s_6832e8f142d46c::t_f12cfd20d13d96 310-323,469-476,1045,1198-1200
+sdk/gui/internal/widgets/toolbar-customizer.ts
+  s_6832e8f142d46c::t_ec4fd168c6f086 30,150-151,180-186,198
+  s_6832e8f142d46c::t_93a36373140838 245,255,267
+  s_6832e8f142d46c::t_186881075ab71e 261,297,302,314,335
+  s_6832e8f142d46c::t_2c41f7ae840f32 343-346,364-365,377-383
+  s_6832e8f142d46c::t_d55b7f33eb5e2d 385
+  s_6832e8f142d46c::t_2806a11f140273 1-29,31-149,152-179,187-197,199-244,246-254,256-260,262-266,268-296,298-301,303-313,315-334,336-342,347-363,366-376,384,386-491
+sdk/system/windows/toolkit-app.ts
+  s_6832e8f142d46c::t_7a3296606380e3 570-571,578-579,585,588-589
+  s_6832e8f142d46c::t_2c41f7ae840f32 28-31,563-569,572-577,580-584,586-587,590-593
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "abd1e1ef55590fb6b1cf9cb9d776e2e79d2258e4",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

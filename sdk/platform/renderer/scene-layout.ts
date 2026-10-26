@@ -216,6 +216,9 @@ export class SceneLayout {
   /** The style each raw output node was laid out from: a node whose style
    *  and boxes are unchanged keeps its laid-out object. */
   #rawStyles = new Map<WidgetId, unknown>();
+  /** Where each raw output node's parent placed it (its parent's position
+   *  less the parent's scroll offset). */
+  #rawOrigins = new Map<WidgetId, { readonly left: number; readonly top: number }>();
   #output = new Map<WidgetId, LaidOutNode>();
   /** Which bars each `auto` scroll container showed when last laid out:
    *  whether its content overflowed with the bars it had then. */
@@ -301,6 +304,7 @@ export class SceneLayout {
     if (!order.length) {
       this.#rawOutput.clear();
       this.#rawStyles.clear();
+      this.#rawOrigins.clear();
       this.#output.clear();
       this.#windowBodyViewportRects.clear();
       return;
@@ -338,6 +342,7 @@ export class SceneLayout {
     };
     let previous = this.#rawOutput;
     let previousStyles = this.#rawStyles;
+    let previousOrigins = this.#rawOrigins;
     let previousViewports = this.#windowBodyViewportRects;
     // Calculated lengths require a containing block. Recalculate until the
     // resulting boxes stabilize; never quietly accept a still-changing layout.
@@ -1100,6 +1105,10 @@ export class SceneLayout {
       for (const [id, flow] of flows)
         if (flow.floatBottom > 0) floatBottoms.set(id, flow.floatBottom);
       const rootBox = this.#windowBodyViewports.get(scene.rootId) ?? this.#boxes.get(scene.rootId)!;
+      // Nothing Yoga reads changed since its last calculation: every box is
+      // where it was, and a node laid out from the same style under the same
+      // origin is the node it was (no Yoga reads, #1991).
+      let yogaClean = false;
       const rootStyle = styles.get(scene.rootId)!.layout;
       // Surface roots share ordinary absolute/fixed layout with descendants.
       // A standalone Yoga root has no containing block for trailing insets or
@@ -1120,16 +1129,19 @@ export class SceneLayout {
           this.#rootContainingBox.children([rootBox]);
           this.#attached.set(this.#rootContainingBox, [rootBox]);
         }
+        yogaClean = !this.#rootContainingBox.dirty;
         this.#rootContainingBox.calculate();
       } else {
         if (this.#attached.has(this.#rootContainingBox)) {
           this.#rootContainingBox.children([]);
           this.#attached.delete(this.#rootContainingBox);
         }
+        yogaClean = !rootBox.dirty;
         rootBox.calculate();
       }
       const next = new Map<WidgetId, LaidOutNode>();
       const nextStyles = new Map<WidgetId, unknown>();
+      const nextOrigins = new Map<WidgetId, { readonly left: number; readonly top: number }>();
       const inlineHeights = new Map<WidgetId, number>();
       const viewportRects = new Map<WidgetId, Rect>();
       let stable =
@@ -1139,12 +1151,24 @@ export class SceneLayout {
         plainEqual([...floatBottoms], [...previousFloatBottoms]);
       for (const id of order) {
         const node = scene.get(id);
-        const local = this.#boxes.get(id)!.bounds();
         const parent = node.parent === null ? undefined : next.get(node.parent)?.rect;
         const scroll = node.parent === null ? undefined : environment.scrollOffset?.(node.parent);
         let parentLeft = (parent?.left ?? 0) - (scroll?.left ?? 0);
         let parentTop = (parent?.top ?? 0) - (scroll?.top ?? 0);
         const viewport = this.#windowBodyViewports.get(id);
+        const style = styles.get(id)!;
+        nextStyles.set(id, style);
+        nextOrigins.set(id, { left: parentLeft, top: parentTop });
+        const prior = previous.get(id);
+        const sameStyle = prior !== undefined && !viewport && previousStyles.get(id) === style;
+        if (sameStyle && yogaClean) {
+          const origin = previousOrigins.get(id);
+          if (origin && origin.left === parentLeft && origin.top === parentTop) {
+            next.set(id, prior!);
+            continue;
+          }
+        }
+        const local = this.#boxes.get(id)!.bounds();
         if (viewport) {
           const host = viewport.bounds();
           const hostLeft = parentLeft + host.left;
@@ -1170,10 +1194,7 @@ export class SceneLayout {
         }
         const left = local.left + parentLeft,
           top = local.top + parentTop;
-        const style = styles.get(id)!;
-        nextStyles.set(id, style);
-        const prior = previous.get(id);
-        if (prior && !viewport && previousStyles.get(id) === style) {
+        if (sameStyle) {
           // Laid out from the same style into the same boxes: the same node.
           const content = this.#boxes.get(id)!.contentBounds();
           if (
@@ -1186,7 +1207,7 @@ export class SceneLayout {
             prior.contentRect.width === content.width &&
             prior.contentRect.height === content.height
           ) {
-            next.set(id, prior);
+            next.set(id, prior!);
             continue;
           }
         }
@@ -1392,6 +1413,7 @@ export class SceneLayout {
       if (scrollbarsChanged) stable = false;
       previous = next;
       previousStyles = nextStyles;
+      previousOrigins = nextOrigins;
       previousViewports = viewportRects;
       previousFloatBottoms = floatBottoms;
       previousInlineHeights = inlineHeights;
@@ -1400,6 +1422,7 @@ export class SceneLayout {
           if (!inlineContexts.has(id)) this.#inlineCache.delete(id);
         this.#rawOutput = next;
         this.#rawStyles = nextStyles;
+        this.#rawOrigins = nextOrigins;
         this.#output = projected;
         this.#windowBodyViewportRects = viewportRects;
         this.#floatBottoms = floatBottoms;
@@ -1931,6 +1954,7 @@ export class SceneLayout {
     this.#inlineCache.clear();
     this.#rawOutput.clear();
     this.#rawStyles.clear();
+    this.#rawOrigins.clear();
     this.#output.clear();
     this.#forgetStyles();
     this.#disposed = true;

@@ -5,6 +5,7 @@
 
 import { wrapMarkdownHtml } from "../../sdk/lib/markdown.ts";
 import type { CodeEditorLanguage } from "../../sdk/platform/renderer/types.ts";
+import { looksBinaryContent } from "../../sdk/system/files/binary.ts";
 
 // Editor/preview split, stored as the editor's fraction of the row width so it
 // adapts to window resizes. Shared across all preview windows (the SplitView
@@ -19,6 +20,20 @@ export const SPLIT_DEFAULT = 0.5;
 
 export const SAVE_DEBOUNCE_MS = 400;
 export const PREVIEW_DEBOUNCE_MS = 200;
+/** UTF-8 bytes, not JavaScript UTF-16 code units. */
+export const MARKDOWN_AUTO_PREVIEW_LIMIT_BYTES = 512 * 1024;
+/** Beyond this UTF-16 size, edits keep the manually enabled preview as a snapshot. */
+export const LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS = 128 * 1024;
+
+/** Admission is evaluated when a file opens or is replaced, never per keystroke. */
+export function markdownPreviewNotice(text: string): string | null {
+  const bytes = new TextEncoder().encode(text);
+  if (looksBinaryContent(bytes))
+    return "Markdown preview is off because this file appears to be binary. Use the eye button to show it anyway.";
+  if (bytes.length > MARKDOWN_AUTO_PREVIEW_LIMIT_BYTES)
+    return "Markdown preview is off because this file is large. Use the eye button to show it anyway.";
+  return null;
+}
 
 export function pathLabel(path: string | null | undefined): string {
   if (!path) return "Text";
@@ -62,7 +77,7 @@ export function previewDocument(kind: Exclude<PreviewKind, null>, text: string):
 export interface StatusCounts {
   line: number;
   col: number;
-  words: number;
+  words: number | null;
   chars: number;
 }
 
@@ -70,6 +85,10 @@ export interface StatusCounts {
 // offset. The caller supplies the caret line/col (CodeMirror already knows it);
 // this owns the "count words" + pluralization the status bar shows.
 export function statusCounts(text: string, line: number, col: number): StatusCounts {
+  // Splitting a multi-megabyte buffer into words on every keystroke is a
+  // substantial main-thread allocation. Keep the cheap caret/char counters.
+  if (text.length > LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS)
+    return { line, col, words: null, chars: text.length };
   const trimmed = text.trim();
   return {
     line,
@@ -83,6 +102,7 @@ export function lineColLabel(c: StatusCounts): string {
   return `Line ${c.line}, Col ${c.col}`;
 }
 export function wordsLabel(c: StatusCounts): string {
+  if (c.words === null) return "Word count paused";
   return `${c.words} ${c.words === 1 ? "word" : "words"}`;
 }
 export function charsLabel(c: StatusCounts): string {

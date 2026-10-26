@@ -41,6 +41,7 @@ import type {
   WidgetId,
 } from "./types.ts";
 import { type WindowFrameOptions } from "./window-frame-contract.ts";
+import type { ThemePalette } from "../theme-palette.ts";
 import {
   frameChromeStyle,
   frameRootBase,
@@ -121,6 +122,25 @@ export interface SceneLayoutEnvironment {
     readonly bodyId: WidgetId;
     readonly expandedWidth: number;
   };
+  /** The values `present` reads — the animation clock, the reduced-motion
+   * preference, the palette and the colour mode — for a layout that
+   * presents in another thread (a layout worker, #1974). */
+  readonly presentationValues?: () => {
+    readonly now: number;
+    readonly reduced: boolean;
+    readonly palette: ThemePalette;
+    readonly mode: "light" | "dark";
+  };
+}
+
+/** What painting, hit testing and geometry reads use of a layout: a
+ * `SceneLayout`, or the last completed layout of a threaded one. */
+export interface LaidOutScene {
+  readonly size: number;
+  readonly lastFlushPasses: number;
+  has(id: WidgetId): boolean;
+  get(id: WidgetId): LaidOutNode;
+  windowBodyViewport(id: WidgetId): Rect;
 }
 
 export interface LaidOutNode {
@@ -188,7 +208,7 @@ function sameSize(a: Rect | undefined, b: Rect | undefined): boolean {
   return Math.abs(a.width - b.width) <= 0.001 && Math.abs(a.height - b.height) <= 0.001;
 }
 
-export class SceneLayout {
+export class SceneLayout implements LaidOutScene {
   readonly #rootContainingBox = new YogaLayoutBox();
   readonly #boxes = new Map<WidgetId, YogaLayoutBox>();
   readonly #windowBodyViewports = new Map<WidgetId, YogaLayoutBox>();

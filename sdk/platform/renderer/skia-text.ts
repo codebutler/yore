@@ -48,6 +48,12 @@ export class SkiaText {
   get measurementRevision(): number {
     return this.#measurementRevision;
   }
+  /** The faces and stacks this renderer shapes with, at `fontRevision`: what
+   *  a thread that must shape identically (a layout worker, #1974) builds
+   *  its own collection from. */
+  get fontAssets(): NativeFontAssets<NonNullable<TypographyState["family"]>> {
+    return this.#assets;
+  }
   onMeasurementsChanged(listener: () => void): () => void {
     this.#measurementListeners.add(listener);
     return () => this.#measurementListeners.delete(listener);

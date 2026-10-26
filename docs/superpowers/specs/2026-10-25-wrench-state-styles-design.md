@@ -161,8 +161,9 @@ Keys are `hover`, `pressed`, `selected`, `focus`; fields are the
 state-capable row keys above. Colours go through `colorYaml` /
 `colorFromYaml` (token, hex, or `{light, dark}`), never frozen. A
 `parseStates` in `sdk/wren/runtime/form-model.ts` validates keys and
-field types and rejects unknown ones; serialization writes only non-empty
-states, keys sorted. `PROJECT_VERSION` (`sdk/wren/runtime/project-model.ts:95`) goes 12 → 13; older files are
+field types and rejects unknown ones; serialization writes every look the
+control has — an empty one as `{}`, since a look exists once added, before
+any field is set — in state order, fields sorted. `PROJECT_VERSION` (`sdk/wren/runtime/project-model.ts:95`) goes 12 → 13; older files are
 refused as today. Every shipped sample and `.wap` is re-saved at 13.
 
 Collab (`apps/wrench/collab-model.ts` `flatten`): flatten each field to its

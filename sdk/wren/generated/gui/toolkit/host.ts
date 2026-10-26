@@ -2484,29 +2484,13 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Surface, {
     new: (a, _c) =>
       wrapSurface.wrap(
-        new M.Surface(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  layer: r.layer == null ? undefined : literal(r.layer, ["desktop"] as const),
-                })(a.options),
-        ),
+        new M.Surface(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
       ),
   }),
   constructorsOf(D.Overlay, {
     new: (a, _c) =>
       wrapOverlay.wrap(
-        new M.Overlay(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  layer: r.layer == null ? undefined : literal(r.layer, ["desktop"] as const),
-                })(a.options),
-        ),
+        new M.Overlay(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
       ),
   }),
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),

@@ -115,7 +115,7 @@ record OverlayOptions {
   dismissOnEscape as Bool or Null
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
-  layer as "desktop" or Null
+  layer as "desktop" or "presentation" or Null
 }
 
 record PopoverOptions {
@@ -191,7 +191,7 @@ record SplitViewOptions {
 record SurfaceOptions {
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
-  layer as "desktop" or Null
+  layer as "desktop" or "presentation" or Null
 }
 
 record TabOption {

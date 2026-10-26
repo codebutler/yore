@@ -134,3 +134,16 @@ test("printing a stack with no cards prints nothing", () => {
   expect(renderer.commands.filter((command) => command.type === "print")).toEqual([]);
   mounted.dispose();
 });
+
+test("Present puts the stack in the presentation band", async () => {
+  const { recordingEnvironment } = await import("../../test-environment.ts");
+  const { Z_LAYERS } = await import("../../../platform/z-bands.ts");
+  const recording = recordingEnvironment();
+  const slide = new Slide(document);
+  recording.environment.mount(slide);
+  slide.startPresentation(document);
+  const root = recording.renderer.mounts.at(-1)!.root;
+  expect(root.kind).toBe("surface");
+  expect(root.state.layout.zIndex).toBe(Z_LAYERS.presentation);
+  recording.environment.dispose();
+});

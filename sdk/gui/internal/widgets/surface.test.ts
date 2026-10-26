@@ -110,3 +110,22 @@ test("Overlay reports backdrop presses without mistaking panel presses for backd
   press(panel.id as typeof overlay.id);
   expect(presses).toEqual([overlay.id]);
 });
+
+test("a presentation surface sits in the presentation band, over windows, taskbar and vignette", async () => {
+  const { Z_LAYERS } = await import("../../../platform/z-bands.ts");
+  for (const surface of [
+    new Surface({ layer: "presentation" }),
+    new Overlay({ layer: "presentation", dismissOnEscape: true }),
+  ]) {
+    const snapshot = surface.snapshot();
+    expect(snapshot.state.layout.zIndex).toBe(Z_LAYERS.presentation);
+    // Placement only: not the desktop layer, isolation unchanged.
+    expect(snapshot.state.content.surface).toEqual(expect.objectContaining({ shadow: true }));
+    expect(snapshot.state.content.surface?.layer).toBeUndefined();
+  }
+  expect(Z_LAYERS.presentation).toBeGreaterThan(Z_LAYERS.vignette);
+  expect(Z_LAYERS.vignette).toBeGreaterThan(Z_LAYERS.taskbar);
+  expect(Z_LAYERS.taskbar).toBeGreaterThan(Z_LAYERS.alwaysOnTop);
+  // An ordinary surface leaves its band to the caller.
+  expect(new Surface().snapshot().state.layout.zIndex).toBeUndefined();
+});

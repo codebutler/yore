@@ -1,0 +1,46 @@
+sdk/platform/renderer/dom/rich-text-projection.ts
+  s_cf97d94310459e::t_8d260e2234ab3b 70-71,97,108,110-111,188-194,196-198
+  s_cf97d94310459e::t_d5ef59bdb39b8e 2,47,195
+  s_cf97d94310459e::t_182508945bdc00 98,230-231
+  s_cf97d94310459e::t_b7f7a5355ad5b9 3-8,32-46,48-64,69,88-96,109,159,181-183,207-212,227-229,232,234
+  s_b651f3ce5be8bc::t_85c533358b1b98 199
+sdk/platform/renderer/rich-paragraph-capacity.ts
+  s_cf97d94310459e::t_b7f7a5355ad5b9 1-14
+docs/repros/dom-rich-long-paragraph.mjs
+  s_cf97d94310459e::t_6e05b25056f674 1-6,9-45,52-64,68-91,94-97,103
+  s_cf97d94310459e::t_b3331f93306d1a 7-8,46-51,65-67,98-102
+  s_cf97d94310459e::t_d23fd166f9f9d2 92-93
+sdk/platform/renderer/dom/rich-text-debug.ts
+  s_cf97d94310459e::t_d5ef59bdb39b8e 23-26,32-36
+  s_cf97d94310459e::t_b3331f93306d1a 27-31
+blog/2026-10-26-a-paragraph-the-browser-could-not-finish.md
+  s_cf97d94310459e::t_8540e2f1bfa790 1-52
+sdk/platform/renderer/dom/rich-text.ts
+  s_cf97d94310459e::t_a82c8460aaf8c0 131-133
+  s_cf97d94310459e::t_8d260e2234ab3b 1100-1101
+  s_cf97d94310459e::t_1cd417508e5e61 127-130,134-143,862-864
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3de539a71e1596f20d1268cb080d897aba9d50a1",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

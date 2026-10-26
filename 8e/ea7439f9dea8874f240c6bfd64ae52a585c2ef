@@ -1,0 +1,21 @@
+blog/2026-10-26-a-window-can-keep-its-picture.md
+  s_d54dc89e99e314::t_aebd3935e9bdfd 56-78
+sdk/system/windows/internal/responsiveness.test.ts
+  s_d54dc89e99e314::t_0e9cd73b1f6a99 108-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8eea7439f9dea8874f240c6bfd64ae52a585c2ef",
+  "prompts": {},
+  "sessions": {
+    "s_d54dc89e99e314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a178f2-d02d-7113-8f91-f924cfe95895",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

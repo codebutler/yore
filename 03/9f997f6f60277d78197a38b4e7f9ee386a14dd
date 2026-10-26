@@ -1,0 +1,23 @@
+sdk/system/vnet/internal/wan/wisp-client.test.ts
+  s_d95616513f2c20::t_5a72574dab0378 269,281-282,284-286,288-295
+sdk/system/vnet/internal/wan/wisp-client.ts
+  s_d95616513f2c20::t_5a72574dab0378 7-8,257-259,364-365,550-553,556-557
+blog/2026-10-26-internet-on-by-default.md
+  s_d95616513f2c20::t_30a9059431dc19 65-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "039f997f6f60277d78197a38b4e7f9ee386a14dd",
+  "prompts": {},
+  "sessions": {
+    "s_d95616513f2c20": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a1f21cd-7267-4b3b-9782-3ced0e406662",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

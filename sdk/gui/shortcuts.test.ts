@@ -40,3 +40,28 @@ test("a function key never yields to typing or a control's own keys", async () =
   expect(chordMatches(parseChord("delete"), press("Delete"))).toBe(false);
   expect(chordMatches(parseChord("f"), press("f"))).toBe(false);
 });
+
+test("with Alt held a letter chord matches its physical key", async () => {
+  const { chordMatches, parseChord } = await import("./shortcuts.ts");
+  const press = {
+    key: "Ï",
+    code: "KeyF",
+    ctrl: false,
+    meta: false,
+    alt: true,
+    shift: true,
+    inText: true,
+  };
+  expect(chordMatches(parseChord("shift+alt+f"), press)).toBe(true);
+  // Without Alt the character is what counts (another layout's letters).
+  expect(
+    chordMatches(parseChord("mod+q"), {
+      ...press,
+      key: "a",
+      code: "KeyQ",
+      alt: false,
+      shift: false,
+      ctrl: true,
+    }),
+  ).toBe(false);
+});

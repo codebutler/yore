@@ -55,16 +55,23 @@ export interface ChordSample {
   readonly inText: boolean;
   /** Whether the focus is in a control that uses the key itself (a list's arrows). */
   readonly inLocalControl?: boolean;
+  /** The physical key ("KeyF"), when known: with Alt held a letter types
+   *  another character on a Mac (⌥⇧F types "Ï"), and still names its key. */
+  readonly code?: string;
 }
 
 const FUNCTION_KEY = /^f([1-9]|1[0-9]|2[0-4])$/;
 
 /** Whether a key press runs a parsed chord: plain chords yield to text
  *  fields and local controls, except a function key (F1–F24), which neither
- *  types nor navigates (F5 runs a program from inside a code editor). */
+ *  types nor navigates (F5 runs a program from inside a code editor). An
+ *  Alt chord matches its physical letter too. */
 export function chordMatches(c: Chord, e: ChordSample): boolean {
-  if (c.key !== e.key.toLowerCase()) return false;
-  const plain = !(c.ctrl || c.meta || c.mod) && !FUNCTION_KEY.test(c.key);
+  const physical = e.alt && /^[a-z]$/.test(c.key) && e.code === `Key${c.key.toUpperCase()}`;
+  if (c.key !== e.key.toLowerCase() && !physical) return false;
+  // A chord with Ctrl, ⌘ or Alt is meant, even in a text field (⇧⌥F formats
+  // the code being typed), and so is a function key.
+  const plain = !(c.ctrl || c.meta || c.mod || c.alt) && !FUNCTION_KEY.test(c.key);
   // Typing wins: plain bindings step aside while a text input has focus.
   if (plain && e.inText) return false;
   // Focused retained controls (splitters, listboxes, trees, etc.) get the

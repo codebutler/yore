@@ -981,6 +981,7 @@ export class Window extends WindowBody {
         if (event.kind !== "down") return;
         const sample = {
           key: event.key,
+          code: event.code,
           ctrl: event.modifiers.ctrl,
           meta: event.modifiers.meta,
           alt: event.modifiers.alt,

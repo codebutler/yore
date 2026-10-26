@@ -85,9 +85,11 @@ EMSCRIPTEN_KEEPALIVE void pm_resize(int width, int height)
 
 /* Loads a preset from its .milk text (NUL-terminated UTF-8). smooth != 0
  * blends from the current preset over the soft-cut duration; 0 cuts at once.
- * Returns 0 when projectM took it, nonzero when it rejected it (parse error,
- * shader compile failure): the failure callback fires synchronously inside
- * projectm_load_preset_data, and the previous preset keeps running. */
+ * Returns 0 when projectM took it, nonzero when it rejected it (the text did
+ * not parse, or an expression in it failed): the failure callback fires
+ * synchronously inside projectm_load_preset_data, and the previous preset
+ * keeps running. A shader that fails to compile is NOT a rejection: projectM
+ * draws that preset with its default shader instead, and this returns 0. */
 EMSCRIPTEN_KEEPALIVE int pm_load_preset(const char* utf8, int smooth)
 {
     if (pm == NULL || utf8 == NULL)

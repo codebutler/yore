@@ -123,7 +123,9 @@ function fakeModule(rejected = new Set<string>()) {
     _pm_render() {
       calls.push("render");
     },
-    _pm_set_soft_cut() {},
+    _pm_set_soft_cut(seconds) {
+      calls.push(`soft-cut ${seconds}`);
+    },
     _pm_set_texture_path(at) {
       calls.push(`textures ${strings.get(at)}`);
     },
@@ -161,7 +163,8 @@ async function install(rejected?: Set<string>) {
 test("the host binds projectM to a WebGL2 context", async () => {
   const { pm, opened } = await install();
   expect(opened).toEqual([{ version: 2 }]);
-  expect(pm.calls).toEqual(["register 2.0", "current 1", "create 64x48"]);
+  // Presets blend over three seconds (Winamp's soft cut).
+  expect(pm.calls).toEqual(["register 2.0", "current 1", "create 64x48", "soft-cut 3"]);
 });
 
 test("no WebGL2 is a readable refusal", async () => {
@@ -221,6 +224,8 @@ test("a lost context stops drawing; a restored one rebuilds projectM and reloads
     "register 2.0",
     "current 2",
     "create 64x48",
+    // A restored projectM blends like the first one.
+    "soft-cut 3",
     "textures /textures",
     "load preset three 0",
     "render",

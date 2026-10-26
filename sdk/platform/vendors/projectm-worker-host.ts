@@ -100,6 +100,8 @@ export interface ProjectMWorkerHost {
 
 const TEXTURE_DIR = "/textures";
 const GL_CHECK_FRAMES = 300;
+/** How long a soft preset change blends (Winamp's MilkDrop blends 2–3 s). */
+const SOFT_CUT_SECONDS = 3;
 
 export async function installProjectMWorkerHost(
   surface: WorkerSurfaceValue,
@@ -164,6 +166,7 @@ export async function installProjectMWorkerHost(
       throw new Error("MilkDrop could not use its WebGL2 context");
     const failed = pm._pm_create(width, height);
     if (failed) throw new Error(`projectM failed to start (${failed})`);
+    pm._pm_set_soft_cut(SOFT_CUT_SECONDS);
   };
   const pointTextures = () =>
     withString(TEXTURE_DIR, (pointer) => pm._pm_set_texture_path(pointer));

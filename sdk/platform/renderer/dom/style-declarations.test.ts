@@ -70,5 +70,12 @@ test("an overlay never replaces the layers of a ruled-lines fill", () => {
       typography: { lineHeight: 1.5 },
     }),
   );
-  expect(out.get("background-image")).toBeUndefined();
+  expect(out.has("background-image")).toBe(false);
+  expect(out.has("background-size")).toBe(false);
+});
+
+test("clearing the overlay over a gradient leaves the gradient alone", () => {
+  const out = new Map(paintDeclarations({ overlay: undefined, linearGradient: GRADIENT }));
+  expect(out.get("background-image")).toBe(linearGradient(GRADIENT));
+  expect(out.has("background-size")).toBe(false);
 });

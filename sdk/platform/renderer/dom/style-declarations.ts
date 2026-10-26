@@ -262,16 +262,17 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
     ]);
   else if ("background" in changes)
     out.push(["background-color", changes.background && color(changes.background)]);
-  if (
-    "overlay" in changes ||
+  const imageKey =
     "gridLines" in changes ||
     "linearGradient" in changes ||
     "repeatingLinearGradient" in changes ||
-    "radialGradient" in changes
-  ) {
+    "radialGradient" in changes;
+  // A ruled-lines fill writes the `background` shorthand, whose layers any
+  // second image write would replace or strip: with no image key of its own
+  // changing, the overlay leaves it (and its output) alone.
+  if (imageKey || ("overlay" in changes && !changes.ruledLines)) {
     // The overlay wash is the top image layer, a flat two-stop gradient over
-    // the fill. A ruled-lines fill writes the `background` shorthand, whose
-    // layers a second image would replace, so it keeps its own output.
+    // the fill.
     const wash = changes.overlay && !changes.ruledLines ? color(changes.overlay) : undefined;
     const grid = changes.gridLines && gridLineBackground(changes.gridLines);
     const image =
@@ -284,7 +285,7 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
       wash ? [`linear-gradient(${wash}, ${wash})`, image].filter(Boolean).join(", ") : image,
     ]);
     // Sizes cycle across the layers: the wash fills its box, the grid tiles.
-    if ("gridLines" in changes || "overlay" in changes)
+    if ("gridLines" in changes)
       out.push([
         "background-size",
         grid && (wash ? `auto, ${grid.size}, ${grid.size}` : grid.size),

@@ -69,3 +69,29 @@ paint measured 37.6 fps, 22.35 ms paint per frame and a 29.1 ms worst interval.
 Both six-second runs had no long tasks. The worst individual paint was still
 32.4 ms retained versus 24.0 ms direct: caching improves repeated work, but
 recording the first expensive picture remains synchronous.
+
+
+The next step uses that picture to contain repeated stalls. The window system
+now watches the budget ledger: consecutive frames costing over 150 milliseconds
+must consume at least 1.5 seconds before a window becomes Not Responding.
+Quiet gaps reset detection, and dragging or resizing a window is exempt.
+Skia skips deferred layout and paint, draws the completed raster with a dimmed
+body and a frame-owned title, and retries after 250 milliseconds. Repeated
+failures double the wait, up to four seconds. A healthy or quiet retry clears
+the state, even on a DOM host that emits no more frames. Five seconds of
+trouble produces a named Wait / Quit App prompt that stacks with its owner,
+hides with it and quits through the application registry.
+
+The distinction between slow and unresponsive changed the test. An injected
+65 milliseconds plus Text's own painting averaged 87 milliseconds per frame;
+it remained responsive under the policy. With a 200-millisecond injection,
+a six-second A/B managed 4.4 fps and 28 long tasks without isolation. Backoff
+restored 58.0 fps with one long task; the control ran at 60 fps. The worst gap
+was still 240 milliseconds because a retry runs synchronously.
+
+DOM presents the same accepted state and recovery choices based on attributed
+handler and update costs. A heavy burst followed by silence now recovers,
+and shared semantics publish both the busy state and current window title.
+DOM cannot separately suspend the browser's layout and painting for one
+window. A dimmed window is useful feedback, but it does not mean the engine
+has isolated every callback the application can schedule.

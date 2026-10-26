@@ -140,6 +140,7 @@ import {
   pictureCachingEnabled,
 } from "./skia-picture-debug.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
+import { windowWorkDeferred } from "../window-work.ts";
 import { windowBudget } from "../window-budget.ts";
 import { frameDebug, frameDebugUnmount } from "./skia-frame-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
@@ -921,6 +922,9 @@ export class SkiaTree {
   /** A completed window raster, owned by this mounted lifetime. */
   cachedPicture: Image | null = null;
   #pictureInputs: unknown = null;
+  #pictureBody: Rect | null = null;
+  #pictureScale = 1;
+  #pictureTitle: { id: WidgetId; rect: Rect; typography: TypographyState } | null = null;
   #pictureBacking: Surface | null = null;
   #pictureContext: object | null = null;
   #pictureOrigin = { left: 0, top: 0 };
@@ -956,10 +960,7 @@ export class SkiaTree {
       );
     // Other roots may intentionally paint outside their layout bounds. Window
     // frames use the same 16px capture gutter as window-effect snapshots.
-    if (
-      this.scene.get(this.scene.rootId).kind !== "application-window" ||
-      this.windowMirrors.size
-    ) {
+    if (this.scene.get(this.scene.rootId).kind !== "application-window") {
       paint(canvas);
       return;
     }
@@ -969,6 +970,10 @@ export class SkiaTree {
       this.releasePicture();
       this.#pictureMisses = 0;
       this.#pictureInputs = null;
+    }
+    if (windowWorkDeferred(this.scene.rootId) && this.cachedPicture) {
+      this.#drawCachedPicture(canvas);
+      return;
     }
     // A threaded window whose first layout has not landed draws nothing yet.
     if (!this.layout.has(this.scene.rootId)) return;
@@ -1005,9 +1010,11 @@ export class SkiaTree {
     this.#pictureMisses = unchanged ? 0 : this.#pictureMisses + 1;
     const direct =
       !pictureCachingEnabled() ||
-      this.painter.animating ||
-      this.motionActive ||
-      this.#pictureMisses >= 3;
+      (this.cachedPicture !== null &&
+        (this.windowMirrors.size > 0 ||
+          this.painter.animating ||
+          this.motionActive ||
+          this.#pictureMisses >= 3));
     if (direct) {
       // Keep the bounded last completed image as a recovery fallback, but do
       // not allocate/snapshot on every frame of a game, worker canvas or spin.
@@ -1064,6 +1071,54 @@ export class SkiaTree {
         this.#pictureContext = context;
         this.#pictureStale = false;
         this.#pictureOrigin = origin;
+        this.#pictureScale = scale;
+        const body = this.scene
+          .get(this.scene.rootId)
+          .children.find((id) => this.scene.get(id).kind === "window-body");
+        this.#pictureBody = body === undefined ? null : { ...this.layout.windowBodyViewport(body) };
+        this.#pictureTitle = null;
+        const barId = this.scene
+          .get(this.scene.rootId)
+          .children.find((id) => this.scene.get(id).kind === "window-titlebar");
+        if (barId !== undefined) {
+          const bar = this.layout.get(barId).contentRect;
+          const children = this.scene.get(barId).children;
+          let left = bar.left,
+            right = bar.right;
+          const nodes = [...children];
+          for (const id of children) {
+            const node = this.scene.get(id);
+            if (
+              ["window-close", "window-minimize", "window-maximize", "window-collapse"].includes(
+                node.kind,
+              )
+            ) {
+              const control = this.layout.get(id).rect;
+              if (control.left < bar.left + bar.width / 2) left = Math.max(left, control.right);
+              else right = Math.min(right, control.left);
+            }
+          }
+          for (const id of nodes) {
+            const node = this.scene.get(id);
+            if (node.kind === "window-title-label") {
+              const label = this.layout.get(id);
+              this.#pictureTitle = {
+                id,
+                rect: {
+                  left,
+                  right,
+                  top: bar.top,
+                  bottom: bar.bottom,
+                  width: right - left,
+                  height: bar.height,
+                },
+                typography: label.paint.typography ?? {},
+              };
+              break;
+            }
+            nodes.push(...node.children);
+          }
+        }
         this.#pictureInputs = plainClone(inputs);
         noteWindowPicture(this.scene.rootId, "recorded");
         completed = true;
@@ -1073,13 +1128,56 @@ export class SkiaTree {
       }
     } else noteWindowPicture(this.scene.rootId, "reused");
     windowPictures.touch(this);
+    this.#drawCachedPicture(canvas);
+  }
+
+  #drawCachedPicture(canvas: SkiaCanvas): void {
     canvas.save();
     try {
       canvas.translate(this.#pictureOrigin.left, this.#pictureOrigin.top);
-      canvas.scale(1 / scale, 1 / scale);
+      canvas.scale(1 / this.#pictureScale, 1 / this.#pictureScale);
       canvas.drawImage(this.cachedPicture!, 0, 0);
     } finally {
       canvas.restore();
+    }
+    if (!this.frameProjectionState?.notResponding) return;
+    // Frame-owned presentation over the last completed image. No body walk,
+    // text remeasurement or app callback is needed to identify the stall.
+    const { kit, palette, text } = this.target;
+    const paint = new kit.Paint();
+    try {
+      const body = this.#pictureBody;
+      paint.setColor(kit.Color(...palette.background.rgb, 0.55));
+      if (body) canvas.drawRect(kit.LTRBRect(body.left, body.top, body.right, body.bottom), paint);
+      const titleBand = this.#pictureTitle;
+      if (!titleBand || !this.scene.has(titleBand.id) || titleBand.rect.height <= 0) return;
+      const label = this.scene.get(titleBand.id);
+      const suffix = label.children
+        .map((id) => this.scene.get(id).state.content.text ?? "")
+        .join("");
+      const title = `${label.state.content.windowTitleLabel ?? ""}${suffix} (Not Responding)`;
+      const band = titleBand.rect;
+      canvas.save();
+      try {
+        const bounds = kit.LTRBRect(band.left, band.top, band.right, band.bottom);
+        canvas.clipRect(bounds, kit.ClipOp.Intersect, false);
+        paint.setColor(kit.Color(...palette.background.rgb, 1));
+        canvas.drawRect(bounds, paint);
+        paint.setColor(kit.Color(...palette.foreground.rgb, 1));
+        text.draw(
+          canvas,
+          title,
+          { ...titleBand.typography, align: "center" },
+          band.left,
+          band.top,
+          band.width,
+          paint,
+        );
+      } finally {
+        canvas.restore();
+      }
+    } finally {
+      paint.delete();
     }
   }
 
@@ -1667,6 +1765,7 @@ export class SkiaTree {
 
   flush(expandedOnly = false): void {
     if (this.stopped) throw new Error("Skia tree is unmounted");
+    if (windowWorkDeferred(this.scene.rootId) && this.cachedPicture) return;
     const motionWasActive = this.motionActive;
     if (motionWasActive) this.#motionTime = this.target.clock?.now() ?? performance.now();
     const inputs = this.#layoutInputs(expandedOnly);
@@ -2933,6 +3032,7 @@ export class SkiaWidgetRenderer
           tree.target.scale !== target.scale
         )
           throw new Error("Composed Skia roots must share a surface, engine, and scale");
+        if (windowWorkDeferred(tree.scene.rootId) && tree.cachedPicture) continue;
         const charge = budget.begin(tree.scene.rootId, "paint");
         try {
           this.#observing = "flush";
@@ -7533,6 +7633,7 @@ export class SkiaWidgetRenderer
       "collapsed",
       "maximized",
       "attention",
+      "notResponding",
       "offDesktop",
       "taskButtonHidden",
       "pinned",

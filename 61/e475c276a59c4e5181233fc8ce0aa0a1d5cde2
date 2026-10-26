@@ -1,0 +1,33 @@
+sdk/gui/shortcuts.test.ts
+  s_6832e8f142d46c::t_8b52a5e883b769 68-82
+sdk/gui/shortcuts.ts
+  s_6832e8f142d46c::t_86ee5b949182d9 70-73
+sdk/wren/language/editor.ts
+  s_6832e8f142d46c::t_8b52a5e883b769 938-944,959
+apps/wrench/view.test.ts
+  s_6832e8f142d46c::t_67f7941c6b915d 1288
+  s_6832e8f142d46c::t_a2296bc1f1711c 1244-1246,1253,1255-1258,1263-1287,1289-1304
+  s_6832e8f142d46c::t_755b0ebe5b071c 1305
+apps/wrench/view.ts
+  s_6832e8f142d46c::t_4ef2197ef4c22d 105,1657-1660,2134
+  s_6832e8f142d46c::t_4fa89bc97f0151 3663-3668,3710-3717,5003-5008,5105-5108,5125,5129,5174
+sdk/wren/language/editor-commands.test.ts
+  s_6832e8f142d46c::t_f718852edbbfde 40,178-185
+  s_6832e8f142d46c::t_00d600db1175a6 186-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61e475c276a59c4e5181233fc8ce0aa0a1d5cde2",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

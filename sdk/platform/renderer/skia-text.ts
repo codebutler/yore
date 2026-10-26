@@ -1,6 +1,6 @@
 import { hasModuleWorkerFactory } from "../make-worker.ts";
 import { SkiaMeasureThread } from "./skia-measure-thread.ts";
-import { SkiaDeferredMeasure } from "./skia-deferred-measure.ts";
+import { SkiaDeferredMeasure, type TextMeasureScope } from "./skia-deferred-measure.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaCanvas as Canvas,
@@ -71,9 +71,10 @@ export class SkiaText {
     width?: number,
     styled: StyledParagraph | null = null,
     wrap: readonly WrapBand[] | null = null,
+    scope?: TextMeasureScope,
   ) {
     return this.#deferred
-      ? this.#deferred.measure({ text, style, width, styled, wrap })
+      ? this.#deferred.measure({ text, style, width, styled, wrap }, scope)
       : this.#paragraph.measure(text, style, width, styled, wrap);
   }
 
@@ -220,9 +221,10 @@ export class SkiaText {
     value: string,
     style: TypographyState,
     styled: StyledParagraph | null = null,
+    scope?: TextMeasureScope,
   ): { minWidth: number; maxWidth: number } {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    const metrics = this.#measure(value, style, undefined, styled);
+    const metrics = this.#measure(value, style, undefined, styled, null, scope);
     return { minWidth: metrics.minContentWidth, maxWidth: metrics.maxContentWidth };
   }
 
@@ -232,9 +234,17 @@ export class SkiaText {
     availableWidth?: number,
     styled: StyledParagraph | null = null,
     wrap: readonly WrapBand[] | null = null,
+    scope?: TextMeasureScope,
   ): TextMetrics {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    const { width, height, baseline } = this.#measure(text, style, availableWidth, styled, wrap);
+    const { width, height, baseline } = this.#measure(
+      text,
+      style,
+      availableWidth,
+      styled,
+      wrap,
+      scope,
+    );
     return { width, height, baseline };
   }
 

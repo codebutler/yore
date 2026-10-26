@@ -11,7 +11,27 @@ export class SkiaMeasureCache<T> {
   constructor(
     readonly limit = 4096,
     readonly maxUnits = 8_388_608,
+    readonly allowOversizedText = true,
   ) {}
+
+  peek(text: string, context: string, width: string): T | undefined {
+    return this.#texts.get(text)?.get(context)?.get(width)?.value;
+  }
+
+  delete(text: string, context: string, width: string): void {
+    const contexts = this.#texts.get(text);
+    const widths = contexts?.get(context);
+    const entry = widths?.get(width);
+    if (!entry) return;
+    this.#lru.delete(entry);
+    widths!.delete(width);
+    this.#units -= context.length + width.length;
+    if (!widths!.size) contexts!.delete(context);
+    if (!contexts!.size) {
+      this.#texts.delete(text);
+      this.#units -= text.length;
+    }
+  }
 
   get(text: string, context: string, width: string): T | undefined {
     const entry = this.#texts.get(text)?.get(context)?.get(width);
@@ -32,20 +52,16 @@ export class SkiaMeasureCache<T> {
     if (!widths) contexts.set(context, (widths = new Map()));
     const old = widths.get(width);
     if (old) this.#lru.delete(old);
+    else this.#units += context.length + width.length;
     const entry = { value, text, context, width };
     widths.set(width, entry);
     this.#lru.add(entry);
-    while (this.#lru.size > this.limit || (this.#units > this.maxUnits && this.#texts.size > 1)) {
+    while (
+      this.#lru.size > this.limit ||
+      (this.#units > this.maxUnits && (!this.allowOversizedText || this.#texts.size > 1))
+    ) {
       const oldest = this.#lru.values().next().value!;
-      this.#lru.delete(oldest);
-      const owners = this.#texts.get(oldest.text)!;
-      const entries = owners.get(oldest.context)!;
-      entries.delete(oldest.width);
-      if (!entries.size) owners.delete(oldest.context);
-      if (!owners.size) {
-        this.#texts.delete(oldest.text);
-        this.#units -= oldest.text.length;
-      }
+      this.delete(oldest.text, oldest.context, oldest.width);
     }
   }
 

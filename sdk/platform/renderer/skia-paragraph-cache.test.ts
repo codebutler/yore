@@ -612,8 +612,8 @@ test("measurement reuses each width and invalidates for text, style and font cha
 test("invisible missing controls do not rebuild a paragraph, but visible missing glyphs do", () => {
   const id = CORE_FONT_FACES.krypton.id;
   const fonts = { faces: { [id]: face }, stacks: { ui: [id] } };
-  const invisible = fixture(fonts, [0, 0x7f, 0x200d, 0xfe0f]);
-  const visible = fixture(fonts, [0x1f600]);
+  const invisible = fixture(fonts, [0x200d, 0xfe0f]);
+  const visible = fixture(fonts, [0, 0x7f, 0xad, 0x600, 0x6dd, 0x70f, 0x8e2, 0x110bd, 0x1f600]);
   try {
     invisible.text.measure("abc", style, 100);
     visible.text.measure("abc", style, 100);
@@ -624,3 +624,17 @@ test("invisible missing controls do not rebuild a paragraph, but visible missing
     visible.dispose();
   }
 });
+
+test.each([0, 0x7f, 0x85, 0xad, 0x600, 0x605, 0x6dd, 0x70f, 0x8e2, 0x110bd])(
+  "missing U+%x retains the visible fallback path",
+  (point) => {
+    const id = CORE_FONT_FACES.krypton.id;
+    const f = fixture({ faces: { [id]: face }, stacks: { ui: [id] } }, [point]);
+    try {
+      f.text.measure("abc", style, 100);
+      expect(f.counts.builds).toBe(2);
+    } finally {
+      f.dispose();
+    }
+  },
+);

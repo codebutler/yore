@@ -333,12 +333,13 @@ export class SkiaParagraphText {
    * none or the collection lacks that face. */
   #unresolved(paragraph: Paragraph, family: string): ReadonlySet<number> | null {
     // Skia lists them in no particular order; report in code point order.
-    // Formatting controls and variation selectors have no ink to replace.
-    // Restyling them only rebuilds the paragraph and can introduce tofu.
+    // Only default-ignorables have no ink to replace. Soft hyphen can
+    // draw at a line break; C0/C1 controls and visible Cf signs retain tofu.
     const points = [...new Set(paragraph.unresolvedCodepoints())]
       .filter(
         (point) =>
-          !/^[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]$/u.test(String.fromCodePoint(point)),
+          point === 0xad ||
+          !/^\p{Default_Ignorable_Code_Point}$/u.test(String.fromCodePoint(point)),
       )
       .sort((a, b) => a - b);
     if (!points.length) return null;

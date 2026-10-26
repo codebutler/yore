@@ -1,12 +1,15 @@
 /** Opt-in counters for synchronous SkParagraph work, grouped by renderer frame. */
 let enabled = false;
+let initialized = false;
 let frame = 0;
 let layouts = 0;
 let worstFrameLayouts = 0;
 let worstLayoutMs = 0;
 let totalLayouts = 0;
 
-export function beginTextMeasureFrame(): void {
+function initialize(): void {
+  if (initialized) return;
+  initialized = true;
   try {
     enabled =
       (
@@ -16,9 +19,6 @@ export function beginTextMeasureFrame(): void {
     enabled = false;
   }
   if (!enabled) return;
-  worstFrameLayouts = Math.max(worstFrameLayouts, layouts);
-  layouts = 0;
-  frame++;
   Object.assign(globalThis, {
     yoreTextMeasure: {
       dump: () => ({
@@ -37,7 +37,22 @@ export function beginTextMeasureFrame(): void {
   });
 }
 
+/** Flag is read once; reload after toggling it. Nothing is installed per frame. */
+export function beginTextMeasureFrame(): void {
+  initialize();
+  if (!enabled) return;
+  worstFrameLayouts = Math.max(worstFrameLayouts, layouts);
+  layouts = 0;
+  frame++;
+}
+
+export function textMeasureTrace(event: string, detail: Record<string, unknown>): void {
+  initialize();
+  if (enabled) console.debug("[skia-textMeasure]", { event, frame, ...detail });
+}
+
 export function textMeasureLayout(layout: () => void, length: number, width: number): void {
+  initialize();
   if (!enabled) return layout();
   const started = performance.now();
   layouts++;
@@ -47,6 +62,7 @@ export function textMeasureLayout(layout: () => void, length: number, width: num
   } finally {
     const ms = performance.now() - started;
     worstLayoutMs = Math.max(worstLayoutMs, ms);
-    if (ms > 50) console.debug("[skia-textMeasure]", { frame, length, width, ms });
+    if (ms > 50)
+      console.debug("[skia-textMeasure]", { frame, length, width, ms, stack: new Error().stack });
   }
 }

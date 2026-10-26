@@ -7,7 +7,7 @@ tags: [performance, skia, workers, text]
 summary: >
   A ROM opened as Markdown exposed an eight-second paragraph measurement.
   A bounded cache and a worker move the expensive answer off the browser's
-  main thread, while the larger document still needs windowing.
+  main thread, but a real frame exposes synchronous painting that still freezes it.
 ---
 
 The file was named `Bottled.md`. It was a Mega Drive ROM, and opening it as
@@ -33,15 +33,17 @@ also needed to survive the first call.
 The browser now estimates long paragraphs from a 256-character sample and sends
 the complete text to a lazy CanvasKit worker. The worker owns its font
 collection and native paragraphs. Only dimensions return to the page. A
-measurement revision invalidates Yoga's cached answers and schedules a fresh
-frame when the exact result arrives.
+measurement dependency invalidates only the requesting window's Yoga answers
+and schedules its host when the exact result arrives.
 
-There is one submitted request at a time and a bounded waiting list. Font
-changes retire both the queue and its worker, so an old face's dimensions
-cannot overwrite the new generation. Worker errors reject pending requests;
-a stalled request has a timeout and disposal terminates its owner. The cache
-keeps text as a separate key, rather than copying a large paragraph into a
-composite key for every width.
+There is one submitted request at a time and a waiting list bounded by both
+count and retained text/style size. Edits and cache eviction drop obsolete
+queued requests. Font changes retire both the queue and its worker, so an old
+face's dimensions cannot overwrite the new generation. A failed worker is
+terminated and can restart; layout keeps the estimate and retries at most three
+times while the bounded retry history retains that identity. The watchdog grows
+with input size. The cache keeps text as a separate key, rather than copying a
+large paragraph into a composite key for every width.
 
 My first worker attempt used `new Worker` directly. This repository serves
 TypeScript through a service worker, and already has a module-worker loader
@@ -56,10 +58,22 @@ complete paragraph stayed in the worker. Both exact widths arrived after about
 7.7 seconds. The compute remained substantial, but the desktop no longer had
 to wait for it synchronously.
 
-Missing-glyph handling also had work to avoid. Formatting controls and variation
-selectors have no ink for a replacement face to improve. They now bypass that
-rebuild. Printable missing characters still get their visible boxes, and tests
-cover both paths.
+Review caught two places where the initial claim was too broad. First, not all
+control or format characters are invisible. C0/C1 missing-glyph boxes, Arabic
+number signs, and soft hyphens must retain their old path. The filter now only
+skips default-ignorables other than soft hyphen. Actual before/after raster
+comparisons of controls, Arabic signs, soft-hyphen wrapping, and default-ignorables
+had zero differing pixel channels; the ROM's visible missing-glyph boxes remain.
+
+Second, a fast measurement is not a fast frame. With the 118,503-character
+paragraph visible on a real Skia canvas, the frame-clock watch recorded a
+7,683 ms gap before and a 4,067 ms gap after. The first frames took 7,678 and
+4,050 ms respectively; the exact-size repaint still took 4,053 ms. That repaint
+made four synchronous native layouts in the paint path. The paragraph exceeds
+the draw cache's 65,536-code-unit admission bound, so every paint reshapes it.
+The ordinary paragraph control took 26 ms with no long task. This PR is therefore
+only part of #1971. The next change must bound first paint and scrolling too;
+a cache for unchanged windows cannot make that first expensive draw safe.
 
 The full ROM preview is a separate, larger lesson. It contains hundreds of
 shorter paragraphs too. After the large paragraphs left the main-thread measure

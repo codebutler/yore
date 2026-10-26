@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
-import { SkiaMeasureThread } from "./skia-measure-thread.ts";
+import { SkiaMeasureThread, measureTimeoutMs } from "./skia-measure-thread.ts";
 
-function fixture() {
+function fixture(timeout = measureTimeoutMs) {
   const workers: {
     onmessage: ((event: unknown) => void) | null;
     onerror: ((event: unknown) => void) | null;
@@ -29,7 +29,7 @@ function fixture() {
     workers.push(worker);
     return worker as unknown as Worker;
   });
-  const thread = new SkiaMeasureThread({ faces: {}, stacks: {} });
+  const thread = new SkiaMeasureThread({ faces: {}, stacks: {} }, timeout);
   return {
     workers,
     thread,
@@ -86,4 +86,31 @@ test("worker death rejects pending work and the next request respawns; disposal 
   } finally {
     f.dispose();
   }
+});
+
+for (const failure of ["load", "messageerror", "timeout"] as const) {
+  test(`${failure} retires the worker and allows a fresh initialization`, async () => {
+    const f = fixture(() => 10);
+    try {
+      const pending = f.thread.measure(request);
+      const rejected = expect(pending).rejects.toThrow();
+      if (failure === "load")
+        f.workers[0].onmessage!({ data: { id: 1, error: "CanvasKit load failed" } });
+      if (failure === "messageerror") f.workers[0].onmessageerror!();
+      await rejected;
+      expect(f.workers[0].terminated).toBe(true);
+      const next = f.thread.measure(request);
+      expect(f.workers).toHaveLength(2);
+      expect(f.workers[1].messages[0]).toMatchObject({ type: "init" });
+      f.thread.dispose();
+      await expect(next).rejects.toThrow("disposed");
+    } finally {
+      f.dispose();
+    }
+  });
+}
+
+test("watchdog scales with input instead of killing long warm shapes at sixty seconds", () => {
+  expect(measureTimeoutMs(118_503)).toBe(178_503);
+  expect(measureTimeoutMs(3_200_000)).toBe(3_260_000);
 });

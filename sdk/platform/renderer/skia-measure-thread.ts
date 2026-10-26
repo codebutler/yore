@@ -19,6 +19,13 @@ export interface MeasureRequest {
   readonly wrap: readonly WrapBand[] | null;
 }
 
+/** Cold WASM/font loading gets a minute; shaping gets another millisecond
+ * per UTF-16 unit (118K: ~3 minutes, 3MB: ~50 minutes). A stalled worker still
+ * retires eventually, without a fixed 60s cutoff for large valid requests. */
+export function measureTimeoutMs(length: number): number {
+  return 60_000 + length;
+}
+
 /** The deferred-measure queue submits one request at a time. Disposal and
  * font changes terminate old shaping rather than waiting for it. */
 export class SkiaMeasureThread {
@@ -33,7 +40,10 @@ export class SkiaMeasureThread {
       timer: ReturnType<typeof setTimeout>;
     }
   >();
-  constructor(readonly fonts: MeasureWorkerInit["fonts"]) {}
+  constructor(
+    readonly fonts: MeasureWorkerInit["fonts"],
+    readonly timeout = measureTimeoutMs,
+  ) {}
   measure(request: Omit<MeasureRequest, "type" | "id">): Promise<ParagraphMetrics> {
     if (this.#disposed) return Promise.reject(new Error("Text measurement worker is disposed"));
     if (!this.#worker) {
@@ -42,12 +52,16 @@ export class SkiaMeasureThread {
       worker.onmessage = ({
         data,
       }: MessageEvent<{ id: number; metrics: ParagraphMetrics; error?: string }>) => {
+        if (this.#worker !== worker) return;
+        if (data.error) {
+          this.#fail(new Error(data.error));
+          return;
+        }
         const pending = this.#pending.get(data.id);
         if (!pending) return;
         this.#pending.delete(data.id);
         clearTimeout(pending.timer);
-        if (data.error) pending.reject(new Error(data.error));
-        else pending.resolve(data.metrics);
+        pending.resolve(data.metrics);
       };
       worker.onerror = (error) => {
         if (this.#worker === worker) this.#fail(new Error(error.message));
@@ -69,17 +83,16 @@ export class SkiaMeasureThread {
     }
     const id = ++this.#next;
     return new Promise((resolve, reject) => {
+      const timeout = this.timeout(request.text.length);
       const timer = setTimeout(
-        () => this.#fail(new Error("Text measurement exceeded 60 seconds")),
-        60_000,
+        () => this.#fail(new Error(`Text measurement exceeded ${timeout}ms`)),
+        timeout,
       );
       this.#pending.set(id, { resolve, reject, timer });
       try {
         this.#worker!.postMessage({ ...request, type: "measure", id } satisfies MeasureRequest);
       } catch (error) {
-        clearTimeout(timer);
-        this.#pending.delete(id);
-        reject(error);
+        this.#fail(error);
       }
     });
   }

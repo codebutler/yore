@@ -1,0 +1,49 @@
+sdk/platform/window-budget.test.ts
+  s_afd3c2106c113b::t_b7f02b0a417deb 77-79
+  s_afd3c2106c113b::t_0b258abfa228a8 1-76,80-190
+sdk/platform/renderer/skia-renderer.ts
+  s_afd3c2106c113b::t_2c8dafab48a2e7 127
+  s_afd3c2106c113b::t_7d4d6b01de76da 1345-1351,1387-1390,1419-1440,1442,1463,2462-2464,2484,2533,2544-2557,2573,2587
+sdk/platform/renderer/skia-window-budget.test.ts
+  s_afd3c2106c113b::t_44ceebed2d28a8 1-32,40-107
+  s_afd3c2106c113b::t_039679b9169a1d 33-39
+sdk/platform/renderer/dom/dom-ui-environment.ts
+  s_afd3c2106c113b::t_b1577c84dcdb05 8,59-64,68-71
+sdk/gui/widget-kernel.ts
+  s_afd3c2106c113b::t_c6ca160d8071c4 2303,2307,2323,2400,2411,2415,2417,3372-3374,3438,3530-3540
+  s_afd3c2106c113b::t_6a7837ffaef066 3444-3470
+  s_afd3c2106c113b::t_2c8dafab48a2e7 23-28,2431,5248,5257-5269
+  s_afd3c2106c113b::t_503b9bc2fe8b44 3895-3899
+  s_afd3c2106c113b::t_0dbc0a0f74a323 5270-5271
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_afd3c2106c113b::t_0187c43f41fa37 21,351-361,465,469,473,742-744
+scripts/bench-window-budget.ts
+  s_afd3c2106c113b::t_f018bcb3c0a3af 1-157
+sdk/gui/internal/input-routing-scope.ts
+  s_afd3c2106c113b::t_08cfd5b84a4fab 46-47,395-408
+  s_afd3c2106c113b::t_503b9bc2fe8b44 12
+  s_afd3c2106c113b::t_2df7c7fce5bcb7 409-412
+sdk/platform/window-budget.ts
+  s_afd3c2106c113b::t_b7f02b0a417deb 214,266-269
+  s_afd3c2106c113b::t_f5e0c5398b12a4 1-5,7-27,29-31,33-213,215-265,270-295,297-353,465
+  s_afd3c2106c113b::t_de47ddb702fffd 28,354-406,408-418,429-452,454-464
+  s_afd3c2106c113b::t_039679b9169a1d 32
+  s_afd3c2106c113b::t_92a1e6e57589ce 296
+  s_afd3c2106c113b::t_7de46b0b038c44 6,407,419-428,453
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9e44574634afad270ccbdf8ae84282cf821d034",
+  "prompts": {},
+  "sessions": {
+    "s_afd3c2106c113b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e6d6a7e-12a7-416d-96be-a7399336153f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

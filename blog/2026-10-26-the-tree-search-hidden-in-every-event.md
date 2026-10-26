@@ -61,6 +61,13 @@ paint, and other work. The `openApp` number is only the synchronous API wall
 time; the tile visibility burst continues afterward, so it is not a complete
 launch duration.
 
+Additional runs showed why the total stall needs its own control. The indexed
+launch's event charge stayed at 15–17 ms, while its longest task ranged from
+330 ms to 1,150 ms. In the slow run, the budget charged 1,098 ms of one frame
+to desktop-wide Skia paint under SwiftShader. An ID lookup cannot remove that
+GPU/compositor cost. The event measurement is the direct evidence for this
+fix; total task duration still reflects other shared work.
+
 The most useful lesson was where to prove the index. Testing `Map.get` itself
 would say almost nothing. The tests instead move a subtree between parents and
 roots, detach and reattach a slot, reorder keyed children, dispose during

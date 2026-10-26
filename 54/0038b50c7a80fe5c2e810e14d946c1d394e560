@@ -1,0 +1,19 @@
+sdk/system/documents/internal/document-dialog.ts
+  s_c423a453a619a6::t_355364f3f1edc7 113-118,260-261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "540038b50c7a80fe5c2e810e14d946c1d394e560",
+  "prompts": {},
+  "sessions": {
+    "s_c423a453a619a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "435ca870-25d1-4e26-a112-2841f15ca418",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -8,6 +8,7 @@ import { signal } from "../../std/signal.ts";
 import { windowSystem } from "../../gui/internal/window-system.ts";
 import { createWrenLanguageService } from "./service.ts";
 import { symbolSearch, wireCodeLanguage } from "./editor.ts";
+import { wrenEditorPrefs } from "./editor-prefs.ts";
 
 const UNFORMATTED = "class A {\nfoo() {}\n}\n";
 
@@ -147,6 +148,30 @@ test("with a symbol search, Go to Symbol in Project opens the palette on it", ()
     palette.pick(0);
     expect(went).toEqual(["source"]);
   } finally {
+    s.host.environment.dispose();
+  }
+});
+
+test("a window's code.* commands stop following the settings when it goes", () => {
+  const s = setup();
+  s.wire("a");
+  const colors = s.window.command("code.semantic-colors")!;
+  let reads = 0;
+  const checked = colors.checked.bind(colors);
+  colors.checked = (value) => {
+    reads++;
+    return checked(value);
+  };
+  const prefs = wrenEditorPrefs();
+  const before = prefs.semanticColors.get();
+  try {
+    prefs.semanticColors.set(!before);
+    expect(reads).toBe(1);
+    s.window.dispose();
+    prefs.semanticColors.set(before);
+    expect(reads).toBe(1);
+  } finally {
+    prefs.semanticColors.set(before);
     s.host.environment.dispose();
   }
 });

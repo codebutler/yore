@@ -5215,7 +5215,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         2,
     ),
   });
-  declare("panels", "Panels", "View", { icon: "window-frame" }).submenu(dock.viewMenu());
+  declare("panels", "Panels", "View", { icon: "window-frame" }).submenu(
+    liveMenu("", () => dock.viewMenuItems()),
+  );
   declare("options", "Options…", "View", { icon: "gear" });
   declare("help", "Wrench Help", "Help", { icon: "book", run: () => opts.onHelp() });
 

@@ -451,8 +451,10 @@ function windowCode(win: Window): WindowCode {
   if (!code) {
     const targets = signal<readonly CodeTarget[]>([]);
     const projectSymbols = signal<(() => void) | null>(null);
-    // Owned by the win's lifetime (the map entry), not a view's.
-    const commands = root(() => {
+    // Owned by the window's lifetime, not a view's: they read desktop-wide
+    // settings, so they end with the window.
+    const commands = root((dispose) => {
+      win.own(dispose);
       const current = computed(() => targets.get().find((t) => t.active.get()) ?? null);
       return codeCommandList(
         codeCommands(

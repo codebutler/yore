@@ -212,6 +212,27 @@ describe("effective-value rows", () => {
   });
 });
 
+describe("Accessible Name", () => {
+  test("every control has an Accessible Name row; most have no name of their own", () => {
+    for (const kind of CONTROL_TYPES) {
+      const row = kind.props.find((p) => p.key === "ariaLabel");
+      expect([kind.type, row?.label]).toEqual([kind.type, "Accessible Name"]);
+    }
+    expect(BUILTIN_CONTROLS.type("Button").defaultProps("b1").ariaLabel).toBe("");
+  });
+
+  test("a stored name reaches the widget's semantics; clearing it takes it back", () => {
+    const kind = BUILTIN_CONTROLS.type("Button");
+    const control = kind.build("run", { ...kind.defaultProps("button1"), ariaLabel: "Divide" });
+    expect(control.widget.state.semantics.label).toBe("Divide");
+    expect(control.widget.getAriaLabel()).toBe("Divide");
+    control.set("ariaLabel", "");
+    expect(control.widget.state.semantics.label).toBeUndefined();
+    expect(control.widget.getAriaLabel()).toBe("");
+    control.dispose();
+  });
+});
+
 // Padding and corner radius are DERIVED rows (`@wren-default auto`): their
 // default is what the widget reads given its other rows, not one static value.
 describe("derived rows (@wren-default auto)", () => {

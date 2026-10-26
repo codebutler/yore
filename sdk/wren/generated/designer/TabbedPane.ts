@@ -34,6 +34,16 @@ export const TabbedPaneDesign: DesignerControl = {
   ],
   rows: [
     {
+      key: "ariaLabel",
+      label: "Accessible Name",
+      description:
+        "Sets the name a screen reader says for the widget (empty: back to the widget's own text).",
+      kind: "text",
+      setter: "ariaLabel",
+      reader: "getAriaLabel",
+      default: "",
+    },
+    {
       key: "allowDrop",
       label: "Allow Drop",
       description:

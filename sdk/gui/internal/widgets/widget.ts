@@ -748,9 +748,19 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.tooltip(value.get())));
   }
 
-  /** Sets the name a screen reader says for the widget. */
+  /**
+   * Sets the name a screen reader says for the widget (empty: back to the
+   * widget's own text).
+   *
+   * @wren-design label=Accessible_Name
+   */
   ariaLabel(value: string): this {
-    return this.semantics({ label: value });
+    return this.semantics({ label: value === "" ? undefined : value });
+  }
+
+  /** The name a screen reader says for the widget, or "" when it has none of its own. */
+  getAriaLabel(): string {
+    return this.state.semantics.label ?? "";
   }
 
   /**

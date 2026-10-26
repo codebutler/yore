@@ -56,6 +56,11 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
       bind: "bindTooltip",
     }),
+    ariaLabel: prop(
+      t.string,
+      "Sets the name a screen reader says for the widget (empty: back to the widget's own text).",
+      { wren: { get: "return this.getAriaLabel()", set: "this.ariaLabel(value)" } },
+    ),
     items: prop(
       t.enum(["start", "center", "end", "stretch", "baseline"]),
       'Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".',
@@ -292,8 +297,13 @@ export const Widget = defineClass("Widget", {
     ariaLabel: method(
       { value: t.string },
       t.void,
-      "Sets the name a screen reader says for the widget.",
-      { fluent: true },
+      "Sets the name a screen reader says for the widget (empty: back to the widget's own text).",
+      { fluent: true, nowait: true },
+    ),
+    getAriaLabel: method(
+      {},
+      t.string,
+      'The name a screen reader says for the widget, or "" when it has none of its own.',
     ),
     role: method(
       {

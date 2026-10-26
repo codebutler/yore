@@ -424,8 +424,9 @@ test("real calculator uses Skia pointer hit testing and its window keymap", () =
     expect(app.engine.display.get()).toBe("56");
     expect(app.tree.rect(windowSystem(app.root).frameId())).toEqual(before);
     app.renderer.draw(app.tree);
-    // The window, its titlebar (close, minimize, the title with its label and
-    // the palette chevron, collapse), the body, the display and 19 keys.
+    // 8 for the frame — the window, its titlebar, close, minimize, the title,
+    // its label, the palette chevron, collapse — then the body, the display,
+    // the keypad and its 19 keys: 8 + 3 + 19 = 30.
     expect(app.tree.scene.size).toBe(30);
   } finally {
     app.dispose();

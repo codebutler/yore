@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { Box, Canvas, Overlay, Text, type Menu } from "../../sdk/gui/toolkit.ts";
-import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { RenderSnapshot, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import { providePainterWorkers } from "../../sdk/gui/internal/painter-workers.ts";
@@ -668,4 +668,73 @@ test("full screen closes when the viz window closes, on quit, and on a stopped s
   const third = h.overlay()!;
   h.driver.teardown();
   expect(third.lifecycle).toBe("disposed");
+});
+
+test("full screen is a presentation overlay, over the windows and the taskbar", async () => {
+  const { Z_LAYERS } = await import("../../sdk/platform/z-bands.ts");
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  h.doubleClick();
+  expect(h.overlay()!.snapshot().state.layout.zIndex).toBe(Z_LAYERS.presentation);
+});
+
+test("the preset name shows over the full-screen picture", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  h.doubleClick();
+  const overlay = h.overlay()!;
+  fake.presetLoaded(2);
+  const label = h.texts().find((t) => t.getText() === "preset-2");
+  // Not in the panel, which the overlay covers: on the overlay, after the picture.
+  expect(label).toBeUndefined();
+  const inOverlay: Text[] = [];
+  const walk = (node: WidgetNode) => {
+    if (node instanceof Text) inOverlay.push(node);
+    node.childNodes.forEach(walk);
+  };
+  walk(overlay);
+  const shown = inOverlay.find((t) => t.getText() === "preset-2");
+  expect(shown).toBeDefined();
+  expect(shown!.isHidden()).toBe(false);
+  const stage = h.milkdropCanvas().parent!;
+  expect(stage.childNodes.indexOf(shown!)).toBeGreaterThan(
+    stage.childNodes.indexOf(h.milkdropCanvas()),
+  );
+  // Closed, the label is the panel's again.
+  h.key("Escape");
+  expect(h.texts()).toContain(shown!);
+});
+
+test("closing full screen hands the canvas back to the panel before the overlay goes", async () => {
+  // A renderer that keeps a transferred canvas's surface per root (Skia)
+  // adopts it when the panel's tree takes the canvas; disposing the
+  // overlay's tree first would close that surface.
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  const canvas = h.milkdropCanvas();
+  h.doubleClick();
+  const overlay = h.overlay()!;
+  const order: string[] = [];
+  const renderer = h.recording.renderer;
+  const apply = renderer.apply.bind(renderer);
+  const unmount = renderer.unmount.bind(renderer);
+  const holds = (snapshots: readonly RenderSnapshot[]): boolean =>
+    snapshots.some((s) => s.id === canvas.id || holds(s.children));
+  renderer.apply = (tree, patches) => {
+    if (patches.some((p) => p.type === "children" && holds(p.children)))
+      order.push(tree.root.id === overlay.id ? "overlay takes canvas" : "panel takes canvas");
+    apply(tree, patches);
+  };
+  renderer.unmount = (tree) => {
+    if (tree.root.id === overlay.id) order.push("overlay unmounted");
+    unmount(tree);
+  };
+  h.key("Escape");
+  expect(order).toEqual(["panel takes canvas", "overlay unmounted"]);
 });

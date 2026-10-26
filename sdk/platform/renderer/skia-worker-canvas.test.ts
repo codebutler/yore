@@ -609,3 +609,29 @@ test("a command-stream canvas moved to another root keeps streaming there", asyn
     current.dispose();
   }
 });
+
+test("a worker canvas taken back by its first root survives the second root's disposal", async () => {
+  // A full-screen overlay closing: the canvas returns to the window's root,
+  // which flushes, and then the overlay's root is disposed.
+  const { host, frames, log } = fakeHost();
+  const current = twoRoots(host);
+  try {
+    transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" });
+    current.b.root.child(current.canvas);
+    current.b.root.flush();
+    current.a.root.flush();
+    current.a.root.child(current.canvas);
+    current.a.root.flush();
+    current.b.mounted.dispose();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(log).toEqual(["open 4x3"]);
+    frames.push(solid([0, 0, 255, 255]));
+    commitCanvasWorkerFrame(current.canvas);
+    expect(current.a.pixel()).toEqual([0, 0, 255, 255]);
+    await Promise.resolve();
+    expect(current.due).toEqual([0]);
+  } finally {
+    current.dispose();
+  }
+});

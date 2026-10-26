@@ -578,11 +578,16 @@ export function createAmpDriver(
     const panelSize = milkdropSize;
     const placeholder = new Box().grow().minH(0);
     slot.insert(placeholder, slot.childNodes.indexOf(canvas));
-    const stage = new Box().flexCol().grow().minH(0).wFull();
-    const overlay = new Overlay({ dismissOnEscape: true })
+    const stage = new Box().flexCol().relative().grow().minH(0).wFull();
+    // Over the windows, the taskbar and the vignette.
+    const overlay = new Overlay({ dismissOnEscape: true, layer: "presentation" })
       .background(rgbColor(0, 0, 0))
       .flexCol()
       .child(stage);
+    // The preset name shows over the picture full screen too: the label
+    // moves to the stage, after the canvas, and back on close.
+    const label = nameLabel;
+    const labelIndex = label ? host.childNodes.indexOf(label) : -1;
     let popKeys: (() => void) | null = null;
     let closed = false;
     const close = (): void => {
@@ -603,6 +608,8 @@ export function createAmpDriver(
           milkdrop?.session?.resize(panelSize.width, panelSize.height);
         }
       }
+      if (label && label.lifecycle !== "disposed" && host.lifecycle !== "disposed")
+        host.insert(label, Math.min(Math.max(labelIndex, 0), host.childNodes.length));
       placeholder.dispose();
       overlay.close();
       dbg("full screen off");
@@ -612,6 +619,7 @@ export function createAmpDriver(
     overlay.open(environmentOf(host));
     canvas.flush();
     stage.child(canvas);
+    if (label) stage.child(label);
     canvas.flush();
     popKeys = pushHandler("amp-milkdrop-full-screen", (e) => {
       if (e.ctrl || e.meta || e.alt || e.inText) return false;

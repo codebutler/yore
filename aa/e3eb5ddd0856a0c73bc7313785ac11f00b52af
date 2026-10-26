@@ -1,0 +1,39 @@
+sdk/system/apps/internal/worker/app-worker.ts
+  s_621d659b617682::t_c1e97aa4adfff9 93,163-164,257
+  s_621d659b617682::t_18762643ca4f26 294-300
+  s_621d659b617682::t_963f415d1e9b1f 1-21,23-92,94-162,165-188,190-198,200-256,258-293,301-303,309-351,353-385
+  s_621d659b617682::t_e265dff8d8f3d9 189,304-308,352
+  s_621d659b617682::t_1421c5a7f8dbed 22,199
+sdk/system/apps/internal/app-registry-types.ts
+  s_621d659b617682::t_616875540b6d70 161-165
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_621d659b617682::t_96c44529f425bf 55-57,197-200,223
+  s_621d659b617682::t_344e592794e9f4 1-7,10-29,31-54,58-196,201-206,208-222,224-394,397-492,498-547
+  s_621d659b617682::t_2da7e97d239709 8-9,493-497
+  s_621d659b617682::t_616875540b6d70 30,207,395-396
+apps/tips/manifest.ts
+  s_621d659b617682::t_04fbfad4ca5db9 10-11
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_621d659b617682::t_e265dff8d8f3d9 94-95,177-184,201
+  s_621d659b617682::t_7a2586c08cab73 1-93,96-176,185-200,202-256
+sdk/system/apps/internal/app-runtime.ts
+  s_621d659b617682::t_616875540b6d70 3,294-295,314,686-704,771-773,969-976,1056-1061,1154-1157,1167-1171,1271
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_621d659b617682::t_96c44529f425bf 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aae3eb5ddd0856a0c73bc7313785ac11f00b52af",
+  "prompts": {},
+  "sessions": {
+    "s_621d659b617682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85de6f3d-9c9c-468e-a4a3-34e0ef00779e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

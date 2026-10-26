@@ -1079,6 +1079,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({ e: { left: p0.left, top: p0.top, width: p0.width, height: p0.height } });
         });
       },
+      OwnScroll: (fire) => {
+        o.onOwnScroll((p0) => {
+          fire({ e: { left: p0.left, top: p0.top, width: p0.width, height: p0.height } });
+        });
+      },
       Pointer: (fire) => {
         o.onPointer((p0) => {
           fire({

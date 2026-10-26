@@ -40,6 +40,7 @@ import type {
   SkiaSurface as Surface,
   SkiaCanvas,
   SkiaImage as Image,
+  SkiaPicture,
 } from "./skia-api.ts";
 import type {
   EventModifiers,
@@ -925,6 +926,16 @@ export class SkiaTree {
   /** A completed window raster, owned by this mounted lifetime. */
   cachedPicture: Image | null = null;
   #pictureInputs: unknown = null;
+  /** A non-window root's last complete paint as a display list: the draw
+   *  commands, replayed natively while nothing it depends on changes. Such a
+   *  root (the desktop's icons, the taskbar, a popup surface) may paint
+   *  outside its layout bounds, so it is never rasterized into a bounded
+   *  image like a window; a display list needs no bounds. Measured on the
+   *  Skia desktop at 1280×577: three such roots cost 1.9 ms of every 3.0 ms
+   *  frame through the JS painter, and a worker app's reply waited behind
+   *  each such frame (#2013). */
+  #displayList: SkiaPicture | null = null;
+  #displayListInputs: unknown = null;
   #pictureBody: Rect | null = null;
   #pictureScale = 1;
   #pictureTitle: { id: WidgetId; rect: Rect; typography: TypographyState } | null = null;
@@ -938,6 +949,9 @@ export class SkiaTree {
 
   releasePicture(): void {
     windowPictures.forget(this);
+    this.#displayList?.delete();
+    this.#displayList = null;
+    this.#displayListInputs = null;
     this.cachedPicture?.delete();
     this.cachedPicture = null;
     this.#pictureBacking?.dispose();
@@ -961,13 +975,14 @@ export class SkiaTree {
         this.pendingSliderProjections,
         this.progressStarts,
       );
+    const { kit, scale } = this.target;
     // Other roots may intentionally paint outside their layout bounds. Window
-    // frames use the same 16px capture gutter as window-effect snapshots.
+    // frames use the same 16px capture gutter as window-effect snapshots; any
+    // other root is replayed from a display list instead (no bounds).
     if (this.scene.get(this.scene.rootId).kind !== "application-window") {
-      paint(canvas);
+      this.#paintDisplayList(canvas, paint);
       return;
     }
-    const { kit, scale } = this.target;
     const context = this.target.pictureContext ?? this.target.surface;
     if (this.#pictureContext !== null && this.#pictureContext !== context) {
       this.releasePicture();
@@ -1132,6 +1147,72 @@ export class SkiaTree {
     } else noteWindowPicture(this.scene.rootId, "reused");
     windowPictures.touch(this);
     this.#drawCachedPicture(canvas);
+  }
+
+  /** The paint inputs a cached presentation depends on; a change to any
+   *  re-records. The picture's own geometry is the window cache's to add. */
+  #presentationInputs(): Record<string, unknown> {
+    return {
+      scene: this.scene.revision,
+      layout: this.#layoutRevision,
+      paint: this.#paintRevision,
+      fonts: this.target.text.fontRevision,
+      images: this.images.revision,
+      masks: this.masks.revision,
+      palette: this.target.palette,
+      colorScheme: this.target.colorScheme,
+      reducedMotion: this.target.reducedMotion,
+      scale: this.target.scale,
+      hover: this.hover,
+      hoverLink: this.hoverLink,
+      scrollbarHover: this.scrollbarHover,
+      focus: this.focus,
+      focusVisible: this.focusVisible,
+      active: this.active,
+    };
+  }
+
+  /** Paint a non-window root from its display list, recording one when its
+   *  inputs changed; a root that animates, mirrors a window or draws a live
+   *  canvas paints directly, as a window would. */
+  #paintDisplayList(canvas: SkiaCanvas, paint: (canvas: SkiaCanvas) => void): void {
+    const { kit } = this.target;
+    const direct =
+      !pictureCachingEnabled() ||
+      !kit.PictureRecorder ||
+      !canvas.drawPicture ||
+      this.windowMirrors.size > 0 ||
+      this.painter.animating ||
+      this.motionActive;
+    if (direct) {
+      this.#displayList?.delete();
+      this.#displayList = null;
+      this.#displayListInputs = null;
+      noteWindowPicture(this.scene.rootId, "direct");
+      paint(canvas);
+      return;
+    }
+    const inputs = this.#presentationInputs();
+    if (this.#displayList && plainEqual(inputs, this.#displayListInputs)) {
+      noteWindowPicture(this.scene.rootId, "reused");
+      canvas.drawPicture!(this.#displayList);
+      return;
+    }
+    const recorder = new kit.PictureRecorder!();
+    let recorded: SkiaPicture | null = null;
+    try {
+      // The cull rect only bounds what may be drawn; a root may paint
+      // anywhere on the desktop.
+      paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6)));
+      recorded = recorder.finishRecordingAsPicture();
+    } finally {
+      recorder.delete();
+    }
+    this.#displayList?.delete();
+    this.#displayList = recorded;
+    this.#displayListInputs = plainClone(inputs);
+    noteWindowPicture(this.scene.rootId, "recorded");
+    canvas.drawPicture!(recorded);
   }
 
   #drawCachedPicture(canvas: SkiaCanvas): void {

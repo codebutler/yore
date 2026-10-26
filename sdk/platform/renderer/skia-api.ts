@@ -211,6 +211,9 @@ export interface SkiaApi {
   /** Raster document surface: RGBA_8888, Unpremul, sRGB. GPU frame surfaces
    * are acquired separately by the host and never change document storage. */
   MakeSurface(width: number, height: number): SkiaSurface | null;
+  /** Records draw commands into a `SkiaPicture` a canvas replays natively.
+   *  A host without one (the native FFI, today) paints every root directly. */
+  readonly PictureRecorder?: new () => SkiaPictureRecorder;
   MakeImage(
     info: SkiaImageInfo,
     bytes: number[] | Uint8Array | Uint8ClampedArray,
@@ -250,6 +253,7 @@ export interface SkiaCanvas {
   drawCircle(cx: number, cy: number, radius: number, paint: SkiaPaint): void;
   drawDRRect(outer: InputRRect, inner: InputRRect, paint: SkiaPaint): void;
   drawImage(img: SkiaImage, left: number, top: number, paint?: SkiaPaint | null): void;
+  drawPicture?(picture: SkiaPicture): void;
   drawImageRectOptions(
     img: SkiaImage,
     src: InputRect,
@@ -293,6 +297,18 @@ export interface SkiaCanvas {
   ): number;
   scale(sx: number, sy: number): void;
   translate(dx: number, dy: number): void;
+}
+
+/** A recorded series of draw commands (an SkPicture), not a bitmap. */
+export interface SkiaPicture {
+  delete(): void;
+}
+
+export interface SkiaPictureRecorder {
+  /** The canvas to draw on; `bounds` is the cull rect (what may be drawn). */
+  beginRecording(bounds: InputRect, computeBounds?: boolean): SkiaCanvas;
+  finishRecordingAsPicture(): SkiaPicture;
+  delete(): void;
 }
 
 export interface SkiaSurface {

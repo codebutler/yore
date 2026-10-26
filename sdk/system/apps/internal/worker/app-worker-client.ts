@@ -88,7 +88,16 @@ export interface AppWorkerStats {
   readonly hops: number[];
   /** Main relayed → worker handled, per event, in ms; the last `SAMPLE_HISTORY`. */
   readonly eventHops: number[];
+  /** Worker flush → main's message task started, per patches message, in
+   *  ms: the part of a hop spent waiting for main (a frame being drawn, a
+   *  long task), as against `apply`. The last `SAMPLE_HISTORY`. */
+  readonly queueWaits: number[];
   worstApplyMs: number;
+  /** Totals over the app's windows: main `apply` time, split into the
+   *  kernel's state application and the renderer's flush behind it. */
+  applyMs: number;
+  patchMs: number;
+  flushMs: number;
   stalls: number;
   notResponding: boolean;
   alive: boolean;
@@ -132,9 +141,14 @@ const registry: Registry = {
         hopMedianMs: quantile(s.hops, 0.5),
         hopP95Ms: quantile(s.hops, 0.95),
         hopMaxMs: s.hops.length ? Math.max(...s.hops) : null,
+        queueWaitMedianMs: quantile(s.queueWaits, 0.5),
+        queueWaitP95Ms: quantile(s.queueWaits, 0.95),
         eventHopMedianMs: quantile(s.eventHops, 0.5),
         eventHopP95Ms: quantile(s.eventHops, 0.95),
         worstApplyMs: s.worstApplyMs,
+        applyMs: s.applyMs,
+        patchMs: s.patchMs,
+        flushMs: s.flushMs,
         stalls: s.stalls,
         notResponding: s.notResponding,
       };
@@ -170,7 +184,11 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     bytesOut: 0,
     hops: [],
     eventHops: [],
+    queueWaits: [],
     worstApplyMs: 0,
+    applyMs: 0,
+    patchMs: 0,
+    flushMs: 0,
     stalls: 0,
     notResponding: false,
     alive: true,
@@ -431,10 +449,19 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       case "patches": {
         const shadow = shadows.get(message.window);
         if (!shadow) return;
+        sample(stats.queueWaits, wallMs() - message.sent);
         shadow.apply(message.batch, message.controlRevision, message.seq);
         sample(stats.hops, wallMs() - message.sent);
         if (shadow.stats.worstApplyMs > stats.worstApplyMs)
           stats.worstApplyMs = shadow.stats.worstApplyMs;
+        stats.applyMs = 0;
+        stats.patchMs = 0;
+        stats.flushMs = 0;
+        for (const each of shadows.values()) {
+          stats.applyMs += each.stats.applyMs;
+          stats.patchMs += each.stats.patchMs;
+          stats.flushMs += each.stats.flushMs;
+        }
         return;
       }
       case "command":

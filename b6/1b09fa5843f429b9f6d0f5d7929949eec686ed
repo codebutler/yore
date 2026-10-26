@@ -1,0 +1,19 @@
+docs/superpowers/specs/2026-10-26-wrench-events-as-blocks-design.md
+  s_b1cd9c7b3d6aaa::t_4066fcb01f0642 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b61b09fa5843f429b9f6d0f5d7929949eec686ed",
+  "prompts": {},
+  "sessions": {
+    "s_b1cd9c7b3d6aaa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4de6ea5-fb89-4c0f-b232-b06de8fa93ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

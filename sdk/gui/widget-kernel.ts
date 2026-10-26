@@ -20,6 +20,12 @@ import type { EditingRequest, EditingPresentation } from "../platform/renderer/e
 // string protocol.
 
 import { flagLog, perfPhase } from "../platform/perf-debug.ts";
+import {
+  describeBudgetWindow,
+  forgetBudgetWindow,
+  windowBudget,
+  type WindowBudgetKind,
+} from "../platform/window-budget.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import { keyDbg, tabDbg } from "../platform/tab-routing-debug.ts";
@@ -2294,11 +2300,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
           : new InputRoutingScope();
       this.#inputScope.claimDelivery("direct");
     }
-    const eventSink = (event: WidgetEvent): WidgetEventResponse => {
+    const eventSink = this.#charged("event", (event: WidgetEvent): WidgetEventResponse => {
       if (event.type !== "pointer") return this.#dispatch(event);
       const response = this.#dispatch(event);
       return this.#stopped ? response : strongerEventResponse(response, this.#drags.pointer(event));
-    };
+    });
     const inputs: WidgetHostInputSink = {
       tooltip: (observation) => {
         const target = this.#find(observation.id);
@@ -2314,7 +2320,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       event: eventSink,
       cancelPointerGestures: (pointerId) => this.#drags.cancel(pointerId),
       attachRichEditing: (id, prepare, trace) => this.#attachRichEditing(id, prepare, trace),
-      editing: (id, request) => this.editing(id, request),
+      editing: this.#charged("input", (id, request) => this.editing(id, request)),
       prepareEditingNavigation: async (id, session, right, extend) => {
         this.editing(id, { session, input: { type: "read" } });
         await this.#editors.get(id)!.session.prepareNavigation(right, extend);
@@ -2391,7 +2397,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
         keyDbg("direct", { root: this.node.kind, ...routeTrace(sample, routed) });
         return routed;
       },
-      wheel: (report) => this.#wheelScroll(report),
+      wheel: this.#charged("input", (report) => this.#wheelScroll(report)),
       observePointerPress: (id) => {
         this.#pressAnchor = id;
       },
@@ -2402,13 +2408,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
           ? this.#inputScope.pointerDown(report)
           : deliverOutsidePress([this], report),
       heldKeyOperations: (id) => this.#heldKeyOperations(id),
-      button: (input) => this.#receiveButton(input),
+      button: this.#charged("input", (input) => this.#receiveButton(input)),
       beginButtonOperation: () => ++this.#buttonOperations,
       groupNamespace: semanticGroupNamespace(this.semanticGroupScope),
       beginCheckOperation: () => ++this.#checkOperations,
-      check: (input) => this.#receiveCheck(input),
+      check: this.#charged("input", (input) => this.#receiveCheck(input)),
       beginSliderOperation: () => this.#sliderInput.begin(),
-      slider: (input) => this.#receiveSlider(input),
+      slider: this.#charged("input", (input) => this.#receiveSlider(input)),
     };
     // Renderers attach their rich-editing hosts while building the initial
     // tree, before WidgetNode.mount publishes this root on its nodes.
@@ -2422,6 +2428,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       this.#starting = false;
     }
     this.#started = true;
+    describeBudgetWindow(this.node.id, () => budgetLabel(this.node));
     this.#inputScope?.addOutsidePressRoute(this);
     if (inputConfig?.keyboardDelivery === "direct") {
       if (this.options.semanticGroupScope) this.#inputScope?.selectLeadIfNone(this);
@@ -3362,6 +3369,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     this.#cancelFlushSchedule();
     this.#flushing = true;
     let generations = 0;
+    // Realizing this root's own updates is its window's time.
+    const budget = windowBudget();
+    const charge = budget.begin(this.node.id, "update");
     try {
       while (!this.#stopped && (this.#coalesced.size || this.#ordered.length)) {
         if (generations++ >= MountedRoot.MAX_FLUSH_GENERATIONS) {
@@ -3425,11 +3435,39 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       }
     } finally {
       this.#flushing = false;
+      budget.end(charge);
     }
     if (this.#sliderAdmissionPending && !this.#stopped) this.#syncSliders();
   }
 
   command(command: RenderCommand): RenderResult {
+    const budget = windowBudget();
+    const charge = budget.begin(this.node.id, "update");
+    try {
+      return this.#command(command);
+    } finally {
+      budget.end(charge);
+    }
+  }
+
+  /** Time spent dispatching to this root's handlers is its window's: the root
+   *  is the window frame, so its id is the frame id the budget is keyed by. */
+  #charged<A extends unknown[], R>(
+    kind: WindowBudgetKind,
+    run: (...args: A) => R,
+  ): (...args: A) => R {
+    return (...args) => {
+      const budget = windowBudget();
+      const charge = budget.begin(this.node.id, kind);
+      try {
+        return run(...args);
+      } finally {
+        budget.end(charge);
+      }
+    };
+  }
+
+  #command(command: RenderCommand): RenderResult {
     this.flush();
     if (this.#stopped) throw new Error("Widget tree was unmounted while flushing a command");
     if (this.#inputScope && (command.type === "focus" || command.type === "blur")) {
@@ -3489,14 +3527,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     return ids;
   };
 
-  deliverOutsidePress = (id: WidgetId, report: PointerDownReport): WidgetEventResponse =>
-    this.#dispatch({
-      type: "outside-press",
-      id,
-      clientX: report.clientX,
-      clientY: report.clientY,
-      targetWidgets: report.targetWidgets,
-    });
+  deliverOutsidePress = this.#charged(
+    "event",
+    (id: WidgetId, report: PointerDownReport): WidgetEventResponse =>
+      this.#dispatch({
+        type: "outside-press",
+        id,
+        clientX: report.clientX,
+        clientY: report.clientY,
+        targetWidgets: report.targetWidgets,
+      }),
+  );
 
   captureRoute = (id: WidgetId): (() => boolean) => this.#captureRoute(id).isCurrent;
 
@@ -3849,6 +3890,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   #realizedAvailable(id: WidgetId): boolean {
     const facts = this.renderer.readInputAvailability?.(this.#tree, id);
     return Boolean(facts?.attached && facts.displayed);
+  }
+
+  /** The frame a key routed here is charged to: this root is the window frame. */
+  get budgetFrame(): WidgetId {
+    return this.node.id;
   }
 
   publicKey = (id: WidgetId, input: KeyInput): WidgetEventResponse =>
@@ -5199,12 +5245,28 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     this.#sliderInput.clear();
     attempt(() => this.#checkController.detach(this.#checkContract));
     attempt(() => this.renderer.unmount(this.#tree));
+    forgetBudgetWindow(this.node.id);
     setRoot(this.node, null);
     if (this.node.lifecycle !== "disposed") attempt(() => setLifecycle(this.node, "detached"));
     this.#unmounting = false;
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, "Mounted tree teardown failed");
   }
+}
+
+/** A root's name in `yoreWindowBudget.dump()`: a window's name and title, or
+ *  another root's element id or kind (the taskbar, the desktop, a menu). */
+function budgetLabel(root: WidgetNode): string {
+  const content = widgetKernel(root).state.content;
+  let title = "";
+  const visit = (node: WidgetNode): void => {
+    if (title) return;
+    title = widgetKernel(node).state.content.windowTitleLabel ?? "";
+    for (const child of node.childNodes) visit(child);
+  };
+  visit(root);
+  const name = content.windowFrame?.name ?? content.elementId ?? root.kind;
+  return title && title !== name ? `${name} "${title}"` : name;
 }
 
 function checkRoute(input: CheckControlInput): "pointer" | "key" | "programmatic" {

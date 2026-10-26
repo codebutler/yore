@@ -343,6 +343,8 @@ export interface WindowFrameProjectionState {
   readonly collapsed: boolean;
   readonly maximized: boolean;
   readonly attention: boolean;
+  /** Shared window-budget policy reports sustained main-thread stalls. */
+  readonly notResponding: boolean;
   readonly offDesktop: boolean;
   readonly taskButtonHidden: boolean;
   readonly pinned: boolean;

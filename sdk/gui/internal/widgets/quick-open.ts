@@ -20,6 +20,7 @@ import { fuzzyFilter } from "../../../std/fuzzy.ts";
 import { computed, signal } from "../../../std/signal.ts";
 import { Style } from "../style.ts";
 import { Box } from "./box.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Popover, type PopoverOptions } from "./popover.ts";
@@ -171,6 +172,8 @@ export function fillQuickOpenRow(
     row.trailing(rowGlyph(item.indicator === "radio" ? "radio-on" : "check").ariaLabel("On"));
   else if (item.opens) row.trailing(rowGlyph("chevron-right"));
   if (item.disabled) row.opacity(0.45).cursor("default");
+  // Dimmed is not only a look: assistive technology hears it too.
+  widgetKernel(row).semantics({ disabled: item.disabled === true });
 }
 
 /** A row's key: its place, and what its item shows that the list's own

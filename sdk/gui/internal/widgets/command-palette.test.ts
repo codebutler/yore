@@ -157,6 +157,23 @@ test("picking a disabled row does nothing", () => {
     const save = palette.entries()[0]!;
     expect(save.label).toBe("Save");
     expect(save.disabled).toBe(true);
+    // The dimmed row says so to assistive technology too.
+    type Node = {
+      state: { content: { text?: string }; semantics: { disabled?: boolean } };
+      children: readonly Node[];
+    };
+    const texts = (node: Node): string[] => [
+      ...(node.state.content.text ? [node.state.content.text] : []),
+      ...node.children.flatMap(texts),
+    ];
+    const disabled: string[][] = [];
+    const walk = (node: Node) => {
+      if (node.state.semantics.disabled) disabled.push(texts(node));
+      node.children.forEach(walk);
+    };
+    walk(widgetKernel(palette).snapshot() as unknown as Node);
+    expect(disabled.some((row) => row.includes("Save"))).toBe(true);
+    expect(disabled.some((row) => row.includes("Close"))).toBe(false);
     ran.length = 0;
     palette.pick(0);
     expect(ran).toEqual([]);

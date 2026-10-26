@@ -1,0 +1,55 @@
+apps/wrench/props.ts
+  s_b728a7805eb190::t_5923f25c6b44e6 740-741,855-856
+  s_b728a7805eb190::t_ad47b5c34da5d7 25,50
+sdk/wren/generated/designer/Box.ts
+  s_b728a7805eb190::t_09196d5a3d1be9 104
+sdk/wren/gen/designer.test.ts
+  s_b728a7805eb190::t_b258abf87cf708 102-113
+sdk/wren/runtime/controls/widget-control.ts
+  s_b728a7805eb190::t_ba88444742a2db 496-497,500-526,600-603,743
+sdk/wren/bindings/designer.ts
+  s_b728a7805eb190::t_09196d5a3d1be9 42-44,46-51
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_b728a7805eb190::t_9ea89e61a15d23 215-274
+sdk/wren/generated/designer/Button.ts
+  s_b728a7805eb190::t_09196d5a3d1be9 53,127,233
+sdk/wren/gen/ir.ts
+  s_b728a7805eb190::t_09196d5a3d1be9 158-160
+sdk/wren/gen/designer.ts
+  s_b728a7805eb190::t_09196d5a3d1be9 19-22,245-246,256-260
+sdk/wren/runtime/form-model.test.ts
+  s_b728a7805eb190::t_dae7925e7795a0 43,1036-1074
+  s_b728a7805eb190::t_9f5bb338373776 511-513,516-517
+  s_b728a7805eb190::t_3e14677590eb0b 1075
+sdk/wren/runtime/form-model.ts
+  s_b728a7805eb190::t_ad47b5c34da5d7 36
+  s_b728a7805eb190::t_5923f25c6b44e6 1541-1552,1559-1564
+sdk/wren/runtime/controls/types.ts
+  s_b728a7805eb190::t_ba88444742a2db 163-164,166-169,193-200
+  s_b728a7805eb190::t_ad47b5c34da5d7 170-173
+  s_b728a7805eb190::t_c61e84b72ccedd 201-202
+sdk/wren/generated/designer/Text.ts
+  s_b728a7805eb190::t_09196d5a3d1be9 91,165,293
+sdk/gui/internal/widgets/widget.ts
+  s_b728a7805eb190::t_09196d5a3d1be9 1194-1198,1214-1218,1479-1483
+sdk/wren/runtime/controls/registry.ts
+  s_b728a7805eb190::t_ad47b5c34da5d7 14
+apps/wrench/props.test.ts
+  s_b728a7805eb190::t_dae7925e7795a0 431-466
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a05ba3c33241026306df4021a254db786abdbeef",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+sdk/gui/internal/window-frame/application-window.ts
+  s_b1cd9c7b3d6aaa::t_253df2f87d5428 78
+sdk/gui/widget-kernel.test.ts
+  s_b1cd9c7b3d6aaa::t_e57b546764af09 1925,1927-1934,1938-1939
+  s_b1cd9c7b3d6aaa::t_9055877cdc315b 1926,1935-1937,1940-1967
+sdk/gui/internal/window-frame/frame-node.ts
+  s_b1cd9c7b3d6aaa::t_253df2f87d5428 63-74
+sdk/wren/runtime/run-view.ts
+  s_b1cd9c7b3d6aaa::t_7976b5d9f666dc 214
+sdk/gui/internal/input-routing-scope.ts
+  s_b1cd9c7b3d6aaa::t_d757707d9f1994 36-39,404,406
+sdk/wren/runtime/runtime.ts
+  s_b1cd9c7b3d6aaa::t_ccfd2e1ad51822 2907
+sdk/gui/internal/widgets/toolbar.test.ts
+  s_b1cd9c7b3d6aaa::t_d4e7be2ee52b47 243
+blog/2026-10-26-the-key-that-was-never-lost.md
+  s_b1cd9c7b3d6aaa::t_8cf74c9d754da5 30-31,111-112,123-144,201-204
+  s_b1cd9c7b3d6aaa::t_6baa73224bb32a 119-122
+sdk/gui/widget-kernel.ts
+  s_b1cd9c7b3d6aaa::t_d757707d9f1994 3884
+  s_b1cd9c7b3d6aaa::t_253df2f87d5428 1814-1819,3878-3883
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b2384865292580c99e5aa5836a1146da28aedd10",
+  "prompts": {},
+  "sessions": {
+    "s_b1cd9c7b3d6aaa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4de6ea5-fb89-4c0f-b232-b06de8fa93ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

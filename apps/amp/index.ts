@@ -849,15 +849,23 @@ export function create() {
     // (drag/resize end) — the platform handle's onGeometryChange replaced the
     // yore-window-geom-changed CustomEvent (#874 W2).
     seqWin.onGeometryChange(() => driver.seqRelayout());
-    // The cluster's keys reach its lead whichever window was pressed:
-    // MilkDrop's preset keys (Space, H, Backspace, R, Scroll Lock, L) win
-    // while it shows, the player's keys otherwise.
+    // The cluster's keys all reach its lead (the window system routes a
+    // group's keys to the group lead; the other members' onKey never runs),
+    // so Amp remembers which of its windows the user pressed last. MilkDrop's
+    // preset keys (Space, H, Backspace, R, Scroll Lock, L) apply while the
+    // Viz was pressed last and is open; the player's keys otherwise.
+    let vizPressedLast = false;
+    for (const member of [leadWin, vizWin, playlistWin, seqWin])
+      member.onPointer((e) => {
+        if (e.phase === "down") vizPressedLast = member === vizWin;
+      });
+    // Closed, or nobody can see it (minimized, hidden, another desktop): the
+    // player has the keys. (A collapsed Viz has no public state to read; its
+    // session still takes them.)
+    const vizFocused = () =>
+      vizPressedLast && !!vizWin && !vizWin.isClosed() && !vizWin.isSuspended();
     leadWin.onKey((e) => {
-      if (routeClusterKey(e, driver.milkdropKey, onPlayerKey)) e.consume();
-    });
-    // The Viz on its own (not led by the player) still hears MilkDrop's keys.
-    vizWin.onKey((e) => {
-      if (routeClusterKey(e, driver.milkdropKey, () => false)) e.consume();
+      if (routeClusterKey(e, vizFocused(), driver.milkdropKey, onPlayerKey)) e.consume();
     });
 
     const { restoreClusterDocks, restoreClusterOpenState } =

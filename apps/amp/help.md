@@ -49,8 +49,7 @@ switch to it, Amp loads the engine and its presets, which takes a moment.
 - Double-click the picture to show it full screen. Double-click again, or
   press Escape, to put it back in the panel.
 
-Keys, while MilkDrop is showing (Space then moves to the next preset instead
-of pausing; the pause button still pauses):
+Keys, while the visualizer window has focus:
 
 | Key         | Action                                   |
 | ----------- | ---------------------------------------- |

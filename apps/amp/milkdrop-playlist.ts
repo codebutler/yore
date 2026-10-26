@@ -263,15 +263,19 @@ export interface ClusterKey {
 }
 
 /** Routes a key the cluster heard. A window group's keys reach its lead (the
- *  player) whichever member was pressed, so MilkDrop's preset keys are asked
- *  first — `milkdrop` answers false outside MilkDrop mode — and the player
- *  gets the rest. Chords and typing never reach MilkDrop. True when taken. */
+ *  player) whichever member was pressed, so the app says whether the Viz was
+ *  the member pressed last (`vizFocused`): only then is MilkDrop asked —
+ *  `milkdrop` answers false unless a MilkDrop session is showing — and the
+ *  player gets everything MilkDrop leaves. Chords and typing never reach
+ *  MilkDrop. True when taken. */
 export function routeClusterKey<K extends ClusterKey>(
   key: K,
+  vizFocused: boolean,
   milkdrop: (key: string) => boolean,
   player: (key: K) => boolean,
 ): boolean {
-  if (!key.ctrl && !key.meta && !key.alt && !key.inText && milkdrop(key.key)) return true;
+  const plain = !key.ctrl && !key.meta && !key.alt && !key.inText;
+  if (vizFocused && plain && milkdrop(key.key)) return true;
   return player(key);
 }
 

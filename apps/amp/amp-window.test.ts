@@ -434,6 +434,32 @@ test("keys act only in milkdrop mode", async () => {
   expect(h.driver.milkdropKey("x")).toBe(false);
 });
 
+test("keys pass to the player once MilkDrop cannot take them", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  // Still starting: no session yet.
+  expect(h.driver.milkdropKey(" ")).toBe(false);
+  await settle();
+  expect(h.driver.milkdropKey(" ")).toBe(true);
+  // The Viz window closed: the mode stays MilkDrop, but nothing shows it.
+  h.driver.setVizClosed(true);
+  for (const key of [" ", "h", "Backspace", "r", "ScrollLock", "l"])
+    expect(h.driver.milkdropKey(key)).toBe(false);
+  expect(h.store.milkdropShuffle.get()).toBe(true);
+  expect(h.store.milkdropLocked.get()).toBe(false);
+});
+
+test("an unavailable MilkDrop takes no keys", async () => {
+  const h = harness(async () => {
+    throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+  });
+  toMilkdrop(h);
+  await settle();
+  expect(h.driver.milkdropKey(" ")).toBe(false);
+  expect(h.driver.milkdropKey("l")).toBe(false);
+});
+
 test("right-click in milkdrop opens the preset menu", async () => {
   const fake = fakeSession();
   const h = harness(async () => fake.session);

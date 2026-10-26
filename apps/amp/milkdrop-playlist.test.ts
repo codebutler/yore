@@ -370,44 +370,33 @@ describe("routeClusterKey", () => {
     inText: false,
     ...mods,
   });
-
-  // The cluster's keys reach its group lead whichever member was pressed, so
-  // MilkDrop's preset keys must be asked first there or Space pauses instead.
-  test("MilkDrop takes its keys before the player", () => {
-    const player: string[] = [];
+  const route = (vizFocused: boolean, milkdropTakes: boolean, k = key(" ")) => {
+    const heard: string[] = [];
     const taken = routeClusterKey(
-      key(" "),
-      (k) => k === " ",
-      (e) => (player.push(e.key), true),
+      k,
+      vizFocused,
+      (name) => (heard.push(`milkdrop ${name}`), milkdropTakes),
+      (e) => (heard.push(`player ${e.key}`), true),
     );
-    expect(taken).toBe(true);
-    expect(player).toEqual([]);
+    return { taken, heard };
+  };
+
+  // The cluster's keys reach its lead whichever member was pressed; Amp
+  // tells it which one the user last pressed.
+  test("the Viz last pressed: MilkDrop takes its keys", () => {
+    expect(route(true, true)).toEqual({ taken: true, heard: ["milkdrop  "] });
   });
 
-  test("the player hears what MilkDrop leaves", () => {
-    const player: string[] = [];
-    expect(
-      routeClusterKey(
-        key(" "),
-        () => false,
-        (e) => (player.push(e.key), true),
-      ),
-    ).toBe(true);
-    expect(
-      routeClusterKey(
-        key("q"),
-        () => false,
-        () => false,
-      ),
-    ).toBe(false);
-    expect(player).toEqual([" "]);
+  test("the player last pressed: Space pauses", () => {
+    expect(route(false, true)).toEqual({ taken: true, heard: ["player  "] });
+  });
+
+  test("the Viz closed or MilkDrop not running: the player hears the key", () => {
+    expect(route(true, false)).toEqual({ taken: true, heard: ["milkdrop  ", "player  "] });
   });
 
   test("chords and typing never reach MilkDrop", () => {
-    const asked: string[] = [];
-    const milkdrop = (k: string) => (asked.push(k), true);
     for (const mods of [{ ctrl: true }, { meta: true }, { alt: true }, { inText: true }])
-      routeClusterKey(key("h", mods), milkdrop, () => false);
-    expect(asked).toEqual([]);
+      expect(route(true, true, key("h", mods)).heard).toEqual(["player h"]);
   });
 });

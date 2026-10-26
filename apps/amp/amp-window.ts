@@ -93,7 +93,7 @@ export interface AmpDriver {
   pauseViz(): void;
   stopViz(): void;
   clearVizForModeSwitch(): void;
-  /** A key pressed in the Viz window; true when MilkDrop took it (MilkDrop mode only). */
+  /** A key for MilkDrop; true when it took it (only while a session is showing). */
   milkdropKey(key: string): boolean;
   /** Opens Choose Preset… over the Viz panel (MilkDrop mode, once it is running). */
   openPresetChooser(): void;
@@ -808,7 +808,9 @@ export function createAmpDriver(
   }
 
   function milkdropKey(key: string): boolean {
-    if (store.vizMode.get() !== "milkdrop") return false;
+    // Only a running session takes keys: not while it starts, once it is
+    // unavailable, or with the Viz window closed (the mode stays MilkDrop).
+    if (store.vizMode.get() !== "milkdrop" || vizClosed || !milkdrop?.session) return false;
     const action = milkdropKeyAction(key);
     if (!action) return false;
     milkdropAction(action);

@@ -1,0 +1,35 @@
+sdk/wren/generated/designer/Text.ts
+  s_b728a7805eb190::t_276c01e955f503 194
+sdk/gui/internal/widgets/widget-interactions.test.ts
+  s_b728a7805eb190::t_bd23af26de5af0 133-159
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_b728a7805eb190::t_276c01e955f503 149,1586
+sdk/gui/internal/widgets/box.test.ts
+  s_b728a7805eb190::t_95e029dad9fbd9 50-58
+  s_b728a7805eb190::t_928feb9a0b0862 3
+  s_b728a7805eb190::t_19ca46e0bc5175 59
+sdk/gui/internal/widgets/box.ts
+  s_b728a7805eb190::t_95e029dad9fbd9 39-40,69,100
+sdk/gui/internal/widgets/widget.ts
+  s_b728a7805eb190::t_9740f32f9d124a 538-539,2216-2218,2222-2229
+docs/wren/SIGNATURES.md
+  s_b728a7805eb190::t_276c01e955f503 2840-2841,3122-3123
+docs/wren/declarations/gui/toolkit.wren
+  s_b728a7805eb190::t_276c01e955f503 624-626,629-631,1655-1657,1660-1662
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b135c62177ae65ec332c4ac35ebef51fed22cd3c",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

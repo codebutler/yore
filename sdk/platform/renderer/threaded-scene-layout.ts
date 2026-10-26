@@ -1,0 +1,580 @@
+// A window's scene layout done by a layout worker (#1974), as the main
+// thread sees it: the last completed layout, read like a SceneLayout.
+//
+// - `flush` turns the environment into a request and posts it (one in
+//   flight per window; a newer request waits, latest wins). It never lays
+//   out, unless an exact read is open or the worker failed.
+// - The store holds the worker's scroll-free output; `get` places a node
+//   under its scrolled ancestors as it is read (layout-delta.ts), so a
+//   scroll costs no request and cannot race one.
+// - Every delta names the generation it applies to; one main does not hold
+//   is dropped, and the next request is answered in full.
+// - Exact reads (a program's measure, set-body-size) and reads of a node
+//   with no layout yet lay out synchronously with a main-thread SceneLayout
+//   when the shown layout is not current: today's cost, only then.
+//
+// Design: docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
+import { plainEqual } from "./plain-equal.ts";
+import { scrollShift, shiftLaidOut, shiftRect } from "./layout-delta.ts";
+import { RetainedScene } from "./retained-scene.ts";
+import {
+  SceneLayout,
+  type LaidOutNode,
+  type LaidOutScene,
+  type SceneLayoutEnvironment,
+} from "./scene-layout.ts";
+import {
+  attachLayoutThread,
+  layoutThreadsAvailable,
+  layoutThreadTrace,
+  layoutThreadTracing,
+  type LayoutDeltaMessage,
+  type LayoutRequestValues,
+  type LayoutThreadWindow,
+} from "./skia-layout-thread.ts";
+import type { SkiaText } from "./skia-text.ts";
+import type { WidgetPaintContext } from "./widget-defaults.ts";
+import type { Rect, RenderSnapshot, WidgetId } from "./types.ts";
+import { storageHost } from "../storage-host.ts";
+
+export type LayoutThreadMode = "auto" | "always" | "off";
+
+/** `localStorage["yore.skia.layoutThread"]`: "auto" moves expensive windows
+ *  to a layout worker, "always" every window, "off" none. */
+export const LAYOUT_THREAD_SETTING = "yore.skia.layoutThread";
+/** The default where the setting is absent (decided by #1974's A/B). */
+export const DEFAULT_LAYOUT_THREAD_MODE: LayoutThreadMode = "auto";
+/** A scene this large escalates before its first layout (~37 µs a node a pass). */
+export const ESCALATE_NODES = 1500;
+/** A synchronous flush this slow (two frames) escalates its window. One frame
+ *  would escalate ordinary windows on a loaded machine (Help's cold layout is
+ *  15.5 ms at a load average of 25) and give them a layout's lag for nothing. */
+export const ESCALATE_FLUSH_MS = 33;
+
+export function layoutThreadMode(): LayoutThreadMode {
+  if (!layoutThreadsAvailable()) return "off";
+  let value: string | null = null;
+  try {
+    value = storageHost().local.get(LAYOUT_THREAD_SETTING);
+  } catch {
+    return "off"; // no storage bound: a headless test
+  }
+  return value === "auto" || value === "always" || value === "off"
+    ? value
+    : DEFAULT_LAYOUT_THREAD_MODE;
+}
+
+const NO_INTERACTION = (context: WidgetPaintContext | undefined) =>
+  !context ||
+  !(
+    context.hovered ||
+    context.parentHovered ||
+    context.pressed ||
+    context.focused ||
+    context.focusVisible ||
+    context.focusWithin
+  );
+
+/** What the debug dump reads of one threaded window. */
+export interface ThreadedLayoutStats {
+  readonly window: WidgetId;
+  readonly thread: number;
+  readonly nodes: number;
+  requests: number;
+  waited: number;
+  deltas: number;
+  dropped: number;
+  full: number;
+  changedNodes: number;
+  settles: number;
+  readonly settleReasons: Map<string, number>;
+  readonly workerMs: number[];
+  readonly roundTripMs: number[];
+  mainMs: number;
+  verified: number;
+  mismatches: number;
+  failed: string | null;
+}
+
+export interface ThreadedLayoutHost {
+  /** A delta (or a synchronous fallback outside a flush) changed the
+   *  shown layout: observe sizes and visibility, repaint. */
+  laidOut(): void;
+  /** The shown layout can no longer be brought current by a delta (the
+   *  worker died): flush again, whatever the host last flushed with. */
+  relayout(): void;
+}
+
+let observeStats: ((layout: ThreadedSceneLayout, stats: ThreadedLayoutStats) => void) | null = null;
+let verifyLayouts = false;
+/** The debug module (`yore.skia.layoutThreadDebug`) registers here. */
+export function setThreadedLayoutDebug(
+  observe: ((layout: ThreadedSceneLayout, stats: ThreadedLayoutStats) => void) | null,
+  verify = false,
+): void {
+  observeStats = observe;
+  verifyLayouts = verify;
+}
+
+export class ThreadedSceneLayout implements LaidOutScene {
+  readonly #scene: RetainedScene;
+  readonly #text: SkiaText;
+  readonly #host: ThreadedLayoutHost;
+  readonly #fallback = new SceneLayout();
+  #thread: LayoutThreadWindow | null;
+  readonly #stopObserving: () => void;
+  /** The worker's (or the fallback's) scroll-free output. */
+  #store = new Map<WidgetId, LaidOutNode>();
+  #viewports = new Map<WidgetId, Rect>();
+  /** Nodes placed under their scrolled ancestors, until offsets change. */
+  readonly #placed = new Map<WidgetId, LaidOutNode>();
+  /** Non-zero scroll offsets as of the last flush. */
+  #scroll = new Map<WidgetId, { left: number; top: number }>();
+  #environment: SceneLayoutEnvironment | null = null;
+  /** The generation of the shown layout (0: none). */
+  #generation = 0;
+  #nextSeq = 1;
+  #inFlight: { seq: number; posted: number; request: LayoutRequest } | null = null;
+  #waiting: LayoutRequest | null = null;
+  /** The latest flush's inputs, replaced (a new object) only when they change. */
+  #lastRequest: LayoutRequest | null = null;
+  /** The request the shown layout answers. */
+  #shown: LayoutRequest | null = null;
+  /** The shown layout is the main thread's own (a fallback), measured with
+   *  the main thread's text — which may answer with estimates (#1984). */
+  #shownFromFallback = false;
+  #passes = 0;
+  #motionActive = false;
+  #exact = 0;
+  #disposed = false;
+  readonly stats: ThreadedLayoutStats;
+
+  /**
+   * @param seed a synchronous layout of this scene to show until the first
+   *   delta (escalating a window that was already laid out), read with the
+   *   offsets `scrollOffset` gives; or null (nothing shown until then).
+   */
+  constructor(
+    scene: RetainedScene,
+    text: SkiaText,
+    host: ThreadedLayoutHost,
+    seed: {
+      readonly layout: SceneLayout;
+      readonly scrollOffset?: SceneLayoutEnvironment["scrollOffset"];
+    } | null,
+  ) {
+    this.#scene = scene;
+    this.#text = text;
+    this.#host = host;
+    if (seed) this.#adopt(seed.layout, seed.scrollOffset);
+    const snapshot = sceneSnapshot(scene);
+    this.#thread = attachLayoutThread(scene.rootId, snapshot, text.fontAssets, text.fontRevision, {
+      delta: (message) => this.#delta(message),
+      failed: (reason) => this.#failed(reason),
+    });
+    this.#stopObserving = scene.onApplied((patches) => this.#thread?.patches(patches));
+    this.stats = {
+      window: scene.rootId,
+      thread: this.#thread.thread,
+      get nodes() {
+        return scene.size;
+      },
+      requests: 0,
+      waited: 0,
+      deltas: 0,
+      dropped: 0,
+      full: 0,
+      changedNodes: 0,
+      settles: 0,
+      settleReasons: new Map(),
+      workerMs: [],
+      roundTripMs: [],
+      mainMs: 0,
+      verified: 0,
+      mismatches: 0,
+      failed: null,
+    };
+    observeStats?.(this, this.stats);
+  }
+
+  get size(): number {
+    return this.#store.size;
+  }
+  get lastFlushPasses(): number {
+    return this.#passes;
+  }
+  /** The worker's widget motion is running: request a layout each frame. */
+  get motionActive(): boolean {
+    return this.#motionActive;
+  }
+  /** Whether the shown layout answers the latest flush's inputs: every
+   *  layout input, not the scene revision alone (a host resize or a font
+   *  registration changes layout at an unchanged revision). */
+  get current(): boolean {
+    return this.#shown !== null && this.#shown === this.#lastRequest;
+  }
+  /** Inside an exact read with a stale shown layout: the host must flush
+   *  even if its own inputs look unchanged, so this layout can settle. */
+  get wantsSettle(): boolean {
+    return !this.#disposed && this.#exact > 0 && !this.current;
+  }
+
+  has(id: WidgetId): boolean {
+    return this.#store.has(id);
+  }
+
+  get(id: WidgetId): LaidOutNode {
+    this.#live();
+    let node = this.#store.get(id);
+    if (!node && this.#attached(id)) {
+      // A read the caller cannot do without: lay out now rather than fail.
+      this.#settle(
+        `read of #${id} (${this.#scene.get(id).kind}) before its first layout`,
+        caller(),
+      );
+      queueMicrotask(() => {
+        if (!this.#disposed) this.#host.laidOut();
+      });
+      node = this.#store.get(id);
+    }
+    if (!node) throw new Error(`Node ${id} is not laid out`);
+    if (!this.#scroll.size) return node;
+    const placed = this.#placed.get(id);
+    if (placed) return placed;
+    const { dx, dy } = this.#shift(id);
+    const shifted = shiftLaidOut(node, dx, dy);
+    this.#placed.set(id, shifted);
+    return shifted;
+  }
+
+  windowBodyViewport(id: WidgetId): Rect {
+    this.#live();
+    let rect = this.#viewports.get(id);
+    if (!rect && this.#attached(id)) {
+      this.#settle(`viewport of #${id} before its first layout`, caller());
+      rect = this.#viewports.get(id);
+    }
+    if (!rect) throw new Error(`Node ${id} has no Window body viewport`);
+    if (!this.#scroll.size) return rect;
+    const { dx, dy } = this.#shift(id);
+    return shiftRect(rect, dx, dy);
+  }
+
+  /** Post this environment's layout; lay out here only inside an exact read
+   *  that finds the shown layout stale, or after the worker failed. */
+  flush(scene: RetainedScene, environment: SceneLayoutEnvironment): void {
+    this.#live();
+    if (scene !== this.#scene) throw new Error("A threaded layout belongs to one scene");
+    const started = performance.now();
+    this.#environment = environment;
+    const values = this.#values(environment);
+    if (this.#thread === null) {
+      this.#settle(`worker failed: ${this.stats.failed}`);
+      return;
+    }
+    const fontRevision = this.#text.fontRevision;
+    const fontsChanged = this.#thread.fontRevision !== fontRevision;
+    this.#thread.fonts(this.#text.fontAssets, fontRevision);
+    const last = this.#lastRequest;
+    const same =
+      last !== null &&
+      !fontsChanged &&
+      last.revision === scene.revision &&
+      last.fontRevision === fontRevision &&
+      sameValues(last.values, values) &&
+      !this.#motionActive;
+    if (!same) {
+      const request: LayoutRequest = { revision: scene.revision, fontRevision, values };
+      this.#lastRequest = request;
+      if (this.#inFlight) {
+        if (this.#waiting) this.stats.waited++;
+        this.#waiting = request;
+      } else this.#post(request);
+    }
+    if (this.#exact > 0 && !this.current) this.#settle("exact read");
+    this.stats.mainMs += performance.now() - started;
+  }
+
+  /** Run `read` against a layout that answers every current input: inside
+   *  it, a flush that finds the shown layout stale lays out synchronously. */
+  exact<T>(read: () => T): T {
+    this.#exact++;
+    try {
+      return read();
+    } finally {
+      this.#exact--;
+    }
+  }
+
+  invalidateTextMeasurements(): void {
+    this.#fallback.invalidateTextMeasurements();
+    // A fallback measured with the main thread's text, which can answer a
+    // long paragraph with an estimate and the exact size later: what it
+    // showed is stale now, and the next flush asks the worker (exact) again.
+    if (this.#shownFromFallback) {
+      this.#shown = null;
+      this.#lastRequest = null;
+    }
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#stopObserving();
+    this.#thread?.dispose();
+    this.#thread = null;
+    this.#fallback.dispose();
+    this.#store.clear();
+    this.#placed.clear();
+  }
+
+  #live(): void {
+    if (this.#disposed) throw new Error("Scene layout is disposed");
+  }
+
+  #attached(id: WidgetId): boolean {
+    for (let current: WidgetId | null = this.#scene.has(id) ? id : null; current !== null; ) {
+      if (current === this.#scene.rootId) return true;
+      current = this.#scene.get(current).parent;
+    }
+    return false;
+  }
+
+  #shift(id: WidgetId): { dx: number; dy: number } {
+    return scrollShift(
+      id,
+      (current) => (this.#scene.has(current) ? this.#scene.get(current).parent : null),
+      (current) => this.#scroll.get(current),
+    );
+  }
+
+  /** The request values, and the scroll offsets the reads shift by. */
+  #values(environment: SceneLayoutEnvironment): LayoutRequestValues {
+    const interaction: [WidgetId, WidgetPaintContext][] = [];
+    const scrollExtents: [WidgetId, { width: number; height: number }][] = [];
+    const imageSizes: [WidgetId, { width: number; height: number }][] = [];
+    const scroll = new Map<WidgetId, { left: number; top: number }>();
+    this.#scene.walk((node) => {
+      const id = node.id;
+      const context = environment.interaction?.(id);
+      if (!NO_INTERACTION(context)) interaction.push([id, context!]);
+      const extent = environment.scrollExtent?.(id);
+      if (extent) scrollExtents.push([id, extent]);
+      const image = environment.imageSize?.(id);
+      if (image) imageSizes.push([id, image]);
+      const offset = environment.scrollOffset?.(id);
+      if (offset && (offset.left !== 0 || offset.top !== 0))
+        scroll.set(id, { left: offset.left, top: offset.top });
+    });
+    if (!plainEqual([...scroll], [...this.#scroll])) {
+      this.#scroll = scroll;
+      this.#placed.clear();
+    }
+    const presentation = environment.presentationValues?.();
+    return {
+      metrics: environment.metrics,
+      typography: environment.typography,
+      frame: {
+        frameActive: environment.frameActive,
+        frameClientDecorated: environment.frameClientDecorated,
+        frameOptions: environment.frameOptions,
+        frameCollapsed: environment.frameCollapsed,
+        frameUnsaved: environment.frameUnsaved,
+        frameMaximized: environment.frameMaximized,
+        frameGeometry: environment.frameGeometry,
+        windowPresentation: environment.windowPresentation,
+      },
+      interaction,
+      scrollExtents,
+      imageSizes,
+      motion: presentation ?? {
+        now: 0,
+        reduced: true,
+        palette: {} as LayoutRequestValues["motion"]["palette"],
+        mode: "light",
+      },
+    };
+  }
+
+  #post(request: LayoutRequest): void {
+    const seq = this.#nextSeq++;
+    this.#inFlight = { seq, posted: performance.now(), request };
+    this.stats.requests++;
+    this.#thread!.layout(seq, this.#generation, request.values);
+  }
+
+  #delta(message: LayoutDeltaMessage): void {
+    if (this.#disposed) return;
+    const started = performance.now();
+    let answered: LayoutRequest | null = null;
+    if (this.#inFlight?.seq === message.seq) {
+      push(this.stats.roundTripMs, started - this.#inFlight.posted);
+      answered = this.#inFlight.request;
+      this.#inFlight = null;
+    }
+    push(this.stats.workerMs, message.layoutMs);
+    // A delta applies to the layout it was diffed against, and never
+    // replaces a newer one (a synchronous fallback's generation is newer
+    // than every request made before it).
+    const applies =
+      message.seq > this.#generation && (message.full || message.base === this.#generation);
+    if (applies) {
+      if (message.full) {
+        this.#store = new Map();
+        this.#viewports = new Map();
+        this.#placed.clear();
+        this.stats.full++;
+      }
+      for (const id of message.removed) {
+        this.#store.delete(id);
+        this.#placed.delete(id);
+      }
+      for (const node of message.changed) {
+        this.#store.set(node.id, node);
+        this.#placed.delete(node.id);
+      }
+      for (const id of message.removedViewports) this.#viewports.delete(id);
+      for (const [id, rect] of message.viewports) this.#viewports.set(id, rect);
+      this.#generation = message.seq;
+      this.#shown = answered;
+      this.#shownFromFallback = false;
+      this.#passes = message.passes;
+      this.#motionActive = message.motionActive;
+      this.stats.deltas++;
+      this.stats.changedNodes += message.changed.length;
+    } else this.stats.dropped++;
+    if (this.#waiting && !this.#inFlight) {
+      const waiting = this.#waiting;
+      this.#waiting = null;
+      this.#post(waiting);
+    }
+    if (applies && verifyLayouts && this.current) this.#verify();
+    this.stats.mainMs += performance.now() - started;
+    if (applies) this.#host.laidOut();
+  }
+
+  #failed(reason: string): void {
+    if (this.#disposed) return;
+    layoutThreadTrace(`window #${this.#scene.rootId} back on the main thread: ${reason}`);
+    this.stats.failed = reason;
+    this.#thread = null;
+    this.#inFlight = null;
+    this.#waiting = null;
+    this.#shown = null;
+    // No answer will come: the host flushes again, and that flush lays out
+    // synchronously (`flush` → `#settle`), whatever it last flushed with.
+    this.#host.relayout();
+  }
+
+  /** Lay out here, now, scroll-free, and show it under a generation the
+   *  worker never produced: the in-flight answer is dropped and the next
+   *  request is answered in full. */
+  #settle(reason: string, from = ""): void {
+    const environment = this.#environment;
+    if (!environment) throw new Error("A threaded layout read before its first flush");
+    const started = performance.now();
+    this.#fallback.flush(this.#scene, { ...environment, scrollOffset: undefined });
+    this.#adopt(this.#fallback, undefined);
+    this.#generation = this.#nextSeq++;
+    // It answers the latest inputs: what was waiting is covered, and the
+    // in-flight answer is older than it.
+    this.#shown = this.#lastRequest;
+    this.#shownFromFallback = true;
+    this.#waiting = null;
+    this.#passes = this.#fallback.lastFlushPasses;
+    this.stats.settles++;
+    const key = reason.replace(/#\d+/g, "#n");
+    this.stats.settleReasons.set(key, (this.stats.settleReasons.get(key) ?? 0) + 1);
+    this.stats.mainMs += performance.now() - started;
+    layoutThreadTrace(
+      `window #${this.#scene.rootId} laid out on the main thread (${reason}): ` +
+        `${Math.round(performance.now() - started)} ms${from}`,
+    );
+  }
+
+  /** Show `layout`'s output, read with `offset` and stored scroll-free. */
+  #adopt(layout: SceneLayout, offset: SceneLayoutEnvironment["scrollOffset"]): void {
+    const store = new Map<WidgetId, LaidOutNode>();
+    const viewports = new Map<WidgetId, Rect>();
+    const parent = (id: WidgetId) => (this.#scene.has(id) ? this.#scene.get(id).parent : null);
+    const scrolled = (id: WidgetId) => offset?.(id);
+    this.#scene.walk((node) => {
+      if (!layout.has(node.id)) return;
+      const { dx, dy } = offset ? scrollShift(node.id, parent, scrolled) : { dx: 0, dy: 0 };
+      store.set(node.id, shiftLaidOut(layout.get(node.id), -dx, -dy));
+      if (node.kind !== "window-body") return;
+      try {
+        viewports.set(node.id, shiftRect(layout.windowBodyViewport(node.id), -dx, -dy));
+      } catch {
+        // Not its window's frame body: no viewport.
+      }
+    });
+    this.#store = store;
+    this.#viewports = viewports;
+    this.#placed.clear();
+  }
+
+  /** Verify mode: lay the same inputs out here and count nodes that differ. */
+  #verify(): void {
+    const environment = this.#environment;
+    if (!environment) return;
+    const check = new SceneLayout();
+    try {
+      check.flush(this.#scene, { ...environment, scrollOffset: undefined });
+      let mismatches = 0;
+      let first: string | null = null;
+      this.#scene.walk((node) => {
+        const ours = this.#store.get(node.id);
+        const theirs = check.has(node.id) ? check.get(node.id) : undefined;
+        if (ours === theirs || (ours && theirs && plainEqual(ours, theirs))) return;
+        mismatches++;
+        first ??= `#${node.id} ${node.kind}`;
+      });
+      this.stats.verified++;
+      this.stats.mismatches += mismatches;
+      if (mismatches)
+        layoutThreadTrace(
+          `verify: window #${this.#scene.rootId} ${mismatches} node(s) differ from a main-thread layout, first ${first}`,
+        );
+    } finally {
+      check.dispose();
+    }
+  }
+}
+
+interface LayoutRequest {
+  readonly revision: number;
+  readonly fontRevision: number;
+  readonly values: LayoutRequestValues;
+}
+
+function sameValues(a: LayoutRequestValues, b: LayoutRequestValues): boolean {
+  // The clock moves every request; it matters only while motion runs.
+  return plainEqual(
+    { ...a, motion: { ...a.motion, now: 0 } },
+    { ...b, motion: { ...b.motion, now: 0 } },
+  );
+}
+
+/** A window's attached scene as one snapshot, for a worker joining late. */
+export function sceneSnapshot(scene: RetainedScene): RenderSnapshot {
+  const snapshot = (id: WidgetId): RenderSnapshot => {
+    const node = scene.get(id);
+    return { id, kind: node.kind, state: node.state, children: node.children.map(snapshot) };
+  };
+  return snapshot(scene.rootId);
+}
+
+/** Who asked, for a trace line: a read before the first layout is a caller
+ *  the threaded path does not yet serve from the shown layout. */
+function caller(): string {
+  if (!layoutThreadTracing()) return "";
+  const frames = new Error().stack?.split("\n").slice(3, 7) ?? [];
+  return ` from ${frames.map((frame) => frame.trim().replace(/^at /, "")).join(" < ")}`;
+}
+
+const KEEP = 200;
+function push(list: number[], value: number): void {
+  list.push(value);
+  if (list.length > KEEP) list.shift();
+}

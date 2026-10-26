@@ -1,0 +1,116 @@
+// A threaded window through SkiaTree and the renderer's commands (#1974): an
+// exact read reaches a layout the tree already asked for, and a worker that
+// dies leaves the window laying out on the main thread, not stale.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
+import { bindModuleWorkerFactory } from "../make-worker.ts";
+import { bindTestStorage } from "../storage-test-fixture.ts";
+import { themePalette } from "../theme-palette.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
+import { ThreadedSceneLayout } from "./threaded-scene-layout.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+const workers: Worker[] = [];
+let release: Array<() => void> = [];
+beforeAll(() => {
+  release = [
+    bindTestStorage(new Map([["yore.skia.layoutThread", "always"]])),
+    bindModuleWorkerFactory((url) => {
+      const worker = new Worker(url, { type: "module" });
+      workers.push(worker);
+      return worker;
+    }),
+  ];
+});
+afterAll(() => {
+  for (const undo of release) undo();
+});
+
+function mountWindow() {
+  const surface = kit.MakeSurface(640, 480)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Window({ frame: { name: "Threaded", width: 480, height: 300 } }).child(
+    new Box().w(100).h(40),
+  );
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 640,
+        viewportHeight: 480,
+        containingWidth: 640,
+        containingHeight: 480,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(windowSystem(root).frameId());
+  return { renderer, tree, mounted, text, surface };
+}
+
+async function firstLayout(tree: SkiaTree): Promise<void> {
+  tree.flush();
+  for (let i = 0; i < 400 && !tree.layout.has(tree.scene.rootId); i++)
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  expect(tree.layout.has(tree.scene.rootId)).toBe(true);
+}
+
+const resize = (tree: SkiaTree, width: number) =>
+  tree.scene.apply([
+    { type: "layout", id: tree.scene.rootId, changes: { width: { unit: "px", value: width } } },
+  ]);
+
+test("an exact read reaches a layout the tree already asked the worker for", async () => {
+  const { renderer, tree, mounted, text, surface } = mountWindow();
+  try {
+    expect(tree.layout).toBeInstanceOf(ThreadedSceneLayout);
+    await firstLayout(tree);
+    expect(tree.rect(tree.scene.rootId).width).toBe(480);
+    resize(tree, 603);
+    tree.flush(); // posted to the worker: the tree's own inputs are now current
+    const measured = renderer.command(tree, { type: "measure-layout", id: tree.scene.rootId });
+    expect(measured).toMatchObject({ type: "rect", rect: { width: 603 } });
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);
+
+test("a worker that dies with a request outstanding leaves the window current on main", async () => {
+  const { tree, mounted, text, surface } = mountWindow();
+  try {
+    await firstLayout(tree);
+    resize(tree, 481);
+    tree.flush(); // posted; the worker dies before it answers
+    for (const worker of workers)
+      worker.onerror?.(new ErrorEvent("error", { message: "worker lost" }));
+    await Promise.resolve(); // the host's relayout
+    expect(tree.rect(tree.scene.rootId).width).toBe(481);
+    expect((tree.layout as ThreadedSceneLayout).stats.failed).toBe("worker lost");
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);

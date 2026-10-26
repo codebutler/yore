@@ -66,6 +66,14 @@ Machines' v86 — and all three were dead on production for two weeks.
   see `.claude/rules/sdl-emscripten.md` § off-thread.
 - `sdk/system/files/internal/chunk-worker.ts` — VFS version chunking (FastCDC +
   SHA-256 + deflate-raw) for the content-addressed version store.
+- `sdk/platform/renderer/skia-layout-worker.ts` (client `skia-layout-thread.ts`,
+  main side `threaded-scene-layout.ts`) — browser Skia's scene layout for an
+  expensive window (≥ 1,500 widgets, or a ≥ 33 ms flush): a replica scene fed
+  by the same patch batches, answering with changed `LaidOutNode`s. Pooled
+  (≤ 2). `localStorage["yore.skia.layoutThread"]` = `auto`/`always`/`off`;
+  `yore.skia.layoutThreadDebug` → `yoreSkiaLayout.dump()`. A worker whose
+  module graph has a top-level `await` (Yoga) drops messages posted before it
+  settles: it must post a ready message first, and the client must queue.
 
 - `canvasPainterWorker(canvas, url)` (`sdk/gui/canvas-surface.ts`; the
   worker side is `sdk/gui/drawing-worker.ts`) — a TypeScript

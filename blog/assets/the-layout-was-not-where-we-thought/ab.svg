@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="250" viewBox="0 0 640 250" font-family="monospace" font-size="12">
+<rect width="100%" height="100%" fill="#f4f6fa"/>
+<text x="16" y="22" font-size="13" fill="#223">Main-thread ms, Glyphs (5,493 widgets), browser Skia</text>
+<text x="16" y="64" fill="#223">Glyphs launch: layout</text>
+<rect x="170" y="50" width="109.9" height="16" fill="#b4553c"/>
+<text x="285.9" y="63" fill="#223">268 ms sync</text>
+<rect x="170" y="72" width="6.1" height="16" fill="#3c6db4"/>
+<text x="182.2" y="85" fill="#223">15 ms worker</text>
+<text x="16" y="128" fill="#223">30 hovers: flush</text>
+<rect x="170" y="114" width="402.6" height="16" fill="#b4553c"/>
+<text x="578.6" y="127" fill="#223">982 ms sync</text>
+<rect x="170" y="136" width="55.4" height="16" fill="#3c6db4"/>
+<text x="231.3" y="149" fill="#223">135 ms worker</text>
+<text x="16" y="192" fill="#223">10 scroll steps</text>
+<rect x="170" y="178" width="145.1" height="16" fill="#b4553c"/>
+<text x="321.1" y="191" fill="#223">354 ms sync</text>
+<rect x="170" y="200" width="48.0" height="16" fill="#3c6db4"/>
+<text x="224.0" y="213" fill="#223">117 ms worker</text>
+</svg>

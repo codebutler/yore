@@ -712,7 +712,7 @@ export async function createSkiaDesktopEnvironment(
           !!effects?.animating ||
           trees.some(
             (tree) =>
-              !tree.stopped && tree.visible && (tree.painter.animating || tree.widgetMotion.active),
+              !tree.stopped && tree.visible && (tree.painter.animating || tree.motionActive),
           );
         if (receipt.current()) {
           presenting = true;

@@ -125,8 +125,10 @@ Font row and are deleted; bold goes in the Font value.
   Hover / Pressed / Selected / Focused, after the normal rows. A section
   exists only once the control has that state look; the control's
   right-click menu (and the Properties row context menu) gets
-  **Add State Look ▸ Hover / Pressed / Selected / Focused** and, on a
-  section's header tools, Remove. Each section lists only the
+  **State Looks ▸ Hover / Pressed / Selected / Focused** (checkable rows:
+  checking adds the look, unchecking removes it), and a state row's context
+  menu offers Remove. *(Planning; my call: no header button, because the
+  grid disposes a section's tool widgets when it rebuilds.)* Each section lists only the
   state-capable rows: Background, Foreground, Border, Opacity, Weight,
   Underline, Shadow, Cursor — the `PaintRefinementState` fields that `Style`
   exposes. Defaults (`bindDefaults`) are the control's Normal values, so an

@@ -14,6 +14,7 @@ import {
   Menu,
   accentColor as accent,
   foregroundColor as fg,
+  windowColor as bgWindow,
   openQuickOpen,
   Text,
 } from "../../sdk/gui/toolkit.ts";
@@ -349,6 +350,8 @@ export function createAmpDriver(
       .size(16)
       .lineHeight(1.1)
       .foreground(accent(0.9))
+      // A hard 1px drop in the window colour keeps it legible over a bright preset.
+      .textShadow(bgWindow(), 1, 1, 0)
       .absolute()
       .left(8)
       .right(8)

@@ -1,0 +1,22 @@
+sdk/gui/commands.test.ts
+  s_6832e8f142d46c::t_31cb548e5c7f5d 3-4,137-148,150-164,182-193,196-199
+  s_6832e8f142d46c::t_ecfe52b661e40b 149,165-181,194-195
+sdk/gui/commands.ts
+  s_6832e8f142d46c::t_31cb548e5c7f5d 32,37-55,236-237,239-244,250,252,254-255,258,261,263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f27058cc5bc03be59f28afdfb100e5c694c6bc7",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

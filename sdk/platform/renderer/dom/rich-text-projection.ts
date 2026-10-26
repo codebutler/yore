@@ -1,4 +1,11 @@
 import { applyRichTextColor } from "./rich-text-color.ts";
+import { richTextCapacityDebug } from "./rich-text-debug.ts";
+import { BLOCK_TAGS } from "../../text-offsets.ts";
+import {
+  RICH_PARAGRAPH_EXCERPT,
+  richParagraphCapacityNotice,
+  richParagraphOverCapacity,
+} from "../rich-paragraph-capacity.ts";
 import { resolveRichTreePoint } from "../rich-text-selection.ts";
 import type {
   RichTextTreeNode,
@@ -22,10 +29,46 @@ export async function buildRichTextProjection(
   };
   check();
   if (root.nodeType !== 11) throw new Error("Rich projection requires a fragment root");
+  // Measure each inline paragraph from the admitted tree without copying its
+  // text. A paragraph can span many inline nodes; limiting individual text
+  // nodes would still let a single long paragraph reach browser layout.
+  const cappedText = new WeakMap<RichTextTreeNode, { remaining: number }>();
+  const cappedBlocks = new WeakSet<RichTextTreeNode>();
+  const isBlock = (node: RichTextTreeNode) =>
+    node.nodeType === 1 && node.namespace === htmlNamespace && BLOCK_TAGS.has(node.tagName ?? "");
+  const measureBlock = (block: RichTextTreeNode): void => {
+    let length = 0;
+    let textNodes: RichTextTreeNode[] = [];
+    const closeParagraph = () => {
+      if (richParagraphOverCapacity(length)) {
+        const cap = { remaining: RICH_PARAGRAPH_EXCERPT };
+        for (const node of textNodes) cappedText.set(node, cap);
+        cappedBlocks.add(block);
+        richTextCapacityDebug("excerpt", { tag: block.tagName ?? "fragment", length });
+      }
+      length = 0;
+      textNodes = [];
+    };
+    const inline = (node: RichTextTreeNode): void => {
+      if (isBlock(node)) {
+        closeParagraph();
+        measureBlock(node);
+      } else if (node.nodeType === 3) {
+        length += node.data?.length ?? 0;
+        textNodes.push(node);
+      } else for (const child of node.childNodes) inline(child);
+    };
+    for (const child of block.childNodes) inline(child);
+    closeParagraph();
+  };
+  measureBlock(root);
   const fragment = document.createDocumentFragment();
   const nodes = new WeakMap<RichTextTreeNode, Node>();
   const sources = new WeakMap<Node, RichTextTreeNode>();
   const parents = new WeakMap<RichTextTreeNode, { parent: RichTextTreeNode; index: number }>();
+  const displayedText = new WeakMap<RichTextTreeNode, string>();
+  const cappedNodes: { source: RichTextTreeNode; target: Text }[] = [];
+  const cappedElements: Element[] = [];
   nodes.set(root, fragment);
   const stack: { source: RichTextTreeNode; target: Node; index: number }[] = [
     { source: root, target: fragment, index: 0 },
@@ -42,8 +85,17 @@ export async function buildRichTextProjection(
       continue;
     }
     let target: Node;
-    if (source.nodeType === 3) target = document.createTextNode(source.data ?? "");
-    else if (source.nodeType === 8) target = document.createComment(source.data ?? "");
+    if (source.nodeType === 3) {
+      const cap = cappedText.get(source);
+      const data = source.data ?? "";
+      const shown = cap ? data.slice(0, Math.min(data.length, cap.remaining)) : data;
+      if (cap) {
+        cap.remaining -= shown.length;
+        displayedText.set(source, shown);
+      }
+      target = document.createTextNode(shown);
+      if (cap) cappedNodes.push({ source, target: target as Text });
+    } else if (source.nodeType === 8) target = document.createComment(source.data ?? "");
     else if (source.nodeType === 1 && source.tagName) {
       const namespace = source.namespace ?? htmlNamespace;
       const tag = namespace === htmlNamespace ? source.tagName.toLowerCase() : source.tagName;
@@ -52,6 +104,10 @@ export async function buildRichTextProjection(
         const attributeNamespace = source.attributeNamespaces?.[name];
         if (attributeNamespace) element.setAttributeNS(attributeNamespace, name, value);
         else element.setAttribute(name, value);
+      }
+      if (cappedBlocks.has(source)) {
+        element.setAttribute("data-yore-rich-capacity", richParagraphCapacityNotice());
+        cappedElements.push(element);
       }
       applyRichTextColor(element);
       target = element;
@@ -100,7 +156,7 @@ export async function buildRichTextProjection(
     resolveRichTreePoint(root, result);
     if (
       (boundary.nodeType === 3 || boundary.nodeType === 8) &&
-      node.nodeValue !== (boundary.data ?? "")
+      node.nodeValue !== (displayedText.get(boundary) ?? boundary.data ?? "")
     )
       throw new Error("Rich selection text changed outside its owner");
     if (boundary.nodeType !== 3 && boundary.nodeType !== 8) {
@@ -122,9 +178,24 @@ export async function buildRichTextProjection(
       check();
       if (installed) throw new Error("Rich projection is already installed");
       host.replaceChildren(fragment);
+      if (cappedBlocks.has(root))
+        host.setAttribute("data-yore-rich-capacity", richParagraphCapacityNotice());
+      else host.removeAttribute("data-yore-rich-capacity");
       nodes.set(root, host);
       sources.set(host, root);
       installed = true;
+    },
+    /** Standalone export resolves live colours while the bounded projection is
+     * mounted, then restores source text only after its clone is detached. */
+    expandDetachedSource(): void {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      const host = nodes.get(root) as Element;
+      if (host.isConnected) throw new Error("Rich export must detach before restoring source text");
+      richTextCapacityDebug("export", { paragraphs: cappedElements.length });
+      for (const { source, target } of cappedNodes) target.data = source.data ?? "";
+      for (const element of cappedElements) element.removeAttribute("data-yore-rich-capacity");
+      host.removeAttribute("data-yore-rich-capacity");
     },
     caret(value: RichTextTreePoint): Range {
       check();
@@ -133,7 +204,12 @@ export async function buildRichTextProjection(
       const node = nodes.get(source);
       if (!node) throw new Error("Rich caret has no projected node");
       const range = document.createRange();
-      range.setStart(node, value.offset);
+      range.setStart(
+        node,
+        node.nodeType === 3 && cappedText.has(source)
+          ? Math.min(value.offset, (node as Text).length)
+          : value.offset,
+      );
       range.collapse(true);
       return range;
     },
@@ -148,9 +224,14 @@ export async function buildRichTextProjection(
           node.nodeType === 3 || node.nodeType === 8
             ? (node as CharacterData).length
             : node.childNodes.length;
-        if (!Number.isInteger(value.offset) || value.offset < 0 || value.offset > length)
+        if (
+          !Number.isInteger(value.offset) ||
+          value.offset < 0 ||
+          value.offset >
+            (node.nodeType === 3 && cappedText.has(source) ? source.data!.length : length)
+        )
           throw new Error("Rich selection boundary is invalid");
-        return { node, offset: value.offset };
+        return { node, offset: Math.min(value.offset, length) };
       };
       const anchor = point(value.anchor),
         focus = point(value.focus);

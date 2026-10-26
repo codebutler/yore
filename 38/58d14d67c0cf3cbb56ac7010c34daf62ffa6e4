@@ -1,0 +1,49 @@
+sdk/wren/runtime/flow-host.ts
+  s_b728a7805eb190::t_2b819b56ea97f1 9,21
+sdk/wren/runtime/controls/widget-control.ts
+  s_b728a7805eb190::t_dd5fd1b23826b4 28,618-629
+sdk/wren/runtime/layout.ts
+  s_b728a7805eb190::t_b8b98ae6d2b1fa 19,22-23
+  s_b728a7805eb190::t_c9874a7ee67793 24
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_b728a7805eb190::t_6d0c11e814db34 76-84
+sdk/wren/runtime/run-view.test.ts
+  s_b728a7805eb190::t_34debf8635b4e4 89-90
+  s_b728a7805eb190::t_6d0c11e814db34 86-88,91-95
+sdk/gui/internal/widgets/design-surface.ts
+  s_b728a7805eb190::t_2b819b56ea97f1 30,626
+apps/wrench/props.ts
+  s_b728a7805eb190::t_338ba48dd7a881 979-988
+  s_b728a7805eb190::t_7c5023b878796e 71
+sdk/gui/internal/grid-tracks.ts
+  s_b728a7805eb190::t_2b819b56ea97f1 19-27
+apps/wrench/store.test.ts
+  s_b728a7805eb190::t_34debf8635b4e4 1107-1118,1120-1122,1124-1129
+  s_b728a7805eb190::t_059d484aa61374 1119,1123
+sdk/gui/internal/widgets/design-surface.test.ts
+  s_1b7f28864cfe4a::t_9d9fc902c94db7 658-661
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3858d14d67c0cf3cbb56ac7010c34daf62ffa6e4",
+  "prompts": {},
+  "sessions": {
+    "s_1b7f28864cfe4a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-441b-7960-9bdf-4f5723a31a1c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

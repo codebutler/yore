@@ -214,6 +214,9 @@ test("a lost context stops drawing; a restored one rebuilds projectM and reloads
   expect(pm.calls.slice(before)).toEqual([]);
   gl.restore();
   expect(pm.calls.slice(before)).toEqual([
+    // The old instance goes while the lost context is current (its GL calls
+    // are no-ops there), never against the new one.
+    "destroy",
     "delete 1",
     "register 2.0",
     "current 2",
@@ -225,6 +228,21 @@ test("a lost context stops drawing; a restored one rebuilds projectM and reloads
   expect(loaded).toEqual([3, 3]);
   // The restored picture is drawn at once, so a parked loop starts again.
   expect(frames()).toBe(1);
+});
+
+test("a preset chosen while the context is lost is the one a restore loads", async () => {
+  const { host, gl, pm, loaded, failed } = await install();
+  host.load(3, "preset three", true);
+  gl.lose();
+  const before = pm.calls.length;
+  host.load(5, "preset five", true);
+  // Nothing reaches projectM while its context is gone.
+  expect(pm.calls.slice(before)).toEqual([]);
+  gl.restore();
+  expect(pm.calls.slice(before)).toContain("load preset five 0");
+  expect(pm.calls.slice(before)).not.toContain("load preset three 0");
+  expect(loaded).toEqual([3, 5]);
+  expect(failed).toEqual([]);
 });
 
 test("resize follows the surface and projectM", async () => {

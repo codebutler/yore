@@ -182,6 +182,10 @@ export async function installProjectMWorkerHost(
     log("context restored");
     try {
       // Every GL object died with the old context: start projectM afresh.
+      // The old instance is destroyed first, while the lost context is still
+      // current (its deletes are no-ops there); after bind() they would hit
+      // the new context.
+      pm._pm_destroy();
       bind();
       if (texturesSet) pointTextures();
       if (current) {
@@ -198,6 +202,11 @@ export async function installProjectMWorkerHost(
 
   function loadPreset(index: number, text: string, smooth: boolean): void {
     if (stopped) return;
+    if (lost) {
+      // projectM cannot load without its context: the restore loads this one.
+      current = { index, text };
+      return;
+    }
     const failed = withString(text, (pointer) => pm._pm_load_preset(pointer, smooth ? 1 : 0));
     if (failed) {
       log(`preset ${index} rejected`);

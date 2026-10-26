@@ -3,6 +3,7 @@ import {
   textareaEdit,
   textareaProjection,
   textareaWindow,
+  textareaWindowContainsSelection,
   textareaWindowEdit,
 } from "./textarea-edit.ts";
 import { TextEditingSession } from "../../../gui/internal/text-editing.ts";
@@ -62,4 +63,35 @@ test("large documents keep a small textarea window and map edits to source offse
   expect(change.edit).toEqual({ from: focus, to: focus, text: "Z" });
   expect(change.selection).toEqual({ anchor: focus + 1, focus: focus + 1 });
   expect(textareaWindow(document, document.length).to).toBe(document.length);
+});
+
+test("native replacement covers a selection wider than the ordinary input window", () => {
+  const document = "a".repeat(30_000);
+  const anchor = 10_000;
+  const focus = 15_760;
+  const window = textareaWindow(document, focus, null, anchor);
+  expect(window.from).toBeLessThanOrEqual(anchor);
+  expect(window.to).toBeGreaterThanOrEqual(focus);
+  expect(textareaWindowContainsSelection(window, anchor, focus)).toBe(true);
+  const before = window.text.slice(0, anchor - window.from);
+  const after = window.text.slice(focus - window.from);
+  const change = textareaWindowEdit(
+    window,
+    before + "🙂" + after,
+    before.length + 2,
+    before.length + 2,
+  )!;
+  expect(change.edit).toEqual({ from: anchor, to: focus, text: "🙂" });
+  const session = new TextEditingSession(document);
+  expect(session.apply({ input: { type: "reconcile", base: document, ...change } }).document).toBe(
+    document.slice(0, anchor) + "🙂" + document.slice(focus),
+  );
+  session.dispose();
+});
+
+test("native reconciliation refuses a selection too large for the bounded input window", () => {
+  const document = "a".repeat(100_000);
+  const window = textareaWindow(document, 60_000, null, 20_000);
+  expect(window.text.length).toBeLessThanOrEqual(4_100);
+  expect(textareaWindowContainsSelection(window, 20_000, 60_000)).toBe(false);
 });

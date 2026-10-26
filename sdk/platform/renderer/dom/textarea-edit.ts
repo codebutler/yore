@@ -41,16 +41,30 @@ export interface TextareaWindow {
   readonly text: string;
 }
 
+export const TEXTAREA_SELECTION_LIMIT = 16_384;
+
 /** Keep Chromium's editable textarea small even when the shared document is huge. */
 export function textareaWindow(
   document: string,
   focus: number,
   previous?: TextareaWindow | null,
+  anchor = focus,
 ): TextareaWindow {
   if (document.length <= 16_384) return { from: 0, to: document.length, text: document };
-  if (previous && focus >= previous.from + 512 && focus <= previous.to - 512) return previous;
+  const selectionFits = Math.abs(anchor - focus) <= TEXTAREA_SELECTION_LIMIT;
+  if (
+    previous &&
+    focus >= previous.from + 512 &&
+    focus <= previous.to - 512 &&
+    (!selectionFits || (anchor >= previous.from && anchor <= previous.to))
+  )
+    return previous;
   let from = Math.max(0, focus - 2_048);
   let to = Math.min(document.length, Math.max(focus + 2_048, from + 4_096));
+  if (selectionFits) {
+    from = Math.min(from, anchor);
+    to = Math.max(to, anchor);
+  }
   // Never cut a CRLF or surrogate pair in half: browser textarea offsets
   // normalize CRLF and editing offsets must still refer to source bytes.
   if (
@@ -65,6 +79,15 @@ export function textareaWindow(
   )
     to++;
   return { from, to, text: document.slice(from, to) };
+}
+
+/** A clipped native selection must never be reconciled as a partial edit. */
+export function textareaWindowContainsSelection(
+  window: TextareaWindow,
+  anchor: number,
+  focus: number,
+): boolean {
+  return anchor >= window.from && anchor <= window.to && focus >= window.from && focus <= window.to;
 }
 
 export function textareaWindowEdit(

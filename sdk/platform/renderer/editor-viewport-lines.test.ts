@@ -45,3 +45,19 @@ test("replacement refreshes line offsets, including lone CR visual breaks", () =
     logicalFirst: 1,
   });
 });
+
+test("offscreen page navigation keeps column 25 across a 52-row viewport", () => {
+  const text = Array.from(
+    { length: 400 },
+    (_, line) => `${String(line).padStart(3, "0")} ${"x".repeat(28)}\n`,
+  ).join("");
+  const viewport = new EditorViewportLines();
+  const mounted = viewport.range(text, 0, 52 * 20, 20)!;
+  expect(mounted.last).toBe(72);
+  let offset = viewport.offsetAtColumn(text, 0, 24);
+  for (const line of [52, 104, 156, 208, 260, 312, 260, 208, 156, 104, 52, 0]) {
+    offset = viewport.offsetAtColumn(text, line, viewport.columnAt(text, offset));
+    expect(viewport.lineAt(offset)).toBe(line);
+    expect(viewport.columnAt(text, offset)).toBe(24);
+  }
+});

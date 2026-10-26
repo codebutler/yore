@@ -38,7 +38,11 @@ import type { TextRangeFormat } from "../types.ts";
 import { domFontFamily } from "./dom-fonts.ts";
 import { iconAsset } from "../icon-assets.ts";
 import { cssColor } from "./css-color.ts";
-import { textareaWindow, textareaWindowEdit } from "./textarea-edit.ts";
+import {
+  textareaWindow,
+  textareaWindowContainsSelection,
+  textareaWindowEdit,
+} from "./textarea-edit.ts";
 import type { TextareaWindow } from "./textarea-edit.ts";
 import type { DesktopKeySample, DesktopPointerSample } from "../../desktop-input-routing.ts";
 
@@ -139,6 +143,7 @@ export class CodeEditorSurface {
   } | null = null;
   #inputDocument = "";
   #inputWindow: TextareaWindow | null = null;
+  #inputSelection: { anchor: number; focus: number } | null = null;
   readonly #viewportLines = new EditorViewportLines();
   readonly #keyboardPlatform = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "mac" : "other";
   #disposed = false;
@@ -334,6 +339,18 @@ export class CodeEditorSurface {
         const { selectionStart: start, selectionEnd: end, selectionDirection } = this.#input;
         const backwards = selectionDirection === "backward";
         if (!this.#inputWindow) return;
+        if (
+          this.#inputSelection &&
+          !textareaWindowContainsSelection(
+            this.#inputWindow,
+            this.#inputSelection.anchor,
+            this.#inputSelection.focus,
+          )
+        ) {
+          this.#input.value = this.#inputWindow.text;
+          this.#render();
+          return;
+        }
         const change = textareaWindowEdit(
           this.#inputWindow,
           this.#input.value,
@@ -343,7 +360,7 @@ export class CodeEditorSurface {
         if (change)
           this.#apply({
             type: "reconcile",
-            base: this.#view.document,
+            base: this.#inputDocument,
             ...change,
           });
         else this.#render();
@@ -1095,8 +1112,9 @@ export class CodeEditorSurface {
       // The insertion point is outside the mounted rows. Geometry for reveal
       // and the hidden input can use its row without laying out the document.
       const box = this.#text.getBoundingClientRect();
+      const column = this.#viewportLines.columnAt(this.#view?.state.text ?? "", offset);
       return new DOMRect(
-        box.left + projected.insetX,
+        box.left + projected.insetX + column * this.#characterWidth(),
         box.top + projected.insetY + this.#viewportLines.lineAt(offset) * projected.lineHeight,
         1,
         projected.lineHeight,
@@ -1122,6 +1140,15 @@ export class CodeEditorSurface {
       this.#caret(offset, association),
   ): number {
     this.#atomicHit = false;
+    const projected = this.#projected;
+    if (projected) {
+      const box = this.#text.getBoundingClientRect();
+      const line = Math.floor((y - box.top - projected.insetY) / projected.lineHeight);
+      if (line < projected.first || line >= projected.last) {
+        const column = (x - box.left - projected.insetX) / this.#characterWidth();
+        return this.#viewportLines.offsetAtColumn(this.#view?.state.text ?? "", line, column);
+      }
+    }
     const root = this.#text.getRootNode();
     const position = document.caretPositionFromPoint(x, y, {
       shadowRoots: root instanceof ShadowRoot ? [root] : [],
@@ -1264,6 +1291,13 @@ export class CodeEditorSurface {
     }
   }
   #columnMeasure: CanvasRenderingContext2D | null = null;
+  #characterWidth(): number {
+    const context = (this.#columnMeasure ??= document.createElement("canvas").getContext("2d"));
+    if (!context) throw new Error("Editor column measurement requires a canvas text context");
+    const style = getComputedStyle(this.#text);
+    context.font = `${style.fontSize} ${style.fontFamily}`;
+    return context.measureText("0").width;
+  }
   #extraColumns(offset: number, x: number, y: number): number {
     const value = this.#view?.state.text ?? "";
     if (offset < value.length && value[offset] !== "\r" && value[offset] !== "\n") return 0;
@@ -1954,6 +1988,7 @@ export class CodeEditorSurface {
           view.document,
           selection.focus,
           view.document === this.#inputDocument ? this.#inputWindow : null,
+          selection.anchor,
         );
         if (
           view.document !== this.#inputDocument ||
@@ -1964,6 +1999,7 @@ export class CodeEditorSurface {
           this.#inputDocument = view.document;
           this.#inputWindow = inputWindow;
         }
+        this.#inputSelection = { anchor: selection.anchor, focus: selection.focus };
         const normalized = (offset: number) =>
           inputWindow.text
             .slice(

@@ -7,6 +7,7 @@ import { Command } from "../commands/Command.ts";
 import { Document } from "../document/Document.ts";
 import { Menu } from "./Menu.ts";
 import { PageSetup } from "./PageSetup.ts";
+import { PaletteSearch } from "./PaletteSearch.ts";
 import { Widget } from "./Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 import { WindowActiveChangeEvent } from "./WindowActiveChangeEvent.ts";
@@ -241,6 +242,31 @@ export const Window = defineClass("Window", {
       {},
       t.list(t.string),
       "The command ids and separators the title palette lists.",
+    ),
+    addPaletteSearch: method(
+      { search: t.handle(PaletteSearch) },
+      t.void,
+      "Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. Searches added while a view is built leave with that view's content generation.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for PaletteSearch, Window\nvar notes = PaletteSearch.new("@", "Go to a note").items([{"id": "a", "label": "Apples"}])\nvar win = Window.new().title("Notes").addPaletteSearch(notes)\n```',
+      },
+    ),
+    openCommandPalette: method(
+      {
+        options: t.optional(
+          t.record(
+            { query: t.optional(t.string), anchor: t.optional(t.enum(["title", "center"])) },
+            "CommandPaletteOpenOptions",
+          ),
+        ),
+      },
+      t.void,
+      'Opens the window\'s Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window\'s content ("center", the default); a query opens it with that text typed. The window must be showing.',
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nif (false) win.openCommandPalette({"anchor": "title"})\n```',
+      },
     ),
     show: method(
       {},

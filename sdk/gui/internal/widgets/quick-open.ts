@@ -6,8 +6,7 @@
 // are the caller's, the palette only chooses.
 //
 // Modes: a query that starts with a mode's prefix searches that mode's list
-// instead — `>` for commands (sdk/system/command-palette.ts gathers a window's), as in
-// every code editor. The prefix stays in the field; deleting it returns to
+// instead — `>` for commands, as in every code editor. The prefix stays in the field; deleting it returns to
 // the default list. `query` opens the palette with text already typed.
 //
 // It hangs from the top of the anchor it is given (the caller's window or
@@ -19,12 +18,15 @@ import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { fuzzyFilter } from "../../../std/fuzzy.ts";
 import { computed, signal } from "../../../std/signal.ts";
+import { Style } from "../style.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Popover, type PopoverOptions } from "./popover.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
-import { foregroundColor, windowColor } from "./widget.ts";
+import type { ListViewRow } from "./list-view-row.ts";
+import { Text } from "./text.ts";
+import { accentColor, foregroundColor, windowColor, type Widget } from "./widget.ts";
 
 /** One row of a quick-open palette. */
 export interface QuickOpenItem {
@@ -38,6 +40,12 @@ export interface QuickOpenItem {
   readonly icon?: string;
   /** The key that runs it too, at the row's end (a command's "F5"). */
   readonly shortcut?: string;
+  /** A checkmark at the row's end: a toggle that is on. */
+  readonly checked?: boolean;
+  /** Dims the row: it is listed but cannot be picked. */
+  readonly disabled?: boolean;
+  /** A chevron at the row's end: picking it opens a list. */
+  readonly opens?: boolean;
 }
 
 /** A second list the same palette searches when the query starts with
@@ -93,7 +101,124 @@ export function quickOpenMatches(
 }
 
 /** Rows shown at most: a query narrows the rest. */
-const MAX_ROWS = 200;
+export const QUICK_OPEN_MAX_ROWS = 200;
+
+/** The label's runs: marked characters bold in the accent. */
+function markedLabel(label: string, marks: readonly number[]): Text {
+  const text = new Text().style("inline").ellipsis().minW(0).grow();
+  if (!marks.length) return text.text(label);
+  const set = new Set(marks);
+  const runs: { text: string; marked: boolean }[] = [];
+  for (let i = 0; i < label.length; i++) {
+    const marked = set.has(i);
+    const last = runs.at(-1);
+    if (last && last.marked === marked) last.text += label[i];
+    else runs.push({ text: label[i]!, marked });
+  }
+  return text.replaceChildren(
+    runs.map((run) =>
+      run.marked
+        ? new Text(run.text).style("inline").weight("bold").foreground(accentColor())
+        : new Text(run.text).style("inline"),
+    ),
+  );
+}
+
+/** A small glyph at a row's edge. */
+const rowGlyph = (name: string) => new Icon(name).w(14).h(14).flexNone();
+
+/**
+ * Fills a list row with a quick-open item: its glyph, its label (the
+ * matched characters marked), the dim detail, the key, and at the end a
+ * checkmark (a toggle that is on) or a chevron (it opens a list). A
+ * disabled item is dimmed. The Command Palette's rows are these too.
+ */
+export function fillQuickOpenRow(
+  row: ListViewRow,
+  item: QuickOpenItem,
+  marks: readonly number[] = [],
+): void {
+  row
+    .gap(6)
+    .padY(3)
+    .foreground(foregroundColor(0.85))
+    .selectedStyle(new Style().background(accentColor(0.28)).foreground(foregroundColor()));
+  if (item.icon) row.leading(rowGlyph(item.icon));
+  row.child(markedLabel(item.label, marks));
+  if (item.detail)
+    row.child(
+      new Text(item.detail)
+        .style("inline")
+        .size(12)
+        .foreground(foregroundColor(0.5))
+        .flexNone()
+        .nowrap(),
+    );
+  if (item.shortcut)
+    row.child(
+      new Text(item.shortcut)
+        .style("inline")
+        .size(12)
+        .foreground(foregroundColor(0.55))
+        .flexNone()
+        .nowrap()
+        .mL(8),
+    );
+  if (item.checked) row.trailing(rowGlyph("check").ariaLabel("On"));
+  else if (item.opens) row.trailing(rowGlyph("chevron-right"));
+  if (item.disabled) row.opacity(0.45).cursor("default");
+}
+
+/** A row's key: its place, and what its item shows that the list's own
+ *  comparison does not see (its glyph, checkmark, chevron). */
+export function quickOpenRowKey(index: number, item: QuickOpenItem): string {
+  return [index, item.id, item.icon ?? "", item.checked ? 1 : 0, item.opens ? 1 : 0].join("\u0001");
+}
+
+/** The list row for an item: what the list compares to keep a row. */
+export function quickOpenListItem(
+  index: number,
+  item: QuickOpenItem,
+  marks: readonly number[],
+): ListViewItem<string> {
+  return {
+    id: quickOpenRowKey(index, item),
+    label: item.label,
+    marks,
+    ...(item.detail ? { detail: item.detail } : {}),
+    ...(item.shortcut ? { shortcut: item.shortcut } : {}),
+    ...(item.disabled ? { muted: true } : {}),
+  };
+}
+
+/** The palette's frame: a field over its list, in a bordered window-coloured box. */
+export function quickOpenFrame(width: number, label: string, input: Input, list: Widget): Box {
+  return new Box()
+    .flexCol()
+    .gap(4)
+    .p(6)
+    .w(width)
+    .background(windowColor())
+    .border(foregroundColor(0.35))
+    .shadow(foregroundColor(0.3), 0, 4, 14)
+    .ariaLabel(label)
+    .children([input, list]);
+}
+
+/** The palette's list: rows filled by `fill`, as tall as 320px, scrolling. */
+export function quickOpenList(fill: (index: number, row: ListViewRow) => void): ListView<string> {
+  return new ListView<string>()
+    .onRowNeeded(({ index, row }) => fill(index, row))
+    .size(16)
+    .maxH(320)
+    .scrollY()
+    .minH(0);
+}
+
+/** The width a palette takes over a box: `width`, narrowed to fit. */
+export function quickOpenWidth(anchor: Bounds, width = 520): number {
+  return Math.min(width, Math.max(240, anchor.right - anchor.left - 24));
+}
 
 /** A row of a quick-open palette was picked. */
 export interface QuickOpenPick {
@@ -148,43 +273,36 @@ export class QuickOpen extends Popover {
  * ```
  */
 export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironment): QuickOpen {
-  const room = options.anchor.right - options.anchor.left - 24;
-  const width = Math.min(options.width ?? 520, Math.max(240, room));
+  const width = quickOpenWidth(options.anchor, options.width);
   const initial = options.query ?? "";
   const query = signal(initial);
   const mode = computed(() => quickOpenMode(query.get(), options.modes));
   const matches = computed(() =>
-    quickOpenMatches(query.get(), options.items, options.modes).slice(0, MAX_ROWS),
+    quickOpenMatches(query.get(), options.items, options.modes).slice(0, QUICK_OPEN_MAX_ROWS),
   );
   const empty = computed(() => mode.get()?.empty ?? options.empty ?? "No matches");
-  const rows = computed((): readonly ListViewItem<number>[] =>
-    matches.get().map(({ item, marks }, index) => ({
-      id: index,
-      label: item.label,
-      marks,
-      ...(item.detail ? { detail: item.detail } : {}),
-      ...(item.shortcut ? { shortcut: item.shortcut } : {}),
-      ...(item.icon ? { leading: new Icon(item.icon).w(14).h(14).flexNone() } : {}),
-    })),
+  const rows = computed((): readonly ListViewItem<string>[] =>
+    matches.get().map(({ item, marks }, index) => quickOpenListItem(index, item, marks)),
   );
   const chosen = signal<number | null>(matches.get().length ? 0 : null);
   let handle: QuickOpen | null = null;
 
   const pick = (index: number | null) => {
     const hit = index === null ? undefined : matches.get()[index];
-    if (!hit || !handle) return;
+    if (!hit || !handle || hit.item.disabled) return;
     const palette = handle;
     palette.close();
     firePick(palette, hit.item.id);
   };
-  const list = new ListView<number>()
+  const list = quickOpenList((index, row) => {
+    const hit = matches.get()[index];
+    if (hit) fillQuickOpenRow(row, hit.item, hit.marks);
+  });
+  list
     .bindRows(rows)
-    .bindValue(chosen)
-    .onChange((index) => pick(index))
-    .bindEmpty(empty)
-    .maxH(320)
-    .scrollY()
-    .minH(0);
+    .bindValue(computed(() => rows.get()[chosen.get() ?? -1]?.id ?? null))
+    .onChange((key) => pick(list.indexOfKey(key)))
+    .bindEmpty(empty);
   const input = new Input()
     .placeholder(options.placeholder)
     .ariaLabel(options.placeholder)
@@ -227,16 +345,7 @@ export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironm
     }
   });
 
-  const content = new Box()
-    .flexCol()
-    .gap(4)
-    .p(6)
-    .w(width)
-    .background(windowColor())
-    .border(foregroundColor(0.35))
-    .shadow(foregroundColor(0.3), 0, 4, 14)
-    .ariaLabel(options.placeholder)
-    .children([input, list]);
+  const content = quickOpenFrame(width, options.placeholder, input, list);
   const center = (options.anchor.left + options.anchor.right) / 2;
   handle = makeQuickOpen({
     anchor: {

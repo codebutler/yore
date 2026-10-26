@@ -1963,6 +1963,12 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         const r = o.getTitleCommands();
         return [...r];
       },
+      addPaletteSearch: (a, _c) => {
+        o.addPaletteSearch(wrapPaletteSearch.unwrap(a.search));
+      },
+      openCommandPalette: (a, _c) => {
+        o.openCommandPalette(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
+      },
       show: (_a, c) => {
         o.show(c.window, c.signal, c.drawing ?? undefined, c.app);
       },
@@ -2119,6 +2125,46 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
   };
 };
 export const wrapWindow = handleClass(D.Window, M.Window, membersWindow);
+export const membersPaletteSearch = (o: M.PaletteSearch): ClassImpl<typeof D.PaletteSearch> => {
+  return {
+    props: {},
+    methods: {
+      getPrefix: (_a, _c) => o.getPrefix(),
+      getPlaceholder: (_a, _c) => o.getPlaceholder(),
+      items: (a, _c) => {
+        o.items(a.rows.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      getItems: (_a, _c) => {
+        const r = o.getItems();
+        return r.map((x) => x);
+      },
+      empty: (a, _c) => {
+        o.empty(nul(a.text));
+      },
+      getEmpty: (_a, _c) => {
+        const r = o.getEmpty();
+        return nul(r);
+      },
+    },
+    events: {
+      ItemsNeeded: (fire) => {
+        o.onItemsNeeded(() => {
+          fire({ e: {} });
+        });
+      },
+      Pick: (fire) => {
+        o.onPick((p0) => {
+          fire({ e: { id: p0.id } });
+        });
+      },
+    },
+  };
+};
+export const wrapPaletteSearch = handleClass(
+  D.PaletteSearch,
+  M.PaletteSearch,
+  membersPaletteSearch,
+);
 export const membersMenu = (o: M.Menu): ClassImpl<typeof D.Menu> => {
   return {
     props: { toString: { get: () => o.toString() } },
@@ -2659,6 +2705,9 @@ export const bindings: readonly ServiceBinding[] = [
                 })(a.options),
         ),
       ),
+  }),
+  constructorsOf(D.PaletteSearch, {
+    new: (a, _c) => wrapPaletteSearch.wrap(new M.PaletteSearch(a.prefix, a.placeholder)),
   }),
   constructorsOf(D.Menu, { new: (a, _c) => wrapMenu.wrap(new M.Menu(opt(a.text))) }),
   constructorsOf(D.Text, {

@@ -1,0 +1,216 @@
+import { expect, test } from "bun:test";
+import { Command } from "../../commands.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
+import { Menu } from "../menu-tree.ts";
+import { readLegacyMenu, submenuList, type PaletteWindow } from "../palette-model.ts";
+import { openCommandPalette, type CommandPalette } from "./command-palette.ts";
+
+const rectangle = {
+  type: "rect",
+  rect: { left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300 },
+} as const;
+
+const key = (value: string): KeyInput => ({
+  kind: "down",
+  key: value,
+  code: value,
+  keyCode: 0,
+  location: 0,
+  repeat: false,
+  shift: false,
+  alt: false,
+  ctrl: false,
+  meta: false,
+  inText: true,
+  composing: false,
+  preventDefault() {},
+  consume() {},
+});
+
+function fixture(commands: readonly Command[], title: readonly string[] = []) {
+  const host = recordingEnvironment(800);
+  for (let i = 0; i < 8; i++) host.renderer.commandResults.push(rectangle);
+  const window: PaletteWindow = { commands: () => commands, getTitleCommands: () => title };
+  const open = (extra: { legacy?: Awaited<ReturnType<typeof readLegacyMenu>> } = {}) =>
+    openCommandPalette(
+      { window, at: { center: 200, top: 30 }, width: 400, ...extra },
+      host.environment,
+    );
+  return { host, open };
+}
+
+const labels = (palette: CommandPalette) => palette.entries().map((entry) => entry.label);
+
+const ran: string[] = [];
+const cmd = (id: string, label: string, group = "") =>
+  new Command(id, label).group(group).onRun(() => void ran.push(id));
+
+test("push, back, back at root is a no-op", () => {
+  const card = cmd("card", "Card").submenu([cmd("card.new", "New Card")]);
+  const { host, open } = fixture([cmd("window.close", "Close", "Window"), card], ["card"]);
+  try {
+    const palette = open();
+    expect(palette.depth()).toBe(1);
+    expect(labels(palette)).toEqual(["Card", "", "Close"]);
+    // The root cannot be popped.
+    palette.back();
+    expect(palette.depth()).toBe(1);
+    // ← and Backspace on an empty field do nothing at the root either.
+    host.keyboard.dispatch(key("ArrowLeft"));
+    expect(palette.depth()).toBe(1);
+    // Enter on a row that opens pushes its list, with a back row.
+    host.keyboard.dispatch(key("Enter"));
+    expect(palette.depth()).toBe(2);
+    expect(labels(palette)).toEqual(["Back", "New Card"]);
+    expect(palette.entries()[1]!.chosen).toBe(true);
+    host.keyboard.dispatch(key("Backspace"));
+    expect(palette.depth()).toBe(1);
+    // → also opens; the back row pops.
+    host.keyboard.dispatch(key("ArrowRight"));
+    expect(palette.depth()).toBe(2);
+    palette.pick(0);
+    expect(palette.depth()).toBe(1);
+    expect(palette.lifecycle).toBe("mounted");
+    palette.push(submenuList(card));
+    expect(palette.depth()).toBe(2);
+    palette.back();
+    palette.back();
+    expect(palette.depth()).toBe(1);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("typing in a pushed list searches only that list", () => {
+  const card = cmd("card", "Card").submenu([
+    cmd("card.new", "New Card"),
+    cmd("card.delete", "Delete Card"),
+  ]);
+  const { host, open } = fixture([cmd("window.minimize", "Minimize", "Window"), card], ["card"]);
+  try {
+    const palette = open();
+    // At the root, typing searches everything, children as "Parent ▸ Child".
+    palette.type("new");
+    expect(labels(palette)).toEqual(["Card ▸ New Card"]);
+    palette.type("mini");
+    expect(labels(palette)).toEqual(["Minimize"]);
+    palette.type("");
+    palette.pick(0);
+    expect(palette.depth()).toBe(2);
+    palette.type("mini");
+    expect(labels(palette)).toEqual([]);
+    palette.type("del");
+    expect(labels(palette)).toEqual(["Delete Card"]);
+    // Picking a found command runs it and closes the palette.
+    ran.length = 0;
+    host.keyboard.dispatch(key("Enter"));
+    expect(ran).toEqual(["card.delete"]);
+    expect(palette.lifecycle).toBe("disposed");
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("picking a disabled row does nothing", () => {
+  const { host, open } = fixture(
+    [cmd("save", "Save").enabled(false), cmd("window.close", "Close", "Window")],
+    ["save"],
+  );
+  try {
+    const palette = open();
+    const save = palette.entries()[0]!;
+    expect(save.label).toBe("Save");
+    expect(save.disabled).toBe(true);
+    ran.length = 0;
+    palette.pick(0);
+    expect(ran).toEqual([]);
+    expect(palette.lifecycle).toBe("mounted");
+    // Search keeps it, still dimmed and still inert.
+    palette.type("save");
+    expect(palette.entries().map((e) => [e.label, e.disabled])).toEqual([["Save", true]]);
+    host.keyboard.dispatch(key("Enter"));
+    expect(ran).toEqual([]);
+    expect(palette.lifecycle).toBe("mounted");
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("checked toggles show checked", async () => {
+  const wrap = cmd("wrap", "Word Wrap").checked(true);
+  const ruler = cmd("ruler", "Ruler").checked(false);
+  const legacy = await readLegacyMenu(
+    new Menu().replaceItems([new Menu("Spelling").indicator("check").checked(true)]),
+  );
+  const { host, open } = fixture(
+    [wrap, ruler, cmd("window.close", "Close", "Window")],
+    ["wrap", "ruler"],
+  );
+  try {
+    const palette = open({ legacy });
+    expect(palette.entries().map((e) => [e.label, e.checked])).toEqual([
+      ["Word Wrap", true],
+      ["Ruler", false],
+      ["", false],
+      ["Spelling", true],
+      ["", false],
+      ["Close", false],
+    ]);
+    // A toggle flipped while the palette is open shows at once.
+    wrap.checked(false);
+    expect(palette.entries()[0]!.checked).toBe(false);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a window opens its palette with its legacy menu and searches", async () => {
+  const { Window, windowSystem } = await import("./window.ts");
+  const { PaletteSearch } = await import("../palette-search.ts");
+  const { Button } = await import("./button.ts");
+  const host = recordingEnvironment(800);
+  try {
+    const button = new Button("Go");
+    const win = new Window({ frame: { name: "palette-window" } });
+    win.child(button);
+    const log: string[] = [];
+    win
+      .menu(new Menu().replaceItems([new Menu("Print…").onClick(() => void log.push("print"))]))
+      .addCommand(
+        new Command("window.close", "Close")
+          .group("Window")
+          .onRun(() => void log.push(`close, focus ${String(focusedId())}`)),
+      );
+    const notes = new PaletteSearch("@", "Go to a note")
+      .onItemsNeeded(() => notes.items([{ id: "a", label: "Apples" }]))
+      .onPick(({ id }) => void log.push(`note ${id}`));
+    win.addPaletteSearch(notes);
+    // Every measurement answers with a box.
+    const command = host.renderer.command.bind(host.renderer);
+    host.renderer.command = (tree, request) =>
+      request.type === "measure" ? rectangle : command(tree, request);
+    host.environment.mount(win);
+    // A shown, active window: its content can hold the focus.
+    win.setVisibility(true).activate();
+    // The last widget the renderer was asked to focus.
+    const focusedId = () => host.renderer.focusRequests.at(-1)?.id ?? null;
+    // The renderer reports the button focused.
+    host.renderer.mounts[0]!.inputs.observeFocus({ id: button.id, focused: true });
+    win.openCommandPalette();
+    // The legacy menu is read before the palette opens.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const palette = windowSystem(win).commandPalette()!;
+    expect(palette).not.toBeNull();
+    expect(labels(palette)).toEqual(["Print…", "", "Close"]);
+    palette.type("@app");
+    expect(labels(palette)).toEqual(["Apples"]);
+    palette.type("");
+    palette.pick(2);
+    // The focus went back to the button before Close ran.
+    expect(log).toEqual([`close, focus ${button.id}`]);
+    expect(palette.lifecycle).toBe("disposed");
+  } finally {
+    host.environment.dispose();
+  }
+});

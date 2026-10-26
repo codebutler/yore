@@ -276,19 +276,28 @@ field) stays at the end instead of stopping overflow. Give it a width and a
 smaller `minW`: flex shrinks it first as the toolbar narrows, then the buttons
 before the Spacer move into », its width held in reserve.
 
-**Command palette.** Every app with a titlebar menu can offer a palette for
-free: `openQuickOpen` takes `modes: [{ prefix: ">", items }]` (a query that
-starts with the prefix searches that list) and an initial `query`, and
-`sdk/system/command-palette.ts`'s `windowCommands(window, cx)` gathers the window's
-commands — the titlebar menu's rows (document or auxiliary menu, submenus
-walked, disabled rows left out, each with its path and key hint) plus the
-view's labeled actions — as rows via `commandItems` (`sdk/gui/commands.ts`).
-Give `cx.action(name, run, { label, icon?, shortcut? })` a label only for a
-command no menu row carries (Wrench's Save Now); a label and a menu row are
-merged by label. Mark a data submenu `noPalette: true` (Recents, Revert to)
-so its rows are not listed as commands. Bind ⌘/Ctrl+Shift+P to open it with
-`query: ">"`. Wrench is the first consumer: its toolbar search field opens
-one palette over its symbols (Ctrl+T's list) with `>` for commands.
+**Command palette.** Every window has one, for free:
+`window.openCommandPalette({ query?, anchor? })` (`anchor: "title"` hangs it
+under the title pill), and ⌘/Ctrl+Shift+P (the Window command
+`window.command-palette`) opens it. With nothing typed it shows the window's
+curated list — the document system's `doc.*` commands, the app's
+`window.titleCommands([...])`, the `toolbar.*` commands (only beside
+commands of the app's own), the `window.*` commands, then All Commands ▸
+when those leave a command out (`edit.*`, anything not placed). Submenus,
+All Commands and a legacy submenu push a list with a back row (→/Enter
+open, ←/Backspace on an empty field go back, Escape closes). Typing searches
+every command, a child as "Parent ▸ Child", disabled ones listed dimmed and
+inert, toggles checked. Picking closes the palette, gives the focus back,
+then runs the command. Other searches are `PaletteSearch`es
+(`window.addPaletteSearch(new PaletteSearch("@", "Go to…").items(rows)
+.onPick(…))`): a query starting with the prefix searches its items. The lists
+are pure values (`sdk/gui/internal/palette-model.ts`); the widget is
+`sdk/gui/internal/widgets/command-palette.ts`, built from quick-open's
+pieces. **Transitional bridge:** a window's legacy titlebar `Menu` (a
+document window's `extraMenuItems`, an auxiliary title menu, `Window.menu()`)
+shows as a section after the app's commands until those hooks are deleted.
+Mark a data submenu `noPalette: true` (Recents, Revert to) so search does not
+walk it.
 
 **Shortcut hints.** Every toolbar tooltip and menu row names its key —
 `Button.shortcut(hint)` reads "Start (F5)"; a menu row takes `shortcut:`.

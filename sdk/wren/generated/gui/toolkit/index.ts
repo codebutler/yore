@@ -28,6 +28,7 @@ import { TableHeaderCell } from "./TableHeaderCell.ts";
 import { TableRow } from "./TableRow.ts";
 import { TextArea } from "./TextArea.ts";
 import { Window } from "./Window.ts";
+import { PaletteSearch } from "./PaletteSearch.ts";
 import { Menu } from "./Menu.ts";
 import { Text } from "./Text.ts";
 import { Input } from "./Input.ts";
@@ -61,9 +62,10 @@ import { PageSetup } from "./PageSetup.ts";
 import { WindowKeySample } from "./WindowKeySample.ts";
 import { WindowFrameRect } from "./WindowFrameRect.ts";
 import { WindowContextSample } from "./WindowContextSample.ts";
+import { QuickOpenItem } from "./QuickOpenItem.ts";
+import { QuickOpenPick } from "./QuickOpenPick.ts";
 import { ListboxRowSample } from "./ListboxRowSample.ts";
 import { ListboxDismissRequest } from "./ListboxDismissRequest.ts";
-import { QuickOpenPick } from "./QuickOpenPick.ts";
 import { TextSelection } from "./TextSelection.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetPointerEvent } from "./WidgetPointerEvent.ts";
@@ -90,6 +92,7 @@ import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
 import { WindowShowingChangeEvent } from "./WindowShowingChangeEvent.ts";
 import { WindowSuspendedChangeEvent } from "./WindowSuspendedChangeEvent.ts";
 import { WindowActiveChangeEvent } from "./WindowActiveChangeEvent.ts";
+import { PaletteSearchItemsNeededEvent } from "./PaletteSearchItemsNeededEvent.ts";
 import { MenuOpenEvent } from "./MenuOpenEvent.ts";
 import { MenuClickEvent } from "./MenuClickEvent.ts";
 import { ListboxDismissEvent } from "./ListboxDismissEvent.ts";
@@ -121,6 +124,7 @@ export {
   TableRow,
   TextArea,
   Window,
+  PaletteSearch,
   Menu,
   Text,
   Input,
@@ -154,9 +158,10 @@ export {
   WindowKeySample,
   WindowFrameRect,
   WindowContextSample,
+  QuickOpenItem,
+  QuickOpenPick,
   ListboxRowSample,
   ListboxDismissRequest,
-  QuickOpenPick,
   TextSelection,
   WidgetLinkEvent,
   WidgetPointerEvent,
@@ -183,13 +188,14 @@ export {
   WindowShowingChangeEvent,
   WindowSuspendedChangeEvent,
   WindowActiveChangeEvent,
+  PaletteSearchItemsNeededEvent,
   MenuOpenEvent,
   MenuClickEvent,
   ListboxDismissEvent,
   PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, Frame, Radio, Widget, Surface, Overlay, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, QuickOpen, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, SelectEntry, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, Frame, Radio, Widget, Surface, Overlay, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, PaletteSearch, Menu, Text, Input, Listbox, QuickOpen, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, SelectEntry, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, QuickOpenItem, QuickOpenPick, ListboxRowSample, ListboxDismissRequest, TextSelection, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, PaletteSearchItemsNeededEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -220,6 +226,7 @@ export const MODULE = {
     TableRow,
     TextArea,
     Window,
+    PaletteSearch,
     Menu,
     Text,
     Input,
@@ -253,9 +260,10 @@ export const MODULE = {
     WindowKeySample,
     WindowFrameRect,
     WindowContextSample,
+    QuickOpenItem,
+    QuickOpenPick,
     ListboxRowSample,
     ListboxDismissRequest,
-    QuickOpenPick,
     TextSelection,
     WidgetLinkEvent,
     WidgetPointerEvent,
@@ -282,6 +290,7 @@ export const MODULE = {
     WindowShowingChangeEvent,
     WindowSuspendedChangeEvent,
     WindowActiveChangeEvent,
+    PaletteSearchItemsNeededEvent,
     MenuOpenEvent,
     MenuClickEvent,
     ListboxDismissEvent,

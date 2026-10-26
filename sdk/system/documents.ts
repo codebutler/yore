@@ -58,7 +58,7 @@ import {
   setWindowCloseAction,
 } from "./windows/internal/window-policy-state.ts";
 import { authorizeDocumentClose } from "./documents/internal/document-close-lifecycle.ts";
-import { windowSystem } from "../gui/internal/widgets/window.ts";
+import { bindLegacyTitleMenu, windowSystem } from "../gui/internal/widgets/window.ts";
 import {
   consumeRestoredDocumentEdited,
   createDraft as createPolicyDraft,
@@ -276,8 +276,8 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
 }
 
 /** The menu a window's titlebar would show now — a document window's
- *  document menu, or the one given to `installAuxiliaryTitleMenu` — for a
- *  command palette (sdk/system/command-palette.ts). Null for a window with none. */
+ *  document menu, or the one given to `installAuxiliaryTitleMenu`. Null for a
+ *  window with none. */
 export async function titleMenu(win: DocWin): Promise<Menu | null> {
   const cfg = documentCfgs.get(win);
   if (cfg) return documentMenu(win, cfg);
@@ -419,6 +419,19 @@ export function noteDocumentParticipants(win: DocWin, people: SessionParticipant
  *  window with `titleMenu: true` — the disclosure chevron is part of the title
  *  pill, which is built once, and this function only wires the click. */
 const auxiliaryMenus = new WeakMap<DocWin, Menu>();
+
+// The Command Palette's bridge to the titlebar menus not yet made of
+// commands: a document window's `extraMenuItems` rows (its standard rows
+// become `doc.*` commands), or an auxiliary title menu. A window with neither
+// falls back to its `Window.menu()`. Goes when those hooks are deleted.
+bindLegacyTitleMenu((win) => {
+  const cfg = documentCfgs.get(win);
+  if (cfg) {
+    const extras = typeof cfg.extraMenuItems === "function" ? cfg.extraMenuItems(win) : [];
+    return extras.length ? new Menu().replaceItems(extras) : null;
+  }
+  return auxiliaryMenus.get(win) ?? null;
+});
 
 export function installAuxiliaryTitleMenu(
   win: DocWin,

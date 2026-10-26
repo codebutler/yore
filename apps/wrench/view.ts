@@ -85,7 +85,6 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { recordView } from "./record-view.ts";
 import { storeEditorView } from "./store-editor.ts";
-import { commandItems, windowCommands } from "../../sdk/system/command-palette.ts";
 import { onCleanup, root as reactiveRoot } from "../../sdk/std/signal.ts";
 import { DocumentLayout, type DocumentLayoutTab } from "../../sdk/gui/document-layout.ts";
 import type { ControlPacks, LibraryWatch } from "./library-watch.ts";
@@ -878,27 +877,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       view.goToSymbol("project");
       return;
     }
-    void openSearch("");
+    openSearch("");
   });
-  // ⌘/Ctrl+Shift+P: the same search, opened on its commands.
-  cx.action("command-palette", () => void openSearch(">"));
-  // The toolbar's search: the project's symbols (Ctrl+T's list), and after
-  // a `>` every command the window offers — its titlebar menu's rows and
-  // the labeled actions below (sdk/system/command-palette.ts). Commands are read
-  // on each open, so their enablement and key hints are current.
+  // ⌘/Ctrl+Shift+P: the window's Command Palette.
+  cx.action("command-palette", () => openSearch(">"));
+  // The toolbar's search: the project's symbols (Ctrl+T's list); a query
+  // that starts with `>` opens the window's Command Palette instead, with
+  // what follows typed (Task 12 makes the symbols a palette search).
   let palette: Popover | null = null;
-  let paletteRequest = 0;
-  /** What was typed into the toolbar's field while the commands load: the
-   *  field keeps taking keys until the palette opens with all of them. */
+  /** What was typed into the toolbar's field before the palette opened. */
   let typedAhead = "";
-  async function openSearch(query: string): Promise<void> {
-    const request = ++paletteRequest;
+  function openSearch(query: string): void {
     palette?.close();
-    const commands = await windowCommands(window);
-    if (request !== paletteRequest) return;
     query = typedAhead || query;
     typedAhead = "";
     searchText.set("");
+    if (query.startsWith(">")) {
+      const rest = query.slice(1).trimStart();
+      window.openCommandPalette(rest ? { query: rest } : {});
+      return;
+    }
     const handle: Popover = symbolPalette({
       symbols: language.workspaceSymbols(),
       scope: "project",
@@ -906,8 +904,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       environment: environmentOf(window),
       unitLabel: unitName,
       goTo: (definition) => showDefinition(definition, activeUnit() ?? ""),
-      placeholder: "Go to a symbol, or type > for commands",
-      modes: [{ prefix: ">", items: commandItems(commands), empty: "No matching commands" }],
+      placeholder: "Go to a symbol",
       query,
       onClose: () => {
         if (palette === handle) palette = null;
@@ -4980,8 +4977,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (pause?.unit) showCodeAt(pause.unit, pause.line);
     });
   // The search field is a trigger: a click, Enter or the first typed key
-  // opens the palette, whose own field takes the typing from there. Keys
-  // typed before it opens (the commands load first) go with it.
+  // opens the palette, whose own field takes the typing from there.
   const searchText = signal("");
   const search = new SearchField({ placeholder: "Search  (> for commands)" })
     .bindValue(searchText)
@@ -4995,13 +4991,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .tooltip(
       `Go to a symbol (${keyHint("go-to-symbol") ?? ""}), or > for commands (${keyHint("command-palette") ?? ""})`,
     )
-    .onClick(() => void openSearch(searchText.get()));
+    .onClick(() => openSearch(searchText.get()));
   search.onInput((value) => {
     typedAhead = value;
     if (!value) return;
-    void openSearch(value);
+    openSearch(value);
   });
-  search.onEnter(() => void openSearch(searchText.get()));
+  search.onEnter(() => openSearch(searchText.get()));
   const toolbar = new Toolbar()
     .flexNone()
     .ariaLabel("Standard")

@@ -20,6 +20,11 @@ record BoxShadow {
   inset as Bool or Null
 }
 
+record CommandPaletteOpenOptions {
+  query as String or Null
+  anchor as "title" or "center" or Null
+}
+
 record DialogButtonOptions {
   primary as Bool or Null
   mobile as Bool or Null
@@ -127,14 +132,6 @@ record PopoverOptions {
   matchWidth as Bool or Null
   band as "desktop" or "sticky" or "windowBase" or "alwaysOnTop" or "dockGuide" or "modal" or "taskbar" or "dialog" or "menu" or Null
   trigger as Widget or Null
-}
-
-record QuickOpenItem {
-  id as String
-  label as String
-  detail as String or Null
-  icon as String or Null
-  shortcut as String or Null
 }
 
 record QuickOpenMode {
@@ -2865,6 +2862,24 @@ class Window is Widget {
   // The command ids and separators the title palette lists.
   getTitleCommands() as List(of String)
 
+  // Adds a search to the window's Command Palette: a query that starts with
+  // its prefix searches its items instead of the commands, and a pick reports
+  // the item's id. Searches added while a view is built leave with that
+  // view's content generation.
+  addPaletteSearch(search as PaletteSearch) as Window
+
+  // Opens the window's Command Palette: its commands, the curated ones first,
+  // searchable as you type. It hangs under the title ("title") or from the
+  // top of the window's content ("center", the default); a query opens it
+  // with that text typed. The window must be showing.
+  openCommandPalette() as Window
+
+  // Opens the window's Command Palette: its commands, the curated ones first,
+  // searchable as you type. It hangs under the title ("title") or from the
+  // top of the window's content ("center", the default); a query opens it
+  // with that text typed. The window must be showing.
+  openCommandPalette(options as CommandPaletteOpenOptions) as Window
+
   // Shows the window. The first time, it goes on the desktop as a window of
   // the program `owner` belongs to (a script's own window, supplied for it);
   // after that it comes back where it was. Given a lifetime (a script's,
@@ -3039,6 +3054,54 @@ class Window is Widget {
   // The user right-clicked the window's frame: where; `preventDefault()`
   // keeps the desktop's menu away.
   onContextMenu(fn as Fn(WindowContextSample))
+}
+
+// A search the Command Palette offers besides its commands: a query that
+// starts with its prefix searches its items (Wrench's symbols, a file list),
+// and a pick reports the item's id. Give it to `Window.addPaletteSearch`.
+class PaletteSearch {
+  // A search a query starting with `prefix` ("@") reaches; `placeholder` is
+  // the field's hint while it is in use.
+  construct new(prefix as String, placeholder as String)
+
+  // Sets the rows the search offers; an open palette follows.
+  items as List(of QuickOpenItem)
+
+  // Sets the rows the search offers; an open palette follows.
+  items=(value as List(of QuickOpenItem))
+
+  // Sets what the list says when nothing matches; null for the default.
+  empty as String or Null
+
+  // Sets what the list says when nothing matches; null for the default.
+  empty=(value as String)
+
+  // What a query starts with to reach the search.
+  getPrefix() as String
+
+  // The field's hint while the search is in use.
+  getPlaceholder() as String
+
+  // Sets the rows the search offers; an open palette follows.
+  items(rows as List(of QuickOpenItem)) as PaletteSearch
+
+  // The rows the search offers.
+  getItems() as List(of QuickOpenItem)
+
+  // Sets what the list says when nothing matches; null for the default.
+  empty() as PaletteSearch
+
+  // Sets what the list says when nothing matches; null for the default.
+  empty(text as String) as PaletteSearch
+
+  // What the list says when nothing matches, or null for the default.
+  getEmpty() as String or Null
+
+  // The palette began using the search: set its items now if they change.
+  onItemsNeeded(fn as Fn(PaletteSearchItemsNeededEvent))
+
+  // A row was picked: its id. The palette has closed.
+  onPick(fn as Fn(QuickOpenPick))
 }
 
 // A menu item — and, through its items, a menu: text, a check mark, a
@@ -4373,6 +4436,39 @@ class WindowContextSample(of T as Window) {
   preventDefault()
 }
 
+// One row of a quick-open palette.
+class QuickOpenItem {
+  // The row's id: `onPick` reports it.
+  id as String
+
+  // What the query matches, and the row's text.
+  label as String
+
+  // Dim text after it (a symbol's class and file).
+  detail as String or Null
+
+  // A glyph before it (the symbol's kind).
+  icon as String or Null
+
+  // The key that runs it too, at the row's end (a command's "F5").
+  shortcut as String or Null
+
+  // A checkmark at the row's end: a toggle that is on.
+  checked as Bool or Null
+
+  // Dims the row: it is listed but cannot be picked.
+  disabled as Bool or Null
+
+  // A chevron at the row's end: picking it opens a list.
+  opens as Bool or Null
+}
+
+// A row of a quick-open palette was picked.
+class QuickOpenPick {
+  // The row's id.
+  id as String
+}
+
 // A row of a listbox, by its index.
 class ListboxRowSample(of T as Listbox) {
   // The row's index, from 0.
@@ -4395,15 +4491,6 @@ class ListboxDismissRequest(of T as Listbox) {
 
   // Keeps the listbox open: the press does not dismiss it.
   preventDefault()
-}
-
-// A row of a quick-open palette was picked.
-class QuickOpenPick(of T as QuickOpen) {
-  // The row's id.
-  id as String
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
 }
 
 // A span of selected text: from start up to (not including) end, and which
@@ -4747,6 +4834,12 @@ class WindowActiveChangeEvent(of T as Window) {
   // it (false): another window was clicked, or it was minimized or closed.
   active as Bool
 
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a PaletteSearch's ItemsNeeded event carries.
+class PaletteSearchItemsNeededEvent(of T as PaletteSearch) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

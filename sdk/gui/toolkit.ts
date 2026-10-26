@@ -106,12 +106,14 @@ export { TableRow } from "./internal/widgets/table-row.ts";
 export { TextArea } from "./internal/widgets/text-area.ts";
 export {
   Window,
+  type CommandPaletteOpenOptions,
   type PageSetup,
   type WindowContextSample,
   type WindowGeometry,
   type WindowKeySample,
   type WindowOptions,
 } from "./internal/widgets/window.ts";
+export { PaletteSearch } from "./internal/palette-search.ts";
 export type { WindowFrameRect } from "../platform/renderer/window-frame-contract.ts";
 export type { TextSelection } from "../platform/renderer/types.ts";
 export { Menu } from "./internal/menu-tree.ts";

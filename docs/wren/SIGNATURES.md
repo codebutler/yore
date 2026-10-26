@@ -3606,6 +3606,9 @@ The semantic application window: the program-facing content root, plus the typed
 - `command(_)` → `gui/toolkit.Window.command` — `command(id as String) as Command or Null`. The command with this id, or null.
 - `titleCommands(_)` → `gui/toolkit.Window.titleCommands` — `titleCommands(entries as List(of String))`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `getTitleCommands()` → `gui/toolkit.Window.getTitleCommands` — `getTitleCommands() as List(of String)`. The command ids and separators the title palette lists.
+- `addPaletteSearch(_)` → `gui/toolkit.Window.addPaletteSearch` — `addPaletteSearch(search as PaletteSearch)`. Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. Searches added while a view is built leave with that view's content generation.
+- `openCommandPalette()` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette()`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
+- `openCommandPalette(_)` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette(options as CommandPaletteOpenOptions)`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
 - `isShowing()` → `gui/toolkit.Window.isShowing` — `isShowing() as Bool`. Whether the window is showing on the desktop. Read in a computed or an effect, it is followed: the computed runs again when the window shows or hides.
 - `isSuspended()` → `gui/toolkit.Window.isSuspended` — `isSuspended() as Bool`. Whether nobody can see the window: minimized, on another virtual desktop, hidden, or not shown yet. The toolkit's version of xdg-toplevel's `suspended` state, for work the DISPLAY does not already pace — a simulation tick, a poll, a self-paced render worker. A display-paced worker surface needs nothing here: its frame callbacks simply stop (`Canvas.onWorkerFrameDue`). Followed like `isShowing`.
@@ -3652,6 +3655,25 @@ The semantic application window: the program-facing content root, plus the typed
 - `onKey(_)` → `gui/toolkit.Window.onKey` — `onKey(fn as Fn(WindowKeySample))`. Hears every key pressed while the window is active, before its content does; `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.
 - `onGeometryChange(_)` → `gui/toolkit.Window.onGeometryChange` — `onGeometryChange(fn as Fn(WindowFrameRect))`. The user finished moving or resizing the window: its new place and size.
 - `onContextMenu(_)` → `gui/toolkit.Window.onContextMenu` — `onContextMenu(fn as Fn(WindowContextSample))`. The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away.
+
+## PaletteSearch (class, import "gui/toolkit")
+
+A search the Command Palette offers besides its commands: a query that starts with its prefix searches its items (Wrench's symbols, a file list), and a pick reports the item's id. Give it to `Window.addPaletteSearch`.
+
+- `static new(_,_)` (Wren) — `new(prefix as String, placeholder as String)`. A search a query starting with `prefix` ("@") reaches; `placeholder` is the field's hint while it is in use.
+- `items` (Wren) — `items as List(of QuickOpenItem)`. Sets the rows the search offers; an open palette follows.
+- `items=(_)` (Wren) — `items=(value as List(of QuickOpenItem))`. Sets the rows the search offers; an open palette follows.
+- `empty` (Wren) — `empty as String or Null`. Sets what the list says when nothing matches; null for the default.
+- `empty=(_)` (Wren) — `empty=(value as String)`. Sets what the list says when nothing matches; null for the default.
+- `getPrefix()` → `gui/toolkit.PaletteSearch.getPrefix` — `getPrefix() as String`. What a query starts with to reach the search.
+- `getPlaceholder()` → `gui/toolkit.PaletteSearch.getPlaceholder` — `getPlaceholder() as String`. The field's hint while the search is in use.
+- `items(_)` → `gui/toolkit.PaletteSearch.items` — `items(rows as List(of QuickOpenItem))`. Sets the rows the search offers; an open palette follows.
+- `getItems()` → `gui/toolkit.PaletteSearch.getItems` — `getItems() as List(of QuickOpenItem)`. The rows the search offers.
+- `empty()` → `gui/toolkit.PaletteSearch.empty` — `empty()`. Sets what the list says when nothing matches; null for the default.
+- `empty(_)` → `gui/toolkit.PaletteSearch.empty` — `empty(text as String)`. Sets what the list says when nothing matches; null for the default.
+- `getEmpty()` → `gui/toolkit.PaletteSearch.getEmpty` — `getEmpty() as String or Null`. What the list says when nothing matches, or null for the default.
+- `onItemsNeeded(_)` → `gui/toolkit.PaletteSearch.onItemsNeeded` — `onItemsNeeded(fn as Fn(PaletteSearchItemsNeededEvent))`. The palette began using the search: set its items now if they change.
+- `onPick(_)` → `gui/toolkit.PaletteSearch.onPick` — `onPick(fn as Fn(QuickOpenPick))`. A row was picked: its id. The palette has closed.
 
 ## Menu (class, import "gui/toolkit")
 
@@ -4179,6 +4201,25 @@ A right-click on the window's frame (`Window.onContextMenu`): where, on the page
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops the desktop's own menu for the click. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
+## QuickOpenItem (value, import "gui/toolkit")
+
+One row of a quick-open palette.
+
+- `id` — `id as String`. The row's id: `onPick` reports it.
+- `label` — `label as String`. What the query matches, and the row's text.
+- `detail` — `detail as String or Null`. Dim text after it (a symbol's class and file).
+- `icon` — `icon as String or Null`. A glyph before it (the symbol's kind).
+- `shortcut` — `shortcut as String or Null`. The key that runs it too, at the row's end (a command's "F5").
+- `checked` — `checked as Bool or Null`. A checkmark at the row's end: a toggle that is on.
+- `disabled` — `disabled as Bool or Null`. Dims the row: it is listed but cannot be picked.
+- `opens` — `opens as Bool or Null`. A chevron at the row's end: picking it opens a list.
+
+## QuickOpenPick (value, import "gui/toolkit")
+
+A row of a quick-open palette was picked.
+
+- `id` — `id as String`. The row's id.
+
 ## ListboxRowSample (value, import "gui/toolkit")
 
 A row of a listbox, by its index.
@@ -4194,13 +4235,6 @@ A press outside an open listbox, where it would dismiss it.
 - `y` — `y as Num`. Where, down the screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Keeps the listbox open: the press does not dismiss it.
-
-## QuickOpenPick (value, import "gui/toolkit")
-
-A row of a quick-open palette was picked.
-
-- `id` — `id as String`. The row's id.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TextSelection (value, import "gui/toolkit")
 
@@ -4418,6 +4452,12 @@ What a Window's SuspendedChange event carries.
 What a Window's ActiveChange event carries.
 
 - `active` — `active as Bool`. The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PaletteSearchItemsNeededEvent (value, import "gui/toolkit")
+
+What a PaletteSearch's ItemsNeeded event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MenuOpenEvent (value, import "gui/toolkit")

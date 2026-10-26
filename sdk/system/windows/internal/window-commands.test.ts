@@ -77,6 +77,7 @@ const WINDOW_IDS = [
   "window.roll-up",
   "window.tile",
   "window.close",
+  "window.command-palette",
 ];
 
 test("every mounted window has the Window commands", async () => {
@@ -205,6 +206,7 @@ test("move-to-desktop appears only with two desktops", async () => {
       "window.tile",
       "window.move-to-desktop",
       "window.close",
+      "window.command-palette",
     ]);
     const rows = two.command("window.move-to-desktop")!.getChildren();
     expect(rows.map((row) => row.getLabel())).toEqual(["Desktop 1", "Desktop 2"]);

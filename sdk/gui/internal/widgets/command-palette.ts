@@ -1,0 +1,470 @@
+// The Command Palette (#950 retained widgets): every window's commands in one
+// searchable list, opened from the window's title and ⌘/Ctrl+Shift+P
+// (`Window.openCommandPalette`). It is built from the quick-open palette's
+// pieces (quick-open.ts) and shows the lists palette-model.ts lays out:
+//
+// - with nothing typed, the window's curated list;
+// - a submenu, All Commands or a legacy submenu as a list pushed on top, with
+//   a back row; → or Enter opens one, ← or Backspace on an empty field goes
+//   back (a no-op at the root), Escape closes;
+// - typing searches every command at the root, and only the list on top once
+//   one is pushed; a query that starts with a search's prefix searches that
+//   search's items instead (`Window.addPaletteSearch`).
+//
+// Picking a command closes the palette, gives the focus back to the widget
+// that had it, and only then runs the command, so an edit command acts on the
+// editor it came from. A disabled row is listed dimmed and does nothing.
+//
+// It is ordinary toolkit widgets (Popover, Input, ListView, Text, Icon) in the
+// menu band, so every renderer draws it the same way.
+
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { fuzzyFilter } from "../../../std/fuzzy.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import type { Command } from "../../commands.ts";
+import { captureFocus, restoreFocus } from "../focus-restore.ts";
+import type { MenuItem } from "../menu-engine.ts";
+import { sourceRows } from "../menu-tree.ts";
+import {
+  ALL_COMMANDS,
+  NO_LEGACY,
+  allCommandsList,
+  curatedList,
+  legacySubmenuList,
+  rowOpens,
+  searchRows,
+  submenuList,
+  type LegacyMenu,
+  type PaletteList,
+  type PaletteRow,
+  type PaletteWindow,
+} from "../palette-model.ts";
+import { paletteSearchNeeded, paletteSearchPicked, type PaletteSearch } from "../palette-search.ts";
+import { Box } from "./box.ts";
+import { Input } from "./input.ts";
+import type { ListView, ListViewItem } from "./list-view.ts";
+import type { ListViewRow } from "./list-view-row.ts";
+import { Popover } from "./popover.ts";
+import {
+  QUICK_OPEN_MAX_ROWS,
+  fillQuickOpenRow,
+  quickOpenFrame,
+  quickOpenList,
+  quickOpenListItem,
+  type QuickOpenItem,
+} from "./quick-open.ts";
+import { Text } from "./text.ts";
+import { foregroundColor } from "./widget.ts";
+
+/** Where a palette hangs: centred on `center`, its top at `top`. */
+export interface CommandPalettePlacement {
+  /** The horizontal centre, in screen pixels. */
+  readonly center: number;
+  /** The palette's top edge, in screen pixels. */
+  readonly top: number;
+}
+
+/** What a Command Palette lists and where it hangs. */
+export interface CommandPaletteOptions {
+  /** The window whose commands it lists. */
+  readonly window: PaletteWindow;
+  /** Where it hangs. */
+  readonly at: CommandPalettePlacement;
+  /** The window's legacy titlebar menu, read (the bridge). */
+  readonly legacy?: LegacyMenu;
+  /** The searches a typed prefix reaches. */
+  readonly searches?: readonly PaletteSearch[];
+  /** The field's text on open. */
+  readonly query?: string;
+  /** Its width in pixels (520 by default). */
+  readonly width?: number;
+}
+
+/** One row as the palette shows it now. */
+export interface PaletteEntry extends QuickOpenItem {
+  /** What the row is: a list row's kind, or "search" for a search's item. */
+  readonly kind: PaletteRow["kind"] | "search";
+  /** Whether the keys are on it (Enter picks it). */
+  readonly chosen: boolean;
+}
+
+/** What a row does when picked, and how it shows. */
+interface Shown {
+  readonly entry: Omit<PaletteEntry, "chosen" | "id">;
+  readonly marks: readonly number[];
+  /** Null: it cannot be picked (a header, a rule, a disabled row). */
+  readonly pick: (() => void) | null;
+}
+
+const PLACEHOLDER = "Search commands";
+const EMPTY = "No matching commands";
+const FLAT = { checked: false, disabled: false, opens: false } as const;
+
+let makePalette: (options: CommandPaletteOptions, environment: UiEnvironment) => CommandPalette;
+
+/**
+ * A Command Palette: a stack of lists under a query field. Open one with
+ * `openCommandPalette` (a Window opens its own with `openCommandPalette()`).
+ */
+export class CommandPalette extends Popover {
+  static {
+    makePalette = (options, environment) => new CommandPalette(options).#open(environment);
+  }
+
+  readonly #options: CommandPaletteOptions;
+  readonly #legacy: LegacyMenu;
+  readonly #searches: readonly PaletteSearch[];
+  readonly #stack = signal<readonly PaletteList[]>([]);
+  readonly #query = signal("");
+  readonly #chosen = signal<number | null>(null);
+  readonly #shown: ReadSignal<readonly Shown[]>;
+  readonly #input: Input;
+  readonly #list: ListView<string>;
+  // Bumped by every push and pop, so a legacy submenu still loading when
+  // the user moved on is not pushed.
+  #request = 0;
+
+  private constructor(options: CommandPaletteOptions) {
+    const width = options.width ?? 520;
+    const content = new Box();
+    super({
+      anchor: {
+        left: options.at.center - width / 2,
+        right: options.at.center + width / 2,
+        top: options.at.top,
+        bottom: options.at.top,
+      },
+      content,
+      placement: "bottom-start",
+      band: "menu",
+    });
+    this.#options = options;
+    this.#legacy = options.legacy ?? NO_LEGACY;
+    this.#searches = options.searches ?? [];
+    this.#shown = computed(() => this.#compute());
+    this.#stack.set([curatedList(options.window, this.#legacy.rows)]);
+    this.#query.set(options.query ?? "");
+    this.#chooseFirst();
+
+    this.#input = new Input()
+      .placeholder(PLACEHOLDER)
+      .ariaLabel(PLACEHOLDER)
+      .autocomplete("off")
+      .spellcheck(false)
+      .wFull()
+      .value(options.query ?? "")
+      .onInput((value) => {
+        this.#query.set(value);
+        this.#chooseFirst();
+      });
+    // The field's hint names the search its prefix is in.
+    this.own(
+      effect(() => {
+        const hint = this.#activeSearch()?.getPlaceholder() ?? PLACEHOLDER;
+        this.#input.placeholder(hint).ariaLabel(hint);
+      }),
+    );
+    const rows = computed((): readonly ListViewItem<string>[] =>
+      this.#shown
+        .get()
+        .map(({ entry, marks }, index) =>
+          quickOpenListItem(index, { ...entry, id: `${entry.kind}:${index}` }, marks),
+        ),
+    );
+    this.#list = quickOpenList((index, row) => this.#fill(index, row));
+    this.#list
+      .bindRows(rows)
+      .bindValue(computed(() => rows.get()[this.#chosen.get() ?? -1]?.id ?? null))
+      .onChange((key) => {
+        const index = this.#list.indexOfKey(key);
+        if (this.#shown.get()[index]?.pick) {
+          this.#chosen.set(index);
+          this.pick(index);
+        } else this.#chooseFirst();
+      })
+      .bindEmpty(computed(() => this.#activeSearch()?.getEmpty() ?? EMPTY));
+    // A search coming into use is asked for its items.
+    let using: PaletteSearch | undefined;
+    this.own(
+      effect(() => {
+        const search = this.#activeSearch();
+        if (search && search !== using) untrack(() => paletteSearchNeeded(search));
+        using = search;
+      }),
+    );
+    content.child(quickOpenFrame(width, "Command Palette", this.#input, this.#list));
+  }
+
+  /** How many lists are stacked (1: the root). */
+  depth(): number {
+    return this.#stack.get().length;
+  }
+
+  /** The rows shown now. */
+  entries(): readonly PaletteEntry[] {
+    const chosen = this.#chosen.get();
+    return this.#shown
+      .get()
+      .map((shown, index) => ({ ...shown.entry, id: String(index), chosen: index === chosen }));
+  }
+
+  /** Puts a list on top of the stack and clears the field. */
+  push(list: PaletteList): this {
+    this.#request++;
+    this.#stack.set([...this.#stack.get(), list]);
+    return this.type("");
+  }
+
+  /** Takes the top list off and clears the field; at the root it does nothing. */
+  back(): this {
+    const stack = this.#stack.get();
+    if (stack.length <= 1) return this;
+    this.#request++;
+    this.#stack.set(stack.slice(0, -1));
+    return this.type("");
+  }
+
+  /** Sets the field's text, as if it was typed. */
+  type(text: string): this {
+    if (this.#input.getValue() !== text) this.#input.value(text);
+    this.#query.set(text);
+    this.#chooseFirst();
+    return this;
+  }
+
+  /** Picks the row at `index`, as a click on it would. */
+  pick(index: number): this {
+    this.#shown.get()[index]?.pick?.();
+    return this;
+  }
+
+  #open(environment: UiEnvironment): this {
+    const focus = captureFocus(environment);
+    const offKeys = environment.services.keyboard.push("command-palette", (e) => {
+      if (e.kind !== "down") return;
+      return this.#key(e.key);
+    });
+    this.openOverlay(environment);
+    this.onDismiss(() => {
+      offKeys();
+      restoreFocus(focus);
+    });
+    const end = this.#input.getValue().length;
+    this.#input.focus().setTextSelection({ start: end, end });
+    return this;
+  }
+
+  #key(key: string): boolean {
+    const chosen = this.#chosen.get();
+    const empty = this.#query.get() === "";
+    switch (key) {
+      case "ArrowDown":
+        this.#move(1);
+        break;
+      case "ArrowUp":
+        this.#move(-1);
+        break;
+      case "PageDown":
+        this.#move(10);
+        break;
+      case "PageUp":
+        this.#move(-10);
+        break;
+      case "Enter":
+        if (chosen !== null) this.pick(chosen);
+        return true;
+      case "ArrowRight": {
+        const row = chosen === null ? undefined : this.#shown.get()[chosen];
+        if (!row?.entry.opens || !row.pick) return false;
+        row.pick();
+        return true;
+      }
+      case "ArrowLeft":
+      case "Backspace":
+        if (!empty || this.depth() <= 1) return false;
+        this.back();
+        return true;
+      default:
+        return false;
+    }
+    const now = this.#chosen.get();
+    if (now !== null) this.#list.childNodes[now]?.scrollIntoView();
+    return true;
+  }
+
+  /** Puts the keys on the first row that can be picked, past a back row. */
+  #chooseFirst(): void {
+    const shown = untrack(() => this.#shown.get());
+    let first = shown.findIndex((row) => row.pick !== null && row.entry.kind !== "back");
+    if (first < 0) first = shown.findIndex((row) => row.pick !== null);
+    this.#chosen.set(first < 0 ? null : first);
+  }
+
+  /** Moves the choice by `by` pickable rows. */
+  #move(by: number): void {
+    const pickable = this.#shown.get().flatMap((shown, i) => (shown.pick ? [i] : []));
+    if (!pickable.length) return;
+    const now = this.#chosen.get();
+    const at = now === null ? -1 : pickable.indexOf(now);
+    this.#chosen.set(pickable[Math.max(0, Math.min(pickable.length - 1, at + by))]!);
+  }
+
+  #activeSearch(): PaletteSearch | undefined {
+    const query = this.#query.get();
+    return this.#searches.find(
+      (search) => search.getPrefix() !== "" && query.startsWith(search.getPrefix()),
+    );
+  }
+
+  /** Closes the palette (the focus goes back), then runs what was picked. */
+  #finish(run: () => void): void {
+    this.close();
+    run();
+  }
+
+  #pushLegacy(title: string, source: NonNullable<MenuItem["items"]>): void {
+    const request = ++this.#request;
+    void sourceRows(source).then((rows) => {
+      if (request === this.#request && this.lifecycle === "mounted")
+        this.push(legacySubmenuList(title, rows));
+    });
+  }
+
+  /** What the palette shows for the current list and query. */
+  #compute(): readonly Shown[] {
+    const stack = this.#stack.get();
+    const top = stack.at(-1);
+    if (!top) return [];
+    const query = this.#query.get();
+    const search = this.#activeSearch();
+    if (search) {
+      const text = query.slice(search.getPrefix().length).trimStart();
+      return fuzzyFilter(text, search.getItems(), (item) => item.label)
+        .slice(0, QUICK_OPEN_MAX_ROWS)
+        .map(({ item, marks }) => ({
+          entry: { ...FLAT, ...item, kind: "search" },
+          marks,
+          pick: item.disabled
+            ? null
+            : () => this.#finish(() => paletteSearchPicked(search, item.id)),
+        }));
+    }
+    if (query.trim() === "") return top.rows.map((row) => this.#row(row));
+    const scope = stack.length > 1 ? top : "everything";
+    return searchRows(query, scope, this.#options.window, this.#legacy.leaves)
+      .slice(0, QUICK_OPEN_MAX_ROWS)
+      .map((hit) => ({
+        ...(hit.row.kind === "command"
+          ? this.#command(hit.row.command, hit.label, true)
+          : this.#legacyRow(hit.row.row, hit.label)),
+        marks: hit.marks,
+      }));
+  }
+
+  #row(row: PaletteRow): Shown {
+    switch (row.kind) {
+      case "command":
+        return this.#command(row.command, row.command.getLabel(), false);
+      case "legacy":
+        return this.#legacyRow(row.row, row.row.label ?? "");
+      case "header":
+        return { entry: { ...FLAT, kind: "header", label: row.text }, marks: [], pick: null };
+      case "separator":
+        return { entry: { ...FLAT, kind: "separator", label: "" }, marks: [], pick: null };
+      case "back":
+        return {
+          entry: { ...FLAT, kind: "back", label: "Back", icon: "chevron-left" },
+          marks: [],
+          pick: () => this.back(),
+        };
+      case "all-commands":
+        return {
+          entry: { ...FLAT, kind: "all-commands", label: ALL_COMMANDS, opens: true },
+          marks: [],
+          pick: () => this.push(allCommandsList(this.#options.window)),
+        };
+    }
+  }
+
+  /** A command's row; search results show its group as detail. */
+  #command(command: Command, label: string, detail: boolean): Shown {
+    const enabled = command.isEnabled();
+    const icon = command.getIcon();
+    const hint = command.shortcutHint();
+    const group = command.getGroup();
+    const submenu = command.getSubmenu();
+    const pick = !enabled
+      ? null
+      : command.getChildren().length
+        ? () => void this.push(submenuList(command))
+        : submenu
+          ? () => this.#pushLegacy(command.getLabel(), submenu)
+          : () => this.#finish(() => void command.run());
+    return {
+      entry: {
+        kind: "command",
+        label,
+        ...(icon ? { icon } : {}),
+        ...(hint ? { shortcut: hint } : {}),
+        ...(detail && group ? { detail: group } : {}),
+        checked: command.isChecked() === true,
+        disabled: !enabled,
+        opens: rowOpens({ kind: "command", command }),
+      },
+      marks: [],
+      pick,
+    };
+  }
+
+  /** A legacy titlebar menu row's row. */
+  #legacyRow(item: MenuItem, label: string): Shown {
+    const run = item.action ?? item.run;
+    const items = item.items;
+    const pick = item.disabled
+      ? null
+      : items !== undefined
+        ? () => this.#pushLegacy(item.label ?? "", items)
+        : run
+          ? () => this.#finish(run)
+          : null;
+    return {
+      entry: {
+        kind: "legacy",
+        label,
+        ...(item.iconName ? { icon: item.iconName } : {}),
+        ...(item.shortcut ? { shortcut: item.shortcut } : {}),
+        checked: !!item.indicator && !!item.current,
+        disabled: !!item.disabled,
+        opens: items !== undefined,
+      },
+      marks: [],
+      pick,
+    };
+  }
+
+  /** Fills one list row: a rule, a header, or a quick-open row. */
+  #fill(index: number, row: ListViewRow): void {
+    const shown = untrack(() => this.#shown.get())[index];
+    if (!shown) return;
+    const { entry, marks } = shown;
+    if (entry.kind === "separator") {
+      row
+        .plain()
+        .padY(3)
+        .child(new Box().h(1).grow().background(foregroundColor(0.15)));
+    } else if (entry.kind === "header") {
+      row.plain().padX(10).padT(6).padB(2).child(new Text(entry.label).style("section"));
+    } else fillQuickOpenRow(row, { ...entry, id: String(index) }, marks);
+  }
+}
+
+/**
+ * Opens a Command Palette on the desktop's floating layer: the window's
+ * curated list, searchable, in the menu band.
+ */
+export function openCommandPalette(
+  options: CommandPaletteOptions,
+  environment: UiEnvironment,
+): CommandPalette {
+  return makePalette(options, environment);
+}

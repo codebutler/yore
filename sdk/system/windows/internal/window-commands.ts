@@ -1,6 +1,7 @@
 // window-commands.ts — the Window commands every app window carries, and the
 // menus built from them. Minimize, Maximize/Restore, Roll Up/Unroll, Tile ▸,
-// Move to Desktop ▸ and Close are ordinary `Command`s in group "Window", so the
+// Move to Desktop ▸, Close and Command Palette (⌘/Ctrl+Shift+P, which neither
+// the palette nor the titlebar menu lists) are ordinary `Command`s in group "Window", so the
 // title palette, the Maximize button's right-click menu and the titlebar's
 // right-click menu all list the same rows. The window system registers them
 // when it mounts an app window (never a dialog, sheet or alert), outside any
@@ -10,6 +11,7 @@ import { effect, type Dispose } from "../../../std/signal.ts";
 import { Command } from "../../../gui/commands.ts";
 import { Menu, type Window } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
+import { COMMAND_PALETTE_ID } from "../../../gui/internal/palette-model.ts";
 import type { DesktopInfo } from "../../desktops.ts";
 
 /** The group the Window commands are filed under. */
@@ -129,6 +131,15 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
       .onRun(() => actions.close(win)),
   );
 
+  // ⌘/Ctrl+Shift+P: the window's Command Palette. Not a row of the palette
+  // itself, nor of the titlebar's right-click menu.
+  add(
+    new Command(COMMAND_PALETTE_ID, "Command Palette")
+      .icon("search")
+      .shortcut("mod+shift+p")
+      .onRun(() => void win.openCommandPalette()),
+  );
+
   for (const command of commands) win.addCommand(command);
   return () => {
     for (const stop of stops.splice(0)) stop();
@@ -160,7 +171,9 @@ export function windowFrameMenu(
   const menu = new Menu();
   let rows = 0;
   for (const group of groups) {
-    const commands = win.commands().filter((command) => command.getGroup() === group);
+    const commands = win
+      .commands()
+      .filter((command) => command.getGroup() === group && command.id !== COMMAND_PALETTE_ID);
     if (!commands.length) continue;
     if (rows) menu.add(new Menu().separator());
     for (const command of commands) menu.add(command.menuItem());

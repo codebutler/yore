@@ -48,6 +48,14 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
 import { openMenu } from "../menu-engine.ts";
 import { menuForShortcut, type Menu } from "../menu-tree.ts";
+import type { Bounds } from "../floating-layer.ts";
+import { NO_LEGACY, readLegacyMenu, type LegacyMenu } from "../palette-model.ts";
+import {
+  openCommandPalette as openPaletteOverlay,
+  type CommandPalette,
+} from "./command-palette.ts";
+import type { PaletteSearch } from "../palette-search.ts";
+import { quickOpenWidth } from "./quick-open.ts";
 import type { Command } from "../../commands.ts";
 import { chordMatches, parseChord } from "../../shortcuts.ts";
 import { WindowBody } from "./window-body.ts";
@@ -73,6 +81,41 @@ interface GenerationMark {
   readonly handler: WindowKeyHandler | null;
   readonly commands: readonly Command[];
   readonly commandKeys: boolean;
+  readonly searches: readonly PaletteSearch[];
+}
+
+/** How `Window.openCommandPalette` opens the palette. */
+export interface CommandPaletteOpenOptions {
+  /** The field's text on open; a search's prefix opens on that search. */
+  readonly query?: string;
+  /** Where it hangs: under the title ("title"), or from the top of the
+   *  window's content ("center", the default). */
+  readonly anchor?: "title" | "center";
+}
+
+/** What `WindowSystem.openCommandPalette` takes: the public options, or a
+ *  box to hang under (the title pill the frame reported a press on). */
+export interface WindowCommandPaletteRequest {
+  /** The field's text on open. */
+  readonly query?: string;
+  /** The box the palette hangs under, centred; null: the window's content top. */
+  readonly anchor?: Bounds | null;
+}
+
+// The bridge to a window's legacy titlebar menu (the rows a document window's
+// `extraMenuItems`, an auxiliary title menu or `Window.menu()` gives), shown
+// as a section of the Command Palette until those hooks are deleted. The
+// document system binds it; a window it gives nothing for shows `getMenu()`.
+type LegacyTitleMenu = (window: Window) => Menu | Promise<Menu | null> | null;
+let legacyTitleMenu: LegacyTitleMenu | null = null;
+
+/** Binds the window system's legacy titlebar menu for the Command Palette
+ *  (the transitional bridge); the returned disposer unbinds it. */
+export function bindLegacyTitleMenu(provider: LegacyTitleMenu): Dispose {
+  legacyTitleMenu = provider;
+  return () => {
+    if (legacyTitleMenu === provider) legacyTitleMenu = null;
+  };
 }
 
 /** A key pressed while the window is active (`Window.onKey`). */
@@ -215,6 +258,13 @@ export interface WindowSystem {
   onFrameMenu(handler: (point: { readonly x: number; readonly y: number }) => void): Dispose;
   /** Whether the window can roll up to its titlebar (it has a collapse button). */
   canCollapse(): boolean;
+  /** Opens the window's Command Palette, hung under `anchor` when one is
+   *  given (the title pill's box). An open palette closes first. */
+  openCommandPalette(request?: WindowCommandPaletteRequest): Window;
+  /** Closes the window's Command Palette; false when none was open. */
+  closeCommandPalette(): boolean;
+  /** The window's open Command Palette, or null. */
+  commandPalette(): CommandPalette | null;
   /** `frameState()` as a reactive read (null while the frame is not mounted):
    *  an effect that calls it runs again when the state changes. */
   watchFrameState(): Readonly<WindowFrameProjectionState> | null;
@@ -329,6 +379,9 @@ export class Window extends WindowBody {
         onFrameContextMenu: (handler) => w.#frameContextMenu(handler),
         onFrameMenu: (handler) => w.#onFrameMenu(handler),
         canCollapse: () => windowCanCollapse(w.#frameOptions),
+        openCommandPalette: (request = {}) => w.#openPalette(request),
+        closeCommandPalette: () => w.#closePalette(),
+        commandPalette: () => w.#palette,
         watchFrameState: () => {
           w.#frameStateTick.get();
           return w.#frame.lifecycle === "mounted" && w.#frame._root !== null
@@ -701,6 +754,117 @@ export class Window extends WindowBody {
   /** The command ids and separators the title palette lists. */
   getTitleCommands(): readonly string[] {
     return this.#titleCommands.get();
+  }
+
+  #paletteSearches: readonly PaletteSearch[] = [];
+  #palette: CommandPalette | null = null;
+  #paletteRequest = 0;
+
+  /**
+   * Adds a search to the window's Command Palette: a query that starts with
+   * its prefix searches its items instead of the commands, and a pick
+   * reports the item's id. Searches added while a view is built leave with
+   * that view's content generation.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for PaletteSearch, Window
+   * var notes = PaletteSearch.new("@", "Go to a note").items([{"id": "a", "label": "Apples"}])
+   * var win = Window.new().title("Notes").addPaletteSearch(notes)
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { PaletteSearch, Window } from "../../sdk/gui/toolkit.ts";
+   * const notes = new PaletteSearch("@", "Go to a note").onPick(({ id }) => console.log(id));
+   * new Window().title("Notes").addPaletteSearch(notes);
+   * ```
+   */
+  addPaletteSearch(search: PaletteSearch): this {
+    this.#paletteSearches = [...this.#paletteSearches, search];
+    return this;
+  }
+
+  /**
+   * Opens the window's Command Palette: its commands, the curated ones
+   * first, searchable as you type. It hangs under the title ("title") or
+   * from the top of the window's content ("center", the default); a query
+   * opens it with that text typed. The window must be showing.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * var win = Window.new().title("Notes")
+   * if (false) win.openCommandPalette({"anchor": "title"})
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Window } from "../../sdk/gui/toolkit.ts";
+   * const win = new Window().title("Notes");
+   * if (win.isShowing()) win.openCommandPalette({ query: "save" });
+   * ```
+   */
+  openCommandPalette(options: CommandPaletteOpenOptions = {}): this {
+    const anchor = options.anchor === "title" ? this.#titleBounds() : null;
+    return this.#openPalette({ ...(options.query ? { query: options.query } : {}), anchor });
+  }
+
+  /** The title pill's box, or null when the frame shows none. */
+  #titleBounds(): Bounds | null {
+    const nodes: WidgetNode[] = [...this.#frame.childNodes];
+    for (const node of nodes) {
+      if (node.kind === "window-title") {
+        const box = node.measure();
+        return box.right > box.left ? box : null;
+      }
+      nodes.push(...node.childNodes);
+    }
+    return null;
+  }
+
+  #openPalette(request: WindowCommandPaletteRequest): this {
+    this.#closePalette();
+    const ticket = ++this.#paletteRequest;
+    const environment = this.requireEnvironment();
+    const open = (legacy: LegacyMenu) => {
+      if (ticket !== this.#paletteRequest || this.#frame.lifecycle !== "mounted") return;
+      const content = this.measure();
+      const anchor = request.anchor ?? null;
+      const palette = openPaletteOverlay(
+        {
+          window: this,
+          at: anchor
+            ? { center: (anchor.left + anchor.right) / 2, top: anchor.bottom + 2 }
+            : { center: (content.left + content.right) / 2, top: content.top + 4 },
+          width: quickOpenWidth(content),
+          legacy,
+          searches: this.#paletteSearches,
+          ...(request.query ? { query: request.query } : {}),
+        },
+        environment,
+      );
+      this.#palette = palette;
+      palette.onDismiss(() => {
+        if (this.#palette === palette) this.#palette = null;
+      });
+    };
+    const menu = legacyTitleMenu?.(this) ?? this.#menu;
+    if (!menu) open(NO_LEGACY);
+    else
+      void Promise.resolve(menu)
+        .then((source) => (source ? readLegacyMenu(source) : NO_LEGACY))
+        .then(open);
+    return this;
+  }
+
+  #closePalette(): boolean {
+    this.#paletteRequest++;
+    const palette = this.#palette;
+    this.#palette = null;
+    if (!palette) return false;
+    palette.close();
+    return true;
   }
 
   protected override printDefaults(): PrintOptions {
@@ -1078,12 +1242,14 @@ export class Window extends WindowBody {
       handler: this.#keyHandler,
       commands: untrack(() => this.#commands.get()),
       commandKeys: this.#commandKeys,
+      searches: this.#paletteSearches,
     };
     return mark;
   }
 
   override _contentGenerationDisposed(mark: unknown): void {
-    const { handler, commands, commandKeys } = mark as GenerationMark;
+    const { handler, commands, commandKeys, searches } = mark as GenerationMark;
+    this.#paletteSearches = searches;
     if (handler !== this.#keyHandler) this.#setKeyHandler(handler);
     // Commands a view added while it was built go with it; the kernel has
     // already dropped the key handler a view's first command installed.

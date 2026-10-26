@@ -18,6 +18,20 @@ import { PNG } from "pngjs";
 // first past 5s. Only this hook gets the long timeout.
 beforeAll(() => loadCalculatorHost(), 60_000);
 
+// A retained RGBA8 window image adds one premultiply/composite rounding
+// boundary. Permit one RGB code value, while keeping alpha exact.
+function expectCompositedPixel(actual: ArrayLike<number>, expected: readonly number[]): void {
+  for (let channel = 0; channel < 3; channel++)
+    expect(Math.abs(actual[channel]! - expected[channel]!)).toBeLessThanOrEqual(1);
+  expect(actual[3]).toBe(expected[3]);
+}
+
+// Whole glyph edges may accumulate five code values across nested alpha layers
+// when the adaptive cache switches between direct and retained paint.
+function sameCompositedPixel(a: Buffer, b: Buffer): boolean {
+  return a[3] === b[3] && [0, 1, 2].every((i) => Math.abs(a[i]! - b[i]!) <= 5);
+}
+
 test("isolated host handles real frame-control clicks and renders visibility transitions", async () => {
   const out = mkdtempSync(join(tmpdir(), "yore-frame-policy-"));
   try {
@@ -43,7 +57,7 @@ test("isolated host handles real frame-control clicks and renders visibility tra
     const keyIndex = (keyY * initial.width + keyX) * 4;
     const activeKey = [...initial.data.subarray(keyIndex, keyIndex + 4)];
     const hostBackground = [...initial.data.subarray(0, 4)];
-    expect([...inactive.data.subarray(keyIndex, keyIndex + 4)]).toEqual([
+    expectCompositedPixel(inactive.data.subarray(keyIndex, keyIndex + 4), [
       ...activeKey
         .slice(0, 3)
         .map((channel, index) => Math.round(channel * 0.92 + hostBackground[index] * 0.08)),
@@ -60,7 +74,8 @@ test("isolated host handles real frame-control clicks and renders visibility tra
       for (let y = 0; y < initial.height; y++)
         for (let x = 0; x < initial.width; x++) {
           const i = (y * initial.width + x) * 4;
-          if (hover.data.subarray(i, i + 4).equals(initial.data.subarray(i, i + 4))) continue;
+          if (sameCompositedPixel(hover.data.subarray(i, i + 4), initial.data.subarray(i, i + 4)))
+            continue;
           changed++;
           expect(x).toBeGreaterThanOrEqual(node.rect.left + 16);
           expect(x).toBeLessThan(node.rect.right + 16);
@@ -84,7 +99,10 @@ test("isolated host handles real frame-control clicks and renders visibility tra
       expect(restored.height).toBe(initial.height);
       // The pointer remains over the initiating frame control. Restoration
       // must reproduce that complete pre-transition frame, including hover.
-      expect(restored.data.equals(hovered.data)).toBe(true);
+      for (let i = 0; i < restored.data.length; i += 4)
+        expect(
+          sameCompositedPixel(restored.data.subarray(i, i + 4), hovered.data.subarray(i, i + 4)),
+        ).toBe(true);
     }
   } finally {
     rmSync(out, { recursive: true, force: true });
@@ -154,7 +172,10 @@ test("calculator operation scenarios paint results and clear the pending operato
       for (let y = 49; y < 90; y++)
         for (let x = 29; x < 205; x++) {
           const i = (y * initial.width + x) * 4;
-          if (!initial.data.subarray(i, i + 4).equals(painted.data.subarray(i, i + 4))) changed++;
+          if (
+            !sameCompositedPixel(initial.data.subarray(i, i + 4), painted.data.subarray(i, i + 4))
+          )
+            changed++;
         }
       if (sample.name === "clear") expect(changed).toBe(0);
       else expect(changed).toBeGreaterThan(0);
@@ -168,8 +189,8 @@ test("calculator operation scenarios paint results and clear the pending operato
     const x = Math.floor(plus.rect.left) + 16 + 5;
     const y = Math.floor(plus.rect.top) + 16 + 5;
     const index = (y * pending.width + x) * 4;
-    expect([...pending.data.subarray(index, index + 4)]).toEqual([185, 197, 219, 255]);
-    expect([...cleared.data.subarray(index, index + 4)]).toEqual([228, 234, 242, 255]);
+    expectCompositedPixel(pending.data.subarray(index, index + 4), [185, 197, 219, 255]);
+    expectCompositedPixel(cleared.data.subarray(index, index + 4), [228, 234, 242, 255]);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

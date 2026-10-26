@@ -1,3 +1,8 @@
+import { SkiaTextTiles } from "./skia-text-tiles.ts";
+import { SkiaTextRasterThread } from "./skia-text-raster-thread.ts";
+import { hasModuleWorkerFactory } from "../make-worker.ts";
+import { wordAround } from "./word-boundary.ts";
+import { SkiaDeferredMeasure, type TextMeasureScope } from "./skia-deferred-measure.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaCanvas as Canvas,
@@ -6,7 +11,9 @@ import type {
 } from "./skia-api.ts";
 import {
   SkiaParagraphText,
+  DRAW_CACHE_CODE_UNITS,
   type MissingGlyphSink,
+  type ParagraphRangeFormat,
   type ParagraphSelection,
   type ParagraphSelectionText,
   type StyledParagraph,
@@ -29,6 +36,66 @@ export class SkiaText {
   readonly #fonts: NativeFontCollection;
   #disposed = false;
   #fontRevision = 0;
+  #measurementRevision = 0;
+  readonly #fallbackIds = new Set<string>();
+  #fallbackPainted = false;
+  #rasterThread: SkiaTextRasterThread | null = null;
+  #tiles: SkiaTextTiles | null = null;
+  #deferred: SkiaDeferredMeasure | null = null;
+  readonly #measurementListeners = new Set<() => void>();
+  #assets: NativeFontAssets<NonNullable<TypographyState["family"]>>;
+
+  get measurementRevision(): number {
+    return this.#measurementRevision;
+  }
+  onMeasurementsChanged(listener: () => void): () => void {
+    this.#measurementListeners.add(listener);
+    return () => this.#measurementListeners.delete(listener);
+  }
+  #resetDeferred(): void {
+    this.#deferred?.dispose();
+    this.#rasterThread?.dispose();
+    const tiles = this.#tiles;
+    this.#deferred = null;
+    this.#tiles = null;
+    this.#rasterThread = null;
+    tiles?.dispose();
+    // Browser CanvasKit owns its own worker; native's paragraph backend has
+    // a separate asynchronous shaping contract and never starts a web worker.
+    if (!hasModuleWorkerFactory()) return;
+    const raster = (this.#rasterThread = new SkiaTextRasterThread(this.#assets));
+    this.#tiles = new SkiaTextTiles(
+      this.kit,
+      (input, tile, selection) => raster.raster(input, tile, selection),
+      () => {
+        for (const listener of this.#measurementListeners) listener();
+      },
+      (input) => raster.drop(input),
+      (input, metrics) => this.#deferred?.complete(input, metrics) ?? false,
+    );
+    this.#deferred = new SkiaDeferredMeasure(
+      ({ text, style, width, styled, wrap }) =>
+        this.#paragraph.measure(text, style, width, styled, wrap),
+      (request) => raster.measure(request, this.#tiles?.inputForMeasurement(request)),
+      () => {
+        this.#measurementRevision++;
+        for (const listener of this.#measurementListeners) listener();
+      },
+    );
+  }
+  #measure(
+    text: string,
+    style: TypographyState,
+    width?: number,
+    styled: StyledParagraph | null = null,
+    wrap: readonly WrapBand[] | null = null,
+    scope?: TextMeasureScope,
+  ) {
+    return this.#deferred
+      ? this.#deferred.measure({ text, style, width, styled, wrap }, scope)
+      : this.#paragraph.measure(text, style, width, styled, wrap);
+  }
+
   readonly #pendingLayouts = new Set<Promise<unknown>>();
 
   constructor(
@@ -39,12 +106,14 @@ export class SkiaText {
     /** Where a character no bundled face draws is reported (once each). */
     options: { readonly missingGlyphs?: MissingGlyphSink } = {},
   ) {
+    this.#assets = "stacks" in faces ? faces : singleFaceFontAssets(faces);
     this.#fonts = new NativeFontCollection(
       kit,
       "stacks" in faces ? faces : singleFaceFontAssets(faces),
     );
     try {
       this.#paragraph = new SkiaParagraphText(kit, this.#fonts, options);
+      this.#resetDeferred();
     } catch (error) {
       this.#fonts.dispose();
       throw error;
@@ -53,11 +122,17 @@ export class SkiaText {
 
   /** A frame starts drawing (see `SkiaParagraphText.beginFrame`). */
   beginFrame(): void {
-    if (!this.#disposed) this.#paragraph.beginFrame();
+    if (!this.#disposed) {
+      this.#paragraph.beginFrame();
+      this.#tiles?.beginFrame();
+      this.#fallbackPainted = false;
+    }
   }
 
   get resourceCount(): number {
-    return this.#disposed ? 0 : 1 + this.#paragraph.resourceCount;
+    return this.#disposed
+      ? 0
+      : 1 + this.#paragraph.resourceCount + (this.#tiles?.resourceCount ?? 0);
   }
 
   /** Document fonts must be registered in the same provider that shapes them. */
@@ -112,6 +187,18 @@ export class SkiaText {
     await this.layoutsSettled();
     if (this.#disposed) throw new Error("Text renderer is disposed");
     this.#fonts.registerFallbackFont(id, bytes);
+    this.#fallbackIds.add(id);
+    this.#assets = {
+      ...this.#assets,
+      faces: { ...this.#assets.faces, [id]: bytes },
+      stacks: Object.fromEntries(
+        Object.entries(this.#assets.stacks).map(([role, stack]) => [
+          role,
+          [...new Set([...stack, id])],
+        ]),
+      ),
+    };
+    this.#resetDeferred();
     this.#paragraph.invalidateFontCaches();
     this.#fontRevision++;
   }
@@ -136,6 +223,19 @@ export class SkiaText {
       readonly string[],
     ][])
       if (this.#fonts.has(role)) this.#fonts.replaceStack(role, stack);
+    this.#assets = {
+      ...this.#assets,
+      stacks: {
+        ...this.#assets.stacks,
+        ...Object.fromEntries(
+          Object.entries(stacks).map(([role, stack]) => [
+            role,
+            [...new Set([...stack, ...this.#fallbackIds])],
+          ]),
+        ),
+      },
+    };
+    this.#resetDeferred();
     this.#paragraph.invalidateFontCaches();
     this.#fontRevision++;
   }
@@ -145,9 +245,10 @@ export class SkiaText {
     value: string,
     style: TypographyState,
     styled: StyledParagraph | null = null,
+    scope?: TextMeasureScope,
   ): { minWidth: number; maxWidth: number } {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    const metrics = this.#paragraph.measure(value, style, undefined, styled);
+    const metrics = this.#measure(value, style, undefined, styled, null, scope);
     return { minWidth: metrics.minContentWidth, maxWidth: metrics.maxContentWidth };
   }
 
@@ -157,14 +258,16 @@ export class SkiaText {
     availableWidth?: number,
     styled: StyledParagraph | null = null,
     wrap: readonly WrapBand[] | null = null,
+    scope?: TextMeasureScope,
   ): TextMetrics {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    const { width, height, baseline } = this.#paragraph.measure(
+    const { width, height, baseline } = this.#measure(
       text,
       style,
       availableWidth,
       styled,
       wrap,
+      scope,
     );
     return { width, height, baseline };
   }
@@ -181,8 +284,59 @@ export class SkiaText {
     styledPaint: StyledParagraphPaint | null = null,
     wrap: readonly WrapBand[] | null = null,
     selection: ParagraphSelection | null = null,
+    scope?: TextMeasureScope,
   ): TextMetrics {
     if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (
+      this.#tiles &&
+      text.length > DRAW_CACHE_CODE_UNITS &&
+      canvas.getDeviceClipBounds &&
+      canvas.getTotalMatrix
+    ) {
+      const metrics = this.#measure(text, style, width, styled, wrap, scope);
+      const colors: Record<string, readonly number[]> = {};
+      if (styled && styledPaint) {
+        const formats: readonly ParagraphRangeFormat[] = [
+          ...styled.state.ranges.map((r) => r.format),
+          ...styled.state.links.map((l) => l.hover ?? {}),
+        ];
+        for (const range of formats) {
+          for (const value of [range.foreground, range.background, range.decorationColor])
+            if (value !== undefined)
+              colors[JSON.stringify(value)] = Array.from(styledPaint.color(value));
+        }
+      }
+      this.#tiles.draw(
+        canvas,
+        { text, style, width, color: Array.from(paint.getColor()), colors, styled, wrap },
+        x,
+        top,
+        metrics,
+        selection,
+        styledPaint,
+        scope,
+        (tile) => {
+          if (this.#fallbackPainted) return;
+          this.#fallbackPainted = true;
+          // A failed worker must not erase the document or force a full
+          // synchronous layout. Show a bounded excerpt at the viewport until
+          // the transport recovers. Its offset is provisional, like sizing.
+          const size = typeof style.size === "number" ? style.size : 14;
+          const line = Math.floor(tile.top / (size * 1.5));
+          const start = Math.min(text.length, line * Math.max(1, Math.floor(width / (size * 0.5))));
+          this.#paragraph.draw(
+            canvas,
+            text.slice(start, start + 256),
+            style,
+            x,
+            top + tile.top,
+            width,
+            paint.getColor(),
+          );
+        },
+      );
+      return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
+    }
     const metrics = this.#paragraph.draw(
       canvas,
       text,
@@ -300,6 +454,8 @@ export class SkiaText {
     wrap: readonly WrapBand[] | null = null,
   ): number | null {
     if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (this.#tiles && text.length > DRAW_CACHE_CODE_UNITS)
+      return this.#tiles.hit({ text, style, width, styled, wrap }, x, y)?.link ?? null;
     return this.#paragraph.linkAt(text, style, width, styled, x, y, wrap);
   }
 
@@ -314,6 +470,12 @@ export class SkiaText {
     wrap: readonly WrapBand[] | null = null,
   ): string {
     if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (this.#tiles && text.length > DRAW_CACHE_CODE_UNITS) {
+      const index = this.#tiles.hit({ text, style, width, styled, wrap }, x, y)?.index;
+      return index == null
+        ? ""
+        : wordAround(this.#paragraph.selectionText(text, style, styled).words, index);
+    }
     return this.#paragraph.wordAt(text, style, width, styled, x, y, wrap);
   }
 
@@ -329,6 +491,9 @@ export class SkiaText {
     wrap: readonly WrapBand[] | null = null,
   ): number {
     if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (style.vertical) return 0;
+    if (this.#tiles && text.length > DRAW_CACHE_CODE_UNITS)
+      return this.#tiles.hit({ text, style, width, styled, wrap }, x, y)?.offset ?? 0;
     return this.#paragraph.offsetAt(text, style, width, styled, x, y, wrap);
   }
 
@@ -347,7 +512,15 @@ export class SkiaText {
     if (this.#pendingLayouts.size)
       throw new Error("Text layouts must be awaited before renderer disposal");
     this.#disposed = true;
+    this.#deferred?.dispose();
+    this.#rasterThread?.dispose();
+    this.#measurementListeners.clear();
     const errors: unknown[] = [];
+    try {
+      this.#tiles?.dispose();
+    } catch (error) {
+      errors.push(error);
+    }
     try {
       this.#paragraph.dispose();
     } catch (error) {

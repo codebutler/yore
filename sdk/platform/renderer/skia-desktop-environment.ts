@@ -77,6 +77,8 @@ interface SkiaDesktopEnvironmentCommonOptions {
   readonly pointerLockHost?: SkiaTarget["pointerLockHost"];
   readonly audioMedia?: SkiaTarget["audioMedia"];
   readonly kit: CanvasKit;
+  /** Stable native GPU owner across transient presentation drawables. */
+  readonly pictureContext?: object;
   readonly effects?: SkiaEffectMeshBackend;
   readonly text: SkiaDesktopResource<SkiaText>;
   readonly services: SkiaDesktopResource<Omit<UiEnvironmentServices, "geometry">>;
@@ -561,6 +563,7 @@ export async function createSkiaDesktopEnvironment(
     pointerLockHost: options.pointerLockHost,
     audioMedia: options.audioMedia,
     kit: options.kit,
+    pictureContext: options.pictureContext,
     get surface() {
       if (disposed) throw new Error("Skia desktop environment is disposed");
       const surface = acquiredFrame?.surface ?? activeFrame?.snapshot.surface;

@@ -7,6 +7,8 @@ import {
   lineColLabel,
   wordsLabel,
   charsLabel,
+  markdownPreviewNotice,
+  MARKDOWN_AUTO_PREVIEW_LIMIT_BYTES,
 } from "./text-model.ts";
 
 test("pathLabel takes the basename, falls back to 'Text'", () => {
@@ -51,4 +53,21 @@ test("count labels pluralize", () => {
   expect(wordsLabel(statusCounts("one two", 1, 1))).toBe("2 words");
   expect(charsLabel(statusCounts("x", 1, 1))).toBe("1 char");
   expect(charsLabel(statusCounts("xy", 1, 1))).toBe("2 chars");
+  const large = statusCounts("word ".repeat(30_000), 4, 2);
+  expect(large.words).toBeNull();
+  expect(wordsLabel(large)).toBe("Word count paused");
+});
+
+test("large and binary Markdown starts with preview off but ordinary Markdown does not", () => {
+  expect(markdownPreviewNotice("# Notes\n\nSome prose.\n")).toBeNull();
+  expect(markdownPreviewNotice("a".repeat(MARKDOWN_AUTO_PREVIEW_LIMIT_BYTES))).toBeNull();
+  expect(markdownPreviewNotice("a".repeat(MARKDOWN_AUTO_PREVIEW_LIMIT_BYTES + 1))).toContain(
+    "large",
+  );
+  expect(markdownPreviewNotice("界".repeat(175_000))).toContain("large");
+  expect(markdownPreviewNotice("# Notes\u0000data")).toContain("binary");
+  expect(markdownPreviewNotice("a".repeat(9000) + "\ufffd" + "b".repeat(9000))).toBeNull();
+  expect(markdownPreviewNotice("a".repeat(2047) + "😀界" + "b".repeat(2047))).toBeNull();
+  expect(markdownPreviewNotice("# Notes\fNew page")).toBeNull();
+  expect(markdownPreviewNotice("# Notes\n\nA tab\tand a line.\n")).toBeNull();
 });

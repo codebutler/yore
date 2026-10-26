@@ -11,6 +11,7 @@ for (const path of [
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     const { code } = transform(source, {
       transforms: ["typescript"],
+      disableESTransforms: true,
       filePath: path,
     });
     expect(() => new Function(code)).not.toThrow();

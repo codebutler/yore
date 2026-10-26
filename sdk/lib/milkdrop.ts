@@ -48,10 +48,12 @@ export interface MilkdropSession {
   resize(cssWidth: number, cssHeight: number): void;
   /** Nobody can see the canvas (true: its window is minimized, hidden or on
    *  another desktop), or somebody can again (false). Suspended, the session
-   *  draws nothing and drops the audio it is handed. A display-paced canvas
-   *  parks by itself when its frame callbacks stop; one the platform
-   *  presents keeps its own clock in the worker, which only this stops — so
-   *  call it from the window's `onSuspendedChange` either way. */
+   *  drops the audio it is handed. A canvas the platform presents (not
+   *  display-paced) keeps its own clock in the worker, which only this
+   *  stops. A display-paced canvas parks by itself when its frame callbacks
+   *  stop, and still draws on any callback that does come (a preview of the
+   *  window), so for it this changes nothing else. Call it from the window's
+   *  `onSuspendedChange` either way. */
   suspend(on: boolean): void;
   /** A preset is showing (also again after the GPU context came back). */
   onPresetLoaded(fn: (index: number) => void): void;
@@ -140,7 +142,12 @@ export async function startMilkdrop(
   };
   const sendFrame = (pcm: Uint8Array<ArrayBuffer>) => post({ type: "frame", pcm }, [pcm.buffer]);
   onCanvasWorkerFrameDue(canvas, () => {
-    if (disposed || !started || !displayPaced || suspended) return;
+    // Suspended or not: a callback means the canvas IS presented (a taskbar
+    // preview of a minimized window, say), and the frame it cues is what
+    // commits, which is what brings the next callback. Dropping it would
+    // freeze the canvas for good. Display-paced, the missing callback is
+    // the pause (.claude/rules/workers.md).
+    if (disposed || !started || !displayPaced) return;
     const pcm = queued;
     queued = new Uint8Array(0);
     sendFrame(pcm);

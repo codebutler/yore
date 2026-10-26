@@ -25,7 +25,9 @@ let pack: PresetPack | undefined;
 let displayPaced = true;
 let size = { width: 1, height: 1 };
 let stopped = false;
-// Nobody can see the canvas: no drawing (the session sends no audio either).
+// Nobody can see the canvas: a self-paced clock stops (the session sends no
+// audio either). Display-paced, it changes nothing: the page's frame
+// messages stop by themselves, and one that comes is drawn.
 let suspended = false;
 let log: (text: string) => void = () => {};
 
@@ -110,10 +112,11 @@ async function boot(message: BootWithSurface): Promise<void> {
   host.setTextures(pack.textures);
   log(`ready in ${Math.round(performance.now() - started)} ms`);
   post({ type: "ready", presets: pack.presets });
-  // The first frame: its commit starts the display's frame callbacks.
-  if (displayPaced) {
-    if (!suspended) host.render();
-  } else selfPaced.run(!suspended);
+  // The first frame: its commit starts the display's frame callbacks, so it
+  // is drawn even while suspended (display-paced, no commit means no
+  // callback, ever).
+  if (displayPaced) host.render();
+  else selfPaced.run(!suspended);
 }
 
 /** Not display-paced: the platform presents the canvas, so keep a clock. */
@@ -136,7 +139,13 @@ const selfPaced = createFrameLoop(
 function suspend(on: boolean): void {
   if (on === suspended) return;
   suspended = on;
-  log(on ? "suspended: not drawing" : "resumed");
+  log(
+    on
+      ? displayPaced
+        ? "suspended (display-paced: draws only when presented)"
+        : "suspended: not drawing"
+      : "resumed",
+  );
   // Display-paced, the page's frame messages stop and start on their own.
   if (!displayPaced && host && pack) selfPaced.run(!on);
 }
@@ -177,7 +186,8 @@ self.onmessage = ({ data }: MessageEvent<MilkdropInMessage>) => {
   }
   try {
     if (data.type === "frame") {
-      if (suspended) return;
+      // Display-paced, a frame is the cue to draw whether or not the page
+      // thinks anybody sees it: it was presented (.claude/rules/workers.md).
       host?.addAudio(data.pcm);
       if (displayPaced) host?.render();
     } else if (data.type === "suspend") suspend(data.on);

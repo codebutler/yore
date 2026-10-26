@@ -238,27 +238,52 @@ test("dispose after start posts quit once and stops listeners", async () => {
 
 test("suspend reaches the worker, and a suspended session sends no audio", async () => {
   for (const displayPaced of [false, true]) {
-    const { renderer, canvas, fake, session } = await started(displayPaced);
+    const { fake, session } = await started(displayPaced);
     session.suspend(true);
     session.suspend(true);
     expect(fake.sent("suspend").map((entry) => entry.data)).toEqual([
       { type: "suspend", on: true },
     ]);
-    session.pushAudio(null, 1 / 60);
-    renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
-    expect(fake.sent("frame")).toHaveLength(0);
     session.suspend(false);
     expect(fake.sent("suspend").map((entry) => entry.data)).toEqual([
       { type: "suspend", on: true },
       { type: "suspend", on: false },
     ]);
-    session.pushAudio(null, 1 / 60);
-    renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
-    expect(fake.sent("frame")).toHaveLength(1);
     await session.dispose();
     session.suspend(true);
     expect(fake.sent("suspend")).toHaveLength(2);
   }
+});
+
+test("self-paced and suspended, no audio reaches the worker", async () => {
+  const { fake, session } = await started(false);
+  session.suspend(true);
+  session.pushAudio(null, 1 / 60);
+  expect(fake.sent("frame")).toHaveLength(0);
+  session.suspend(false);
+  session.pushAudio(null, 1 / 60);
+  expect(fake.sent("frame")).toHaveLength(1);
+  await session.dispose();
+});
+
+test("display-paced and suspended, a frame callback is still the worker's cue to draw", async () => {
+  // A minimized window can still be presented (a taskbar preview): its
+  // callback must reach the worker, or the next commit, and with it every
+  // later callback, never comes.
+  const { renderer, canvas, fake, session } = await started(true);
+  session.suspend(true);
+  session.pushAudio(new Uint8Array(2048).fill(200), 1 / 60);
+  renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
+  const frames = fake.sent("frame");
+  expect(frames).toHaveLength(1);
+  // The audio handed over while suspended was dropped: an empty cue.
+  expect((frames[0]!.data.pcm as Uint8Array).length).toBe(0);
+  // Resuming needs nothing further: the next callback carries audio again.
+  session.suspend(false);
+  session.pushAudio(new Uint8Array(2048).fill(200), 1 / 60);
+  renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
+  expect((fake.sent("frame")[1]!.data.pcm as Uint8Array).length).toBeGreaterThan(0);
+  await session.dispose();
 });
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

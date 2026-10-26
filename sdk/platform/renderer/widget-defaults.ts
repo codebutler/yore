@@ -27,6 +27,12 @@ export const ICON_LAYOUT_DEFAULTS = {
   shrink: 0,
 } as const satisfies LayoutState;
 
+/** The latched look of a button held down, selected or with its menu open. */
+const LATCHED_LOOK = {
+  background: { token: "accent", opacity: 0.22 },
+  border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
+} as const satisfies PaintRefinementState;
+
 export const BUTTON_DEFAULTS = {
   washStates: true,
   layout: {
@@ -58,14 +64,8 @@ export const BUTTON_DEFAULTS = {
   },
   // A button held down or marked selected shows it latched (the tool
   // button's look), so a program that only sets the state gets a visible one.
-  semanticPressed: {
-    background: { token: "accent", opacity: 0.22 },
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
-  },
-  semanticSelected: {
-    background: { token: "accent", opacity: 0.22 },
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
-  },
+  semanticPressed: LATCHED_LOOK,
+  semanticSelected: LATCHED_LOOK,
   // Disabled controls still receive hover observations; activation is rejected by input policy.
   disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
 } as const satisfies {
@@ -156,21 +156,16 @@ export const TOOL_BUTTON_DEFAULTS = {
       pressed: { background: { token: "accent", opacity: 0.2 } },
     },
   },
-  semanticPressed: {
-    background: { token: "accent", opacity: 0.22 },
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
-  },
+  semanticPressed: LATCHED_LOOK,
   disabled: { opacity: 0.4, cursor: "default", pointerEvents: "auto" },
-  menuOpen: {
-    background: { token: "accent", opacity: 0.22 },
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
-  },
+  menuOpen: LATCHED_LOOK,
   disabledDirectIcon: {
     // Keep the borderless icon face clear while dimming its glyph.
     background: { rgb: [0, 0, 0], opacity: 0 },
     linearGradient: undefined,
     repeatingLinearGradient: undefined,
     radialGradient: undefined,
+    overlay: undefined,
   },
 } as const satisfies WidgetRecipeDefaults;
 

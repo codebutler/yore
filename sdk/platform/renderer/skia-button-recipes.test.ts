@@ -167,7 +167,11 @@ test("Tool transient press, semantic press, and authored states retain distinct 
     host.renderer.pointerLeave(host.tree, 2);
     iconTool.semantics({ pressed: true });
     iconTool.flush();
-    expect(host.style(iconTool).paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
+    // Latched: the face's clear fill stays and the accent wash paints over it.
+    expect(host.style(iconTool).paint).toMatchObject({
+      background: { rgb: [0, 0, 0], opacity: 0 },
+      overlay: { token: "accent", opacity: 0.22 },
+    });
 
     selected.enabled(false).semantics({ selected: true });
     selected.flush();

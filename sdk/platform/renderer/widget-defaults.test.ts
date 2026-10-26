@@ -251,6 +251,15 @@ describe("shared widget defaults", () => {
       }).paint.background,
     ).toEqual(accent(0.3));
   });
+  test("a disabled direct-icon Tool stays fully clear even when semantically pressed", () => {
+    const resolved = resolveWidgetStyle(
+      {},
+      { recipe: "tool-button", background: { rgb: [0, 0, 0], opacity: 0 } },
+      { enabled: false, directIconChild: true, semanticPressed: true },
+    );
+    expect(resolved.paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
+    expect(resolved.paint.overlay).toBeUndefined();
+  });
   test("tabs keep semantic selection separate and disabled hover remains visible", () => {
     const plain = resolveWidgetStyle({}, { recipe: "tab" }, { semanticPressed: true });
     expect(plain.paint.background).toEqual(accent(0.04));

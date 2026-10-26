@@ -1,0 +1,21 @@
+sdk/system/windows/internal/window-actions.ts
+  s_e3060e1e63b416::t_bea485b2f92f76 121-131
+sdk/platform/renderer/window-effects-contract.test.ts
+  s_e3060e1e63b416::t_9a97d1f674afed 68-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9659289247bb1ad36cf58ed16fd1be352a28023f",
+  "prompts": {},
+  "sessions": {
+    "s_e3060e1e63b416": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d79344c8-2407-4a95-ac11-12f0fe7ee7b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

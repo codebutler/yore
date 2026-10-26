@@ -62,8 +62,11 @@ options. The answer was to dial on first use.
 - the constructor does not dial;
 - `open()` dials when there is no socket yet, so the first guest TCP SYN or
   DNS query is what reaches the relay;
-- after a drop, the client stays idle until the next stream instead of
-  starting a reconnect timer.
+- after a drop, the reconnect timer still limits redials to one per 10
+  seconds, but it redials only if a stream is waiting. Otherwise the client
+  goes idle. (The first version skipped the timer entirely. A security review
+  pointed out that a guest retrying against a dead relay would then open a
+  WebSocket for every attempt, so the timer came back as a gate.)
 
 A new `idle` status flag reaches the TCP/IP panel, which now shows something
 better than an indefinite "Connecting to the gateway…":

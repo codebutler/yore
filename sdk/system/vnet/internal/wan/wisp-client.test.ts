@@ -266,7 +266,7 @@ test("a lazy client dials on the first stream, not at construction", () => {
   expect(sockets.length).toBe(1);
 });
 
-test("a lazy client stays idle after a drop until the next stream", () => {
+test("a lazy client redials at most once per reconnectMs, and only on demand", () => {
   const sockets: FakeSocket[] = [];
   const connect = () => {
     const s = new FakeSocket();
@@ -277,11 +277,22 @@ test("a lazy client stays idle after a drop until the next stream", () => {
   const client = new WispClient({ url: "wss://x", connect, timers: t.timers, lazy: true });
   client.open("tcp", "host", 80);
   sockets[0].drop(); // the relay was unreachable
-  expect(t.pending).toBe(null); // no reconnect loop
-  expect(client.idle).toBe(true);
 
+  // A guest retrying during the gate does not dial again.
   client.open("tcp", "host", 80);
+  client.open("tcp", "host", 80);
+  expect(sockets.length).toBe(1);
+
+  t.fire(); // the gate expires with streams waiting: one redial
   expect(sockets.length).toBe(2);
+  sockets[1].open();
+  expect(sockets[1].sent.filter((f) => f[0] === WISP_TYPE.CONNECT).length).toBe(2);
+
+  // A drop with nothing waiting goes idle once the gate expires.
+  sockets[1].drop();
+  t.fire();
+  expect(sockets.length).toBe(2);
+  expect(client.idle).toBe(true);
 });
 
 // ── Wisp v2 ────────────────────────────────────────────────────────────────

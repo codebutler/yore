@@ -4,8 +4,8 @@
 // top and are headless-testable on their own; the WispClient class wires them to
 // an injectable socket, runs the v2 handshake when offered (falling back to v1),
 // tracks per-stream flow control (the CONTINUE window), and reconnects on drop.
-// A `lazy` client dials only when the first stream opens, and after a drop waits
-// for the next one, so a relay nobody uses is never contacted.
+// A `lazy` client dials only when the first stream opens, and after a drop
+// redials only if a stream is waiting, so a relay nobody uses is never contacted.
 //
 // The WebSocket is the ONLY DOM/network dependency, and it is touched only at
 // runtime (inside the default connect factory / a live client), never at module
@@ -254,8 +254,9 @@ export interface WispClientOptions {
    *  (false) — lets the UI reflect connection state, which flips asynchronously
    *  after open(). */
   onReady?: (ready: boolean) => void;
-  /** Dial on the first open() instead of at construction, and after a drop
-   *  stay idle until the next open() instead of reconnecting on a timer. */
+  /** Dial on the first open() instead of at construction. After a drop the
+   *  reconnect timer still gates redials (one per `reconnectMs`), but it only
+   *  dials if a stream was opened meanwhile; otherwise the client goes idle. */
   lazy?: boolean;
 }
 
@@ -360,7 +361,8 @@ export class WispClient {
     return this.ready;
   }
 
-  /** No socket open or pending: a lazy client that has not dialed yet. */
+  /** No socket open and no redial pending: a lazy client that has not dialed
+   *  yet, or whose last socket dropped with nothing waiting. */
   get idle(): boolean {
     return this.socket === null && this.reconnectTimer === null;
   }
@@ -545,10 +547,14 @@ export class WispClient {
     }
     this.streams.clear();
     this.outbox = [];
-    if (!this.destroyed && !this.lazy) {
+    if (!this.destroyed) {
+      // Lazy: streams opened while the timer runs queue their frames (open()
+      // does not dial while a redial is pending), so a guest retrying against
+      // an unreachable relay costs one dial per reconnectMs, not one per stream.
       this.reconnectTimer = this.timers.set(() => {
         this.reconnectTimer = null;
-        if (!this.destroyed) this.registerSocket();
+        if (this.destroyed) return;
+        if (!this.lazy || this.streams.size > 0) this.registerSocket();
       }, this.reconnectMs);
     }
   }

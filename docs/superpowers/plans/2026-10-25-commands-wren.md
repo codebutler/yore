@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let Wrench-made apps declare commands, place them in their window's
-toolbar slot, and get Do… and Customize Toolbar the same way native apps do.
+toolbar slot and curated title list, and get the title palette and Customize Toolbar the same way native apps do.
 Then delete every titlebar-menu hook outside the document menu, and add a
 gate so they can't come back.
 
@@ -27,7 +27,7 @@ gate so they can't come back.
 **Tech Stack:** TypeScript, Wren (the fork VM via `sdk/wren`), the bindings
 generator, Yjs collab model, `bun test`, agent-browser.
 
-**Spec:** `docs/superpowers/specs/2026-10-25-commands-and-do-palette-design.md`
+**Spec:** `docs/superpowers/specs/2026-10-25-commands-and-title-palette-design.md`
 
 **Depends on:** Plans 1–3 merged. Plan 1's `Command`, slot, palette and
 `edit.*` are generated into Wren as `import "gui/commands" for Command` and
@@ -60,8 +60,8 @@ generator, Yjs collab model, `bun test`, agent-browser.
    `toolbar` and `popups`. Test: Task 3.
 3. **A run form with tray Store or Share and no commands:** it still gets
    Undo, Redo, History and Share… as commands, and therefore a slot with
-   Do…. Test: Task 4.
-4. **A document form:** its form commands appear in Do… and in its slot, and
+   the palette. Test: Task 4.
+4. **A document form:** its form commands appear in the palette and in its slot, and
    the titlebar shows only `doc.*` rows. Test: Task 4.
 5. **A shortcut on a form command colliding with a control's own keys** (a
    TextBox and mod+a): the focused control wins (Plan 1's bubbling rule).
@@ -85,7 +85,7 @@ generator, Yjs collab model, `bun test`, agent-browser.
   - `interface CommandSpec { id: string; parent?: string; name: string; text: string; icon: string | null; group: string; shortcut: string | null; toggle: boolean; checked: boolean; enabled: boolean; handler: string | null; tag: string }`. A spec with children is a submenu command.
   - `interface FormToolbarSpec { entries: readonly string[]; labels: "icons" | "icons-and-text" }`. Entries are command names, `"separator"`, `"space"` or `"flexible-space"`.
   - `interface PopupSpec { id: string; name: string; items: readonly string[] }`. Items are command names or `"separator"`.
-  - `FormDoc.commands: CommandSpec[]`, `FormDoc.toolbar: FormToolbarSpec` (default `{ entries: [], labels: "icons" }`) and `FormDoc.popups: PopupSpec[]`.
+  - `FormDoc.commands: CommandSpec[]`, `FormDoc.titleCommands: string[]` (command names and `"separator"`; the form's curated title list, default `[]`), `FormDoc.toolbar: FormToolbarSpec` (default `{ entries: [], labels: "icons" }`) and `FormDoc.popups: PopupSpec[]`. `titleCommands` is omitted from YAML when empty, and a rename or delete updates it the same way it updates the toolbar.
   - YAML: `commands:` writes only non-default fields (the same rule as `menuRecord`), `toolbar:` is omitted when it equals the default, and `popups:` is omitted when empty.
   - The model operations in `command-model.ts` are `addCommand`, `deleteCommands` (it also removes the command from the toolbar and from popups), `moveCommand`, `stepCommand`, `setCommandProp`, `commandTree`, `setToolbar`, `addPopup`, `deletePopup`, `setPopupItems`. A rename of a command updates the toolbar entries and popup items.
 
@@ -168,13 +168,13 @@ generator, Yjs collab model, `bun test`, agent-browser.
 **Interfaces:**
 - Produces: `buildFormCommands(doc, window): { byId: Map<string, Command>; popups: Map<string, Menu> }`.
 - The runtime adds each `Command` to the run window. `onRun` sends `Run` with a `CommandRunEvent` to the named handler. A shared handler reads `e.source.tag`.
-- `window.toolbar(doc.toolbar.entries, { id: formName, labels: doc.toolbar.labels })`.
+- `window.toolbar(doc.toolbar.entries, { id: formName, labels: doc.toolbar.labels })` and `window.titleCommands(doc.titleCommands)`.
 - Tray Store:
   - The run window registers `undo`/`redo` through `editOperations`/`onEditCommand` on the store's history.
   - It adds a `form.history` command ("History", clock).
   - `storeHistoryKey` is deleted; the `edit.*` chords cover it.
 - Tray Share: a `form.share` command ("Share…", handshake).
-- A document form keeps the `doc.*` commands, and its form commands go in the slot and in Do…. There is no `docCfg.menuItems`.
+- A document form keeps the `doc.*` commands, and its form commands go in the slot and in the palette. There is no `docCfg.menuItems`.
 - Designed popups:
   - The prelude form getter returns the popup `Menu`, built from `command.menuItem()` rows.
   - `this.popupMenu(form.editPopup)` is unchanged, since it still takes a `Menu`.
@@ -208,9 +208,10 @@ generator, Yjs collab model, `bun test`, agent-browser.
 
 **Interfaces:**
 - **Top: a Tree of commands**, grouped under their `group` as non-renamable header nodes, with submenu children nested. It supports drag to reorder or reparent, F2 to rename text, and Delete.
+- **Title List:** an ordered list of command references plus separators, edited by dragging commands in from the tree above. The store op is `setTitleCommands(names)`, one History step, "Title List". The test is `test("dragging a command into the title list adds it")`.
 - **Middle: Popup Menus.** A Tree of popups whose children are command references, arranged by drag. Add Popup and Delete Popup are on its toolbar.
 - **Bottom: a PropertyGrid** for the selected command: Text, (Name), Icon (a `path`-style "…" opening the glyph picker), Group, Shortcut, Toggle, Checked, Enabled, Handler, Tag.
-- **Panel toolbar:** Add Command, Add Submenu Command, Delete, Move Up, Move Down, Outdent, Indent, View Code. It is built with `Command.toolButton()` from panel-local commands that are not registered on the window, so they don't appear in Do…. *My call.*
+- **Panel toolbar:** Add Command, Add Submenu Command, Delete, Move Up, Move Down, Outdent, Indent, View Code. It is built with `Command.toolButton()` from panel-local commands that are not registered on the window, so they don't appear in the window's palette. *My call.*
 - The dock panel id is `commands` and its title is "Commands".
 
 - [ ] **Step 1: Write the failing widget tests:**
@@ -228,7 +229,7 @@ generator, Yjs collab model, `bun test`, agent-browser.
 **Files:**
 - `sdk/gui/internal/widgets/window-frame-preview.ts`:
   - drop `titleMenu` at :57–59, :127, :242–278
-  - add `toolbar?: { entries: readonly { label: string; icon: string | null; kind: "command" | "separator" | "space" | "flexible-space" }[]; labels: ToolbarLabels }`, drawn with the shared slot builder in inert mode, followed by Do…. With no entries, the preview shows the titlebar Do… instead, the same rule a real window follows
+  - add `toolbar?: { entries: readonly { label: string; icon: string | null; kind: "command" | "separator" | "space" | "flexible-space" }[]; labels: ToolbarLabels }`, drawn with the shared slot builder in inert mode. With no entries the preview draws no strip, the same rule a real window follows
   - add `onToolbarPress(fn)`
 - `apps/wrench/view.ts:2145–2183` (`bindLook` passes `doc.toolbar` resolved against `doc.commands`; `onTitlePress` and `designMenuRows` :512 are removed)
 - `sdk/gui/internal/widgets/toolbar-customizer.ts` (Plan 1): a constructor overload over a model rather than a live window: `new ToolbarCustomizer({ items, entries, labels, defaults, onChange })`
@@ -237,8 +238,8 @@ generator, Yjs collab model, `bun test`, agent-browser.
 **Interfaces:** A press on the preview slot opens the Customize sheet over the form's commands and `doc.toolbar`. Its edits call `store.setToolbar`, which is one History step. Reset clears to `[]`.
 
 - [ ] **Step 1: Write the failing tests:**
-  - A look with toolbar entries renders the inert slot and Do….
-  - A look with commands and no entries renders the titlebar Do… and no strip. Pressing it opens the Customize sheet over the form's default.
+  - A look with toolbar entries renders the inert slot.
+  - A look with commands and no entries renders no strip; the preview's title press (or a "Toolbar…" designer command) opens the Customize sheet over the form's default.
   - No look has a titlebar chevron unless it is a `document` look.
   - The model-backed customizer reports `onChange` with the entries.
 - [ ] **Step 2:** Run them. Expected: FAIL.
@@ -274,7 +275,7 @@ generator, Yjs collab model, `bun test`, agent-browser.
 
 - [ ] **Step 1:** Convert the files. Run `bun test apps/wrench sdk/wren/runtime apps/help` (`apps/help` runs the Wren examples in `help.md`). Expected: PASS.
 - [ ] **Step 2:** Run Tasks and Porthole in agent-browser:
-  - The slot shows the converted buttons, then Do….
+  - The slot shows the converted buttons, and the title palette lists the commands.
   - Tasks' add, remove and clear work.
   - Porthole's commands enable on connect.
   - Capture before/after against `origin/main`.
@@ -318,7 +319,7 @@ generator, Yjs collab model, `bun test`, agent-browser.
 ### Task 9: Verification, blog, PR
 
 - [ ] **Step 1:** Agent-browser, on the DOM renderer and `?renderer=skia`:
-  - In Wrench, add a command in the Commands panel, set its icon and shortcut, drag it into the designer's slot via Customize, and run the form. The command appears in the run window's slot and in Do…, and its shortcut works.
+  - In Wrench, add a command in the Commands panel, set its icon and shortcut, drag it into the designer's slot via Customize, and run the form. The command appears in the run window's slot and in its title palette, and its shortcut works.
   - A designed popup opens from MouseUp.
   - A document-form sample shows only `doc.*` rows in its titlebar.
   - Tasks and Porthole work.

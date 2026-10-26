@@ -17,12 +17,23 @@ clicked object stays as it is.
 
 **Tech Stack:** TypeScript (strict, no-DOM), `bun test`, agent-browser.
 
-**Spec:** `docs/superpowers/specs/2026-10-25-commands-and-do-palette-design.md`
+**Spec:** `docs/superpowers/specs/2026-10-25-commands-and-title-palette-design.md`
 
 **Depends on:** Plan 1 (merged) and Plan 2's Task 1 (`bindToolbarVisible`,
 dock panels as `view.panel.*`, `registerFindCommands`).
 
 ## Global Constraints
+
+- **Curated title lists.** These apps had no titlebar rows. Each app's list
+  holds its few commands that don't fit a toolbar:
+  - Retro: `retro.about`
+  - Flash: `flash.open, flash.open-recent, flash.catalog, separator, flash.about`
+  - WASM-4: `wasm4.open, wasm4.screenshot, separator, wasm4.import-disk, wasm4.export-disk, wasm4.clear-disk`
+  - Machines manager: `machines.images`
+  - Beacon: `beacon.share-feed`
+
+  Every other app sets an empty list, so its palette opens on the Toolbar
+  and Window sections plus All Commands ▸. Each app's test asserts its list.
 
 Every constraint from Plans 1 and 2 applies: id/group conventions, a fresh
 profile matching the old look, no system commands in default arrangements,
@@ -53,7 +64,7 @@ and one handler per chord. In addition:
    toolbar item leaves the picker unchanged. Test: Task 8.
 3. **Mail's actions, enabled by hand today:** with no message selected,
    Reply, Forward, Delete and View Signature are disabled in the slot and in
-   Do…. Test: Task 12.
+   the title palette. Test: Task 12.
 4. **A Flash movie opened from Recent:** recents survive as an Open Recent ▸
    submenu command, and Clear Recent empties it. Test: Task 18.
 5. **A context-menu row built from a command:** a command disabled at the
@@ -310,7 +321,7 @@ are listed for each:
 
 ### Task 21: Verification, blog, PR (once per slice)
 
-- [ ] **Step 1:** Capture before/after with agent-browser against an `origin/main` reference worktree for every app in the slice. Check that the slot reproduces the old toolbar plus Do…, that Do… lists the app's commands, and that Customize adds and removes items. For the emulators (Retro, WASM-4, the Machines VM window), confirm game keys still reach the guest. Flash should show no menubar, and WASM-4 should show the new toolbar with play-time buttons enabled while a cartridge runs.
+- [ ] **Step 1:** Capture before/after with agent-browser against an `origin/main` reference worktree for every app in the slice. Check that the slot reproduces the old toolbar, that the title palette lists the app's commands, and that Customize adds and removes items. For the emulators (Retro, WASM-4, the Machines VM window), confirm game keys still reach the guest. Flash should show no menubar, and WASM-4 should show the new toolbar with play-time buttons enabled while a cartridge runs.
 - [ ] **Step 2:** Run `bun run lint && bun run format:check && bun run typecheck` and `bun test apps/<slice> apps/toolbar-rule.test.ts`. Expected: all exit 0.
 - [ ] **Step 3:** Write the blog post (session-blog-post skill).
 - [ ] **Step 4:** Commit, push, and `gh pr create --attach` the screenshots.

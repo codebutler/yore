@@ -17,7 +17,7 @@ apps need them.
 **Tech Stack:** TypeScript (strict, no-DOM in `apps/`), `bun test`,
 agent-browser.
 
-**Spec:** `docs/superpowers/specs/2026-10-25-commands-and-do-palette-design.md`
+**Spec:** `docs/superpowers/specs/2026-10-25-commands-and-title-palette-design.md`
 **Depends on:** Plan 1 (`2026-10-25-commands-foundation.md`), merged. It
 supplies `Command`, `Window.addCommand`/`toolbar`/`addToolbarItem`,
 `ToolbarItem`, `command.toolButton()`/`menuItem()`, the `edit.*` commands with
@@ -25,13 +25,31 @@ supplies `Command`, `Window.addCommand`/`toolbar`/`addToolbarItem`,
 
 ## Global Constraints
 
+- **Curated title lists.** Each app calls `window.titleCommands([...])`
+  (Plan 1, Task 2) with its former titlebar rows, in their old order:
+
+  | App | Title list |
+  |---|---|
+  | Page | `page.print, separator, page.share` |
+  | Sheet | `sheet.share` |
+  | Slide | `slide.print, slide.card (submenu: new, duplicate, delete), separator, slide.share` |
+  | Brush | `brush.share` |
+  | Burst | `burst.share`. Its View ▸ rows are the `view.panel.*` commands, reached through search and All Commands. |
+  | Scribe | `scribe.save-as-droplet`. Code ▸ and Find are reached through search and All Commands. |
+  | Groove | `groove.library` |
+  | Surf | `surf.new-tab, surf.new-window, surf.close-tab, separator, surf.next-tab, surf.previous-tab, separator, surf.console` |
+  | Viewer | `viewer.open` |
+
+  Wrench's list is set in Plan 1, Task 12. Any other command is reached
+  through search or All Commands ▸. Each app's test asserts its list.
+
 Every Plan 1 global constraint applies. In addition:
 
 - Command ids are `<app>.<kebab-name>`. Groups are display words ("Format",
   "Insert", "Card", "Run", "Debug", "View", "Share", "File"). The YoreLink
   command in every app is `<app>.share`: group `"Share"`, icon `handshake`,
   label `"YoreLink…"` (or `"Stop YoreLink"` while sharing).
-- **A fresh profile must look the same as before**, apart from Do… and the
+- **A fresh profile must look the same as before**, apart from the title arrow and the
   slot itself. Each app's default arrangement reproduces its old top toolbar
   in order. Only apps that had none (Brush, Burst, Viewer's 3D view) gain new
   UI.
@@ -183,7 +201,7 @@ Commands:
 - [ ] **Step 4:** Run `bun test apps/slide` and `bun run typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(slide): commands and the toolbar slot`.
 
-### Task 5: Brush (no strip by default; Do… in the titlebar)
+### Task 5: Brush (no toolbar strip by default)
 
 **Files:** `apps/brush/view.ts`, `apps/brush/index.ts` (:135), `apps/brush/brush-window.ts` (:742 `onKey`, :837). Test: `apps/brush/commands.test.ts` (new).
 
@@ -194,7 +212,7 @@ Commands:
 
 Undo/redo leave `historyKeydown` and go through the document fallback.
 
-Default slot: `[]`. A fresh Brush draws no toolbar strip, and its Do… sits in the titlebar (Plan 1, Task 5). Show Toolbar or Customize adds the strip.
+Default slot: `[]`. A fresh Brush draws no toolbar strip; its commands are in the title palette. Show Toolbar or Customize adds the strip.
 
 - [ ] **Step 1:** Write the failing tests:
   - The ids exist.
@@ -221,7 +239,7 @@ Commands:
 
 The canvas declares `select-all`, `undo` and `redo` through `editOperations`. Arrow nudges, pen Enter/Escape and Escape (symbol edit / deselect) stay as keys.
 
-Default slot: `[]`, like Brush: no strip, and Do… in the titlebar. *My call:* Burst's tools already live in its docked palette, and the arrange commands are a Customize away.
+Default slot: `[]`, like Brush: no strip. *My call:* Burst's tools already live in its docked palette, and the arrange commands are a Customize away.
 
 - [ ] **Step 1:** Write the failing tests:
   - Ids and default.
@@ -325,12 +343,12 @@ PDF toolbar items: `viewer.page` (the page Input plus "of N") and `viewer.zoom` 
 
 PDF default slot: `viewer.sidebar, separator, viewer.previous-page, viewer.page, viewer.next-page, separator, viewer.zoom-out, viewer.zoom, viewer.zoom-in, flexible-space, viewer.find`.
 
-3D: no commands beyond `doc.*`. Slot id `"model"`, default `[]`, so there's no strip and Do… is in the titlebar.
+3D: no commands beyond `doc.*`. Slot id `"model"`, default `[]`, so there's no strip.
 
 - [ ] Steps 1–5: the same cycle.
   - Tests:
     - The PDF ids and default.
-    - The 3D window's `toolbarEntries()` is `[]`: no strip, and a titlebar Do… (the `doc.*` commands exist).
+    - The 3D window's `toolbarEntries()` is `[]`: no strip.
     - mod+f runs once.
   - Update `scripts/e2e/retained-viewer.mjs`'s toolbar measurement to read the slot.
   - Commit: `feat(viewer): commands and the toolbar slot; the 3D view gains one`.
@@ -356,15 +374,15 @@ Produces:
     - Default entries.
     - `wrench.debug-break` is present and disabled when not debugging.
     - F5 runs once.
-    - The search item is last before Do….
+    - The search item is the last entry.
   - Commit: `feat(wrench): main toolbar is the window slot`.
 
 ### Task 12: Verification, rules, blog, PR (once per PR slice)
 
 - [ ] **Step 1: Browser check.** For each app in the slice, capture before/after with agent-browser (`?user=Eric&saver=0&welcome=0`) against a `git worktree add /tmp/pc-ref origin/main` reference on a second port. Check each one for:
-  - the slot shows the old toolbar's items in order, plus Do…;
+  - the slot shows the old toolbar's items in order;
   - the titlebar menu shows only `doc.*` rows;
-  - Do… lists the app's groups;
+  - the title palette's curated list holds the former titlebar rows, and search finds every command;
   - Customize adds and removes an item.
 
   Also check Slide's Play/Stop, a peer window (Page or Sheet with `?mocknet=1`), and run Brush on `?renderer=skia`.

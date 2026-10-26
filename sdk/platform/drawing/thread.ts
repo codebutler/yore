@@ -1,6 +1,8 @@
-// A drawing thread runs application Paint handlers. DOM can hand its surface
-// to that thread; other renderers receive whole pictures and replay them
-// during presentation. Both transports share commit and frame-callback pacing.
+// A drawing thread runs application Paint handlers. DOM hands its surface to
+// that thread, and browser Skia leases it one whose frames come back as
+// snapshots; a renderer that can do neither receives whole pictures and
+// replays them during presentation. Every transport shares commit and
+// frame-callback pacing.
 //
 // Closed values only: sizes, a colour snapshot, callbacks.
 

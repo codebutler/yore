@@ -1,5 +1,6 @@
 import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { spawnAppWorker, type AppWorkerHandle } from "./worker/app-worker-client.ts";
 import type {
   AppCatalogContext,
   AppCatalogMetadata,
@@ -290,6 +291,8 @@ export function createAppRuntime({
     quitting: Promise<void> | null;
     operationRevision: number;
     tearingDown: boolean;
+    /** The app's program worker, when its manifest asks for one (#1973). */
+    worker: AppWorkerHandle | null;
     scope!: AppProcessScope;
     factoryContext!: AppFactoryContext;
 
@@ -308,6 +311,7 @@ export function createAppRuntime({
       this.quitting = null; // exact quit completion, also awaited by relaunch
       this.operationRevision = 0;
       this.tearingDown = false;
+      this.worker = null;
     }
     hasLiveWindow() {
       // Runtime ownership follows the semantic mounted lifetime. The browser
@@ -679,6 +683,25 @@ export function createAppRuntime({
     return !!moduleFor(id);
   }
 
+  // A worker app's module is a stub whose create() returns the proxy
+  // instance; the worker itself imports the real entry (#1973 § 7.1).
+  function spawnWorkerModule(id: string, entry: string, rec: ProcessRecord): AppModule {
+    const handle = spawnAppWorker({
+      app: id,
+      entry,
+      context: rec.factoryContext,
+      apps: { quitApp, killApp, openApp, isAppWindowVisible },
+      onDeath: (error) => {
+        if (processes.get(id) !== rec || rec.worker !== handle) return;
+        console.error("[registry] app worker died:", id, error);
+        rec.worker = null;
+        discardRecord(id, rec);
+      },
+    });
+    rec.worker = handle;
+    return handle.module;
+  }
+
   // loadApp returns the live "app instance". For apps that export a
   // `create()` factory, the registry calls create() lazily on first
   // launch, caches the returned object on the process record, and
@@ -745,7 +768,9 @@ export function createAppRuntime({
       try {
         const module = await raceOperation(
           operation,
-          rec.module ?? developmentModules.get(id) ?? entry.module(),
+          entry.worker
+            ? Promise.resolve(spawnWorkerModule(id, entry.worker, rec))
+            : (rec.module ?? developmentModules.get(id) ?? entry.module()),
         );
         assertOperation(operation);
         if (generation !== operationGeneration || processes.get(id) !== rec)
@@ -941,6 +966,14 @@ export function createAppRuntime({
     } catch (error) {
       cleanupFailed("abort", error);
     }
+    // The worker ends once its onQuit has answered or timed out (§ 7.3); a
+    // kill terminated it already.
+    const worker = rec.worker;
+    rec.worker = null;
+    if (worker) {
+      const receipt = quitReceipts.get(rec) ?? Promise.resolve();
+      void receipt.catch(() => undefined).then(() => worker.terminate());
+    }
     for (const win of owned.windows) {
       try {
         // dispose() owns the complete semantic mount. Window.detach() is only
@@ -1020,7 +1053,12 @@ export function createAppRuntime({
   function killApp(id: string) {
     assertLive();
     const rec = processes.get(id) ?? constructingRecords.get(id);
-    if (rec) discardRecord(id, rec);
+    if (!rec) return;
+    // A worker app is ended first: nothing waits on a hung program (§ 7.3).
+    const worker = rec.worker;
+    rec.worker = null;
+    if (worker) void worker.terminate();
+    discardRecord(id, rec);
   }
 
   // Vite's app-entry acceptance boundary calls this with the newly evaluated
@@ -1113,6 +1151,10 @@ export function createAppRuntime({
     try {
       const windows = appWindows(id);
       const previous = rec.instance;
+      // A worker app's program is not on this thread: its edit is a fresh
+      // worker from the entry URL (§ 7.6, first cut), into a new frame at the
+      // old one's place.
+      const workerApp = Boolean(entry.worker);
 
       // Document instance windows (Text, Page, Sheet, Brush — anything mounted
       // with `instanceKey` + `document:`): the window's instanceKey is the file's
@@ -1122,7 +1164,11 @@ export function createAppRuntime({
       // the instanceKey cache and rebuilds into the same frame (sdk/system/windows/toolkit-app.ts
       // releaseInstanceWindowForDevelopment). Any other instance-keyed window
       // (folders, notes, IM peers) has no generic open verb: full reload.
-      if (windows.length > 0 && windows.every((win) => windowSystem(win).instanceKey() != null)) {
+      if (
+        !workerApp &&
+        windows.length > 0 &&
+        windows.every((win) => windowSystem(win).instanceKey() != null)
+      ) {
         if (!windows.every((win) => windowSystem(win).isDocument())) return false;
         const development = await raceOperation(runtimeOperation, loadDevelopmentHost());
         assertCurrent();
@@ -1222,7 +1268,7 @@ export function createAppRuntime({
       if (windows.length > 1 || windows.some((win) => windowSystem(win).instanceKey() != null))
         return false;
 
-      const previousSeam = developmentSeamOf(previous);
+      const previousSeam = workerApp ? undefined : developmentSeamOf(previous);
       let probed: AppInstance | null = null;
       let probedOwnership: ReturnType<typeof ownUnpublished> | null = null;
       if (previousSeam && windows.length === 1 && previousSeam.owns(windows[0])) {

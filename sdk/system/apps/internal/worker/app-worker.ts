@@ -1,0 +1,385 @@
+// app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
+//
+// The page spawns one per worker app (app-worker-client.ts), posts `init`,
+// and this module binds the worker-side host seams, imports the app's entry,
+// calls `create()` with a proxied `AppFactoryContext` and answers the
+// lifecycle RPCs. Every window the app mounts is a `RemoteRoot` here and a
+// `ShadowTree` on main; the kernel, the toolkit and `toolkitApp` run
+// unchanged on this side.
+//
+// Liveness is the event loop's (§ 7.5): a `ping` is answered from the
+// message handler itself, so a handler, a continuation or a timer that spins
+// all fail it alike and an `await` on a slow read never does.
+
+import type { WidgetEventResponse } from "../../../../platform/renderer/types.ts";
+import { bindStorageHost, type KeyValueStorage } from "../../../../platform/storage-host.ts";
+import { bindMobileHost } from "../../../../platform/mobile.ts";
+import { setShortcutPlatform } from "../../../../gui/shortcuts.ts";
+import {
+  APP_WORKER_DEBUG,
+  wallMs,
+  type FrameMirror,
+  type InitEnvironment,
+  type MainMessage,
+  type Unsequenced,
+  type WindowRef,
+  type WorkerMessage,
+} from "../../../../gui/internal/app-worker-protocol.ts";
+import { RemoteRoot } from "../../../../gui/internal/remote-root.ts";
+import { Window } from "../../../../gui/internal/widgets/window.ts";
+import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
+import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
+import type { Dispose } from "../../../../gui/widget-kernel.ts";
+import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
+import { bindAppRuntime } from "../../../apps.ts";
+import type { AppRuntime } from "../app-runtime.ts";
+import type {
+  AppFactoryContext,
+  AppInstance,
+  AppModule,
+  AppWindowContext,
+} from "../app-registry-types.ts";
+import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
+import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
+
+const scope = self as unknown as {
+  postMessage(message: WorkerMessage): void;
+  onmessage: ((event: MessageEvent<MainMessage>) => void) | null;
+  onerror: ((event: ErrorEvent) => void) | null;
+  onunhandledrejection: ((event: PromiseRejectionEvent) => void) | null;
+};
+
+let seq = 0;
+let debug = false;
+const post = (message: Unsequenced<WorkerMessage>): number => {
+  const next = ++seq;
+  scope.postMessage({ ...message, seq: next } as WorkerMessage);
+  return next;
+};
+const dbg = (...values: unknown[]): void => {
+  if (debug) console.log("[apps-worker]", wallMs().toFixed(1), ...values);
+};
+
+// ── Service calls to main ─────────────────────────────────────────────
+
+const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+
+function call<T = unknown>(service: string, method: string, args: readonly unknown[]): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = post({ kind: "call", service, method, args });
+    pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+  });
+}
+
+// ── Windows ───────────────────────────────────────────────────────────
+
+interface RemoteWindow {
+  readonly ref: WindowRef;
+  readonly window: Window;
+  readonly root: RemoteRoot;
+  readonly beforeClose: Set<() => void>;
+  onClose: ((win: Window) => void | Promise<void>) | null;
+  mounted: boolean;
+}
+
+const windows = new Map<WindowRef, RemoteWindow>();
+let frontmost: WindowRef | null = null;
+
+function remoteWindowContext(appId: string): AppWindowContext {
+  const byWindow = (win: Window): RemoteWindow => {
+    for (const remote of windows.values()) if (remote.window === win) return remote;
+    throw new Error(`Window is not one of ${appId}'s`);
+  };
+  const context: AppWindowContext = {
+    async mount(manifest: WindowManifest) {
+      if (manifest.app !== appId)
+        throw new Error(`Window app ${manifest.app} does not match ${appId}`);
+      const { setup, onClose, body, sheet, document, ...plain } = manifest;
+      void body;
+      void sheet;
+      void document;
+      const reply = await call<{ ref: WindowRef; mirror: FrameMirror; fresh: boolean }>(
+        "windows",
+        "mount",
+        [plain, { hadOnClose: typeof onClose === "function" }],
+      );
+      const existing = windows.get(reply.ref);
+      if (existing && !reply.fresh) return existing.window;
+      const window = new Window({
+        frame: {
+          name: manifest.title,
+          label: manifest.label,
+          noResize: manifest.noResize,
+          noMaximize: manifest.noMaximize,
+          noMinimize: manifest.noMinimize,
+          noClose: manifest.noClose,
+          utility: manifest.utility,
+          compact: manifest.compact,
+          minimized: manifest.minimized,
+          titleMenu: manifest.titleMenu,
+        },
+      });
+      const root = new RemoteRoot(window, { window: reply.ref, post, mirror: reply.mirror });
+      const remote: RemoteWindow = {
+        ref: reply.ref,
+        window,
+        root,
+        beforeClose: new Set(),
+        onClose: onClose ?? null,
+        mounted: true,
+      };
+      windows.set(reply.ref, remote);
+      root.attach();
+      const declare = (chords: readonly string[]) =>
+        post({ kind: "keymap", window: reply.ref, chords });
+      onWindowKeymap(window, declare);
+      if (windowKeymap(window).length) declare(windowKeymap(window));
+      window.own(() => {
+        windows.delete(reply.ref);
+        root.dispose();
+      });
+      await setup?.(window);
+      root.flush();
+      return window;
+    },
+    windows: () => [...windows.values()].filter((w) => w.mounted).map((w) => w.window),
+    frontmost: () => (frontmost === null ? null : (windows.get(frontmost)?.window ?? null)),
+    show: (win) => {
+      const remote = byWindow(win);
+      remote.root.flush();
+      void call("windows", "show", [remote.ref]);
+    },
+    hide: (win) => void call("windows", "hide", [byWindow(win).ref]),
+    close: (win) => call<boolean>("windows", "close", [byWindow(win).ref]),
+    onBeforeClose: (win, callback): Dispose => {
+      const remote = byWindow(win);
+      remote.beforeClose.add(callback);
+      if (remote.beforeClose.size === 1) void call("windows", "onBeforeClose", [remote.ref]);
+      return () => {
+        remote.beforeClose.delete(callback);
+        if (remote.beforeClose.size === 0) void call("windows", "offBeforeClose", [remote.ref]);
+      };
+    },
+  };
+  return Object.freeze(context);
+}
+
+// ── The factory context ───────────────────────────────────────────────
+
+function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactoryContext {
+  const vfs: Record<string, (...args: unknown[]) => unknown> = Object.create(null);
+  for (const method of vfsMethods) {
+    vfs[method] =
+      method === "watch"
+        ? () => {
+            throw new Error("files.watch is not available in an app worker yet");
+          }
+        : (...args: unknown[]) => call("vfs", method, args);
+  }
+  return Object.freeze({
+    appId,
+    windows: remoteWindowContext(appId),
+    vfs: Object.freeze(vfs) as unknown as AppVfs,
+    catalog: Object.freeze({ list: () => [] }),
+    content: Object.freeze({
+      readText: (path: string) => call<string>("content", "readText", [path]),
+    }),
+    urls: Object.freeze({
+      openHttp: (url: string) =>
+        call<Awaited<ReturnType<AppFactoryContext["urls"]["openHttp"]>>>("urls", "openHttp", [url]),
+    }),
+    lifecycle: Object.freeze({
+      onSuspend: () => () => {},
+    }),
+  });
+}
+
+// ── Host seams the app's imports reach ────────────────────────────────
+
+function bindSeams(environment: InitEnvironment, context: AppFactoryContext): void {
+  const local = new Map<string, string>(environment.storage);
+  const memory = (store: Map<string, string>, mirror: boolean): KeyValueStorage => ({
+    get: (key) => store.get(key) ?? null,
+    set: (key, value) => {
+      store.set(key, value);
+      if (mirror) void call("storage", "set", [key, value]);
+    },
+    delete: (key) => {
+      store.delete(key);
+      if (mirror) void call("storage", "delete", [key]);
+    },
+    clear: () => {
+      store.clear();
+      if (mirror) void call("storage", "clear", []);
+    },
+    entries: (prefix) =>
+      [...store].filter(([key]) => prefix === undefined || key.startsWith(prefix)),
+  });
+  bindStorageHost({
+    local: memory(local, true),
+    session: memory(new Map(), false),
+    onLocalChange: () => () => {},
+  });
+  bindMobileHost({
+    initializeShell: () => environment.mobile,
+    coarsePointer: () => environment.touch,
+  });
+  setShortcutPlatform(environment.shortcutPlatform);
+  const vfs = context.vfs as unknown as Record<string, unknown>;
+  bindFileSystem(
+    new Proxy({} as FileSystemHost, {
+      get: (_target, name) => {
+        if (typeof name !== "string") return undefined;
+        if (name === "invalidate") return () => {};
+        return vfs[name];
+      },
+    }),
+  );
+  bindAppRuntime(
+    new Proxy({} as AppRuntime, {
+      get: (_target, name) => {
+        if (typeof name !== "string") return undefined;
+        if (name === "APPS") return Object.create(null);
+        return (...args: unknown[]) => call("apps", name, args);
+      },
+    }),
+  );
+}
+
+// ── Messages ──────────────────────────────────────────────────────────
+
+let instance: AppInstance | null = null;
+
+async function handleRpc(method: string, args: readonly unknown[]): Promise<unknown> {
+  if (!instance) throw new Error("app worker has no instance yet");
+  const target = (instance as unknown as Record<string, unknown>)[method];
+  if (typeof target !== "function") throw new Error(`app instance has no ${method}`);
+  return (target as (...a: unknown[]) => unknown).apply(instance, [...args]);
+}
+
+async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Promise<void> {
+  debug = message.environment.storage.some(
+    ([key, value]) => key === APP_WORKER_DEBUG && value === "1",
+  );
+  const context = remoteContext(message.app, message.environment.vfsMethods);
+  bindSeams(message.environment, context);
+  const started = performance.now();
+  const module = (await import(/* @vite-ignore */ message.entry)) as AppModule;
+  dbg("imported", message.entry, `${(performance.now() - started).toFixed(1)}ms`);
+  if (typeof module.create !== "function")
+    throw new Error(`${message.app}'s entry exports no create()`);
+  instance = module.create(context);
+  const methods = Object.keys(instance).filter(
+    (name) => typeof (instance as Record<string, unknown>)[name] === "function",
+  );
+  post({ kind: "created", to: message.seq, methods });
+}
+
+function handleMessage(message: MainMessage): void {
+  switch (message.kind) {
+    case "ping":
+      post({ kind: "pong", to: message.seq });
+      return;
+    case "init":
+      void handleInit(message).catch((error: unknown) => {
+        post({ kind: "reply", to: message.seq, error: String((error as Error)?.stack ?? error) });
+      });
+      return;
+    case "rpc": {
+      const started = wallMs();
+      void Promise.resolve()
+        .then(() => handleRpc(message.method, message.args))
+        .then(
+          (result) => {
+            // A lifecycle method's value stays here when it cannot cross (a
+            // show() resolves to the built view, closures included).
+            try {
+              post({ kind: "reply", to: message.seq, result });
+            } catch {
+              post({ kind: "reply", to: message.seq });
+            }
+            post({ kind: "ack", handled: message.seq, ran: [started, wallMs()] });
+          },
+          (error: unknown) =>
+            post({
+              kind: "reply",
+              to: message.seq,
+              error: String((error as Error)?.message ?? error),
+            }),
+        );
+      return;
+    }
+    case "reply": {
+      const waiting = pending.get(message.to);
+      if (!waiting) return;
+      pending.delete(message.to);
+      if (message.error !== undefined) waiting.reject(new Error(message.error));
+      else waiting.resolve(message.result);
+      return;
+    }
+    case "event": {
+      const remote = windows.get(message.window);
+      const started = wallMs();
+      let response: WidgetEventResponse = { type: "ignored" };
+      if (remote) response = remote.root.deliverEvent(message.event, message.route);
+      remote?.root.flush();
+      post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
+      return;
+    }
+    case "window-key": {
+      const remote = windows.get(message.window);
+      const started = wallMs();
+      let response: WidgetEventResponse = { type: "ignored" };
+      if (remote) response = remote.root.deliverWindowKey(message.sample);
+      remote?.root.flush();
+      post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
+      return;
+    }
+    case "control":
+      windows.get(message.window)?.root.applyControl(message.changes, message.revision);
+      return;
+    case "frame-state":
+      windows.get(message.window)?.root.applyFrameMirror(message.mirror);
+      return;
+    case "frame-event": {
+      const remote = windows.get(message.window);
+      if (!remote) return;
+      const frame = windowFrameNode(remote.window);
+      frame._dispatch({ type: "window-frame", id: frame.id, event: message.event }, "bubble");
+      return;
+    }
+    case "windows":
+      for (const remote of windows.values()) remote.mounted = message.windows.includes(remote.ref);
+      frontmost = message.frontmost;
+      return;
+    case "window-close": {
+      const remote = windows.get(message.window);
+      void remote?.onClose?.(remote.window);
+      return;
+    }
+    case "before-close": {
+      const remote = windows.get(message.window);
+      if (remote) for (const callback of Array.from(remote.beforeClose)) callback();
+      return;
+    }
+    case "ack":
+      for (const remote of windows.values()) remote.root.acked(message.handled);
+      return;
+    case "result":
+      return;
+  }
+}
+
+scope.onmessage = ({ data }) => {
+  try {
+    handleMessage(data);
+  } catch (error) {
+    post({ kind: "fault", message: String((error as Error)?.stack ?? error) });
+  }
+};
+scope.onerror = (event) => {
+  post({ kind: "fault", message: String(event.error?.stack ?? event.message) });
+};
+scope.onunhandledrejection = (event) => {
+  post({ kind: "fault", message: String((event.reason as Error)?.stack ?? event.reason) });
+};

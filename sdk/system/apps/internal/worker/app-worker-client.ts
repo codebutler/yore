@@ -1,0 +1,547 @@
+// app-worker-client.ts — main's side of an app that runs in a worker
+// (#1973 § 2.2, § 6, § 7). `spawnAppWorker` starts the worker, binds the
+// services it calls (windows, vfs, apps, storage…) to this process's
+// `AppFactoryContext`, keeps a `ShadowTree` per window, and hands the
+// registry a proxy `AppInstance` whose asynchronous methods are RPCs and
+// whose `isVisible()` is answered from main's own windows.
+//
+// Liveness (§ 7.5): while the worker lives, a `ping` goes every half budget
+// and a `pong` is due within a budget; a missing one marks the app
+// not responding (today: a Wait / Quit App sheet on its window, until #1970's
+// typed frame state exists), the next `pong` clears it.
+//
+// `localStorage["yore.apps.workerDebug"]="1"` traces every message on both
+// threads as `[apps-worker]`; `globalThis.yoreAppWorkers.dump()` tables each
+// app's messages, bytes, hop latency and stalls (§ 8.4).
+
+import { createModuleWorker, terminateWorker } from "../../../../platform/make-worker.ts";
+import { storageHost } from "../../../../platform/storage-host.ts";
+import { readLocalStorage } from "../../../../platform/storage.ts";
+import { shortcutPlatform } from "../../../../gui/shortcuts.ts";
+import {
+  APP_WORKER_DEBUG,
+  wallMs,
+  type MainMessage,
+  type Unsequenced,
+  type WindowRef,
+  type WorkerMessage,
+} from "../../../../gui/internal/app-worker-protocol.ts";
+import { ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
+import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
+import { isMobile, isTouch } from "../../../environment.ts";
+import { confirmDialog } from "../../../dialog.ts";
+import type { AppFactoryContext, AppInstance, AppModule } from "../app-registry-types.ts";
+import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
+
+/** The watchdog's budget: a `pong` later than this is a stall (§ 7.5). */
+export const APP_WORKER_BUDGET_MS = 5000;
+
+export interface AppWorkerApps {
+  quitApp(id: string): Promise<void>;
+  killApp(id: string): void;
+  openApp(id: string, ...args: unknown[]): Promise<void>;
+  isAppWindowVisible(id: string): boolean;
+}
+
+export interface AppWorkerOptions {
+  readonly app: string;
+  /** The entry module's URL (the manifest's `worker`). */
+  readonly entry: string;
+  readonly context: AppFactoryContext;
+  readonly apps: AppWorkerApps;
+  /** The worker died or faulted; the registry kills the app. */
+  readonly onDeath: (error: Error) => void;
+  readonly budgetMs?: number;
+  /** What a stall shows; the default is the Wait / Quit App sheet. */
+  readonly onNotResponding?: (control: { quit(): void; wait(): void }) => void;
+  readonly onResponding?: () => void;
+}
+
+export interface AppWorkerStats {
+  readonly app: string;
+  messagesIn: number;
+  messagesOut: number;
+  bytesIn: number;
+  bytesOut: number;
+  /** Worker flush → main applied, per patches message, in ms. */
+  readonly hops: number[];
+  /** Main relayed → worker handled, per event, in ms. */
+  readonly eventHops: number[];
+  worstApplyMs: number;
+  stalls: number;
+  notResponding: boolean;
+  alive: boolean;
+}
+
+export interface AppWorkerHandle {
+  readonly module: AppModule;
+  readonly stats: AppWorkerStats;
+  /** End the worker at once; pending RPCs reject. Idempotent. */
+  terminate(): Promise<void>;
+  readonly alive: boolean;
+}
+
+interface Registry {
+  readonly handles: Map<string, AppWorkerHandle>;
+  dump(): Record<string, unknown>[];
+}
+
+function quantile(values: readonly number[], q: number): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
+}
+
+const registry: Registry = {
+  handles: new Map(),
+  dump() {
+    const rows = [...this.handles.values()].map((handle) => {
+      const s = handle.stats;
+      return {
+        app: s.app,
+        alive: s.alive,
+        messagesIn: s.messagesIn,
+        messagesOut: s.messagesOut,
+        bytesIn: s.bytesIn,
+        bytesOut: s.bytesOut,
+        hops: s.hops.length,
+        hopMedianMs: quantile(s.hops, 0.5),
+        hopP95Ms: quantile(s.hops, 0.95),
+        hopMaxMs: s.hops.length ? Math.max(...s.hops) : null,
+        eventHopMedianMs: quantile(s.eventHops, 0.5),
+        eventHopP95Ms: quantile(s.eventHops, 0.95),
+        worstApplyMs: s.worstApplyMs,
+        stalls: s.stalls,
+        notResponding: s.notResponding,
+      };
+    });
+    console.table(rows);
+    return rows;
+  },
+};
+(globalThis as { yoreAppWorkers?: Registry }).yoreAppWorkers = registry;
+
+const SITE_ROOT = new URL("../../../../../", import.meta.url).href;
+
+function sizeOf(message: unknown): number {
+  try {
+    return JSON.stringify(message).length;
+  } catch {
+    return 0;
+  }
+}
+
+export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
+  const { app, context } = options;
+  const budget = options.budgetMs ?? APP_WORKER_BUDGET_MS;
+  const debug = readLocalStorage(APP_WORKER_DEBUG) === "1";
+  const dbg = (...values: unknown[]): void => {
+    if (debug) console.log("[apps-worker]", wallMs().toFixed(1), app, ...values);
+  };
+  const stats: AppWorkerStats = {
+    app,
+    messagesIn: 0,
+    messagesOut: 0,
+    bytesIn: 0,
+    bytesOut: 0,
+    hops: [],
+    eventHops: [],
+    worstApplyMs: 0,
+    stalls: 0,
+    notResponding: false,
+    alive: true,
+  };
+  let worker: Worker | null = createModuleWorker(new URL("./app-worker.ts", import.meta.url));
+  let seq = 0;
+  let death: Error | null = null;
+  const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+  const sentEvents = new Map<number, number>();
+  const shadows = new Map<WindowRef, ShadowTree>();
+  const shadowsByWindow = new Map<Window, ShadowTree>();
+  const beforeClose = new Map<WindowRef, () => void>();
+  let nextRef = 0;
+
+  const post = (message: Unsequenced<MainMessage>): number => {
+    const next = ++seq;
+    if (!worker) return next;
+    const full = { ...message, seq: next } as MainMessage;
+    worker.postMessage(full);
+    stats.messagesOut++;
+    if (debug) {
+      stats.bytesOut += sizeOf(full);
+      dbg("main →", full.kind, next);
+    }
+    if (full.kind === "event") sentEvents.set(next, wallMs());
+    return next;
+  };
+
+  const rpc = <T>(method: string, args: readonly unknown[] = []): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      if (death) return reject(death);
+      const id = post({ kind: "rpc", method, args });
+      pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+    });
+
+  // ── Liveness ──────────────────────────────────────────────────────
+
+  let pingTimer: ReturnType<typeof setInterval> | null = null;
+  let awaitingPong: { seq: number; since: number } | null = null;
+  let stallTimer: ReturnType<typeof setTimeout> | null = null;
+  let sheet: { dismiss(): void; dismissed: boolean } | null = null;
+
+  const notResponding = (): void => {
+    if (stats.notResponding) return;
+    stats.notResponding = true;
+    stats.stalls++;
+    dbg("not responding", awaitingPong);
+    if (options.onNotResponding) {
+      options.onNotResponding({ quit: () => options.apps.killApp(app), wait: () => armStall() });
+      return;
+    }
+    if (sheet) return;
+    const parent = context.windows.frontmost() ?? context.windows.windows()[0] ?? null;
+    const withdraw = new AbortController();
+    const current = { dismiss: () => withdraw.abort(), dismissed: false };
+    sheet = current;
+    void confirmDialog(`${app} is not responding. Quit it, or wait for it to finish?`, {
+      parent,
+      title: "Not Responding",
+      okLabel: "Quit App",
+      cancelLabel: "Wait",
+      signal: withdraw.signal,
+    }).then((quit) => {
+      if (sheet === current) sheet = null;
+      if (current.dismissed) return;
+      if (quit) options.apps.killApp(app);
+      else if (stats.notResponding) armStall();
+    });
+  };
+  const responding = (): void => {
+    if (!stats.notResponding) return;
+    stats.notResponding = false;
+    dbg("responding again");
+    options.onResponding?.();
+    if (sheet) {
+      sheet.dismissed = true;
+      sheet.dismiss();
+      sheet = null;
+    }
+  };
+  const armStall = (): void => {
+    if (stallTimer) clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      stallTimer = null;
+      if (awaitingPong) notResponding();
+    }, budget);
+  };
+  const ping = (): void => {
+    if (!worker || awaitingPong) return;
+    awaitingPong = { seq: post({ kind: "ping" }), since: wallMs() };
+    armStall();
+  };
+  const startProbe = (): void => {
+    if (pingTimer) return;
+    pingTimer = setInterval(ping, budget / 2);
+  };
+  const stopProbe = (): void => {
+    if (pingTimer) clearInterval(pingTimer);
+    pingTimer = null;
+    if (stallTimer) clearTimeout(stallTimer);
+    stallTimer = null;
+    awaitingPong = null;
+  };
+
+  // ── Services the worker calls ─────────────────────────────────────
+
+  const postRoster = (): void => {
+    const mounted = context.windows.windows();
+    const refs = mounted.map((w) => shadowsByWindow.get(w)?.ref).filter((r) => r !== undefined);
+    const front = context.windows.frontmost();
+    post({
+      kind: "windows",
+      windows: refs,
+      frontmost: (front && shadowsByWindow.get(front)?.ref) ?? null,
+    });
+  };
+
+  const windowOf = (ref: unknown): Window => {
+    const shadow = shadows.get(ref as WindowRef);
+    if (!shadow) throw new Error(`${app} has no window ${String(ref)}`);
+    return shadow.window;
+  };
+
+  const services: Record<string, (...args: unknown[]) => unknown> = {
+    "windows.mount": async (manifest, flags) => {
+      const plain = manifest as WindowManifest;
+      const { hadOnClose } = flags as { hadOnClose: boolean };
+      let fresh = false;
+      const window = await context.windows.mount({
+        ...plain,
+        onClose: hadOnClose
+          ? (closing) => {
+              const shadow = shadowsByWindow.get(closing);
+              if (shadow) post({ kind: "window-close", window: shadow.ref });
+            }
+          : undefined,
+        setup: (win) => {
+          fresh = true;
+          const ref = ++nextRef;
+          const shadow = new ShadowTree({ window: win, ref, post: postWithRoster });
+          shadows.set(ref, shadow);
+          shadowsByWindow.set(win, shadow);
+          win.own(() => {
+            shadows.delete(ref);
+            shadowsByWindow.delete(win);
+            beforeClose.get(ref)?.();
+            beforeClose.delete(ref);
+            postRoster();
+          });
+        },
+      });
+      const shadow = shadowsByWindow.get(window);
+      if (!shadow) throw new Error(`${app}'s window was mounted without a shadow`);
+      postRoster();
+      return { ref: shadow.ref, mirror: shadow.frameMirror(), fresh };
+    },
+    "windows.show": (ref) => {
+      context.windows.show(windowOf(ref));
+      postRoster();
+    },
+    "windows.hide": (ref) => {
+      context.windows.hide(windowOf(ref));
+      postRoster();
+    },
+    "windows.close": (ref) => context.windows.close(windowOf(ref)),
+    "windows.onBeforeClose": (ref) => {
+      const window = windowOf(ref);
+      beforeClose.get(ref as WindowRef)?.();
+      beforeClose.set(
+        ref as WindowRef,
+        context.windows.onBeforeClose(window, () =>
+          post({ kind: "before-close", window: ref as WindowRef }),
+        ),
+      );
+    },
+    "windows.offBeforeClose": (ref) => {
+      beforeClose.get(ref as WindowRef)?.();
+      beforeClose.delete(ref as WindowRef);
+    },
+    "content.readText": (path) => context.content.readText(path as string),
+    "urls.openHttp": (url) => context.urls.openHttp(url as string),
+    "apps.quitApp": (id) => options.apps.quitApp(id as string),
+    "apps.killApp": (id) => options.apps.killApp(id as string),
+    "apps.openApp": (id, ...args) => options.apps.openApp(id as string, ...args),
+    "apps.isAppWindowVisible": (id) => options.apps.isAppWindowVisible(id as string),
+    "storage.set": (key, value) => storageHost().local.set(key as string, value as string),
+    "storage.delete": (key) => storageHost().local.delete(key as string),
+    "storage.clear": () => storageHost().local.clear(),
+  };
+  // A frame-state change is also a roster change (activation moves the
+  // frontmost): the roster rides right behind it.
+  const postWithRoster: typeof post = (message) => {
+    const id = post(message);
+    if (message.kind === "frame-state") postRoster();
+    return id;
+  };
+
+  const callService = async (
+    service: string,
+    method: string,
+    args: readonly unknown[],
+  ): Promise<unknown> => {
+    if (service === "vfs") {
+      const operation = (context.vfs as unknown as Record<string, unknown>)[method];
+      if (typeof operation !== "function") throw new Error(`vfs has no ${method}`);
+      return (operation as (...a: unknown[]) => unknown)(...args);
+    }
+    const handler = services[`${service}.${method}`];
+    if (!handler) throw new Error(`${service}.${method} is not available to an app worker`);
+    return handler(...args);
+  };
+
+  // ── Messages from the worker ──────────────────────────────────────
+
+  let created: ((methods: readonly string[]) => void) | null = null;
+  let failed: ((error: Error) => void) | null = null;
+  const createdPromise = new Promise<readonly string[]>((resolve, reject) => {
+    created = resolve;
+    failed = reject;
+  });
+
+  const handle = (message: WorkerMessage): void => {
+    stats.messagesIn++;
+    if (debug) {
+      stats.bytesIn += sizeOf(message);
+      dbg("← worker", message.kind, message.seq);
+    }
+    switch (message.kind) {
+      case "patches": {
+        const shadow = shadows.get(message.window);
+        if (!shadow) return;
+        shadow.apply(message.batch, message.controlRevision, message.seq);
+        stats.hops.push(wallMs() - message.sent);
+        if (shadow.stats.worstApplyMs > stats.worstApplyMs)
+          stats.worstApplyMs = shadow.stats.worstApplyMs;
+        return;
+      }
+      case "command":
+        shadows.get(message.window)?.applyCommand(message.command);
+        return;
+      case "frame":
+        shadows.get(message.window)?.applyFrameCommand(message.command);
+        return;
+      case "frame-state": {
+        const shadow = shadows.get(message.window);
+        if (shadow && shadow.window.lifecycle === "mounted")
+          windowSystem(shadow.window).applyFrameState(message.patch);
+        return;
+      }
+      case "keymap":
+        shadows.get(message.window)?.declareKeymap(message.chords);
+        return;
+      case "reply": {
+        const waiting = pending.get(message.to);
+        if (!waiting) {
+          if (message.error !== undefined && failed) failed(new Error(message.error));
+          return;
+        }
+        pending.delete(message.to);
+        if (message.error !== undefined) waiting.reject(new Error(message.error));
+        else waiting.resolve(message.result);
+        return;
+      }
+      case "call":
+        void callService(message.service, message.method, message.args).then(
+          (result) => post({ kind: "reply", to: message.seq, result }),
+          (error: unknown) =>
+            post({
+              kind: "reply",
+              to: message.seq,
+              error: String((error as Error)?.message ?? error),
+            }),
+        );
+        return;
+      case "ack": {
+        const sent = sentEvents.get(message.handled);
+        if (sent !== undefined) {
+          sentEvents.delete(message.handled);
+          stats.eventHops.push(message.ran[1] - sent);
+        }
+        return;
+      }
+      case "pong":
+        if (awaitingPong?.seq === message.to) {
+          const waited = wallMs() - awaitingPong.since;
+          awaitingPong = null;
+          if (stallTimer) clearTimeout(stallTimer);
+          stallTimer = null;
+          if (waited > budget / 4) dbg("slow pong", `${waited.toFixed(0)}ms`);
+          responding();
+        }
+        return;
+      case "created":
+        created?.(message.methods);
+        return;
+      case "fault":
+        die(new Error(`${app}'s worker faulted: ${message.message}`));
+        return;
+    }
+  };
+
+  const die = (error: Error): void => {
+    if (!worker) return;
+    death = error;
+    stats.alive = false;
+    const dying = worker;
+    worker = null;
+    stopProbe();
+    for (const waiting of pending.values()) waiting.reject(error);
+    pending.clear();
+    failed?.(error);
+    void terminateWorker(dying);
+    registry.handles.delete(app);
+    options.onDeath(error);
+  };
+
+  worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => handle(data);
+  worker.onerror = (event) => {
+    die(new Error(`${app}'s worker errored: ${event.message}`));
+  };
+
+  // ── Init and the proxy instance ───────────────────────────────────
+
+  const vfsMethods = Object.keys(context.vfs as unknown as Record<string, unknown>);
+  post({
+    kind: "init",
+    app,
+    entry: options.entry,
+    environment: {
+      mobile: isMobile(),
+      touch: isTouch(),
+      shortcutPlatform: shortcutPlatform(),
+      siteRoot: SITE_ROOT,
+      storage: (() => {
+        try {
+          return storageHost().local.entries();
+        } catch {
+          return [];
+        }
+      })(),
+      vfsMethods,
+    },
+  });
+
+  // The probe runs for the worker's whole life: the registry ends the worker
+  // with the record, so an app with no window costs one ping per half budget
+  // only until its sweep.
+  startProbe();
+
+  const instance: AppInstance = {
+    show: (...args) => createdPromise.then(() => rpc("show", args)),
+    hide: () => void createdPromise.then(() => rpc("hide")),
+    isVisible: () => options.apps.isAppWindowVisible(app),
+    openFile: (entry) => createdPromise.then(() => rpc("openFile", [entry])),
+    openUrl: (url, params) => createdPromise.then(() => rpc("openUrl", [String(url), params])),
+    onQuit: () => {
+      if (death || !worker) return Promise.resolve();
+      // Bounded: a hung worker never answers, and the sweep then terminates it.
+      return Promise.race([
+        createdPromise.then(() => rpc<void>("onQuit")),
+        new Promise<void>((resolve) => setTimeout(resolve, budget)),
+      ]).catch(() => undefined);
+    },
+  };
+  // Published intent methods (`openCompose`, `openIm`, a verb's `active`)
+  // become RPCs once the worker reports them.
+  void createdPromise.then((methods) => {
+    for (const method of methods) {
+      if (method in instance) continue;
+      (instance as unknown as Record<string, unknown>)[method] = (...args: unknown[]) =>
+        rpc(method, args);
+    }
+  });
+  void createdPromise.catch(() => undefined);
+
+  const handleObject: AppWorkerHandle = {
+    module: { create: () => instance },
+    stats,
+    get alive() {
+      return worker !== null;
+    },
+    terminate: async () => {
+      if (!worker) return;
+      const dying = worker;
+      worker = null;
+      stats.alive = false;
+      stopProbe();
+      death ??= new Error(`${app}'s worker was terminated`);
+      for (const waiting of pending.values()) waiting.reject(death);
+      pending.clear();
+      registry.handles.delete(app);
+      for (const shadow of shadows.values()) shadow.dispose();
+      await terminateWorker(dying);
+    },
+  };
+  registry.handles.set(app, handleObject);
+  return handleObject;
+}

@@ -1519,7 +1519,7 @@ export class SkiaTree {
         active: () => !this.stopped && this.scene.has(id),
         changed: () => {
           this.#textMeasurementRevision++;
-          this.target.invalidate?.();
+          this.invalidate();
         },
       };
       this.#textMeasureScopes.set(id, scope);

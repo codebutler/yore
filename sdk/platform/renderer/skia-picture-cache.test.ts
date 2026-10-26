@@ -20,6 +20,12 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
 test("unchanged window pixels are reused and invalidation replaces the owned raster", () => {
   let surface = kit.MakeSurface(400, 240)!;
   const text = new SkiaText(kit, { ui: face, mono: face });
+  let measurementChanged: (() => void) | undefined;
+  const measure = text.measure.bind(text);
+  text.measure = (...args) => {
+    measurementChanged = args[5]?.changed;
+    return measure(...args);
+  };
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({ frame: { name: "Cache", width: 240, height: 180 } });
   const caption = new Box().text("First");
@@ -166,6 +172,12 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
     const stable = tree.cachedPicture;
     draw();
     expect(tree.cachedPicture).toBe(stable);
+    expect(measurementChanged).toBeDefined();
+    const beforeCompletion = walks;
+    measurementChanged!();
+    // Resource completion must dirty the picture even before the next layout.
+    tree.paintCached(surface.getCanvas());
+    expect(walks).toBe(beforeCompletion + 1);
   } finally {
     mounted.dispose();
     expect(tree.cachedPicture).toBeNull();

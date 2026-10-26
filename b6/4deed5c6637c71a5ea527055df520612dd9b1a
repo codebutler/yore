@@ -1,0 +1,62 @@
+sdk/gui/internal/widgets/widget.ts
+  s_44c7477a6dac3f::t_f15e9995594a86 2812-2813
+apps/text/text-model.test.ts
+  s_44c7477a6dac3f::t_3998a556dbcdea 64-66
+  s_44c7477a6dac3f::t_ba73c854239d34 56-58
+  s_44c7477a6dac3f::t_430591d31a1d36 11,63,67,69-71
+sdk/wren/generated/gui/content/MarkdownView.ts
+  s_44c7477a6dac3f::t_bf458d16903ceb 34,36
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_44c7477a6dac3f::t_bf458d16903ceb 1957
+apps/text/index.ts
+  s_44c7477a6dac3f::t_7bfe23300fa8b4 77,99,387,416,421,427,433,451-452,482-483,487,503,516,519,527,541-547,554,789
+  s_44c7477a6dac3f::t_16ef1b6d434793 428-429,549,564
+  s_44c7477a6dac3f::t_21dd7342837170 579,581
+  s_44c7477a6dac3f::t_3998a556dbcdea 422-426,430-432
+sdk/gui/styled-document.test.ts
+  s_44c7477a6dac3f::t_3998a556dbcdea 135-137,182-184
+  s_44c7477a6dac3f::t_8607d2effc4b6a 176,181,192
+  s_44c7477a6dac3f::t_f2232a938fe2a1 204-228,230-242
+  s_44c7477a6dac3f::t_01ff5d88b38239 134,138-175,177-180,185-191,193-203,229,243-244
+blog/2026-10-26-a-markdown-viewport-is-not-the-document.md
+  s_44c7477a6dac3f::t_345273645330ae 5-6,14
+  s_44c7477a6dac3f::t_df3b494c8abd5c 18-20
+docs/wren/declarations/gui/content.wren
+  s_44c7477a6dac3f::t_bf458d16903ceb 602-613
+sdk/system/files/binary.ts
+  s_44c7477a6dac3f::t_5d81bd89e649cb 1-15
+docs/wren/SIGNATURES.md
+  s_44c7477a6dac3f::t_bf458d16903ceb 232-233,3292
+sdk/gui/internal/widgets/widget-scroll.test.ts
+  s_44c7477a6dac3f::t_d24f143fa5f016 1-17
+apps/text/text-model.ts
+  s_44c7477a6dac3f::t_5d81bd89e649cb 8,23-24,28,30-33
+  s_44c7477a6dac3f::t_ba73c854239d34 80,88-91,105
+  s_44c7477a6dac3f::t_a084fbc028da01 25-26
+sdk/gui/internal/widgets/markdown-view.ts
+  s_44c7477a6dac3f::t_f15e9995594a86 204-205,208,210-214,220,353-361,450
+  s_44c7477a6dac3f::t_0c629fa3b89df2 182-185,203,206-207,217,363,401-434,442,458-459,463-472,479-483,485-487,491-501
+  s_44c7477a6dac3f::t_3998a556dbcdea 225-226,362,473-478
+  s_44c7477a6dac3f::t_21dd7342837170 215-216,484
+  s_44c7477a6dac3f::t_7f4170b8d59ca0 364
+sdk/wren/generated/gui/content/host.ts
+  s_44c7477a6dac3f::t_bf458d16903ceb 353
+docs/wren/declarations/gui/toolkit.wren
+  s_44c7477a6dac3f::t_bf458d16903ceb 1935-1936
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b64deed5c6637c71a5ea527055df520612dd9b1a",
+  "prompts": {},
+  "sessions": {
+    "s_44c7477a6dac3f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-3f99-7c92-974c-12f1336d6a4b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

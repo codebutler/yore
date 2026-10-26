@@ -1,4 +1,4 @@
-version: 12
+version: 13
 project:
   name: Clock
   description: Analog and digital clock with a month calendar.

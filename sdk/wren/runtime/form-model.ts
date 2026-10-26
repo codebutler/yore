@@ -39,6 +39,14 @@ import {
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
 import {
+  STATE_NAMES,
+  isStateName,
+  stateField,
+  stateValueFits,
+  type StateLooks,
+  type StateName,
+} from "./state-looks.ts";
+import {
   newTrayId,
   parseTrayItem,
   trayItemRecord,
@@ -224,6 +232,10 @@ export interface ControlSpec {
   readonly props: Readonly<Record<string, PropValue>>;
   /** Sparse mobile values, keyed by the same names as the Properties rows. */
   readonly mobile?: Readonly<Record<string, PropValue>>;
+  /** Its state looks (hover, pressed, selected, focus): the paint fields
+   *  that apply while it is in that state. They do not vary by layout, so
+   *  mobile mode leaves them as they are. */
+  readonly states?: StateLooks;
   /** Its bound rows (F16 § 5): row key → the formula that drives it. A
    *  bound row has no stored value (`props` and `binds` are disjoint by
    *  key); absent: none (the file leaves the key out). */
@@ -1122,6 +1134,46 @@ export function removeMobileOverride(doc: FormDoc, id: string | null, key: strin
   return mapControl(doc, id, (control) => remove(control));
 }
 
+/** The control's state looks (none: an empty record). */
+export function stateLooksOf(control: ControlSpec): StateLooks {
+  return control.states ?? {};
+}
+
+/** Give a control a look for `state` (empty until a field is set), or take
+ *  it away. */
+export function setStateLook(doc: FormDoc, id: string, state: StateName, on: boolean): FormDoc {
+  return mapControl(doc, id, (control) => {
+    const states = control.states ?? {};
+    if (on) return state in states ? control : { ...control, states: { ...states, [state]: {} } };
+    if (!(state in states)) return control;
+    const { [state]: _removed, ...rest } = states;
+    const { states: _old, ...without } = control;
+    return Object.keys(rest).length ? { ...without, states: rest } : without;
+  });
+}
+
+/** Set one field of a control's `state` look (adding the look when it has
+ *  none), or forget the field when `value` is undefined. */
+export function setStateValue(
+  doc: FormDoc,
+  id: string,
+  state: StateName,
+  field: string,
+  value: PropValue | undefined,
+): FormDoc {
+  return mapControl(doc, id, (control) => {
+    const states = control.states ?? {};
+    const fields = states[state];
+    if (value === undefined) {
+      if (!fields || !(field in fields)) return control;
+      const { [field]: _removed, ...rest } = fields;
+      return { ...control, states: { ...states, [state]: rest } };
+    }
+    if (fields && fields[field] === value) return control;
+    return { ...control, states: { ...states, [state]: { ...fields, [field]: value } } };
+  });
+}
+
 /** The concrete form and control values for the desktop's mobile mode. */
 export function withMobileOverrides(doc: FormDoc): FormDoc {
   const formValues = doc.form.mobile ?? {};
@@ -1622,7 +1674,24 @@ export function controlRecord(c: ControlSpec, flowed = false): YamlRecord {
     ...(c.mobile && Object.keys(c.mobile).length
       ? { mobile: mobileRecord(c.mobile, colorKeys(c.type)) }
       : {}),
+    ...statesRecord(c.states),
   };
+}
+
+/** `states:` — the looks in state order, each state's fields sorted, colours
+ *  in their file form. A look with no field is not written. */
+function statesRecord(states: StateLooks | undefined): { states?: YamlRecord } {
+  const out: Record<string, YamlRecord> = {};
+  for (const name of STATE_NAMES) {
+    const fields = states?.[name];
+    if (!fields || !Object.keys(fields).length) continue;
+    out[name] = Object.fromEntries(
+      Object.entries(fields)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, value]) => [key, stateField(key)?.kind === "color" ? colorYaml(value) : value]),
+    );
+  }
+  return Object.keys(out).length ? { states: out } : {};
 }
 
 function mobileRecord(
@@ -1743,6 +1812,29 @@ function parseMobile(
   return Object.keys(mobile).length ? { mobile } : {};
 }
 
+/** `states:` — every state and field must be a known one holding a value of
+ *  its kind, so a typo is named rather than silently never applied. */
+function parseStates(raw: unknown, what: string): { states?: StateLooks } {
+  if (raw === undefined) return {};
+  if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
+  const states: Partial<Record<StateName, Record<string, PropValue>>> = {};
+  for (const [name, rawFields] of Object.entries(raw)) {
+    if (!isStateName(name)) throw new FormParseError(`${what}.${name} is not a state.`);
+    if (!isRecord(rawFields)) throw new FormParseError(`${what}.${name} must be an object.`);
+    const fields: Record<string, PropValue> = {};
+    for (const [key, rawValue] of Object.entries(rawFields)) {
+      const field = stateField(key);
+      if (!field) throw new FormParseError(`${what}.${name}.${key} is not a state field.`);
+      const value = (field.kind === "color" ? colorFromYaml(rawValue) : rawValue) as PropValue;
+      if (value === null || value === undefined || !stateValueFits(field, value))
+        throw new FormParseError(`${what}.${name}.${key} is not a valid ${field.label} value.`);
+      fields[key] = value;
+    }
+    if (Object.keys(fields).length) states[name] = fields;
+  }
+  return Object.keys(states).length ? { states } : {};
+}
+
 function parseHandlers(raw: unknown, what: string): { handlers?: Record<string, string> } {
   if (raw === undefined) return {};
   if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
@@ -1797,6 +1889,7 @@ function parseControl(raw: unknown, index: number): ControlSpec {
         : {}),
     props: builtin ? { ...builtin.defaultProps(name), ...props } : props,
     ...parseMobile(raw.mobile, `${at}.mobile`, colors),
+    ...parseStates(raw.states, `${at}.states`),
   };
 }
 

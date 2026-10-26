@@ -526,6 +526,39 @@ describe("Wrench collaboration — the model", () => {
       expect(fields["handlers:GotFocus"]).toBe("Digit_Focus");
     }
   });
+
+  test("a control's state looks sync as one blob per state, and two peers' different states both stick", () => {
+    const store = createProjectStore(blankProject());
+    const button = place(form(store), "Button");
+    const base = store.snapshot();
+    const withStates = (states: ProjectDoc["forms"][number]["doc"]["controls"][number]["states"]) =>
+      ({
+        ...base,
+        forms: base.forms.map((f) => ({
+          id: f.id,
+          doc: { ...f.doc, controls: f.doc.controls.map((c) => ({ ...c, states })) },
+        })),
+      }) as ProjectDoc;
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    writeProject(a, null, base);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    writeProject(a, base, withStates({ hover: { foreground: "accent", underline: true } }));
+    writeProject(b, base, withStates({ selected: { background: "accent@0.28" } }));
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    for (const doc of [a, b]) {
+      expect(formTypes(doc, "f_1")!.controls.get(button.id)!.toJSON()).toMatchObject({
+        "states:hover": { foreground: "accent", underline: true },
+        "states:selected": { background: "accent@0.28" },
+      });
+      const control = readProject(doc)!.forms[0]!.doc.controls[0]!;
+      expect(control.states).toEqual({
+        hover: { foreground: "accent", underline: true },
+        selected: { background: "accent@0.28" },
+      });
+    }
+  });
 });
 
 describe("Wrench collaboration — menus (F6)", () => {

@@ -682,9 +682,9 @@ describe("tests section", () => {
     expect(renamed.tests[0]).toMatchObject({ name: "ScoreTest", code: "class ScoreTest {\n}\n" });
     expect(removeTest(renamed, id).tests).toEqual([]);
   });
-  test("the project format is 12; a version 11 file is refused", () => {
-    expect(PROJECT_VERSION).toBe(12);
-    expect(() => parseProject("version: 11\nproject: {}\nforms: []\n")).toThrow(WRONG_VERSION);
+  test("the project format is 13; a version 12 file is refused", () => {
+    expect(PROJECT_VERSION).toBe(13);
+    expect(() => parseProject("version: 12\nproject: {}\nforms: []\n")).toThrow(WRONG_VERSION);
   });
   test("projectSource leaves tests out: they compile only in a test VM", () => {
     const { project, id } = addTest(blankProject());

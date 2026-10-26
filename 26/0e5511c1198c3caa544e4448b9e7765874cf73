@@ -1,0 +1,30 @@
+sdk/platform/renderer/skia-api.ts
+  s_d62ba97bd30be6::t_9af385dcf427f0 329-331
+  s_d62ba97bd30be6::t_47a9a128616771 179-185,332-335
+sdk/platform/drawing/skia-path.test.ts
+  s_d62ba97bd30be6::t_d086579d46115d 1-31,33-54,77-78,89-90,106-108,157-164
+  s_d62ba97bd30be6::t_1b8c97e2477bab 32,55-76,79-88,91-105,109-156
+sdk/platform/native/skia/ffi.ts
+  s_d62ba97bd30be6::t_a8faf8c95fb89c 698-722,1314-1320
+sdk/platform/drawing/skia-surface.ts
+  s_d62ba97bd30be6::t_47a9a128616771 10,376,686-731,734-786,788-836,838-839
+  s_d62ba97bd30be6::t_1b8c97e2477bab 787
+  s_d62ba97bd30be6::t_9af385dcf427f0 732-733,837
+  s_d62ba97bd30be6::t_1a300c904c7ad6 840
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "260e5511c1198c3caa544e4448b9e7765874cf73",
+  "prompts": {},
+  "sessions": {
+    "s_d62ba97bd30be6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2561f51b-5dc0-43ac-8311-217583b5fb3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

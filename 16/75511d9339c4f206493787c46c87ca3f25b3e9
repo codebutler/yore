@@ -1,0 +1,58 @@
+apps/wrench/index.ts
+  s_c423a453a619a6::t_c14aac966a9fec 55,60
+  s_c423a453a619a6::t_b963e770a5cd66 170,512-520,523-555,680-682,707-710
+apps/wrench/help.md
+  s_c423a453a619a6::t_0e78ed1333ae0f 2479-2482,2492-2493,2500-2503
+sdk/system/documents.ts
+  s_c423a453a619a6::t_ae3d13dc76e676 78-85,180-181,184,357-367
+  s_c423a453a619a6::t_12feac030b363d 46,568-628,630-634,636-660
+apps/viewer/index.ts
+  s_c423a453a619a6::t_defa119fa2085d 7-12,39,67,108
+  s_c423a453a619a6::t_9438ee74968d0d 75
+sdk/system/documents/internal/document-dialog-model.ts
+  s_c423a453a619a6::t_7c3b2cb2729290 27-30,63
+  s_c423a453a619a6::t_899b23264e4b37 1-26,31-62,64-102
+sdk/system/documents/internal/document-dialog-model.test.ts
+  s_c423a453a619a6::t_7c3b2cb2729290 31
+  s_c423a453a619a6::t_794f77abc41e81 1-30,32-71
+apps/archiver/view.ts
+  s_c423a453a619a6::t_7b363bb94bcf41 224-225
+sdk/system/documents/model.ts
+  s_c423a453a619a6::t_0de578dff1334a 40-51,59-88
+  s_c423a453a619a6::t_abbf6fce29a324 89
+.claude/rules/document-windows.md
+  s_c423a453a619a6::t_a562c04950d199 12-14,35-36,39-62
+  s_c423a453a619a6::t_6f22b09f26cad2 63
+sdk/system/documents/internal/document-dialog.ts
+  s_c423a453a619a6::t_39a6d0ba506974 24,59,61-62
+  s_c423a453a619a6::t_ac9eaeb5179394 1-23,25-58,60,63-305
+apps/archiver/store.ts
+  s_c423a453a619a6::t_59d69452524f7e 20,164
+  s_c423a453a619a6::t_254a0e77850001 160-163,165,359
+apps/archiver/index.ts
+  s_c423a453a619a6::t_59d69452524f7e 17-23,27-34,36-40,42-44,59-61,78
+  s_c423a453a619a6::t_7b363bb94bcf41 14,79-84
+apps/viewer/engine.ts
+  s_c423a453a619a6::t_d546fe5a222ce3 50
+  s_c423a453a619a6::t_3674e57d34bda4 8-9
+apps/wrench/sample-catalog.test.ts
+  s_c423a453a619a6::t_794f77abc41e81 1-46
+.claude/rules/gui-apps.md
+  s_c423a453a619a6::t_0e78ed1333ae0f 826,1116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1675511d9339c4f206493787c46c87ca3f25b3e9",
+  "prompts": {},
+  "sessions": {
+    "s_c423a453a619a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "435ca870-25d1-4e26-a112-2841f15ca418",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

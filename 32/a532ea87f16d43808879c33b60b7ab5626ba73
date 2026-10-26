@@ -1,0 +1,68 @@
+scripts/native/desktop.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 647
+sdk/platform/renderer/skia-paragraph.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-2,312,336-344,389,650,680,686-687,694-703,973-977,991,1004-1008,1036
+sdk/platform/renderer/skia-measure-worker.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-25
+sdk/platform/renderer/scene-layout.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 78,85,794,926,1106-1107,1114-1115,1187-1188,1628-1635
+sdk/platform/renderer/skia-picture-cache.test.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 2,22,24-29,102-181
+  s_d54dc89e99e314::t_c342ad846a2acc 3,182,194,200
+sdk/platform/renderer/skia-measure-thread.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-112
+sdk/platform/renderer/skia-text.test.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 681-748
+sdk/platform/renderer/skia-picture-budget.test.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-24
+sdk/platform/renderer/skia-measure-cache.test.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-228
+sdk/platform/renderer/skia-text-measure-debug.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-68
+sdk/platform/renderer/skia-deferred-measure.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-229
+sdk/platform/renderer/skia-picture-budget.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-40
+sdk/platform/renderer/skia-picture-debug.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 2,5,7,9-16,19-42
+sdk/platform/renderer/skia-window-collapse-text.test.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 116-118
+sdk/platform/renderer/skia-renderer.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 127-133,213-214,912-916,920-928,952-957,962-969,971-973,991-994,996-1008,1010-1032,1034-1035,1039-1046,1049,1062-1063,1065-1066,1077,1525,1556-1582,1594-1600,1682,1691,1697,1700-1705,2787,2791,7442,7641
+  s_d54dc89e99e314::t_c342ad846a2acc 958-961,995,1051-1054,1068-1069
+blog/2026-10-26-a-paragraph-does-not-own-the-frame.md
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-88
+sdk/platform/renderer/skia-text.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-3,35-80,91,98,166-177,202-214,224,227,237,240,246,429-431
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 80-81,566
+blog/feed.xml
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 8-41
+sdk/platform/renderer/skia-paragraph-cache.test.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 25,81,589-640
+sdk/platform/renderer/skia-measure-cache.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-73
+sdk/platform/renderer/skia-measure-thread.test.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 1-116
+blog/2026-10-26-a-window-can-keep-its-picture.md
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 28-29
+  s_d54dc89e99e314::t_c342ad846a2acc 58-73
+scripts/renderer/single-window-policy.test.ts
+  s_d54dc89e99e314::t_db1d0dc3a50c2e 29-34,77-78,102-105,175-178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32a532ea87f16d43808879c33b60b7ab5626ba73",
+  "prompts": {},
+  "sessions": {
+    "s_d54dc89e99e314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a178f2-d02d-7113-8f91-f924cfe95895",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

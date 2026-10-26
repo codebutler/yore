@@ -644,6 +644,17 @@ export class Sheet extends Widget {
     return this.#editable;
   }
 
+  /** Ends an open cell edit and keeps what was typed (`onCellCommit`), as Enter does without moving.
+   *
+   *  A command from outside the grid (a toolbar button, which leaves the
+   *  focus in the cell editor) calls it first, so it acts on the cell's new
+   *  value instead of discarding the edit. Nothing happens when no cell is
+   *  being edited. */
+  commitEdit(): this {
+    if (this.#editing) this.#commitEdit(0, 0, false);
+    return this;
+  }
+
   /** Puts the keyboard focus in the grid. */
   override focus(): this {
     super.focus(true);

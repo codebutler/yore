@@ -62,6 +62,9 @@ export const membersSheet = (o: M.Sheet): ClassImpl<typeof D.Sheet> => {
         o.editable(a.editable);
       },
       isEditable: (_a, _c) => o.isEditable(),
+      commitEdit: (_a, _c) => {
+        o.commitEdit();
+      },
     },
     events: {
       ...base.events,

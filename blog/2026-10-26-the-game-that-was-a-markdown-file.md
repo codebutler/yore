@@ -95,9 +95,12 @@ paragraphs and re-measuring them for every width Yoga tried.
 An A/B settled it. The full 3.2 MB file opened in Text as `.txt`, with no
 preview, had a worst main-thread gap of 425 ms (SwiftShader, headless). As
 `.md` with the preview on, the page didn't answer for over a minute. The DOM
-renderer stalled on the same file as well, so this isn't specific to Skia.
-Fast Markdown preview of 3 MB of machine code isn't a goal, so that is left as
-a follow-up rather than patched in this PR.
+renderer also stalled on the same open, but its sampled frames were in the
+DOM editor's caret rendering, and I never ran the DOM `.txt` control, so its
+cause isn't isolated. Fast Markdown preview of 3 MB of machine code isn't a
+goal, so both are left as follow-ups. A Mega Drive ROM that someone drags in
+as `foo.md` also still opens in Text by default: only the seeded games carry
+the creator.
 
 ## Lessons
 

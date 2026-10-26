@@ -71,12 +71,14 @@ function mount(document: string, wrap: boolean) {
   };
 }
 
-for (const wrap of [false, true])
-  test(`line-breaking control characters stay inside their line (${wrap ? "wrapped" : "unwrapped"})`, () => {
-    const host = mount("vt[\v] ff[\f] ls[ ] ps[ ] fs[\x1c] nul[\0]\nsecond line\n", wrap);
-    try {
-      expect(() => host.draw()).not.toThrow();
-    } finally {
-      host.dispose();
-    }
-  });
+// Unwrapped, where every block's height is its newline count times one strut
+// and the layout asserts it. (Wrapped mode measures each block, so it never
+// threw; there the four characters only cost extra visual rows.)
+test("line-breaking control characters stay inside their line", () => {
+  const host = mount("vt[\v] ff[\f] ls[\u2028] ps[\u2029] fs[\x1c] nul[\0]\nsecond line\n", false);
+  try {
+    expect(() => host.draw()).not.toThrow();
+  } finally {
+    host.dispose();
+  }
+});

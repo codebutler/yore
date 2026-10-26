@@ -293,7 +293,7 @@ function emptyState(): WidgetState {
   };
 }
 
-function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+function setRoot(node: WidgetNode, root: WidgetRoot | null): void {
   if (node._root !== root) invalidateTooltip(node);
   node._root = root;
   node._detachedRoot = null;
@@ -304,7 +304,7 @@ function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): 
   for (const child of node.childNodes) setRoot(child, root);
 }
 
-function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+function setDetachedRoot(node: WidgetNode, root: WidgetRoot | null): void {
   invalidateTooltip(node);
   node._root = null;
   node._detachedRoot = root;
@@ -316,7 +316,7 @@ function setLifecycle(node: WidgetNode, lifecycle: WidgetLifecycle): void {
   const entries: Array<{
     node: WidgetNode;
     generation: number;
-    owner: MountedRoot<unknown, unknown> | null;
+    owner: WidgetRoot | null;
   }> = [];
   const assign = (current: WidgetNode): void => {
     entries.push({
@@ -506,6 +506,59 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
 }
 
 /**
+ * What a node asks of the root it is attached to. `MountedRoot` (below) is the
+ * root under a real renderer: focus, input routing and the control
+ * controllers live there. A `RemoteRoot` (sdk/gui/internal/remote-root.ts)
+ * implements the same surface for a tree whose program runs in a worker:
+ * it posts the patches to the main thread's shadow of the tree and answers
+ * reads from a mirror, and owns no input state (#1973).
+ */
+export interface WidgetRoot {
+  readonly environment?: UiEnvironment | undefined;
+  readonly renderer: { readonly nativeWebContent?: boolean };
+  queue(patch: RenderPatch): void;
+  queueChildren(parent: WidgetNode): void;
+  flush(): void;
+  command(command: RenderCommand): RenderResult;
+  whenReady(id: WidgetId): Promise<void>;
+  editing(id: WidgetId, request: EditingRequest): EditingPresentation;
+  selectInputLead(selected: boolean): void;
+  pressAccessKey(key: string): boolean;
+  cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): void;
+  admitSubtrees(nodes: readonly WidgetNode[]): void;
+  hasSnapshotAdmission(): boolean;
+  updateCheckState<A extends PatchArea>(
+    node: WidgetNode,
+    area: A,
+    changes: Partial<WidgetState[A]>,
+  ): boolean;
+  updateSliderState<A extends PatchArea>(
+    node: WidgetNode,
+    area: A,
+    changes: Partial<WidgetState[A]>,
+  ): boolean;
+  updateCheckMembership(): void;
+  updateSliderMembership(): void;
+  checkEligibilityChanged<A extends PatchArea>(
+    node: WidgetNode,
+    area: A,
+    changes: Partial<WidgetState[A]>,
+  ): void;
+  windowFrameState(id: WidgetId): Readonly<WindowFrameProjectionState>;
+  windowFrameStateRevision(id: WidgetId): number;
+  reviseWindowFrameState(
+    id: WidgetId,
+    patch: Partial<WindowFrameProjectionState>,
+    onAccepted?: () => void,
+    onCommitted?: (transition: MountedWindowStateTransition) => void,
+  ): MountedWindowStateTransition;
+  captureWindowFrameState(id: WidgetId): MountedWindowStateTransition;
+}
+
+/** A widget state area a patch names. */
+export type { PatchArea };
+
+/**
  * The root of every widget: a node of the retained tree the renderer draws.
  * Its own members are the renderer's; a script uses its subclasses'.
  */
@@ -523,6 +576,7 @@ export class WidgetNode {
           onPressEvent: (handler, phase) => node.onPressEvent(handler, phase),
           onOutsidePressEvent: (handler, phase) => node.onOutsidePressEvent(handler, phase),
           onContextPressEvent: (handler, phase) => node.onContextPressEvent(handler, phase),
+          onEvent: (type, handler, phase, options) => node.onEvent(type, handler, phase, options),
           get state() {
             return node.state;
           },
@@ -561,8 +615,8 @@ export class WidgetNode {
   protected readonly state = emptyState();
   /** The widget this one is inside, or null. */
   parent: WidgetNode | null = null;
-  _root: MountedRoot<unknown, unknown> | null = null;
-  _detachedRoot: MountedRoot<unknown, unknown> | null = null;
+  _root: WidgetRoot | null = null;
+  _detachedRoot: WidgetRoot | null = null;
   _hosted = false;
   _lifecycle: WidgetLifecycle = "detached";
   _attachmentGeneration = 0;
@@ -1835,7 +1889,7 @@ export class WidgetNode {
     const root = new MountedRoot(renderer, target, this, environment, options);
     root.start(snapshot);
     if (detachedRoot) detachedRoot.queue({ type: "release", id: this.id, preserve: true });
-    setRoot(this, root as MountedRoot<unknown, unknown>);
+    setRoot(this, root);
     try {
       root.finishMount();
       setLifecycle(this, "mounted");
@@ -1913,16 +1967,32 @@ export class WidgetNode {
     return this;
   }
 
+  /** Hear one event type by name, whatever it is: the shadow of a worker's
+   *  tree relays every type its nodes declare (sdk/gui/internal/shadow-tree.ts). */
+  protected onEvent(
+    type: WidgetEvent["type"],
+    handler: WidgetEventHandler,
+    phase: WidgetEventPhase = "bubble",
+    options: { declare?: boolean } = {},
+  ): this {
+    return this.#on(type, handler, phase, options.declare ?? true);
+  }
+
   #on<E extends WidgetEvent>(
     type: E["type"],
     handler: WidgetEventHandler<E>,
     phase: WidgetEventPhase,
+    declare = true,
   ): this {
     if (!live(this)) return this;
     let handlers = this.#handlers.get(type);
     if (!handlers) {
       handlers = { capture: [], bubble: [] };
       this.#handlers.set(type, handlers);
+    }
+    // A relay that only forwards what descendants declared does not make
+    // this node a target of its own (the shadow tree's root relays).
+    if (declare && !this.state.interactions[interactionFor(type)]) {
       const interaction = interactionFor(type);
       // A widget that handles drags owns the press, so a drag-anywhere or
       // titlebar-less window must not move from it too: it blocks the frame
@@ -2125,7 +2195,7 @@ export class WidgetNode {
 // returns is collected with its node.
 const carriedEditing = new WeakMap<WidgetNode, TextEditingCarry>();
 
-class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
+class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePressRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
   #childrenSources = new Map<WidgetId, WidgetNode>();
   readonly #editors = new Map<
@@ -5307,6 +5377,26 @@ function declaresTabStop(node: WidgetNode): boolean {
     semantics.tabIndex !== undefined ||
     control.focusStop === true
   );
+}
+
+/**
+ * Attach a detached, unparented tree to a `WidgetRoot` that is not a
+ * `MountedRoot` — the worker side of an app whose program runs off the main
+ * thread (#1973). Every node in the subtree gets the root and becomes
+ * "mounted"; `root.windowFrameState` must already answer for `node.id` if the
+ * node is an application-window frame. Returns the detach.
+ */
+export function attachRemoteRoot(node: WidgetNode, root: WidgetRoot): Dispose {
+  assertAlive(node);
+  if (node.parent) throw new Error("only an unparented widget can be attached as a root");
+  if (node._root) throw new Error("widget is already attached to a renderer");
+  setRoot(node, root);
+  setLifecycle(node, "mounted");
+  return () => {
+    if (node._root !== root) return;
+    setDetachedRoot(node, null);
+    setLifecycle(node, "detached");
+  };
 }
 
 export class MountedWidgetTree<TTarget, TTree> {

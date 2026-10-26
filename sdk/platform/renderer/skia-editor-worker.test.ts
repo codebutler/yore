@@ -8,6 +8,7 @@ import { SkiaEditorSurface } from "./skia-editor.ts";
 import { TextEditingSession } from "../../gui/internal/text-editing.ts";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
 import { singleFaceFontAssets } from "../font-assets.ts";
+import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextRaster } from "./skia-text-raster.ts";
 import type { TextRasterRequest } from "./skia-text-raster-thread.ts";
 import type { SkiaApi } from "./skia-api.ts";
@@ -24,9 +25,14 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
   const raster = new SkiaTextRaster(kit, fonts);
   let workers = 0,
     changed = 0,
-    maxShaped = 0;
+    maxShaped = 0,
+    loadingPaints = 0,
+    failQuery = false,
+    failMeasure = false,
+    delay = 0;
   const unbind = bindModuleWorkerFactory(() => {
     workers++;
+    const layouts = new Map<number, RasterParagraphInput>();
     const worker = {
       onmessage: null as ((event: unknown) => void) | null,
       terminate() {},
@@ -34,22 +40,33 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
         if (data.type === "init") return;
         setTimeout(() => {
           try {
+            if (data.type === "editing-query" && failQuery) {
+              failQuery = false;
+              throw new Error("query failed");
+            }
+            if (data.type === "measure" && failMeasure) {
+              failMeasure = false;
+              throw new Error("worker failed");
+            }
             if (data.type === "drop") {
               raster.drop(data.input);
               return;
             }
+            if (data.type === "editing-query" && data.input) layouts.set(data.layoutId, data.input);
             const result =
               data.type === "measure"
                 ? raster.measure(data.request, data.input)
                 : data.type === "editing-query"
-                  ? raster.query(data.input, data.method, data.args)
+                  ? data.calls.map((call) =>
+                      raster.query(layouts.get(data.layoutId)!, call.method, call.args),
+                    )
                   : raster.raster(data.input, data.tile, data.selection);
             // Exercise the real transport's clone boundary, including bidi enums.
             worker.onmessage?.({ data: structuredClone({ id: data.id, result }) });
           } catch (error) {
             worker.onmessage?.({ data: { id: data.id, error: String(error) } });
           }
-        }, 0);
+        }, delay);
       },
     };
     return worker as unknown as Worker;
@@ -62,6 +79,7 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
         const builder = kit.ParagraphBuilder.MakeFromFontCollection(style, fonts),
           add = builder.addText.bind(builder);
         builder.addText = (value) => {
+          if (value === "Preparing text…") loadingPaints++;
           maxShaped = Math.max(maxShaped, value.length);
           if (value.length > 32768) throw new Error("unbounded main-thread shape");
           add(value);
@@ -155,6 +173,36 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
     await editor.layoutsSettled();
     await settle();
     expect(maxShaped).toBeLessThan(32768);
+    // Once text is painted, neither continuous edits nor a failed query may
+    // replace it with loading copy or throw out of the shared draw loop.
+    editor.apply({ type: "select", anchor: 99993, focus: 99993 });
+    await settle();
+    for (let i = 0; i < 8; i++) {
+      draw();
+      await Bun.sleep(2);
+    }
+    const loadingBefore = loadingPaints;
+    failQuery = true;
+    editor.apply({ type: "select", anchor: 99950, focus: 99950 });
+    await settle();
+    delay = 8;
+    let provisionalCarets = 0;
+    for (let key = 0; key < 8; key++) {
+      editor.apply({ type: "text", text: "q" });
+      for (let frame = 0; frame < 4; frame++) {
+        draw();
+        if (editor.caret) provisionalCarets++;
+        await Bun.sleep(5);
+      }
+    }
+    await settle();
+    expect(provisionalCarets).toBeGreaterThan(0);
+    expect(loadingPaints).toBe(loadingBefore);
+    failMeasure = true;
+    editor.apply({ type: "text", text: "z" });
+    await settle();
+    expect(loadingPaints).toBe(loadingBefore);
+    delay = 0;
     const generation = new AbortController();
     const retained = await text.deferredEditingLayout(
       () => {},

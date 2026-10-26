@@ -1,4 +1,5 @@
 import { loadDrawingKit } from "../drawing/canvaskit-surface.ts";
+import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextRaster } from "./skia-text-raster.ts";
 import type { MeasureWorkerInit } from "./skia-measure-thread.ts";
 import type { TextRasterRequest } from "./skia-text-raster-thread.ts";
@@ -7,6 +8,7 @@ const scope = self as unknown as {
   postMessage(value: unknown, transfer?: Transferable[]): void;
   onmessage: (event: MessageEvent<MeasureWorkerInit | TextRasterRequest>) => void;
 };
+const layouts = new Map<number, RasterParagraphInput>();
 let ready: Promise<SkiaTextRaster>;
 scope.onmessage = ({ data }) => {
   if (data.type === "init") {
@@ -17,6 +19,7 @@ scope.onmessage = ({ data }) => {
     .then((raster) => {
       if (data.type === "drop") {
         raster.drop(data.input);
+        if (data.layoutId !== undefined) layouts.delete(data.layoutId);
         return;
       }
       if (data.type === "measure") {
@@ -24,9 +27,12 @@ scope.onmessage = ({ data }) => {
         return;
       }
       if (data.type === "editing-query") {
+        if (data.input) layouts.set(data.layoutId, data.input);
+        const input = layouts.get(data.layoutId);
+        if (!input) throw new Error("Unknown editor layout");
         scope.postMessage({
           id: data.id,
-          result: raster.query(data.input, data.method, data.args),
+          result: data.calls.map((call) => raster.query(input, call.method, call.args)),
         });
         return;
       }

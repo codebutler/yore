@@ -1,4 +1,11 @@
-import { awaitEditingGeometry } from "./skia-editing-proxy.ts";
+import {
+  awaitEditingGeometry,
+  prefetchEditingGeometry,
+  hasDeferredEditingGeometry,
+  editingPaintReady,
+  EDITOR_LINE_LIMIT,
+  type EditingQueryCall,
+} from "./skia-editing-proxy.ts";
 import { AsyncRetirement } from "../async-retirement.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { TextRangeState } from "./types.ts";
@@ -153,10 +160,13 @@ export class SkiaEditorParagraphs {
         for (let lines = 0; split && lines < 128; lines++) {
           const newline = value.indexOf("\n", to);
           if (newline < 0) {
+            if (lines > 0 && value.length - from >= EDITOR_LINE_LIMIT) break;
             to = value.length;
             break;
           }
+          if (lines > 0 && newline + 1 - from >= EDITOR_LINE_LIMIT) break;
           to = newline + 1;
+          if (to - from >= EDITOR_LINE_LIMIT) break;
         }
         // The separator belongs to the document offset map, but not either
         // block's shaped text. Each layout supplies its own terminal caret.
@@ -373,6 +383,7 @@ export class SkiaEditorParagraphs {
     bottom: number,
     offsets: readonly number[] = [],
     shapeOffsets: readonly number[] = [],
+    intervals: readonly (readonly [number, number])[] = [],
   ): Promise<number | null> {
     if (this.#disposed || !this.#blocks.length) throw new Error("Editing layout is disposed");
     const generation = this.#generation;
@@ -396,6 +407,7 @@ export class SkiaEditorParagraphs {
       if (this.#caretMetrics.has(offset)) continue;
       if (!(await this.#shapeAsync(this.#at(offset)))) return null;
       if (generation !== this.#generation || generation.signal.aborted) return null;
+      this.prefetch(offsets, intervals);
       await awaitEditingGeometry(() => {
         if (generation !== this.#generation || generation.signal.aborted) return;
         this.caret(offset);
@@ -431,6 +443,30 @@ export class SkiaEditorParagraphs {
     return this.#blocks.some(
       (block) => block.top < bottom && block.top + block.height > top && expensive(block),
     );
+  }
+
+  prefetch(
+    offsets: readonly number[],
+    intervals: readonly (readonly [number, number])[] = [],
+  ): void {
+    for (const block of this.#blocks) {
+      const shape = this.#cache.get(block.key);
+      if (!shape || !hasDeferredEditingGeometry(shape)) continue;
+      const calls: EditingQueryCall[] = [...new Set(offsets.flatMap((at) => [at - 1, at, at + 1]))]
+        .filter((offset) => offset >= block.from && offset <= block.to)
+        .flatMap((offset) =>
+          [-1, 0, 1].map((affinity) => ({
+            method: "caret" as const,
+            args: [offset - block.from, affinity, 0],
+          })),
+        );
+      for (const [start, end] of intervals) {
+        const from = Math.max(start, block.from) - block.from,
+          to = Math.min(end, block.to) - block.from;
+        if (to > from) calls.push({ method: "ranges", args: [from, to, 0] });
+      }
+      prefetchEditingGeometry(shape, calls);
+    }
   }
 
   /** Materialize requested carets and the visible viewport, preserving the
@@ -750,13 +786,22 @@ export class SkiaEditorParagraphs {
     y: number,
     top = 0,
     bottom = this.height,
-  ): void {
+    cachedOnly = false,
+  ): boolean {
     if (!this.#blocks.length) throw new Error("Editing layout is disposed");
+    let ready = true;
     for (const block of this.#blocks) {
       if (block.top >= bottom) break;
       if (block.top + block.height <= top) continue;
-      this.#shape(block).draw(canvas, x, y + block.top);
+      const shape = cachedOnly ? this.#cache.get(block.key) : this.#shape(block);
+      if (!shape) {
+        ready = false;
+        continue;
+      }
+      shape.draw(canvas, x, y + block.top);
+      ready = editingPaintReady(shape) && ready;
     }
+    return ready;
   }
 
   dispose(): void {

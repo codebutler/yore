@@ -10,10 +10,11 @@ test("pending exact geometry coalesces, caches affinity, and releases its owner 
   let disposed = 0;
   const shape = editingProxy(
     { width: 100000, height: 20 },
-    async (method, args) => {
-      calls.push([method, args]);
-      return { left: args[0] + args[1], top: 0, width: 1, height: 20 };
-    },
+    async (batch) =>
+      batch.map(({ method, args }) => {
+        calls.push([method, args]);
+        return { left: args[0] + args[1], top: 0, width: 1, height: 20 };
+      }),
     () => {},
     () => {
       disposed++;
@@ -31,31 +32,58 @@ test("pending exact geometry coalesces, caches affinity, and releases its owner 
   expect(() => shape.caret(0)).toThrow("disposed");
 });
 
-test("geometry failures preserve identity, including undefined, without synchronous fallback", async () => {
+test("failed answers expire with backoff and recover without throwing out of paint", async () => {
   for (const failure of [new Error("worker died"), undefined]) {
+    let attempts = 0;
     const shape = editingProxy(
       { width: 1, height: 20 },
-      () => Promise.reject(failure),
+      async () => {
+        if (++attempts === 1) throw failure;
+        return [7];
+      },
       () => {},
       () => {},
     );
-    let caught = false;
-    try {
-      await awaitEditingGeometry(() => shape.hit(1, 1));
-    } catch (error) {
-      caught = true;
-      expect(error).toBe(failure);
-    }
-    expect(caught).toBe(true);
+    expect(() => shape.hit(1, 1)).toThrow(EditingGeometryPending);
+    await Bun.sleep(10);
+    for (let i = 0; i < 20; i++) expect(() => shape.hit(1, 1)).toThrow(EditingGeometryPending);
+    expect(attempts).toBe(1);
+    expect(await awaitEditingGeometry(() => shape.hit(1, 1))).toBe(7);
+    expect(attempts).toBe(2);
     shape.dispose();
   }
+});
+
+test("all frame queries share a batch and disposing failed work releases waiters", async () => {
+  const batches: unknown[] = [];
+  const shape = editingProxy(
+    { width: 1, height: 20 },
+    async (calls) => {
+      batches.push(calls);
+      throw new Error("offline");
+    },
+    () => {},
+    () => {},
+  );
+  let pending: EditingGeometryPending | undefined;
+  for (let i = 0; i < 3; i++)
+    try {
+      shape.caret(i);
+    } catch (error) {
+      pending = error as EditingGeometryPending;
+    }
+  await Bun.sleep(1);
+  expect(batches).toHaveLength(1);
+  expect(batches[0]).toHaveLength(3);
+  shape.dispose();
+  await pending!.ready;
 });
 
 test("geometry LRU bounds retained answers during sustained pointer movement", async () => {
   let queries = 0;
   const shape = editingProxy(
     { width: 1000, height: 20 },
-    async () => ++queries,
+    async () => [++queries],
     () => {},
     () => {},
   );

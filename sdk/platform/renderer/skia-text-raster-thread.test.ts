@@ -160,16 +160,16 @@ test("editing geometry shares the raster worker, including null hit results and 
     expect(f.workers[0].messages[1]).toMatchObject({
       type: "editing-query",
       id: 1,
-      method: "hitRange",
-      args: [999, 1],
+      calls: [{ method: "hitRange", args: [999, 1] }],
     });
-    f.workers[0].onmessage!({ data: { id: 1, result: null } });
+    f.workers[0].onmessage!({ data: { id: 1, result: [null] } });
     expect(await hit).toBeNull();
     const caret = f.thread.query(request, "caret", [10000, -1, 0]);
     f.workers[0].onmessage!({
-      data: { id: 2, result: { left: 50000, top: 0, width: 1, height: 20 } },
+      data: { id: 2, result: [{ left: 50000, top: 0, width: 1, height: 20 }] },
     });
     expect(await caret).toMatchObject({ left: 50000 });
+    expect(f.workers[0].messages[2]).toMatchObject({ layoutId: 1, input: undefined });
     const bad = f.thread.query(request, "hit", [0, 0]);
     f.workers[0].onmessage!({ data: { id: 3 } });
     await expect(bad).rejects.toThrow("Invalid editing geometry response");
@@ -200,10 +200,41 @@ test("aborting an editor query releases only that request and ignores its late f
     }
     f.workers[0].onmessage!({ data: { id: 1, error: "late obsolete job failure" } });
     expect(f.workers[0].terminated).toBe(false);
-    f.workers[0].onmessage!({ data: { id: 2, result: 0 } });
+    f.workers[0].onmessage!({ data: { id: 2, result: [0] } });
     expect(await active).toBe(0);
     await expect(f.thread.query(input, "hit", [0, 0], controller.signal)).rejects.toBe(reason);
     expect(f.workers[0].messages).toHaveLength(3);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("one failed editing job leaves unrelated requests alive", async () => {
+  const f = fixture();
+  try {
+    const bad = f.thread.query(input, "hit", [1, 0]);
+    const good = f.thread.query({ ...input, text: "other" }, "hit", [2, 0]);
+    f.workers[0].onmessage!({ data: { id: 1, error: "bad paragraph" } });
+    await expect(bad).rejects.toThrow("bad paragraph");
+    expect(f.workers[0].terminated).toBe(false);
+    f.workers[0].onmessage!({ data: { id: 2, result: [2] } });
+    expect(await good).toBe(2);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("cancelled unanswered jobs release their timers as well as their promises", async () => {
+  const f = fixture(() => 10),
+    controller = new AbortController();
+  try {
+    const job = f.thread.query(input, "hit", [0, 0], controller.signal);
+    controller.abort(new Error("cancelled"));
+    await expect(job).rejects.toThrow("cancelled");
+    await Bun.sleep(25);
+    expect(f.workers[0].terminated).toBe(false);
+    f.workers[0].onmessage!({ data: { id: 1, result: [0] } });
+    expect(f.workers[0].terminated).toBe(false);
   } finally {
     f.dispose();
   }

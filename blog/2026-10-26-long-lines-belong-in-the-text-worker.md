@@ -45,7 +45,7 @@ replacement cancels publication from the old generation. The cache retains at
 most 512 answers; the worker's existing layout budget and the tile cache's
 pixel budget still apply.
 
-Short paragraphs keep their synchronous path. Long browser editor blocks use
+Short paragraphs keep their synchronous path. Individual long browser editor lines use
 the worker; native Skia keeps its existing asynchronous paragraph builder.
 Rich-document callers retain their eagerly queryable layout contract rather
 than accidentally inheriting an exception-based geometry protocol.
@@ -73,14 +73,45 @@ render phase. A shape's build generation and its retained geometry owner have
 separate lifetimes, so cancelling an old build does not poison an unchanged
 paragraph reused by the next document generation.
 
+## Editing exposed the second problem
+
+Review exercised the frames between initial layout and the next keystroke.
+The first implementation cached rejected geometry replies forever, and replaced
+the text with “Preparing text…” on each cache miss. A failed worker could break
+subsequent draws; typing every 30 ms showed the loading copy in 23 of 40 frames.
+A fast first frame was not enough.
+
+Failed answers now expire after backoff. Pending input retries, while the
+last painted paragraph remains visible until replacement geometry and all
+visible tiles arrive. Small unwrapped ASCII edits paint the old prefix and
+shifted suffix around a bounded inserted fragment, with a provisional caret.
+Mixed-direction text and wrapping retain stale text while exact geometry
+arrives. Navigation and hit testing still wait for current-document answers.
+Geometry queries from one frame share a batch and reference registered text by
+ID. Failed tiles paint a bounded excerpt instead of leaving an empty editor.
+
+The worker threshold now applies to individual lines. Groups of ordinary
+lines stay on the synchronous path. Repeated warmed 1K-character controls had
+median first draws of 3.53 ms before and 3.51 ms after, and median per-key exact
+caret latency of 1.55 ms in both. An earlier single cold control sample
+(5.9 versus 13.7 ms) did not reproduce after warmup.
+
 ## The result has two clocks
 
-After the change, repeated first draws spent 4–6 ms on the main thread. The
-worst frame gap was about 18 ms, the same as the normal-file control, and there
-were no long tasks. Exact initial geometry became available after 73–101 ms,
-including worker startup. That is a longer wait for the paragraph, with the
-desktop free to keep running during it. Caret moves took 1.0–1.5 ms and scrolling
-0.4–0.7 ms in the same probe.
+After review fixes, repeated first draws spent 4.5–6.8 ms on the main thread,
+compared with 20.4–25.5 ms on the reference. The worst first-load frame gap was
+18.6 ms, with no long tasks. Exact initial geometry became available after
+83–121 ms, including worker startup. Caret moves took 1.1–2.5 ms and scrolling
+0.5–0.7 ms in the same probe.
+
+Typing at the end of the 100K line showed a provisional caret in the first
+draw, 7.0–12.3 ms after each key. Exact geometry followed after 23.7–27.3 ms
+(median 24.2 ms, versus 21.1 ms synchronous on the reference). At 30 ms per key,
+none of 40 frames showed loading copy; the worst gap was 18.5 ms and there were
+no long tasks. Every edit still reshapes the full long line in the worker.
+Incremental chunk shaping remains a possible follow-up, but cannot safely
+split arbitrary bidi, contextual shaping and wrapped paragraphs without a
+separate layout design.
 
 The tests compare worker geometry and clipped pixels with direct CanvasKit
 output, including mixed-direction text and composed graphemes. An integration

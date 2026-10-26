@@ -146,3 +146,74 @@ export async function showWidgets(length = 100000) {
   globalThis.longWidgets = result;
   return "mounted";
 }
+
+// Same settled workload on the base and changed revisions. Each draw is a
+// real surface frame; caretReady measures exact current-document geometry.
+export async function typing(count = 12) {
+  const { editor, draw, settle } = globalThis.longEditor;
+  const length = editor.apply({ type: "read" }).document.length;
+  editor.apply({ type: "select", anchor: length, focus: length });
+  await settle();
+  for (let i = 0; i < 10; i++) {
+    draw();
+    await new Promise((r) => setTimeout(r, 16));
+  }
+  const results = [];
+  for (let i = 0; i < count; i++) {
+    const start = performance.now();
+    editor.apply({ type: "text", text: "q" });
+    draw();
+    const firstDraw = performance.now() - start;
+    const provisionalCaret = editor.caret !== null;
+    for (let frame = 0; frame < 100; frame++) {
+      await editor.layoutsSettled();
+      draw();
+      if (!editor.layoutPending && editor.caret) break;
+    }
+    results.push({ firstDraw, provisionalCaret, caretReady: performance.now() - start });
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  return results;
+}
+
+export async function continuousTyping() {
+  const { editor, text, draw, settle } = globalThis.longEditor;
+  const length = editor.apply({ type: "read" }).document.length;
+  editor.apply({ type: "select", anchor: length, focus: length });
+  await settle();
+  for (let i = 0; i < 10; i++) {
+    draw();
+    await new Promise((r) => setTimeout(r, 16));
+  }
+  let loading = 0,
+    frames = 0,
+    gap = 0,
+    last = performance.now();
+  const original = text.draw;
+  text.draw = function (...args) {
+    if (args[1] === "Preparing text…") loading++;
+    return original.apply(this, args);
+  };
+  const tasks = [];
+  const observer = new PerformanceObserver((list) =>
+    tasks.push(...list.getEntries().map((e) => e.duration)),
+  );
+  observer.observe({ type: "longtask" });
+  const timer = setInterval(() => editor.apply({ type: "text", text: "q" }), 30);
+  try {
+    while (frames < 40) {
+      await new Promise(requestAnimationFrame);
+      const now = performance.now();
+      gap = Math.max(gap, now - last);
+      last = now;
+      draw();
+      frames++;
+    }
+  } finally {
+    clearInterval(timer);
+    text.draw = original;
+    observer.disconnect();
+  }
+  await settle();
+  return { frames, loading, gap, longTasks: tasks };
+}

@@ -10,13 +10,41 @@ export type EditingQuery =
   | "intrinsic"
   | "placeholders";
 export type EditingQueryResult = ReturnType<EditingShape[EditingQuery]>;
+export interface EditingQueryCall {
+  readonly method: EditingQuery;
+  readonly args: readonly number[];
+}
+const preparation = new WeakMap<EditingShape, (calls: readonly EditingQueryCall[]) => void>();
+const painting = new WeakMap<EditingShape, () => boolean>();
+export function hasDeferredEditingGeometry(shape: EditingShape): boolean {
+  return preparation.has(shape);
+}
+export function prefetchEditingGeometry(
+  shape: EditingShape,
+  calls: readonly EditingQueryCall[],
+): void {
+  preparation.get(shape)?.(calls);
+}
+export function editingPaintReady(shape: EditingShape): boolean {
+  return painting.get(shape)?.() ?? true;
+}
+export const EDITOR_LINE_LIMIT = 16384;
+export function hasLongEditorLine(value: string): boolean {
+  if (value.length < EDITOR_LINE_LIMIT) return false;
+  let from = 0;
+  while (from < value.length) {
+    const newline = value.indexOf("\n", from);
+    const to = newline < 0 ? value.length : newline;
+    if (to - from >= EDITOR_LINE_LIMIT) return true;
+    from = to + 1;
+  }
+  return false;
+}
 
-/** Exact geometry is pending on the existing text worker. Input is replayed
- * after this promise settles; provisional glyph coordinates are never used. */
+/** Geometry-dependent input waits for an exact answer; paint may retain its last content. */
 export class EditingGeometryPending {
   constructor(readonly ready: Promise<void>) {}
 }
-
 export async function awaitEditingGeometry<T>(read: () => T): Promise<T> {
   for (;;) {
     try {
@@ -28,24 +56,61 @@ export async function awaitEditingGeometry<T>(read: () => T): Promise<T> {
   }
 }
 
-/** Bounded geometry cache for a worker-owned paragraph. The renderer's input
- * queue retries a synchronous query after its exact answer arrives. */
+/** One microtask batches all geometry needed by a frame. Failures expire after
+ * a bounded backoff and never become synchronous painter exceptions. */
 export function editingProxy(
   metrics: Pick<EditingShape, "width" | "height">,
-  query: (method: EditingQuery, args: readonly number[]) => Promise<EditingQueryResult>,
+  query: (calls: readonly EditingQueryCall[]) => Promise<readonly EditingQueryResult[]>,
   draw: EditingShape["draw"],
   retire: () => void,
+  paintReady = () => true,
 ): EditingShape {
-  const cache = new Map<
-    string,
-    {
-      value?: EditingQueryResult;
-      pending?: EditingGeometryPending;
-      error?: unknown;
-      failed?: boolean;
+  type Entry = {
+    call: EditingQueryCall;
+    value?: EditingQueryResult;
+    pending?: EditingGeometryPending;
+    resolve(): void;
+  };
+  const cache = new Map<string, Entry>(),
+    queued = new Map<string, Entry>();
+  const waiters = new Set<() => void>();
+  let disposed = false,
+    scheduled = false,
+    failures = 0;
+  const timers = new Map<ReturnType<typeof setTimeout>, () => void>();
+  const flush = async () => {
+    scheduled = false;
+    const batch = [...queued];
+    queued.clear();
+    if (disposed) return;
+    try {
+      const values = await query(batch.map(([, entry]) => entry.call));
+      if (values.length !== batch.length || values.some((value) => value === undefined))
+        throw new Error("Incomplete editor geometry batch");
+      failures = 0;
+      batch.forEach(([, entry], i) => {
+        entry.value = values[i];
+        entry.pending = undefined;
+        entry.resolve();
+      });
+    } catch {
+      const retry = () => {
+        for (const [key, entry] of batch) {
+          if (cache.get(key) === entry) cache.delete(key);
+          entry.resolve();
+        }
+      };
+      if (disposed) return retry();
+      const timer = setTimeout(
+        () => {
+          timers.delete(timer);
+          retry();
+        },
+        Math.min(1000, 50 * 2 ** Math.min(failures++, 5)),
+      );
+      timers.set(timer, retry);
     }
-  >();
-  let disposed = false;
+  };
   const read = <K extends EditingQuery>(
     method: K,
     args: readonly number[],
@@ -54,31 +119,36 @@ export function editingProxy(
     const key = JSON.stringify([method, args]);
     let entry = cache.get(key);
     if (!entry) {
-      entry = {};
-      cache.set(key, entry);
-      const target = entry;
-      target.pending = new EditingGeometryPending(
-        query(method, args).then(
-          (value) => {
-            target.value = value;
-            target.pending = undefined;
-          },
-          (error) => {
-            target.failed = true;
-            target.error = error;
-            target.pending = undefined;
-          },
-        ),
+      let resolve = () => {};
+      const pending = new EditingGeometryPending(
+        new Promise<void>((r) => {
+          resolve = () => {
+            waiters.delete(resolve);
+            r();
+          };
+          waiters.add(resolve);
+        }),
       );
-      while (cache.size > 512) cache.delete(cache.keys().next().value!);
+      entry = { call: { method, args }, pending, resolve };
+      cache.set(key, entry);
+      queued.set(key, entry);
+      if (!scheduled) {
+        scheduled = true;
+        queueMicrotask(() => {
+          void flush();
+        });
+      }
+      while (cache.size > 512) {
+        const oldest = cache.keys().next().value!;
+        cache.delete(oldest);
+      }
     }
     if (entry.pending) throw entry.pending;
-    if (entry.failed) throw entry.error;
     cache.delete(key);
     cache.set(key, entry);
     return entry.value as ReturnType<EditingShape[K]>;
   };
-  return {
+  const shape: EditingShape = {
     ...metrics,
     caret: (offset, association = 0, text = false) =>
       read("caret", [offset, association, Number(text)]),
@@ -94,8 +164,26 @@ export function editingProxy(
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      for (const [timer, retry] of timers) {
+        clearTimeout(timer);
+        retry();
+      }
+      timers.clear();
+      for (const resolve of waiters) resolve();
+      waiters.clear();
       cache.clear();
+      queued.clear();
       retire();
     },
   };
+  preparation.set(shape, (calls) => {
+    for (const { method, args } of calls)
+      try {
+        read(method, args);
+      } catch (error) {
+        if (!(error instanceof EditingGeometryPending)) throw error;
+      }
+  });
+  painting.set(shape, paintReady);
+  return shape;
 }

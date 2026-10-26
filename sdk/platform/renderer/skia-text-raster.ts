@@ -134,15 +134,17 @@ export class SkiaTextRaster {
           styledPaint,
         )
       : undefined;
+    const lines = editing?.getLineMetrics();
+    const intrinsic = editing?.intrinsic();
     const paint: PreparedParagraphPaint = editing
       ? {
           metrics: {
             width: editing.width,
             height: editing.height,
-            baseline: editing.getLineMetrics()[0]?.baseline ?? 0,
-            minContentWidth: editing.intrinsic().min,
-            maxContentWidth: editing.intrinsic().max,
-            lines: editing.getLineMetrics().length,
+            baseline: lines![0]?.baseline ?? 0,
+            minContentWidth: intrinsic!.min,
+            maxContentWidth: intrinsic!.max,
+            lines: lines!.length,
           },
           draw: editing.draw,
           glyphs: () => [],

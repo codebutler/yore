@@ -1,4 +1,4 @@
-import { editingProxy } from "./skia-editing-proxy.ts";
+import { editingProxy, hasLongEditorLine } from "./skia-editing-proxy.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextTiles } from "./skia-text-tiles.ts";
@@ -426,6 +426,13 @@ export class SkiaText {
     return !!this.#rasterThread || this.kit.ParagraphBuilder.runAsync !== undefined;
   }
 
+  canDeferEditing(value: string): boolean {
+    return (
+      this.kit.ParagraphBuilder.runAsync !== undefined ||
+      (!!this.#rasterThread && hasLongEditorLine(value))
+    );
+  }
+
   editingLayoutAsync(
     ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
@@ -441,7 +448,7 @@ export class SkiaText {
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
     if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
     return this.#trackEditingLayout(
-      this.#rasterThread && args[0].length >= 16384
+      this.#rasterThread && hasLongEditorLine(args[0])
         ? this.#workerEditingLayout(changed, ...args)
         : this.#paragraph.editingLayoutAsync(...args),
     );
@@ -488,15 +495,36 @@ export class SkiaText {
     };
     const started = performance.now();
     let metrics;
-    try {
-      metrics = await raster.measure(
-        { text: value, style, width, styled, wrap: null },
-        input,
-        signal,
-      );
-    } catch (error) {
-      raster.drop(input);
-      throw error;
+    let failures = 0;
+    for (;;) {
+      try {
+        metrics = await raster.measure(
+          { text: value, style, width, styled, wrap: null },
+          input,
+          signal,
+        );
+        break;
+      } catch (error) {
+        if (signal?.aborted || this.#disposed) {
+          raster.drop(input);
+          throw signal?.reason ?? error;
+        }
+        textMeasureTrace("editor-retry", { length: value.length, error: String(error) });
+        await new Promise<void>((resolve, reject) => {
+          const abort = () => {
+            clearTimeout(timer);
+            reject(signal!.reason);
+          };
+          const timer = setTimeout(
+            () => {
+              signal?.removeEventListener("abort", abort);
+              resolve();
+            },
+            Math.min(1000, 50 * 2 ** Math.min(failures++, 5)),
+          );
+          signal?.addEventListener("abort", abort, { once: true });
+        });
+      }
     }
     if (signal?.aborted || this.#disposed) {
       raster.drop(input);
@@ -512,20 +540,48 @@ export class SkiaText {
       active: () => active && !this.#disposed,
       changed,
     };
+    let painted = false;
     return editingProxy(
       metrics,
-      (method, args) => {
-        textMeasureTrace("editor-query", { method, length: value.length, args });
-        return raster.query(input, method, args, queries.signal);
+      (calls) => {
+        textMeasureTrace("editor-query", { count: calls.length, length: value.length });
+        return raster.queries(input, calls, queries.signal);
       },
       (canvas, x, y) => {
-        tiles.draw(canvas, input, x, y, metrics, null, paint, scope);
+        tiles.draw(
+          canvas,
+          input,
+          x,
+          y,
+          metrics,
+          null,
+          paint,
+          scope,
+          (tile) => {
+            const size = typeof style.size === "number" ? style.size : 14;
+            const start = Math.min(value.length, Math.floor(tile.left / Math.max(1, size * 0.6)));
+            this.#paragraph.draw(
+              canvas,
+              value.slice(start, start + 256),
+              style,
+              x + tile.left,
+              y + tile.top,
+              tile.width,
+              color,
+            );
+          },
+          (ready) => {
+            painted = ready;
+          },
+          true,
+        );
       },
       () => {
         active = false;
         queries.abort(new Error("Editing layout is disposed"));
         raster.drop(input);
       },
+      () => painted,
     );
   }
 

@@ -1,0 +1,30 @@
+sdk/platform/transpile.ts
+  s_388c81c86991ce::t_0a3f03b16ab561 23-25
+vite.config.mts
+  s_388c81c86991ce::t_0a3f03b16ab561 112
+scripts/check-ts-import-extensions.mjs
+  s_388c81c86991ce::t_0a3f03b16ab561 62
+sdk/platform/transpile.test.ts
+  s_388c81c86991ce::t_0a3f03b16ab561 2,29-42,54-62
+  s_388c81c86991ce::t_21e104fb282222 43-53,63
+sw.js
+  s_388c81c86991ce::t_0a3f03b16ab561 202
+apps/legacy-classic-worker-syntax.test.ts
+  s_388c81c86991ce::t_21e104fb282222 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a35bb5ae46da7681021375cabfce3be7de43d362",
+  "prompts": {},
+  "sessions": {
+    "s_388c81c86991ce": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17929-c95e-7d03-b296-f6f6e704cb55",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -53,6 +53,7 @@ module("sdk/system/scripting/internal/system-events.ts", {
   installScriptingBridges: () => {}, _uninstallScriptingBridges: install("scripting")(),
 });
 module("shell/tray/yorenet.ts", { initNetwork: install("yorenet") });
+module("shell/internet-toast.ts", { initInternetToast: install("internet-toast") });
 module("shell/system-defaults.ts", { seedSystemDefaults: async () => {} });
 module("shell/awareness.ts", { installAwareness: install("awareness") });
 module("sdk/platform/storage.ts", { readLocalStorage: () => null });

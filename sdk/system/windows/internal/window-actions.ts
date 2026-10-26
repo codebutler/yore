@@ -118,8 +118,17 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       revealDbg("policy-skip", { reason: "hosts-off", n: values.length });
       return;
     }
-    revealDbg("policy-play", { n: values.length });
-    void host.reveal(effectMembers(values), openEffect());
+    // A window mounted minimized (a document window that shows itself once
+    // its file has loaded) arrives later, through its restore; animating it
+    // now would play the arrival twice. Shared policy, so every renderer
+    // agrees: Skia's host plays whatever trees it is given.
+    const arriving = values.filter((win) => !frameSystem(win).frameState().minimized);
+    if (!arriving.length) {
+      revealDbg("policy-skip", { reason: "minimized", n: values.length });
+      return;
+    }
+    revealDbg("policy-play", { n: arriving.length });
+    void host.reveal(effectMembers(arriving), openEffect());
   }
 
   function requestAttention(value: Window): void {

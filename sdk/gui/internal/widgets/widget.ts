@@ -3217,10 +3217,15 @@ export class Widget extends WidgetNode {
   }
 
   static #showReorderDrop(active: ReorderActive, drop: ReorderDrop | undefined): void {
+    // A foreign drag past the last item appends (target null): the line
+    // goes after the strip's last item, so the end is visibly a place too.
+    const item = drop?.item ?? (drop ? drop.host.#reorderItems().at(-1) : undefined);
+    const after = drop?.item ? drop.after : true;
     if (
       active.visual &&
-      drop?.item === active.visual.item &&
-      drop.after === active.visual.after &&
+      drop &&
+      item === active.visual.item &&
+      after === active.visual.after &&
       (drop.host.#reorderOptions?.axis ?? "x") === active.visual.axis
     ) {
       active.drop = drop;
@@ -3228,8 +3233,7 @@ export class Widget extends WidgetNode {
     }
     Widget.#clearReorderDrop(active);
     active.drop = drop;
-    if (!drop?.item) return;
-    const item = drop.item;
+    if (!drop || !item) return;
     const axis = drop.host.#reorderOptions?.axis ?? "x";
     const restore: ReorderBorders = {
       borderTop: item.state.paint.borderTop,
@@ -3240,14 +3244,14 @@ export class Widget extends WidgetNode {
     const edge = { width: 2, color: colorPaint(accentColor(0.95)), pattern: "solid" as const };
     item.paint(
       axis === "y"
-        ? drop.after
+        ? after
           ? { borderBottom: edge }
           : { borderTop: edge }
-        : drop.after
+        : after
           ? { borderRight: edge }
           : { borderLeft: edge },
     );
-    active.visual = { item, axis, after: drop.after, restore };
+    active.visual = { item, axis, after, restore };
   }
 
   static #clearReorderDrop(active: ReorderActive): void {

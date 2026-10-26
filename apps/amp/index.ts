@@ -64,6 +64,7 @@ import {
 import type { Track } from "./amp-model.ts";
 import { createAmpStore } from "./store.ts";
 import { createAmpDriver } from "./amp-window.ts";
+import { routeClusterKey } from "./milkdrop-playlist.ts";
 import { buildControlsView, buildPlaylistView, buildSequencerView, buildVizView } from "./view.ts";
 import type { PanelId } from "./store.ts";
 import { openFileDialog } from "../../sdk/system/dialog.ts";
@@ -848,14 +849,15 @@ export function create() {
     // (drag/resize end) — the platform handle's onGeometryChange replaced the
     // yore-window-geom-changed CustomEvent (#874 W2).
     seqWin.onGeometryChange(() => driver.seqRelayout());
+    // The cluster's keys reach its lead whichever window was pressed:
+    // MilkDrop's preset keys (Space, H, Backspace, R, Scroll Lock, L) win
+    // while it shows, the player's keys otherwise.
     leadWin.onKey((e) => {
-      if (onPlayerKey(e)) e.consume();
+      if (routeClusterKey(e, driver.milkdropKey, onPlayerKey)) e.consume();
     });
-    // MilkDrop's preset keys (Space, H, Backspace, R, Scroll Lock, L) while
-    // the Viz window has focus; other modes leave every key alone.
+    // The Viz on its own (not led by the player) still hears MilkDrop's keys.
     vizWin.onKey((e) => {
-      if (e.meta || e.ctrl || e.alt || e.inText) return;
-      if (driver.milkdropKey(e.key)) e.consume();
+      if (routeClusterKey(e, driver.milkdropKey, () => false)) e.consume();
     });
 
     const { restoreClusterDocks, restoreClusterOpenState } =

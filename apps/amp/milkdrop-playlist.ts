@@ -252,6 +252,29 @@ export function milkdropKeyAction(key: string): MilkdropKeyAction | null {
   }
 }
 
+/** A key the Amp cluster heard, with the modifiers that keep it from MilkDrop. */
+export interface ClusterKey {
+  readonly key: string;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
+  /** Typing in a field. */
+  readonly inText: boolean;
+}
+
+/** Routes a key the cluster heard. A window group's keys reach its lead (the
+ *  player) whichever member was pressed, so MilkDrop's preset keys are asked
+ *  first — `milkdrop` answers false outside MilkDrop mode — and the player
+ *  gets the rest. Chords and typing never reach MilkDrop. True when taken. */
+export function routeClusterKey<K extends ClusterKey>(
+  key: K,
+  milkdrop: (key: string) => boolean,
+  player: (key: K) => boolean,
+): boolean {
+  if (!key.ctrl && !key.meta && !key.alt && !key.inText && milkdrop(key.key)) return true;
+  return player(key);
+}
+
 export interface ClickArbiterOptions {
   delayMs: number;
   onSingle: () => void;

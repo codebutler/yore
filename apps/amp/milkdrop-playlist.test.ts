@@ -5,6 +5,7 @@ import {
   createClickArbiter,
   createPresetPlaylist,
   milkdropKeyAction,
+  routeClusterKey,
 } from "./milkdrop-playlist.ts";
 
 /** mulberry32: a small seeded generator so shuffles are reproducible. */
@@ -354,5 +355,59 @@ describe("click arbiter", () => {
     h.arbiter.press(1);
     h.fire();
     expect(h.singles()).toBe(2);
+  });
+});
+
+describe("routeClusterKey", () => {
+  const key = (
+    k: string,
+    mods: Partial<Record<"ctrl" | "meta" | "alt" | "inText", boolean>> = {},
+  ) => ({
+    key: k,
+    ctrl: false,
+    meta: false,
+    alt: false,
+    inText: false,
+    ...mods,
+  });
+
+  // The cluster's keys reach its group lead whichever member was pressed, so
+  // MilkDrop's preset keys must be asked first there or Space pauses instead.
+  test("MilkDrop takes its keys before the player", () => {
+    const player: string[] = [];
+    const taken = routeClusterKey(
+      key(" "),
+      (k) => k === " ",
+      (e) => (player.push(e.key), true),
+    );
+    expect(taken).toBe(true);
+    expect(player).toEqual([]);
+  });
+
+  test("the player hears what MilkDrop leaves", () => {
+    const player: string[] = [];
+    expect(
+      routeClusterKey(
+        key(" "),
+        () => false,
+        (e) => (player.push(e.key), true),
+      ),
+    ).toBe(true);
+    expect(
+      routeClusterKey(
+        key("q"),
+        () => false,
+        () => false,
+      ),
+    ).toBe(false);
+    expect(player).toEqual([" "]);
+  });
+
+  test("chords and typing never reach MilkDrop", () => {
+    const asked: string[] = [];
+    const milkdrop = (k: string) => (asked.push(k), true);
+    for (const mods of [{ ctrl: true }, { meta: true }, { alt: true }, { inText: true }])
+      routeClusterKey(key("h", mods), milkdrop, () => false);
+    expect(asked).toEqual([]);
   });
 });

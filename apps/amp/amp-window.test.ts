@@ -11,7 +11,7 @@ import {
   type MilkdropOptions,
   type MilkdropSession,
 } from "../../sdk/lib/milkdrop.ts";
-import { createAmpDriver, type AmpDriverCallbacks } from "./amp-window.ts";
+import { createAmpDriver, type AmpDriverCallbacks, type AmpDriverOptions } from "./amp-window.ts";
 import { createAmpStore } from "./store.ts";
 import { AUTO_ADVANCE_MS, DOUBLE_CLICK_MS } from "./milkdrop-playlist.ts";
 
@@ -120,6 +120,7 @@ interface Harness {
 function harness(
   start: (canvas: Canvas, options: MilkdropOptions) => Promise<MilkdropSession>,
   storage = new Map<string, string>(),
+  extra: Pick<AmpDriverOptions, "vizHadFocus"> = {},
 ): Harness {
   cleanups.push(bindTestStorage(storage));
   const recording = recordingEnvironment();
@@ -155,6 +156,7 @@ function harness(
     },
     openMenu: (_x, _y, menu) => void menus.push(menu),
     random: () => 0.5,
+    ...extra,
   });
   const host = new Box();
   recording.environment.mount(host);
@@ -870,4 +872,42 @@ test("Choose Preset… loads the picked preset softly and makes it the playlist'
   fake.log.length = 0;
   expect(h.driver.milkdropKey("Backspace")).toBe(true);
   expect(fake.log).toEqual([`load ${first} soft`]);
+});
+
+// ── Click to focus ──────────────────────────────────────────────────────────
+
+test("a first click on MilkDrop only gives it the keys; the next one cycles", async () => {
+  const fake = fakeSession();
+  let focused = true;
+  const h = harness(async () => fake.session, new Map(), { vizHadFocus: () => focused });
+  toMilkdrop(h);
+  await settle();
+  // The player was pressed last: this click gives the Viz the keys.
+  focused = false;
+  h.click();
+  h.frame(DOUBLE_CLICK_MS * 2);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  expect(fake.disposed).toBe(false);
+  // Now it has them: a click changes the mode as before.
+  focused = true;
+  h.click();
+  h.frame(DOUBLE_CLICK_MS);
+  expect(h.store.vizMode.get()).toBe("wave");
+});
+
+test("a double click opens full screen whether or not MilkDrop had the keys", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session, new Map(), { vizHadFocus: () => false });
+  toMilkdrop(h);
+  await settle();
+  h.doubleClick();
+  expect(h.overlay()).not.toBeNull();
+  h.frame(DOUBLE_CLICK_MS * 2);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+});
+
+test("other modes cycle on the first click, focused or not", () => {
+  const h = harness(() => new Promise(() => {}), new Map(), { vizHadFocus: () => false });
+  h.click();
+  expect(h.store.vizMode.get()).toBe("circle");
 });

@@ -660,13 +660,19 @@ export class SceneLayout {
         // label) and no free space beyond the content, the result is CSS's.
         // Two or more growing items differ: CSS sizes the row so each gets
         // its share of the largest content, not the sum of their contents.
+        // So a row that only hugs through its containers (a menu row,
+        // stretched across a column as wide as its widest row) does this
+        // for its only growing item; with two, the row's width comes from
+        // elsewhere and the zero bases split it equally, as in CSS.
         if (
           node.parent !== null &&
           parentStyle?.layout.mode === "row" &&
           (resolved.layout.grow ?? 0) > 0 &&
           resolved.layout.basis?.unit === "px" &&
           resolved.layout.basis.value === 0 &&
-          this.#hugsWidth(scene, styles, node.parent)
+          (this.#hugsWidth(scene, styles, node.parent, false) ||
+            (this.#onlyGrower(scene, id, node.parent) &&
+              this.#hugsWidth(scene, styles, node.parent, true)))
         ) {
           resolved.layout = { ...resolved.layout, basis: { unit: "auto" } };
         }
@@ -1329,11 +1335,13 @@ export class SceneLayout {
    * one that grows, stretches or fills a block inside a box whose width is
    * its content's. A menu's row is stretched across its column, and the
    * column is as wide as its widest row's content, so the row hugs too
-   * (Skia wrapped every menu label that was wider than the 120px minimum). */
+   * (Skia wrapped every menu label that was wider than the 120px minimum).
+   * Without `throughContainers`, only a box that hugs by itself counts. */
   #hugsWidth(
     scene: RetainedScene,
     styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
     id: WidgetId,
+    throughContainers: boolean,
   ): boolean {
     const layout = styles.get(id)?.layout;
     if (!layout || (layout.width !== undefined && layout.width.unit !== "auto")) return false;
@@ -1342,16 +1350,22 @@ export class SceneLayout {
     const parent = scene.get(id).parent;
     if (parent === null) return false;
     const outer = styles.get(parent)?.layout;
-    if (outer?.mode === "row")
-      return (layout.grow ?? 0) <= 0 || this.#hugsWidth(scene, styles, parent);
+    const outward = () => throughContainers && this.#hugsWidth(scene, styles, parent, true);
+    if (outer?.mode === "row") return (layout.grow ?? 0) <= 0 || outward();
     if (outer?.mode === "column") {
       const align =
         layout.alignSelf && layout.alignSelf !== "auto" ? layout.alignSelf : outer.align;
-      return (align ?? "stretch") !== "stretch" || this.#hugsWidth(scene, styles, parent);
+      return (align ?? "stretch") !== "stretch" || outward();
     }
-    if (outer && (outer.mode === undefined || outer.mode === "block"))
-      return this.#hugsWidth(scene, styles, parent);
+    if (outer && (outer.mode === undefined || outer.mode === "block")) return outward();
     return false;
+  }
+
+  /** Whether `id` is the only child of `row` that grows. */
+  #onlyGrower(scene: RetainedScene, id: WidgetId, row: WidgetId): boolean {
+    return scene
+      .get(row)
+      .children.every((child) => child === id || (scene.get(child).state.layout.grow ?? 0) <= 0);
   }
 
   /**

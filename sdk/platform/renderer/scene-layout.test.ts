@@ -1468,3 +1468,28 @@ test("a menu's rows hug their growing labels through the stretched column of a f
     narrowScene.dispose();
   }
 });
+
+test("two growing items in a row that only hugs through its containers split it equally", () => {
+  // A fit-content surface widened by a 400px sibling: the row is stretched
+  // to 400 and its two zero-basis items share it, as in CSS — not sized by
+  // the sum of their contents.
+  const short = new Text("A").style("inline").grow();
+  const long = new Text("A much longer label").style("inline").grow();
+  const row = new Box().flexRow().children([short, long]);
+  const surface = new Box()
+    .fixed()
+    .left(0)
+    .top(0)
+    .child(new Box().flexCol().children([row, new Box().w(400).h(10)]));
+  const scene = new RetainedScene(surface.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(row.id).rect.width).toBe(400);
+    expect(layout.get(short.id).rect.width).toBe(200);
+    expect(layout.get(long.id).rect.width).toBe(200);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});

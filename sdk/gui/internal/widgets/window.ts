@@ -515,17 +515,21 @@ export class Window extends WindowBody {
     });
     const hovered = signal(false);
     pill.onHoverChange((on) => hovered.set(on));
+    const shown = computed(() => {
+      // Touch is the host's to say, readable once mounted (a frame-state
+      // publication follows the mount).
+      this.#frameStateTick.get();
+      return titleChevronShown({
+        hovered: hovered.get(),
+        active: this.#active.get(),
+        touch: this.environment?.services.pointer?.coarse?.() ?? false,
+      });
+    });
+    // Painted only when it changes, not on every frame-state publication.
     this.own(
       effect(() => {
-        // Touch is the host's to say, readable once mounted (a frame-state
-        // publication follows the mount).
-        this.#frameStateTick.get();
-        const shown = titleChevronShown({
-          hovered: hovered.get(),
-          active: this.#active.get(),
-          touch: this.environment?.services.pointer?.coarse?.() ?? false,
-        });
-        untrack(() => arrow.shown(shown));
+        const on = shown.get();
+        untrack(() => arrow.shown(on));
       }),
     );
   }

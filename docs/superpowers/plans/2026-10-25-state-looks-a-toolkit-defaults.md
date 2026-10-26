@@ -4,7 +4,7 @@
 
 **Goal:** A button the author tints keeps its hover/pressed feedback (a wash over the tint); a standard Button marked selected/pressed has a latched look by default; a Fill-sized axis has a zero minimum in every container.
 
-**Architecture:** A new paint field, `overlay` (a colour painted over the fill, after any gradient), carries washes. The shared resolver (`resolveWidgetStyle`) turns a recipe state's background into an `overlay` when the author set a static background, so untinted widgets keep today's pixels and tinted ones gain the wash. Both renderers realize `overlay`; Button's own icon faces express their hover as an overlay.
+**Architecture:** A new paint field, `overlay` (a colour painted over the fill, after any gradient), carries washes. The shared resolver (`resolveWidgetStyle`) turns a recipe state's background into an `overlay` when the author set a static background — only for recipes that opt in (the three button recipes), so untinted widgets keep today's pixels and tinted ones gain the wash. Both renderers realize `overlay`; Button's own icon faces express their hover as an overlay.
 
 **Tech Stack:** TypeScript, bun:test, CanvasKit (Skia tests), agent-browser for visual checks.
 
@@ -14,7 +14,7 @@
 
 - Gates before push: `bun run lint && bun run format:check && bun run typecheck` plus the targeted test files named in each task (no full local `bun test`).
 - Never freeze a theme colour: `overlay` is a `ThemeColor` (token + opacity), resolved by each renderer like `background`.
-- An untinted widget's pixels must not change. Only widgets with an authored static `background` gain a wash.
+- An untinted widget's pixels must not change. Only widgets with an authored static `background` gain a wash, and only on recipes that opt in: `button`, `tool-button`, `tint-button`. Every other recipe (rows, tabs, menu items…) resolves exactly as today. *(Plan's call: matches the spec's A1 scope.)*
 - Authored *state* looks keep winning: an authored `.hover/.active/.selectedStyle` that sets `background` is the final colour (it clears any overlay).
 - No public API change: the faces use the internal `styleOf(refinement)` (`sdk/gui/internal/style.ts:143`), so Wren bindings do not regenerate.
 - Dialog button faces (`button.ts` `dialog()`) are left as they are: their hover replaces an opaque face-set background, and converting it would change every dialog's hover. *(Plan's call; deviation from the spec's A1 list.)*
@@ -40,6 +40,7 @@
 
 **Interfaces:**
 - Produces: `PaintRefinementState.overlay?: ThemeColor` and `PaintState.overlay?: ThemeColor` — "A colour painted over the fill (after any gradient), in the fill's box." Later tasks read `resolved.paint.overlay`.
+- Produces: `WidgetRecipeDefaults.washStates?: true` — "Its state backgrounds wash over an authored background instead of losing to it." Set on `BUTTON_DEFAULTS`, `TOOL_BUTTON_DEFAULTS`, `TINT_BUTTON_DEFAULTS`.
 
 - [ ] **Step 1: Write the failing tests** (new `describe("overlay washes", …)`)
 
@@ -73,6 +74,12 @@ test("an authored hover that sets only a border keeps the wash", () => {
   const r = resolveWidgetStyle({}, { recipe: "button", background: accent(0.07), states: { hover: { border: { width: 1, pattern: "solid", color: accent(1) } } } }, { kind: "button", hovered: true });
   expect(r.paint.overlay).toEqual(accent(0.1));
 });
+test("a recipe that does not opt in is unchanged", () => {
+  // any non-button recipe whose states.hover sets a background (pick one from widget-defaults.ts)
+  const r = resolveWidgetStyle({}, { recipe: NON_BUTTON_RECIPE, background: accent(0.07) }, { kind: NON_BUTTON_KIND, hovered: true });
+  expect(r.paint.background).toEqual(accent(0.07));
+  expect(r.paint.overlay).toBeUndefined();
+});
 test("a disabled tinted button gets no wash", () => {
   const r = resolveWidgetStyle({}, { recipe: "button", background: accent(0.07) }, { kind: "button", hovered: true, enabled: false });
   expect(r.paint.overlay).toBeUndefined();
@@ -81,9 +88,9 @@ test("a disabled tinted button gets no wash", () => {
 
 - [ ] **Step 2: Run** `bun test sdk/platform/renderer/widget-defaults.test.ts` — Expected: the new tests FAIL (`overlay` undefined / type error).
 
-- [ ] **Step 3: Implement.** Add the `overlay` field to both interfaces. In `resolveWidgetStyle`: remember the recipe paint's own `background` before the recipe-state block; after the recipe states (hover, pressed, semanticPressed, semanticSelected, disabledHover, fileDropActive, focus…) and before the authored-static merge, if the recipe states changed `background` AND `paint.background !== undefined`, set `overlay` to the recipe-state background (the authored-static merge then restores the author's background). In `apply`, a refinement that sets `background` without `overlay` clears `overlay`.
+- [ ] **Step 3: Implement.** Add the `overlay` field to both interfaces and `washStates` to `WidgetRecipeDefaults` (set on the three button recipes). In `resolveWidgetStyle`, only when `defaults?.washStates`: remember the recipe paint's own `background` before the recipe-state block; after the recipe states (hover, pressed, semanticPressed, semanticSelected, disabledHover, fileDropActive, focus…) and before the authored-static merge, if the recipe states changed `background` AND `paint.background !== undefined`, set `overlay` to the recipe-state background (the authored-static merge then restores the author's background). In `apply`, a refinement that sets `background` without `overlay` clears `overlay`.
 
-- [ ] **Step 4: Run** `bun test sdk/platform/renderer/widget-defaults.test.ts sdk/platform/renderer/recipe-defaults.test.ts` — Expected: PASS (existing tests unchanged).
+- [ ] **Step 4: Run** `bun test sdk/platform/renderer/widget-defaults.test.ts sdk/platform/renderer/recipe-defaults.test.ts` — Expected: PASS (existing tests unchanged). Then `bun run typecheck` — Expected: exit 0 (proves the new field needs no Wren regeneration; if `build-wren-bindings --check` fails, run `bun run build:wren-bindings` and commit the output with this task).
 
 - [ ] **Step 5: Commit** — `git add sdk/platform/renderer/types.ts sdk/platform/renderer/widget-defaults.ts sdk/platform/renderer/widget-defaults.test.ts && git commit -m "feat(renderer): recipe washes layer over an authored background"`
 
@@ -164,7 +171,7 @@ test("clearing the overlay clears the image it added", () => {
 
 - [ ] **Step 3: Implement.** In the icon, iconLabel and tool-icon faces, write the hover/active *background* as `overlay` via `styleOf({ ...refinement, overlay: c })` (keep their border/foreground parts). Add to `BUTTON_DEFAULTS`: `semanticPressed` and `semanticSelected` = `{ background: accent 0.22, border: 1px solid accent 0.7 }` (the tool button's values). Before committing, grep standard `Button`s that call `.selected(`/`.pressed(`/`bindSelected`/`bindPressed` without a `selectedStyle`, and list them in the commit message — they gain the latched look.
 
-- [ ] **Step 4: Run** `bun test sdk/gui/internal/widgets/button.test.ts sdk/platform/renderer/widget-defaults.test.ts sdk/platform/renderer/skia-button-recipes.test.ts sdk/platform/renderer/recipe-defaults.test.ts` — Expected: PASS.
+- [ ] **Step 4: Run** `bun test sdk/gui/internal/widgets/button.test.ts sdk/platform/renderer/widget-defaults.test.ts sdk/platform/renderer/skia-button-recipes.test.ts sdk/platform/renderer/recipe-defaults.test.ts` — Expected: PASS. Then `bun run typecheck` — Expected: exit 0.
 
 - [ ] **Step 5: Commit** — `git commit -m "feat(gui): button washes compose over a tint; latched selected look"`.
 
@@ -174,7 +181,7 @@ test("clearing the overlay clears the image it added", () => {
 - Modify: `sdk/gui/sizing.ts` (`resolveSizing`, the non-flow branch ~139)
 - Test: `sdk/gui/sizing.test.ts`
 
-- [ ] **Step 1: Write the failing test** "a Fill axis in a grid has a zero minimum": `resolveSizing({ width: Sizing.fill() }, { container: "grid" })` → `minWidth` equals `{ unit: "px", value: 0 }`; with `Sizing.fill({ min: 40 })` → 40; `Sizing.hug()` in a grid → still `AUTO`. Plus a Yoga geometry case in the style of the file's existing ones: a 4-column grid Box 180px wide with four `Button("x")` children at `widthSizing("fill")` lays each out ≤ 45px wide (today the 72px recipe minimum or content minimum overflows).
+- [ ] **Step 1: Write the failing test** "a Fill axis in a grid has a zero minimum": `resolveSizing({ width: Sizing.fill() }, { container: "grid" })` → `minWidth` equals `{ unit: "px", value: 0 }`; with `Sizing.fill({ min: 40 })` → 40; `Sizing.hug()` in a grid → still `AUTO`. (Pure assertions only: the file's real-geometry section is Yoga, which has no grid; the grid overflow check is a DOM measurement in Task 6.)
 
 - [ ] **Step 2: Run** `bun test sdk/gui/sizing.test.ts` — Expected: FAIL.
 
@@ -187,6 +194,7 @@ test("clearing the overlay clears the image it added", () => {
 ### Task 6: Verify in the browser, then open the PR
 
 - [ ] **Step 1:** Run the gates: `bun run lint && bun run format:check && bun run typecheck` — Expected: all exit 0.
-- [ ] **Step 2:** Serve this branch (`python3 dev-server.py <port>`) and a `main` reference worktree (`git worktree add /tmp/pc-ref origin/main`, second port). With agent-browser (`?user=Eric&saver=0&welcome=0`), screenshot on both revs, DOM and `?renderer=skia`: Calc (hover an operator key, press one, pending operator), a toolbar of tool-icon buttons hovered, a dialog (`alertDialog`) hovered. Expected: untinted controls pixel-identical; Calc's operator hover shows tint + wash (currently Calc's own `.hover` still wins — so also check a scratch tinted Button with no authored hover, via a Wrench form or `eval`).
+- [ ] **Step 2:** Serve this branch (`python3 dev-server.py <port>`) and a `main` reference worktree (`git worktree add /tmp/pc-ref origin/main`, second port). With agent-browser (`?user=Eric&saver=0&welcome=0`), screenshot on both revs, DOM and `?renderer=skia`: Calc (hover an operator key, press one, pending operator), a toolbar of tool-icon buttons hovered, a dialog (`alertDialog`) hovered. Also measure Calc's keypad in the DOM: each key's `offsetWidth` ≤ its grid track. Grep `flow: grid` / `gridColumns` consumers (Wrench forms, toolkit Table lowering) and screenshot one, since Task 5 lowers every Fill minimum outside flow layouts. Expected: untinted controls pixel-identical; Calc's operator hover shows tint + wash (currently Calc's own `.hover` still wins — so also check a scratch tinted Button with no authored hover, via a Wrench form or `eval`).
 - [ ] **Step 3:** Read every PNG; list what each should show and check it off.
-- [ ] **Step 4:** Push the branch and open the PR with before/after screenshots via `gh pr create --attach`, linking the spec. (The session's blog post goes in the slice's final PR of this session, per `.claude/rules/blog-posts.md`.)
+- [ ] **Step 4:** Write the session's blog post with the `session-blog-post` skill (the spec, the mockups, the wash rule) and commit it on this branch.
+- [ ] **Step 5:** Push the branch and open the PR with before/after screenshots via `gh pr create --attach`, linking the spec.

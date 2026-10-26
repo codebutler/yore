@@ -1120,7 +1120,7 @@ describe("grid Row Sizes in the designer", () => {
     expect(
       store.editProperty({ key: "gridRowSizes", value: " 1  3 ", phase: "commit" }),
     ).toBeNull();
-    expect(store.doc.get().controls[0]!.props.gridRowSizes).toBe(" 1  3 ");
+    expect(store.doc.get().controls[0]!.props.gridRowSizes).toBe("1 3");
     expect(
       store.editProperty({ key: "mobile:gridRowSizes", value: "2", phase: "commit" }),
     ).toBeNull();
@@ -1134,6 +1134,20 @@ describe("grid Row Sizes in the designer", () => {
     const shown = mobilePreviewItems(store.items.get(), withMobileOverrides(doc));
     expect(shown[0]!.flow!.rowSizes).toBe("3 1");
     expect(shown[0]).toMatchObject({ locked: true, resizable: false });
+  });
+
+  test("the mobile preview spans a grid's child by the mobile Column Span, and only in a mobile grid", () => {
+    let doc = addControl(gridForm(), "Button", { rect: { x: 0, y: 0 }, id: "k", parent: "g" }).doc;
+    doc = setProp(doc, "k", "colSpan", 2);
+    doc = setMobileOverride(doc, "k", "colSpan", 3);
+    const store = createWrenchStore(doc);
+    const kid = (items: ReturnType<typeof mobilePreviewItems>) => items.find((i) => i.id === "k")!;
+    expect(kid(store.items.get()).span).toBe(2);
+    expect(kid(mobilePreviewItems(store.items.get(), withMobileOverrides(doc))).span).toBe(3);
+    const column = setMobileOverride(doc, "g", "flow", "column");
+    expect(
+      kid(mobilePreviewItems(store.items.get(), withMobileOverrides(column))).span,
+    ).toBeUndefined();
   });
 });
 

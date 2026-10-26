@@ -204,6 +204,21 @@ export interface WrenchDesignItem extends DesignItem {
   control: ControlSpec;
 }
 
+/** A grid's child spans its stored Column Span (a bad one the surface reads
+ *  as one); a control in any other flow has none. */
+function spanIn(
+  doc: FormDoc,
+  control: ControlSpec,
+  parent: string | undefined,
+): number | undefined {
+  const stored = control.props.colSpan;
+  return parent !== undefined &&
+    typeof stored === "number" &&
+    flowOfControl(controlIn(doc, parent))?.direction === "grid"
+    ? stored
+    : undefined;
+}
+
 /** The flow a control lays its children out in on the designer (none for a
  *  Toolbar, which lays them out itself, or a control that does not flow). */
 function designFlowOf(control: ControlSpec): DesignFlow | undefined {
@@ -217,11 +232,14 @@ export function mobilePreviewItems(
   mobile: FormDoc,
 ): readonly WrenchDesignItem[] {
   const controls = new Map(mobile.controls.map((control) => [control.id, control]));
+  const parents = parentMap(mobile.controls);
   return items.map((item) => {
     const control = controls.get(item.id) ?? item.control;
     const flow = designFlowOf(control);
+    const span = spanIn(mobile, control, parents.get(control.id) ?? undefined);
     return {
       ...item,
+      span,
       x: control.x,
       y: control.y,
       width: control.width,
@@ -1004,14 +1022,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const flow = designFlowOf(control);
       const slot = parent === undefined ? undefined : (control.slot ?? undefined);
       const sizing = modesOf(control.props);
-      // A grid's child spans its stored Column Span (a bad one the surface reads as one).
-      const stored = control.props.colSpan;
-      const span =
-        parent !== undefined &&
-        typeof stored === "number" &&
-        flowOfControl(controlIn(next, parent))?.direction === "grid"
-          ? stored
-          : undefined;
+      const span = spanIn(next, control, parent);
       // Every control can be sized by hand: a handle makes its axis Fixed.
       const resizable = true;
       keep.add(control.id);

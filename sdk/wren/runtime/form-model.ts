@@ -1078,6 +1078,15 @@ export function setProp(doc: FormDoc, id: string, key: string, value: PropValue)
   );
 }
 
+/** Forget one stored value, so the control reads the row's default again. */
+export function removeProp(doc: FormDoc, id: string, key: string): FormDoc {
+  return mapControl(doc, id, (c) => {
+    if (!(key in c.props)) return c;
+    const { [key]: _removed, ...props } = c.props;
+    return { ...c, props };
+  });
+}
+
 /** Set one mobile Properties value without changing its desktop value. */
 export function setMobileOverride(
   doc: FormDoc,

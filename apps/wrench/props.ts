@@ -37,6 +37,7 @@ import {
   USER_CONTROL_MIN,
   userControlIcon,
   type FormPropKey,
+  removeProp,
   setProp,
   setMobileOverride,
   withMobileOverrides,
@@ -544,7 +545,7 @@ export function applyTrayEdit(
 ): FormDoc {
   const spec = traySpecsFor(doc, item, recordNames).find((p) => p.key === key);
   if (!spec) return doc;
-  const next = coerce(spec, value, phase !== "preview");
+  let next = coerce(spec, value, phase !== "preview");
   const event = eventOfKey(key);
   if (event !== null) {
     if (next === NEW_HANDLER) throw new PropertyEditError("Name the new handler first.");
@@ -868,6 +869,27 @@ export function defaultsFor(
   return out;
 }
 
+/** What to put back into a LIVE widget for the derived rows that were stored
+ *  (`previous` holds the keys) and are not any more: an unset text row is
+ *  empty (the widget's own value shows through), another reads what the
+ *  control's other rows give it. */
+export function unsetDerivedValues(
+  types: ControlRegistry,
+  control: ControlSpec,
+  previous: ReadonlySet<string>,
+): Record<string, PropValue> {
+  const out: Record<string, PropValue> = {};
+  if (!types.has(control.type)) return out;
+  const kind = types.type(control.type);
+  const defaults = effectiveDefaults(kind, control.props, control.name);
+  for (const row of kind.design.rows) {
+    if (!row.derived || !previous.has(row.key) || row.key in control.props) continue;
+    out[row.key] =
+      row.kind === "text" || row.kind === "multiline" ? "" : (defaults[row.key] ?? null);
+  }
+  return out;
+}
+
 export class PropertyEditError extends Error {
   override readonly name = "PropertyEditError";
 }
@@ -974,13 +996,15 @@ export function applyPropertyEdit(
   if (!spec) return doc;
   if (spec.kind === "readonly")
     throw new PropertyEditError(`${spec.label} is read-only here. ${spec.description}`);
-  const next = coerce(spec, value, phase !== "preview");
+  let next = coerce(spec, value, phase !== "preview");
   const controls = selectedControls(doc, ids);
   // A grid's Row Sizes are shares: text the Box would refuse is never stored
   // (a half-typed preview is just not applied).
   if (key === "gridRowSizes" && controls.length && typeof next === "string") {
     try {
       parseFrTracks(next);
+      // Stored single-spaced, as the Box keeps it ("1  2 " is "1 2").
+      if (phase !== "preview") next = next.trim().split(/\s+/).join(" ");
     } catch (error) {
       if (phase === "preview") return doc;
       throw new PropertyEditError((error as Error).message);
@@ -1056,13 +1080,21 @@ export function applyPropertyEdit(
         out = setProp(out, control.id, "font", text);
         break;
       }
-      default:
-        out = setProp(out, control.id, key, next);
+      default: {
+        // A derived row left empty (text) or at what the control's other rows
+        // give it is unset, not stored: it keeps following them (and does not
+        // show as changed).
+        const derived = derivedDefault(controlById(out, control.id) ?? control, key);
+        out =
+          derived !== undefined && (next === derived || (spec.kind === "text" && next === ""))
+            ? removeProp(out, control.id, key)
+            : setProp(out, control.id, key, next);
         // An exclusive boolean (Button Default/Cancel per form, RadioButton
         // Value per container): setting it clears it on the rest of its set.
         if (spec.exclusive && next === true)
           for (const other of exclusivePeers(out, control, spec.exclusive))
             out = setProp(out, other.id, key, false);
+      }
     }
   }
   // resizeControl / setFormProp clamp on their own. A preview that would

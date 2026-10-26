@@ -165,6 +165,7 @@ import {
   canOverrideOnMobile,
   eventOfKey,
   specsFor,
+  unsetDerivedValues,
 } from "./props.ts";
 import {
   buildCodeView,
@@ -1860,10 +1861,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           });
         }
         untrack(() => place(image, instance));
+        let stored: ReadonlySet<string> = new Set();
         effect(() => {
           const control = controlById(visibleDoc.get(), id);
           if (!control) return;
           for (const [key, value] of Object.entries(designProps(control))) instance.set(key, value);
+          for (const [key, value] of Object.entries(
+            unsetDerivedValues(types.get(), control, stored),
+          ))
+            instance.set(key, value);
+          stored = new Set(Object.keys(control.props));
           preview?.update(designProps(control));
         });
       });
@@ -1958,10 +1965,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             surface.itemSlot(item.id, "", instance.widget, flowOfControl(control) ?? undefined);
         };
         // Push live prop edits (the Properties window) into the retained widget.
+        let stored: ReadonlySet<string> = new Set();
         effect(() => {
           const control = controlById(visibleDoc.get(), item.id);
           if (!control) return;
           for (const [key, value] of Object.entries(designProps(control))) instance.set(key, value);
+          for (const [key, value] of Object.entries(
+            unsetDerivedValues(types.get(), control, stored),
+          ))
+            instance.set(key, value);
+          stored = new Set(Object.keys(control.props));
           if (instance.widget instanceof DataTable) {
             const spec = control.table ?? newDataTableSpec();
             instance.widget.columns(

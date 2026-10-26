@@ -15,6 +15,8 @@ import {
   parseFormRecord,
   type FormDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
+import { addUserControl, blankProject } from "../../sdk/wren/runtime/project-model.ts";
+import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
 import { readYaml } from "../../sdk/wren/runtime/project-yaml.ts";
 import { CONTROL_TYPES } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
@@ -27,6 +29,7 @@ import {
   sectionsFor,
   sectionsSignature,
   specsFor,
+  unsetDerivedValues,
   typeToEditKey,
   traySpecsFor,
   valuesFor,
@@ -492,6 +495,34 @@ describe("a derived row's default follows the control's other rows", () => {
     expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).ariaLabel).toBe("Save");
   });
 
+  test("clearing a derived row, or typing its default, stores nothing and is not bold", () => {
+    const named = toolButton({
+      look: "icon",
+      iconName: "close",
+      text: "Save",
+      ariaLabel: "Divide",
+    });
+    const cleared = applyPropertyEdit(BUILTIN_CONTROLS, named, ["t1"], "ariaLabel", "");
+    expect("ariaLabel" in controlById(cleared, "t1")!.props).toBe(false);
+    expect(valuesFor(BUILTIN_CONTROLS, cleared, ["t1"]).values.ariaLabel).toBe("Save");
+    expect(defaultsFor(BUILTIN_CONTROLS, cleared, ["t1"]).ariaLabel).toBe("Save");
+    const typed = applyPropertyEdit(BUILTIN_CONTROLS, named, ["t1"], "ariaLabel", "Save");
+    expect("ariaLabel" in controlById(typed, "t1")!.props).toBe(false);
+    // A value that differs from the default is still stored, an explicit 12 included.
+    const wide = applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padX", 12);
+    expect(controlById(wide, "t1")!.props.padX).toBe(12);
+    const back = applyPropertyEdit(BUILTIN_CONTROLS, wide, ["t1"], "padX", 0);
+    expect("padX" in controlById(back, "t1")!.props).toBe(false);
+    // The live widget is told: an unset text row is empty, a number reads the default.
+    expect(
+      unsetDerivedValues(BUILTIN_CONTROLS, controlById(cleared, "t1")!, new Set(["ariaLabel"])),
+    ).toEqual({ ariaLabel: "" });
+    expect(
+      unsetDerivedValues(BUILTIN_CONTROLS, controlById(back, "t1")!, new Set(["padX", "look"])),
+    ).toEqual({ padX: 0 });
+    expect(unsetDerivedValues(BUILTIN_CONTROLS, controlById(back, "t1")!, new Set())).toEqual({});
+  });
+
   test("editing the look moves the default the grid compares with", () => {
     const d = toolButton();
     const label = setProp(d, "t1", "look", "iconLabel");
@@ -700,5 +731,28 @@ describe("sizing and alignment rows", () => {
     expect(anchor?.kind).toBe("enum");
     if (anchor?.kind === "enum")
       expect(anchor.options.some((o) => o.value.includes("left right"))).toBe(false);
+  });
+});
+
+describe("a placed UserControl's defaults are its own", () => {
+  test("forwarded rows read as unchanged until set, and a forwarded derived row starts as its control reads", () => {
+    const { project, id } = addUserControl(blankProject());
+    let inner: FormDoc = project.userControls[0]!.doc;
+    inner = setFormProp(inner, "name", "Pad");
+    inner = addControl(inner, "Button", { rect: { x: 0, y: 0 }, id: "c_btn" }).doc;
+    inner = setProp(inner, "c_btn", "look", "tool");
+    inner = setProp(inner, "c_btn", "iconName", "play");
+    inner = setFormProp(inner, "exposed", [
+      { name: "caption", control: "c_btn", prop: "text" },
+      { name: "gap", control: "c_btn", prop: "padX" },
+    ]);
+    const types = projectControls({ ...project, userControls: [{ id, doc: inner }] });
+    const host = addControl(blankForm(), "Pad", { rect: { x: 0, y: 0 }, id: "u1" }).doc;
+    const defaults = defaultsFor(types, host, ["u1"]);
+    const { values } = valuesFor(types, host, ["u1"]);
+    expect(defaults.caption).toBe(values.caption);
+    // The inner tool Button with a glyph reads 0, not Box's null.
+    expect(defaults.gap).toBe(0);
+    expect(values.gap).toBe(0);
   });
 });

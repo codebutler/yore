@@ -99,16 +99,17 @@ describe("designer metadata", () => {
     ]);
   });
 
-  test("@wren-default auto marks a row derived: padding and radius, on the controls that list them", () => {
+  test("@wren-default auto marks a row derived: padding, radius and the accessible name, on the controls that list them", () => {
     const derived = (widget: string) =>
       DESIGNER_CONTROLS.find((c) => c.widget === widget)!
         .rows.filter((r) => r.derived)
         .map((r) => r.key)
         .sort();
-    expect(derived("Button")).toEqual(["padX", "padY", "rounded"]);
-    expect(derived("Text")).toEqual(["padX", "padY", "rounded"]);
-    expect(derived("Box")).toEqual(["rounded"]);
-    expect(derived("Input")).toEqual([]);
+    // Every control's Accessible Name is derived: its default is the name the widget gives itself.
+    expect(derived("Button")).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
+    expect(derived("Text")).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
+    expect(derived("Box")).toEqual(["ariaLabel", "rounded"]);
+    expect(derived("Input")).toEqual(["ariaLabel"]);
   });
 
   // A tray kind (Timer) is made at run time from its rows, not built here.

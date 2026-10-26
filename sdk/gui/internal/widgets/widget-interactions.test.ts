@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { Button } from "./button.ts";
 import { accentColor, fr, maxContentLength, px } from "./widget.ts";
 import { colorPaint } from "../../canvas-surface.ts";
 
@@ -136,4 +137,18 @@ test("grid tracks preserve intrinsic max-content sizing", () => {
     { unit: "max-content" },
     { unit: "fraction", value: 1 },
   ]);
+});
+
+test("an explicit accessible name beats the widget's own, and empty gives it back", () => {
+  const box = new Box();
+  box.ariaLabel("");
+  expect(box.getAriaLabel()).toBe("");
+  const button = new Button().look("icon").icon("close");
+  button.text("Save");
+  expect(button.getAriaLabel()).toBe("Save");
+  button.ariaLabel("Divide");
+  button.text("Store");
+  expect(button.getAriaLabel()).toBe("Divide");
+  button.ariaLabel("");
+  expect(button.getAriaLabel()).toBe("Store");
 });

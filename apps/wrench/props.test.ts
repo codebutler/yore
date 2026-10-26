@@ -456,6 +456,15 @@ describe("a derived row's default follows the control's other rows", () => {
     expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padX).toBe(0);
   });
 
+  test("an icon Button's Accessible Name defaults to its caption, and an explicit one is bold", () => {
+    let d = toolButton({ look: "icon", iconName: "close", text: "Save" });
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.ariaLabel).toBe("Save");
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).ariaLabel).toBe("Save");
+    d = setProp(d, "t1", "ariaLabel", "Divide");
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.ariaLabel).toBe("Divide");
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).ariaLabel).toBe("Save");
+  });
+
   test("editing the look moves the default the grid compares with", () => {
     const d = toolButton();
     const label = setProp(d, "t1", "look", "iconLabel");

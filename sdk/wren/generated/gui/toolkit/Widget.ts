@@ -58,7 +58,7 @@ export const Widget = defineClass("Widget", {
     }),
     ariaLabel: prop(
       t.string,
-      "Sets the name a screen reader says for the widget (empty: back to the widget's own text).",
+      "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
       { wren: { get: "return this.getAriaLabel()", set: "this.ariaLabel(value)" } },
     ),
     items: prop(
@@ -307,13 +307,13 @@ export const Widget = defineClass("Widget", {
     ariaLabel: method(
       { value: t.string },
       t.void,
-      "Sets the name a screen reader says for the widget (empty: back to the widget's own text).",
+      "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
       { fluent: true, nowait: true },
     ),
     getAriaLabel: method(
       {},
       t.string,
-      'The name a screen reader says for the widget, or "" when it has none of its own.',
+      'The name a screen reader says for the widget: the one given, else its own, or "" when it has none.',
     ),
     role: method(
       {

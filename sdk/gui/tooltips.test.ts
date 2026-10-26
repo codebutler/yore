@@ -114,7 +114,8 @@ test("tooltip semantics name icon-only controls and preserve authored names and 
     label: "Remove selected messages",
     description: "Delete (Del)",
   });
-  widgetKernel(button).semantics({ label: undefined, description: "Explicit description" });
+  button.ariaLabel("");
+  widgetKernel(button).semantics({ description: "Explicit description" });
   const caption = new Text("Remove");
   button.child(caption).flush();
   expect(semantics().label).toBeUndefined();

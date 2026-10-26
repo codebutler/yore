@@ -491,12 +491,12 @@ class Widget is WidgetNode {
   // Sets the text shown when the pointer rests on the widget.
   tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
-  // Sets the name a screen reader says for the widget (empty: back to the
-  // widget's own text).
+  // Sets the name a screen reader says for the widget, whatever its own text
+  // or title (empty: back to the name the widget works out for itself).
   ariaLabel as String
 
-  // Sets the name a screen reader says for the widget (empty: back to the
-  // widget's own text).
+  // Sets the name a screen reader says for the widget, whatever its own text
+  // or title (empty: back to the name the widget works out for itself).
   ariaLabel=(value as String)
 
   // Sets how the children line up across the row or column: "start",
@@ -769,12 +769,12 @@ class Widget is WidgetNode {
   // Follows a signal with the widget's tooltip.
   bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Widget
 
-  // Sets the name a screen reader says for the widget (empty: back to the
-  // widget's own text).
+  // Sets the name a screen reader says for the widget, whatever its own text
+  // or title (empty: back to the name the widget works out for itself).
   ariaLabel(value as String) as Widget
 
-  // The name a screen reader says for the widget, or "" when it has none of
-  // its own.
+  // The name a screen reader says for the widget: the one given, else its
+  // own, or "" when it has none.
   getAriaLabel() as String
 
   // What the widget is to a screen reader ("list", "link", "grid",

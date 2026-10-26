@@ -51,7 +51,12 @@ export class AssistantCharacter extends Widget {
   /** The character, awake and still. */
   constructor() {
     super("box");
-    this.w(64).h(64).relative().flexNone().cursor("pointer").ariaLabel("Assistant character");
+    this.w(64)
+      .h(64)
+      .relative()
+      .flexNone()
+      .cursor("pointer")
+      .semantics({ label: "Assistant character" });
     this.child(this.#face.child(this.#icon).child(this.#mouth).child(this.#zzz));
     this.waveform(null);
   }

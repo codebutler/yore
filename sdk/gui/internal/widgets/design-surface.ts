@@ -267,7 +267,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       .shrink(0)
       .overflow("hidden")
       .tabIndex(0)
-      .ariaLabel("Design surface")
+      .semantics({ label: "Design surface" })
       .children([this.#gridView, this.#itemsView, this.#chrome, this.#capture]);
     this.#capture.onPointer((event) => this.#pointer(event));
     this.#capture.onDoubleClick((event) => {

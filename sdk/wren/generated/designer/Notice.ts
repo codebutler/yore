@@ -25,11 +25,12 @@ export const NoticeDesign: DesignerControl = {
       key: "ariaLabel",
       label: "Accessible Name",
       description:
-        "Sets the name a screen reader says for the widget (empty: back to the widget's own text).",
+        "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
       kind: "text",
       setter: "ariaLabel",
       reader: "getAriaLabel",
       default: "",
+      derived: true,
     },
     {
       key: "allowDrop",

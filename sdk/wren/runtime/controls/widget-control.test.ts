@@ -253,15 +253,23 @@ describe("Text's Line Height and No Wrap rows", () => {
 });
 
 describe("Accessible Name", () => {
-  test("every control has an Accessible Name row; most have no name of their own", () => {
+  const label = (type: string, props: Record<string, string | number | boolean | null>) => {
+    const kind = BUILTIN_CONTROLS.type(type);
+    const control = kind.build("run", props);
+    const out = control.widget.state.semantics.label;
+    control.dispose();
+    return out;
+  };
+
+  test("every control has a derived Accessible Name row; a new one stores none", () => {
     for (const kind of CONTROL_TYPES) {
-      const row = kind.props.find((p) => p.key === "ariaLabel");
-      expect([kind.type, row?.label]).toEqual([kind.type, "Accessible Name"]);
+      const row = kind.design.rows.find((r) => r.key === "ariaLabel");
+      expect([kind.type, row?.label, row?.derived]).toEqual([kind.type, "Accessible Name", true]);
+      expect("ariaLabel" in kind.defaultProps("x1")).toBe(false);
     }
-    expect(BUILTIN_CONTROLS.type("Button").defaultProps("b1").ariaLabel).toBe("");
   });
 
-  test("a stored name reaches the widget's semantics; clearing it takes it back", () => {
+  test("a stored name reaches a Button's semantics; clearing it takes it back", () => {
     const kind = BUILTIN_CONTROLS.type("Button");
     const control = kind.build("run", { ...kind.defaultProps("button1"), ariaLabel: "Divide" });
     expect(control.widget.state.semantics.label).toBe("Divide");
@@ -270,6 +278,48 @@ describe("Accessible Name", () => {
     expect(control.widget.state.semantics.label).toBeUndefined();
     expect(control.widget.getAriaLabel()).toBe("");
     control.dispose();
+  });
+
+  test("an icon Button's explicit name beats its caption, in either key order", () => {
+    const icon = { look: "icon", iconName: "close" };
+    expect(label("Button", { ...icon, text: "Save" })).toBe("Save");
+    expect(label("Button", { ...icon, text: "Save", ariaLabel: "Divide" })).toBe("Divide");
+    expect(label("Button", { ...icon, ariaLabel: "Divide", text: "Save" })).toBe("Divide");
+    // An empty explicit name falls back to the caption.
+    expect(label("Button", { ...icon, ariaLabel: "", text: "Save" })).toBe("Save");
+    expect(label("Button", { ...icon, text: "Save", ariaLabel: "" })).toBe("Save");
+  });
+
+  test("setting the caption later keeps an explicit name", () => {
+    const kind = BUILTIN_CONTROLS.type("Button");
+    const control = kind.build("run", { look: "icon", iconName: "close", ariaLabel: "Divide" });
+    control.set("text", "Save");
+    expect(control.widget.getAriaLabel()).toBe("Divide");
+    control.set("ariaLabel", "");
+    expect(control.widget.getAriaLabel()).toBe("Save");
+    control.dispose();
+  });
+
+  test("a titled Frame's explicit name beats its title, in either key order", () => {
+    expect(label("Frame", { title: "Box" })).toBe("Box");
+    expect(label("Frame", { title: "Box", ariaLabel: "Region" })).toBe("Region");
+    expect(label("Frame", { ariaLabel: "Region", title: "Box" })).toBe("Region");
+    expect(label("Frame", { ariaLabel: "", title: "Box" })).toBe("Box");
+    expect(label("Frame", { title: "Box", ariaLabel: "" })).toBe("Box");
+  });
+
+  test("the default shown is the name the widget gives itself", () => {
+    const button = BUILTIN_CONTROLS.type("Button");
+    const icon = { look: "icon", iconName: "close", text: "Save" };
+    expect(button.propDefaults!(icon, "b1").ariaLabel).toBe("Save");
+    expect(button.propDefaults!({ text: "Save" }, "b1").ariaLabel).toBe("");
+    expect(BUILTIN_CONTROLS.type("Frame").propDefaults!({ title: "Box" }, "f1").ariaLabel).toBe(
+      "Box",
+    );
+    expect(BUILTIN_CONTROLS.type("ToolPalette").propDefaults!({}, "t1").ariaLabel).toBe("Tools");
+    expect(label("ToolPalette", {})).toBe("Tools");
+    expect(label("ToolPalette", { ariaLabel: "Toolbox" })).toBe("Toolbox");
+    expect(label("ToolPalette", { ariaLabel: "" })).toBe("Tools");
   });
 });
 
@@ -293,9 +343,9 @@ describe("derived rows (@wren-default auto)", () => {
     return out;
   };
 
-  test("padX, padY and rounded are derived, and a new control stores none of them", () => {
+  test("padX, padY, rounded and the accessible name are derived, and a new control stores none of them", () => {
     const derived = kind.design.rows.filter((r) => r.derived).map((r) => r.key);
-    expect(derived.sort()).toEqual(["padX", "padY", "rounded"]);
+    expect(derived.sort()).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
     const stored = kind.defaultProps("button1");
     for (const key of derived) expect(key in stored).toBe(false);
   });

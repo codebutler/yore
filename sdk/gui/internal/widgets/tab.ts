@@ -42,7 +42,7 @@ export class Tab<T extends string> extends Widget {
     // needs a box of its own to ellipsize in (text-overflow does not apply to
     // the tab's own flex container). So does a label after a glyph, which is
     // a child like the glyph.
-    if (option.iconOnly) this.tooltip(option.label).ariaLabel(option.label);
+    if (option.iconOnly) this.tooltip(option.label).semantics({ label: option.label });
     else if (variant === "connected" || variant === "connected-bottom")
       this.child(new Text(option.label).style("inline").ellipsis().minW(0));
     else if (option.icon) this.child(new Text(option.label).style("inline"));

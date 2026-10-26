@@ -748,19 +748,36 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.tooltip(value.get())));
   }
 
+  /** The name given with `ariaLabel`; it beats the one the widget works out from itself. */
+  #explicitName = "";
+  /** The name the widget works out from its own caption, title or kind. */
+  #implicitName: string | undefined;
+
   /**
-   * Sets the name a screen reader says for the widget (empty: back to the
-   * widget's own text).
+   * Sets the name a screen reader says for the widget, whatever its own text
+   * or title (empty: back to the name the widget works out for itself).
    *
    * @wren-design label=Accessible_Name
+   * @wren-default auto
    */
   ariaLabel(value: string): this {
-    return this.semantics({ label: value === "" ? undefined : value });
+    this.#explicitName = value;
+    return super.semantics({ label: value || this.#implicitName });
   }
 
-  /** The name a screen reader says for the widget, or "" when it has none of its own. */
+  /** The name a screen reader says for the widget: the one given, else its own, or "" when it has none. */
   getAriaLabel(): string {
     return this.state.semantics.label ?? "";
+  }
+
+  /**
+   * A widget names itself through `semantics({ label })`: that is its own name,
+   * and a name given with `ariaLabel` is kept over it.
+   */
+  protected override semantics(changes: Partial<SemanticsState>): this {
+    if (!("label" in changes)) return super.semantics(changes);
+    this.#implicitName = changes.label;
+    return super.semantics({ ...changes, label: this.#explicitName || changes.label });
   }
 
   /**

@@ -177,7 +177,7 @@ export class Button extends Widget {
       super.text("");
       this.semantics({ accessKey: undefined });
       if (this.#look === "iconLabel") this.#label().text(content);
-      if (name) this.tooltip(name).ariaLabel(name);
+      if (name) this.tooltip(name).semantics({ label: name });
       return this;
     }
     super.text(content);

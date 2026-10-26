@@ -23,7 +23,6 @@ export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
     }),
   ),
   ...[
-    "Table",
     "ColumnBrowser",
     "IconGrid",
     "Repeater",

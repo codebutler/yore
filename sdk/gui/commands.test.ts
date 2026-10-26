@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Command } from "./commands.ts";
+import { Box } from "./internal/widgets/box.ts";
+import { RecordingRenderer } from "./widget-kernel.ts";
 import { Menu, sourceRows } from "./internal/menu-tree.ts";
 import { signal } from "../std/signal.ts";
 import { formatShortcut } from "./shortcuts.ts";
@@ -131,5 +133,68 @@ describe("Command", () => {
         ?.items()
         .map((m) => m.getText()),
     ).toEqual(["A", "B"]);
+  });
+
+  test("a disabled command's menuItem click is a no-op", async () => {
+    const log: string[] = [];
+    const command = new Command("go", "Go").enabled(false);
+    command.onRun(() => void log.push("ran"));
+    const [row] = await sourceRows(new Menu().add(command.menuItem()));
+    row!.action?.();
+    expect(log).toEqual([]);
+  });
+
+  test("clicking toolButton runs the command", () => {
+    const log: string[] = [];
+    const command = new Command("go", "&Go");
+    command.onRun(() => void log.push("ran"));
+    const button = command.toolButton();
+    const r = new RecordingRenderer({
+      keyboardDelivery: "direct",
+      tabExecutor: "shared",
+      buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+      checkExecutor: {
+        checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+        radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
+      },
+      sliderExecutor: { pointer: "shared", key: "shared" },
+      editingExecutor: "shared",
+      scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
+    });
+    const mounted = new Box().child(button).mount(r, "commands");
+    // A real key press through the kernel: Alt+G is the caption's access key.
+    r.mounts[0]!.inputs.key({
+      kind: "down",
+      key: "g",
+      code: "KeyG",
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: true,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(log).toEqual(["ran"]);
+    mounted.dispose();
+  });
+
+  test("a released menu row is not kept alive by the command", async () => {
+    const command = new Command("go", "Go");
+    const make = () => new WeakRef(command.menuItem());
+    const refs = Array.from({ length: 20 }, make);
+    for (let i = 0; i < 5; i++) {
+      Bun.gc(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    // Conservative stack scanning may pin the newest one; before the fix all 20 lived.
+    expect(refs.filter((ref) => ref.deref() !== undefined).length).toBeLessThanOrEqual(2);
+    // the command still works and later changes do not touch released rows
+    command.label("Go again");
+    expect(command.getLabel()).toBe("Go again");
   });
 });

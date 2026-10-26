@@ -29,10 +29,29 @@
  * @wren-service
  */
 
-import { effect, signal, untrack, type ReadSignal } from "../std/signal.ts";
+import { effect, signal, untrack, type Dispose, type ReadSignal } from "../std/signal.ts";
 import { Menu, menuOpening } from "./internal/menu-tree.ts";
 import { Button } from "./internal/widgets/button.ts";
 import { formatShortcut } from "./shortcuts.ts";
+
+// A menu row has no release hook, and menus are rebuilt each time they open,
+// so the effects that keep a row current must not keep the row alive: they
+// reach it through a WeakRef, and a row's effects are disposed once the row
+// has been collected. (An effect made under an owner also ends with it.)
+const releasedRows = new FinalizationRegistry<Dispose[]>((stops) => {
+  for (const stop of stops) stop();
+});
+
+/** Runs `sync(row)` now and whenever the signals it reads change, for as long as `row` lives. */
+function follow(row: Menu, stops: Dispose[], sync: (row: Menu) => void): void {
+  const ref = new WeakRef(row);
+  stops.push(
+    effect(() => {
+      const live = ref.deref();
+      if (live) sync(live);
+    }),
+  );
+}
 
 /** What a command's run handler is told. */
 export interface CommandRunEvent {
@@ -214,30 +233,34 @@ export class Command {
    */
   menuItem(): Menu {
     const item = new Menu(this.getLabel());
+    const stops: Dispose[] = [];
+    releasedRows.register(item, stops);
     item.onClick(() => void this.run());
-    effect(() => {
-      item.text(this.#label.get());
-      item.icon(this.#icon.get());
-      item.shortcutHint(this.shortcutHint());
-      item.enabled(this.#enabled.get());
-      item.checked(this.#checked.get() === true);
+    follow(item, stops, (row) => {
+      row.text(this.#label.get());
+      row.icon(this.#icon.get());
+      row.shortcutHint(this.shortcutHint());
+      row.enabled(this.#enabled.get());
+      row.checked(this.#checked.get() === true);
     });
     const submenu = untrack(() => this.#submenu.get());
     if (submenu instanceof Menu) {
       // A Menu's items sit in one parent: borrow them while the row is open
       // and give them back before the next fill.
+      const ref = new WeakRef(item);
       item.onOpen(() => {
+        const row = ref.deref();
         const open = this.#submenu.get();
-        if (!(open instanceof Menu)) return;
-        const borrowed = item.items();
+        if (!row || !(open instanceof Menu)) return;
+        const borrowed = row.items();
         if (borrowed.length) open.replaceItems(borrowed);
         menuOpening(open);
-        item.replaceItems(open.items());
+        row.replaceItems(open.items());
       });
     } else if (submenu) {
-      effect(() => {
+      follow(item, stops, (row) => {
         const kids = this.#submenu.get();
-        item.replaceItems(
+        row.replaceItems(
           Array.isArray(kids) ? (kids as readonly Command[]).map((c) => c.menuItem()) : [],
         );
       });

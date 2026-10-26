@@ -18,6 +18,7 @@ import { UiEnvironment, type UiEnvironmentServices } from "../ui-environment.ts"
 import type { TypographyState } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
+import { windowBudget } from "../window-budget.ts";
 
 export type SkiaDesktopResource<T> =
   | { readonly ownership: "supplied"; readonly value: T }
@@ -347,6 +348,17 @@ export async function createSkiaDesktopEnvironment(
       )
       .map(([tree]) => tree);
 
+  // Pointer routing on a root, with the handlers it runs, is that window's time.
+  const chargeInput = (tree: SkiaTree, deliver: () => boolean): boolean => {
+    const budget = windowBudget();
+    const charge = budget.begin(tree.scene.rootId, "input");
+    try {
+      return deliver();
+    } finally {
+      budget.end(charge);
+    }
+  };
+
   let drawFrame: () => void;
   const schedule = () => {
     if (disposed || cancelFrame !== null || drawing) return;
@@ -450,15 +462,15 @@ export async function createSkiaDesktopEnvironment(
         },
         pointer: (sample: DesktopPointerSample) => {
           if (disposed || record.state !== "live" || tree.stopped) return false;
-          return renderer.pointer(tree, sample).handled;
+          return chargeInput(tree, () => renderer.pointer(tree, sample).handled);
         },
         pointerLeave: (pointerId: number) => {
           if (disposed || record.state !== "live" || tree.stopped) return false;
-          return renderer.pointerLeave(tree, pointerId);
+          return chargeInput(tree, () => renderer.pointerLeave(tree, pointerId));
         },
         wheel: (sample: DesktopWheelSample) => {
           if (disposed || record.state !== "live" || tree.stopped) return false;
-          return renderer.wheel(tree, sample);
+          return chargeInput(tree, () => renderer.wheel(tree, sample));
         },
       });
       roots.set(tree, record);
@@ -648,6 +660,10 @@ export async function createSkiaDesktopEnvironment(
     const geometry = presentationGeometry;
     invalidated = false;
     drawing = true;
+    // Acquiring, composing and presenting the frame is the desktop's shared
+    // work; each root's own observation and painting nest inside it.
+    const budget = windowBudget();
+    const shared = budget.begin(null, "paint");
     let animate = false;
     let failure: unknown;
     let presentationFailure: unknown;
@@ -727,6 +743,10 @@ export async function createSkiaDesktopEnvironment(
       }
     }
     drawing = false;
+    budget.end(shared);
+    // A drawn frame closes each window's budget frame: what it cost since the
+    // last one, dispatch between draws included.
+    budget.endFrame();
     if (presentationFailure !== undefined && !disposed) {
       try {
         environment.dispose();

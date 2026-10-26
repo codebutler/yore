@@ -221,8 +221,8 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .align("center")
     .p(24)
     .child(new Icon("archive").w(48).h(48).opacity(0.5))
-    .child(new Text().text("No archive open"))
-    .child(new Text().size(12).opacity(0.8).text("Use Open to choose a .zip, .rar, .7z, .tar.gz…"));
+    // A window always has an archive: this shows only while it opens.
+    .child(new Text().text("Opening archive…"));
   emptyState.bindVisible(computed(() => !store.archiveOpen.get()));
   table.bindVisible(store.archiveOpen);
 

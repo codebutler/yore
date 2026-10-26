@@ -42,7 +42,7 @@ forms:
           heightSizing: fill
       - id: c_toolbar
         type: Toolbar
-        name: toolbar
+        name: toolStrip
         parent: c_root
         width: 860
         height: 32

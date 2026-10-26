@@ -79,7 +79,7 @@ forms:
           height: 784
       - id: c_toolbar
         type: Toolbar
-        name: toolbar
+        name: toolStrip
         parent: c_body
         width: 420
         height: 34

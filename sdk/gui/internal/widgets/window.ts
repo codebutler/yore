@@ -8,7 +8,7 @@ import type {
 } from "../../widget-kernel.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetEventResponse, WidgetRenderer } from "../../../platform/renderer/types.ts";
-import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import {
   buildApplicationWindow,
   applySheetLayout,
@@ -498,6 +498,7 @@ export class Window extends WindowBody {
 
   /** Disposing a window disposes its frame, which cascades back into content. */
   override dispose(): void {
+    this.#closePalette();
     if (this.#frame.lifecycle !== "disposed" && !this.#disposingFrame) {
       this.#disposingFrame = true;
       this.#frame.dispose();
@@ -845,7 +846,16 @@ export class Window extends WindowBody {
         environment,
       );
       this.#palette = palette;
+      // A window that goes away (closed, hidden, minimized, off its desktop)
+      // takes its palette with it: nothing may run on a window nobody sees.
+      const stopWatch = root((dispose) => {
+        effect(() => {
+          if (this.#suspended.get()) untrack(() => this.#closePalette());
+        });
+        return dispose;
+      });
       palette.onDismiss(() => {
+        stopWatch();
         if (this.#palette === palette) this.#palette = null;
       });
     };
@@ -1249,6 +1259,8 @@ export class Window extends WindowBody {
 
   override _contentGenerationDisposed(mark: unknown): void {
     const { handler, commands, commandKeys, searches } = mark as GenerationMark;
+    // The palette lists the view's commands and searches: it goes with them.
+    this.#closePalette();
     this.#paletteSearches = searches;
     if (handler !== this.#keyHandler) this.#setKeyHandler(handler);
     // Commands a view added while it was built go with it; the kernel has

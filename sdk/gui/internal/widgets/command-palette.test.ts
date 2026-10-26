@@ -5,6 +5,7 @@ import type { KeyInput } from "../../../platform/keyboard.ts";
 import { Menu } from "../menu-tree.ts";
 import { readLegacyMenu, submenuList, type PaletteWindow } from "../palette-model.ts";
 import { openCommandPalette, type CommandPalette } from "./command-palette.ts";
+import type { ListView } from "./list-view.ts";
 
 const rectangle = {
   type: "rect",
@@ -210,6 +211,142 @@ test("a window opens its palette with its legacy menu and searches", async () =>
     // The focus went back to the button before Close ran.
     expect(log).toEqual([`close, focus ${button.id}`]);
     expect(palette.lifecycle).toBe("disposed");
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a closed palette stops reading the window's commands", () => {
+  // With motion on, the palette fades before it is disposed: its reactive
+  // scope must end at close, not after the fade.
+  const host = recordingEnvironment(800, false);
+  for (let i = 0; i < 8; i++) host.renderer.commandResults.push(rectangle);
+  const wrap = cmd("wrap", "Word Wrap").checked(true);
+  let reads = 0;
+  const isChecked = wrap.isChecked.bind(wrap);
+  wrap.isChecked = () => {
+    reads++;
+    return isChecked();
+  };
+  const window: PaletteWindow = { commands: () => [wrap], getTitleCommands: () => ["wrap"] };
+  try {
+    const palette = openCommandPalette(
+      { window, at: { center: 200, top: 30 }, width: 400 },
+      host.environment,
+    );
+    // Open: a toggle repaints the row.
+    const before = reads;
+    wrap.checked(false);
+    expect(reads).toBeGreaterThan(before);
+    palette.close();
+    const closed = reads;
+    wrap.checked(true);
+    wrap.enabled(false);
+    wrap.label("Wrap");
+    expect(reads).toBe(closed);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a palette closes with its window and with its view's generation", async () => {
+  const { Window, windowSystem } = await import("./window.ts");
+  const { PaletteSearch } = await import("../palette-search.ts");
+  const host = recordingEnvironment(800);
+  try {
+    const win = new Window({ frame: { name: "palette-lifetime" } });
+    const command = host.renderer.command.bind(host.renderer);
+    host.renderer.command = (tree, request) =>
+      request.type === "measure" ? rectangle : command(tree, request);
+    host.environment.mount(win);
+    win.setVisibility(true).activate();
+
+    // A view's generation adds a command and a search, opens the palette, then goes.
+    const picked: string[] = [];
+    const endView = win.beginContentGeneration();
+    win.addCommand(cmd("view.go", "Go"));
+    win.addPaletteSearch(
+      new PaletteSearch("@", "Notes")
+        .items([{ id: "a", label: "Apples" }])
+        .onPick(({ id }) => void picked.push(id)),
+    );
+    win.openCommandPalette({ query: "@" });
+    const palette = windowSystem(win).commandPalette()!;
+    expect(labels(palette)).toEqual(["Apples"]);
+    endView();
+    expect(palette.lifecycle).toBe("disposed");
+    expect(windowSystem(win).commandPalette()).toBeNull();
+    palette.pick(0);
+    expect(picked).toEqual([]);
+
+    // Hiding the window closes its palette too.
+    win.openCommandPalette();
+    const second = windowSystem(win).commandPalette()!;
+    expect(second.lifecycle).toBe("mounted");
+    win.setVisibility(false);
+    expect(second.lifecycle).toBe("disposed");
+    expect(windowSystem(win).commandPalette()).toBeNull();
+
+    // So does disposing it.
+    win.setVisibility(true);
+    win.openCommandPalette();
+    const third = windowSystem(win).commandPalette()!;
+    win.dispose();
+    expect(third.lifecycle).toBe("disposed");
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("→ moves the caret inside typed text; at its end it opens the row", () => {
+  const card = cmd("card", "Card").submenu([cmd("card.new", "New Card")]);
+  const { host, open } = fixture([card], ["card"]);
+  try {
+    const palette = open();
+    palette.type("car");
+    const caretAt = (from: number, to = from) =>
+      host.renderer.commandResults.unshift({
+        type: "text-selection",
+        selection: { start: from, end: to },
+      });
+    caretAt(1);
+    expect(host.keyboard.dispatch(key("ArrowRight")).propagation).toBe("continue");
+    expect(palette.depth()).toBe(1);
+    caretAt(3);
+    host.keyboard.dispatch(key("ArrowRight"));
+    expect(palette.depth()).toBe(2);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("clicking a header or a rule leaves the choice where it was", () => {
+  const { host, open } = fixture(
+    [cmd("save", "Save"), cmd("print", "Print"), cmd("window.close", "Close", "Window")],
+    ["save", "separator", "print"],
+  );
+  try {
+    const palette = open();
+    expect(labels(palette)).toEqual(["Save", "", "Print", "", "Close"]);
+    host.keyboard.dispatch(key("ArrowDown"));
+    expect(palette.entries().findIndex((e) => e.chosen)).toBe(2);
+    // A press on the rule's row: the list reports it as its change.
+    const list = palette.childNodes[0]!.childNodes[0]!.childNodes[1]!;
+    const rule = list.childNodes[1]!;
+    host.renderer.emit({
+      type: "press",
+      id: rule.id,
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    expect(palette.entries().findIndex((e) => e.chosen)).toBe(2);
+    // The list shows the choice on Print's row, not on the rule.
+    expect(String((list as ListView<string>).getValue()).split("\u0001")[0]).toBe("2");
+    expect(palette.lifecycle).toBe("mounted");
   } finally {
     host.environment.dispose();
   }

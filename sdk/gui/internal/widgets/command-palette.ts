@@ -20,7 +20,7 @@
 
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { fuzzyFilter } from "../../../std/fuzzy.ts";
-import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { Command } from "../../commands.ts";
 import { captureFocus, restoreFocus } from "../focus-restore.ts";
 import type { MenuItem } from "../menu-engine.ts";
@@ -117,9 +117,15 @@ export class CommandPalette extends Popover {
   readonly #stack = signal<readonly PaletteList[]>([]);
   readonly #query = signal("");
   readonly #chosen = signal<number | null>(null);
-  readonly #shown: ReadSignal<readonly Shown[]>;
-  readonly #input: Input;
-  readonly #list: ListView<string>;
+  #shown!: ReadSignal<readonly Shown[]>;
+  #input!: Input;
+  #list!: ListView<string>;
+  // The palette's reactive scope: its computeds and effects read the
+  // window's long-lived command signals, so they end when it closes (not
+  // after its fade), never with whoever opened it.
+  #endScope: () => void = () => {};
+  // Closed: nothing is picked any more, whatever still holds the palette.
+  #closed = false;
   // Bumped by every push and pop, so a legacy submenu still loading when
   // the user moved on is not pushed.
   #request = 0;
@@ -141,58 +147,65 @@ export class CommandPalette extends Popover {
     this.#options = options;
     this.#legacy = options.legacy ?? NO_LEGACY;
     this.#searches = options.searches ?? [];
-    this.#shown = computed(() => this.#compute());
-    this.#stack.set([curatedList(options.window, this.#legacy.rows)]);
-    this.#query.set(options.query ?? "");
-    this.#chooseFirst();
+    root((dispose) => {
+      this.#endScope = dispose;
+      this.#shown = computed(() => this.#compute());
+      this.#stack.set([curatedList(options.window, this.#legacy.rows)]);
+      this.#query.set(options.query ?? "");
+      this.#chooseFirst();
 
-    this.#input = new Input()
-      .placeholder(PLACEHOLDER)
-      .ariaLabel(PLACEHOLDER)
-      .autocomplete("off")
-      .spellcheck(false)
-      .wFull()
-      .value(options.query ?? "")
-      .onInput((value) => {
-        this.#query.set(value);
-        this.#chooseFirst();
-      });
-    // The field's hint names the search its prefix is in.
-    this.own(
-      effect(() => {
-        const hint = this.#activeSearch()?.getPlaceholder() ?? PLACEHOLDER;
-        this.#input.placeholder(hint).ariaLabel(hint);
-      }),
-    );
-    const rows = computed((): readonly ListViewItem<string>[] =>
-      this.#shown
-        .get()
-        .map(({ entry, marks }, index) =>
-          quickOpenListItem(index, { ...entry, id: `${entry.kind}:${index}` }, marks),
-        ),
-    );
-    this.#list = quickOpenList((index, row) => this.#fill(index, row));
-    this.#list
-      .bindRows(rows)
-      .bindValue(computed(() => rows.get()[this.#chosen.get() ?? -1]?.id ?? null))
-      .onChange((key) => {
-        const index = this.#list.indexOfKey(key);
-        if (this.#shown.get()[index]?.pick) {
-          this.#chosen.set(index);
-          this.pick(index);
-        } else this.#chooseFirst();
-      })
-      .bindEmpty(computed(() => this.#activeSearch()?.getEmpty() ?? EMPTY));
-    // A search coming into use is asked for its items.
-    let using: PaletteSearch | undefined;
-    this.own(
-      effect(() => {
-        const search = this.#activeSearch();
-        if (search && search !== using) untrack(() => paletteSearchNeeded(search));
-        using = search;
-      }),
-    );
-    content.child(quickOpenFrame(width, "Command Palette", this.#input, this.#list));
+      this.#input = new Input()
+        .placeholder(PLACEHOLDER)
+        .ariaLabel(PLACEHOLDER)
+        .autocomplete("off")
+        .spellcheck(false)
+        .wFull()
+        .value(options.query ?? "")
+        .onInput((value) => {
+          this.#query.set(value);
+          this.#chooseFirst();
+        });
+      // The field's hint names the search its prefix is in.
+      this.own(
+        effect(() => {
+          const hint = this.#activeSearch()?.getPlaceholder() ?? PLACEHOLDER;
+          this.#input.placeholder(hint).ariaLabel(hint);
+        }),
+      );
+      const rows = computed((): readonly ListViewItem<string>[] =>
+        this.#shown
+          .get()
+          .map(({ entry, marks }, index) =>
+            quickOpenListItem(index, { ...entry, id: `${entry.kind}:${index}` }, marks),
+          ),
+      );
+      this.#list = quickOpenList((index, row) => this.#fill(index, row));
+      this.#list
+        .bindRows(rows)
+        .bindValue(computed(() => rows.get()[this.#chosen.get() ?? -1]?.id ?? null))
+        .onChange((key) => {
+          const index = this.#list.indexOfKey(key);
+          if (this.#shown.get()[index]?.pick) {
+            this.#chosen.set(index);
+            this.pick(index);
+          } else {
+            // A header or a rule is no choice: the keys stay where they were.
+            this.#list.value(rows.get()[this.#chosen.get() ?? -1]?.id ?? null);
+          }
+        })
+        .bindEmpty(computed(() => this.#activeSearch()?.getEmpty() ?? EMPTY));
+      // A search coming into use is asked for its items.
+      let using: PaletteSearch | undefined;
+      this.own(
+        effect(() => {
+          const search = this.#activeSearch();
+          if (search && search !== using) untrack(() => paletteSearchNeeded(search));
+          using = search;
+        }),
+      );
+      content.child(quickOpenFrame(width, "Command Palette", this.#input, this.#list));
+    });
+    this.own(() => this.#endScope());
   }
 
   /** How many lists are stacked (1: the root). */
@@ -210,6 +223,7 @@ export class CommandPalette extends Popover {
 
   /** Puts a list on top of the stack and clears the field. */
   push(list: PaletteList): this {
+    if (this.#closed) return this;
     this.#request++;
     this.#stack.set([...this.#stack.get(), list]);
     return this.type("");
@@ -234,6 +248,7 @@ export class CommandPalette extends Popover {
 
   /** Picks the row at `index`, as a click on it would. */
   pick(index: number): this {
+    if (this.#closed) return this;
     this.#shown.get()[index]?.pick?.();
     return this;
   }
@@ -247,6 +262,8 @@ export class CommandPalette extends Popover {
     this.openOverlay(environment);
     this.onDismiss((reason) => {
       offKeys();
+      this.#closed = true;
+      this.#endScope();
       // A press elsewhere puts the focus where it pressed; a pick or Escape
       // gives it back to the widget that had it.
       if (reason !== "outside") restoreFocus(focus);
@@ -278,6 +295,12 @@ export class CommandPalette extends Popover {
       case "ArrowRight": {
         const row = chosen === null ? undefined : this.#shown.get()[chosen];
         if (!row?.entry.opens || !row.pick) return false;
+        // Inside typed text → moves the caret; at its end it opens the row.
+        if (!empty) {
+          const caret = this.#input.getSelection();
+          const end = this.#query.get().length;
+          if (caret && (caret.from !== caret.to || caret.to < end)) return false;
+        }
         row.pick();
         return true;
       }

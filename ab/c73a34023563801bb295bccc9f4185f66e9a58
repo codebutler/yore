@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-editor.ts
+  s_5f8473e8334782::t_255fa33a002283 39-49,796,815,846,868
+sdk/platform/renderer/skia-editor-controls.test.ts
+  s_5f8473e8334782::t_441bcba4af46ed 1-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "abc73a34023563801bb295bccc9f4185f66e9a58",
+  "prompts": {},
+  "sessions": {
+    "s_5f8473e8334782": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94113396-f350-47db-92af-1dfbffdbd79f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

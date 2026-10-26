@@ -244,6 +244,10 @@ forms:
           nameText.value = arg["contact"]["name"]
           phoneText.value = arg["contact"]["phone"]
           emailText.value = arg["contact"]["email"]
+          // Each label's access key (Alt+N, Alt+P, Alt+M) focuses its field.
+          nameLabel.labelFor(nameText)
+          phoneLabel.labelFor(phoneText)
+          emailLabel.labelFor(emailText)
         }
 
         okButtonClick(e as PressSample(of Button)) {

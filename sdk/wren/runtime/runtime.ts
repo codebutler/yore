@@ -187,7 +187,6 @@ import { ROUTED_EVENTS, designTypeOf } from "./controls/widget-control.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
-import { pointLabels } from "./label-targets.ts";
 import { FORM_OBJECT, findClass, outline } from "./code-model.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
@@ -2211,7 +2210,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (from?.view?.controls.get(id)) {
       from.view.removeControl(id);
       formOfControl.delete(id);
-      refreshLabels(from);
     }
     if (formId === null) {
       loose.set(id, c);
@@ -2237,7 +2235,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.view!.addControl(c, parent, slot ?? undefined);
     formOfControl.set(id, f);
     wireControl(c);
-    refreshLabels(f);
     dbg("add", f.form.name, id, parent);
     return null;
   }
@@ -2251,11 +2248,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       .map((c) => wrapWidget.wrap(c.instance.widget));
   }
 
-  /** Code added or took off a control: each Label's access key follows the
-   *  Tab order it now labels. */
-  function refreshLabels(f: RunForm): void {
-    if (f.view) pointLabels(types, f.view.controls.values());
-  }
   // ── Menus ─────────────────────────────────────────────────────────────────
   /** A menu item, as its generated handle ref (its form's getter for it). */
   function menuRef(item: Menu): ObjectRef {

@@ -58,7 +58,6 @@ import {
   type FlowProps,
 } from "./layout.ts";
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
-import { pointLabels } from "./label-targets.ts";
 
 export interface RunControl {
   /** The control as it was when Run began (or as code made it with new());
@@ -416,8 +415,6 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   // Every host exists before any goes into its container's (a flowing Box's
   // flow box, for their controls).
   for (const [host, id] of placed) frameOf(id).child(host);
-  // Each Label's access key focuses the control after it in Tab order.
-  pointLabels(types, controls.values());
   /** A container (null = the form) is now `now` big: its anchored controls
    *  follow. Their own containers then report their new size in turn. */
   function reanchor(container: string | null, now: Size): void {

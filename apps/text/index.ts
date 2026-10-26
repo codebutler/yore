@@ -73,6 +73,8 @@ import {
   previewKindForPath,
   languageForPath,
   previewDocument,
+  markdownPreviewNotice,
+  LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS,
   statusCounts,
   WORD_WRAP_KEY,
 } from "./text-model.ts";
@@ -93,6 +95,8 @@ interface TextEntry {
   path: string | null;
   isPeer?: boolean;
   previewOn: boolean;
+  previewNotice: string | null;
+  previewFrozen: boolean;
   lastPreview: string | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
   savePending?: Promise<void>;
@@ -130,6 +134,10 @@ function isWinVisible(win: WinHandle): boolean {
 }
 
 export function create() {
+  const previewTrace = (event: string, details: Record<string, unknown>) => {
+    if (storage.getBool("yore.text.previewDebug", false))
+      console.debug("[text-preview]", event, details);
+  };
   const lifecycleTrace = (event: string, details: Record<string, unknown> = {}) => {
     if (storage.getBool("yore.text.lifecycleDebug", false))
       console.debug("[text/lifecycle]", event, details);
@@ -336,6 +344,8 @@ export function create() {
     // Acquire bytes before publishing a window: a failed read must never leave
     // an empty buffer that close/autosave could write over the original file.
     const initial = await readFileBody(id, startPath);
+    const initialPreviewNotice =
+      previewKindForPath(startPath) === "md" ? markdownPreviewNotice(initial) : null;
     // Preview files default to a wider window so the split has room (first mount
     // only; the window is cached by inode after).
     const wide = previewKindForPath(startPath) != null;
@@ -372,13 +382,20 @@ export function create() {
         editor: view.editor,
         id,
         path: startPath,
-        previewOn: true,
+        previewOn: initialPreviewNotice == null,
+        previewNotice: initialPreviewNotice,
+        previewFrozen: false,
         lastPreview: null,
         saveTimer: null,
         previewTimer: null,
         unfollow: null,
         shareInfo: null,
       };
+      previewTrace("open", {
+        path: startPath,
+        length: initial.length,
+        reason: entry.previewNotice,
+      });
       setWindowInstance(mountedWin, textWindowInstanceKey, entry);
       entryRef = entry;
       wireOwnerWindow(entry);
@@ -396,13 +413,24 @@ export function create() {
       language: null,
       readOnly: false,
       wrap: wordWrap,
-      onChange: () => {
+      onChange: (document) => {
         const e = getEntry();
         if (!e) return;
         e.history?.changed();
         scheduleSave(e);
-        updateStatus(e);
-        schedulePreview(e);
+        updateStatus(e, document);
+        if (
+          e.previewOn &&
+          previewKindForPath(e.path) === "md" &&
+          document.length > LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS
+        ) {
+          e.previewFrozen = true;
+          if (e.previewTimer) clearTimeout(e.previewTimer);
+          e.previewTimer = null;
+          e.view.setPreviewNotice(
+            "Large Markdown preview is paused after edits. Hide and show it to refresh.",
+          );
+        } else schedulePreview(e);
         publishAwareness(e);
       },
       onUserEdit: () => {
@@ -419,6 +447,10 @@ export function create() {
         const e = getEntry();
         if (!e) return;
         e.previewOn = !e.previewOn;
+        e.previewNotice = null;
+        e.previewFrozen = false;
+        if (e.previewOn) e.view.editor.language(languageForPath(e.path));
+        previewTrace("toggle", { path: e.path, enabled: e.previewOn });
         syncPreview(e);
       },
       onShareStatusClick: () => {
@@ -429,7 +461,7 @@ export function create() {
 
   function wireOwnerWindow(entry: TextEntry): void {
     // Seed the editor's language/read-only for the loaded file.
-    entry.view.editor.language(languageForPath(entry.path));
+    entry.view.editor.language(entry.previewNotice ? null : languageForPath(entry.path));
 
     // Document menu Undo/Redo and the History panel route through the window
     // history policy, over CodeMirror's own (named) undo stack. Disabled during
@@ -447,10 +479,12 @@ export function create() {
       apply: async () => {
         const body = await readFileBody(entry.id, entry.path);
         entry.view.editor.setValue(body);
+        entry.previewFrozen = false;
+        applyPreviewPolicy(entry, body);
         // setValue suppresses onChange — tell the History panel directly.
         entry.history?.changed();
         updateStatus(entry);
-        renderPreview(entry);
+        syncPreview(entry);
       },
     });
 
@@ -466,7 +500,9 @@ export function create() {
         applyWritability(entry);
         // A rename can change the extension (notes.txt → notes.md), so
         // re-evaluate syntax highlighting AND preview eligibility.
-        entry.view.editor.language(languageForPath(newPath));
+        entry.previewFrozen = false;
+        applyPreviewPolicy(entry);
+        entry.view.editor.language(entry.previewNotice ? null : languageForPath(newPath));
         syncPreview(entry);
       },
       onGone: () => {
@@ -477,6 +513,23 @@ export function create() {
   }
 
   // ── Preview ────────────────────────────────────────────────────────────
+  function applyPreviewPolicy(entry: TextEntry, document?: string): void {
+    const notice =
+      previewKindForPath(entry.path) === "md"
+        ? markdownPreviewNotice(document ?? entry.view.editor.getValue())
+        : null;
+    if (entry.previewNotice === notice && entry.previewOn === (notice == null)) return;
+    entry.previewNotice = notice;
+    entry.previewOn = notice == null;
+    entry.view.editor.language(notice ? null : languageForPath(entry.path));
+    previewTrace("policy", {
+      path: entry.path,
+      length: document?.length,
+      reason: notice,
+    });
+    syncPreview(entry);
+  }
+
   // Reconcile the preview window with the current file + toggle state. The pane
   // shows only for .md/.html when the toggle is on; the eye shows for any
   // previewable file.
@@ -485,13 +538,20 @@ export function create() {
     const active = !!kind && entry.previewOn;
     entry.view.setPreviewToggleVisible(!!kind);
     entry.view.setPreviewToggleActive(entry.previewOn);
+    entry.view.setPreviewNotice(
+      entry.previewFrozen && active
+        ? "Large Markdown preview is paused after edits. Hide and show it to refresh."
+        : kind === "md" && !active
+          ? entry.previewNotice
+          : null,
+    );
     entry.view.setPreviewVisible(active);
-    if (active) renderPreview(entry);
+    if (active && !entry.previewFrozen) renderPreview(entry);
     else entry.lastPreview = null;
   }
 
   function schedulePreview(entry: TextEntry): void {
-    if (!previewKindForPath(entry.path) || !entry.previewOn) return;
+    if (!previewKindForPath(entry.path) || !entry.previewOn || entry.previewFrozen) return;
     if (entry.previewTimer) clearTimeout(entry.previewTimer);
     entry.previewTimer = setTimeout(() => {
       entry.previewTimer = null;
@@ -501,7 +561,7 @@ export function create() {
 
   function renderPreview(entry: TextEntry): void {
     const kind = previewKindForPath(entry.path);
-    if (!kind || !entry.previewOn) return;
+    if (!kind || !entry.previewOn || entry.previewFrozen) return;
     const text = entry.view.editor.getValue();
     const key = `${kind}:${text}`;
     if (key === entry.lastPreview) return; // avoid rebuilding on a no-op
@@ -516,9 +576,9 @@ export function create() {
     entry.view.setBanner(writable ? null : "Read only — this file lives on another machine.");
   }
 
-  function updateStatus(entry: TextEntry): void {
+  function updateStatus(entry: TextEntry, document?: string): void {
     const sel = entry.view.editor.getSelection();
-    entry.view.setStatus(statusCounts(entry.view.editor.getValue(), sel.line, sel.col));
+    entry.view.setStatus(statusCounts(document ?? entry.view.editor.getValue(), sel.line, sel.col));
   }
 
   // Push the focused Text buffer onto yore.awareness for Butler tips.
@@ -725,6 +785,8 @@ export function create() {
       path: null,
       isPeer: true,
       previewOn: true,
+      previewNotice: null,
+      previewFrozen: false,
       lastPreview: null,
       saveTimer: null,
       previewTimer: null,

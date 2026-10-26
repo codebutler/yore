@@ -12,7 +12,7 @@ summary: >
 
 A test can pass every fixture and still never paint the thing it claims to test. Our huge-input gate had that problem for four widgets. AudioPlayer, VideoPlayer, RichTextEditor, and TerminalSurface entered the gate, but missing desktop services sent them to a recording renderer and scene layout. Those checks were useful. They could count nodes. They could not tell us what native painting did with hostile input.
 
-The first pass supplied audio media, a UI environment for rich editing, and a terminal worker scope. Audio reached its Skia transport, and the terminal began painting grids from real VT output. Rich editing seemed to mount quickly too. An attempt to await its first document, however, ran without finishing. Polling for a presented document did not help.
+The first pass supplied audio media, a UI environment for rich editing, and a terminal worker scope. Audio reached its Skia transport, and the terminal began painting grids from real VT output. AudioPlayer has no picture: its hostile source fixtures prove pass-through to the host, not text shaping or pixel paint. Rich editing seemed to mount quickly too. An attempt to await its first document, however, ran without finishing. Polling for a presented document did not help.
 
 The mistake was in the test host: the gate's module worker factory was a stub that silently accepted messages. RichTextEditor uses that factory for document processing, so its first document had nowhere to go. Once the gate used a real worker, it reached the next missing capability: browser CanvasKit could not resolve the editor's document font families from the gate's single UI face. Binding named document families to that face let the document reach Skia paragraph preparation.
 

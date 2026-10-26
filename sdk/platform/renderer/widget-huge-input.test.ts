@@ -53,6 +53,29 @@ const CHAR_CAP = 32_768,
 // control during construction (345 insertions, 193 live nodes). All caps
 // reject 1,000 realized rows.
 const nodeCap = (name: string) => (name === "Sheet" ? 960 : name === "DockLayout" ? 384 : NODE_CAP);
+async function waitFor(label: string, ready: () => boolean, timeoutMs = 15_000) {
+  const deadline = performance.now() + timeoutMs;
+  while (!ready()) {
+    if (performance.now() >= deadline) throw new Error(`${label} timed out after ${timeoutMs} ms`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+async function withinDeadline<T>(task: Promise<T>, label: string, timeoutMs = 10_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      task,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`${label} timed out after ${timeoutMs} ms`)),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 const originalBuilder = kit.ParagraphBuilder.MakeFromFontCollection;
 const originalInsert = WidgetNode.prototype.insert;
 let activeCleanup: (() => Promise<void>) | undefined;
@@ -269,26 +292,42 @@ async function run(
     cleaned = true;
     activeCleanup = undefined;
     retiring = true;
-    try {
-      mounted?.dispose();
-      environment?.dispose();
-      rootToDispose?.dispose();
-      for (const node of inserted) node.dispose();
-      layout?.dispose();
-      scene?.dispose();
-      text.dispose();
-      keyboard?.dispose();
-      scheduler?.dispose();
-      releaseAudio?.();
-      await releaseWorkers?.();
-      await environment?.retirement.settled();
-    } finally {
+    const errors: unknown[] = [];
+    const attempt = (dispose: () => void) => {
       try {
-        unbind();
-      } finally {
-        restorePatches();
+        dispose();
+      } catch (error) {
+        errors.push(error);
       }
-    }
+    };
+    const attemptAsync = async (dispose: () => Promise<unknown> | undefined) => {
+      try {
+        await dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    };
+    attempt(() => mounted?.dispose());
+    attempt(() => environment?.dispose());
+    attempt(() => rootToDispose?.dispose());
+    for (const node of inserted) attempt(() => node.dispose());
+    attempt(() => layout?.dispose());
+    attempt(() => scene?.dispose());
+    attempt(() => text.dispose());
+    attempt(() => keyboard?.dispose());
+    attempt(() => scheduler?.dispose());
+    attempt(() => releaseAudio?.());
+    await attemptAsync(() =>
+      releaseWorkers ? withinDeadline(releaseWorkers(), "terminal worker retirement") : undefined,
+    );
+    await attemptAsync(() =>
+      environment
+        ? withinDeadline(environment.retirement.settled(), "rich editing retirement")
+        : undefined,
+    );
+    attempt(unbind);
+    attempt(restorePatches);
+    if (errors.length) throw new AggregateError(errors, `${name}/${label} cleanup failed`);
   };
   activeCleanup = cleanup;
   let started = performance.now();
@@ -381,7 +420,7 @@ async function run(
       if (widget instanceof Toolkit.RichTextEditor) {
         renderer.draw(renderer.tree(root.id));
         try {
-          await widget.checkpointHtml();
+          await withinDeadline(widget.checkpointHtml(), "rich editing checkpoint");
         } catch (error) {
           report("rich preparation (paint blocked)", error, renderer.tree(root.id).scene.size);
           return;
@@ -390,17 +429,20 @@ async function run(
       }
       if (widget instanceof Toolkit.TerminalSurface) {
         // text() is merely an inherited label. Feed the terminal's real VT
-        // worker so the paint gate observes hostile scrollback instead.
+        // worker and require a final marker in its visible grid before paint.
         const port = renderer.tree(root.id).terminal(widget.id);
         renderer.draw(renderer.tree(root.id));
-        for (let turn = 0; turn < 500 && !port.session.grid; turn++)
-          await new Promise((resolve) => setTimeout(resolve, 1));
-        expect(port.session.grid).toBeDefined();
-        const beforeWrite = port.session.grid;
-        widget.write(new TextEncoder().encode(value));
-        for (let turn = 0; turn < 500 && port.session.grid === beforeWrite; turn++)
-          await new Promise((resolve) => setTimeout(resolve, 1));
-        expect(port.session.grid).not.toBe(beforeWrite);
+        await waitFor("terminal initial grid", () => port.session.grid !== null);
+        const marker = `YORE_GATE_END_${label}`;
+        widget.write(new TextEncoder().encode(`${value}\r\n${marker}`));
+        await waitFor("terminal final hostile-input grid", () =>
+          (port.session.grid?.lines ?? []).some((line) =>
+            line
+              .map((cell) => cell.text)
+              .join("")
+              .includes(marker),
+          ),
+        );
       }
       if (widget instanceof Toolkit.Console) {
         // The transcript batch starts only after mount. Never certify an
@@ -424,6 +466,8 @@ async function run(
             for (const id of scrollIds(root.snapshot())) tree.scrollTo(id, 160, 160);
           }
           expect(renderer.draw(tree)).toBe(true);
+          // An audio transport has no picture; its source is intentionally
+          // passed through unshaped. The native draw still realizes the host.
           if (phase === "first" && widget instanceof Toolkit.AudioPlayer)
             expect(audioSource).toBe(value);
         } catch (error) {

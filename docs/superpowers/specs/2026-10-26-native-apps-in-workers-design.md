@@ -89,7 +89,9 @@ What makes it feasible today:
 - `WidgetNode.#on()` sets the matching `InteractionState` flag the first time
   a handler of a type is registered (`widget-kernel.ts:1915-1930`,
   `interactionFor` at `:430`). Every snapshot therefore already declares which
-  events its widget hears, which is all the shadow tree needs to relay.
+  event types its widget hears, which is what tells the shadow root which
+  event types to relay (§ 2.2) and the renderer which native events to
+  subscribe to.
 - Wren programs are the working precedent for a program in a worker driving
   main-thread widgets: `sdk/wren/bindings/dispatch.ts` (handles by id, blocks
   by id, `fireCallback` at `:243`), `docs/wren-workers.md`,
@@ -138,27 +140,52 @@ can be, and the shadow tree is the thing a layout worker would later own.
   mounted in a real `MountedRoot` under the real renderer, so focus, tab traversal, button /
   check / slider behavior, scroll policy, tooltips, drags and outside-press
   routing run on main exactly as today.
-- **Relay handlers:** for each `InteractionState` flag set on a shadow node,
-  main registers one handler of that event type which posts the immutable
-  `WidgetEvent` to the worker and returns the **declared** response for that
-  (widget, event) or `{ type: "ignored" }` (§ 5).
+- **One relay per dispatch, at the root.** `MountedRoot.#dispatch()` runs
+  handlers along the captured route — capture root → target, then bubble
+  target → root — with `event.id` the original target throughout
+  (`widget-kernel.ts:5039-5075`). A relay on every node would therefore post
+  the same event once per ancestor with no way to tell recipient or phase
+  apart (a press on a row inside a column: two identical `press` messages).
+  So the shadow tree registers **one capture-phase relay on the shadow root
+  per event type** that any node in the tree declares; it posts the event
+  **once**, with the route main captured (`route: WidgetId[]`, root → target,
+  the worker's ids) and each node's attachment generation (§ 3). The worker
+  then runs its own `_dispatch` along its own, isomorphic path with its own
+  handler registrations — capture and bubble, `stopsPropagation` honoured —
+  so the worker **owns propagation and phase**, and nothing is invoked twice.
+  Shadow nodes carry the mirrored `InteractionState` flags only so the
+  renderer subscribes to the right native events; they hold no app handlers.
+- **Declared synchronous answers ride the same route.** Main computes the
+  declared response (§ 5) by walking that captured route against declared
+  state: the window's keymap at the `Window` level, a control's keys-taken
+  value at the focused control, a declared drop accept list at the target.
+  The relay returns that response from the root's capture handler, which is
+  the earliest point in the route, so the kernel's own ordering is unchanged.
 - **Shadow `Window`:** the frame is main's. The worker's `Window` node mirrors
   frame state from `configure` / `geometry-settled` / activation events and
   forwards the frame commands (`set-title`, `set-geometry`, `set-body-size`,
   `set-owner`, `set-appearance`, `move-to`, `set-snap-to-grid`,
   `set-drag-clamp`, `set-carried`, `activate`, `detach`, `on-context-menu`;
   the full list is in `sdk/gui/internal/widgets/window.ts`).
-- **App proxy instance:** the `AppInstance` the registry holds
-  (`show`, `hide`, `isVisible`, `openFile`, `openUrl`, `onQuit`, `active`, the
-  published intent methods) is a stub whose methods are RPCs to the worker.
-  Scripting verbs keep reaching the live instance through `active()`
-  (`apps/calc/scripting.ts:20-33`), now across the channel.
+- **App proxy instance:** the `AppInstance` the registry holds is a stub.
+  Its **asynchronous** methods (`show`, `hide`, `openFile`, `openUrl`,
+  `onQuit`, the published intent methods, `active()` for a verb) are RPCs:
+  the registry already awaits `show`/`hide`/`onQuit` (`app-runtime.ts:1496`,
+  `:375`). Its **synchronous** reads are answered on main from main
+  state: `isVisible()` is consumed as a boolean at `app-runtime.ts:1496` and
+  `:1532`, so the stub computes it from the record's windows exactly as
+  `toolkitApp.isVisible()` does (`!windowSystem(w).frameState().minimized`
+  over `context.windows.windows()`), never by RPC. Scripting verbs keep
+  reaching the live instance through `active()` (`apps/calc/scripting.ts:20-33`),
+  now an RPC the verb dispatcher already awaits.
 
 ### 2.3 The channel
 
-One `MessageChannel` per app worker, **FIFO in both directions**, the way the
-Wren client keeps output, errors and host calls on one channel so ordering is
-never a question (`docs/wren-workers.md`, "Transport and lifetime"). Every
+One `MessageChannel` per app worker, **FIFO within each direction**, the way
+the Wren client keeps output, errors and host calls on one channel
+(`docs/wren-workers.md`, "Transport and lifetime"). FIFO orders what one side
+sent; it says nothing about the other side's progress, which is why § 3
+fences every event by lifetime. Every
 message carries a monotonic `seq`; replies carry the `seq` they answer. Large
 payloads (image bytes, a `drawPixels` buffer) are transferables.
 
@@ -172,10 +199,31 @@ payloads (image bytes, a `drawPixels` buffer) are transferables.
   mount RPC returned; the registry's `ProcessRecord.windows` keeps the real
   semantic `Window` (`app-runtime.ts:275`), so `hasLiveWindow()` and the sweep
   are unchanged.
-- **An event for a disposed id is dropped on main** by `#dispatch`'s
-  `target._root !== this` check (`widget-kernel.ts:4971`). The reverse race
-  cannot happen: main disposes a shadow node only on the worker's `dispose`
-  patch, and the channel is FIFO, so no event for it is in flight after that.
+- **Lifetime fences on both sides.** FIFO orders each direction; it does not
+  make the worker's disposal wait for an event main has already posted. Main
+  can post a press for widget X, and the worker can dispose X and post its
+  `dispose` patch before it reads that press. So:
+  - **Main** drops an event for a shadow node it no longer holds, as
+    `#dispatch`'s `target._root !== this` check does today
+    (`widget-kernel.ts:4971`).
+  - **The worker** drops an event whose target is disposed, or whose
+    attachment generation no longer matches: every event carries, per node
+    on its route, the `_attachmentGeneration` main's shadow node had when the
+    event was dispatched (the kernel's own `#captureRoute` compares
+    generations, not ids: `widget-kernel.ts:318-340`, `:1299-1315`), and the
+    generation is mirrored to main in every snapshot and `children` patch. A
+    reparent or an HMR rebuild between post and read therefore rejects the
+    event, as the mounted-lifetime rule requires
+    (`.claude/rules/platform-layering.md`).
+  - **Held defaults** (§ 5.3) record the shadow node's generation at hold
+    time and replay only if the node is still mounted with that generation
+    when the worker's answer arrives; otherwise the hold lapses.
+  - **Worker epoch.** Every message carries the worker's epoch; an HMR
+    respawn (§ 7.6) or a relaunch increments it, main drops any message from
+    an earlier epoch, and the id map is keyed by epoch so the new worker's ids
+    cannot collide with the old one's.
+  - The harness test (§ 11) crosses an event with a `dispose` over a real
+    `MessageChannel` and asserts the worker rejects it.
 
 ## 4. The patch protocol
 
@@ -193,8 +241,14 @@ type WorkerMessage =
   | { seq: number; kind: "reply"; to: number; result?: unknown; error?: string }
   // Service calls that must run on main (§ 6): vfs, dialogs, menus, bus…
   | { seq: number; kind: "call"; service: string; method: string; args: unknown[] }
-  // Liveness: the last `seq` the worker finished handling (§ 7.5).
-  | { seq: number; kind: "ack"; handled: number; ran: [number, number] };
+  // A control proposal from the app (checked(true), value(...)): main's
+  // controllers decide and observe back (§ 4.5).
+  | { seq: number; kind: "control-proposal"; window: WindowRef; id: WidgetId; changes: Partial<ControlState> }
+  // Per-request completion: the worker finished handling message `handled`
+  // (a held default's cue; HMR release ordering). Not a liveness signal (§ 7.5).
+  | { seq: number; kind: "ack"; handled: number; ran: [number, number] }
+  // Event-loop liveness: the answer to a "ping", sent from the message handler.
+  | { seq: number; kind: "pong"; to: number };
 ```
 
 `RenderPatch` is used verbatim (`types.ts:1317-1382`): the five state areas,
@@ -227,8 +281,19 @@ a handle: `imageSource` is a URL or a VFS path (main resolves it through
 ```ts
 type MainMessage =
   | { seq: number; kind: "init"; app: string; entry: string; environment: InitEnvironment }
-  // An immutable widget event, as the kernel dispatched it to the shadow node.
-  | { seq: number; kind: "event"; window: WindowRef; event: WidgetEvent; serial?: number }
+  // An immutable widget event, posted ONCE per kernel dispatch with the route
+  // main captured (root → target) and each node's attachment generation; the
+  // worker propagates it along its own tree (§ 2.2, § 3).
+  | { seq: number; kind: "event"; window: WindowRef; event: WidgetEvent;
+      route: readonly { id: WidgetId; generation: number }[]; serial?: number }
+  // Accepted control state, from main's controllers, before any event it
+  // caused (§ 4.5): a checkbox toggled by its native peer, its radio peers.
+  | { seq: number; kind: "control"; window: WindowRef; revision: number;
+      changes: readonly { id: WidgetId; control: Partial<ControlState> }[] }
+  // Event-loop liveness probe (§ 7.5).
+  | { seq: number; kind: "ping" }
+  // Window roster and activation order, for the worker's mirrored lifecycle reads (§ 6.1).
+  | { seq: number; kind: "windows"; windows: readonly { ref: WindowRef; mounted: boolean }[]; frontmost: WindowRef | null }
   // Frame events: configure, geometry-settled, activate/deactivate, close request.
   | { seq: number; kind: "frame-event"; window: WindowRef; event: WindowFrameEvent }
   // Focus observations the renderer reported for a shadow node.
@@ -282,6 +347,46 @@ app audits those: most follow an `onResize` already. A read that needs the
 realized value after a mutation the same turn uses the `whenReady`-shaped
 async form (`sdk/gui` gains `measureAsync()` only if a migrated caller proves
 the need; none of the first targets do).
+
+### 4.5 Accepted control state is main's, and it flows back unconditionally
+
+`MountedRoot` owns the value of every check, radio and slider: a widget's own
+`checked(true)` is routed through `_root.updateCheckState` /
+`updateSliderState` before it touches node state (`widget-kernel.ts:1891`),
+the renderer's `input` / `change` events update the node through
+`updateControlFromRenderer` (`:1269`, called from `#dispatch` at `:4996`),
+and the check controller applies a toggle to the control **and its radio
+peers** itself. None of that depends on the app having subscribed to
+`onChange`: a plain `Checkbox` with no handler still toggles. A headless
+probe of the first draft (kind + state shadow, events only on subscription)
+ends with main `checked: true` and the worker `checked: false`; `isChecked()`
+lies, and the worker's next `children` snapshot puts the old value back on
+main.
+
+So accepted control state is a **separate, unconditional stream**:
+
+- **Main → worker `control`:** every accepted control change main's
+  controllers make — from a native peer, the shared executor, or a proposal —
+  is posted as one revisioned observation listing every affected node (a
+  radio and its peers in one message), **before** any `event` it caused, so a
+  worker `onChange` handler reads the new `isChecked()`. The worker applies it
+  through `updateControlFromRenderer` on its nodes, which writes state without
+  queuing a patch, so nothing echoes.
+- **Worker → main `control-proposal`:** an app's `checked(v)` / `value(v)` /
+  slider `value(v)` is forwarded by `RemoteRoot.updateCheckState` /
+  `updateSliderState` as a proposal; main's controller accepts (and observes
+  back, with its radio peers) or refuses it. The worker's node keeps the
+  proposed value until the observation lands, exactly as the mounted kernel
+  keeps a widget's own write pending in its controller today.
+- **Revisions reconcile stale snapshots.** Each `control` observation carries
+  main's per-window control revision; the worker records the last revision it
+  applied and stamps it on every `patches` batch and `children` snapshot. For
+  a node main already holds, a worker-sent control area older than main's
+  accepted revision for that node is ignored and the accepted state re-sent;
+  a newer one is a proposal. Check policy therefore lives in one place, main,
+  and the worker's copy is a mirror.
+- Text fields (`value`) and sliders use the same stream; `editingExecutor:
+  shared` (Skia) and `native-peer` (DOM) both end in `updateControlFromRenderer`.
 
 ## 5. What must cross synchronously, and how
 
@@ -360,10 +465,34 @@ void`, `=> boolean`, `@wren-local`, `consume()`, `preventDefault()` over
 
 `create()` receives one finite object, `AppFactoryContext`
 (`sdk/system/apps/internal/app-registry-types.ts:69-82`): `windows`, `vfs`,
-`catalog`, `content`, `urls`, `lifecycle`. It is proxied whole: every method is
-an RPC, every `Dispose` it returns is a token. Module-level imports (`import
-{ write } from "sdk/system/files.ts"`) already reach a **bound host** that
-throws when unbound; the worker binds a posting implementation of each. The
+`catalog`, `content`, `urls`, `lifecycle`. It is proxied whole, but **not
+every method is an RPC**: the unchanged `toolkitApp` reads some of it
+synchronously, so those are **mirrored reads** fed by main's observations.
+
+### 6.1 Synchronous reads versus asynchronous calls
+
+| `AppFactoryContext` member | Today | In the worker |
+|---|---|---|
+| `windows.mount(manifest)` | `Promise<Window>` | RPC; resolves to the worker's `Window` node for that `WindowRef` |
+| `windows.windows()` | sync `readonly Window[]` (`toolkitApp.hide()` iterates it, `isVisible()` calls `.some()` on it) | **mirrored**: the worker's `Window` nodes for the refs main's `windows` message lists as mounted; main posts the roster on every mount, close, dispose and HMR release, before any event that follows |
+| `windows.frontmost()` | sync `Window \| null` (`active()` uses it at once) | **mirrored** from the same message's `frontmost`, which main posts on every activation change |
+| `windows.show/hide/close` | void / `Promise<boolean>` | RPC (`close` already asynchronous) |
+| `windows.onBeforeClose(win, cb)` | sync `Dispose` | subscribe RPC; the returned function is a **callable wrapper** that posts the unsubscribe, so `windowCloseSubscriptions.get(w)?.()` in `toolkitApp` keeps working |
+| `catalog.list()` | sync | **mirrored**: a snapshot in `init`, refreshed by a `catalog` message on every registry change |
+| `content.readText`, `urls.openHttp`, `vfs.*` | `Promise` | RPC |
+| `lifecycle.onSuspend(cb)` | sync `Dispose` | subscribe RPC + callable wrapper, as above |
+
+The worker's `Window` node mirrors its `frameState()` (minimized, active,
+visible, closed) from frame events, so `windowSystem(w).frameState()` reads
+in the worker answer from the last observation. Every mirror is updated by a
+message that main posts **before** the event that depends on it (a `windows`
+roster before the `press` that follows a mount; an activation before the key
+that follows it), so a handler never reads a mirror older than the event it
+is handling.
+
+Module-level imports (`import { write } from "sdk/system/files.ts"`) already
+reach a **bound host** that throws when unbound; the worker binds a posting
+implementation of each. The
 seams (`grep "export function bind[A-Z]" sdk shell`):
 
 | App-visible module (imports by native apps) | Main-only state | Worker binding |
@@ -446,15 +575,28 @@ tray, teardowns). The "shows as running after close" class of bug
 
 ### 7.5 A frozen worker: Not Responding (depends on #1969 / #1970)
 
-- **Detector (main):** every `event`, `frame-event` and `rpc` carries a
-  `seq`; the worker posts `ack` after each handled message, stamped `ran:
-  [start, end]` on the shared wall clock (`sdk/wren/watchdog-debug.ts`'s
-  `wallMs` precedent, because `performance.timeOrigin` differs per worker). A
-  message not acked within the budget while the worker is known busy (the
-  previous `ack` is older than the budget) marks the app **not responding**.
-  This is the watchdog's rule: hung is "has not returned to its message
-  loop", not "has run a long time" (`docs/wren-watchdog.md`). A worker parked
-  in `await files.read(...)` is not computing and is never flagged.
+- **Liveness is the event loop's, not a handler's.** The Wren watchdog can
+  time a request because the VM is explicitly *parked* during a host call
+  (`worker-client.ts` calls `clock.parked()` / `unparked()`), so "request not
+  finished" means "computing". Native JavaScript has no such state: a handler
+  that `await`s a slow `files.read` is idle for the whole read, and a
+  continuation or a worker-local timer can spin long after its request was
+  acknowledged, with nothing inbound outstanding. So per-request `ack`s are
+  **not** the liveness signal; they serve held defaults and HMR release
+  ordering only.
+- **Detector (main): a ping/pong probe of the loop.** While an app has a
+  window, main posts `ping` every `budget / 2` (2.5 s with the watchdog's 5 s
+  default) and the worker's message handler answers `pong` at once, outside
+  any handler. A `pong` missing for a whole budget marks the app **not
+  responding**; a loop blocked by a spinning handler, a spinning continuation
+  or a spinning timer all fail it the same way, and a healthy `await` longer
+  than the budget passes it, because the loop is free. The probe costs one
+  tiny message each way per 2.5 s per app. `ran: [start, end]` stamps on the
+  shared wall clock (`sdk/wren/watchdog-debug.ts`'s `wallMs`, because
+  `performance.timeOrigin` differs per worker) stay on `ack`s for the
+  instrument (§ 8.4), to attribute a slow handler. This is the watchdog's
+  rule — hung is "has not returned to its message loop", not "has run a long
+  time" (`docs/wren-watchdog.md`) — applied to the loop itself.
 - **State (window system, #1970):** every window of the app gets the typed
   **Not Responding** frame state the window system renders (title suffix,
   dimmed content). This design sets and clears it; #1970 defines it.
@@ -463,7 +605,7 @@ tray, teardowns). The "shows as running after close" class of bug
   state at no cost — it is a live DOM / Skia tree, not a bitmap. Input to it
   is still routed (focus, scroll, tab) and events queue in the channel; an
   interaction the app must answer simply does nothing until it recovers.
-- **Recovery:** the next `ack` clears the state (the watchdog's
+- **Recovery:** the next `pong` clears the state (the watchdog's
   `onResponding`).
 - **Wait / Quit App:** after a sustained stall (the #1970 policy), the window
   offers Wait (another budget) or Quit App → `quitApp` → RPC `onQuit` → the
@@ -487,7 +629,9 @@ importers (`docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md`
   (old `onQuit`, drop its shadow subtree generation), swap `rec.worker`, then
   `adopt(window)` on the new worker (new generation, `build`, `onShow`) into
   the **same frame**. The frame rect, z-order and minimized state are main's
-  and never move. The old worker is terminated after its release acks. The
+  and never move. The old worker is terminated after its release acks; its
+  epoch is retired first (§ 3), so a patch or a service call it posts after
+  the swap is dropped, and a held default it owed lapses. The
   cost is a worker spawn: 2 ms median under Bun (§ 8.3), to be measured in the
   browser; the Wren VM's 26 ms is wasm boot and not comparable.
 - **Later — in-worker swap.** The worker itself re-imports the entry and runs
@@ -664,13 +808,20 @@ declared-keymap path) and `bindSelected` patches.
 
 1. `sdk/gui/internal/remote-root.ts`: `RemoteRoot` over a `MessagePort`;
    `sdk/gui/internal/shadow-tree.ts`: build/update shadow `WidgetNode`s from
-   snapshots and patches, register relay handlers from `InteractionState`
-   flags. Bun tests: mount native Calc's view in a Bun `Worker` over a
-   `MessageChannel`, drive the shadow tree on the test's side with the
-   `RecordingRenderer`, assert the recorded batches equal the batches the same
-   view produces when mounted directly (byte-equal `RenderPatch` streams, ids
-   mapped); press every key through a relayed `press` event and assert the
-   display text patch arrives; measure the hop.
+   snapshots and patches, the one root relay per event type (§ 2.2), the
+   accepted-control stream (§ 4.5) and the lifetime fences (§ 3). Bun tests:
+   mount native Calc's view in a Bun `Worker` over a `MessageChannel`, drive
+   the shadow tree on the test's side with the `RecordingRenderer`, assert the
+   recorded batches equal the batches the same view produces when mounted
+   directly (byte-equal `RenderPatch` streams, ids mapped); press every key
+   through a relayed `press` event and assert the display text patch arrives;
+   a press on a row inside a column with handlers on both reaches each
+   handler exactly once, capture before bubble, and a capture handler that
+   stops propagation stops it; a `Checkbox` with no `onChange` toggled by
+   main's controller reads `isChecked() === true` in the worker and a later
+   `children` snapshot does not revert it; an event posted before a `dispose`
+   but read after it is rejected by the worker; `windows()` / `frontmost()`
+   read correctly inside the `onShow` that follows a mount; measure the hop.
 2. `sdk/system/apps/internal/worker/app-worker.ts` + `app-worker-client.ts`:
    `init`, `create`, the lifecycle RPCs, the seams for `files`, `apps`,
    `dialog`, `windows`, `environment`, `storage`; `manifest.worker` read by
@@ -689,7 +840,9 @@ declared-keymap path) and `bindSelected` patches.
    `while (true) {}` in a Tips handler: the desktop keeps moving (the
    `?welcome=0` desktop's clock ticks, a window drags), the Tips window keeps
    its last picture; with #1970 merged, it reads Not Responding and Quit App
-   ends it.
+   ends it. Two watchdog controls: a handler that `await`s a read slower
+   than the budget is **not** flagged, and a `setTimeout` that starts a
+   `while (true) {}` after its event was acknowledged **is**.
 7. PR body: the measurement table with the environment, before/after on the
    same interaction, screenshots of the window in both modes.
 

@@ -179,6 +179,10 @@ export class MarkdownView extends Widget {
   #viewportHeight = 0;
   #viewportWidth = 0;
   #offsets: number[] = [0];
+  #corrections: number[] = [];
+  #measured = new Map<number, number>();
+  #anchorDelta = 0;
+  #measureScheduled = false;
   #range = { start: 0, end: 0 };
   #windowable = false;
 
@@ -196,19 +200,30 @@ export class MarkdownView extends Widget {
     if (document) this.document(document);
   }
 
-  /** Window top-level blocks in an owning scroll viewport. The view keeps its
-   * normal document layout for short documents and for float/embed layouts. */
-  virtualizeIn(scroller: Widget): this {
+  /** Window top-level blocks in an owning scroll viewport. The scroller must
+   * wrap this view and be the only vertical scroller between them. Pass null
+   * to detach; a detached view returns to full document layout.
+   * Offscreen blocks are absent from native selection/copy and browser Find.
+   * Short documents and float/embed layouts retain the full document tree. */
+  virtualizeIn(scroller: Widget | null): this {
     if (this.#scroller === scroller) return this;
-    if (this.#scroller) throw new Error("MarkdownView already has a scroll viewport");
+    if (scroller === null) {
+      this.#scroller = null;
+      this.#rebuild();
+      return this;
+    }
+    const overflowY = widgetKernel(scroller).state.layout.overflowY;
+    if (overflowY !== "auto" && overflowY !== "scroll")
+      throw new Error("MarkdownView viewport must scroll vertically");
     this.#scroller = scroller;
     scroller.onScroll(({ top }) => {
-      if (this.lifecycle === "disposed") return;
+      if (this.lifecycle === "disposed" || this.#scroller !== scroller) return;
       this.#scrollTop = Math.max(0, top);
       this.#renderWindow();
     });
     scroller.onResize(({ id, width, height }) => {
-      if (id !== scroller.id || this.lifecycle === "disposed") return;
+      if (id !== scroller.id || this.lifecycle === "disposed" || this.#scroller !== scroller)
+        return;
       if (width !== this.#viewportWidth) {
         this.#viewportWidth = width;
         this.#rebuildOffsets();
@@ -335,6 +350,18 @@ export class MarkdownView extends Widget {
     return this.#scroller !== null && this.#windowable;
   }
 
+  #validateViewport(): void {
+    if (this.lifecycle !== "mounted" || !this.#scroller) return;
+    let ancestor = this.parent;
+    while (ancestor && ancestor !== this.#scroller) {
+      const overflowY = widgetKernel(ancestor).state.layout.overflowY;
+      if (overflowY === "auto" || overflowY === "scroll")
+        throw new Error("MarkdownView viewport must be its nearest vertical scroller");
+      ancestor = ancestor.parent;
+    }
+    if (ancestor !== this.#scroller) throw new Error("MarkdownView viewport must contain the view");
+  }
+
   #estimate(block: Block): number {
     const width = Math.max(220, (this.#viewportWidth || 420) - this.#look.padX * 2);
     const charsPerLine = Math.max(20, Math.floor(width / 8));
@@ -371,6 +398,40 @@ export class MarkdownView extends Widget {
     this.#document.blocks.forEach((block, index) => {
       this.#offsets.push(this.#offsets[index]! + this.#estimate(block));
     });
+    this.#corrections = Array(this.#document.blocks.length + 1).fill(0);
+    this.#measured.clear();
+    this.#anchorDelta = 0;
+  }
+
+  #offsetAt(index: number): number {
+    let offset = this.#offsets[index]!;
+    for (let i = index; i > 0; i -= i & -i) offset += this.#corrections[i]!;
+    return offset;
+  }
+
+  #recordHeight(index: number, height: number): void {
+    if (!this.#isWindowed() || height <= 0) return;
+    const previous = this.#measured.get(index) ?? this.#offsets[index + 1]! - this.#offsets[index]!;
+    const delta = height - previous;
+    if (Math.abs(delta) < 0.5) return;
+    const aboveViewport = index < this.#indexAt(this.#scrollTop);
+    this.#measured.set(index, height);
+    for (let i = index + 1; i < this.#corrections.length; i += i & -i)
+      this.#corrections[i] += delta;
+    if (aboveViewport) this.#anchorDelta += delta;
+    if (this.#measureScheduled) return;
+    this.#measureScheduled = true;
+    queueMicrotask(() => {
+      this.#measureScheduled = false;
+      if (this.lifecycle === "disposed" || !this.#isWindowed()) return;
+      const adjustment = this.#anchorDelta;
+      this.#anchorDelta = 0;
+      if (adjustment && this.#scroller) {
+        this.#scrollTop = Math.max(0, this.#scrollTop + adjustment);
+        this.#scroller.scrollTo(0, this.#scrollTop);
+      }
+      this.#renderWindow();
+    });
   }
 
   #indexAt(offset: number): number {
@@ -378,7 +439,7 @@ export class MarkdownView extends Widget {
     let high = this.#document.blocks.length;
     while (low < high) {
       const mid = (low + high) >> 1;
-      if (this.#offsets[mid + 1]! <= offset) low = mid + 1;
+      if (this.#offsetAt(mid + 1) <= offset) low = mid + 1;
       else high = mid;
     }
     return low;
@@ -386,6 +447,7 @@ export class MarkdownView extends Widget {
 
   #renderWindow(): void {
     if (!this.#isWindowed()) return;
+    this.#validateViewport();
     const count = this.#document.blocks.length;
     const start = Math.max(0, this.#indexAt(Math.max(0, this.#scrollTop - 600)));
     const end = Math.min(
@@ -393,17 +455,50 @@ export class MarkdownView extends Widget {
       this.#indexAt(this.#scrollTop + (this.#viewportHeight || 600) + 600) + 1,
     );
     if (this.#range.start === start && this.#range.end === end && this.childNodes.length) {
-      (this.childNodes[0] as Box).h(this.#offsets[start]!);
-      (this.childNodes.at(-1) as Box).h(this.#offsets[count]! - this.#offsets[end]!);
+      (this.childNodes[0] as Box).h(this.#offsetAt(start));
+      (this.childNodes.at(-1) as Box).h(this.#offsetAt(count) - this.#offsetAt(end));
       return;
     }
     this.#range = { start, end };
-    const before = new Box().flexNone().h(this.#offsets[start]!);
-    const after = new Box().flexNone().h(this.#offsets[count]! - this.#offsets[end]!);
-    const blocks = this.#blocks(this.#document.blocks.slice(start, end), "body");
+    const before = new Box().flexNone().h(this.#offsetAt(start));
+    const after = new Box().flexNone().h(this.#offsetAt(count) - this.#offsetAt(end));
+    const blocks = this.#blocks(
+      this.#document.blocks.slice(start, end),
+      "body",
+      false,
+      start ? this.#spaceAbove(this.#document.blocks[start]!) : 0,
+    );
+    if (end < count && blocks.length) {
+      const last = blocks.at(-1)!;
+      last.mB(
+        Math.max(
+          widgetKernel(last).state.layout.margin?.bottom ?? 0,
+          this.#spaceAbove(this.#document.blocks[end]!),
+        ),
+      );
+    }
+    blocks.forEach((widget, local) => {
+      const index = start + local;
+      widget.onResize(({ id, height }) => {
+        if (id !== widget.id || widget.lifecycle === "disposed") return;
+        const margin = widgetKernel(widget).state.layout.margin;
+        this.#recordHeight(index, height + (margin?.top ?? 0) + (margin?.bottom ?? 0));
+      });
+    });
     const old = this.childNodes.slice();
     this.replaceChildren([before, ...blocks, after]);
     for (const child of old) child.dispose();
+    for (const [key, placed] of this.#images) {
+      const live = placed.filter((item) => item.image.lifecycle !== "disposed");
+      if (live.length) this.#images.set(key, live);
+      else this.#images.delete(key);
+    }
+  }
+
+  #spaceAbove(block: Block): number {
+    if (block.kind === "rule") return 20;
+    if (block.kind === "paragraph" || block.kind === "heading") return block.spacing?.before ?? 0;
+    return 0;
   }
 
   /** The top level. From the first floating image on, the blocks sit in a

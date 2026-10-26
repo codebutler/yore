@@ -31,9 +31,9 @@ export const MarkdownView = defineClass("MarkdownView", {
   },
   methods: {
     virtualizeIn: method(
-      { scroller: t.handle(Widget) },
+      { scroller: t.optional(t.handle(Widget)) },
       t.void,
-      "Window top-level blocks in an owning scroll viewport. The view keeps its normal document layout for short documents and for float/embed layouts.",
+      "Window top-level blocks in an owning scroll viewport. The scroller must wrap this view and be the only vertical scroller between them. Pass null to detach; a detached view returns to full document layout. Offscreen blocks are absent from native selection/copy and browser Find. Short documents and float/embed layouts retain the full document tree.",
       { fluent: true },
     ),
     document: method({ document: t.value(StyledDocument) }, t.void, "The document to show.", {

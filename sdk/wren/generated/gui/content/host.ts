@@ -350,7 +350,7 @@ export const membersMarkdownView = (o: M.MarkdownView): ClassImpl<typeof D.Markd
     methods: {
       ...base.methods,
       virtualizeIn: (a, _c) => {
-        o.virtualizeIn(wrapWidget.unwrap(a.scroller));
+        o.virtualizeIn(a.scroller == null ? null : wrapWidget.unwrap(a.scroller));
       },
       document: (a, _c) => {
         o.document(in_StyledDocument(a.document) as never);

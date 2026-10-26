@@ -599,8 +599,18 @@ class MarkdownView is Widget {
   // the document.
   markdown=(value as String)
 
-  // Window top-level blocks in an owning scroll viewport. The view keeps its
-  // normal document layout for short documents and for float/embed layouts.
+  // Window top-level blocks in an owning scroll viewport. The scroller must
+  // wrap this view and be the only vertical scroller between them. Pass null
+  // to detach; a detached view returns to full document layout. Offscreen
+  // blocks are absent from native selection/copy and browser Find. Short
+  // documents and float/embed layouts retain the full document tree.
+  virtualizeIn() as MarkdownView
+
+  // Window top-level blocks in an owning scroll viewport. The scroller must
+  // wrap this view and be the only vertical scroller between them. Pass null
+  // to detach; a detached view returns to full document layout. Offscreen
+  // blocks are absent from native selection/copy and browser Find. Short
+  // documents and float/embed layouts retain the full document tree.
   virtualizeIn(scroller as Widget) as MarkdownView
 
   // The document to show.

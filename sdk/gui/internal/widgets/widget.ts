@@ -2809,7 +2809,8 @@ export class Widget extends WidgetNode {
     });
   }
 
-  /** The widget scrolled: where its content is scrolled to, and its size. */
+  /** This widget's own scroll changed: its content offset and size. Scrolls
+   * from descendants do not invoke this handler. */
   onScroll(handler: (sample: ScrollSample) => void): this {
     return this.onScrollEvent((event) => {
       if (event.id !== this.id) return;

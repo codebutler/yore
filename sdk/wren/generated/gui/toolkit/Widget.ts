@@ -1954,7 +1954,7 @@ export const Widget = defineClass("Widget", {
     ),
     Scroll: event(
       { e: t.value(ScrollSample) },
-      "The widget scrolled: where its content is scrolled to, and its size.",
+      "This widget's own scroll changed: its content offset and size. Scrolls from descendants do not invoke this handler.",
     ),
     Pointer: event(
       { e: t.value(WidgetPointerEvent) },

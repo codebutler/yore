@@ -74,6 +74,7 @@ import {
   languageForPath,
   previewDocument,
   markdownPreviewNotice,
+  LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS,
   statusCounts,
   WORD_WRAP_KEY,
 } from "./text-model.ts";
@@ -94,8 +95,8 @@ interface TextEntry {
   path: string | null;
   isPeer?: boolean;
   previewOn: boolean;
-  previewManuallySet: boolean;
   previewNotice: string | null;
+  previewFrozen: boolean;
   lastPreview: string | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
   savePending?: Promise<void>;
@@ -382,8 +383,8 @@ export function create() {
         id,
         path: startPath,
         previewOn: initialPreviewNotice == null,
-        previewManuallySet: false,
         previewNotice: initialPreviewNotice,
+        previewFrozen: false,
         lastPreview: null,
         saveTimer: null,
         previewTimer: null,
@@ -412,14 +413,24 @@ export function create() {
       language: null,
       readOnly: false,
       wrap: wordWrap,
-      onChange: () => {
+      onChange: (document) => {
         const e = getEntry();
         if (!e) return;
         e.history?.changed();
         scheduleSave(e);
-        updateStatus(e);
-        applyPreviewPolicy(e);
-        schedulePreview(e);
+        updateStatus(e, document);
+        if (
+          e.previewOn &&
+          previewKindForPath(e.path) === "md" &&
+          document.length > LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS
+        ) {
+          e.previewFrozen = true;
+          if (e.previewTimer) clearTimeout(e.previewTimer);
+          e.previewTimer = null;
+          e.view.setPreviewNotice(
+            "Large Markdown preview is paused after edits. Hide and show it to refresh.",
+          );
+        } else schedulePreview(e);
         publishAwareness(e);
       },
       onUserEdit: () => {
@@ -436,8 +447,9 @@ export function create() {
         const e = getEntry();
         if (!e) return;
         e.previewOn = !e.previewOn;
-        e.previewManuallySet = true;
         e.previewNotice = null;
+        e.previewFrozen = false;
+        if (e.previewOn) e.view.editor.language(languageForPath(e.path));
         previewTrace("toggle", { path: e.path, enabled: e.previewOn });
         syncPreview(e);
       },
@@ -467,10 +479,12 @@ export function create() {
       apply: async () => {
         const body = await readFileBody(entry.id, entry.path);
         entry.view.editor.setValue(body);
+        entry.previewFrozen = false;
+        applyPreviewPolicy(entry, body);
         // setValue suppresses onChange — tell the History panel directly.
         entry.history?.changed();
         updateStatus(entry);
-        renderPreview(entry);
+        syncPreview(entry);
       },
     });
 
@@ -486,6 +500,7 @@ export function create() {
         applyWritability(entry);
         // A rename can change the extension (notes.txt → notes.md), so
         // re-evaluate syntax highlighting AND preview eligibility.
+        entry.previewFrozen = false;
         applyPreviewPolicy(entry);
         entry.view.editor.language(entry.previewNotice ? null : languageForPath(newPath));
         syncPreview(entry);
@@ -498,11 +513,10 @@ export function create() {
   }
 
   // ── Preview ────────────────────────────────────────────────────────────
-  function applyPreviewPolicy(entry: TextEntry): void {
-    if (entry.previewManuallySet) return;
+  function applyPreviewPolicy(entry: TextEntry, document?: string): void {
     const notice =
       previewKindForPath(entry.path) === "md"
-        ? markdownPreviewNotice(entry.view.editor.getValue())
+        ? markdownPreviewNotice(document ?? entry.view.editor.getValue())
         : null;
     if (entry.previewNotice === notice && entry.previewOn === (notice == null)) return;
     entry.previewNotice = notice;
@@ -510,7 +524,7 @@ export function create() {
     entry.view.editor.language(notice ? null : languageForPath(entry.path));
     previewTrace("policy", {
       path: entry.path,
-      length: entry.view.editor.getValue().length,
+      length: document?.length,
       reason: notice,
     });
     syncPreview(entry);
@@ -524,14 +538,20 @@ export function create() {
     const active = !!kind && entry.previewOn;
     entry.view.setPreviewToggleVisible(!!kind);
     entry.view.setPreviewToggleActive(entry.previewOn);
-    entry.view.setPreviewNotice(kind === "md" && !active ? entry.previewNotice : null);
+    entry.view.setPreviewNotice(
+      entry.previewFrozen && active
+        ? "Large Markdown preview is paused after edits. Hide and show it to refresh."
+        : kind === "md" && !active
+          ? entry.previewNotice
+          : null,
+    );
     entry.view.setPreviewVisible(active);
-    if (active) renderPreview(entry);
+    if (active && !entry.previewFrozen) renderPreview(entry);
     else entry.lastPreview = null;
   }
 
   function schedulePreview(entry: TextEntry): void {
-    if (!previewKindForPath(entry.path) || !entry.previewOn) return;
+    if (!previewKindForPath(entry.path) || !entry.previewOn || entry.previewFrozen) return;
     if (entry.previewTimer) clearTimeout(entry.previewTimer);
     entry.previewTimer = setTimeout(() => {
       entry.previewTimer = null;
@@ -541,7 +561,7 @@ export function create() {
 
   function renderPreview(entry: TextEntry): void {
     const kind = previewKindForPath(entry.path);
-    if (!kind || !entry.previewOn) return;
+    if (!kind || !entry.previewOn || entry.previewFrozen) return;
     const text = entry.view.editor.getValue();
     const key = `${kind}:${text}`;
     if (key === entry.lastPreview) return; // avoid rebuilding on a no-op
@@ -556,9 +576,9 @@ export function create() {
     entry.view.setBanner(writable ? null : "Read only — this file lives on another machine.");
   }
 
-  function updateStatus(entry: TextEntry): void {
+  function updateStatus(entry: TextEntry, document?: string): void {
     const sel = entry.view.editor.getSelection();
-    entry.view.setStatus(statusCounts(entry.view.editor.getValue(), sel.line, sel.col));
+    entry.view.setStatus(statusCounts(document ?? entry.view.editor.getValue(), sel.line, sel.col));
   }
 
   // Push the focused Text buffer onto yore.awareness for Butler tips.
@@ -765,8 +785,8 @@ export function create() {
       path: null,
       isPeer: true,
       previewOn: true,
-      previewManuallySet: false,
       previewNotice: null,
+      previewFrozen: false,
       lastPreview: null,
       saveTimer: null,
       previewTimer: null,

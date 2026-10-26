@@ -799,6 +799,8 @@ function beaconView(
     // asked: without it every post's row was built and laid out, and each
     // splitter drag re-measured all of them (~200 ms a frame under Skia).
     .virtual({ estimateSize: 40, measureRows: true })
+    // The compact scroll bar, like the Feeds panel's rail beside it.
+    .thinScrollbar()
     .bindEmpty(emptyMessage)
     .bindValue(selectedPostId)
     .onChange((id) => void openPost(id))

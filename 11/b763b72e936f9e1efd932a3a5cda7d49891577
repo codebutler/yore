@@ -1,0 +1,31 @@
+apps/amp/help.md
+  s_7f3554450b605a::t_3765f7fec47ca1 52
+apps/amp/milkdrop-playlist.test.ts
+  s_7f3554450b605a::t_c8da6f65b0eb57 373-374,376-379,381-395,400
+apps/amp/amp-window.ts
+  s_7f3554450b605a::t_fe48319c8fc5b1 96,811-813
+apps/amp/amp-window.test.ts
+  s_7f3554450b605a::t_6ccd81aacc51cd 455
+  s_7f3554450b605a::t_c8da6f65b0eb57 437-454,456-462
+apps/amp/index.ts
+  s_7f3554450b605a::t_05fe9622f5ddb3 862-864,866
+  s_7f3554450b605a::t_fe48319c8fc5b1 852-861,865,868
+apps/amp/milkdrop-playlist.ts
+  s_7f3554450b605a::t_fe48319c8fc5b1 266-270,273,277-278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11b763b72e936f9e1efd932a3a5cda7d49891577",
+  "prompts": {},
+  "sessions": {
+    "s_7f3554450b605a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d8f40c53-a374-407d-8341-7a02c28e2546",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

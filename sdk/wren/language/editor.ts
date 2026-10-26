@@ -935,10 +935,13 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     formatSelection: () => formatSelection(),
     goToSymbol: (scope) => goToSymbol(scope),
   };
-  const commands = codeCommands(
-    () => target,
-    () => windowCodes.get(opts.window)?.projectSymbols.get() ?? null,
-  );
+  // A code sample (readOnly) has no Code commands at all.
+  const commands = readOnly
+    ? null
+    : codeCommands(
+        () => target,
+        () => windowCodes.get(opts.window)?.projectSymbols.get() ?? null,
+      );
   if (!readOnly && opts.windowCommands !== false) {
     const code = windowCode(opts.window);
     // Wired editors queue behind those that have had the focus.
@@ -953,6 +956,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     );
   }
   function commandMenuItems(): Menu[] {
+    if (!commands) return [];
     const rule = () => new Menu().separator();
     // A prompt keeps its quick fixes (no refactorings) and the project's
     // symbols; it shows colours, never hints.

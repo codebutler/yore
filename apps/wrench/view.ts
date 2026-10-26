@@ -102,6 +102,7 @@ import {
 import { createWrenchRefactor } from "./refactor.ts";
 import { liveMenu, openContextMenu, openMenu } from "../../sdk/gui/menu.ts";
 import { formatShortcut, mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { standardChord } from "../../sdk/gui/shortcuts.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
 import { colorOf } from "../../sdk/wren/runtime/controls/appearance.ts";
@@ -1653,6 +1654,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Popups ride the window's own environment (the owner the menu belongs to).
   const environment = () => environmentOf(window);
   const designers = new Map<string, DesignSurface<WrenchDesignItem>>();
+  /** A design surface has the focus; anything in the window has it. */
+  const designerFocused = signal(false);
+  const contentFocused = signal(false);
+  window.onFocusChange((focused) => contentFocused.set(focused));
   /** A control's props as the design surface paints them (F16 § 5.5): a
    *  bound text-shaped row shows its formula (`= left.value`); every other
    *  bound row paints its default, which the bind already stored. */
@@ -2126,6 +2131,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         }),
       )
       .onEditCommand((operation) => void cx.dispatch(operation));
+    surface.onFocusChange((focused) => designerFocused.set(focused));
     // Read-only while the program runs (or a peer has no host).
     stage.bindInert(locked);
     designers.set(formId, surface);
@@ -3654,6 +3660,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const view = buildDeclarationView(decl, {
       language,
       window,
+      active: {
+        get: () => {
+          const tab = parseTabId(project.activeTab.get() ?? "");
+          return tab?.kind === "decl" && tab.unit === className;
+        },
+      },
       goTo: (definition) => showDefinition(definition, decl.unit),
       openHelp: opts.onHelpClass,
       showReferences,
@@ -3695,6 +3707,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       typing,
       language,
       window,
+      // The window's code.* commands act on this tab only while it is in
+      // front. (Read through the tab signal: views are built during setup.)
+      active: {
+        get: () => {
+          const tab = parseTabId(project.activeTab.get() ?? "");
+          return tab?.kind === "code" && tab.unit === unit;
+        },
+      },
       onShow: () => project.openCode(unit),
       pickText: opts.pickText,
       unit,
@@ -4980,6 +5000,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     () => activeTabInfo.get()?.kind === "code" || activeTabInfo.get()?.kind === "decl",
   );
   const designActive = computed(() => !textActive.get() && project.hasForms.get());
+  /** The designer's own modifier keys (⌘D, ⌘J, ⌘K) are its while it — or
+   *  nothing in the window — has the focus: a focused text or code field
+   *  (Properties, the Immediate prompt) keeps them. */
+  const designerKeys = computed(
+    () => designActive.get() && (designerFocused.get() || !contentFocused.get()),
+  );
   const selectedAny = computed(() => store.selected.get().length > 0);
   const testsBusy = computed(() => {
     const phase = opts.tests.phase.get();
@@ -5076,9 +5102,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Edit: the designer's own rows beside the window's edit.* commands.
   declare("duplicate", "Duplicate", "Edit", {
     icon: "section-copy",
+    enabled: computed(() => designerKeys.get() && selectedAny.get()),
+  });
+  declare("delete", "Delete", "Edit", {
+    icon: "delete",
     enabled: computed(() => designActive.get() && selectedAny.get()),
   });
-  declare("delete", "Delete", "Edit", { icon: "delete", enabled: designActive });
   declare("wrap-horizontal", "Wrap in Horizontal Box", "Edit", {
     enabled: computed(() => designActive.get() && !cannotWrap.get()),
   });
@@ -5093,11 +5122,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Format (VB6's Format menu): Order, then a submenu per group, then Lock.
   declare("bring-front", "Bring to Front", "Format ▸ Order", {
     icon: "wrench-bring-front",
-    enabled: computed(() => designActive.get() && selectedAny.get()),
+    enabled: computed(() => designerKeys.get() && selectedAny.get()),
   });
   declare("send-back", "Send to Back", "Format ▸ Order", {
     icon: "wrench-send-back",
-    enabled: computed(() => designActive.get() && selectedAny.get()),
+    enabled: computed(() => designerKeys.get() && selectedAny.get()),
   });
   for (const group of FORMAT_GROUPS)
     declare(`format-${group}`, FORMAT_GROUP_LABELS[group], "Format", {
@@ -5142,7 +5171,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     icon: "search",
     enabled: codeInFront,
     run: inCodeView((view) => view.editor.openSearch()),
-  });
+  }).shortcut(standardChord("find"));
   declare("collapse-all", "Collapse All", "Code", {
     icon: "minus-box",
     enabled: codeInFront,

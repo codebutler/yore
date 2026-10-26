@@ -65,3 +65,18 @@ test("with Alt held a letter chord matches its physical key", async () => {
     }),
   ).toBe(false);
 });
+
+test("Ctrl+Alt is AltGr: its character never matches by the physical key", async () => {
+  const { chordMatches, parseChord } = await import("./shortcuts.ts");
+  const altGr = {
+    key: "{",
+    code: "KeyB",
+    ctrl: true,
+    meta: false,
+    alt: true,
+    shift: false,
+    inText: true,
+  };
+  expect(chordMatches(parseChord("ctrl+alt+b"), altGr)).toBe(false);
+  expect(chordMatches(parseChord("ctrl+alt+b"), { ...altGr, key: "b" })).toBe(true);
+});

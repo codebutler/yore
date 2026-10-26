@@ -67,7 +67,10 @@ const FUNCTION_KEY = /^f([1-9]|1[0-9]|2[0-4])$/;
  *  types nor navigates (F5 runs a program from inside a code editor). An
  *  Alt chord matches its physical letter too. */
 export function chordMatches(c: Chord, e: ChordSample): boolean {
-  const physical = e.alt && /^[a-z]$/.test(c.key) && e.code === `Key${c.key.toUpperCase()}`;
+  // Only the Mac's ⌥: Ctrl+Alt is Windows' AltGr, whose character (AltGr+B
+  // types "{" on a Hungarian keyboard) must not become a Ctrl+Alt chord.
+  const physical =
+    e.alt && !e.ctrl && /^[a-z]$/.test(c.key) && e.code === `Key${c.key.toUpperCase()}`;
   if (c.key !== e.key.toLowerCase() && !physical) return false;
   // A chord with Ctrl, ⌘ or Alt is meant, even in a text field (⇧⌥F formats
   // the code being typed), and so is a function key.

@@ -1241,15 +1241,65 @@ test("the title list matches", () => {
   s.view.dispose();
 });
 
+const codeEditors = (s: ReturnType<typeof setup>) =>
+  descendants(s.view.root).filter((n) => n.kind === "code-editor");
+
 test("F5 runs wrench.run once", () => {
   const s = setup();
   expect(s.view.root.command("wrench.run")!.getShortcuts()).toEqual(["f5"]);
   expect(s.key("F5").handled).toBe(true);
   expect(s.calls.filter((c) => c === "run")).toEqual(["run"]);
   // From a Code tab's editor too: F5 is no typing key.
+  const before = new Set(codeEditors(s));
   s.key("F7");
-  s.key("F5", { inText: true });
+  const code = codeEditors(s).find((n) => !before.has(n))!;
+  expect(code).toBeDefined();
+  s.focus(code.id);
+  expect(s.key("F5", { inText: true }).handled).toBe(true);
   expect(s.calls.filter((c) => c === "run")).toEqual(["run", "run"]);
+  s.view.dispose();
+});
+
+test("code.* act on the Code tab in front, never a hidden one", () => {
+  const s = setup();
+  const format = () => s.view.root.command("code.format-document")!;
+  const before = new Set(codeEditors(s));
+  s.key("F7");
+  const code = codeEditors(s).find((n) => !before.has(n))!;
+  s.focus(code.id);
+  expect(format().isEnabled()).toBe(true);
+  // Back to the designer: the Code tab is hidden, and its commands rest.
+  s.focus(s.view.surface()!.id);
+  s.key("F7", { shift: true });
+  expect(format().isEnabled()).toBe(false);
+  expect(s.view.root.command("code.code-actions")!.isEnabled()).toBe(false);
+  s.view.dispose();
+});
+
+test("the designer's ⌘D, ⌘J and ⌘K stay with a focused text or code field", () => {
+  const s = setup();
+  s.store.armCreate("Button");
+  s.pointer("down", 20, 30);
+  s.pointer("up", 20, 30);
+  expect(s.store.selected.get()).toHaveLength(1);
+  const duplicate = () => s.view.root.command("wrench.duplicate")!;
+  expect(duplicate().isEnabled()).toBe(true);
+  // The Immediate prompt has the focus: ⌘D is its own.
+  s.view.dock.show("immediate");
+  s.focus(codeEditors(s)[0]!.id);
+  expect(duplicate().isEnabled()).toBe(false);
+  expect(s.view.root.command("wrench.bring-front")!.isEnabled()).toBe(false);
+  expect(s.key("d", { meta: true, inText: true }).handled).toBe(false);
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  // Back on the designer it duplicates.
+  s.focus(s.view.surface()!.id);
+  expect(s.key("d", { meta: true }).handled).toBe(true);
+  expect(s.store.doc.get().controls).toHaveLength(2);
+  // Delete needs a selection.
+  s.store.selection.set([]);
+  expect(s.view.root.command("wrench.delete")!.isEnabled()).toBe(false);
+  // Find… shows its key.
+  expect(s.view.root.command("wrench.find")!.shortcutHint()).toBe("Ctrl+F");
   s.view.dispose();
 });
 

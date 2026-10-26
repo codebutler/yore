@@ -37,7 +37,7 @@ function setup() {
   const applied: string[] = [];
   const wire = (
     unit: string,
-    extra: { active?: { get(): boolean }; windowCommands?: boolean } = {},
+    extra: { active?: { get(): boolean }; windowCommands?: boolean; readOnly?: boolean } = {},
   ) => {
     const editor = new CodeEditor().language("wren");
     editor.setValue(sources[unit]!);
@@ -172,6 +172,17 @@ test("a window's code.* commands stop following the settings when it goes", () =
     expect(reads).toBe(1);
   } finally {
     prefs.semanticColors.set(before);
+    s.host.environment.dispose();
+  }
+});
+
+test("a code sample (read-only) has no Code commands", () => {
+  const s = setup();
+  try {
+    const sample = s.wire("a", { readOnly: true });
+    expect(s.window.commands().some((c) => c.id.startsWith("code."))).toBe(false);
+    expect(sample.language.commandMenuItems()).toEqual([]);
+  } finally {
     s.host.environment.dispose();
   }
 });

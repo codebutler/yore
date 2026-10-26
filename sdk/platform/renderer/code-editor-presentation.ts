@@ -1,8 +1,9 @@
+import { coreMonoFont } from "../font-assets.ts";
+import type { MonoFontId } from "../mono-font-options.ts";
+
 /** Measurements shared by the DOM and Skia code-editor projections. */
 export const CODE_EDITOR_PRESENTATION = {
-  fontSize: 13,
-  transparentFontSize: 12,
-  lineHeight: 1.5,
+  // The text size and leading are `codeEditorType`'s: they follow the face.
   contentInsetX: 14,
   transparentInsetX: 6,
   contentInsetY: 12,
@@ -16,6 +17,54 @@ export const CODE_EDITOR_PRESENTATION = {
   gutterAccentMix: 0.06,
   gutterBorderOpacity: 0.16,
 } as const;
+
+type CodeLeading = number | { readonly unit: "px"; readonly value: number };
+
+/** The type code text is set in, per face: a code editor's, and (`prompt`) a
+ *  prompt or command line set into its host. An outline face keeps 13px
+ *  (12px in a prompt) at 1.5 leading. A pixel face is sharp only on its grid,
+ *  so it is set at its grid size with a whole-pixel line pitch: a fractional
+ *  pitch puts every other baseline on a half pixel. */
+const CODE_TYPE: Readonly<
+  Record<
+    MonoFontId,
+    { readonly size: number; readonly pitch: CodeLeading; readonly promptPitch: CodeLeading }
+  >
+> = {
+  spleen: { size: 16, pitch: { unit: "px", value: 24 }, promptPitch: { unit: "px", value: 20 } },
+  departure: {
+    size: 11,
+    pitch: { unit: "px", value: 16 },
+    promptPitch: { unit: "px", value: 14 },
+  },
+  iosevka: { size: 13, pitch: 1.5, promptPitch: 1.5 },
+  krypton: { size: 13, pitch: 1.5, promptPitch: 1.5 },
+};
+
+/** The type code text is set in for the system monospace face: a code
+ *  editor and a code console's transcript (`transparent` false), or a prompt
+ *  or command line set into its host (`transparent`). `lineHeight` is a
+ *  multiple of the size, or whole pixels. */
+export function codeEditorType(
+  transparent: boolean,
+  face: MonoFontId = coreMonoFont(),
+): { readonly size: number; readonly lineHeight: CodeLeading } {
+  const type = CODE_TYPE[face];
+  const outline = typeof type.pitch === "number";
+  return {
+    size: transparent && outline ? 12 : type.size,
+    lineHeight: transparent ? type.promptPitch : type.pitch,
+  };
+}
+
+/** `codeEditorType`'s leading in pixels. */
+export function codeEditorLinePitch(
+  transparent: boolean,
+  face: MonoFontId = coreMonoFont(),
+): number {
+  const { size, lineHeight } = codeEditorType(transparent, face);
+  return typeof lineHeight === "number" ? size * lineHeight : lineHeight.value;
+}
 
 export function codeEditorInsets(
   transparent: boolean,

@@ -211,6 +211,11 @@ export const DockLayout = defineClass("DockLayout", {
     isFloating: method({ id: t.string }, t.bool, "Whether a panel is floating in a tool window."),
     reset: method({}, t.void, "Restore the current mode's default arrangement.", { fluent: true }),
     value: method({}, t.value(DockLayoutValue), "The current mode's arrangement."),
+    layoutText: method(
+      {},
+      t.string,
+      "The current mode's arrangement as text, the form `startupLayout` takes: a designer that let the user arrange the panels stores it.",
+    ),
     mode: method(
       { name: t.string },
       t.void,

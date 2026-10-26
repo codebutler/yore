@@ -78,6 +78,9 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       pathPicked: (a, _c) => {
         o.pathPicked(a.key, a.path);
       },
+      valueEdited: (a, _c) => {
+        o.valueEdited(a.key, a.value);
+      },
       mixed: (a, _c) => {
         o.mixed([...a.keys]);
       },
@@ -124,6 +127,11 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       },
       PickPath: (fire) => {
         o.onPickPath((p0) => {
+          fire({ e: { key: p0.key, current: p0.current } });
+        });
+      },
+      EditValue: (fire) => {
+        o.onEditValue((p0) => {
           fire({ e: { key: p0.key, current: p0.current } });
         });
       },
@@ -462,6 +470,7 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
         const r = o.value();
         return (r == null ? r : out_DockLayoutValue(r)) as never;
       },
+      layoutText: (_a, _c) => o.layoutText(),
       mode: (a, _c) => {
         o.mode(a.name);
       },

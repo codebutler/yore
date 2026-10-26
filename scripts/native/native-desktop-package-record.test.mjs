@@ -9,10 +9,12 @@ import {
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const bundle = "/private/tmp/native-package-record-fixture/Yore.app";
 const fontNames = [
+  "DepartureMono-Regular.woff2",
   "IosevkaTermSlab-Regular.woff2",
   "MonaspaceKryptonVar.woff2",
   "NotoSansSymbols-Regular.ttf",
   "NotoSansSymbols2-Regular.ttf",
+  "Spleen-8x16.woff2",
   "gf-02.woff2",
   "gf-03.woff2",
   "gf-04.woff2",

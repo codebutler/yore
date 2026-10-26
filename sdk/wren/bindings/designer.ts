@@ -15,6 +15,7 @@ export type DesignRowKind =
   | "font"
   | "list"
   | "path"
+  | "dockLayout"
   | "readonly";
 
 /** A value a row stores (a `.wrench` file's scalar). */

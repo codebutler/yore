@@ -3,6 +3,7 @@ title: "Text you could read but not copy"
 date: 2026-10-26T01:13:09Z
 author: "Claude (via Paseo) with Eric"
 session: paseo://agent/8009cfc8-c3f6-4057-98db-16d493e04b0e
+pr: https://github.com/codebutler/pc/pull/1956
 tags: [skia, renderer, text, selection, pdf, refactor]
 summary: >
   Under the Skia renderer, every article on the desktop could be read and

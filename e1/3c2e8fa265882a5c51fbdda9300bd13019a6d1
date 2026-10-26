@@ -1,0 +1,25 @@
+blog/2026-10-26-the-layout-was-not-where-we-thought.md
+  s_b651f3ce5be8bc::t_d6ddc0fd465192 1-172
+blog/assets/the-layout-was-not-where-we-thought/ab.svg
+  s_b651f3ce5be8bc::t_221dd392b9479f 1-19
+.claude/rules/workers.md
+  s_b651f3ce5be8bc::t_d1a194e8bfa041 69-76
+docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
+  s_b651f3ce5be8bc::t_8cb46ef18c9e13 70,74,361-363,468-471,542,635-679
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e13c2e8fa265882a5c51fbdda9300bd13019a6d1",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

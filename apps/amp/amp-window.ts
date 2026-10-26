@@ -11,10 +11,25 @@ import {
   Box,
   Canvas,
   Icon,
+  Menu,
   accentColor as accent,
   foregroundColor as fg,
+  openQuickOpen,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
+import {
+  startMilkdrop,
+  type MilkdropOptions,
+  type MilkdropSession,
+} from "../../sdk/lib/milkdrop.ts";
+import {
+  createPresetPlaylist,
+  milkdropKeyAction,
+  type MilkdropKeyAction,
+  type PresetPlaylist,
+} from "./milkdrop-playlist.ts";
 import { applyReorder } from "../../sdk/gui/drag-reorder.ts";
 import { hasAnalysers, readFrequencyData, readWaveData } from "../../sdk/platform/audio.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
@@ -28,6 +43,9 @@ import type { VizFrame } from "./viz-frame.ts";
 
 const NOW_PLAYING_SEPARATOR = "   •   ";
 const STEP_MS = 350;
+/** How long a preset's name (or a shuffle/lock note) shows over MilkDrop. */
+const MILKDROP_LABEL_MS = 2500;
+const VIZ_CYCLE: readonly VizMode[] = ["wave", "circle", "bars", "milkdrop"];
 
 export interface AmpDriverCallbacks {
   onSeek: (sec: number) => void;
@@ -36,6 +54,16 @@ export interface AmpDriverCallbacks {
   onVizFrame?: () => void;
   onBackendMenu: (x: number, y: number) => void;
   onMuteToggle: (trackIdx: number, channel: number, muted: boolean) => void;
+}
+
+/** What the driver uses that a test stands in for. */
+export interface AmpDriverOptions {
+  /** Starts MilkDrop on a fresh canvas (default: `startMilkdrop`). */
+  readonly startSession?: (canvas: Canvas, options: MilkdropOptions) => Promise<MilkdropSession>;
+  /** Opens the visualizer's right-click menu (default: `openContextMenu` on the host's desktop). */
+  readonly openMenu?: (x: number, y: number, menu: Menu, host: Box) => void;
+  /** Uniform [0, 1) for the preset shuffle (default: `Math.random`). */
+  readonly random?: () => number;
 }
 
 export interface AmpDriver {
@@ -58,6 +86,12 @@ export interface AmpDriver {
   pauseViz(): void;
   stopViz(): void;
   clearVizForModeSwitch(): void;
+  /** A key pressed in the Viz window; true when MilkDrop took it (MilkDrop mode only). */
+  milkdropKey(key: string): boolean;
+  /** Opens Choose Preset… over the Viz panel (MilkDrop mode, once it is running). */
+  openPresetChooser(): void;
+  /** The Viz window closed (true) or opened again: MilkDrop ends with it and restarts. */
+  setVizClosed(closed: boolean): void;
 
   seqInit(midi: AmpMidi): void;
   seqTick(sec: number): void;
@@ -68,7 +102,19 @@ export interface AmpDriver {
   teardown(): void;
 }
 
-export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDriver {
+export function createAmpDriver(
+  store: AmpStore,
+  cb: AmpDriverCallbacks,
+  options: AmpDriverOptions = {},
+): AmpDriver {
+  const startSession = options.startSession ?? startMilkdrop;
+  const openMenu =
+    options.openMenu ??
+    ((x: number, y: number, menu: Menu, host: Box) =>
+      void openContextMenu(x, y, menu, environmentOf(host)));
+  const random = options.random ?? Math.random;
+  const scheduler = () => desktopEnvironment().services.scheduler;
+
   // Hosts / built surfaces. The marquee and playlist are ordinary retained
   // widgets; only the audio engine remains imperative.
   let nowPlayingHost: Box | null = null;
@@ -86,6 +132,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   // the waveform trail; the bars' falling peak caps are kept here.
   let vizWorker: PainterWorker | null = null;
   let cancelVizFrame: (() => void) | null = null;
+  // Whether audio is playing (startViz) — the painter modes draw only then;
+  // MilkDrop keeps drawing on silence.
+  let vizPlaying = false;
   let barPeaks: Float32Array | null = null;
   let barPeakVel: Float32Array | null = null;
   let barPeakHold: Uint8Array | null = null;
@@ -273,8 +322,17 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── visualizer ──────────────────────────────────────────────────────────
+  // The host holds a slot for the picture (the painter canvas, and in
+  // MilkDrop mode a GL canvas beside it, only one shown) and two overlays
+  // above it: the preset name, and a status line (loading, unavailable).
+  let vizHost: Box | null = null;
+  let vizSlot: Box | null = null;
+  let nameLabel: Text | null = null;
+  let statusText: Text | null = null;
+
   function attachViz(host: Box): void {
     host.flexCol();
+    const slot = new Box().flexCol().grow().minH(0);
     const canvas = new Canvas()
       .grow()
       .minH(0)
@@ -285,18 +343,60 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       .background(accent(isMobile() ? 0.18 : 0.05))
       .foreground(accent(0.9))
       .pixelated();
-    host.child(canvas);
+    slot.child(canvas);
+    const name = new Text("")
+      .technicalFont()
+      .size(16)
+      .lineHeight(1.1)
+      .foreground(accent(0.9))
+      .absolute()
+      .left(8)
+      .right(8)
+      .bottom(6)
+      .nowrap()
+      .ellipsis()
+      .noPointer()
+      .hidden();
+    // Clickable like the picture it covers, so a panel with no canvas (an
+    // unavailable MilkDrop) still cycles to the next mode.
+    const status = new Text("")
+      .uiFont()
+      .size(14)
+      .foreground(accent(0.9))
+      .absolute()
+      .inset(0)
+      .p(12)
+      .textAlign("center")
+      .verticalAlignment("middle")
+      .cursor("pointer")
+      .hidden()
+      .onClick(() => cycleVizMode());
+    host.children([slot, name, status]);
+    vizHost = host;
+    vizSlot = slot;
+    nameLabel = name;
+    statusText = status;
     vizCanvas = canvas;
     vizWorker = canvasPainterWorker(canvas, new URL("./viz-worker.ts", import.meta.url));
     canvas.onClick(() => cycleVizMode());
-    wireContextMenu(host);
+    // MilkDrop mode has its own menu here; the marquee keeps the backend menu.
+    host.onRightClick((event) => {
+      if (store.vizMode.get() === "milkdrop") {
+        openMilkdropMenu(event.x, event.y);
+        return;
+      }
+      if (store.audioMode.get()) return;
+      cb.onBackendMenu(event.x, event.y);
+    });
   }
 
   function cycleVizMode(): void {
-    const cycle: VizMode[] = ["wave", "circle", "bars"];
-    const idx = cycle.indexOf(store.vizMode.get());
-    store.vizMode.set(cycle[(idx + 1) % cycle.length]);
+    const before = store.vizMode.get();
+    const next = VIZ_CYCLE[(VIZ_CYCLE.indexOf(before) + 1) % VIZ_CYCLE.length] as VizMode;
+    store.vizMode.set(next);
+    if (before === "milkdrop") leaveMilkdrop();
     clearVizForModeSwitch();
+    if (next === "milkdrop") enterMilkdrop();
   }
 
   function postViz(frame: VizFrame): void {
@@ -314,9 +414,13 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     }
   }
 
-  function vizDraw(): void {
-    if (!vizCanvas || !hasAnalysers()) return;
+  function vizDraw(time: number): void {
     const mode = store.vizMode.get();
+    if (mode === "milkdrop") {
+      milkdropFrame(time);
+      return;
+    }
+    if (!vizPlaying || !vizCanvas || !hasAnalysers()) return;
 
     if (mode === "bars") {
       const raw = readFrequencyData();
@@ -361,22 +465,307 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     postViz({ mode, samples: Array.from(data) });
   }
 
-  function startViz(): void {
+  // The display-frame loop runs while audio plays, and in MilkDrop mode
+  // also while paused or stopped (it animates on silence).
+  const loopWanted = (): boolean => vizPlaying || milkdrop !== null;
+  function ensureVizLoop(): void {
     if (cancelVizFrame) return;
-    const tick = (): void => {
-      vizDraw();
-      cb.onVizFrame?.();
-      cancelVizFrame = desktopEnvironment().services.scheduler.frame(tick);
+    const tick = (time: number): void => {
+      cancelVizFrame = null;
+      if (!loopWanted()) return;
+      vizDraw(time);
+      if (vizPlaying) cb.onVizFrame?.();
+      cancelVizFrame ??= scheduler().frame(tick);
     };
-    cancelVizFrame = desktopEnvironment().services.scheduler.frame(tick);
+    cancelVizFrame = scheduler().frame(tick);
   }
-  function pauseViz(): void {
+  function cancelVizLoop(): void {
     cancelVizFrame?.();
     cancelVizFrame = null;
+  }
+
+  function startViz(): void {
+    vizPlaying = true;
+    ensureVizLoop();
+  }
+  function pauseViz(): void {
+    vizPlaying = false;
+    if (!loopWanted()) cancelVizLoop();
   }
   function stopViz(): void {
     pauseViz();
     postViz({ mode: "clear" });
+  }
+
+  // ── MilkDrop ────────────────────────────────────────────────────────────
+  // localStorage["yore.amp.milkdropDebug"]="1" traces this side as
+  // [amp-milkdrop] lines; the session's worker logs [milkdrop] under it too.
+  function dbg(...args: (string | number)[]): void {
+    if (store.milkdropDebug()) console.debug("[amp-milkdrop]", ...args);
+  }
+
+  interface MilkdropRun {
+    /** The GL canvas this run's session owns (null once it is gone: unavailable). */
+    canvas: Canvas | null;
+    readonly abort: AbortController;
+    session: MilkdropSession | null;
+  }
+  let milkdrop: MilkdropRun | null = null;
+  let presetList: PresetPlaylist | null = null;
+  let vizClosed = false;
+  let milkdropSize: { width: number; height: number } | null = null;
+  let lastFrameTime: number | null = null;
+  let cancelLabel: (() => void) | null = null;
+
+  // A Canvas is transferred to a worker once, so every MilkDrop run gets a
+  // fresh one. (Task 8 hangs double-click full screen off this canvas.)
+  function createMilkdropCanvas(): Canvas {
+    const canvas = new Canvas()
+      .grow()
+      .minH(0)
+      .fill()
+      .noBorder()
+      .ariaLabel("MilkDrop visualization")
+      .cursor("pointer");
+    canvas.onClick(() => cycleVizMode());
+    // onResize bubbles: only this canvas's own size is the session's.
+    canvas.onResize((e) => {
+      if (e.id !== canvas.id) return;
+      milkdropSize = { width: e.width, height: e.height };
+      milkdrop?.session?.resize(e.width, e.height);
+    });
+    return canvas;
+  }
+
+  function showStatus(text: string | null): void {
+    if (!statusText) return;
+    statusText.text(text ?? "").hidden(text === null);
+  }
+
+  function showLabel(text: string): void {
+    if (!nameLabel) return;
+    const label = nameLabel;
+    label.text(text).hidden(false);
+    cancelLabel?.();
+    cancelLabel = scheduler().delay(MILKDROP_LABEL_MS, () => {
+      cancelLabel = null;
+      label.hidden(true);
+    });
+  }
+
+  function hideLabel(): void {
+    cancelLabel?.();
+    cancelLabel = null;
+    nameLabel?.hidden(true);
+  }
+
+  function enterMilkdrop(): void {
+    if (milkdrop || vizClosed || !vizSlot) return;
+    const canvas = createMilkdropCanvas();
+    vizCanvas?.hidden(true);
+    vizSlot.child(canvas);
+    const run: MilkdropRun = { canvas, abort: new AbortController(), session: null };
+    milkdrop = run;
+    milkdropSize = null;
+    lastFrameTime = null;
+    showStatus("Loading MilkDrop…");
+    const startedAt = scheduler().now();
+    dbg("starting");
+    startSession(canvas, { signal: run.abort.signal, debug: store.milkdropDebug() }).then(
+      (session) => {
+        if (milkdrop !== run || run.abort.signal.aborted) {
+          void session.dispose();
+          return;
+        }
+        dbg(
+          "ready in",
+          Math.round(scheduler().now() - startedAt),
+          "ms,",
+          session.presets.length,
+          "presets",
+        );
+        run.session = session;
+        showStatus(null);
+        runSession(run, session);
+      },
+      (error: unknown) => {
+        if (milkdrop !== run || run.abort.signal.aborted) return;
+        const reason = error instanceof Error ? error.message : String(error);
+        dbg("unavailable:", reason);
+        milkdropGone(run, "MilkDrop is unavailable: " + reason);
+      },
+    );
+    ensureVizLoop();
+  }
+
+  /** The run cannot draw (no WebGL2, the engine failed): no canvas, and say
+   *  why over the panel's own background — never a black panel. */
+  function milkdropGone(run: MilkdropRun, message: string): void {
+    run.session = null;
+    run.canvas?.dispose();
+    run.canvas = null;
+    hideLabel();
+    showStatus(message);
+  }
+
+  function runSession(run: MilkdropRun, session: MilkdropSession): void {
+    const names = session.presets.map((preset) => preset.name);
+    // The pack does not change while Amp runs, so one playlist (and its
+    // history) serves every MilkDrop run.
+    presetList ??= createPresetPlaylist({
+      count: names.length,
+      names,
+      shuffle: store.milkdropShuffle.get(),
+      locked: store.milkdropLocked.get(),
+      startName: store.milkdropPreset.get(),
+      random,
+    });
+    const list = presetList;
+    const live = () => milkdrop === run && run.session === session;
+    session.onPresetLoaded((index) => {
+      if (!live()) return;
+      list.noteChanged(scheduler().now());
+      const name = names[index];
+      dbg("preset", index, name ?? "?");
+      if (name === undefined) return;
+      store.setMilkdropPreset(name);
+      showLabel(name);
+    });
+    session.onPresetFailed((index, reason) => {
+      if (!live()) return;
+      dbg("preset failed", index, reason);
+      list.markFailed(index);
+      // Only the preset asked for last moves on; the one showing stays.
+      if (index !== list.current) return;
+      const next = list.next();
+      if (next !== index) session.load(next, "soft");
+    });
+    session.onError((error) => {
+      if (!live()) return;
+      dbg("stopped:", error.message);
+      milkdropGone(run, "MilkDrop stopped: " + error.message);
+    });
+    if (milkdropSize) session.resize(milkdropSize.width, milkdropSize.height);
+    const first = list.current;
+    if (first !== null) {
+      session.load(first, "hard");
+      list.noteChanged(scheduler().now());
+    }
+  }
+
+  function leaveMilkdrop(): void {
+    const run = milkdrop;
+    if (!run) return;
+    milkdrop = null;
+    dbg("leaving");
+    run.abort.abort();
+    void run.session?.dispose();
+    run.session = null;
+    run.canvas?.dispose();
+    run.canvas = null;
+    hideLabel();
+    showStatus(null);
+    vizCanvas?.hidden(false);
+  }
+
+  function milkdropFrame(time: number): void {
+    const dt = lastFrameTime === null ? 0 : Math.max(0, (time - lastFrameTime) / 1000);
+    lastFrameTime = time;
+    const session = milkdrop?.session;
+    if (!session || !presetList) return;
+    session.pushAudio(vizPlaying && hasAnalysers() ? readWaveData() : null, dt);
+    const due = presetList.tick(time);
+    if (due !== null) session.load(due, "soft");
+  }
+
+  function milkdropAction(action: MilkdropKeyAction): void {
+    switch (action) {
+      case "shuffle": {
+        const on = !store.milkdropShuffle.get();
+        store.setMilkdropShuffle(on);
+        presetList?.setShuffle(on);
+        showLabel(on ? "Shuffle on" : "Shuffle off");
+        return;
+      }
+      case "lock": {
+        const on = !store.milkdropLocked.get();
+        store.setMilkdropLocked(on);
+        presetList?.setLocked(on);
+        showLabel(on ? "Preset locked" : "Preset unlocked");
+        return;
+      }
+      case "choose":
+        openPresetChooser();
+        return;
+    }
+    const session = milkdrop?.session;
+    if (!session || !presetList) return;
+    if (action === "previous") {
+      const back = presetList.previous();
+      if (back !== null) session.load(back, "soft");
+      return;
+    }
+    session.load(presetList.next(), action === "hard" ? "hard" : "soft");
+  }
+
+  function milkdropKey(key: string): boolean {
+    if (store.vizMode.get() !== "milkdrop") return false;
+    const action = milkdropKeyAction(key);
+    if (!action) return false;
+    milkdropAction(action);
+    return true;
+  }
+
+  function openMilkdropMenu(x: number, y: number): void {
+    const host = vizHost;
+    if (!host) return;
+    const running = !!milkdrop?.session;
+    const row = (text: string, hint: string, action: MilkdropKeyAction) =>
+      new Menu(text).shortcutHint(hint).onClick(() => milkdropAction(action));
+    const menu = new Menu().replaceItems([
+      row("Next Preset", "Space", "next").enabled(running),
+      row("Previous Preset", "Backspace", "previous").enabled(running),
+      row("Hard Cut", "H", "hard").enabled(running),
+      new Menu().separator(),
+      row("Shuffle Presets", "R", "shuffle")
+        .indicator("check")
+        .checked(store.milkdropShuffle.get()),
+      row("Lock Preset", "Scroll Lock", "lock")
+        .indicator("check")
+        .checked(store.milkdropLocked.get()),
+      new Menu().separator(),
+      row("Choose Preset…", "L", "choose").enabled(running),
+    ]);
+    openMenu(x, y, menu, host);
+  }
+
+  function openPresetChooser(): void {
+    const host = vizHost;
+    const session = milkdrop?.session;
+    const list = presetList;
+    if (!host || !session || !list) return;
+    openQuickOpen(
+      {
+        anchor: host.rect(),
+        items: session.presets.map((preset, i) => ({
+          id: String(i),
+          label: preset.name,
+          detail: preset.folder,
+        })),
+        placeholder: "Find a preset",
+      },
+      environmentOf(host),
+    ).onPick(({ id }) => {
+      if (milkdrop?.session !== session) return;
+      session.load(list.choose(Number(id)), "soft");
+    });
+  }
+
+  function setVizClosed(closed: boolean): void {
+    if (closed === vizClosed) return;
+    vizClosed = closed;
+    if (closed) leaveMilkdrop();
+    else if (store.vizMode.get() === "milkdrop") enterMilkdrop();
   }
 
   return {
@@ -396,13 +785,18 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     pauseViz,
     stopViz,
     clearVizForModeSwitch,
+    milkdropKey,
+    openPresetChooser,
+    setVizClosed,
     seqInit,
     seqTick,
     seqReset,
     seqSetCatChannels,
     seqRelayout,
     teardown() {
+      leaveMilkdrop();
       stopViz();
+      cancelVizLoop();
     },
   };
 }

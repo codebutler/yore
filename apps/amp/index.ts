@@ -695,6 +695,8 @@ export function create() {
       const open = !!win && !win.isMinimized() && !win.isClosed();
       store.panelOpen[id].set(open);
     }
+    // A closed Viz window ends MilkDrop's engine; opening it starts a fresh one.
+    driver.setVizClosed(!vizWin || vizWin.isClosed());
   }
 
   // ── keyboard ────────────────────────────────────────────────────────────
@@ -848,6 +850,12 @@ export function create() {
     seqWin.onGeometryChange(() => driver.seqRelayout());
     leadWin.onKey((e) => {
       if (onPlayerKey(e)) e.consume();
+    });
+    // MilkDrop's preset keys (Space, H, Backspace, R, Scroll Lock, L) while
+    // the Viz window has focus; other modes leave every key alone.
+    vizWin.onKey((e) => {
+      if (e.meta || e.ctrl || e.alt || e.inText) return;
+      if (driver.milkdropKey(e.key)) e.consume();
     });
 
     const { restoreClusterDocks, restoreClusterOpenState } =

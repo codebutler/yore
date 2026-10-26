@@ -13,7 +13,7 @@ import { storage as rawStorage } from "../../sdk/system/prefs/app-state.ts";
 import type { Track } from "./amp-model.ts";
 import { currentBackendKey } from "./amp-model.ts";
 
-export type VizMode = "wave" | "circle" | "bars";
+export type VizMode = "wave" | "circle" | "bars" | "milkdrop";
 export type RepeatMode = "off" | "all" | "one";
 export type DisplayState = "playing" | "paused" | "stopped";
 export type PanelId = "viz" | "playlist" | "sequencer";
@@ -27,7 +27,7 @@ export interface AmpStore {
   // Time readout (formatted strings the display grid binds).
   timeCur: Signal<string>;
   timeTot: Signal<string>;
-  // Modes (persisted).
+  // Modes (persisted, apart from vizMode).
   vizMode: Signal<VizMode>;
   shuffle: Signal<boolean>;
   repeatMode: Signal<RepeatMode>;
@@ -41,6 +41,10 @@ export interface AmpStore {
   volume: Signal<number>;
   // Panel open/closed (mirrors cluster subordinate visibility).
   panelOpen: Record<PanelId, Signal<boolean>>;
+  // MilkDrop preferences (persisted): shuffle, lock, and the last preset shown, by name.
+  milkdropShuffle: Signal<boolean>;
+  milkdropLocked: Signal<boolean>;
+  milkdropPreset: Signal<string | null>;
 
   // Library (plain state — the playlist is driver-rendered).
   library: Track[];
@@ -54,7 +58,17 @@ export interface AmpStore {
   setShowRemaining(on: boolean): void;
   setBackend(name: string, soundfont: string | null): void;
   backendKey(): string;
+  setMilkdropShuffle(on: boolean): void;
+  setMilkdropLocked(on: boolean): void;
+  setMilkdropPreset(name: string): void;
+  /** `localStorage["yore.amp.milkdropDebug"]="1"`: trace MilkDrop as `[amp-milkdrop]` lines. */
+  milkdropDebug(): boolean;
 }
+
+const MILKDROP_SHUFFLE_KEY = "yore-amp-milkdrop-shuffle";
+const MILKDROP_LOCKED_KEY = "yore-amp-milkdrop-locked";
+const MILKDROP_PRESET_KEY = "yore-amp-milkdrop-preset";
+const MILKDROP_DEBUG_KEY = "yore.amp.milkdropDebug";
 
 // app-state.js is untyped JS with null-default params, so its inferred
 // `get`/`getJson` signatures don't accept a non-null default at the call
@@ -95,6 +109,10 @@ export function createAmpStore(): AmpStore {
     sequencer: signal(false),
   };
 
+  const milkdropShuffle = signal<boolean>(storage.getBool(MILKDROP_SHUFFLE_KEY, true));
+  const milkdropLocked = signal<boolean>(storage.getBool(MILKDROP_LOCKED_KEY, false));
+  const milkdropPreset = signal<string | null>(storage.get(MILKDROP_PRESET_KEY, "") || null);
+
   let library: Track[] = [];
 
   return {
@@ -114,6 +132,9 @@ export function createAmpStore(): AmpStore {
     muted,
     volume,
     panelOpen,
+    milkdropShuffle,
+    milkdropLocked,
+    milkdropPreset,
 
     get library() {
       return library;
@@ -158,6 +179,21 @@ export function createAmpStore(): AmpStore {
     },
     backendKey() {
       return currentBackendKey(backendName.get(), soundfont.get());
+    },
+    setMilkdropShuffle(on) {
+      milkdropShuffle.set(on);
+      storage.setBool(MILKDROP_SHUFFLE_KEY, on);
+    },
+    setMilkdropLocked(on) {
+      milkdropLocked.set(on);
+      storage.setBool(MILKDROP_LOCKED_KEY, on);
+    },
+    setMilkdropPreset(name) {
+      milkdropPreset.set(name);
+      storage.set(MILKDROP_PRESET_KEY, name);
+    },
+    milkdropDebug() {
+      return storage.get(MILKDROP_DEBUG_KEY, "") === "1";
     },
   };
 }

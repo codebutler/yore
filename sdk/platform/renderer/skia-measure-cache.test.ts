@@ -226,3 +226,26 @@ test("styled long input clips the sample and snapshots ranges for worker measure
   cache.dispose();
   f.cache.dispose();
 });
+
+test("the estimate avoids fallback glyphs but preserves offsets and exact worker input", async () => {
+  const samples: TextMeasureRequest[] = [],
+    submitted: TextMeasureRequest[] = [];
+  const cache = new SkiaDeferredMeasure(
+    (r) => {
+      samples.push(r);
+      return metrics;
+    },
+    (r) => {
+      submitted.push(r);
+      return Promise.resolve(metrics);
+    },
+    () => {},
+  );
+  const original = { ...request, text: "漢🙂\u0000\n".repeat(1000) };
+  cache.measure(original);
+  await Bun.sleep(0);
+  expect(samples[0].text.length).toBe(256);
+  expect(samples[0].text.startsWith("xxxx\n")).toBe(true);
+  expect(submitted[0].text).toBe(original.text);
+  cache.dispose();
+});

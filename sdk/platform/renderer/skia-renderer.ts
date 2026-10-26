@@ -1,3 +1,4 @@
+import type { TextMeasureScope } from "./skia-deferred-measure.ts";
 import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
 import type { TypographyState } from "./types.ts";
@@ -999,6 +1000,7 @@ export class SkiaTree {
         makeSvg: target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
       },
     );
+    this.painter.textPaintScope = (id) => this.#textPaintScope(id);
     this.painter.clientDecorated = () => this.clientDecorated;
     this.painter.paperScrollbar = () => {
       const paper = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette;
@@ -1352,6 +1354,17 @@ export class SkiaTree {
       this.#textMeasureScopes.set(id, scope);
     }
     return scope;
+  }
+
+  readonly #textPaintScopes = new WeakMap<TextMeasureScope, TextMeasureScope>();
+  #textPaintScope(id: WidgetId): TextMeasureScope {
+    const measured = this.#textMeasureScope(id);
+    let painted = this.#textPaintScopes.get(measured);
+    if (!painted) {
+      painted = { ...measured, changed: () => this.target.invalidate?.() };
+      this.#textPaintScopes.set(measured, painted);
+    }
+    return painted;
   }
 
   flush(expandedOnly = false): void {

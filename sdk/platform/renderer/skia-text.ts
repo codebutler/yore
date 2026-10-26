@@ -1,6 +1,12 @@
+import { SkiaTextTiles } from "./skia-text-tiles.ts";
+import { SkiaTextRasterThread } from "./skia-text-raster-thread.ts";
 import { hasModuleWorkerFactory } from "../make-worker.ts";
 import { SkiaMeasureThread } from "./skia-measure-thread.ts";
-import { SkiaDeferredMeasure, type TextMeasureScope } from "./skia-deferred-measure.ts";
+import {
+  SkiaDeferredMeasure,
+  ASYNC_TEXT_LENGTH,
+  type TextMeasureScope,
+} from "./skia-deferred-measure.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaCanvas as Canvas,
@@ -10,6 +16,7 @@ import type {
 import {
   SkiaParagraphText,
   type MissingGlyphSink,
+  type ParagraphRangeFormat,
   type ParagraphSelection,
   type ParagraphSelectionText,
   type StyledParagraph,
@@ -35,6 +42,8 @@ export class SkiaText {
   #measurementRevision = 0;
   readonly #fallbackIds = new Set<string>();
   #thread: SkiaMeasureThread | null = null;
+  #rasterThread: SkiaTextRasterThread | null = null;
+  #tiles: SkiaTextTiles | null = null;
   #deferred: SkiaDeferredMeasure | null = null;
   readonly #measurementListeners = new Set<() => void>();
   #assets: NativeFontAssets<NonNullable<TypographyState["family"]>>;
@@ -49,11 +58,24 @@ export class SkiaText {
   #resetDeferred(): void {
     this.#deferred?.dispose();
     this.#thread?.dispose();
+    this.#rasterThread?.dispose();
+    const tiles = this.#tiles;
     this.#deferred = null;
     this.#thread = null;
+    this.#tiles = null;
+    this.#rasterThread = null;
+    tiles?.dispose();
     // Browser CanvasKit owns its own worker; native's paragraph backend has
     // a separate asynchronous shaping contract and never starts a web worker.
     if (!hasModuleWorkerFactory()) return;
+    const raster = (this.#rasterThread = new SkiaTextRasterThread(this.#assets));
+    this.#tiles = new SkiaTextTiles(
+      this.kit,
+      (input, tile, selection) => raster.raster(input, tile, selection),
+      () => {
+        for (const listener of this.#measurementListeners) listener();
+      },
+    );
     const thread = (this.#thread = new SkiaMeasureThread(this.#assets));
     this.#deferred = new SkiaDeferredMeasure(
       ({ text, style, width, styled, wrap }) =>
@@ -104,11 +126,16 @@ export class SkiaText {
 
   /** A frame starts drawing (see `SkiaParagraphText.beginFrame`). */
   beginFrame(): void {
-    if (!this.#disposed) this.#paragraph.beginFrame();
+    if (!this.#disposed) {
+      this.#paragraph.beginFrame();
+      this.#tiles?.beginFrame();
+    }
   }
 
   get resourceCount(): number {
-    return this.#disposed ? 0 : 1 + this.#paragraph.resourceCount;
+    return this.#disposed
+      ? 0
+      : 1 + this.#paragraph.resourceCount + (this.#tiles?.resourceCount ?? 0);
   }
 
   /** Document fonts must be registered in the same provider that shapes them. */
@@ -260,8 +287,40 @@ export class SkiaText {
     styledPaint: StyledParagraphPaint | null = null,
     wrap: readonly WrapBand[] | null = null,
     selection: ParagraphSelection | null = null,
+    scope?: TextMeasureScope,
   ): TextMetrics {
     if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (
+      this.#tiles &&
+      text.length > ASYNC_TEXT_LENGTH &&
+      canvas.getDeviceClipBounds &&
+      canvas.getTotalMatrix
+    ) {
+      const metrics = this.#measure(text, style, width, styled, wrap, scope);
+      const colors: Record<string, readonly number[]> = {};
+      if (styled && styledPaint) {
+        const formats: readonly ParagraphRangeFormat[] = [
+          ...styled.state.ranges.map((r) => r.format),
+          ...styled.state.links.map((l) => l.hover ?? {}),
+        ];
+        for (const range of formats) {
+          for (const value of [range.foreground, range.background, range.decorationColor])
+            if (value !== undefined)
+              colors[JSON.stringify(value)] = Array.from(styledPaint.color(value));
+        }
+      }
+      this.#tiles.draw(
+        canvas,
+        { text, style, width, color: Array.from(paint.getColor()), colors, styled, wrap },
+        x,
+        top,
+        metrics,
+        selection,
+        styledPaint,
+        scope,
+      );
+      return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
+    }
     const metrics = this.#paragraph.draw(
       canvas,
       text,
@@ -428,8 +487,14 @@ export class SkiaText {
     this.#disposed = true;
     this.#deferred?.dispose();
     this.#thread?.dispose();
+    this.#rasterThread?.dispose();
     this.#measurementListeners.clear();
     const errors: unknown[] = [];
+    try {
+      this.#tiles?.dispose();
+    } catch (error) {
+      errors.push(error);
+    }
     try {
       this.#paragraph.dispose();
     } catch (error) {

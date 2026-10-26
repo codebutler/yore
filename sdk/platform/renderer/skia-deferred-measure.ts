@@ -60,7 +60,10 @@ export class SkiaDeferredMeasure {
       if (!hit.exact) hit.owners.set(scope, scope.version());
       return hit.metrics;
     }
-    const sample = text.slice(0, 256);
+    // Estimates must not cold-load fallback glyph paths for a binary/Unicode
+    // paragraph on the main thread. A same-length Latin proxy keeps styled
+    // offsets and hard breaks; the worker still measures the original text.
+    const sample = text.slice(0, 256).replace(/[^\x20-\x7e\t\n\r]/g, "x");
     const measured = this.sync({
       text: sample,
       style: style.vertical ? { ...style, vertical: false } : style,

@@ -43,6 +43,7 @@ import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import { onWindowTitlePress } from "./windows/internal/window-title.ts";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.ts";
 import { pickPath } from "./dialog/internal/file-picker.ts";
+import { getProc, maybeQuit } from "./apps.ts";
 import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
 import { getInstanceWindow } from "./windows/mount.ts";
@@ -63,7 +64,6 @@ import {
   consumeRestoredDocumentEdited,
   createDraft as createPolicyDraft,
   currentPath as policyCurrentPath,
-  DOCUMENT_LIBRARY_ROOT,
   draftsDir,
   ensureDraftsDir as ensurePolicyDraftsDir,
   isDraftPath as policyIsDraftPath,
@@ -75,7 +75,14 @@ import {
   type DocumentCfg,
 } from "./documents/model.ts";
 
-export type { DocWin, DocumentCfg, ExporterCfg } from "./documents/model.ts";
+export type {
+  DocWin,
+  DocumentCfg,
+  DocumentSource,
+  DocumentSourceItem,
+  DocumentTemplate,
+  ExporterCfg,
+} from "./documents/model.ts";
 
 // Typed document policy for editors; applications need not reach into windows/internal.
 export {
@@ -170,11 +177,11 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
     ...(documentCfg.canCreate === false
       ? []
       : [
-          documentCfg.newDocument
-            ? new Menu("New…").onClick(() => documentCfg.newDocument?.(win))
+          documentCfg.templates?.length
+            ? new Menu("New…").onClick(() => void openDocumentDialog(documentCfg, win, "new"))
             : new Menu("New").onClick(() => doNew(documentCfg)),
         ]),
-    new Menu("Open…").onClick(() => doOpen(documentCfg)),
+    new Menu("Open…").onClick(() => void openDocumentDialog(documentCfg, win, "open")),
     // Filled as it opens, so an empty Recents is still a (disabled) submenu.
     liveMenu("Recents", () =>
       recents.map((p) => new Menu(literalCaption(basename(p))).onClick(() => documentCfg.open(p))),
@@ -347,8 +354,17 @@ export function installDocumentWindow(
     get beforeClose() {
       return current().beforeClose;
     },
-    get newDocument() {
-      return current().newDocument;
+    get fileAccept() {
+      return current().fileAccept;
+    },
+    get templates() {
+      return current().templates;
+    },
+    get sources() {
+      return current().sources;
+    },
+    get help() {
+      return current().help;
     },
     get exporter() {
       return current().exporter;
@@ -549,24 +565,100 @@ async function doNew(documentCfg: DocumentCfg) {
   documentCfg.open(path);
 }
 
-async function doOpen(documentCfg: DocumentCfg) {
-  let start = "/Home";
-  if (documentCfg.canCreate !== false) {
-    start = `${DOCUMENT_LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
-    try {
-      await ensurePolicyDraftsDir({ ...documentCfg, vfs: documentVfs(documentCfg) });
-    } catch {
-      start = "/Home";
-    }
-  }
-  const picked = await pickPath({
-    title: `Open ${documentCfg.appLabel}`,
-    mode: "file",
-    startPath: start,
-    okLabel: "Open",
+/** How `chooseDocument` shows the document dialog. */
+export interface DocumentDialogOptions {
+  /** The window it is a sheet on; none: a centered screen modal. */
+  readonly parent?: SemanticWindow | null;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  readonly signal?: AbortSignal;
+  /** "new" opens on the New tab; "open" (the default) on Recent, or on
+   *  Existing when there are no recents. */
+  readonly tab?: "new" | "open";
+}
+
+/** Show the document dialog and open what the user picks: a template becomes
+ *  a new draft, an existing document opens through `cfg.open`. Resolves true
+ *  when something was opened. */
+export async function chooseDocument(
+  documentCfg: DocumentCfg,
+  options: DocumentDialogOptions = {},
+): Promise<boolean> {
+  const [{ showDocumentDialog }, recents] = await Promise.all([
+    import("./documents/internal/document-dialog.ts"),
+    presentRecents(documentCfg),
+  ]);
+  const choice = await showDocumentDialog(documentCfg, {
+    parent: options.parent ?? null,
+    signal: options.signal,
+    tab: options.tab ?? "open",
+    recents,
   });
-  if (!picked) return;
-  await documentCfg.open(picked);
+  if (choice === "help") {
+    documentCfg.help?.();
+    return false;
+  }
+  if (!choice) return false;
+  if (choice.kind === "file") {
+    await documentCfg.open(choice.path);
+    return true;
+  }
+  const body = choice.template.draftBody ? await choice.template.draftBody() : undefined;
+  const path = await createDraft(
+    body === undefined ? documentCfg : { ...documentCfg, draftBody: body },
+  );
+  await documentCfg.open(path);
+  return true;
+}
+
+// One launch dialog per app: a second Start-menu launch joins the first.
+const launches = new Map<string, Promise<boolean>>();
+
+/** A launch with no file, for an app whose window always shows a document:
+ *  the document dialog as a screen modal owned by the app's process. When
+ *  nothing opens, the app quits unless something else keeps it running —
+ *  there is never an empty window. Resolves true when a document opened. */
+export function launchDocumentDialog(
+  app: string,
+  documentCfg: DocumentCfg,
+  options: Pick<DocumentDialogOptions, "tab"> = {},
+): Promise<boolean> {
+  const inFlight = launches.get(app);
+  if (inFlight) return inFlight;
+  const launch = (async () => {
+    let opened = false;
+    try {
+      opened = await chooseDocument(documentCfg, { ...options, signal: getProc(app).signal });
+    } finally {
+      launches.delete(app);
+      // After the launch that awaited this settles: an empty process ends.
+      if (!opened) setTimeout(() => maybeQuit(app), 0);
+    }
+    return opened;
+  })();
+  launches.set(app, launch);
+  return launch;
+}
+
+/** Remember `path` among the app's recent documents, for an app that opens
+ *  documents without a document window (a document window records its own). */
+export function noteDocumentRecent(documentCfg: DocumentCfg, path: string): void {
+  noteRecent(documentCfg, path);
+}
+
+async function openDocumentDialog(
+  documentCfg: DocumentCfg,
+  win: DocWin,
+  tab: "new" | "open",
+): Promise<void> {
+  try {
+    await chooseDocument(documentCfg, { parent: win, tab });
+  } catch (error) {
+    console.error("[document] open failed:", error);
+    await alertDialog(`${documentCfg.appLabel} can't open that document.\n\n${String(error)}`, {
+      title: "Open",
+      parent: win,
+    });
+  }
 }
 
 async function doSave(win: DocWin, documentCfg: DocumentCfg) {

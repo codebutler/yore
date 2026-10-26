@@ -4,8 +4,12 @@
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import * as files from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
-import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
-import type { DocumentCfg } from "../../sdk/system/documents.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
+import {
+  chooseDocument,
+  launchDocumentDialog,
+  type DocumentCfg,
+} from "../../sdk/system/documents.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildViewerView } from "./view.ts";
@@ -32,18 +36,9 @@ export function create() {
     fileIcon: "px-file-text",
     folderIcon: "px-sunglasses",
     canCreate: false,
+    fileAccept: ".pdf,.obj",
     open: (path) => show(path),
   };
-
-  async function pickDocument(): Promise<void> {
-    const path = await openFileDialog({
-      title: "Open Document",
-      okLabel: "Open",
-      folder: "/",
-      fileAccept: ".pdf,.obj",
-    });
-    if (path && !retired) await show(path);
-  }
 
   async function open(path: string, id: string, format: "pdf" | "obj"): Promise<void> {
     const { win, value } = await mountToolkitInstanceWindow(
@@ -69,7 +64,7 @@ export function create() {
           onZoomOut: () => engine?.zoomOut(),
           onZoomIn: () => engine?.zoomIn(),
           onFind: () => engine?.openFind(),
-          onOpen: () => void pickDocument(),
+          onOpen: () => void chooseDocument(documentCfg, { parent: window }),
           onPageCommit: (raw) => engine?.commitPageInput(raw),
           onZoomChange: (v) => engine?.onZoomChange(v),
           onOutlineSelect: (key) => engine?.onOutlineSelect(key),
@@ -77,7 +72,7 @@ export function create() {
           onSearchEnter: (shift) => engine?.onSearchEnter(shift),
           onMatchClick: (key) => engine?.onMatchClick(key),
         });
-        engine = mountViewerEngine(window, view, show);
+        engine = mountViewerEngine(window, view);
         return engine;
       },
     );
@@ -110,7 +105,7 @@ export function create() {
         for (const entry of entries.values()) showWindowGroup(entry.win);
         return;
       }
-      await pickDocument();
+      await launchDocumentDialog("viewer", documentCfg);
       return;
     }
     const file = await files.stat(path);

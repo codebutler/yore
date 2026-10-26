@@ -663,6 +663,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
             }
           : put,
       setStates: states.set,
+      previewState: states.preview,
       get(key) {
         const row = rows.get(key);
         if (!row && !(key in values)) {

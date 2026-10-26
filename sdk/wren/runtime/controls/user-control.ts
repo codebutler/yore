@@ -169,6 +169,7 @@ export function surfaceInstance(
   return {
     widget,
     setStates: states.set,
+    previewState: states.preview,
     ...(slot ? { slot } : {}),
     set(prop, value) {
       values[prop] = value;

@@ -12,7 +12,7 @@ import type { KeyStrokeSample, Widget } from "../../../gui/toolkit.ts";
 import type { DesignerControl } from "../../bindings/designer.ts";
 import { lineage, type ClassDesc, type EventDesc } from "../../bindings/define.ts";
 import { designRows } from "../../bindings/model.ts";
-import type { StateLooks } from "../state-looks.ts";
+import type { StateLooks, StateName } from "../state-looks.ts";
 
 export type PropValue = string | number | boolean | null;
 
@@ -87,6 +87,10 @@ export interface AnyControlInstance {
    *  the widget's own state styles; `{}` shows the widget's own. Idempotent.
    *  A form's builds call it with the control's stored looks. */
   setStates(states: StateLooks): void;
+  /** Paint the widget as if it were in `state` (a designer's preview of that
+   *  state's look); `null` puts it back to what it really is. Confined to the
+   *  control's own widget. */
+  previewState(state: StateName | null): void;
   /** A stored value, live at run time (what the user typed or picked). */
   get(prop: string): PropValue;
   /** Hear one of the widget's own events (Click, Change, Input…) with the

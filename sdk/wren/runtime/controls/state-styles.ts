@@ -11,12 +11,15 @@
 
 import type { Widget } from "../../../gui/toolkit.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { setPreviewState } from "../../../gui/internal/preview-state.ts";
 import type { NamedPaintStates } from "../../../platform/renderer/types.ts";
-import { composeStates, stateDebug, type StateLooks } from "../state-looks.ts";
+import { composeStates, stateDebug, type StateLooks, type StateName } from "../state-looks.ts";
 
 export interface StateStyles {
   /** Show these looks (idempotent; `{}` shows the widget's own states). */
   set(looks: StateLooks): void;
+  /** Paint the widget as if it were in `state` (null: as it really is). */
+  preview(state: StateName | null): void;
   /** Run `change`, which may restyle the widget's face, keeping the looks
    *  over whatever states the face ends with. */
   reface(change: () => void): void;
@@ -39,6 +42,7 @@ export function stateStyles(widget: Widget): StateStyles {
       looks = next;
       write();
     },
+    preview: (state) => setPreviewState(widget, state),
     reface(change) {
       if (!shown()) {
         change();
@@ -46,9 +50,13 @@ export function stateStyles(widget: Widget): StateStyles {
         return;
       }
       kernel.paint({ states: Object.keys(base).length ? base : undefined });
-      change();
-      base = current();
-      write();
+      // A setter that throws still leaves the widget with its looks on.
+      try {
+        change();
+      } finally {
+        base = current();
+        write();
+      }
     },
   };
 }

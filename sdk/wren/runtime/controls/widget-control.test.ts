@@ -616,4 +616,18 @@ describe("state looks on a control's widget", () => {
     control.dispose();
     face.dispose();
   });
+
+  test("previewState paints the widget in a state, and null puts it back", () => {
+    const control = BUILTIN_CONTROLS.type("Button").build("design", {});
+    expect(control.widget.state.paint.previewState).toBeUndefined();
+    control.previewState("selected");
+    expect(control.widget.state.paint.previewState).toBe("selected");
+    // The looks are separate: showing a state does not change them.
+    control.setStates({ selected: { opacity: 0.5 } });
+    expect(control.widget.state.paint.previewState).toBe("selected");
+    control.previewState(null);
+    expect(control.widget.state.paint.previewState).toBeUndefined();
+    expect(control.widget.state.paint.states?.selected).toBeDefined();
+    control.dispose();
+  });
 });

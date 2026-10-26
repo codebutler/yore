@@ -1,0 +1,51 @@
+sdk/platform/renderer/layout-delta.test.ts
+  s_b651f3ce5be8bc::t_519a9caac8088e 1-27,34-114,116-120,122-141,143-168
+  s_b651f3ce5be8bc::t_55035371247769 28-33
+  s_b651f3ce5be8bc::t_3bb7a48363737f 115,121,142
+sdk/platform/renderer/skia-layout-thread.ts
+  s_b651f3ce5be8bc::t_55035371247769 191-193
+  s_b651f3ce5be8bc::t_33e49fc7f002c5 70-72,80,82-85,118,295-296
+sdk/platform/renderer/retained-scene.ts
+  s_b651f3ce5be8bc::t_713c3de3665b0f 42,152-159,162-169,246
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_b651f3ce5be8bc::t_124c93bc0cdb7a 1-101,103-130,137-200,204,206-257,262,271-273,276-374,376,378,380-384,386-387,389-414,416-451,455-513,520-523,528-543
+  s_b651f3ce5be8bc::t_ad07018d7d0fd7 131-136,201-203,205,258-261,263-270,274-275,375,377,379,385,388,415,452-454,514-519
+  s_b651f3ce5be8bc::t_55035371247769 102,524-527
+sdk/platform/renderer/skia-layout-thread-debug.ts
+  s_b651f3ce5be8bc::t_f7330d3a480a65 1-44,46-47,50-84,86-101
+  s_b651f3ce5be8bc::t_7c3f7bd995a247 45,48-49,85
+sdk/platform/renderer/skia-text.ts
+  s_b651f3ce5be8bc::t_135069ebd5f1bd 45-50
+sdk/platform/renderer/skia-layout-worker.ts
+  s_b651f3ce5be8bc::t_33e49fc7f002c5 33,36,117,154,229-234,237,242-243
+  s_b651f3ce5be8bc::t_55035371247769 63-73
+sdk/platform/renderer/skia-renderer.ts
+  s_b651f3ce5be8bc::t_a1f5d1f697db08 3843
+  s_b651f3ce5be8bc::t_f1339a8263c6a2 125-132,397-404,1314,1372-1448,1451,1470-1476,1478,1531-1536,1632-1642,1644-1645,1680,1716,1730,2659,2711,2836-2839,2860-2861,3161,3163,3165
+  s_b651f3ce5be8bc::t_0e442e4cbe7ffb 1488-1491
+  s_b651f3ce5be8bc::t_e422d6e2332de1 3840-3842,3844-3854,3856,3858-3901,3903-3909,3911,3913-3920,3922-3923
+  s_b651f3ce5be8bc::t_a47e0010cedd1d 3090-3094,3096-3104,3120-3121,3123-3131
+sdk/platform/renderer/skia-painter.ts
+  s_b651f3ce5be8bc::t_6cc2a64d0b2dc3 62,922,942-944
+sdk/platform/renderer/threaded-scene-layout.test.ts
+  s_b651f3ce5be8bc::t_55035371247769 79-82,112-115,118-120,122-125,128-131,134-137
+  s_b651f3ce5be8bc::t_7c905bf2e0a1e1 1-78,83-111,116-117,121,126-127,132-133,138-206
+sdk/platform/renderer/scene-layout.ts
+  s_b651f3ce5be8bc::t_1bf939de89f786 44,125-143,211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a35e87f400cc1fc5d7a716b082a9190f11ff9a0f",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

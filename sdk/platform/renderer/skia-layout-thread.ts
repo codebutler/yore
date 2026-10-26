@@ -67,19 +67,22 @@ export type LayoutToWorker =
       readonly type: "layout";
       readonly window: WidgetId;
       readonly seq: number;
-      readonly revision: number;
+      /** The generation of the layout main holds (0: none). The worker diffs
+       *  against its previous answer only when that answer was `base`. */
+      readonly base: number;
       readonly values: LayoutRequestValues;
     }
-  /** The main thread replaced its layout with one of its own: the next
-   *  delta must carry every node. */
-  | { readonly type: "resync"; readonly window: WidgetId }
   | { readonly type: "dispose"; readonly window: WidgetId };
 
 export interface LayoutDeltaMessage extends LaidOutDelta {
   readonly type: "laid-out";
   readonly window: WidgetId;
+  /** The request it answers; also the generation it produces. */
   readonly seq: number;
-  readonly revision: number;
+  /** The generation it applies to. */
+  readonly base: number;
+  /** Every node: applies whatever main holds. */
+  readonly full: boolean;
   readonly passes: number;
   readonly motionActive: boolean;
   /** The worker's time for this layout: the flush, and the diff. */
@@ -112,8 +115,7 @@ export interface LayoutThreadWindow {
   readonly fontRevision: number;
   fonts(fonts: LayoutFonts, revision: number): void;
   patches(batch: readonly RenderPatch[]): void;
-  layout(seq: number, revision: number, values: LayoutRequestValues): void;
-  resync(): void;
+  layout(seq: number, base: number, values: LayoutRequestValues): void;
   dispose(): void;
 }
 
@@ -186,7 +188,9 @@ class LayoutWorker {
         return;
       }
       case "ready":
-        layoutThreadTrace(`worker ${this.index} ready: kit ${round(data.kitMs)} ms, fonts ${round(data.fontsMs)} ms`);
+        layoutThreadTrace(
+          `worker ${this.index} ready: kit ${round(data.kitMs)} ms, fonts ${round(data.fontsMs)} ms`,
+        );
         return;
       case "laid-out":
         this.inFlight = Math.max(0, this.inFlight - 1);
@@ -288,11 +292,8 @@ export function attachLayoutThread(
     patches(batch) {
       if (!disposed) worker.post({ type: "patches", window, batch });
     },
-    layout(seq, revision, values) {
-      if (!disposed) worker.post({ type: "layout", window, seq, revision, values });
-    },
-    resync() {
-      if (!disposed) worker.post({ type: "resync", window });
+    layout(seq, base, values) {
+      if (!disposed) worker.post({ type: "layout", window, seq, base, values });
     },
     dispose() {
       if (disposed) return;

@@ -39,6 +39,7 @@ export class RetainedScene {
   readonly #nodes = new Map<WidgetId, MutableNode>();
   #disposed = false;
   #revision = 0;
+  readonly #appliedListeners = new Set<(patches: readonly RenderPatch[]) => void>();
   readonly rootId: WidgetId;
 
   constructor(root: RenderSnapshot) {
@@ -148,8 +149,24 @@ export class RetainedScene {
     this.#nodes.delete(id);
   }
 
+  /** Hear every batch this scene applies, after it applied it (or as far as
+   *  it got: a replica that applies the same batch fails at the same patch).
+   *  A layout worker's replica scene follows this one through it (#1974). */
+  onApplied(listener: (patches: readonly RenderPatch[]) => void): () => void {
+    this.#appliedListeners.add(listener);
+    return () => this.#appliedListeners.delete(listener);
+  }
+
   apply(patches: readonly RenderPatch[]): void {
     this.#assertLive();
+    try {
+      this.#apply(patches);
+    } finally {
+      for (const listener of this.#appliedListeners) listener(patches);
+    }
+  }
+
+  #apply(patches: readonly RenderPatch[]): void {
     let changed = false;
     // A batch that throws part-way still advances the revision for what it
     // already changed: cached layout must not outlive that state.
@@ -226,6 +243,7 @@ export class RetainedScene {
 
   dispose(): void {
     if (this.#disposed) return;
+    this.#appliedListeners.clear();
     this.#nodes.clear();
     this.#disposed = true;
   }

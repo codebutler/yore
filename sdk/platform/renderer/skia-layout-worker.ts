@@ -30,8 +30,10 @@ interface WindowLayout {
   readonly scene: RetainedScene;
   readonly layout: SceneLayout;
   readonly motion: SkiaWidgetMotion;
+  /** The output of the last answer, and its generation (its request's seq). */
   previous: Map<WidgetId, LaidOutNode>;
   previousViewports: Map<WidgetId, Rect>;
+  previousGeneration: number;
   fontRevision: number;
 }
 
@@ -58,16 +60,18 @@ const NO_INTERACTION: WidgetPaintContext = Object.freeze({
 });
 
 scope.onmessage = ({ data }) => {
-  chain = chain.then(() => handle(data)).catch((error: unknown) => {
-    const window = "window" in data ? data.window : undefined;
-    if (window !== undefined) windows.get(window)?.layout.dispose();
-    if (window !== undefined) windows.delete(window);
-    scope.postMessage({
-      type: "error",
-      ...(window !== undefined ? { window } : {}),
-      error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+  chain = chain
+    .then(() => handle(data))
+    .catch((error: unknown) => {
+      const window = "window" in data ? data.window : undefined;
+      if (window !== undefined) windows.get(window)?.layout.dispose();
+      if (window !== undefined) windows.delete(window);
+      scope.postMessage({
+        type: "error",
+        ...(window !== undefined ? { window } : {}),
+        error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+      });
     });
-  });
 };
 scope.postMessage({ type: "loaded" });
 
@@ -110,6 +114,7 @@ async function handle(data: LayoutToWorker): Promise<void> {
         motion: new SkiaWidgetMotion(),
         previous: new Map(),
         previousViewports: new Map(),
+        previousGeneration: -1,
         fontRevision,
       });
       return;
@@ -124,14 +129,6 @@ async function handle(data: LayoutToWorker): Promise<void> {
         if (patch.type !== "children" && patch.type !== "dispose" && !entry.scene.has(patch.id))
           continue;
         entry.scene.apply([patch]);
-      }
-      return;
-    }
-    case "resync": {
-      const entry = windows.get(data.window);
-      if (entry) {
-        entry.previous = new Map();
-        entry.previousViewports = new Map();
       }
       return;
     }
@@ -154,7 +151,7 @@ function layOut(
   window: WidgetId,
   entry: WindowLayout,
   measure: SkiaText,
-  request: { readonly seq: number; readonly revision: number; readonly values: LayoutRequestValues },
+  request: { readonly seq: number; readonly base: number; readonly values: LayoutRequestValues },
 ): LayoutDeltaMessage {
   const started = performance.now();
   const { values } = request;
@@ -229,14 +226,21 @@ function layOut(
       }
     }
   });
-  const delta = diffLaidOut(entry.previous, next, entry.previousViewports, viewports);
+  // Diff against the previous answer only when main holds it; otherwise
+  // (main laid out on its own, or dropped an answer) send every node.
+  const full = request.base !== entry.previousGeneration;
+  const delta = full
+    ? diffLaidOut(new Map(), next, new Map(), viewports)
+    : diffLaidOut(entry.previous, next, entry.previousViewports, viewports);
   entry.previous = next;
   entry.previousViewports = viewports;
+  entry.previousGeneration = request.seq;
   return {
     type: "laid-out",
     window,
     seq: request.seq,
-    revision: request.revision,
+    base: request.base,
+    full,
     passes: entry.layout.lastFlushPasses,
     motionActive: entry.motion.active,
     layoutMs,

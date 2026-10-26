@@ -59,7 +59,7 @@ import type {
   PaintState,
 } from "./types.ts";
 import { RetainedScene } from "./retained-scene.ts";
-import { SceneLayout } from "./scene-layout.ts";
+import type { LaidOutScene } from "./scene-layout.ts";
 import type { SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import type { ParagraphSelection } from "./skia-paragraph.ts";
@@ -919,7 +919,7 @@ export class SkiaPainter {
   paint(
     canvas: Canvas,
     scene: RetainedScene,
-    layout: SceneLayout,
+    layout: LaidOutScene,
     pendingSliders?: ReadonlySet<WidgetId>,
     progressStarts?: Map<WidgetId, number>,
   ): void {
@@ -939,6 +939,9 @@ export class SkiaPainter {
       if (bodies.length === 1) frameBodies.add(bodies[0]);
     });
     const visit = (id: typeof scene.rootId, inherited: RgbColor) => {
+      // A threaded window's node with no layout yet is drawn when its
+      // layout lands (#1974); a synchronous layout has every attached node.
+      if (!layout.has(id)) return;
       const node = scene.get(id),
         item = layout.get(id);
       let style = item.paint;

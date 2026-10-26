@@ -1,0 +1,68 @@
+blog/assets/charging-the-window-that-froze-the-desktop/per-window-cost.svg
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-65
+scripts/bench-window-budget.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-159
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-859
+blog/2026-10-26-charging-the-window-that-froze-the-desktop.md
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-173
+sdk/system/files/internal/file-opener.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 16-17,37-42,103-104,120-147,201-203,206,222-225,338-340,351
+sdk/system/files/internal/plugins/mega-drive.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-26
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 21,351-361,465,469,473,663-666,746-749
+sdk/platform/window-budget.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-507
+sdk/platform/renderer/skia-renderer.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 127,1379-1385,1421-1424,1453-1480,1482,1503,2502-2504,2524,2573,2584-2597,2604-2607,2614,2628,2632-2634,2648
+sdk/gui/internal/input-routing-scope.test.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 10-11,69-102
+  s_4283cc4f728252::t_8dc10f99cd0c44 103-104
+shell/file-manager/icon-menu.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 246
+blog/feed.xml
+  s_4283cc4f728252::t_9c1d2f4e666e6c 8-26
+sdk/gui/widget-kernel.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 23-28,2303,2307,2323,2400,2411,2415,2417,2431,3372-3374,3438,3444-3470,3530-3540,3895-3899,5248,5257-5269
+  s_4283cc4f728252::t_5c9ffb3e5257b5 5270-5271
+sdk/platform/renderer/dom/dom-ui-environment.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 8,59-64,68-71
+sdk/platform/window-budget.test.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-211
+sdk/system/files/internal/file-opener-policy.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-49
+apps/retro/manifest.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 5-6
+sdk/platform/renderer/skia-window-budget.test.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-112
+sdk/system/files/internal/binary.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-11
+sdk/gui/internal/input-routing-scope.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 12,46-47,395-432,447
+sdk/system/files/internal/type-detect.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 2-3,6,20,98-124
+sdk/system/files/internal/plugins.js
+  s_4283cc4f728252::t_9c1d2f4e666e6c 66-69
+  s_4283cc4f728252::t_59c8677aac270a 65
+shell/file-manager/open-with-dialog.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 88
+sdk/system/files/internal/file-opener-policy.test.ts
+  s_4283cc4f728252::t_9c1d2f4e666e6c 1-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e4058169d5c3d734e901861b78cee8f99087cf6",
+  "prompts": {},
+  "sessions": {
+    "s_4283cc4f728252": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-3660-7760-a0a0-3230ce920fa4",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

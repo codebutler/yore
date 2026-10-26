@@ -1,0 +1,46 @@
+sdk/platform/renderer/skia-measure-thread.ts
+  s_4283cc4f728252::t_7aae56736a7312 22-28,43-46,55-59,64,86,88
+  s_4283cc4f728252::t_41dfd51223c483 89,95
+sdk/platform/renderer/skia-renderer.ts
+  s_4283cc4f728252::t_923b89300e0995 1365-1366
+  s_4283cc4f728252::t_1838ee2be4f207 1297,1329-1354,1369,1371,1442-1457
+blog/2026-10-26-a-paragraph-does-not-own-the-frame.md
+  s_4283cc4f728252::t_4894f269c75b6f 10,36-37,39-46,61-76
+sdk/platform/renderer/skia-paragraph.ts
+  s_4283cc4f728252::t_7aae56736a7312 336-337,341
+  s_4283cc4f728252::t_186da8fd1442b4 342
+sdk/platform/renderer/skia-deferred-measure.ts
+  s_4283cc4f728252::t_1838ee2be4f207 10,20,37,127-131,139-145,157-158,181-185,188-192,194,196-205,210-216
+  s_4283cc4f728252::t_7aae56736a7312 1,8-9,11-13,16-19,21-25,27-29,31-32,34-36,38-39,45-49,51,57,60,116-124,126,132-138,146-149,153-156,159-173,176,179,209,224-225,227
+sdk/platform/renderer/scene-layout.ts
+  s_4283cc4f728252::t_1838ee2be4f207 78,85,794,926,1106-1107,1114-1115,1187-1188,1628-1635
+sdk/platform/renderer/skia-paragraph-cache.test.ts
+  s_4283cc4f728252::t_2bc50161af0f9e 627-640
+  s_4283cc4f728252::t_85553dcd619875 615-616
+sdk/platform/renderer/skia-measure-cache.ts
+  s_4283cc4f728252::t_7aae56736a7312 14,17-35,55,59-62,64
+sdk/platform/renderer/skia-text-measure-debug.ts
+  s_4283cc4f728252::t_2bc50161af0f9e 3,10-12,40-53,55,65-66
+sdk/platform/renderer/skia-measure-cache.test.ts
+  s_4283cc4f728252::t_08770d8b851b73 84-86,89-92,95-101,105-228
+sdk/platform/renderer/skia-measure-thread.test.ts
+  s_4283cc4f728252::t_5cde38fb294f6c 3,5,32,90-116
+sdk/platform/renderer/skia-text.ts
+  s_4283cc4f728252::t_df0100148a9366 3,74,77,224,227,237,240-247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e8eef1c9484d9d822d21c6e342d2938cb4a94de5",
+  "prompts": {},
+  "sessions": {
+    "s_4283cc4f728252": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-3660-7760-a0a0-3230ce920fa4",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

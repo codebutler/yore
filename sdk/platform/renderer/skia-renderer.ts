@@ -2365,19 +2365,29 @@ export class SkiaWidgetRenderer
       if (!worker && !drawing) continue;
       tree.workerCanvases.delete(id);
       tree.drawingCanvases.delete(id);
-      this.#releasedCanvases.set(id, {
-        ...(worker ? { worker } : {}),
-        ...(drawing ? { drawing } : {}),
-      });
-      queueMicrotask(() => {
-        const released = this.#releasedCanvases.get(id);
-        if (!released) return;
-        this.#releasedCanvases.delete(id);
-        if (released.worker) closeWorkerCanvas(released.worker);
-        released.drawing?.image?.delete();
-        released.drawing?.surface?.dispose();
-      });
+      this.#parkCanvas(id, worker, drawing);
     }
+  }
+
+  /** Hold a canvas's worker or stream state for one microtask, for a root
+   *  that takes the canvas in the same turn; close it if none does. */
+  #parkCanvas(
+    id: WidgetId,
+    worker: SkiaWorkerCanvas | undefined,
+    drawing: SkiaDrawingCanvas | undefined,
+  ): void {
+    this.#releasedCanvases.set(id, {
+      ...(worker ? { worker } : {}),
+      ...(drawing ? { drawing } : {}),
+    });
+    queueMicrotask(() => {
+      const released = this.#releasedCanvases.get(id);
+      if (!released) return;
+      this.#releasedCanvases.delete(id);
+      if (released.worker) closeWorkerCanvas(released.worker);
+      released.drawing?.image?.delete();
+      released.drawing?.surface?.dispose();
+    });
   }
 
   /** A worker or stream Canvas inserted into `tree` keeps the surface it had
@@ -7388,12 +7398,12 @@ export class SkiaWidgetRenderer
     tree.scrollbarPointers.clear();
     for (const canvas of tree.canvasSurfaces.values()) canvas.dispose();
     tree.canvasSurfaces.clear();
-    for (const drawing of tree.drawingCanvases.values()) {
-      drawing.image?.delete();
-      drawing.surface?.dispose();
-    }
+    // Worker and stream canvases wait a microtask for another root that takes
+    // them in this turn (one moved out of this root before it flushed the
+    // move); the rest close then.
+    for (const id of new Set([...tree.workerCanvases.keys(), ...tree.drawingCanvases.keys()]))
+      this.#parkCanvas(id, tree.workerCanvases.get(id), tree.drawingCanvases.get(id));
     tree.drawingCanvases.clear();
-    for (const worker of tree.workerCanvases.values()) closeWorkerCanvas(worker);
     tree.workerCanvases.clear();
     for (const editor of tree.editors.values()) editor.dispose();
     tree.editors.clear();

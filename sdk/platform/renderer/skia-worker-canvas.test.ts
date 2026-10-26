@@ -508,9 +508,16 @@ function twoRoots(host: SkiaWorkerSurfaces) {
     due,
     a,
     b,
+    renderer,
     dispose() {
-      a.mounted.dispose();
-      b.mounted.dispose();
+      // A test that unmounted a tree behind its kernel leaves it unflushable.
+      for (const root of [a, b]) {
+        try {
+          root.mounted.dispose();
+        } catch {
+          // Its renderer tree is already gone.
+        }
+      }
       text.dispose();
       for (const surface of surfaces) surface?.dispose();
     },
@@ -631,6 +638,59 @@ test("a worker canvas taken back by its first root survives the second root's di
     expect(current.a.pixel()).toEqual([0, 0, 255, 255]);
     await Promise.resolve();
     expect(current.due).toEqual([0]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a worker canvas taken back by its first root survives the second root's disposal before the first flushes", async () => {
+  const { host, frames, log } = fakeHost();
+  const current = twoRoots(host);
+  try {
+    transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" });
+    current.b.root.child(current.canvas);
+    current.b.root.flush();
+    current.a.root.flush();
+    // Back to A, but B goes away before A has flushed the move.
+    // (The kernel flushes a root before unmounting it, which hands the canvas
+    // off through its release; a host may also unmount the tree directly.)
+    current.a.root.child(current.canvas);
+    current.renderer.unmount(current.b.tree);
+    current.a.root.flush();
+    // b's kernel still holds the release it never got to apply.
+    try {
+      current.b.mounted.dispose();
+    } catch {
+      // Its renderer tree is already gone.
+    }
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(log).toEqual(["open 4x3"]);
+    expect(current.a.tree.workerCanvases.size).toBe(1);
+    frames.push(solid([0, 0, 255, 255]));
+    commitCanvasWorkerFrame(current.canvas);
+    expect(current.a.pixel()).toEqual([0, 0, 255, 255]);
+    await Promise.resolve();
+    expect(current.due).toEqual([0]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a worker canvas nobody adopts from an unmounted root is still closed", async () => {
+  const { host, log } = fakeHost();
+  const current = twoRoots(host);
+  try {
+    transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" });
+    // The tree goes with the canvas still in it: parked, then closed.
+    current.renderer.unmount(current.a.tree);
+    expect(log).toEqual(["open 4x3"]);
+    await Promise.resolve();
+    expect(log).toEqual(["open 4x3", "close"]);
+    expect(current.b.tree.workerCanvases.size).toBe(0);
+    current.b.root.flush();
+    await Promise.resolve();
+    expect(log).toEqual(["open 4x3", "close"]);
   } finally {
     current.dispose();
   }

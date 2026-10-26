@@ -3422,8 +3422,8 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `bindReadOnly(_)` (Wren) — `bindReadOnly(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the text is read-only.
 - `getSelection()` → `gui/toolkit.TextControl.getSelection` — `getSelection() as TextRange or Null`. The selected characters, from and to (null when the field has no focus).
 - `setSelectionRange(_,_)` → `gui/toolkit.TextControl.setSelectionRange` — `setSelectionRange(start as Num, end as Num)`. Selects the characters from start up to end.
-- `editValue(_,_)` → `gui/toolkit.TextControl.editValue` — `editValue(value as String, start as Num)`. Replaces the characters from start up to end with value, as an edit the user can undo.
-- `editValue(_,_,_)` → `gui/toolkit.TextControl.editValue` — `editValue(value as String, start as Num, end as Num)`. Replaces the characters from start up to end with value, as an edit the user can undo.
+- `editValue(_,_)` → `gui/toolkit.TextControl.editValue` — `editValue(value as String, start as Num)`. Sets the text to value and selects from start up to end, as the user's input (onInput hears it). A field the renderer edits natively (the DOM's) does not keep it in its own undo history.
+- `editValue(_,_,_)` → `gui/toolkit.TextControl.editValue` — `editValue(value as String, start as Num, end as Num)`. Sets the text to value and selects from start up to end, as the user's input (onInput hears it). A field the renderer edits natively (the DOM's) does not keep it in its own undo history.
 - `clearValue()` → `gui/toolkit.TextControl.clearValue` — `clearValue()`. Empties the field.
 - `clear()` → `gui/toolkit.TextControl.clear` — `clear()`. Empties the field (the same as clearValue).
 - `autofocus()` → `gui/toolkit.TextControl.autofocus` — `autofocus()`. Gives the field the focus when it is shown.

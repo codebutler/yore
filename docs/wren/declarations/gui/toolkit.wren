@@ -2354,12 +2354,14 @@ class TextControl is Widget {
   // Selects the characters from start up to end.
   setSelectionRange(start as Num, end as Num) as TextControl
 
-  // Replaces the characters from start up to end with value, as an edit the
-  // user can undo.
+  // Sets the text to value and selects from start up to end, as the user's
+  // input (onInput hears it). A field the renderer edits natively (the DOM's)
+  // does not keep it in its own undo history.
   editValue(value as String, start as Num) as TextControl
 
-  // Replaces the characters from start up to end with value, as an edit the
-  // user can undo.
+  // Sets the text to value and selects from start up to end, as the user's
+  // input (onInput hears it). A field the renderer edits natively (the DOM's)
+  // does not keep it in its own undo history.
   editValue(value as String, start as Num, end as Num) as TextControl
 
   // Empties the field.

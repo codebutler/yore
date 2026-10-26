@@ -120,7 +120,7 @@ export const TextControl = defineClass("TextControl", {
     editValue: method(
       { value: t.string, start: t.num, end: t.optional(t.num) },
       t.void,
-      "Replaces the characters from start up to end with value, as an edit the user can undo.",
+      "Sets the text to value and selects from start up to end, as the user's input (onInput hears it). A field the renderer edits natively (the DOM's) does not keep it in its own undo history.",
       { fluent: true },
     ),
     clearValue: method({}, t.void, "Empties the field.", { fluent: true }),

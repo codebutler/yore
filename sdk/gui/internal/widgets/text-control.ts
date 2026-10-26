@@ -131,10 +131,15 @@ export class TextControl extends Widget {
     const value = this.getValue();
     const start = Math.min(selection?.start ?? value.length, value.length);
     const end = Math.min(selection?.end ?? value.length, value.length);
+    /** Replaces the field's selection as it is now (the clipboard is read
+     *  asynchronously; the text or selection may have moved meanwhile). */
     const replace = (text: string) => {
       if (this.lifecycle !== "mounted" || this.isReadOnly()) return;
       const now = this.getValue();
-      this.editValue(now.slice(0, start) + text + now.slice(end), start + text.length);
+      const current = this.textSelection();
+      const from = Math.min(current?.start ?? now.length, now.length);
+      const to = Math.min(current?.end ?? now.length, now.length);
+      this.editValue(now.slice(0, from) + text + now.slice(to), from + text.length);
     };
     switch (operation) {
       case "select-all":
@@ -147,8 +152,15 @@ export class TextControl extends Widget {
         if (end > start)
           void writeEditClipboard(value.slice(start, end))
             .then((written) => {
-              // Only while the field still holds what was copied.
-              if (written && this.getValue() === value) replace("");
+              // Only while the field still holds what was copied, selected.
+              const current = this.textSelection();
+              if (
+                written &&
+                this.getValue() === value &&
+                current?.start === start &&
+                current.end === end
+              )
+                replace("");
             })
             .catch(clipboardFailed);
         return;
@@ -288,7 +300,11 @@ export class TextControl extends Widget {
     return this.setTextSelection({ start, end });
   }
 
-  /** Replaces the characters from start up to end with value, as an edit the user can undo. */
+  /**
+   * Sets the text to value and selects from start up to end, as the user's
+   * input (onInput hears it). A field the renderer edits natively (the
+   * DOM's) does not keep it in its own undo history.
+   */
   editValue(value: string, start: number, end = start): this {
     this.value(value).setSelectionRange(start, end);
     for (const handler of this.#inputHandlers) handler(value);

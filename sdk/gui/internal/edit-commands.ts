@@ -12,11 +12,11 @@
 // back before it runs a command). A text field keeps its editing keys (⌘C,
 // ⌘Z…) for itself, so a chord here runs only when nothing focused answers it.
 
-import { effect, signal, untrack, type Dispose } from "../../std/signal.ts";
+import { computed, effect, root, signal, untrack, type Dispose } from "../../std/signal.ts";
 import { Command } from "../commands.ts";
 import { standardChord } from "../shortcuts.ts";
 import type { WidgetNode } from "../widget-kernel.ts";
-import { EDIT_OPERATIONS } from "./edit-operations.ts";
+import { EDIT_OPERATIONS, claimsEditingKeys } from "./edit-operations.ts";
 import { inputRoutingScopeFor } from "./input-routing-scope.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Widget, runEditOperation, type EditOperation } from "./widgets/widget.ts";
@@ -34,6 +34,9 @@ const EDIT_COMMANDS: Readonly<Record<EditOperation, { label: string; icon: strin
   paste: { label: "Paste", icon: "clipboard" },
   "select-all": { label: "Select All", icon: "square-dashed-cursor" },
 };
+
+/** The operations a text field's own history answers. */
+const HISTORY: readonly EditOperation[] = ["undo", "redo"];
 
 /** The command id of an editing operation (`edit.copy`). */
 export function editCommandId(operation: EditOperation): string {
@@ -84,30 +87,49 @@ export function addEditCommands(win: Window): Dispose {
     }),
   );
 
-  /** Who performs `operation` now: the first widget from the focus out to
-   *  the window that declares it, or null. A reactive read. */
-  const takerOf = (operation: EditOperation): Widget | null => {
+  /** Who performs each operation now: for each, the first widget from the
+   *  focus out to the window that declares it, or null. Undo and Redo stop
+   *  at a text field or editor (`claimsEditingKeys`): its history is the
+   *  one ⌘Z undoes, so a field without one (a DOM input) leaves them
+   *  disabled rather than undoing the document around it. One walk per
+   *  change, read by every command. */
+  const takersNow = (): ReadonlyMap<EditOperation, Widget> => {
+    const takers = new Map<EditOperation, Widget>();
+    // Operations no widget further out may take.
+    const closed = new Set<EditOperation>();
+    const visit = (widget: Widget) => {
+      const declared = widget.getEditOperations();
+      for (const operation of EDIT_OPERATIONS)
+        if (!takers.has(operation) && !closed.has(operation) && declared.includes(operation))
+          takers.set(operation, widget);
+      // A field's own history ends the walk for Undo and Redo.
+      if (claimsEditingKeys(widget)) for (const operation of HISTORY) closed.add(operation);
+    };
     let node = focused.get();
     if (node && node.lifecycle !== "mounted") node = null;
-    for (let at = node; at && at !== win; at = at.parent)
-      if (at instanceof Widget && at.getEditOperations().includes(operation)) return at;
-    return win.getEditOperations().includes(operation) ? win : null;
+    for (let at = node; at && at !== win; at = at.parent) if (at instanceof Widget) visit(at);
+    visit(win);
+    return takers;
   };
 
   const commands: Command[] = [];
-  for (const operation of EDIT_OPERATIONS) {
-    const { label, icon } = EDIT_COMMANDS[operation];
-    const command = new Command(editCommandId(operation), label)
-      .icon(icon)
-      .group(EDIT_COMMAND_GROUP)
-      .shortcut(standardChord(operation))
-      .onRun(() => {
-        const taker = untrack(() => takerOf(operation));
-        if (taker) runEditOperation(taker, operation);
-      });
-    stops.push(effect(() => void command.enabled(takerOf(operation) !== null)));
-    commands.push(command);
-  }
+  root((dispose) => {
+    stops.push(dispose);
+    const takers = computed(takersNow);
+    for (const operation of EDIT_OPERATIONS) {
+      const { label, icon } = EDIT_COMMANDS[operation];
+      const command = new Command(editCommandId(operation), label)
+        .icon(icon)
+        .group(EDIT_COMMAND_GROUP)
+        .shortcut(standardChord(operation))
+        .onRun(() => {
+          const taker = untrack(() => takers.get().get(operation));
+          if (taker) runEditOperation(taker, operation);
+        });
+      effect(() => void command.enabled(takers.get().has(operation)));
+      commands.push(command);
+    }
+  });
   for (const command of commands) win.addCommand(command);
   return () => {
     for (const stop of stops.splice(0)) stop();

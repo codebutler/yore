@@ -130,8 +130,14 @@ export class RichTextEditor extends Widget {
     const selected = selection !== null && selection.to > selection.from;
     const clipboard = clipboardAvailable();
     // A browser-owned history (the DOM's legacy editor) reads as null: its
-    // Undo and Redo stay its own keys.
-    const history = untrack(() => this.history());
+    // Undo and Redo stay its own keys. This can run inside a focus change,
+    // so a renderer that cannot answer means no history, not a failed change.
+    let history: ReturnType<RichTextEditor["history"]> = null;
+    try {
+      history = untrack(() => this.history());
+    } catch (error) {
+      console.warn("[edit-commands] the rich-text editor's history could not be read", error);
+    }
     const operations: EditOperation[] = [];
     if (editable && history && history.undo.length) operations.push("undo");
     if (editable && history && history.redo.length) operations.push("redo");

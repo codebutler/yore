@@ -444,7 +444,9 @@ test("a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All
     expect(enabled("cut")).toBe(true);
     expect(enabled("paste")).toBe(true);
     expect(enabled("select-all")).toBe(true);
-    // The field keeps its own history: Undo is nobody's here.
+    // The field keeps its own history: Undo is nobody's here, not even a
+    // window that declares one (that would undo the document, not the field).
+    win.editOperations(["undo", "redo"]);
     expect(enabled("undo")).toBe(false);
     expect(enabled("redo")).toBe(false);
     win.command("edit.copy")!.run();
@@ -468,5 +470,30 @@ test("a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All
   } finally {
     remove();
     environment.dispose();
+  }
+});
+
+test("a focused field's history owns Undo: the window's Undo waits until the focus leaves it", () => {
+  const input = new Input();
+  const button = new Button("Go");
+  const { win, inputs, focus, enabled, dispose } = setup(input, button);
+  try {
+    const log: string[] = [];
+    win.editOperations(["undo"]).onEditCommand((operation) => void log.push(`win ${operation}`));
+    focus(input);
+    // Nothing typed yet: the field has nothing to undo, and the window's
+    // document Undo is not reachable from inside it.
+    expect(enabled("undo")).toBe(false);
+    inputs.editing(input.id, { input: { type: "text", text: "hello" } });
+    expect(enabled("undo")).toBe(true);
+    win.command("edit.undo")!.run();
+    expect(input.getValue()).toBe("");
+    expect(log).toEqual([]);
+    focus(button);
+    expect(enabled("undo")).toBe(true);
+    win.command("edit.undo")!.run();
+    expect(log).toEqual(["win undo"]);
+  } finally {
+    dispose();
   }
 });

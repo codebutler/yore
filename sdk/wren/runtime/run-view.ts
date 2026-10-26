@@ -29,7 +29,6 @@ import {
   windowColor as bgWindow,
   type KeyStrokeSample,
   Window,
-  Style,
 } from "../../gui/toolkit.ts";
 import { colorOf } from "./controls/appearance.ts";
 import {
@@ -120,8 +119,6 @@ export interface RunView {
   parentOf(id: string): string | null;
   /** Whether every container around the control is visible and enabled. */
   reachable(id: string): boolean;
-  /** Give the form itself the focus (no control can take it). */
-  focusForm(): void;
   /** `this.add(b)` / `group1.add(b)`: place a control code made (or took off
    *  a form) on this form, in `parent` (null = the form), at its rect, on
    *  top of its siblings. */
@@ -206,9 +203,6 @@ function route(widget: Widget, to: InputRoute): void {
 
 export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   let window: Window | Widget | null = null;
-  // The form itself can hold the focus (never by Tab): when no control can,
-  // the keys still reach the form's KeyDown, as a VB6 form with no enabled
-  // control gets them.
   const form = new Box()
     .relative()
     .flexNone()
@@ -217,9 +211,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     .clip()
     // Its own stacking context: sendToBack gives a control a negative z-index,
     // which must stay above the form's background.
-    .z(0)
-    .tabIndex(-1)
-    .focusStyle(new Style().outline(transparentColor(), 0));
+    .z(0);
   // The form's BackColor is its window's background (the Form's own, which
   // code sets with `this.background = …`): the form box is transparent.
   /** Each placed control's widget. */
@@ -623,9 +615,6 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
         if (!c || !c.instance.widget.isVisible() || !c.instance.widget.isEnabled()) return false;
       }
       return true;
-    },
-    focusForm() {
-      form.focus();
     },
     addControl(control, parent, slot) {
       const { spec } = control;

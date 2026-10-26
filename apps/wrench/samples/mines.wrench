@@ -95,28 +95,30 @@ forms:
         KeyDown: formKeyDown
         Load: formLoad
     controls:
+      - id: c_toolbar
+        type: Toolbar
+        name: toolbar
+        x: 0
+        y: 0
+        width: 640
+        height: 34
+        tabIndex: 0
+        props:
+          widthSizing: fill
       - id: c_new
         type: Button
         name: newButton
-        x: 8
-        y: 4
-        width: 92
+        width: 30
         height: 26
-        tabIndex: 0
+        tabIndex: 1
+        parent: c_toolbar
         handlers:
           Click: newClick
         props:
-          text: New Game
-      - id: c_counter
-        type: Text
-        name: counter
-        x: 112
-        y: 8
-        width: 420
-        height: 22
-        tabIndex: 1
-        props:
-          text: "Mines 0 · Time 0"
+          text: ""
+          iconName: reload
+          look: tool
+          tooltip: New Game
       - id: c_board
         type: Canvas
         name: board
@@ -131,6 +133,46 @@ forms:
         props:
           heightSizing: fill
           widthSizing: fill
+      - id: c_status
+        type: StatusBar
+        name: statusBar
+        x: 0
+        y: 454
+        width: 640
+        height: 26
+        tabIndex: 3
+        props:
+          widthSizing: fill
+      - id: c_counter
+        type: Text
+        name: counter
+        width: 110
+        height: 20
+        tabIndex: 4
+        parent: c_status
+        props:
+          text: MINES 0
+          verticalAlignment: middle
+      - id: c_time
+        type: Text
+        name: timeText
+        width: 110
+        height: 20
+        tabIndex: 5
+        parent: c_status
+        props:
+          text: TIME 0
+          verticalAlignment: middle
+      - id: c_state
+        type: Text
+        name: stateText
+        width: 200
+        height: 20
+        tabIndex: 6
+        parent: c_status
+        props:
+          text: ""
+          verticalAlignment: middle
     menus: []
     code: |
       import "gui/form" for Form
@@ -149,7 +191,10 @@ forms:
           sync_()
         }
         sync_() {
-          counter.text = "Mines %(_game.remaining) · Time %(_game.seconds)  %(_game.phase)"
+          counter.text = "MINES %(_game.remaining)"
+          timeText.text = "TIME %(_game.seconds)"
+          var phase = _game.phase
+          stateText.text = phase == "won" ? "CLEARED!" : (phase == "lost" ? "BOOM" : (phase == "fresh" ? "READY" : ""))
           board.refresh()
         }
         newClick(e as Any) {
@@ -178,6 +223,7 @@ modules:
       import "gui/drawing" for Paint, Painter
       import "std/color" for Color
       import "std/font" for Font
+      import "system/audio" for Audio
       import "system/screen" for Screen
       import "random" for Random
 
@@ -256,6 +302,27 @@ modules:
           _phase = "fresh"
           _hit = -1
         }
+        // Each cue is a few synthesized tones on the desktop's sound.
+        sound_(cue as String) {
+          var at = Audio.now()
+          if (cue == "open") {
+            Audio.tone({"freq": 1800, "decay": 0.03, "volume": 0.06, "type": "noise"})
+          } else if (cue == "spread") {
+            Audio.tone({"type": "noise", "noise": "pink", "decay": 0.18, "volume": 0.08,
+              "filter": {"type": "bandpass", "freq": 2400, "endFreq": 800, "q": 1.2}})
+          } else if (cue == "flag") {
+            Audio.tone({"freq": 880, "duration": 0.04, "volume": 0.05, "type": "square"})
+          } else if (cue == "unflag") {
+            Audio.tone({"freq": 440, "duration": 0.04, "volume": 0.05, "type": "square"})
+          } else if (cue == "boom") {
+            Audio.tone({"freq": 120, "decay": 0.9, "volume": 0.14, "type": "noise"})
+            Audio.tone({"freq": 160, "endFreq": 40, "duration": 0.5, "volume": 0.1, "type": "sine"})
+          } else if (cue == "won") {
+            var notes = [523, 659, 784, 1047]
+            for (i in 0...4) Audio.tone({"freq": notes[i], "duration": 0.12, "volume": 0.07,
+              "type": "triangle", "at": at + i * 0.1})
+          }
+        }
         adjacent_(index as Num) {
           var result = []
           var row = (index / _cols).floor
@@ -332,6 +399,7 @@ modules:
             if (_state[i] == 1) return
             _state[i] = _state[i] == 2 ? 0 : 2
             _flags = _flags + (_state[i] == 2 ? 1 : -1)
+            sound_(_state[i] == 2 ? "flag" : "unflag")
             return
           }
           if (button != "left" || _state[i] != 0) return
@@ -339,8 +407,17 @@ modules:
             place_(i)
             _phase = "playing"
           }
+          var opened = _openCount
           reveal_(i)
+          if (_phase == "lost") {
+            sound_("boom")
+          } else if (_openCount - opened > 1) {
+            sound_("spread")
+          } else {
+            sound_("open")
+          }
           if (_phase == "playing" && _openCount == _total - _mines) {
+            sound_("won")
             _phase = "won"
             for (j in 0..._mine.count) {
               if (_mine[j] && _state[j] != 2) {
@@ -425,8 +502,9 @@ tests:
           var form = TestRun.open("MinesWindow")
           form.paint("board")
           form.pointer("board", "down", 100, 100)
-          Expect.value(form["counter"].text.contains("playing")).toEqual(true)
+          Expect.value(form["stateText"].text).toEqual("")
+          Expect.value(form["timeText"].text).toEqual("TIME 0")
           form.click("newButton")
-          Expect.value(form["counter"].text.contains("fresh")).toEqual(true)
+          Expect.value(form["stateText"].text).toEqual("READY")
         }
       }

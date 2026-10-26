@@ -1922,6 +1922,49 @@ describe("widget kernel", () => {
     mounted.dispose();
   });
 
+  test("no-focus keys reach the selected window's content, down and up, before its shortcut", () => {
+    const calls: string[] = [];
+    // A frame around its content, as a window frame is: the content hears
+    // the keys typed into the window while nothing in it has the focus.
+    class Frame extends WidgetNode {
+      override _rootKeyTarget(): WidgetNode | null {
+        return content;
+      }
+    }
+    const content = new WidgetNode("column").onKeyEvent((event) => {
+      calls.push(`${event.kind} ${event.key}`);
+      return event.key === "ArrowLeft" ? { type: "consume" } : undefined;
+    });
+    const window = new Frame("window");
+    window.append(content);
+    const renderer = new RecordingRenderer();
+    const mounted = window.mount(renderer, "desktop");
+    window.setWindowKeyHandler(() => (calls.push("shortcut"), { type: "consume" }));
+    window.setInputRouteLead(true);
+    const key = (kind: "down" | "up", name: string) =>
+      renderer.mounts[0].inputs.key({
+        kind,
+        key: name,
+        code: name,
+        keyCode: 0,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    expect(key("down", "ArrowLeft")).toMatchObject({ handled: true });
+    key("up", "ArrowLeft");
+    key("down", "9");
+    expect(calls).toEqual(["down ArrowLeft", "up ArrowLeft", "down 9", "shortcut"]);
+    mounted.dispose();
+  });
+
   test("native Button correlation allocates Enter per down and retains Space across unrelated keys", () => {
     const renderer = new RecordingRenderer({
       keyboardDelivery: "direct",

@@ -1,0 +1,55 @@
+sdk/system/windows/internal/responsiveness.test.ts
+  s_d54dc89e99e314::t_019a273a134e45 69
+  s_d54dc89e99e314::t_762b9c13c14183 66-68
+  s_d54dc89e99e314::t_4050d4d8c07465 70-72
+sdk/platform/renderer/skia-renderer.ts
+  s_d54dc89e99e314::t_5314e58e93dbd9 128,901-903,915-918,984-989,995-999,1003,1008-1026,1031-1044,1483,2698,7276
+  s_d54dc89e99e314::t_8beae2a4187667 929,954-956
+  s_d54dc89e99e314::t_9092f03fd4dc60 1027-1030
+sdk/platform/renderer/skia-progress.test.ts
+  s_d54dc89e99e314::t_8f2045aa666d89 247
+sdk/gui/internal/mounted-window-state.test.ts
+  s_d54dc89e99e314::t_0c736d9c498489 17
+sdk/platform/renderer/window-frame-contract.ts
+  s_d54dc89e99e314::t_0c736d9c498489 346-347
+sdk/system/windows/internal/not-responding.ts
+  s_d54dc89e99e314::t_0bfa2f686c8537 9-10,68-74,81
+  s_d54dc89e99e314::t_5314e58e93dbd9 22-24,31-34,42-48,51-64,75-77,82-85
+  s_d54dc89e99e314::t_9092f03fd4dc60 50
+  s_d54dc89e99e314::t_8f2045aa666d89 49
+  s_d54dc89e99e314::t_0c736d9c498489 1-8,11-21,25-30,35-41,65-67,78-80,86-87
+sdk/platform/renderer/skia-picture-cache.test.ts
+  s_d54dc89e99e314::t_9092f03fd4dc60 1-2,95-115
+sdk/gui/widget-kernel.ts
+  s_d54dc89e99e314::t_0c736d9c498489 377,2497
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_d54dc89e99e314::t_0c736d9c498489 1,78
+sdk/gui/internal/widgets/window.test.ts
+  s_d54dc89e99e314::t_0c736d9c498489 329
+sdk/system/windows/internal/responsiveness.ts
+  s_d54dc89e99e314::t_0bfa2f686c8537 16,23,37-38,49-50,62-72,76-77
+  s_d54dc89e99e314::t_0c736d9c498489 1-15,17-22,24-36,39-48,51-61,73-75,78-80
+sdk/gui/internal/mounted-window-state.ts
+  s_d54dc89e99e314::t_0c736d9c498489 80
+sdk/platform/window-work.ts
+  s_d54dc89e99e314::t_0c736d9c498489 1-16
+  s_d54dc89e99e314::t_1b843f0c17008e 17-19
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_d54dc89e99e314::t_bcc429411c42bd 478-499,1513,1580
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e3f9d1b0c7b246540f72b6277bfd27f9f2408cf",
+  "prompts": {},
+  "sessions": {
+    "s_d54dc89e99e314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a178f2-d02d-7113-8f91-f924cfe95895",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

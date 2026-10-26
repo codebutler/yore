@@ -1,0 +1,248 @@
+import { expect, test } from "bun:test";
+import { Box, type Window } from "../../../gui/toolkit.ts";
+import { recordingWindowEnvironment as recordingEnvironment } from "../../../gui/test-environment.ts";
+import { signal } from "../../../std/signal.ts";
+import {
+  createSemanticWindowMounts,
+  environmentDesktopWindowComposition,
+} from "./semantic-window-mounts.ts";
+import { DesktopWindowSystem } from "./desktop-window-system.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import {
+  addWindowCommands,
+  TILE_REGIONS,
+  windowFrameMenu,
+  windowSnapMenu,
+  type WindowCommandActions,
+} from "./window-commands.ts";
+import type { DesktopInfo } from "../../desktops.ts";
+
+function fixture(transients = false) {
+  const host = recordingEnvironment();
+  const system = new DesktopWindowSystem(host.scheduler, {
+    windowsChanged: () => {},
+    windowOpened: () => {},
+    windowClosing: () => {},
+    windowClosed: () => {},
+  });
+  const mounts = createSemanticWindowMounts(
+    { ...environmentDesktopWindowComposition(host.environment), transients },
+    system,
+    () => {},
+  );
+  return {
+    ...host,
+    system,
+    mounts,
+    dispose() {
+      mounts.dispose();
+      system.dispose();
+      host.environment.dispose();
+    },
+  };
+}
+
+function desktops(count: number): DesktopInfo[] {
+  return Array.from({ length: count }, (_, index) => ({ index, label: `Desktop ${index + 1}` }));
+}
+
+/** Window command actions that record what ran. */
+function fakeActions(count = 1) {
+  const calls: string[] = [];
+  const region = signal<string | null>(null);
+  const desk = signal(0);
+  const actions: WindowCommandActions = {
+    minimize: () => calls.push("minimize"),
+    toggleMaximize: () => calls.push("maximize"),
+    toggleCollapse: () => calls.push("collapse"),
+    snap: (_win, where) => {
+      calls.push(`snap:${where}`);
+      region.set(where);
+    },
+    snapRegion: () => region.get(),
+    close: () => calls.push("close"),
+    desktops: () => desktops(count),
+    windowDesktop: () => desk.get(),
+    moveToDesktop: (_win, index) => {
+      calls.push(`desktop:${index}`);
+      desk.set(index);
+    },
+  };
+  return { actions, calls, region, desk };
+}
+
+const WINDOW_IDS = [
+  "window.minimize",
+  "window.maximize",
+  "window.roll-up",
+  "window.tile",
+  "window.close",
+];
+
+test("every mounted window has the Window commands", async () => {
+  const host = fixture(true);
+  try {
+    const app = await host.mounts.mountWindow(
+      { app: "probe", title: "App", body: new Box() },
+      null,
+    );
+    expect(app.commands().map((command) => command.id)).toEqual(WINDOW_IDS);
+    expect(app.commands().every((command) => command.getGroup() === "Window")).toBe(true);
+    expect(app.commands().every((command) => command.isEnabled())).toBe(true);
+
+    // Abilities: no collapse, no roll-up; no minimize button, a disabled Minimize.
+    const plain = await host.mounts.mountWindow(
+      { app: "probe", title: "Plain", noCollapse: true, noMinimize: true, noClose: true },
+      null,
+    );
+    expect(plain.command("window.roll-up")).toBeNull();
+    expect(plain.command("window.minimize")?.isEnabled()).toBe(false);
+    expect(plain.command("window.close")?.isEnabled()).toBe(false);
+    expect(plain.command("window.maximize")?.isEnabled()).toBe(true);
+
+    // A dialog or a sheet is no app window.
+    const alert = await host.mounts.mountWindow(
+      { app: "probe", title: "Alert", dialog: "alert", modal: true },
+      null,
+    );
+    const sheet = await host.mounts.mountWindow({ app: "probe", title: "Sheet", sheet: app }, null);
+    expect(alert.commands()).toEqual([]);
+    expect(sheet.commands()).toEqual([]);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("tile left snaps the window", async () => {
+  const host = fixture();
+  try {
+    const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
+    for (const command of win.commands()) win.removeCommand(command.id);
+    const { actions, calls } = fakeActions();
+    const stop = addWindowCommands(win, actions);
+    const tile = win.command("window.tile")!;
+    const children = tile.getChildren();
+    expect(children.map((child) => child.id)).toEqual(
+      TILE_REGIONS.map(({ region }) => `window.tile-${region}`),
+    );
+    expect(children.map((child) => child.getLabel())).toEqual([
+      "Tile Window Left",
+      "Tile Window Right",
+      "Tile Window Top",
+      "Tile Window Bottom",
+      "Top Left",
+      "Top Right",
+      "Bottom Left",
+      "Bottom Right",
+    ]);
+    expect(children[0].getIcon()).toBe("snap-left");
+    expect(children[0].run()).toBe(true);
+    expect(calls).toEqual(["snap:left"]);
+    // The current tile is marked.
+    expect(children[0].isChecked()).toBe(true);
+    expect(children[1].isChecked()).toBe(false);
+    stop();
+    expect(win.commands()).toEqual([]);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("Maximize reads Restore while maximized", async () => {
+  const host = fixture();
+  try {
+    const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
+    const maximize = win.command("window.maximize")!;
+    const rollUp = win.command("window.roll-up")!;
+    expect(maximize.getLabel()).toBe("Maximize");
+    windowSystem(win).applyFrameState({ maximized: true });
+    expect(maximize.getLabel()).toBe("Restore");
+    windowSystem(win).applyFrameState({ maximized: false });
+    expect(maximize.getLabel()).toBe("Maximize");
+    expect(rollUp.getLabel()).toBe("Roll Up");
+    windowSystem(win).toggleCollapse();
+    expect(rollUp.getLabel()).toBe("Unroll");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("the Maximize right-click menu is the tile submenu", async () => {
+  const host = fixture();
+  try {
+    const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
+    const menu = windowSnapMenu(win)!;
+    const rows = menu.items();
+    expect(rows[0].getText()).toBe("Maximize");
+    expect(rows[1].isSeparator()).toBe(true);
+    expect(rows.slice(2).map((row) => row.getText())).toEqual(
+      win
+        .command("window.tile")!
+        .getChildren()
+        .map((child) => child.getLabel()),
+    );
+  } finally {
+    host.dispose();
+  }
+});
+
+test("move-to-desktop appears only with two desktops", async () => {
+  const host = fixture();
+  try {
+    const one = await host.mounts.mountWindow({ app: "probe", title: "One" }, null);
+    for (const command of one.commands()) one.removeCommand(command.id);
+    addWindowCommands(one, fakeActions(1).actions);
+    expect(one.command("window.move-to-desktop")).toBeNull();
+
+    const two = await host.mounts.mountWindow({ app: "probe", title: "Two" }, null);
+    for (const command of two.commands()) two.removeCommand(command.id);
+    const { actions, calls } = fakeActions(2);
+    addWindowCommands(two, actions);
+    expect(two.commands().map((command) => command.id)).toEqual([
+      "window.minimize",
+      "window.maximize",
+      "window.roll-up",
+      "window.tile",
+      "window.move-to-desktop",
+      "window.close",
+    ]);
+    const rows = two.command("window.move-to-desktop")!.getChildren();
+    expect(rows.map((row) => row.getLabel())).toEqual(["Desktop 1", "Desktop 2"]);
+    expect(rows.map((row) => row.isChecked())).toEqual([true, false]);
+    rows[1].run();
+    expect(calls).toEqual(["desktop:1"]);
+    expect(rows.map((row) => row.isChecked())).toEqual([false, true]);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("the titlebar menu lists the Window commands, then later groups", async () => {
+  const host = fixture();
+  try {
+    const win: Window = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
+    const rows = windowFrameMenu(win)!.items();
+    expect(rows.map((row) => row.getText())).toEqual([
+      "Minimize",
+      "Maximize",
+      "Roll Up",
+      "Tile",
+      "Close",
+    ]);
+    expect(rows[3].items().map((row) => row.getText())).toHaveLength(8);
+    const { Command } = await import("../../../gui/commands.ts");
+    win.addCommand(new Command("toolbar.show", "Hide Toolbar").group("Toolbar"));
+    const grouped = windowFrameMenu(win, ["Window", "Toolbar"])!.items();
+    expect(grouped.map((row) => (row.isSeparator() ? "—" : row.getText()))).toEqual([
+      "Minimize",
+      "Maximize",
+      "Roll Up",
+      "Tile",
+      "Close",
+      "—",
+      "Hide Toolbar",
+    ]);
+  } finally {
+    host.dispose();
+  }
+});

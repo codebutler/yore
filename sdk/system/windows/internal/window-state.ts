@@ -2,12 +2,15 @@
 // node. State follows the semantic Window lifetime across renderer hosts.
 
 import type { Window } from "../../../gui/toolkit.ts";
+import { signal } from "../../../std/signal.ts";
 import type { Dispose } from "../../../platform/lifecycle.ts";
 import type { WindowFrameAuthoredGeometry } from "../../../platform/renderer/window-frame-contract.ts";
 
 export interface WindowAnimationState {
   hideTimer: Dispose | null;
   animating: boolean;
+  /** The region the window is tiled to, or null. A reactive read: a menu row
+   *  that marks the current tile follows it. */
   snapRegion: string | null;
   preMaxRect: Pick<WindowFrameAuthoredGeometry, "left" | "top" | "width" | "height"> | null;
 }
@@ -17,7 +20,18 @@ const states = new WeakMap<Window, WindowAnimationState>();
 export function windowAnimationState(win: Window): WindowAnimationState {
   let state = states.get(win);
   if (!state) {
-    state = { hideTimer: null, preMaxRect: null, animating: false, snapRegion: null };
+    const region = signal<string | null>(null);
+    state = {
+      hideTimer: null,
+      preMaxRect: null,
+      animating: false,
+      get snapRegion() {
+        return region.get();
+      },
+      set snapRegion(value) {
+        region.set(value);
+      },
+    };
     states.set(win, state);
   }
   return state;

@@ -24,7 +24,9 @@ import type {
   WindowEffectsHost,
   WindowEffectRect,
 } from "../../../platform/renderer/window-effects.ts";
-import type { Window } from "../../../gui/toolkit.ts";
+import type { Menu, Window } from "../../../gui/toolkit.ts";
+import { addWindowCommands, windowFrameMenu, windowSnapMenu } from "./window-commands.ts";
+import { desktopList, moveWindowToDesktop, windowDesktop } from "../../desktops.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
@@ -498,56 +500,44 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     animationState(win).preMaxRect = null;
   }
 
-  const SNAP_MENU: Array<
-    | { readonly separator: true }
-    | {
-        readonly separator: false;
-        readonly region: string;
-        readonly label: string;
-        readonly icon: string;
-      }
-  > = [
-    { separator: false, region: "left", label: "Tile Window Left", icon: "px-snap-left" },
-    { separator: false, region: "right", label: "Tile Window Right", icon: "px-snap-right" },
-    { separator: false, region: "top", label: "Tile Window Top", icon: "px-snap-top" },
-    { separator: false, region: "bottom", label: "Tile Window Bottom", icon: "px-snap-bottom" },
-    { separator: true },
-    { separator: false, region: "top-left", label: "Top Left", icon: "px-snap-top-left" },
-    { separator: false, region: "top-right", label: "Top Right", icon: "px-snap-top-right" },
-    { separator: false, region: "bottom-left", label: "Bottom Left", icon: "px-snap-bottom-left" },
-    {
-      separator: false,
-      region: "bottom-right",
-      label: "Bottom Right",
-      icon: "px-snap-bottom-right",
-    },
-  ];
+  function openMenuAt(menu: Menu | null, x: number, y: number): void {
+    if (!menu) return;
+    void import("../../../gui/menu.ts").then(({ openMenu }) =>
+      openMenu({ menu, x, y }, desktopEnvironment()),
+    );
+  }
 
+  /** The Maximize button's right-click: Maximize/Restore and the Tile rows,
+   *  built from the window's own Window commands. */
   function openWindowSnapMenu(win: Window, anchor: WindowEffectRect): void {
     if (!win.canMaximize()) return;
-    const maximized = frameSystem(win).frameState().maximized;
-    const region = snapRegion(win);
-    void Promise.all([import("../../../gui/menu.ts"), import("../../../gui/toolkit.ts")]).then(
-      ([{ openMenu }, { Menu }]) => {
-        const menu = new Menu().add(
-          new Menu(maximized ? "Restore" : "Maximize")
-            .icon("expand")
-            .checked(maximized)
-            .onClick(() => void toggleMaximize(win)),
-        );
-        menu.add(new Menu().separator());
-        for (const item of SNAP_MENU)
-          menu.add(
-            "region" in item
-              ? new Menu(item.label)
-                  .icon(item.icon)
-                  .checked(region === item.region)
-                  .onClick(() => void snapWindow(win, item.region))
-              : new Menu().separator(),
-          );
-        openMenu({ menu, x: anchor.left, y: anchor.top + anchor.height + 2 }, desktopEnvironment());
-      },
+    openMenuAt(windowSnapMenu(win), anchor.left, anchor.top + anchor.height + 2);
+  }
+
+  /**
+   * Gives an app window its Window commands, and the titlebar's right-click
+   * menu built from them (where no `onContextMenu` handler of the window's
+   * own took the click). The disposer takes both away.
+   */
+  function bindWindowCommands(win: Window): () => void {
+    const removeCommands = addWindowCommands(win, {
+      minimize: minimizeWindow,
+      toggleMaximize,
+      toggleCollapse: (target) => void frameSystem(target).toggleCollapse(),
+      snap: snapWindow,
+      snapRegion,
+      close: (target) => void closeWindow(target),
+      desktops: desktopList,
+      windowDesktop,
+      moveToDesktop: moveWindowToDesktop,
+    });
+    const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) =>
+      openMenuAt(windowFrameMenu(win), x, y),
     );
+    return () => {
+      stopMenu();
+      removeCommands();
+    };
   }
 
   /** Rolls a window up to its titlebar (or, with `collapsed` false, down
@@ -601,6 +591,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     unmaximizeWindow,
     snapWindow,
     bindWindowFrameActions,
+    bindWindowCommands,
   };
 }
 export type WindowActions = ReturnType<typeof createWindowActions>;

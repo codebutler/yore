@@ -22,7 +22,7 @@ import { emit as busEmit } from "./bus.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import { desktopEffects } from "../platform/renderer/desktop-effects.ts";
 import type { Window } from "../gui/toolkit.ts";
-import { computed, effect, signal, type Signal } from "../std/signal.ts";
+import { computed, effect, signal, untrack, type Signal } from "../std/signal.ts";
 import { Box, Menu, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
@@ -32,6 +32,36 @@ let current = 0;
 let animating = false;
 let workspaces = new WeakMap<Window, number>();
 let sessionRevision = 0;
+// Bumped whenever the desktop list, the current desktop or a window's desktop
+// changes, so a reader in an effect (a Move to Desktop row) follows them.
+const placement = signal(0);
+function bumpPlacement() {
+  placement.set(untrack(() => placement.get()) + 1);
+}
+// Whether the virtual desktops are running (initVirtualDesktops): without
+// them there is one desktop.
+let running = false;
+
+/** One virtual desktop, as a menu or palette lists it. */
+export interface DesktopInfo {
+  /** Its position, from 0. */
+  readonly index: number;
+  /** What it is called ("Desktop 2"). */
+  readonly label: string;
+}
+
+/** The virtual desktops, in order: one when they are not running. A reactive read. */
+export function desktopList(): readonly DesktopInfo[] {
+  placement.get();
+  const count = running ? NUM_DESKTOPS : 1;
+  return Array.from({ length: count }, (_, index) => ({ index, label: `Desktop ${index + 1}` }));
+}
+
+/** The desktop a window is on, from 0. A reactive read. */
+export function windowDesktop(win: Window): number {
+  placement.get();
+  return workspaceOf(win);
+}
 
 function workspaceOf(win: Window) {
   return workspaces.get(win) ?? current;
@@ -70,6 +100,7 @@ export function isDesktopSwitching() {
 export function moveWindowToDesktop(win: Window, index: number) {
   workspaces.set(win, index);
   windowSystem(win).applyFrameState({ offDesktop: index !== current });
+  bumpPlacement();
   busEmit(TOPIC_WINDOWS_CHANGED);
 }
 
@@ -103,6 +134,7 @@ export async function switchToDesktop(target: number) {
   const select = (index: number) => {
     if (revision !== sessionRevision) return;
     current = index;
+    bumpPlacement();
     applyVisibility();
     updatePager();
     busEmit(TOPIC_WINDOWS_CHANGED);
@@ -144,6 +176,8 @@ export function initVirtualDesktops() {
   current = 0;
   animating = false;
   workspaces = new WeakMap();
+  running = true;
+  bumpPlacement();
   let disposed = false;
   // Activating a window that's parked on another desktop (app re-launch,
   // taskbar, etc.) spins the cube back to that desktop instead of doing
@@ -184,6 +218,8 @@ export function initVirtualDesktops() {
     if (sessionRevision === revision) {
       sessionRevision++;
       animating = false;
+      running = false;
+      bumpPlacement();
     }
     try {
       stopKeys();

@@ -1,0 +1,170 @@
+// window-commands.ts — the Window commands every app window carries, and the
+// menus built from them. Minimize, Maximize/Restore, Roll Up/Unroll, Tile ▸,
+// Move to Desktop ▸ and Close are ordinary `Command`s in group "Window", so the
+// title palette, the Maximize button's right-click menu and the titlebar's
+// right-click menu all list the same rows. The window system registers them
+// when it mounts an app window (never a dialog, sheet or alert), outside any
+// content generation, so a view rebuild keeps them.
+
+import { effect, type Dispose } from "../../../std/signal.ts";
+import { Command } from "../../../gui/commands.ts";
+import { Menu, type Window } from "../../../gui/toolkit.ts";
+import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
+import type { DesktopInfo } from "../../desktops.ts";
+
+/** The group the Window commands are filed under. */
+export const WINDOW_COMMAND_GROUP = "Window";
+
+/**
+ * The command groups the titlebar's right-click menu lists, in order, with a
+ * rule between groups. The Toolbar commands join here when they exist.
+ */
+export const FRAME_MENU_GROUPS: readonly string[] = [WINDOW_COMMAND_GROUP];
+
+/** The tile regions, with the labels and glyphs of the Maximize button's menu. */
+export const TILE_REGIONS: readonly {
+  readonly region: string;
+  readonly label: string;
+  readonly icon: string;
+}[] = [
+  { region: "left", label: "Tile Window Left", icon: "snap-left" },
+  { region: "right", label: "Tile Window Right", icon: "snap-right" },
+  { region: "top", label: "Tile Window Top", icon: "snap-top" },
+  { region: "bottom", label: "Tile Window Bottom", icon: "snap-bottom" },
+  { region: "top-left", label: "Top Left", icon: "snap-top-left" },
+  { region: "top-right", label: "Top Right", icon: "snap-top-right" },
+  { region: "bottom-left", label: "Bottom Left", icon: "snap-bottom-left" },
+  { region: "bottom-right", label: "Bottom Right", icon: "snap-bottom-right" },
+];
+
+/** What the Window commands do: the window system's own operations. */
+export interface WindowCommandActions {
+  minimize(win: Window): void;
+  toggleMaximize(win: Window): void;
+  toggleCollapse(win: Window): void;
+  snap(win: Window, region: string): void;
+  /** The region the window is tiled to, or null (a reactive read). */
+  snapRegion(win: Window): string | null;
+  close(win: Window): void;
+  /** The virtual desktops (a reactive read). */
+  desktops(): readonly DesktopInfo[];
+  /** The desktop the window is on (a reactive read). */
+  windowDesktop(win: Window): number;
+  moveToDesktop(win: Window, index: number): void;
+}
+
+/**
+ * Adds the Window commands to `win`, in palette order. Their labels and marks
+ * follow the window (Restore while maximized, the current tile, the current
+ * desktop); the returned disposer stops following and removes them.
+ */
+export function addWindowCommands(win: Window, actions: WindowCommandActions): Dispose {
+  const system = frameSystem(win);
+  const stops: Dispose[] = [];
+  const commands: Command[] = [];
+  const add = (command: Command) => {
+    command.group(WINDOW_COMMAND_GROUP);
+    commands.push(command);
+  };
+
+  add(
+    new Command("window.minimize", "Minimize")
+      .icon("minus")
+      .enabled(win.canMinimize())
+      .onRun(() => actions.minimize(win)),
+  );
+
+  const maximize = new Command("window.maximize", "Maximize")
+    .icon("expand")
+    .enabled(win.canMaximize())
+    .onRun(() => actions.toggleMaximize(win));
+  stops.push(
+    effect(() => {
+      maximize.label(system.watchFrameState()?.maximized ? "Restore" : "Maximize");
+    }),
+  );
+  add(maximize);
+
+  if (system.canCollapse()) {
+    const rollUp = new Command("window.roll-up", "Roll Up")
+      .icon("arrow-bar-up")
+      .onRun(() => actions.toggleCollapse(win));
+    stops.push(
+      effect(() => {
+        rollUp.label(system.watchFrameState()?.collapsed ? "Unroll" : "Roll Up");
+      }),
+    );
+    add(rollUp);
+  }
+
+  const tiles = TILE_REGIONS.map(({ region, label, icon }) => {
+    const tile = new Command(`window.tile-${region}`, label)
+      .icon(icon)
+      .group(WINDOW_COMMAND_GROUP)
+      .enabled(win.canMaximize())
+      .onRun(() => actions.snap(win, region));
+    stops.push(effect(() => void tile.checked(actions.snapRegion(win) === region)));
+    return tile;
+  });
+  add(
+    new Command("window.tile", "Tile").icon("grid-2x2").enabled(win.canMaximize()).submenu(tiles),
+  );
+
+  const desktops = actions.desktops();
+  if (desktops.length > 1) {
+    const rows = desktops.map(({ index, label }) => {
+      const row = new Command(`window.move-to-desktop-${index + 1}`, label)
+        .group(WINDOW_COMMAND_GROUP)
+        .onRun(() => actions.moveToDesktop(win, index));
+      stops.push(effect(() => void row.checked(actions.windowDesktop(win) === index)));
+      return row;
+    });
+    add(new Command("window.move-to-desktop", "Move to Desktop").icon("monitor").submenu(rows));
+  }
+
+  add(
+    new Command("window.close", "Close")
+      .icon("close")
+      .enabled(win.canClose())
+      .onRun(() => actions.close(win)),
+  );
+
+  for (const command of commands) win.addCommand(command);
+  return () => {
+    for (const stop of stops.splice(0)) stop();
+    for (const command of commands)
+      if (win.command(command.id) === command) win.removeCommand(command.id);
+  };
+}
+
+/** The Maximize button's right-click menu: Maximize/Restore, then the Tile rows. */
+export function windowSnapMenu(win: Window): Menu | null {
+  const tile = win.command("window.tile");
+  if (!tile) return null;
+  const menu = new Menu();
+  const maximize = win.command("window.maximize");
+  if (maximize) menu.add(maximize.menuItem()).add(new Menu().separator());
+  for (const child of tile.getChildren()) menu.add(child.menuItem());
+  return menu;
+}
+
+/**
+ * The titlebar's right-click menu: the window's commands in `groups`, each
+ * group in the order its commands were added, with a rule between groups.
+ * Null when the window has none of them.
+ */
+export function windowFrameMenu(
+  win: Window,
+  groups: readonly string[] = FRAME_MENU_GROUPS,
+): Menu | null {
+  const menu = new Menu();
+  let rows = 0;
+  for (const group of groups) {
+    const commands = win.commands().filter((command) => command.getGroup() === group);
+    if (!commands.length) continue;
+    if (rows) menu.add(new Menu().separator());
+    for (const command of commands) menu.add(command.menuItem());
+    rows += commands.length;
+  }
+  return rows ? menu : null;
+}

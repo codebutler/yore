@@ -421,6 +421,11 @@ export function createSemanticWindowMounts(
       const registration = windowSystem.register(appWindow);
       unregister = registration.unregister;
       appWindow.own(actions.bindWindowFrameActions(appWindow));
+      // An app window carries the Window commands (owned tool windows
+      // included); a dialog, sheet or alert is no app window and has none.
+      // Added here, before `setup` builds the view, so a view rebuild keeps them.
+      if (!manifest.modal && !manifest.sheet && !manifest.dialog)
+        appWindow.own(actions.bindWindowCommands(appWindow));
       releaseOwnership = processScope?.ownWindow(appWindow) ?? null;
       let ownershipCurrent = releaseOwnership !== null;
       appWindow.own(() => {

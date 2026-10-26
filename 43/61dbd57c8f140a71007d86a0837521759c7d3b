@@ -1,0 +1,36 @@
+sdk/system/windows/toolkit-app.ts
+  s_6832e8f142d46c::t_73e6d24eee98b0 303-305
+sdk/system/documents/internal/document-title.test.ts
+  s_6832e8f142d46c::t_fc4addb72bf8f7 9,107-133
+  s_6832e8f142d46c::t_cf9dbeea39f111 134-137
+sdk/system/documents.ts
+  s_6832e8f142d46c::t_73e6d24eee98b0 134-135
+  s_6832e8f142d46c::t_5315044f64ede4 390-391,395,398,400
+sdk/gui/internal/widgets/window-title-palette.test.ts
+  s_6832e8f142d46c::t_2305f0522e12bc 73-88,154-155,164-224
+sdk/wren/runtime/form-chrome.ts
+  s_6832e8f142d46c::t_73e6d24eee98b0 21-25
+sdk/gui/internal/widgets/command-palette.ts
+  s_6832e8f142d46c::t_46221333145465 57
+  s_6832e8f142d46c::t_5ef9260cd06c14 81-83,149
+sdk/gui/internal/widgets/window.ts
+  s_6832e8f142d46c::t_c170054f3b2deb 276-281,402-405,504-508,521,524-532,836-837,922-923,941-943,953-958
+sdk/wren/runtime/runtime.ts
+  s_6832e8f142d46c::t_5315044f64ede4 99,1632-1634,1679
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4361dbd57c8f140a71007d86a0837521759c7d3b",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

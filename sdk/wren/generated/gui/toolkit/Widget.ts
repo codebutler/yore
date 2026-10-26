@@ -146,7 +146,7 @@ export const Widget = defineClass("Widget", {
     ),
     nowrap: prop(
       t.bool,
-      "Keeps the widget's text on one line. Given false, the text wraps again the way a Text on a form does (keeping its spaces and line breaks).",
+      "Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.",
       { wren: { get: "return this.isNowrap()", set: "this.nowrap(value)" } },
     ),
     hidden: prop(
@@ -1583,7 +1583,7 @@ export const Widget = defineClass("Widget", {
     nowrap: method(
       { value: t.optional(t.bool) },
       t.void,
-      "Keeps the widget's text on one line. Given false, the text wraps again the way a Text on a form does (keeping its spaces and line breaks).",
+      "Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.",
       { fluent: true, nowait: true },
     ),
     isNowrap: method({}, t.bool, "Whether the widget keeps its text on one line."),

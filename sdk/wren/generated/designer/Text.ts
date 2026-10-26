@@ -191,7 +191,7 @@ export const TextDesign: DesignerControl = {
       key: "nowrap",
       label: "No Wrap",
       description:
-        "Keeps the widget's text on one line. Given false, the text wraps again the way a Text on a form does (keeping its spaces and line breaks).",
+        "Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.",
       kind: "boolean",
       setter: "nowrap",
       reader: "isNowrap",

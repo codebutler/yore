@@ -621,12 +621,14 @@ class Widget is WidgetNode {
   // "normal"), a length, or a CSS value.
   lineHeight=(value as String or Num or Length)
 
-  // Keeps the widget's text on one line. Given false, the text wraps again
-  // the way a Text on a form does (keeping its spaces and line breaks).
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
   nowrap as Bool
 
-  // Keeps the widget's text on one line. Given false, the text wraps again
-  // the way a Text on a form does (keeping its spaces and line breaks).
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
   nowrap=(value as Bool)
 
   // Hides the widget (or shows it again, given false). A hidden widget takes
@@ -1650,12 +1652,14 @@ class Widget is WidgetNode {
   // height that is not a multiple.
   getLineHeight() as Num
 
-  // Keeps the widget's text on one line. Given false, the text wraps again
-  // the way a Text on a form does (keeping its spaces and line breaks).
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
   nowrap() as Widget
 
-  // Keeps the widget's text on one line. Given false, the text wraps again
-  // the way a Text on a form does (keeping its spaces and line breaks).
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
   nowrap(value as Bool) as Widget
 
   // Whether the widget keeps its text on one line.

@@ -130,6 +130,33 @@ test("normalWhitespace overrides inherited pre-wrap with explicit normal state",
   });
 });
 
+test("nowrap keeps a pre-wrap widget's breaks and spaces, and false puts pre-wrap back", () => {
+  const box = new Box().preWrap();
+  box.nowrap(true);
+  expect(box.isNowrap()).toBe(true);
+  expect(box.state.paint.typography).toMatchObject({ nowrap: true, pre: true, preWrap: false });
+  // A replay of the same value changes nothing.
+  box.nowrap(true);
+  expect(box.state.paint.typography).toMatchObject({ nowrap: true, pre: true, preWrap: false });
+  box.nowrap(false);
+  expect(box.isNowrap()).toBe(false);
+  expect(box.state.paint.typography).toMatchObject({ nowrap: false, preWrap: true });
+  expect(box.state.paint.typography?.pre).toBeFalsy();
+});
+
+test("nowrap on a widget that does not preserve whitespace adds nothing else, and false does not force pre-wrap", () => {
+  const box = new Box().size(13);
+  box.nowrap(true);
+  expect(box.state.paint.typography).toEqual({ size: 13, nowrap: true });
+  box.nowrap(false);
+  expect(box.isNowrap()).toBe(false);
+  expect(box.state.paint.typography?.preWrap).toBeFalsy();
+  expect(box.state.paint.typography?.pre).toBeFalsy();
+  // Without a prior nowrap(true), false leaves the whitespace mode alone.
+  const kept = new Box().preWrap().nowrap(false);
+  expect(kept.state.paint.typography).toMatchObject({ nowrap: false, preWrap: true });
+});
+
 test("grid tracks preserve intrinsic max-content sizing", () => {
   const box = new Box().gridTracks([maxContentLength(), fr(1)]);
 

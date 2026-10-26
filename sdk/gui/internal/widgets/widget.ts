@@ -535,6 +535,8 @@ export class Widget extends WidgetNode {
     readDesign = (widget) => widget.#designMode;
   }
   #designMode = false;
+  /** The whitespace mode `nowrap(true)` replaced with pre, for `nowrap(false)`. */
+  #whitespaceBeforeNowrap: { pre: boolean | undefined; preWrap: boolean } | null = null;
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
     from: Color.accent.withOpacity(0.1),
     to: Color.accent.withOpacity(0.4),
@@ -2211,16 +2213,20 @@ export class Widget extends WidgetNode {
   }
 
   /**
-   * Keeps the widget's text on one line. Given false, the text wraps again the
-   * way a Text on a form does (keeping its spaces and line breaks).
+   * Keeps the widget's text on one line. A widget that keeps its spaces and
+   * line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the
+   * text wraps again, with the whitespace mode it had before.
    */
   nowrap(value = true): this {
     const typography = this.state.paint.typography;
-    return this.paint({
-      typography: value
-        ? { ...typography, nowrap: true, ...(typography?.preWrap ? { preWrap: false } : {}) }
-        : { ...typography, nowrap: false, preWrap: true },
-    });
+    if (!value) {
+      const was = this.#whitespaceBeforeNowrap;
+      this.#whitespaceBeforeNowrap = null;
+      return this.paint({ typography: { ...typography, nowrap: false, ...was } });
+    }
+    if (!typography?.preWrap) return this.paint({ typography: { ...typography, nowrap: true } });
+    this.#whitespaceBeforeNowrap ??= { pre: typography.pre, preWrap: true };
+    return this.paint({ typography: { ...typography, nowrap: true, pre: true, preWrap: false } });
   }
 
   /** Whether the widget keeps its text on one line. */

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Box } from "./box.ts";
+import { px } from "./widget.ts";
 
 test("a box's flow sets its layout mode; a grid keeps its column count", () => {
   expect(new Box().getFlow()).toBe("free");
@@ -45,4 +46,14 @@ test("a row size that is not a positive number is refused by name", () => {
   expect(() => box.gridRowSizes("0")).toThrow(/"0"/);
   expect(() => box.gridRowSizes("-2 1")).toThrow(/"-2"/);
   expect(box.getGridRowSizes()).toBe("");
+});
+
+test("flow leaves row tracks set with gridRows alone until Row Sizes is given", () => {
+  const tracks = [px(10), px(20)];
+  const direct = new Box().gridRows(tracks).flow("grid");
+  expect(direct.state.layout.rowTracks).toEqual(tracks);
+  // Row Sizes then owns them, and a flow that is not a grid drops them.
+  direct.gridRowSizes("1 1");
+  expect(direct.state.layout.rowTracks).toHaveLength(2);
+  expect(direct.flow("row").state.layout.rowTracks).toBeUndefined();
 });

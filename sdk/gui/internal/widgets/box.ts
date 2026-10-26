@@ -36,6 +36,8 @@ export class Box extends Widget {
   #flow: BoxFlow = "free";
   #columns = 1;
   #rowSizes = "";
+  /** Whether Row Sizes was ever given: until then the row tracks are not this box's to rewrite. */
+  #rowSizesGiven = false;
   #bordered = false;
 
   /** Makes an empty box. */
@@ -64,7 +66,7 @@ export class Box extends Widget {
       default:
         this.block();
     }
-    return this.#applyRowSizes();
+    return this.#rowSizesGiven ? this.#applyRowSizes() : this;
   }
 
   /** How the children are laid out. */
@@ -95,6 +97,7 @@ export class Box extends Widget {
   gridRowSizes(value: string): this {
     const tracks = parseFrTracks(value);
     this.#rowSizes = tracks.length ? value.trim().split(/\s+/).join(" ") : "";
+    this.#rowSizesGiven = true;
     return this.#applyRowSizes();
   }
 

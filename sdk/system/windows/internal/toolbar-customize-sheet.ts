@@ -4,7 +4,7 @@
 
 import type { ToolbarCustomizer } from "../../../gui/internal/widgets/toolbar-customizer.ts";
 import type { ToolbarCustomizeHost } from "../../../gui/internal/toolbar-customize-host.ts";
-import type { Window } from "../../../gui/toolkit.ts";
+import { Window } from "../../../gui/toolkit.ts";
 import type { Dispose } from "../../../std/signal.ts";
 import { pushHandler } from "../../keyboard.ts";
 
@@ -14,6 +14,28 @@ export interface ToolbarCustomizeSheet {
   readonly customizer: ToolbarCustomizer;
   /** Settles when the sheet closes. */
   readonly closed: Promise<void>;
+}
+
+/** The customizer's width when the window leaves room for it. */
+const PREFERRED_WIDTH = 480;
+/** The narrowest it gets: "Show:", the Icons / Icons and Text bar and Reset
+ *  still fit on a line; the well, the toolbar copy and the text wrap. */
+export const MINIMUM_WIDTH = 360;
+
+/**
+ * The customizer's width in a sheet on a window `ownerWidth` wide: its
+ * preferred width, less what the sheet would hang past the window's sides,
+ * never below the minimum. `chrome` is what the sheet's frame adds around
+ * the customizer (its border and the dialog's padding), as measured.
+ */
+export function customizerWidth(ownerWidth: number, chrome: number): number {
+  return Math.round(Math.max(MINIMUM_WIDTH, Math.min(PREFERRED_WIDTH, ownerWidth - chrome)));
+}
+
+/** The window a widget is the content of, or null. */
+function windowOf(widget: ToolbarCustomizer): Window | null {
+  for (let node = widget.parent; node; node = node.parent) if (node instanceof Window) return node;
+  return null;
 }
 
 /** The sheets open now, one per window. */
@@ -36,7 +58,20 @@ export function openToolbarCustomizeSheet(owner: Window): Promise<ToolbarCustomi
       import("../../../gui/internal/widgets/toolbar-customizer.ts"),
     ]);
     if (owner.lifecycle !== "mounted") return null;
-    const customizer = new ToolbarCustomizer(owner).w(480);
+    const customizer = new ToolbarCustomizer(owner).w(PREFERRED_WIDTH);
+    // A sheet is no wider than its window: once the sheet is laid out, the
+    // frame's own chrome is measured (once — a frame that has not yet
+    // followed a narrower body must not count twice) and the customizer
+    // narrows to fit, its well and toolbar copy wrapping.
+    let chrome: number | null = null;
+    customizer.onResize((sample) => {
+      if (sample.id !== customizer.id || owner.lifecycle !== "mounted") return;
+      const sheet = windowOf(customizer);
+      if (!sheet) return;
+      chrome ??= Math.max(0, sheet.frame().width - sample.width);
+      const width = customizerWidth(owner.frame().width, chrome);
+      if (width !== Math.round(sample.width)) customizer.w(width);
+    });
     let offKeys: Dispose | null = null;
     const stopWatching = customizer.onWellFocusChange((focused) => {
       offKeys?.();

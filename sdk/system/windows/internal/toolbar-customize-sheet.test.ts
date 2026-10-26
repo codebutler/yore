@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Command } from "../../../gui/commands.ts";
-import { Box, type Window } from "../../../gui/toolkit.ts";
+import { Box, Window } from "../../../gui/toolkit.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
@@ -18,7 +18,11 @@ import { createDesktopWindowMounts, type DesktopWindowMounts } from "./browser-w
 import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { environmentRootHost } from "./semantic-window-mounts.ts";
-import { openToolbarCustomizeSheet } from "./toolbar-customize-sheet.ts";
+import {
+  customizerWidth,
+  MINIMUM_WIDTH,
+  openToolbarCustomizeSheet,
+} from "./toolbar-customize-sheet.ts";
 
 let releaseStorage: () => void;
 beforeEach(() => {
@@ -153,6 +157,36 @@ test("closing the sheet releases the window model it was reading", async () => {
     const after = reads;
     d.parent.addCommand(new Command("paste", "Paste"));
     expect(reads).toBe(after);
+  } finally {
+    d.dispose();
+  }
+});
+
+test("the sheet narrows to its window, down to a minimum", async () => {
+  expect(customizerWidth(1024, 34)).toBe(480);
+  expect(customizerWidth(480, 34)).toBe(446);
+  expect(customizerWidth(300, 34)).toBe(MINIMUM_WIDTH);
+
+  const d = await desktop();
+  try {
+    d.parent.addCommand(new Command("bold", "Bold"));
+    d.parent.toolbar(["bold"], { id: "main" });
+    d.parent.setGeometry({ width: 480 });
+    const sheet = (await openToolbarCustomizeSheet(d.parent))!;
+    const { customizer } = sheet;
+    await settle(d.host.scheduler);
+    // The sheet's frame is the customizer and 34px of chrome around it.
+    let dialog = customizer.parent;
+    while (dialog && !(dialog instanceof Window)) dialog = dialog.parent;
+    (dialog as Window).setGeometry({ width: 514 });
+    for (const tree of d.host.renderer.mounts)
+      d.host.renderer.emit({ type: "resize", id: customizer.id, width: 480, height: 300 }, tree);
+    expect(customizer.state.layout.width).toEqual({ unit: "px", value: 446 });
+    // The frame follows the narrower body; the next resize changes nothing.
+    (dialog as Window).setGeometry({ width: 480 });
+    for (const tree of d.host.renderer.mounts)
+      d.host.renderer.emit({ type: "resize", id: customizer.id, width: 446, height: 320 }, tree);
+    expect(customizer.state.layout.width).toEqual({ unit: "px", value: 446 });
   } finally {
     d.dispose();
   }

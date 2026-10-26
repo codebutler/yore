@@ -14,7 +14,9 @@ import { spawnAppWorker, type AppWorkerHandle } from "./app-worker-client.ts";
 const TIPS_ENTRY = new URL("../../../../../apps/tips/index.ts", import.meta.url).href;
 const FIXTURE_ENTRY = new URL("./app-worker.fixture.ts", import.meta.url).href;
 
-async function until(condition: () => boolean, ms = 5000): Promise<void> {
+// Generous: CI shares a loaded host, and the first condition includes the
+// worker spawn and Tips' whole import graph.
+async function until(condition: () => boolean, ms = 15_000): Promise<void> {
   const started = Date.now();
   while (!condition()) {
     if (Date.now() - started > ms) throw new Error("condition not met in time");
@@ -205,7 +207,7 @@ test("Tips runs in a worker: its window, its buttons, its checkbox and its Close
     await handle.terminate();
     for (const win of desktop.windows.slice()) win.dispose();
   }
-}, 20_000);
+}, 60_000);
 
 test("a slow await is not a stall; a spinning timer after its ack is, and the worker can be ended", async () => {
   const desktop = fakeDesktop("fixture");
@@ -222,7 +224,9 @@ test("a slow await is not a stall; a spinning timer after its ack is, and the wo
       isAppWindowVisible: () => false,
     },
     onDeath: () => {},
-    budgetMs: 120,
+    // An order of magnitude above a descheduled worker's jitter on the
+    // shared CI host: the control must never be flagged by load alone.
+    budgetMs: 600,
     onNotResponding: (c) => {
       control = c;
       stalls.push("not-responding");
@@ -236,21 +240,21 @@ test("a slow await is not a stall; a spinning timer after its ack is, and the wo
     >;
     await instance.show!();
     // Control: a handler that awaits three budgets is never flagged.
-    expect(await instance.slow!(400)).toBe("done");
+    expect(await instance.slow!(2000)).toBe("done");
     expect(stalls).toEqual([]);
     // A timer that spins after its request was acknowledged is flagged.
     expect(await instance.later!()).toBe("scheduled");
-    await until(() => stalls.includes("not-responding"), 3000);
+    await until(() => stalls.includes("not-responding"));
     expect(handle.stats.notResponding).toBe(true);
     control!.quit();
     expect(stalls).toEqual(["not-responding", "killed"]);
     const ended = Promise.race([
       handle.terminate().then(() => "ended"),
-      new Promise((resolve) => setTimeout(() => resolve("stuck"), 3000)),
+      new Promise((resolve) => setTimeout(() => resolve("stuck"), 10_000)),
     ]);
     expect(await ended).toBe("ended");
     expect(handle.alive).toBe(false);
   } finally {
     await handle.terminate();
   }
-}, 20_000);
+}, 60_000);

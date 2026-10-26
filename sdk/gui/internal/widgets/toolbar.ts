@@ -26,6 +26,7 @@ import { Spacer } from "./spacer.ts";
 import { toolButtonMenuRow, toolButtonRows, Button } from "./button.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
 import { Widget } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** `localStorage["yore.toolbar.overflowDebug"]="1"` traces every reflow:
  *  why it ran, what it measured, what moved (`[toolbar-overflow]`). */
@@ -104,6 +105,10 @@ export class Toolbar extends Widget {
     // change when it does.
     if (child instanceof Button || child instanceof ToolbarSeparator)
       (child as Widget).onResize(() => {});
+    // A toolbar button acts on what the keyboard is on and never takes the
+    // focus from it (Win32's toolbars, a Mac's): a game's Pause clicked and
+    // then Space pressed would otherwise press Pause again.
+    if (child instanceof Button) widgetKernel(child).control({ pressFocus: "keep" });
     return this;
   }
 
@@ -125,6 +130,7 @@ export class Toolbar extends Widget {
         new Button().look("tool").icon("overflow").tooltip("More").ariaLabel("More").hidden(),
         () => this.#overflowItems(),
       );
+      widgetKernel(this.#more).control({ pressFocus: "keep" });
       super.insert(this.#holder, this.childNodes.length);
       super.insert(this.#more, this.childNodes.length);
     }

@@ -96,6 +96,7 @@
 
 import type { JsonValue } from "../../std/json-value.ts";
 import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import {
   mountDesktopLayer,
   type DesktopLayer,
@@ -2945,9 +2946,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       reachable: formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true,
     });
   }
+  /** A control the form hands the focus to: one Tab stops on. A toolbar, a
+   *  canvas or a label is not one, and neither is a button that keeps the
+   *  focus when pressed (a toolbar's, `pressFocus: "keep"`): it acts on what
+   *  the keyboard is on. With none, the form itself takes the keys. */
   function canFocus(c: RunControl): boolean {
     const kind = types.type(c.spec.type);
-    return activatable(c) && kind.events.some((e) => e.name === "Focus");
+    const widget = widgetKernel(c.instance.widget);
+    return (
+      activatable(c) &&
+      kind.events.some((e) => e.name === "Focus") &&
+      widget.tabStop &&
+      widget.state.control.pressFocus !== "keep"
+    );
   }
 
   /** Every key stroke in a run window, after the focused control's host

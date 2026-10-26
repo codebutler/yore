@@ -48,6 +48,10 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   layout(changes: Partial<LayoutState>): N;
   sizing(value: WidgetSizing): N;
   readonly sizingValue: WidgetSizing | null;
+  /** Whether Tab stops on the widget by its own declaration (a natural stop,
+   *  a `tabIndex`, `focusable` or `focusStop`), not counting whether it is
+   *  on screen or enabled now. */
+  readonly tabStop: boolean;
   paint(changes: Partial<PaintState>): N;
   content(changes: Partial<ContentState>): N;
   control(changes: Partial<ControlState>): N;

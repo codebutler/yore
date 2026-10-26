@@ -530,6 +530,9 @@ export class WidgetNode {
           get sizingValue() {
             return node.sizingValue;
           },
+          get tabStop() {
+            return sequentialTabStop(node);
+          },
           paint: (changes) => node.paint(changes),
           content: (changes) => node.content(changes),
           control: (changes) => node.control(changes),
@@ -2708,9 +2711,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
             (node.kind !== "slider" || this.#sliders.has(node.id)) &&
             widgetKernel(node).state.semantics.disabled !== true &&
             widgetKernel(node).state.semantics.hidden !== true &&
-            widgetKernel(node).state.semantics.focusable !== false &&
-            tabIndex >= 0 &&
-            declaresTabStop(node)
+            sequentialTabStop(node)
           )
             candidates.push({
               id: node.id,
@@ -4652,7 +4653,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     if (
       transitioned.focusDefault === "allow" &&
       input.type === "button-pointer" &&
-      input.phase === "down"
+      input.phase === "down" &&
+      widgetKernel(target).state.control.pressFocus !== "keep"
     )
       this.#requestFocus(input.id, false);
     let finalResponse = response;
@@ -5237,6 +5239,14 @@ const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
 /** Whether a widget declares itself a Tab stop: by its kind, by focusable or tab-index
  *  semantics, or as a capability with a private focusable peer. The caller
  *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
+/** Whether Tab stops on the widget by its own declaration — a natural stop
+ *  or a declared one, not removed (`tabIndex < 0`, `focusable: false`) —
+ *  whatever its window's state. */
+function sequentialTabStop(node: WidgetNode): boolean {
+  const { semantics } = widgetKernel(node).state;
+  return (semantics.tabIndex ?? 0) >= 0 && semantics.focusable !== false && declaresTabStop(node);
+}
+
 function declaresTabStop(node: WidgetNode): boolean {
   const { semantics, control } = widgetKernel(node).state;
   return (

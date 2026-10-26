@@ -8,6 +8,7 @@ import { toolButtonMenuRow, Button } from "./button.ts";
 import { Toolbar } from "./toolbar.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
 import type { Widget } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 // A renderer that lays a toolbar out: a row from x = 6 with a 4px gap,
 // 24px buttons, 1px separators, and a hidden or held widget taking no room.
@@ -237,4 +238,42 @@ test("a child resize that changes nothing the app shows does not reflow", () => 
   s.running.set(true);
   s.renderer.emit({ type: "resize", id: s.debug.id, width: 24, height: 22 });
   expect(measures()).toBeGreaterThan(before);
+});
+
+test("a toolbar's buttons keep the focus where it was when pressed, and are no tab stop to hand out", () => {
+  const renderer = new RecordingRenderer();
+  const tool = new Button().look("tool").icon("pause").tooltip("Pause");
+  const form = new Button("OK");
+  const bar = new Toolbar().child(tool);
+  const mounted = bar.mount(renderer, "desktop");
+  const formMount = form.mount(renderer, "desktop");
+  const press = (id: number, operation: number) => ({
+    type: "button-pointer" as const,
+    id,
+    operation,
+    phase: "down" as const,
+    inside: true,
+    sample: {
+      pointerId: 1,
+      pointerType: "mouse" as const,
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 1,
+      clientY: 1,
+      bounds: { left: 0, top: 0, right: 2, bottom: 2, width: 2, height: 2 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    },
+  });
+  expect(widgetKernel(tool).state.control.pressFocus).toBe("keep");
+  renderer.mounts[0]!.inputs.button(press(tool.id, 1));
+  expect(renderer.focusRequests.map((r) => r.id)).not.toContain(tool.id);
+  // An ordinary button still takes the focus when pressed.
+  renderer.mounts[1]!.inputs.button(press(form.id, 2));
+  expect(renderer.focusRequests.map((r) => r.id)).toContain(form.id);
+  // A button is a tab stop; the toolbar holding it is not.
+  expect(widgetKernel(tool).tabStop).toBe(true);
+  expect(widgetKernel(bar).tabStop).toBe(false);
+  mounted.dispose();
+  formMount.dispose();
 });

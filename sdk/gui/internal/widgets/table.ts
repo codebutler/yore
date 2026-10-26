@@ -81,6 +81,8 @@ export class Table extends Widget {
   #scrollTop = 0;
   #viewportHeight = 0;
   #spacers: readonly [TableRow, TableRow] | null = null;
+  /** Set while the table itself changes the window body's children. */
+  #windowing = false;
   #remeasure: ReturnType<typeof setTimeout> | undefined;
 
   static {
@@ -167,8 +169,49 @@ export class Table extends Widget {
     node: WidgetNode,
     area: "layout" | "paint" | "content" | "children",
   ): void {
+    if (#windowing in this && area === "children" && node === this.#windowBody && !this.#windowing)
+      this.#reconcile();
     if (#updating in this && !this.#updating && this.#batchDepth === 0) this.#tracks();
     super.descendantChanged(node, area);
+  }
+
+  /** The caller edited a windowed body itself (removed, added, moved or
+   *  cleared rows): the rows it holds now replace the window's in the
+   *  table's rows, so a scroll never brings back a row taken out. */
+  #reconcile(): void {
+    const body = this.#windowBody!;
+    if (this.lifecycle === "disposed" || body.lifecycle === "disposed") return;
+    const children = body.childNodes.filter((node) => !spacerRows.has(node)) as TableRow[];
+    const spacers = this.#spacers;
+    if (!spacers || spacers.some((spacer) => spacer.parent !== body)) {
+      // Cleared or rebuilt: what it holds is all there is.
+      this.#rows = children;
+    } else {
+      const present = new Set(children);
+      const { start, end } = this.#shown;
+      this.#rows = [
+        ...this.#rows.slice(0, start).filter((row) => !present.has(row)),
+        ...children,
+        ...this.#rows.slice(end).filter((row) => !present.has(row)),
+      ];
+    }
+    this.#rebuildOffsets();
+    if (this.#rows.length <= WINDOW_ROWS) {
+      // Small again: every row in the body, no spacers.
+      const rows = this.#rows;
+      this.#windowBody = null;
+      this.#rows = [];
+      for (const row of rows) releaseTableRow(row);
+      this.#windowing = true;
+      try {
+        body.replaceChildren(rows);
+      } finally {
+        this.#windowing = false;
+      }
+      return;
+    }
+    this.#shown = { start: -1, end: -1 };
+    this.#window();
   }
 
   /** A body's new row: held out of the tree during a batch, or while the
@@ -266,7 +309,12 @@ export class Table extends Widget {
     for (const spacer of spacers) spacerRows.add(spacer);
     spacers[0].h(this.#offsets[range.start]!);
     spacers[1].h(total - this.#offsets[range.end]!);
-    body.replaceChildren([spacers[0], ...rows, spacers[1]]);
+    this.#windowing = true;
+    try {
+      body.replaceChildren([spacers[0], ...rows, spacers[1]]);
+    } finally {
+      this.#windowing = false;
+    }
   }
 
   /** Reports `node`'s laid-out height (once per node). */

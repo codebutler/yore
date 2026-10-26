@@ -651,3 +651,37 @@ test("A cell widget outlives its row leaving the window and comes back with it",
   expect(button.lifecycle).toBe("disposed");
   mounted.dispose();
 });
+
+test("Growing past 400 rows while scrolled windows around the scroll, and shrinking keeps every row", () => {
+  const table = new DataTable().columns([...NAME]).data(many(400));
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  const texts = () =>
+    table.childNodes[0]!.childNodes[1]!.childNodes.map(
+      (row) => row.childNodes[0]?.state.content.text,
+    ).filter((text): text is string => !!text);
+  renderer.emit({ type: "resize", id: table.id, width: 320, height: 299 });
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 8000, width: 320, height: 299 });
+  table.data(many(401));
+  // (8000 - 22) / 24 = row 332 at the top of the view.
+  expect(texts()).toContain("r00332");
+  expect(texts()).toContain("r00340");
+  expect(texts().length).toBeLessThan(40);
+  table.data(many(400));
+  expect(texts()).toHaveLength(400);
+  mounted.dispose();
+});
+
+test("Disposing a windowed table disposes every cell widget it owns, realized or not", () => {
+  let cleaned = 0;
+  const rows = many(401).map((row) => ({
+    ...row,
+    cells: [new Button(row.id).own(() => void cleaned++)],
+  }));
+  const table = new DataTable().columns([...NAME]).data(rows);
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  mounted.dispose();
+  table.dispose();
+  expect(cleaned).toBe(401);
+});

@@ -11,6 +11,7 @@ import {
 } from "../list-navigation.ts";
 import { type ReadSignal, effect, root, signal, untrack } from "../../../std/signal.ts";
 import {
+  WINDOW_OVERSCAN,
   WINDOW_ROWS,
   revealTop,
   uniformWindow,
@@ -483,6 +484,7 @@ export class Tree extends Widget {
   #viewportHeight = 0;
   #rowHeight = ROW_ESTIMATE;
   #spacers: readonly [Box, Box] | null = null;
+  #watchedScrollers = new WeakSet<Widget>();
   #remeasure: ReturnType<typeof setTimeout> | undefined;
   #selectCallbacks: Array<(id: string, kind: "branch" | "leaf") => void> = [];
   #toggleCallbacks: Array<(id: string, expanded: boolean) => void> = [];
@@ -558,9 +560,11 @@ export class Tree extends Widget {
       .onScrollEvent((event) => {
         if (event.id !== this.id) return;
         this.#scrollLeft = event.left;
-        if (!this.#windowed || event.top === this.#scrollTop) return;
+        // Tracked at every size: a tree that grows past the threshold while
+        // scrolled must window around where it is, not from the top.
+        if (event.top === this.#scrollTop) return;
         this.#scrollTop = Math.max(0, event.top);
-        this.#renderWindow();
+        if (this.#windowed) this.#renderWindow();
       });
     this.own(() => {
       clearTimeout(this.#remeasure);
@@ -888,6 +892,8 @@ export class Tree extends Widget {
   #window(): RowWindow {
     const count = this.#flat.length;
     if (!this.#windowed) return { start: 0, end: count };
+    const band = this.#band();
+    if (band) return uniformWindow(count, band.top, band.height, this.#rowHeight);
     const max = Math.max(0, count * this.#rowHeight - this.#viewportHeight);
     this.#scrollTop = Math.min(this.#scrollTop, max);
     return uniformWindow(count, this.#scrollTop, this.#viewportHeight, this.#rowHeight);
@@ -1000,9 +1006,46 @@ export class Tree extends Widget {
     }, 0);
   }
 
+  /** The nearest scrolling container around the tree (not the tree). */
+  #ancestorScroller(): Widget | null {
+    for (let node = this.parent; node; node = node.parent) {
+      const overflow = widgetKernel(node).state.layout.overflowY;
+      if ((overflow === "auto" || overflow === "scroll") && node instanceof Widget) return node;
+    }
+    return null;
+  }
+
+  /** The part of a windowed tree that shows, in its own content's pixels,
+   *  when a container around it scrolls too (Help's tree grows to its rows
+   *  in a scrolling pane, so its own height is not what shows). Null when
+   *  nothing around it scrolls, or the renderer cannot measure. Watches that
+   *  container's scroll and size, so the window follows it. */
+  #band(): { top: number; height: number } | null {
+    const scroller = this.#ancestorScroller();
+    if (!scroller || this.lifecycle !== "mounted") return null;
+    if (!this.#watchedScrollers.has(scroller)) {
+      this.#watchedScrollers.add(scroller);
+      const follow = () => {
+        if (this.#windowed && this.lifecycle === "mounted" && this.#ancestorScroller() === scroller)
+          this.#renderWindow();
+      };
+      scroller.onOwnScroll(follow).onResize(({ id }) => {
+        if (id === scroller.id) follow();
+      });
+    }
+    const box = this.#layoutRect(this.id);
+    const view = box && this.#viewport(box);
+    if (!box || !view) return null;
+    return {
+      top: Math.max(0, view.top - box.top + this.#scrollTop),
+      height: Math.max(0, view.bottom - view.top),
+    };
+  }
+
   /** Rows per page, for PageUp/PageDown. */
   #pageSize(): number {
-    if (this.#windowed) return listPageSize(this.#viewportHeight, this.#rowHeight);
+    if (this.#windowed)
+      return listPageSize(this.#band()?.height ?? this.#viewportHeight, this.#rowHeight);
     return listPageSize(listViewportHeight(this), this.#realized[0]?.measure().height ?? 0);
   }
 
@@ -1209,6 +1252,21 @@ export class Tree extends Widget {
    *  least scrolling; "center": in the middle unless it already shows), and
    *  realizes the rows there. Rows are one height, so this is arithmetic. */
   #scrollWindowTo(index: number, block: "nearest" | "center"): void {
+    if (this.#band()) {
+      // A container around the tree scrolls: realize the row (around it, if
+      // it is outside the window), and let it scroll that container; the
+      // container's scroll then windows the tree where it lands.
+      const range = this.#window();
+      if (index < range.start || index >= range.end)
+        this.#realize({
+          start: Math.max(0, index - WINDOW_OVERSCAN),
+          end: Math.min(this.#flat.length, index + WINDOW_OVERSCAN + 1),
+        });
+      else this.#renderWindow();
+      const row = this.#rows.get(this.#flat[index]!.node.id);
+      if (row?.lifecycle === "mounted" && this.#realized.includes(row)) row.scrollIntoView(block);
+      return;
+    }
     const top = index * this.#rowHeight;
     const nearest = revealTop(this.#scrollTop, this.#viewportHeight, top, this.#rowHeight);
     const next =

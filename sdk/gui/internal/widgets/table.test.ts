@@ -172,3 +172,25 @@ test("rows added one at a time to a windowed body join its model, not its childr
   expect(texts(table).at(-1)).toBe("late");
   mounted.dispose();
 });
+
+test("a row the caller removes from a windowed body stays removed after scrolling", () => {
+  const table = new Table().scrollY();
+  fill(table, 500);
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  renderer.emit({ type: "resize", id: table.id, width: 300, height: 240 });
+  const body = table.body();
+  const row = body.childNodes.find((node) => node.childNodes[0]?.state.content.text === "r5")!;
+  expect(body.remove(row)).toBe(true);
+  expect(texts(table)).not.toContain("r5");
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 1000, width: 300, height: 240 });
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 0, width: 300, height: 240 });
+  expect(texts(table)).not.toContain("r5");
+  expect(texts(table)).toContain("r4");
+  expect(texts(table)).toContain("r6");
+  // Cleared by the caller: nothing comes back.
+  body.clearChildren();
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 2000, width: 300, height: 240 });
+  expect(texts(table)).toEqual([]);
+  mounted.dispose();
+});

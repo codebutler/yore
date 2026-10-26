@@ -1174,3 +1174,62 @@ test("Shift+End in a windowed multi-select tree proposes rows it never realized"
   expect(proposals.at(-1)!.at(-1)).toBe("n04999");
   mounted.dispose();
 });
+
+test("Growing past 400 rows while scrolled windows a tree around the scroll", () => {
+  const { renderer, tree, mounted, realized } = bigFixture(leaves(400), 299);
+  renderer.emit({ type: "scroll", id: tree.id, left: 0, top: 22 * 300, width: 200, height: 299 });
+  tree.nodes(leaves(401));
+  expect(realized()).toContain("n00300");
+  expect(realized()).toContain("n00310");
+  expect(realized().length).toBeLessThan(40);
+  tree.nodes(leaves(400));
+  expect(realized()).toHaveLength(400);
+  mounted.dispose();
+});
+
+/** A renderer that lays out: `measure-layout` answers from rects by id. */
+class LaidOutRenderer extends RecordingRenderer {
+  readonly rects = new Map<string, { top: number; height: number }>();
+  override command(tree: Parameters<RecordingRenderer["command"]>[0], command: RenderCommand) {
+    if (
+      (command.type === "measure-layout" || command.type === "measure") &&
+      this.rects.has(command.id)
+    ) {
+      const { top, height } = this.rects.get(command.id)!;
+      this.commands.push(command);
+      return {
+        type: "rect" as const,
+        rect: { left: 0, top, right: 200, bottom: top + height, width: 200, height },
+      };
+    }
+    return super.command(tree, command);
+  }
+}
+
+test("A windowed tree in a scrolling pane windows and pages by the pane, not its own height", () => {
+  const renderer = new LaidOutRenderer();
+  const tree = new Tree().nodes(leaves(1000));
+  const pane = new Box().scrollY().child(tree);
+  const mounted = pane.mount(renderer, "window");
+  renderer.rects.set(pane.id, { top: 0, height: 299 });
+  renderer.rects.set(tree.id, { top: 0, height: 22 * 1000 });
+  // The tree grows to its rows: its own size is all of them.
+  renderer.emit({ type: "resize", id: tree.id, width: 200, height: 22 * 1000 });
+  const realized = () =>
+    tree.childNodes.map((row) => row.state.semantics.label).filter((l): l is string => !!l);
+  expect(realized().length).toBeLessThan(40);
+  const selects: string[] = [];
+  tree.onSelect((id) => selects.push(id));
+  tree.value("n00000");
+  renderer.mounts[0].inputs.observeFocus({ id: tree.id, focused: true });
+  renderer.mounts[0].inputs.key(key("PageDown"));
+  // 299 / 22: thirteen rows a page.
+  expect(selects.at(-1)).toBe("n00013");
+  // The pane scrolls: the tree's box moves up under it.
+  renderer.rects.set(tree.id, { top: -22 * 500, height: 22 * 1000 });
+  renderer.emit({ type: "scroll", id: pane.id, left: 0, top: 22 * 500, width: 200, height: 299 });
+  expect(realized()).toContain("n00500");
+  expect(realized()).not.toContain("n00000");
+  expect(realized().length).toBeLessThan(40);
+  mounted.dispose();
+});

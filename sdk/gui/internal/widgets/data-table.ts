@@ -242,9 +242,11 @@ export class DataTable extends Widget {
       .onScrollEvent((event) => {
         if (event.id !== this.id) return;
         this.#scrollLeft = event.left;
-        if (!this.#windowed || event.top === this.#scrollTop) return;
+        // Tracked at every size: a table that grows past the threshold while
+        // scrolled must window around where it is, not from the top.
+        if (event.top === this.#scrollTop) return;
         this.#scrollTop = Math.max(0, event.top);
-        this.#renderWindow();
+        if (this.#windowed) this.#renderWindow();
       })
       .onResize((event) => {
         if (event.id !== this.id || event.height === this.#viewportHeight) return;
@@ -261,7 +263,12 @@ export class DataTable extends Widget {
         return { type: "consume" };
       });
     this.#model = new TableGridModel<T>(() => this.#render());
-    this.own(() => clearTimeout(this.#remeasure));
+    this.own(() => {
+      clearTimeout(this.#remeasure);
+      // Cell widgets are the table's whether or not their row is realized.
+      for (const widget of this.#cellWidgets) widget.dispose();
+      this.#cellWidgets.clear();
+    });
   }
 
   /**

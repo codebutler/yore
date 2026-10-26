@@ -85,7 +85,7 @@ export async function openWithDialog(
 
   // Candidate handlers first (these actually claim the entry), then the rest
   // of the file-capable apps so the user can still force-open with anything.
-  const candidates = candidateAppsFor(entry).filter((c) => AppsMap[c.id]);
+  const candidates = (await candidateAppsFor(entry)).filter((c) => AppsMap[c.id]);
   const seen = new Set(candidates.map((c) => c.id));
   const rest = fileCapableApps()
     .filter((a) => !seen.has(a.id))

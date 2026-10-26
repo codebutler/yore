@@ -13,8 +13,8 @@
 //   3. wallpaper    → setWallpaper(entry.appId)
 //   4. saver        → activateSaver(entry.appId) — full takeover
 //   5. shortcut     → URL → owning app; VFS path → stat + recurse
-//   6. file         → creator/mime/ext handler; else content-sniff the
-//                     bytes for a real mime; else "Open With…" dialog
+//   6. file         → creator/mime/ext handler; sniff contested extensions
+//                     and unresolved files; else "Open With…" dialog
 //   7. creator      → APPS[entry.creator].openFile()  (overrides type)
 //   8. opens lookup → first app whose `opens` includes entry.type
 //   9. else         → console warn (no handler)
@@ -34,6 +34,12 @@ import { type DialogParent, alertDialog } from "../../dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./iso-mount.ts";
 import { YoreError } from "../../../std/errors.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
+import {
+  extensionClaimants,
+  needsContentDetection,
+  resolveFileHandler,
+} from "./file-opener-policy.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
 // index signature) — entries arrive from stat/list, from OS-drag payloads,
@@ -94,8 +100,8 @@ function appForExt(fileName: string) {
   return null;
 }
 
-// Content-sniff a `file` entry whose stored mime/extension didn't resolve a
-// handler. The stored mime is often missing or useless — the terminal writes
+// Content-sniff an unresolved or contested `file` entry. The stored mime is
+// often missing or useless — the terminal writes
 // `application/octet-stream` for every `>` redirect — so run the detection
 // chain (type-detect.js: VFS plugins first, then libmagic, authoritative
 // over extension). A plugin may name its opener directly (detection.openWith
@@ -109,6 +115,34 @@ async function sniffEntry(entry: OpenableEntry) {
   } catch {
     return null;
   }
+}
+
+function debugResolution(entry: OpenableEntry, app: string | null, detected: unknown) {
+  try {
+    if (readLocalStorage("yore.files.openerDebug") === "1") {
+      console.debug("[files-opener]", entry.path, {
+        creator: entry.creator,
+        mime: entry.mime,
+        app,
+        detected,
+      });
+    }
+  } catch {
+    // Storage may be unavailable in an embedded host.
+  }
+}
+
+// One asynchronous default decision for both double-click and Open With.
+// The ordinary metadata route stays synchronous until it needs a sniff.
+async function resolvedDefaultAppFor(entry: OpenableEntry): Promise<string | null> {
+  const metadataApp = defaultAppFor(entry);
+  if (entry.type !== "file" || (metadataApp && !needsContentDetection(entry, APPS))) {
+    return metadataApp;
+  }
+  const detection = await sniffEntry(entry);
+  const app = resolveFileHandler(entry, APPS, detection);
+  debugResolution(entry, app, detection);
+  return app;
 }
 
 // The DEFAULT opener for a file-like entry — the same resolution
@@ -164,11 +198,12 @@ async function mountAndOpenIso(
 const SELF_OPENING_TYPES = new Set(["app", "wallpaper", "saver", "alias", "shortcut"]);
 
 // The apps that can open `entry`: the default handler first (isDefault:
-// true, when one exists), then any apps that declared this entry under
-// `secondaryOpens`. Each result is { id, label, icon, isDefault }.
+// true, when one exists), then other extension claimants and apps that
+// declared this entry under `secondaryOpens`. Each result is
+// { id, label, icon, isDefault }.
 // Empty for self-opening types and for entries nothing handles. The
 // context menu builds its "Open With ▸" submenu from this.
-export function candidateAppsFor(entry: OpenableEntry | null | undefined) {
+export async function candidateAppsFor(entry: OpenableEntry | null | undefined) {
   if (!entry || !entry.type || SELF_OPENING_TYPES.has(entry.type)) return [];
   const out: Array<{ id: string; label: string; icon: string | null; isDefault: boolean }> = [];
   const seen = new Set<string>();
@@ -184,7 +219,10 @@ export function candidateAppsFor(entry: OpenableEntry | null | undefined) {
     out.push({ id: entry.appId ?? "", label: "Launch App", icon: null, isDefault: true });
     seen.add(entry.appId ?? "");
   }
-  add(defaultAppFor(entry), true);
+  add(await resolvedDefaultAppFor(entry), true);
+  if (entry.type === "file") {
+    for (const id of extensionClaimants(entry.origName || entry.name || "", APPS)) add(id, false);
+  }
   for (const [id, app] of Object.entries(APPS)) {
     if (appHandlesAsSecondary(app, entry)) add(id, false);
   }
@@ -297,8 +335,9 @@ export async function openEntry(
 
   // 6. Generic file (catch-all for OS-dragged blobs, terminal-written
   // files, unknown content). Resolve a handler from creator / mime /
-  // extension, then — if that misses — content-sniff the bytes to recover
-  // a real mime (the stored one is often `application/octet-stream`). When
+  // extension, then content-sniff if that misses or several apps claim the
+  // extension, to recover a real mime (the stored one is often
+  // `application/octet-stream`). When
   // we know the type, open it in the right app; when we don't, ask the user
   // with an "Open With…" dialog rather than silently downloading. Audio/
   // video have their own types (`music`/`movie`) and route through the
@@ -309,12 +348,7 @@ export async function openEntry(
     if (isIsoEntry(entry)) return mountAndOpenIso(entry, parent);
     // An app may claim catch-all `file` records via creator (set at
     // import time — e.g. Viewer for PDFs), mime, or extension.
-    let fileApp = defaultAppFor(entry);
-    if (!fileApp) {
-      const det = await sniffEntry(entry);
-      if (det?.openWith && APPS[det.openWith]) fileApp = det.openWith;
-      else if (det?.mime) fileApp = appForMime(det.mime);
-    }
+    const fileApp = await resolvedDefaultAppFor(entry);
     if (fileApp) return openViaApp(fileApp, entry, parent);
 
     // Nothing handles it — let the user choose (or save to disk).

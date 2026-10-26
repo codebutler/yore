@@ -857,3 +857,52 @@ declared-keymap path) and `bindSelected` patches.
   on and its dump in the PR.
 - Every number with its environment and its control, per
   `.claude/rules/freeze-diagnosis.md`.
+
+## 13. What the first implementation changed (the Tips PR)
+
+The protocol and the migration landed as designed, with these findings:
+
+- **`manifest.worker` is the entry's URL, not `true`.** The worker imports
+  the app by URL, and a `module: () => import("./index.ts")` thunk's URL is
+  not recoverable at runtime without parsing the function's text. So the
+  manifest says `worker: new URL("./index.ts", import.meta.url).href`
+  (`apps/tips/manifest.ts`); `module` stays the main-thread entry the
+  dev-loop and the control (§ 8.5) use. The control switch is
+  `localStorage["yore.apps.workerApps"]="0"`.
+- **The content root's generation rides each `children` patch** (§ 3). The
+  semantic Window is the frame's child, so it is in no snapshot, yet every
+  route starts at it; a `children` patch now carries its parent's own
+  generation with its subtree's.
+- **A `children` snapshot never rewrites a node main already holds.** Every
+  state change has its own patch, so for a kept node the snapshot is only
+  its place in the list; this is what keeps main's accepted control state
+  (§ 4.5) from being put back by a reorder, with the revision stamp
+  refusing the one patch that could still be stale.
+- **Accepted control state is observed, not hooked.** The check controller
+  merges accepted values into the node directly (`#applyCheckValues`), not
+  through `updateControlFromRenderer`, so main diffs every control's state
+  against what the worker last heard when it relays a `change` or `input`
+  and posts the difference first. The `change` relay is registered on every
+  shadow window whether or not the worker declared it, which is what makes
+  the stream unconditional.
+- **The liveness probe runs for the worker's whole life**, not only while
+  the app has a window: the registry ends the worker with the record, so a
+  window-less app costs one ping per half budget until its sweep.
+- **A lifecycle RPC's value stays in the worker when it cannot cross.**
+  `toolkitApp.show()` resolves to the built view (closures included); the
+  reply then carries no result. The registry never read it.
+- **Reads (§ 4.4) are unanswered rather than mirrored** in this cut:
+  `measure` / `measure-layout` / `scroll-metrics` / `read-text-selection`
+  return `none` and trace under the debug flag; `read-frame` answers from
+  the frame mirror. No first target measures.
+- **HMR is the relaunch fallback** (§ 7.6's first cut without the two-worker
+  handoff): a worker app's edit quits it and launches a fresh worker from
+  the entry URL into a frame at the old one's place.
+- **Not Responding is a sheet**, Wait / Quit App on the app's frontmost
+  window, until #1970's typed frame state exists; Quit App is `killApp`, which
+  terminates the worker before the sweep.
+- **Not in this cut:** the dialog, menu, tray, bus and audio proxies (§ 6),
+  `catalog.list()` and `lifecycle.onSuspend` mirrors, `files.watch`, held
+  defaults (§ 5.3's "held" rows — every hook is declared or async in Tips),
+  and the per-request `ack` for held events. Each is the next migrated
+  app's finding.

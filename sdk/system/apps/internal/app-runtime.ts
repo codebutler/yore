@@ -697,6 +697,7 @@ export function createAppRuntime({
   function spawnWorkerModule(id: string, entry: string, rec: ProcessRecord): AppModule {
     const handle = spawnAppWorker({
       app: id,
+      label: rec.entry?.label,
       entry,
       context: rec.factoryContext,
       apps: { quitApp, killApp, openApp, isAppWindowVisible },

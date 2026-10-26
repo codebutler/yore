@@ -94,10 +94,10 @@ function remoteWindowContext(appId: string): AppWindowContext {
     async mount(manifest: WindowManifest) {
       if (manifest.app !== appId)
         throw new Error(`Window app ${manifest.app} does not match ${appId}`);
-      const { setup, onClose, body, sheet, document, ...plain } = manifest;
-      void body;
-      void sheet;
-      void document;
+      // Only values cross: the callables and the toolkit objects stay here.
+      const plain: Record<string, unknown> = { ...manifest };
+      for (const key of ["setup", "onClose", "body", "sheet", "document"]) delete plain[key];
+      const { setup, onClose } = manifest;
       const reply = await call<{ ref: WindowRef; mirror: FrameMirror; fresh: boolean }>(
         "windows",
         "mount",
@@ -105,7 +105,7 @@ function remoteWindowContext(appId: string): AppWindowContext {
       );
       const existing = windows.get(reply.ref);
       if (existing && !reply.fresh) return existing.window;
-      const window = new Window({
+      const win = new Window({
         frame: {
           name: manifest.title,
           label: manifest.label,
@@ -119,10 +119,10 @@ function remoteWindowContext(appId: string): AppWindowContext {
           titleMenu: manifest.titleMenu,
         },
       });
-      const root = new RemoteRoot(window, { window: reply.ref, post, mirror: reply.mirror });
+      const root = new RemoteRoot(win, { window: reply.ref, post, mirror: reply.mirror });
       const remote: RemoteWindow = {
         ref: reply.ref,
-        window,
+        window: win,
         root,
         beforeClose: new Set(),
         onClose: onClose ?? null,
@@ -132,15 +132,15 @@ function remoteWindowContext(appId: string): AppWindowContext {
       root.attach();
       const declare = (chords: readonly string[]) =>
         post({ kind: "keymap", window: reply.ref, chords });
-      onWindowKeymap(window, declare);
-      if (windowKeymap(window).length) declare(windowKeymap(window));
-      window.own(() => {
+      onWindowKeymap(win, declare);
+      if (windowKeymap(win).length) declare(windowKeymap(win));
+      win.own(() => {
         windows.delete(reply.ref);
         root.dispose();
       });
-      await setup?.(window);
+      await setup?.(win);
       root.flush();
-      return window;
+      return win;
     },
     windows: () => [...windows.values()].filter((w) => w.mounted).map((w) => w.window),
     frontmost: () => (frontmost === null ? null : (windows.get(frontmost)?.window ?? null)),

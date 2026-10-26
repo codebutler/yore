@@ -45,6 +45,8 @@ export interface AppWorkerApps {
 
 export interface AppWorkerOptions {
   readonly app: string;
+  /** The app's label, for what the user is told ("Tips is not responding"). */
+  readonly label?: string;
   /** The entry module's URL (the manifest's `worker`). */
   readonly entry: string;
   readonly context: AppFactoryContext;
@@ -203,9 +205,10 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     const withdraw = new AbortController();
     const current = { dismiss: () => withdraw.abort(), dismissed: false };
     sheet = current;
-    void confirmDialog(`${app} is not responding. Quit it, or wait for it to finish?`, {
+    const name = options.label ?? app;
+    void confirmDialog(`${name} is not responding. Quit it, or wait for it to finish?`, {
       parent,
-      title: "Not Responding",
+      title: name,
       okLabel: "Quit App",
       cancelLabel: "Wait",
       signal: withdraw.signal,
@@ -275,7 +278,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       const plain = manifest as WindowManifest;
       const { hadOnClose } = flags as { hadOnClose: boolean };
       let fresh = false;
-      const window = await context.windows.mount({
+      const mounted = await context.windows.mount({
         ...plain,
         onClose: hadOnClose
           ? (closing) => {
@@ -298,7 +301,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
           });
         },
       });
-      const shadow = shadowsByWindow.get(window);
+      const shadow = shadowsByWindow.get(mounted);
       if (!shadow) throw new Error(`${app}'s window was mounted without a shadow`);
       postRoster();
       return { ref: shadow.ref, mirror: shadow.frameMirror(), fresh };
@@ -313,11 +316,11 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     },
     "windows.close": (ref) => context.windows.close(windowOf(ref)),
     "windows.onBeforeClose": (ref) => {
-      const window = windowOf(ref);
+      const target = windowOf(ref);
       beforeClose.get(ref as WindowRef)?.();
       beforeClose.set(
         ref as WindowRef,
-        context.windows.onBeforeClose(window, () =>
+        context.windows.onBeforeClose(target, () =>
           post({ kind: "before-close", window: ref as WindowRef }),
         ),
       );

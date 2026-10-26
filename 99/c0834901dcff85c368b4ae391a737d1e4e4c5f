@@ -1,0 +1,20 @@
+docs/superpowers/specs/2026-10-25-wrench-state-styles-design.md
+  s_b728a7805eb190::t_98f252c5e1540f 68-77,97-100,160
+  s_b728a7805eb190::t_c2c986fce9f798 1-67,78-96,101-159,161-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "99c0834901dcff85c368b4ae391a737d1e4e4c5f",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

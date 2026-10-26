@@ -1,0 +1,32 @@
+sdk/gui/internal/widgets/markdown-view.ts
+  s_44c7477a6dac3f::t_bb5ead29113dc9 219
+sdk/gui/internal/widgets/widget-scroll.test.ts
+  s_44c7477a6dac3f::t_bb5ead29113dc9 5,10,12,17-18
+docs/wren/SIGNATURES.md
+  s_44c7477a6dac3f::t_5777849ccb2138 3292-3293
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_44c7477a6dac3f::t_5777849ccb2138 1957-1961
+docs/wren/declarations/gui/toolkit.wren
+  s_44c7477a6dac3f::t_5777849ccb2138 1935-1936,1939-1940
+  s_44c7477a6dac3f::t_6f590cba979ba3 1941
+sdk/gui/internal/widgets/widget.ts
+  s_44c7477a6dac3f::t_bb5ead29113dc9 2812-2813,2815-2821
+sdk/wren/generated/gui/toolkit/host.ts
+  s_44c7477a6dac3f::t_5777849ccb2138 1082-1086
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "079761562b1de9ac3bcd710e6f34488326395db1",
+  "prompts": {},
+  "sessions": {
+    "s_44c7477a6dac3f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-3f99-7c92-974c-12f1336d6a4b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

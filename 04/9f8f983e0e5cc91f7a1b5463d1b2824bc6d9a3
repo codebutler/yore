@@ -1,0 +1,145 @@
+apps/wrench/samples/mines.wrench
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 98-107,111,113-114,118-121,136-175,194-197,226,305-325,402,410,412-418,420,505-506,508
+apps/wrench/samples/chomp.wrench
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 77-86,90,92-93,97-100,104,106-107,111-114,129-148,162-165,195,216,234,331-353,361,374-376,385,490,493,503,579-580,582-594
+sdk/platform/renderer/skia-painter.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 63,924,944-946
+sdk/gui/internal/input-routing-scope.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 37-40,445,447
+docs/wren/declarations/gui/sheet.wren
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 82-85
+sdk/wren/generated/gui/sheet/Sheet.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 247-255
+sdk/platform/renderer/skia-threaded-layout.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-116
+docs/repros/skia-editor-long-line.mjs
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-219
+sdk/gui/internal/window-frame/application-window.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 78
+sdk/wren/runtime/runtime.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 2907
+.claude/rules/workers.md
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 69-76
+sdk/platform/renderer/skia-editing-proxy.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-189
+sdk/platform/renderer/skia-window-effects.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 330-332
+sdk/platform/renderer/layout-delta.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-94
+sdk/gui/internal/window-frame/frame-node.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 65-76
+blog/assets/the-layout-was-not-where-we-thought/ab.svg
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-19
+sdk/platform/renderer/skia-renderer.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 126-133,408-415,978-979,1016,1589,1647-1745,1769,1772-1778,1794-1800,1802,1813-1816,1856-1861,1957-1967,1969-1970,2005,2041,2055,2984,3039,3158-3161,3182-3183,3412-3416,3418-3426,3442-3443,3445-3453,3483,3485,3487,3886-3890,4166-4180,4182,4184-4227,4229-4235,4237,4239-4246,4248-4249
+sdk/platform/renderer/skia-text-raster-worker.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 2,11,19-23,25,28,35-42
+  s_4edbe0891271f3::t_3f35191f97e4b3 43-44
+apps/wrench/samples/invaders.wrench
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 88-97,101,103-104,108-111,115,117-118,122-125,142-171,185-186,223,242-243,259-260,311-335,345,353-356,375-378,397,411,415-419,431-434,532-533
+apps/sheet/sheet-window.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 309-310,332,342
+sdk/wren/runtime/run-view.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 214
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-580
+sdk/gui/widget-kernel.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1821-1826,2726,3926-3932,4714-4715,5316-5323
+blog/2026-10-26-the-layout-was-not-where-we-thought.md
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-186
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 715
+blog/2026-10-26-the-key-that-was-never-lost.md
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-208
+sdk/gui/internal/widgets/toolbar.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 11,242-275
+  s_4edbe0891271f3::t_451abb6e97be3a 276
+sdk/platform/renderer/skia-layout-worker.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-253
+apps/wrench/samples/asteroids.wrench
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 27-36,40,42-43,47-50,54,56-57,61-64,79-118,133-139,170,332-355,363,377,385,400,410,555,598,715-716,718-720
+sdk/platform/renderer/skia-text-raster.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1,11,20,54,60,63,91,94,108,123-175,181,190,199-222,248
+sdk/platform/renderer/widget-huge-input.test.ts
+  s_4edbe0891271f3::t_4c05a33726bfd1 316
+sdk/platform/renderer/skia-text-raster-thread.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1,12-18,32,38-39,44-51,53,73,78,81-105,107-108,111,119-123,137-141,143,146-147,149-155,159-168,201,227-237,239-244,253,255
+sdk/gui/internal/widgets/sheet.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 647-657
+apps/wrench/samples/walls.wrench
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 88-97,101,103-104,108-111,115,117-118,122-125,142-191,205-211,248,364-390,414,454-458,485-487,623-625
+sdk/platform/renderer/scene-layout.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 44,125-143,211
+sdk/platform/renderer/skia-editor-paragraphs.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-8,163,167,169,386,410-415,448-471,789-790,792,796-802,804
+sdk/platform/renderer/skia-editor.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1,172-181,218-221,625-633,677-683,958-964,1001,1003-1004,1038,1048-1054,1097-1113,1322-1323,1328-1349,1371-1504
+  s_4edbe0891271f3::t_d35ec7261beb30 1505-1506
+sdk/platform/renderer/types.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1143-1153
+sdk/platform/renderer/skia-measure-thread.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 99
+sdk/platform/renderer/skia-layout-thread.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-324
+sdk/platform/renderer/skia-text-tiles.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 276-277,279,292-293,347,351-352,367-369
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 3518-3536
+sdk/gui/widget-kernel.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1925-1967
+sdk/platform/renderer/skia-editor-paragraphs.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 647,684-685,698-715
+  s_4edbe0891271f3::t_1513b2da3abe87 716
+sdk/gui/internal/widgets/toolbar.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 29,108-111,133
+sdk/platform/icon-assets.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 141
+sdk/platform/renderer/skia-text.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-3,14,55-60,110,433-440,447-474,485-617,693
+sdk/platform/renderer/layout-delta.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-168
+sdk/platform/renderer/skia-editing-proxy.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-94
+sdk/platform/renderer/skia-layout-thread-debug.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-101
+sdk/wren/generated/gui/sheet/host.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 65-67
+apps/wrench/samples/arkanoid.wrench
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 88-97,101,103-104,108-111,115,117-118,122-125,142-161,175-178,215,236,246,274-297,320,369,374,379,383,395,405,426-432,511-513
+sdk/platform/renderer/retained-scene.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 42,152-159,162-169,246
+blog/2026-10-26-long-lines-belong-in-the-text-worker.md
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-135
+docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 70,74,114-117,362-364,469-472,543,636-696
+sdk/platform/renderer/skia-editor-worker.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-319
+sdk/platform/renderer/skia-text-raster-thread.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 14,25,87,154-279
+sdk/platform/renderer/threaded-scene-layout.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 1-321
+docs/wren/SIGNATURES.md
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 2476
+sdk/platform/renderer/skia-text-raster.test.ts
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 287-357
+blog/feed.xml
+  s_4edbe0891271f3::t_6774bbf2bd4f5c 8-52,130-147
+apps/help/sdk-index.json
+  s_4edbe0891271f3::t_89f5b0de06b9d9 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "049f8f983e0e5cc91f7a1b5463d1b2824bc6d9a3",
+  "prompts": {},
+  "sessions": {
+    "s_4edbe0891271f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e9ab-70b1-a12b-ff7e279d6f7a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

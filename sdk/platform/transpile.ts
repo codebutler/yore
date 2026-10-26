@@ -20,6 +20,9 @@ export function transpileSource(src: string, pathname: string): string {
     // builders), so JSX in a .tsx is a transpile error naming the file and
     // line, not a 404 for a runtime module. Keep in sync with sw.js.
     transforms: ["typescript"],
+    // Browsers that run Yore support optional chaining, nullish coalescing,
+    // and class fields natively. Avoid Sucrase's helper calls and field rewrite.
+    disableESTransforms: true,
     filePath: pathname,
     sourceMapOptions: { compiledFilename: pathname },
   });

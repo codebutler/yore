@@ -199,6 +199,7 @@ async function transpileAndServe(req, pathname) {
       // Type-strip only: there is no JSX runtime, so JSX is a transpile error
       // with its file and line. Keep in sync with sdk/platform/transpile.ts.
       transforms: ["typescript"],
+      disableESTransforms: true,
       filePath: pathname,
       sourceMapOptions: { compiledFilename: pathname },
     }).code;

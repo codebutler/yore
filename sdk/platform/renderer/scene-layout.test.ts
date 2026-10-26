@@ -1397,13 +1397,118 @@ test("a flush that only moves boxes settles in one pass", () => {
       height: before.height,
     });
     // A wider scroller changes every row's containing block: the rows' 50%
-    // is only right after a second pass.
+    // (of the width beside the scroll bar) is only right after a second pass.
     scene.apply([{ type: "layout", id: scroller.id, changes: { width: px(300) } }]);
     layout.flush(scene, scrolled);
     expect(layout.lastFlushPasses).toBe(2);
-    expect(layout.get(rows[5]!.id).rect.width).toBe(150);
+    expect(layout.get(rows[5]!.id).rect.width).toBe((300 - 16) / 2);
   } finally {
     layout.dispose();
     scene.dispose();
+  }
+});
+
+test("text measured with old faces measures again once the faces change", () => {
+  let advance = 10;
+  const faces: SceneLayoutEnvironment = {
+    ...environment,
+    measureText: (text, style) => ({ width: text.length * advance, height: Number(style.size) }),
+  };
+  const label = new Text("mono");
+  const root = new Box().flexRow().items("start").child(label);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, faces);
+    expect(layout.get(label.id).rect.width).toBe(40);
+    advance = 12;
+    // Same inputs: the measurement is kept.
+    layout.flush(scene, faces);
+    expect(layout.get(label.id).rect.width).toBe(40);
+    layout.invalidateTextMeasurements();
+    layout.flush(scene, faces);
+    expect(layout.get(label.id).rect.width).toBe(48);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a scroll container reserves its scrollbar's gutter only while it overflows", () => {
+  const rows = Array.from({ length: 10 }, (_, index) => new Text(`Row ${index}`));
+  const pane = new Box()
+    .flexCol()
+    .w(200)
+    .h(100)
+    .border(Color.foreground, 1)
+    .scrollY()
+    .children(rows);
+  const scene = new RetainedScene(new Box().child(pane).snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    // As the DOM's classic gutter: the bar sits between border and padding,
+    // and the children are laid out beside it, never under it.
+    expect(layout.get(pane.id).scrollbarGutter).toEqual({ right: 16, bottom: 0 });
+    expect(layout.get(rows[0].id).rect.width).toBe(200 - 2 - 16);
+    expect(layout.get(pane.id).contentRect.width).toBe(200 - 2 - 16);
+    // Content that fits keeps the whole width.
+    scene.apply(
+      rows.slice(3).map((row) => ({ type: "layout", id: row.id, changes: { hidden: true } })),
+    );
+    layout.flush(scene, environment);
+    expect(layout.get(pane.id).scrollbarGutter).toBeUndefined();
+    expect(layout.get(rows[0].id).rect.width).toBe(200 - 2);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("thin and hidden scrollbars reserve their own gutter", () => {
+  const make = () => {
+    const row = new Box().h(300).flexNone();
+    return { row, pane: new Box().flexCol().w(200).h(100).scrollY().child(row) };
+  };
+  const thin = make();
+  const scoped = make();
+  const hidden = make();
+  thin.pane.thinScrollbar();
+  hidden.pane.hideScrollbar();
+  const root = new Box().children([
+    thin.pane,
+    new Box().thinScrollbarScope().child(scoped.pane),
+    hidden.pane,
+  ]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(thin.row.id).rect.width).toBe(190);
+    expect(layout.get(scoped.row.id).rect.width).toBe(190);
+    expect(layout.get(hidden.row.id).rect.width).toBe(200);
+    // A pane too short for two buttons and a thumb shows no bar, and keeps
+    // its width rather than giving it to a gutter with nothing in it.
+    scene.apply([{ type: "layout", id: thin.pane.id, changes: { height: px(20) } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(thin.pane.id).scrollbarGutter).toBeUndefined();
+    expect(layout.get(thin.row.id).rect.width).toBe(200);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a content-box scroll container gives its gutter out of its content box", () => {
+  const rows = Array.from({ length: 10 }, (_, index) => new Text(`Row ${index}`));
+  const pane = new Box().flexCol().boxContent().w(200).maxH(100).p(4).scrollY().children(rows);
+  const scene = new RetainedScene(new Box().child(pane).snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    // As in CSS: the box keeps its size and the bar narrows the content.
+    expect(layout.get(pane.id).scrollbarGutter).toEqual({ right: 16, bottom: 0 });
+    expect(layout.get(pane.id).rect.width).toBe(200 + 8);
+    expect(layout.get(pane.id).rect.height).toBe(100 + 8);
+    expect(layout.get(rows[0].id).rect.width).toBe(200 - 16);
+  } finally {
+    layout.dispose();
   }
 });

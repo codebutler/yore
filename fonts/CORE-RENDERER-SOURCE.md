@@ -9,7 +9,9 @@ this document does not claim to reconstruct those exact historical responses.
 | Roles | Asset | Embedded family/version | License notice |
 | --- | --- | --- | --- |
 | UI primary; display secondary | `gf-22.woff2` | VT323, Version 2.000 | `licenses/VT323-OFL.txt` |
-| Monospace primary | `IosevkaTermSlab-Regular.woff2` | Iosevka Term Slab, Version 34.9.0 | `licenses/Iosevka-OFL.txt` |
+| Monospace primary (default) | `Spleen-8x16.woff2` | Spleen 8x16, Version 2.2.0 | `licenses/Spleen-BSD-2-Clause.txt` |
+| Monospace primary (Settings choice) | `DepartureMono-Regular.woff2` | Departure Mono, Version 1.500 | `licenses/Departure-Mono-OFL.txt` |
+| Monospace primary (Settings choice) | `IosevkaTermSlab-Regular.woff2` | Iosevka Term Slab, Version 34.9.0 | `licenses/Iosevka-OFL.txt` |
 | UI/display geometric-symbol fallback | `MonaspaceKryptonVar.woff2` | Monaspace Krypton Var, Version 1.400 | `licenses/Monaspace-OFL.txt` |
 | Display primary | `gf-02.woff2` | Bitcount Single Ink, Version 1.002 | `licenses/Bitcount-Single-Ink-OFL.txt` |
 | Technical (shell hostname) primary | `gf-19.woff2` | Share Tech Mono, Version 1.003 | `licenses/Share-Tech-Mono-OFL.txt` |
@@ -51,6 +53,33 @@ canvas mode (`?renderer=skia`) has no OS font to borrow, so no face drew ⌘ or 
   (671,568 bytes)
 - archive OFL SHA-256: `b118dd41337806a5d4797052c77caf3bd096aed783e5eb21b4d11154351e1ac0`,
   the same bytes as `licenses/Noto-Sans-Symbols-OFL.txt`
+
+Spleen 8x16 is the default system monospace face, from the primary
+`fcambus/spleen` 2.2.0 release (BSD 2-Clause). The unmodified
+`spleen-8x16.woff2` is renamed `Spleen-8x16.woff2`. It is a pixel face drawn
+on an 8x16 grid: terminals use it at 16px, and bold in it is faux bold.
+
+- release: https://github.com/fcambus/spleen/releases/tag/2.2.0
+- archive: https://github.com/fcambus/spleen/releases/download/2.2.0/spleen-2.2.0.tar.gz
+- archive SHA-256: `ec42925c6b56d2138c862b2f97147c872e472f674bf03423417d827a08d69a89`
+- `spleen-8x16.woff2` SHA-256: `7062d0818b46b713b08ee78e457a3e78659a2b8d3107f609676cef4e5d38aa2c`
+- license: the archive's `LICENSE`, SHA-256
+  `f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af`
+
+Departure Mono is a Settings choice, from the primary
+`rektdeckard/departure-mono` v1.500 release (SIL OFL 1.1). The unmodified
+`DepartureMono-Regular.woff2` is copied from the release archive. It is a pixel
+face on an 11px grid: terminals use it at 11px, and bold in it is faux bold.
+
+- release: https://github.com/rektdeckard/departure-mono/releases/tag/v1.500
+- archive: https://github.com/rektdeckard/departure-mono/releases/download/v1.500/DepartureMono-1.500.zip
+- archive SHA-256: `bf3e48059aeef4617ec585bdea81dcc3491c576b3e7a472f52faf40e09ee5c3a`
+- `DepartureMono-Regular.woff2` SHA-256: `5b4fed1daa90708aa9c6ee1190abca9dc22164a1c1def0020386e46b61038cfb`
+- license: the archive's `LICENSE`, SHA-256
+  `b65e42750f3cb65437a97f4dfd781c58f199259949db2341012be60e32500e83`
+
+Neither pixel face has U+21E5 (the Tab hint, ⇥); with Spleen or Departure Mono
+selected it falls back to the next face in the stack.
 
 Iosevka Term Slab includes U+21E5 (the Tab hint, ⇥).
 

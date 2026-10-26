@@ -8,6 +8,7 @@ import { PropertyFormulaRequest } from "./PropertyFormulaRequest.ts";
 import { PropertyGridRowContextEvent } from "./PropertyGridRowContextEvent.ts";
 import { PropertyGridSelectEvent } from "./PropertyGridSelectEvent.ts";
 import { PropertyPathRequest } from "./PropertyPathRequest.ts";
+import { PropertyValueRequest } from "./PropertyValueRequest.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const PropertyGrid = defineClass("PropertyGrid", {
@@ -71,6 +72,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                         "icon",
                         "list",
                         "path",
+                        "dockLayout",
                       ]),
                       min: t.optional(t.num),
                       max: t.optional(t.num),
@@ -180,6 +182,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                           "icon",
                           "list",
                           "path",
+                          "dockLayout",
                         ]),
                         min: t.optional(t.num),
                         max: t.optional(t.num),
@@ -312,6 +315,12 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       "The answer to `onPickPath`: commits `path` as the row's value, exactly as typing it would (one `commit` edit).",
       { fluent: true },
     ),
+    valueEdited: method(
+      { key: t.string, value: t.string },
+      t.void,
+      "The answer to `onEditValue`: commits `value` as the row's value (one `commit` edit).",
+      { fluent: true },
+    ),
     mixed: method(
       { keys: t.list(t.string) },
       t.void,
@@ -373,6 +382,10 @@ export const PropertyGrid = defineClass("PropertyGrid", {
     PickPath: event(
       { e: t.value(PropertyPathRequest) },
       'A `path` row\'s "…" button was pressed: open a picker, then hand the chosen path to `pathPicked` (nothing, when the user cancelled). Without a handler, path rows are a plain text field — give it before the sections.',
+    ),
+    EditValue: event(
+      { e: t.value(PropertyValueRequest) },
+      'A `dockLayout` row\'s "…" button (or Enter on the row) was pressed: open an editor, then hand the result to `valueEdited` (nothing, when the user cancelled). Without a handler, such rows are multi-line text — give it before the sections.',
     ),
     Select: event(
       { e: t.value(PropertyGridSelectEvent) },

@@ -52,7 +52,8 @@ test("the pre-TypeScript palette follows accent and OS colour scheme", () => {
   expect(properties.get("--blueprint-filter")).toBe('url("img/filters.svg#blueprint-light")');
   expect(properties.get("--z-desktop")).toBe("10");
   expect(properties.get("--z-curtain")).toBe("100000");
-  expect(properties.get("--font-mono")).toContain("Iosevka Term Slab");
+  expect(properties.get("--font-mono")).toContain("Spleen 8x16");
+  expect(properties.get("--mono-faux-bold")).toBe("1");
   accent = "purple";
   accentChanged();
   check("light", "purple");
@@ -63,4 +64,9 @@ test("the pre-TypeScript palette follows accent and OS colour scheme", () => {
   mono = "krypton";
   accentChanged();
   expect(properties.get("--font-mono")).toContain("Monaspace Krypton");
+  expect(properties.get("--mono-faux-bold")).toBe("0");
+  mono = "departure";
+  accentChanged();
+  expect(properties.get("--font-mono")).toContain("Departure Mono");
+  expect(properties.get("--mono-faux-bold")).toBe("1");
 });

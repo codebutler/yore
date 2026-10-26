@@ -152,7 +152,6 @@ try {
       },
       (chrome) =>
         buildViewerView(chrome, {
-          onToggleSidebar: () => events.viewer.push("sidebar"),
           onPrev: () => events.viewer.push("prev"),
           onNext: () => events.viewer.push("next"),
           onZoomOut: () => events.viewer.push("zoom-out"),
@@ -161,7 +160,6 @@ try {
           onOpen: () => events.viewer.push("open"),
           onPageCommit: (value) => events.viewer.push(`page:${value}`),
           onZoomChange: (value) => events.viewer.push(`zoom:${value}`),
-          onTabChange: (value) => events.viewer.push(`tab:${value}`),
           onOutlineSelect: (value) => events.viewer.push(`outline:${value}`),
           onSearchInput: (value) => events.viewer.push(`search:${value}`),
           onSearchEnter: (shift) => events.viewer.push(`enter:${shift}`),
@@ -218,7 +216,7 @@ try {
   const menuWindow = page.locator('.yore-window[app="composition-menu"]');
   await sheet.locator("button .px-bold-solid").waitFor({ timeout: 20_000 });
   await slide.locator("button .px-cursor").waitFor();
-  await viewer.locator("button .px-list-box").waitFor();
+  await viewer.locator("button .px-search").waitFor();
   await menuWindow.getByRole("button", { name: "File" }).waitFor();
   await page.waitForTimeout(400);
 
@@ -264,7 +262,6 @@ try {
     await slide.locator("button:has(.px-text-box)").click();
     await slide.locator("button:has(.px-plus)").click();
     await activateWindow("viewer");
-    await viewer.locator("button:has(.px-list-box)").click();
     await viewer.locator("button:has(.px-search)").click();
 
     await activateWindow("slide");
@@ -284,8 +281,6 @@ try {
     ]);
     assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.viewer), [
       "search:",
-      "tab:thumbs",
-      "sidebar",
       "find",
     ]);
     assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.menu), ["open"]);

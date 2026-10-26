@@ -67,7 +67,7 @@ export const DockLayoutDesign: DesignerControl = {
       label: "Default Layout",
       description:
         "A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.",
-      kind: "multiline",
+      kind: "dockLayout",
       setter: "startupLayout",
       reader: "getStartupLayout",
       default: "",

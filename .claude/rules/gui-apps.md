@@ -261,7 +261,7 @@ menu is `dock.viewMenu()` — one checkable item per registered panel
 toggle button per panel. It is `dock.panelsButton(shortcut?)` (the standard
 icon menu button with the caret; pass the hint if the app binds a key), and it
 is the LAST child of the app's status bar, at its trailing edge — never on a
-toolbar, which carries the app's tools. Burst and Wrench place it there.
+toolbar, which carries the app's tools. Burst, Wrench and Viewer place it there.
 
 **Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
 into a » menu button (the caret standard) and come back when there is room.
@@ -619,7 +619,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
 
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
-  work — today that is Burst and (later) Wrench, and nothing else.** A sidebar,
+  work — today that is Burst, Wrench and Viewer (its Pages/Contents/Find
+  panels, at Eric's direction), and nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
   Do not reach for `DockLayout` to build a sidebar. `DockLayout`
   (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement

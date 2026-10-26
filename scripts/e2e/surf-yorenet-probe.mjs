@@ -219,7 +219,7 @@ try {
   );
   {
     cmd(["set", "media", "light"]);
-    ev("document.documentElement.setAttribute('data-accent','blue');true");
+    ev("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('blue'), true))");
     await nav("/");
     await until(() =>
       doc(
@@ -298,7 +298,7 @@ try {
     const before = doc(
       `({value:document.querySelector('#keep').value,start:document.querySelector('#keep').selectionStart,end:document.querySelector('#keep').selectionEnd})`,
     );
-    ev("document.documentElement.setAttribute('data-accent','green');true");
+    ev("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('green'), true))");
     await until(() =>
       doc(`getComputedStyle(document.querySelector('h1')).color==='rgb(25, 105, 55)'`),
     );

@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
-import { PdfPages, Window } from "../../sdk/gui/toolkit.ts";
+import { ColumnBrowser, DataTable, IconGrid, PdfPages, Window } from "../../sdk/gui/toolkit.ts";
 import { buildArchiverView } from "./view.ts";
-import type { ArchiverStore, ArcRow, PreviewState } from "./store.ts";
+import type { ArchiverStore, ArchiverViewMode, ArcRow, PreviewState } from "./store.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
@@ -55,7 +55,22 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
     mtime: 1,
     entry: { name: "README.txt", path: "README.txt", size: 42, mtime: 1 },
   } satisfies ArcRow;
-  const rows = signal<ArcRow[]>([{ kind: "folder", name: "Documents", size: 10 }, file]);
+  const folder = {
+    kind: "folder",
+    name: "Documents",
+    size: 10,
+    path: ["Documents"],
+  } satisfies ArcRow;
+  const inner = {
+    kind: "file",
+    name: "draft.txt",
+    size: 3,
+    mtime: 1,
+    entry: { name: "draft.txt", path: "Documents/draft.txt", size: 3, mtime: 1 },
+  } satisfies ArcRow;
+  const rows = signal<ArcRow[]>([folder, file]);
+  const innerRows: ArcRow[] = [inner];
+  const viewMode = signal<ArchiverViewMode>("list");
   const selected = signal<ArcRow | null>(null);
   const preview = signal<PreviewState>({
     kind: "none",
@@ -77,6 +92,9 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
     canGoUp: computed(() => false),
     canGoBack: computed(() => false),
     canGoForward: computed(() => false),
+    viewMode,
+    setViewMode: (mode: ArchiverViewMode) => viewMode.set(mode),
+    rowsAt: (at: string[]) => (at.length ? innerRows : rows.get()),
     crumbs: signal<string[]>([]),
     iconVersion: signal(0),
     async loadArchive() {},
@@ -186,6 +204,27 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
     expect(shown.map((node) => node.kind)).toEqual([expected]);
   }
   preview.set({ kind: "none", name: "", url: null, text: "", size: 0 });
+
+  // Filer's three views: the toggle sits in the toolbar, and each view shows
+  // the same rows.
+  for (const label of ["List view", "Icon view", "Column view"])
+    expect(descendants(view.root).some((node) => node.state.semantics.label === label)).toBe(true);
+  viewMode.set("icons");
+  expect(descendants(view.root).some((node) => node instanceof IconGrid)).toBe(true);
+  expect(descendants(view.root).some((node) => node instanceof DataTable)).toBe(false);
+  viewMode.set("columns");
+  const browser = descendants(view.root).find((node) => node instanceof ColumnBrowser) as
+    | ColumnBrowser
+    | undefined;
+  expect(browser?.getColumns().map((c) => c.id)).toEqual(["folder:"]);
+  // Choosing a folder opens its contents in the next column.
+  selected.set(folder);
+  expect(browser?.getColumns().map((c) => c.id)).toEqual(["folder:", "folder:Documents"]);
+  expect(browser?.getColumns()[1]?.items.map((i) => i.label)).toEqual(["draft.txt"]);
+  // A file chosen deeper than the current folder keeps its folder's column.
+  selected.set(inner);
+  expect(browser?.getColumns().map((c) => c.id)).toEqual(["folder:", "folder:Documents"]);
+  viewMode.set("list");
 
   view.dispose();
   view.dispose();

@@ -894,7 +894,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   async function openSearch(query: string): Promise<void> {
     const request = ++paletteRequest;
     palette?.close();
-    const commands = await windowCommands(window, cx);
+    const commands = await windowCommands(window);
     if (request !== paletteRequest) return;
     query = typedAhead || query;
     typedAhead = "";

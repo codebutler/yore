@@ -14,7 +14,7 @@
 
 import { signal, root as ownerRoot, untrack, type Dispose } from "../std/signal.ts";
 import type { Window } from "./internal/widgets/window.ts";
-import type { PaletteCommand } from "./internal/palette-commands.ts";
+import { Command } from "./commands.ts";
 import { chordMatches, formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
@@ -66,11 +66,15 @@ export function entity<T>(value: T): Entity<T> {
 
 // ── ViewContext (cx) ──
 // The seam handed to a view setup and, via cx.listener, to handlers.
-/** What a palette shows for an action (`cx.action`'s third argument). */
+/** What makes an action a window command (`cx.action`'s third argument). */
 export interface ActionMeta {
+  /** The command's label; giving one makes the action a window `Command`. */
   readonly label: string;
+  /** The command's glyph. */
   readonly icon?: string;
-  /** The key hint, when the keys are not bound through `bindKeys`. */
+  /** A key hint for an app's own key table. A `Command` keeps only chords it
+   *  runs on, so a hint alone is not carried over; bind the key with
+   *  `bindKeys` to have the command show it. */
   readonly shortcut?: string | null;
 }
 
@@ -80,12 +84,10 @@ export interface ViewCx {
   /** Create an owned model/entity — GPUI's `cx.new(...)`. */
   new: <T>(value: T) => Entity<T>;
   /** Register a named action handler — GPUI's `on_action`. A `label` makes
-   *  it a command a palette lists (`commands()`); give one to commands no
-   *  menu row carries — a menu's rows are listed from the menu. */
+   *  it a `Command` on `cx.window` (named `name`), which a palette lists and
+   *  whose keys `bindKeys` gives it. Registering the same labeled name again
+   *  replaces its command. */
   action(name: string, run: () => void, meta?: ActionMeta): void;
-  /** The labeled actions as palette commands, their key hints from
-   *  `bindKeys` (or the label's own `shortcut` for an app key table). */
-  commands(): PaletteCommand[];
   /** Run a registered action by name; false if none. Buttons dispatch on click,
    *  the keymap dispatches on keydown, scripting can dispatch programmatically. */
   dispatch(name: string): boolean;
@@ -96,7 +98,8 @@ export interface ViewCx {
    *  `"-"` bind fine. Context rules (GPUI's `when`, specialized to the common
    *  case): plain bindings do NOT fire while a text input has focus — typing
    *  wins — while modifier chords do; special plain keys (arrows, home/end)
-   *  additionally require shift-free presses so shift-selection stays native. */
+   *  additionally require shift-free presses so shift-selection stays native.
+   *  A chord for a labeled action becomes a key of its window command. */
   bindKeys(map: Record<string, string>): void;
   /** The first chord bound to `action` through `bindKeys`, as display text
    *  ("Ctrl+F", "F5") — a toolbar tooltip's or menu row's hint, derived from
@@ -122,29 +125,31 @@ export function mountView<H extends { root: ViewRoot }>(
   setup: ViewSetup<H>,
 ): H & { dispose: Dispose } {
   const actions = new Map<string, () => void>();
-  const labels = new Map<string, ActionMeta>();
   const bindings: Array<{ chord: Chord; action: string; source: string }> = [];
   let keysBound = false;
+
+  // A labeled action's command carries its keys; an unlabeled one keeps the
+  // window key handler below.
+  const commandKeys = (name: string): string[] =>
+    bindings.filter((b) => b.action === name).map((b) => b.source);
+  const setKeys = (command: Command, chords: string[]): void => {
+    const [first, ...rest] = chords;
+    command.shortcut(first ?? null, ...rest);
+  };
 
   const cx: ViewCx = {
     window,
     new: <T>(value: T) => entity<T>(value),
     action: (name, run, meta) => {
       actions.set(name, run);
-      if (meta) labels.set(name, meta);
-      else labels.delete(name);
+      // A hot rebuild registers a name again: the new command replaces the old.
+      if (untrack(() => window.command(name))) window.removeCommand(name);
+      if (!meta) return;
+      const command = new Command(name, meta.label).onRun(() => void cx.dispatch(name));
+      if (meta.icon) command.icon(meta.icon);
+      setKeys(command, commandKeys(name));
+      window.addCommand(command);
     },
-    commands: () =>
-      [...labels].map(([name, meta]) => {
-        const shortcut = meta.shortcut ?? cx.shortcut(name);
-        return {
-          label: meta.label,
-          path: "",
-          ...(shortcut ? { shortcut } : {}),
-          ...(meta.icon ? { icon: meta.icon } : {}),
-          run: () => void cx.dispatch(name),
-        };
-      }),
     dispatch: (name) => {
       const run = actions.get(name);
       if (!run) return false;
@@ -156,11 +161,15 @@ export function mountView<H extends { root: ViewRoot }>(
     bindKeys: (map) => {
       for (const [chord, action] of Object.entries(map)) {
         bindings.push({ chord: parseChord(chord), action, source: chord });
+        const command = untrack(() => window.command(action));
+        if (command) setKeys(command, commandKeys(action));
       }
       if (keysBound) return;
       keysBound = true;
       window.onKey((e) => {
         for (const b of bindings) {
+          // The window's command keymap handles a labeled action's keys.
+          if (untrack(() => window.command(b.action))) continue;
           if (chordMatches(b.chord, e)) {
             if (cx.dispatch(b.action)) e.consume();
             return;

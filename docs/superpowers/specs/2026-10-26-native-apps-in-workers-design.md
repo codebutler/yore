@@ -1,0 +1,706 @@
+# Native apps in workers — the program/compositor split (#1973)
+
+**Status:** design, for review (epic #1975, layer 3; pairs with #1974)
+**Written:** 2026-10-26 against `69394bb6e`
+
+---
+
+## 0. Two corrections to the ticket's premise
+
+1. **Calc and Clock are not native TypeScript apps.** Both ship as Wrench
+   `.wap` projects (`shell/bundled-wap-catalog.ts:10-21`) and already run
+   their program in a Wren VM worker (`docs/wren-workers.md`). Clock has no
+   TypeScript at all (`apps/clock/clock.wap` is the whole app). The native
+   Calc tree (`apps/calc/{index,view,engine}.ts`) still exists but is not in
+   `shell/app-table.ts`; `shell/wrap-app-manifest.test.ts:9` pins
+   `APP_TABLE.calc` undefined. It is kept alive by the headless renderer
+   harnesses (`scripts/native/helper-phase2-calc-child.mjs`,
+   `scripts/e2e/fixtures/canvas-host.mjs`, `scripts/check-calculator-imports.mjs`).
+   So the first *registered* migration is **Tips** and native Calc is the
+   **protocol harness** (§ 11).
+2. **There is no per-window accounting and no Not Responding window state
+   yet.** `WindowFrameProjectionState` carries `attention` and nothing like it
+   (`sdk/platform/renderer/window-frame-contract.ts:345`); no module names a
+   frame budget. The frozen-worker lifecycle (§ 7.5) *depends on* #1969 and
+   #1970 for the typed state it sets; this design adds the detector and the
+   terminator, not the state.
+
+## 1. Decision
+
+A native TypeScript app's `create()`, its view setup, its signals, stores and
+event handlers run in a **per-app module worker**. The main thread keeps what
+the ticket says it keeps — layout, painting, **focus and input** — and that is
+exactly the kernel's `MountedRoot` (`sdk/gui/widget-kernel.ts:2122`), the real
+renderer under it, and the window system above it.
+
+The cut is therefore **between `WidgetNode` and `MountedRoot`**, not between
+the kernel and the renderer:
+
+```text
+worker (one per app)                          main thread
+──────────────────────────────                ─────────────────────────────────────────
+create() · view setup · signals               ProcessRecord · window system · documents
+WidgetNode tree (sdk/gui widget classes,      shadow WidgetNode tree (kind + state only,
+  app handlers, widget-class policy)            relay handlers per InteractionState flag)
+RemoteRoot  ── RenderPatch[] batches ──▶      MountedRoot (focus, input routing, button/
+            ◀── WidgetEvent values ────         check/slider/tab/scroll shared policy)
+            ── RenderCommand / frame cmds ─▶  WidgetRenderer (DOM or Skia) · frame chrome
+            ◀── results · frame events ───
+```
+
+Why this line and not "the whole kernel in the worker":
+
+- `WidgetHostInputSink.key()`, `button()`, `pointerDown()` and `event()`
+  **return synchronously** (`sdk/platform/renderer/types.ts:2240-2320`):
+  `KeyDeliveryResult.nativeDefault` (`:2194`) is read by the DOM renderer
+  inside the browser's `keydown`. A worker cannot answer that.
+- The DOM renderer's executors are `native-peer` for buttons, checks, sliders,
+  editing and scrolling (`sdk/platform/renderer/dom/dom-renderer.ts`,
+  `inputConfig`): the browser's own control acts during the event and shared
+  behavior "adopts an observed native transition once"
+  (`.claude/rules/platform-layering.md`). That correlation
+  (`prepareButtonKey`, `button-native-activation`) is `MountedRoot` state.
+- A main-side stand-in for a worker-resident `MountedRoot` would be "a
+  backend-specific copy of activation, radio-group, slider-value, navigation,
+  or editing policy", which the layering rule forbids.
+- Keeping `MountedRoot` on main leaves **every renderer and every shared policy
+  unchanged**. Only app handlers and widget-class policy become asynchronous.
+
+What makes it feasible today:
+
+- `sdk/gui` compiles without `lib.dom` (gate in `bun run typecheck`), and the
+  native Calc view already mounts under Bun with
+  `typeof window === "undefined"` asserted
+  (`scripts/native/helper-phase2-calc-child.mjs:39-40`, `initializeUi`).
+- The kernel already speaks only values across its port: `RenderSnapshot`,
+  `RenderPatch` (`types.ts:1317`), `RenderCommand` (`:1383`), `WidgetEvent`
+  (`:1577-2076`), `WidgetEventResponse` (`:2076`). `KeyValueSample` already
+  strips the three callables (`Omit<KeyInput, "preventDefault" |
+  "stopPropagation" | "consume">`, `:2142`).
+- `MountedRoot.queue()` coalesces per `${id}:${type}` and `flush()` hands one
+  detached batch to `renderer.apply(tree, batch)` on a microtask
+  (`widget-kernel.ts:3297-3417`). That batch is the message.
+- A `WidgetNode` reaches its root through a ~20-method surface
+  (`_root.command` ×17 call sites, `queue`, `flush`, `queueChildren`,
+  `update{Check,Slider}{State,Membership}`, `checkEligibilityChanged`,
+  `environment`, `renderer`, `admitSubtrees`, `hasSnapshotAdmission`,
+  `whenReady`, `editing`, `selectInputLead`, `pressAccessKey`, and the
+  window-frame state trio). That surface is the `RemoteRoot` interface.
+- `WidgetNode.#on()` sets the matching `InteractionState` flag the first time
+  a handler of a type is registered (`widget-kernel.ts:1915-1930`,
+  `interactionFor` at `:430`). Every snapshot therefore already declares which
+  events its widget hears, which is all the shadow tree needs to relay.
+- Wren programs are the working precedent for a program in a worker driving
+  main-thread widgets: `sdk/wren/bindings/dispatch.ts` (handles by id, blocks
+  by id, `fireCallback` at `:243`), `docs/wren-workers.md`,
+  `docs/wren-watchdog.md`, and Wrench's hold-and-replay of held keys
+  (`sdk/wren/runtime/runtime.ts:2969-3000`).
+
+This pairs with #1974: the tree has to be off main before per-window layout
+can be, and the shadow tree is the thing a layout worker would later own.
+
+## 2. Components
+
+### 2.1 Worker side
+
+- **`app-worker.ts`** (new, `sdk/system/apps/internal/worker/`): the module
+  the page spawns with `createModuleWorker` (`sdk/platform/make-worker.ts:39`,
+  the same Blob shim the Wren VM worker needs on GitHub Pages). It receives an
+  `init` message, binds the worker-side host seams (§ 6), imports the app's
+  entry (`manifest.module()` URL, or the HMR entry URL), calls `create()` with a
+  **proxied `AppFactoryContext`**, and answers lifecycle RPCs.
+- **`RemoteRoot`** (new, `sdk/gui/internal/remote-root.ts`): implements the
+  `_root` surface a `WidgetNode` uses. `queue()` coalesces exactly as
+  `MountedRoot.queue()` does and flushes on a microtask by posting the batch;
+  `command()` posts fire-and-forget commands and returns `{ type: "none" }`, and
+  answers reads from a mirror (§ 4.4); it never owns focus, input or button
+  state. It is bun-tested headless against the `RecordingRenderer`
+  (`widget-kernel.ts:5341`) on the other end of a `MessageChannel`.
+- **`toolkitApp` in the worker** is unchanged source
+  (`sdk/system/windows/internal/toolkit-app.ts`): `context.windows.mount(...)`
+  is an RPC (§ 7.1), `beginContentGeneration()` runs on the worker's node tree,
+  `build(window)` runs there too. `mountView` (`sdk/gui/view.ts:139`) runs as
+  is: Solid is pure.
+- **Signals** (`sdk/std/signal.ts`) run in the worker unchanged. `effect` is
+  Solid's render effect with synchronous flush; the "synchronous DOM bindings"
+  it promises are now synchronous patches into `RemoteRoot`'s queue.
+
+### 2.2 Main side
+
+- **Shadow tree:** one `WidgetNode` per worker widget, of the same `kind` with
+  the same six state areas, created from `RenderSnapshot`s (mount, `children`
+  patches) and updated by the five state patches. A `children` patch names
+  ids main may already hold (a reorder, a `mapArray` keep, a reparent): the
+  shadow tree **moves the existing node** rather than rebuilding it, per the
+  kernel's identity rule (reparenting preserves the attachment and its
+  transient state, `2026-08-14-retained-ui-kernel-design.md` § 4), so hover,
+  caret and scroll survive a list update exactly as they do today. It is
+  mounted in a real `MountedRoot` under the real renderer, so focus, tab traversal, button /
+  check / slider behavior, scroll policy, tooltips, drags and outside-press
+  routing run on main exactly as today.
+- **Relay handlers:** for each `InteractionState` flag set on a shadow node,
+  main registers one handler of that event type which posts the immutable
+  `WidgetEvent` to the worker and returns the **declared** response for that
+  (widget, event) or `{ type: "ignored" }` (§ 5).
+- **Shadow `Window`:** the frame is main's. The worker's `Window` node mirrors
+  frame state from `configure` / `geometry-settled` / activation events and
+  forwards the frame commands (`set-title`, `set-geometry`, `set-body-size`,
+  `set-owner`, `set-appearance`, `move-to`, `set-snap-to-grid`,
+  `set-drag-clamp`, `set-carried`, `activate`, `detach`, `on-context-menu`;
+  the full list is in `sdk/gui/internal/widgets/window.ts`).
+- **App proxy instance:** the `AppInstance` the registry holds
+  (`show`, `hide`, `isVisible`, `openFile`, `openUrl`, `onQuit`, `active`, the
+  published intent methods) is a stub whose methods are RPCs to the worker.
+  Scripting verbs keep reaching the live instance through `active()`
+  (`apps/calc/scripting.ts:20-33`), now across the channel.
+
+### 2.3 The channel
+
+One `MessageChannel` per app worker, **FIFO in both directions**, the way the
+Wren client keeps output, errors and host calls on one channel so ordering is
+never a question (`docs/wren-workers.md`, "Transport and lifetime"). Every
+message carries a monotonic `seq`; replies carry the `seq` they answer. Large
+payloads (image bytes, a `drawPixels` buffer) are transferables.
+
+## 3. Identity
+
+- **Widget ids** are allocated in the worker (`nextWidgetId` in the worker's
+  kernel instance). Main keeps `Map<WorkerWidgetId, WidgetNode>`; the shadow
+  node's own id is main's and never crosses. Events are posted with the
+  worker's id. A `dispose` patch drops the shadow node and the map entry.
+- **Windows** are main objects. The worker addresses one by the window id the
+  mount RPC returned; the registry's `ProcessRecord.windows` keeps the real
+  semantic `Window` (`app-runtime.ts:275`), so `hasLiveWindow()` and the sweep
+  are unchanged.
+- **An event for a disposed id is dropped on main** by `#dispatch`'s
+  `target._root !== this` check (`widget-kernel.ts:4971`). The reverse race
+  cannot happen: main disposes a shadow node only on the worker's `dispose`
+  patch, and the channel is FIFO, so no event for it is in flight after that.
+
+## 4. The patch protocol
+
+### 4.1 Worker → main
+
+```ts
+type WorkerMessage =
+  // One MountedRoot.flush() batch for one window's tree, in flush order.
+  | { seq: number; kind: "patches"; window: WindowRef; batch: readonly RenderPatch[] }
+  // Fire-and-forget renderer commands; reads carry `seq` and get a "result".
+  | { seq: number; kind: "command"; window: WindowRef; command: RenderCommand }
+  // Window frame commands (title, geometry, body size, owner, appearance…).
+  | { seq: number; kind: "frame"; window: WindowRef; command: WindowFrameCommand }
+  // Answer to a main → worker RPC (lifecycle, a verb, a prepare callback).
+  | { seq: number; kind: "reply"; to: number; result?: unknown; error?: string }
+  // Service calls that must run on main (§ 6): vfs, dialogs, menus, bus…
+  | { seq: number; kind: "call"; service: string; method: string; args: unknown[] }
+  // Liveness: the last `seq` the worker finished handling (§ 7.5).
+  | { seq: number; kind: "ack"; handled: number; ran: [number, number] };
+```
+
+`RenderPatch` is used verbatim (`types.ts:1317-1382`): the five state areas,
+`children` (a snapshot of the parent's child list, as `flush()` already
+re-reads it at `widget-kernel.ts:3384-3400`), `release`, `dispose`. The
+closed values inside are the ones at `types.ts:317` (`LayoutState`), `:808`
+(`PaintState`), `:985` (`ContentState`), `:1079` (`ControlState`), plus
+`SemanticsState` and `InteractionState`. Concrete examples, shaped as the Tips
+trace's patches in § 8.3 (`content:423`, `semantics:423`, `control:424`,
+`paint:421`, `layout:392`, `children:392`, `dispose:424`), with illustrative
+values drawn from `Length` (`types.ts:273`) and `ThemeColor` (`:430`):
+
+```ts
+{ type: "content",  id: 423, changes: { text: "Tip 3 of 24" } }
+{ type: "semantics", id: 423, changes: { label: "Tip 3 of 24" } }
+{ type: "control",  id: 424, changes: { checked: true } }
+{ type: "paint",    id: 421, changes: { background: { token: "accent", opacity: 0.18 } } }
+{ type: "layout",   id: 392, changes: { hidden: false, width: { unit: "px", value: 180 } } }
+{ type: "children", id: 392, children: [/* RenderSnapshot… */] }
+{ type: "dispose",  id: 424 }
+```
+
+A `ContentState` field that names a **main-only resource** does not cross as
+a handle: `imageSource` is a URL or a VFS path (main resolves it through
+`readURL`), `canvasSurface` names a surface the worker itself draws on
+(§ 6, canvases), `richTextHtml` is a string.
+
+### 4.2 Main → worker
+
+```ts
+type MainMessage =
+  | { seq: number; kind: "init"; app: string; entry: string; environment: InitEnvironment }
+  // An immutable widget event, as the kernel dispatched it to the shadow node.
+  | { seq: number; kind: "event"; window: WindowRef; event: WidgetEvent; serial?: number }
+  // Frame events: configure, geometry-settled, activate/deactivate, close request.
+  | { seq: number; kind: "frame-event"; window: WindowRef; event: WindowFrameEvent }
+  // Focus observations the renderer reported for a shadow node.
+  | { seq: number; kind: "focus"; window: WindowRef; id: WidgetId; focused: boolean }
+  // Answer to a read command (`measure`, `scroll-metrics`, `read-text-selection`…).
+  | { seq: number; kind: "result"; to: number; result: RenderResult }
+  // Lifecycle and intent RPCs: show, hide, onQuit, openFile, openUrl, a verb.
+  | { seq: number; kind: "rpc"; method: string; args: unknown[] }
+  // Answer to a service call.
+  | { seq: number; kind: "reply"; to: number; result?: unknown; error?: string };
+```
+
+`WidgetEvent` is used verbatim: the roughly 80 event kinds at
+`types.ts:1577-2076` are already immutable values (`KeyValueSample`, `PressSample` bounds, pointer
+deltas). The `serial` rides a **held** event (§ 5.3).
+
+`InitEnvironment` is the page state an app reads synchronously today and the
+worker cannot: `isMobile()` / `isTouch()` (`sdk/system/environment.ts`), the
+platform for shortcut spelling (`shell/main.ts` sets it), the colour scheme
+and accent, the typography defaults, `crossOriginIsolated`, and the site root
+for `new URL(…, import.meta.url)` fetches.
+
+### 4.3 Ordering guarantees
+
+- Patches for one window apply in flush order; a `children` patch is applied
+  after the state patches of the same flush, as `flush()` orders them
+  (`widget-kernel.ts:3402`).
+- An event is delivered to the worker after every patch batch that preceded
+  the renderer's dispatch of it, because main posts in the order it ran.
+- A reply to a service call arrives after any event posted before it (one
+  FIFO), so a worker handler that awaits `files.write` then sets a signal sees
+  events in the order the user produced them.
+
+### 4.4 Renderer commands and reads
+
+The 17 command sites in `widget-kernel.ts` and the 16 frame-command sites in
+`widgets/{widget,window}.ts` split as:
+
+| Kind | Commands | In the worker |
+|---|---|---|
+| fire-and-forget | `focus`, `blur`, `activate`, `scroll-to`, `scroll-to-end`, `scroll-into-view`, `print`, `set-text-selection`, `write-clipboard`, `capture-pointer`, `release-pointer`, every `set-*` frame command, `move-to`, `detach` | posted; `{ type: "none" }` returned at once |
+| reads | `measure`, `measure-layout`, `scroll-metrics`, `read-text-selection`, `read-frame`, `read-authored-geometry` | **answered from the mirror**: the last `onResize` sample for a widget, the last `configure` for the frame, the last `scroll` event for a scroller, the last `code-editor-selection` / `rich-text-selection` for a selection |
+
+This is the one app-visible semantic change of the cut: a measurement read
+in the worker is as fresh as the last event, never a forced synchronous
+layout. `MountedRoot.command()` today flushes and reads the realized tree
+(`widget-kernel.ts:3433`). 29 call sites in 12 apps read `.measure(` /
+`measureLayout(` / `.rect()` (`apps/glyphs/view.ts`, `apps/page/float.ts`,
+`apps/wrench/view.ts`, `apps/amp/*`, the engine hosts). The migration of each
+app audits those: most follow an `onResize` already. A read that needs the
+realized value after a mutation the same turn uses the `whenReady`-shaped
+async form (`sdk/gui` gains `measureAsync()` only if a migrated caller proves
+the need; none of the first targets do).
+
+## 5. What must cross synchronously, and how
+
+### 5.1 The spine
+
+A browser event is one task. Inside it the DOM renderer calls the sink
+(`types.ts:2240`) and acts on the answer before the task ends: `key()` →
+`nativeDefault: "allow" | "suppress"` (whether to `preventDefault()`),
+`event()` / `pointerDown()` → `WidgetEventResponse`, `button()` → whether to
+request the native activation. On Skia every executor is `shared`
+(`skia-renderer.ts:2086-2095`), so the kernel itself performs the default; on
+DOM the executors are `native-peer` (§ 1), so the browser performs it during
+the event.
+
+The worker's answer arrives a task later (≈0.05 ms idle, § 8.3). So every
+hook whose return value or callable changes what happens *during* the event
+is handled by one of three mechanisms, chosen per hook and per renderer:
+
+| Mechanism | When it applies | Precedent |
+|---|---|---|
+| **Declared policy** — the app states the answer up front as a value; main answers from it synchronously | the answer depends only on data known before the event (a keymap, a kind, a flag, an accept list) | `KEY_OWNING_KINDS` (`widget-kernel.ts:186`), `ControlState.tabKey` / `focusStop` (`types.ts:1120-1150`), `InteractionState` flags |
+| **Hold and replay** — main suppresses the default synchronously, delivers the event with a `serial`, and after the worker's `ack` for it performs the default unless the worker said `prevented` | the default is something the toolkit can perform later itself | Wrench's `holdKey` → `afterEvents` → `prevented` serial (`runtime.ts:2969-3000`, `wrench.prevent` at `:2476`, the VM side `prevent_` at `prelude.ts:353`) |
+| **Async with default** — the default happens; the handler runs later and may not undo it | the hook's response is the kernel's generic `WidgetEventResponse` and the kernel's documented behavior with no answer is the default | the Wren generator's exemption: "with no answer the kernel does the default (a click bubbles on, a key is not consumed)" (`sdk/wren/gen/program.ts:2069-2075`) |
+
+A fourth class is **not migratable as is**: a hook whose answer is a verdict
+the browser needs during the event and that no replay can reproduce. Those
+are already named for Wren in `sdk/wren/gen/not-generated.ts` (`TS_ONLY`):
+`RichTextEditor.onPaste`, `onLinkClick`, `onCustomLinkPolicy`. An app that
+uses one stays on main until the hook becomes a declared policy (an allow list
+for links, a paste profile), which is the right redesign anyway.
+
+### 5.2 Hold matrix per renderer
+
+Holding needs a toolkit-side replay. Wrench's controls declare
+`keyDefault(sample): "replay" | "native" | "none"` and implement `applyKey`
+(`sdk/wren/runtime/controls/types.ts:104-106`, `widget-control.ts`); a held
+key is consumed from the browser (`onWindowKey` returns `true`) and replayed
+through `applyKey` after the handlers unless prevented.
+
+| Default | Skia (`shared`) | DOM (`native-peer`) |
+|---|---|---|
+| text editing key (type a character, Backspace, arrows in a field) | holdable: the shared `TextEditingSession` replays | **not holdable** while `editingExecutor` is `native-peer`; the browser edits during the event. Hooks on text fields are *async with default* on DOM. Flipping DOM's editing executor to `shared` (the toolkit already has the session) is a possible prerequisite for apps that need `preventDefault` on a field key; it is not decided here |
+| button / check / slider activation by key or pointer | holdable | not holdable; the kernel adopts the native transition once. Apps' `onClick` is already *async* in effect (its handler may return a Promise, `widget.ts:2725`) |
+| tab traversal | holdable (shared on both) | holdable |
+| scrolling by key or wheel | holdable (`scroll-policy.ts`) | not holdable (`scrollExecutor: native-peer`); wheel hooks are *async with default* |
+| a window key's "consume" | declared (keymap) or held: the default is bubbling to content, which main can defer | same |
+
+### 5.3 Inventory of every synchronous hook in `sdk/gui`
+
+Every public hook whose handler returns a response or whose sample carries a
+callable, with its mechanism. (Sources: `grep` for `WidgetEventResponse |
+void`, `=> boolean`, `@wren-local`, `consume()`, `preventDefault()` over
+`sdk/gui`.)
+
+| Hook | Sample callable / return | Mechanism | Notes |
+|---|---|---|---|
+| `Window.onKey` (`window.ts:916`) | `consume()`, `preventDefault()` (`@wren-local`, `:86-99`) | **declared** for `cx.bindKeys`: the view's `bindings[]` (chord → action) ship as data; main runs the pure `chordMatches` (`view.ts:118`, it reads only `key`, modifiers, `inText`, `inLocalControl`, all main-side facts), returns `consume`, posts `dispatch(action)`. Raw `onKey` handlers: **held** (consume deferred until the ack; `preventDefault` of the browser default only where § 5.2 allows) | a `cx.dispatch` that finds no action (removed at runtime) is a worker fact main cannot see; the action set ships with the keymap and is re-sent when it changes |
+| `Widget.onKeyStroke` (`widget.ts:2826`) | returns `WidgetEventResponse` | **held** on Skia; on DOM held only for keys whose default is toolkit-owned (tab, a `KEY_OWNING_KINDS` kind's own keys), else async | the kernel's key route already consults kind tables before handlers |
+| text control key sample (`text-control.ts:21-37`) | `preventDefault()`, `stopPropagation()` (`@wren-local`) | Skia: held; DOM: async with default (§ 5.2) | |
+| `Tree.onKeys` → `TreeKey.consume()` (`tree.ts:102-110`) | `@wren-local` | the Tree's own navigation is **widget-class policy in the worker**; main needs the arrows consumed synchronously → **declared**: a new closed `ControlState` value in the `tabKey` / `focusStop` family (`types.ts:1132-1142`) — the keys a control takes while focused, set by the widget class — which the kernel honours before routing. `KEY_OWNING_KINDS` (`widget-kernel.ts:186`) is the precedent for a by-kind declaration, not the mechanism: it only tells the scroll policy to stand down | the app's `onKeys` answer for keys the tree does not take is held |
+| `ListView` / `DataTable` / `Segmented` / `TabbedPane` / `ToolPalette` / `PropertyGrid` key handling | internal `onKeyStroke` returning `consume` | **declared** through the same control value: each widget class sets the keys it takes | |
+| `TerminalKeySample.consume()` (`terminal-surface.ts:30-36`) | `@wren-local` | the terminal is a main-only capability; a terminal app stays on main (§ 10) | |
+| `ListboxDismissRequest.keepOpen()` (`listbox.ts:11-21`) | `@wren-local` | **held**: dismissal is a toolkit action main can defer by one ack | |
+| `DragStartSample.cancel()` (`drag-drop.ts:50-60`) | `@wren-local` | **held**: Wrench already does this (`dragStarts` + `cancelDrag()` at `runtime.ts:2478-2480`) | |
+| `SheetHistoryRequest.handled()` (`sheet.ts:195-203`) | `@wren-local` | **held**: the sheet's own undo runs after the ack unless handled | |
+| `Window.onContextMenu` → `preventDefault()` (`window.ts:1243-1260`) | callable | **declared**: a window that handles frame context presses declares it (the handler's presence already sets the flag) and main suppresses the desktop menu | |
+| `onClick` / `onRightClick` / `onPointerPress` returning a response (`widget.ts:2725, 2793, 2971`) | `WidgetEventResponse \| Promise<void>` | **async with default** | a press on a link child still activates; a handler that must stop it declares `preventDefault`-shaped policy on the link (`Widget.onLink` exists for that) |
+| `onPointer`, `onWheel`, `onResize`, `onDrag` responses (`widget.ts:2820-3022`) | `WidgetEventResponse` | async with default (Skia may hold wheel) | |
+| `onOutsidePress` (`widget.ts:2400`) | none, but the kernel's dismissal order is synchronous | main runs dismissal policy (it owns the popup surfaces); the app hears the value | |
+| `FileDragSource` → `file-drag-start` response `{ paths, export }` (`types.ts:2082-2089`) | export built during `dragstart` | **declared**: the source's paths are state on the widget (`fileTile` already knows its path); the `export` snapshot is built on main from the VFS | |
+| `FileDropTarget` → `file-drop-over` `{ accepted, effect }` | answered during `dragover` | **declared**: an accept predicate becomes an accept *list* (types, extensions, "any folder") on the widget; the drop itself is async | |
+| `RichTextEditor.onPaste`, `onLinkClick`, `onCustomLinkPolicy`, `onKeys` (`rich-text-editor.ts:484-538`) | verdict / boolean / response during the browser event | **TS-only, stays on main** (`not-generated.ts` `TS_ONLY`) until redesigned as declared policy | Page, and any app with a rich editor, is late in the order (§ 10) |
+| dirty close | — | nothing synchronous: `close(): Promise<boolean>` and `setWindowCloseAction` are value-based, and `TOPIC_BEFORE_CLOSE` fires only after the close is accepted | |
+
+## 6. Services an app calls, and how each is proxied
+
+`create()` receives one finite object, `AppFactoryContext`
+(`sdk/system/apps/internal/app-registry-types.ts:69-82`): `windows`, `vfs`,
+`catalog`, `content`, `urls`, `lifecycle`. It is proxied whole: every method is
+an RPC, every `Dispose` it returns is a token. Module-level imports (`import
+{ write } from "sdk/system/files.ts"`) already reach a **bound host** that
+throws when unbound; the worker binds a posting implementation of each. The
+seams (`grep "export function bind[A-Z]" sdk shell`):
+
+| App-visible module (imports by native apps) | Main-only state | Worker binding |
+|---|---|---|
+| `sdk/system/files.ts` (99) | the one mount table, user-write policy, sessions, the version ledger | `bindFileSystem(proxy)` (`files/internal/files-binding.ts:11`); `AppFactoryContext.vfs` is already per-process. Blobs cross as transferables; `readURL` returns a string main owns. `watch` subscriptions are tokens with `call` events back |
+| `sdk/system/apps.ts` (85) | the registry | `bindAppRuntime(proxy)` (`apps.ts:8`): `loadAppModule(id)` returns a **proxy intent object** whose published methods are RPCs; `quitApp`, `appWindows` (main `Window`s cross as `WindowRef`s), `openApp` |
+| `sdk/system/windows/toolkit-app.ts` (65) + `mount.ts` (12) | the window system | `bindWindowMounts(proxy)` (`mount.ts:10`): `mount(manifest)` → main mounts a window whose body is the shadow root for the worker's tree; `setup` runs in the worker against the worker-side `Window` node (today `await manifest.setup?.(appWindow)` runs at `semantic-window-mounts.ts:461`) |
+| `sdk/system/dialog.ts` (59) | surfaces, the keyboard broker, sheets per window | RPC; the result is a Promise either way. `customDialog`'s body is a worker widget subtree: the dialog's root is mounted on main as another shadow root. No parking is needed: TypeScript is not suspended inside a host call the way the VM is (`dispatch.ts:255-262`), so its events keep flowing |
+| `sdk/system/environment.ts` (35) | the page's mobile gate (`environment/internal/mobile.ts`) | an `init` value; `isMobile()` / `isTouch()` answer from it |
+| `sdk/gui/menu.ts` (33) | menu surfaces, z-bands | the `Menu` tree is retained and observable, designed for handlers that run "in its own thread, a moment after the menu opened" (`sdk/gui/internal/menu-tree.ts:1-12`). It crosses like widgets: items are mirrored by id with their rows; `openMenu(...)` is an RPC; a pick posts `click(itemId)`; `onOpen` fills ride the same change notification |
+| `sdk/system/windows.ts` (31) | window groups, `TOPIC_BEFORE_CLOSE` | RPC + forwarded events |
+| `sdk/system/documents.ts` (29) | the document-window chrome | **stays main**: `installDocumentWindow` is window-system policy; the app's `DocumentCfg` callbacks (`open`, `exporter`, `extraMenuItems`) become RPCs to the worker, `markDocumentEdited` an RPC from it |
+| `sdk/system/identity.ts` (22) | IDB + the private key | RPC (the key never left the service anyway) |
+| `sdk/system/bus.ts` (22) | one in-process `Map` | a **bridged bus**: `on(topic)` subscribes on main and forwards; `emit` posts; `property(...)` values are mirrored with last-value caching. Dispatch stays synchronous within each thread |
+| `sdk/system/tray.ts` (13) | the tray widget layer | RPC; the icon's `Menu` crosses as above; the registry's tray ownership stays main (`registerTrayIcon` at `app-runtime.ts:645`) |
+| `sdk/system/prefs/*` (12) | `localStorage` | `bindStorageHost(proxy)` (`sdk/platform/storage-host.ts:29`) with a write-through cache seeded at `init` so reads stay synchronous |
+| `sdk/system/clipboard.ts` (10) | `navigator.clipboard`, the page's copy/paste events | `bindClipboardHost(proxy)` (`sdk/platform/clipboard.ts:9`); already Promise-based |
+| `sdk/system/audio.ts`, `speech.ts`, `midi*.ts` | the one `AudioContext` | RPC for `tone` / `play` / `beep` / `say`; a `SoundStream` carries transferables; a synth is a handle by id |
+| `sdk/std/timers.ts`, `sdk/std/time.ts` | none | run in the worker as is (`setTimeout`); they end with the worker, which is the point (§ 7.4) |
+| `sdk/gui/canvas-surface.ts` (26), `drawing-worker.ts` (17) | an `OffscreenCanvas` transferred from main | `canvasPainterWorker` keeps spawning the painter worker **from main** (the transfer source); the app worker sends it state through main, or the canvas's painter module moves into the app worker and main transfers the surface there. Either way the display-paced commit protocol of `.claude/rules/workers.md` is unchanged |
+| `sdk/system/kernel/futex.ts` (18) | `SharedArrayBuffer` servicers | already worker-shaped (an emulator's guest thread blocks on main's servicer); untouched. Messages, not SAB, carry the UI protocol, as `docs/wren-workers.md` chose for the VM |
+| `sdk/system/screen.ts`, `awareness.ts`, `yorenet.ts`, `nostr.ts`, `notify.ts`, `neighbors/*` | page/network state | RPC + bridged bus properties |
+| `sdk/system/keyboard.ts` (1 app) | the capture-phase broker | not proxied; the one caller moves to `cx.bindKeys` |
+
+`AppFactoryContext.lifecycle.onSuspend` and the page-lifecycle flush
+(`documents` close hooks) become forwarded events the worker answers with an
+`ack` before main proceeds, bounded by the same timeout as `onQuit` (§ 7.3).
+
+## 7. Lifecycle
+
+### 7.1 Launch and show
+
+1. `loadApp` (registry, main) sees `manifest.worker: true` (a manifest field,
+   like `scripting:`; absent means main, so nothing changes for the apps not
+   migrated). It spawns the worker, posts `init`, and awaits `created`.
+2. The worker imports the entry, binds the seams, calls `create(context)`,
+   and reports the instance's method names. Main builds the proxy
+   `AppInstance` and stores it as `rec.instance` (the load path at `app-runtime.ts:745-760`).
+3. `show()` → RPC → the worker's `toolkitApp.show()` →
+   `context.windows.mount(manifest)` → RPC → main's `mountWindow` with a
+   `setup` that creates the shadow root for the worker's tree and returns the
+   `WindowRef`. The worker then runs `adopt(window)`: generation, `build`,
+   `onShow`. The window is shown by main when the first `patches` batch for it
+   has applied, so a window never appears empty.
+4. The registry's `ProcessRecord` is unchanged in shape; it gains
+   `worker: AppWorker | null`. `hasLiveWindow()`, `keepsRunning()`,
+   `maybeQuit()` and `sweepRecord()` (`app-runtime.ts:310-345, 902-990`) read
+   main-side windows and resources exactly as today.
+
+### 7.2 Hide, close, maybeQuit
+
+`hide()` and the per-window close hook are RPCs; `TOPIC_BEFORE_CLOSE` is
+forwarded (it fires only once a close is accepted). When the last window
+closes, `maybeQuit` runs on main as today; the worker holds nothing that keeps
+an app running (timers inside it do not count, exactly as `getProc` timers do
+not, `app-runtime.ts:337-342`).
+
+### 7.3 onQuit, retire, kill
+
+- `quitApp` → `retireInstance` (`app-runtime.ts:375`) → RPC `onQuit` with a
+  bound (the Wren watchdog's default budget, 5 s) → on reply or timeout,
+  `discardRecord` → `sweepRecord` disposes the main windows and shadow trees
+  → `terminateWorker(worker)` (`make-worker.ts:27`).
+- `retireApp` awaits `onQuit` before releasing windows, as today
+  (`app-runtime.ts:996`), with the same bound.
+- `killApp` (`:1020`) terminates the worker **first**, then sweeps. There is
+  no fiber to abort and no "End" (the VM watchdog's End leaves the VM usable;
+  a terminated worker is gone), so the user-facing choice is Wait / Quit App.
+- Worker death (`onerror`, a thrown `init`) rejects every pending RPC and runs
+  `killApp`; the next launch spawns a fresh worker, as `createVM` does
+  (`docs/wren-workers.md`, "A dead VM stays dead").
+
+### 7.4 What the sweep no longer has to find
+
+Everything the app allocated in the worker — `setTimeout`s, `effect`s, store
+subscriptions, a forgotten `AbortController` — dies with the worker. The
+registry's `proc.*` resource roster stays for main-side resources (windows,
+tray, teardowns). The "shows as running after close" class of bug
+(`app-runtime.ts:337-342`, issue #90) cannot recur from worker-side state.
+
+### 7.5 A frozen worker: Not Responding (depends on #1969 / #1970)
+
+- **Detector (main):** every `event`, `frame-event` and `rpc` carries a
+  `seq`; the worker posts `ack` after each handled message, stamped `ran:
+  [start, end]` on the shared wall clock (`sdk/wren/watchdog-debug.ts`'s
+  `wallMs` precedent, because `performance.timeOrigin` differs per worker). A
+  message not acked within the budget while the worker is known busy (the
+  previous `ack` is older than the budget) marks the app **not responding**.
+  This is the watchdog's rule: hung is "has not returned to its message
+  loop", not "has run a long time" (`docs/wren-watchdog.md`). A worker parked
+  in `await files.read(...)` is not computing and is never flagged.
+- **State (window system, #1970):** every window of the app gets the typed
+  **Not Responding** frame state the window system renders (title suffix,
+  dimmed content). This design sets and clears it; #1970 defines it.
+- **Last picture is free:** main's shadow tree and the renderer's realized
+  tree hold the last applied batch, so the window keeps painting its last
+  state at no cost — it is a live DOM / Skia tree, not a bitmap. Input to it
+  is still routed (focus, scroll, tab) and events queue in the channel; an
+  interaction the app must answer simply does nothing until it recovers.
+- **Recovery:** the next `ack` clears the state (the watchdog's
+  `onResponding`).
+- **Wait / Quit App:** after a sustained stall (the #1970 policy), the window
+  offers Wait (another budget) or Quit App → `quitApp` → RPC `onQuit` → the
+  timeout fires (it is hung) → `killApp` → `terminateWorker`. The sweep runs on
+  main; nothing waits on the worker.
+- **Limit, stated plainly:** this terminates the *app's* long call. A long
+  call in our own layout or paint of that window's tree is still main's
+  (#1961's `Paragraph.layout`); that is #1974 and layer 2.
+
+### 7.6 HMR (the app-boundary rebuild seam)
+
+The Vite plugin's unit is the registry entry module and its app-local
+importers (`docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md`
+§ 2.1); `shell/dev-hmr.ts` hands the re-imported module to
+`replaceAppModuleForDevelopment` (`app-runtime.ts:1062`). For a worker app:
+
+- **First cut — respawn.** `replaceAppModuleForDevelopment` takes the entry
+  URL instead of a module namespace, spawns a new worker from
+  `<entry>?yore-hmr-entry=<rev>` (Vite serves to workers), runs the hot path's
+  three steps across the two workers — `release(window)` on the old worker
+  (old `onQuit`, drop its shadow subtree generation), swap `rec.worker`, then
+  `adopt(window)` on the new worker (new generation, `build`, `onShow`) into
+  the **same frame**. The frame rect, z-order and minimized state are main's
+  and never move. The old worker is terminated after its release acks. The
+  cost is a worker spawn: 2 ms median under Bun (§ 8.3), to be measured in the
+  browser; the Wren VM's 26 ms is wasm boot and not comparable.
+- **Later — in-worker swap.** The worker itself re-imports the entry and runs
+  `release` / `adopt` on its own node tree, so module-level store state
+  survives as it does today. That is the `development` seam's current
+  contract (`toolkit-app.ts`, `development.owns/release/adopt`) moved inside
+  the worker, and it is the follow-up once the respawn path is proven.
+- The fallback (teardown + relaunch with the frame rect restored) applies to
+  worker apps the same way; the document-window rebuild
+  (`releaseInstanceWindowForDevelopment`) needs the instance-window RPCs first
+  and is out of scope for the first targets.
+
+## 8. Measurement plan
+
+### 8.1 What is measured
+
+**Per-update latency:** from a signal write in the worker to the frame that
+shows it, decomposed into: flush (worker) → `postMessage` → main task start →
+`renderer.apply` → paint. **Per-input latency:** from the browser event to the
+patch that answers it, decomposed into: dispatch (main) → `postMessage` →
+worker handler → flush → `postMessage` → apply → paint. **Main-thread cost:**
+the longest task main spends in `apply` for a migrated app, and the
+frame-clock stalls (`localStorage["yore.canvas.clockDebug"]="1"` →
+`yoreFrameClock.dump()`, `sdk/platform/browser-frame-clock-debug.ts`).
+
+### 8.2 Budget
+
+| Quantity | Budget |
+|---|---|
+| added latency of the worker hop, per update, ≤ 40-patch batch | ≤ 1 ms median, ≤ 3 ms p95 (idle machine) |
+| input → paint, end to end | p95 within one display frame (16.7 ms at 60 Hz) |
+| main's `apply` for a migrated app's typical batch | no long task (≥ 50 ms) attributable to it; no new frame-clock stall |
+| a 2 000-widget first mount | ≤ 10 ms transfer + the renderer's existing mount cost |
+
+Real batches are small: the Tips trace in § 8.3 shows 1–40 patches per flush,
+with the taskbar clock's 5-patch batch once a second as the steady state.
+
+### 8.3 Prototype measurements (this machine, 2026-10-26)
+
+Environment: Chrome 155 (agent-browser, `--no-sandbox`), DOM renderer, 10
+cores, dpr 1, `crossOriginIsolated: true`, page visible, `python3
+dev-server.py`; macOS 27.0; **load average 25–28 during the run** (CI shares
+this host). Numbers are round trips `postMessage` → worker echo → `message`
+event on main, median of 200 after 20 warm-ups. The patch objects are
+`content` / `paint` / `layout` patches of the shapes in § 4.1; the snapshot is
+a 2 000-child `RenderSnapshot` with all six state areas filled.
+
+| Payload | median | p95 | max |
+|---|---:|---:|---:|
+| 1 patch, round trip | 0.020 ms | 0.045 ms | 0.17 ms |
+| 10 patches, round trip | 0.035 ms | 0.050 ms | 2.78 ms |
+| 100 patches, round trip | 0.175 ms | 0.255 ms | 1.14 ms |
+| 1 000 patches, round trip | 1.53 ms | 2.75 ms | 6.00 ms |
+| 2 000-widget snapshot, one way + ack | 5.14 ms | 6.09 ms | 6.53 ms |
+| `structuredClone` of that snapshot, main thread | 8.4 ms | | |
+| `postMessage` of 100 patches, send cost only | 27.5 µs | | |
+
+The 2.78 ms outlier at 10 patches is scheduling under that load, not
+serialization; this is why every number in this plan records the load.
+Worker spawn to first message under Bun 1.4.2: 2.05 ms median, 5.22 ms p95
+(20 runs); the browser figure is a follow-up measurement.
+
+**Real batch sizes:** with `localStorage["yore.gui.patchDebug"]="1"`, booting
+the desktop and opening Tips produced 366 `[gui-patch]` lines; the apply
+batches were 1–40 patches (a 40-patch batch is the Tips body's first layout;
+the steady state is the taskbar clock's `content:393, semantics:395,
+semantics:393, content:394, semantics:394` once a second).
+
+### 8.4 Instrument that ships
+
+`localStorage["yore.apps.workerDebug"]="1"` → `[apps-worker]` lines on both
+threads with a shared wall clock: each message's `seq`, kind, size (patch
+count / bytes), the worker's `ran`, main's apply time, and each held event's
+hold → ack → replay/prevented timeline. `window.yoreAppWorkers.dump()` tables
+per app: messages, bytes, median/p95 hop latency, held events, stalls. It
+stays in-tree.
+
+### 8.5 Control and A/B
+
+`manifest.worker` is the switch: `false` is the control, the same app on main.
+Every migration PR reports, for the same scripted interaction on both
+settings: worst main-thread gap, long tasks, input → paint p95, wall time,
+with the environment (renderer, GL backend, cores, dpr, load). This mirrors
+`createVM({ thread: "main" | "worker" })` and the table in
+`docs/wren-workers.md`.
+
+## 9. Risks
+
+- **Reads become mirrors** (§ 4.4). An app that measures after mutating in
+  the same turn reads the old size. Mitigation: the audit per migrated app;
+  `measureAsync` only if proven needed.
+- **Hold-and-replay on DOM is narrow** (§ 5.2). Apps that `preventDefault`
+  field keys cannot migrate on DOM until `editingExecutor` is `shared` there.
+  Mitigation: order (§ 10); the decision is explicit and separate.
+- **Double tree memory.** Each widget exists twice (worker node + shadow
+  node). The Tips window is ~70 nodes; Glyphs' tile grid is the largest
+  plausible early case (hundreds, windowed). Measured per app in the A/B.
+- **Over-consume from a stale keymap** (§ 5.3). Bounded by shipping the
+  action set with the bindings.
+- **Latency under load.** The measured hop is tens of microseconds idle and a
+  few milliseconds under a load average of 25. A worker app will feel a loaded
+  machine slightly more than a main one; the budget is per frame, so this is
+  acceptable, and the instrument shows it.
+- **Transferables and object URLs.** A `readURL` string minted on main must be
+  revoked on main; the VFS owns that lifecycle already.
+- **Worker import graph.** `sdk/gui/toolkit.ts` and the app's modules load in
+  a worker only if nothing in their static graph touches `window`/`document`
+  at module load. The no-DOM gate proves compile-time cleanliness, not
+  load-time; `scripts/check-calculator-imports.mjs` (the calculator's "no
+  browser realization imports" check) generalizes into a per-app gate that
+  the worker runtime enforces by actually importing the entry in a worker in
+  `bun test`.
+- **Two-worker HMR window.** Between release and adopt the window is empty for
+  one spawn; the respawn path is the first cut, the in-worker swap the fix.
+
+## 10. Migration order, and what stays on main
+
+Order by downstream leverage and by which sync hooks an app uses:
+
+1. **Protocol + harness:** `RemoteRoot`, the shadow tree, the relay, the
+   keymap policy, the Tips-sized service set (files, apps, dialog,
+   environment), bun-tested with native Calc in a Bun `Worker` against the
+   `RecordingRenderer` (Bun workers already run in the suite:
+   `sdk/platform/drawing/surface-host.test.ts`).
+2. **Tips** (§ 11) — first registered app behind `manifest.worker`.
+3. **Glyphs** (the reference native app: `Sidebar`, `IconGrid`, search,
+   park/unpark; adds `ListView`/grid key declarations and `measure` audit).
+4. **Settings panels** (`settings-screensaver`, `-packages`, `-security`,
+   `-speech`, `-display`, `-sync`, `-network`, `-yorenet`): forms over public
+   services; each adds the proxies for its service (`screensaver`, `packages`,
+   `security`, `speech`, `appearance`, `sync`, `network`, `sharing`).
+5. **Cards, Mail, Calendar, Beacon, Usage, Help, Omnia, Atlas, Viewer**: list
+   and document readers with `ListView` / `DataTable` / `MarkdownView`; Viewer
+   adds `PdfPages` (a renderer capability, already value-shaped).
+6. **Editors last — Text, Page, Sheet, Slide, Brush, Burst, Scribe, Wrench:**
+   document windows (RPC'd `DocumentCfg`), `CodeEditor` (shared editing
+   session, `tabKey: "input"`), `RichTextEditor` (TS-only hooks, § 5.1),
+   `DesignSurface`, Yjs collaboration (`CodeEditor.collaboration` binds a live
+   Y.Doc on main). Page waits on the link/paste policy redesign.
+
+**Stays on main, by design:**
+
+- the shell (`shell/`: desktop, taskbar, Start menu, file manager chrome) and
+  the window system, documents chrome, dialogs' realization, menus' surfaces;
+- **Filer** (it is `shell/file-manager/` policy) and **Terminal**
+  (`TerminalSurface` is a main-only capability);
+- the **engine hosts** — DOOM, ScummVM, TIC-80, WASM-4, Flash, Retro, DOSBox,
+  Wine, Executor, Machines, Linux, ClassiCube, Tux Racer: their engines already
+  run in their own workers or pthreads, and their main-side code is the
+  canvas transfer, pointer lock and SAB servicers (`sdk/system/kernel/futex.ts`)
+  that must be on main;
+- **wallpapers and savers**: `desktopVisual` already paints in a worker; the
+  main-side part is the obstacle mask and the key policy, a few lines each;
+- **Wrench-hosted apps** (`.wap`, droplets): already in a VM worker with a
+  watchdog;
+- `apps/cam` (camera is a system service) and `apps/butler` until its model
+  loader's Cache API use is proxied — both are candidates later, not blockers.
+
+## 11. The first migration: Tips, with native Calc as the harness
+
+**Why Tips and not Calc or Clock.** Clock is a `.wap` and has no TypeScript.
+Calc's registered app is the `.wap` too; re-registering the native tree as
+`calc` would displace it and fail `shell/wrap-app-manifest.test.ts:9`. Tips is
+a 312-line singleton `toolkitApp` (`apps/tips/index.ts`) with a `Button`, a
+`Checkbox`, `Text`, one VFS write (the Startup alias), `quitApp` and
+`isMobile` — the smallest registered app that exercises the window RPC, the
+files proxy, the apps proxy and an `init` value, and it opens at every first
+boot, so a regression is seen at once. Native Calc stays the toolkit
+reference and becomes the **protocol harness**: its view already mounts with
+no DOM, its engine is pure, and its 20 keys exercise `cx.bindKeys` (the
+declared-keymap path) and `bindSelected` patches.
+
+**Exact steps (one follow-up PR after this doc merges):**
+
+1. `sdk/gui/internal/remote-root.ts`: `RemoteRoot` over a `MessagePort`;
+   `sdk/gui/internal/shadow-tree.ts`: build/update shadow `WidgetNode`s from
+   snapshots and patches, register relay handlers from `InteractionState`
+   flags. Bun tests: mount native Calc's view in a Bun `Worker` over a
+   `MessageChannel`, drive the shadow tree on the test's side with the
+   `RecordingRenderer`, assert the recorded batches equal the batches the same
+   view produces when mounted directly (byte-equal `RenderPatch` streams, ids
+   mapped); press every key through a relayed `press` event and assert the
+   display text patch arrives; measure the hop.
+2. `sdk/system/apps/internal/worker/app-worker.ts` + `app-worker-client.ts`:
+   `init`, `create`, the lifecycle RPCs, the seams for `files`, `apps`,
+   `dialog`, `windows`, `environment`, `storage`; `manifest.worker` read by
+   `loadApp`; `ProcessRecord.worker`; terminate on `discardRecord`.
+3. `shell/boot`: bind the module-worker factory the app client uses (already
+   bound for the VM worker).
+4. `apps/tips/manifest.ts`: `worker: true`. No change to `index.ts` or
+   `view.ts` is expected; any change needed is a finding about the protocol,
+   not about Tips.
+5. The `[apps-worker]` instrument (§ 8.4).
+6. Verify in agent-browser with `?user=X&saver=0&welcome=0`, both renderers:
+   open Tips from Start, Next/Previous, toggle the checkbox (the alias appears
+   and disappears in `/Home/Library/Startup`), close, reopen, `quitApp`,
+   `killApp` (zero page errors, `onQuit` once), HMR edit of `view.ts` (same
+   frame). Then the A/B of § 8.5 with `worker: false`, and a deliberate
+   `while (true) {}` in a Tips handler: the desktop keeps moving (the
+   `?welcome=0` desktop's clock ticks, a window drags), the Tips window keeps
+   its last picture; with #1970 merged, it reads Not Responding and Quit App
+   ends it.
+7. PR body: the measurement table with the environment, before/after on the
+   same interaction, screenshots of the window in both modes.
+
+## 12. Verification for this document's successors
+
+- `bun test` for `RemoteRoot`, the shadow tree and the Calc harness
+  (headless, `RecordingRenderer`); `shell/classic-workers.test.ts` stays green
+  (the app worker is a module worker).
+- The static gates (`lint`, `format:check`, `typecheck`), including the no-DOM
+  gate on `sdk/gui/internal/remote-root.ts` and the new worker entry.
+- agent-browser on both renderers, per § 11 step 6, with the frame-clock watch
+  on and its dump in the PR.
+- Every number with its environment and its control, per
+  `.claude/rules/freeze-diagnosis.md`.

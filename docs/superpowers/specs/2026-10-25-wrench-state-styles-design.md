@@ -59,8 +59,10 @@ pressed per key. Fix: add an overlay field to `PaintRefinementState`
 precedent; Skia `skia-painter.ts:1024`, DOM `style-declarations.ts:269`) and
 move the hover/pressed washes of `BUTTON_DEFAULTS`, `TOOL_BUTTON_DEFAULTS`
 and the tint face onto it. The authored hovers in `button.ts`'s `icon`,
-`iconLabel`, tool-icon and `dialog()` faces (`button.ts:244-292, 511-552`)
-move to the overlay too, or they still clobber a user background. With the
+`iconLabel` and tool-icon faces (`button.ts:244-292`) move to the overlay
+too, or they still clobber a user background. The `dialog()` face stays as
+it is: its hover replaces an opaque face-set background, so an overlay
+would change every dialog's hover. *(Planning; my call.)* With the
 same alphas, an untinted button looks exactly as today; a tinted one gets
 tint + wash (Calc: 0.07 + 0.1 ≈ 0.16, 0.18 + 0.1 ≈ 0.28 — the values it
 hand-codes).

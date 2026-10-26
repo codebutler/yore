@@ -9,6 +9,7 @@ import type {
   WidgetEventResponse,
   WidgetId,
 } from "../../platform/renderer/types.ts";
+import { windowBudget } from "../../platform/window-budget.ts";
 import { FocusScope, type FocusOwner, type FocusReceipt } from "./focus-scope.ts";
 
 export interface KeyOperationReceipt {
@@ -42,6 +43,8 @@ export interface RootKeyRoute {
     journal: KeyOperationJournal,
   ) => KeyRoutingResult;
   readonly noFocusDefault: (input: KeyInput, response: WidgetEventResponse) => KeyRoutingResult;
+  /** The window frame a key routed to this root is charged to (#1969). */
+  readonly budgetFrame?: WidgetId;
 }
 
 /** One mounted root's part in outside-press delivery. */
@@ -385,6 +388,24 @@ export class InputRoutingScope {
   }
 
   #dispatchCaptured(
+    route: CapturedRoute,
+    input: KeyInput,
+    journal: KeyOperationJournal,
+    current: () => boolean,
+  ): KeyRoutingResult {
+    // A key's handlers, shortcuts and editing default are the time of the
+    // window that holds focus (or leads, with nothing focused).
+    const frame = (route.focus.owner?.root ?? route.lead.root)?.budgetFrame;
+    const budget = windowBudget();
+    const charge = frame === undefined ? 0 : budget.begin(frame, "key");
+    try {
+      return this.#deliverCaptured(route, input, journal, current);
+    } finally {
+      budget.end(charge);
+    }
+  }
+
+  #deliverCaptured(
     route: CapturedRoute,
     input: KeyInput,
     journal: KeyOperationJournal,

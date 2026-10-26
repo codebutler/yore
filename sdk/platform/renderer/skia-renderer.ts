@@ -124,6 +124,7 @@ import {
 import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
+import { windowBudget } from "../window-budget.ts";
 import { frameDebug, frameDebugUnmount } from "./skia-frame-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
 import {
@@ -1341,7 +1342,13 @@ export class SkiaTree {
     // A flush that throws leaves no layout to trust.
     this.#flushedInputs = null;
     const started = flushDebugEnabled() ? performance.now() : 0;
-    this.#flush(expandedOnly, motionWasActive);
+    const budget = windowBudget();
+    const charge = budget.begin(this.scene.rootId, "layout");
+    try {
+      this.#flush(expandedOnly, motionWasActive);
+    } finally {
+      budget.end(charge);
+    }
     this.#flushedInputs = plainClone({ ...inputs, left: this.left, top: this.top });
     if (started) noteFlush(performance.now() - started, this.layout.size);
   }
@@ -1377,6 +1384,10 @@ export class SkiaTree {
     const focusWithin = new Set<WidgetId>();
     for (let id = this.focus; id !== null && this.scene.has(id); id = this.scene.get(id).parent)
       focusWithin.add(id);
+    // Text measurement is a detail kind: only the debug flag splits it out of
+    // `layout` (a clock pair per measured paragraph otherwise).
+    const budget = windowBudget();
+    const rootId = this.scene.rootId;
     const environment: SceneLayoutEnvironment = {
       ...this.target.environment,
       present: (id, layout, paint) => {
@@ -1405,11 +1416,30 @@ export class SkiaTree {
       frameCollapsed: this.collapsed,
       frameUnsaved: this.frameProjectionState?.unsaved ?? false,
       frameMaximized: this.frameProjectionState?.maximized ?? false,
-      measureText: (value, style, width, styled, wrap) =>
-        this.target.text.measure(value, style, width, styled ? { state: styled } : null, wrap),
-      intrinsicText: (value, style, styled) =>
-        this.target.text.intrinsic(value, style, styled ? { state: styled } : null),
+      measureText: (value, style, width, styled, wrap) => {
+        const charge = budget.beginDetail(rootId, "text");
+        try {
+          return this.target.text.measure(
+            value,
+            style,
+            width,
+            styled ? { state: styled } : null,
+            wrap,
+          );
+        } finally {
+          budget.end(charge);
+        }
+      },
+      intrinsicText: (value, style, styled) => {
+        const charge = budget.beginDetail(rootId, "text");
+        try {
+          return this.target.text.intrinsic(value, style, styled ? { state: styled } : null);
+        } finally {
+          budget.end(charge);
+        }
+      },
       inlineParagraph: (value, style, width, styled, requests) => {
+        const charge = budget.beginDetail(rootId, "text");
         const paragraph = this.target.text.editingLayout(value, style, width, undefined, styled);
         try {
           // A run's boxes stop at each line's last visible character: white
@@ -1430,6 +1460,7 @@ export class SkiaTree {
           };
         } finally {
           paragraph.dispose();
+          budget.end(charge);
         }
       },
       interaction: (id) => {
@@ -2428,6 +2459,9 @@ export class SkiaWidgetRenderer
     const bounds = source.layout.get(source.scene.rootId).rect;
     if (!(bounds.width > 0 && bounds.height > 0 && rect.width > 0 && rect.height > 0)) return;
     this.#presented?.add(source);
+    // A preview's cost is its source window's content.
+    const budget = windowBudget();
+    const charge = budget.begin(source.scene.rootId, "paint");
     canvas.save();
     try {
       canvas.clipRect(
@@ -2447,6 +2481,7 @@ export class SkiaWidgetRenderer
       );
     } finally {
       canvas.restore();
+      budget.end(charge);
     }
   }
 
@@ -2495,6 +2530,7 @@ export class SkiaWidgetRenderer
       });
       return false;
     };
+    const budget = windowBudget();
     try {
       for (const tree of trees) {
         // A prior root's observation may synchronously retire a later member.
@@ -2505,15 +2541,20 @@ export class SkiaWidgetRenderer
           tree.target.scale !== target.scale
         )
           throw new Error("Composed Skia roots must share a surface, engine, and scale");
-        this.#observing = "flush";
-        if (tree.widgetMotion.active) tree.flush();
-        if (!current(tree)) return changed(tree, "flush");
-        this.#observing = "progress motion";
-        this.observeProgressMotion(tree);
-        if (!current(tree)) return changed(tree, "progress motion");
-        this.#observing = "pointer presentation";
-        this.#preparePointerPresentation(tree);
-        if (!current(tree)) return changed(tree, "pointer presentation");
+        const charge = budget.begin(tree.scene.rootId, "paint");
+        try {
+          this.#observing = "flush";
+          if (tree.widgetMotion.active) tree.flush();
+          if (!current(tree)) return changed(tree, "flush");
+          this.#observing = "progress motion";
+          this.observeProgressMotion(tree);
+          if (!current(tree)) return changed(tree, "progress motion");
+          this.#observing = "pointer presentation";
+          this.#preparePointerPresentation(tree);
+          if (!current(tree)) return changed(tree, "pointer presentation");
+        } finally {
+          budget.end(charge);
+        }
       }
     } finally {
       this.#observing = null;
@@ -2529,6 +2570,7 @@ export class SkiaWidgetRenderer
     const paint = (tree: SkiaTree, canvas: ReturnType<typeof surface.getCanvas>) => {
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return;
       presented.add(tree);
+      const charge = budget.begin(tree.scene.rootId, "paint");
       canvas.save();
       try {
         canvas.scale(scale, scale);
@@ -2542,6 +2584,7 @@ export class SkiaWidgetRenderer
         );
       } finally {
         canvas.restore();
+        budget.end(charge);
       }
     };
     try {

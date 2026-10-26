@@ -5,6 +5,7 @@ import { createBrowserUiServices } from "./browser-ui-services.ts";
 import { DomWidgetRenderer } from "./dom-renderer.ts";
 import { domFontFamily } from "./dom-fonts.ts";
 import { CORE_FONT_ASSETS } from "../../font-assets.ts";
+import { windowBudget } from "../../window-budget.ts";
 
 const coreStacks: Readonly<Record<string, readonly { family: string; probe: string }[]>> =
   CORE_FONT_ASSETS;
@@ -55,10 +56,19 @@ export function createDomUiEnvironment(
   }
   try {
     const renderer = new DomWidgetRenderer(target, "broker", browser.services.preferences);
+    // The browser lays out and paints the DOM in one document-wide pass no
+    // window owns, so a window's budget here is its dispatch and updates, and
+    // its frames close on the display clock.
+    const unbindBudgetFrames = windowBudget().bindFrameClock((close) => {
+      view.requestAnimationFrame(() => close());
+    });
     return new UiEnvironment(
       browser.services,
       (root, environment, options) => root._mountAsRoot(renderer, target, environment, options),
-      browser.dispose,
+      () => {
+        unbindBudgetFrames();
+        browser.dispose();
+      },
     );
   } catch (error) {
     try {

@@ -3,6 +3,8 @@ import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
+import { accentColor } from "./widget.ts";
+import { resolveWidgetStyle } from "../../../platform/renderer/widget-defaults.ts";
 
 const bounds = { left: 10, top: 20, right: 40, bottom: 50, width: 30, height: 30 };
 const modifiers = { shift: true, alt: false, ctrl: true, meta: false };
@@ -141,4 +143,31 @@ test("a glyph given after the tool look is taken back with it", () => {
   expect(late.state.paint.background).toBeUndefined();
   expect(late.state.paint.states?.hover).toBeUndefined();
   expect(late.getIconName()).toBe("play");
+});
+
+const hoveredPaint = (button: Button) =>
+  resolveWidgetStyle(button.state.layout, button.state.paint, {
+    kind: "button",
+    hovered: true,
+  }).paint;
+
+test("an icon button's hover wash survives an authored background", () => {
+  const tint = accentColor(0.07);
+  const icon = hoveredPaint(new Button().look("icon").icon("x").background(tint));
+  expect(icon.background).toEqual({ token: "accent", opacity: 0.07 });
+  expect(icon.overlay).toEqual({ token: "foreground", opacity: 0.08 });
+
+  const tool = hoveredPaint(new Button().look("tool").icon("x").background(tint));
+  expect(tool.background).toEqual({ token: "accent", opacity: 0.07 });
+  expect(tool.overlay).toEqual({ token: "accent", opacity: 0.12 });
+
+  const iconLabel = hoveredPaint(new Button().look("iconLabel").icon("x").background(tint));
+  expect(iconLabel.background).toEqual({ token: "accent", opacity: 0.07 });
+  expect(iconLabel.overlay).toEqual({ token: "foreground", opacity: 0.06 });
+});
+
+test("an untinted icon button's hover washes over its clear fill", () => {
+  const icon = hoveredPaint(new Button().look("icon").icon("x"));
+  expect(icon.background).toMatchObject({ opacity: 0 });
+  expect(icon.overlay).toEqual({ token: "foreground", opacity: 0.08 });
 });

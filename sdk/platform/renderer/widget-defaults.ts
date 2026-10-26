@@ -56,12 +56,24 @@ export const BUTTON_DEFAULTS = {
       },
     },
   },
+  // A button held down or marked selected shows it latched (the tool
+  // button's look), so a program that only sets the state gets a visible one.
+  semanticPressed: {
+    background: { token: "accent", opacity: 0.22 },
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
+  },
+  semanticSelected: {
+    background: { token: "accent", opacity: 0.22 },
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
+  },
   // Disabled controls still receive hover observations; activation is rejected by input policy.
   disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
 } as const satisfies {
   washStates: true;
   layout: LayoutState;
   paint: PaintState;
+  semanticPressed: PaintRefinementState;
+  semanticSelected: PaintRefinementState;
   disabled: PaintState;
 };
 

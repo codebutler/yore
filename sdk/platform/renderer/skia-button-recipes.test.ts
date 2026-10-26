@@ -157,8 +157,10 @@ test("Tool transient press, semantic press, and authored states retain distinct 
       pointerId: 2,
     });
     host.tree.pressed = iconTool.id;
+    // The glyph face washes over its clear fill (the same pixels as before).
     expect(host.style(iconTool).paint).toMatchObject({
-      background: { token: "accent", opacity: 0.12 },
+      background: { rgb: [0, 0, 0], opacity: 0 },
+      overlay: { token: "accent", opacity: 0.12 },
       border: { color: { token: "accent", opacity: 0.55 } },
     });
     host.tree.pressed = null;

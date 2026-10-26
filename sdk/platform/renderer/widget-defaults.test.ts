@@ -598,3 +598,26 @@ describe("overlay washes", () => {
     expect(r.paint.overlay).toBeUndefined();
   });
 });
+
+describe("latched standard button", () => {
+  const latched = {
+    background: accent(0.22),
+    border: { width: 1, pattern: "solid", color: accent(0.7) },
+  };
+  for (const flag of ["semanticSelected", "semanticPressed"] as const) {
+    test(`a ${flag} standard button is latched`, () => {
+      const r = resolveWidgetStyle({}, { recipe: "button" }, { kind: "button", [flag]: true });
+      expect(r.paint.background).toEqual(latched.background);
+      expect(r.paint.border).toEqual(latched.border);
+    });
+    test(`a ${flag} tinted button keeps its tint and gains the latch wash`, () => {
+      const r = resolveWidgetStyle(
+        {},
+        { recipe: "button", background: accent(0.07) },
+        { kind: "button", [flag]: true },
+      );
+      expect(r.paint.background).toEqual(accent(0.07));
+      expect(r.paint.overlay).toEqual(accent(0.22));
+    });
+  }
+});

@@ -1,0 +1,28 @@
+sdk/platform/renderer/rich-text-words.test.ts
+  s_ca1b4167c58db2::t_ea97940b767566 39-45,47-52,76-79,81-82,84-86
+  s_ca1b4167c58db2::t_38c2844e9c713f 37-38,46,53-75,80,83,87-88
+docs/repros/skia-rich-long-paragraph.mjs
+  s_ca1b4167c58db2::t_940d95a05dae43 159-169
+sdk/platform/renderer/rich-text-words.ts
+  s_ca1b4167c58db2::t_55650807863509 36-37,39,41-42,45-46,48,64-65
+  s_ca1b4167c58db2::t_8b656fe5d5a40a 18-22,38,47,61
+  s_ca1b4167c58db2::t_ea97940b767566 43-44
+blog/2026-10-26-rich-paragraphs-in-the-text-worker.md
+  s_ca1b4167c58db2::t_d6a50c919e014c 74-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "98c5d8b6319575878d3d32c26cfc0c40298d2b6f",
+  "prompts": {},
+  "sessions": {
+    "s_ca1b4167c58db2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a0f-0a63-7193-b2a6-2da84001e92e",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

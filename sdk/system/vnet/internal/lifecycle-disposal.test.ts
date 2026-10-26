@@ -64,7 +64,12 @@ mock.module(root + "sdk/system/vnet/internal/services.ts", () => ({
 }));
 mock.module(root + "sdk/system/vnet/internal/guest-services.ts", () => ({ ensureGuestServices: async () => {} }));
 const { bindTestStorage } = await import(root + "sdk/platform/storage-test-fixture.ts");
-const prefs = new Map([["yore.vnet.enabled", "1"]]);
+// The Internet uplink is on by default; these assertions are about the LAN
+// stack's lifecycle, so pin it off (its TUN is not part of the mocked stack).
+const prefs = new Map([
+  ["yore.vnet.enabled", "1"],
+  ["yore.vnet.wan", JSON.stringify({ enabled: false, provider: "demo-mercury" })],
+]);
 const release = bindTestStorage(prefs);
 const vnet = await import(root + "sdk/system/vnet.ts");
 const { on } = await import(root + "sdk/system/bus.ts");

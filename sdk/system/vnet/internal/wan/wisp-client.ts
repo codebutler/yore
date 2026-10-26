@@ -4,6 +4,8 @@
 // top and are headless-testable on their own; the WispClient class wires them to
 // an injectable socket, runs the v2 handshake when offered (falling back to v1),
 // tracks per-stream flow control (the CONTINUE window), and reconnects on drop.
+// A `lazy` client dials only when the first stream opens, and after a drop
+// redials only if a stream is waiting, so a relay nobody uses is never contacted.
 //
 // The WebSocket is the ONLY DOM/network dependency, and it is touched only at
 // runtime (inside the default connect factory / a live client), never at module
@@ -252,7 +254,21 @@ export interface WispClientOptions {
    *  (false) — lets the UI reflect connection state, which flips asynchronously
    *  after open(). */
   onReady?: (ready: boolean) => void;
+  /** Dial on the first open() instead of at construction. After a drop the
+   *  reconnect timer still gates redials (one per `reconnectMs`), but it only
+   *  dials if a stream was opened meanwhile; otherwise the client goes idle. */
+  lazy?: boolean;
+  /** Notified whenever `phase` changes (see WispPhase). */
+  onPhaseChange?: (phase: WispPhase) => void;
 }
+
+/**
+ * Where the client's connection to the relay stands: `idle` (no socket and no
+ * redial pending: a lazy client that has not dialed), `dialing` (a socket is
+ * opening or handshaking), `ready` (streams flow), `waiting` (the socket
+ * dropped; a redial is gated on the reconnect timer).
+ */
+export type WispPhase = "idle" | "dialing" | "ready" | "waiting";
 
 const defaultTimers: WispTimers = {
   set: (fn, ms) => setTimeout(fn, ms),
@@ -336,6 +352,9 @@ export class WispClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
   private onReadyCb: ((ready: boolean) => void) | null;
+  private lazy: boolean;
+  private onPhaseCb: ((phase: WispPhase) => void) | null;
+  private failedDial = false;
 
   constructor(opts: WispClientOptions) {
     this.url = opts.url;
@@ -346,11 +365,32 @@ export class WispClient {
     this.wispVersion = opts.wispVersion ?? 1;
     this.auth = opts.auth ?? null;
     this.onReadyCb = opts.onReady ?? null;
-    this.registerSocket();
+    this.lazy = opts.lazy ?? false;
+    this.onPhaseCb = opts.onPhaseChange ?? null;
+    if (!this.lazy) this.registerSocket();
   }
 
   get connected(): boolean {
     return this.ready;
+  }
+
+  /** No socket open and no redial pending: a lazy client that has not dialed
+   *  yet, or whose last socket dropped with nothing waiting. */
+  get idle(): boolean {
+    return this.socket === null && this.reconnectTimer === null;
+  }
+
+  /** Where the connection to the relay stands (see WispPhase). */
+  get phase(): WispPhase {
+    if (this.ready) return "ready";
+    if (this.socket) return "dialing";
+    return this.reconnectTimer === null ? "idle" : "waiting";
+  }
+
+  /** The last socket closed before its handshake finished: the relay could not
+   *  be reached (or refused us). Cleared once a dial succeeds. */
+  get dialFailed(): boolean {
+    return this.failedDial;
   }
 
   /** The MOTD from a v2 server's INFO, if any. */
@@ -369,6 +409,7 @@ export class WispClient {
     const typeByte = streamType === "udp" ? WISP_STREAM_TYPE.UDP : WISP_STREAM_TYPE.TCP;
     const stream = new Stream(this, id, typeByte, this.initialBuffer);
     this.streams.set(id, stream);
+    if (this.lazy && this.idle && !this.destroyed) this.registerSocket();
     // CONNECT is not flow-controlled — only DATA is.
     dbg("wisp CONNECT", streamType, `${host}:${port}`, "stream", id, "ready?", this.ready);
     this.rawSend(encodeConnect(id, typeByte, host, port));
@@ -441,6 +482,7 @@ export class WispClient {
     socket.onerror = () => {
       // A socket error is followed by a close event; handle teardown there.
     };
+    this.onPhaseCb?.("dialing");
   }
 
   /** Handshake complete — flush queued CONNECTs and mark the uplink ready. */
@@ -459,7 +501,9 @@ export class WispClient {
       "queued frame(s)",
     );
     for (const frame of pending) this.socket?.send(frame);
+    this.failedDial = false;
     this.onReadyCb?.(true);
+    this.onPhaseCb?.("ready");
   }
 
   /** A v2 server INFO arrived — reply with our INFO (UDP + auth if asked). */
@@ -521,6 +565,7 @@ export class WispClient {
     dbg("wisp socket closed", this.url, "wasReady?", wasReady, "reconnect?", !this.destroyed);
     this.ready = false;
     this.socket = null;
+    if (!wasReady) this.failedDial = true;
     if (wasReady) this.onReadyCb?.(false);
     // Every stream is gone server-side — fail them so the terminator resets the
     // matching guest flows, then clear and (unless destroyed) reconnect.
@@ -533,10 +578,19 @@ export class WispClient {
     this.streams.clear();
     this.outbox = [];
     if (!this.destroyed) {
+      // Lazy: streams opened while the timer runs queue their frames (open()
+      // does not dial while a redial is pending), so a guest retrying against
+      // an unreachable relay costs one dial per reconnectMs, not one per stream.
       this.reconnectTimer = this.timers.set(() => {
         this.reconnectTimer = null;
-        if (!this.destroyed) this.registerSocket();
+        if (this.destroyed) return;
+        if (!this.lazy || this.streams.size > 0) this.registerSocket();
+        else {
+          this.outbox = []; // only frames of streams already closed
+          this.onPhaseCb?.("idle");
+        }
       }, this.reconnectMs);
+      this.onPhaseCb?.("waiting");
     }
   }
 

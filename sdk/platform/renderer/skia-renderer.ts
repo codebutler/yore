@@ -32,7 +32,7 @@ import { windowMoveProgress } from "./window-motion.ts";
 import { inverseTransformPoint, isIdentityTransform, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
-import { clientBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
+import { clientBoxRect, paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaSurface as Surface,
@@ -588,6 +588,23 @@ export class SkiaTree {
     );
   }
 
+  /** A drawn code editor: it scrolls its document itself, and its scroll
+   *  bars follow its offsets and extent, not `scrollOffsets` and children. */
+  documentScroller(id: WidgetId): SkiaEditorSurface | null {
+    const editor = this.editors.get(id);
+    return editor?.scrollExtent && this.scene.has(id) && this.scene.get(id).kind === "code-editor"
+      ? editor
+      : null;
+  }
+
+  /** Where a scroll container is scrolled to: a code editor's own offsets,
+   *  or the tree's. */
+  scrollPosition(id: WidgetId): { left: number; top: number } {
+    const editor = this.documentScroller(id);
+    if (editor) return { left: editor.scrollLeft, top: editor.scrollTop };
+    return this.scrollOffsets.get(id) ?? { left: 0, top: 0 };
+  }
+
   isTerminal(id: WidgetId): boolean {
     return this.scene.has(id) && this.scene.get(id).kind === "terminal-surface";
   }
@@ -980,11 +997,10 @@ export class SkiaTree {
       return paper ? { thumb: paper.thumb, active: this.active } : null;
     };
     this.painter.maskImage = (id) => this.masks.get(id);
-    this.painter.scrollMetrics = (id) => ({
-      ...this.scrollMetrics(id),
-      scrollLeft: this.scrollOffsets.get(id)?.left ?? 0,
-      scrollTop: this.scrollOffsets.get(id)?.top ?? 0,
-    });
+    this.painter.scrollMetrics = (id) => {
+      const offset = this.scrollPosition(id);
+      return { ...this.scrollMetrics(id), scrollLeft: offset.left, scrollTop: offset.top };
+    };
     this.painter.terminal = (id) => (this.isTerminal(id) ? this.terminal(id) : null);
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
     this.painter.richText = (id) => (this.isRichText(id) ? this.richText(id) : null);
@@ -1289,6 +1305,11 @@ export class SkiaTree {
       checkPressed: [...this.checkPressed],
       sliderActive: [...this.sliderActive],
       scrollOffsets: [...this.scrollOffsets],
+      // A code editor's bars follow its document's size, known after a draw.
+      documentExtents: [...this.editors.keys()].map((id) => [
+        id,
+        this.documentScroller(id)?.scrollExtent ?? null,
+      ]),
       left: this.left,
       top: this.top,
     };
@@ -1365,6 +1386,7 @@ export class SkiaTree {
         );
       },
       scrollOffset: (id) => this.scrollOffsets.get(id),
+      scrollExtent: (id) => this.documentScroller(id)?.scrollExtent ?? undefined,
       imageSize: (id) => {
         const image = this.images.get(id);
         return image ? { width: image.width(), height: image.height() } : undefined;
@@ -1541,6 +1563,16 @@ export class SkiaTree {
       offset = this.scrollOffsets.get(id);
     // The client box: content scrolls beside the bars, never under them.
     const { left, top, width, height } = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
+    const document = this.documentScroller(id)?.scrollExtent;
+    if (document)
+      return {
+        left,
+        top,
+        width,
+        height,
+        scrollWidth: Math.max(width, document.width),
+        scrollHeight: Math.max(height, document.height),
+      };
     const paddingRight = item.layout.paddingRight ?? item.layout.padding?.right ?? 0;
     const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
     let right = left + width;
@@ -1599,6 +1631,11 @@ export class SkiaTree {
   scrollTo(id: WidgetId, left: number, top: number): void {
     if (!Number.isFinite(left) || !Number.isFinite(top))
       throw new Error("Scroll offsets must be finite");
+    const editor = this.documentScroller(id);
+    if (editor) {
+      editor.scrollTo(left, top);
+      return;
+    }
     this.flush();
     const metrics = this.scrollMetrics(id),
       layout = this.layout.get(id).layout;
@@ -3693,7 +3730,7 @@ export class SkiaWidgetRenderer
         if (!item.scrollbarGutter) continue;
         const point = this.#sliderPoint(tree, id, pointer);
         if (!point) continue;
-        const offset = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
+        const offset = tree.scrollPosition(id);
         const geometry = skiaScrollbarGeometry(
           {
             ...tree.scrollMetrics(id),
@@ -3885,7 +3922,24 @@ export class SkiaWidgetRenderer
         const point = this.#sliderPoint(tree, id, observation);
         if (point && rich.overLink(point.x, point.y)) return "pointer";
       }
-      const cursor = tree.layout.get(id).paint.cursor;
+      // Scroll bars show the arrow, as the DOM's do, whatever the scroller's
+      // own cursor (a code editor's I-beam).
+      const item = tree.layout.get(id);
+      if (item.scrollbarGutter && observation) {
+        const point = this.#sliderPoint(tree, id, observation);
+        const client = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
+        const padding = paddingBoxRect(item.rect, item.paint);
+        if (
+          point &&
+          point.x >= padding.left &&
+          point.x < padding.right &&
+          point.y >= padding.top &&
+          point.y < padding.bottom &&
+          (point.x >= client.right || point.y >= client.bottom)
+        )
+          return "default";
+      }
+      const cursor = item.paint.cursor;
       if (cursor !== undefined) return cursor;
     }
     return null;
@@ -4240,7 +4294,7 @@ export class SkiaWidgetRenderer
             const coordinate = held.axis === "vertical" ? point.y : point.x;
             const next =
               held.offset + ((coordinate - held.start) / Math.max(1, travel)) * (extent - viewport);
-            const previous = tree.scrollOffsets.get(held.id) ?? { left: 0, top: 0 };
+            const previous = tree.scrollPosition(held.id);
             tree.scrollTo(
               held.id,
               held.axis === "horizontal" ? next : previous.left,
@@ -4265,7 +4319,7 @@ export class SkiaWidgetRenderer
       const point = this.#sliderPoint(tree, id, sample);
       if (!point) continue;
       const metrics = tree.scrollMetrics(id);
-      const offset = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
+      const offset = tree.scrollPosition(id);
       const geometry = skiaScrollbarGeometry(
         { ...metrics, scrollLeft: offset.left, scrollTop: offset.top },
         item.scrollbarGutter,

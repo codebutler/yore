@@ -16,7 +16,7 @@ import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
 import { themePalette } from "../theme-palette.ts";
 import { percent } from "../../gui/internal/widgets/widget.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
-import type { WidgetId } from "./types.ts";
+import type { RenderSnapshot, WidgetId } from "./types.ts";
 
 const metrics = (width: number) => ({
   viewportWidth: width,
@@ -165,7 +165,7 @@ test("an incremental layout equals a fresh one after every kind of change", () =
   }
 });
 
-test("a window with inline runs, a float, an image and nested scrollers stays exact under random changes", () => {
+test("a window with inline runs, a float, an image and nested scrollers stays exact under every kind of change", () => {
   const inlineRuns = [new Text("one ").style("inline"), new Text("two three").style("inline")];
   const paragraph = new Box().children(inlineRuns);
   const float = new Box().w(40).h(40).floatSide("left");
@@ -179,11 +179,8 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
       .hover(new Style().background(Color.accent, 0.2))
       .child(new Text(`B${i}`)),
   );
-  const outer = new Box()
-    .flexCol()
-    .grow()
-    .scrollY()
-    .children([paragraph, flow, image, inner, new Box().flexRow().children(buttons)]);
+  const row = new Box().flexRow().children(buttons);
+  const outer = new Box().flexCol().grow().scrollY().children([paragraph, flow, image, inner, row]);
   const window = new Window({ frame: { name: "Mixed", width: 360, height: 300 } }).child(outer);
   const scene = new RetainedScene(frameOf(window).snapshot());
   const state = {
@@ -191,87 +188,241 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     hovered: new Set<WidgetId>(),
     scroll: new Map<WidgetId, { left: number; top: number }>(),
     image: { width: 120, height: 80 },
+    typography: 14,
+    active: true,
+    glyphWidth: 0.5,
   };
   const env = (): SceneLayoutEnvironment => ({
     ...environment(state),
+    typography: { family: "ui", size: state.typography },
+    frameActive: state.active,
+    measureText: (text, style, width) => ({
+      width: Math.min(width ?? Infinity, text.length * Number(style.size) * state.glyphWidth),
+      height: Number(style.size),
+    }),
     imageSize: (id) => (id === image.id ? state.image : undefined),
     inlineParagraph: (value, style, width, _styled, ranges) => ({
       height: Number(style.size),
       ranges: ranges.map(({ start, end }) => [
         {
-          left: Math.min(width, (start * Number(style.size)) / 2),
+          left: Math.min(width, start * Number(style.size) * state.glyphWidth),
           top: 0,
-          width: ((end - start) * Number(style.size)) / 2,
+          width: (end - start) * Number(style.size) * state.glyphWidth,
           height: Number(style.size),
         },
       ]),
       placeholders: [],
     }),
   });
+  // An integer-safe LCG: Math.imul keeps the product exact, so the low bits
+  // `% n` reads are real (a float product lost them, and four kinds never ran).
   let seed = 7;
   const random = (n: number) => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
-    return seed % n;
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return (seed >>> 8) % n;
   };
-  const changes: Array<() => void> = [
-    () => (state.hovered = new Set([buttons[random(buttons.length)]!.id])),
-    () => (state.hovered = new Set()),
-    () => state.scroll.set(outer.id, { left: 0, top: random(80) }),
-    () => state.scroll.set(inner.id, { left: 0, top: random(60) }),
-    () => (state.width = 500 + random(300)),
-    () => (state.image = { width: 60 + random(100), height: 40 + random(60) }),
-    () =>
-      scene.apply([
-        { type: "content", id: inlineRuns[1]!.id, changes: { text: "two ".repeat(1 + random(6)) } },
-      ]),
-    () =>
-      scene.apply([
-        {
-          type: "layout",
-          id: float.id,
-          changes: { height: { unit: "px", value: 20 + random(60) } },
-        },
-      ]),
-    () =>
-      scene.apply([
-        {
-          type: "paint",
-          id: outer.id,
-          changes: { typography: { family: "ui", size: 12 + random(8) } },
-        },
-      ]),
-    () =>
-      scene.apply([
-        {
-          type: "children",
-          id: inner.id,
-          children: innerRows.slice(0, 2 + random(6)).map((row) => row.snapshot()),
-        },
-      ]),
-  ];
+  const other = (n: number, current: number) => (current + 1 + random(n - 1)) % n;
   const layout = new SceneLayout();
+  // Snapshots of what the scene holds now (the widgets themselves never move).
+  const held = (id: WidgetId): RenderSnapshot => {
+    const node = scene.get(id);
+    return { id, kind: node.kind, state: node.state, children: node.children.map(held) };
+  };
+  const rowChildren = () => scene.get(row.id).children;
+  // Every kind changes what it touches, and says so.
+  const kinds: Array<[string, () => boolean]> = [
+    [
+      "hover",
+      () => {
+        const current = buttons.findIndex((b) => state.hovered.has(b.id));
+        state.hovered = new Set([buttons[other(buttons.length, Math.max(0, current))]!.id]);
+        return true;
+      },
+    ],
+    [
+      "unhover",
+      () => {
+        const had = state.hovered.size > 0;
+        state.hovered = had ? new Set() : new Set([buttons[0]!.id]);
+        return true;
+      },
+    ],
+    [
+      "outer scroll",
+      () => {
+        const top = state.scroll.get(outer.id)?.top ?? 0;
+        state.scroll.set(outer.id, { left: 0, top: (top + 1 + random(80)) % 81 });
+        return true;
+      },
+    ],
+    [
+      "inner scroll",
+      () => {
+        const top = state.scroll.get(inner.id)?.top ?? 0;
+        state.scroll.set(inner.id, { left: 0, top: (top + 1 + random(60)) % 61 });
+        return true;
+      },
+    ],
+    ["host resize", () => ((state.width = state.width === 640 ? 500 : 640), true)],
+    [
+      "image size",
+      () => (
+        (state.image = { width: state.image.width + 1 + random(40), height: 40 + random(60) }),
+        true
+      ),
+    ],
+    [
+      "inline text",
+      () => {
+        const before = scene.revision;
+        scene.apply([
+          {
+            type: "content",
+            id: inlineRuns[1]!.id,
+            changes: { text: `two ${"x".repeat(1 + random(20))} ${scene.revision}` },
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "float height",
+      () => {
+        const before = scene.revision;
+        const height = scene.get(float.id).state.layout.height;
+        const value = height?.unit === "px" ? height.value : 40;
+        scene.apply([
+          {
+            type: "layout",
+            id: float.id,
+            changes: { height: { unit: "px", value: 20 + ((value - 20 + 1 + random(59)) % 60) } },
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "inherited typography",
+      () => {
+        const before = scene.revision;
+        const size = scene.get(outer.id).state.paint.typography?.size;
+        scene.apply([
+          {
+            type: "paint",
+            id: outer.id,
+            changes: { typography: { family: "ui", size: size === 18 ? 13 : 18 } },
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "inherited colour",
+      () => {
+        const before = scene.revision;
+        const foreground = scene.get(outer.id).state.paint.foreground;
+        scene.apply([
+          {
+            type: "paint",
+            id: outer.id,
+            changes: {
+              foreground: plainEqual(foreground, { token: "accent" })
+                ? { token: "foreground" }
+                : { token: "accent" },
+            },
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "inner rows",
+      () => {
+        const before = scene.revision;
+        const count = scene.get(inner.id).children.length;
+        scene.apply([
+          {
+            type: "children",
+            id: inner.id,
+            children: innerRows
+              .slice(0, 2 + ((count - 2 + 1 + random(5)) % 6))
+              .map((r) => r.snapshot()),
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "reorder",
+      () => {
+        const before = scene.revision;
+        const snapshots = [...rowChildren()].reverse().map(held);
+        scene.apply([{ type: "children", id: row.id, children: snapshots }]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "reparent",
+      () => {
+        const before = scene.revision;
+        const moving = buttons[5]!;
+        const inRow = rowChildren().includes(moving.id);
+        const without = (ids: readonly WidgetId[]) => ids.filter((id) => id !== moving.id);
+        // Out of its parent first (it stays in the scene, detached), then in
+        // at the other: the kernel's reparent, as two patches.
+        const [from, to] = inRow ? [row.id, outer.id] : [outer.id, row.id];
+        const childrenOf = (id: WidgetId) => scene.get(id).children;
+        scene.apply([
+          { type: "children", id: from, children: without(childrenOf(from)).map(held) },
+        ]);
+        scene.apply([
+          { type: "children", id: to, children: [...childrenOf(to).map(held), held(moving.id)] },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "environment typography",
+      () => ((state.typography = state.typography === 14 ? 16 : 14), true),
+    ],
+    ["frame active", () => ((state.active = !state.active), true)],
+    [
+      "font invalidation",
+      () => {
+        // The faces changed: the measurer answers differently and says so.
+        state.glyphWidth = state.glyphWidth === 0.5 ? 0.6 : 0.5;
+        layout.invalidateTextMeasurements();
+        return true;
+      },
+    ],
+  ];
+  const ran = new Map<string, number>();
   let reused = 0;
   try {
     layout.flush(scene, env());
-    for (let step = 0; step < 60; step++) {
-      const change = random(changes.length);
-      changes[change]!();
+    for (let step = 0; step < 240; step++) {
+      // Every kind once, in order, then at random.
+      const [name, change] = kinds[step < kinds.length ? step : random(kinds.length)]!;
+      expect({ name, changed: change() }).toEqual({ name, changed: true });
+      ran.set(name, (ran.get(name) ?? 0) + 1);
       layout.flush(scene, env());
       if (layout.lastFlushStyled < scene.size) reused++;
       const fresh = new SceneLayout();
       try {
         fresh.flush(scene, env());
-        expect({ step, change, differ: differences(scene, layout, fresh) }).toEqual({
+        expect({ step, name, differ: differences(scene, layout, fresh) }).toEqual({
           step,
-          change,
+          name,
           differ: [],
         });
       } finally {
         fresh.dispose();
       }
     }
+    for (const [name] of kinds)
+      expect({ name, ran: (ran.get(name) ?? 0) >= 5 }).toEqual({ name, ran: true });
     // Not vacuous: most steps reused most styles.
-    expect(reused).toBeGreaterThan(30);
+    expect(reused).toBeGreaterThan(120);
   } finally {
     layout.dispose();
   }

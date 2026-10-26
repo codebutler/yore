@@ -276,9 +276,9 @@ export class SceneLayout {
   get lastFlushStyled(): number {
     return this.#styled;
   }
-  /** Advances when a flush moves, resizes, adds or removes a laid-out box:
-   *  what resize and visibility observers read. A restyle that keeps every
-   *  box where it was (a hover) leaves it (#1991). */
+  /** Advances when a flush moves, resizes, transforms, adds or removes a
+   *  laid-out box: what resize and visibility observers read. A restyle that
+   *  keeps every box where it was (a hover) leaves it (#1991). */
   get geometryRevision(): number {
     return this.#geometryRevision;
   }
@@ -2209,7 +2209,9 @@ function sameInteraction(
   return true;
 }
 
-/** Whether a layout moved, resized, added or removed any box. */
+/** Whether a layout moved, resized, transformed, added or removed any box.
+ *  A transform counts: observers project boxes through every ancestor's
+ *  transform, and a transform transition moves boxes without moving a rect. */
 function movedAny(
   before: ReadonlyMap<WidgetId, LaidOutNode>,
   after: ReadonlyMap<WidgetId, LaidOutNode>,
@@ -2225,6 +2227,7 @@ function movedAny(
       !old ||
       !plainEqual(old.rect, node.rect) ||
       !plainEqual(old.contentRect, node.contentRect) ||
+      !plainEqual(old.transform, node.transform) ||
       !plainEqual(old.scrollbarGutter, node.scrollbarGutter) ||
       old.layout.hidden !== node.layout.hidden
     )

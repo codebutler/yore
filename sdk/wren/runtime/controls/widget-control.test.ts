@@ -212,6 +212,66 @@ describe("effective-value rows", () => {
   });
 });
 
+// Padding and corner radius are DERIVED rows (`@wren-default auto`): their
+// default is what the widget reads given its other rows, not one static value.
+describe("derived rows (@wren-default auto)", () => {
+  const kind = BUILTIN_CONTROLS.type("Button");
+  const faces = [
+    { look: "standard" },
+    { look: "ghost" },
+    { look: "tool" },
+    { look: "tool", iconName: "play" },
+    { look: "icon", iconName: "close" },
+    { look: "iconLabel", iconName: "close" },
+  ];
+  const snapshot = (props: Record<string, string | number | boolean | null>) => {
+    const control = kind.build("run", props);
+    const state = control.widget.state;
+    const out = JSON.stringify({ layout: state.layout, radius: state.paint.radius });
+    control.dispose();
+    return out;
+  };
+
+  test("padX, padY and rounded are derived, and a new control stores none of them", () => {
+    const derived = kind.design.rows.filter((r) => r.derived).map((r) => r.key);
+    expect(derived.sort()).toEqual(["padX", "padY", "rounded"]);
+    const stored = kind.defaultProps("button1");
+    for (const key of derived) expect(key in stored).toBe(false);
+  });
+
+  test("replaying a new control's defaults changes no look's layout", () => {
+    for (const face of faces)
+      expect([face, snapshot({ ...kind.defaultProps("b"), ...face })]).toEqual([
+        face,
+        snapshot({ text: "b", ...face }),
+      ]);
+  });
+
+  test("a derived default follows the look and glyph (tool + icon has no padding)", () => {
+    const at = (props: Record<string, string>) => kind.propDefaults!(props, "b");
+    expect(at({})).toMatchObject({ padX: 12, padY: 3, rounded: 0 });
+    expect(at({ look: "tool", iconName: "play" })).toMatchObject({ padX: 0, padY: 0 });
+    expect(at({ look: "iconLabel" })).toMatchObject({ padX: 8, padY: 5, rounded: 4 });
+    // The derived rows' own stored values never feed their default.
+    expect(kind.propDefaults!({ look: "tool", iconName: "play", padX: 12 }, "b").padX).toBe(0);
+  });
+
+  test("an explicit value is applied whatever order the rows come in", () => {
+    for (const props of [
+      { padX: 12, look: "tool", iconName: "play" },
+      { look: "tool", iconName: "play", padX: 12 },
+    ]) {
+      const control = kind.build("run", props);
+      expect(control.get("padX")).toBe(12);
+      expect(control.widget.getPadX()).toBe(12);
+      control.dispose();
+    }
+    const zero = kind.build("run", { padX: 0 });
+    expect(zero.get("padX")).toBe(0);
+    zero.dispose();
+  });
+});
+
 describe("slots (@wren-slot)", () => {
   test("split controls keep their pane layout when designer defaults are replayed", () => {
     for (const type of ["SplitView", "ListDetail"]) {

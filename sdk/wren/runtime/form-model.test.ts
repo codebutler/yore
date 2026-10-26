@@ -40,6 +40,7 @@ import {
   handlerOf,
   setFormHandler,
   setHandler,
+  changedProps,
 } from "./form-model.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import { readYaml, writeYaml } from "./project-yaml.ts";
@@ -507,10 +508,13 @@ describe("F3 controls", () => {
       const kind = BUILTIN_CONTROLS.type(c.type);
       expect([c.width, c.height]).toEqual([kind.defaultSize.width, kind.defaultSize.height]);
       // Every prop the Properties window can edit has a stored default
-      // (geometry, name and tabIndex live on the spec).
+      // (geometry, name and tabIndex live on the spec); a derived row's
+      // default depends on the other rows, so a new control stores none.
+      const derived = new Set(kind.design.rows.filter((r) => r.derived).map((r) => r.key));
       for (const spec of kind.props) {
         if (["name", "left", "top", "width", "height", "tabIndex"].includes(spec.key)) continue;
-        expect(c.props).toHaveProperty(spec.key);
+        if (derived.has(spec.key)) expect(c.props).not.toHaveProperty(spec.key);
+        else expect(c.props).toHaveProperty(spec.key);
       }
       expect(kind.props.every((p) => p.description)).toBe(true);
     }
@@ -1027,5 +1031,45 @@ describe("controls a container lays out (Row, Column, Toolbar)", () => {
     const indent = /id: b1\n(\s+)type/.exec(text)![1];
     const stale = text.replace("id: b1\n", `id: b1\n${indent}x: 88\n${indent}y: 7\n`);
     expect(controlById(parseForm(stale), "b1")).toMatchObject({ x: 0, y: 0 });
+  });
+});
+
+describe("derived rows are saved against their own default (Button padding)", () => {
+  const button = (props: Record<string, string | number | boolean | null>) => {
+    let doc = addControl(blankForm(), "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
+    for (const [key, value] of Object.entries(props)) doc = setProp(doc, "b1", key, value);
+    return doc;
+  };
+  const reloaded = (doc: FormDoc) => controlById(parseForm(serializeForm(doc)), "b1")!;
+  const padX = (doc: FormDoc) => {
+    const instance = BUILTIN_CONTROLS.type("Button").build("run", controlById(doc, "b1")!.props);
+    const value = instance.get("padX");
+    instance.dispose();
+    return value;
+  };
+
+  test("a new Button stores no padding, and writes none", () => {
+    const doc = button({});
+    expect(controlById(doc, "b1")!.props.padX).toBeUndefined();
+    expect(changedProps(controlById(doc, "b1")!)).not.toHaveProperty("padX");
+  });
+
+  test("12 is an explicit value on a tool Button with a glyph (it reads 0): it survives a save", () => {
+    const doc = button({ look: "tool", iconName: "play", padX: 12 });
+    expect(changedProps(controlById(doc, "b1")!)).toMatchObject({ padX: 12 });
+    expect(padX(doc)).toBe(12);
+    expect(reloaded(doc).props.padX).toBe(12);
+    expect(padX(parseForm(serializeForm(doc)))).toBe(12);
+  });
+
+  test("0 on a standard Button survives, and 12 there is just the default", () => {
+    const zero = button({ padX: 0 });
+    expect(reloaded(zero).props.padX).toBe(0);
+    expect(padX(parseForm(serializeForm(zero)))).toBe(0);
+    expect(changedProps(controlById(button({ padX: 12 }), "b1")!)).not.toHaveProperty("padX");
+    // 0 on a tool Button with a glyph IS its default: not written.
+    const tool = button({ look: "tool", iconName: "play", padX: 0 });
+    expect(changedProps(controlById(tool, "b1")!)).not.toHaveProperty("padX");
+    expect(padX(parseForm(serializeForm(tool)))).toBe(0);
   });
 });

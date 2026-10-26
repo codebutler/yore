@@ -88,6 +88,7 @@ export const TextDesign: DesignerControl = {
       setter: "rounded",
       reader: "getRounded",
       default: 0,
+      derived: true,
     },
     {
       key: "draggable",
@@ -161,6 +162,7 @@ export const TextDesign: DesignerControl = {
       setter: "padX",
       reader: "getPadX",
       default: 0,
+      derived: true,
     },
     {
       key: "style",
@@ -288,6 +290,7 @@ export const TextDesign: DesignerControl = {
       setter: "padY",
       reader: "getPadY",
       default: 0,
+      derived: true,
     },
     {
       key: "visible",

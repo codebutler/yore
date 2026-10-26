@@ -11,6 +11,7 @@ import type { ControlSlot, ControlType } from "./types.ts";
 import { warningColor, Text } from "../../../gui/toolkit.ts";
 import { widgetControlType } from "./widget-control.ts";
 
+export { effectiveDefaults } from "./types.ts";
 export type {
   AnyControlInstance,
   BuildContext,

@@ -50,6 +50,7 @@ export const ButtonDesign: DesignerControl = {
       setter: "rounded",
       reader: "getRounded",
       default: 0,
+      derived: true,
     },
     {
       key: "draggable",
@@ -123,6 +124,7 @@ export const ButtonDesign: DesignerControl = {
       setter: "padX",
       reader: "getPadX",
       default: 12,
+      derived: true,
     },
     {
       key: "iconName",
@@ -228,6 +230,7 @@ export const ButtonDesign: DesignerControl = {
       setter: "padY",
       reader: "getPadY",
       default: 3,
+      derived: true,
     },
     {
       key: "visible",

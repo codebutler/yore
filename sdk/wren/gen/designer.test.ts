@@ -99,6 +99,18 @@ describe("designer metadata", () => {
     ]);
   });
 
+  test("@wren-default auto marks a row derived: padding and radius, on the controls that list them", () => {
+    const derived = (widget: string) =>
+      DESIGNER_CONTROLS.find((c) => c.widget === widget)!
+        .rows.filter((r) => r.derived)
+        .map((r) => r.key)
+        .sort();
+    expect(derived("Button")).toEqual(["padX", "padY", "rounded"]);
+    expect(derived("Text")).toEqual(["padX", "padY", "rounded"]);
+    expect(derived("Box")).toEqual(["rounded"]);
+    expect(derived("Input")).toEqual([]);
+  });
+
   // A tray kind (Timer) is made at run time from its rows, not built here.
   for (const control of DESIGNER_CONTROLS.filter((c) => !c.tray))
     test(`${control.widget}: builds, and every row round-trips its default`, () => {

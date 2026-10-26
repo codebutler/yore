@@ -1191,7 +1191,11 @@ export class Widget extends WidgetNode {
     return this.state.layout.padding?.top ?? this.state.layout.paddingTop ?? 0;
   }
 
-  /** Sets the padding on the left and right, in pixels. */
+  /**
+   * Sets the padding on the left and right, in pixels.
+   *
+   * @wren-default auto
+   */
   padX(value: number): this {
     return this.layout({ paddingLeft: value, paddingRight: value });
   }
@@ -1207,7 +1211,11 @@ export class Widget extends WidgetNode {
     );
   }
 
-  /** Sets the padding on the top and bottom, in pixels. */
+  /**
+   * Sets the padding on the top and bottom, in pixels.
+   *
+   * @wren-default auto
+   */
   padY(value: number): this {
     return this.layout({ paddingTop: value, paddingBottom: value });
   }
@@ -1468,7 +1476,11 @@ export class Widget extends WidgetNode {
     return this.state.layout.verticalAlignment ?? "top";
   }
 
-  /** Rounds the widget's corners, by a radius in pixels. */
+  /**
+   * Rounds the widget's corners, by a radius in pixels.
+   *
+   * @wren-default auto
+   */
   rounded(value: number): this {
     return this.paint({ radius: value });
   }

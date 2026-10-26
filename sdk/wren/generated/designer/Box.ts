@@ -101,6 +101,7 @@ export const BoxDesign: DesignerControl = {
       setter: "rounded",
       reader: "getRounded",
       default: 0,
+      derived: true,
     },
     {
       key: "draggable",

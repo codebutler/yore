@@ -493,8 +493,36 @@ export function widgetControlType(design: DesignerControl): ControlType {
   const defaultProps = (name: string): Record<string, PropValue> => {
     const out: Record<string, PropValue> = {};
     for (const r of own) if (r.default !== undefined) out[r.spec.key] = r.default;
-    for (const row of design.rows) out[row.key] = designDefault(row.default, name);
+    for (const row of design.rows)
+      if (!row.derived) out[row.key] = designDefault(row.default, name);
     return out;
+  };
+  const derivedRows = design.rows.filter((row) => row.derived);
+  /** Each derived row's value, keyed by the other rows it was read from. */
+  const derivedCache = new Map<string, Record<string, PropValue>>();
+  /** What every row reads on a control holding `props`: a derived row's
+   *  default is its reader's answer on a widget built from the OTHER rows
+   *  (a Button's look and glyph decide its padding), so it is probed. */
+  const propDefaults = (
+    props: Readonly<Record<string, PropValue>>,
+    name: string,
+  ): Record<string, PropValue> => {
+    const out = defaultProps(name);
+    if (!derivedRows.length) return out;
+    const others: Record<string, PropValue> = {};
+    for (const key of Object.keys(props).sort())
+      if (!derivedRows.some((row) => row.key === key)) others[key] = props[key]!;
+    const cacheKey = JSON.stringify(others);
+    let found = derivedCache.get(cacheKey);
+    if (!found) {
+      found = {};
+      const probe = build("design", others);
+      for (const row of derivedRows) found[row.key] = probe.get(row.key);
+      probe.dispose();
+      if (derivedCache.size >= 256) derivedCache.clear();
+      derivedCache.set(cacheKey, found);
+    }
+    return { ...out, ...found };
   };
   /** The control over `widget`, applying `props` (stored values). */
   const control = (
@@ -569,7 +597,10 @@ export function widgetControlType(design: DesignerControl): ControlType {
     // what the widget reads back, so it is always put.
     const unchanged = (key: string, value: PropValue) => {
       const row = rows.get(key);
-      if (!row || key in values || (mode === "design" && RUN_ONLY.has(key))) return false;
+      // A derived row's value was set on purpose (even one equal to what the
+      // widget reads now): a later look or glyph must not take it back.
+      if (!row || row.derived || key in values || (mode === "design" && RUN_ONLY.has(key)))
+        return false;
       return !(widget instanceof Text && key === "text") && read(row) === value;
     };
     for (const [key, value] of Object.entries(props)) if (!unchanged(key, value)) put(key, value);
@@ -709,6 +740,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
     ...(keyedVia ? { slotList: keyedVia.list } : {}),
     ...(design.widget === REPEATER_TYPE ? { repeats: true as const } : {}),
     defaultProps,
+    propDefaults,
     build,
     adopt,
     sampleOf: (event) => design.events.find((e) => e.name === event)?.sample ?? null,

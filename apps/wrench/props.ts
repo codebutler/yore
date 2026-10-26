@@ -22,6 +22,7 @@ import { COLOR_TEXT_HINT, colorText } from "../../sdk/wren/runtime/controls/appe
 import { FONT_FAMILIES } from "../../sdk/std/font/families.ts";
 import {
   builtinControlType,
+  effectiveDefaults,
   type ControlRegistry,
   type PropSpec,
   type PropValue,
@@ -46,6 +47,7 @@ import {
   type FormDoc,
   type ProjectNames,
   controlById,
+  derivedDefault,
   exclusivePeers,
   isFlowed,
   renameTrayItem,
@@ -735,7 +737,8 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
     case "group":
       return typeof control.props.group === "string" ? control.props.group : "";
     default:
-      return control.props[key] ?? null;
+      // A derived row nobody set reads what the control's other rows give it.
+      return control.props[key] ?? derivedDefault(control, key) ?? null;
   }
 }
 
@@ -849,7 +852,8 @@ export function defaultsFor(
     ...plain,
     width: kind.defaultSize.width,
     height: kind.defaultSize.height,
-    props: kind.defaultProps(control.name),
+    // Each derived row's default follows this control's other rows.
+    props: effectiveDefaults(kind, control.props, control.name),
   };
   for (const spec of specs)
     if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(doc, fresh, spec.key));

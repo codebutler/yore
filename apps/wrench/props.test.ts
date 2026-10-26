@@ -428,6 +428,42 @@ describe("defaultsFor", () => {
   });
 });
 
+describe("a derived row's default follows the control's other rows", () => {
+  function toolButton(props: Record<string, string | number | boolean | null> = {}): FormDoc {
+    let d = addControl(blankForm(), "Button", { rect: { x: 0, y: 0 }, id: "t1" }).doc;
+    for (const [key, value] of Object.entries({ look: "tool", iconName: "play", ...props }))
+      d = setProp(d, "t1", key, value);
+    return d;
+  }
+
+  test("a tool Button with a glyph shows padding 0, and a stored 0 is not bold", () => {
+    const d = toolButton();
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padX).toBe(0);
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padX).toBe(0);
+    const zero = toolButton({ padX: 0 });
+    expect(valuesFor(BUILTIN_CONTROLS, zero, ["t1"]).values.padX).toBe(
+      defaultsFor(BUILTIN_CONTROLS, zero, ["t1"]).padX,
+    );
+    // A standard Button's default is the face's 12 / 3, and 0 is bold there.
+    const standard = setProp(doc(), "c_a", "padX", 0);
+    expect(defaultsFor(BUILTIN_CONTROLS, standard, ["c_a"])).toMatchObject({ padX: 12, padY: 3 });
+    expect(valuesFor(BUILTIN_CONTROLS, standard, ["c_a"]).values.padX).toBe(0);
+  });
+
+  test("12 on a tool Button with a glyph differs from its default (bold)", () => {
+    const d = toolButton({ padX: 12 });
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padX).toBe(12);
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padX).toBe(0);
+  });
+
+  test("editing the look moves the default the grid compares with", () => {
+    const d = toolButton();
+    const label = setProp(d, "t1", "look", "iconLabel");
+    expect(defaultsFor(BUILTIN_CONTROLS, label, ["t1"])).toMatchObject({ padX: 8, padY: 5 });
+    expect(valuesFor(BUILTIN_CONTROLS, label, ["t1"]).values.padY).toBe(5);
+  });
+});
+
 describe("form start position (F7)", () => {
   test("StartUpPosition is Center or Remember position; there is no Left/Top", () => {
     let d = blankForm();

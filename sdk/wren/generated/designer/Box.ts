@@ -94,6 +94,15 @@ export const BoxDesign: DesignerControl = {
       default: 1,
     },
     {
+      key: "rounded",
+      label: "Corner Radius",
+      description: "Rounds the widget's corners, by a radius in pixels.",
+      kind: "number",
+      setter: "rounded",
+      reader: "getRounded",
+      default: 0,
+    },
+    {
       key: "draggable",
       label: "Draggable",
       description:

@@ -189,6 +189,29 @@ describe("every public widget has designer metadata", () => {
   });
 });
 
+describe("effective-value rows", () => {
+  test("a stored padX: 0 is applied, not skipped as unchanged (a Button reads 12)", () => {
+    const kind = BUILTIN_CONTROLS.type("Button");
+    const control = kind.build("run", { ...kind.defaultProps("button1"), padX: 0 });
+    expect(control.widget.state.layout.paddingLeft).toBe(0);
+    expect(control.widget.state.layout.paddingRight).toBe(0);
+    expect(control.get("padX")).toBe(0);
+    expect(control.get("padY")).toBe(3);
+    control.dispose();
+  });
+
+  test("Corner Radius is a row on Box, Button and Text; padding rows on Button and Text only", () => {
+    const rows = (type: string) => BUILTIN_CONTROLS.type(type).props.map((p) => p.key);
+    for (const type of ["Box", "Button", "Text"]) expect(rows(type)).toContain("rounded");
+    for (const type of ["Button", "Text"]) {
+      expect(rows(type)).toContain("padX");
+      expect(rows(type)).toContain("padY");
+    }
+    expect(rows("Box")).not.toContain("padX");
+    expect(rows("Input")).not.toContain("rounded");
+  });
+});
+
 describe("slots (@wren-slot)", () => {
   test("split controls keep their pane layout when designer defaults are replayed", () => {
     for (const type of ["SplitView", "ListDetail"]) {

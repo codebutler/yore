@@ -547,6 +547,18 @@ class Widget is WidgetNode {
   // Sets the padding on all four sides, in pixels (the same as p).
   padding=(value as Num)
 
+  // Sets the padding on the left and right, in pixels.
+  padX as Num
+
+  // Sets the padding on the left and right, in pixels.
+  padX=(value as Num)
+
+  // Sets the padding on the top and bottom, in pixels.
+  padY as Num
+
+  // Sets the padding on the top and bottom, in pixels.
+  padY=(value as Num)
+
   // Where this box's content — its text and inline pieces — sits between its
   // top and bottom edges; `textAlign` is the horizontal half. A row/column
   // box places its children with `items`/`justify` instead.
@@ -556,6 +568,12 @@ class Widget is WidgetNode {
   // top and bottom edges; `textAlign` is the horizontal half. A row/column
   // box places its children with `items`/`justify` instead.
   verticalAlignment=(value as "top" or "middle" or "bottom")
+
+  // Rounds the widget's corners, by a radius in pixels.
+  rounded as Num
+
+  // Rounds the widget's corners, by a radius in pixels.
+  rounded=(value as Num)
 
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
@@ -1027,8 +1045,16 @@ class Widget is WidgetNode {
   // Sets the padding on the left and right, in pixels.
   padX(value as Num) as Widget
 
+  // The padding left and right, in pixels (the left side's, where the sides
+  // differ).
+  getPadX() as Num
+
   // Sets the padding on the top and bottom, in pixels.
   padY(value as Num) as Widget
+
+  // The padding above and below, in pixels (the top side's, where the sides
+  // differ).
+  getPadY() as Num
 
   // The padding above the content, in pixels.
   padT(value as Num) as Widget
@@ -1172,6 +1198,10 @@ class Widget is WidgetNode {
 
   // Rounds the widget's corners, by a radius in pixels.
   rounded(value as Num) as Widget
+
+  // The corner radius in pixels (the top-left corner's, where they differ;
+  // the widget's own look supplies one where none was set).
+  getRounded() as Num
 
   // Draws a border in a colour, `width` pixels wide (1 by default), "solid",
   // "dashed" or "dotted".

@@ -43,6 +43,15 @@ export const ButtonDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "rounded",
+      label: "Corner Radius",
+      description: "Rounds the widget's corners, by a radius in pixels.",
+      kind: "number",
+      setter: "rounded",
+      reader: "getRounded",
+      default: 0,
+    },
+    {
       key: "draggable",
       label: "Draggable",
       description:
@@ -105,6 +114,15 @@ export const ButtonDesign: DesignerControl = {
       setter: "foreground",
       reader: "getForeground",
       default: null,
+    },
+    {
+      key: "padX",
+      label: "Horizontal Padding",
+      description: "Sets the padding on the left and right, in pixels.",
+      kind: "number",
+      setter: "padX",
+      reader: "getPadX",
+      default: 12,
     },
     {
       key: "iconName",
@@ -201,6 +219,15 @@ export const ButtonDesign: DesignerControl = {
       setter: "verticalAlignment",
       reader: "getVerticalAlignment",
       default: "middle",
+    },
+    {
+      key: "padY",
+      label: "Vertical Padding",
+      description: "Sets the padding on the top and bottom, in pixels.",
+      kind: "number",
+      setter: "padY",
+      reader: "getPadY",
+      default: 3,
     },
     {
       key: "visible",

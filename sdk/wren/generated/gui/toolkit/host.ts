@@ -370,9 +370,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       padX: (a, _c) => {
         o.padX(a.value);
       },
+      getPadX: (_a, _c) => o.getPadX(),
       padY: (a, _c) => {
         o.padY(a.value);
       },
+      getPadY: (_a, _c) => o.getPadY(),
       padT: (a, _c) => {
         o.padT(a.value);
       },
@@ -497,6 +499,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       rounded: (a, _c) => {
         o.rounded(a.value);
       },
+      getRounded: (_a, _c) => o.getRounded(),
       border: (a, _c) => {
         o.border(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
       },

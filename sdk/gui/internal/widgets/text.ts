@@ -78,7 +78,7 @@ function typographyOf(style: TextStyle): TypographyState {
  * System.print(title.style) //> section
  * ```
  *
- * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,style:Style,textAlign:Alignment,verticalAlignment omit=KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,style:Style,textAlign:Alignment,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Common
  */
 export class Text extends Widget {

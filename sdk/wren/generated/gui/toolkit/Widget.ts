@@ -94,11 +94,20 @@ export const Widget = defineClass("Widget", {
     padding: prop(t.num, "Sets the padding on all four sides, in pixels (the same as p).", {
       wren: { get: "return this.getPadding()", set: "this.padding(value)" },
     }),
+    padX: prop(t.num, "Sets the padding on the left and right, in pixels.", {
+      wren: { get: "return this.getPadX()", set: "this.padX(value)" },
+    }),
+    padY: prop(t.num, "Sets the padding on the top and bottom, in pixels.", {
+      wren: { get: "return this.getPadY()", set: "this.padY(value)" },
+    }),
     verticalAlignment: prop(
       t.enum(["top", "middle", "bottom"]),
       "Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.",
       { wren: { get: "return this.getVerticalAlignment()", set: "this.verticalAlignment(value)" } },
     ),
+    rounded: prop(t.num, "Rounds the widget's corners, by a radius in pixels.", {
+      wren: { get: "return this.getRounded()", set: "this.rounded(value)" },
+    }),
     font: prop(
       t.oneOf(t.string, t.value(Font)),
       "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
@@ -754,10 +763,22 @@ export const Widget = defineClass("Widget", {
     ),
     padX: method({ value: t.num }, t.void, "Sets the padding on the left and right, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
+    getPadX: method(
+      {},
+      t.num,
+      "The padding left and right, in pixels (the left side's, where the sides differ).",
+    ),
     padY: method({ value: t.num }, t.void, "Sets the padding on the top and bottom, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
+    getPadY: method(
+      {},
+      t.num,
+      "The padding above and below, in pixels (the top side's, where the sides differ).",
+    ),
     padT: method({ value: t.num }, t.void, "The padding above the content, in pixels.", {
       fluent: true,
     }),
@@ -945,7 +966,12 @@ export const Widget = defineClass("Widget", {
       { value: t.num },
       t.void,
       "Rounds the widget's corners, by a radius in pixels.",
-      { fluent: true },
+      { fluent: true, nowait: true },
+    ),
+    getRounded: method(
+      {},
+      t.num,
+      "The corner radius in pixels (the top-left corner's, where they differ; the widget's own look supplies one where none was set).",
     ),
     border: method(
       {

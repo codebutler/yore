@@ -2815,8 +2815,14 @@ The base of every widget: its text, children, layout, colours and input events.
 - `gap=(_)` (Wren) — `gap=(value as Num)`. Sets the space between the children, in pixels.
 - `padding` (Wren) — `padding as Num`. Sets the padding on all four sides, in pixels (the same as p).
 - `padding=(_)` (Wren) — `padding=(value as Num)`. Sets the padding on all four sides, in pixels (the same as p).
+- `padX` (Wren) — `padX as Num`. Sets the padding on the left and right, in pixels.
+- `padX=(_)` (Wren) — `padX=(value as Num)`. Sets the padding on the left and right, in pixels.
+- `padY` (Wren) — `padY as Num`. Sets the padding on the top and bottom, in pixels.
+- `padY=(_)` (Wren) — `padY=(value as Num)`. Sets the padding on the top and bottom, in pixels.
 - `verticalAlignment` (Wren) — `verticalAlignment as "top" or "middle" or "bottom"`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `verticalAlignment=(_)` (Wren) — `verticalAlignment=(value as "top" or "middle" or "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `rounded` (Wren) — `rounded as Num`. Rounds the widget's corners, by a radius in pixels.
+- `rounded=(_)` (Wren) — `rounded=(value as Num)`. Rounds the widget's corners, by a radius in pixels.
 - `font` (Wren) — `font as String or Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `font=(_)` (Wren) — `font=(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `textAlign` (Wren) — `textAlign as "left" or "center" or "right" or "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
@@ -2943,7 +2949,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value as Num)`. Sets the padding on all four sides, in pixels (the same as p).
 - `getPadding()` → `gui/toolkit.Widget.getPadding` — `getPadding() as Num`. The padding, in pixels (the top side's, where the sides differ).
 - `padX(_)` → `gui/toolkit.Widget.padX` — `padX(value as Num)`. Sets the padding on the left and right, in pixels.
+- `getPadX()` → `gui/toolkit.Widget.getPadX` — `getPadX() as Num`. The padding left and right, in pixels (the left side's, where the sides differ).
 - `padY(_)` → `gui/toolkit.Widget.padY` — `padY(value as Num)`. Sets the padding on the top and bottom, in pixels.
+- `getPadY()` → `gui/toolkit.Widget.getPadY` — `getPadY() as Num`. The padding above and below, in pixels (the top side's, where the sides differ).
 - `padT(_)` → `gui/toolkit.Widget.padT` — `padT(value as Num)`. The padding above the content, in pixels.
 - `padTSafeArea()` → `gui/toolkit.Widget.padTSafeArea` — `padTSafeArea()`. The padding above the content plus the screen's top safe area (a phone's notch).
 - `padTSafeArea(_)` → `gui/toolkit.Widget.padTSafeArea` — `padTSafeArea(value as Num)`. The padding above the content plus the screen's top safe area (a phone's notch).
@@ -2986,6 +2994,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value as "top" or "middle" or "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `getVerticalAlignment()` → `gui/toolkit.Widget.getVerticalAlignment` — `getVerticalAlignment() as "top" or "middle" or "bottom"`. Where the content sits between the top and bottom edges ("top" where none was set).
 - `rounded(_)` → `gui/toolkit.Widget.rounded` — `rounded(value as Num)`. Rounds the widget's corners, by a radius in pixels.
+- `getRounded()` → `gui/toolkit.Widget.getRounded` — `getRounded() as Num`. The corner radius in pixels (the top-left corner's, where they differ; the widget's own look supplies one where none was set).
 - `border(_)` → `gui/toolkit.Widget.border` — `border(color as Color)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `border(_,_)` → `gui/toolkit.Widget.border` — `border(color as Color, width as Num)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".

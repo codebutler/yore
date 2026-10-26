@@ -31,6 +31,7 @@ import { FONT_FAMILIES } from "../../../std/font/families.ts";
 
 type TypographyFamily = NonNullable<TypographyState["family"]>;
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
+import { recipeDefaults } from "../../../platform/renderer/widget-defaults.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
@@ -1195,9 +1196,31 @@ export class Widget extends WidgetNode {
     return this.layout({ paddingLeft: value, paddingRight: value });
   }
 
+  /** The padding left and right, in pixels (the left side's, where the sides differ). */
+  getPadX(): number {
+    const { layout } = this.state;
+    return (
+      layout.paddingLeft ??
+      layout.padding?.left ??
+      recipeDefaults(this.state.paint.recipe)?.layout.padding?.left ??
+      0
+    );
+  }
+
   /** Sets the padding on the top and bottom, in pixels. */
   padY(value: number): this {
     return this.layout({ paddingTop: value, paddingBottom: value });
+  }
+
+  /** The padding above and below, in pixels (the top side's, where the sides differ). */
+  getPadY(): number {
+    const { layout } = this.state;
+    return (
+      layout.paddingTop ??
+      layout.padding?.top ??
+      recipeDefaults(this.state.paint.recipe)?.layout.padding?.top ??
+      0
+    );
   }
 
   /** The padding above the content, in pixels. */
@@ -1448,6 +1471,13 @@ export class Widget extends WidgetNode {
   /** Rounds the widget's corners, by a radius in pixels. */
   rounded(value: number): this {
     return this.paint({ radius: value });
+  }
+
+  /** The corner radius in pixels (the top-left corner's, where they differ; the
+   *  widget's own look supplies one where none was set). */
+  getRounded(): number {
+    const radius = this.state.paint.radius ?? recipeDefaults(this.state.paint.recipe)?.paint.radius;
+    return typeof radius === "object" ? radius.topLeft : (radius ?? 0);
   }
 
   /**

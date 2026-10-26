@@ -1089,8 +1089,11 @@ export class SkiaPainter {
               shader.delete();
             }
           }
-          if (style.overlay) {
+          if (style.overlay && !style.ruledLines) {
             // A wash over the whole fill, gradients included, in the fill's box.
+            // Not over a ruled-lines fill: the DOM's `background` shorthand for
+            // ruled paper has no layer for it (style-declarations.ts), so both
+            // renderers leave the overlay off there.
             paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
             paint.setColor(this.#color(style.overlay, foreground));
             this.#fillBox(canvas, fillRect, style, paint);

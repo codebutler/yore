@@ -188,6 +188,76 @@ test("an overlay with no background paints over the clear canvas", () => {
   }
 });
 
+test("an overlay washes only the inset fill box", () => {
+  const fixture = faultFixture({
+    background: white,
+    overlay: { rgb: [0, 0, 0], opacity: 0.5 },
+    backgroundInset: { top: 5, right: 5, bottom: 5, left: 5 },
+  });
+  try {
+    fixture.paint();
+    const pixels = fixture.pixels();
+    const inside = (10 * 20 + 10) * 4;
+    expect(Math.abs(pixels[inside] - 127)).toBeLessThanOrEqual(2);
+    // The margin outside the inset box is neither filled nor washed.
+    const margin = (2 * 20 + 2) * 4;
+    expect(pixels[margin + 3]).toBe(0);
+  } finally {
+    fixture.dispose();
+  }
+});
+
+test("an overlay composites over a linear gradient", () => {
+  const gradient = {
+    angleDegrees: 90,
+    stops: [
+      { color: { rgb: [255, 0, 0], opacity: 1 }, position: 0 },
+      { color: { rgb: [255, 0, 0], opacity: 1 }, position: 1 },
+    ],
+  } as const;
+  const centre = (10 * 20 + 10) * 4;
+  const plain = faultFixture({ linearGradient: gradient });
+  const washed = faultFixture({
+    linearGradient: gradient,
+    overlay: { rgb: [0, 0, 0], opacity: 0.5 },
+  });
+  try {
+    plain.paint();
+    washed.paint();
+    const before = plain.pixels(),
+      after = washed.pixels();
+    expect(before[centre]).toBe(255);
+    // Black at half opacity over opaque red halves the red channel.
+    expect(Math.abs(after[centre] - 127)).toBeLessThanOrEqual(2);
+    expect(after[centre + 1]).toBe(0);
+    expect(after[centre + 3]).toBe(255);
+  } finally {
+    plain.dispose();
+    washed.dispose();
+  }
+});
+
+test("an overlay is not painted over a ruled-lines fill, as in the DOM", () => {
+  const ruled = {
+    ruledLines: { color: black, offset: 0 },
+    typography: { lineHeight: { unit: "px", value: 5 } },
+  } as const;
+  const plain = faultFixture({ background: white, ...ruled });
+  const washed = faultFixture({
+    background: white,
+    ...ruled,
+    overlay: { rgb: [0, 0, 0], opacity: 0.5 },
+  });
+  try {
+    plain.paint();
+    washed.paint();
+    expect(washed.pixels()).toEqual(plain.pixels());
+  } finally {
+    plain.dispose();
+    washed.dispose();
+  }
+});
+
 test("dashed border paint is released when native path-effect acquisition fails", () => {
   const fixture = faultFixture({
     border: { width: 1, pattern: "dashed", color: black },

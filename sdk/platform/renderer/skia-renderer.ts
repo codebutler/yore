@@ -1363,7 +1363,12 @@ export class SkiaTree {
     if (!painted) {
       painted = {
         ...measured,
-        changed: () => this.target.invalidate?.(),
+        changed: () => {
+          // #1985 adds a paint-resource revision to invalidate(). Keep this
+          // completion correct whichever of the two PRs merges first.
+          if ("invalidate" in this && typeof this.invalidate === "function") this.invalidate();
+          else this.target.invalidate?.();
+        },
         measured: measured.changed,
       };
       this.#textPaintScopes.set(measured, painted);

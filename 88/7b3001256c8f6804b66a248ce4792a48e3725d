@@ -1,0 +1,26 @@
+sdk/platform/renderer/widget-huge-input-exemptions.ts
+  s_3438cfabd0f6bc::t_fa73c3ca429038 14-24,46
+  s_3438cfabd0f6bc::t_92986a1cef214a 3-4
+blog/2026-10-26-a-test-that-stops-before-the-freeze.md
+  s_3438cfabd0f6bc::t_9d50416902ed18 47,50-56,59-63,69-75
+sdk/platform/renderer/widget-huge-input.test.ts
+  s_3438cfabd0f6bc::t_d9ff852d975f57 46-48,121,182,186,188,190-191,227-245,413,415,418,468
+  s_3438cfabd0f6bc::t_495fc0b8dfff1d 45,49,410
+  s_3438cfabd0f6bc::t_a92deb04b40c53 3-4,42-44,50-63,74-75,85-91,246-248,272,286-287,303,326-355,363,367-379,382,390,399-400,404-409,411-412,414,416-417,419-427,436,447-452,461-467
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "887b3001256c8f6804b66a248ce4792a48e3725d",
+  "prompts": {},
+  "sessions": {
+    "s_3438cfabd0f6bc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17937-76c1-7050-8630-5b8bee2a671d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

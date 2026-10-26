@@ -1,0 +1,45 @@
+apps/wrench/samples/chomp.wrench
+  s_b1cd9c7b3d6aaa::t_235ab3951e81e2 77-86,90,92-93,97-100,104,106-107,111-114,129-146,148
+  s_b1cd9c7b3d6aaa::t_12c58c27ee0772 147
+  s_b1cd9c7b3d6aaa::t_0be5d6c404d493 587-589
+  s_b1cd9c7b3d6aaa::t_c945a064a0e647 162-165,195,216,234,331-353,361,374-376,385,490,493,503,579-580,582-586,590-594
+apps/wrench/samples/invaders.wrench
+  s_b1cd9c7b3d6aaa::t_12c58c27ee0772 160,170
+  s_b1cd9c7b3d6aaa::t_dedf250d9e4907 411
+  s_b1cd9c7b3d6aaa::t_d13ddbfebe8d6e 185-186,223,242-243,259-260,311-335,345,353-356,375-378,397,415-419,431-434,532-533
+  s_b1cd9c7b3d6aaa::t_899ca1089f9afd 88-97,101,103-104,108-111,115,117-118,122-125,142-159,161-169,171
+apps/wrench/samples/arkanoid.wrench
+  s_b1cd9c7b3d6aaa::t_899ca1089f9afd 88-97,101,103-104,108-111,115,117-118,122-125,142-159,161
+  s_b1cd9c7b3d6aaa::t_1f62b63df7aeb8 175-178,215,236,246,274-297,320,369,374,379,383,395,405,426-432,511-513
+  s_b1cd9c7b3d6aaa::t_12c58c27ee0772 160
+sdk/platform/icon-assets.ts
+  s_b1cd9c7b3d6aaa::t_ffe17594401214 140
+apps/wrench/samples/mines.wrench
+  s_b1cd9c7b3d6aaa::t_12c58c27ee0772 154,164
+  s_b1cd9c7b3d6aaa::t_954a0a2452c0ae 194-197,226,305-325,402,410,412-418,420,505-506,508
+  s_b1cd9c7b3d6aaa::t_899ca1089f9afd 98-107,111,113-114,118-121,136-153,155-163,165-175
+apps/wrench/samples/walls.wrench
+  s_b1cd9c7b3d6aaa::t_4fe91a2ecccaf5 205-211,248,364-390,414,454-458,485-487,623-625
+  s_b1cd9c7b3d6aaa::t_12c58c27ee0772 160,170,190
+  s_b1cd9c7b3d6aaa::t_899ca1089f9afd 88-97,101,103-104,108-111,115,117-118,122-125,142-159,161-169,171-189,191
+apps/wrench/samples/asteroids.wrench
+  s_b1cd9c7b3d6aaa::t_899ca1089f9afd 27-36,40,42-43,47-50,54,56-57,61-64,79-96,98-106,108-116,118
+  s_b1cd9c7b3d6aaa::t_12c58c27ee0772 97,107,117
+  s_b1cd9c7b3d6aaa::t_bfd889c240e13f 133-139,170,332-355,363,377,385,400,410,555,598,715-716,718-720
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51a067f482d35b9808f354f45dba3e4647f69496",
+  "prompts": {},
+  "sessions": {
+    "s_b1cd9c7b3d6aaa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4de6ea5-fb89-4c0f-b232-b06de8fa93ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

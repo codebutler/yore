@@ -1,0 +1,29 @@
+sdk/wren/generated/gui/sheet/Sheet.ts
+  s_b1cd9c7b3d6aaa::t_b19dc719fd0484 247-255
+sdk/gui/internal/widgets/sheet.ts
+  s_b1cd9c7b3d6aaa::t_07134ea2bacf39 647-657
+apps/sheet/sheet-window.ts
+  s_b1cd9c7b3d6aaa::t_07134ea2bacf39 309-310,332,342
+docs/wren/declarations/gui/sheet.wren
+  s_b1cd9c7b3d6aaa::t_b19dc719fd0484 82-85
+docs/wren/SIGNATURES.md
+  s_b1cd9c7b3d6aaa::t_b19dc719fd0484 2383
+sdk/wren/generated/gui/sheet/host.ts
+  s_b1cd9c7b3d6aaa::t_b19dc719fd0484 65-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d22d28ef150443241f84e6d23b31cce1eedd75d9",
+  "prompts": {},
+  "sessions": {
+    "s_b1cd9c7b3d6aaa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4de6ea5-fb89-4c0f-b232-b06de8fa93ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -3,6 +3,7 @@ title: "The game that was a Markdown file"
 date: 2026-10-26T02:44:21Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/e83f7407-0469-4162-9159-e7a053a860e4
+pr: https://github.com/codebutler/pc/pull/1961
 tags: [skia, renderer, file-opener, code-editor, debugging, retro]
 summary: >
   Double-clicking Home ▸ Games ▸ Bottled.md froze the whole desktop. The file

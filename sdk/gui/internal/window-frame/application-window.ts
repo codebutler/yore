@@ -135,6 +135,17 @@ export interface WindowChrome {
  * `WindowFramePreview` both build their chrome here, so a change to the frame
  * reaches both.
  */
+/** Whether a frame built with these options can roll up to its titlebar: it
+ *  has a titlebar and a collapse button (no dialog, no sticky-note paper). */
+export function windowCanCollapse(options: WindowFrameOptions): boolean {
+  return (
+    windowTitlebarHeight(options) !== 0 &&
+    !options.noCollapse &&
+    !options.dialog &&
+    options.paper !== true
+  );
+}
+
 export function buildWindowChrome(options: WindowFrameOptions): WindowChrome {
   const isPaper = options.paper === true;
   const compact = windowChromeCompact(options);
@@ -219,7 +230,7 @@ function buildTitlebar(
   );
   if (options.document || options.titleMenu) title.child(new WindowTitleChevron().flexNone());
   bar.child(title);
-  if (!options.noCollapse && !options.dialog && !isPaper) {
+  if (windowCanCollapse(options)) {
     bar.child(
       new WinButton("collapse", buttonSize)
         .absolute()

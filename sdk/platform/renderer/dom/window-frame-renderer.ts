@@ -13,6 +13,7 @@ import type {
   WindowFrameCommandResult,
   WindowFrameAppearance,
   WindowFrameAuthoredGeometry,
+  WindowFrameContextHandler,
   WindowFrameEventSink,
   WindowFrameGeometry,
   WindowFrameIdentity,
@@ -1301,6 +1302,28 @@ export class DomWindowFrameAttachment {
     }
   }
 
+  /** Right-clicks anywhere on the frame, reported as values: where, and
+   *  whether they landed on the titlebar itself (not a caption button or the
+   *  document title) — shared window policy decides what that offers. */
+  private onContextMenu(handler: WindowFrameContextHandler): () => void {
+    const listener = (nativeEvent: Event) => {
+      const event = nativeEvent as MouseEvent;
+      const target = event.target instanceof Element ? event.target : null;
+      const titlebar =
+        !!this.titlebar &&
+        !!target &&
+        this.titlebar.contains(target) &&
+        !target.closest(`[data-document-title],${WINDOW_CONTROL_HOST_SELECTOR}`);
+      const response = handler({ x: event.clientX, y: event.clientY, titlebar });
+      if (response?.type === "consume") {
+        event.preventDefault();
+        event.stopPropagation();
+      } else if (response?.type === "prevent-default") event.preventDefault();
+    };
+    this.element.addEventListener("contextmenu", listener);
+    return () => this.element.removeEventListener("contextmenu", listener);
+  }
+
   private listen<T extends keyof HTMLElementEventMap>(
     target: HTMLElement,
     type: T,
@@ -1367,11 +1390,7 @@ export class DomWindowFrameAttachment {
       case "on-context-menu":
         return {
           type: "dispose",
-          dispose: windowHandle(this.element).onContextMenu((pointer) => {
-            const response = command.handler({ x: pointer.clientX, y: pointer.clientY });
-            if (response?.type === "consume") pointer.consume();
-            else if (response?.type === "prevent-default") pointer.preventDefault();
-          }),
+          dispose: this.onContextMenu(command.handler),
         };
       case "set-title":
         this.element.setAttribute("label", command.title ?? "");

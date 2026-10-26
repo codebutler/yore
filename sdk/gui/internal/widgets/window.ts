@@ -13,6 +13,7 @@ import {
   buildApplicationWindow,
   applySheetLayout,
   applyWindowGroupPresentation,
+  windowCanCollapse,
 } from "../window-frame/application-window.ts";
 import type { WindowFrameNode } from "../window-frame/frame-node.ts";
 import { WindowFramePolicyController } from "../window-frame/policy-controller.ts";
@@ -206,6 +207,17 @@ export interface WindowSystem {
   onFrameEvent(event: WindowFrameEventSink): Dispose;
   /** Hears right-clicks on the frame until the returned disposer runs. */
   onFrameContextMenu(handler: (sample: WindowContextSample) => void): Dispose;
+  /**
+   * Hears a right-click on the titlebar that no `Window.onContextMenu`
+   * handler took (none called `preventDefault()`), until the returned
+   * disposer runs: where the window system opens the frame menu.
+   */
+  onFrameMenu(handler: (point: { readonly x: number; readonly y: number }) => void): Dispose;
+  /** Whether the window can roll up to its titlebar (it has a collapse button). */
+  canCollapse(): boolean;
+  /** `frameState()` as a reactive read (null while the frame is not mounted):
+   *  an effect that calls it runs again when the state changes. */
+  watchFrameState(): Readonly<WindowFrameProjectionState> | null;
   /** Sets the window's identity in the desktop's policy: its app and instance. */
   configure(identity: WindowFrameIdentity): Window;
   /** Apply parent-attached sheet chrome before mounting a prebuilt window. */
@@ -315,6 +327,14 @@ export class Window extends WindowBody {
         beginTitleEdit: (edit) => w.beginTitleEdit(edit),
         onFrameEvent: (event) => w.onFrameEvent(event),
         onFrameContextMenu: (handler) => w.#frameContextMenu(handler),
+        onFrameMenu: (handler) => w.#onFrameMenu(handler),
+        canCollapse: () => windowCanCollapse(w.#frameOptions),
+        watchFrameState: () => {
+          w.#frameStateTick.get();
+          return w.#frame.lifecycle === "mounted" && w.#frame._root !== null
+            ? w.frameState()
+            : null;
+        },
         configure: (identity) => w.configure(identity),
         setIconImage: (imageUrl) => w.setIconImage(imageUrl),
         frameState: () => w.frameState(),
@@ -1354,7 +1374,61 @@ export class Window extends WindowBody {
 
   /** The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away. */
   onContextMenu(handler: (sample: WindowContextSample) => void): this {
-    return this.own(this.#frameContextMenu(handler));
+    this.#contextHandlers.add(handler);
+    this.#listenForContext();
+    return this.own(() => {
+      this.#contextHandlers.delete(handler);
+      this.#releaseContextListener();
+    });
+  }
+
+  // The program's frame right-click handlers and the window system's frame
+  // menu share ONE renderer listener, so the program's handlers always answer
+  // first: the frame menu is offered only on the titlebar, and only when none
+  // of them called `preventDefault()`. The order is the same on every renderer.
+  readonly #contextHandlers = new Set<(sample: WindowContextSample) => void>();
+  readonly #frameMenuHandlers = new Set<(point: { x: number; y: number }) => void>();
+  #contextListener: Dispose | null = null;
+
+  #onFrameMenu(handler: (point: { x: number; y: number }) => void): Dispose {
+    this.#frameMenuHandlers.add(handler);
+    this.#listenForContext();
+    return () => {
+      this.#frameMenuHandlers.delete(handler);
+      this.#releaseContextListener();
+    };
+  }
+
+  #listenForContext(): void {
+    if (this.#contextListener) return;
+    const result = this.#command({
+      type: "on-context-menu",
+      handler: (sample) => {
+        let response: WidgetEventResponse | undefined;
+        for (const handler of Array.from(this.#contextHandlers)) {
+          if (!this.#contextHandlers.has(handler)) continue;
+          handler({
+            x: sample.x,
+            y: sample.y,
+            preventDefault: () => {
+              response = { type: "prevent-default" };
+            },
+          });
+        }
+        if (response || !sample.titlebar || this.#frameMenuHandlers.size === 0) return response;
+        for (const handler of Array.from(this.#frameMenuHandlers))
+          handler({ x: sample.x, y: sample.y });
+        return { type: "prevent-default" };
+      },
+    });
+    this.#contextListener = result.type === "dispose" ? result.dispose : null;
+  }
+
+  #releaseContextListener(): void {
+    if (this.#contextHandlers.size || this.#frameMenuHandlers.size) return;
+    const release = this.#contextListener;
+    this.#contextListener = null;
+    release?.();
   }
 
   #frameContextMenu(handler: (sample: WindowContextSample) => void): Dispose {

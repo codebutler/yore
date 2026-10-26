@@ -53,7 +53,7 @@ import { WINDOW_MORPH_CURVE } from "../window-motion.ts";
 // three. The gesture/INTENT value events live on the frame widget itself,
 // the semantic Window widget, where policy binders subscribe at mount.)
 
-import { pointerSampleFrom, type Dispose, type PointerSample } from "./dom.ts";
+import type { Dispose } from "./dom.ts";
 
 /** The class carried by a renderer-owned application-window frame (the
  *  `<yore-window>` custom element is retired).
@@ -846,18 +846,6 @@ export class WindowHandle {
     const fns = this.disconnectFns;
     this.disconnectFns = null;
     if (fns) for (const fn of fns) fn();
-  }
-
-  /** Right-click anywhere inside the window, as a `PointerSample` (never a raw
-   *  MouseEvent) — the caller decides whether to `preventDefault()`. */
-  onContextMenu(fn: (p: PointerSample) => void): Dispose {
-    return (() => {
-      const controller = new AbortController();
-      this.win.addEventListener("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)), {
-        signal: controller.signal,
-      });
-      return () => controller.abort();
-    })();
   }
 }
 

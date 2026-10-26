@@ -5865,6 +5865,23 @@ export class SkiaWidgetRenderer
       );
       const contextNodes = contextPath.map((candidate) => attachedSceneNode(tree, candidate));
       const listeners = [...tree.contextMenuListeners];
+      // Where on the frame the right-click landed, as the DOM frame reports
+      // it: the titlebar itself (not a caption button, not the document
+      // title), or the Maximize button.
+      let titlebar = false;
+      let frameControl: WidgetId | null = null;
+      for (const candidate of contextPath) {
+        const node = tree.scene.get(candidate);
+        if (node.kind in frameIntents) {
+          frameControl = candidate;
+          break;
+        }
+        if (node.state.content.documentTitle) break;
+        if (node.kind === "window-titlebar") {
+          titlebar = true;
+          break;
+        }
+      }
       const currentContext = () =>
         this.#current(tree) &&
         tree.pointerPresentation === observation &&
@@ -5899,7 +5916,7 @@ export class SkiaWidgetRenderer
       for (const listener of listeners) {
         if (!currentContext()) break;
         if (!tree.contextMenuListeners.has(listener)) continue;
-        const answer = listener.handler({ x: sample.x, y: sample.y });
+        const answer = listener.handler({ x: sample.x, y: sample.y, titlebar });
         // A listener removed or a gesture superseded while it ran answers nothing.
         if (
           answer &&
@@ -5908,6 +5925,34 @@ export class SkiaWidgetRenderer
           tree.contextMenuListeners.has(listener)
         )
           response = strongerRoutingResponse(response ?? { type: "ignored" }, answer);
+      }
+      // The Maximize button's right-click asks for the tile menu; what it
+      // shows is window policy's.
+      if (
+        frameControl !== null &&
+        tree.scene.get(frameControl).kind === "window-maximize" &&
+        currentContext()
+      ) {
+        const button = tree.visualRect(frameControl);
+        tree.events({
+          type: "window-frame",
+          id: tree.scene.rootId,
+          event: {
+            type: "intent",
+            intent: {
+              type: "snap-menu",
+              anchor: {
+                left: button.left,
+                top: button.top,
+                width: button.right - button.left,
+                height: button.bottom - button.top,
+              },
+            },
+          },
+        });
+        response = strongerRoutingResponse(response ?? { type: "ignored" }, {
+          type: "prevent-default",
+        });
       }
     }
     if (

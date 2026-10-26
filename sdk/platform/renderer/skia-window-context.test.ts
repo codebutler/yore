@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
@@ -12,12 +14,18 @@ const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
-function fixture() {
-  const surface = kit.MakeSurface(80, 80)!;
-  const text = new SkiaText(kit, {});
+const uiFont = new Uint8Array(
+  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+).buffer;
+
+function fixture(titled = false) {
+  const surface = kit.MakeSurface(titled ? 240 : 80, titled ? 160 : 80)!;
+  const text = new SkiaText(kit, titled ? { ui: uiFont, mono: uiFont } : {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
-    frame: { name: "context", noTitlebar: true, noResize: true, width: 80, height: 80 },
+    frame: titled
+      ? { name: "context", noResize: true, width: 240, height: 160 }
+      : { name: "context", noTitlebar: true, noResize: true, width: 80, height: 80 },
   });
   const child = new Box().w(40).h(40);
   root.child(child);
@@ -31,10 +39,10 @@ function fixture() {
     environment: {
       typography: { family: "ui", size: 14 },
       metrics: {
-        viewportWidth: 80,
-        viewportHeight: 80,
-        containingWidth: 80,
-        containingHeight: 80,
+        viewportWidth: titled ? 240 : 80,
+        viewportHeight: titled ? 160 : 80,
+        containingWidth: titled ? 240 : 80,
+        containingHeight: titled ? 160 : 80,
         fontSize: 14,
         characterWidth: 7,
         safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
@@ -272,6 +280,46 @@ test("context shield suppresses secondary defaults while delivering the pointer"
     f.root.flush();
     f.pointer({ suppressContextMenu: true });
     expect(calls).toEqual(["down"]);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("a titlebar right-click no frame handler took reports the frame menu", () => {
+  const f = fixture(true);
+  const menus: number[][] = [];
+  const intents: string[] = [];
+  try {
+    const frame = windowFrameNode(f.root);
+    const titlebar = frame.childNodes.find((node) => node.kind === "window-titlebar")!;
+    const bar = f.tree.rect(titlebar.id);
+    const y = (bar.top + bar.bottom) / 2;
+    const maximize = titlebar.childNodes.find((node) => node.kind === "window-maximize")!;
+    const max = f.tree.rect(maximize.id);
+    windowSystem(f.root).onFrameEvent((event) => {
+      if (event.type === "intent") intents.push(event.intent.type);
+    });
+    windowSystem(f.root).onFrameMenu(({ x, y }) => menus.push([x, y]));
+
+    expect(f.pointer({ x: 60, y }).nativeDefault).toBe("suppress");
+    expect(menus).toEqual([[60, y]]);
+    // The body and the caption buttons are not the titlebar.
+    f.pointer({ x: 60, y: bar.bottom + 30 });
+    expect(menus).toHaveLength(1);
+    f.pointer({ x: (max.left + max.right) / 2, y: (max.top + max.bottom) / 2 });
+    expect(menus).toHaveLength(1);
+    expect(intents).toEqual(["snap-menu"]);
+
+    // A window's own handler answers first; preventDefault keeps the frame menu away.
+    let take = true;
+    f.root.onContextMenu((sample) => {
+      if (take) sample.preventDefault();
+    });
+    f.pointer({ x: 60, y });
+    expect(menus).toHaveLength(1);
+    take = false;
+    f.pointer({ x: 60, y });
+    expect(menus).toHaveLength(2);
   } finally {
     f.dispose();
   }

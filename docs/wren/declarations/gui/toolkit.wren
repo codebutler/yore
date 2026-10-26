@@ -3227,11 +3227,11 @@ class Menu {
 
   // Shows the item's state as a check mark or, for one of a set of choices, a
   // radio dot; null (the default) draws a check mark only while checked.
-  indicator as "radio" or "check" or Null
+  indicator as "check" or "radio" or Null
 
   // Shows the item's state as a check mark or, for one of a set of choices, a
   // radio dot; null (the default) draws a check mark only while checked.
-  indicator=(value as "radio" or "check")
+  indicator=(value as "check" or "radio")
 
   // Lets the item be picked, or greys it out (its shortcut does nothing).
   enabled as Bool
@@ -3348,10 +3348,10 @@ class Menu {
 
   // Shows the item's state as a check mark or, for one of a set of choices, a
   // radio dot; null (the default) draws a check mark only while checked.
-  indicator(value as "radio" or "check") as Menu
+  indicator(value as "check" or "radio") as Menu
 
   // How the item shows its state, or null.
-  getIndicator() as "radio" or "check" or Null
+  getIndicator() as "check" or "radio" or Null
 
   // Lets the item be picked, or greys it out (its shortcut does nothing).
   enabled(value as Bool) as Menu
@@ -4548,6 +4548,10 @@ class QuickOpenItem {
 
   // A checkmark at the row's end: a toggle that is on.
   checked as Bool or Null
+
+  // How `checked` shows: a check mark ("check", the default) or a radio dot
+  // ("radio", the chosen one of a set).
+  indicator as "check" or "radio" or Null
 
   // Dims the row: it is listed but cannot be picked.
   disabled as Bool or Null

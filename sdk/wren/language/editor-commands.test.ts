@@ -100,6 +100,15 @@ test("a window has one set of code.* commands, run on the editor that last had t
       "Type Hints",
       "Type Checking",
     ]);
+    // The levels are one of a set: radio dots, not check marks.
+    const levels = s.window.command("code.type-checking")!.getChildren();
+    expect(levels.map((c) => [c.getLabel(), c.getIndicator()])).toEqual([
+      ["Standard", "radio"],
+      ["Strict", "radio"],
+      ["Off", "radio"],
+    ]);
+    const typing = a.language.commandMenuItems().at(-1)!.items();
+    expect(typing.map((m) => m.getIndicator())).toEqual(["radio", "radio", "radio"]);
   } finally {
     s.host.environment.dispose();
   }

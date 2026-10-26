@@ -42,6 +42,9 @@ export interface QuickOpenItem {
   readonly shortcut?: string;
   /** A checkmark at the row's end: a toggle that is on. */
   readonly checked?: boolean;
+  /** How `checked` shows: a check mark ("check", the default) or a radio
+   *  dot ("radio", the chosen one of a set). */
+  readonly indicator?: "check" | "radio";
   /** Dims the row: it is listed but cannot be picked. */
   readonly disabled?: boolean;
   /** A chevron at the row's end: picking it opens a list. */
@@ -164,7 +167,8 @@ export function fillQuickOpenRow(
         .nowrap()
         .mL(8),
     );
-  if (item.checked) row.trailing(rowGlyph("check").ariaLabel("On"));
+  if (item.checked)
+    row.trailing(rowGlyph(item.indicator === "radio" ? "radio-on" : "check").ariaLabel("On"));
   else if (item.opens) row.trailing(rowGlyph("chevron-right"));
   if (item.disabled) row.opacity(0.45).cursor("default");
 }
@@ -172,7 +176,13 @@ export function fillQuickOpenRow(
 /** A row's key: its place, and what its item shows that the list's own
  *  comparison does not see (its glyph, checkmark, chevron). */
 export function quickOpenRowKey(index: number, item: QuickOpenItem): string {
-  return [index, item.id, item.icon ?? "", item.checked ? 1 : 0, item.opens ? 1 : 0].join("\u0001");
+  return [
+    index,
+    item.id,
+    item.icon ?? "",
+    item.checked ? (item.indicator ?? "check") : 0,
+    item.opens ? 1 : 0,
+  ].join("\u0001");
 }
 
 /** The list row for an item: what the list compares to keep a row. */

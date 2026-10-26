@@ -426,6 +426,7 @@ function codeCommands(
         ] as const
       ).map(([value, label]) =>
         new Command(`code.type-checking.${value}`, label)
+          .indicator("radio")
           .bindChecked(computed(() => typing().get() === value))
           .onRun(() => untrack(typing).set(value)),
       ),

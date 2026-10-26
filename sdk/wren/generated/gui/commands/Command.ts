@@ -47,6 +47,14 @@ export const Command = defineClass("Command", {
       "Marks the command on or off, as a toggle; null makes it no toggle.",
       { wren: { get: "return this.isChecked()", set: "this.checked(value)" }, bind: "bindChecked" },
     ),
+    indicator: prop(
+      t.enum(["check", "radio"]),
+      'Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.',
+      {
+        wren: { get: "return this.getIndicator()", set: "this.indicator(value)" },
+        docs: '```wren\nimport "gui/commands" for Command\nvar strict = Command.new("strict", "Strict").indicator("radio").checked(true)\nSystem.print(strict.indicator) //> radio\n```',
+      },
+    ),
     submenu: prop(
       t.optional(t.oneOf(t.handle(Menu), t.list(t.handle(self)))),
       "Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.",
@@ -127,6 +135,21 @@ export const Command = defineClass("Command", {
       t.void,
       "`checked()` that follows a signal.",
       { wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this", fluent: true },
+    ),
+    indicator: method(
+      { value: t.enum(["check", "radio"]) },
+      t.void,
+      'Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.',
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/commands" for Command\nvar strict = Command.new("strict", "Strict").indicator("radio").checked(true)\nSystem.print(strict.indicator) //> radio\n```',
+      },
+    ),
+    getIndicator: method(
+      {},
+      t.enum(["check", "radio"]),
+      'How the command shows its checked state: "check" or "radio".',
     ),
     submenu: method(
       { children: t.optional(t.oneOf(t.handle(Menu), t.list(t.handle(self)))) },

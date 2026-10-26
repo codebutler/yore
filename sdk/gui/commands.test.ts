@@ -64,6 +64,22 @@ describe("Command", () => {
     expect(log).toEqual(["ran"]);
   });
 
+  test("a radio command's menu row draws a radio dot on or off", async () => {
+    const strict = new Command("strict", "Strict").indicator("radio").checked(true);
+    const wrap = new Command("wrap", "Word Wrap").checked(true);
+    expect(strict.getIndicator()).toBe("radio");
+    expect(wrap.getIndicator()).toBe("check");
+    const root = new Menu().add(strict.menuItem()).add(wrap.menuItem());
+    const rows = async () => await sourceRows(root);
+    expect((await rows())[0]).toMatchObject({ indicator: "radio", current: true });
+    // A check command keeps its plain check mark: no indicator, current while on.
+    expect((await rows())[1]!.indicator).toBeUndefined();
+    expect((await rows())[1]!.current).toBe(true);
+    strict.checked(false);
+    expect((await rows())[0]).toMatchObject({ indicator: "radio" });
+    expect((await rows())[0]!.current).toBeFalsy();
+  });
+
   test("bindEnabled is reactive", () => {
     const on = signal(false);
     const command = new Command("go", "Go").bindEnabled(on);

@@ -52,6 +52,16 @@ class Command {
   // Marks the command on or off, as a toggle; null makes it no toggle.
   checked=(value as Bool or Signal(of Bool or Null) or Computed(of Bool or Null) or (Fn() as Bool or Null))
 
+  // Shows the checked state as a check mark ("check", the default: a toggle)
+  // or as a radio dot ("radio": one of a set of choices, as a level or a
+  // mode), in a menu row and in the title palette.
+  indicator as "check" or "radio"
+
+  // Shows the checked state as a check mark ("check", the default: a toggle)
+  // or as a radio dot ("radio": one of a set of choices, as a level or a
+  // mode), in a menu row and in the title palette.
+  indicator=(value as "check" or "radio")
+
   // Gives the command a submenu: child commands (a fixed list), or a `Menu`
   // that fills itself as it opens (Recents); null for none.
   submenu as Menu or List(of Command) or Null
@@ -132,6 +142,14 @@ class Command {
 
   // `checked()` that follows a signal.
   bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Command
+
+  // Shows the checked state as a check mark ("check", the default: a toggle)
+  // or as a radio dot ("radio": one of a set of choices, as a level or a
+  // mode), in a menu row and in the title palette.
+  indicator(value as "check" or "radio") as Command
+
+  // How the command shows its checked state: "check" or "radio".
+  getIndicator() as "check" or "radio"
 
   // Gives the command a submenu: child commands (a fixed list), or a `Menu`
   // that fills itself as it opens (Recents); null for none.

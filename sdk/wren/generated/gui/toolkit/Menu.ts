@@ -32,7 +32,7 @@ export const Menu = defineClass("Menu", {
       bind: "bindChecked",
     }),
     indicator: prop(
-      t.optional(t.enum(["radio", "check"])),
+      t.optional(t.enum(["check", "radio"])),
       "Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.",
       {
         wren: { get: "return this.getIndicator()", set: "this.indicator(value)" },
@@ -123,7 +123,7 @@ export const Menu = defineClass("Menu", {
       { wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this", fluent: true },
     ),
     indicator: method(
-      { value: t.optional(t.enum(["radio", "check"])) },
+      { value: t.optional(t.enum(["check", "radio"])) },
       t.void,
       "Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.",
       {
@@ -134,7 +134,7 @@ export const Menu = defineClass("Menu", {
     ),
     getIndicator: method(
       {},
-      t.optional(t.enum(["radio", "check"])),
+      t.optional(t.enum(["check", "radio"])),
       "How the item shows its state, or null.",
     ),
     enabled: method(

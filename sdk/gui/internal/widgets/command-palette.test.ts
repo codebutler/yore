@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { Command } from "../../commands.ts";
+import { computed, signal } from "../../../std/signal.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { Menu } from "../menu-tree.ts";
@@ -193,6 +195,47 @@ test("checked toggles show checked", async () => {
     // A toggle flipped while the palette is open shows at once.
     wrap.checked(false);
     expect(palette.entries()[0]!.checked).toBe(false);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a radio command shows a radio dot, not a check mark", async () => {
+  const level = signal("strict");
+  const levels = (["standard", "strict"] as const).map((value) =>
+    cmd(value, value === "strict" ? "Strict" : "Standard")
+      .indicator("radio")
+      .bindChecked(computed(() => level.get() === value)),
+  );
+  const wrap = cmd("wrap", "Word Wrap").checked(true);
+  const legacy = await readLegacyMenu(
+    new Menu().replaceItems([new Menu("Dark").indicator("radio").checked(true)]),
+  );
+  const { host, open } = fixture([...levels, wrap], ["standard", "strict", "wrap"]);
+  try {
+    const palette = open({ legacy });
+    const shown = palette
+      .entries()
+      .filter((e) => e.label)
+      .map((e) => [e.label, e.checked, e.indicator ?? "check"]);
+    expect(shown).toEqual([
+      ["Standard", false, "radio"],
+      ["Strict", true, "radio"],
+      ["Word Wrap", true, "check"],
+      ["Dark", true, "radio"],
+    ]);
+    // The rows draw the dot for the chosen choice and the check for the toggle.
+    const icons: string[] = [];
+    const walk = (node: {
+      state: { content: { icon?: string } };
+      children: readonly unknown[];
+    }) => {
+      if (node.state.content.icon) icons.push(node.state.content.icon);
+      for (const child of node.children) walk(child as typeof node);
+    };
+    walk(widgetKernel(palette).snapshot());
+    expect(icons.filter((name) => name === "radio-on").length).toBe(2);
+    expect(icons.filter((name) => name === "check").length).toBe(1);
   } finally {
     host.environment.dispose();
   }

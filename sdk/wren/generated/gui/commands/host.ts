@@ -60,6 +60,10 @@ export const membersCommand = (o: M.Command): ClassImpl<typeof D.Command> => {
         const r = o.isChecked();
         return nul(r);
       },
+      indicator: (a, _c) => {
+        o.indicator(a.value);
+      },
+      getIndicator: (_a, _c) => o.getIndicator(),
       submenu: (a, _c) => {
         o.submenu(
           a.children == null

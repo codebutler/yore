@@ -38,6 +38,10 @@ import { formatShortcut } from "./shortcuts.ts";
  *  it has none), or "iconLabel", its glyph over its label. */
 export type ToolButtonLook = "tool" | "iconLabel";
 
+/** How a command shows that it is on: "check", a check mark (a toggle), or
+ *  "radio", a radio dot (one of a set of choices). */
+export type CommandIndicator = "check" | "radio";
+
 // A menu row has no release hook, and menus are rebuilt each time they open,
 // so the effects that keep a row current must not keep the row alive: they
 // reach it through a WeakRef, and a row's effects are disposed once the row
@@ -74,6 +78,7 @@ export class Command {
   readonly #chords = signal<readonly string[]>([]);
   readonly #enabled = signal(true);
   readonly #checked = signal<boolean | null>(null);
+  readonly #indicator = signal<CommandIndicator>("check");
   readonly #submenu = signal<readonly Command[] | Menu | null>(null);
   readonly #handlers: ((e: CommandRunEvent) => void)[] = [];
 
@@ -194,6 +199,28 @@ export class Command {
   }
 
   /**
+   * Shows the checked state as a check mark ("check", the default: a
+   * toggle) or as a radio dot ("radio": one of a set of choices, as a
+   * level or a mode), in a menu row and in the title palette.
+   *
+   * @example
+   * ```wren
+   * import "gui/commands" for Command
+   * var strict = Command.new("strict", "Strict").indicator("radio").checked(true)
+   * System.print(strict.indicator) //> radio
+   * ```
+   */
+  indicator(value: CommandIndicator): this {
+    this.#indicator.set(value);
+    return this;
+  }
+
+  /** How the command shows its checked state: "check" or "radio". */
+  getIndicator(): CommandIndicator {
+    return this.#indicator.get();
+  }
+
+  /**
    * Gives the command a submenu: child commands (a fixed list), or a `Menu`
    * that fills itself as it opens (Recents); null for none.
    */
@@ -245,6 +272,9 @@ export class Command {
       row.icon(this.#icon.get());
       row.shortcutHint(this.shortcutHint());
       row.enabled(this.#enabled.get());
+      // A radio row draws its dot on or off; a check row (no indicator) a
+      // check mark only while it is on.
+      row.indicator(this.#indicator.get() === "radio" ? "radio" : null);
       row.checked(this.#checked.get() === true);
     });
     const submenu = untrack(() => this.#submenu.get());

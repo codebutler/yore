@@ -16,6 +16,7 @@ export const QuickOpenItem = defineValue("QuickOpenItem", {
     icon: t.optional(t.string),
     shortcut: t.optional(t.string),
     checked: t.optional(t.bool),
+    indicator: t.optional(t.enum(["check", "radio"])),
     disabled: t.optional(t.bool),
     opens: t.optional(t.bool),
   },
@@ -26,6 +27,8 @@ export const QuickOpenItem = defineValue("QuickOpenItem", {
     icon: "A glyph before it (the symbol's kind).",
     shortcut: "The key that runs it too, at the row's end (a command's \"F5\").",
     checked: "A checkmark at the row's end: a toggle that is on.",
+    indicator:
+      'How `checked` shows: a check mark ("check", the default) or a radio dot ("radio", the chosen one of a set).',
     disabled: "Dims the row: it is listed but cannot be picked.",
     opens: "A chevron at the row's end: picking it opens a list.",
   },

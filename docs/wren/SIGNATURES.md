@@ -136,6 +136,8 @@ One command an app declares once and shows on any surface.
 - `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the command run, or greys it out.
 - `checked` (Wren) — `checked as Bool or Null`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `checked=(_)` (Wren) — `checked=(value as Bool or Signal(of Bool or Null) or Computed(of Bool or Null) or (Fn() as Bool or Null))`. Marks the command on or off, as a toggle; null makes it no toggle.
+- `indicator` (Wren) — `indicator as "check" or "radio"`. Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.
+- `indicator=(_)` (Wren) — `indicator=(value as "check" or "radio")`. Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.
 - `submenu` (Wren) — `submenu as Menu or List(of Command) or Null`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
 - `submenu=(_)` (Wren) — `submenu=(value as Menu or List(of Command))`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
 - `label(_)` → `gui/commands.Command.label` — `label(value as String)`. Sets the text the command shows ("Save").
@@ -161,6 +163,8 @@ One command an app declares once and shows on any surface.
 - `checked(_)` → `gui/commands.Command.checked` — `checked(value as Bool)`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `isChecked()` → `gui/commands.Command.isChecked` — `isChecked() as Bool or Null`. Whether the command is on; null when it is no toggle.
 - `bindChecked(_)` (Wren) — `bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `checked()` that follows a signal.
+- `indicator(_)` → `gui/commands.Command.indicator` — `indicator(value as "check" or "radio")`. Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.
+- `getIndicator()` → `gui/commands.Command.getIndicator` — `getIndicator() as "check" or "radio"`. How the command shows its checked state: "check" or "radio".
 - `submenu()` → `gui/commands.Command.submenu` — `submenu()`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
 - `submenu(_)` → `gui/commands.Command.submenu` — `submenu(children as Menu or List(of Command))`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
 - `getSubmenu()` → `gui/commands.Command.getSubmenu` — `getSubmenu() as Menu or Null`. The `Menu` submenu, if one was set; null when there is none or child commands were set.
@@ -3727,8 +3731,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `text=(_)` (Wren) — `text=(value as Printable or Signal(of Printable) or Computed(of Printable) or (Fn() as Printable))`. Sets what the item shows.
 - `checked` (Wren) — `checked as Bool`. Shows or clears the item's check mark.
 - `checked=(_)` (Wren) — `checked=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or clears the item's check mark.
-- `indicator` (Wren) — `indicator as "radio" or "check" or Null`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `indicator=(_)` (Wren) — `indicator=(value as "radio" or "check")`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator` (Wren) — `indicator as "check" or "radio" or Null`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator=(_)` (Wren) — `indicator=(value as "check" or "radio")`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `enabled` (Wren) — `enabled as Bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `visible` (Wren) — `visible as Bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
@@ -3760,8 +3764,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `isChecked()` → `gui/toolkit.Menu.isChecked` — `isChecked() as Bool`. Whether the item shows a check mark.
 - `bindChecked(_)` (Wren) — `bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `checked()` that follows a signal: an open menu shows the change.
 - `indicator()` → `gui/toolkit.Menu.indicator` — `indicator()`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value as "radio" or "check")`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() as "radio" or "check" or Null`. How the item shows its state, or null.
+- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value as "check" or "radio")`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() as "check" or "radio" or Null`. How the item shows its state, or null.
 - `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value as Bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `isEnabled()` → `gui/toolkit.Menu.isEnabled` — `isEnabled() as Bool`. Whether the item can be picked.
 - `bindEnabled(_)` (Wren) — `bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `enabled()` that follows a signal.
@@ -4252,6 +4256,7 @@ One row of a quick-open palette.
 - `icon` — `icon as String or Null`. A glyph before it (the symbol's kind).
 - `shortcut` — `shortcut as String or Null`. The key that runs it too, at the row's end (a command's "F5").
 - `checked` — `checked as Bool or Null`. A checkmark at the row's end: a toggle that is on.
+- `indicator` — `indicator as "check" or "radio" or Null`. How `checked` shows: a check mark ("check", the default) or a radio dot ("radio", the chosen one of a set).
 - `disabled` — `disabled as Bool or Null`. Dims the row: it is listed but cannot be picked.
 - `opens` — `opens as Bool or Null`. A chevron at the row's end: picking it opens a list.
 

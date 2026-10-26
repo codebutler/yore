@@ -1,0 +1,19 @@
+blog/2026-10-26-amps-frozen-marquee-and-the-font-that-ignored-its-colour.md
+  s_d62ba97bd30be6::t_dca6eb32e5985e 123-163,176-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a082eb223391afa506ee43ea15ad282801a9f39",
+  "prompts": {},
+  "sessions": {
+    "s_d62ba97bd30be6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2561f51b-5dc0-43ac-8311-217583b5fb3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

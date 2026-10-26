@@ -1,0 +1,27 @@
+sdk/gui/view.test.ts
+  s_6832e8f142d46c::t_0e0f167a49e8c3 76-89,98-105,107-117,120-126,128-135,138-139,141-144,162-168,171-175,177,179,181
+  s_6832e8f142d46c::t_620108131007c4 5,92-93,106,118-119,127,169-170,180
+  s_6832e8f142d46c::t_ae446a5630c8d2 9,136-137,145-161
+sdk/gui/view.ts
+  s_6832e8f142d46c::t_42153d6070e633 17,69,71,73,75-77,87-89,101-102,131-139,145-151,164-165,171-172
+sdk/system/command-palette.ts
+  s_6832e8f142d46c::t_42153d6070e633 3-4,21-22,25-39
+apps/wrench/view.ts
+  s_6832e8f142d46c::t_42153d6070e633 897
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4e45e3f4f7fa962a2e0148d85340aec8f75c10e9",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

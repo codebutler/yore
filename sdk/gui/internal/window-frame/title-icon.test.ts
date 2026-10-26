@@ -9,6 +9,7 @@ import { windowFrameNode } from "./frame-node.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Window, windowSystem } from "../widgets/window.ts";
 import { WindowTitleIcon } from "./title-icon.ts";
+import { setShortcutPlatform, shortcutPlatform } from "../../shortcuts.ts";
 
 const box = { left: 0, top: 0, right: 300, bottom: 100, width: 300, height: 100 };
 const titleBox = { left: 100, top: 10, right: 200, bottom: 30, width: 100, height: 20 };
@@ -199,6 +200,27 @@ test("removing the proxy ends the icon's file drag", () => {
     off();
     expect(widgetKernel(icon).state.interactions.fileDragSource).toBeUndefined();
   } finally {
+    host.environment.dispose();
+  }
+});
+
+test("on a Mac a Ctrl-click on the icon is its context click alone, so the menu opens once", () => {
+  const { host, win, pressIcon, rightClick, menus } = fixture();
+  const was = shortcutPlatform();
+  setShortcutPlatform("mac");
+  try {
+    windowSystem(win).setTitleIconProxy({ drag: { paths: () => [] }, menu: (p) => menus.push(p) });
+    // A Mac reports a Ctrl-click as a press with Ctrl and a context menu.
+    pressIcon(1, { ...plain, ctrl: true });
+    rightClick({ titlebar: true, titleIcon: true });
+    expect(menus).toHaveLength(1);
+    // …and the press is no title click either.
+    expect(windowSystem(win).commandPalette()).toBeNull();
+    // ⌘-click is the Mac's own.
+    pressIcon(1, { ...plain, meta: true });
+    expect(menus).toHaveLength(2);
+  } finally {
+    setShortcutPlatform(was);
     host.environment.dispose();
   }
 });

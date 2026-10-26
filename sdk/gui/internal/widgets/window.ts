@@ -67,7 +67,7 @@ import {
 import type { PaletteSearch } from "../palette-search.ts";
 import { quickOpenWidth } from "./quick-open.ts";
 import type { Command } from "../../commands.ts";
-import { chordMatches, parseChord } from "../../shortcuts.ts";
+import { chordMatches, parseChord, shortcutPlatform } from "../../shortcuts.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
@@ -301,6 +301,12 @@ export interface WindowSystem {
    * a title click. A window without a title icon ignores it.
    */
   setTitleIconProxy(proxy: WindowTitleIconProxy): Dispose;
+  /**
+   * Says the title icon's file changed, so the bytes prepared for a drag of
+   * it out of the desktop are old: they are prepared again, once no press or
+   * drag of the icon is under way.
+   */
+  refreshTitleIconExport(): void;
   /** The curated list the window's Command Palette opens on, its legacy
    *  title menu read (what the title shows with nothing typed). */
   paletteList(): Promise<PaletteList>;
@@ -426,6 +432,7 @@ export class Window extends WindowBody {
           return () => void w.#titleBlocks.delete(blocked);
         },
         setTitleIconProxy: (proxy) => w.#setTitleIconProxy(proxy),
+        refreshTitleIconExport: () => w.#refreshTitleIconExport(),
         paletteList: async () => curatedList(w, (await w.#legacyMenu()).rows),
         watchFrameState: () => {
           w.#frameStateTick.get();
@@ -601,29 +608,40 @@ export class Window extends WindowBody {
     widgetKernel(icon).onPressEvent((event) => {
       const proxy = this.#titleIconProxy;
       if (this.lifecycle !== "mounted" || !proxy) return;
-      if (!event.modifiers.meta && !event.modifiers.ctrl) return;
+      // ⌘-click; Ctrl-click off a Mac. On a Mac a Ctrl-click is the context
+      // click, which opens the menu on its own (#listenForContext): its
+      // press, should one be reported, is neither the menu nor a title click.
+      const mac = shortcutPlatform() === "mac";
+      if (mac && event.modifiers.ctrl && !event.modifiers.meta) return { type: "consume" };
+      if (!event.modifiers.meta && !(event.modifiers.ctrl && !mac)) return;
       if (this.#titleBlocked()) return { type: "consume" };
       this.#closePalette();
       proxy.menu({ x: event.bounds.left, y: event.bounds.bottom });
       return { type: "consume" };
     });
+    // Whether a press or a drag of the icon is under way: its file drag's
+    // source is not swapped then (#refreshTitleIconExport).
+    widgetKernel(icon).onPointerEvent((event) => {
+      if (event.phase === "down") this.#titleIconHeld = true;
+      else if (event.phase === "up" || event.phase === "cancel") {
+        this.#titleIconHeld = false;
+        this.#settleTitleIconExport();
+      }
+    });
   }
 
   #titleIcon: WindowTitleIcon | null = null;
   #titleIconProxy: WindowTitleIconProxy | null = null;
+  #titleIconHeld = false;
+  #titleIconDragging = false;
+  #titleIconStale = false;
 
   #setTitleIconProxy(proxy: WindowTitleIconProxy): Dispose {
     const icon = this.#titleIcon;
     if (!icon) return () => {};
     this.#titleIconProxy = proxy;
-    widgetKernel(icon).fileDragSource({
-      ...proxy.drag,
-      // A drag of the file is no press on the title: an open palette goes.
-      onStart: (paths) => {
-        this.#closePalette();
-        proxy.drag.onStart?.(paths);
-      },
-    });
+    this.#titleIconStale = false;
+    this.#applyTitleIconDrag(icon, proxy);
     this.#listenForContext();
     return () => {
       if (this.#titleIconProxy !== proxy) return;
@@ -631,6 +649,43 @@ export class Window extends WindowBody {
       if (icon.lifecycle !== "disposed") widgetKernel(icon).fileDragSource(null);
       this.#releaseContextListener();
     };
+  }
+
+  // A fresh source object every time: the renderer drops the bytes it
+  // prepared for the old one.
+  #applyTitleIconDrag(icon: WindowTitleIcon, proxy: WindowTitleIconProxy): void {
+    widgetKernel(icon).fileDragSource({
+      ...proxy.drag,
+      // A drag of the file is no press on the title: an open palette goes.
+      onStart: (paths) => {
+        this.#titleIconDragging = true;
+        this.#closePalette();
+        proxy.drag.onStart?.(paths);
+      },
+      onEnd: () => {
+        this.#titleIconDragging = false;
+        proxy.drag.onEnd?.();
+        this.#settleTitleIconExport();
+      },
+    });
+  }
+
+  // The file changed: what was prepared for a drag out of the desktop is
+  // old. A press or drag under way keeps its source (swapping it would lose
+  // the export that drag carries); the swap waits for it to end.
+  #refreshTitleIconExport(): void {
+    if (!this.#titleIconProxy) return;
+    this.#titleIconStale = true;
+    this.#settleTitleIconExport();
+  }
+
+  #settleTitleIconExport(): void {
+    const icon = this.#titleIcon;
+    const proxy = this.#titleIconProxy;
+    if (!this.#titleIconStale || !icon || !proxy) return;
+    if (this.#titleIconHeld || this.#titleIconDragging || icon.lifecycle === "disposed") return;
+    this.#titleIconStale = false;
+    this.#applyTitleIconDrag(icon, proxy);
   }
 
   #titleBlocked(): boolean {

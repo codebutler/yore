@@ -96,6 +96,44 @@ export function documentTitleFromDragTarget(target: EventTarget | null): HTMLEle
 
 const DOCUMENT_TITLE_MULTI_CLICK_MS = 400;
 
+/** What a press needs of the document to keep its focus: the element that
+ *  has it, through open shadow roots. */
+interface FocusDocument {
+  readonly activeElement: Element | null;
+}
+
+/** The element that has the focus, inside shadow roots (a window body's). */
+export function deepActiveElement(document: FocusDocument): Element | null {
+  let active = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active;
+}
+
+/**
+ * A press on a document's title icon keeps the focus where it was, as a press
+ * on the rest of the titlebar does. The rest of the titlebar cancels its
+ * pointerdown for that, but the icon cannot: that would also cancel the
+ * native drag of its file. So the frame remembers the focused element as the
+ * press starts (`hold`) and puts it back as the press ends — the release, a
+ * drag's start or end, a context menu — before shared policy reads the focus
+ * owner for the palette, the path menu or a rename.
+ */
+export class PressFocusKeeper {
+  #held: (Element & { focus(options?: FocusOptions): void }) | null = null;
+
+  hold(document: FocusDocument): void {
+    const active = deepActiveElement(document);
+    this.#held = active && "focus" in active ? (active as HTMLElement) : null;
+  }
+
+  restore(document: FocusDocument): void {
+    const held = this.#held;
+    this.#held = null;
+    if (!held || !held.isConnected || deepActiveElement(document) === held) return;
+    held.focus({ preventScroll: true });
+  }
+}
+
 export function documentTitleContainsPoint(
   title: Pick<DOMRectReadOnly, "left" | "right" | "top" | "bottom">,
   point: { readonly clientX: number; readonly clientY: number },
@@ -424,6 +462,7 @@ export class DomWindowFrameAttachment {
   private dragClamp: WindowFramePositionClamp | null = null;
   private snapSource: (() => boolean) | null = null;
   private lastTitleClick: { timeStamp: number } | null = null;
+  private readonly iconFocus = new PressFocusKeeper();
   private pendingDrag: {
     pointerId: number;
     x: number;
@@ -879,6 +918,22 @@ export class DomWindowFrameAttachment {
       });
     }
     if (this.titlebar) {
+      const titlebar = this.titlebar;
+      const doc = titlebar.ownerDocument;
+      this.listen(titlebar, "pointerdown", (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest("[data-window-title-icon]")) this.iconFocus.hold(doc);
+      });
+      // Each runs before the root's routing (they are on the titlebar), so
+      // the focus is back before a press or context menu is reported.
+      for (const end of [
+        "pointerup",
+        "pointercancel",
+        "dragstart",
+        "dragend",
+        "contextmenu",
+      ] as const)
+        this.listen(titlebar, end, () => this.iconFocus.restore(doc));
       this.listen(this.titlebar, "dblclick", (event) => {
         const target = event.target as Element;
         if (!target.closest(`[data-document-title],${WINDOW_CONTROL_HOST_SELECTOR}`))

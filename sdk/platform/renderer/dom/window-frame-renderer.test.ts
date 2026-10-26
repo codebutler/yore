@@ -10,6 +10,7 @@ import {
   documentTitleClickDetail,
   windowDragMouseReleased,
   windowDragStarted,
+  PressFocusKeeper,
 } from "./window-frame-renderer.ts";
 
 test("window frame styles retain shared chrome rules", () => {
@@ -155,4 +156,49 @@ test("frame-state chrome looks are not stylesheet rules", () => {
   expect(WINDOW_FRAME_CSS).not.toContain(":not(.active) .yore-title");
   expect(WINDOW_FRAME_CSS).not.toContain(".wl-csd .yore-titlebar");
   expect(WINDOW_FRAME_CSS).not.toContain('[skin="paper"].active .yore-titlebar');
+});
+
+test("a press on the title icon gives the focus back to what had it", () => {
+  // The editor's field sits in a window body's shadow root.
+  const focused: string[] = [];
+  const field = {
+    isConnected: true,
+    shadowRoot: null,
+    focus: () => {
+      focused.push("field");
+      doc.activeElement = host;
+    },
+  };
+  const host = { shadowRoot: { activeElement: field } };
+  const body = { shadowRoot: null, isConnected: true, focus: () => focused.push("body") };
+  const doc: { activeElement: unknown } = { activeElement: host };
+  const keeper = new PressFocusKeeper();
+  const asDoc = doc as unknown as Parameters<PressFocusKeeper["hold"]>[0];
+  keeper.hold(asDoc);
+  // The browser's pointerdown default moves the focus off the field…
+  doc.activeElement = body;
+  keeper.restore(asDoc);
+  // …and the release puts it back, once.
+  expect(focused).toEqual(["field"]);
+  keeper.restore(asDoc);
+  expect(focused).toEqual(["field"]);
+  // Focus that never moved, or a field that went away, is left alone.
+  keeper.hold(asDoc);
+  keeper.restore(asDoc);
+  field.isConnected = false;
+  keeper.hold(asDoc);
+  doc.activeElement = body;
+  keeper.restore(asDoc);
+  expect(focused).toEqual(["field"]);
+});
+
+test("the frame keeps the focus across a title-icon press without cancelling its drag", async () => {
+  const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
+  // The icon's pointerdown is never preventDefaulted (that cancels the native
+  // file drag): it is drag-blocked, so bindDrag returns before preventDefault.
+  expect(source).toContain('target?.closest("[data-window-title-icon]")) this.iconFocus.hold(doc)');
+  for (const end of ["pointerup", "pointercancel", "dragstart", "dragend", "contextmenu"])
+    expect(source).toContain(`"${end}"`);
+  expect(source).toContain("this.iconFocus.restore(doc)");
+  expect(source).toContain("if (dragBlockedBelow(event.composedPath(), this.element)) return;");
 });

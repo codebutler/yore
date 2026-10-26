@@ -360,40 +360,41 @@ export function installDocumentProxy(
   let path: string | null = null;
   let moved = false;
   let active = true;
-  // The renderer keeps the bytes it prepared for a drag out of the browser
-  // (read as the pointer comes over the icon) until its source changes, so
-  // every save hands it a fresh source — after any drag in flight ends.
-  let dragging = false;
-  let stale = false;
-  let release: () => void = () => {};
-  const install = () => {
-    release = windowSystem(win).setTitleIconProxy({
-      drag: {
-        paths: () => (path ? [path] : []),
-        // The editor's pending save first, as Duplicate does: the export is
-        // the document as it is now.
-        prepareExport: async (paths) => {
+  // When the content a drag out of the desktop was prepared from was saved.
+  // The renderer keeps those bytes until told the file changed; a write no
+  // newer than them (the prepare's own flush) changes nothing.
+  let exportedAt: number | undefined;
+  // Writes heard while that flush runs (their stamp, when they have one):
+  // the flush's own is among them, and may be heard before its stamp is read.
+  let flushing = false;
+  let heardWhileFlushing: number | undefined;
+  const newer = (at: number | undefined) =>
+    at !== undefined && (exportedAt === undefined || at > exportedAt);
+  const release = windowSystem(win).setTitleIconProxy({
+    drag: {
+      paths: () => (path ? [path] : []),
+      // The editor's pending save first, as Duplicate does: the export is
+      // the document as it is now.
+      prepareExport: async (paths) => {
+        flushing = true;
+        heardWhileFlushing = undefined;
+        try {
           await getWindowRevert(win)?.flush?.();
-          return prepare(paths);
-        },
-        onExportError: (error) =>
-          notify(`Couldn’t export “${basename(path ?? "")}”: ${errorText(error)}`),
-        onStart: () => {
-          dragging = true;
-        },
-        onEnd: () => {
-          dragging = false;
-          if (stale && active) {
-            stale = false;
-            install();
-          }
-        },
+          exportedAt = savedAt(await vfs.statById(String(id)).catch(() => null));
+        } finally {
+          flushing = false;
+        }
+        // Someone else's save landed after this one: these bytes are old too.
+        if (newer(heardWhileFlushing)) windowSystem(win).refreshTitleIconExport();
+        return prepare(paths);
       },
-      menu: ({ x, y }) => {
-        if (path) openMenu({ menu: documentPathMenu(path), x, y }, desktopEnvironment());
-      },
-    });
-  };
+      onExportError: (error) =>
+        notify(`Couldn’t export “${basename(path ?? "")}”: ${errorText(error)}`),
+    },
+    menu: ({ x, y }) => {
+      if (path) openMenu({ menu: documentPathMenu(path), x, y }, desktopEnvironment());
+    },
+  });
   void currentPath(win, vfs).then((resolved) => {
     // A move heard first is newer than this read.
     if (active && !moved) path = resolved;
@@ -407,18 +408,27 @@ export function installDocumentProxy(
       moved = true;
       path = null;
     },
-    onChange: () => {
+    onChange: (entry) => {
       if (!active) return;
-      if (dragging) stale = true;
-      else install();
+      const at = savedAt(entry);
+      if (flushing) {
+        if (at !== undefined) heardWhileFlushing = Math.max(heardWhileFlushing ?? at, at);
+        return;
+      }
+      // No stamp to compare: assume it changed.
+      if (at === undefined || newer(at)) windowSystem(win).refreshTitleIconExport();
     },
   });
-  install();
   win.own(() => {
     active = false;
     unfollow();
     release();
   });
+}
+
+function savedAt(entry: unknown): number | undefined {
+  const at = (entry as { modifiedAt?: unknown } | null)?.modifiedAt;
+  return typeof at === "number" ? at : undefined;
 }
 
 function errorText(error: unknown): string {

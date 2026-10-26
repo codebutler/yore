@@ -6,6 +6,7 @@ import { windowFrameNode } from "../gui/internal/window-frame/frame-node.ts";
 import { WindowTitleIcon } from "../gui/internal/window-frame/title-icon.ts";
 import { recordingEnvironment } from "../gui/test-environment.ts";
 import type { WidgetNode } from "../gui/widget-kernel.ts";
+import type { WidgetEvent } from "../platform/renderer/types.ts";
 import type { WindowFrameTitleEdit } from "../platform/renderer/window-frame-contract.ts";
 import {
   documentPathMenu,
@@ -33,11 +34,12 @@ function find(node: WidgetNode, test: (node: WidgetNode) => boolean): WidgetNode
 // watchers hear `{ kind: "move", id, to }`.
 function fakeVfs(start: string) {
   let path: string | null = start;
+  let modifiedAt = 1;
   const watchers = new Set<(event: object) => void>();
   const removed: string[] = [];
   const vfs = {
     pathFor: async (id: string) => (id === "inode-1" ? path : null),
-    statById: async () => (path ? { id: "inode-1", path } : null),
+    statById: async () => (path ? { id: "inode-1", path, modifiedAt } : null),
     isWritablePath: () => true,
     watch: (_path: string, handler: (event: object) => void) => {
       watchers.add(handler);
@@ -53,6 +55,7 @@ function fakeVfs(start: string) {
   } as unknown as AppVfs;
   // A save: the watchers hear a write on the inode.
   const save = () => {
+    modifiedAt++;
     for (const watcher of Array.from(watchers)) watcher({ kind: "write", id: "inode-1" });
   };
   return { vfs, removed, save, path: () => path };
@@ -99,7 +102,8 @@ function fixture(start: string) {
     return response.type === "file-drag-start" ? response.paths : null;
   };
   const prepareDrag = () => host.renderer.emit({ type: "file-drag-prepare", id: icon.id }, tree);
-  return { host, win, cfg, files, pressIcon, dragPaths, prepareDrag };
+  const emit = (event: WidgetEvent) => host.renderer.emit(event, tree);
+  return { host, win, cfg, files, icon, emit, pressIcon, dragPaths, prepareDrag };
 }
 
 test("dragging the icon starts the file's Filer drag", async () => {
@@ -196,34 +200,82 @@ test("the path menu lists the folders up to /Home", () => {
 });
 
 test("a drag out of the browser exports the document as saved now", async () => {
-  const { host, win, cfg, files, prepareDrag } = fixture("/Home/Documents/Text/notes.txt");
+  const { host, win, cfg, files, icon, emit, prepareDrag } = fixture(
+    "/Home/Documents/Text/notes.txt",
+  );
   try {
     const order: string[] = [];
-    setWindowRevert(win, { flush: async () => void order.push("flush"), apply: async () => {} });
+    // The editor's pending save is a real write: the watchers hear it.
+    setWindowRevert(win, {
+      flush: async () => {
+        order.push("flush");
+        files.save();
+      },
+      apply: async () => {},
+    });
+    let snapshots = 0;
     installDocumentProxy(win, cfg, async (paths) => {
       order.push(`prepare ${paths.join()}`);
-      return null;
+      const name = `v${++snapshots}`;
+      const bytes = new Uint8Array([snapshots]);
+      return {
+        files: [{ name, mime: "text/plain", bytes }],
+        download: { name, mime: "text/plain", bytes },
+      };
     });
     await tick();
+    const dragExport = () => {
+      const response = emit({ type: "file-drag-start", id: icon.id });
+      emit({ type: "file-drag-end", id: icon.id });
+      return response.type === "file-drag-start" ? response.export?.download.name : null;
+    };
     prepareDrag();
     await tick();
-    // The editor's pending save lands before the bytes are read.
+    await tick();
+    // The pending save lands before the bytes are read…
     expect(order).toEqual(["flush", "prepare /Home/Documents/Text/notes.txt"]);
-    // Prepared once while nothing changes…
+    // …and that save is no reason to read them again: the export survives.
     prepareDrag();
     await tick();
     expect(order).toHaveLength(2);
-    // …and again after a save, so the export is never the old bytes.
+    // A later save makes them old; the next press reads them afresh.
     files.save();
+    await tick();
     await tick();
     prepareDrag();
     await tick();
-    expect(order).toEqual([
-      "flush",
-      "prepare /Home/Documents/Text/notes.txt",
-      "flush",
-      "prepare /Home/Documents/Text/notes.txt",
-    ]);
+    await tick();
+    expect(order).toHaveLength(4);
+    expect(dragExport()).toBe("v2");
+    // A save while the icon is pressed waits for the press to end: the drag
+    // that press starts keeps the export it prepared.
+    prepareDrag();
+    await tick();
+    await tick();
+    const down = (phase: "down" | "up") =>
+      emit({
+        type: "pointer",
+        id: icon.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "down" ? 1 : 0,
+        clientX: 118,
+        clientY: 20,
+        movementX: 0,
+        movementY: 0,
+        pressure: 0,
+        bounds: iconBox,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+    down("down");
+    files.save();
+    await tick();
+    await tick();
+    expect(dragExport()).toBe("v3");
+    down("up");
   } finally {
     host.environment.dispose();
   }

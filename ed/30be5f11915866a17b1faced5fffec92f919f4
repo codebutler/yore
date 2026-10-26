@@ -1,0 +1,45 @@
+sdk/system/documents.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 645-661,919-920
+apps/retro/retro-window.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 11-16,20,211-224,248,317
+apps/wasm4/wasm4-window.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 6-11,23-34,43,51
+apps/wasm4/index.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 40
+sdk/system/documents/internal/document-dialog-model.test.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 65
+blog/2026-10-26-one-dialog-to-open-them-all.md
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 212-221
+apps/wine/index.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 24-29,344-358,360
+sdk/system/documents/internal/document-dialog-model.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 94-96
+apps/amp/index.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 51,69-73,1007,1025-1037,1039-1042
+sdk/system/documents/internal/document-dialog.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 192
+apps/flash/flash-window.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 4-11,55-67,87,100,111,130,141
+sdk/system/documents/model.ts
+  s_6cbf0abdf7eea2::t_19ea59970b6aae 43-45
+.claude/rules/document-windows.md
+  s_6cbf0abdf7eea2::t_a2750ab2b675ad 59-60
+apps/help/sdk-index.json
+  s_6cbf0abdf7eea2::t_73b605ea55dc4b 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed30be5f11915866a17b1faced5fffec92f919f4",
+  "prompts": {},
+  "sessions": {
+    "s_6cbf0abdf7eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b1afce2-a5fc-4824-8992-c3717519a788",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

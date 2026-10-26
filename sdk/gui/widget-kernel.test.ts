@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type {
   RenderCommand,
   RenderPatch,
@@ -19,6 +19,7 @@ import {
 import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
+import { bindStorageHost } from "../platform/storage-host.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { CodeEditor } from "./internal/widgets/code-editor.ts";
 import { px } from "./internal/widgets/widget.ts";
@@ -32,7 +33,28 @@ import {
   SkiaCapabilityAdmissionError,
 } from "../platform/renderer/skia-capability-admission.ts";
 
-beforeEach(() => resetWidgetIdsForTest());
+let releaseStorage: (() => void) | null = null;
+beforeEach(() => {
+  resetWidgetIdsForTest();
+  // Exercise every kernel test with the DFS/index comparison enabled in CI.
+  const values = new Map([["yore.kernel.indexDebug", "1"]]);
+  const storage = {
+    get: (key: string) => values.get(key) ?? null,
+    set: (key: string, value: string) => void values.set(key, value),
+    delete: (key: string) => void values.delete(key),
+    clear: () => values.clear(),
+    entries: (prefix = "") => [...values].filter(([key]) => key.startsWith(prefix)),
+  };
+  releaseStorage = bindStorageHost({
+    local: storage,
+    session: storage,
+    onLocalChange: () => () => {},
+  });
+});
+afterEach(() => {
+  releaseStorage?.();
+  releaseStorage = null;
+});
 const sharedCheckExecutor = {
   checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
   radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
@@ -134,6 +156,25 @@ describe("widget kernel", () => {
     expect(survivor.lifecycle).toBe("mounted");
     renderer.emit({ type: "input", id: survivor.id, value: "still here" });
     expect(calls).toEqual(["survived"]);
+  });
+
+  test("node lookup drops a disposed node moved to another root by cleanup", () => {
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const first = new WidgetNode("column");
+    const second = new WidgetNode("column");
+    const victim = new WidgetNode("text-field").own(() => second.append(victim));
+    first.append(victim);
+    const firstMount = first.mount(firstRenderer, "first");
+    const secondMount = second.mount(secondRenderer, "second");
+
+    victim.dispose();
+    expect(secondRenderer.emit({ type: "input", id: victim.id, value: "late" })).toEqual({
+      type: "ignored",
+    });
+    expect(second.childNodes).not.toContain(victim);
+    secondMount.dispose();
+    firstMount.dispose();
   });
 
   test("node lookup follows keyed each reorder and removal", () => {
@@ -1888,7 +1929,7 @@ describe("widget kernel", () => {
     expect(child.lifecycle).toBe("mounted");
   });
 
-  test("ignores callbacks from an old mount after the same root is remounted", () => {
+  test("ignores callbacks from an old mount after the same root is remounted with index checks on", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
     const root = new WidgetNode("button").onPressEvent(() => calls.push("press"));

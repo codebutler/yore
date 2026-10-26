@@ -7,8 +7,8 @@ pr: https://github.com/codebutler/pc/pull/2003
 tags: [performance, toolkit, skia, glyphs]
 summary: >
   Glyphs paid for a full widget-tree search on every visibility event. A root-owned
-  node index cut its event time from roughly 296 ms to 15 ms in a controlled
-  Skia launch, while keeping reparenting and disposal behavior intact.
+  node index cut median event time from 280 ms to 16 ms across five paired
+  Skia launches, while keeping reparenting and disposal behavior intact.
 ---
 
 Glyphs opens with thousands of icon tiles. Skia tells the toolkit which ones
@@ -48,33 +48,44 @@ The map is deliberately checked against the actual tree when
 `localStorage["yore.kernel.indexDebug"] = "1"` is set before a reload. In that
 mode, every lookup performs a full DFS and throws on a mismatch. It makes a
 launch slow by design; it is a correctness probe, not a performance mode.
+The kernel tests run with this check enabled, including a stale callback from
+an old mount after remounting the same node. A stopped root no longer compares
+its retired index against the live tree. Disposal also removes entries from a
+root reached during reentrant cleanup, unlinks a node reattached by its own
+cleanup, and walks an already removed subtree only once.
 
 ## The controlled launch
 
-The unmodified `origin/main` ran from a separate server and was revisited
-after the changed branch, using the same agent-browser session. Both used
-browser Skia in Headless Chrome, SwiftShader, 10 reported cores, and DPR 1.
-The window budget was reset before `openApp("glyphs")`, then read after the
-visibility burst settled.
+I ran five alternating unmodified/indexed pairs. Each launch used a fresh
+agent-browser process and session against a separate server, with browser Skia
+in Headless Chrome 155, Vulkan SwiftShader, 10 reported cores, and DPR 1. I
+reset `yoreWindowBudget` immediately before `openApp("glyphs")` and read it
+after the visibility burst. A `PerformanceObserver` recorded long tasks; an
+animation-frame probe recorded the worst frame gap. These are medians with the
+five-run range in parentheses, all in milliseconds except task count.
 
-| Run | Glyphs `event` self time | Longest main-thread task | `openApp` return |
-| --- | ---: | ---: | ---: |
-| Initial unmodified run | 286 ms | 618 ms | 162 ms |
-| Unmodified control rerun | 296 ms | 625 ms | 101 ms |
-| Node index | 15 ms | 435 ms | 94 ms |
+| Measure | Unmodified control | Node index |
+| --- | ---: | ---: |
+| Glyphs `event` | 279.7 (275.8–287.0) | 15.8 (15.2–16.8) |
+| Glyphs `layout` | 261.7 (256.9–268.5) | 261.8 (252.8–265.6) |
+| Glyphs `paint` | 221.7 (212.4–232.0) | 217.2 (187.4–221.2) |
+| Glyphs `update` | 51.6 (49.3–52.8) | 53.1 (49.7–55.1) |
+| Glyphs `text` | 7.2 (6.9–7.6) | 7.4 (7.1–8.0) |
+| Glyphs `input` | 4.3 (4.1–4.3) | 4.2 (3.9–4.3) |
+| Glyphs total budget | 828.5 (814.8–848.9) | 560.7 (518.0–566.6) |
+| Desktop shared `paint` | 321.8 (244.8–392.4) | 333.1 (329.5–623.1) |
+| Longest main-thread task | 619 (599–623) | 357 (333–592) |
+| Worst frame gap | 600 (583–867) | 550 (383–1,350) |
+| `openApp` return | 169 (102–210) | 153 (112–205) |
 
-The event reduction replicated the profile's diagnosis. The longest task
-improved too, but remained hundreds of milliseconds: Glyphs still has layout,
-paint, and other work. The `openApp` number is only the synchronous API wall
-time; the tile visibility burst continues afterward, so it is not a complete
-launch duration.
-
-Additional runs showed why the total stall needs its own control. The indexed
-launch's event charge stayed at 15–17 ms, while its longest task ranged from
-330 ms to 1,150 ms. In the slow run, the budget charged 1,098 ms of one frame
-to desktop-wide Skia paint under SwiftShader. An ID lookup cannot remove that
-GPU/compositor cost. The event measurement is the direct evidence for this
-fix; total task duration still reflects other shared work.
+The `event` charge fell by 94% in every pair. Layout, paint, and update did
+not show a comparable change, which is what we would expect from changing ID
+lookup alone. The longest-task median was lower, but one indexed run still had
+a 592 ms task and a 1,350 ms frame gap. Its desktop-wide paint charge was
+623 ms. The worst frame gap therefore does not show a reliable improvement in
+this SwiftShader environment. `openApp` wall time measures only the synchronous
+API return; the tile visibility burst continues afterward. The PR records all
+ten runs and the full per-kind budget split.
 
 The most useful lesson was where to prove the index. Testing `Map.get` itself
 would say almost nothing. The tests instead move a subtree between parents and

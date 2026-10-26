@@ -1881,6 +1881,17 @@ export class WidgetNode {
     this._lifecycle = "disposed";
     this._publishLifecycle();
     if (root) root.queue({ type: "dispose", id: this.id });
+    // A cleanup can reattach this node while disposal is still in progress.
+    // Leave neither a dead child nor a stale entry in the new root.
+    const reattachedParent = this.parent as WidgetNode | null;
+    if (reattachedParent) {
+      const parent = reattachedParent;
+      this.parent = null;
+      const index = parent.childNodes.indexOf(this);
+      if (index >= 0) parent.childNodes.splice(index, 1);
+      parent.#queueChildren();
+    }
+    (this._root ?? this._detachedRoot)?.unindexNode(this);
     root?.unindexNode(this);
     this._root = null;
     this._detachedRoot = null;
@@ -2260,6 +2271,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   }
 
   unindexSubtree(node: WidgetNode): void {
+    // The outer disposal already removed this entire subtree. Descendant
+    // dispose calls must not repeat the walk at every depth.
+    if (this.#nodesById.get(node.id) !== node) return;
     this.unindexNode(node);
     for (const child of node.childNodes) this.unindexSubtree(child);
   }
@@ -4484,6 +4498,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   }
 
   #checkNodeIndex(): void {
+    if (this.#stopped) return;
     const visited = new Map<WidgetId, WidgetNode>();
     const visit = (node: WidgetNode): void => {
       if (node.lifecycle === "disposed") return;

@@ -1108,3 +1108,319 @@ describe("WebGL2 bounds that keep GL inside the caller's memory", () => {
     expect(gl.getError()).toBe(gl.INVALID_OPERATION);
   });
 });
+
+// The WebGL2 entry points projectM's Emscripten glue calls (projectm-coverage
+// .test.ts holds the names to the glue), in the shapes the glue calls them:
+// Emscripten passes a range of the wasm heap as (view, srcOffset, length).
+describe("WebGL2 entry points projectM needs", () => {
+  const TEXTURE_2D = 0x0de1,
+    TEXTURE_3D = 0x806f,
+    RGBA = 0x1908,
+    RGBA8 = 0x8058,
+    UNSIGNED_BYTE = 0x1401,
+    PIXEL_UNPACK_BUFFER = 0x88ec,
+    ARRAY_BUFFER = 0x8892,
+    STATIC_DRAW = 0x88e4,
+    COLOR_ATTACHMENT0 = 0x8ce0,
+    COLOR_ATTACHMENT1 = 0x8ce1,
+    BACK = 0x0405,
+    ACTIVE_UNIFORM_BLOCKS = 0x8a36,
+    UNIFORM_BLOCK_NAME_LENGTH = 0x8a41,
+    TEXTURE_MIN_FILTER = 0x2801,
+    LINEAR = 0x2601;
+  type Gl2 = WebGL2RenderingContext;
+  const webgl2 = () => {
+    const h = harness({ version: 2 });
+    return { ...h, gl: h.gl as unknown as Gl2 };
+  };
+  /** The byte range of the wasm "heap" a pointer argument covers. */
+  const range = (pointer: GlPointer) => {
+    const view = pointer as ArrayBufferView;
+    return [view.byteOffset, view.byteLength];
+  };
+
+  /** A linked WebGL2 program with one uniform at location 3. */
+  function linked2() {
+    const h = webgl2();
+    const { gl } = h;
+    h.handlers.set("glGetProgramiv", (_program, pname, out) => {
+      const values = new Map([
+        [gl.LINK_STATUS, 1],
+        [gl.ACTIVE_UNIFORMS, 1],
+        [0x8b87 /* ACTIVE_UNIFORM_MAX_LENGTH */, 16],
+        [ACTIVE_UNIFORM_BLOCKS, 2],
+      ]);
+      (out as Int32Array)[0] = values.get(pname as number) ?? 0;
+    });
+    h.handlers.set("glGetActiveUniform", (_p, _index, _size, length, size, type, name) => {
+      const bytes = new TextEncoder().encode("u_m");
+      (name as Uint8Array).set(bytes);
+      (length as Int32Array)[0] = bytes.length;
+      (size as Int32Array)[0] = 1;
+      (type as Uint32Array)[0] = gl.FLOAT_MAT4;
+    });
+    h.handlers.set("glGetUniformLocation", () => 3);
+    const program = gl.createProgram() as WebGLProgram;
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    const location = gl.getUniformLocation(program, "u_m");
+    h.clear();
+    return { ...h, program, location };
+  }
+
+  test("samplers: create, bind, parameterize, delete", () => {
+    const h = webgl2();
+    const { gl } = h;
+    const sampler = gl.createSampler();
+    expect(h.named("glGenSamplers")).toHaveLength(1);
+    expect(gl.isSampler(sampler)).toBe(true);
+    gl.bindSampler(2, sampler);
+    expect(h.named("glBindSampler")[0].args).toEqual([2, 100]);
+    gl.samplerParameteri(sampler as WebGLSampler, TEXTURE_MIN_FILTER, LINEAR);
+    expect(h.named("glSamplerParameteri")[0].args).toEqual([100, TEXTURE_MIN_FILTER, LINEAR]);
+    gl.bindSampler(2, null);
+    expect(h.named("glBindSampler")[1].args).toEqual([2, 0]);
+    gl.deleteSampler(sampler);
+    const [deleted] = h.named("glDeleteSamplers");
+    expect(deleted.args[0]).toBe(1);
+    expect((deleted.args[1] as Uint32Array)[0]).toBe(100);
+    expect(gl.isSampler(sampler)).toBe(false);
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    // A deleted sampler is unusable; a second delete is a no-op.
+    gl.bindSampler(0, sampler);
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    gl.deleteSampler(sampler);
+    expect(h.named("glDeleteSamplers")).toHaveLength(1);
+    expect(h.named("glBindSampler")).toHaveLength(2);
+    expect(() => gl.samplerParameteri(null as unknown as WebGLSampler, 0, 0)).toThrow(TypeError);
+    expect(() => gl.bindSampler(0, {} as WebGLSampler)).toThrow(TypeError);
+  });
+
+  test("a sampler from before a restore is foreign; a lost context makes none", () => {
+    const h = webgl2();
+    const { gl } = h;
+    const sampler = gl.createSampler();
+    restoreNativeWebGL(h.gl);
+    h.clear();
+    gl.bindSampler(0, sampler);
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    expect(h.named("glBindSampler")).toHaveLength(0);
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    expect(gl.createSampler()).toBeNull();
+  });
+
+  test("drawBuffers: BACK is the drawing buffer's attachment; FBO lists pass through", () => {
+    const h = webgl2();
+    const { gl } = h;
+    const scratch = [BACK];
+    gl.drawBuffers(scratch);
+    scratch[0] = 0; // Emscripten reuses its array; the call kept a copy.
+    const [back] = h.named("glDrawBuffers");
+    expect(back.args[0]).toBe(1);
+    expect([...(back.args[1] as Uint32Array)]).toEqual([COLOR_ATTACHMENT0]);
+    // The default framebuffer takes only BACK or NONE.
+    gl.drawBuffers([COLOR_ATTACHMENT0]);
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    gl.drawBuffers([BACK, BACK]);
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    expect(h.named("glDrawBuffers")).toHaveLength(1);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+    gl.drawBuffers([COLOR_ATTACHMENT0, COLOR_ATTACHMENT1]);
+    const [, fbo] = h.named("glDrawBuffers");
+    expect(fbo.args[0]).toBe(2);
+    expect([...(fbo.args[1] as Uint32Array)]).toEqual([COLOR_ATTACHMENT0, COLOR_ATTACHMENT1]);
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+  });
+
+  test("texImage3D uploads a heap range, a pixel unpack buffer offset, or nothing", () => {
+    const h = webgl2();
+    const { gl } = h;
+    const heap = new Uint8Array(1024);
+    // 2×2×2 RGBA bytes: 32 bytes from element 64.
+    gl.texImage3D(TEXTURE_3D, 0, RGBA8, 2, 2, 2, 0, RGBA, UNSIGNED_BYTE, heap, 64);
+    const [upload] = h.named("glTexImage3D");
+    expect(upload.args.slice(0, 9)).toEqual([
+      TEXTURE_3D,
+      0,
+      RGBA8,
+      2,
+      2,
+      2,
+      0,
+      RGBA,
+      UNSIGNED_BYTE,
+    ]);
+    expect(range(upload.args[9])).toEqual([64, 960]);
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    gl.texImage3D(TEXTURE_3D, 0, RGBA8, 4, 4, 4, 0, RGBA, UNSIGNED_BYTE, null);
+    expect(h.named("glTexImage3D")[1].args[9]).toBeNull();
+    // Too few bytes after the offset, and an offset past the view.
+    gl.texImage3D(TEXTURE_3D, 0, RGBA8, 2, 2, 2, 0, RGBA, UNSIGNED_BYTE, heap, 1000);
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    gl.texImage3D(TEXTURE_3D, 0, RGBA8, 2, 2, 2, 0, RGBA, UNSIGNED_BYTE, heap, 2000);
+    expect(gl.getError()).toBe(gl.INVALID_VALUE);
+    // An offset is a source only while a PIXEL_UNPACK_BUFFER is bound.
+    gl.texImage3D(TEXTURE_3D, 0, RGBA8, 2, 2, 2, 0, RGBA, UNSIGNED_BYTE, 16);
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    gl.bindBuffer(PIXEL_UNPACK_BUFFER, gl.createBuffer());
+    gl.texImage3D(TEXTURE_3D, 0, RGBA8, 2, 2, 2, 0, RGBA, UNSIGNED_BYTE, 16);
+    expect(h.named("glTexImage3D")[2].args[9]).toBe(16);
+    expect(h.named("glTexImage3D")).toHaveLength(3);
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+  });
+
+  test("texImage3D sizes images by UNPACK_IMAGE_HEIGHT and refuses FLIP_Y", () => {
+    const h = webgl2();
+    const { gl } = h;
+    gl.pixelStorei(0x806e, 4); // UNPACK_IMAGE_HEIGHT: each 2-row image takes 4 rows
+    // Two images of 4 rows × 8 bytes, the last only 2 rows: 32 + 16 bytes.
+    gl.texImage3D(TEXTURE_3D, 0, RGBA8, 2, 2, 2, 0, RGBA, UNSIGNED_BYTE, new Uint8Array(47));
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    gl.texImage3D(TEXTURE_3D, 0, RGBA8, 2, 2, 2, 0, RGBA, UNSIGNED_BYTE, new Uint8Array(48));
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage3D(TEXTURE_3D, 0, RGBA8, 2, 2, 2, 0, RGBA, UNSIGNED_BYTE, new Uint8Array(48));
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    expect(h.named("glTexImage3D")).toHaveLength(1);
+  });
+
+  test("a WebGL 1 context has none of them", () => {
+    const { gl } = harness();
+    const one = gl as unknown as Record<string, unknown>;
+    for (const name of [
+      "createSampler",
+      "bindSampler",
+      "drawBuffers",
+      "texImage3D",
+      "uniformMatrix3x4fv",
+      "getActiveUniformBlockName",
+    ])
+      expect(one[name]).toBeUndefined();
+    gl.getProgramParameter(gl.createProgram() as WebGLProgram, ACTIVE_UNIFORM_BLOCKS);
+    expect(gl.getError()).toBe(gl.INVALID_ENUM);
+  });
+
+  test("uniformMatrix3x4fv and uniformMatrix4fv take a heap range; transpose reaches GL", () => {
+    const h = linked2();
+    const { gl, location } = h;
+    const heap = new Float32Array(256);
+    gl.uniformMatrix3x4fv(location, true, heap, 8, 24);
+    const [three] = h.named("glUniformMatrix3x4fv");
+    expect(three.args.slice(0, 3)).toEqual([3, 2, 1]);
+    expect(range(three.args[3])).toEqual([32, 96]);
+    gl.uniformMatrix4fv(location, false, heap, 16, 16);
+    const [four] = h.named("glUniformMatrix4fv");
+    expect(four.args.slice(0, 3)).toEqual([3, 1, 0]);
+    expect(range(four.args[3])).toEqual([64, 64]);
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    // A range past the values, and one that is not whole matrices.
+    gl.uniformMatrix4fv(location, false, heap, 250, 16);
+    expect(gl.getError()).toBe(gl.INVALID_VALUE);
+    gl.uniformMatrix3x4fv(location, false, heap, 0, 13);
+    expect(gl.getError()).toBe(gl.INVALID_VALUE);
+    expect(h.named("glUniformMatrix4fv")).toHaveLength(1);
+    expect(h.named("glUniformMatrix3x4fv")).toHaveLength(1);
+  });
+
+  test("uniform vectors take a heap range of floats or ints", () => {
+    const h = linked2();
+    const { gl, location } = h;
+    const floats = new Float32Array(64);
+    const ints = new Int32Array(64);
+    gl.uniform1fv(location, floats, 4, 3);
+    gl.uniform2fv(location, floats, 4, 4);
+    gl.uniform3fv(location, floats, 4, 6);
+    gl.uniform4fv(location, floats, 4, 8);
+    gl.uniform1iv(location, ints, 2, 1);
+    gl.uniform2iv(location, ints, 2, 2);
+    gl.uniform4iv(location, ints, 2, 4);
+    const shape = (name: string) => {
+      const [call] = h.named(name);
+      return [call.args[1], ...range(call.args[2])];
+    };
+    expect(shape("glUniform1fv")).toEqual([3, 16, 12]);
+    expect(shape("glUniform2fv")).toEqual([2, 16, 16]);
+    expect(shape("glUniform3fv")).toEqual([2, 16, 24]);
+    expect(shape("glUniform4fv")).toEqual([2, 16, 32]);
+    expect(shape("glUniform1iv")).toEqual([1, 8, 4]);
+    expect(shape("glUniform2iv")).toEqual([1, 8, 8]);
+    expect(shape("glUniform4iv")).toEqual([1, 8, 16]);
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    // srcLength 0 is "to the end"; a range past the end is refused.
+    gl.uniform4fv(location, floats, 60, 0);
+    expect(shape("glUniform4fv")).toEqual([2, 16, 32]);
+    expect(range(h.named("glUniform4fv")[1].args[2])).toEqual([240, 16]);
+    gl.uniform1iv(location, ints, 63, 2);
+    expect(gl.getError()).toBe(gl.INVALID_VALUE);
+    expect(h.named("glUniform1iv")).toHaveLength(1);
+  });
+
+  test("getActiveUniformBlockName and ACTIVE_UNIFORM_BLOCKS", () => {
+    const h = linked2();
+    const { gl, program } = h;
+    h.handlers.set("glGetActiveUniformBlockiv", (_p, _index, pname, out) => {
+      if (pname === UNIFORM_BLOCK_NAME_LENGTH) (out as Int32Array)[0] = 7;
+    });
+    h.handlers.set("glGetActiveUniformBlockName", (_p, _index, _size, length, name) => {
+      (name as Uint8Array).set(new TextEncoder().encode("Lights\0"));
+      (length as Int32Array)[0] = 6;
+    });
+    expect(gl.getProgramParameter(program, ACTIVE_UNIFORM_BLOCKS)).toBe(2);
+    expect(gl.getActiveUniformBlockName(program, 1)).toBe("Lights");
+    const [call] = h.named("glGetActiveUniformBlockName");
+    expect(call.args.slice(0, 3)).toEqual([100, 1, 7]);
+    expect(gl.getActiveUniformBlockName(program, 2)).toBeNull();
+    expect(gl.getError()).toBe(gl.INVALID_VALUE);
+    expect(h.named("glGetActiveUniformBlockName")).toHaveLength(1);
+  });
+
+  test("bufferData and bufferSubData upload a heap range, not the heap", () => {
+    const h = webgl2();
+    const { gl } = h;
+    const heap = new Uint8Array(256);
+    gl.bufferData(ARRAY_BUFFER, heap, STATIC_DRAW, 32, 64);
+    const [data] = h.named("glBufferData");
+    expect([data.args[0], data.args[1], data.args[3]]).toEqual([ARRAY_BUFFER, 64, STATIC_DRAW]);
+    expect(range(data.args[2])).toEqual([32, 64]);
+    gl.bufferSubData(ARRAY_BUFFER, 8, heap, 200, 16);
+    const [sub] = h.named("glBufferSubData");
+    expect(sub.args.slice(0, 3)).toEqual([ARRAY_BUFFER, 8, 16]);
+    expect(range(sub.args[3])).toEqual([200, 16]);
+    // Elements, not bytes: 4 floats from float 2.
+    gl.bufferData(ARRAY_BUFFER, new Float32Array(8), STATIC_DRAW, 2, 4);
+    expect(range(h.named("glBufferData")[1].args[2])).toEqual([8, 16]);
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    gl.bufferSubData(ARRAY_BUFFER, 0, heap, 250, 16);
+    expect(gl.getError()).toBe(gl.INVALID_VALUE);
+    expect(h.named("glBufferSubData")).toHaveLength(1);
+    // The size form stays as it was.
+    gl.bufferData(ARRAY_BUFFER, 128, STATIC_DRAW);
+    expect(h.named("glBufferData")[2].args).toEqual([ARRAY_BUFFER, 128, null, STATIC_DRAW]);
+  });
+
+  test("texImage2D and compressedTexImage2D take a heap offset; compressed reads a PBO", () => {
+    const h = webgl2();
+    const { gl } = h;
+    const heap = new Uint8Array(1024);
+    gl.texImage2D(TEXTURE_2D, 0, RGBA8, 4, 4, 0, RGBA, UNSIGNED_BYTE, heap, 100);
+    const [tex] = h.named("glTexImage2D");
+    expect(tex.args.slice(0, 8)).toEqual([TEXTURE_2D, 0, RGBA8, 4, 4, 0, RGBA, UNSIGNED_BYTE]);
+    expect(range(tex.args[8])).toEqual([100, 924]);
+    gl.texImage2D(TEXTURE_2D, 0, RGBA8, 4, 4, 0, RGBA, UNSIGNED_BYTE, heap, 1000);
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION); // 24 bytes left, 64 needed
+    const DXT1 = 0x83f1;
+    gl.compressedTexImage2D(TEXTURE_2D, 0, DXT1, 4, 4, 0, heap, 512, 8);
+    const [compressed] = h.named("glCompressedTexImage2D");
+    expect(compressed.args.slice(0, 7)).toEqual([TEXTURE_2D, 0, DXT1, 4, 4, 0, 8]);
+    expect(range(compressed.args[7])).toEqual([512, 8]);
+    gl.compressedTexImage2D(TEXTURE_2D, 0, DXT1, 4, 4, 0, heap, 1020, 8);
+    expect(gl.getError()).toBe(gl.INVALID_VALUE);
+    gl.compressedTexImage2D(TEXTURE_2D, 0, DXT1, 4, 4, 0, 8, 32);
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION); // no PIXEL_UNPACK_BUFFER
+    gl.bindBuffer(PIXEL_UNPACK_BUFFER, gl.createBuffer());
+    gl.compressedTexImage2D(TEXTURE_2D, 0, DXT1, 4, 4, 0, 8, 32);
+    expect(h.named("glCompressedTexImage2D")[1].args.slice(6)).toEqual([8, 32]);
+    expect(h.named("glCompressedTexImage2D")).toHaveLength(2);
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+  });
+});

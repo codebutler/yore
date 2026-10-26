@@ -189,6 +189,15 @@ const GLES = {
   glDrawElementsInstanced: [[U, I, U, P, I], V],
   glInvalidateFramebuffer: [[U, I, P], V],
   glBlitFramebuffer: [[I, I, I, I, I, I, I, I, U, U], V],
+  glGenSamplers: [[I, P], V],
+  glDeleteSamplers: [[I, P], V],
+  glBindSampler: [[U, U], V],
+  glSamplerParameteri: [[U, U, I], V],
+  glDrawBuffers: [[I, P], V],
+  glTexImage3D: [[U, I, I, I, I, I, I, U, U, P], V],
+  glUniformMatrix3x4fv: [[I, I, B, P], V],
+  glGetActiveUniformBlockiv: [[U, U, U, P], V],
+  glGetActiveUniformBlockName: [[U, U, I, P, P], V],
 } as const satisfies Record<string, readonly [readonly FfiType[], FfiType]>;
 
 /** The GLES2 entry points, by C name. Tests pass a fake table. */
@@ -570,6 +579,10 @@ const READ_FRAMEBUFFER = 0x8ca8,
   READ_FRAMEBUFFER_BINDING = 0x8caa,
   PIXEL_PACK_BUFFER = 0x88eb,
   PIXEL_UNPACK_BUFFER = 0x88ec;
+/** WebGL2's getProgramParameter pnames beyond WebGL 1's. */
+const ACTIVE_UNIFORM_BLOCKS = 0x8a36,
+  TRANSFORM_FEEDBACK_BUFFER_MODE = 0x8c7f,
+  TRANSFORM_FEEDBACK_VARYINGS = 0x8c83;
 const WEBGL2_BUFFER_TARGETS: ReadonlySet<number> = new Set([
   PIXEL_PACK_BUFFER,
   PIXEL_UNPACK_BUFFER,
@@ -589,7 +602,9 @@ const UNPACK_ROW_LENGTH = 0x0cf2,
   UNPACK_SKIP_PIXELS = 0x0cf4,
   PACK_ROW_LENGTH = 0x0d02,
   PACK_SKIP_ROWS = 0x0d03,
-  PACK_SKIP_PIXELS = 0x0d04;
+  PACK_SKIP_PIXELS = 0x0d04,
+  UNPACK_IMAGE_HEIGHT = 0x806e,
+  UNPACK_SKIP_IMAGES = 0x806d;
 
 /** The bytes GL touches for a width×height rectangle placed in a larger
  *  image by a row length and skips (WebGL2), rows padded to `alignment`. */
@@ -613,9 +628,49 @@ const WEBGL2_PIXEL_STORE: ReadonlySet<number> = new Set([
   0x0d02, // PACK_ROW_LENGTH
   0x0d03, // PACK_SKIP_ROWS
   0x0d04, // PACK_SKIP_PIXELS
-  0x806e, // UNPACK_IMAGE_HEIGHT
-  0x806d, // UNPACK_SKIP_IMAGES
+  UNPACK_IMAGE_HEIGHT,
+  UNPACK_SKIP_IMAGES,
 ]);
+
+/** WebGL2's (srcOffset, length) overloads: the bytes of `view` from element
+ *  `srcOffset`, `length` elements long (0: to the end), or null when the range
+ *  leaves the view (INVALID_VALUE). Emscripten's glue passes the whole wasm
+ *  heap with an offset, so the range is what reaches GL. */
+function elementRange(view: ArrayBufferView, srcOffset: number, length: number): Uint8Array | null {
+  const size = "BYTES_PER_ELEMENT" in view ? Number(view.BYTES_PER_ELEMENT) : 1;
+  const elements = view.byteLength / size;
+  const offset = Math.trunc(srcOffset);
+  const count = Math.trunc(length);
+  if (offset < 0 || count < 0 || offset > elements) return null;
+  if (count !== 0 && offset + count > elements) return null;
+  const bytes = (count === 0 ? elements - offset : count) * size;
+  return new Uint8Array(view.buffer, view.byteOffset + offset * size, bytes);
+}
+
+/** A typed array's elements from `srcOffset` (WebGL2 uploads), or null when
+ *  the offset leaves it (INVALID_VALUE). */
+function elementsFrom(view: ArrayBufferView, srcOffset: number): ArrayBufferView | null {
+  const offset = Math.trunc(srcOffset);
+  if (offset === 0) return view;
+  if (!("subarray" in view) || typeof view.subarray !== "function") return null;
+  const size = "BYTES_PER_ELEMENT" in view ? Number(view.BYTES_PER_ELEMENT) : 1;
+  if (offset < 0 || offset > view.byteLength / size) return null;
+  return (view as Uint8Array).subarray(offset);
+}
+
+/** Uniform values from a WebGL2 (srcOffset, srcLength) call: the elements
+ *  that reach GL, or null when the range leaves the values (INVALID_VALUE). */
+function uniformRange<T extends Float32Array | Int32Array>(
+  values: T,
+  srcOffset: number,
+  srcLength: number,
+): T | null {
+  const offset = Math.trunc(srcOffset);
+  const length = Math.trunc(srcLength);
+  if (offset < 0 || length < 0 || offset > values.length) return null;
+  if (length !== 0 && offset + length > values.length) return null;
+  return values.subarray(offset, length === 0 ? values.length : offset + length) as T;
+}
 const isColorAttachment2 = (attachment: number) => attachment >= 0x8ce0 && attachment <= 0x8cef;
 
 /** Bytes per pixel of a WebGL2 format/type pair beyond WebGL 1's (0: none). */
@@ -961,6 +1016,8 @@ export class NativeWebGLProgram extends NativeWebGLObject implements WebGLProgra
 export class NativeWebGLVertexArrayObject
   extends NativeWebGLObject
   implements WebGLVertexArrayObjectOES {}
+/** A WebGL2 sampler object (ES 3.0 glGenSamplers). */
+export class NativeWebGLSampler extends NativeWebGLObject implements WebGLSampler {}
 
 export class NativeWebGLUniformLocation implements WebGLUniformLocation {
   constructor(
@@ -1133,9 +1190,47 @@ type TexImage2DArgs =
       target: number,
       level: number,
       internalformat: number,
+      width: number,
+      height: number,
+      border: number,
+      format: number,
+      type: number,
+      /** WebGL2: the image starts at element `srcOffset` of the view. */
+      srcData: ArrayBufferView,
+      srcOffset: number,
+    ]
+  | [
+      target: number,
+      level: number,
+      internalformat: number,
       format: number,
       type: number,
       source: object,
+    ];
+
+type CompressedTexImage2DArgs =
+  | [
+      target: number,
+      level: number,
+      internalformat: number,
+      width: number,
+      height: number,
+      border: number,
+      data: ArrayBufferView,
+      /** WebGL2: the image's first element and, if not 0, its length. */
+      srcOffset?: number,
+      srcLengthOverride?: number,
+    ]
+  | [
+      target: number,
+      level: number,
+      internalformat: number,
+      width: number,
+      height: number,
+      border: number,
+      /** WebGL2, from PIXEL_UNPACK_BUFFER: the image's size and byte offset. */
+      imageSize: number,
+      offset: number,
     ];
 
 type TexSubImage2DArgs =
@@ -1184,6 +1279,8 @@ class NativeWebGLRenderingContext {
   #unpackRowLength = 0;
   #unpackSkipRows = 0;
   #unpackSkipPixels = 0;
+  #unpackImageHeight = 0;
+  #unpackSkipImages = 0;
   #packRowLength = 0;
   #packSkipRows = 0;
   #packSkipPixels = 0;
@@ -1255,6 +1352,8 @@ class NativeWebGLRenderingContext {
     gl.#unpackRowLength = 0;
     gl.#unpackSkipRows = 0;
     gl.#unpackSkipPixels = 0;
+    gl.#unpackImageHeight = 0;
+    gl.#unpackSkipImages = 0;
     gl.#packRowLength = 0;
     gl.#packSkipRows = 0;
     gl.#packSkipPixels = 0;
@@ -1290,11 +1389,43 @@ class NativeWebGLRenderingContext {
       integer: (pname) => gl.#integer(pname),
       defaultFramebufferBound: () => gl.#framebuffer === null,
       read: (run) => gl.#read(run),
+      programName: (program) => (gl.#programUsable(program) ? program.glName : null),
+      unpackOffset: (offset) => gl.#unpackOffset(offset),
+      unpack3D: (pixels, width, height, depth, format, type) =>
+        gl.#unpack3D(pixels, width, height, depth, format, type),
+      uniformMatrix: (location, transpose, values, size, call, srcOffset, srcLength) =>
+        gl.#uniformMatrix(location, transpose, values, size, call, srcOffset, srcLength),
     };
   }
   /** WebGL2's core vertex array objects. */
   static vertexArrays(gl: NativeWebGLRenderingContext): VertexArrayOps {
     return gl.#vertexArrayOps(() => !gl.#lost, true);
+  }
+  /** WebGL2's sampler objects. */
+  static samplers(gl: NativeWebGLRenderingContext): SamplerOps {
+    const gles = gl.#gl;
+    return {
+      create: () => {
+        if (gl.#lost) return null;
+        gl.#u32[0] = 0;
+        gles.glGenSamplers(1, gl.#u32);
+        return new NativeWebGLSampler(gl.#generation, gl.#u32[0]);
+      },
+      delete: (sampler) => {
+        // GL unbinds a deleted sampler from every unit itself.
+        if (gl.#deletable(sampler)) gl.#deleteName(gles.glDeleteSamplers, sampler.glName);
+      },
+      is: (sampler) => gl.#isOwned(sampler),
+      bind: (unit, sampler) => {
+        if (gl.#lost || (sampler && !gl.#usable(sampler))) return;
+        gles.glBindSampler(unit, sampler ? sampler.glName : 0);
+        if (sampler) sampler.bound = true;
+      },
+      parameteri: (sampler, pname, param) => {
+        if (!gl.#lost && gl.#usable(sampler))
+          gles.glSamplerParameteri(sampler.glName, pname, param);
+      },
+    };
   }
 
   #extensionTable(): ReadonlyMap<string, string | null> {
@@ -2093,23 +2224,52 @@ class NativeWebGLRenderingContext {
 
   // --- buffers -----------------------------------------------------------------
 
-  bufferData(target: number, data: number | BufferSource | null, usage: number): void {
+  /** WebGL2 adds (target, srcData, usage, srcOffset, length = 0): elements of
+   *  a view, which is how Emscripten passes a range of the wasm heap. */
+  bufferData(
+    target: number,
+    data: number | BufferSource | null,
+    usage: number,
+    srcOffset?: number,
+    length?: number,
+  ): void {
     if (this.#lost) return;
     if (typeof data === "number") {
       if (data < 0) return this.#error(C.INVALID_VALUE);
       return this.#gl.glBufferData(target, data, null, usage);
     }
     if (data === null || data === undefined) return this.#error(C.INVALID_VALUE);
-    const bytes = ArrayBuffer.isView(data) ? data : new Uint8Array(data);
+    const bytes = this.#sourceBytes(data, srcOffset, length);
+    if (bytes === null) return this.#error(C.INVALID_VALUE);
     this.#gl.glBufferData(target, bytes.byteLength, bytes, usage);
   }
 
-  bufferSubData(target: number, offset: number, data: BufferSource): void {
+  /** WebGL2 adds (target, dstByteOffset, srcData, srcOffset, length = 0). */
+  bufferSubData(
+    target: number,
+    offset: number,
+    data: BufferSource,
+    srcOffset?: number,
+    length?: number,
+  ): void {
     if (data === null || data === undefined) throw new TypeError("bufferSubData needs data");
     if (this.#lost) return;
     if (offset < 0) return this.#error(C.INVALID_VALUE);
-    const bytes = ArrayBuffer.isView(data) ? data : new Uint8Array(data);
+    const bytes = this.#sourceBytes(data, srcOffset, length);
+    if (bytes === null) return this.#error(C.INVALID_VALUE);
     this.#gl.glBufferSubData(target, offset, bytes.byteLength, bytes);
+  }
+
+  /** A buffer upload's bytes: the whole source, or (WebGL2, a view with a
+   *  srcOffset) its element range. Null: the range leaves the view. */
+  #sourceBytes(
+    data: BufferSource,
+    srcOffset: number | undefined,
+    length: number | undefined,
+  ): ArrayBufferView | null {
+    if (!ArrayBuffer.isView(data)) return new Uint8Array(data);
+    if (this.#version !== 2 || srcOffset === undefined) return data;
+    return elementRange(data, srcOffset, length ?? 0);
   }
 
   // --- programs and shaders --------------------------------------------------
@@ -2210,6 +2370,12 @@ class NativeWebGLRenderingContext {
       case C.ACTIVE_ATTRIBUTES:
       case C.ACTIVE_UNIFORMS:
         return this.#programInteger(p, pname);
+      case ACTIVE_UNIFORM_BLOCKS:
+      case TRANSFORM_FEEDBACK_BUFFER_MODE:
+      case TRANSFORM_FEEDBACK_VARYINGS:
+        if (this.#version === 2) return this.#programInteger(p, pname);
+        this.#error(C.INVALID_ENUM);
+        return null;
       default:
         this.#error(C.INVALID_ENUM);
         return null;
@@ -2496,15 +2662,32 @@ class NativeWebGLRenderingContext {
     if (l !== null) this.#gl.glUniform4i(l, x, y, z, w);
   }
 
+  /** WebGL2's (srcOffset, srcLength = 0) take a range of the values: how
+   *  Emscripten passes a uniform array straight out of the wasm heap. */
+  #range<T extends Float32Array | Int32Array>(
+    values: T,
+    srcOffset: number | undefined,
+    srcLength: number | undefined,
+  ): T | null {
+    if (this.#version !== 2 || srcOffset === undefined) return values;
+    const range = uniformRange(values, srcOffset, srcLength ?? 0);
+    if (range === null) this.#error(C.INVALID_VALUE);
+    return range;
+  }
+
   #uniformfv(
     location: WebGLUniformLocation | null,
     values: Iterable<number>,
     size: number,
     call: (location: number, count: number, values: GlPointer) => void,
+    srcOffset?: number,
+    srcLength?: number,
   ): void {
     const l = this.#uniform(location);
     if (l === null) return;
-    const array = this.#floats(values, size);
+    const all = values instanceof Float32Array ? values : Float32Array.from(values);
+    const range = this.#range(all, srcOffset, srcLength);
+    const array = range && this.#floats(range, size);
     if (array) call(l, array.length / size, array);
   }
   #uniformiv(
@@ -2512,36 +2695,80 @@ class NativeWebGLRenderingContext {
     values: Iterable<number>,
     size: number,
     call: (location: number, count: number, values: GlPointer) => void,
+    srcOffset?: number,
+    srcLength?: number,
   ): void {
     const l = this.#uniform(location);
     if (l === null) return;
-    const array = this.#ints(values, size);
+    const all = values instanceof Int32Array ? values : Int32Array.from(values);
+    const range = this.#range(all, srcOffset, srcLength);
+    const array = range && this.#ints(range, size);
     if (array) call(l, array.length / size, array);
   }
 
-  uniform1fv(location: WebGLUniformLocation | null, v: Iterable<number>): void {
-    this.#uniformfv(location, v, 1, this.#gl.glUniform1fv);
+  uniform1fv(
+    location: WebGLUniformLocation | null,
+    v: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
+  ): void {
+    this.#uniformfv(location, v, 1, this.#gl.glUniform1fv, srcOffset, srcLength);
   }
-  uniform2fv(location: WebGLUniformLocation | null, v: Iterable<number>): void {
-    this.#uniformfv(location, v, 2, this.#gl.glUniform2fv);
+  uniform2fv(
+    location: WebGLUniformLocation | null,
+    v: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
+  ): void {
+    this.#uniformfv(location, v, 2, this.#gl.glUniform2fv, srcOffset, srcLength);
   }
-  uniform3fv(location: WebGLUniformLocation | null, v: Iterable<number>): void {
-    this.#uniformfv(location, v, 3, this.#gl.glUniform3fv);
+  uniform3fv(
+    location: WebGLUniformLocation | null,
+    v: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
+  ): void {
+    this.#uniformfv(location, v, 3, this.#gl.glUniform3fv, srcOffset, srcLength);
   }
-  uniform4fv(location: WebGLUniformLocation | null, v: Iterable<number>): void {
-    this.#uniformfv(location, v, 4, this.#gl.glUniform4fv);
+  uniform4fv(
+    location: WebGLUniformLocation | null,
+    v: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
+  ): void {
+    this.#uniformfv(location, v, 4, this.#gl.glUniform4fv, srcOffset, srcLength);
   }
-  uniform1iv(location: WebGLUniformLocation | null, v: Iterable<number>): void {
-    this.#uniformiv(location, v, 1, this.#gl.glUniform1iv);
+  uniform1iv(
+    location: WebGLUniformLocation | null,
+    v: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
+  ): void {
+    this.#uniformiv(location, v, 1, this.#gl.glUniform1iv, srcOffset, srcLength);
   }
-  uniform2iv(location: WebGLUniformLocation | null, v: Iterable<number>): void {
-    this.#uniformiv(location, v, 2, this.#gl.glUniform2iv);
+  uniform2iv(
+    location: WebGLUniformLocation | null,
+    v: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
+  ): void {
+    this.#uniformiv(location, v, 2, this.#gl.glUniform2iv, srcOffset, srcLength);
   }
-  uniform3iv(location: WebGLUniformLocation | null, v: Iterable<number>): void {
-    this.#uniformiv(location, v, 3, this.#gl.glUniform3iv);
+  uniform3iv(
+    location: WebGLUniformLocation | null,
+    v: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
+  ): void {
+    this.#uniformiv(location, v, 3, this.#gl.glUniform3iv, srcOffset, srcLength);
   }
-  uniform4iv(location: WebGLUniformLocation | null, v: Iterable<number>): void {
-    this.#uniformiv(location, v, 4, this.#gl.glUniform4iv);
+  uniform4iv(
+    location: WebGLUniformLocation | null,
+    v: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
+  ): void {
+    this.#uniformiv(location, v, 4, this.#gl.glUniform4iv, srcOffset, srcLength);
   }
 
   #uniformMatrix(
@@ -2550,35 +2777,48 @@ class NativeWebGLRenderingContext {
     values: Iterable<number>,
     size: number,
     call: (location: number, count: number, transpose: number, values: GlPointer) => void,
+    srcOffset?: number,
+    srcLength?: number,
   ): void {
     const l = this.#uniform(location);
     if (l === null) return;
-    // WebGL 1: transpose must be false.
-    if (transpose) return this.#error(C.INVALID_VALUE);
-    const array = this.#floats(values, size);
-    if (array) call(l, array.length / size, 0, array);
+    // WebGL 1: transpose must be false. WebGL2 passes it to GL.
+    if (transpose && this.#version !== 2) return this.#error(C.INVALID_VALUE);
+    const all = values instanceof Float32Array ? values : Float32Array.from(values);
+    const range = this.#range(all, srcOffset, srcLength);
+    const array = range && this.#floats(range, size);
+    if (array) call(l, array.length / size, glBool(transpose), array);
   }
 
   uniformMatrix2fv(
     location: WebGLUniformLocation | null,
     transpose: boolean,
     value: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
   ): void {
-    this.#uniformMatrix(location, transpose, value, 4, this.#gl.glUniformMatrix2fv);
+    const call = this.#gl.glUniformMatrix2fv;
+    this.#uniformMatrix(location, transpose, value, 4, call, srcOffset, srcLength);
   }
   uniformMatrix3fv(
     location: WebGLUniformLocation | null,
     transpose: boolean,
     value: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
   ): void {
-    this.#uniformMatrix(location, transpose, value, 9, this.#gl.glUniformMatrix3fv);
+    const call = this.#gl.glUniformMatrix3fv;
+    this.#uniformMatrix(location, transpose, value, 9, call, srcOffset, srcLength);
   }
   uniformMatrix4fv(
     location: WebGLUniformLocation | null,
     transpose: boolean,
     value: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
   ): void {
-    this.#uniformMatrix(location, transpose, value, 16, this.#gl.glUniformMatrix4fv);
+    const call = this.#gl.glUniformMatrix4fv;
+    this.#uniformMatrix(location, transpose, value, 16, call, srcOffset, srcLength);
   }
 
   // --- vertex attributes -------------------------------------------------------
@@ -2794,6 +3034,8 @@ class NativeWebGLRenderingContext {
           if (pname === UNPACK_ROW_LENGTH) this.#unpackRowLength = value;
           else if (pname === UNPACK_SKIP_ROWS) this.#unpackSkipRows = value;
           else if (pname === UNPACK_SKIP_PIXELS) this.#unpackSkipPixels = value;
+          else if (pname === UNPACK_IMAGE_HEIGHT) this.#unpackImageHeight = value;
+          else if (pname === UNPACK_SKIP_IMAGES) this.#unpackSkipImages = value;
           else if (pname === PACK_ROW_LENGTH) this.#packRowLength = value;
           else if (pname === PACK_SKIP_ROWS) this.#packSkipRows = value;
           else if (pname === PACK_SKIP_PIXELS) this.#packSkipPixels = value;
@@ -2875,6 +3117,54 @@ class NativeWebGLRenderingContext {
       }
     }
     return out;
+  }
+
+  /** Validates a client image for texImage3D: the view's type, and its size
+   *  against the image GL will read (row length, image height and skips
+   *  included). WebGL2 forbids FLIP_Y and PREMULTIPLY_ALPHA for 3D uploads
+   *  from a view. Returns undefined after recording an error. */
+  #unpack3D(
+    pixels: ArrayBufferView,
+    width: number,
+    height: number,
+    depth: number,
+    format: number,
+    type: number,
+  ): ArrayBufferView | undefined {
+    const bpp = bytesPerPixel(format, type) || bytesPerPixel2(format, type);
+    if (bpp === 0) {
+      this.#error(C.INVALID_ENUM);
+      return undefined;
+    }
+    if (!viewMatchesType(pixels, type) && !viewMatchesType2(pixels, type)) {
+      this.#error(C.INVALID_OPERATION);
+      return undefined;
+    }
+    const rowLength = this.#unpackRowLength || width;
+    const imageHeight = this.#unpackImageHeight || height;
+    if (this.#flipY || this.#premultiplyAlpha || rowLength < width || imageHeight < height) {
+      this.#error(C.INVALID_OPERATION);
+      return undefined;
+    }
+    const imageBytes = alignUp(rowLength * bpp, this.#unpackAlignment) * imageHeight;
+    const size =
+      width === 0 || height === 0 || depth === 0
+        ? 0
+        : imageBytes * (this.#unpackSkipImages + depth - 1) +
+          placedImageBytes(
+            width,
+            height,
+            bpp,
+            this.#unpackAlignment,
+            rowLength,
+            this.#unpackSkipRows,
+            this.#unpackSkipPixels,
+          );
+    if (pixels.byteLength < size) {
+      this.#error(C.INVALID_OPERATION);
+      return undefined;
+    }
+    return pixels;
   }
 
   /** WebGL2: an upload's source is an offset into PIXEL_UNPACK_BUFFER. */
@@ -2985,9 +3275,16 @@ class NativeWebGLRenderingContext {
       );
       return;
     }
-    const [target, level, internalformat, width, height, border, format, type, pixels] = args;
+    const [target, level, internalformat, width, height, border, format, type, source] = args;
     if (this.#lost) return;
     if (width < 0 || height < 0) return this.#error(C.INVALID_VALUE);
+    let pixels = source;
+    if (args.length === 10 && this.#version === 2) {
+      // (…, srcData, srcOffset): Emscripten names an image inside the wasm heap.
+      const from = elementsFrom(args[8], args[9]);
+      if (from === null) return this.#error(C.INVALID_VALUE);
+      pixels = from;
+    }
     if (typeof pixels === "number") {
       if (!this.#unpackOffset(pixels)) return;
       return this.#gl.glTexImage2D(
@@ -3054,16 +3351,30 @@ class NativeWebGLRenderingContext {
     this.#gl.glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, data);
   }
 
-  compressedTexImage2D(
-    target: number,
-    level: number,
-    internalformat: number,
-    width: number,
-    height: number,
-    border: number,
-    data: ArrayBufferView,
-  ): void {
+  compressedTexImage2D(...args: CompressedTexImage2DArgs): void {
+    const [target, level, internalformat, width, height, border, source] = args;
     if (this.#lost) return;
+    if (typeof source === "number") {
+      // WebGL2: (…, imageSize, offset) reads PIXEL_UNPACK_BUFFER.
+      const offset = args[7] ?? 0;
+      if (source < 0) return this.#error(C.INVALID_VALUE);
+      if (!this.#unpackOffset(offset)) return;
+      return this.#gl.glCompressedTexImage2D(
+        target,
+        level,
+        internalformat,
+        width,
+        height,
+        border,
+        source,
+        offset || null,
+      );
+    }
+    let data: ArrayBufferView | null = source;
+    if (this.#version === 2 && args[7] !== undefined) {
+      data = elementRange(source, args[7], args[8] ?? 0);
+      if (data === null) return this.#error(C.INVALID_VALUE);
+    }
     this.#gl.glCompressedTexImage2D(
       target,
       level,
@@ -3204,6 +3515,37 @@ interface Es3Access {
   defaultFramebufferBound(): boolean;
   /** Runs a read of the read framebuffer (the drawing buffer is resolved). */
   read(run: () => void): void;
+  /** The program's GL name, or null after recording why it cannot be used. */
+  programName(program: NativeWebGLProgram): number | null;
+  /** An upload may read this offset of PIXEL_UNPACK_BUFFER (else an error). */
+  unpackOffset(offset: number): boolean;
+  /** A texImage3D view, validated and bounds-checked (undefined: an error). */
+  unpack3D(
+    pixels: ArrayBufferView,
+    width: number,
+    height: number,
+    depth: number,
+    format: number,
+    type: number,
+  ): ArrayBufferView | undefined;
+  /** A uniformMatrix*fv call, with WebGL2's transpose and value range. */
+  uniformMatrix(
+    location: WebGLUniformLocation | null,
+    transpose: boolean,
+    values: Iterable<number>,
+    size: number,
+    call: (location: number, count: number, transpose: number, values: GlPointer) => void,
+    srcOffset: number | undefined,
+    srcLength: number | undefined,
+  ): void;
+}
+
+interface SamplerOps {
+  create(): NativeWebGLSampler | null;
+  delete(sampler: NativeWebGLSampler | null): void;
+  is(sampler: NativeWebGLSampler | null): boolean;
+  bind(unit: number, sampler: NativeWebGLSampler | null): void;
+  parameteri(sampler: NativeWebGLSampler, pname: number, param: number): void;
 }
 
 /** ES 3.0 limits WebGL2 reports through getParameter, each a GLint. */
@@ -3230,16 +3572,21 @@ const WEBGL2_INTEGERS: ReadonlySet<number> = new Set([
 ]);
 const COLOR = 0x1800,
   DEPTH = 0x1801,
-  STENCIL = 0x1802;
+  STENCIL = 0x1802,
+  BACK = 0x0405,
+  UNIFORM_BLOCK_NAME_LENGTH = 0x8a41;
 
 /** WebGL2 over an ES 3.0 context: what WebGL 1 has, vertex array objects,
  *  GLSL ES 3.00 shaders (ANGLE compiles those), and the WebGL2 entry points
  *  a guest has needed so far (WebRender: immutable textures, instancing,
- *  integer attributes, invalidation, the ES 3.0 limits). The rest are absent,
- *  so a guest that calls one fails by name. */
+ *  integer attributes, invalidation, the ES 3.0 limits; projectM: samplers,
+ *  draw buffers, 3D textures, 3×4 matrices, uniform block names, and the
+ *  (srcOffset, length) overloads Emscripten passes the wasm heap through).
+ *  The rest are absent, so a guest that calls one fails by name. */
 class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
   readonly #arrays = NativeWebGLRenderingContext.vertexArrays(this);
   readonly #es3 = NativeWebGLRenderingContext.es3(this);
+  readonly #samplers = NativeWebGLRenderingContext.samplers(this);
   override getParameter(pname: number): ParameterValue {
     if (!WEBGL2_INTEGERS.has(pname)) return super.getParameter(pname);
     return this.#es3.live() ? this.#es3.integer(pname) : null;
@@ -3341,6 +3688,105 @@ class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
   }
   bindVertexArray(array: WebGLVertexArrayObject | null): void {
     this.#arrays.bind(expect(array, NativeWebGLVertexArrayObject, "WebGLVertexArrayObject"));
+  }
+  createSampler(): WebGLSampler | null {
+    return this.#samplers.create();
+  }
+  deleteSampler(sampler: WebGLSampler | null): void {
+    this.#samplers.delete(expect(sampler, NativeWebGLSampler, "WebGLSampler"));
+  }
+  isSampler(sampler: WebGLSampler | null): GLboolean {
+    return this.#samplers.is(expect(sampler, NativeWebGLSampler, "WebGLSampler"));
+  }
+  bindSampler(unit: number, sampler: WebGLSampler | null): void {
+    this.#samplers.bind(unit, expect(sampler, NativeWebGLSampler, "WebGLSampler"));
+  }
+  samplerParameteri(sampler: WebGLSampler, pname: number, param: number): void {
+    this.#samplers.parameteri(required(sampler, NativeWebGLSampler, "WebGLSampler"), pname, param);
+  }
+  drawBuffers(buffers: Iterable<number>): void {
+    if (!this.#es3.live()) return;
+    // A copy: Emscripten hands over one scratch array it reuses.
+    const list = Array.from(buffers, Number);
+    let names = list;
+    if (this.#es3.defaultFramebufferBound()) {
+      // The drawing buffer is one colour attachment of a host framebuffer:
+      // WebGL's BACK is its COLOR_ATTACHMENT0; only BACK or NONE are allowed.
+      if (list.length !== 1 || (list[0] !== BACK && list[0] !== C.NONE))
+        return this.#es3.error(C.INVALID_OPERATION);
+      names = list[0] === BACK ? [C.COLOR_ATTACHMENT0] : list;
+    }
+    this.#es3.gles.glDrawBuffers(names.length, new Uint32Array(names));
+  }
+  texImage3D(
+    target: number,
+    level: number,
+    internalformat: number,
+    width: number,
+    height: number,
+    depth: number,
+    border: number,
+    format: number,
+    type: number,
+    source: ArrayBufferView | number | null,
+    srcOffset?: number,
+  ): void {
+    if (typeof source === "object" && source !== null && !ArrayBuffer.isView(source))
+      throw new TypeError("TexImageSource is not available in a native worker");
+    if (!this.#es3.live()) return;
+    if (width < 0 || height < 0 || depth < 0) return this.#es3.error(C.INVALID_VALUE);
+    const upload = (pixels: GlPointer) =>
+      this.#es3.gles.glTexImage3D(
+        target,
+        level,
+        internalformat,
+        width,
+        height,
+        depth,
+        border,
+        format,
+        type,
+        pixels,
+      );
+    if (typeof source === "number") {
+      if (this.#es3.unpackOffset(source)) upload(source || null);
+      return;
+    }
+    if (source === null || source === undefined) return upload(null);
+    const from = elementsFrom(source, srcOffset ?? 0);
+    if (from === null) return this.#es3.error(C.INVALID_VALUE);
+    const pixels = this.#es3.unpack3D(from, width, height, depth, format, type);
+    if (pixels !== undefined) upload(pixels);
+  }
+  uniformMatrix3x4fv(
+    location: WebGLUniformLocation | null,
+    transpose: boolean,
+    value: Iterable<number>,
+    srcOffset?: number,
+    srcLength?: number,
+  ): void {
+    const call = this.#es3.gles.glUniformMatrix3x4fv;
+    this.#es3.uniformMatrix(location, transpose, value, 12, call, srcOffset, srcLength);
+  }
+  getActiveUniformBlockName(program: WebGLProgram, index: number): string | null {
+    const p = required(program, NativeWebGLProgram, "WebGLProgram");
+    if (!this.#es3.live()) return null;
+    const name = this.#es3.programName(p);
+    if (name === null) return null;
+    const gl = this.#es3.gles;
+    const out = new Int32Array(1);
+    gl.glGetProgramiv(name, ACTIVE_UNIFORM_BLOCKS, out);
+    if (index < 0 || index >= out[0]) {
+      this.#es3.error(C.INVALID_VALUE);
+      return null;
+    }
+    out[0] = 0;
+    gl.glGetActiveUniformBlockiv(name, index, UNIFORM_BLOCK_NAME_LENGTH, out);
+    const capacity = Math.max(1, out[0]);
+    const bytes = new Uint8Array(capacity);
+    const length = new Int32Array(1);
+    gl.glGetActiveUniformBlockName(name, index, capacity, length, bytes);
+    return DECODER.decode(bytes.subarray(0, Math.min(length[0], capacity)));
   }
 }
 Object.defineProperty(NativeWebGL2RenderingContext.prototype, "VERTEX_ARRAY_BINDING", {

@@ -107,6 +107,9 @@ export class RemoteRoot implements WidgetRoot {
   #detach: Dispose | null = null;
   #readyWaiters = new Map<number, Array<() => void>>();
   #lastSeq = 0;
+  /** The highest patches `seq` main has applied: readiness asked after it
+   *  settles at once instead of waiting for an ack that never comes. */
+  #lastAcked = 0;
 
   constructor(content: Window, options: RemoteRootOptions) {
     this.window = options.window;
@@ -210,6 +213,7 @@ export class RemoteRoot implements WidgetRoot {
 
   /** Main applied the batch posted as `seq`: readiness waiters settle. */
   acked(seq: number): void {
+    if (seq > this.#lastAcked) this.#lastAcked = seq;
     for (const [waited, waiters] of this.#readyWaiters) {
       if (waited > seq) continue;
       this.#readyWaiters.delete(waited);
@@ -430,7 +434,7 @@ export class RemoteRoot implements WidgetRoot {
     this.flush();
     if (this.#stopped) return Promise.resolve();
     const seq = this.#lastSeq;
-    if (seq === 0) return Promise.resolve();
+    if (seq === 0 || seq <= this.#lastAcked) return Promise.resolve();
     return new Promise((resolve) => {
       const waiters = this.#readyWaiters.get(seq) ?? [];
       waiters.push(resolve);

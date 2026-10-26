@@ -18,8 +18,10 @@
 import { effect, type Dispose as SignalDispose } from "../../std/signal.ts";
 import type {
   ControlState,
+  InteractionState,
   RenderCommand,
   RenderSnapshot,
+  SemanticsState,
   WidgetEvent,
   WidgetEventResponse,
   WidgetId,
@@ -85,6 +87,18 @@ const EVENTS_BY_INTERACTION: Readonly<Record<string, readonly WidgetEvent["type"
   fileDropTarget: ["file-drop", "file-drop-over", "file-drop-leave", "file-drop-error"],
   fileDragSource: ["file-drag-prepare", "file-drag-start", "file-drag-end", "file-drag-refused"],
 };
+
+/** Equal as values: the state areas hold plain data (strings, numbers,
+ *  small objects such as a length or a colour), compared structurally. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
 
 function eventTypesFor(interaction: string): readonly WidgetEvent["type"][] {
   const known = EVENTS_BY_INTERACTION[interaction];
@@ -178,6 +192,10 @@ export class ShadowTree {
   apply(batch: readonly WorkerPatch[], controlRevision: number, seq: number): void {
     if (this.#disposed) return;
     const started = performance.now();
+    // Every node a children snapshot names exists before any state is
+    // applied, so a reference to a sibling made later in the same batch
+    // (a label's access target) translates to a main id that exists.
+    for (const patch of batch) if (patch.type === "children") this.#allocate(patch);
     for (const patch of batch) this.#applyPatch(patch, controlRevision);
     this.window.flush();
     const ms = performance.now() - started;
@@ -189,18 +207,37 @@ export class ShadowTree {
     this.#post({ kind: "ack", handled: seq, applied: wallMs() });
   }
 
+  /** Register main nodes for every new snapshot in a children patch. */
+  #allocate(patch: Extract<WorkerPatch, { type: "children" }>): void {
+    if (this.#contentId === null) {
+      this.#contentId = patch.id;
+      this.#byWorker.set(patch.id, this.window);
+      this.#byMain.set(this.window.id, patch.id);
+    }
+    const visit = (snapshot: RenderSnapshot): void => {
+      if (!this.#byWorker.has(snapshot.id)) {
+        const node = new ShadowNode(snapshot.kind);
+        this.#byWorker.set(snapshot.id, node);
+        this.#byMain.set(node.id, snapshot.id);
+        if (CONTROL_KINDS.has(node.kind)) {
+          this.#controls.add(node);
+          this.#sentControl.set(snapshot.id, {
+            checked: snapshot.state.control.checked,
+            value: snapshot.state.control.value,
+          });
+        }
+      }
+      for (const child of snapshot.children) visit(child);
+    };
+    for (const child of patch.children) visit(child);
+  }
+
   #applyPatch(patch: WorkerPatch, controlRevision: number): void {
     if (patch.type === "children") {
-      // The first children patch names the content root.
-      if (this.#contentId === null) {
-        this.#contentId = patch.id;
-        this.#byWorker.set(patch.id, this.window);
-        this.#byMain.set(this.window.id, patch.id);
-      }
       const parent = this.#byWorker.get(patch.id);
       if (!parent) return;
       for (const [id, generation] of patch.generations) this.#generations.set(id, generation);
-      const children = patch.children.map((snapshot) => this.#nodeFor(snapshot));
+      const children = patch.children.map((snapshot) => this.#reconcile(snapshot, controlRevision));
       parent.replaceChildren(children);
       return;
     }
@@ -226,66 +263,102 @@ export class ShadowTree {
         kernel.content(patch.changes);
         break;
       case "semantics":
-        kernel.semantics(patch.changes);
+        kernel.semantics(this.#translateSemantics(patch.changes));
         break;
       case "interactions":
-        kernel.interactions(patch.changes);
+        kernel.interactions(this.#translateInteractions(patch.changes));
         this.#relayFor(patch.changes as Record<string, unknown>);
         break;
-      case "control": {
-        const accepted = this.#accepted.get(patch.id) ?? 0;
-        if (accepted > controlRevision) {
-          // Older than what main accepted for this node: refused, and the
-          // accepted state is sent again.
-          flagLog(APP_WORKER_DEBUG, "apps-worker", "stale control refused", patch.id);
-          this.#observeControls(true);
-          break;
-        }
-        kernel.control(patch.changes);
-        const sent = this.#sentControl.get(patch.id) ?? {};
-        if ("checked" in patch.changes) sent.checked = kernel.state.control.checked;
-        if ("value" in patch.changes) sent.value = kernel.state.control.value;
-        this.#sentControl.set(patch.id, sent);
+      case "control":
+        this.#applyControl(node, patch.id, patch.changes, controlRevision);
         break;
-      }
     }
   }
 
-  #nodeFor(snapshot: RenderSnapshot): WidgetNode {
-    const existing = this.#byWorker.get(snapshot.id);
-    if (existing) {
-      // A kept node moves; its state came by its own patches (§ 4.1).
-      const kept = snapshot.children.map((child) => this.#nodeFor(child));
-      if (
-        kept.length !== existing.childNodes.length ||
-        kept.some((child, index) => child !== existing.childNodes[index])
-      )
-        existing.replaceChildren(kept);
-      return existing;
-    }
-    const node = new ShadowNode(snapshot.kind);
+  /** A worker-sent control area is a proposal; one older than what main
+   *  accepted for the node is refused and the accepted state sent again. */
+  #applyControl(
+    node: WidgetNode,
+    workerId: WidgetId,
+    changes: Partial<ControlState>,
+    controlRevision: number,
+  ): void {
     const kernel = widgetKernel(node);
-    const { layout, paint, content, control, semantics, interactions } = snapshot.state;
-    if (Object.keys(layout).length) kernel.layout(layout);
-    if (Object.keys(paint).length) kernel.paint(paint);
-    if (Object.keys(content).length) kernel.content(content);
-    if (Object.keys(control).length) kernel.control(control);
-    if (Object.keys(semantics).length) kernel.semantics(semantics);
-    if (Object.keys(interactions).length) {
-      kernel.interactions(interactions);
+    const accepted = this.#accepted.get(workerId) ?? 0;
+    if (accepted > controlRevision) {
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "stale control refused", workerId);
+      this.#observeControls(true);
+      return;
+    }
+    kernel.control(changes);
+    const sent = this.#sentControl.get(workerId) ?? {};
+    if ("checked" in changes) sent.checked = kernel.state.control.checked;
+    if ("value" in changes) sent.value = kernel.state.control.value;
+    this.#sentControl.set(workerId, sent);
+  }
+
+  /** Bring an allocated node to its snapshot. A new node takes every area;
+   *  a kept node (a move, a reorder, a reattach) takes what differs — a
+   *  widget edited while detached has no root to patch through, so its
+   *  snapshot is the only word on its state — with its accepted control
+   *  state kept under the revision rule. */
+  #reconcile(snapshot: RenderSnapshot, controlRevision: number): WidgetNode {
+    const node = this.#byWorker.get(snapshot.id);
+    if (!node) throw new Error(`shadow node ${snapshot.id} was not allocated`);
+    const kernel = widgetKernel(node);
+    const diff = <K extends keyof RenderSnapshot["state"]>(
+      area: K,
+    ): Partial<RenderSnapshot["state"][K]> | null => {
+      const target = snapshot.state[area] as Record<string, unknown>;
+      const current = kernel.state[area] as Record<string, unknown>;
+      const changes: Record<string, unknown> = {};
+      for (const key of Object.keys(current)) if (!(key in target)) changes[key] = undefined;
+      for (const [key, value] of Object.entries(target))
+        if (!sameValue(current[key], value)) changes[key] = value;
+      return Object.keys(changes).length ? (changes as Partial<RenderSnapshot["state"][K]>) : null;
+    };
+    const layout = diff("layout");
+    if (layout) kernel.layout(layout);
+    const paint = diff("paint");
+    if (paint) kernel.paint(paint);
+    const content = diff("content");
+    if (content) kernel.content(content);
+    const semantics = diff("semantics");
+    if (semantics) kernel.semantics(this.#translateSemantics(semantics));
+    const interactions = diff("interactions");
+    if (interactions) {
+      kernel.interactions(this.#translateInteractions(interactions));
       this.#relayFor(interactions as Record<string, unknown>);
     }
-    this.#byWorker.set(snapshot.id, node);
-    this.#byMain.set(node.id, snapshot.id);
-    if (CONTROL_KINDS.has(node.kind)) {
-      this.#controls.add(node);
-      this.#sentControl.set(snapshot.id, {
-        checked: control.checked,
-        value: control.value,
-      });
-    }
-    for (const child of snapshot.children) node.append(this.#nodeFor(child));
+    const control = diff("control");
+    if (control) this.#applyControl(node, snapshot.id, control, controlRevision);
+    const children = snapshot.children.map((child) => this.#reconcile(child, controlRevision));
+    if (
+      children.length !== node.childNodes.length ||
+      children.some((child, index) => child !== node.childNodes[index])
+    )
+      node.replaceChildren(children);
     return node;
+  }
+
+  /** A worker widget id in state becomes main's id for its shadow. */
+  #mainId(id: WidgetId): WidgetId {
+    return this.#byWorker.get(id)?.id ?? id;
+  }
+
+  #translateSemantics(changes: Partial<SemanticsState>): Partial<SemanticsState> {
+    const out = { ...changes };
+    for (const key of ["accessTarget", "controls", "activeDescendant", "describedBy"] as const) {
+      const value = changes[key];
+      if (value !== undefined) out[key] = this.#mainId(value);
+    }
+    return out;
+  }
+
+  #translateInteractions(changes: Partial<InteractionState>): Partial<InteractionState> {
+    const visibility = changes.visibility;
+    if (!visibility) return changes;
+    return { ...changes, visibility: { ...visibility, root: this.#mainId(visibility.root) } };
   }
 
   #forget(node: WidgetNode): void {
@@ -349,12 +422,17 @@ export class ShadowTree {
     if (!route) return;
     if (event.type === "change" || event.type === "input") this.#observeControls(false);
     this.stats.events++;
-    this.#post({
-      kind: "event",
-      window: this.ref,
-      event: { ...event, id: workerId } as WidgetEvent,
-      route,
-    });
+    let relayed = { ...event, id: workerId } as WidgetEvent;
+    if (relayed.type === "outside-press")
+      relayed = {
+        ...relayed,
+        // Main ids the worker does not know are outside its tree.
+        targetWidgets: relayed.targetWidgets.flatMap((id) => {
+          const mapped = this.#byMain.get(id);
+          return mapped === undefined ? [] : [mapped];
+        }),
+      };
+    this.#post({ kind: "event", window: this.ref, event: relayed, route });
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main relay", event.type, workerId);
     // Async with default (§ 5.1): main's own policy decides the default.
     return undefined;

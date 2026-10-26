@@ -36,6 +36,14 @@ import type { WindowManifest } from "../../../windows/internal/window-mount-cont
 /** The watchdog's budget: a `pong` later than this is a stall (§ 7.5). */
 export const APP_WORKER_BUDGET_MS = 5000;
 
+/** How many latency samples each history keeps (a bounded instrument). */
+export const SAMPLE_HISTORY = 512;
+
+function sample(history: number[], value: number): void {
+  history.push(value);
+  if (history.length > SAMPLE_HISTORY) history.splice(0, history.length - SAMPLE_HISTORY);
+}
+
 export interface AppWorkerApps {
   quitApp(id: string): Promise<void>;
   killApp(id: string): void;
@@ -50,6 +58,11 @@ export interface AppWorkerOptions {
   /** The entry module's URL (the manifest's `worker`). */
   readonly entry: string;
   readonly context: AppFactoryContext;
+  /** Whether the process generation that spawned this worker is still the
+   *  app's: a retired worker (its record swept, its onQuit still running)
+   *  may finish what its context allows, but may not act on the app by
+   *  id — that app may be its own replacement by now (§ 7.3). */
+  readonly current: () => boolean;
   readonly apps: AppWorkerApps;
   /** The worker died or faulted; the registry kills the app. */
   readonly onDeath: (error: Error) => void;
@@ -65,9 +78,10 @@ export interface AppWorkerStats {
   messagesOut: number;
   bytesIn: number;
   bytesOut: number;
-  /** Worker flush → main applied, per patches message, in ms. */
+  /** Worker flush → main applied, per patches message, in ms; the last
+   *  `SAMPLE_HISTORY` only. */
   readonly hops: number[];
-  /** Main relayed → worker handled, per event, in ms. */
+  /** Main relayed → worker handled, per event, in ms; the last `SAMPLE_HISTORY`. */
   readonly eventHops: number[];
   worstApplyMs: number;
   stalls: number;
@@ -77,6 +91,9 @@ export interface AppWorkerStats {
 
 export interface AppWorkerHandle {
   readonly module: AppModule;
+  /** Settles once `create()` ran in the worker and its methods are
+   *  installed on the proxy instance; rejects when the entry failed. */
+  readonly ready: Promise<void>;
   readonly stats: AppWorkerStats;
   /** End the worker at once; pending RPCs reject. Idempotent. */
   terminate(): Promise<void>;
@@ -191,13 +208,17 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   let stallTimer: ReturnType<typeof setTimeout> | null = null;
   let sheet: { dismiss(): void; dismissed: boolean } | null = null;
 
-  const notResponding = (): void => {
-    if (stats.notResponding) return;
-    stats.notResponding = true;
-    stats.stalls++;
-    dbg("not responding", awaitingPong);
+  // The stalled state and the prompt are separate: the state flips once per
+  // stall and clears on the next pong; the prompt is offered on every budget
+  // the stall outlasts, so Wait keeps its Quit App (§ 7.5).
+  const quit = (): void => {
+    if (!options.current()) return;
+    options.apps.killApp(app);
+  };
+  const prompt = (): void => {
+    if (!worker || !options.current()) return;
     if (options.onNotResponding) {
-      options.onNotResponding({ quit: () => options.apps.killApp(app), wait: () => armStall() });
+      options.onNotResponding({ quit, wait: () => armStall() });
       return;
     }
     if (sheet) return;
@@ -212,29 +233,39 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       okLabel: "Quit App",
       cancelLabel: "Wait",
       signal: withdraw.signal,
-    }).then((quit) => {
+    }).then((chose) => {
       if (sheet === current) sheet = null;
       if (current.dismissed) return;
-      if (quit) options.apps.killApp(app);
+      if (chose) quit();
       else if (stats.notResponding) armStall();
     });
+  };
+  const dismissPrompt = (): void => {
+    if (!sheet) return;
+    sheet.dismissed = true;
+    sheet.dismiss();
+    sheet = null;
+  };
+  const stalled = (): void => {
+    if (!stats.notResponding) {
+      stats.notResponding = true;
+      stats.stalls++;
+      dbg("not responding", awaitingPong);
+    }
+    prompt();
   };
   const responding = (): void => {
     if (!stats.notResponding) return;
     stats.notResponding = false;
     dbg("responding again");
     options.onResponding?.();
-    if (sheet) {
-      sheet.dismissed = true;
-      sheet.dismiss();
-      sheet = null;
-    }
+    dismissPrompt();
   };
   const armStall = (): void => {
     if (stallTimer) clearTimeout(stallTimer);
     stallTimer = setTimeout(() => {
       stallTimer = null;
-      if (awaitingPong) notResponding();
+      if (awaitingPong) stalled();
     }, budget);
   };
   const ping = (): void => {
@@ -252,6 +283,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     if (stallTimer) clearTimeout(stallTimer);
     stallTimer = null;
     awaitingPong = null;
+    dismissPrompt();
   };
 
   // ── Services the worker calls ─────────────────────────────────────
@@ -353,10 +385,15 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     args: readonly unknown[],
   ): Promise<unknown> => {
     if (service === "vfs") {
+      // Fenced by the process context itself (createProcessVfs).
       const operation = (context.vfs as unknown as Record<string, unknown>)[method];
       if (typeof operation !== "function") throw new Error(`vfs has no ${method}`);
       return (operation as (...a: unknown[]) => unknown)(...args);
     }
+    // `windows.*` is fenced by the context too (ownsWindow); everything that
+    // acts by app id or on the desktop is refused once the generation is gone.
+    if (service !== "windows" && !options.current())
+      throw new Error(`${app}'s process is retired: ${service}.${method} refused`);
     const handler = services[`${service}.${method}`];
     if (!handler) throw new Error(`${service}.${method} is not available to an app worker`);
     return handler(...args);
@@ -382,7 +419,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         const shadow = shadows.get(message.window);
         if (!shadow) return;
         shadow.apply(message.batch, message.controlRevision, message.seq);
-        stats.hops.push(wallMs() - message.sent);
+        sample(stats.hops, wallMs() - message.sent);
         if (shadow.stats.worstApplyMs > stats.worstApplyMs)
           stats.worstApplyMs = shadow.stats.worstApplyMs;
         return;
@@ -428,7 +465,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         const sent = sentEvents.get(message.handled);
         if (sent !== undefined) {
           sentEvents.delete(message.handled);
-          stats.eventHops.push(message.ran[1] - sent);
+          sample(stats.eventHops, message.ran[1] - sent);
         }
         return;
       }
@@ -462,7 +499,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     pending.clear();
     failed?.(error);
     void terminateWorker(dying);
-    registry.handles.delete(app);
+    if (registry.handles.get(app) === handleObject) registry.handles.delete(app);
     options.onDeath(error);
   };
 
@@ -515,18 +552,20 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     },
   };
   // Published intent methods (`openCompose`, `openIm`, a verb's `active`)
-  // become RPCs once the worker reports them.
-  void createdPromise.then((methods) => {
+  // become RPCs once the worker reports them; `ready` settles after that, so
+  // a load that awaits it finds them.
+  const ready = createdPromise.then((methods) => {
     for (const method of methods) {
       if (method in instance) continue;
       (instance as unknown as Record<string, unknown>)[method] = (...args: unknown[]) =>
         rpc(method, args);
     }
   });
-  void createdPromise.catch(() => undefined);
+  void ready.catch(() => undefined);
 
   const handleObject: AppWorkerHandle = {
     module: { create: () => instance },
+    ready,
     stats,
     get alive() {
       return worker !== null;
@@ -540,7 +579,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       death ??= new Error(`${app}'s worker was terminated`);
       for (const waiting of pending.values()) waiting.reject(death);
       pending.clear();
-      registry.handles.delete(app);
+      if (registry.handles.get(app) === handleObject) registry.handles.delete(app);
       for (const shadow of shadows.values()) shadow.dispose();
       await terminateWorker(dying);
     },

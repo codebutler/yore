@@ -32,6 +32,7 @@ import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-ke
 import type { Dispose } from "../../../../gui/widget-kernel.ts";
 import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
 import { bindAppRuntime } from "../../../apps.ts";
+import { markBusUnavailable } from "../../../bus.ts";
 import type { AppRuntime } from "../app-runtime.ts";
 import type {
   AppFactoryContext,
@@ -166,6 +167,12 @@ function remoteWindowContext(appId: string): AppWindowContext {
 
 // ── The factory context ───────────────────────────────────────────────
 
+/** A capability this cut has not proxied fails naming itself, never silently
+ *  (the host contract; #1973 § 13 lists what is left). */
+function unavailable(what: string): Error {
+  return new Error(`${what} is not available in an app worker yet (#1973)`);
+}
+
 function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactoryContext {
   const vfs: Record<string, (...args: unknown[]) => unknown> = Object.create(null);
   for (const method of vfsMethods) {
@@ -180,7 +187,11 @@ function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactory
     appId,
     windows: remoteWindowContext(appId),
     vfs: Object.freeze(vfs) as unknown as AppVfs,
-    catalog: Object.freeze({ list: () => [] }),
+    catalog: Object.freeze({
+      list: (): never => {
+        throw unavailable("catalog.list");
+      },
+    }),
     content: Object.freeze({
       readText: (path: string) => call<string>("content", "readText", [path]),
     }),
@@ -189,7 +200,9 @@ function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactory
         call<Awaited<ReturnType<AppFactoryContext["urls"]["openHttp"]>>>("urls", "openHttp", [url]),
     }),
     lifecycle: Object.freeze({
-      onSuspend: () => () => {},
+      onSuspend: (): never => {
+        throw unavailable("lifecycle.onSuspend");
+      },
     }),
   });
 }
@@ -218,8 +231,12 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
   bindStorageHost({
     local: memory(local, true),
     session: memory(new Map(), false),
-    onLocalChange: () => () => {},
+    onLocalChange: () => {
+      throw unavailable("storage.onLocalChange");
+    },
   });
+  // The bus would be a private Map here that crosses to nothing.
+  markBusUnavailable(unavailable("the system bus").message);
   bindMobileHost({
     initializeShell: () => environment.mobile,
     coarsePointer: () => environment.touch,
@@ -235,15 +252,62 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       },
     }),
   );
-  bindAppRuntime(
-    new Proxy({} as AppRuntime, {
-      get: (_target, name) => {
-        if (typeof name !== "string") return undefined;
-        if (name === "APPS") return Object.create(null);
-        return (...args: unknown[]) => call("apps", name, args);
-      },
-    }),
-  );
+  bindAppRuntime(remoteAppRuntime(context));
+}
+
+/** The methods of the app runtime a worker reaches as calls to main. */
+const APP_RUNTIME_CALLS: ReadonlySet<string> = new Set([
+  "quitApp",
+  "killApp",
+  "retireApp",
+  "openApp",
+  "toggleAppVisibility",
+  "startApp",
+  "stopApp",
+]);
+
+/** `sdk/system/apps.ts`'s runtime, for a program in a worker: the calls above
+ *  are RPCs; the synchronous reads about the app's OWN windows are answered
+ *  from the window mirror (their public types are kept); every other member
+ *  throws, naming itself, instead of handing back a Promise where a value is
+ *  expected. */
+function remoteAppRuntime(context: AppFactoryContext): AppRuntime {
+  const own = (id: unknown, member: string): void => {
+    if (id !== context.appId)
+      throw new Error(`${member}(${String(id)}) is not available in an app worker: only its own`);
+  };
+  const mirrored: Record<string, (...args: unknown[]) => unknown> = {
+    appWindows: (id) => {
+      own(id, "appWindows");
+      return context.windows.windows();
+    },
+    isAppWindowVisible: (id) => {
+      own(id, "isAppWindowVisible");
+      return context.windows.windows().some((w) => !w.isMinimized());
+    },
+    isAppActive: (id) => {
+      own(id, "isAppActive");
+      return context.windows.windows().some((w) => !w.isMinimized());
+    },
+  };
+  const refuse = (name: string) => {
+    throw unavailable(`apps.${name}`);
+  };
+  const apps = new Proxy(Object.create(null) as Record<string, unknown>, {
+    get: (_t, name) => refuse(`APPS.${String(name)}`),
+    ownKeys: () => refuse("APPS"),
+    has: () => refuse("APPS"),
+  });
+  return new Proxy({} as AppRuntime, {
+    get: (_target, name) => {
+      if (typeof name !== "string") return undefined;
+      if (name === "APPS") return apps;
+      if (APP_RUNTIME_CALLS.has(name)) return (...args: unknown[]) => call("apps", name, args);
+      const read = mirrored[name];
+      if (read) return read;
+      return () => refuse(name);
+    },
+  });
 }
 
 // ── Messages ──────────────────────────────────────────────────────────

@@ -693,13 +693,17 @@ export function createAppRuntime({
   const workerAppsEnabled = () => readLocalStorage(WORKER_APPS_FLAG) !== "0";
 
   // A worker app's module is a stub whose create() returns the proxy
-  // instance; the worker itself imports the real entry (#1973 § 7.1).
-  function spawnWorkerModule(id: string, entry: string, rec: ProcessRecord): AppModule {
+  // instance; the worker itself imports the real entry (#1973 § 7.1). The
+  // module is handed back only once the worker has created its instance, so
+  // a load's caller finds the published methods, and a failed entry fails
+  // the load.
+  function spawnWorkerModule(id: string, entry: string, rec: ProcessRecord): Promise<AppModule> {
     const handle = spawnAppWorker({
       app: id,
       label: rec.entry?.label,
       entry,
       context: rec.factoryContext,
+      current: () => recordScopeCurrent(rec) && rec.worker === handle,
       apps: { quitApp, killApp, openApp, isAppWindowVisible },
       onDeath: (error) => {
         if (processes.get(id) !== rec || rec.worker !== handle) return;
@@ -709,7 +713,7 @@ export function createAppRuntime({
       },
     });
     rec.worker = handle;
-    return handle.module;
+    return handle.ready.then(() => handle.module);
   }
 
   // loadApp returns the live "app instance". For apps that export a
@@ -779,7 +783,7 @@ export function createAppRuntime({
         const module = await raceOperation(
           operation,
           entry.worker && workerAppsEnabled()
-            ? Promise.resolve(spawnWorkerModule(id, entry.worker, rec))
+            ? spawnWorkerModule(id, entry.worker, rec)
             : (rec.module ?? developmentModules.get(id) ?? entry.module()),
         );
         assertOperation(operation);

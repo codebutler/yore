@@ -15,6 +15,7 @@ import { widgetKernel } from "./widget-kernel-access.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
 import { Box } from "./widgets/box.ts";
+import { Text } from "./widgets/text.ts";
 import { Window, windowSystem } from "./widgets/window.ts";
 import { onWindowKeymap, windowKeymap } from "./window-keymap.ts";
 
@@ -340,5 +341,70 @@ test("the worker's window mirrors main's frame state", async () => {
   h.remote.title("Renamed");
   await h.settle();
   expect(h.real.getTitle()).toBe("Renamed");
+  h.dispose();
+});
+
+test("a widget edited while detached paints its snapshot state when it comes back", async () => {
+  const h = harness({ name: "detached" });
+  const button = new Button("before");
+  h.remote.child(button);
+  await h.settle();
+  const shadow = h.shadowOf(button.id);
+  h.remote.remove(button);
+  await h.settle();
+  expect(h.real.childNodes.length).toBe(0);
+  // No root while detached: the write changes only the retained state.
+  button.text("after");
+  h.remote.child(button);
+  await h.settle();
+  expect(h.shadowOf(button.id)).toBe(shadow);
+  expect(shadow.state.content.text).toBe("after");
+  h.dispose();
+});
+
+test("widget references inside state cross as main's ids, and back", async () => {
+  const h = harness({ name: "refs" });
+  const target = new Button("Go");
+  const label = new Text("Press");
+  widgetKernel(label).semantics({ accessTarget: target.id });
+  h.remote.child(label).child(target);
+  await h.settle();
+  expect(h.shadowOf(label.id).state.semantics.accessTarget).toBe(h.shadowOf(target.id).id);
+  const other = new Button("Other");
+  h.remote.child(other);
+  await h.settle();
+  widgetKernel(label).semantics({ accessTarget: other.id });
+  await h.settle();
+  expect(h.shadowOf(label.id).state.semantics.accessTarget).toBe(h.shadowOf(other.id).id);
+  // The reverse: an outside press names main's widgets; the worker hears its own.
+  let seen: readonly WidgetId[] = [];
+  widgetKernel(target).onOutsidePressEvent((e) => {
+    seen = e.targetWidgets;
+  });
+  await h.settle();
+  h.emit({
+    type: "outside-press",
+    id: h.shadowOf(target.id).id,
+    clientX: 0,
+    clientY: 0,
+    targetWidgets: [h.shadowOf(other.id).id, 999_999 as WidgetId],
+  });
+  await h.settle();
+  expect(seen).toEqual([other.id]);
+  h.dispose();
+});
+
+test("readiness asked after the last batch was acknowledged settles at once", async () => {
+  const h = harness({ name: "ready" });
+  const button = new Button("x");
+  h.remote.child(button);
+  await h.settle();
+  const outcome = await Promise.race([
+    widgetKernel(button)
+      .whenReady()
+      .then(() => "ready"),
+    new Promise((resolve) => setTimeout(() => resolve("timeout"), 300)),
+  ]);
+  expect(outcome).toBe("ready");
   h.dispose();
 });

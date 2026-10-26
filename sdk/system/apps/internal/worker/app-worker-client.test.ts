@@ -129,6 +129,7 @@ test("Tips runs in a worker: its window, its buttons, its checkbox and its Close
     app: "tips",
     entry: TIPS_ENTRY,
     context: desktop.context,
+    current: () => true,
     apps: {
       quitApp: async (id) => void desktop.quits.push(id),
       killApp: () => {},
@@ -217,6 +218,7 @@ test("a slow await is not a stall; a spinning timer after its ack is, and the wo
     app: "fixture",
     entry: FIXTURE_ENTRY,
     context: desktop.context,
+    current: () => true,
     apps: {
       quitApp: async () => {},
       killApp: () => void stalls.push("killed"),
@@ -246,14 +248,93 @@ test("a slow await is not a stall; a spinning timer after its ack is, and the wo
     expect(await instance.later!()).toBe("scheduled");
     await until(() => stalls.includes("not-responding"));
     expect(handle.stats.notResponding).toBe(true);
+    // Wait keeps its Quit App: the prompt is offered again a budget later.
+    control!.wait();
+    await until(() => stalls.filter((s) => s === "not-responding").length >= 2);
+    expect(handle.stats.stalls).toBe(1);
     control!.quit();
-    expect(stalls).toEqual(["not-responding", "killed"]);
+    expect(stalls).toEqual(["not-responding", "not-responding", "killed"]);
     const ended = Promise.race([
       handle.terminate().then(() => "ended"),
       new Promise((resolve) => setTimeout(() => resolve("stuck"), 10_000)),
     ]);
     expect(await ended).toBe("ended");
     expect(handle.alive).toBe(false);
+  } finally {
+    await handle.terminate();
+  }
+}, 60_000);
+
+test("the instance is ready with its published methods; its reads keep their types; the rest fails by name", async () => {
+  const desktop = fakeDesktop("fixture");
+  const handle = spawnAppWorker({
+    app: "fixture",
+    entry: FIXTURE_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async () => {},
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = handle.module.create!(desktop.context) as unknown as Record<
+      string,
+      (...args: unknown[]) => Promise<unknown>
+    >;
+    expect(typeof instance.visibility).toBe("function");
+    expect(typeof instance.armLateKill).toBe("function");
+    await instance.show!();
+    expect(desktop.windows).toHaveLength(1);
+    expect(await instance.visibility!()).toEqual({
+      visibleType: "boolean",
+      visible: true,
+      windows: 1,
+    });
+    // Awaited by hand: Bun's `expect(promise).rejects` stops pumping Worker
+    // messages while it waits, so a rejection that arrives by message hangs.
+    const refusal = (run: Promise<unknown>) =>
+      run.then(
+        () => "resolved",
+        (e: Error) => e.message,
+      );
+    expect(await refusal(instance.unsupportedRuntime!())).toContain(
+      "apps.listRunningProcesses is not available in an app worker",
+    );
+    expect(await refusal(instance.catalog!())).toContain("catalog.list is not available");
+    expect(await refusal(instance.suspend!())).toContain("lifecycle.onSuspend is not available");
+    expect(await refusal(instance.bus!())).toContain("the system bus is not available");
+  } finally {
+    await handle.terminate();
+    for (const win of desktop.windows.slice()) win.dispose();
+  }
+}, 60_000);
+
+test("a failing entry rejects the handshake", async () => {
+  const desktop = fakeDesktop("broken");
+  const handle = spawnAppWorker({
+    app: "broken",
+    entry: new URL("./no-such-entry.ts", import.meta.url).href,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async () => {},
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    const outcome = await handle.ready.then(
+      () => "ready",
+      (e: Error) => `failed: ${e.message}`,
+    );
+    expect(outcome).toStartWith("failed:");
   } finally {
     await handle.terminate();
   }

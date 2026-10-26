@@ -123,6 +123,7 @@ import {
   validateGridAutoFillSnapshot,
 } from "./layout-contract.ts";
 import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
+import type { WidgetPaintContext } from "./widget-defaults.ts";
 import {
   ESCALATE_FLUSH_MS,
   ESCALATE_NODES,
@@ -1710,8 +1711,7 @@ export class SkiaTree {
     if (this.stopped || !this.scene.has(this.scene.rootId)) return;
     if (this.layout.has(this.scene.rootId)) {
       this.expandedFrame = this.layout.get(this.scene.rootId).rect;
-      this.#observeSizes();
-      this.#observeVisibility();
+      this.#observeLayout();
     }
     const pending = this.pendingTextInput;
     if (pending) {
@@ -1940,19 +1940,28 @@ export class SkiaTree {
       },
       interaction: (id) => {
         const parent = this.scene.has(id) ? this.scene.get(id).parent : null;
-        return {
-          hovered: presentationPath.has(id),
-          parentHovered: parent !== null && presentationPath.has(parent),
-          pressed:
+        const hovered = presentationPath.has(id),
+          parentHovered = parent !== null && presentationPath.has(parent),
+          pressed =
             this.pressed === id ||
             this.keyPressed === id ||
             this.checkPressed.has(id) ||
             this.sliderActive.has(id),
-          focused: this.focus === id,
-          focusVisible: this.focus === id && this.focusVisible,
-          focusWithin: focusWithin.has(id),
+          focused = this.focus === id,
+          within = focusWithin.has(id);
+        // Nearly every node is at rest: one shared value, which a layout's
+        // remembered style compares by identity (#1991).
+        if (!hovered && !parentHovered && !pressed && !focused && !within) return AT_REST;
+        return {
+          hovered,
+          parentHovered,
+          pressed,
+          focused,
+          focusVisible: focused && this.focusVisible,
+          focusWithin: within,
         };
       },
+      motionActive: () => this.widgetMotion.active,
     };
     // A collapsed (shaded) window lays out twice, expanded then presented;
     // a threaded one does both here rather than show the expanded layout
@@ -1972,8 +1981,9 @@ export class SkiaTree {
       return;
     }
     this.expandedFrame = this.layout.get(this.scene.rootId).rect;
-    this.#observeSizes();
-    this.#observeVisibility();
+    // Sizes and visibility follow geometry and the scene's watch flags: a
+    // restyle that moved nothing (a hover) has nothing new to report.
+    this.#observeLayout();
     if (!this.collapsed || expandedOnly) return;
     const body = attachedWindowBody(this, this.scene.rootId);
     if (!body) return;
@@ -1986,6 +1996,33 @@ export class SkiaTree {
         expandedWidth: this.expandedFrame.width,
       },
     });
+  }
+
+  /** The layout geometry and scene revision observers last reported on. */
+  #observedLayout: {
+    readonly layout: SceneLayout | ThreadedSceneLayout;
+    readonly geometry: number;
+    readonly scene: number;
+  } | null = null;
+
+  /** Sizes and visibility follow geometry (transforms included) and the
+   *  scene's watch flags: a restyle that moved nothing (a hover) has nothing
+   *  new to report (#1991). */
+  #observeLayout(): void {
+    const seen = this.#observedLayout;
+    if (
+      seen?.layout === this.layout &&
+      seen.geometry === this.layout.geometryRevision &&
+      seen.scene === this.scene.revision
+    )
+      return;
+    this.#observedLayout = {
+      layout: this.layout,
+      geometry: this.layout.geometryRevision,
+      scene: this.scene.revision,
+    };
+    this.#observeSizes();
+    this.#observeVisibility();
   }
 
   /** Last padding-box size reported to each widget watching its size. */
@@ -2323,6 +2360,15 @@ export class SkiaTree {
 }
 
 const modifiers: EventModifiers = { shift: false, ctrl: false, alt: false, meta: false };
+/** A widget no pointer, press or focus is on. */
+const AT_REST: WidgetPaintContext = Object.freeze({
+  hovered: false,
+  parentHovered: false,
+  pressed: false,
+  focused: false,
+  focusVisible: false,
+  focusWithin: false,
+});
 /** Kinds an assistive technology may focus without a declared focusability. */
 const ASSISTIVE_FOCUSABLE_KINDS: ReadonlySet<WidgetKind> = new Set([
   "button",

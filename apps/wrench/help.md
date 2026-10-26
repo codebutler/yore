@@ -2476,8 +2476,10 @@ class Exports {
 
 ## New Project
 
-The **New Project** dialog opens when Wrench starts with no drafts to bring
-back, and from **New…** in the title menu. Its tabs:
+The desktop's document dialog is Wrench's New Project dialog. It opens on
+**New** when you launch Wrench with no drafts to bring back (or while
+projects are already open), and from **New…** in the title menu; **Open…**
+opens it on **Recent** (or **Existing** when there are none). Its tabs:
 
 - **New** — **Blank Project**: no forms or modules; **Form App**: one empty
   form; **Code Only**: no forms, a `Main` module whose `run()` builds its
@@ -2487,18 +2489,18 @@ back, and from **New…** in the title menu. Its tabs:
 - **Installed Apps** — Wrench apps under `/Apps`. Opening a bundled app asks
   you to save an editable copy in Home. Opening one you made returns to its
   Home project.
-- **Existing** — browse for a saved project. Double-click a folder to go into
-  it (the arrow goes up), a project to open it.
+- **Existing** — browse for a saved project, with the file picker's places,
+  path bar and views. Only `.wrench` and `.wap` files can be picked.
 - **Recent** — projects you opened or saved lately.
 
 Double-click a tile, or pick one and press **Open** or Enter; the arrow keys
 move between tiles. The line under the grid says what the selected tile is.
 **Help** opens this page.
 
-**Show this dialog at startup** (also in **Options**) decides whether a
-plain launch asks at all; off, Wrench opens a blank project straight away.
-Cancel at startup opens a blank project too — Wrench never starts with no
-window.
+Cancel at a launch leaves no window, and Wrench quits: there is never an
+empty project you did not ask for. **Show the New Project dialog at startup**
+in **Options** decides whether a plain launch asks at all; off, Wrench opens
+a blank project straight away.
 
 ## Installed apps and libraries
 

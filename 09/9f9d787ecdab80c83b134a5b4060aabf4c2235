@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_cf97d94310459e::t_f1d9ba425c55cb 18-22,84,234-235
+sdk/platform/renderer/rich-paragraph-capacity.test.ts
+  s_cf97d94310459e::t_4a323f0ebea056 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "099f9d787ecdab80c83b134a5b4060aabf4c2235",
+  "prompts": {},
+  "sessions": {
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

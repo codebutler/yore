@@ -695,6 +695,31 @@ export function createNativeSkia(
     addArc(value: API.InputRect, start: number, sweep: number) {
       return this.arcToOval(value, start, sweep, true);
     }
+    // One call per verb across the FFI, as CanvasKit's bulk call does in
+    // wasm; the codes are the kit's *_VERB values below.
+    addVerbsPointsWeights(verbs: Uint8Array, points: Float32Array, weights?: Float32Array) {
+      let p = 0,
+        w = 0;
+      for (const verb of verbs) {
+        if (verb === 0) this.moveTo(points[p++]!, points[p++]!);
+        else if (verb === 1) this.lineTo(points[p++]!, points[p++]!);
+        else if (verb === 2) this.quadTo(points[p++]!, points[p++]!, points[p++]!, points[p++]!);
+        else if (verb === 3)
+          this.conicTo(points[p++]!, points[p++]!, points[p++]!, points[p++]!, weights![w++]!);
+        else if (verb === 4)
+          this.cubicTo(
+            points[p++]!,
+            points[p++]!,
+            points[p++]!,
+            points[p++]!,
+            points[p++]!,
+            points[p++]!,
+          );
+        else if (verb === 5) this.close();
+        else throw new Error(`Path: unknown verb ${verb}`);
+      }
+      return this;
+    }
     detach() {
       return new Path(s.ys_path_detach(this.handle));
     }
@@ -1286,6 +1311,13 @@ export function createNativeSkia(
     StrokeCap: { Butt: enumeration(0), Round: enumeration(1), Square: enumeration(2) },
     StrokeJoin: { Miter: enumeration(0), Round: enumeration(1), Bevel: enumeration(2) },
     FillType: { Winding: enumeration(0), EvenOdd: enumeration(1) },
+    // SkPath::Verb, as CanvasKit numbers them.
+    MOVE_VERB: 0,
+    LINE_VERB: 1,
+    QUAD_VERB: 2,
+    CONIC_VERB: 3,
+    CUBIC_VERB: 4,
+    CLOSE_VERB: 5,
     FontSlant: { Upright: enumeration(0), Italic: enumeration(1), Oblique: enumeration(2) },
     FontWeight: { Normal: enumeration(400), Bold: enumeration(700) },
     TextAlign: {

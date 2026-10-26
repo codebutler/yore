@@ -1,0 +1,23 @@
+blog/assets/charging-the-window-that-froze-the-desktop/per-window-cost.svg
+  s_afd3c2106c113b::t_7b580ac6e6d47e 18,40
+  s_afd3c2106c113b::t_3d7431d24b0dda 1-17,19-39,41-65
+blog/2026-10-26-charging-the-window-that-froze-the-desktop.md
+  s_afd3c2106c113b::t_2e1a14c55047ee 17-19,145-146
+  s_afd3c2106c113b::t_df7246e55d7149 1-16,20-144,147-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e56de8e71a6e8b3cfd097d3756a7810ca9a9fa7a",
+  "prompts": {},
+  "sessions": {
+    "s_afd3c2106c113b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e6d6a7e-12a7-416d-96be-a7399336153f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

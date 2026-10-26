@@ -2809,9 +2809,16 @@ export class Widget extends WidgetNode {
     });
   }
 
-  /** This widget's own scroll changed: its content offset and size. Scrolls
-   * from descendants do not invoke this handler. */
+  /** A scroll in this widget or a descendant changed: its content offset and
+   * size. Scroll events bubble; use `onOwnScroll` for this widget alone. */
   onScroll(handler: (sample: ScrollSample) => void): this {
+    return this.onScrollEvent((event) =>
+      handler({ left: event.left, top: event.top, width: event.width, height: event.height }),
+    );
+  }
+
+  /** This widget's own scroll changed. Descendant scrolls are ignored. */
+  onOwnScroll(handler: (sample: ScrollSample) => void): this {
     return this.onScrollEvent((event) => {
       if (event.id !== this.id) return;
       handler({ left: event.left, top: event.top, width: event.width, height: event.height });

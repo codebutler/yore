@@ -1954,7 +1954,11 @@ export const Widget = defineClass("Widget", {
     ),
     Scroll: event(
       { e: t.value(ScrollSample) },
-      "This widget's own scroll changed: its content offset and size. Scrolls from descendants do not invoke this handler.",
+      "A scroll in this widget or a descendant changed: its content offset and size. Scroll events bubble; use `onOwnScroll` for this widget alone.",
+    ),
+    OwnScroll: event(
+      { e: t.value(ScrollSample) },
+      "This widget's own scroll changed. Descendant scrolls are ignored.",
     ),
     Pointer: event(
       { e: t.value(WidgetPointerEvent) },

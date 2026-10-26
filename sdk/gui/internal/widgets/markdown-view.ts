@@ -216,7 +216,7 @@ export class MarkdownView extends Widget {
     if (overflowY !== "auto" && overflowY !== "scroll")
       throw new Error("MarkdownView viewport must scroll vertically");
     this.#scroller = scroller;
-    scroller.onScroll(({ top }) => {
+    scroller.onOwnScroll(({ top }) => {
       if (this.lifecycle === "disposed" || this.#scroller !== scroller) return;
       this.#scrollTop = Math.max(0, top);
       this.#renderWindow();

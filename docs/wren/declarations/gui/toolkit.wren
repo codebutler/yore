@@ -1932,9 +1932,12 @@ class Widget is WidgetNode {
   // The user right-clicked the widget (or pressed the menu key on it).
   onRightClick(fn as Fn(RightClickSample))
 
-  // This widget's own scroll changed: its content offset and size. Scrolls
-  // from descendants do not invoke this handler.
+  // A scroll in this widget or a descendant changed: its content offset and
+  // size. Scroll events bubble; use `onOwnScroll` for this widget alone.
   onScroll(fn as Fn(ScrollSample))
+
+  // This widget's own scroll changed. Descendant scrolls are ignored.
+  onOwnScroll(fn as Fn(ScrollSample))
 
   // A pointer entered, moved over, pressed, released or left the widget.
   onPointer(fn as Fn(WidgetPointerEvent))

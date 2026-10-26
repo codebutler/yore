@@ -1,0 +1,20 @@
+sdk/platform/renderer/dom/rich-text-projection.ts
+  s_cf97d94310459e::t_527e0075c68229 71-72,110-111,115,200,202
+  s_cf97d94310459e::t_a3675f37d0ddc1 109,112,203-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d5a92a698965f0570fc275bafdc4c1a60d33226",
+  "prompts": {},
+  "sessions": {
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

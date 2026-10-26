@@ -15,17 +15,16 @@ summary: >
 
 Beacon is Yore's feed reader. The development blog you are reading ships
 inside it as a built-in subscription, so Beacon is often the first window
-someone opens that has a real amount of data in it. It came back with four
-complaints at once:
+someone opens that has a real amount of data in it. It had four problems:
 
-1. The feeds rail should be a proper dockable panel, while the list of posts
-   and the reading pane stay a plain split view.
-2. Dragging the splitter between the post list and the reading pane was very
-   laggy under the Skia renderer (`?renderer=skia`).
-3. The toolbar didn't match the other apps: bordered buttons, and a search
-   field stretched across the middle.
-4. On first launch the post list sat empty for a while, with nothing to say
-   that anything was happening.
+1. Its feeds rail was a fixed pane, while Viewer and Filer had moved their
+   side panels into dock panels.
+2. Under the Skia renderer (`?renderer=skia`), dragging the splitter between
+   the post list and the reading pane ran at about five frames a second.
+3. Its toolbar used the bordered button face and stretched the search field
+   across the middle, unlike every other app.
+4. On first launch the post list stayed empty for about twenty seconds, with
+   nothing showing that anything was happening.
 
 The toolbar and the dock panel were known recipes. The other two were
 measurements waiting to happen.

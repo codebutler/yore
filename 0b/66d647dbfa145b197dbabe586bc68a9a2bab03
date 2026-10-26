@@ -1,0 +1,69 @@
+shell/file-manager/drop-action.ts
+  s_6832e8f142d46c::t_99587c2655356f 1-3,7,24-50,69-74,84,93-94,97-107,109,114
+  s_6832e8f142d46c::t_7a65cf244b6aad 52
+  s_6832e8f142d46c::t_088df359995b78 51,53-55
+sdk/system/documents.ts
+  s_6832e8f142d46c::t_a02e1fc91351f8 40,50-52,338,342-426
+  s_6832e8f142d46c::t_32ff6394d53986 427
+sdk/platform/renderer/desktop-icon-contract.ts
+  s_6832e8f142d46c::t_e18026488ea1ac 36-37,47
+  s_6832e8f142d46c::t_7a65cf244b6aad 2
+sdk/system/documents-proxy.test.ts
+  s_6832e8f142d46c::t_c429041aa60048 190
+  s_6832e8f142d46c::t_ff3e1a65f881ae 1-48,50-189,191
+  s_6832e8f142d46c::t_35be0f23e3b895 49
+sdk/platform/renderer/file-transfer-contract.ts
+  s_6832e8f142d46c::t_c8140ab6b25c86 62-64
+sdk/system/apps/internal/app-registry-types.ts
+  s_6832e8f142d46c::t_8f8cffd379cc61 125-126
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_6832e8f142d46c::t_c2d680f2923950 1694-1695,3862
+shell/file-manager/folder-view.ts
+  s_6832e8f142d46c::t_088df359995b78 50,613-614,640-641,897-898
+shell/desktop/index.ts
+  s_6832e8f142d46c::t_e18026488ea1ac 66,188,529-531
+sdk/platform/renderer/types.ts
+  s_6832e8f142d46c::t_c8140ab6b25c86 66-69,1006-1008,1715-1716
+  s_6832e8f142d46c::t_2a1ac1e9a8f870 65
+shell/desktop/surface.ts
+  s_6832e8f142d46c::t_e18026488ea1ac 324,326
+apps/filer/index.ts
+  s_6832e8f142d46c::t_6ba06377d4a69e 41-47
+sdk/platform/renderer/skia-window-context.test.ts
+  s_6832e8f142d46c::t_4174e3995923a2 21,27-33,344-354,357,360-369
+  s_6832e8f142d46c::t_94b9047a05d08b 355-356,358-359
+  s_6832e8f142d46c::t_917bf214ed4611 370-373
+shell/file-manager/drop-action.test.ts
+  s_6832e8f142d46c::t_8d174ed9989482 1-34,38-48,52-67
+  s_6832e8f142d46c::t_7a65cf244b6aad 35-37,49-51
+sdk/gui/internal/widgets/window.ts
+  s_6832e8f142d46c::t_c24bf1fee748da 549-555
+  s_6832e8f142d46c::t_c7a93b6fc70849 49-50,212-223,296-303,428,531-532,536,541,548,559,566-569,593-640,1771-1782,1792
+sdk/platform/renderer/window-frame-contract.ts
+  s_6832e8f142d46c::t_c8140ab6b25c86 414-415,417-419
+sdk/platform/renderer/skia-renderer.ts
+  s_6832e8f142d46c::t_2e353ccf5f9b8b 4528,4560,4759-4761,5872,5874,5882,5888,5923
+sdk/gui/internal/window-frame/title-icon.ts
+  s_6832e8f142d46c::t_251fafff882d9f 2,4-10,14
+sdk/gui/internal/window-frame/title-icon.test.ts
+  s_6832e8f142d46c::t_026ee8f9f46912 39-41
+  s_6832e8f142d46c::t_09d07f5af66d1a 1-38,42-204
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_6832e8f142d46c::t_c2d680f2923950 1305-1308,1318-1319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b66d647dbfa145b197dbabe586bc68a9a2bab03",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

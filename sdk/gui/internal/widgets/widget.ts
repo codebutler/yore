@@ -3191,11 +3191,17 @@ export class Widget extends WidgetNode {
     state: "hover" | "parentHover" | "pressed" | "selected" | "focus" | "focusWithin",
     style: Style,
   ): this {
-    const previous = this.state.paint.states?.[state];
+    const { overlay: wash, ...previous } = this.state.paint.states?.[state] ?? {};
+    const next = styleRefinement(style);
+    // A state that chooses a new fill replaces a wash stored for the old one.
+    const kept =
+      next.background !== undefined && next.overlay === undefined
+        ? previous
+        : { ...previous, ...(wash === undefined ? {} : { overlay: wash }) };
     return this.paint({
       states: {
         ...this.state.paint.states,
-        [state]: { ...previous, ...styleRefinement(style) },
+        [state]: { ...kept, ...next },
       },
     });
   }

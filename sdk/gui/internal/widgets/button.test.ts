@@ -1,9 +1,9 @@
-import { calculatedLength, percent, px } from "./widget.ts";
+import { accentColor, calculatedLength, percent, px } from "./widget.ts";
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
-import { accentColor } from "./widget.ts";
+import { Style } from "../style.ts";
 import { resolveWidgetStyle } from "../../../platform/renderer/widget-defaults.ts";
 
 const bounds = { left: 10, top: 20, right: 40, bottom: 50, width: 30, height: 30 };
@@ -170,4 +170,31 @@ test("an untinted icon button's hover washes over its clear fill", () => {
   const icon = hoveredPaint(new Button().look("icon").icon("x"));
   expect(icon.background).toMatchObject({ opacity: 0 });
   expect(icon.overlay).toEqual({ token: "foreground", opacity: 0.08 });
+});
+
+test("an authored state background replaces the face's wash", () => {
+  const faces = [
+    () => new Button().look("icon").icon("x"),
+    () => new Button().look("iconLabel").icon("x"),
+    () => new Button().look("tool").icon("x"),
+  ];
+  const x = accentColor(0.3);
+  for (const make of faces) {
+    const hover = make().hover(new Style().background(x));
+    const h = resolveWidgetStyle(hover.state.layout, hover.state.paint, {
+      kind: "button",
+      hovered: true,
+    }).paint;
+    expect(h.background).toEqual({ token: "accent", opacity: 0.3 });
+    expect(h.overlay).toBeUndefined();
+
+    const active = make().active(new Style().background(x));
+    const a = resolveWidgetStyle(active.state.layout, active.state.paint, {
+      kind: "button",
+      hovered: true,
+      pressed: true,
+    }).paint;
+    expect(a.background).toEqual({ token: "accent", opacity: 0.3 });
+    expect(a.overlay).toBeUndefined();
+  }
 });

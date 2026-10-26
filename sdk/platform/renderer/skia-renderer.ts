@@ -140,6 +140,15 @@ import { printPalette, resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaPdfPages } from "./skia-pdf-pages.ts";
+import { storageHost } from "../storage-host.ts";
+import type { StyledParagraph } from "./skia-paragraph.ts";
+import type { WrapBand } from "./float-wrap.ts";
+import {
+  TextSelection,
+  compareDocumentOrder,
+  wordRange,
+  type SelectableText,
+} from "./text-selection.ts";
 import { SkiaMediaPlayers } from "./skia-media.ts";
 import type { AudioMedia } from "../media-contract.ts";
 import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
@@ -433,6 +442,39 @@ export class SkiaTree {
       if (!this.stopped && this.scene.has(id))
         this.events({ type: "pdf-page-highlight", id, placement });
     },
+    selection: (id) => this.textSelection.rangeFor(id),
+  });
+  /** The window's text selection: selectable text (`selectableText`) and PDF
+   *  pages, one selection across them in document order. */
+  readonly textSelection = new TextSelection({
+    source: (id) => this.selectableText(id),
+    compare: (a, b) =>
+      compareDocumentOrder(
+        a,
+        b,
+        (id) => (this.scene.has(id) ? this.scene.get(id).parent : null),
+        (id) => (this.scene.has(id) ? this.scene.get(id).children : []),
+      ),
+    between: (first, last) => {
+      const ids: WidgetId[] = [];
+      let inside = false;
+      this.scene.walk((node) => {
+        if (node.id === last) inside = false;
+        if (inside && this.selectableText(node.id)) ids.push(node.id);
+        if (node.id === first) inside = true;
+      });
+      return ids;
+    },
+    changed: () => {
+      if (!this.stopped) this.target.invalidate?.();
+    },
+    debug: () => {
+      try {
+        return storageHost().local.get("yore.skia.selectionDebug") === "1";
+      } catch {
+        return false; // no storage bound (a headless test)
+      }
+    },
   });
   /** Audio players' transports (an AudioPlayer draws nothing). */
   readonly media = new SkiaMediaPlayers(
@@ -692,6 +734,69 @@ export class SkiaTree {
     return this.scene.has(id) && this.scene.get(id).kind === "rich-text-editor";
   }
 
+  /** The paragraph a selectable widget draws, as the painter draws it: its
+   *  own text, or the one paragraph a block shapes for its inline children
+   *  (which then select as that paragraph). Null for a widget whose text the
+   *  user may not select (`selectableText`, inherited; none by default, as
+   *  the DOM's base `user-select: none`), one inside a hidden box, and an
+   *  editor, which selects its own text. */
+  selectableParagraph(id: WidgetId): {
+    readonly text: string;
+    readonly typography: TypographyState;
+    readonly styled: StyledParagraph | null;
+    readonly box: Rect;
+    readonly wrap: readonly WrapBand[] | null;
+  } | null {
+    if (!this.scene.has(id) || !this.layout.has(id)) return null;
+    if (this.isEditor(id) || this.isRichText(id) || this.isTerminal(id)) return null;
+    const item = this.layout.get(id);
+    const typography = item.paint.typography;
+    if (!typography || item.inlineTextPainted) return null;
+    let selectable: boolean | undefined;
+    for (let at: WidgetId | null = id; at !== null; at = this.scene.get(at).parent) {
+      if (!this.layout.has(at)) return null;
+      const ancestor = this.layout.get(at);
+      if (ancestor.layout.hidden || ancestor.paint.visibility === "hidden") return null;
+      selectable ??= ancestor.paint.selectableText;
+    }
+    if (!selectable) return null;
+    if (item.inlineParagraph)
+      return {
+        text: item.inlineParagraph.text,
+        typography,
+        styled: item.inlineParagraph.styled,
+        box: item.contentRect,
+        wrap: null,
+      };
+    if (item.text === null) return null;
+    return {
+      text: item.text,
+      typography,
+      styled: item.styledText ? { state: item.styledText } : null,
+      box: item.textRect ?? item.contentRect,
+      wrap: item.textWrap ?? null,
+    };
+  }
+
+  /** A widget's text for the window's selection: a selectable paragraph, or
+   *  a PDF page's text layer. */
+  selectableText(id: WidgetId): SelectableText | null {
+    if (!this.scene.has(id)) return null;
+    if (this.scene.get(id).kind === "pdf-page") return this.pdfPages.source(id);
+    const paragraph = this.selectableParagraph(id);
+    if (!paragraph) return null;
+    const text = this.painter.text.selectionText(
+      paragraph.text,
+      paragraph.typography,
+      paragraph.styled,
+    );
+    return {
+      length: text.length,
+      text: (range) => text.slice(range.start, range.end),
+      wordAt: (offset) => wordRange(text.words, offset),
+    };
+  }
+
   /** The editor's projection, attached to its shared owner on first use (the
    * owner needs the mounted environment, which a constructor cannot assume).
    * Callers outside painting flush layout first: the viewport is its content box. */
@@ -882,6 +987,7 @@ export class SkiaTree {
     this.painter.scrollbarHover = (id) =>
       this.scrollbarHover?.id === id ? this.scrollbarHover : null;
     this.painter.pdfOverlay = (id) => this.pdfPages.overlay(id);
+    this.painter.textSelection = (id) => this.textSelection.rangeFor(id);
     if (progressStart !== undefined) {
       this.progressReducedMotion = target.reducedMotion;
       const seedProgress = (id: WidgetId, ancestorHidden: boolean): void => {
@@ -966,6 +1072,7 @@ export class SkiaTree {
     });
     this.#syncMasks();
     for (const id of this.pdfPages.ids()) if (!pdfPages.has(id)) this.pdfPages.forget(id);
+    this.textSelection.prune();
     for (const id of this.media.ids()) if (!media.has(id)) this.media.forget(id);
     for (const id of this.imageSources.keys()) {
       if (live.has(id)) continue;
@@ -4203,16 +4310,19 @@ export class SkiaWidgetRenderer
     return false;
   }
 
-  /** A primary press on a PDF page's text starts a selection there, a drag
-   *  extends it, and a press anywhere else clears it (as a browser's text
-   *  selection does). The press itself goes on to the widgets as usual. */
-  #pdfSelectionPointer(
+  /** A primary press on selectable text — a selectable paragraph or a PDF
+   *  page's text layer — starts a selection there (two clicks a word, three
+   *  the whole text, Shift extends), a drag extends it across every
+   *  selectable text it passes in document order, and a press anywhere else
+   *  clears it, as a browser's selection does. The press itself goes on to
+   *  the widgets as usual. */
+  #textSelectionPointer(
     tree: SkiaTree,
     sample: SkiaPointerSample,
     pointerId: number,
     targets: readonly WidgetId[],
   ): void {
-    const pages = tree.pdfPages;
+    const selection = tree.textSelection;
     if (sample.type === "down") {
       if ((sample.button ?? 0) !== 0) return;
       const page = targets.find(
@@ -4227,18 +4337,99 @@ export class SkiaWidgetRenderer
         this.#eligible(tree, page)
       )
         this.#focus(tree, page, false);
-      const point = page === undefined ? null : this.#pdfPagePoint(tree, page, sample);
-      if (page !== undefined && point && pages.selectable(page))
-        pages.beginSelection(page, pointerId, point.x, point.y);
-      else pages.clearSelection();
+      const place = this.#selectionPlaceUnder(tree, targets, sample);
+      if (place)
+        selection.press(place.id, pointerId, place.offset, {
+          x: sample.x,
+          y: sample.y,
+          time: performance.now(),
+          extend: (sample.modifiers ?? modifiers).shift,
+        });
+      else selection.clear();
       return;
     }
-    const page = pages.selecting(pointerId);
-    if (page === null) return;
-    if (sample.type === "move" && tree.scene.has(page)) {
-      const point = this.#pdfPagePoint(tree, page, sample);
-      if (point) pages.extendSelection(pointerId, point.x, point.y);
-    } else if (sample.type === "up" || sample.type === "cancel") pages.endSelection(pointerId);
+    if (!selection.dragging(pointerId)) return;
+    if (sample.type === "move") {
+      const place =
+        this.#selectionPlaceUnder(tree, targets, sample) ??
+        this.#nearestSelectionPlace(tree, sample);
+      if (place) selection.drag(pointerId, place.id, place.offset);
+    } else if (sample.type === "up" || sample.type === "cancel") selection.release(pointerId);
+  }
+
+  /** Where in selectable text a pointer is: the nearest widget on its hit
+   *  path that has selectable text, and the offset there. */
+  #selectionPlaceUnder(
+    tree: SkiaTree,
+    targets: readonly WidgetId[],
+    sample: { readonly x: number; readonly y: number },
+  ): { readonly id: WidgetId; readonly offset: number } | null {
+    tree.flush();
+    for (const id of targets) {
+      if (!tree.selectableText(id)) continue;
+      const offset = this.#selectionOffset(tree, id, sample);
+      return offset === null ? null : { id, offset };
+    }
+    return null;
+  }
+
+  /** A drag off every selectable text (between two paragraphs, past a
+   *  document's end) selects to the nearest one: the text on the pointer's
+   *  line, else the nearest above or below it. */
+  #nearestSelectionPlace(
+    tree: SkiaTree,
+    sample: { readonly x: number; readonly y: number },
+  ): { readonly id: WidgetId; readonly offset: number } | null {
+    tree.flush();
+    let best: WidgetId | null = null;
+    let bestScore = Infinity;
+    tree.scene.walk((node) => {
+      if (!tree.selectableText(node.id)) return;
+      const point = this.#sliderPoint(tree, node.id, sample);
+      if (!point) return;
+      const box = this.#selectionBox(tree, node.id);
+      const dy =
+        point.y < box.top ? box.top - point.y : point.y > box.bottom ? point.y - box.bottom : 0;
+      const dx =
+        point.x < box.left ? box.left - point.x : point.x > box.right ? point.x - box.right : 0;
+      const score = dy * 1000 + dx;
+      if (score < bestScore) {
+        bestScore = score;
+        best = node.id;
+      }
+    });
+    if (best === null) return null;
+    const offset = this.#selectionOffset(tree, best, sample);
+    return offset === null ? null : { id: best, offset };
+  }
+
+  /** The box a widget's selectable text is laid out in. */
+  #selectionBox(tree: SkiaTree, id: WidgetId): Rect {
+    return tree.selectableParagraph(id)?.box ?? tree.layout.get(id).contentRect;
+  }
+
+  /** The offset into a widget's selectable text nearest a pointer. */
+  #selectionOffset(
+    tree: SkiaTree,
+    id: WidgetId,
+    sample: { readonly x: number; readonly y: number },
+  ): number | null {
+    if (tree.scene.get(id).kind === "pdf-page") {
+      const point = this.#pdfPagePoint(tree, id, sample);
+      return point ? tree.pdfPages.offsetAt(id, point.x, point.y) : null;
+    }
+    const paragraph = tree.selectableParagraph(id);
+    const point = paragraph && this.#sliderPoint(tree, id, sample);
+    if (!paragraph || !point) return null;
+    return tree.painter.text.offsetAt(
+      paragraph.text,
+      paragraph.typography,
+      paragraph.box.width,
+      paragraph.styled,
+      point.x - paragraph.box.left,
+      point.y - paragraph.box.top,
+      paragraph.wrap,
+    );
   }
 
   /** A pointer's place on a PDF page, from the page's top left. */
@@ -5430,7 +5621,7 @@ export class SkiaWidgetRenderer
       tree.pointerLifetimes.get(id) !== lifetime
     )
       return delivered();
-    this.#pdfSelectionPointer(tree, sample, id, targetWidgets);
+    this.#textSelectionPointer(tree, sample, id, targetWidgets);
     const terminalHit = targetWidgets.find((candidate) => tree.isTerminal(candidate));
     const frameGesture =
       lifetime?.frameResize ||
@@ -6447,6 +6638,33 @@ export class SkiaWidgetRenderer
       throw new Error("Broker Skia keyboard input must be delivered through UiKeyboard");
   }
 
+  /** A key no focused widget took: a copy chord copies the window's text
+   *  selection, which a press on text never focuses anything for. */
+  unfocusedKeyDefault(tree: SkiaTree, sample: KeyValueSample): KeyDefaultResult {
+    if (tree.stopped || !this.#copySelection(tree, null, sample))
+      return { handled: false, nativeDefault: "allow" };
+    return { handled: true, nativeDefault: "suppress" };
+  }
+
+  /** A copy chord copies the window's selected text, unless the focused
+   *  widget is an editor (or terminal), whose own selection it copies. */
+  #copySelection(tree: SkiaTree, focused: WidgetId | null, sample: KeyValueSample): boolean {
+    if (
+      sample.kind !== "down" ||
+      sample.composing ||
+      sample.key.toLowerCase() !== "c" ||
+      !editorPrimaryModifier(sample, tree.editingHost?.keyboardPlatform)
+    )
+      return false;
+    if (
+      focused !== null &&
+      (tree.isEditor(focused) || tree.isRichText(focused) || tree.isTerminal(focused))
+    )
+      return false;
+    const text = tree.textSelection.selectedText();
+    return !!text && !!tree.editingHost?.writeClipboard(text);
+  }
+
   keyDefault(tree: SkiaTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult {
     if (tree.focus !== id) return { handled: false, nativeDefault: "allow" };
     if (tree.isTerminal(id)) {
@@ -6466,19 +6684,7 @@ export class SkiaWidgetRenderer
       const handled = terminal.key({ ...sample, inText: true });
       return { handled, nativeDefault: handled ? "suppress" : "allow" };
     }
-    // Copy a PDF page's selected text, unless an editor has the keys.
-    if (
-      sample.kind === "down" &&
-      !sample.composing &&
-      sample.key.toLowerCase() === "c" &&
-      editorPrimaryModifier(sample, tree.editingHost?.keyboardPlatform) &&
-      !tree.isEditor(id) &&
-      !tree.isRichText(id)
-    ) {
-      const text = tree.pdfPages.selectedText();
-      const host = tree.editingHost;
-      if (text && host?.writeClipboard(text)) return { handled: true, nativeDefault: "suppress" };
-    }
+    if (this.#copySelection(tree, id, sample)) return { handled: true, nativeDefault: "suppress" };
     if (tree.isRichText(id) && sample.kind === "down") {
       // The menu key (or Shift+F10) opens the editor's menu at its caret.
       if (sample.key === "ContextMenu" || (sample.key === "F10" && sample.shift)) {

@@ -7,6 +7,8 @@ import type {
 import {
   SkiaParagraphText,
   type MissingGlyphSink,
+  type ParagraphSelection,
+  type ParagraphSelectionText,
   type StyledParagraph,
   type StyledParagraphPaint,
 } from "./skia-paragraph.ts";
@@ -178,6 +180,7 @@ export class SkiaText {
     styled: StyledParagraph | null = null,
     styledPaint: StyledParagraphPaint | null = null,
     wrap: readonly WrapBand[] | null = null,
+    selection: ParagraphSelection | null = null,
   ): TextMetrics {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     const metrics = this.#paragraph.draw(
@@ -191,6 +194,8 @@ export class SkiaText {
       styled,
       styledPaint,
       wrap,
+      false,
+      selection,
     );
     return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
   }
@@ -310,6 +315,31 @@ export class SkiaText {
   ): string {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     return this.#paragraph.wordAt(text, style, width, styled, x, y, wrap);
+  }
+
+  /** The caret offset nearest (x, y), relative to the text box's top-left:
+   *  `SkiaParagraphText.offsetAt`. */
+  offsetAt(
+    text: string,
+    style: TypographyState,
+    width: number,
+    styled: StyledParagraph | null,
+    x: number,
+    y: number,
+    wrap: readonly WrapBand[] | null = null,
+  ): number {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    return this.#paragraph.offsetAt(text, style, width, styled, x, y, wrap);
+  }
+
+  /** The text in its index space: `SkiaParagraphText.selectionText`. */
+  selectionText(
+    text: string,
+    style: TypographyState,
+    styled: StyledParagraph | null,
+  ): ParagraphSelectionText {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    return this.#paragraph.selectionText(text, style, styled);
   }
 
   dispose(): void {

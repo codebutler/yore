@@ -54,7 +54,7 @@ import {
   type QuickOpenItem,
 } from "./quick-open.ts";
 import { Text } from "./text.ts";
-import { foregroundColor } from "./widget.ts";
+import { foregroundColor, type Widget } from "./widget.ts";
 
 /** Where a palette hangs: centred on `center`, its top at `top`. */
 export interface CommandPalettePlacement {
@@ -78,6 +78,9 @@ export interface CommandPaletteOptions {
   readonly query?: string;
   /** Its width in pixels (520 by default). */
   readonly width?: number;
+  /** The widget whose press toggles it (a window's title): a press there is
+   *  not outside, so that widget's own press handler closes it. */
+  readonly trigger?: Widget;
 }
 
 /** One row as the palette shows it now. */
@@ -143,6 +146,7 @@ export class CommandPalette extends Popover {
       content,
       placement: "bottom-start",
       band: "menu",
+      ...(options.trigger ? { trigger: options.trigger } : {}),
     });
     this.#options = options;
     this.#legacy = options.legacy ?? NO_LEGACY;

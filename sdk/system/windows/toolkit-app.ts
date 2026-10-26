@@ -300,8 +300,9 @@ export interface ToolkitAdHocWindowOpts {
   onClose?: (win: Window) => void | Promise<void>;
   isolated?: boolean;
   document?: DocumentCfg | null;
-  /** Title click opens a menu that is not the document menu. Paints the
-   *  disclosure chevron. Pair with `installAuxiliaryTitleMenu`. */
+  /** Changes nothing any more: every app window's title opens its Command
+   *  Palette, which lists the rows of a menu given to
+   *  `installAuxiliaryTitleMenu`. Goes with the legacy title-menu hooks. */
   titleMenu?: boolean;
   singleton?: boolean;
   instanceKey?: string | number | null;

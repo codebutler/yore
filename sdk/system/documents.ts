@@ -131,8 +131,8 @@ export async function currentPath(
   return policyCurrentPath(windowSystem(win), vfs);
 }
 
-/** The document menu as it is now (built on every open; `titleMenu` hands
- *  it to a command palette). */
+/** The document menu as it is now (built on every open; the Command
+ *  Palette's bridge lists its rows). */
 export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promise<Menu> {
   const vfs = documentVfs(documentCfg);
   const path = await currentPath(win, vfs);
@@ -250,15 +250,6 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
     for (const item of extras) items.push(item);
   }
   return new Menu().replaceItems(items);
-}
-
-/** The menu a window's titlebar would show now — a document window's
- *  document menu, or the one given to `installAuxiliaryTitleMenu`. Null for a
- *  window with none. */
-export async function titleMenu(win: DocWin): Promise<Menu | null> {
-  const cfg = documentCfgs.get(win);
-  if (cfg) return documentMenu(win, cfg);
-  return auxiliaryMenus.get(win) ?? null;
 }
 
 /** Install the complete document-window behavior from the semantic frame
@@ -396,15 +387,17 @@ bindLegacyTitleMenu((win) => {
 });
 
 /** Records `menu` as the window's legacy title menu, for the Command
- *  Palette; the returned function forgets it. `opts.blocked` is no longer
- *  read (the palette opens on every title press). */
+ *  Palette; the returned function forgets it. While `opts.blocked` answers
+ *  true (a modal holds the window), a press on the title does nothing. */
 export function installAuxiliaryTitleMenu(
   win: DocWin,
   menu: Menu,
-  _opts: { readonly blocked?: () => boolean } = {},
+  opts: { readonly blocked?: () => boolean } = {},
 ): () => void {
   auxiliaryMenus.set(win, menu);
+  const unblock = opts.blocked ? windowSystem(win).blockTitlePress(opts.blocked) : () => {};
   return () => {
+    unblock();
     if (auxiliaryMenus.get(win) === menu) auxiliaryMenus.delete(win);
   };
 }

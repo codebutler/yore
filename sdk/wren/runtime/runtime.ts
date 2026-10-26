@@ -96,6 +96,7 @@
 
 import type { JsonValue } from "../../std/json-value.ts";
 import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
+import { windowSystem } from "../../gui/internal/window-system.ts";
 import {
   mountDesktopLayer,
   type DesktopLayer,
@@ -1628,6 +1629,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     f.win = win;
+    // A modal form elsewhere holds this one: its title opens nothing (the
+    // window system does not know a program's own modal loop).
+    win.own(windowSystem(win).blockTitlePress(() => activeModalBlocks(f)));
     // A key held when another window is clicked is released there: the form
     // hears its KeyUp now, not never.
     win.onActiveChange((active) => {
@@ -1672,10 +1676,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         }
         root.onOpen(() => refreshes.forEach((fn) => fn()));
       }
-      installAuxiliaryTitleMenu(win, root, {
-        // A modal form elsewhere blocks this one's menu too.
-        blocked: () => activeModalBlocks(f) || (!f.menus && !f.storeHistory && !f.share),
-      });
+      installAuxiliaryTitleMenu(win, root);
     }
     if (!sheet && placed) {
       // A resizable form's remembered size comes back too.

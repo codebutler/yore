@@ -18,9 +18,11 @@ type FormChrome = Pick<
 /** Each switch does what it says. Without a titlebar there is no frame to
  *  put buttons or resize edges on, so the others do nothing; only a
  *  resizable window can be maximized. The roll-up button goes with the
- *  titlebar (no switch of its own). A form with menu items (`hasMenu`) shows
- *  the titlebar menu's chevron: pc puts an app's menu in its titlebar,
- *  never in a menubar. */
+ *  titlebar (no switch of its own). A form with menu items (`hasMenu`) has
+ *  its title's press reported to the designer's picture (`onTitlePress`);
+ *  on the real window the title opens the Command Palette, which lists the
+ *  form's menu items: pc puts an app's menu behind its title, never in a
+ *  menubar. */
 export function formFrameLook(form: FormChrome, hasMenu = false): WindowFrameLook {
   const titled = form.titlebar;
   return {

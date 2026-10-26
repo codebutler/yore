@@ -273,6 +273,12 @@ export interface WindowSystem {
   closeCommandPalette(): boolean;
   /** The window's open Command Palette, or null. */
   commandPalette(): CommandPalette | null;
+  /**
+   * Keeps a press on the title from doing anything while `blocked` answers
+   * true (a modal the window system does not know of, like a Wren program's
+   * own modal form, holds the window), until the returned disposer runs.
+   */
+  blockTitlePress(blocked: () => boolean): Dispose;
   /** The curated list the window's Command Palette opens on, its legacy
    *  title menu read (what the title shows with nothing typed). */
   paletteList(): Promise<PaletteList>;
@@ -393,6 +399,10 @@ export class Window extends WindowBody {
         openCommandPalette: (request = {}) => w.#openPalette(request),
         closeCommandPalette: () => w.#closePalette(),
         commandPalette: () => w.#palette,
+        blockTitlePress: (blocked) => {
+          w.#titleBlocks.add(blocked);
+          return () => void w.#titleBlocks.delete(blocked);
+        },
         paletteList: async () => curatedList(w, (await w.#legacyMenu()).rows),
         watchFrameState: () => {
           w.#frameStateTick.get();
@@ -491,10 +501,11 @@ export class Window extends WindowBody {
   }
 
   // A pressable title (every app window's) opens the Command Palette, hung
-  // under it, on the first press of a click — with no delay, so a
-  // double-click's second press closes it again (a document window then
-  // renames in place: its handler hears the same press after this one). The
-  // chevron after it shows on hover, on the active window and on touch.
+  // under it, on the first press of a click — with no delay — and closes it
+  // when it is open. A double-click's second press closes it and rolls a
+  // plain window up (a document window renames in place: its handler hears
+  // the same press after this one). The chevron after it shows on hover, on
+  // the active window and on touch.
   #wireTitle(): void {
     let title: WindowTitle | null = null;
     let chevron: WindowTitleChevron | null = null;
@@ -507,10 +518,18 @@ export class Window extends WindowBody {
     if (!title || !chevron) return;
     const pill = title;
     const arrow = chevron;
+    this.#titlePill = pill;
     widgetKernel(pill).onPressEvent((event) => {
       if (this.lifecycle !== "mounted") return;
-      if (event.clickCount > 1) this.#closePalette();
-      else this.#openPalette({ anchor: event.bounds });
+      // A modal holds the window: its title does nothing, rename included.
+      for (const blocked of this.#titleBlocks) if (blocked()) return { type: "consume" };
+      if (event.clickCount > 1) {
+        this.#closePalette();
+        // A plain window's title rolls it up like the rest of its titlebar;
+        // a document window's renames (its own handler, after this one).
+        if (!this.#frameOptions.document && windowCanCollapse(this.#frameOptions))
+          this.#policy.emit({ type: "intent", intent: { type: "collapse" } });
+      } else if (!this.#closePalette()) this.#openPalette({ anchor: event.bounds });
       return;
     });
     const hovered = signal(false);
@@ -814,6 +833,8 @@ export class Window extends WindowBody {
   }
 
   #paletteSearches: readonly PaletteSearch[] = [];
+  #titlePill: WindowTitle | null = null;
+  readonly #titleBlocks = new Set<() => boolean>();
   #palette: CommandPalette | null = null;
   #paletteRequest = 0;
 
@@ -898,6 +919,8 @@ export class Window extends WindowBody {
           legacy,
           searches: this.#paletteSearches,
           ...(request.query ? { query: request.query } : {}),
+          // A press on the title toggles it: the title's handler closes it.
+          ...(this.#titlePill ? { trigger: this.#titlePill } : {}),
         },
         environment,
       );
@@ -915,9 +938,9 @@ export class Window extends WindowBody {
         if (this.#palette === palette) this.#palette = null;
       });
     };
-    const menu = this.#legacySource();
-    if (!menu) open(NO_LEGACY);
-    else void this.#legacyMenu().then(open);
+    const source = this.#legacySource();
+    if (!source) open(NO_LEGACY);
+    else void this.#legacyMenu(source).then(open);
     return this;
   }
 
@@ -927,9 +950,12 @@ export class Window extends WindowBody {
     return legacyTitleMenu?.(this) ?? this.#menu;
   }
 
-  async #legacyMenu(): Promise<LegacyMenu> {
-    const source = await this.#legacySource();
-    return source ? readLegacyMenu(source) : NO_LEGACY;
+  // Read once: the bridge builds a document menu on every call.
+  async #legacyMenu(
+    source: Menu | Promise<Menu | null> | null = this.#legacySource(),
+  ): Promise<LegacyMenu> {
+    const menu = await source;
+    return menu ? readLegacyMenu(menu) : NO_LEGACY;
   }
 
   #closePalette(): boolean {

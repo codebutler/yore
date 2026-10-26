@@ -34,7 +34,7 @@ import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { Notice } from "./notice.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
-import { foregroundColor } from "./widget.ts";
+import { Widget, foregroundColor } from "./widget.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -132,11 +132,11 @@ function note(text: string): Text {
 
 type SavedRow = ListViewItem<string> & { readonly version?: number; readonly session?: string };
 
-export class HistoryPanel extends Box {
+export class HistoryPanel extends Widget {
   readonly #preview = new Box().flexCol().minH(0).maxH(160).scrollY();
 
   constructor(opts: HistoryPanelOptions) {
-    super();
+    super("box");
     const { timeline, saved, selectedVersion } = opts;
     const selectedSession = opts.selectedSession ?? signal<string | null>(null);
     const expanded = signal<ReadonlySet<string>>(new Set());

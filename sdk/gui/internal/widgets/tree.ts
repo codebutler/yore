@@ -187,7 +187,7 @@ interface TreeRowActions {
   rowToggle(id: string, toggle: string, on: boolean): WidgetEventResponse;
 }
 
-class TreeRow extends Box {
+class TreeRow extends Widget {
   readonly #twisty = new Icon("").w(14).h(14).flexNone().opacity(0.7);
   readonly #nodeIcon = new Icon(null, { box: 16, icon: 16, inside: 8 })
     .inheritForeground()
@@ -210,7 +210,7 @@ class TreeRow extends Box {
     node: TreeNode,
     private readonly actions: TreeRowActions,
   ) {
-    super();
+    super("box");
     this.#node = node;
     this.flexRow()
       .gap(4)

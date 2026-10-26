@@ -3,7 +3,6 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { Button } from "../toolkit/Button.ts";
 import { DockLayoutPanelNeededEvent } from "./DockLayoutPanelNeededEvent.ts";
 import { DockLayoutValue } from "./DockLayoutValue.ts";
@@ -16,7 +15,7 @@ export const DockLayout = defineClass("DockLayout", {
   description:
     "Dockable panels around one fixed work area, as in an IDE: the user drags a panel by its header to dock it beside another, tab it, pin it to an edge or float it; closed panels come back from the View menu (`viewMenu`).",
   docs: '```wren\nimport "gui/toolkit" for Box, Text\nimport "gui/tools" for DockLayout, Tools\nvar start = Tools.dockLayout(Tools.dockSplit("x", [Tools.dockTabs(["notes"]), Tools.dockCenter()], [160, 1]))\nvar dock = DockLayout.new({"defaultLayout": start})\ndock.panel({"id": "notes", "title": "Notes", "content": Text.new("Hello")})\ndock.center(Box.new())\nSystem.print(dock.isPanelVisible("notes")) //> true\ndock.close("notes")\nSystem.print(dock.value().hidden) //> [notes]\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       {

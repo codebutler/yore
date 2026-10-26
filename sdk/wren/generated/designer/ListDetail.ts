@@ -62,15 +62,6 @@ export const ListDetailDesign: DesignerControl = {
       default: null,
     },
     {
-      key: "bordered",
-      label: "Bordered",
-      description: "Draws a thin border around the box (or, given false, none).",
-      kind: "boolean",
-      setter: "bordered",
-      reader: "isBordered",
-      default: false,
-    },
-    {
       key: "draggable",
       label: "Draggable",
       description:

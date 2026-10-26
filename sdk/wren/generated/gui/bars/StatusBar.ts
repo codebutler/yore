@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { ctor, defineClass } from "../../../bindings/define.ts";
-import { Box } from "../toolkit/Box.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const StatusBar = defineClass("StatusBar", {
   module: "gui/bars",
@@ -10,6 +10,6 @@ export const StatusBar = defineClass("StatusBar", {
   description:
     "The strip along the bottom of a window: status text, counts, small toggles. Every window footer is one.",
   docs: '```wren\nimport "gui/bars" for StatusBar\nimport "gui/toolkit" for Text\nvar bar = StatusBar.new().child(Text.new("Ready"))\n```',
-  extends: Box,
+  extends: Widget,
   constructors: { new: ctor({}, "Makes an empty status bar.", { host: true }) },
 });

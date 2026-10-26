@@ -85,7 +85,7 @@ import { Button } from "./button.ts";
 import { Window } from "./window.ts";
 import {
   type MotionFrame,
-  type Widget,
+  Widget,
   accentColor,
   buttonColor,
   foregroundColor,
@@ -393,7 +393,7 @@ export function dockPanelMenuRows(dock: DockLayout, panel: string): MenuItem[] {
  *  content re-parented in. Dragging that window's titlebar back over the
  *  layout brings up the compass; dropping on a guide docks it there. Its close
  *  button and Escape dock it where it floated from. */
-export class DockLayout extends Box {
+export class DockLayout extends Widget {
   static {
     panelRowsOf = (dock, panel) => dock.#panelMenuRows(panel);
   }
@@ -456,7 +456,7 @@ export class DockLayout extends Box {
 
   /** An empty layout: give it `panel`s and a `center`. */
   constructor(options: DockLayoutOptions = {}) {
-    super();
+    super("box");
     this.#options = options;
     this.#addMode(DOCK_DEFAULT_MODE, options.defaultLayout ?? dockLayout(dockCenter()), "");
     for (const [name, layout] of Object.entries(options.modes ?? {})) {

@@ -1,9 +1,8 @@
 // Retained FormRow widget (#950).
 
 import { WidgetNode } from "../../widget-kernel.ts";
-import { Box } from "./box.ts";
 import { Text } from "./text.ts";
-import { autoLength } from "./widget.ts";
+import { Widget, autoLength } from "./widget.ts";
 
 /** How a form row lays out its label and controls. */
 export interface FormRowOptions {
@@ -32,7 +31,7 @@ export interface FormRowOptions {
  * @wren-category Layout
  * @wren-container
  */
-export class FormRow extends Box {
+export class FormRow extends Widget {
   /** The row's label, for styling it. */
   readonly labelWidget: Text;
 
@@ -42,7 +41,7 @@ export class FormRow extends Box {
     control: WidgetNode | readonly WidgetNode[] = [],
     opts: FormRowOptions = {},
   ) {
-    super();
+    super("box");
     this.flexRow().gap(opts.gap ?? 8);
     if (opts.align) this.items(opts.align);
     if (opts.justify) this.justify(opts.justify);

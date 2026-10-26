@@ -28,7 +28,7 @@ export type ListDetailOpts = ListDetailOptions;
  * var md = ListDetail.new(Text.new("list"), Text.new("detail"), {"defaultPx": 200})
  * ```
  *
- * @wren-control icon=library size=320x200 min=60x40 omit=flow,gridColumns
+ * @wren-control icon=library size=320x200 min=60x40
  * @wren-category Layout
  */
 export class ListDetail extends SplitView {

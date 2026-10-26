@@ -137,7 +137,7 @@ class Lists {
 // arrow keys report a row through `onRowClick`, Enter and a double-click
 // through `onRowDblClick`. `persist(key)` remembers the columns' order,
 // widths and sorting.
-class DataTable is Box {
+class DataTable is Widget {
   // Makes an empty table (no columns, no rows).
   construct new()
 
@@ -616,7 +616,7 @@ class ListView is Widget {
 
 // A ListView's row around a program's content: `leading`/`trailing` widgets,
 // a `rule` under it, the hover and selected wash.
-class ListViewRow is Box {
+class ListViewRow is Widget {
   // A widget at the row's start (a glyph, a checkbox).
   leading() as ListViewRow
 
@@ -645,7 +645,7 @@ class ListViewRow is Box {
 // with labels (`entries`), or one-line texts through the classic options face
 // (`options`, `addOption`, `sorted`, `selectedIndex`, …), whose values are
 // their indexes.
-class Select is Box {
+class Select is Widget {
   // Makes a drop-down list of options.
   construct new()
 
@@ -1049,7 +1049,7 @@ class Repeater is Widget {
 // A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its
 // `value` is the picked row's id; a pick — even of the row already picked —
 // reports it through `onChange`.
-class Sidebar is Box {
+class Sidebar is Widget {
   // Makes the rail with its groups of rows, none picked.
   construct new()
 

@@ -3,8 +3,8 @@
 
 import { defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { PressSample } from "../toolkit/PressSample.ts";
+import { Widget } from "../toolkit/Widget.ts";
 import { WindowFrameInsets } from "./WindowFrameInsets.ts";
 
 export const WindowFramePreview = defineClass("WindowFramePreview", {
@@ -13,7 +13,7 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
   description:
     "A picture of an application window's frame around one client widget, for a designer: the chrome real windows wear, drawn around the designer's surface. It is not a window; a press on its titlebar is reported, and nothing acts. An `Artboard` makes one around its surface (`windowFrame`).",
   docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/tools" for Artboard\nvar frame = Artboard.new().surface(Box.new()).windowFrame().look({"title": "Form1"})\nframe.clientSize({"width": 320, "height": 200})\n```',
-  extends: Box,
+  extends: Widget,
   methods: {
     look: method(
       {

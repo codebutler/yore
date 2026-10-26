@@ -60,7 +60,7 @@ export interface SidebarItemContext {
  * @wren-control icon=sidebar size=160x220 min=60x40 event=Change
  * @wren-category Lists
  */
-export class Sidebar extends Box {
+export class Sidebar extends Widget {
   readonly #current: Signal<string | null> = signal<string | null>(null);
   readonly #changeCallbacks: Array<(value: string) => void> = [];
   readonly #contextCallbacks: Array<(context: SidebarItemContext) => void> = [];
@@ -77,7 +77,7 @@ export class Sidebar extends Box {
 
   /** Makes the rail with its groups of rows, none picked. */
   constructor(groups: readonly SidebarGroup[] = []) {
-    super();
+    super("box");
     this.flexCol()
       .scrollY()
       .thinScrollbar()

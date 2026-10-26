@@ -86,7 +86,7 @@ import { TextArea } from "./text-area.ts";
 import type { TextControl } from "./text-control.ts";
 import {
   type DragSample,
-  type Widget,
+  Widget,
   accentColor,
   buttonColor,
   foregroundColor,
@@ -379,7 +379,7 @@ interface RowEntry {
  * @wren-control icon=proportions size=220x260 min=120x80 event=Edit
  * @wren-category Lists
  */
-export class PropertyGrid extends Box {
+export class PropertyGrid extends Widget {
   readonly #sections: Signal<readonly PropertySection[]> = signal<readonly PropertySection[]>([]);
   readonly #values: Signal<PropertyValues> = signal<PropertyValues>({});
   readonly #defaults: Signal<PropertyValues | null> = signal<PropertyValues | null>(null);
@@ -418,7 +418,7 @@ export class PropertyGrid extends Box {
   /** An empty grid. `persistKey` stores the name column's width and the
    *  description pane's height under that key. */
   constructor(opts: PropertyGridOptions = {}) {
-    super();
+    super("box");
     this.#persistKey = opts.persistKey;
     const stored = this.#persistKey
       ? Number.parseFloat(readPersistentValue(`yore-splitter.${this.#persistKey}.columns`) ?? "")

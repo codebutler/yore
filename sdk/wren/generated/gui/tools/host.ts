@@ -15,13 +15,13 @@ import type { PropertySpec as S_PropertySpec } from "../../../../gui/internal/wi
 import type { DocTree as U_DocTree } from "../../../../gui/internal/document-layout-model.ts";
 import type { DockAnchor as U_DockAnchor } from "../../../../gui/internal/dock-layout-model.ts";
 import type { DockTree as U_DockTree } from "../../../../gui/internal/dock-layout-model.ts";
-import { membersBox } from "../toolkit/host.ts";
+import { membersWidget } from "../toolkit/host.ts";
 import { wrapButton } from "../toolkit/host.ts";
 import { wrapMenu } from "../toolkit/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 
 export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.PropertyGrid> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -137,7 +137,7 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
 };
 export const wrapPropertyGrid = handleClass(D.PropertyGrid, M.PropertyGrid, membersPropertyGrid);
 export const membersToolPalette = (o: M.ToolPalette): ClassImpl<typeof D.ToolPalette> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -234,7 +234,7 @@ export const membersToolPalette = (o: M.ToolPalette): ClassImpl<typeof D.ToolPal
 };
 export const wrapToolPalette = handleClass(D.ToolPalette, M.ToolPalette, membersToolPalette);
 export const membersArtboard = (o: M.Artboard): ClassImpl<typeof D.Artboard> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -290,7 +290,7 @@ export const wrapArtboard = handleClass(D.Artboard, M.Artboard, membersArtboard)
 export const membersWindowFramePreview = (
   o: M.WindowFramePreview,
 ): ClassImpl<typeof D.WindowFramePreview> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -380,7 +380,7 @@ export const wrapWindowFramePreview = handleClass(
   membersWindowFramePreview,
 );
 export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayout> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -511,7 +511,7 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
 };
 export const wrapDockLayout = handleClass(D.DockLayout, M.DockLayout, membersDockLayout);
 export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.DesignSurface> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -707,7 +707,7 @@ export const wrapDesignSurface = handleClass(
   membersDesignSurface,
 );
 export const membersDocumentTabs = (o: M.DocumentTabs): ClassImpl<typeof D.DocumentTabs> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -783,7 +783,7 @@ export const membersDocumentTabs = (o: M.DocumentTabs): ClassImpl<typeof D.Docum
 };
 export const wrapDocumentTabs = handleClass(D.DocumentTabs, M.DocumentTabs, membersDocumentTabs);
 export const membersDocumentLayout = (o: M.DocumentLayout): ClassImpl<typeof D.DocumentLayout> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props, key: { get: () => nul(o.key) } },
     methods: {

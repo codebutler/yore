@@ -1,5 +1,5 @@
 /** A complete Remote Desktop viewer session in one retained widget. */
-import { Box, Canvas, effect, windowColor, type Window } from "../gui/toolkit.ts";
+import { Widget, Box, Canvas, effect, windowColor, type Window } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
 import { promptDialog } from "../system/dialog.ts";
 import { isPageHidden, onPageHide, onVisibilityChange } from "../system/host-lifecycle.ts";
@@ -18,7 +18,7 @@ import { remoteKeyChord } from "./remote-desktop/internal/key-chord.ts";
  * this widget discovers the verified advertisement and owns approval,
  * transport, input, frames, control leases, and disposal for that session.
  */
-export class RemoteDesktopSurface extends Box {
+export class RemoteDesktopSurface extends Widget {
   readonly #window: Window;
   readonly #pubkey: string;
   readonly #invite?: string;
@@ -48,7 +48,7 @@ export class RemoteDesktopSurface extends Box {
     invite?: string,
     acquireDirectory: typeof acquireRemoteDesktopDirectory = acquireRemoteDesktopDirectory,
   ) {
-    super();
+    super("box");
     this.#window = ownerWindow;
     this.#pubkey = pubkey;
     this.#invite = invite;

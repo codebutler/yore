@@ -3,7 +3,6 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { DataTableBackgroundContextMenuInfo } from "./DataTableBackgroundContextMenuInfo.ts";
 import { DataTableRowBuiltEvent } from "./DataTableRowBuiltEvent.ts";
 import { DataTableRowClick } from "./DataTableRowClick.ts";
@@ -17,7 +16,7 @@ export const DataTable = defineClass("DataTable", {
   description:
     "A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.",
   docs: '```wren\nimport "gui/lists" for DataTable\nvar t = DataTable.new().columns([\n  {"id": "name", "header": "Name", "sortable": true, "width": 160},\n  {"id": "size", "header": "Size", "align": "right", "width": 80}\n]).data([\n  {"id": "a", "cells": ["notes.txt", "2 KB"], "sortKeys": ["notes.txt", 2048]},\n  {"id": "b", "cells": ["photo.png", "1 MB"], "sortKeys": ["photo.png", 1048576]}\n])\nt.onRowClick {|e| System.print(e.id) }\nSystem.print(t.visibleRowIds()) //> [a, b]\n```',
-  extends: Box,
+  extends: Widget,
   constructors: { new: ctor({}, "Makes an empty table (no columns, no rows).", { host: true }) },
   props: {
     empty: prop(t.string, 'The note shown while it has no rows ("" shows none).', {

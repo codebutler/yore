@@ -5,8 +5,8 @@ import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bi
 import { compact, handleClass, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/bars.ts";
 import * as D from "./index.ts";
-import { membersBox } from "../toolkit/host.ts";
 import { membersButton } from "../toolkit/host.ts";
+import { membersWidget } from "../toolkit/host.ts";
 import { wrapButton } from "../toolkit/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
@@ -27,7 +27,7 @@ export const membersStatusToggle = (o: M.StatusToggle): ClassImpl<typeof D.Statu
 };
 export const wrapStatusToggle = handleClass(D.StatusToggle, M.StatusToggle, membersStatusToggle);
 export const membersNavGroup = (o: M.NavGroup): ClassImpl<typeof D.NavGroup> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: {
       ...base.props,
@@ -70,7 +70,7 @@ export const wrapNavGroup = handleClass(D.NavGroup, M.NavGroup, membersNavGroup)
 export const membersToolbarSeparator = (
   o: M.ToolbarSeparator,
 ): ClassImpl<typeof D.ToolbarSeparator> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapToolbarSeparator = handleClass(
@@ -79,7 +79,7 @@ export const wrapToolbarSeparator = handleClass(
   membersToolbarSeparator,
 );
 export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -116,12 +116,12 @@ export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> 
 };
 export const wrapSegmented = handleClass(D.Segmented, M.Segmented, membersSegmented);
 export const membersToolbar = (o: M.Toolbar): ClassImpl<typeof D.Toolbar> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapToolbar = handleClass(D.Toolbar, M.Toolbar, membersToolbar);
 export const membersStatusBar = (o: M.StatusBar): ClassImpl<typeof D.StatusBar> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapStatusBar = handleClass(D.StatusBar, M.StatusBar, membersStatusBar);

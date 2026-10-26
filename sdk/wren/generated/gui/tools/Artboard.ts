@@ -5,7 +5,6 @@ import { ctor, defineClass, event, method, prop } from "../../../bindings/define
 import { t } from "../../../bindings/types.ts";
 import { ArtboardResize } from "./ArtboardResize.ts";
 import { ArtboardSize } from "./ArtboardSize.ts";
-import { Box } from "../toolkit/Box.ts";
 import { DesignSurface } from "./DesignSurface.ts";
 import { Widget } from "../toolkit/Widget.ts";
 import { WindowFramePreview } from "./WindowFramePreview.ts";
@@ -16,7 +15,7 @@ export const Artboard = defineClass("Artboard", {
   description:
     "A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop, with optional resize handles. The size is the program's: a handle drag reports proposals, and the program applies a commit by setting `surfaceSize`.",
   docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/tools" for Artboard\nvar board = Artboard.new().surface(Box.new()).surfaceSize({"width": 320, "height": 200})\nboard.resizable({"snap": 10})\nboard.onSurfaceResize {|e|\n  if (e.phase == "commit") board.surfaceSize({"width": e.width, "height": e.height})\n}\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor({}, "An empty backdrop; give it a `surface` and a `surfaceSize`.", { host: true }),
   },

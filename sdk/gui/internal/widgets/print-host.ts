@@ -17,7 +17,7 @@
 
 import type { PrintOptions } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import { Box } from "./box.ts";
+import { Widget } from "./widget.ts";
 import { Image } from "./image.ts";
 
 /** The longest a print waits for its pictures, ms: a picture that never
@@ -39,12 +39,12 @@ function loadingImages(root: WidgetNode): Image[] {
 /** An invisible place for what is only for paper: `Window.printContent`
  *  puts content in its window's host and prints it without ever showing it.
  *  Programs print through the window, never a host of their own. */
-export class PrintHost extends Box {
+export class PrintHost extends Widget {
   #content: WidgetNode | null = null;
 
   /** Makes an empty, zero-size host. */
   constructor() {
-    super();
+    super("box");
     this.absolute().left(0).top(0).w(0).h(0).clip().inert();
   }
 

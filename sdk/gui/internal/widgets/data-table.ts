@@ -143,7 +143,7 @@ type T = DataTableRow;
  * @wren-control icon=data-table size=320x160 min=60x40 event=RowClick
  * @wren-category Lists
  */
-export class DataTable extends Box {
+export class DataTable extends Widget {
   readonly #model: TableGridModel<T>;
   #columns: readonly DataTableColumn[] = [];
   #rowClick: ((click: DataTableRowClick) => void)[] = [];
@@ -186,7 +186,7 @@ export class DataTable extends Box {
 
   /** Makes an empty table (no columns, no rows). */
   constructor() {
-    super("scroll-region");
+    super("box", "scroll-region");
     this.grow()
       .minW(0)
       .minH(0)

@@ -3,9 +3,9 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { Color } from "../../std/color/Color.ts";
 import { ColorChange } from "./ColorChange.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const ColorPickerPanel = defineClass("ColorPickerPanel", {
   module: "gui/values",
@@ -13,7 +13,7 @@ export const ColorPickerPanel = defineClass("ColorPickerPanel", {
   description:
     'The picker body: palette grid, theme row, recents, a hex field and the "Different in dark mode" split.',
   docs: "Mounted inside a popover by `ColorPicker`, or directly by a dialog that\nwants the picker always-on (`colorDialog`). It owns the provisional value\nand reports every change; it never mutates anything.",
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       {

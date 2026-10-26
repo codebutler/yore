@@ -3,7 +3,6 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { Color } from "../../std/color/Color.ts";
 import { Length } from "../toolkit/Length.ts";
 import { StyledDocument } from "../styled-document/StyledDocument.ts";
@@ -15,7 +14,7 @@ export const MarkdownView = defineClass("MarkdownView", {
   description:
     "A styled document, rendered: headings, lists, tables, code, quotes and images, in a readable look (Help's by default).",
   docs: '```wren\nimport "gui/content" for MarkdownView\nimport "gui/styled-document" for StyledDocument\nvar page = MarkdownView.new(StyledDocument.markdown("# Hello\\n\\nSome *text*."))\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       { document: t.optional(t.value(StyledDocument)) },

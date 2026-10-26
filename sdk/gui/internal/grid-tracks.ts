@@ -16,6 +16,15 @@ export function parseFrTracks(text: string): Length[] {
   });
 }
 
+/** The `fr` tracks of `text`, or none (automatic rows) when it is not a Row Sizes value. */
+export function frTracksOrNone(text: string): Length[] {
+  try {
+    return parseFrTracks(text);
+  } catch {
+    return [];
+  }
+}
+
 /** Whether `text` is a Row Sizes value (empty included). */
 export function validFrTracks(text: string): boolean {
   try {

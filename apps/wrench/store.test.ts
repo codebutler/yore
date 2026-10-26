@@ -1104,6 +1104,29 @@ describe("grid Row Sizes in the designer", () => {
     expect(store.items.get()[0]!.flow!.rowSizes).toBeUndefined();
   });
 
+  test("Properties refuses Row Sizes that are not shares and leaves the document alone", () => {
+    const store = createWrenchStore(gridForm());
+    store.selection.set(["g"]);
+    const before = store.doc.get();
+    for (const key of ["gridRowSizes", "mobile:gridRowSizes"]) {
+      const message = store.editProperty({ key, value: "abc", phase: "commit" });
+      expect(message).toMatch(/"abc" is not a positive number/);
+      expect(store.doc.get()).toBe(before);
+    }
+    // A half-typed preview is not applied, and does not complain.
+    expect(store.editProperty({ key: "gridRowSizes", value: "1 -", phase: "preview" })).toBeNull();
+    expect(store.doc.get()).toBe(before);
+    // A good one stores on the desktop and as a mobile override.
+    expect(
+      store.editProperty({ key: "gridRowSizes", value: " 1  3 ", phase: "commit" }),
+    ).toBeNull();
+    expect(store.doc.get().controls[0]!.props.gridRowSizes).toBe(" 1  3 ");
+    expect(
+      store.editProperty({ key: "mobile:gridRowSizes", value: "2", phase: "commit" }),
+    ).toBeNull();
+    expect(store.doc.get().controls[0]!.mobile?.gridRowSizes).toBe("2");
+  });
+
   test("the mobile preview shows the mobile document's flow", () => {
     const doc = setMobileOverride(gridForm(), "g", "gridRowSizes", "3 1");
     const store = createWrenchStore(doc);

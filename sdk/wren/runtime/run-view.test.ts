@@ -83,6 +83,16 @@ describe("run view grid rows", () => {
     // Not in a grid: ignored.
     expect(rows(setProp(doc, "c_row", "flow", "column"))).toBeUndefined();
   });
+  test("a stored Row Sizes the Box refuses leaves automatic rows; the form still builds", () => {
+    let doc = flowForm();
+    doc = setProp(doc, "c_row", "flow", "grid");
+    for (const bad of ["abc", "1 x", "0", "-1"])
+      expect(rows(setProp(doc, "c_row", "gridRowSizes", bad))).toBeUndefined();
+    // The rest of the Box and its children are still there.
+    const view = buildRunView(BUILTIN_CONTROLS, setProp(doc, "c_row", "gridRowSizes", "abc"));
+    expect(view.form.childNodes[0]!.childNodes.length).toBeGreaterThan(0);
+    view.dispose();
+  });
 });
 
 describe("run view flow", () => {

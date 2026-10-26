@@ -68,6 +68,7 @@ import {
   modesOf,
   parseAnchor,
   anchorValue,
+  parseFrTracks,
 } from "../../sdk/wren/runtime/layout.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { FORM_EVENTS, USER_CONTROL_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
@@ -975,6 +976,16 @@ export function applyPropertyEdit(
     throw new PropertyEditError(`${spec.label} is read-only here. ${spec.description}`);
   const next = coerce(spec, value, phase !== "preview");
   const controls = selectedControls(doc, ids);
+  // A grid's Row Sizes are shares: text the Box would refuse is never stored
+  // (a half-typed preview is just not applied).
+  if (key === "gridRowSizes" && controls.length && typeof next === "string") {
+    try {
+      parseFrTracks(next);
+    } catch (error) {
+      if (phase === "preview") return doc;
+      throw new PropertyEditError((error as Error).message);
+    }
+  }
   const event = eventOfKey(key);
   if (event !== null && next === NEW_HANDLER)
     throw new PropertyEditError("Name the new handler first.");

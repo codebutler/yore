@@ -16,7 +16,11 @@
 
 import type { PropValue } from "./controls/types.ts";
 import { validFrTracks } from "../../gui/internal/grid-tracks.ts";
+
 import { Sizing, type AxisSizing, type WidgetSizing } from "../../gui/sizing.ts";
+
+// A grid's Row Sizes rule, for the designer's edit check.
+export { parseFrTracks } from "../../gui/internal/grid-tracks.ts";
 
 export type SizingMode = "fixed" | "hug" | "fill";
 export const SIZING_MODES: readonly SizingMode[] = ["fixed", "hug", "fill"];

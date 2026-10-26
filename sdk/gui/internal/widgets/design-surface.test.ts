@@ -655,7 +655,10 @@ describe("flow containers", () => {
       { unit: "fraction", value: 1 },
       { unit: "fraction", value: 1 },
     ]);
-    // Back to automatic rows, and a column flow takes none.
+    // A value a script hands in that is not shares gives automatic rows, not an error.
+    s.items.set([{ ...grid, flow: { ...grid.flow, rowSizes: "1 x" } }, { ...a }, { ...b }]);
+    expect(layer().state.layout.rowTracks).toBeUndefined();
+    // Back to automatic rows.
     s.items.set([grid, { ...a }, { ...b }]);
     expect(layer().state.layout.rowTracks).toBeUndefined();
     s.mounted.dispose();

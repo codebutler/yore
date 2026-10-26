@@ -25,6 +25,7 @@ import {
   Select,
 } from "../../../gui/toolkit.ts";
 import * as Toolkit from "../../../gui/toolkit.ts";
+import { storage } from "../../../system/prefs/app-state.ts";
 import { literalCaption } from "../../../gui/internal/mnemonic.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { Font } from "../../../std/font.ts";
@@ -614,7 +615,18 @@ export function widgetControlType(design: DesignerControl): ControlType {
         return false;
       return !(widget instanceof Text && key === "text") && read(row) === value;
     };
-    for (const [key, value] of Object.entries(props)) if (!unchanged(key, value)) put(key, value);
+    // A stored value its setter refuses (a hand-edited file, an older save, a
+    // mobile override) leaves that row at the widget's own value; the rest of
+    // the control, and so the form, still builds.
+    for (const [key, value] of Object.entries(props)) {
+      if (unchanged(key, value)) continue;
+      try {
+        put(key, value);
+      } catch (error) {
+        if (storage.get("yore.wrench.propsDebug") === "1")
+          console.debug("[wrench-props]", `${key} = ${JSON.stringify(value)} refused:`, error);
+      }
+    }
     if (mode === "design") designOutline(widget);
     const handle = wrapWidget.wrap(widget);
     return {

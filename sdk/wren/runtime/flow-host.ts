@@ -6,7 +6,7 @@
 import { Box, type Widget } from "../../gui/toolkit.ts";
 import type { PropValue } from "./controls/types.ts";
 import { hostSizing, placedSizing, type ControlModes, type FlowProps } from "./layout.ts";
-import { parseFrTracks } from "../../gui/internal/grid-tracks.ts";
+import { frTracksOrNone } from "../../gui/internal/grid-tracks.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 /** Put `flow` onto a box (a new layer, or one already on screen). */
@@ -18,7 +18,7 @@ export function applyFlow<W extends Widget>(layer: W, flow: FlowProps): W {
         ? layer.flexRow()
         : layer.flexCol();
   return flowed
-    .gridRows(flow.direction === "grid" && flow.rowSizes ? parseFrTracks(flow.rowSizes) : [])
+    .gridRows(flow.direction === "grid" && flow.rowSizes ? frTracksOrNone(flow.rowSizes) : [])
     .items(flow.align)
     .justify(flow.justify)
     .gap(flow.gap)

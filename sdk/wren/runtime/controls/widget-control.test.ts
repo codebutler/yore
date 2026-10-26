@@ -70,16 +70,18 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     for (const kind of CONTROL_TYPES) {
       for (const spec of kind.props) {
         if (spec.key === "name" || ["left", "top", "width", "height"].includes(spec.key)) continue;
-        // Row Sizes refuses text that is not shares ("Changed"); box.test.ts holds it.
-        if (spec.key === "gridRowSizes") continue;
         // A fresh control per row: a range's min would clamp its value.
         const instance = kind.build("run", kind.defaultProps("x1"));
         const current = instance.get(spec.key);
-        const next = another(
-          spec.kind,
-          current,
-          "options" in spec ? spec.options.map((o) => o.value) : undefined,
-        );
+        // Row Sizes takes shares, not any text.
+        const next =
+          spec.key === "gridRowSizes"
+            ? "1 2"
+            : another(
+                spec.kind,
+                current,
+                "options" in spec ? spec.options.map((o) => o.value) : undefined,
+              );
         if (next === undefined) skipped.push(`${kind.type}.${spec.key}`);
         else {
           instance.set(spec.key, next);

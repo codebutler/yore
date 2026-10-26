@@ -27,7 +27,7 @@ import {
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { perfPhase } from "../../../platform/perf-debug.ts";
 import { Sizing, type AxisSizing, type SizingMode } from "../../sizing.ts";
-import { parseFrTracks } from "../grid-tracks.ts";
+import { frTracksOrNone } from "../grid-tracks.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Text } from "./text.ts";
@@ -623,7 +623,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         )
           .items(flow.align)
           .justify(flow.justify)
-          .gridRows(flow.direction === "grid" && flow.rowSizes ? parseFrTracks(flow.rowSizes) : [])
+          .gridRows(flow.direction === "grid" && flow.rowSizes ? frTracksOrNone(flow.rowSizes) : [])
           .gap(flow.gap)
           .p(flow.padding);
       }

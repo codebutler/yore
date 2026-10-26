@@ -11,8 +11,9 @@ summary: >
   beat the theme accent, so an earlier fix had swapped it for a plainer one.
 ---
 
-The report was two lines: Amp has the wrong fonts in the Skia renderer, and
-its marquee doesn't work. Both were true. Neither was where it first looked.
+Start a track in Amp under `?renderer=skia` and the now-playing title just sits
+there, cut off mid-word, and the readouts aren't the pixel face Amp was built
+with. Two bugs, it turned out, and neither was where it first looked.
 
 ## Two renderers, one wrong picture
 

@@ -1,0 +1,53 @@
+docs/wren/SIGNATURES.md
+  s_b728a7805eb190::t_59cb1fb0f12cb6 2997
+  s_b728a7805eb190::t_8b6b64295d6a33 2818-2821,2824-2825,2952,2954
+sdk/wren/generated/gui/toolkit/host.ts
+  s_b728a7805eb190::t_8b6b64295d6a33 373,377,502
+sdk/gui/internal/widgets/widget-properties.test.ts
+  s_b728a7805eb190::t_21c3007b2e9ae3 13
+  s_b728a7805eb190::t_300aaa8a699fbe 179-202
+sdk/gui/internal/widgets/button.ts
+  s_b728a7805eb190::t_8b6b64295d6a33 109
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_b728a7805eb190::t_300aaa8a699fbe 192-203,205-214
+  s_b728a7805eb190::t_9cfc260c03fc79 204
+sdk/wren/generated/designer/Button.ts
+  s_b728a7805eb190::t_8b6b64295d6a33 45-53,118-126,223-231
+sdk/wren/generated/designer/Box.ts
+  s_b728a7805eb190::t_8b6b64295d6a33 97-104
+  s_b728a7805eb190::t_7b42323f42f5af 96
+docs/wren/declarations/gui/toolkit.wren
+  s_b728a7805eb190::t_8b6b64295d6a33 550-561,572-577,1048-1051,1055-1057,1204
+  s_b728a7805eb190::t_59cb1fb0f12cb6 1202-1203
+  s_b728a7805eb190::t_562f41518bd4b9 1058,1205
+sdk/gui/internal/widgets/text.ts
+  s_b728a7805eb190::t_8b6b64295d6a33 81
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_b728a7805eb190::t_59cb1fb0f12cb6 974
+  s_b728a7805eb190::t_8b6b64295d6a33 97-102,108-110,766,768-772,775,777-781,969-973
+sdk/gui/internal/widgets/box.ts
+  s_b728a7805eb190::t_8b6b64295d6a33 30
+sdk/wren/generated/designer/Text.ts
+  s_b728a7805eb190::t_8b6b64295d6a33 83-91,156-164,283-291
+sdk/gui/internal/widgets/widget.ts
+  s_b728a7805eb190::t_e318065bd64149 1476-1477,1479-1480
+  s_b728a7805eb190::t_8b6b64295d6a33 1205,1221
+  s_b728a7805eb190::t_91b16b8e6f8379 34,1199-1204,1206-1209,1215-1220,1222-1224,1478,1481
+  s_b728a7805eb190::t_2f419b475ddb05 1225,1482
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06bca2653c612b037f81c5d65da35f8a04b19b06",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -240,7 +240,7 @@ test("a child resize that changes nothing the app shows does not reflow", () => 
   expect(measures()).toBeGreaterThan(before);
 });
 
-test("a toolbar's buttons keep the focus where it was when pressed, and are no tab stop to hand out", () => {
+test("a toolbar's buttons keep the focus where it was when pressed", () => {
   const renderer = new RecordingRenderer();
   const tool = new Button().look("tool").icon("pause").tooltip("Pause");
   const form = new Button("OK");
@@ -271,9 +271,6 @@ test("a toolbar's buttons keep the focus where it was when pressed, and are no t
   // An ordinary button still takes the focus when pressed.
   renderer.mounts[1]!.inputs.button(press(form.id, 2));
   expect(renderer.focusRequests.map((r) => r.id)).toContain(form.id);
-  // A button is a tab stop; the toolbar holding it is not.
-  expect(widgetKernel(tool).tabStop).toBe(true);
-  expect(widgetKernel(bar).tabStop).toBe(false);
   mounted.dispose();
   formMount.dispose();
 });

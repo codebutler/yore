@@ -96,7 +96,6 @@
 
 import type { JsonValue } from "../../std/json-value.ts";
 import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
-import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import {
   mountDesktopLayer,
   type DesktopLayer,
@@ -1704,10 +1703,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       });
       applyModality();
     }
-    // VB6 gives the first control in Tab order the focus when a form shows.
-    const first = [...view.controls.values()].find(canFocus);
-    if (first) first.instance.focus();
-    else view.focusForm();
   }
 
   /** Put form `f` full-desktop as a made visual's layer (G5): no window,
@@ -2214,7 +2209,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const id = c.spec.id;
     const from = formOfControl.get(id);
     if (from?.view?.controls.get(id)) {
-      moveFocusFrom(from, c);
       from.view.removeControl(id);
       formOfControl.delete(id);
       refreshLabels(from);
@@ -2910,7 +2904,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** A key on the control it came up through (if any), then on the form,
-   *  which hears every key in its window (VB6's KeyPreview, always on). */
+   *  which hears every key in its window, as a window's onKeyStroke does. */
   function raiseKey(f: RunForm, from: RunControl | null, sample: KeyStrokeSample, serial?: number) {
     const type = sample.kind === "down" ? "KeyDown" : "KeyUp";
     const extra = serial === undefined ? {} : { serial };
@@ -2919,25 +2913,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     fire(f, null, type, formSample(f, type, { e: sample }, extra));
   }
 
-  /** VB6: disabling or hiding the focused control moves the focus to the
-   *  next one in Tab order — or to the form, so keys still reach it. */
-  function moveFocusFrom(f: RunForm, c: RunControl): void {
-    if (f.focusedId !== c.spec.id) return;
-    const next = nextFocusable(f, c);
-    if (next && next !== c) next.instance.focus();
-    else f.view?.focusForm();
-  }
-
-  /** The next control after `from` in Tab order that can take the focus. */
-  function nextFocusable(f: RunForm, from: RunControl): RunControl | null {
-    const order = [...(f.view?.controls.values() ?? [])];
-    const start = order.indexOf(from);
-    for (let k = 1; k <= order.length; k++) {
-      const c = order[(start + k) % order.length]!;
-      if (canFocus(c)) return c;
-    }
-    return null;
-  }
   /** Visible, enabled, and not inside a hidden or disabled container. */
   function activatable(c: RunControl): boolean {
     return canActivateControl({
@@ -2945,20 +2920,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       enabled: c.instance.widget.isEnabled(),
       reachable: formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true,
     });
-  }
-  /** A control the form hands the focus to: one Tab stops on. A toolbar, a
-   *  canvas or a label is not one, and neither is a button that keeps the
-   *  focus when pressed (a toolbar's, `pressFocus: "keep"`): it acts on what
-   *  the keyboard is on. With none, the form itself takes the keys. */
-  function canFocus(c: RunControl): boolean {
-    const kind = types.type(c.spec.type);
-    const widget = widgetKernel(c.instance.widget);
-    return (
-      activatable(c) &&
-      kind.events.some((e) => e.name === "Focus") &&
-      widget.tabStop &&
-      widget.state.control.pressFocus !== "keep"
-    );
   }
 
   /** Every key stroke in a run window, after the focused control's host

@@ -530,9 +530,6 @@ export class WidgetNode {
           get sizingValue() {
             return node.sizingValue;
           },
-          get tabStop() {
-            return sequentialTabStop(node);
-          },
           paint: (changes) => node.paint(changes),
           content: (changes) => node.content(changes),
           control: (changes) => node.control(changes),
@@ -1813,6 +1810,12 @@ export class WidgetNode {
 
   /** Postcommit reactive publication hook overridden by Window. */
   _publishWindowFrameState(_revision: number): void {}
+
+  /** The widget that hears a key typed into this mounted root while nothing
+   *  in it has the focus (a window frame: its content). Null: none. */
+  _rootKeyTarget(): WidgetNode | null {
+    return null;
+  }
 
   _publishLifecycle(): void {}
 
@@ -3871,6 +3874,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
         meta: input.meta,
       },
     });
+
+  rootKey = (input: KeyInput): WidgetEventResponse => {
+    const target = this.node._rootKeyTarget();
+    if (!target || target._root !== this || !this.#windowRootInputAvailable())
+      return { type: "ignored" };
+    return this.publicKey(target.id, input);
+  };
 
   localKeyContext = (id: WidgetId, _input: KeyInput): boolean => this.#find(id)?.kind === "slider";
 

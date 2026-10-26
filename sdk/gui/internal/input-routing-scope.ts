@@ -33,6 +33,10 @@ export interface RootKeyRoute {
   readonly restoreFocus: (id: FocusOwner<RootKeyRoute>["id"]) => boolean;
   readonly localKeyContext?: (id: FocusOwner<RootKeyRoute>["id"], input: KeyInput) => boolean;
   readonly publicKey: (id: FocusOwner<RootKeyRoute>["id"], input: KeyInput) => WidgetEventResponse;
+  /** A key with no focused widget, as the selected root's own key stroke:
+   *  a window hears the keys typed into it whether or not anything inside
+   *  it has the focus. */
+  readonly rootKey?: (input: KeyInput) => WidgetEventResponse;
   readonly shortcut: (input: KeyInput) => WidgetEventResponse;
   readonly rendererDefault: (
     id: FocusOwner<RootKeyRoute>["id"],
@@ -397,10 +401,11 @@ export class InputRoutingScope {
         ? { ...input, inLocalControl: true }
         : input;
     let response: WidgetEventResponse = { type: "ignored" };
+    const lead = route.lead.root;
     if (owner) response = owner.root.publicKey(owner.id, routedInput);
+    else if (lead?.rootKey) response = lead.rootKey(routedInput);
     if (!current()) return { ...stale(), handled: response.type !== "ignored", response };
 
-    const lead = route.lead.root;
     const shortcutResponse =
       response.type === "ignored" && routedInput.kind === "down" && lead
         ? lead.shortcut(routedInput)

@@ -60,6 +60,18 @@ export class WindowFrameNode extends Widget {
     return result.result;
   }
 
+  #content: WidgetNode | null = null;
+
+  /** The window's content: it hears the keys typed into the window while
+   *  nothing inside it has the focus, as it hears its children's. */
+  setContent(content: WidgetNode): void {
+    this.#content = content;
+  }
+
+  override _rootKeyTarget(): WidgetNode | null {
+    return this.#content;
+  }
+
   /** The handler that hears the window's keys before its content (null: none). */
   setKeyHandler(handler: WindowKeyHandler | null): void {
     this.setWindowKeyHandler(handler);

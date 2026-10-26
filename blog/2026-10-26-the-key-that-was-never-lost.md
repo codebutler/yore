@@ -27,8 +27,8 @@ Both reports turned out to be true, and neither was what it looked like.
 
 The toy games are Wrench projects now (`apps/wrench/samples/*.wrench`), so
 the key path runs through Wrench's run window: a control's widget reports a
-key stroke, the runtime fires the control's `KeyDown`, then the form's
-(VB6's KeyPreview, always on). `localStorage["yore.wrench.runDebug"]="1"`
+key stroke, the runtime fires the control's `KeyDown`, then the form's,
+which hears every key in its window. `localStorage["yore.wrench.runDebug"]="1"`
 traces every hop, so I turned it on, opened Chomp on Skia, and sent
 `ArrowLeft` over raw CDP:
 
@@ -108,28 +108,40 @@ Converting Chomp to the toolbar layout broke it on the DOM renderer in a
 new way: the keys no longer arrived at all. `document.activeElement` was
 `BODY`.
 
-Wrench's run window does what VB6 did: when a form shows, it focuses the
-first control in Tab order that can take focus. Its test for "can take
+Wrench's run window copied a rule from VB6: when a form shows, it focuses
+the first control in Tab order that can take focus. Its test for "can take
 focus" was "has a `Focus` event", and every widget control has one. So the
 first control was the Toolbar. Skia let the Toolbar take focus. The DOM
 called `.focus()` on a `<div>` with no tabindex, which silently does
 nothing. With the old layout the first control happened to be a real
 button, which is why nobody had noticed.
 
-Wrench now asks the kernel's own question. `widgetKernel(node).tabStop` is
-the same predicate the kernel uses to build Tab order (a natural stop, or a
-declared `tabIndex`, `focusable` or `focusStop`), and a button that keeps
-focus on press isn't one the form hands out either. Chomp, Tetris and
-Serpent now have no such control, so the form box itself takes the
-keyboard. It declares `tabIndex(-1)`, so both renderers accept it. One
-control run per renderer confirmed it: launch, press an arrow, and the log
-shows `Form KeyDown` with no control in front of it.
+My first fix taught the Wren runtime the kernel's tab-stop rule. Review
+pushed back on the premise: a language runtime has no business deciding
+focus, and Wrench apps are meant to behave exactly like TypeScript apps.
+A TypeScript app's window doesn't focus a first
+control when it opens, doesn't move the focus when the focused control goes
+away, and has no form box that holds the focus as a fallback. It still gets
+its keys, because the window's key handler hears keys while nothing in it
+has the focus.
 
-I left one gap in place on purpose. Skia still accepts a focus request on a
-widget that declares no stop, where the DOM refuses it. Closing that in
-shared policy would affect VectorCanvas, the editors and terminals, which
-the Skia renderer focuses directly, so it gets its own ticket instead of
-riding along here.
+The catch was that only `Window.onKey`, the window's shortcut handler,
+heard those keys, and only keydowns. A window's `onKeyStroke`, which is
+what Wrench forms listen on and which carries KeyUp too, heard keys only
+when they bubbled up from a focused widget. So the gap was in the toolkit,
+not in Wrench. Now a key with no focus owner goes to the selected window's
+content as its own key stroke, down and up, before the shortcut handler
+(`rootKey` in the input route; the window frame names its content with
+`_rootKeyTarget()`). Then the Wren runtime's focus code could all go:
+`canFocus`, `nextFocusable`, `moveFocusFrom`, `focusForm`, and the form
+box's `tabIndex(-1)`. One run per renderer confirmed it: launch Chomp,
+Tetris or Serpent, press an arrow, and the log shows `Form KeyDown` and
+`Form KeyUp` with nothing focused.
+
+One gap is still open. Skia accepts a focus request on a widget that
+declares no stop, where the DOM refuses it. Closing that in shared policy
+would affect VectorCanvas, the editors and terminals, which the Skia
+renderer focuses directly, so it gets its own ticket.
 
 ## The convention had a cost
 
@@ -186,9 +198,10 @@ the card-table library's.
 - **A regression test has to reach the bad state.** Mine passed with the
   fix removed because it acted before the game settled into the state
   that caused the bug.
-- **When two renderers disagree about focus, ask the kernel what's
-  focusable.** Don't let either renderer's leniency define the answer.
-  Skia's leniency hid a predicate that had always been too broad.
+- **When a layer above the toolkit grows its own copy of a toolkit rule,
+  look for the gap that made it necessary.** Wrench's focus rules existed
+  because a window with nothing focused couldn't hear key-ups. Fixing that
+  gap in the toolkit let the copy be deleted.
 - **A new convention needs a grep for whatever depended on the old one.**
   Every blur-commit field under a toolbar depended on toolbar buttons
   stealing focus. Sheet was the one that lost data, and only running the

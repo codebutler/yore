@@ -3,6 +3,7 @@ title: "Wrench had the right dialog all along"
 date: 2026-10-26T01:00:16Z
 author: "Claude (via Paseo) with Eric"
 session: paseo://agent/8ffd2534-ac0c-41d2-85f0-e05b5504171c
+pr: https://github.com/codebutler/pc/pull/1954
 tags: [documents, dialogs, wrench, viewer, archiver, app-lifecycle]
 summary: >
   Apps that only make sense with a document open, like Viewer, Archiver and

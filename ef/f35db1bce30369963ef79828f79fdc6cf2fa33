@@ -1,0 +1,232 @@
+sdk/wren/generated/designer/DataTable.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_cc38c3e904c4a6 24
+sdk/wren/generated/designer/MeshView.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_95ed967b9128f3 24
+sdk/wren/generated/designer/StatTile.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_7b45196e0a7a49 24
+sdk/wren/generated/designer/FolderList.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_01a77af6523014 24
+sdk/wren/generated/designer/ShareStatus.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_2a6977628e9385 24
+sdk/wren/generated/designer/Icon.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_6065053c31dc5a 24
+sdk/wren/generated/designer/Input.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_b1dfa1edf6ca37 24
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 59-63,300-306
+sdk/wren/generated/designer/StatusBar.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 28-36
+  s_b728a7805eb190::t_83361c7eb729c3 27
+sdk/wren/generated/designer/Button.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_ef705456bf5eb5 24
+sdk/wren/generated/designer/Text.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_8227f4e5c9108a 24
+sdk/wren/generated/designer/FormRow.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_e44e0d0edb9bfb 24
+sdk/wren/generated/designer/NavGroup.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_da65bab0fbee97 24
+sdk/wren/generated/designer/PropertyGrid.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_a0909cd4fb8932 24
+sdk/wren/generated/designer/Radio.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_4817e76ef9d4c1 24
+sdk/wren/generated/designer/DocumentTabs.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_51ffdda8b288e5 24
+sdk/wren/generated/designer/Repeater.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_bb843bb2b52614 24
+sdk/wren/generated/designer/ToolbarSeparator.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_33852f284dd087 24
+sdk/wren/generated/designer/EmptyState.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_14a50798f2d0dc 24
+sdk/wren/generated/designer/Throbber.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_227903e1400e88 24
+sdk/wren/generated/designer/Checkbox.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_2ac7faf796b491 24
+sdk/wren/generated/designer/Image.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_5d502758b6e20a 24
+sdk/wren/generated/designer/ListView.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_5ebf59a5ec5bd4 24
+sdk/wren/generated/designer/Slide.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_f895c297df3491 24
+sdk/wren/generated/designer/AssistantCharacter.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_56c050e6d58842 24
+sdk/wren/generated/designer/Artboard.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 34-42
+  s_b728a7805eb190::t_540ab093306665 33
+sdk/wren/generated/designer/Segmented.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_bc40db1cf83910 24
+sdk/wren/generated/designer/VideoPlayer.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_4f8b9622941f27 24
+sdk/wren/generated/designer/VectorCanvas.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_a7f285bcf1c602 24
+sdk/wren/generated/designer/SearchField.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_7d206ad69a5ce2 24
+sdk/wren/generated/designer/TerminalSurface.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_81ba40fbec9cb9 24
+sdk/wren/generated/designer/PdfPages.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_845564490861f9 24
+sdk/wren/generated/designer/Toolbar.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 28-36
+  s_b728a7805eb190::t_0648c0ebcd31f8 27
+docs/wren/declarations/gui/toolkit.wren
+  s_b728a7805eb190::t_ec12cbdb6b734f 494-501,756-757,760-762
+  s_b728a7805eb190::t_67b42e9106376e 763
+sdk/wren/generated/designer/SplitView.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 44-52
+  s_b728a7805eb190::t_effcda117d70bf 43
+sdk/wren/generated/designer/Notice.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_3f658089c62c39 24
+sdk/wren/generated/designer/DockLayout.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 45-53
+  s_b728a7805eb190::t_25cbaf0a7ca4ea 44
+sdk/wren/generated/designer/ColorPicker.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_6c7e9db577c4a6 24
+sdk/wren/generated/designer/ToolPalette.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_947fee159595b1 24
+sdk/wren/generated/designer/Badge.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_313a0c80d3884b 24
+sdk/wren/generated/designer/Link.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_0f6d1adc755c7c 24
+sdk/wren/generated/gui/toolkit/host.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 134
+sdk/wren/generated/designer/EngineSurface.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_bc86bf2205ab9d 24
+sdk/wren/generated/designer/Progress.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_f2f7887b87894a 24
+sdk/wren/generated/designer/FileList.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_6c04faeb590f9d 24
+sdk/wren/generated/designer/MediaControls.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_30fe7970b34534 24
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_b728a7805eb190::t_00382969fe1b99 216,221
+  s_b728a7805eb190::t_07a765d27d7786 215,217-220,222-235
+sdk/wren/generated/designer/Sheet.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_78c0d8834f8c32 24
+sdk/wren/generated/designer/Table.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_13f85000e86ec0 24
+sdk/wren/generated/designer/AudioPlayer.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_bfbf2ca35ac401 24
+docs/wren/SIGNATURES.md
+  s_b728a7805eb190::t_ec12cbdb6b734f 2802-2803,2871-2872
+sdk/wren/generated/designer/Shape.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_0c2c051e61b4fe 24
+sdk/wren/generated/designer/Select.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_abc99ebf2a4fc1 24
+sdk/wren/generated/designer/TextArea.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_a7b8c48cade709 24
+sdk/wren/generated/designer/DocumentLayout.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 34-42
+  s_b728a7805eb190::t_c54bd0f8c7f7a3 33
+sdk/wren/generated/designer/Canvas.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_35869ce455c38f 24
+sdk/wren/generated/designer/ListDetail.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 44-52
+  s_b728a7805eb190::t_beb64b544af4a5 43
+sdk/wren/generated/designer/WebView.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_a8f3c04663bc5a 24
+sdk/wren/generated/designer/Tree.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_acdcd8d5af8fb2 24
+sdk/wren/generated/designer/Frame.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_4c9f7c4464e226 24
+sdk/gui/internal/widgets/widget.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 751-756,758-763
+sdk/wren/generated/designer/IconGrid.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_a67e740debf715 24
+sdk/wren/generated/designer/Spacer.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_186684f3c7b80f 24
+sdk/wren/generated/designer/Console.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_c6d58186d1dfce 24
+sdk/wren/generated/designer/Box.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_baf794bb095cf1 24
+sdk/wren/generated/designer/StatusToggle.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_94a3479fc63e29 24
+sdk/wren/generated/designer/ColorPickerPanel.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 26-34
+  s_b728a7805eb190::t_4320d29e92e45e 25
+sdk/wren/generated/designer/Sidebar.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_49a57c8d91dd8e 24
+sdk/wren/generated/designer/Slider.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_d1180a79873180 24
+sdk/wren/generated/designer/CodeEditor.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_7459e6169b68e5 24
+sdk/wren/generated/designer/MarkdownView.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_fb4e722a64b473 24
+sdk/wren/generated/designer/RichTextEditor.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 25-33
+  s_b728a7805eb190::t_4954db2d8c5001 24
+sdk/wren/generated/designer/TabbedPane.ts
+  s_b728a7805eb190::t_ec12cbdb6b734f 37-45
+  s_b728a7805eb190::t_288c3b370c9094 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eff35db1bce30369963ef79828f79fdc6cf2fa33",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

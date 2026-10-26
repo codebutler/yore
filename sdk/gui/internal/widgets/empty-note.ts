@@ -5,7 +5,7 @@
 // designer default — gives it text, and until then it is not even a child:
 // a widget nobody asked for a note keeps exactly the tree it had.
 
-import { computed, signal, type ReadSignal } from "../../../std/signal.ts";
+import { computed, root, signal, type ReadSignal } from "../../../std/signal.ts";
 import { EmptyState } from "./empty-state.ts";
 import type { Widget } from "./widget.ts";
 
@@ -25,10 +25,16 @@ export class EmptyNote {
   set(text: string): void {
     this.#text.set(text);
     if (text === "" || this.#widget) return;
-    const shown = computed(() => this.#isEmpty() && this.#text.get() !== "");
-    this.#widget = new EmptyState(undefined, { variant: "overlay" })
-      .bindText(this.#text)
-      .bindVisible(shown);
+    // The note's bindings get a root of their own, ended with the note: the
+    // first `set` usually runs inside a caller's effect (`bindEmpty`), whose
+    // next run would otherwise dispose them and freeze the note.
+    this.#widget = root((dispose) => {
+      const shown = computed(() => this.#isEmpty() && this.#text.get() !== "");
+      return new EmptyState(undefined, { variant: "overlay" })
+        .bindText(this.#text)
+        .bindVisible(shown)
+        .own(dispose);
+    });
     this.#attach(this.#widget);
   }
 

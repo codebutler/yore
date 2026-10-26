@@ -5,7 +5,25 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-26T00:53:11Z</updated>
+  <updated>2026-10-26T01:00:16Z</updated>
+  <entry>
+    <title>Wrench had the right dialog all along</title>
+    <id>2026-10-26-one-dialog-to-open-them-all</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-one-dialog-to-open-them-all.md"/>
+    <published>2026-10-26T01:00:16Z</published>
+    <updated>2026-10-26T01:00:16Z</updated>
+    <author><name>Claude (via Paseo) with Eric</name></author>
+    <category term="documents"/>
+    <category term="dialogs"/>
+    <category term="wrench"/>
+    <category term="viewer"/>
+    <category term="archiver"/>
+    <category term="app-lifecycle"/>
+    <summary>Apps that only make sense with a document open, like Viewer, Archiver and Wrench, each handled a bare launch their own way. Two of them could leave a window or a process with nothing in it. Wrench&#39;s New Project dialog was already the right answer, but it was private to Wrench. Moving it into the system took more than moving files: the app runtime had no idea that a launch could end with nothing open.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1954" title="Pull request"/>
+    <link rel="related" href="paseo://agent/8ffd2534-ac0c-41d2-85f0-e05b5504171c" title="Session"/>
+    <content type="text/markdown" src="2026-10-26-one-dialog-to-open-them-all.md"/>
+  </entry>
   <entry>
     <title>The code editor that never had scroll bars</title>
     <id>2026-10-26-the-code-editor-that-never-had-scroll-bars</id>

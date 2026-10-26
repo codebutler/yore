@@ -40,6 +40,8 @@ test("copied text breaks the line after a run that ends one", () => {
   expect(rangeText(lines, { start: 2, end: 8 })).toBe("rst\nsec");
   expect(rangeText(lines, { start: 0, end: 5 })).toBe("first"); // ends at the break
   expect(rangeText(lines, { start: 6, end: 9 })).toBe("eco");
+  // From the second line's first character: no break before it.
+  expect(rangeText(lines, { start: 5, end: 8 })).toBe("sec");
 });
 
 test("text turned a quarter clockwise marks and hits along its own baseline", () => {

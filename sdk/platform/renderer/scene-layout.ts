@@ -234,6 +234,10 @@ export class SceneLayout {
   get lastFlushPasses(): number {
     return this.#passes;
   }
+  /** Whether `id` was laid out by the last flush. */
+  has(id: WidgetId): boolean {
+    return !this.#disposed && this.#output.has(id);
+  }
   get(id: WidgetId): LaidOutNode {
     if (this.#disposed) throw new Error("Scene layout is disposed");
     const output = this.#output.get(id);

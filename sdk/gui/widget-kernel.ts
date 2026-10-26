@@ -4218,6 +4218,24 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     if (!this.#windowRootInputAvailable()) return this.#keyResult();
     const accessKey = this.#accessKeyDefault(input, response, false);
     if (accessKey) return accessKey;
+    if (response.type !== "consume" && response.type !== "prevent-default") {
+      const unfocused = this.renderer.unfocusedKeyDefault?.(this.#tree, {
+        kind: input.kind,
+        key: input.key,
+        code: input.code,
+        keyCode: input.keyCode,
+        location: input.location,
+        repeat: input.repeat,
+        shift: input.shift,
+        alt: input.alt,
+        ctrl: input.ctrl,
+        meta: input.meta,
+        inText: input.inText,
+        inLocalControl: input.inLocalControl,
+        composing: input.composing,
+      });
+      if (unfocused?.handled) return this.#keyResult(true, unfocused.nativeDefault, response);
+    }
     if (input.key === "Tab")
       tabDbg("broker-nofocus", { phase: input.kind, shift: input.shift, node: this.node.kind });
     if (input.key !== "Tab" || input.kind !== "down" || input.composing)

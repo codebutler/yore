@@ -1,11 +1,17 @@
-// Retained Back/Forward/Up + breadcrumb/type-a-path widget shared by Filer
-// and the file picker. The host owns history; this widget owns presentation,
-// path validation, and folder-completion interaction.
+// The path bar: Back/Forward/Up beside a breadcrumb that turns into a
+// type-a-path field with folder completion. Filer, the file picker and
+// Archiver share it. The host owns history and the folder tree; this widget
+// owns presentation, path validation, and the completion interaction.
+//
+// A path is slash-separated from "/". By default the folders are the
+// desktop's file system; a host browsing another tree (an archive's
+// contents) passes `folders`. This is a public module but not a Wren
+// service: the widget answers keys while a dialog's own Enter would
+// otherwise win (the keyboard broker), which Wren cannot express yet.
 
-import { stat as vfsStat, list as vfsList } from "../../sdk/system/files.ts";
-import { environmentOf } from "../../sdk/gui/environment.ts";
-import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
-import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { stat as vfsStat, list as vfsList } from "../files.ts";
+import { environmentOf } from "../../gui/environment.ts";
+import { pushHandler } from "../keyboard.ts";
 import {
   Box,
   Icon,
@@ -21,15 +27,45 @@ import {
   Text,
   Button,
   openListbox,
-} from "../../sdk/gui/toolkit.ts";
-import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+} from "../../gui/toolkit.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 const MAX_COMPLETIONS = 8;
 
-interface Completion {
+/** A folder the path field may complete to. */
+export interface PathBarFolder {
+  /** The folder's whole path, from "/". */
   readonly path: string;
+  /** What the completion list shows. */
   readonly label: string;
 }
+
+/** The tree a path bar browses. */
+export interface PathBarFolders {
+  /** Whether `path` names a folder the bar may go to. */
+  isFolder(path: string): Promise<boolean>;
+  /** The folders directly inside `path`. */
+  list(path: string): Promise<readonly PathBarFolder[]>;
+}
+
+type Completion = PathBarFolder;
+
+/** The desktop's file system, the default tree. */
+const fileSystemFolders: PathBarFolders = {
+  async isFolder(path) {
+    const entry = await vfsStat(path).catch(() => null);
+    return !!entry && entry.type === "folder";
+  },
+  async list(path) {
+    const entries = await vfsList(path).catch(() => []);
+    return entries
+      .filter((entry) => entry.type === "folder")
+      .map((entry) => ({
+        path: entry.path as string,
+        label: (entry.label as string | undefined) || entry.name || "",
+      }));
+  },
+};
 
 function splitPath(path: string): string[] {
   if (!path || path === "/") return [];
@@ -40,6 +76,10 @@ export interface PathBarOptions {
   path?: string;
   /** Use the standard unframed tool buttons and compact address field. */
   variant?: "framed" | "toolbar";
+  /** The tree to browse: the desktop's file system unless given. */
+  folders?: PathBarFolders;
+  /** What the root crumb says ("/" unless given — an archive's name). */
+  rootLabel?: string;
   onNavigate: (path: string) => void;
   goBack?: () => void;
   goForward?: () => void;
@@ -67,6 +107,8 @@ function initializePathBar(
   {
     path = "/",
     variant = "framed",
+    folders = fileSystemFolders,
+    rootLabel = "/",
     onNavigate,
     goBack,
     goForward,
@@ -224,19 +266,17 @@ function initializePathBar(
     const slash = raw.lastIndexOf("/");
     const directory = slash === 0 ? "/" : raw.slice(0, slash);
     const prefix = raw.slice(slash + 1).toLowerCase();
-    let entries: FileEntry[];
+    let found: readonly PathBarFolder[];
     try {
-      entries = await vfsList(directory);
+      found = await folders.list(directory);
     } catch {
-      entries = [];
+      found = [];
     }
     if (token !== completionToken) return;
     const next: Completion[] = [];
-    for (const entry of entries) {
-      if (entry.type !== "folder") continue;
-      const label = (entry.label as string | undefined) || entry.name || "";
-      if (prefix && !label.toLowerCase().startsWith(prefix)) continue;
-      next.push({ path: entry.path as string, label });
+    for (const folder of found) {
+      if (prefix && !folder.label.toLowerCase().startsWith(prefix)) continue;
+      next.push(folder);
       if (next.length >= MAX_COMPLETIONS) break;
     }
     next.sort((a, b) => a.label.localeCompare(b.label));
@@ -289,12 +329,9 @@ function initializePathBar(
     if (!fieldWidget) return;
     const raw = fieldWidget.getValue().trim();
     const target = raw === "/" ? "/" : raw.replace(/\/+$/, "") || "/";
-    if (target !== "/") {
-      const entry = await vfsStat(target).catch(() => null);
-      if (!entry || entry.type !== "folder") {
-        fieldWidget.selectAll();
-        return;
-      }
+    if (target !== "/" && !(await folders.isFolder(target).catch(() => false))) {
+      fieldWidget?.selectAll();
+      return;
     }
     closeCompletions();
     offEdit?.();
@@ -402,7 +439,7 @@ function initializePathBar(
     const segments = splitPath(currentPath);
     const rootButton = new Button()
       .look("ghost")
-      .text("/")
+      .text(rootLabel)
       .flexNone()
       .size("inherit")
       .noBorder()
@@ -418,7 +455,8 @@ function initializePathBar(
 
     let accumulated = "";
     segments.forEach((segment, index) => {
-      if (index > 0) {
+      // "/" is itself the separator after the root; a named root is not.
+      if (index > 0 || rootLabel !== "/") {
         const separator = new Text("/").style("inline").flexNone().foreground(fg(0.45)).padX(1);
         scroll.child(separator);
         crumbWidgets.push(separator);

@@ -17,6 +17,103 @@ import { membersWidget } from "../toolkit/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
+export const membersColumnBrowser = (o: M.ColumnBrowser): ClassImpl<typeof D.ColumnBrowser> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      columnWidth: (a, _c) => {
+        o.columnWidth(a.px);
+      },
+      columns: (a, _c) => {
+        o.columns(
+          a.value.map((x) =>
+            ((r) => ({
+              ...compact(r),
+              items: r.items.map((x) => ((r) => ({ ...compact(r) }))(x)),
+            }))(x),
+          ),
+        );
+      },
+      getColumns: (_a, _c) => {
+        const r = o.getColumns();
+        return r.map((x) => x);
+      },
+      selectedItems: (a, _c) => {
+        o.selectedItems([...a.ids]);
+      },
+      focusedItem: (a, _c) => {
+        o.focusedItem(nul(a.id));
+      },
+      getFocusedItem: (_a, _c) => {
+        const r = o.getFocusedItem();
+        return nul(r);
+      },
+      handleKey: (a, _c) => o.handleKey(((r) => ({ ...compact(r) }))(a.input)),
+      revealItem: (a, _c) => {
+        o.revealItem(a.id);
+      },
+      itemWidget: (a, _c) => {
+        const r = o.itemWidget(a.id);
+        return r == null ? null : wrapWidget.wrap(r);
+      },
+      columnWidget: (a, _c) => {
+        const r = o.columnWidget(a.id);
+        return r == null ? null : wrapWidget.wrap(r);
+      },
+    },
+    events: {
+      ...base.events,
+      RowNeeded: (fire) => {
+        o.onRowNeeded((p0) => {
+          fire({
+            e: {
+              column: p0.column,
+              item: p0.item,
+              index: p0.index,
+              row: wrapListViewRow.wrap(p0.row),
+            },
+          });
+        });
+      },
+      ItemPress: (fire) => {
+        o.onItemPress((p0) => {
+          fire({
+            e: {
+              column: p0.column,
+              id: p0.id,
+              clickCount: p0.clickCount,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      ColumnPress: (fire) => {
+        o.onColumnPress((p0) => {
+          fire({ e: { column: p0 } });
+        });
+      },
+      ContextMenu: (fire) => {
+        o.onContextMenu((p0) => {
+          fire({ e: { column: nul(p0.column), id: nul(p0.id), x: p0.x, y: p0.y } });
+        });
+      },
+      FocusRequest: (fire) => {
+        o.onFocusRequest((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapColumnBrowser = handleClass(
+  D.ColumnBrowser,
+  M.ColumnBrowser,
+  membersColumnBrowser,
+);
 export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> => {
   const base = membersWidget(o);
   return {
@@ -724,6 +821,9 @@ export const bindings: readonly ServiceBinding[] = [
       );
       return [...r];
     },
+  }),
+  constructorsOf(D.ColumnBrowser, {
+    new: (_a, _c) => wrapColumnBrowser.wrap(new M.ColumnBrowser()),
   }),
   constructorsOf(D.DataTable, { new: (_a, _c) => wrapDataTable.wrap(new M.DataTable()) }),
   constructorsOf(D.FileTile, {}),

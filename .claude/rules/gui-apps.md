@@ -1108,6 +1108,22 @@ platform at boot. The document menu's Undo/Redo rows use them.
   desktop is NOT a consumer: its icons sit at arbitrary x/y, not in a grid.
   `shell/file-manager/folder-view.ts`'s icon mode is the reference consumer,
   shared by Filer and the file picker),
+  `ColumnBrowser` (Miller columns — the NeXT/Finder column browser: a row of
+  fixed-width lists, each the contents of the branch chosen before it. The
+  program sets the stack with `columns([{ id, label, items, error? }])`
+  (items `{ id, label, branch?, landable?, muted? }`; passing the SAME items
+  list keeps a column's rows and scroll, and a new last column scrolls into
+  view), marks the choice with `selectedItems(ids)` (the branches on the way
+  to the last column are highlighted too) and fills rows through
+  `onRowNeeded({ column, item, row })` (the browser draws the chevron, the
+  highlight and the dimming). It reports `onItemPress` (`clickCount` 2 for a
+  double-click), `onColumnPress` (a column's empty space), `onContextMenu`
+  (`column`/`id` null past the last column / on empty space), and, from
+  `handleKey(e)` with `focusedItem(id)` set, `onFocusRequest(id)` — Up/Down
+  within the column, Right into the column it opened, Left back to its
+  branch. `itemWidget`/`columnWidget` reach a row or column for drag and drop.
+  Filer and the file picker (`shell/file-manager/folder-view.ts`'s column
+  mode) and Archiver are its consumers — never hand-roll a column strip),
   `FileTile` (one icon-view file tile, made only by `IconGrid.fileTile`: a
   file's `Glyph` over its editable name, with the alias/shared/syncing
   badges, `.spec()` for the content-type upgrade, `.syncing("up" | "down" |

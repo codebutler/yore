@@ -18,6 +18,7 @@ import {
   uniqueName,
 } from "../../sdk/system/files.ts";
 import { alertDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { open as openArchive } from "../../sdk/lib/archive.ts";
 import {
@@ -98,13 +99,26 @@ function extOf(name: string): string {
 export { formatSize, formatDate, typeLabel, entryVisual };
 export type { MacForkInfo };
 
+// One entry of a folder in the archive. A folder carries its whole path
+// inside the archive, so a row stays meaningful when it is chosen from a
+// column deeper than the current folder.
 export type ArcRow =
-  | { kind: "up"; name: ".." }
-  | { kind: "folder"; name: string; size: number }
+  | { kind: "folder"; name: string; size: number; path: string[] }
   | { kind: "file"; name: string; size: number; mtime: number; entry: ArchiveEntry };
 
+/** How the entries are shown: Filer's three views. */
+export type ArchiverViewMode = "icons" | "list" | "columns";
+
+const VIEW_KEY = "yore.archiver.view";
+
+/** A row's path inside the archive, as segments. */
+export function rowPath(r: ArcRow): string[] {
+  return r.kind === "folder" ? r.path : segs(r.entry.path);
+}
+
+/** A row's identity: its kind and its path inside the archive. */
 export function rowKey(r: ArcRow): string {
-  return `${r.kind}:${r.name}`;
+  return `${r.kind}:${rowPath(r).join("/")}`;
 }
 
 export type PreviewKind = "none" | "image" | "audio" | "video" | "pdf" | "text" | "unsupported";
@@ -130,50 +144,62 @@ export interface ArchiverStore {
   canExtract: ReadSignal<boolean>;
   canView: ReadSignal<boolean>;
   canGoUp: ReadSignal<boolean>;
+  viewMode: ReadSignal<ArchiverViewMode>;
+  canGoBack: ReadSignal<boolean>;
+  canGoForward: ReadSignal<boolean>;
   crumbs: ReadSignal<string[]>;
   /** Bumps as real icons finish decoding, so the view can re-render the entry
    *  table and swap the placeholder glyph for the icon. */
   iconVersion: ReadSignal<number>;
 
   loadArchive(path: string): Promise<void>;
+  /** Go to a folder, remembering where we were for Back. */
   navigate(cwd: string[]): void;
   goUp(): void;
+  goBack(): void;
+  goForward(): void;
+  /** Whether the archive has a folder at `cwd` (the root always). */
+  isFolder(cwd: string[]): boolean;
+  /** The names of the folders directly inside `cwd`. */
+  folderNames(cwd: string[]): string[];
+  /** The rows of any folder (column view): the same list while the archive
+   *  stays open. */
+  rowsAt(cwd: string[]): ArcRow[];
+  setViewMode(mode: ArchiverViewMode): void;
   selectRow(row: ArcRow | null): void;
   openView(entry: ArchiveEntry): Promise<void>;
   closePreview(): void;
-  openViaPicker(): Promise<void>;
   doExtract(): Promise<void>;
   /** The Name-column glyph for a file entry: its real embedded icon (classic-
    *  Mac fork, Windows PE, …) once resolved, else a type glyph. */
   iconSpecFor(entry: ArchiveEntry): IconSpec;
   dispose(): void;
-
-  /** Register a callback so the loaded archive's name reaches the window
-   *  titlebar without store.ts touching a window itself (index.ts wires
-   *  this to `chrome.setTitle`). */
-  setOnTitle(fn: (name: string) => void): void;
 }
 
 // `win` is the Archiver window this store drives: its "can't read / can't
 // open" alerts and the encrypted-archive password prompt are about the archive
 // THIS window has open, so they show as sheets on it.
-// `pickArchive` is the document dialog as a sheet on that window: index.ts
-// owns it, and an archive it opens gets a window of its own.
-export function createArchiverStore(
-  win: Window | null,
-  pickArchive: () => Promise<unknown>,
-): ArchiverStore {
+export function createArchiverStore(win: Window | null): ArchiverStore {
   let handle: ArchiveHandle | null = null;
   let entries: ArchiveEntry[] = [];
 
   const archiveOpen = signal(false);
   const archiveName = signal("");
   const cwd = signal<string[]>([]);
+  // Folders visited before (Back) and after (Forward) the current one.
+  const back = signal<string[][]>([]);
+  const forward = signal<string[][]>([]);
   const selected = signal<ArcRow | null>(null);
   const rowsSig = signal<ArcRow[]>([]);
   const preview = signal<PreviewState>(EMPTY_PREVIEW);
   const transientStatus = signal<string | null>(null);
   const iconVersion = signal(0);
+  const saved = storage.get(VIEW_KEY);
+  const viewMode = signal<ArchiverViewMode>(
+    saved === "list" || saved === "columns" ? saved : "icons",
+  );
+  // Each folder's rows, built once per open archive.
+  const listings = new Map<string, ArcRow[]>();
 
   // Decoded real icons (data URLs), keyed by archive-relative path. Filled
   // lazily after an archive lists (resolveEntryIcons); `iconGen` invalidates
@@ -182,7 +208,6 @@ export function createArchiverStore(
   let iconGen = 0;
 
   let previewUrl: string | null = null;
-  let onTitle: ((name: string) => void) | null = null;
 
   function revokePreviewUrl(): void {
     if (previewUrl) {
@@ -191,18 +216,23 @@ export function createArchiverStore(
     }
   }
 
-  function render(): void {
-    if (!archiveOpen.get()) {
-      rowsSig.set([]);
-      return;
-    }
-    const { folders, files } = childrenOf(entries, cwd.get());
+  function rowsAt(at: string[]): ArcRow[] {
+    if (!archiveOpen.get()) return [];
+    const key = at.join("/");
+    const cached = listings.get(key);
+    if (cached) return cached;
+    const { folders, files } = childrenOf(entries, at);
     const rows: ArcRow[] = [];
-    if (cwd.get().length) rows.push({ kind: "up", name: ".." });
-    for (const f of folders) rows.push({ kind: "folder", name: f.name, size: f.size });
+    for (const f of folders)
+      rows.push({ kind: "folder", name: f.name, size: f.size, path: [...at, f.name] });
     for (const e of files)
       rows.push({ kind: "file", name: e.name, size: e.size || 0, mtime: e.mtime || 0, entry: e });
-    rowsSig.set(rows);
+    listings.set(key, rows);
+    return rows;
+  }
+
+  function render(): void {
+    rowsSig.set(rowsAt(cwd.get()));
   }
 
   // The Name-column glyph for one file: its real embedded icon once decoded,
@@ -285,7 +315,7 @@ export function createArchiverStore(
     let msg = `${all.count} file${all.count === 1 ? "" : "s"} · ${formatSize(all.size)} total`;
     msg += ` · ${here.folders.length} folder${here.folders.length === 1 ? "" : "s"}, ${here.files.length} file${here.files.length === 1 ? "" : "s"} here`;
     const sel = selected.get();
-    if (sel && sel.kind !== "up") {
+    if (sel) {
       msg += `  —  selected: ${sel.name}`;
       if (sel.kind === "file") msg += ` (${formatSize(sel.size)})`;
     }
@@ -293,13 +323,41 @@ export function createArchiverStore(
   }
   const statusText = computed(computeStatus);
 
-  function navigate(next: string[]): void {
+  function show(next: string[]): void {
     cwd.set(next);
     selected.set(null);
     render();
   }
+  function navigate(next: string[]): void {
+    const here = cwd.get();
+    if (next.join("/") === here.join("/")) return;
+    back.set([...back.get(), here]);
+    forward.set([]);
+    show(next);
+  }
   function goUp(): void {
     if (cwd.get().length) navigate(cwd.get().slice(0, -1));
+  }
+  function goBack(): void {
+    const stack = back.get();
+    const prev = stack.at(-1);
+    if (!prev) return;
+    back.set(stack.slice(0, -1));
+    forward.set([cwd.get(), ...forward.get()]);
+    show(prev);
+  }
+  function goForward(): void {
+    const [next, ...rest] = forward.get();
+    if (!next) return;
+    forward.set(rest);
+    back.set([...back.get(), cwd.get()]);
+    show(next);
+  }
+  function folderNames(at: string[]): string[] {
+    return childrenOf(entries, at).folders.map((f) => f.name);
+  }
+  function isFolder(at: string[]): boolean {
+    return at.length === 0 || folderNames(at.slice(0, -1)).includes(at[at.length - 1]!);
   }
   function selectRow(row: ArcRow | null): void {
     selected.set(row);
@@ -313,7 +371,6 @@ export function createArchiverStore(
     }
     const name = entry.name || "archive";
     archiveName.set(name);
-    onTitle?.(name);
     transientStatus.set("Opening…");
     let blob: Blob;
     try {
@@ -330,9 +387,12 @@ export function createArchiverStore(
     if (handle) handle.close();
     handle = null;
     entries = [];
+    listings.clear();
     entryIcons.clear();
     iconGen++; // cancel any in-flight decode pass from the previous archive
     cwd.set([]);
+    back.set([]);
+    forward.set([]);
     selected.set(null);
     archiveOpen.set(false);
     try {
@@ -349,14 +409,10 @@ export function createArchiverStore(
     }
     archiveOpen.set(true);
     transientStatus.set(null);
-    navigate([]);
+    show([]);
     // Decode real classic-Mac icons in the background — rows are already up;
     // each icon swaps in as it resolves.
     void resolveEntryIcons(entries);
-  }
-
-  async function openViaPicker(): Promise<void> {
-    await pickArchive();
   }
 
   async function doExtract(): Promise<void> {
@@ -364,7 +420,7 @@ export function createArchiverStore(
     const sel = selected.get();
     let toExtract: ArchiveEntry[];
     if (sel && sel.kind === "folder") {
-      const prefix = [...cwd.get(), sel.name].join("/") + "/";
+      const prefix = sel.path.join("/") + "/";
       toExtract = entries.filter((e) => e.path.startsWith(prefix));
     } else if (sel && sel.kind === "file") {
       toExtract = [sel.entry];
@@ -476,20 +532,28 @@ export function createArchiverStore(
     canExtract: archiveOpen,
     canView: computed(() => selected.get()?.kind === "file"),
     canGoUp: computed(() => cwd.get().length > 0),
+    viewMode,
+    canGoBack: computed(() => back.get().length > 0),
+    canGoForward: computed(() => forward.get().length > 0),
     crumbs: cwd,
     iconVersion,
     loadArchive,
     navigate,
     goUp,
+    goBack,
+    goForward,
+    isFolder,
+    folderNames,
+    rowsAt,
+    setViewMode(mode) {
+      viewMode.set(mode);
+      storage.set(VIEW_KEY, mode);
+    },
     selectRow,
     openView,
     closePreview,
-    openViaPicker,
     doExtract,
     iconSpecFor,
     dispose,
-    setOnTitle(fn) {
-      onTitle = fn;
-    },
   };
 }

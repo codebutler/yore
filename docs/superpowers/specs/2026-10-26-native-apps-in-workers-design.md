@@ -932,13 +932,25 @@ The protocol and the migration landed as designed, with these findings:
   refuses access. `catalog.list()`, `lifecycle.onSuspend`,
   `storage.onLocalChange` and the system bus (`markBusUnavailable`) refuse
   instead of appearing to work.
-- **The Skia measurement found a cost the DOM one did not.** Same in-page
-  clicks, Tips on main versus in the worker, on `?renderer=skia`: the
-  worker adds ~1.7 ms median and ~4–6 ms p95 to click → update (two runs:
-  3.4/7.2–9.3 ms against 1.6–1.8/3.1 ms), outside § 8.2's budget, while
-  click → next frame p95 is equal (~23 ms) and the hop itself is 1.1 ms
-  median. Where the time goes on Skia is not measured yet; it is the first
-  task of the next migration, not an explanation.
+- **The Skia cost was attributed and fixed (#2013).** The first Tips
+  measurement on `?renderer=skia` showed the worker adding ~1.7 ms median
+  and ~4–6 ms p95 to click → update. A per-click trace and a CPU profile
+  split it: the worker itself is idle 97% of the time and its protocol
+  costs ~1.5 ms per 40 clicks; the reply waited on main, which was (a)
+  drawing a frame that took 3.3 ms, of which 1.9 ms was three non-window
+  roots — the desktop's icon layer, the taskbar, a surface — painted through
+  the JS painter on every frame because only windows had a raster cache, and
+  (b) laying the window out synchronously inside every `apply`, to re-judge
+  input admission, 0.3 ms of a 0.5 ms apply for a text change. The fixes are
+  shared renderer policy, not app code: a non-window root is replayed from a
+  recorded SkPicture (no bounds, so a root that paints outside its layout is
+  fine) until an input it depends on changes, and `apply` reconciles input
+  only for a batch that can change membership or admission (`children`,
+  `layout`, `visibility`, `inert`, `enabled`, frame options). After both,
+  same page and clicks, load average 17–20: worker click → update 2.0 ms
+  median / 5.6 ms p95 against main's 2.1 / 3.0; hop 0.4 ms median / 3.2 p95;
+  frame 2.6 ms down from 3.3 (the window's own re-record and the taskbar's
+  replay remain). Within § 8.2 on both renderers.
 - **Not in this cut:** the dialog, menu, tray, bus and audio proxies (§ 6),
   `catalog.list()` and `lifecycle.onSuspend` mirrors, `files.watch`, held
   defaults (§ 5.3's "held" rows — every hook is declared or async in Tips),

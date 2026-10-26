@@ -1,0 +1,31 @@
+blog/2026-10-26-long-lines-belong-in-the-text-worker.md
+  s_ca1b4167c58db2::t_db2b4b483e839d 93-101
+sdk/platform/renderer/skia-editor-worker.test.ts
+  s_ca1b4167c58db2::t_f7a506ba119b3d 232-319
+sdk/platform/renderer/skia-measure-thread.test.ts
+  s_ca1b4167c58db2::t_502f042294302e 99
+sdk/platform/renderer/skia-text-raster-thread.test.ts
+  s_ca1b4167c58db2::t_eecebb1ac2baac 14,25,87,243-279
+sdk/platform/renderer/skia-text-raster-thread.ts
+  s_ca1b4167c58db2::t_8c05efc2ae56eb 143,149,239-244
+sdk/platform/renderer/skia-text-raster-worker.ts
+  s_ca1b4167c58db2::t_683334fbbe3b5e 19-23,25
+sdk/platform/renderer/skia-text.ts
+  s_ca1b4167c58db2::t_d6f7489e871e09 104,451-465,523-536,547,687
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1651f80b422565915e9fef74c589ce3a312f317",
+  "prompts": {},
+  "sessions": {
+    "s_ca1b4167c58db2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a0f-0a63-7193-b2a6-2da84001e92e",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

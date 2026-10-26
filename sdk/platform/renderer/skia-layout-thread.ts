@@ -8,7 +8,6 @@
 //
 // Design and measurements: docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
 import { createModuleWorker, hasModuleWorkerFactory, terminateWorker } from "../make-worker.ts";
-import { kitModule } from "../drawing/kit-module.ts";
 import type { NativeFontAssets } from "../font-assets.ts";
 import type { ThemePalette } from "../theme-palette.ts";
 import type { LayoutMetrics } from "./yoga-layout.ts";
@@ -146,14 +145,14 @@ class LayoutWorker {
     this.#worker.onmessage = ({ data }: MessageEvent<LayoutFromWorker>) => this.#received(data);
     this.#worker.onerror = (event) => this.#die(event.message || "layout worker error");
     this.#worker.onmessageerror = () => this.#die("unreadable layout worker message");
-    const root = new URL("../../../", import.meta.url).href;
-    const module = kitModule(root);
+    // The worker compiles CanvasKit itself (48 ms to ready, measured, vs 31 ms
+    // with the page's compiled module): `drawing/kit-module.ts` reads
+    // localStorage, which the renderer's import graph may not reach.
     this.post({
       type: "init",
-      root,
+      root: new URL("../../../", import.meta.url).href,
       fonts,
       fontRevision,
-      ...(module ? { kitModule: module } : {}),
     });
   }
 

@@ -25,6 +25,24 @@
     <content type="text/markdown" src="2026-10-26-the-game-that-was-a-markdown-file.md"/>
   </entry>
   <entry>
+    <title>One path bar for every tree</title>
+    <id>2026-10-26-archiver-shared-path-bar</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-archiver-shared-path-bar.md"/>
+    <published>2026-10-26T02:19:45Z</published>
+    <updated>2026-10-26T02:19:45Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="archiver"/>
+    <category term="filer"/>
+    <category term="toolkit"/>
+    <category term="document-windows"/>
+    <category term="path-bar"/>
+    <category term="column-browser"/>
+    <summary>Archiver becomes a document window with Filer&#39;s one-row toolbar and Filer&#39;s three views. Getting there meant moving the path bar out of the shell, teaching it that not every tree is the file system, and turning Filer&#39;s Miller columns into a toolkit widget.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1960" title="Pull request"/>
+    <link rel="related" href="paseo://agent/c0f416ff-e145-4d13-9e9b-528ad500de12" title="Session"/>
+    <content type="text/markdown" src="2026-10-26-archiver-shared-path-bar.md"/>
+  </entry>
+  <entry>
     <title>Amp&#39;s frozen marquee, and the font that ignored its colour</title>
     <id>2026-10-26-amps-frozen-marquee-and-the-font-that-ignored-its-colour</id>
     <link rel="alternate" type="text/markdown" href="2026-10-26-amps-frozen-marquee-and-the-font-that-ignored-its-colour.md"/>

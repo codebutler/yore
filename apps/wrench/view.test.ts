@@ -688,6 +688,8 @@ test("a control's stored state look reaches its design widget; editing a state r
   expect(widget().state.paint.previewState).toBe("hover");
   expect(widget().state.paint.states?.hover?.background).toBeDefined();
   // A different form's design tab starts at Normal again.
+  s.project.openDesign(s.project.addForm());
+  expect(stateButton(s, "State: Normal")).toBeDefined();
   s.view.dispose();
 });
 

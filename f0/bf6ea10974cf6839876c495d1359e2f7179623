@@ -1,0 +1,156 @@
+sdk/gui/internal/widgets/property-grid.ts
+  s_8e3a4c3b309d8c::t_7fc1955d598167 518-519,766
+  s_8e3a4c3b309d8c::t_08d4734eba20c8 517
+  s_8e3a4c3b309d8c::t_0b37c606e3b432 81-82,392,433-434,708,729,753-755,764-765,768-776,778-780,782-784,791,793-802,805-813,838-843,850-851,1063-1067,1110
+  s_8e3a4c3b309d8c::t_d8e1eaf01b4f75 803-804
+  s_8e3a4c3b309d8c::t_843ffd6b5a740d 602,1076
+  s_8e3a4c3b309d8c::t_d331a51b64c67f 781,792
+  s_8e3a4c3b309d8c::t_fe9e7cd14e19e8 785-790
+  s_8e3a4c3b309d8c::t_013e40a2448ae7 432,777,844-849
+  s_8e3a4c3b309d8c::t_5baf1ace4c916a 761,767,814
+sdk/gui/internal/widgets/segmented.ts
+  s_8e3a4c3b309d8c::t_3c1333b5568c53 235
+  s_8e3a4c3b309d8c::t_b499bff8531438 16
+  s_8e3a4c3b309d8c::t_925addc6599ee7 145,191
+blog/2026-10-26-the-rows-that-were-not-there.md
+  s_8e3a4c3b309d8c::t_9237461e3e35d5 1-29
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_8e3a4c3b309d8c::t_fc3af50f0872a4 10,35-53
+  s_b651f3ce5be8bc::t_735007baebc206 54
+docs/collection-windowing.md
+  s_8e3a4c3b309d8c::t_aed7fd4aa12e4f 3
+  s_8e3a4c3b309d8c::t_3021d6822897b4 1-2,4-11
+sdk/gui/internal/widgets/structural-input-limit-error.test.ts
+  s_8e3a4c3b309d8c::t_c63fb0b8e898f9 1-16,20-22,26-28,32-33,37-38
+  s_8e3a4c3b309d8c::t_fe9e7cd14e19e8 17-19,23-25,29-31,34-36
+sdk/gui/internal/widgets/repeater.test.ts
+  s_8e3a4c3b309d8c::t_3e620a39099dc9 62-73
+  s_8e3a4c3b309d8c::t_58218f0f021a11 43-61
+sdk/gui/internal/widgets/column-browser.test.ts
+  s_8e3a4c3b309d8c::t_f7aa91984faf62 4,66-72,74-84
+  s_8e3a4c3b309d8c::t_d89c4fb90ae37f 73
+  s_8e3a4c3b309d8c::t_4d661b524bbcc9 85
+  s_4edbe0891271f3::t_ac30756274cdbf 86
+sdk/gui/internal/widgets/dock-layout.ts
+  s_8e3a4c3b309d8c::t_8bb79e8bdc9104 618
+  s_8e3a4c3b309d8c::t_d88754e7b841fe 874,880
+  s_8e3a4c3b309d8c::t_3c1333b5568c53 546,576
+  s_8e3a4c3b309d8c::t_b499bff8531438 6
+  s_8e3a4c3b309d8c::t_dea8fc10551c29 99-111
+  s_ca1b4167c58db2::t_d33d146d19888a 112
+sdk/gui/internal/widgets/repeater.ts
+  s_8e3a4c3b309d8c::t_274505818f8fe3 75,171,273-281,393,414,436
+  s_8e3a4c3b309d8c::t_8f3a61516371fb 186,196-202,391,409,426
+  s_8e3a4c3b309d8c::t_fdb6dd174612cd 373-374
+  s_8e3a4c3b309d8c::t_fe9e7cd14e19e8 144-147,223-225,244-245,255-260,310-312,394
+  s_8e3a4c3b309d8c::t_3c86544fd94dc0 66,217
+  s_8e3a4c3b309d8c::t_b7d2a49b0e1be4 17,61-65,67-68,71,117-120,123-127,129-130,152-153,163-164,167-168,170,172-175,180-185,187-188,192-193,203-209,215,218-220,229-231,240-243,246-249,263,372,375-377,392,395-396,398-400,410,415-417,427-432,437-439
+  s_8e3a4c3b309d8c::t_e512863fdc272f 169,176-179
+  s_8e3a4c3b309d8c::t_7fc1955d598167 371,397
+  s_8e3a4c3b309d8c::t_5e959ffc5e6761 69-70,121-122,128,194-195,210-214,222,226,232-234,236-238,252-254,261-262,264,267-272,313,451,453-461
+  s_8e3a4c3b309d8c::t_156cea78e06614 72-74,189-191,216,221,227-228,235,239,250-251,265-266,282-309,314,411-413,433-435
+sdk/gui/internal/widgets/document-tabs.ts
+  s_8e3a4c3b309d8c::t_b499bff8531438 37
+  s_8e3a4c3b309d8c::t_925addc6599ee7 200
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_8e3a4c3b309d8c::t_3c2ec31c9f77fb 61,72
+  s_8e3a4c3b309d8c::t_96b87f25a9a7b6 76-84
+  s_8e3a4c3b309d8c::t_89c95c76656fb5 62-63
+  s_8e3a4c3b309d8c::t_be9442b8be4dc7 56-60,64-65,73-75
+  s_8e3a4c3b309d8c::t_f5f440f3864ab9 66-71
+sdk/gui/internal/widgets/structural-input-limit-error.ts
+  s_8e3a4c3b309d8c::t_fe9e7cd14e19e8 1-15
+sdk/platform/renderer/widget-huge-input-exemptions.ts
+  s_8e3a4c3b309d8c::t_fe9e7cd14e19e8 25
+sdk/gui/internal/widgets/tool-palette.ts
+  s_8e3a4c3b309d8c::t_b499bff8531438 51
+  s_8e3a4c3b309d8c::t_fe9e7cd14e19e8 285-289
+sdk/gui/internal/widgets/column-browser.ts
+  s_8e3a4c3b309d8c::t_fe9e7cd14e19e8 327-330,336-339,393-396
+  s_8e3a4c3b309d8c::t_4d661b524bbcc9 345,391-392,397
+  s_8e3a4c3b309d8c::t_aed7fd4aa12e4f 431-432,442
+  s_8e3a4c3b309d8c::t_ff643308189c1f 137-138,308-326,331-335,340-344
+  s_8e3a4c3b309d8c::t_039baa58253600 90,296,365,384-390,414,451,473-475
+  s_a5d6b504da3798::t_de4bd61f9a364f 398-399
+sdk/gui/internal/widgets/sidebar.ts
+  s_8e3a4c3b309d8c::t_a91d2ce6532b7e 7,78,113-136
+  s_8e3a4c3b309d8c::t_fe9e7cd14e19e8 98-103
+  s_8e3a4c3b309d8c::t_7fc1955d598167 104,112
+  s_8e3a4c3b309d8c::t_b499bff8531438 8
+  s_8e3a4c3b309d8c::t_216758514cefad 97
+sdk/gui/internal/widgets/icon-grid.ts
+  s_8e3a4c3b309d8c::t_faabce658a7fee 98,105,108,112-116,120-121
+  s_8e3a4c3b309d8c::t_dfb96af0d6b4c7 191,329-332,351
+  s_8e3a4c3b309d8c::t_0b472771a12b55 206-207,505-508,520-545,547-551,557,570,573-599
+  s_8e3a4c3b309d8c::t_06d8d983576ed2 11,122,184-189,245-253,257,269,289,292-297,320-327,333-337,339-346,348-350,352-366,378-380,382-386,395-402,407-410
+  s_8e3a4c3b309d8c::t_be6abfc865b318 298-301
+  s_8e3a4c3b309d8c::t_fe9e7cd14e19e8 367-370,403-406,512-519,552-556,565-567
+  s_8e3a4c3b309d8c::t_f2b450b1efee92 304,328
+  s_8e3a4c3b309d8c::t_cc0f3ac2e4dc51 190,621
+  s_8e3a4c3b309d8c::t_7fc1955d598167 302
+  s_8e3a4c3b309d8c::t_6a7ff4acc8fc5d 546,571-572
+  s_8e3a4c3b309d8c::t_63b6fd968d9a54 603,708,715,799
+  s_8e3a4c3b309d8c::t_818b9f80dc7d59 130-131,265,291,303,306-310,318-319,338,347,381,393-394,443-444,450,612-615,658,667,678-679
+  s_8e3a4c3b309d8c::t_d2027ad0b427bc 509-511,558-564,611,617-620,626,677
+  s_8e3a4c3b309d8c::t_2d0dee6f632e2e 371-377,387-392,796-798
+  s_8e3a4c3b309d8c::t_95b9e320dd22b4 123,290,305
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_8e3a4c3b309d8c::t_925addc6599ee7 74,107
+  s_8e3a4c3b309d8c::t_b499bff8531438 8
+  s_8e3a4c3b309d8c::t_d62e6f7094d05d 149
+sdk/gui/internal/widgets/sidebar.test.ts
+  s_8e3a4c3b309d8c::t_0cf544c44091b1 1-21
+sdk/platform/renderer/widget-huge-input.test.ts
+  s_8e3a4c3b309d8c::t_9700b89b5e3bb7 359-366
+  s_8e3a4c3b309d8c::t_b499bff8531438 11
+sdk/gui/widget-kernel.ts
+  s_8e3a4c3b309d8c::t_d2069d5a4c0358 2305-2311
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0bf6ea10974cf6839876c495d1359e2f7179623",
+  "prompts": {},
+  "sessions": {
+    "s_4edbe0891271f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e9ab-70b1-a12b-ff7e279d6f7a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8e3a4c3b309d8c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e242-7082-b90a-e2cceab50744",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a5d6b504da3798": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a45-d34b-7bc0-a564-daec35d32626",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ca1b4167c58db2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a0f-0a63-7193-b2a6-2da84001e92e",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

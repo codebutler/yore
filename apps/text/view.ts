@@ -11,7 +11,6 @@
 
 import {
   Box,
-  Icon,
   StatusBar,
   Spacer,
   SplitView,
@@ -20,15 +19,16 @@ import {
   MarkdownView,
   markdownDocument,
   ShareStatus,
+  type Menu,
   foregroundColor as fg,
   windowColor as bgWindow,
   type CodeEditorLanguage,
   type CodeEditorSelection,
   type ShareStatusInfo,
   Text,
-  Button,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed } from "../../sdk/std/signal.ts";
+import { Command } from "../../sdk/gui/commands.ts";
+import { signal, computed, effect, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import {
@@ -48,11 +48,20 @@ export interface TextViewOpts {
   language: CodeEditorLanguage;
   readOnly: boolean;
   /** Soft-wrap long lines (Word Wrap); off, they scroll horizontally. */
-  wrap: boolean;
+  wordWrap: ReadSignal<boolean>;
+  /** The Speech ▸ Voice submenu: a menu that fills itself as it opens. */
+  voiceMenu: Menu;
+  /** Whether this window's document is being read aloud. */
+  speaking: ReadSignal<boolean>;
   onChange: (value: string) => void;
   onUserEdit: () => void;
   onSelectionChange: (sel: CodeEditorSelection) => void;
   onPreviewToggle: () => void;
+  onWordWrapToggle: () => void;
+  /** Speak the document, or stop speaking it. */
+  onSpeakToggle: () => void;
+  /** Start sharing the document over YoreLink, or stop. */
+  onShare: () => void;
   /** The share-status chip was clicked (toggles the share-info dialog). */
   onShareStatusClick: () => void;
 }
@@ -101,10 +110,10 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .doc(opts.initialDoc)
     .language(opts.language)
     .readOnly(opts.readOnly)
-    .lineWrap(opts.wrap)
     .onChange(opts.onChange)
     .onUserEdit(opts.onUserEdit)
     .onSelectionChange(opts.onSelectionChange);
+  effect(() => void editor.lineWrap(opts.wordWrap.get()));
 
   const previewPane = new Box().flexCol().grow().minW(0).minH(0);
   let preview: TextPreview | null = null;
@@ -145,15 +154,6 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
   const chars = new Text().text("0 chars").tabularNums();
   const sep = () => new Text().text("·").foreground(fg(0.45)).padX(2);
 
-  const previewToggle = new Button()
-    .look("ghost")
-    .child(new Icon("eye").w(14).h(14))
-    .tooltip("Hide preview")
-    .onClick(() => opts.onPreviewToggle())
-    .bindHidden(computed(() => !previewToggleVisible.get()))
-    .bindPressed(previewToggleActive)
-    .bindOpacity(computed(() => (previewToggleActive.get() ? 1 : 0.5)));
-
   const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
 
   const statusbar = new StatusBar()
@@ -164,8 +164,47 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .child(sep())
     .child(chars)
     .child(new Spacer())
-    .child(previewToggle)
     .child(shareStatus);
+
+  // ── Commands ──────────────────────────────────────────────────────────
+  // What the titlebar menu's rows and the statusbar's eye used to be: each is
+  // a command the title palette lists (the title list below) and the toolbar
+  // can show.
+  const sharing = signal(false);
+  const previewCommand = new Command("text.preview", "Preview")
+    .icon("eye")
+    .group("View")
+    .bindEnabled(previewToggleVisible)
+    .bindChecked(previewToggleActive)
+    .onRun(() => opts.onPreviewToggle());
+  effect(
+    () => void previewCommand.tooltip(previewToggleActive.get() ? "Hide preview" : "Show preview"),
+  );
+  const wordWrapCommand = new Command("text.word-wrap", "Word Wrap")
+    .group("View")
+    .bindChecked(opts.wordWrap)
+    .onRun(() => opts.onWordWrapToggle());
+  const voiceCommand = new Command("text.voice", "Voice").group("Speech").submenu(opts.voiceMenu);
+  const speakCommand = new Command("text.speak", "Speak")
+    .group("Speech")
+    .onRun(() => opts.onSpeakToggle());
+  effect(() => void speakCommand.label(opts.speaking.get() ? "Stop Speaking" : "Speak"));
+  const shareCommand = new Command("text.yorelink", "YoreLink…")
+    .group("Share")
+    .onRun(() => opts.onShare());
+  effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  for (const command of [previewCommand, wordWrapCommand, voiceCommand, speakCommand, shareCommand])
+    window.addCommand(command);
+  // The rows the titlebar menu appended, in the order it showed them.
+  window.titleCommands([
+    "text.word-wrap",
+    "separator",
+    "text.speak",
+    "text.voice",
+    "separator",
+    "text.yorelink",
+  ]);
+  window.toolbar(["text.preview"], { id: "main" });
 
   window.flexCol().fill().background(bgWindow());
   const root = window.child(banner).child(split).child(statusbar);
@@ -187,13 +226,16 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
       previewVisible.set(v);
     },
     setPreviewToggleVisible: (v) => previewToggleVisible.set(v),
-    setPreviewToggleActive: (v) => {
-      previewToggleActive.set(v);
-      previewToggle.tooltip(v ? "Hide preview" : "Show preview");
-    },
+    setPreviewToggleActive: (v) => previewToggleActive.set(v),
     setBanner: (text) => bannerText.set(text),
-    setShareStatus: (info) => shareStatus.show(info),
-    clearShareStatus: () => shareStatus.clear(),
+    setShareStatus: (info) => {
+      sharing.set(true);
+      shareStatus.show(info);
+    },
+    clearShareStatus: () => {
+      sharing.set(false);
+      shareStatus.clear();
+    },
   };
 }
 

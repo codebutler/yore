@@ -64,6 +64,7 @@ import {
   setWindowRevert,
 } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
@@ -135,12 +136,11 @@ export function create() {
       console.debug("[text/lifecycle]", event, details);
   };
   // Word Wrap: one setting for every Text window, persisted.
-  let wordWrap = storage.getBool(WORD_WRAP_KEY, false);
+  // Every window's editor follows the signal.
+  const wordWrap = signal(storage.getBool(WORD_WRAP_KEY, false));
   function setWordWrap(on: boolean): void {
-    wordWrap = on;
     storage.setBool(WORD_WRAP_KEY, on);
-    for (const win of liveTexts())
-      getWindowInstance(win, textWindowInstanceKey)?.editor.lineWrap(on);
+    wordWrap.set(on);
   }
 
   const textDocumentCfg: DocumentCfg = {
@@ -157,7 +157,7 @@ export function create() {
       await textRetirement([
         async () => {
           if (
-            entry === speakingEntry ||
+            entry === speakingSignal.get() ||
             liveTexts().every((other) => other === win || other.isClosed())
           )
             await retireVoice();
@@ -177,44 +177,34 @@ export function create() {
         return pdfFromText(text);
       },
     },
-    extraMenuItems: (win: WinHandle): Menu[] => {
-      const entry = getWindowInstance(win, textWindowInstanceKey);
-      return [
-        new Menu().separator(),
-        new Menu("Word Wrap")
-          .indicator("check")
-          .checked(wordWrap)
-          .onClick(() => void setWordWrap(!wordWrap)),
-        new Menu().separator(),
-        new Menu(speakingEntry === entry ? "Stop Speaking" : "Speak").onClick(() => {
-          if (speakingEntry === entry) stopSpeaking();
-          else if (entry) void speakDocument(entry);
-        }),
-        new Menu("Voice").replaceItems(
-          voiceGroups().flatMap(({ group, voices }) => [
-            new Menu(group).header(),
-            ...voices.map((e) =>
-              new Menu(e.short)
-                .indicator("radio")
-                .trailingIcon(e.id === DEFAULT_VOICE ? "star-solid" : null)
-                .checked(e.id === preferredVoice())
-                .onClick(() => void setPreferredVoice(e.id)),
-            ),
-          ]),
-        ),
-        new Menu().separator(),
-        new Menu(entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {
-          if (entry) void onShareClick(entry);
-        }),
-      ];
-    },
   };
 
   // ── Speak (sdk/system/speech/internal system service) ─────────────────────────────────────
   let voice: Voice | null = null;
   let voiceRetirement: Promise<void> | null = null;
-  let speakingEntry: TextEntry | null = null;
+  // The entry being read aloud: a signal, so each window's Speak command follows it.
+  const speakingSignal = signal<TextEntry | null>(null);
   let speakToken = 0;
+
+  // The Voice ▸ submenu: its rows are made each time it opens, so the radio
+  // marks and the default star follow the system's preferred voice.
+  function voiceMenu(): Menu {
+    const menu = new Menu();
+    return menu.onOpen(() =>
+      menu.replaceItems(
+        voiceGroups().flatMap(({ group, voices }) => [
+          new Menu(group).header(),
+          ...voices.map((e) =>
+            new Menu(e.short)
+              .indicator("radio")
+              .trailingIcon(e.id === DEFAULT_VOICE ? "star-solid" : null)
+              .checked(e.id === preferredVoice())
+              .onClick(() => void setPreferredVoice(e.id)),
+          ),
+        ]),
+      ),
+    );
+  }
 
   async function speakDocument(entry: TextEntry): Promise<void> {
     await voiceRetirement;
@@ -227,20 +217,20 @@ export function create() {
     voice.rate = preferredRate();
     voice.unlock();
     const token = ++speakToken;
-    speakingEntry = entry;
+    speakingSignal.set(entry);
     try {
       for (const chunk of chunks) {
         if (token !== speakToken) return;
         await voice.speak(chunk);
       }
     } finally {
-      if (token === speakToken) speakingEntry = null;
+      if (token === speakToken) speakingSignal.set(null);
     }
   }
 
   function stopSpeaking(): void {
     speakToken++;
-    speakingEntry = null;
+    speakingSignal.set(null);
     voice?.stop();
   }
 
@@ -250,7 +240,7 @@ export function create() {
     const previous = voiceRetirement;
     voice = null;
     speakToken++;
-    speakingEntry = null;
+    speakingSignal.set(null);
     voiceRetirement = textRetirement([
       () => owned.stop(),
       async () => {
@@ -274,7 +264,7 @@ export function create() {
       const entry = entryOf(win);
       if (!entry || win?.app() !== "text") return;
       lifecycleTrace("window-closed", { id: entry.id, path: entry.path });
-      if (entry === speakingEntry) stopSpeaking();
+      if (entry === speakingSignal.get()) stopSpeaking();
       entry.unfollow?.();
       clearTimers(entry);
       // Sharing retires in the awaited document/peer close policy before this
@@ -395,7 +385,23 @@ export function create() {
       initialDoc: "",
       language: null,
       readOnly: false,
-      wrap: wordWrap,
+      wordWrap,
+      voiceMenu: voiceMenu(),
+      speaking: computed(() => {
+        const e = getEntry();
+        return !!e && speakingSignal.get() === e;
+      }),
+      onWordWrapToggle: () => setWordWrap(!wordWrap.get()),
+      onSpeakToggle: () => {
+        const e = getEntry();
+        if (!e) return;
+        if (speakingSignal.get() === e) stopSpeaking();
+        else void speakDocument(e);
+      },
+      onShare: () => {
+        const e = getEntry();
+        if (e) void onShareClick(e);
+      },
       onChange: () => {
         const e = getEntry();
         if (!e) return;

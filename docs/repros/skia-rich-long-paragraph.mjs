@@ -156,3 +156,14 @@ export async function continuousTyping(count = 20) {
     SkiaRichText.prototype.draw = drawRich;
   }
 }
+
+export async function arrows(count = 6) {
+  if (!globalThis.richPage.port) await continuousTyping(1);
+  const { editor, port } = globalThis.richPage;
+  const results = [];
+  for (let i = 0; i < count; i++) results.push(await measure(async () => {
+    port.key({ key: "ArrowLeft", modifiers: {}, composing: false });
+    await editor.checkpointHtml();
+  }));
+  return results;
+}

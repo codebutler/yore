@@ -71,6 +71,16 @@ asynchronously, including a fresh worker. A 1K control remained around
 separate editing worker and took about a second, while its main-thread gap
 was 17.5 ms with no long tasks.
 
+A final caret check exposed another full-paragraph operation. Every horizontal
+step materialized all grapheme segments before finding one boundary. An exact
+`Intl.Segmenter.containing()` lookup removed that allocation; the Page arrow
+probe fell from roughly 29 ms to 5 ms per move. Testing every UTF-16 offset
+caught an engine difference too: Bun's lookup at a supplementary character's
+leading surrogate could include the preceding segment. Looking inside the
+same code point at its trailing unit preserves the full Unicode context and
+works on both engines. Word movement and double-click selection use the same
+bounded lookup.
+
 The DOM comparison exposed a separate problem: its native contenteditable
 layout still stalls on the same 10 MB input. That is tracked in
 [#2011](https://github.com/codebutler/pc/issues/2011), with measurements and

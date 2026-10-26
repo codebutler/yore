@@ -247,6 +247,11 @@ record WindowGeometry {
   zIndex as Num or Null
 }
 
+record WindowToolbarOptions {
+  id as String
+  labels as "icons" or "icons-and-text" or Null
+}
+
 // The toolkit's widgets: build a window's content from the same fluent
 // classes a TypeScript app uses.
 class Toolkit {
@@ -2862,6 +2867,57 @@ class Window is Widget {
 
   // The command ids and separators the title palette lists.
   getTitleCommands() as List(of String)
+
+  // Gives the window a toolbar: `defaults` is the app's arrangement — command
+  // ids, toolbar item ids, "separator", "space" and "flexible-space" — and
+  // `options.id` names the toolbar, so the user's own arrangement of it is
+  // saved for the app. An id the window has no command or item for is left
+  // out until it has one. The toolbar is drawn only while it shows a command
+  // or an item and the user has not hidden it.
+  toolbar(defaults as List(of String), options as WindowToolbarOptions) as Window
+
+  // Offers a widget for the toolbar under the item's id, for the arrangement
+  // to name. An item with the same id is replaced. Items added while a view
+  // is built leave with that view's content generation.
+  addToolbarItem(item as ToolbarItem) as Window
+
+  // The toolbar items the window offers, in the order they were added.
+  toolbarItems() as List(of ToolbarItem)
+
+  // What the toolbar shows, in order: the user's arrangement or the app's
+  // default, less any id the window has no command or item for. Empty when
+  // the window has no toolbar.
+  toolbarEntries() as List(of String)
+
+  // Sets the user's arrangement of the toolbar and saves it (null: back to
+  // the app's default).
+  setToolbarEntries() as Window
+
+  // Sets the user's arrangement of the toolbar and saves it (null: back to
+  // the app's default).
+  setToolbarEntries(entries as List(of String)) as Window
+
+  // How the toolbar's command buttons look: "icons" or "icons-and-text".
+  toolbarLabels() as "icons" or "icons-and-text"
+
+  // Sets how the toolbar's command buttons look and saves it (null: back to
+  // the app's default).
+  setToolbarLabels() as Window
+
+  // Sets how the toolbar's command buttons look and saves it (null: back to
+  // the app's default).
+  setToolbarLabels(labels as "icons" or "icons-and-text") as Window
+
+  // Whether the user has hidden the toolbar.
+  toolbarHidden() as Bool
+
+  // Hides (true) or shows (false) the toolbar and saves it (null: back to
+  // shown).
+  setToolbarHidden() as Window
+
+  // Hides (true) or shows (false) the toolbar and saves it (null: back to
+  // shown).
+  setToolbarHidden(hidden as Bool) as Window
 
   // Adds a search to the window's Command Palette: a query that starts with
   // its prefix searches its items instead of the commands, and a pick reports

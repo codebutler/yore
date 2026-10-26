@@ -67,6 +67,26 @@ import {
 import type { PaletteSearch } from "../palette-search.ts";
 import { quickOpenWidth } from "./quick-open.ts";
 import type { Command } from "../../commands.ts";
+import type {
+  ToolbarEntry,
+  ToolbarItem,
+  ToolbarLabels,
+  WindowToolbarOptions,
+} from "../../toolbar-item.ts";
+import {
+  NOTHING_SAVED,
+  TOOLBAR_SPACERS,
+  arrangementKey,
+  parseSavedToolbar,
+  resolveArrangement,
+  serializeSavedToolbar,
+  type SavedToolbar,
+} from "../toolbar-arrangement.ts";
+import {
+  readPersistentValue,
+  writePersistentValue,
+} from "../../../platform/renderer/persistent-storage.ts";
+import { WindowToolbar } from "./window-toolbar.ts";
 import { chordMatches, parseChord, shortcutPlatform } from "../../shortcuts.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
@@ -92,6 +112,7 @@ interface GenerationMark {
   readonly commands: readonly Command[];
   readonly commandKeys: boolean;
   readonly searches: readonly PaletteSearch[];
+  readonly toolbarItems: readonly ToolbarItem[];
 }
 
 /** How `Window.openCommandPalette` opens the palette. */
@@ -972,6 +993,209 @@ export class Window extends WindowBody {
     return this.#titleCommands.get();
   }
 
+  // ── The toolbar slot ────────────────────────────────────────────────────
+  // One optional toolbar per window, drawn by the frame between the titlebar
+  // and the content while it has a command or an item to show and the user
+  // has not hidden it. The app declares a default arrangement; the user's
+  // arrangement, labels style and hidden flag are saved per app and toolbar
+  // id (`yore-toolbar.<app>.<id>`), null meaning the app's default.
+
+  readonly #toolbarDecl = signal<{
+    readonly id: string;
+    readonly defaults: readonly ToolbarEntry[];
+    readonly labels: ToolbarLabels;
+  } | null>(null);
+  readonly #toolbarItems = signal<readonly ToolbarItem[]>([]);
+  readonly #toolbarSaved = signal<SavedToolbar>(NOTHING_SAVED);
+  /** The key #toolbarSaved was read from (null: not read yet). */
+  #toolbarSavedKey: string | null = null;
+  #toolbarSlot: WindowToolbar | null = null;
+
+  /**
+   * Gives the window a toolbar: `defaults` is the app's arrangement — command
+   * ids, toolbar item ids, "separator", "space" and "flexible-space" — and
+   * `options.id` names the toolbar, so the user's own arrangement of it is
+   * saved for the app. An id the window has no command or item for is left
+   * out until it has one. The toolbar is drawn only while it shows a command
+   * or an item and the user has not hidden it.
+   *
+   * @example
+   * ```wren
+   * import "gui/commands" for Command
+   * import "gui/toolkit" for Window
+   * var win = Window.new().title("Notes")
+   * win.addCommand(Command.new("bold", "Bold").icon("format-bold"))
+   * win.toolbar(["bold", "separator", "italic"], {"id": "main"})
+   * System.print(win.toolbarEntries()) //> [bold, separator]
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Command } from "../../sdk/gui/commands.ts";
+   * window.addCommand(new Command("bold", "Bold").icon("format-bold"));
+   * window.toolbar(["bold", "separator", "italic"], { id: "main", labels: "icons" });
+   * ```
+   */
+  toolbar(defaults: readonly ToolbarEntry[], options: WindowToolbarOptions): this {
+    this.#toolbarDecl.set({
+      id: options.id,
+      defaults: defaults.slice(),
+      labels: options.labels ?? "icons",
+    });
+    this.#loadToolbarSaved();
+    this.#ensureToolbarSlot();
+    return this;
+  }
+
+  /** Offers a widget for the toolbar under the item's id, for the
+   *  arrangement to name. An item with the same id is replaced. Items added
+   *  while a view is built leave with that view's content generation. */
+  addToolbarItem(item: ToolbarItem): this {
+    const items = untrack(() => this.#toolbarItems.get()).filter((i) => i.id !== item.id);
+    this.#toolbarItems.set([...items, item]);
+    return this;
+  }
+
+  /** The toolbar items the window offers, in the order they were added. */
+  toolbarItems(): readonly ToolbarItem[] {
+    return this.#toolbarItems.get();
+  }
+
+  /** What the toolbar shows, in order: the user's arrangement or the app's
+   *  default, less any id the window has no command or item for. Empty when
+   *  the window has no toolbar. */
+  toolbarEntries(): readonly ToolbarEntry[] {
+    const decl = this.#toolbarDecl.get();
+    if (!decl) return [];
+    const known = new Set<ToolbarEntry>();
+    for (const command of this.#commands.get()) known.add(command.id);
+    for (const item of this.#toolbarItems.get()) known.add(item.id);
+    return resolveArrangement(decl.defaults, this.#toolbarSaved.get().entries, known);
+  }
+
+  /** Sets the user's arrangement of the toolbar and saves it (null: back to
+   *  the app's default). */
+  setToolbarEntries(entries: readonly ToolbarEntry[] | null): this {
+    return this.#saveToolbar({ entries: entries ? entries.slice() : null });
+  }
+
+  /** How the toolbar's command buttons look: "icons" or "icons-and-text". */
+  toolbarLabels(): ToolbarLabels {
+    return this.#toolbarSaved.get().labels ?? this.#toolbarDecl.get()?.labels ?? "icons";
+  }
+
+  /** Sets how the toolbar's command buttons look and saves it (null: back
+   *  to the app's default). */
+  setToolbarLabels(labels: ToolbarLabels | null): this {
+    return this.#saveToolbar({ labels });
+  }
+
+  /** Whether the user has hidden the toolbar. */
+  toolbarHidden(): boolean {
+    return this.#toolbarSaved.get().hidden ?? false;
+  }
+
+  /** Hides (true) or shows (false) the toolbar and saves it (null: back to
+   *  shown). */
+  setToolbarHidden(hidden: boolean | null): this {
+    return this.#saveToolbar({ hidden });
+  }
+
+  #toolbarKey(): string | null {
+    const decl = untrack(() => this.#toolbarDecl.get());
+    return decl ? arrangementKey(this.#app, decl.id) : null;
+  }
+
+  /** Reads the saved arrangement when the key it lives under has changed
+   *  (the toolbar was declared, or the window learned its app). */
+  #loadToolbarSaved(): void {
+    const key = this.#toolbarKey();
+    if (key === this.#toolbarSavedKey) return;
+    this.#toolbarSavedKey = key;
+    this.#toolbarSaved.set(key ? parseSavedToolbar(readPersistentValue(key)) : NOTHING_SAVED);
+  }
+
+  #saveToolbar(change: Partial<SavedToolbar>): this {
+    this.#loadToolbarSaved();
+    const next = { ...untrack(() => this.#toolbarSaved.get()), ...change };
+    this.#toolbarSaved.set(next);
+    const key = this.#toolbarSavedKey;
+    if (key) writePersistentValue(key, serializeSavedToolbar(next));
+    return this;
+  }
+
+  /** Whether the strip is drawn: the toolbar shows a command or an item, the
+   *  user has not hidden it, the window has commands, and it is not rolled
+   *  up to its titlebar. */
+  #toolbarShown(): boolean {
+    if (this.toolbarHidden() || this.#commands.get().length === 0) return false;
+    if (!this.toolbarEntries().some((entry) => !TOOLBAR_SPACERS.has(entry))) return false;
+    this.#frameStateTick.get();
+    return !(this.#frame.lifecycle === "mounted" && this.frameState().collapsed);
+  }
+
+  /** Makes the slot the first time the window gets a toolbar, and puts it in
+   *  the frame or takes it out as #toolbarShown says. The slot and its
+   *  effect belong to the window, not to the view that declared the toolbar. */
+  #ensureToolbarSlot(): void {
+    if (this.#toolbarSlot) return;
+    const slot = new WindowToolbar({
+      entries: () => this.toolbarEntries(),
+      labels: () => this.toolbarLabels(),
+      command: (id) => this.command(id),
+      item: (id) => this.#toolbarItems.get().find((item) => item.id === id) ?? null,
+    });
+    this.#toolbarSlot = slot;
+    const stop = root((dispose) => {
+      effect(() => {
+        const shown = this.#toolbarShown();
+        untrack(() => this.#placeToolbarSlot(slot, shown));
+      });
+      return dispose;
+    });
+    this.own(() => {
+      stop();
+      if (slot.lifecycle !== "disposed") slot.dispose();
+    });
+  }
+
+  /**
+   * Puts the slot between the titlebar and the content, or takes it out.
+   * On a placed window whose height the window system set (not maximized,
+   * not sized to its content by the frame), the frame grows or shrinks by
+   * the strip so the content keeps its size, as a body sized with
+   * `contentWidth`/`setBodySize` before the view declared its toolbar must.
+   */
+  #placeToolbarSlot(slot: WindowToolbar, shown: boolean): void {
+    const frame = this.#frame;
+    if (shown === (slot.parent === frame)) return;
+    const before = this.#bodyHeightForToolbar();
+    if (shown) frame.insert(slot, frame.childNodes.indexOf(this));
+    else frame.remove(slot);
+    if (before === null) return;
+    try {
+      const delta = before - this.measureLayout().height;
+      if (Math.abs(delta) >= 0.5)
+        this.setGeometry({ height: Math.round(this.frame().height + delta) });
+    } catch {
+      // A renderer that cannot measure keeps the frame as it is.
+    }
+  }
+
+  /** The content's height when the frame should keep it across the strip
+   *  coming or going, or null when the frame keeps its own size. */
+  #bodyHeightForToolbar(): number | null {
+    if (this.#frame.lifecycle !== "mounted" || this.#frame._root === null) return null;
+    try {
+      const state = this.frameState();
+      if (state.maximized || state.collapsed || this.#frameOptions.mobile) return null;
+      if (typeof this.authoredGeometry().height !== "number") return null;
+      return this.measureLayout().height;
+    } catch {
+      return null;
+    }
+  }
+
   #paletteSearches: readonly PaletteSearch[] = [];
   #titlePill: WindowTitle | null = null;
   readonly #titleBlocks = new Set<() => boolean>();
@@ -1483,12 +1707,13 @@ export class Window extends WindowBody {
       commands: untrack(() => this.#commands.get()),
       commandKeys: this.#commandKeys,
       searches: this.#paletteSearches,
+      toolbarItems: untrack(() => this.#toolbarItems.get()),
     };
     return mark;
   }
 
   override _contentGenerationDisposed(mark: unknown): void {
-    const { handler, commands, commandKeys, searches } = mark as GenerationMark;
+    const { handler, commands, commandKeys, searches, toolbarItems } = mark as GenerationMark;
     // The palette lists the view's commands and searches: it goes with them.
     this.#closePalette();
     this.#paletteSearches = searches;
@@ -1498,6 +1723,10 @@ export class Window extends WindowBody {
     const kept = untrack(() => this.#commands.get()).filter((c) => commands.includes(c));
     if (kept.length !== untrack(() => this.#commands.get()).length) this.#commands.set(kept);
     if (!commandKeys) this.#commandKeys = false;
+    // So do the toolbar items it offered (the toolbar's arrangement stays).
+    const items = untrack(() => this.#toolbarItems.get());
+    if (items.some((item) => !toolbarItems.includes(item)))
+      this.#toolbarItems.set(items.filter((item) => toolbarItems.includes(item)));
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
@@ -1617,6 +1846,8 @@ export class Window extends WindowBody {
 
   private configure(identity: WindowFrameIdentity): this {
     this.#app = identity.app;
+    // The toolbar's saved arrangement is the app's: read it now the app is known.
+    this.#loadToolbarSaved();
     this.#instanceKey = identity.instanceKey ?? null;
     if (identity.startClosed) this.applyFrameState({ closed: true, visible: false });
     this.#command({ type: "configure", identity });

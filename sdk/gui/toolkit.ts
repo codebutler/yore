@@ -45,7 +45,13 @@ export type { Signal, ReadSignal } from "../std/signal.ts";
 // The Bars, Status, Lists and Content groups, and the authoring tools, are
 // Wren modules of their own.
 export * from "./bars.ts";
-export { Command, type CommandRunEvent } from "./commands.ts";
+export { Command, type CommandRunEvent, type ToolButtonLook } from "./commands.ts";
+export {
+  ToolbarItem,
+  type ToolbarEntry,
+  type ToolbarLabels,
+  type WindowToolbarOptions,
+} from "./toolbar-item.ts";
 export * from "./status.ts";
 export * from "./lists.ts";
 export * from "./content.ts";

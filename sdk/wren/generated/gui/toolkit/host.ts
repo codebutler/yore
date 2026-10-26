@@ -26,6 +26,7 @@ import { membersWidgetNode } from "../widget-kernel/host.ts";
 import { wrapCommand } from "../commands/host.ts";
 import { wrapDocument } from "../document/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
+import { wrapToolbarItem } from "../toolbar-item/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
 export const membersFrame = (o: M.Frame): ClassImpl<typeof D.Frame> => {
@@ -1965,6 +1966,31 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       getTitleCommands: (_a, _c) => {
         const r = o.getTitleCommands();
         return [...r];
+      },
+      toolbar: (a, _c) => {
+        o.toolbar([...a.defaults], ((r) => ({ ...compact(r) }))(a.options));
+      },
+      addToolbarItem: (a, _c) => {
+        o.addToolbarItem(wrapToolbarItem.unwrap(a.item));
+      },
+      toolbarItems: (_a, _c) => {
+        const r = o.toolbarItems();
+        return r.map((x) => wrapToolbarItem.wrap(x));
+      },
+      toolbarEntries: (_a, _c) => {
+        const r = o.toolbarEntries();
+        return [...r];
+      },
+      setToolbarEntries: (a, _c) => {
+        o.setToolbarEntries(nul(a.entries));
+      },
+      toolbarLabels: (_a, _c) => o.toolbarLabels(),
+      setToolbarLabels: (a, _c) => {
+        o.setToolbarLabels(nul(a.labels));
+      },
+      toolbarHidden: (_a, _c) => o.toolbarHidden(),
+      setToolbarHidden: (a, _c) => {
+        o.setToolbarHidden(nul(a.hidden));
       },
       addPaletteSearch: (a, _c) => {
         o.addPaletteSearch(wrapPaletteSearch.unwrap(a.search));

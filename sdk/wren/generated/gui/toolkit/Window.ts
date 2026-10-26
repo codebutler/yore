@@ -8,6 +8,7 @@ import { Document } from "../document/Document.ts";
 import { Menu } from "./Menu.ts";
 import { PageSetup } from "./PageSetup.ts";
 import { PaletteSearch } from "./PaletteSearch.ts";
+import { ToolbarItem } from "../toolbar-item/ToolbarItem.ts";
 import { Widget } from "./Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 import { WindowActiveChangeEvent } from "./WindowActiveChangeEvent.ts";
@@ -242,6 +243,61 @@ export const Window = defineClass("Window", {
       {},
       t.list(t.string),
       "The command ids and separators the title palette lists.",
+    ),
+    toolbar: method(
+      {
+        defaults: t.list(t.string),
+        options: t.record(
+          { id: t.string, labels: t.optional(t.enum(["icons", "icons-and-text"])) },
+          "WindowToolbarOptions",
+        ),
+      },
+      t.void,
+      'Gives the window a toolbar: `defaults` is the app\'s arrangement — command ids, toolbar item ids, "separator", "space" and "flexible-space" — and `options.id` names the toolbar, so the user\'s own arrangement of it is saved for the app. An id the window has no command or item for is left out until it has one. The toolbar is drawn only while it shows a command or an item and the user has not hidden it.',
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/commands" for Command\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nwin.addCommand(Command.new("bold", "Bold").icon("format-bold"))\nwin.toolbar(["bold", "separator", "italic"], {"id": "main"})\nSystem.print(win.toolbarEntries()) //> [bold, separator]\n```',
+      },
+    ),
+    addToolbarItem: method(
+      { item: t.handle(ToolbarItem) },
+      t.void,
+      "Offers a widget for the toolbar under the item's id, for the arrangement to name. An item with the same id is replaced. Items added while a view is built leave with that view's content generation.",
+      { fluent: true },
+    ),
+    toolbarItems: method(
+      {},
+      t.list(t.handle(ToolbarItem)),
+      "The toolbar items the window offers, in the order they were added.",
+    ),
+    toolbarEntries: method(
+      {},
+      t.list(t.string),
+      "What the toolbar shows, in order: the user's arrangement or the app's default, less any id the window has no command or item for. Empty when the window has no toolbar.",
+    ),
+    setToolbarEntries: method(
+      { entries: t.optional(t.list(t.string)) },
+      t.void,
+      "Sets the user's arrangement of the toolbar and saves it (null: back to the app's default).",
+      { fluent: true },
+    ),
+    toolbarLabels: method(
+      {},
+      t.enum(["icons", "icons-and-text"]),
+      'How the toolbar\'s command buttons look: "icons" or "icons-and-text".',
+    ),
+    setToolbarLabels: method(
+      { labels: t.optional(t.enum(["icons", "icons-and-text"])) },
+      t.void,
+      "Sets how the toolbar's command buttons look and saves it (null: back to the app's default).",
+      { fluent: true },
+    ),
+    toolbarHidden: method({}, t.bool, "Whether the user has hidden the toolbar."),
+    setToolbarHidden: method(
+      { hidden: t.optional(t.bool) },
+      t.void,
+      "Hides (true) or shows (false) the toolbar and saves it (null: back to shown).",
+      { fluent: true },
     ),
     addPaletteSearch: method(
       { search: t.handle(PaletteSearch) },

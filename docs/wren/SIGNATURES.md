@@ -2775,6 +2775,27 @@ How one range of a widget's styled text differs from the widget's own typography
 - `opacity` — `opacity as Num or Null`. How opaque the range is, 0 to 1.
 - `baseline` — `baseline as "super" or "sub" or Null`. The range is raised ("super") or lowered ("sub").
 
+## ToolbarItem (class, import "gui/toolbar-item")
+
+A widget an app offers for its window's toolbar beside its commands: a search field, a zoom picker, anything that is not one button.
+
+- `static new(_,_)` (Wren) — `new(id as String, label as String)`. Makes an item with an id and the label that says what it is.
+- `id` → `gui/toolbar-item.ToolbarItem.id` — `id as String (read-only)`. The id the toolbar's arrangement names it by.
+- `label` (Wren) — `label as String`. Sets the label that says what the item is.
+- `label=(_)` (Wren) — `label=(value as String)`. Sets the label that says what the item is.
+- `icon` (Wren) — `icon as String or Null`. Sets the glyph that stands for the item where it is offered ("" or null for none).
+- `icon=(_)` (Wren) — `icon=(value as String)`. Sets the glyph that stands for the item where it is offered ("" or null for none).
+- `content` (Wren) — `content as Widget or Null`. Sets the widget the item shows on the toolbar. The toolbar keeps it, moving it rather than making it again when the arrangement changes.
+- `content=(_)` (Wren) — `content=(value as Widget)`. Sets the widget the item shows on the toolbar. The toolbar keeps it, moving it rather than making it again when the arrangement changes.
+- `label(_)` → `gui/toolbar-item.ToolbarItem.label` — `label(value as String)`. Sets the label that says what the item is.
+- `getLabel()` → `gui/toolbar-item.ToolbarItem.getLabel` — `getLabel() as String`. The label that says what the item is.
+- `icon()` → `gui/toolbar-item.ToolbarItem.icon` — `icon()`. Sets the glyph that stands for the item where it is offered ("" or null for none).
+- `icon(_)` → `gui/toolbar-item.ToolbarItem.icon` — `icon(name as String)`. Sets the glyph that stands for the item where it is offered ("" or null for none).
+- `getIcon()` → `gui/toolbar-item.ToolbarItem.getIcon` — `getIcon() as String or Null`. The glyph that stands for the item, or null.
+- `content()` → `gui/toolbar-item.ToolbarItem.content` — `content()`. Sets the widget the item shows on the toolbar. The toolbar keeps it, moving it rather than making it again when the arrangement changes.
+- `content(_)` → `gui/toolbar-item.ToolbarItem.content` — `content(widget as Widget)`. Sets the widget the item shows on the toolbar. The toolbar keeps it, moving it rather than making it again when the arrangement changes.
+- `getContent()` → `gui/toolbar-item.ToolbarItem.getContent` — `getContent() as Widget or Null`. The widget the item shows on the toolbar, or null.
+
 ## Toolkit (service, import "gui/toolkit")
 
 The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
@@ -3608,6 +3629,18 @@ The semantic application window: the program-facing content root, plus the typed
 - `command(_)` → `gui/toolkit.Window.command` — `command(id as String) as Command or Null`. The command with this id, or null.
 - `titleCommands(_)` → `gui/toolkit.Window.titleCommands` — `titleCommands(entries as List(of String))`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `getTitleCommands()` → `gui/toolkit.Window.getTitleCommands` — `getTitleCommands() as List(of String)`. The command ids and separators the title palette lists.
+- `toolbar(_,_)` → `gui/toolkit.Window.toolbar` — `toolbar(defaults as List(of String), options as WindowToolbarOptions)`. Gives the window a toolbar: `defaults` is the app's arrangement — command ids, toolbar item ids, "separator", "space" and "flexible-space" — and `options.id` names the toolbar, so the user's own arrangement of it is saved for the app. An id the window has no command or item for is left out until it has one. The toolbar is drawn only while it shows a command or an item and the user has not hidden it.
+- `addToolbarItem(_)` → `gui/toolkit.Window.addToolbarItem` — `addToolbarItem(item as ToolbarItem)`. Offers a widget for the toolbar under the item's id, for the arrangement to name. An item with the same id is replaced. Items added while a view is built leave with that view's content generation.
+- `toolbarItems()` → `gui/toolkit.Window.toolbarItems` — `toolbarItems() as List(of ToolbarItem)`. The toolbar items the window offers, in the order they were added.
+- `toolbarEntries()` → `gui/toolkit.Window.toolbarEntries` — `toolbarEntries() as List(of String)`. What the toolbar shows, in order: the user's arrangement or the app's default, less any id the window has no command or item for. Empty when the window has no toolbar.
+- `setToolbarEntries()` → `gui/toolkit.Window.setToolbarEntries` — `setToolbarEntries()`. Sets the user's arrangement of the toolbar and saves it (null: back to the app's default).
+- `setToolbarEntries(_)` → `gui/toolkit.Window.setToolbarEntries` — `setToolbarEntries(entries as List(of String))`. Sets the user's arrangement of the toolbar and saves it (null: back to the app's default).
+- `toolbarLabels()` → `gui/toolkit.Window.toolbarLabels` — `toolbarLabels() as "icons" or "icons-and-text"`. How the toolbar's command buttons look: "icons" or "icons-and-text".
+- `setToolbarLabels()` → `gui/toolkit.Window.setToolbarLabels` — `setToolbarLabels()`. Sets how the toolbar's command buttons look and saves it (null: back to the app's default).
+- `setToolbarLabels(_)` → `gui/toolkit.Window.setToolbarLabels` — `setToolbarLabels(labels as "icons" or "icons-and-text")`. Sets how the toolbar's command buttons look and saves it (null: back to the app's default).
+- `toolbarHidden()` → `gui/toolkit.Window.toolbarHidden` — `toolbarHidden() as Bool`. Whether the user has hidden the toolbar.
+- `setToolbarHidden()` → `gui/toolkit.Window.setToolbarHidden` — `setToolbarHidden()`. Hides (true) or shows (false) the toolbar and saves it (null: back to shown).
+- `setToolbarHidden(_)` → `gui/toolkit.Window.setToolbarHidden` — `setToolbarHidden(hidden as Bool)`. Hides (true) or shows (false) the toolbar and saves it (null: back to shown).
 - `addPaletteSearch(_)` → `gui/toolkit.Window.addPaletteSearch` — `addPaletteSearch(search as PaletteSearch)`. Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. Searches added while a view is built leave with that view's content generation.
 - `openCommandPalette()` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette()`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
 - `openCommandPalette(_)` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette(options as CommandPaletteOpenOptions)`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.

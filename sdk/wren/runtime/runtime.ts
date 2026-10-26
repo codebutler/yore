@@ -36,8 +36,9 @@
 //   modal   showDialog(arg) runs a message loop in the calling handler: while it
 //           waits (wrench.modalWait) every event is handed to it instead of
 //           the chain, which is blocked behind that handler. The modal form's
-//           window is a sheet on the form that asked, and every other form
-//           is inert until it closes (close(result) is showDialog's answer).
+//           window is a sheet on the form that asked (a screen modal when
+//           none did), which the window system blocks until it closes
+//           (close(result) is showDialog's answer).
 //           A timer's tick that comes meanwhile runs in that loop too.
 //   edits   Edit and Continue: `applyCode` joins the same chain, so it waits
 //           for the running handler to return, then swaps each edited FORM
@@ -1614,7 +1615,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       title: win.name(),
       contentWidth: win.getWidth(),
       contentHeight: win.getHeight(),
-      ...(sheet ? { sheet } : placed ? {} : { center: true }),
+      // A modal form is a sheet on the form that asked, or a screen modal
+      // when no form did: the window system blocks what it covers.
+      ...(sheet ? { sheet } : modal ? { modal: true } : placed ? {} : { center: true }),
       // The runtime already reuses documents by inode in openDocumentNow.
       // Built Forms own their identity and cannot use the mount cache.
       ...(f.document && f.inode && docCfg ? { document: docCfg } : {}),
@@ -1672,10 +1675,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       installAuxiliaryTitleMenu(win, root, {
         // A modal form elsewhere blocks this one's menu too.
-        blocked: () => activeModalBlocks(f) || (!f.menus && !f.storeHistory && !f.share),
+        blocked: () => !f.menus && !f.storeHistory && !f.share,
       });
     }
-    if (!sheet && placed) {
+    if (!sheet && !modal && placed) {
       // A resizable form's remembered size comes back too.
       const size =
         remembered && !f.lastFrame && f.form.titlebar && f.form.resizable
@@ -1699,7 +1702,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         finished,
         done: false,
       });
-      applyModality();
     }
   }
 
@@ -1939,14 +1941,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         m.waiter = null;
         m.finish();
       }
-    applyModality();
-  }
-
-  /** While a modal form shows, every other form is inert (the owner is also
-   *  under its sheet): VB6 blocks the rest of the program's windows. */
-  function applyModality(): void {
-    const top = modals.filter((m) => !m.done).at(-1);
-    for (const f of forms.values()) f.view?.form.inert(top !== undefined && top.formId !== f.id);
   }
 
   /** The parked showDialog call of the dialog `formId`: each time it waits
@@ -1975,12 +1969,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (next) hand(next);
       else loop.waiter = hand;
     });
-  }
-
-  /** Whether a modal form other than `f` is up (f's window is inert). */
-  function activeModalBlocks(f: RunForm): boolean {
-    const top = activeModal();
-    return top !== undefined && top.formId !== f.id;
   }
 
   /** The innermost modal loop that is still waiting on events, if any. */
@@ -2013,7 +2001,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (modals.length) {
       modals.length = 0;
       for (const f of forms.values()) f.modal = false;
-      applyModality();
     }
     if (![...forms.values()].some((f) => f.view) && windowsKeptOpen(runLifetime.signal) === 0)
       end();
@@ -2962,7 +2949,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  button (unless a Button or a multi-line box has the focus) and Escape the
    *  Cancel button. True when it did something (the key goes no further). */
   function windowDefault(f: RunForm, from: RunControl | null, sample: KeyStrokeSample): boolean {
-    if (sample.kind === "down" && !sample.repeat && !activeModalBlocks(f)) {
+    if (sample.kind === "down" && !sample.repeat) {
       const item = f.menus ? menuForShortcut(f.menus.root, sample) : null;
       if (item) {
         item.click();

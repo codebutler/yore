@@ -1,0 +1,25 @@
+blog/2026-10-26-a-window-can-keep-its-picture.md
+  s_d54dc89e99e314::t_0d98f61f38b584 28-29,57-71
+sdk/platform/renderer/skia-picture-cache.test.ts
+  s_d54dc89e99e314::t_085350bda13177 23-28,175-180
+sdk/platform/renderer/skia-renderer.ts
+  s_d54dc89e99e314::t_085350bda13177 1522
+sdk/platform/renderer/skia-window-collapse-text.test.ts
+  s_d54dc89e99e314::t_2c4bd866b38cfc 116-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5e0bd32fff36a480303df8fe97cf38e4025048b",
+  "prompts": {},
+  "sessions": {
+    "s_d54dc89e99e314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a178f2-d02d-7113-8f91-f924cfe95895",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

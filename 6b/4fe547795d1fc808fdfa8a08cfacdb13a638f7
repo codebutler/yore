@@ -1,0 +1,48 @@
+sdk/lib/milkdrop.ts
+  s_7f3554450b605a::t_31b71ee0b14258 166,183,186
+  s_7f3554450b605a::t_4ac665cae635db 1-107,109-112,118,120-165,167-175,177-182,184-185,187-215,217-234,236-254
+  s_7f3554450b605a::t_408bd1139595b1 113-117,176
+  s_7f3554450b605a::t_3ac2ee16bb60a6 108,119
+  s_7f3554450b605a::t_63cebb50b7a454 216
+  s_7f3554450b605a::t_5a9e1e500a0a56 235
+sdk/lib/milkdrop/protocol.ts
+  s_7f3554450b605a::t_5a9e1e500a0a56 14-18
+  s_7f3554450b605a::t_22737fcb3e751e 1-13,19-74
+sdk/platform/vendors/projectm-worker-host.test.ts
+  s_7f3554450b605a::t_1e4c23597e47c1 1-243
+  s_7f3554450b605a::t_0fc146f7d4f66b 244-262
+sdk/lib/milkdrop/internal/gunzip.ts
+  s_7f3554450b605a::t_096a4738a7db4e 1-25
+sdk/lib/milkdrop/internal/gunzip.test.ts
+  s_7f3554450b605a::t_096a4738a7db4e 1-14,16-18,20-25
+  s_7f3554450b605a::t_12860ec73283b2 15,19
+sdk/platform/vendors/projectm-worker-host.ts
+  s_7f3554450b605a::t_5a9e1e500a0a56 80-83,163-164,168-169,216-218,272-275
+  s_7f3554450b605a::t_3ac2ee16bb60a6 122-123,126
+  s_7f3554450b605a::t_2cd13df7b15cab 116-117,119
+  s_7f3554450b605a::t_11786fbc7931ef 1-79,84-110,112-114,124-125,127-162,165-167,170-215,219-271,276-309
+  s_7f3554450b605a::t_0fc146f7d4f66b 111,115,118,120-121
+sdk/lib/milkdrop/internal/milkdrop-worker.ts
+  s_7f3554450b605a::t_b9f03442ef8563 1-154
+sdk/lib/milkdrop.test.ts
+  s_7f3554450b605a::t_d9093f95adba7a 5
+  s_7f3554450b605a::t_46a7b1480c1d3e 1-4,6-237
+sdk/lib/milkdrop/protocol.test.ts
+  s_7f3554450b605a::t_ab49aaf3aaa653 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b4fe547795d1fc808fdfa8a08cfacdb13a638f7",
+  "prompts": {},
+  "sessions": {
+    "s_7f3554450b605a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d8f40c53-a374-407d-8341-7a02c28e2546",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

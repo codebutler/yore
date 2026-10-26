@@ -1,0 +1,97 @@
+sdk/system/documents.ts
+  s_6832e8f142d46c::t_82c2b5d25414be 61,279-280,423-434
+  s_6832e8f142d46c::t_cff8afcc6b4c9d 435
+apps/wrench/view.ts
+  s_6832e8f142d46c::t_895cc6daf00d0c 880,883,4994,4998,5000
+  s_6832e8f142d46c::t_998832c084a50a 882,884-886,888,890,895-899,907,4980
+sdk/gui/internal/palette-commands.ts
+  s_6832e8f142d46c::t_895cc6daf00d0c 1-4
+docs/wren/declarations/gui/toolkit.wren
+  s_6832e8f142d46c::t_2b7040181d185f 23-27,2865-2882,3059-3106,4439-4471,4841-4842,4845
+  s_6832e8f142d46c::t_479928356f90bc 4843-4844,4846
+sdk/gui/toolkit.ts
+  s_6832e8f142d46c::t_bea05be2d9775b 116
+  s_6832e8f142d46c::t_90a77b64efe05c 109
+sdk/gui/internal/palette-commands.test.ts
+  s_6832e8f142d46c::t_695226dadff6df 2,4,6-8,10-12
+sdk/gui/internal/palette-model.test.ts
+  s_6832e8f142d46c::t_78918c7da89449 118-121
+  s_6832e8f142d46c::t_d85ecaeeab06dc 1-117,122-134,141-143,145-184
+  s_6832e8f142d46c::t_0a48ab7021a7e9 135-140,144
+sdk/gui/internal/widgets/window.ts
+  s_6832e8f142d46c::t_78918c7da89449 53-56
+  s_6832e8f142d46c::t_2b7040181d185f 771-773,778-780
+  s_6832e8f142d46c::t_822fe9d7567d50 266-267,384
+  s_6832e8f142d46c::t_51124e93af70e5 51-52,58,84-118,261-265,382-383,759-770,774-777,781-869,1245,1251-1252
+  s_6832e8f142d46c::t_bea05be2d9775b 57
+sdk/wren/generated/gui/toolkit/index.ts
+  s_6832e8f142d46c::t_2b7040181d185f 31,65-66,95,127,161-162,191,198,229,263-264,293
+sdk/gui/internal/palette-search.ts
+  s_6832e8f142d46c::t_bea05be2d9775b 1-115
+sdk/system/windows/internal/window-commands.ts
+  s_6832e8f142d46c::t_0d4aac1627a17c 3-4,14,134-142,174-176
+docs/wren/SIGNATURES.md
+  s_6832e8f142d46c::t_2b7040181d185f 3609-3611,3659-3677,4204-4222,4457-4460
+  s_6832e8f142d46c::t_59db822388533b 4461-4462
+.claude/rules/gui-apps.md
+  s_6832e8f142d46c::t_68d597f12a3df8 279-300
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_6832e8f142d46c::t_2b7040181d185f 10,246-270
+sdk/gui/internal/palette-model.ts
+  s_6832e8f142d46c::t_0a48ab7021a7e9 81-88,90-93,158
+  s_6832e8f142d46c::t_e090dcd92ae44d 73-74,76
+  s_6832e8f142d46c::t_b00dcaa736c164 1-72,75,77-80,89,94-157,159-256
+sdk/gui/internal/widgets/command-palette.ts
+  s_6832e8f142d46c::t_6c639b77b4d470 1-22,24-41,43-44,46,48-100,102,104-110,148,196-212,214,216-217,219-221,223,225-226,228,230-234,236-237,254,293-294,296,300-302,304,306-308,311,317-318,323-324,332,338,417-418,442-444,459-468,470
+  s_6832e8f142d46c::t_78918c7da89449 42,347-349
+  s_6832e8f142d46c::t_aea9fec70b48d1 23,45,47,101,103,111-147,149-162,164-184,195,213,215,218,222,224,227,229,235,238-253,255-292,303,305,309-310,312-313,319-322,325-331,333-337,339-340,343-346,350-416,419-441,445-455,457-458,469
+  s_6832e8f142d46c::t_2b7040181d185f 163,185-190,192-194,314-316,341-342
+  s_6832e8f142d46c::t_bea05be2d9775b 191
+  s_6832e8f142d46c::t_7449f231f1dcda 295,297-299,456
+sdk/gui/internal/widgets/command-palette.test.ts
+  s_6832e8f142d46c::t_9ca7b757779031 194
+  s_6832e8f142d46c::t_822fe9d7567d50 169,203-204
+  s_6832e8f142d46c::t_5abb027d28df28 167-168,170-188,193,200-202,205-216
+  s_6832e8f142d46c::t_a7202ad87bb733 195
+  s_6832e8f142d46c::t_518049b26188a6 189-192
+  s_6832e8f142d46c::t_0091affac39a6a 1-145,150-166
+  s_6832e8f142d46c::t_78918c7da89449 146-149
+  s_6832e8f142d46c::t_7da040d5f57b38 196-199
+sdk/wren/generated/gui/toolkit/host.ts
+  s_6832e8f142d46c::t_2b7040181d185f 1966-1971,2128-2167,2709-2710
+  s_6832e8f142d46c::t_bfac8f9f95996c 2711
+sdk/wren/generated/gui/toolkit/PaletteSearch.ts
+  s_6832e8f142d46c::t_2b7040181d185f 2-94
+  s_6832e8f142d46c::t_bea05be2d9775b 1
+sdk/wren/generated/gui/toolkit/PaletteSearchItemsNeededEvent.ts
+  s_6832e8f142d46c::t_2b7040181d185f 2-15
+  s_6832e8f142d46c::t_bea05be2d9775b 1
+sdk/wren/generated/gui/toolkit/QuickOpenPick.ts
+  s_6832e8f142d46c::t_2b7040181d185f 4,12-13
+sdk/system/windows/internal/window-commands.test.ts
+  s_6832e8f142d46c::t_0d4aac1627a17c 80
+  s_6832e8f142d46c::t_30b3e0ff6f4716 209
+sdk/wren/generated/gui/toolkit/QuickOpenItem.ts
+  s_6832e8f142d46c::t_2b7040181d185f 1-32
+sdk/wren/generated/gui/toolkit/Toolkit.ts
+  s_6832e8f142d46c::t_2b7040181d185f 89-91,112-114
+sdk/gui/internal/widgets/quick-open.ts
+  s_6832e8f142d46c::t_78918c7da89449 150-155
+  s_6832e8f142d46c::t_d1dfffd6f56603 9,21,27-29,43-48,104-149,156-221,276,281,284-285,292,297-301,303-305,348
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e5b90afa1c3d0bfa2e129ba30dca95e1ba0fcb8",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

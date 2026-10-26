@@ -181,47 +181,98 @@ unwound into stores — the audit that closed it is the reference for what
   `containLayout()` + a `viewportHydrator` (one shared IntersectionObserver;
   tiles attach their image/mask on viewport entry and release it on exit).
 
-## Toolbars carry tools, not system commands
+## Commands, the title palette and toolbars
 
-**No app has a toolbar button for Undo, Redo or History; for the clipboard
-(Cut, Copy, Paste, Paste Special, Duplicate); or for Print, Options/
-Preferences/Settings or Help.** Those are the same in every app, so every app
-puts them in the same three places:
+**Every user-invocable action is a `Command`** (`sdk/gui/commands.ts`, `import
+"gui/commands" for Command` in Wren), declared ONCE: `new Command(id, label)`
+with `.icon()`, `.group()`, `.tooltip()`, `.shortcut(chord, ...more)` (several
+chords are fine), `.bindEnabled()`/`.bindChecked()`, `.submenu(children | Menu)`
+and `.onRun(e => e.command)`. A window owns its set — `window.addCommand(cmd)`,
+`removeCommand`, `commands()`, `command(id)` — and a keymap over it matched while
+the key bubbles, so a focused editor or guest that consumed a key keeps it.
+Every surface reads the command: the palette row, the toolbar button
+(`command.toolButton(look?)`), a context-menu row (`command.menuItem()`), the
+tooltip and the key hint. Never declare an action separately for its button,
+its menu row and its key. A labeled `cx.action` is a command; an unlabeled one
+stays a key binding.
 
-- **The titlebar menu.** A document window's menu already has Undo/Redo/
-  History/Revert (`sdk/system/documents.ts`); an app adds its own rows (Print…,
-  a Card ▸ submenu) through `extraMenuItems` (fresh `Menu` items each open).
-  A non-document window gets a titlebar menu with `titleMenu: true` (on
-  `toolkitApp` or `mountToolkitWindow`) plus `window.menu(menu)` — Tasks'
-  Print… is a small example; a window built in
-  code gets its chevron from `menu()` set before `show()`. Give an item its
-  key hint (`.shortcutHint("Ctrl+P")`, or `.shortcut("Ctrl+P")` to have the
-  menu bind it) so the menu teaches the key.
-- **The right-click menu** of the object the command acts on, where the app
-  has an object model — Slide's card menu carries Undo/Redo and New/
-  Duplicate/Delete Card. If clipboard commands were only on the toolbar and
-  the main content has no right-click menu, add one (`openContextMenu`).
-- **A keyboard shortcut**, bound to the same action/function the menus call
-  (one source: `cx.action` + `cx.bindKeys`, or the driver method both call).
+**The title opens the Command Palette.** Every window's title (and
+⌘/Ctrl+Shift+P, the Window command `window.command-palette`) opens it, hung
+under the title; `window.openCommandPalette({ query?, anchor? })` opens it from
+code. The chevron shows on hover, on the active window and always on touch. A
+document window keeps its icon; double-click renames a document and rolls up a
+plain window. The curated empty view is, in order: **Document** (`edit.undo`/
+`edit.redo` + the `doc.*` commands, document windows only), **the app's title
+list**, the legacy bridge (below), **Toolbar**, **Window**, then **All Commands
+▸** when those leave a command out. Typing searches every command ("Parent ▸
+Child"), disabled ones dimmed and inert, toggles checked. Submenus, All
+Commands and a legacy submenu push a list with a back row (→/Enter open, ←/
+Backspace on an empty field go back, Escape closes). Picking closes the
+palette, gives the focus back, then runs the command. Other searches are
+`PaletteSearch`es: `window.addPaletteSearch(new PaletteSearch(prefix,
+placeholder).items(rows).onPick(…))` — a query starting with the prefix
+searches its items (Wrench's symbols are one). The lists are pure values
+(`sdk/gui/internal/palette-model.ts`); the widget is
+`sdk/gui/internal/widgets/command-palette.ts`. A data submenu (Recents, Revert
+to) is `noPalette: true` so search does not walk it.
 
-Toolbars carry only the app's own tools and domain commands: formatting,
-Insert Clipart, New Card, Play, Publish, Find, Back/Forward. A domain command
-whose word happens to be on the list is not the system command — Machines'
-per-VM Settings, Beacon's "Copy a link to your feed", Mail's Reply (which
-wears the undo glyph). A Win32-style **menubar** of labeled tool-look `Button`s with menus (Flash,
-Retro: File / Movie / Help) is a menubar, not a toolbar; its Help menu stays.
+**`window.titleCommands(entries)` is where an app's own commands go** — Print…,
+Options…, Help…, YoreLink…, Word Wrap, Card ▸, Start. An entry is a command id
+or `"separator"`: a list of ids the app chooses, never raw `Menu` rows. There
+is no hook for appending rows, so the junk drawer cannot come back.
 
-**Exception: games**, where Undo is a game move (Solitaire) — it may stay a
-button.
+**System commands the app does not declare:** `window.*` on every window
+(Minimize, Maximize/Restore, Roll Up, Tile ▸, Move to Desktop ▸, Close — the
+same list the Maximize button's and the titlebar's right-click menus draw);
+`toolbar.show`/`toolbar.customize`; `edit.undo`, `edit.redo`, `edit.cut`,
+`edit.copy`, `edit.paste`, `edit.select-all`, routed by focus (the focused
+widget, or its nearest ancestor that declares `editOperations`/
+`bindEditOperations`/`onEditCommand`, performs them; a focused field owns its
+own undo/redo; the window is the fallback); and `doc.*` on document windows.
+`Widget.keepFocusOnPress()` makes a control (every toolbar button) not take
+focus when pressed, so Copy from the toolbar acts on the field still focused.
 
-Buzz has an explicitly requested exception: its footer carries Preferences,
-and Sign Out lives in the status selector beside Away.
+**The toolbar is a window slot, curated, customizable and optional.**
+`window.toolbar(defaults, { id, labels })` declares the top-level toolbar the
+window system draws under the titlebar; an app places no toolbar widget for it.
+`defaults` is the arrangement a fresh profile gets — ids of commands and of
+`new ToolbarItem(id, label)` widgets registered with
+`window.addToolbarItem(item)`. It is drawn only while it holds an item and the
+user has not hidden it, so an app with nothing to put there (Calc, Brush) has
+no strip. The user customizes it from the strip's or titlebar's right-click
+menu or the palette (Customize Toolbar…): any command can be placed, including
+Undo, Print and Help, and the arrangement, label style and hidden flag are saved
+per app and toolbar id (`window.setToolbarEntries/Labels/Hidden` drive the same
+state). **The default arrangement holds only the app's own tools** — formatting,
+Insert Clipart, New Card, Play, Publish, Find, Back/Forward. A default never
+holds `edit.*`, `doc.*`, `window.*`, `toolbar.*` or a Print, Options,
+Preferences, Help or Settings command; those live in the title list.
+`apps/toolbar-rule.test.ts` enforces this on every `toolbar(` defaults array
+and on button tooltips (`.tooltip("…")`, a `tip:` option, a `helper("icon",
+"Tooltip", …)` call), with a per-entry allowlist that states why (Buzz's
+Preferences footer; a domain command whose word is on the list, like Beacon's
+"Copy a link to your feed" or Mail's Reply, which wears the undo glyph).
+**Exception: games**, where Undo is a game move (Solitaire).
+Only the top-level toolbar is customizable; a secondary toolbar inside the
+content (Wrench's per-tab toolbars, Page's formatting row) stays app-built,
+its buttons made from commands.
 
-`apps/toolbar-rule.test.ts` enforces this statically: it fails when a
-button's tooltip (`.tooltip("…")`, a `tip:` option, or a
-`helper("icon", "Tooltip", …)` factory call) names one of the commands, with
-an app-level exemption list (games) and a per-button allowlist for domain
-commands. Menu rows are not scanned — that is where the commands belong.
+**Menubars are banned.** A row of labeled File / Edit / View / Help menu buttons
+is not allowed anywhere (Flash and Retro lose theirs): its items become commands
+in the title list. `titleMenu: true` + `window.menu(menu)`,
+`installAuxiliaryTitleMenu` and `DocumentCfg.extraMenuItems` are **deprecated**:
+they only feed the palette's legacy section (a transitional bridge) until
+Plan 4 deletes them. Do not use them in new code; a converted app moves each
+row to a `Command` in `titleCommands`.
+
+**Right-click menus** reuse commands: a row that does what a command does (Undo,
+Copy, New Card, Delete, Run…) is `command.menuItem()`, and the object's own rows
+("Open link in new tab") stay as they are. The desktop, Filer's icon menu, the
+taskbar, tray, Start menu and engine apps' own menus are out of scope.
+
+**The document icon is a file proxy.** Dragging it is Filer's file drag (Alt/
+Option forces a copy in Filer, the desktop and proxy drops; a move makes the
+window follow via `followById`); right-click or ⌘-click opens the path menu.
 
 **Global vs. per-tab.** An app whose window hosts different kinds of document
 (Wrench's Design and Code tabs) keeps its main toolbar for commands that apply
@@ -245,7 +296,7 @@ is current; the button stays held
 down while its menu is open; click, Enter, Space and Down open it. Group many
 related commands behind a few menu buttons instead of a row of icons (Wrench's
 Order▾/Align▾/Size▾/Spacing▾/Center▾, the Code tab's
-Bookmarks▾). A labeled menubar item is a tool-look `Button` with text and a `menu` (Flash, Retro).
+Bookmarks▾).
 
 **Labeled pickers.** A toolbar button that shows a current CHOICE and opens a
 menu of the others (Wrench's `Run: Form1▾` startup object, a configuration)
@@ -253,7 +304,7 @@ is `new Button().look("tool").dropdown().bindText(label).menu(menu)`.
 `dropdown()` declares `paint.menuCaret: "trailing"` and reserves right padding;
 both renderers draw the caret after the label (`MENU_CARET_TRAILING`). Mark
 the chosen item with `.indicator("radio").checked(true)`, and head the menu
-with a `.header()` item naming the setting. A labeled menubar item (File, Help) never takes it.
+with a `.header()` item naming the setting.
 
 **Panels▾.** An app with a `DockLayout` offers one Panels▾ menu button whose
 menu is `dock.viewMenu()` — one checkable item per registered panel
@@ -276,39 +327,24 @@ field) stays at the end instead of stopping overflow. Give it a width and a
 smaller `minW`: flex shrinks it first as the toolbar narrows, then the buttons
 before the Spacer move into », its width held in reserve.
 
-**Command palette.** Every window has one, for free:
-`window.openCommandPalette({ query?, anchor? })` (`anchor: "title"` hangs it
-under the title pill), and ⌘/Ctrl+Shift+P (the Window command
-`window.command-palette`) opens it. With nothing typed it shows the window's
-curated list — the document system's `doc.*` commands, the app's
-`window.titleCommands([...])`, the `toolbar.*` commands (only beside
-commands of the app's own), the `window.*` commands, then All Commands ▸
-when those leave a command out (`edit.*`, anything not placed). Submenus,
-All Commands and a legacy submenu push a list with a back row (→/Enter
-open, ←/Backspace on an empty field go back, Escape closes). Typing searches
-every command, a child as "Parent ▸ Child", disabled ones listed dimmed and
-inert, toggles checked. Picking closes the palette, gives the focus back,
-then runs the command. Other searches are `PaletteSearch`es
-(`window.addPaletteSearch(new PaletteSearch("@", "Go to…").items(rows)
-.onPick(…))`): a query starting with the prefix searches its items. The lists
-are pure values (`sdk/gui/internal/palette-model.ts`); the widget is
-`sdk/gui/internal/widgets/command-palette.ts`, built from quick-open's
-pieces. **Transitional bridge:** a window's legacy titlebar `Menu` (a
-document window's `extraMenuItems`, an auxiliary title menu, `Window.menu()`)
-shows as a section after the app's commands until those hooks are deleted.
-Mark a data submenu `noPalette: true` (Recents, Revert to) so search does not
-walk it.
+**Command palette.** See "Commands, the title palette and toolbars" above: one
+palette per window, opened by its title, fed by the window's commands and its
+`PaletteSearch`es (`openQuickOpen` takes `modes` for a prefix list of its own,
+as Wrench's search field does). Palette rows from a legacy titlebar `Menu`
+(`extraMenuItems`, an auxiliary title menu, `Window.menu()`) are the
+deprecated bridge, removed in Plan 4.
 
-**Shortcut hints.** Every toolbar tooltip and menu row names its key —
-`Button.shortcut(hint)` reads "Start (F5)"; a menu row takes `shortcut:`.
-Derive the hint, never hand-write it: `cx.shortcut(action)` for a
-`cx.bindKeys` keymap, `formatShortcut(chord)` for a chord from an app's own
-table (Wrench's `WRENCH_SHORTCUTS`, tested against its key mapper), and
-`standardShortcut("undo" | "redo" | "cut" | "copy" | "paste" | "select-all" |
-"find" | "print")` for the shared editing commands (`sdk/gui/shortcuts.ts`).
-They spell keys for the platform — "Ctrl+Shift+F8" elsewhere, "⌃⇧F8" and
-"⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y elsewhere); `shell/main.ts` sets the
-platform at boot. The document menu's Undo/Redo rows use them.
+**Shortcut hints.** Every toolbar tooltip, palette row and menu row names its
+key, and it comes from the command: `command.shortcut("mod+p")` binds the chord
+(more chords can follow) and produces the hint ("Print (Ctrl+P)", "⌘P" on a
+Mac), so the key shown is the key bound. Where there is no command, derive the
+hint, never hand-write it: `cx.shortcut(action)` for a `cx.bindKeys` keymap,
+`formatShortcut(chord)` for a chord from an app's own table (Wrench's
+`WRENCH_SHORTCUTS`), and `standardShortcut("undo" | "redo" | "cut" | "copy" |
+"paste" | "select-all" | "find" | "print")` for the shared editing commands
+(`sdk/gui/shortcuts.ts`). They spell keys for the platform — "Ctrl+Shift+F8"
+elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y elsewhere);
+`shell/main.ts` sets the platform at boot.
 
 ## Widgets: use the defaults, grow the toolkit
 
@@ -792,7 +828,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `placeInStack(ids, index)`),
   `Toolbar` (overflows into a » menu by itself)/`Button.look("tool")` (+ `.icon()`,
   `.menu(menu)` — a menu button whose caret the renderer draws — and
-  `.shortcut(hint)`; see "Toolbars carry tools"), `StatusToggle` (statusbar icon
+  `.shortcut(hint)`; see "Commands, the title palette and toolbars"), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Segmented` with `variant: "strip"` or `"subtle"` (a tab
   strip alone, over a body the app switches),
   `TabbedPane` (ONE widget since G2: a strip built from a spec array —
@@ -1184,12 +1220,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   collab UI — Text now, Page/Sheet/Brush next), `Button` in its five looks (`standard`; `ghost`, the chromeless inline
   action; `tool`, the toolbar button — `icon(name)` for the borderless icon
   face, `.menu(menu)` to open a live `Menu` with the toolkit's own `openMenu`
-  anchored to itself, a text label with a menu for a Win32 File/Emulation/Help
-  menubar item that, like Win32, draws no arrow; `icon`, the standalone
+  anchored to itself, `icon`, the standalone
   icon-only button whose text is its tooltip and accessible name; `iconLabel`,
   the vertical icon-over-label face — archiver's Open/Extract/View/Up strip
   + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (shared editing session with DOM and Skia projections; bracket auto-close and an in-editor find/replace panel — `mod+f`,
-  or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
+  or `.openSearch()`/`.findNext()`/`.findPrevious()` for a Find command — are on
   for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
   because prose editors read better without one.
   **Long lines never wrap by default** — they scroll horizontally, as in any
@@ -1629,7 +1664,7 @@ appropriate semantic editor capability for its body.
 - **`index.ts` is DOM-free and mirrors `text/index.ts`.** Every window value it
   touches is the semantic toolkit `Window`, never `any`, `unknown`, or a
   renderer handle. It owns: the `<app>DocumentCfg` literal (`type`/`appLabel`/
-  `fileIcon`/`draftBody`/`open`/`exporter`/`extraMenuItems`), `create()`
+  `fileIcon`/`draftBody`/`open`/`exporter`; `extraMenuItems` is deprecated), `create()`
   returning `{ show, hide, isVisible, openFile, openUrl?, onQuit }`, the
   draft flow (`restoreDrafts` on cold launch → `createDraft` only if it
   returned 0), the mount, and the collab orchestration.
@@ -1638,7 +1673,7 @@ appropriate semantic editor capability for its body.
   `mountToolkitInstanceWindow({ app, instanceKey: id, title, label,
   document: <cfg>, isolated: true, minimized: true, width, height }, (window)
   => build<App>View(window, viewOpts(...)))`. The `document:` + `isolated`
-  passthrough is what stamps the shared titlebar menu / drafts / rename-follow
+  passthrough is what stamps the shared document commands / drafts / rename-follow
   chrome (see `.claude/rules/document-windows.md`); the toolkit treats
   `document` as typed policy and app-mount wires it. Cache hits skip re-init;
   use the typed window-instance registry rather than frame expandos.
@@ -1717,10 +1752,10 @@ label).
   `timeline()` gets the panel. `setWindowHistory` is observable: an app that
   swaps histories (Burst's symbol edit, a per-tab history) just calls it again
   and the panel follows.
-- **Placement is decided once, in the framework.** The titlebar document menu
-  gets "History" automatically, and that is the only way in: History is NOT a
-  toolbar button (see "Toolbars carry tools, not system commands"). The menu
-  row calls `showDocumentHistory(win)` (`sdk/system/documents.ts`), which opens
+- **Placement is decided once, in the framework.** The document
+  commands carry "History" (`doc.history`) automatically, and that is the only way in: History is NOT a
+  toolbar button (see "Commands, the title palette and toolbars"). The command
+  calls `showDocumentHistory(win)` (`sdk/system/documents.ts`), which opens
   the panel in a floating tool window
   (D2's `floatDockPanel`) OWNED by the document window: above it, hidden while
   it is minimized, closed with it, and moved with it. An app that already has

@@ -17,6 +17,14 @@ Text, Page, Sheet, Slide, Brush, and Burst share the semantic document-window
 chrome and lifecycle in `sdk/system/documents.ts`. Do not build another titlebar
 menu, draft store, dirty flag, close prompt, or recents list in an app.
 
+The document rows (New, Open…, Recents ▸, Save…, Move…, Duplicate, Export ▸,
+History, Revert to ▸, Name This Version…) are **commands** — the `doc.*` ids,
+registered on the window by `installDocumentWindow` — and the title palette's
+Document section shows them (with `edit.undo`/`edit.redo`). There is no titlebar
+menu. The document icon is a file proxy (drag = Filer's file drag, Alt forces a
+copy, right-click = path menu), and double-clicking the title renames. See
+`.claude/rules/gui-apps.md` § "Commands, the title palette and toolbars".
+
 ## Mounting
 
 Use `mountToolkitInstanceWindow` with:
@@ -29,7 +37,10 @@ The app stores the returned semantic `Window`. It must not hold a native frame,
 renderer `WindowHandle`, dataset/class state, or structural stand-in.
 
 `DocumentCfg` supplies the file type, app label, icon, draft body, open action,
-optional exporter, and typed extra menu items. It is app policy; native titlebar
+and optional exporter. An app's own rows (Print…, Word Wrap, Card ▸, YoreLink…)
+are `Command`s listed in `window.titleCommands([...])`, not appended to the
+document menu: `DocumentCfg.extraMenuItems` is **deprecated** (it only feeds the
+palette's legacy section) and Plan 4 removes it. `DocumentCfg` is app policy; native titlebar
 realization remains renderer-owned.
 
 ## Lifecycle and state
@@ -70,18 +81,18 @@ first, collapsed to its start, named versions and end until Show All; a
 picked version previews (diff / image) with Revert and Name…, a picked
 session offers Revert to Start (the file as that session found it —
 well-defined when sessions overlap). "Name This Version…" (panel footer and
-titlebar menu) keeps the document as it is now as a named version. The app's
+`doc.name-version`) keeps the document as it is now as a named version. The app's
 whole job is to install a history whose steps carry names:
 `createHistory()`'s `record(label)` / `commit(label)` / `labelNext(label)`, or
 `editorHistory()` over an editor's own stack, via `setWindowHistory`.
 
-- The titlebar menu's **History** item appears for any history with
+- The **History** command (`doc.history`) appears for any history with
   `timeline()`. Apps with a toolbar add one `clock` button calling
   `showDocumentHistory(win)`; apps with dock panels host it as a dock panel and
   register `setDocumentHistoryHost`. Never build a second history UI.
 - The floating panel is a D2 tool window owned by the document window: above
   it, hidden while it is minimized/hidden, destroyed with it, moved with it.
-- Restore (panel) and Revert to ▸ (menu) are the same path and record ONE
+- Restore (panel) and Revert to ▸ (`doc.revert`) are the same path and record ONE
   undoable "Restore <time>" step before `_revert.apply()` — so `apply` must not
   record a step or `clear()` the history.
 - History is read-only while collaboration disables it (`enabled()` false):

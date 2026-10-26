@@ -1,8 +1,14 @@
-// The toolbar rule (.claude/rules/gui-apps.md, "Toolbars carry tools, not
-// system commands"): no app puts Undo, Redo, History, the clipboard
+// The toolbar rule (.claude/rules/gui-apps.md, "Commands, the title palette
+// and toolbars"): no app puts Undo, Redo, History, the clipboard
 // (Cut/Copy/Paste/Paste Special/Duplicate), Print, Options/Preferences/
-// Settings or Help on a toolbar. Those commands live in the titlebar menu,
-// the right-click menu and on keyboard shortcuts.
+// Settings or Help on a toolbar BY DEFAULT. Those commands live in the title
+// palette (`window.titleCommands`), the right-click menu and on keyboard
+// shortcuts; a user may still place any command from Customize Toolbar.
+//
+// Two scans. (1) Every `window.toolbar([defaults…], …)` call's defaults array:
+// a default must not be an `edit.*`, `doc.*`, `window.*` or `toolbar.*` system
+// command, nor an id ending `.print`, `.print-setup`, `.options`,
+// `.preferences`, `.help` or `.settings`. (2) The tooltip scan below.
 //
 // A static scan, deliberately cheap: it reads every app source file and
 // flags a button whose TOOLTIP names one of those commands — `.tooltip("…")`,
@@ -29,6 +35,16 @@ const TOOLTIP_SITES = [
   /\b\w+\(\s*"[a-z0-9-]+",\s*"([^"]+)"/g,
 ];
 
+/** A `.toolbar([ … ], …)` call whose first argument is an array literal. */
+const TOOLBAR_DEFAULTS = /\.toolbar\(\s*\[([^\]]*)\]/g;
+
+/** A toolbar default that is a system command, or a Print/Options/Help id. */
+const FORBIDDEN_DEFAULT =
+  /^(?:(?:edit|doc|window|toolbar)\.|.*\.(?:print|print-setup|options|preferences|help|settings)$)/;
+
+/** Default-arrangement entries that are allowed anyway, with the reason. */
+const ALLOWED_DEFAULTS: Array<{ file: string; id: string; why: string }> = [];
+
 /** Whole directories the rule does not apply to. */
 const EXEMPT_APPS: Record<string, string> = {
   // Games: Undo is a game move, not an edit.
@@ -52,6 +68,41 @@ const ALLOWED: Array<{ file: string; tooltip: string; why: string }> = [
     why: "the Share Feed command; its result happens to go to the clipboard",
   },
   {
+    file: "wrench/view.ts",
+    tooltip: "Print…",
+    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
+  },
+  {
+    file: "wrench/view.ts",
+    tooltip: "Print Setup…",
+    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
+  },
+  {
+    file: "wrench/view.ts",
+    tooltip: "Duplicate",
+    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
+  },
+  {
+    file: "wrench/view.ts",
+    tooltip: "Options…",
+    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
+  },
+  {
+    file: "wrench/view.ts",
+    tooltip: "Cut",
+    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
+  },
+  {
+    file: "wrench/view.ts",
+    tooltip: "Copy",
+    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
+  },
+  {
+    file: "wrench/view.ts",
+    tooltip: "Paste",
+    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
+  },
+  {
     file: "settings-yorenet/server-view.ts",
     tooltip: "History",
     why: "a per-row button in the Live KV table showing that key's stored values",
@@ -66,6 +117,40 @@ function sourceFiles(dir: string): string[] {
     else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(path);
   }
   return out;
+}
+
+/** Source files the defaults scan reads: app TypeScript and Wren programs. */
+function programFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) out.push(...programFiles(path));
+    else if (/\.(wap|wrench|wren)$/.test(name)) out.push(path);
+  }
+  return out;
+}
+
+/** The ids a defaults array literal names (string literals only). */
+function defaultIds(arrayBody: string): string[] {
+  return [...arrayBody.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+}
+
+function defaultViolations(): string[] {
+  const found: string[] = [];
+  for (const path of [...sourceFiles(APPS), ...programFiles(APPS)]) {
+    const file = relative(APPS, path);
+    if (EXEMPT_APPS[file.split("/")[0]!]) continue;
+    const text = readFileSync(path, "utf8");
+    for (const match of text.matchAll(TOOLBAR_DEFAULTS)) {
+      for (const id of defaultIds(match[1]!)) {
+        if (!FORBIDDEN_DEFAULT.test(id)) continue;
+        if (ALLOWED_DEFAULTS.some((a) => a.file === file && a.id === id)) continue;
+        const line = text.slice(0, match.index).split("\n").length;
+        found.push(`${file}:${line} default "${id}"`);
+      }
+    }
+  }
+  return found;
 }
 
 function violations(): string[] {
@@ -88,6 +173,31 @@ function violations(): string[] {
 }
 
 describe("toolbar rule", () => {
+  test("no default toolbar arrangement holds a system command", () => {
+    expect(defaultViolations()).toEqual([]);
+  });
+
+  test("the defaults scan catches the shapes it claims to", () => {
+    const sample = [
+      `window.toolbar(["text.preview", "edit.copy", "doc.save"], { id: "main" });`,
+      `win.toolbar(["a.print", "a.tool", "window.close", "a.help"])`,
+      `.toolbar(\n  ["wrench.project-preferences", "toolbar.customize", "a.print-setup"],\n)`,
+      `window.toolbar(["text.preview", "text.find"], { id: "main" })`,
+    ].join("\n");
+    const hits = [...sample.matchAll(TOOLBAR_DEFAULTS)]
+      .flatMap((m) => defaultIds(m[1]!))
+      .filter((id) => FORBIDDEN_DEFAULT.test(id));
+    expect(hits.sort()).toEqual([
+      "a.help",
+      "a.print",
+      "a.print-setup",
+      "doc.save",
+      "edit.copy",
+      "toolbar.customize",
+      "window.close",
+    ]);
+  });
+
   test("no app toolbar button is Undo/Redo/History/clipboard/Print/Options/Help", () => {
     expect(violations()).toEqual([]);
   });
@@ -106,6 +216,9 @@ describe("toolbar rule", () => {
   });
 
   test("every allowlist entry still matches something", () => {
+    for (const { file, id } of ALLOWED_DEFAULTS) {
+      expect(readFileSync(join(APPS, file), "utf8")).toContain(`"${id}"`);
+    }
     for (const { file, tooltip } of ALLOWED) {
       expect(readFileSync(join(APPS, file), "utf8")).toContain(`"${tooltip}"`);
     }

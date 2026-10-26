@@ -1,0 +1,46 @@
+sdk/platform/renderer/skia-video.ts
+  s_a5d6b504da3798::t_3e6a7434d86be4 1-65
+sdk/platform/renderer/dom/browser-video-surface.test.ts
+  s_a5d6b504da3798::t_3d24327f77afb9 1-134
+sdk/platform/renderer/skia-capability-admission.ts
+  s_a5d6b504da3798::t_3e6a7434d86be4 67,119-120,122-124,169,171
+sdk/platform/renderer/dom/media-element-player.ts
+  s_a5d6b504da3798::t_578139ab7b3115 1-5,10-12,17-20,22-33,38-39,42-47,52-57,65-71,79,88-103
+  s_a5d6b504da3798::t_3e6a7434d86be4 6-9,13-16,21,34-37,40-41,48-51,58-64,72-78,80-87
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_a5d6b504da3798::t_578139ab7b3115 1,1754,2649-2651,2653,5291
+sdk/platform/renderer/dom/media-element-player.test.ts
+  s_a5d6b504da3798::t_17e3d019178d18 1-101
+sdk/platform/renderer/skia-painter.ts
+  s_a5d6b504da3798::t_3e6a7434d86be4 1222,1234-1237,1266
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_a5d6b504da3798::t_3e6a7434d86be4 1,321
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_a5d6b504da3798::t_3e6a7434d86be4 79,566
+sdk/platform/renderer/skia-renderer.ts
+  s_a5d6b504da3798::t_3e6a7434d86be4 1,245,1175,1260,1339,1343-1349,1392,2354,2481,2496,2509,2526,2956-2957,3467-3469,7721
+sdk/platform/renderer/skia-video.test.ts
+  s_a5d6b504da3798::t_09dc6cbc9388b0 1-190
+sdk/platform/renderer/dom/browser-video-surface.ts
+  s_a5d6b504da3798::t_528b90a2fc987f 11,33-43,78-79
+  s_a5d6b504da3798::t_3e6a7434d86be4 1-10,12-32,44-77,80-140
+  s_a5d6b504da3798::t_0c052771f58b2a 141-156
+blog/2026-10-26-video-without-a-dom-window.md
+  s_a5d6b504da3798::t_6b2d4956fb83c5 1-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "88f7ab4105eade7e4a40b4382355fb4c8676417a",
+  "prompts": {},
+  "sessions": {
+    "s_a5d6b504da3798": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a45-d34b-7bc0-a564-daec35d32626",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -644,9 +644,7 @@ test("unsplit async paragraphs defer eager shaping and replace estimated extents
 
 test("prepared carets survive native owner eviction without repeated background shaping", async () => {
   const layout = new SkiaEditorParagraphs();
-  const pieces = Array.from({ length: 20 }, (_, block) =>
-    Array.from({ length: 128 }, () => `block ${block}: ${"x".repeat(140)}`).join("\n"),
-  );
+  const pieces = Array.from({ length: 20 }, (_, block) => `block ${block}: ${"x".repeat(17000)}`);
   const source = pieces.join("\n");
   const offsets: number[] = [];
   let offset = 0,
@@ -683,8 +681,8 @@ test("prepared carets survive native owner eviction without repeated background 
   layout.deferMissing = true;
   layout.prepare(0, 100, offsets);
   for (const [index, at] of offsets.entries()) {
-    expect(layout.caret(at)).toEqual({ left: 12, top: index * 128 * 20, width: 1, height: 20 });
-    expect(layout.caret(at, -1)).toEqual({ left: 24, top: index * 128 * 20, width: 1, height: 20 });
+    expect(layout.caret(at)).toEqual({ left: 12, top: index * 20, width: 1, height: 20 });
+    expect(layout.caret(at, -1)).toEqual({ left: 24, top: index * 20, width: 1, height: 20 });
     expect(layout.caret(at, 1)).toEqual(layout.caret(at));
   }
   await layout.prepareAsync(0, 100, offsets);
@@ -696,4 +694,23 @@ test("prepared carets survive native owner eviction without repeated background 
   layout.dispose();
   await layout.settled();
   expect(live).toBe(0);
+});
+
+test("dense ordinary lines stay synchronous despite a large 128-line group", () => {
+  const layout = new SkiaEditorParagraphs();
+  const source = Array.from({ length: 128 }, () => "x".repeat(200)).join("\n");
+  layout.update(
+    source,
+    [],
+    "style",
+    (value) => asyncFixtureShape(value.split("\n").length * 20),
+    true,
+    true,
+    async () => {
+      throw new Error("ordinary lines reached worker");
+    },
+  );
+  expect(layout.requiresAsync(0, 100, [0])).toBe(false);
+  layout.prepare(0, 100, [0]);
+  layout.dispose();
 });

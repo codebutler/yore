@@ -1,0 +1,20 @@
+blog/2026-10-26-a-hundred-thousand-rows-and-two-spacers.md
+  s_e11c84bee828e5::t_7f9b58fd00338d 1-143
+  s_e11c84bee828e5::t_26558cc7650e75 144-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e754e055749ebbee99e6cd1a9a81885a400dd4c",
+  "prompts": {},
+  "sessions": {
+    "s_e11c84bee828e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b84d863-48e6-4181-b499-52323c46634e",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

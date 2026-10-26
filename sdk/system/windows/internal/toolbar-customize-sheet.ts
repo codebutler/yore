@@ -1,0 +1,81 @@
+// toolbar-customize-sheet.ts — the Customize Toolbar sheet: a dialog on the
+// window around a ToolbarCustomizer, its Done button the dialog's only one.
+// toolkit-app.ts installs `toolbarCustomizeHost` as the desktop's host.
+
+import type { ToolbarCustomizer } from "../../../gui/internal/widgets/toolbar-customizer.ts";
+import type { ToolbarCustomizeHost } from "../../../gui/internal/toolbar-customize-host.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+import type { Dispose } from "../../../std/signal.ts";
+import { pushHandler } from "../../keyboard.ts";
+
+/** An open sheet. */
+export interface ToolbarCustomizeSheet {
+  /** The sheet's body. */
+  readonly customizer: ToolbarCustomizer;
+  /** Settles when the sheet closes. */
+  readonly closed: Promise<void>;
+}
+
+/** The sheets open now, one per window. */
+const open = new WeakMap<Window, Promise<ToolbarCustomizeSheet | null>>();
+
+/**
+ * Opens the Customize Toolbar sheet on `owner` (the open one when there is
+ * one); null when the window is gone.
+ *
+ * Enter in the well appends the selected item. The dialog's own Enter (Done)
+ * sits on the key stack and would take it first, so while the well has the
+ * focus a handler of our own is pushed above it, as the Rename prompt does.
+ */
+export function openToolbarCustomizeSheet(owner: Window): Promise<ToolbarCustomizeSheet | null> {
+  const existing = open.get(owner);
+  if (existing) return existing;
+  const opening = (async (): Promise<ToolbarCustomizeSheet | null> => {
+    const [{ customDialog }, { ToolbarCustomizer }] = await Promise.all([
+      import("../../dialog.ts"),
+      import("../../../gui/internal/widgets/toolbar-customizer.ts"),
+    ]);
+    if (owner.lifecycle !== "mounted") return null;
+    const customizer = new ToolbarCustomizer(owner).w(480);
+    let offKeys: Dispose | null = null;
+    const stopWatching = customizer.onWellFocusChange((focused) => {
+      offKeys?.();
+      offKeys = focused
+        ? pushHandler("toolbar-customize", (e) => e.key === "Enter" && customizer.addSelectedWell())
+        : null;
+    });
+    const dialog = customDialog({
+      title: "Customize Toolbar",
+      body: customizer,
+      okLabel: "Done",
+      cancel: false,
+      parent: owner,
+      initialFocus: customizer.well,
+    });
+    const closed = dialog.result().then(
+      () => void 0,
+      () => void 0,
+    );
+    void closed.finally(() => {
+      stopWatching();
+      offKeys?.();
+      offKeys = null;
+      open.delete(owner);
+    });
+    return { customizer, closed };
+  })();
+  open.set(owner, opening);
+  void opening.then((sheet) => {
+    if (!sheet) open.delete(owner);
+  });
+  return opening;
+}
+
+/** The desktop's Customize Toolbar host. */
+export const toolbarCustomizeHost: ToolbarCustomizeHost = {
+  async open(owner) {
+    await (
+      await openToolbarCustomizeSheet(owner)
+    )?.closed;
+  },
+};

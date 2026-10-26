@@ -21,7 +21,15 @@ import { COMMAND_PALETTE_ID } from "../palette-model.ts";
 import { Style } from "../style.ts";
 import { addEntry, moveEntry, removeAt, TOOLBAR_SPACERS } from "../toolbar-arrangement.ts";
 import type { ToolbarEntry, ToolbarLabels } from "../../toolbar-item.ts";
-import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import {
+  computed,
+  effect,
+  root,
+  signal,
+  untrack,
+  type Dispose,
+  type ReadSignal,
+} from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
@@ -138,11 +146,20 @@ export class ToolbarCustomizer extends Box {
   /** The live copy of the toolbar (a drop on it adds or moves an entry). */
   readonly bar: Box;
   #wellOrder: readonly string[] = [];
+  #wellFocused = false;
+  readonly #wellFocusHandlers: ((focused: boolean) => void)[] = [];
 
   /** Makes the sheet body for a window's own toolbar, or over a model. */
   constructor(source: Window | ToolbarCustomizerModel) {
     super();
-    const model = source instanceof Window ? windowModel(source) : source;
+    // The window's model reads live signals: its own root, ended with the sheet.
+    const model =
+      source instanceof Window
+        ? root((dispose) => {
+            this.own(dispose);
+            return windowModel(source);
+          })
+        : source;
     this.#model = model;
     this.flow("column").gap(8).p(12).minW(0);
 
@@ -160,7 +177,11 @@ export class ToolbarCustomizer extends Box {
       .focusStyle(focusRing)
       .reorderable({ axis: "x", mime: this.#mime })
       .onItemAdopt((move) => this.#adoptIntoWell(move.item))
-      .onKeyStroke((key) => this.#wellKey(key.kind, key.key));
+      .onKeyStroke((key) => this.#wellKey(key.kind, key.key))
+      .onFocusChange((focused) => {
+        this.#wellFocused = focused;
+        for (const handler of this.#wellFocusHandlers.slice()) handler(focused);
+      });
     this.bar = new Box()
       .flow("row")
       .wrap()
@@ -292,6 +313,30 @@ export class ToolbarCustomizer extends Box {
     return this;
   }
 
+  /** Hears the well gaining (true) or losing (false) the focus. A sheet whose
+   *  own Enter would close it listens, to put a key handler of its own above
+   *  that one while the well has the focus. Returns what stops listening. */
+  onWellFocusChange(handler: (focused: boolean) => void): Dispose {
+    this.#wellFocusHandlers.push(handler);
+    return () => {
+      const at = this.#wellFocusHandlers.indexOf(handler);
+      if (at >= 0) this.#wellFocusHandlers.splice(at, 1);
+    };
+  }
+
+  /** Whether the well has the focus. */
+  wellFocused(): boolean {
+    return this.#wellFocused;
+  }
+
+  /** Appends the selected well item to the toolbar (Enter); false when none is selected. */
+  addSelectedWell(): boolean {
+    const id = untrack(() => this.#wellSelection.get());
+    if (id === null) return false;
+    this.add(id);
+    return true;
+  }
+
   /** The selected toolbar entry's place, or null. */
   selectedBar(): number | null {
     return untrack(() => this.#barSelection.get());
@@ -323,8 +368,7 @@ export class ToolbarCustomizer extends Box {
         if (order.length) this.#wellSelection.set(order[Math.max(at - 1, 0)]);
         return { type: "consume" as const };
       case "Enter":
-        if (current === null) return;
-        this.add(current);
+        if (!this.addSelectedWell()) return;
         return { type: "consume" as const };
     }
   }

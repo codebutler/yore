@@ -1,0 +1,159 @@
+// The Customize Toolbar sheet through the real dialog and the desktop's key
+// stack: Enter in the well appends instead of pressing Done, and the sheet's
+// window model is released when it closes.
+
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { Command } from "../../../gui/commands.ts";
+import { Box, type Window } from "../../../gui/toolkit.ts";
+import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
+import type { WidgetId } from "../../../platform/renderer/types.ts";
+import type { RecordingRenderer } from "../../../gui/widget-kernel.ts";
+import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
+import { bindAppRuntime } from "../../apps.ts";
+import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
+import { bindWindowMounts } from "../mount.ts";
+import { createDesktopWindowMounts, type DesktopWindowMounts } from "./browser-window-mounts.ts";
+import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
+import { DesktopWindowSystem } from "./desktop-window-system.ts";
+import { environmentRootHost } from "./semantic-window-mounts.ts";
+import { openToolbarCustomizeSheet } from "./toolbar-customize-sheet.ts";
+
+let releaseStorage: () => void;
+beforeEach(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterEach(() => releaseStorage());
+
+function enter(): KeyInput {
+  return {
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    keyCode: 13,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault() {},
+    stopPropagation() {},
+    consume() {},
+  };
+}
+
+/** Lets the dialog mount (async) and runs the frame that focuses its body. */
+async function settle(scheduler: { flush(): void }) {
+  for (let i = 0; i < 5; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    scheduler.flush();
+  }
+}
+
+/** The renderer reports focus to the tree that holds the widget (the dialog's). */
+function focus(renderer: RecordingRenderer, id: WidgetId, focused: boolean) {
+  for (const tree of renderer.mounts) renderer.emit({ type: "focus", id, focused }, tree);
+}
+
+async function desktop() {
+  const host = recordingWindowEnvironment(1024, 720);
+  const system = new DesktopWindowSystem(host.scheduler, {
+    windowsChanged() {},
+    windowOpened() {},
+    windowClosing() {},
+    windowClosed() {},
+  });
+  const releaseEnvironment = installDesktopEnvironment(host.environment);
+  const releaseSystem = bindDesktopWindowSystem(system);
+  const releaseApps = bindAppRuntime({
+    APPS: {},
+    captureProcessScope: () => null,
+  } as unknown as AppRuntime);
+  const mounts: DesktopWindowMounts = createDesktopWindowMounts({
+    environment: host.environment,
+    windowSystem: system,
+    geometry: { load: () => null, save() {} },
+    root: environmentRootHost(host.environment),
+  });
+  const releaseMounts = bindWindowMounts(mounts);
+  const parent: Window = await mounts.mountWindow(
+    { app: "probe", title: "Notes", body: new Box() },
+    null,
+  );
+  system.bringToFront(parent);
+  return {
+    host,
+    parent,
+    dispose() {
+      releaseMounts();
+      mounts.dispose();
+      system.dispose();
+      releaseSystem();
+      releaseApps();
+      releaseEnvironment();
+      host.environment.dispose();
+    },
+  };
+}
+
+test("Enter in the well appends the item instead of pressing Done", async () => {
+  const d = await desktop();
+  try {
+    d.parent.addCommand(new Command("bold", "Bold").icon("format-bold"));
+    d.parent.addCommand(new Command("copy", "Copy").icon("copy"));
+    d.parent.toolbar(["bold"], { id: "main" });
+    const sheet = (await openToolbarCustomizeSheet(d.parent))!;
+    const { customizer } = sheet;
+    let closed = false;
+    void sheet.closed.then(() => (closed = true));
+    // The sheet's own focus lands on the well.
+    await settle(d.host.scheduler);
+    focus(d.host.renderer, customizer.well.id, true);
+    expect(customizer.wellFocused()).toBe(true);
+
+    customizer.selectWell("copy");
+    d.host.keyboard.dispatch(enter());
+    await Promise.resolve();
+    expect(d.parent.toolbarEntries()).toEqual(["bold", "copy"]);
+    expect(closed).toBe(false);
+
+    // Off the well, Enter is the dialog's again: Done.
+    focus(d.host.renderer, customizer.well.id, false);
+    d.host.keyboard.dispatch(enter());
+    await sheet.closed;
+    expect(closed).toBe(true);
+    expect(d.parent.toolbarEntries()).toEqual(["bold", "copy"]);
+  } finally {
+    d.dispose();
+  }
+});
+
+test("closing the sheet releases the window model it was reading", async () => {
+  const d = await desktop();
+  try {
+    let reads = 0;
+    class Counted extends Command {
+      override getLabel(): string {
+        reads++;
+        return super.getLabel();
+      }
+    }
+    d.parent.addCommand(new Counted("bold", "Bold"));
+    d.parent.toolbar(["bold"], { id: "main" });
+    const sheet = (await openToolbarCustomizeSheet(d.parent))!;
+    const before = reads;
+    expect(before).toBeGreaterThan(0);
+    d.parent.addCommand(new Command("copy", "Copy"));
+    expect(reads).toBeGreaterThan(before);
+    sheet.customizer.dispose();
+    const after = reads;
+    d.parent.addCommand(new Command("paste", "Paste"));
+    expect(reads).toBe(after);
+  } finally {
+    d.dispose();
+  }
+});

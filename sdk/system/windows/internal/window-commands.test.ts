@@ -326,3 +326,29 @@ test("the Toolbar commands come with a command of the app's own, and toggle the 
     release();
   }
 });
+
+test("the system's edit.* commands are not an app's own; a failed sheet warns", async () => {
+  const release = bindTestStorage(new Map());
+  const host = fixture(true);
+  setToolbarCustomizeHost({ open: () => Promise.reject(new Error("no sheet")) });
+  const warnings: unknown[][] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args);
+  try {
+    const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
+    win.addCommand(new Command("edit.undo", "Undo").group("Edit"));
+    expect(win.command("toolbar.show")).toBeNull();
+
+    win.addCommand(new Command("bold", "Bold"));
+    win.toolbar(["bold"], { id: "main" });
+    win.command("toolbar.customize")!.run();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warnings).toHaveLength(1);
+    expect(String(warnings[0][0])).toContain("Customize Toolbar");
+  } finally {
+    console.warn = warn;
+    setToolbarCustomizeHost(null);
+    host.dispose();
+    release();
+  }
+});

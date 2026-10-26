@@ -155,7 +155,7 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
 /**
  * Gives `win` the Toolbar commands — Show/Hide Toolbar and Customize
  * Toolbar… — while it has a command of its own (one outside the Window and
- * Toolbar groups); a window with only the frame's commands has no toolbar to
+ * Toolbar groups, nor an `edit.*` one); a window with only the frame's commands has no toolbar to
  * show or customize. Customize Toolbar… shows a hidden toolbar and opens the
  * sheet (the desktop's Customize Toolbar host); both are disabled while the
  * window declares no toolbar. The returned disposer stops watching and
@@ -172,13 +172,13 @@ export function addToolbarCommands(win: Window): Dispose {
     added = [];
   };
   const stop = effect(() => {
-    const own = win
-      .commands()
-      .some(
-        (command) =>
-          command.getGroup() !== WINDOW_COMMAND_GROUP &&
-          command.getGroup() !== TOOLBAR_COMMAND_GROUP,
-      );
+    const own = win.commands().some(
+      (command) =>
+        command.getGroup() !== WINDOW_COMMAND_GROUP &&
+        command.getGroup() !== TOOLBAR_COMMAND_GROUP &&
+        // The system's own editing commands (Undo, Copy…) are no app's.
+        !command.id.startsWith("edit."),
+    );
     untrack(() => {
       if (!own) return remove();
       if (added.length) return;
@@ -191,7 +191,9 @@ export function addToolbarCommands(win: Window): Dispose {
         .group(TOOLBAR_COMMAND_GROUP)
         .onRun(() => {
           win.setToolbarHidden(null);
-          void toolbarCustomizeHost()?.open(win);
+          toolbarCustomizeHost()
+            ?.open(win)
+            .catch((error) => console.warn("[toolbar] the Customize Toolbar sheet failed", error));
         });
       added = [show, customize];
       // Their labels and enabled state follow the window's toolbar.

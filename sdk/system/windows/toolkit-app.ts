@@ -25,10 +25,8 @@ import type {
   DocumentTearOffRequest,
 } from "../../gui/document-layout.ts";
 import { setDockFloatHost, type DockFloatHost } from "../../gui/internal/dock-float-host.ts";
-import {
-  setToolbarCustomizeHost,
-  type ToolbarCustomizeHost,
-} from "../../gui/internal/toolbar-customize-host.ts";
+import { setToolbarCustomizeHost } from "../../gui/internal/toolbar-customize-host.ts";
+import { toolbarCustomizeHost } from "./internal/toolbar-customize-sheet.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { effect, untrack, type ReadSignal } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
@@ -561,33 +559,4 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
 
 setDockFloatHost(floatDockPanel);
 
-/** The Customize Toolbar sheets open now, one per window. */
-const customizeSheets = new WeakMap<Window, Promise<void>>();
-
-/** The desktop's Customize Toolbar host: the sheet is a dialog on the window
- *  around a `ToolbarCustomizer`, its Done button the dialog's only one. */
-const customizeToolbar: ToolbarCustomizeHost = {
-  open(owner) {
-    const open = customizeSheets.get(owner);
-    if (open) return open;
-    const sheet = (async () => {
-      const [{ customDialog }, { ToolbarCustomizer }] = await Promise.all([
-        import("../dialog.ts"),
-        import("../../gui/internal/widgets/toolbar-customizer.ts"),
-      ]);
-      if (owner.lifecycle !== "mounted") return;
-      const body = new ToolbarCustomizer(owner).w(480);
-      await customDialog({
-        title: "Customize Toolbar",
-        body,
-        okLabel: "Done",
-        cancel: false,
-        parent: owner,
-        initialFocus: body.well,
-      }).result();
-    })().finally(() => customizeSheets.delete(owner));
-    customizeSheets.set(owner, sheet);
-    return sheet;
-  },
-};
-setToolbarCustomizeHost(customizeToolbar);
+setToolbarCustomizeHost(toolbarCustomizeHost);

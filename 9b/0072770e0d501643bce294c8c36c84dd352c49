@@ -1,0 +1,19 @@
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_621d659b617682::t_ae125a66c77c09 17-19,210,227-229,243,247,253,260
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b0072770e0d501643bce294c8c36c84dd352c49",
+  "prompts": {},
+  "sessions": {
+    "s_621d659b617682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85de6f3d-9c9c-468e-a4a3-34e0ef00779e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

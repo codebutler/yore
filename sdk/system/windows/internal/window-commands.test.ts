@@ -149,10 +149,10 @@ test("tile left snaps the window", async () => {
       TILE_REGIONS.map(({ region }) => `window.tile-${region}`),
     );
     expect(children.map((child) => child.getLabel())).toEqual([
-      "Tile Window Left",
-      "Tile Window Right",
-      "Tile Window Top",
-      "Tile Window Bottom",
+      "Left",
+      "Right",
+      "Top",
+      "Bottom",
       "Top Left",
       "Top Right",
       "Bottom Left",

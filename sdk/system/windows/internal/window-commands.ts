@@ -27,16 +27,18 @@ export const TOOLBAR_COMMAND_GROUP = "Toolbar";
  */
 export const FRAME_MENU_GROUPS: readonly string[] = [WINDOW_COMMAND_GROUP, TOOLBAR_COMMAND_GROUP];
 
-/** The tile regions, with the labels and glyphs of the Maximize button's menu. */
+/** The tile regions, with their labels and glyphs. One set of labels for
+ *  Tile ▸ and the Maximize button's menu (the spec's: the row above says
+ *  Tile, and the corners never said Tile Window). */
 export const TILE_REGIONS: readonly {
   readonly region: string;
   readonly label: string;
   readonly icon: string;
 }[] = [
-  { region: "left", label: "Tile Window Left", icon: "snap-left" },
-  { region: "right", label: "Tile Window Right", icon: "snap-right" },
-  { region: "top", label: "Tile Window Top", icon: "snap-top" },
-  { region: "bottom", label: "Tile Window Bottom", icon: "snap-bottom" },
+  { region: "left", label: "Left", icon: "snap-left" },
+  { region: "right", label: "Right", icon: "snap-right" },
+  { region: "top", label: "Top", icon: "snap-top" },
+  { region: "bottom", label: "Bottom", icon: "snap-bottom" },
   { region: "top-left", label: "Top Left", icon: "snap-top-left" },
   { region: "top-right", label: "Top Right", icon: "snap-top-right" },
   { region: "bottom-left", label: "Bottom Left", icon: "snap-bottom-left" },

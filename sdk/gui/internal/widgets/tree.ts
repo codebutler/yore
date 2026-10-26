@@ -410,7 +410,9 @@ class TreeRow extends Widget {
  * A tree of rows: branches open and close, one row (or, with
  * `multiSelect`, several) is selected, and the keyboard walks the visible
  * rows. Rows are `TreeNode` values; the selection and what is open are the
- * program's, shown with `value`/`values` and `expanded`.
+ * program's, shown with `value`/`values` and `expanded`. Past 400 rows
+ * shown, only the rows near the view exist, so a printed long tree shows
+ * only them.
  *
  * @example
  * ```wren

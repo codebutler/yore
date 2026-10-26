@@ -28,7 +28,8 @@ the name, icon, key and enabled state can't disagree between them.
 - **Titlebar menu: documents only.** Its rows are the document rows above and
   nothing else. Non-document windows have no titlebar menu and no chevron.
 - **Do… lists every command.** Every window with commands has a **Do…** button
-  pinned to the right edge of its top-level toolbar. It opens the
+  pinned to the right edge of its top-level toolbar, or in its titlebar when
+  the window shows no toolbar (below). It opens the
   **Command Palette**, a fuzzy-searchable list of every command the window
   offers, the document rows included. ⌘/Ctrl+Shift+P opens it too. A row
   shows the command's icon, name, where it lives (its group) and its key.
@@ -52,6 +53,16 @@ the name, icon, key and enabled state can't disagree between them.
   scope.
 - **No commands, no Do….** An app that declares no commands (Calc) has no Do…
   button and no customizing.
+- **The toolbar is optional; Do… is not** (Eric's decision, for apps like
+  Brush that don't need a toolbar). The strip is drawn only while it holds
+  at least one item and the user hasn't hidden it. With no strip, Do… sits
+  in the **titlebar** as a small button at its right end, just before the
+  window buttons. The titlebar's right-click menu offers **Show Toolbar** /
+  **Hide Toolbar** and **Customize Toolbar…**, and the strip's own
+  right-click menu offers Hide Toolbar and Customize Toolbar…. Placing an
+  item while customizing makes the strip appear, and Do… moves down into
+  it. Any user can hide the toolbar in any app; the choice is saved with the
+  arrangement.
 - **No app menubars, no File menus.** A row of labeled File / Edit / View /
   Help menu buttons is not allowed anywhere. Its items become commands.
 
@@ -105,6 +116,9 @@ the name, icon, key and enabled state can't disagree between them.
 - Every command can be added to a toolbar; the system-command rule applies
   to defaults only.
 - Only the top-level toolbar is customizable.
+- The toolbar is optional: with no items, or hidden by the user, there is no
+  strip and Do… moves into the titlebar. Show/Hide Toolbar and Customize
+  Toolbar… are on the titlebar's right-click menu.
 - Scope: groups 1 and 2 of the inventory, plus Flash and WASM-4.
 - Flash and WASM-4: conform. No File menus, a real top-level toolbar.
 - Internals: ignore.
@@ -181,9 +195,11 @@ area, above the window's content, on both renderers. An app (or a Wren form)
 gives the window a default arrangement — command ids plus `separator`,
 `space`, `flexible-space` and toolbar items (below) — through a `Window`
 command such as `window.toolbar(defaults, { id })`; the user's customized
-arrangement replaces the default. A window with commands and no declared
-default still gets the slot, holding only Do…. A window with no commands
-(Calc) has no slot at all. Built from `sdk/gui/internal/widgets/toolbar.ts`
+arrangement replaces the default. A window whose arrangement is empty, or
+whose toolbar the user hid, draws no strip: its Do… is a titlebar part,
+drawn by the frame like the window buttons. A window with no titlebar
+(`noTitlebar`, mobile) always draws the strip, even with only Do… in it, so
+Do… is never unreachable. A window with no commands (Calc) has neither. Built from `sdk/gui/internal/widgets/toolbar.ts`
 so overflow and button looks are shared, but owned and placed by the window
 system, like the frame chrome.
 

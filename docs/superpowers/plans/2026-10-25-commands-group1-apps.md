@@ -183,7 +183,7 @@ Commands:
 - [ ] **Step 4:** Run `bun test apps/slide` and `bun run typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(slide): commands and the toolbar slot`.
 
-### Task 5: Brush (gains a slot)
+### Task 5: Brush (no strip by default; Do… in the titlebar)
 
 **Files:** `apps/brush/view.ts`, `apps/brush/index.ts` (:135), `apps/brush/brush-window.ts` (:742 `onKey`, :837). Test: `apps/brush/commands.test.ts` (new).
 
@@ -194,7 +194,7 @@ Commands:
 
 Undo/redo leave `historyKeydown` and go through the document fallback.
 
-Default slot: `[]`, so a fresh Brush shows only Do…. *My call:* the tools already have their own palette, so the slot starts empty and holds whatever the user adds.
+Default slot: `[]`. A fresh Brush draws no toolbar strip, and its Do… sits in the titlebar (Plan 1, Task 5). Show Toolbar or Customize adds the strip.
 
 - [ ] **Step 1:** Write the failing tests:
   - The ids exist.
@@ -207,7 +207,7 @@ Default slot: `[]`, so a fresh Brush shows only Do…. *My call:* the tools alre
 - [ ] **Step 4:** Run `bun test apps/brush` and `bun run typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(brush): commands and a toolbar slot`.
 
-### Task 6: Burst (gains a slot; guest window loses its titlebar menu)
+### Task 6: Burst (no strip by default; guest window loses its titlebar menu)
 
 **Files:** `apps/burst/view.ts` (:130 ToolPalette), `apps/burst/index.ts` (:162 `extraMenuItems`; :260–:288 guest `titleMenu: true` + `win.menu`), `apps/burst/burst-window.ts` (:1242 `onKey`). Test: `apps/burst/commands.test.ts` (new).
 
@@ -221,7 +221,7 @@ Commands:
 
 The canvas declares `select-all`, `undo` and `redo` through `editOperations`. Arrow nudges, pen Enter/Escape and Escape (symbol edit / deselect) stay as keys.
 
-Default slot: `burst.group, burst.ungroup, separator, burst.bring-forward, burst.send-backward`. *My call:* the arrange commands have no button today, and the tools already have their palette.
+Default slot: `[]`, like Brush: no strip, and Do… in the titlebar. *My call:* Burst's tools already live in its docked palette, and the arrange commands are a Customize away.
 
 - [ ] **Step 1:** Write the failing tests:
   - Ids and default.
@@ -325,12 +325,12 @@ PDF toolbar items: `viewer.page` (the page Input plus "of N") and `viewer.zoom` 
 
 PDF default slot: `viewer.sidebar, separator, viewer.previous-page, viewer.page, viewer.next-page, separator, viewer.zoom-out, viewer.zoom, viewer.zoom-in, flexible-space, viewer.find`.
 
-3D: no commands beyond `doc.*`, so its slot shows only Do…. Slot id `"model"`, default `[]`.
+3D: no commands beyond `doc.*`. Slot id `"model"`, default `[]`, so there's no strip and Do… is in the titlebar.
 
 - [ ] Steps 1–5: the same cycle.
   - Tests:
     - The PDF ids and default.
-    - The 3D window's `toolbarEntries()` is `[]`, and the slot exists because the `doc.*` commands exist.
+    - The 3D window's `toolbarEntries()` is `[]`: no strip, and a titlebar Do… (the `doc.*` commands exist).
     - mod+f runs once.
   - Update `scripts/e2e/retained-viewer.mjs`'s toolbar measurement to read the slot.
   - Commit: `feat(viewer): commands and the toolbar slot; the 3D view gains one`.

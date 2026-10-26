@@ -228,7 +228,7 @@ generator, Yjs collab model, `bun test`, agent-browser.
 **Files:**
 - `sdk/gui/internal/widgets/window-frame-preview.ts`:
   - drop `titleMenu` at :57–59, :127, :242–278
-  - add `toolbar?: { entries: readonly { label: string; icon: string | null; kind: "command" | "separator" | "space" | "flexible-space" }[]; labels: ToolbarLabels }`, drawn with the shared slot builder in inert mode, followed by Do…
+  - add `toolbar?: { entries: readonly { label: string; icon: string | null; kind: "command" | "separator" | "space" | "flexible-space" }[]; labels: ToolbarLabels }`, drawn with the shared slot builder in inert mode, followed by Do…. With no entries, the preview shows the titlebar Do… instead, the same rule a real window follows
   - add `onToolbarPress(fn)`
 - `apps/wrench/view.ts:2145–2183` (`bindLook` passes `doc.toolbar` resolved against `doc.commands`; `onTitlePress` and `designMenuRows` :512 are removed)
 - `sdk/gui/internal/widgets/toolbar-customizer.ts` (Plan 1): a constructor overload over a model rather than a live window: `new ToolbarCustomizer({ items, entries, labels, defaults, onChange })`
@@ -238,6 +238,7 @@ generator, Yjs collab model, `bun test`, agent-browser.
 
 - [ ] **Step 1: Write the failing tests:**
   - A look with toolbar entries renders the inert slot and Do….
+  - A look with commands and no entries renders the titlebar Do… and no strip. Pressing it opens the Customize sheet over the form's default.
   - No look has a titlebar chevron unless it is a `document` look.
   - The model-backed customizer reports `onChange` with the entries.
 - [ ] **Step 2:** Run them. Expected: FAIL.

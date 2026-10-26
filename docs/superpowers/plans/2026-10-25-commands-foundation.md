@@ -82,6 +82,9 @@ plan's tasks name what they consume from it.
    verification in Task 11.
 5. **A window with no commands:** no slot, no layout change, and
    `contentWidth`/`setBodySize` stay exact. Test: Task 5.
+6. **An empty or hidden toolbar:** no strip, Do… in the titlebar, and every
+   command chord still works. A narrow window truncates the title before it
+   squeezes the titlebar Do…. Test: Task 5.
 
 ---
 
@@ -218,12 +221,17 @@ plan's tasks name what they consume from it.
   - `Window.toolbarEntries(): readonly ToolbarEntry[]` (reactive) and `Window.setToolbarEntries(list: readonly ToolbarEntry[] | null): this` (null resets to the defaults).
   - `Window.toolbarLabels(): ToolbarLabels` and `Window.setToolbarLabels(v: ToolbarLabels | null): this` (null is the app's default).
   - The saved value is JSON under the arrangement key: `{ "entries": ToolbarEntry[] | null, "labels": ToolbarLabels | null }`. A null field means the app's default.
-  - The slot exists only while the window has at least one command. Each command entry is `command.toolButton()`. It ends with a `Spacer` and the pinned `Do…` button, which opens `openCommandPalette()`.
+  - `Window.toolbarHidden(): boolean` (reactive) and `Window.setToolbarHidden(hidden: boolean | null): this` (null = the default, shown). The saved value gains `"hidden": boolean | null`.
+  - **Where Do… goes.** The strip is drawn only when the window has at least one command, `toolbarEntries()` is non-empty, and the toolbar is not hidden. Otherwise, when the window has commands, the frame draws a titlebar Do… part. That is a new `WindowTitleDo` in `sdk/gui/internal/window-frame/` (built by `buildWindowChrome` at the titlebar's right, before the window buttons; both renderers draw it from the same chrome tree), and it opens `openCommandPalette()`. Windows with `noTitlebar`, mobile windows, and sheets always draw the strip instead, even with only Do…. `WindowFramePreview` gets the titlebar part for free, because it uses `buildWindowChrome` too.
+  - **Titlebar right-click.** The window's frame menu gains **Show Toolbar** or **Hide Toolbar** (`setToolbarHidden`) and **Customize Toolbar…**, for windows with commands. These rows come from shared window policy. If the frame menu is currently built inside the DOM renderer (`sdk/platform/renderer/dom/window-frame-renderer.ts:1370`), move the row model into shared code first (renderer-boundary rule 5) and have both renderers realize it.
+  - Each command entry is `command.toolButton()`. It ends with a `Spacer` and the pinned `Do…` button, which opens `openCommandPalette()`.
 
 - [ ] **Step 1: Write the failing tests:**
   - arrangement: `test("saved wins; unknown ids drop; duplicates keep the first")`: `resolveArrangement(["a","b"], ["b","gone","b","separator"], new Set(["a","b"]))` → `["b","separator"]` (Review Focus 2).
   - arrangement: `test("moveEntry/addEntry/removeAt")` with exact before/after lists, and `addEntry` of an id already present returns the list unchanged.
-  - slot: `test("no commands, no slot")`: a fresh `Window` has no slot child in its frame. After `addCommand`, the slot sits between the titlebar and the body (Review Focus 5).
+  - slot: `test("no commands, no slot")`: a fresh `Window` has no slot child in its frame and no titlebar Do…. After `addCommand` with defaults `["a"]`, the slot sits between the titlebar and the body (Review Focus 5).
+  - slot: `test("empty or hidden toolbar puts Do… in the titlebar")`: with defaults `[]`, there's no strip and the titlebar has a `WindowTitleDo`. `setToolbarEntries(["a"])` brings the strip back and removes the titlebar part. `setToolbarHidden(true)` hides the strip again, and the command's chord still runs (Review Focus 6).
+  - slot: `test("a window with no titlebar keeps the strip")`: with `noTitlebar` and defaults `[]`, the strip is drawn with only Do… in it.
   - slot: `test("Do… is last and never overflows")`: with the `RowRenderer` approach from `toolbar.test.ts` and width 120 with six commands, the overflowed set excludes Do…, and Do… is the last visible child (Review Focus 3).
   - slot: `test("setToolbarEntries persists and null resets")`: stub `writePersistentValue` and check the key `yore-toolbar.<app>.<id>` and the value `{"entries":[…],"labels":null}`; `setToolbarEntries(null)` writes `"entries":null`.
   - slot: `test("icons-and-text renders iconLabel buttons")`.
@@ -239,7 +247,7 @@ plan's tasks name what they consume from it.
 - Create: `sdk/gui/internal/widgets/toolbar-customizer.ts` (the sheet body)
 - Create: `sdk/gui/internal/toolbar-customize-host.ts` (`setToolbarCustomizeHost`, the same pattern as `dock-float-host.ts`)
 - Modify: `sdk/system/windows/toolkit-app.ts` (install the host; open the body with `customDialog({ parent: window, … })`)
-- Modify: `sdk/gui/internal/widgets/window-toolbar.ts` (right-click menu with `Customize Toolbar…`)
+- Modify: `sdk/gui/internal/widgets/window-toolbar.ts` (right-click menu with `Hide Toolbar` and `Customize Toolbar…`)
 - Test: `sdk/gui/internal/widgets/toolbar-customizer.test.ts`
 
 **Interfaces:**
@@ -397,6 +405,7 @@ Moving the main toolbar into the slot is Plan 2.
   - the palette open, showing File, Edit, View and Speech groups and a dimmed disabled row;
   - the Customize sheet mid-drag, then after Reset;
   - a narrow Text window, where » appears and Do… stays;
+  - Text after Hide Toolbar, and again after removing every item: no strip, Do… in the titlebar, and Show Toolbar brings the strip back;
   - Copy from the toolbar with a field focused, leaving focus in the field (Review Focus 4);
   - Wrench's Ctrl+T on symbols and `>` on commands.
 

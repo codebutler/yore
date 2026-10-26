@@ -210,8 +210,13 @@ export class ToolbarCustomizer extends Box {
         { value: "icons", label: "Icons" },
         { value: "icons-and-text", label: "Icons and Text" },
       ],
-      { variant: "pill-xs" },
+      { variant: "pill" },
     )
+      // A dialog's control at the dialog's type size. Its segments share the
+      // bar's width equally and take none of their own, so the bar is given
+      // one that fits "Icons and Text" on a line.
+      .flexNone()
+      .w(240)
       .bindValue(model.labels)
       .onChange((value) => model.onChange({ labels: value }));
     const reset = new Button("Reset")

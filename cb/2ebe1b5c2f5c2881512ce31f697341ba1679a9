@@ -1,0 +1,21 @@
+docs/superpowers/specs/2026-10-25-amp-milkdrop-design.md
+  s_7f3554450b605a::t_18d2def1b7b020 1-49,55-77,82-134,167-189,191-195
+  s_7f3554450b605a::t_75488fed235d23 78-81,141-151,190
+  s_7f3554450b605a::t_f70ca4fc41b724 50-54,135-140,152-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb2ebe1b5c2f5c2881512ce31f697341ba1679a9",
+  "prompts": {},
+  "sessions": {
+    "s_7f3554450b605a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d8f40c53-a374-407d-8341-7a02c28e2546",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

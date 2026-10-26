@@ -633,6 +633,17 @@ describe("flow containers", () => {
     s.mounted.dispose();
   });
 
+  test("a grid child's span is its wrapper's column span; a bad one is one column", () => {
+    const s = flowSetup();
+    const grid = { ...row, flow: { ...row.flow, direction: "grid" as const, columns: 3 } };
+    s.items.set([grid, { ...a, span: 2 }, { ...b, span: 0 }]);
+    const layer = s.surface.childNodes[1].childNodes[0].childNodes[1];
+    const [wa, wb] = layer.childNodes;
+    expect(wa.state.layout.columnSpan).toBe(2);
+    expect(wb.state.layout.columnSpan).toBe(1);
+    s.mounted.dispose();
+  });
+
   test("a Hug container's flow box sizes it; a Hug item is measured, not its width", () => {
     const s = flowSetup();
     s.items.set([

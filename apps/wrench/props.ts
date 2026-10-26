@@ -50,6 +50,7 @@ import {
   derivedDefault,
   exclusivePeers,
   isFlowed,
+  isInGrid,
   renameTrayItem,
   setTrayField,
   setTrayHandler,
@@ -361,6 +362,9 @@ function placementSpecs(
   specs: readonly PropSpec[],
 ): readonly PropSpec[] {
   const flowed = controls.filter((c) => isFlowed(doc, c.id));
+  // Column Span is the grid's: only a control every one of whose parents is a grid has it.
+  if (!controls.every((c) => isInGrid(doc, c.id)))
+    specs = specs.filter((spec) => spec.key !== "colSpan");
   if (flowed.length === controls.length) {
     const byRow = "The Row or Box it is in places it.";
     return specs.map((spec) =>
@@ -573,7 +577,7 @@ export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string 
   const types = [...new Set(controls.map((c) => c.type))].sort();
   // Where each sits decides the placement rows (and which are read-only).
   const placement = controls
-    .map((c) => (isFlowed(doc, c.id) ? "f" : "p"))
+    .map((c) => (isInGrid(doc, c.id) ? "g" : isFlowed(doc, c.id) ? "f" : "p"))
     .sort()
     .join("");
   return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${placement}|${choices}${mobile ? `|${mobile}` : ""}`;

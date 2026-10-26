@@ -58,7 +58,7 @@ import {
   type ControlModes,
   type FlowProps,
 } from "./layout.ts";
-import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
+import { applyFlow, flowHost, gridSpan, placedHost } from "./flow-host.ts";
 import { pointLabels } from "./label-targets.ts";
 
 export interface RunControl {
@@ -360,8 +360,10 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     const flow = parentFlow(spec.id);
     const host = instance.widget.z(z);
     zs.set(spec.id, z);
-    if (flow) flowHost(host, control.rect, liveModes(control));
-    else placedHost(host, control.rect, liveModes(control));
+    if (flow) {
+      flowHost(host, control.rect, liveModes(control));
+      if (flow.direction === "grid") gridSpan(host, instance.get("colSpan"));
+    } else placedHost(host, control.rect, liveModes(control));
     const own = flows.get(spec.id);
     if (own) {
       // A Row or Box is the flow box its controls go in; a Toolbar

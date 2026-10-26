@@ -974,6 +974,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         : (flowOfControl(control) ?? undefined);
       const slot = parent === undefined ? undefined : (control.slot ?? undefined);
       const sizing = modesOf(control.props);
+      // A grid's child spans its stored Column Span (a bad one the surface reads as one).
+      const stored = control.props.colSpan;
+      const span =
+        parent !== undefined &&
+        typeof stored === "number" &&
+        flowOfControl(controlIn(next, parent))?.direction === "grid"
+          ? stored
+          : undefined;
       // Every control can be sized by hand: a handle makes its axis Fixed.
       const resizable = true;
       keep.add(control.id);
@@ -996,6 +1004,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           ...(container ? { container } : {}),
           ...(flow ? { flow } : {}),
           sizing,
+          ...(span !== undefined ? { span } : {}),
           control,
         };
         retained.set(control.id, item);
@@ -1011,6 +1020,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item.container = container || undefined;
         item.flow = flow;
         item.sizing = sizing;
+        item.span = span;
         item.resizable = resizable;
         item.control = control;
       }

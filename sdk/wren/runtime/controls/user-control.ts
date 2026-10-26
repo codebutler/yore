@@ -56,6 +56,7 @@ const PLACEMENT = new Set([
   "height",
   "widthSizing",
   "heightSizing",
+  "colSpan",
   "tabIndex",
   "visible",
   "enabled",

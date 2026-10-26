@@ -950,6 +950,7 @@ One item on a design surface: where it is and how it may be edited.
 - `container` — `container as Bool or Null`. Items can be drawn into this one and dropped onto it (a frame).
 - `flow` — `flow as DesignFlow or Null`. A container whose children FLOW (a row or column box) instead of sitting at their x/y. Needs `container`.
 - `sizing` — `sizing as DesignSizing or Null`. How each axis is sized (sdk/gui/sizing.ts): Fixed uses width/height; Hug is the content's size, measured; Fill takes its flow container's space (a share along the flow, stretched across it). A positioned item that Fills has its stretched rectangle as width/height already — its host keeps the margins. Absent = Fixed on both axes.
+- `span` — `span as Num or Null`. How many columns it spans in a grid flow container (whole, at least 1; anything else is one). Ignored outside a grid.
 - `x` — `x as Num`. The left edge.
 - `y` — `y as Num`. The top edge.
 - `width` — `width as Num`. The width, in pixels.

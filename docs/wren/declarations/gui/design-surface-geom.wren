@@ -65,6 +65,10 @@ class DesignItem(of T as DesignSurface) {
   // margins. Absent = Fixed on both axes.
   sizing as DesignSizing or Null
 
+  // How many columns it spans in a grid flow container (whole, at least 1;
+  // anything else is one). Ignored outside a grid.
+  span as Num or Null
+
   // The left edge.
   x as Num
 

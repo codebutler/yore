@@ -27,6 +27,7 @@ const PLACEMENT_NAMES = new Set([
   "height",
   "widthSizing",
   "heightSizing",
+  "colSpan",
   "tabIndex",
   "visible",
   "enabled",

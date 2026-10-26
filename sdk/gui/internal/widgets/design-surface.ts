@@ -979,8 +979,10 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     });
   }
   /** A flowed child: in the row/column, sized per axis by its sizing. */
-  #flowItem(wrapper: Box, rect: DesignRect, modes: DesignModes): void {
+  #flowItem(wrapper: Box, rect: DesignRect, modes: DesignModes, span?: number): void {
     wrapper.relative().left("auto").top("auto");
+    // Yoga refuses a span that is not a whole number of at least one.
+    wrapper.colSpan(span !== undefined && Number.isInteger(span) && span > 1 ? span : 1);
     widgetKernel(wrapper).sizing({
       width: axisSizing(modes.width, rect.width),
       height: axisSizing(modes.height, rect.height),
@@ -1035,7 +1037,12 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       const up = this.#parents.get(item.id) ?? null;
       const flow = up === null ? undefined : this.#items.find((i) => i.id === up)?.flow;
       if (flow) {
-        this.#flowItem(wrapper, this.#preview(item), this.#layoutModes(item));
+        this.#flowItem(
+          wrapper,
+          this.#preview(item),
+          this.#layoutModes(item),
+          flow.direction === "grid" ? item.span : undefined,
+        );
         this.#inFlow.add(wrapper);
         continue;
       }

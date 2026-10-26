@@ -4,6 +4,7 @@
 // (print-view.ts); the designer gets the same layout from DesignSurface.
 
 import { Box, type Widget } from "../../gui/toolkit.ts";
+import type { PropValue } from "./controls/types.ts";
 import { hostSizing, placedSizing, type ControlModes, type FlowProps } from "./layout.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
@@ -35,6 +36,13 @@ export function flowHost(
   return widgetKernel(
     widget.relative().left("auto").top("auto").right("auto").bottom("auto"),
   ).sizing(hostSizing(modes, size));
+}
+
+/** A control in a grid Box: the columns it spans (a stored Column Span). Yoga
+ *  refuses anything but a whole number of at least one, so that is one. */
+export function gridSpan(widget: Widget, span: PropValue): Widget {
+  const n = typeof span === "number" && Number.isInteger(span) && span > 1 ? span : 1;
+  return widget.colSpan(n);
 }
 
 /** A placed control at its rectangle: Fixed and Fill axes at the

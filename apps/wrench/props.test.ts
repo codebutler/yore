@@ -160,6 +160,33 @@ describe("specsFor / sections", () => {
     expect(specsFor(BUILTIN_CONTROLS, doc(), ["c_b"]).map((p) => p.key)).toContain("textAlign");
   });
 
+  test("a child of a grid Box has a Column Span row; a column Box's child does not", () => {
+    let d = addControl(blankForm(), "Box", { rect: { x: 0, y: 0 }, id: "c_box" }).doc;
+    d = addControl(d, "Button", { rect: { x: 0, y: 0 }, id: "c_kid", parent: "c_box" }).doc;
+    d = setProp(d, "c_box", "flow", "column");
+    const column = specsFor(BUILTIN_CONTROLS, d, ["c_kid"]);
+    expect(column.map((p) => p.key)).not.toContain("colSpan");
+    const signature = sectionsSignature(d, ["c_kid"]);
+    d = setProp(d, "c_box", "flow", "grid");
+    const grid = specsFor(BUILTIN_CONTROLS, d, ["c_kid"]);
+    expect(grid.find((p) => p.key === "colSpan")).toMatchObject({
+      label: "Column Span",
+      kind: "number",
+      min: 1,
+    });
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["c_kid"]).values.colSpan).toBe(1);
+    // A parent switching to or from grid rebuilds the rows.
+    expect(sectionsSignature(d, ["c_kid"])).not.toBe(signature);
+    // A placed control never has it, and a whole number is all it takes.
+    expect(specsFor(BUILTIN_CONTROLS, doc(), ["c_a"]).map((p) => p.key)).not.toContain("colSpan");
+    const edited = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_kid"], "colSpan", 2.4);
+    expect(controlById(edited, "c_kid")!.props.colSpan).toBe(2);
+    expect(
+      controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_kid"], "colSpan", 0), "c_kid")!.props
+        .colSpan,
+    ).toBe(1);
+  });
+
   test("a multi-selection intersects by key and drops (Name)", () => {
     const keys = specsFor(BUILTIN_CONTROLS, doc(), ["c_a", "c_b"]).map((p) => p.key);
     expect(keys).not.toContain("name");

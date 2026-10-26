@@ -44,6 +44,26 @@ function flowForm() {
   return doc;
 }
 
+describe("run view grid", () => {
+  test("a grid child's stored Column Span reaches its widget; a bad one is one column", () => {
+    let doc = flowForm();
+    doc = setProp(doc, "c_row", "flow", "grid");
+    doc = setProp(doc, "c_btn", "colSpan", 2);
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    expect(view.form.childNodes[0]!.childNodes[0]!.state.layout.columnSpan).toBe(2);
+    view.dispose();
+    for (const bad of [0, 1.5, -2, "x"]) {
+      const odd = buildRunView(BUILTIN_CONTROLS, setProp(doc, "c_btn", "colSpan", bad));
+      expect(odd.form.childNodes[0]!.childNodes[0]!.state.layout.columnSpan ?? 1).toBe(1);
+      odd.dispose();
+    }
+    // Not in a grid: ignored.
+    const column = buildRunView(BUILTIN_CONTROLS, setProp(doc, "c_row", "flow", "column"));
+    expect(column.form.childNodes[0]!.childNodes[0]!.state.layout.columnSpan).toBeUndefined();
+    column.dispose();
+  });
+});
+
 describe("run view flow", () => {
   test("spacing and justify update the flow box, and a child takes its measured rectangle", () => {
     const view = buildRunView(BUILTIN_CONTROLS, flowForm());

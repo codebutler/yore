@@ -26,6 +26,7 @@ export const DesignItem = defineValue("DesignItem", {
     container: t.optional(t.bool),
     flow: t.optional(t.value(DesignFlow)),
     sizing: t.optional(t.value(DesignSizing)),
+    span: t.optional(t.num),
     x: t.num,
     y: t.num,
     width: t.num,
@@ -50,6 +51,7 @@ export const DesignItem = defineValue("DesignItem", {
     flow: "A container whose children FLOW (a row or column box) instead of sitting at their x/y. Needs `container`.",
     sizing:
       "How each axis is sized (sdk/gui/sizing.ts): Fixed uses width/height; Hug is the content's size, measured; Fill takes its flow container's space (a share along the flow, stretched across it). A positioned item that Fills has its stretched rectangle as width/height already — its host keeps the margins. Absent = Fixed on both axes.",
+    span: "How many columns it spans in a grid flow container (whole, at least 1; anything else is one). Ignored outside a grid.",
     x: "The left edge.",
     y: "The top edge.",
     width: "The width, in pixels.",

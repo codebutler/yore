@@ -178,6 +178,17 @@ const PLACEMENT: readonly WrenchRow[] = [
   },
   {
     spec: {
+      key: "colSpan",
+      label: "Column Span",
+      kind: "number",
+      min: 1,
+      description:
+        "How many columns of its grid Box the control spans. Only a control in a Box laid out as a grid has it.",
+    },
+    default: 1,
+  },
+  {
+    spec: {
       key: "group",
       label: "Group",
       kind: "text",

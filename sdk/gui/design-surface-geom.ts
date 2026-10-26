@@ -61,6 +61,9 @@ export interface DesignItem extends DesignRect {
    *  that Fills has its stretched rectangle as width/height already — its
    *  host keeps the margins. Absent = Fixed on both axes. */
   sizing?: DesignSizing;
+  /** How many columns it spans in a grid flow container (whole, at least 1;
+   *  anything else is one). Ignored outside a grid. */
+  span?: number;
 }
 
 /** A flow container's layout — the toolkit's row/column box, closed. */

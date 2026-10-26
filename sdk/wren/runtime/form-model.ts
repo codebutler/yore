@@ -725,6 +725,13 @@ export function isFlowed(doc: FormDoc, id: string): boolean {
   return parent !== null && flowOfControl(controlById(doc, parent)) !== null;
 }
 
+/** Whether the control's container is a Box laid out as a grid, so its
+ *  Column Span means something. */
+export function isInGrid(doc: FormDoc, id: string): boolean {
+  const parent = parentOf(doc, id);
+  return parent !== null && flowOfControl(controlById(doc, parent))?.direction === "grid";
+}
+
 /** The container `parent` (null = the form) went from `was` to `now`: move
  *  and size its anchored children to match, and — for each child container
  *  whose size changed — its children too. Flowed children are the flowing

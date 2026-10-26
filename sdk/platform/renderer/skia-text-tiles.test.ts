@@ -34,11 +34,13 @@ const result = (): TextRasterResult => ({
 });
 function fixture() {
   const requests: TextRasterTile[] = [];
+  const textPrefixes: string[] = [];
   const pending: ((result: TextRasterResult) => void)[] = [];
   const tiles = new SkiaTextTiles(
     kit,
-    (_input, tile) => {
+    (request, tile) => {
       requests.push(tile);
+      textPrefixes.push(request.text.slice(0, 1));
       return new Promise((resolve) => pending.push(resolve));
     },
     () => {},
@@ -56,6 +58,7 @@ function fixture() {
     tiles,
     canvas,
     requests,
+    textPrefixes,
     pending,
     owner,
     changed: () => changed,
@@ -182,7 +185,10 @@ test("a full tile queue wakes waiting owners when admission becomes available", 
     for (let i = 0; i < owners.length; i++) {
       f.canvas.save();
       f.canvas.translate(0, -i * 512);
-      f.tiles.draw(f.canvas, input, 0, 0, tall, null, null, owners[i]);
+      // The waiting owner belongs to a different entry from the running
+      // tile, so an entry-wide completion notification cannot wake it.
+      const request = i >= 64 ? { ...input, text: `${input.text}other` } : input;
+      f.tiles.draw(f.canvas, request, 0, 0, tall, null, null, owners[i]);
       f.canvas.restore();
     }
     await Bun.sleep(0);
@@ -226,6 +232,7 @@ test("input-size eviction drops queued paragraphs and late running results", asy
     f.pending.shift()!(result());
     await Bun.sleep(0);
     expect(f.requests).toHaveLength(3);
+    expect(f.textPrefixes).toEqual(["0", "2", "3"]);
   } finally {
     f.dispose();
   }

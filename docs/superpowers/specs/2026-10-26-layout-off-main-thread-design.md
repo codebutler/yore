@@ -91,8 +91,11 @@ Method: an in-page probe wrapped `SceneLayout.prototype.flush`,
 `YogaLayoutBox.prototype.calculate` and the environment's text callbacks
 (live module instances, no code change), a `requestAnimationFrame` heartbeat
 with a long-task observer, a Chrome CPU profile across a Glyphs launch, and a
-prototype layout worker (`skia-layout-worker.ts`, Phase 1 only) that mounts
-the real Glyphs scene and lays it out with real CanvasKit and the real fonts.
+prototype layout worker that mounts the real Glyphs scene and lays it out
+with real CanvasKit and the real fonts. The probes, the prototype worker,
+the profile analyzer, the commands and the raw outputs are in
+[`2026-10-26-layout-off-main-thread-measurements.md`](2026-10-26-layout-off-main-thread-measurements.md),
+run against `bb19a3d67`.
 
 ### 2.1 How much of a heavy window's frame is layout
 
@@ -180,10 +183,10 @@ client queues until it sees it (§ 4.1).
 
 | Module | Thread | Role |
 |---|---|---|
-| `sdk/platform/renderer/skia-layout-thread.ts` (new) | main | The client: spawns the worker (`createModuleWorker`), the `loaded` handshake, per-window mount / patches / request / dispose, coalescing, death and respawn, the pool (≤ 2 workers). Bun-tested over a real `Worker`. |
-| `sdk/platform/renderer/skia-layout-worker.ts` (new) | worker | Per window: replica `RetainedScene`, `SceneLayout`, `SkiaWidgetMotion`; one `SkiaText` per worker; answers each request with a delta. |
-| `sdk/platform/renderer/layout-delta.ts` (new, pure) | both | `diffLaidOut(previous, next)` and `translateLaidOut(map, scene, scroller, dx, dy)` — the same functions on both sides, so main's copy and the worker's diff base cannot drift. Headless bun tests. |
-| `sdk/platform/renderer/threaded-scene-layout.ts` (new) | main | Implements the read half of `SceneLayout` (`get`, `has`, `size`, `windowBodyViewport`, `lastFlushPasses`) over the last completed output; `flush(scene, environment)` posts a request instead of laying out. |
+| `sdk/platform/renderer/skia-layout-thread.ts` (new) | main | The client: spawns the worker (`createModuleWorker`), the `loaded` handshake, per-window mount / patches / request / dispose, death, the pool (≤ 2 workers). Bun-tested over a real `Worker`. |
+| `sdk/platform/renderer/skia-layout-worker.ts` (new) | worker | Per window: replica `RetainedScene`, `SceneLayout`, `SkiaWidgetMotion`, and the output of its last delta with that delta's generation; one `SkiaText` per worker; answers each request with a delta. |
+| `sdk/platform/renderer/layout-delta.ts` (new, pure) | both | `diffLaidOut(previous, next)`, and `shiftLaidOut` / `scrollShift`, which place a scroll-free node under its scrolled ancestors (§ 7.1). Headless bun tests. |
+| `sdk/platform/renderer/threaded-scene-layout.ts` (new) | main | Implements the read half of `SceneLayout` (`get`, `has`, `size`, `windowBodyViewport`, `lastFlushPasses`) over the last completed output, shifted by the current scroll offsets on read; `flush(scene, environment)` posts a request instead of laying out; the synchronous fallback (§ 8). |
 | `skia-renderer.ts` | main | One seam: `SkiaTree.layout` becomes `SceneLayout \| ThreadedSceneLayout`, chosen by the escalation policy; `apply` forwards the normalized batch; `flush` runs post-layout observers when a delta lands. No change to the frame loop (#1985) or window state (#1986). |
 | `skia-painter.ts` | main | Skips a subtree whose node has no layout yet (`layout.has(id)` false). |
 
@@ -198,25 +201,23 @@ type LayoutToWorker =
   | { type: "mount"; window: WidgetId; snapshot: RenderSnapshot }
   // Every batch SkiaWidgetRenderer.apply received for that window, after
   // its own normalization (paper copies), in apply order.
-  | { type: "patches"; window: WidgetId; revision: number; batch: readonly RenderPatch[] }
-  // One layout of the window at a scene revision, from the values the
-  // flush reads today (SkiaTree.#layoutInputs plus what #flush closes over).
-  | { type: "layout"; window: WidgetId; request: LayoutRequest }
-  // Scroll is applied on main at once; the worker shifts its diff base the
-  // same way so the next delta does not resend a translation (§ 7.1).
-  | { type: "scrolled"; window: WidgetId; scroller: WidgetId; dx: number; dy: number }
-  | { type: "fonts"; change: { fallback: { id: string; bytes: ArrayBuffer } } | { stacks: … } }
+  | { type: "patches"; window: WidgetId; batch: readonly RenderPatch[] }
+  // One layout of the window, from the values the flush reads today
+  // (SkiaTree.#layoutInputs plus what #flush closes over), and the
+  // generation of the layout main holds (§ 4.3).
+  | { type: "layout"; window: WidgetId; seq: number; base: number; request: LayoutRequest }
+  // The font set changed (a fallback face registered, the monospace stack
+  // replaced): the whole NativeFontAssets again, at the new fontRevision.
+  | { type: "fonts"; fonts: NativeFontAssets; fontRevision: number }
   | { type: "dispose"; window: WidgetId };
 
 interface LayoutRequest {
-  readonly seq: number;
-  readonly revision: number;            // the main scene revision it lays out
   readonly metrics: LayoutMetrics;      // environment.metrics
   readonly typography: TypographyState; // environment.typography
   readonly frame: { active; clientDecorated; geometry?; options?; collapsed;
-                    unsaved; maximized; expandedOnly };
+                    unsaved; maximized; windowPresentation? };
   readonly interaction: readonly [WidgetId, WidgetPaintContext][]; // non-default only
-  readonly scrollOffsets: readonly [WidgetId, { left: number; top: number }][];
+  // No scroll offsets: the worker lays out with every offset at zero (§ 7.1).
   readonly scrollExtents: readonly [WidgetId, { width: number; height: number }][];
   readonly imageSizes: readonly [WidgetId, { width: number; height: number }][];
   readonly motion: { now: number; reduced: boolean; palette: ThemePalette;
@@ -240,18 +241,21 @@ mount is one snapshot (Glyphs: 10.7 ms to send); after that only batches.
 type LayoutFromWorker =
   | { type: "loaded" }   // handler installed; the client may post (§ 2.5)
   | { type: "ready"; kitMs: number; fontsMs: number }
-  | { type: "laid-out"; window: WidgetId; seq: number; revision: number;
-      changed: readonly LaidOutNode[];       // new or different since the last delta
-      removed: readonly WidgetId[];          // laid out before, gone now
+  | { type: "laid-out"; window: WidgetId; seq: number;
+      base: number;                          // the generation this delta applies to
+      generation: number;                    // the generation it produces (= seq)
+      full: boolean;                         // every node, applies to anything
+      changed: readonly LaidOutNode[];       // new or different since `base`
+      removed: readonly WidgetId[];          // laid out in `base`, gone now
       viewports: readonly [WidgetId, Rect][];// windowBodyViewport rects that changed
       passes: number; motionActive: boolean; ms: number }
-  | { type: "missing-glyphs"; missing: MissingGlyph }  // main fetches the fallback
   | { type: "error"; window?: WidgetId; error: string };
 ```
 
-The delta is computed against **what main holds**: the worker keeps the last
-output it sent, applies the same `scrolled` translations main applied, and
-sends nodes that differ (`plainEqual`). A hover is 4–9 nodes (3–7 KB); a cold
+The delta is computed against **a layout main holds**, named by generation
+(§ 4.3): the worker keeps the output of its last delta and that delta's
+generation, and sends nodes that differ (`plainEqual`). A hover is 4–9 nodes
+(3–7 KB); a cold
 mount is every node (4.3 MB for Glyphs — 10–12 ms of transfer on top of the
 worker's layout, measured as the difference between round trip and worker
 time, and no long task on main).
@@ -266,10 +270,24 @@ the changed ones.
 - One worker channel per pool member; FIFO per direction. A window's
   `patches` always precede the `layout` that reads them, because main posts
   in the order it applied them.
-- Each request carries the main `revision`; a delta for an older `seq` than
-  the newest completed one is dropped. The worker **coalesces**: when a newer
-  `layout` for the same window is already queued it skips the older one, so a
-  burst of hovers costs one layout, not a queue of them.
+- **One layout in flight per window, latest wins.** Main posts a request only
+  when none is in flight; a request made meanwhile replaces any earlier
+  waiting one and is posted when the delta lands. A burst of hovers costs one
+  layout plus the latest, not a queue. (Coalescing lives on main because a
+  worker cannot see what is queued behind the message it is handling.)
+- **Generations make every delta name its baseline.** Main holds a layout of
+  generation *g* (0 = nothing). Each request carries `base: g`. The worker
+  diffs against its last delta's output only if that delta's generation is
+  `base`; otherwise it sends a **full** delta. Main applies a delta only if it
+  is full or its `base` equals the generation it holds, then holds
+  `generation`. A delta main does not apply is simply dropped; the next
+  request names the generation main still holds, which the worker no longer
+  has, so it answers in full. Dropping can therefore never leave main and the
+  worker disagreeing about a node: the review's sequence (worker sends
+  revision 1 with X red; main falls back to its own layout, X blue, and drops
+  revision 1; revision 3 reverts X to red) ends with main holding a fallback
+  generation the worker never produced, so revision 3 is answered in full and
+  X is red on both sides. The protocol test plays exactly that sequence.
 
 ## 5. The last completed layout, on main
 
@@ -279,7 +297,10 @@ scroll metrics and resize observers read it exactly as they read
 
 - **In the scene, not laid out yet** (a node a patch just inserted). `has(id)`
   is false; the painter skips the subtree, hit testing skips it, a `measure`
-  falls back (§ 8). It appears with the next delta — one layout later.
+  falls back (§ 8), a focus request is decided as § 6 says. It appears with
+  the next delta — one layout later. Any other read of such a node (`get`)
+  takes the synchronous fallback rather than failing: correctness first, and
+  the instrument names the caller.
 - **Laid out, since removed from the scene.** The delta's `removed` list drops
   it; until then the painter never reaches it because it walks the main scene.
 
@@ -313,9 +334,34 @@ seen painted.
   hover *style* arrives with the next delta: 39–59 ms on Glyphs (the worker's
   full style pass, § 13), well under a frame for small windows. Today the same
   hover costs 30–41 ms of main-thread stall instead.
-- **Press and focus:** focus is kernel state on main and never waits for
-  layout. The focus ring and pressed face are styles and arrive with the
-  delta. Key routing, Tab order (scene order), and activation are unaffected.
+- **Press:** the pressed face is a style and arrives with the delta;
+  activation is decided on main against the shown layout.
+- **Focus of a laid-out widget:** unchanged. Focus is kernel state on main;
+  the renderer's eligibility check (`#eligible` → `#admits`) reads the shown
+  layout's resolved `hidden`/`visibility`, as today; the focus ring arrives
+  with the delta. Key routing and Tab order (scene order) are unaffected.
+- **Focus of a widget with no layout yet** (an escalated window that mounts
+  or inserts a field and focuses it at once): today `#focus` decides
+  eligibility from layout and then places the text input at the caret
+  (`editorCaret` / `richCaret` → coordinate projection), both of which need
+  the node laid out. The request is decided now and realized later:
+  1. **Eligibility** comes from the authored state of the node and its
+     ancestors — the four facts `#admits` reads (`layout.hidden`,
+     `paint.visibility`, `semantics.inert`, `control.enabled`) — taken from
+     the scene instead of the resolved layout. Resolution can only add a
+     `hidden` (frame chrome, a collapsed body); it never reveals an authored
+     one, so authored eligibility is never stricter than the eventual layout.
+  2. **Logical focus moves at once** and the request is `"confirmed"`, so
+     keys typed immediately route to it (the editing session is main's and
+     needs no geometry); the text input is activated without a caret rect.
+  3. **Realization waits** for the first delta that lays the node out, keyed
+     by `(id, focusRevision)`: the caret rect is then sent to the text input.
+     If another focus request wins first (the revision moved) or the node
+     leaves the scene, the pending realization is dropped.
+  4. If that delta shows the node hidden after all (resolution hid it), it is
+     blurred the way a focused widget that becomes hidden is.
+  Phase 2 verifies this with an escalated window that focuses a field on its
+  first frame and is typed into before its first delta lands.
 - **Caret and selection:** editors (`CodeEditor`, `RichTextEditor`, text
   fields) shape and position their caret through their own editing sessions
   over main's `SkiaText`; only their box comes from scene layout. A box that
@@ -325,17 +371,36 @@ seen painted.
 
 ## 7. Scroll, resize, motion
 
-### 7.1 Scroll is applied on main at once
+### 7.1 Scroll never reaches the worker
 
 A scroll changes every descendant's absolute rect (5,425 nodes on Glyphs) and
 nothing else (§ 2.3). Sending that through the worker would lag the scroll by
-a full layout (31–50 ms on Glyphs) and resend 4 MB. Instead `scrollTo`
-applies `translateLaidOut(scroller, dx, dy)` to main's store immediately —
-arithmetic on rects, no style resolution — paints, and posts `scrolled` so
-the worker shifts its diff base identically; the scroll offset also rides the
-next request so the worker's own layout agrees. Wheel and keyboard scrolling
-stay frame-exact. Scrollbars that appear or disappear because of a scroll are
-decided by the worker's next layout (`#decideScrollbars`), one layout later.
+a full layout (31–50 ms on Glyphs) and resend 4 MB, and translating main's
+copy while a layout is in flight races that layout's result (the review's
+P1: a hover result laid out at scroll 0 lands after a local 40 px scroll and
+overwrites the translated node, and nothing ever corrects it).
+
+So the threaded layout is **scroll-free**: the worker lays out with every
+scroll offset at zero, and the request carries no offsets. Main stores the
+worker's output as is and **places a node on read**: `get(id)` returns the
+stored node shifted by `scrollShift(id)` — minus the sum of the current
+offsets of its strict scrolling ancestors, exactly how `SceneLayout` places a
+child at its parent's position minus the parent's offset
+(`scene-layout.ts:1002-1004`) — with the rects and the paint transform moved
+by `shiftLaidOut` (the arithmetic `SceneLayout` already uses to move inline
+atoms, `:1484-1496`). A shifted node is cached until the offsets or that node
+change.
+
+There is nothing to rebase: a result is never in scroll coordinates, so a
+scroll before, during or after a layout composes with it the same way. A
+scroll costs no request at all; wheel and keyboard scrolling stay
+frame-exact. What a scroll *can* change besides position — whether a
+scroller shows its bars — does not depend on the offset: `#decideScrollbars`
+adds the offset back to each child's position (`:1290-1293`), so it measures
+scroll-free content either way. That this is an identity (layout at offset
+*o* = layout at zero, shifted) is a bun test over scrolling, nested
+scrolling, transformed and inline content, and the verify mode checks it on
+real windows.
 
 ### 7.2 Resize
 
@@ -353,8 +418,8 @@ It moves into the worker per window; each request carries those four values,
 and each delta says `motionActive`. While a window's motion is active the
 frame loop requests a layout per frame (as it flushes per frame today at
 `skia-renderer.ts:2587`), so transitions animate at the worker's layout rate.
-A worker that takes longer than a frame drops intermediate motion frames
-rather than queueing them (coalescing, § 4.3).
+A worker that takes longer than a frame skips intermediate motion frames
+rather than queueing them (one request in flight, latest wins, § 4.3).
 
 ## 8. Synchronous reads
 
@@ -365,20 +430,32 @@ fall into three classes.
 |---|---|---|
 | paint, hit test, cursor, tooltip, outside-press, file-drop targeting, frame chrome hit regions | most | the last completed layout |
 | scroll (`scrollTo`, `scroll-into-view`, wheel), `scroll-metrics` | `scrollTo` and its callers | main's store with the local translation (§ 7.1) |
-| **program reads**: `measure`, `measure-layout` commands (`skia-renderer.ts:3022-3025`), which back `Widget.measure()`, `measureLayout()`, `sizeToContent`, `setBodySize` | `command()` | **exact, by a synchronous fallback** when the main scene is newer than the last completed layout; otherwise the last completed layout |
+| **program reads**: `measure`, `measure-layout` commands (`skia-renderer.ts:3022-3025`), which back `Widget.measure()`, `measureLayout()`, `sizeToContent`; and `set-body-size`, which iterates layouts (`:3700-3770`) | `command()` | **exact, by a synchronous fallback** whenever the shown layout is not current (below); otherwise the shown layout |
 
 The fallback keeps program-visible semantics exact. A program that flips its
 chrome and then calls `sizeToContent` (the documented order,
 `.claude/rules/gui-apps.md`) reads a layout that includes its own patches,
-as it does today. The escalated tree keeps a **main-thread `SceneLayout`**
-that is flushed only when such a read arrives with the main scene ahead of
-the last delta; its output replaces the store (it is newer), and an in-flight
-delta for an older revision is dropped. It costs today's flush, paid only on
-those reads; a window that never asks never pays it. The instrument counts
-them (§ 14), so an app that reads on every frame shows up as a number.
+as it does today. The escalated tree keeps a **main-thread `SceneLayout`**,
+laid out (scroll-free, like the worker) only when an exact read finds the
+shown layout not current; its output becomes the shown layout under a new
+**fallback generation** the worker never produced, so the in-flight delta is
+dropped and the next request is answered in full (§ 4.3). It costs today's
+flush, paid only on those reads; a window that never asks never pays it. The
+instrument counts them (§ 14), so an app that reads on every frame shows up
+as a number.
 
-Reads that are current (scene revision equals the last delta's) never fall
-back.
+**"Current" is decided by every layout input, not the scene revision.** The
+scene revision misses inputs that change layout without a patch: a host
+resize (`metrics.containingWidth` 400 → 600 turns a 50 %-width root from 200
+to 300 at an unchanged revision, as the review reproduced), a font
+registration, the hover path, frame state, motion time. `SkiaTree.flush`
+already reduces all of them to one value, `#layoutInputs`, and runs the
+layout only when it changed; every such run builds a request. So the shown
+layout is current exactly when **no request is in flight and none is
+waiting** after `tree.flush()`: an exact read flushes, and if a request is
+outstanding (any input moved since the shown layout's request), it falls back.
+The same test rejects nothing else: a delta that lands is always applied when
+its base matches (§ 4.3), because it is never older than what main shows.
 
 ## 9. Fonts
 
@@ -397,9 +474,11 @@ main: each thread has its own wasm instance. It shares the **bytes**:
   each layout worker; the worker applies the same change to its `SkiaText`
   and re-measures (`invalidateTextMeasurements`), exactly as the main
   `SkiaTree.flush` does when `fontRevision` moves.
-- **Missing glyphs found by the worker go to main.** The worker's
-  `missingGlyphs` sink posts `missing-glyphs`; main's existing sink fetches
-  the fallback face and registers it, which forwards it back.
+- **Missing glyphs are found on main anyway.** Main paints the same text
+  with its own `SkiaText`, whose `missingGlyphs` sink fires during paint and
+  fetches the fallback face; registering it bumps `fontRevision`, which sends
+  the new font set to the workers and relays out. The worker's own sink is a
+  no-op.
 - Identical bytes and an identical CanvasKit build give identical metrics;
   § 2.4's full-tree comparison is the check, kept as a verify mode (§ 14).
 
@@ -427,8 +506,10 @@ at most the windows sharing its worker — never the main thread.
 
 A worker that dies (`onerror`, `onmessageerror`) is terminated; its windows
 drop back to synchronous layout on main for the rest of their lives and the
-instrument records why. A worker that answers no request for 10 s plus 1 ms
-per UTF-16 unit it is shaping (the #1984 watchdog shape) is treated the same.
+instrument records why. A worker that is merely **slow** is not killed: the
+only fallback for its windows is the main thread, which is exactly where
+this design keeps a 60-second layout out of. The window keeps showing its
+last layout and the instrument shows the request's age.
 
 ## 11. Hosts and renderers
 
@@ -505,18 +586,25 @@ for testing equivalence in a real browser.
 
 Implementation PR (`Fixes #1974` only if all of it lands):
 
-1. `layout-delta.ts` with bun tests (diff, translate, removed ids).
-2. `skia-layout-worker.ts` + `skia-layout-thread.ts`: handshake, mount,
-   patches, coalesced requests, motion, fonts, missing glyphs, death; bun
-   tests over a real `Worker` mounting a real scene on real CanvasKit and
-   comparing against a synchronous `SceneLayout` node for node.
-3. `ThreadedSceneLayout` and the one `SkiaTree` seam; the painter's
-   `has()` skip; scroll translation; the § 8 fallback.
+1. `layout-delta.ts` with bun tests (diff, shift, removed ids), and the
+   scroll identity (§ 7.1) as a `SceneLayout` test.
+2. `skia-layout-worker.ts` + `skia-layout-thread.ts`: handshake (a message
+   posted before `loaded` must still be handled), mount, patches, requests,
+   generations, motion, fonts, death; bun tests over a real `Worker` mounting
+   a real scene on real CanvasKit and comparing against a synchronous
+   `SceneLayout` node for node.
+3. `ThreadedSceneLayout` and the one `SkiaTree` seam; the painter's and hit
+   test's `has()` skip; scroll on read; the § 8 fallback with its
+   all-inputs currency rule; the § 6 deferred focus. Protocol tests: a
+   scroll while a layout is in flight; a fallback, a dropped delta and a
+   coalesced reversion (§ 4.3's sequence); a host resize followed by an exact
+   read; a focus and typing before the first delta.
 4. The policy and the setting; the instrument.
 5. Browser verification on `?renderer=skia` with the frame-clock watch:
-   Glyphs launch, hover sweep, scroll, resize, and Wrench's designer; the
-   taskbar clock and a second window dragging meanwhile. Control: the same
-   script with `yore.skia.layoutThread="off"`.
+   Glyphs launch, hover sweep, scroll, resize, its search field focused and
+   typed into at launch, and Wrench's designer; the taskbar clock and a
+   second window dragging meanwhile. Control: the same script with
+   `yore.skia.layoutThread="off"`.
 
 **Default:** `auto` becomes the browser Skia default only if, against the
 `off` control on the same script, the escalated window's main-thread worst

@@ -1563,13 +1563,17 @@ function parseSurface(
 // ── Colours in the file ────────────────────────────────────────────────────
 // A colour is written as a theme colour's name (`backColor: accent`), a hex
 // (`backColor: "#336699"`), or — when it differs in dark mode — a mapping
-// (`backColor: { light: "#336699", dark: "#88aadd" }`). In memory it is the
-// Color's text (`#336699/#88aadd`); the slash form never reaches a file.
+// (`backColor: { light: "#336699", dark: "#88aadd" }`, plus `opacity: 0.5` when
+// translucent). In memory it is the Color's text (`#336699/#88aadd@0.5`); the
+// slash form never reaches a file.
 
 /** A stored colour as the file writes it. */
 function colorYaml(value: PropValue): YamlValue {
   const color = typeof value === "string" ? Color.parse(value) : null;
-  return color?.isAdaptive ? { light: color.light, dark: color.dark } : value;
+  if (!color?.isAdaptive) return value;
+  return color.opacity === 1
+    ? { light: color.light, dark: color.dark }
+    : { light: color.light, dark: color.dark, opacity: color.opacity };
 }
 
 /** A colour read from the file, as its stored text. Anything that is not a
@@ -1579,7 +1583,13 @@ function colorFromYaml(value: unknown): string | null {
   if (isRecord(value)) {
     const light = typeof value.light === "string" ? normalizeHex(value.light) : null;
     const dark = typeof value.dark === "string" ? normalizeHex(value.dark) : null;
-    return light && dark ? Color.adaptive(light, dark).toString() : null;
+    if (!light || !dark) return null;
+    const pair = Color.adaptive(light, dark);
+    if (value.opacity === undefined) return pair.toString();
+    const opacity = value.opacity;
+    if (typeof opacity !== "number" || !Number.isFinite(opacity) || opacity < 0 || opacity > 1)
+      return null;
+    return pair.withOpacity(opacity).toString();
   }
   if (typeof value !== "string" || value.includes("/")) return null;
   return Color.parse(value)?.toString() ?? null;
@@ -1693,12 +1703,13 @@ export function controlRecord(c: ControlSpec, flowed = false): YamlRecord {
 }
 
 /** `states:` — the looks in state order, each state's fields sorted, colours
- *  in their file form. A look with no field is not written. */
+ *  in their file form. A look with no field yet is written as `{}`: it exists
+ *  once added, so a save, a peer and an undo all keep it. */
 function statesRecord(states: StateLooks | undefined): { states?: YamlRecord } {
   const out: Record<string, YamlRecord> = {};
   for (const name of STATE_NAMES) {
     const fields = states?.[name];
-    if (!fields || !Object.keys(fields).length) continue;
+    if (!fields) continue;
     out[name] = Object.fromEntries(
       Object.entries(fields)
         .sort(([a], [b]) => a.localeCompare(b))
@@ -1852,7 +1863,7 @@ function parseStates(raw: unknown, what: string): { states?: StateLooks } {
         throw new FormParseError(`${what}.${name}.${key} is not a valid ${field.label} value.`);
       fields[key] = rawValue as PropValue;
     }
-    if (Object.keys(fields).length) states[name] = fields;
+    states[name] = fields;
   }
   return Object.keys(states).length ? { states } : {};
 }

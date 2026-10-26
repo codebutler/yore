@@ -560,6 +560,30 @@ describe("Wrench collaboration — the model", () => {
     }
   });
 
+  test("a look with no field yet reaches the peer, survives the peer's other edits, and is an undo step", () => {
+    const { host, peer, hostSync } = session();
+    const button = place(form(host), "Button");
+    const other = place(form(host), "Text", 100, 60);
+    form(host).selection.set([button.id]);
+    expect(form(host).setStateLook("hover", true)).toBeNull();
+    expect(control(form(host), "button1").states).toEqual({ hover: {} });
+    expect(control(form(peer), "button1").states).toEqual({ hover: {} });
+    // The peer moves an unrelated control; the host's empty look stays.
+    form(peer).applyChange({ type: "move", ids: [other.id], dx: 10, dy: 0 });
+    expect(control(form(host), "button1").states).toEqual({ hover: {} });
+    expect(control(form(peer), "button1").states).toEqual({ hover: {} });
+    converged(host, peer);
+    // The shared history named the step, and undoing it reaches the peer.
+    const labels = hostSync
+      .history("f_1")!
+      .timeline()
+      .steps.map((s) => s.label);
+    expect(labels).toContain("Add Hover Look");
+    form(host).history.undo();
+    expect(control(form(host), "button1").states).toBeUndefined();
+    expect(control(form(peer), "button1").states).toBeUndefined();
+  });
+
   test("an adaptive state colour and the removal of a look reach the peer", () => {
     const store = createProjectStore(blankProject());
     const button = place(form(store), "Button");

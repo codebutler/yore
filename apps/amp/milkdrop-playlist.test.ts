@@ -173,6 +173,26 @@ describe("preset playlist", () => {
     expect(s.next()).toBe(s.current as number);
   });
 
+  test("a lone preset is not remembered again", () => {
+    for (const shuffle of [false, true]) {
+      const p = make({ count: 1, names: names(1), shuffle });
+      expect(p.current).toBe(0);
+      expect(p.next()).toBe(0);
+      expect(p.next()).toBe(0);
+      expect(p.previous()).toBeNull();
+    }
+  });
+
+  test("when every other preset failed, next stays without a history entry", () => {
+    for (const shuffle of [false, true]) {
+      const p = make({ count: 3, names: names(3), shuffle });
+      const here = p.current as number;
+      for (let i = 0; i < 3; i++) if (i !== here) p.markFailed(i);
+      expect(p.next()).toBe(here);
+      expect(p.previous()).toBeNull();
+    }
+  });
+
   test("tick advances after 15000", () => {
     const p = make();
     p.noteChanged(1000);
@@ -205,7 +225,18 @@ describe("preset playlist", () => {
     expect(p.tick(AUTO_ADVANCE_MS * 10)).toBeNull();
     p.setLocked(false);
     expect(p.locked).toBe(false);
-    expect(p.tick(AUTO_ADVANCE_MS * 10)).toBe(1);
+    expect(p.tick(AUTO_ADVANCE_MS * 10)).toBeNull();
+  });
+
+  test("unlocking restarts the auto-advance clock", () => {
+    const p = make({ locked: true });
+    p.noteChanged(0);
+    p.tick(AUTO_ADVANCE_MS * 10);
+    p.setLocked(false);
+    // A full interval from the first tick after unlocking, not at once.
+    expect(p.tick(AUTO_ADVANCE_MS * 10)).toBeNull();
+    expect(p.tick(AUTO_ADVANCE_MS * 11 - 1)).toBeNull();
+    expect(p.tick(AUTO_ADVANCE_MS * 11)).toBe(1);
   });
 
   test("restore known name starts there", () => {

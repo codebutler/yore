@@ -35,6 +35,7 @@ export interface PresetPlaylist {
   choose(index: number): number;
   markFailed(index: number): void;
   setShuffle(on: boolean): void;
+  /** Unlocking restarts the auto-advance interval from the next `tick`. */
   setLocked(on: boolean): void;
   /**
    * The index to load when AUTO_ADVANCE_MS has passed since the last
@@ -147,6 +148,8 @@ export function createPresetPlaylist(o: PresetPlaylistOptions): PresetPlaylist {
     if (replayed !== null) return replayed;
     const drawn = shuffle ? drawShuffled() : drawIndexed();
     if (drawn === null) return shown() ?? 0;
+    // A lone preset, or every other one failed: it stays, and is not shown twice in history.
+    if (drawn === shown()) return drawn;
     remember(drawn);
     return drawn;
   }
@@ -212,6 +215,9 @@ export function createPresetPlaylist(o: PresetPlaylistOptions): PresetPlaylist {
     },
     setShuffle,
     setLocked(on: boolean) {
+      // Unlocking starts a fresh interval (the next tick anchors it), so a
+      // long lock does not advance the moment it ends.
+      if (locked && !on) changedAt = null;
       locked = on;
     },
     tick,

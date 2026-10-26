@@ -660,6 +660,10 @@ export async function createSkiaDesktopEnvironment(
     const geometry = presentationGeometry;
     invalidated = false;
     drawing = true;
+    // Acquiring, composing and presenting the frame is the desktop's shared
+    // work; each root's own observation and painting nest inside it.
+    const budget = windowBudget();
+    const shared = budget.begin(null, "paint");
     let animate = false;
     let failure: unknown;
     let presentationFailure: unknown;
@@ -739,9 +743,10 @@ export async function createSkiaDesktopEnvironment(
       }
     }
     drawing = false;
+    budget.end(shared);
     // A drawn frame closes each window's budget frame: what it cost since the
     // last one, dispatch between draws included.
-    windowBudget().endFrame();
+    budget.endFrame();
     if (presentationFailure !== undefined && !disposed) {
       try {
         environment.dispose();

@@ -122,7 +122,9 @@ const slices = (() => {
   ledger.setForced(true);
   ledger.reset();
   drawFrame();
-  const count = ledger.readings().reduce((sum, reading) => sum + reading.slices, 0);
+  const count =
+    ledger.readings().reduce((sum, reading) => sum + reading.slices, 0) +
+    ledger.readDesktop().slices;
   ledger.setForced(false);
   return count;
 })();

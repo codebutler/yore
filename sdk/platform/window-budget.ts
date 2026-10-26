@@ -20,6 +20,11 @@
 // charged once, to the innermost open slice. A slice opened for window B
 // inside window A's handler charges B, not A.
 //
+// Work no one window owns — clearing the shared surface, window and desktop
+// effects, the GPU flush, presentation — is charged to the DESKTOP (a null
+// frame id), so a frame cannot look under budget for every window while the
+// thread was still busy: each frame reports that remainder as `desktopMs`.
+//
 // Accounting is off unless someone reads it: the debug flag, or a subscriber.
 // Off, `begin` is one boolean read and `end(0)` returns at once; no clock is
 // read.
@@ -76,6 +81,9 @@ export interface WindowBudgetReading {
   readonly slices: number;
 }
 
+/** The desktop's shared work, which no one window owns (`begin(null, …)`). */
+export type DesktopBudgetReading = Omit<WindowBudgetReading, "frameId">;
+
 /** What one closed frame cost, delivered to subscribers. */
 export interface WindowBudgetFrame {
   /** When the frame closed, on the ledger's clock. */
@@ -84,8 +92,14 @@ export interface WindowBudgetFrame {
   readonly intervalMs: number;
   /** Self time charged to any window during the frame. */
   readonly chargedMs: number;
+  /** Self time charged to the desktop's shared work during the frame. A
+   *  frame's main-thread cost is `chargedMs + desktopMs` plus whatever ran
+   *  outside every slice (timers, program code no dispatch reached). */
+  readonly desktopMs: number;
   /** Windows charged during this frame, or still on an over-budget streak. */
   readonly windows: readonly WindowBudgetReading[];
+  /** The desktop's shared work as of this frame. */
+  readonly desktop: DesktopBudgetReading;
 }
 
 interface OpenSlice {
@@ -112,10 +126,7 @@ class WindowRecord {
   totalMs = 0;
   slices = 0;
   readonly byKind = new Map<WindowBudgetKind, number>();
-  constructor(
-    readonly frameId: WidgetId,
-    frames: number,
-  ) {
+  constructor(frames: number) {
     this.ring = new Float64Array(frames);
     this.sliceRing = new Float64Array(frames);
   }
@@ -126,6 +137,7 @@ export class WindowBudgetLedger {
   readonly #frames: number;
   readonly budgetMs: number;
   readonly #records = new Map<WidgetId, WindowRecord>();
+  #desktop: WindowRecord;
   readonly #stack: OpenSlice[] = [];
   readonly #listeners = new Set<(frame: WindowBudgetFrame) => void>();
   #token = 0;
@@ -133,7 +145,6 @@ export class WindowBudgetLedger {
   #detail = false;
   #active = false;
   #frameStart: number;
-  #frameCharged = 0;
   /** A presenter closes frames itself once it has called `endFrame`. */
   #presenter = false;
   #frameClock: ((close: () => void) => void) | null = null;
@@ -143,6 +154,7 @@ export class WindowBudgetLedger {
     this.#now = options.now;
     this.#frames = Math.max(1, Math.floor(options.frames ?? 60));
     this.budgetMs = options.budgetMs ?? 50;
+    this.#desktop = new WindowRecord(this.#frames);
     this.#frameStart = options.now();
   }
 
@@ -176,10 +188,7 @@ export class WindowBudgetLedger {
 
   #update(): void {
     const active = this.#forced || this.#listeners.size > 0;
-    if (active && !this.#active) {
-      this.#frameStart = this.#now();
-      this.#frameCharged = 0;
-    }
+    if (active && !this.#active) this.#frameStart = this.#now();
     this.#active = active;
   }
 
@@ -197,13 +206,14 @@ export class WindowBudgetLedger {
     };
   }
 
-  /** Open a slice on `frameId`. Returns 0, and reads no clock, when off. */
-  begin(frameId: WidgetId, kind: WindowBudgetKind): number {
+  /** Open a slice on `frameId`, or on the desktop's shared work for null.
+   *  Returns 0, and reads no clock, when off. */
+  begin(frameId: WidgetId | null, kind: WindowBudgetKind): number {
     if (!this.#active) return 0;
-    let record = this.#records.get(frameId);
+    let record = frameId === null ? this.#desktop : this.#records.get(frameId);
     if (!record) {
-      record = new WindowRecord(frameId, this.#frames);
-      this.#records.set(frameId, record);
+      record = new WindowRecord(this.#frames);
+      this.#records.set(frameId!, record);
     }
     const token = ++this.#token;
     this.#stack.push({ token, record, kind, start: this.#now(), children: 0, foreign: 0 });
@@ -243,7 +253,6 @@ export class WindowBudgetLedger {
     record.totalMs += self;
     record.slices++;
     record.byKind.set(slice.kind, (record.byKind.get(slice.kind) ?? 0) + self);
-    this.#frameCharged += self;
     if (own > record.frameSliceMs) record.frameSliceMs = own;
     if (own > record.worstSliceMs) {
       record.worstSliceMs = own;
@@ -271,40 +280,57 @@ export class WindowBudgetLedger {
     const at = this.#now();
     const intervalMs = at - this.#frameStart;
     this.#frameStart = at;
-    const chargedMs = this.#frameCharged;
-    this.#frameCharged = 0;
+    const desktopMs = this.#desktop.frameMs;
+    this.#roll(this.#desktop);
     const report = this.#listeners.size > 0;
     const windows: WindowBudgetReading[] = [];
-    for (const record of this.#records.values()) {
-      const slot = record.count % this.#frames;
-      record.ring[slot] = record.frameMs;
-      record.sliceRing[slot] = record.frameSliceMs;
-      record.count++;
-      const charged = record.frameMs > 0;
-      record.streak = record.frameMs > this.budgetMs ? record.streak + 1 : 0;
-      record.frameMs = 0;
-      record.frameSliceMs = 0;
-      if (report && (charged || record.streak > 0)) windows.push(this.#reading(record));
+    let chargedMs = 0;
+    for (const [frameId, record] of this.#records) {
+      const charged = record.frameMs;
+      chargedMs += charged;
+      this.#roll(record);
+      if (report && (charged > 0 || record.streak > 0))
+        windows.push(Object.freeze({ frameId, ...this.#summary(record) }));
     }
     if (!report) return;
     const frame: WindowBudgetFrame = Object.freeze({
       at,
       intervalMs,
       chargedMs,
+      desktopMs,
       windows: Object.freeze(windows),
+      desktop: this.readDesktop(),
     });
     for (const listener of this.#listeners) listener(frame);
+  }
+
+  /** Make a record's charges since the last close its newest kept frame. */
+  #roll(record: WindowRecord): void {
+    const slot = record.count % this.#frames;
+    record.ring[slot] = record.frameMs;
+    record.sliceRing[slot] = record.frameSliceMs;
+    record.count++;
+    record.streak = record.frameMs > this.budgetMs ? record.streak + 1 : 0;
+    record.frameMs = 0;
+    record.frameSliceMs = 0;
   }
 
   /** One window's budget, or null when it has never been charged. */
   read(frameId: WidgetId): WindowBudgetReading | null {
     const record = this.#records.get(frameId);
-    return record ? this.#reading(record) : null;
+    return record ? Object.freeze({ frameId, ...this.#summary(record) }) : null;
   }
 
   /** Every charged window's budget. */
   readings(): WindowBudgetReading[] {
-    return [...this.#records.values()].map((record) => this.#reading(record));
+    return [...this.#records].map(([frameId, record]) =>
+      Object.freeze({ frameId, ...this.#summary(record) }),
+    );
+  }
+
+  /** The desktop's shared work: the frame time no window owns. */
+  readDesktop(): DesktopBudgetReading {
+    return this.#summary(this.#desktop);
   }
 
   /** Drop a window that is gone (its frame unmounted). */
@@ -315,12 +341,12 @@ export class WindowBudgetLedger {
   /** Clear every window's history and the open frame. */
   reset(): void {
     this.#records.clear();
+    this.#desktop = new WindowRecord(this.#frames);
     this.#stack.length = 0;
-    this.#frameCharged = 0;
     this.#frameStart = this.#now();
   }
 
-  #reading(record: WindowRecord): WindowBudgetReading {
+  #summary(record: WindowRecord): DesktopBudgetReading {
     const kept = Math.min(record.count, this.#frames);
     const recentMs: number[] = [];
     let recentTotalMs = 0;
@@ -337,7 +363,6 @@ export class WindowBudgetLedger {
     const byKind = {} as Record<WindowBudgetKind, number>;
     for (const kind of WINDOW_BUDGET_KINDS) byKind[kind] = record.byKind.get(kind) ?? 0;
     return Object.freeze({
-      frameId: record.frameId,
       recentMs: Object.freeze(recentMs),
       lastFrameMs: kept ? recentMs[kept - 1]! : 0,
       recentTotalMs,
@@ -362,6 +387,8 @@ const LOG_EVERY_MS = 1000;
 let page: WindowBudgetLedger | null = null;
 let flagChecked = false;
 const labels = new Map<WidgetId, () => string>();
+/** When each window (null: the desktop) last logged an over-budget line. */
+const overBudgetLogged = new Map<WidgetId | null, number>();
 
 /** The page's ledger, shared by both renderers and the window system. */
 export function windowBudget(): WindowBudgetLedger {
@@ -386,9 +413,10 @@ export function describeBudgetWindow(frameId: WidgetId, label: () => string): vo
   labels.set(frameId, label);
 }
 
-/** A window that is gone: drop its history and name. */
+/** A window that is gone: drop its history, name and log throttle. */
 export function forgetBudgetWindow(frameId: WidgetId): void {
   labels.delete(frameId);
+  overBudgetLogged.delete(frameId);
   page?.forget(frameId);
 }
 
@@ -400,22 +428,30 @@ function labelOf(frameId: WidgetId): string {
   }
 }
 
+const DESKTOP_LABEL = "desktop (shared: composition, effects, GPU flush, presentation)";
 const round = (ms: number) => Math.round(ms * 10) / 10;
 
 function installDebug(ledger: WindowBudgetLedger): void {
-  const logged = new Map<WidgetId, number>();
+  const warn = (
+    at: number,
+    frameId: WidgetId | null,
+    reading: DesktopBudgetReading,
+    name: string,
+  ): void => {
+    if (reading.lastFrameMs <= ledger.budgetMs) return;
+    const last = overBudgetLogged.get(frameId) ?? -Infinity;
+    if (at - last < LOG_EVERY_MS) return;
+    overBudgetLogged.set(frameId, at);
+    console.warn(
+      `[window-budget] over budget: ${name} ` +
+        `${round(reading.lastFrameMs)}ms in one frame (budget ${ledger.budgetMs}ms), ` +
+        `worst slice ${round(reading.recentWorstSliceMs)}ms, streak ${reading.overBudgetStreak}`,
+    );
+  };
   const logOverBudget = (frame: WindowBudgetFrame) => {
-    for (const window of frame.windows) {
-      if (window.lastFrameMs <= ledger.budgetMs) continue;
-      const last = logged.get(window.frameId) ?? -Infinity;
-      if (frame.at - last < LOG_EVERY_MS) continue;
-      logged.set(window.frameId, frame.at);
-      console.warn(
-        `[window-budget] over budget: #${window.frameId} ${labelOf(window.frameId)} ` +
-          `${round(window.lastFrameMs)}ms in one frame (budget ${ledger.budgetMs}ms), ` +
-          `worst slice ${round(window.recentWorstSliceMs)}ms, streak ${window.overBudgetStreak}`,
-      );
-    }
+    for (const window of frame.windows)
+      warn(frame.at, window.frameId, window, `#${window.frameId} ${labelOf(window.frameId)}`);
+    warn(frame.at, null, frame.desktop, DESKTOP_LABEL);
   };
   let stop: (() => void) | null = null;
   /** The A/B toggle: off is exactly the cost of nobody reading the ledger. */
@@ -426,36 +462,42 @@ function installDebug(ledger: WindowBudgetLedger): void {
     return on;
   };
   record(true);
+  const row = (frame: WidgetId | "desktop", window: string, reading: DesktopBudgetReading) => ({
+    frame,
+    window,
+    lastMs: round(reading.lastFrameMs),
+    recentMs: round(reading.recentTotalMs),
+    worstFrameMs: round(reading.recentWorstFrameMs),
+    worstSliceMs: round(reading.worstSliceMs),
+    worstKind: reading.worstSliceKind,
+    streak: reading.overBudgetStreak,
+    ...Object.fromEntries(WINDOW_BUDGET_KINDS.map((kind) => [kind, round(reading.byKind[kind])])),
+    totalMs: round(reading.totalMs),
+    slices: reading.slices,
+  });
   const rows = () =>
-    ledger
-      .readings()
-      .sort((a, b) => b.recentTotalMs - a.recentTotalMs || b.totalMs - a.totalMs)
-      .map((reading) => ({
-        frame: reading.frameId,
-        window: labelOf(reading.frameId),
-        lastMs: round(reading.lastFrameMs),
-        recentMs: round(reading.recentTotalMs),
-        worstFrameMs: round(reading.recentWorstFrameMs),
-        worstSliceMs: round(reading.worstSliceMs),
-        worstKind: reading.worstSliceKind,
-        streak: reading.overBudgetStreak,
-        ...Object.fromEntries(
-          WINDOW_BUDGET_KINDS.map((kind) => [kind, round(reading.byKind[kind])]),
-        ),
-        totalMs: round(reading.totalMs),
-        slices: reading.slices,
-      }));
+    [
+      ...ledger
+        .readings()
+        .map((reading) => row(reading.frameId, labelOf(reading.frameId), reading)),
+      row("desktop", DESKTOP_LABEL, ledger.readDesktop()),
+    ].sort((a, b) => b.recentMs - a.recentMs || b.totalMs - a.totalMs);
   (globalThis as { yoreWindowBudget?: unknown }).yoreWindowBudget = {
     ledger,
     read: (frameId: WidgetId) => ledger.read(frameId),
+    readDesktop: () => ledger.readDesktop(),
     rows,
-    reset: () => ledger.reset(),
+    reset: () => {
+      overBudgetLogged.clear();
+      ledger.reset();
+    },
     record,
     dump() {
       const table = rows();
       console.log(
-        `[window-budget] ${table.length} windows; recent = last ${ledger.readings()[0]?.recentMs.length ?? 0} ` +
-          `frames; budget ${ledger.budgetMs}ms/frame; self time, ms`,
+        `[window-budget] ${table.length - 1} windows + the desktop's shared work; recent = last ` +
+          `${ledger.readDesktop().recentMs.length} frames; budget ${ledger.budgetMs}ms/frame; ` +
+          `self time, ms`,
       );
       console.table(table);
       return table;

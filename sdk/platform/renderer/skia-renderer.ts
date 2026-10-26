@@ -2561,9 +2561,10 @@ export class SkiaWidgetRenderer
     }
     for (const tree of trees) if (!current(tree)) return changed(tree, "after observation");
     const { kit, surface, scale, palette } = target;
-    for (const text of new Set(trees.map((tree) => tree.target.text))) text.beginFrame();
-    const canvas = surface.getCanvas();
-    canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+    // Composing the roots onto the one surface — clearing it, window effects,
+    // the GPU flush — belongs to no window: it is the desktop's shared work.
+    // Each root's own painting nests inside and is charged to that root.
+    const shared = budget.begin(null, "paint");
     const presented = new Set<SkiaTree>();
     for (const tree of this.#trees.values()) tree.presentedCanvases.clear();
     this.#presented = presented;
@@ -2588,6 +2589,9 @@ export class SkiaWidgetRenderer
       }
     };
     try {
+      for (const text of new Set(trees.map((tree) => tree.target.text))) text.beginFrame();
+      const canvas = surface.getCanvas();
+      canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
       if (effects) {
         effects.paint(
           canvas,
@@ -2601,6 +2605,7 @@ export class SkiaWidgetRenderer
       surface.flush();
     } finally {
       this.#presented = null;
+      budget.end(shared);
     }
     this.#deliverWorkerFrames(presented, trees);
     return true;

@@ -64,7 +64,7 @@ test("each Skia root's layout and painting is charged to that root, not its neig
   const heavyMount = heavy.mount(renderer, target);
   const lightMount = light.mount(renderer, target);
   const frames: number[] = [];
-  const stop = windowBudget().subscribe((frame) => frames.push(frame.chargedMs));
+  const stop = windowBudget().subscribe((frame) => frames.push(frame.chargedMs + frame.desktopMs));
   try {
     windowBudget().reset();
     for (let i = 0; i < 6; i++) {
@@ -88,9 +88,14 @@ test("each Skia root's layout and painting is charged to that root, not its neig
     expect(heavyBudget.byKind.paint).toBeGreaterThan(0);
     expect(heavyBudget.byKind.update).toBeGreaterThan(0);
     expect(lightBudget.totalMs).toBeGreaterThan(0);
-    // Self time: no instant is charged twice, so the windows add up to the
-    // frames' total.
-    expect(heavyBudget.recentTotalMs + lightBudget.recentTotalMs).toBeCloseTo(
+    // Composing onto the surface and the GPU flush are the desktop's.
+    const desktop = windowBudget().readDesktop();
+    expect(desktop.byKind.paint).toBeGreaterThan(0);
+    // Self time: no instant is charged twice, so the windows and the desktop
+    // add up to the frames' total.
+    expect(
+      heavyBudget.recentTotalMs + lightBudget.recentTotalMs + desktop.recentTotalMs,
+    ).toBeCloseTo(
       frames.reduce((sum, ms) => sum + ms, 0),
       6,
     );

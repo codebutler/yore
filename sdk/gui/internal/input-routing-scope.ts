@@ -393,13 +393,33 @@ export class InputRoutingScope {
     journal: KeyOperationJournal,
     current: () => boolean,
   ): KeyRoutingResult {
-    // A key's handlers, shortcuts and editing default are the time of the
-    // window that holds focus (or leads, with nothing focused).
+    // A key's handlers and editing default are the time of the window that
+    // holds focus (or leads, with nothing focused); a lead's shortcut is the
+    // lead's own (`#leadShortcut`).
     const frame = (route.focus.owner?.root ?? route.lead.root)?.budgetFrame;
     const budget = windowBudget();
     const charge = frame === undefined ? 0 : budget.begin(frame, "key");
     try {
       return this.#deliverCaptured(route, input, journal, current);
+    } finally {
+      budget.end(charge);
+    }
+  }
+
+  /** A group lead's shortcut runs the lead window's own handler, so it is
+   *  charged to the lead even inside the focused window's key slice. */
+  #leadShortcut(
+    lead: RootKeyRoute,
+    focused: RootKeyRoute | null,
+    input: KeyInput,
+  ): WidgetEventResponse {
+    const budget = windowBudget();
+    const charge =
+      lead !== focused && lead.budgetFrame !== undefined
+        ? budget.begin(lead.budgetFrame, "key")
+        : 0;
+    try {
+      return lead.shortcut(input);
     } finally {
       budget.end(charge);
     }
@@ -424,7 +444,7 @@ export class InputRoutingScope {
     const lead = route.lead.root;
     const shortcutResponse =
       response.type === "ignored" && routedInput.kind === "down" && lead
-        ? lead.shortcut(routedInput)
+        ? this.#leadShortcut(lead, owner?.root ?? null, routedInput)
         : ({ type: "ignored" } as const);
     response = mergeResponse(response, shortcutResponse);
     if (!current()) return { ...stale(), handled: response.type !== "ignored", response };

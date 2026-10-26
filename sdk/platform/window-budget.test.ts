@@ -174,6 +174,27 @@ test("a bound frame clock closes frames until a presenter closes them itself", (
   expect(requests).toHaveLength(0);
 });
 
+test("the desktop's shared work is charged apart from every window", () => {
+  const { budget, clock } = ledger({ budgetMs: 10 });
+  const frames: WindowBudgetFrame[] = [];
+  budget.subscribe((frame) => frames.push(frame));
+  // Composing the frame: a window paints inside it, then the GPU flush.
+  const shared = budget.begin(null, "paint");
+  clock.t += 1;
+  const paint = budget.begin(A, "paint");
+  clock.t += 4;
+  budget.end(paint);
+  clock.t += 12; // the flush no window owns
+  budget.end(shared);
+  budget.endFrame();
+  expect(frames[0]).toMatchObject({ chargedMs: 4, desktopMs: 13 });
+  expect(frames[0]!.desktop).toMatchObject({ lastFrameMs: 13, overBudgetStreak: 1 });
+  expect(budget.readings().map((reading) => reading.frameId)).toEqual([A]);
+  expect(budget.readDesktop().byKind.paint).toBe(13);
+  budget.reset();
+  expect(budget.readDesktop().totalMs).toBe(0);
+});
+
 test("forget and reset drop history", () => {
   const { budget, clock } = ledger();
   budget.setForced(true);

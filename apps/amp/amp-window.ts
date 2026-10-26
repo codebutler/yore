@@ -12,12 +12,15 @@ import {
   Canvas,
   Icon,
   Menu,
+  Overlay,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
   openQuickOpen,
+  rgbColor,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 import {
@@ -26,8 +29,11 @@ import {
   type MilkdropSession,
 } from "../../sdk/lib/milkdrop.ts";
 import {
+  createClickArbiter,
   createPresetPlaylist,
+  DOUBLE_CLICK_MS,
   milkdropKeyAction,
+  type ClickArbiter,
   type MilkdropKeyAction,
   type PresetPlaylist,
 } from "./milkdrop-playlist.ts";
@@ -522,7 +528,8 @@ export function createAmpDriver(
   let cancelLabel: (() => void) | null = null;
 
   // A Canvas is transferred to a worker once, so every MilkDrop run gets a
-  // fresh one. (Task 8 hangs double-click full screen off this canvas.)
+  // fresh one. A click on it waits DOUBLE_CLICK_MS to learn it is not the
+  // first half of a double click, which toggles full screen.
   function createMilkdropCanvas(): Canvas {
     const canvas = new Canvas()
       .grow()
@@ -531,7 +538,22 @@ export function createAmpDriver(
       .noBorder()
       .ariaLabel("MilkDrop visualization")
       .cursor("pointer");
-    canvas.onClick(() => cycleVizMode());
+    const clicks = createClickArbiter({
+      delayMs: DOUBLE_CLICK_MS,
+      onSingle: () => {
+        if (!fullScreen) cycleVizMode();
+      },
+      setTimer: (fn, ms) => scheduler().delay(ms, fn),
+    });
+    canvas.own(() => clicks.dispose());
+    // Full screen, single clicks do nothing.
+    canvas.onClick((e) => {
+      if (!fullScreen) clicks.press(e.clickCount);
+    });
+    canvas.onDoubleClick(() => {
+      if (fullScreen) fullScreen.close();
+      else openFullScreen(canvas, clicks);
+    });
     // onResize bubbles: only this canvas's own size is the session's.
     canvas.onResize((e) => {
       if (e.id !== canvas.id) return;
@@ -539,6 +561,67 @@ export function createAmpDriver(
       milkdrop?.session?.resize(e.width, e.height);
     });
     return canvas;
+  }
+
+  // ── MilkDrop full screen ──
+  // The live GL canvas moves into an Overlay over the whole desktop and back
+  // (the session and its worker are the same throughout); a placeholder
+  // keeps its place in the panel. The Overlay is not the Viz window, so
+  // MilkDrop's keys reach it through the desktop's keyboard broker.
+  let fullScreen: { close(): void } | null = null;
+
+  function openFullScreen(canvas: Canvas, clicks: ClickArbiter): void {
+    const slot = canvas.parent;
+    const host = vizHost;
+    if (fullScreen || !slot || !host || canvas.lifecycle !== "mounted") return;
+    clicks.dispose();
+    const panelSize = milkdropSize;
+    const placeholder = new Box().grow().minH(0);
+    slot.insert(placeholder, slot.childNodes.indexOf(canvas));
+    const stage = new Box().flexCol().grow().minH(0).wFull();
+    const overlay = new Overlay({ dismissOnEscape: true })
+      .background(rgbColor(0, 0, 0))
+      .flexCol()
+      .child(stage);
+    let popKeys: (() => void) | null = null;
+    let closed = false;
+    const close = (): void => {
+      if (closed) return;
+      closed = true;
+      fullScreen = null;
+      popKeys?.();
+      popKeys = null;
+      const destination = placeholder.parent;
+      if (destination && canvas.lifecycle !== "disposed") {
+        // Settle the overlay's patches before the live canvas changes owners.
+        canvas.flush();
+        destination.insert(canvas, destination.childNodes.indexOf(placeholder));
+        canvas.flush();
+        // Back at the panel's size now; the renderer's own report follows.
+        if (panelSize) {
+          milkdropSize = panelSize;
+          milkdrop?.session?.resize(panelSize.width, panelSize.height);
+        }
+      }
+      placeholder.dispose();
+      overlay.close();
+      dbg("full screen off");
+    };
+    fullScreen = { close };
+    overlay.onDismiss(close);
+    overlay.open(environmentOf(host));
+    canvas.flush();
+    stage.child(canvas);
+    canvas.flush();
+    popKeys = pushHandler("amp-milkdrop-full-screen", (e) => {
+      if (e.ctrl || e.meta || e.alt || e.inText) return false;
+      return milkdropKey(e.key);
+    });
+    dbg("full screen on");
+  }
+
+  function closeFullScreen(): void {
+    fullScreen?.close();
   }
 
   function showStatus(text: string | null): void {
@@ -606,6 +689,7 @@ export function createAmpDriver(
    *  why over the panel's own background — never a black panel. */
   function milkdropGone(run: MilkdropRun, message: string): void {
     run.session = null;
+    closeFullScreen();
     run.canvas?.dispose();
     run.canvas = null;
     hideLabel();
@@ -662,6 +746,7 @@ export function createAmpDriver(
     if (!run) return;
     milkdrop = null;
     dbg("leaving");
+    closeFullScreen();
     run.abort.abort();
     void run.session?.dispose();
     run.session = null;

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { Box, Canvas, Text, type Menu } from "../../sdk/gui/toolkit.ts";
+import { Box, Canvas, Overlay, Text, type Menu } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
@@ -13,7 +13,7 @@ import {
 } from "../../sdk/lib/milkdrop.ts";
 import { createAmpDriver, type AmpDriverCallbacks } from "./amp-window.ts";
 import { createAmpStore } from "./store.ts";
-import { AUTO_ADVANCE_MS } from "./milkdrop-playlist.ts";
+import { AUTO_ADVANCE_MS, DOUBLE_CLICK_MS } from "./milkdrop-playlist.ts";
 
 const callbacks = (over: Partial<AmpDriverCallbacks> = {}): AmpDriverCallbacks => ({
   onSeek() {},
@@ -83,6 +83,7 @@ function fakeSession(count = 5) {
     },
     presetLoaded: (index: number) => loaded.forEach((fn) => fn(index)),
     presetFailed: (index: number) => failed.forEach((fn) => fn(index, "bad shader")),
+    error: (message: string) => errors.forEach((fn) => fn(new Error(message))),
   };
 }
 
@@ -98,7 +99,18 @@ interface Harness {
   readonly frameRequests: number;
   /** Run the scheduler `ms` forward (timers, then one display frame). */
   frame(ms?: number): void;
-  click(): void;
+  /** Press the picture shown (in the panel or full screen) with this click count. */
+  click(clickCount?: number): void;
+  /** Press it twice, as a double click. */
+  doubleClick(): void;
+  /** A key pressed somewhere on the desktop. */
+  key(key: string): void;
+  /** Report a size for a widget, as the renderer does. */
+  resize(widget: WidgetNode, width: number, height: number): void;
+  /** The full-screen overlay holding the MilkDrop canvas, if one is up. */
+  overlay(): Overlay | null;
+  /** The MilkDrop canvas, wherever it is. */
+  milkdropCanvas(): Canvas;
   rightClick(): void;
   canvases(): Canvas[];
   texts(): Text[];
@@ -158,7 +170,40 @@ function harness(
     return out;
   };
   const canvases = () => all().filter((n): n is Canvas => n instanceof Canvas);
-  const visibleCanvas = () => canvases().find((c) => !c.isHidden())!;
+  const milkdropCanvas = () => starts.at(-1)!.canvas;
+  const overlay = (): Overlay | null => {
+    let node: WidgetNode | null = starts.at(-1)?.canvas ?? null;
+    while (node && !(node instanceof Overlay)) node = node.parent;
+    return node;
+  };
+  // The picture a click lands on: full screen's canvas, or the panel's shown one.
+  const target = (): Canvas =>
+    overlay() ? milkdropCanvas() : canvases().find((c) => !c.isHidden())!;
+  // The live recording tree a widget is mounted in (the panel's or the overlay's).
+  const treeOf = (widget: WidgetNode) => {
+    let root = widget;
+    while (root.parent) root = root.parent;
+    const live = recording.renderer.mounts.filter(
+      (tree) => !recording.renderer.unmounts.includes(tree),
+    );
+    return live.find((tree) => tree.root.id === root.id);
+  };
+  const click = (clickCount = 1): void => {
+    const canvas = target();
+    recording.renderer.emit(
+      {
+        type: "press",
+        id: canvas.id,
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+        clickCount,
+        bounds: { left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      },
+      treeOf(canvas),
+    );
+  };
   return {
     driver,
     store,
@@ -173,17 +218,36 @@ function harness(
       return frameRequests;
     },
     frame: (ms = 16) => recording.scheduler.advance(ms),
-    click: () =>
-      recording.renderer.emit({
-        type: "press",
-        id: visibleCanvas().id,
-        button: 0,
-        clientX: 10,
-        clientY: 10,
-        clickCount: 1,
-        bounds: { left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 },
-        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    click,
+    doubleClick: () => {
+      click(1);
+      click(2);
+    },
+    key: (key) =>
+      void recording.keyboard.dispatch({
+        kind: "down",
+        key,
+        code: "",
+        keyCode: 0,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        stopPropagation() {},
+        consume() {},
       }),
+    resize: (widget, width, height) =>
+      void recording.renderer.emit(
+        { type: "resize", id: widget.id, width, height },
+        treeOf(widget),
+      ),
+    overlay,
+    milkdropCanvas,
     rightClick: () => {
       // onRightClick measures the host first.
       recording.renderer.commandResults.push({
@@ -218,6 +282,8 @@ test("cycle reaches milkdrop then wave", () => {
   const seen: string[] = [];
   for (let i = 0; i < 4; i++) {
     h.click();
+    // A click in MilkDrop waits to learn it is not a double click.
+    if (h.store.vizMode.get() === "milkdrop") h.frame(DOUBLE_CLICK_MS);
     seen.push(h.store.vizMode.get());
   }
   expect(seen).toEqual(["circle", "bars", "milkdrop", "wave"]);
@@ -279,6 +345,7 @@ test("leaving milkdrop disposes the session", async () => {
   await settle();
   const gl = h.starts[0]!.canvas;
   h.click(); // wave
+  h.frame(DOUBLE_CLICK_MS);
   expect(h.store.vizMode.get()).toBe("wave");
   expect(fake.disposed).toBe(true);
   expect(gl.lifecycle).toBe("disposed");
@@ -299,6 +366,7 @@ test("leaving while still loading aborts the start", async () => {
   );
   toMilkdrop(h);
   h.click(); // wave
+  h.frame(DOUBLE_CLICK_MS);
   expect(h.starts[0]!.options.signal.aborted).toBe(true);
   await settle();
   expect(h.texts().some((t) => !t.isHidden() && t.getText().startsWith("MilkDrop"))).toBe(false);
@@ -455,4 +523,149 @@ test("auto-advance keeps one clock when frame time has its own epoch", async () 
     expect(fake.log.filter((l) => l.startsWith("load"))).toEqual([expect.stringMatching(/soft$/)]);
     for (const fn of cleanups.splice(0).reverse()) fn();
   }
+});
+
+// ── Full screen ─────────────────────────────────────────────────────────────
+
+/** Whether a widget sits in the Viz panel's own tree. */
+function inPanel(h: Harness, widget: WidgetNode): boolean {
+  return h.host.contains(widget);
+}
+
+test("single click in milkdrop cycles after the delay", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  h.click();
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  h.frame(DOUBLE_CLICK_MS - 1);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  h.frame(1);
+  expect(h.store.vizMode.get()).toBe("wave");
+});
+
+test("other modes keep the instant click", () => {
+  const h = harness(() => new Promise(() => {}));
+  h.click();
+  expect(h.store.vizMode.get()).toBe("circle");
+  h.click();
+  expect(h.store.vizMode.get()).toBe("bars");
+  h.click();
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+});
+
+test("double click opens the overlay and does not cycle", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  const canvas = h.milkdropCanvas();
+  h.doubleClick();
+  const overlay = h.overlay();
+  expect(overlay).not.toBeNull();
+  expect(overlay!.lifecycle).toBe("mounted");
+  // The live canvas moved; the session is the same one.
+  expect(inPanel(h, canvas)).toBe(false);
+  expect(canvas.lifecycle).toBe("mounted");
+  expect(h.starts).toHaveLength(1);
+  h.frame(DOUBLE_CLICK_MS * 2);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  // The session follows the canvas's size full screen.
+  fake.log.length = 0;
+  h.resize(canvas, 1280, 720);
+  expect(fake.log).toContain("resize 1280x720");
+  // Single clicks full screen do nothing.
+  h.click();
+  h.frame(DOUBLE_CLICK_MS * 2);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  expect(h.overlay()).toBe(overlay);
+});
+
+test("Escape closes the overlay and the canvas returns to the panel", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  const canvas = h.milkdropCanvas();
+  h.resize(canvas, 200, 100);
+  h.doubleClick();
+  const overlay = h.overlay()!;
+  h.resize(canvas, 1280, 720);
+  fake.log.length = 0;
+  h.key("Escape");
+  expect(overlay.lifecycle).toBe("disposed");
+  expect(h.overlay()).toBeNull();
+  expect(inPanel(h, canvas)).toBe(true);
+  expect(canvas.isHidden()).toBe(false);
+  // Back at the panel's size at once, before the renderer reports one.
+  expect(fake.log).toContain("resize 200x100");
+  expect(fake.disposed).toBe(false);
+  // The panel's clicks work again.
+  h.click();
+  h.frame(DOUBLE_CLICK_MS);
+  expect(h.store.vizMode.get()).toBe("wave");
+});
+
+test("double click on the full-screen picture closes it", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  const canvas = h.milkdropCanvas();
+  h.doubleClick();
+  const overlay = h.overlay()!;
+  h.doubleClick();
+  expect(overlay.lifecycle).toBe("disposed");
+  expect(inPanel(h, canvas)).toBe(true);
+  h.frame(DOUBLE_CLICK_MS * 2);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+});
+
+test("keys work while full screen", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  h.doubleClick();
+  fake.log.length = 0;
+  h.key(" ");
+  expect(fake.log).toEqual([expect.stringMatching(/^load \d+ soft$/)]);
+  h.key("h");
+  expect(fake.log.at(-1)).toMatch(/^load \d+ hard$/);
+  // Closed, the desktop's keys are no longer MilkDrop's.
+  h.key("Escape");
+  fake.log.length = 0;
+  h.key(" ");
+  expect(fake.log).toHaveLength(0);
+});
+
+test("full screen closes when the viz window closes, on quit, and on a stopped session", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  h.doubleClick();
+  const first = h.overlay()!;
+  h.driver.setVizClosed(true);
+  expect(first.lifecycle).toBe("disposed");
+
+  h.driver.setVizClosed(false);
+  await settle();
+  h.doubleClick();
+  const second = h.overlay()!;
+  expect(second).not.toBe(first);
+  fake.error("context lost");
+  expect(second.lifecycle).toBe("disposed");
+  expect(
+    h.texts().some((t) => !t.isHidden() && t.getText() === "MilkDrop stopped: context lost"),
+  ).toBe(true);
+
+  h.driver.setVizClosed(true);
+  h.driver.setVizClosed(false);
+  await settle();
+  h.doubleClick();
+  const third = h.overlay()!;
+  h.driver.teardown();
+  expect(third.lifecycle).toBe("disposed");
 });

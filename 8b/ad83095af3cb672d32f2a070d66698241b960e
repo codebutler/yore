@@ -1,0 +1,19 @@
+.claude/rules/icons.md
+  s_6cbf0abdf7eea2::t_7f6dbeb3605ce2 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8bad83095af3cb672d32f2a070d66698241b960e",
+  "prompts": {},
+  "sessions": {
+    "s_6cbf0abdf7eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b1afce2-a5fc-4824-8992-c3717519a788",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

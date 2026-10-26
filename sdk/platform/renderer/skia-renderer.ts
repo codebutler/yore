@@ -1,4 +1,4 @@
-import { SkiaVideos, type SkiaVideoFactory } from "./skia-video.ts";
+import { SkiaVideos, type SkiaVideoProvider } from "./skia-video.ts";
 import type { TextMeasureScope } from "./skia-deferred-measure.ts";
 import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
@@ -242,7 +242,7 @@ export interface SkiaTarget {
   readonly pointerLockHost?: SkiaPointerLockHost;
   /** The host's audio transport for AudioPlayers (`createAudioMedia`). */
   readonly audioMedia?: () => AudioMedia;
-  readonly videoMedia?: SkiaVideoFactory;
+  readonly videoMedia?: SkiaVideoProvider;
   readonly editingHost?: {
     readonly keyboardPlatform?: EditorKeyboardPlatform;
     readClipboard(): string | null;
@@ -1342,7 +1342,7 @@ export class SkiaTree {
       if (node.kind === "media-player") {
         if (node.state.content.mediaType === "video") {
           videos.add(node.id);
-          this.videos.sync(this, node.id, node.state.content, this.target.videoMedia);
+          this.videos.sync(this, node.id, node.state.content, this.target.videoMedia?.create);
         } else {
           media.add(node.id);
           this.media.sync(node.id, node.state.content);
@@ -2478,7 +2478,7 @@ export class SkiaWidgetRenderer
     requireSkiaSnapshots(
       request.type === "initial-snapshot" ? [request.root] : request.subtrees,
       request.type === "initial-snapshot" ? "initial-snapshot" : "inserted-subtree",
-      !!request.target.videoMedia,
+      request.target.videoMedia?.available() === true,
     );
   }
 
@@ -2493,7 +2493,7 @@ export class SkiaWidgetRenderer
     events: WidgetEventSink,
     inputs: WidgetHostInputSink,
   ): SkiaTree {
-    requireSkiaSnapshots([root], "initial-snapshot", !!target.videoMedia);
+    requireSkiaSnapshots([root], "initial-snapshot", target.videoMedia?.available() === true);
     if (!Number.isFinite(target.scale) || target.scale <= 0)
       throw new Error("Surface scale must be positive");
     if (target.left !== undefined && !Number.isFinite(target.left))
@@ -2523,7 +2523,11 @@ export class SkiaWidgetRenderer
   apply(tree: SkiaTree, patches: readonly RenderPatch[]): void {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const inserted = patches.flatMap((patch) => (patch.type === "children" ? patch.children : []));
-    requireSkiaSnapshots(inserted, "inserted-subtree", !!tree.target.videoMedia);
+    requireSkiaSnapshots(
+      inserted,
+      "inserted-subtree",
+      tree.target.videoMedia?.available() === true,
+    );
     patches = patches.map((patch): RenderPatch => {
       if (patch.type === "children")
         return { ...patch, children: patch.children.map(copyWindowFramePaperSnapshot) };

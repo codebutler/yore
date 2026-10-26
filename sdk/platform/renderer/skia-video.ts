@@ -20,6 +20,12 @@ export type SkiaVideoFactory = (
   emit: (event: VideoPlayerEvent) => void,
   commit: () => void,
 ) => SkiaVideoSurface;
+export interface SkiaVideoProvider {
+  /** Pure host readiness, checked before mount/insert changes scene ownership. */
+  available(): boolean;
+  readonly create: SkiaVideoFactory;
+}
+
 interface Owner {
   events(event: VideoPlayerEvent): void;
   invalidate(): void;

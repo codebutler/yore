@@ -3,18 +3,32 @@
 // a JS pixel readback. One capture/image is in flight until presentation.
 import type { CanvasKit } from "../../../../vendor/canvaskit/canvaskit.cjs";
 import type { SkiaImage } from "../skia-api.ts";
-import type { SkiaVideoFactory } from "../skia-video.ts";
+import type { SkiaVideoFactory, SkiaVideoProvider } from "../skia-video.ts";
 import { MediaElementPlayer } from "./media-element-player.ts";
 
-export function browserVideoSurfaces(kit: CanvasKit, gpu: () => boolean): SkiaVideoFactory {
-  return (id, emit, commit) => {
+export function browserVideoSurfaces(kit: CanvasKit, gpu: () => boolean): SkiaVideoProvider {
+  const create: SkiaVideoFactory = (id, emit, commit) => {
     if (!gpu()) throw new Error("Browser Skia video requires GPU texture import");
     const video = document.createElement("video");
+    if (
+      typeof video.requestVideoFrameCallback !== "function" ||
+      typeof createImageBitmap !== "function"
+    )
+      throw new Error("Browser Skia video requires video frame callbacks and ImageBitmap capture");
     video.playsInline = true;
     video.preload = "metadata";
     const player = new MediaElementPlayer(video);
     player.bind(id, emit);
     let image: SkiaImage | null = null;
+    let heldBitmap: ImageBitmap | null = null;
+    const dropFrame = () => {
+      image?.delete();
+      image = null;
+      // The pinned CanvasKit only closes VideoFrame texture sources, despite
+      // its declaration comment. ImageBitmap ownership stays with this surface.
+      heldBitmap?.close();
+      heldBitmap = null;
+    };
     let source: string | undefined;
     let generation = 0;
     let disposed = false;
@@ -48,7 +62,7 @@ export function browserVideoSurfaces(kit: CanvasKit, gpu: () => boolean): SkiaVi
       callback = null;
     };
     const arm = () => {
-      if (disposed || failure || busy || owed || callback !== null || !source) return;
+      if (disposed || failure || callback !== null || !source) return;
       callback = video.requestVideoFrameCallback(() => {
         callback = null;
         capture();
@@ -76,7 +90,8 @@ export function browserVideoSurfaces(kit: CanvasKit, gpu: () => boolean): SkiaVi
             return;
           }
           const begin = performance.now();
-          // CanvasKit owns the bitmap and closes it when the image is deleted.
+          // Keep this bitmap alive until the lazy texture has been drawn and
+          // its image is replaced, or until this source/player is retired.
           let next: SkiaImage;
           try {
             next = kit.MakeLazyImageFromTextureSource(bitmap);
@@ -84,8 +99,9 @@ export function browserVideoSurfaces(kit: CanvasKit, gpu: () => boolean): SkiaVi
             bitmap.close();
             throw error;
           }
-          image?.delete();
+          dropFrame();
           image = next;
+          heldBitmap = bitmap;
           const cost = performance.now() - begin;
           importMs += cost;
           maxImportMs = Math.max(maxImportMs, cost);
@@ -108,11 +124,16 @@ export function browserVideoSurfaces(kit: CanvasKit, gpu: () => boolean): SkiaVi
             else arm();
           }
         });
+      // One lookahead callback avoids dropping every other frame at 60 fps.
+      // If presentation is withheld it only marks dirty, then parks; it never
+      // captures another bitmap until the display acknowledges this one.
+      arm();
     };
     // A paused seek, metadata load or source replacement must publish a frame
-    // even without a running video frame callback.
-    video.addEventListener("loadeddata", capture);
-    video.addEventListener("seeked", capture);
+    // even without a running video frame callback. Pause/end while hidden also
+    // owe the latest frame on restore, not the older unpresented snapshot.
+    const refreshEvents = ["loadeddata", "seeked", "pause", "ended"];
+    for (const event of refreshEvents) video.addEventListener(event, capture);
     return {
       sync(content) {
         if (source !== content.mediaSource) {
@@ -120,13 +141,12 @@ export function browserVideoSurfaces(kit: CanvasKit, gpu: () => boolean): SkiaVi
           failure = null;
           generation++;
           cancel();
-          image?.delete();
-          image = null;
+          dropFrame();
           owed = false;
           dirty = false;
         }
         player.sync({ ...content, mediaSource: content.mediaSource });
-        arm();
+        if (!busy && !owed) arm();
       },
       command(action) {
         if (action.type === "play" && failure)
@@ -144,13 +164,19 @@ export function browserVideoSurfaces(kit: CanvasKit, gpu: () => boolean): SkiaVi
         disposed = true;
         generation++;
         cancel();
-        video.removeEventListener("loadeddata", capture);
-        video.removeEventListener("seeked", capture);
+        for (const event of refreshEvents) video.removeEventListener(event, capture);
         player.dispose();
-        image?.delete();
-        image = null;
+        dropFrame();
         report();
       },
     };
+  };
+  return {
+    available: () =>
+      gpu() &&
+      typeof createImageBitmap === "function" &&
+      typeof HTMLVideoElement !== "undefined" &&
+      typeof HTMLVideoElement.prototype.requestVideoFrameCallback === "function",
+    create,
   };
 }

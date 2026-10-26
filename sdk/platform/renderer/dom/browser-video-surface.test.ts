@@ -53,13 +53,13 @@ function fixture() {
   replace("localStorage", { getItem: () => null });
   replace("createImageBitmap", () => new Promise<ImageBitmap>((resolve) => captures.push(resolve)));
   const kit = {
-    MakeLazyImageFromTextureSource: (bitmap: ImageBitmap) => ({
+    MakeLazyImageFromTextureSource: (_bitmap: ImageBitmap) => ({
       width: () => 16,
       height: () => 8,
-      delete: () => bitmap.close(),
+      delete: () => {},
     }),
   } as unknown as CanvasKit;
-  const surface = browserVideoSurfaces(kit, () => true)(
+  const surface = browserVideoSurfaces(kit, () => true).create(
     new VideoPlayer().id,
     () => {},
     () => commits++,
@@ -88,32 +88,36 @@ function fixture() {
   };
 }
 
-test("video capture parks after one commit until display presentation, including a paused seek", async () => {
-  const f = fixture();
-  f.surface.sync({ mediaSource: "fixture:one" });
-  f.frame();
-  expect(f.captures()).toBe(1);
-  expect(f.pending()).toBe(0);
-  f.complete();
-  await settle();
-  expect(f.commits()).toBe(1);
-  expect(f.pending()).toBe(0);
-  // Hidden/minimized: a seek cannot accumulate an unbounded queue of frames.
-  f.video.dispatchEvent(new Event("seeked"));
-  f.video.dispatchEvent(new Event("seeked"));
-  expect(f.captures()).toBe(0);
-  f.surface.presented();
-  expect(f.captures()).toBe(1);
-  f.complete();
-  await settle();
-  expect(f.commits()).toBe(2);
-  expect(f.closed()).toBe(1);
-  f.surface.presented();
-  expect(f.pending()).toBe(1);
-  f.surface.dispose();
-  expect(f.pending()).toBe(0);
-  expect(f.closed()).toBe(2);
-});
+test.each(["seeked", "pause", "ended"])(
+  "video capture parks until presentation and refreshes a hidden %s",
+  async (event) => {
+    const f = fixture();
+    f.surface.sync({ mediaSource: "fixture:one" });
+    f.frame();
+    expect(f.captures()).toBe(1);
+    expect(f.pending()).toBe(1);
+    f.complete();
+    await settle();
+    expect(f.commits()).toBe(1);
+    f.frame(); // one lookahead notices a newer frame, then parks without capture
+    expect(f.pending()).toBe(0);
+    // Hidden/minimized: a seek cannot accumulate an unbounded queue of frames.
+    f.video.dispatchEvent(new Event(event));
+    f.video.dispatchEvent(new Event(event));
+    expect(f.captures()).toBe(0);
+    f.surface.presented();
+    expect(f.captures()).toBe(1);
+    f.complete();
+    await settle();
+    expect(f.commits()).toBe(2);
+    expect(f.closed()).toBe(1);
+    f.surface.presented();
+    expect(f.pending()).toBe(1);
+    f.surface.dispose();
+    expect(f.pending()).toBe(0);
+    expect(f.closed()).toBe(2);
+  },
+);
 
 test("a capture completed after source replacement or disposal is closed without publishing", async () => {
   const f = fixture();
@@ -131,4 +135,17 @@ test("a capture completed after source replacement or disposal is closed without
   expect(f.commits()).toBe(0);
   expect(f.closed()).toBe(2);
   expect(f.pending()).toBe(0);
+});
+
+test("replacing a loaded source explicitly closes the held bitmap", async () => {
+  const f = fixture();
+  f.surface.sync({ mediaSource: "fixture:one" });
+  f.frame();
+  f.complete();
+  await settle();
+  expect(f.closed()).toBe(0);
+  f.surface.sync({ mediaSource: "fixture:two" });
+  expect(f.closed()).toBe(1);
+  f.surface.dispose();
+  expect(f.closed()).toBe(1);
 });

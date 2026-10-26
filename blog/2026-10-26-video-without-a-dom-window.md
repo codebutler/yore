@@ -34,6 +34,16 @@ request means. I extracted one browser media adapter instead. Both renderers
 now use it, including the guard that prevents an old play promise from reporting
 success after its source has changed or the player has been disposed.
 
+The CanvasKit declaration said it owned its texture source. That was not the
+whole story. Review checked the pinned JavaScript bundle and found that its
+cleanup callback closes a VideoFrame, but does nothing for an ImageBitmap.
+My first test double had repeated the declaration's assumption, making image
+deletion close the fake bitmap automatically. It therefore proved the wrong
+thing. The surface now retains each bitmap beside its image and closes it
+explicitly on replacement, source change, and disposal. A test against the
+actual vendored CanvasKit locks in that ownership behavior; the fake no longer
+hides it.
+
 The first image was the easy part. Fullscreen revealed the more consequential
 ownership question: the shared controls move the actual player into an overlay
 root. A transport tied permanently to the old renderer tree would lose the
@@ -46,7 +56,10 @@ has already taken.
 ## A frame is a commitment
 
 The surface allows one capture in flight, then parks until the desktop presents
-it. A minimized or clipped player cannot keep accumulating undrawn snapshots.
+it. One lookahead frame callback can mark the picture dirty while presentation
+is pending; it never captures another bitmap. That avoids dropping every other
+frame when source video and display both run at 60 Hz. A minimized or clipped
+player cannot keep accumulating undrawn snapshots.
 A paused seek still publishes a new picture, but multiple seeks while a frame
 is waiting collapse into a single refresh. Source replacement invalidates the
 capture generation, so an old bitmap arriving late is closed rather than shown.
@@ -71,7 +84,18 @@ and 17.81 ms creating lazy images: about 0.284 ms per frame. Those timings measu
 the JavaScript handoff, not asynchronous decoder work or deferred GPU execution.
 The frame-gap and long-task measurements cover the whole page alongside it.
 The flag `yore.media.frameDebug` leaves those handoff counters available for
-future reproductions.
+future reproductions. A separate window-budget sample charged 114.8 ms to the
+video window over six seconds of playback, including 94.0 ms of paint; the
+paused control cost 0.2 ms. The largest observed window slice was 3.4 ms.
+
+The review follow-up used a looping 60 fps clip for a two-minute sample. It
+captured 7,168 frames in 119.54 seconds: 59.96 fps. Instrumenting the real bitmap
+close calls showed one live bitmap during playback, at most two during
+replacement, and zero after disposal; all 14,771 captures were closed by the
+end of the longer browser session. Browser process-tree RSS was 1,259 MiB at
+30 seconds and 1,301 MiB at 120 seconds, with garbage-collection drops along
+the way. That short sample does not establish a long-term memory plateau, but
+it verifies that bitmap ownership is bounded instead of leaking every frame.
 
 Tests inspect real CanvasKit pixels for contain, cover, and stretch fitting,
 check that fullscreen adoption preserves one decoder, and complete captures

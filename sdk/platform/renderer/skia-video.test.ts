@@ -7,7 +7,8 @@ import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget } from "./skia-renderer.ts";
 import { SkiaVideos, type SkiaVideoFactory, type VideoPlayerEvent } from "./skia-video.ts";
-import { admitSkiaSnapshots } from "./skia-capability-admission.ts";
+import { browserVideoSurfaces } from "./dom/browser-video-surface.ts";
+import { admitSkiaSnapshots, SkiaCapabilityAdmissionError } from "./skia-capability-admission.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -77,7 +78,7 @@ test("video paints decoded pixels with contain, cover, fill and presentation cal
     text,
     scale: 1,
     palette: themePalette("light"),
-    videoMedia,
+    videoMedia: { available: () => true, create: videoMedia },
     environment: {
       metrics: {
         viewportWidth: 8,
@@ -187,4 +188,65 @@ test("fullscreen adoption preserves one decoder and routes late events to the cu
   expect(disposed).toBe(1);
   emit({ type: "media-loaded", id });
   expect(secondEvents).toHaveLength(1);
+});
+
+test("the pinned CanvasKit lazy image does not close an ImageBitmap source", () => {
+  let closes = 0;
+  const bitmap = new (class ImageBitmap {
+    width = 2;
+    height = 2;
+    close() {
+      closes++;
+    }
+  })();
+  const image = kit.MakeLazyImageFromTextureSource(bitmap as unknown as ImageBitmap);
+  image.delete();
+  expect(closes).toBe(0);
+  bitmap.close();
+  expect(closes).toBe(1);
+});
+
+test("CPU browser video is refused before initial or inserted scene ownership changes", () => {
+  const surface = kit.MakeSurface(8, 8)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const target: SkiaTarget = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    videoMedia: browserVideoSurfaces(kit, () => false),
+    environment: {
+      metrics: {
+        viewportWidth: 8,
+        viewportHeight: 8,
+        containingWidth: 8,
+        containingHeight: 8,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, right: 0, top: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  };
+  const root = new Box().w(8).h(8);
+  try {
+    expect(() => new VideoPlayer().mount(renderer, target)).toThrow(SkiaCapabilityAdmissionError);
+    const mounted = root.mount(renderer, target);
+    try {
+      const tree = renderer.tree(root.id);
+      expect(() => {
+        root.child(new VideoPlayer());
+        mounted.flush();
+      }).toThrow(SkiaCapabilityAdmissionError);
+      expect(tree.scene.size).toBe(1);
+      expect(renderer.draw(tree)).toBe(true);
+    } finally {
+      mounted.dispose();
+    }
+  } finally {
+    text.dispose();
+    surface.dispose();
+  }
 });

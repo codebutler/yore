@@ -605,7 +605,9 @@ export function createAmpDriver(
   function openFullScreen(canvas: Canvas, clicks: ClickArbiter): void {
     const slot = canvas.parent;
     const host = vizHost;
+    // Only a running session's picture: while it loads there is nothing to show.
     if (fullScreen || !slot || !host || canvas.lifecycle !== "mounted") return;
+    if (!milkdrop?.session || milkdrop.canvas !== canvas) return;
     clicks.dispose();
     const panelSize = milkdropSize;
     const placeholder = new Box().grow().minH(0);

@@ -835,3 +835,39 @@ test("full screen ignores the Viz window's suspension", async () => {
   h.frame();
   expect(fake.log.filter((l) => l.startsWith("audio"))).toHaveLength(0);
 });
+
+test("double click while MilkDrop is loading opens no full screen", () => {
+  const h = harness(() => new Promise(() => {}));
+  toMilkdrop(h);
+  h.doubleClick();
+  expect(h.overlay()).toBeNull();
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+});
+
+test("Choose Preset… loads the picked preset softly and makes it the playlist's", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  const first = Number(fake.log.find((l) => l.startsWith("load"))!.split(" ")[1]);
+  fake.log.length = 0;
+  // The chooser hangs from the Viz panel's rect, and measures itself to place.
+  for (const [width, height] of [
+    [600, 300],
+    [520, 200],
+  ])
+    h.recording.renderer.commandResults.push({
+      type: "rect",
+      rect: { left: 0, top: 0, right: width, bottom: height, width, height },
+    });
+  h.driver.openPresetChooser();
+  // Rows are in pack order; the first is chosen. Move to another and pick it.
+  const target = first === 2 ? 3 : 2;
+  for (let i = 0; i < target; i++) h.key("ArrowDown");
+  h.key("Enter");
+  expect(fake.log).toEqual([`load ${target} soft`]);
+  // Back goes to the preset showing before the pick.
+  fake.log.length = 0;
+  expect(h.driver.milkdropKey("Backspace")).toBe(true);
+  expect(fake.log).toEqual([`load ${first} soft`]);
+});

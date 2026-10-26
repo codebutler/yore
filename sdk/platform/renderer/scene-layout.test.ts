@@ -13,6 +13,7 @@ import { TextArea } from "../../gui/internal/widgets/text-area.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
 import { TabbedPane } from "../../gui/internal/widgets/tabbed-pane.ts";
+import { CodeEditor } from "../../gui/internal/widgets/code-editor.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { YogaLayoutBox } from "./yoga-layout.ts";
@@ -1458,6 +1459,33 @@ test("a scroll container reserves its scrollbar's gutter only while it overflows
     layout.flush(scene, environment);
     expect(layout.get(pane.id).scrollbarGutter).toBeUndefined();
     expect(layout.get(rows[0].id).rect.width).toBe(200 - 2);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a code editor takes bars from its document's extent, whatever its own overflow", () => {
+  // Spin's editor clips (`overflow: hidden`), and an editor has no children
+  // to measure: its bars follow the document size the renderer reports.
+  const editor = new CodeEditor().w(200).h(100).clip();
+  const scene = new RetainedScene(new Box().child(editor).snapshot());
+  const layout = new SceneLayout();
+  const flush = (extent?: { width: number; height: number }) =>
+    layout.flush(scene, { ...environment, scrollExtent: () => extent });
+  try {
+    // Not drawn yet: nothing to scroll.
+    flush();
+    expect(layout.get(editor.id).scrollbarGutter).toBeUndefined();
+    flush({ width: 150, height: 60 });
+    expect(layout.get(editor.id).scrollbarGutter).toBeUndefined();
+    flush({ width: 150, height: 400 });
+    expect(layout.get(editor.id).scrollbarGutter).toEqual({ right: 16, bottom: 0 });
+    flush({ width: 600, height: 60 });
+    expect(layout.get(editor.id).scrollbarGutter).toEqual({ right: 0, bottom: 16 });
+    flush({ width: 600, height: 400 });
+    expect(layout.get(editor.id).scrollbarGutter).toEqual({ right: 16, bottom: 16 });
+    expect(layout.get(editor.id).contentRect.width).toBe(200 - 16);
+    expect(layout.get(editor.id).contentRect.height).toBe(100 - 16);
   } finally {
     layout.dispose();
   }

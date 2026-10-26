@@ -3,6 +3,7 @@ title: "One path bar for every tree"
 date: 2026-10-26T02:19:45Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/c0f416ff-e145-4d13-9e9b-528ad500de12
+pr: https://github.com/codebutler/pc/pull/1960
 tags: [archiver, filer, toolkit, document-windows, path-bar]
 summary: >
   Archiver becomes a document window with Filer's one-row toolbar. Getting there

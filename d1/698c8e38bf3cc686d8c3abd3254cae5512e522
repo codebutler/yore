@@ -1,0 +1,67 @@
+sdk/platform/renderer/skia-text.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 51-56
+blog/2026-10-26-the-layout-was-not-where-we-thought.md
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 1-186
+sdk/platform/renderer/skia-layout-worker.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 1-253
+sdk/platform/renderer/layout-delta.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 1-94
+sdk/platform/renderer/skia-threaded-layout.test.ts
+  s_b651f3ce5be8bc::t_acc351ad3514fa 44,48,113-142,148-149
+  s_b651f3ce5be8bc::t_b87d66c250ea28 16,28-29,40
+  s_b651f3ce5be8bc::t_ff973f73012255 143-147
+  s_b651f3ce5be8bc::t_43b393974dfc6c 150-152
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 1-15,17-27,30-39,41-43,45-47,49-112,153-158
+blog/assets/the-layout-was-not-where-we-thought/ab.svg
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 1-19
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 715
+sdk/platform/renderer/skia-painter.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 63,924,944-946
+sdk/platform/renderer/skia-window-effects.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 330-332
+blog/feed.xml
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 8-23
+sdk/platform/renderer/scene-layout.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 44,131-149,217
+sdk/platform/renderer/skia-layout-thread-debug.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 1-101
+docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 70,74,114-117,362-364,469-472,543,636-696
+sdk/platform/renderer/skia-renderer.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 127-134,409-416,979-980,1017,1590,1648-1713,1715-1745,1769,1772-1778,1794-1800,1802,1813-1816,1856-1861,1966-1976,1978-1979,2042,2078,2092,3030,3085,3204-3207,3228-3229,3458-3462,3464-3472,3488-3489,3491-3499,3529,3531,3533,3932-3936,4212-4226,4228,4230-4273,4275-4281,4283,4285-4292,4294-4295
+  s_b651f3ce5be8bc::t_7483292b800c81 1714,1986,2007-2011,2020-2026
+  s_b651f3ce5be8bc::t_acc351ad3514fa 2002-2006,2012-2019
+sdk/platform/renderer/skia-layout-thread.ts
+  s_b651f3ce5be8bc::t_b87d66c250ea28 209-213,308-314
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 1-208,214-307,315-336
+  s_b651f3ce5be8bc::t_8bccd610005148 337
+.claude/rules/workers.md
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 69-76
+sdk/platform/renderer/threaded-scene-layout.test.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 1-17,19-27,31-36,41-328
+  s_b651f3ce5be8bc::t_b87d66c250ea28 18,28-30,37-40
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 1-146,148-206,213-378,380-435,441-445,448-450,452-530,532-559,571-608
+  s_b651f3ce5be8bc::t_7483292b800c81 147,207-212,379,436-440,446-447,451,531,560-570
+sdk/platform/renderer/layout-delta.test.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 1-168
+sdk/platform/renderer/retained-scene.ts
+  s_b651f3ce5be8bc::t_f7ac495b8868bd 43,158-165,168-175,255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d1698c8e38bf3cc686d8c3abd3254cae5512e522",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

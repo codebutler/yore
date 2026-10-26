@@ -1,0 +1,132 @@
+sdk/wren/generated/gui/toolkit/host.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1082-1086
+sdk/platform/renderer/skia-measure-thread.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 3-4,55,64,97,101-109
+sdk/platform/renderer/skia-text-raster-thread.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-178
+sdk/system/files/binary.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-15
+apps/text/text-model.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 10-11,56-72
+sdk/gui/internal/widgets/markdown-view.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 177-187,203-237,333-489,491-501
+sdk/wren/generated/gui/content/MarkdownView.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 33-38
+docs/wren/declarations/gui/toolkit.wren
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1935-1936,1939-1940
+  s_b651f3ce5be8bc::t_7a4180802e0308 1941
+sdk/platform/renderer/editor-viewport-lines.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 16,24-25,27-37,39-62
+blog/2026-10-26-a-markdown-viewport-is-not-the-document.md
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-22
+sdk/platform/renderer/skia-deferred-measure.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 13-14,53-80,93-96,201-204,241-242
+docs/wren/declarations/gui/content.wren
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 602-615
+sdk/platform/renderer/skia-picture-budget.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-40
+sdk/platform/renderer/skia-measure-cache.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 229-300
+blog/2026-10-26-a-window-can-keep-its-picture.md
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-71
+blog/feed.xml
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 8-23,42-57
+sdk/platform/renderer/skia-text-picture-cache.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-128
+sdk/platform/renderer/dom/code-editor.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 41-46,133-146,341-355,363,1110-1122,1143-1151,1294-1300,1330-1335,1338,1340,1369-1376,1403,1405,1415-1422,1427-1428,1430-1431,1436,1491-1516,1523-1524,1526-1530,1545,1649,1655-1661,1870-1872,1874-1881,1884,1886-1890,1984,1987-2009,2016,2018-2033
+sdk/platform/renderer/skia-text-raster-thread.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-152
+apps/text/view.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 87-95
+sdk/platform/renderer/skia-painter.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1,220,1687,1731
+sdk/platform/renderer/skia-text-tiles.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-401
+sdk/platform/renderer/skia-text.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 730,734
+scripts/native/desktop.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 647
+sdk/wren/generated/gui/content/host.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 352-354
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_b651f3ce5be8bc::t_361c4dd0765916 715
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 80-81,566
+apps/text/index.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 76-77,98-99,137-140,347-348,385-387,394-398,416,421-433,450-453,464,482-483,487,503-505,516-532,541-547,549,554,564,579,581,788-789
+blog/2026-10-26-a-paragraph-does-not-own-the-frame.md
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 89-160
+blog/2026-10-26-the-invisible-document.md
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-64
+sdk/platform/renderer/skia-measure-thread.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 3
+sdk/platform/renderer/editor-viewport-lines.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1,5,7-38,40-56,65-88
+apps/text/view.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 30,76,86,102-109,131-133,184,208
+sdk/platform/renderer/dom/textarea-edit.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 37-112
+sdk/platform/renderer/skia-picture-budget.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-24
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1957-1961
+docs/wren/SIGNATURES.md
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 232-233,3292-3293
+sdk/gui/styled-document.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 5,92-243
+  s_b651f3ce5be8bc::t_a94c781266b4e7 244
+sdk/gui/internal/widgets/widget.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 2812-2813,2820-2825
+  s_b651f3ce5be8bc::t_2ede22b4c8e8ea 2826-2827
+apps/text/text-model.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 8,23-36,80,88-91,105
+sdk/platform/renderer/skia-picture-debug.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-47
+scripts/renderer/single-window-policy.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 21-34,60,77-78,102-105,175-178,192-193
+sdk/gui/internal/widgets/widget-scroll.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-20
+sdk/platform/renderer/skia-renderer.ts
+  s_b651f3ce5be8bc::t_361c4dd0765916 973-974,1009,1624-1626
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1,136-142,221-222,472,502,698,717,885,920-972,975-1008,1010-1084,1088,1093,1187,1193,1292,1325,1458,1541,1627-1646,1686,2067,2727,2883,2887,2946,2990,3539,3566,3628,3834,3956,4202,4336,5732,7058,7244,7337,7349,7463,7474,7559,7602,7719,7757-7758,7806
+sdk/platform/renderer/skia-picture-cache.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-187
+sdk/platform/renderer/skia-text-raster-worker.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-33
+sdk/platform/renderer/skia-text-tiles.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-627
+sdk/platform/renderer/skia-text.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-2,4,14,16,41-43,63-64,66-68,72-81,85,131-135,139-141,293,296-345,463-464,479-484,500-502,522,525-529
+sdk/platform/renderer/dom/textarea-edit.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 2-8,50-97
+sdk/platform/renderer/skia-paragraph.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 237-263,286,340,979-985,1124-1313,1329-1344,2291-2297
+sdk/platform/renderer/skia-text-raster.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-286
+sdk/platform/renderer/skia-api.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 234-236
+sdk/platform/renderer/skia-window-collapse-text.test.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 116-118
+sdk/platform/renderer/skia-text-raster.ts
+  s_b651f3ce5be8bc::t_b30fab506b5b8c 1-257
+apps/help/sdk-index.json
+  s_b651f3ce5be8bc::t_113d0fecd6ae2e 1
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_b651f3ce5be8bc::t_16ad49eaf55227 220-223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad2c3d0f73f9bf8cebee8959ac93d4fefc7e717b",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

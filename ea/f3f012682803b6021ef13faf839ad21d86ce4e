@@ -1,0 +1,19 @@
+sdk/gui/internal/row-window.test.ts
+  s_e11c84bee828e5::t_9f993ed86461b4 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eaf3f012682803b6021ef13faf839ad21d86ce4e",
+  "prompts": {},
+  "sessions": {
+    "s_e11c84bee828e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b84d863-48e6-4181-b499-52323c46634e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

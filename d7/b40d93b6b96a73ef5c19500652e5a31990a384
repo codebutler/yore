@@ -1,0 +1,20 @@
+sdk/system/apps/internal/app-runtime.ts
+  s_621d659b617682::t_3051a91273b39e 4-7,690-694,780
+  s_621d659b617682::t_a7a5cad5b423fa 1166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7b40d93b6b96a73ef5c19500652e5a31990a384",
+  "prompts": {},
+  "sessions": {
+    "s_621d659b617682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85de6f3d-9c9c-468e-a4a3-34e0ef00779e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -849,6 +849,11 @@ export function create() {
     // (drag/resize end) — the platform handle's onGeometryChange replaced the
     // yore-window-geom-changed CustomEvent (#874 W2).
     seqWin.onGeometryChange(() => driver.seqRelayout());
+    // A Viz window nobody can see (minimized, hidden, another desktop) parks
+    // MilkDrop: a worker on its own clock does not stop by itself
+    // (.claude/rules/workers.md). The handler reports changes only, so seed it.
+    driver.setVizSuspended(vizWin.isSuspended());
+    vizWin.onSuspendedChange((suspended) => driver.setVizSuspended(suspended));
     // The cluster's keys all reach its lead (the window system routes a
     // group's keys to the group lead; the other members' onKey never runs),
     // so Amp remembers which of its windows the user pressed last. MilkDrop's

@@ -12,6 +12,7 @@ import { decodePresetPack, type PresetPack } from "../preset-pack.ts";
 import type { MilkdropBootMessage, MilkdropInMessage, MilkdropOutMessage } from "../protocol.ts";
 import type { WorkerSurfaceValue } from "../../../platform/renderer/worker-surface-contract.ts";
 import { gunzip } from "./gunzip.ts";
+import { createFrameLoop } from "./frame-loop.ts";
 
 /** The boot message as it arrives: the canvas bridge attached the surface. */
 type BootWithSurface = MilkdropBootMessage & { readonly canvas: WorkerSurfaceValue };
@@ -23,6 +24,9 @@ let pack: PresetPack | undefined;
 let displayPaced = true;
 let size = { width: 1, height: 1 };
 let stopped = false;
+// Nobody can see the canvas: no drawing (the session sends no audio either).
+let suspended = false;
+let log: (text: string) => void = () => {};
 
 const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -53,7 +57,7 @@ async function loadPack(url: string, log: (text: string) => void): Promise<Prese
 }
 
 async function boot(message: BootWithSurface): Promise<void> {
-  const log = message.debug ? (text: string) => post({ type: "log", text }) : () => {};
+  if (message.debug) log = (text: string) => post({ type: "log", text });
   displayPaced = message.displayPaced;
   size = { width: message.width, height: message.height };
   // A Skia page shows the canvas through a frame port; DOM and native draw it
@@ -87,26 +91,34 @@ async function boot(message: BootWithSurface): Promise<void> {
   log(`ready in ${Math.round(performance.now() - started)} ms`);
   post({ type: "ready", presets: pack.presets });
   // The first frame: its commit starts the display's frame callbacks.
-  if (displayPaced) host.render();
-  else selfPaced();
+  if (displayPaced) {
+    if (!suspended) host.render();
+  } else selfPaced.run(!suspended);
 }
 
 /** Not display-paced: the platform presents the canvas, so keep a clock. */
-function selfPaced(): void {
-  const next =
-    typeof self.requestAnimationFrame === "function"
-      ? (fn: () => void) => void self.requestAnimationFrame(fn)
-      : (fn: () => void) => void setTimeout(fn, 16);
-  const tick = () => {
-    if (stopped || !host) return;
+const selfPaced = createFrameLoop(
+  typeof self.requestAnimationFrame === "function"
+    ? (fn) => void self.requestAnimationFrame(fn)
+    : (fn) => void setTimeout(fn, 16),
+  () => {
+    if (stopped || !host) return false;
     try {
       host.render();
     } catch (error) {
-      return fatal(error);
+      fatal(error);
+      return false;
     }
-    next(tick);
-  };
-  next(tick);
+    return true;
+  },
+);
+
+function suspend(on: boolean): void {
+  if (on === suspended) return;
+  suspended = on;
+  log(on ? "suspended: not drawing" : "resumed");
+  // Display-paced, the page's frame messages stop and start on their own.
+  if (!displayPaced && host && pack) selfPaced.run(!on);
 }
 
 function load(index: number, smooth: boolean): void {
@@ -145,9 +157,11 @@ self.onmessage = ({ data }: MessageEvent<MilkdropInMessage>) => {
   }
   try {
     if (data.type === "frame") {
+      if (suspended) return;
       host?.addAudio(data.pcm);
       if (displayPaced) host?.render();
-    } else if (data.type === "load") load(data.index, data.smooth);
+    } else if (data.type === "suspend") suspend(data.on);
+    else if (data.type === "load") load(data.index, data.smooth);
     else if (data.type === "resize") {
       size = { width: data.width, height: data.height };
       host?.resize(data.width, data.height);

@@ -235,3 +235,28 @@ test("dispose after start posts quit once and stops listeners", async () => {
   session.pushAudio(null, 1 / 60);
   expect(fake.sent("load")).toHaveLength(0);
 });
+
+test("suspend reaches the worker, and a suspended session sends no audio", async () => {
+  for (const displayPaced of [false, true]) {
+    const { renderer, canvas, fake, session } = await started(displayPaced);
+    session.suspend(true);
+    session.suspend(true);
+    expect(fake.sent("suspend").map((entry) => entry.data)).toEqual([
+      { type: "suspend", on: true },
+    ]);
+    session.pushAudio(null, 1 / 60);
+    renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
+    expect(fake.sent("frame")).toHaveLength(0);
+    session.suspend(false);
+    expect(fake.sent("suspend").map((entry) => entry.data)).toEqual([
+      { type: "suspend", on: true },
+      { type: "suspend", on: false },
+    ]);
+    session.pushAudio(null, 1 / 60);
+    renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
+    expect(fake.sent("frame")).toHaveLength(1);
+    await session.dispose();
+    session.suspend(true);
+    expect(fake.sent("suspend")).toHaveLength(2);
+  }
+});

@@ -67,6 +67,7 @@ function fakeSession(count = 5) {
     pushAudio: (wave, dt) =>
       void log.push(`audio ${wave === null ? "null" : wave.length} ${dt > 0 ? "dt" : "0"}`),
     resize: (w, h) => void log.push(`resize ${w}x${h}`),
+    suspend: (on) => void log.push(`suspend ${on}`),
     onPresetLoaded: (fn) => void loaded.add(fn),
     onPresetFailed: (fn) => void failed.add(fn),
     onError: (fn) => void errors.add(fn),
@@ -763,4 +764,74 @@ test("closing full screen hands the canvas back to the panel before the overlay 
   };
   h.key("Escape");
   expect(order).toEqual(["panel takes canvas", "overlay unmounted"]);
+});
+
+// ── Suspension ──────────────────────────────────────────────────────────────
+
+test("a suspended Viz window parks MilkDrop, and showing it again resumes it", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  h.frame();
+  fake.log.length = 0;
+  h.driver.setVizSuspended(true);
+  expect(fake.log).toEqual(["suspend true"]);
+  const requests = h.frameRequests;
+  h.frame();
+  h.frame(AUTO_ADVANCE_MS * 2);
+  // No audio, no preset ticks, and the frame loop rests.
+  expect(fake.log).toEqual(["suspend true"]);
+  expect(h.frameRequests).toBeLessThanOrEqual(requests + 1);
+  const rested = h.frameRequests;
+  h.frame();
+  expect(h.frameRequests).toBe(rested);
+  // Playing audio keeps the painter loop for the tray, but MilkDrop stays parked.
+  h.driver.startViz();
+  h.frame();
+  h.frame();
+  expect(fake.log).toEqual(["suspend true"]);
+  h.driver.pauseViz();
+  h.driver.setVizSuspended(false);
+  h.frame();
+  h.frame();
+  expect(fake.log[1]).toBe("suspend false");
+  expect(fake.log.filter((l) => l.startsWith("audio"))).toHaveLength(2);
+  // The first frame after resuming carries no time jump.
+  expect(fake.log[2]).toBe("audio null 0");
+});
+
+test("a session that becomes ready while the Viz is suspended starts parked", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  h.driver.setVizSuspended(true);
+  await settle();
+  expect(fake.log).toContain("suspend true");
+  fake.log.length = 0;
+  h.frame();
+  h.frame();
+  expect(fake.log.filter((l) => l.startsWith("audio"))).toHaveLength(0);
+});
+
+test("full screen ignores the Viz window's suspension", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  h.doubleClick();
+  expect(h.overlay()).not.toBeNull();
+  fake.log.length = 0;
+  h.driver.setVizSuspended(true);
+  h.frame();
+  h.frame();
+  expect(fake.log).not.toContain("suspend true");
+  expect(fake.log.filter((l) => l.startsWith("audio"))).toHaveLength(2);
+  // Back in a panel nobody can see: now it parks.
+  h.doubleClick();
+  expect(h.overlay()).toBeNull();
+  expect(fake.log.at(-1)).toBe("suspend true");
+  fake.log.length = 0;
+  h.frame();
+  expect(fake.log.filter((l) => l.startsWith("audio"))).toHaveLength(0);
 });

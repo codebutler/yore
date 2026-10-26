@@ -52,6 +52,10 @@ export type MilkdropInMessage =
   | { readonly type: "load"; readonly index: number; readonly smooth: boolean }
   /** The surface's new size in device pixels. */
   | { readonly type: "resize"; readonly width: number; readonly height: number }
+  /** Nobody can see the canvas (true), or somebody can again: a self-paced
+   *  worker stops and restarts its clock; a display-paced one draws only on
+   *  `frame` anyway. */
+  | { readonly type: "suspend"; readonly on: boolean }
   | { readonly type: "quit" };
 
 /** The worker's messages to the page. */

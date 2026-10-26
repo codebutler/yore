@@ -46,6 +46,13 @@ export interface MilkdropSession {
   pushAudio(wave: Uint8Array | null, dtSeconds: number): void;
   /** The canvas's new size in CSS pixels. */
   resize(cssWidth: number, cssHeight: number): void;
+  /** Nobody can see the canvas (true: its window is minimized, hidden or on
+   *  another desktop), or somebody can again (false). Suspended, the session
+   *  draws nothing and drops the audio it is handed. A display-paced canvas
+   *  parks by itself when its frame callbacks stop; one the platform
+   *  presents keeps its own clock in the worker, which only this stops — so
+   *  call it from the window's `onSuspendedChange` either way. */
+  suspend(on: boolean): void;
   /** A preset is showing (also again after the GPU context came back). */
   onPresetLoaded(fn: (index: number) => void): void;
   /** A preset was rejected; the previous one keeps running. */
@@ -102,6 +109,7 @@ export async function startMilkdrop(
   let presets: readonly MilkdropPreset[] = [];
   let started = false;
   let disposed = false;
+  let suspended = false;
 
   // Audio waiting for the next frame callback (display-paced only).
   let queued = new Uint8Array(0);
@@ -118,7 +126,7 @@ export async function startMilkdrop(
   };
   const sendFrame = (pcm: Uint8Array<ArrayBuffer>) => post({ type: "frame", pcm }, [pcm.buffer]);
   onCanvasWorkerFrameDue(canvas, () => {
-    if (disposed || !started || !displayPaced) return;
+    if (disposed || !started || !displayPaced || suspended) return;
     const pcm = queued;
     queued = new Uint8Array(0);
     sendFrame(pcm);
@@ -232,7 +240,7 @@ export async function startMilkdrop(
       post({ type: "load", index, smooth: transition === "soft" });
     },
     pushAudio(wave, dtSeconds) {
-      if (disposed) return;
+      if (disposed || suspended) return;
       const rate = audioSampleRate() || FALLBACK_SAMPLE_RATE;
       const count = freshSampleCount(dtSeconds, rate, wave?.length ?? SILENT_WINDOW);
       // A copy: the analyser may hand out a buffer it reuses, and the copy
@@ -244,6 +252,12 @@ export async function startMilkdrop(
     resize(cssWidth, cssHeight) {
       const backing = clampBacking({ width: cssWidth, height: cssHeight }, scale());
       post({ type: "resize", width: backing.width, height: backing.height });
+    },
+    suspend(on) {
+      if (disposed || on === suspended) return;
+      suspended = on;
+      if (on) queued = new Uint8Array(0);
+      post({ type: "suspend", on });
     },
     onPresetLoaded: (fn) => void loadedListeners.add(fn),
     onPresetFailed: (fn) => void failedListeners.add(fn),

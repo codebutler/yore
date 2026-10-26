@@ -99,6 +99,10 @@ export interface AmpDriver {
   openPresetChooser(): void;
   /** The Viz window closed (true) or opened again: MilkDrop ends with it and restarts. */
   setVizClosed(closed: boolean): void;
+  /** Nobody can see the Viz window (true: minimized, hidden, another
+   *  desktop), or somebody can again. MilkDrop parks while so, unless it is
+   *  full screen (the overlay is not the Viz window). */
+  setVizSuspended(suspended: boolean): void;
 
   seqInit(midi: AmpMidi): void;
   seqTick(sec: number): void;
@@ -480,8 +484,9 @@ export function createAmpDriver(
 
   // The display-frame loop runs while audio plays, and while a MilkDrop
   // session runs, paused or stopped included (it animates on silence). A
-  // MilkDrop still loading, or unavailable, has nothing to draw.
-  const loopWanted = (): boolean => vizPlaying || !!milkdrop?.session;
+  // MilkDrop still loading, or unavailable, has nothing to draw, nor has one
+  // parked in a Viz window nobody can see.
+  const loopWanted = (): boolean => vizPlaying || (!!milkdrop?.session && !milkdropParked());
   function ensureVizLoop(): void {
     if (cancelVizFrame) return;
     const tick = (time: number): void => {
@@ -529,6 +534,29 @@ export function createAmpDriver(
   let vizClosed = false;
   let milkdropSize: { width: number; height: number } | null = null;
   let lastFrameTime: number | null = null;
+  // The Viz window is suspended (nobody can see it); parked = that, unless
+  // full screen shows the picture anyway.
+  let vizSuspended = false;
+  let parkedSession: MilkdropSession | null = null;
+  const milkdropParked = (): boolean => vizSuspended && !fullScreen;
+
+  /** Tells the session whether anybody can see it; call on every change of
+   *  suspension, full screen, or session. */
+  function applySuspension(): void {
+    const session = milkdrop?.session ?? null;
+    const parked = milkdropParked();
+    const want = parked ? session : null;
+    if (session && want !== parkedSession) {
+      session.suspend(parked);
+      dbg(parked ? "parked" : "resumed");
+      if (!parked) {
+        // Resume with no time jump.
+        lastFrameTime = null;
+        ensureVizLoop();
+      }
+    }
+    parkedSession = want;
+  }
   let cancelLabel: (() => void) | null = null;
 
   // A Canvas is transferred to a worker once, so every MilkDrop run gets a
@@ -617,6 +645,7 @@ export function createAmpDriver(
       placeholder.dispose();
       overlay.close();
       dbg("full screen off");
+      applySuspension();
     };
     fullScreen = { close };
     overlay.onDismiss(close);
@@ -630,6 +659,7 @@ export function createAmpDriver(
       return milkdropKey(e.key);
     });
     dbg("full screen on");
+    applySuspension();
   }
 
   function closeFullScreen(): void {
@@ -686,6 +716,7 @@ export function createAmpDriver(
         run.session = session;
         showStatus(null);
         runSession(run, session);
+        applySuspension();
         ensureVizLoop();
       },
       (error: unknown) => {
@@ -757,6 +788,7 @@ export function createAmpDriver(
     const run = milkdrop;
     if (!run) return;
     milkdrop = null;
+    parkedSession = null;
     dbg("leaving");
     closeFullScreen();
     run.abort.abort();
@@ -773,7 +805,7 @@ export function createAmpDriver(
     const dt = lastFrameTime === null ? 0 : Math.max(0, (time - lastFrameTime) / 1000);
     lastFrameTime = time;
     const session = milkdrop?.session;
-    if (!session || !presetList) return;
+    if (!session || !presetList || milkdropParked()) return;
     session.pushAudio(vizPlaying && hasAnalysers() ? readWaveData() : null, dt);
     // The playlist's clock is now(), the same one noteChanged is given: a
     // host's frame timestamps need not share its epoch.
@@ -866,6 +898,12 @@ export function createAmpDriver(
     });
   }
 
+  function setVizSuspended(suspended: boolean): void {
+    if (suspended === vizSuspended) return;
+    vizSuspended = suspended;
+    applySuspension();
+  }
+
   function setVizClosed(closed: boolean): void {
     if (closed === vizClosed) return;
     vizClosed = closed;
@@ -893,6 +931,7 @@ export function createAmpDriver(
     milkdropKey,
     openPresetChooser,
     setVizClosed,
+    setVizSuspended,
     seqInit,
     seqTick,
     seqReset,

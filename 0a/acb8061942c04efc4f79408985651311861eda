@@ -1,0 +1,19 @@
+blog/2026-10-26-the-game-that-was-a-markdown-file.md
+  s_5f8473e8334782::t_6358a51e841200 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0aacb8061942c04efc4f79408985651311861eda",
+  "prompts": {},
+  "sessions": {
+    "s_5f8473e8334782": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94113396-f350-47db-92af-1dfbffdbd79f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

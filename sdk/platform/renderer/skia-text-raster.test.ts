@@ -284,3 +284,74 @@ test("link color hover paints immediately from cached geometry and matches nativ
     f.raster.dispose();
   }
 });
+
+test("worker editing paragraphs preserve full-line geometry and clipped pixels without reshaping", () => {
+  const f = fixture();
+  const text = new SkiaText(kit, fonts);
+  const value = "abc אבג e\u0301 😀 ".repeat(1500);
+  const request: RasterParagraphInput = {
+    ...input,
+    text: value,
+    editing: true,
+    style: { family: "ui", size: 16, nowrap: true, lineHeight: 1.4 },
+    styled: {
+      state: {
+        text: value + "\u200b",
+        ranges: [{ start: 0, end: 20, format: { underline: true } }],
+        links: [],
+      },
+    },
+  };
+  const direct = text.editingLayout(
+    value,
+    request.style,
+    request.width,
+    kit.BLACK,
+    request.styled,
+    { color: () => kit.BLACK, icon: () => {} },
+  );
+  try {
+    for (const offset of [0, 4, 7, 11, 9999, value.length]) {
+      for (const affinity of [-1, 0, 1] as const) {
+        const actual = f.raster.query(request, "caret", [offset, affinity, 0]);
+        expect(actual).toEqual(direct.caret(offset, affinity));
+      }
+      const caret = direct.caret(offset);
+      expect(f.raster.query(request, "hit", [caret.left, caret.top + 2])).toBe(
+        direct.hit(caret.left, caret.top + 2),
+      );
+      expect(f.raster.query(request, "hitRange", [caret.left, caret.top + 2])).toEqual(
+        direct.hitRange(caret.left, caret.top + 2),
+      );
+    }
+    expect(f.raster.query(request, "ranges", [3, 19000, 0])).toEqual(direct.ranges(3, 19000));
+    expect(f.raster.query(request, "getLineMetrics", [])).toEqual(direct.getLineMetrics());
+    const layouts = f.layouts();
+    for (const left of [0, 50000, direct.width - 180]) {
+      const result = f.raster.raster(request, { ...tile, left }, null);
+      const surface = kit.MakeSurface(tile.width, tile.height)!;
+      try {
+        const canvas = surface.getCanvas();
+        canvas.clear(kit.TRANSPARENT);
+        direct.draw(canvas, -left, 0);
+        const pixels = canvas.readPixels(0, 0, {
+          width: tile.width,
+          height: tile.height,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        });
+        expect(result.pixels).toEqual(pixels);
+      } finally {
+        surface.dispose();
+      }
+    }
+    expect(f.layouts()).toBe(layouts);
+    f.raster.drop(request);
+    expect(f.live()).toBe(0);
+  } finally {
+    direct.dispose();
+    text.dispose();
+    f.raster.dispose();
+  }
+});

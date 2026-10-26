@@ -1,3 +1,4 @@
+import type { EditingQuery, EditingQueryCall, EditingQueryResult } from "./skia-editing-proxy.ts";
 import { createModuleWorker } from "../make-worker.ts";
 import {
   measureTimeoutMs,
@@ -8,6 +9,13 @@ import type { ParagraphMetrics, ParagraphSelection } from "./skia-paragraph.ts";
 import type { RasterParagraphInput, TextRasterTile, TextRasterResult } from "./skia-text-raster.ts";
 
 export type TextRasterRequest =
+  | {
+      readonly type: "editing-query";
+      readonly id: number;
+      readonly input?: RasterParagraphInput;
+      readonly layoutId: number;
+      readonly calls: readonly EditingQueryCall[];
+    }
   | {
       readonly type: "raster";
       readonly id: number;
@@ -21,20 +29,28 @@ export type TextRasterRequest =
       readonly request: Omit<MeasureRequest, "type" | "id">;
       readonly input?: RasterParagraphInput;
     }
-  | { readonly type: "drop"; readonly input: RasterParagraphInput };
+  | { readonly type: "drop"; readonly input: RasterParagraphInput; readonly layoutId?: number };
 
 /** One CanvasKit heap owns measurement, retained layouts, pixels and geometry. */
 export class SkiaTextRasterThread {
   #worker: Worker | null = null;
   #next = 0;
+  #nextLayout = 0;
+  readonly #layouts = new Map<RasterParagraphInput, number>();
   #disposed = false;
   readonly #pending = new Map<
     number,
     {
-      kind: "measure" | "raster";
-      resolve(value: TextRasterResult | ParagraphMetrics): void;
+      kind: "measure" | "raster" | "editing-query";
+      resolve(
+        value:
+          | TextRasterResult
+          | ParagraphMetrics
+          | EditingQueryResult
+          | readonly EditingQueryResult[],
+      ): void;
       reject(error: unknown): void;
-      timer: ReturnType<typeof setTimeout>;
+      release(): void;
     }
   >();
   constructor(
@@ -54,16 +70,45 @@ export class SkiaTextRasterThread {
   measure(
     request: Omit<MeasureRequest, "type" | "id">,
     input?: RasterParagraphInput,
+    signal?: AbortSignal,
   ): Promise<ParagraphMetrics> {
     return this.#request(
       { type: "measure", id: ++this.#next, request, input },
       request.text.length,
+      signal,
     ) as Promise<ParagraphMetrics>;
   }
+  query(
+    input: RasterParagraphInput,
+    method: EditingQuery,
+    args: readonly number[],
+    signal?: AbortSignal,
+  ): Promise<EditingQueryResult> {
+    return this.queries(input, [{ method, args }], signal).then((results) => results[0]);
+  }
+  queries(
+    input: RasterParagraphInput,
+    calls: readonly EditingQueryCall[],
+    signal?: AbortSignal,
+  ): Promise<readonly EditingQueryResult[]> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    let layoutId = this.#layouts.get(input);
+    const registration = layoutId === undefined ? input : undefined;
+    if (layoutId === undefined) {
+      layoutId = ++this.#nextLayout;
+    }
+    return this.#request(
+      { type: "editing-query", id: ++this.#next, layoutId, input: registration, calls },
+      input.text.length,
+      signal,
+    ) as Promise<readonly EditingQueryResult[]>;
+  }
   drop(input: RasterParagraphInput): void {
+    const layoutId = this.#layouts.get(input);
+    this.#layouts.delete(input);
     // FIFO delivery releases even a layout which was running when its owner died.
     try {
-      this.#worker?.postMessage({ type: "drop", input } satisfies TextRasterRequest);
+      this.#worker?.postMessage({ type: "drop", input, layoutId } satisfies TextRasterRequest);
     } catch (error) {
       this.#fail(error);
     }
@@ -71,7 +116,11 @@ export class SkiaTextRasterThread {
   #request(
     request: Exclude<TextRasterRequest, { type: "drop" }>,
     length: number,
-  ): Promise<TextRasterResult | ParagraphMetrics> {
+    signal?: AbortSignal,
+  ): Promise<
+    TextRasterResult | ParagraphMetrics | EditingQueryResult | readonly EditingQueryResult[]
+  > {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.#disposed) return Promise.reject(new Error("Text raster worker is disposed"));
     if (!this.#worker) {
       let worker: Worker;
@@ -85,17 +134,38 @@ export class SkiaTextRasterThread {
         data,
       }: MessageEvent<{
         id: number;
-        result?: TextRasterResult | ParagraphMetrics;
+        result?:
+          | TextRasterResult
+          | ParagraphMetrics
+          | EditingQueryResult
+          | readonly EditingQueryResult[];
         error?: string;
+        fatal?: boolean;
       }>) => {
         if (this.#worker !== worker) return;
-        if (data.error) {
-          this.#fail(new Error(data.error));
-          return;
-        }
         const pending = this.#pending.get(data.id);
         if (!pending) return;
+        if (data.error) {
+          if (data.fatal) {
+            this.#fail(new Error(data.error));
+            return;
+          }
+          this.#pending.delete(data.id);
+          pending.release();
+          pending.reject(new Error(data.error));
+          return;
+        }
         const result = data.result;
+        if (pending.kind === "editing-query") {
+          if (result === undefined) {
+            this.#fail(new Error("Invalid editing geometry response"));
+            return;
+          }
+          this.#pending.delete(data.id);
+          pending.release();
+          pending.resolve(result!);
+          return;
+        }
         const metrics =
           pending.kind === "measure"
             ? (result as ParagraphMetrics)
@@ -128,7 +198,7 @@ export class SkiaTextRasterThread {
           return;
         }
         this.#pending.delete(data.id);
-        clearTimeout(pending.timer);
+        pending.release();
         pending.resolve(result);
       };
       worker.onerror = (error) => {
@@ -154,9 +224,24 @@ export class SkiaTextRasterThread {
         () => this.#fail(new Error(`Text raster exceeded ${timeout}ms`)),
         timeout,
       );
-      this.#pending.set(request.id, { kind: request.type, resolve, reject, timer });
+      const release = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
+      };
+      const abort = () => {
+        this.#pending.delete(request.id);
+        release();
+        reject(signal!.reason);
+      };
+      this.#pending.set(request.id, { kind: request.type, resolve, reject, release });
+      signal?.addEventListener("abort", abort, { once: true });
       try {
-        this.#worker!.postMessage(request);
+        const worker = this.#worker!;
+        worker.postMessage(request);
+        // postMessage can throw (or a test transport can synchronously fail).
+        // Only this worker's successfully delivered registration is reusable.
+        if (this.#worker === worker && request.type === "editing-query" && request.input)
+          this.#layouts.set(request.input, request.layoutId);
       } catch (error) {
         this.#fail(error);
       }
@@ -165,8 +250,9 @@ export class SkiaTextRasterThread {
   #fail(error: unknown): void {
     this.#worker?.terminate();
     this.#worker = null;
+    this.#layouts.clear();
     for (const pending of this.#pending.values()) {
-      clearTimeout(pending.timer);
+      pending.release();
       pending.reject(error);
     }
     this.#pending.clear();

@@ -23,7 +23,7 @@ import {
 } from "../../shell/file-manager/quick-look.ts";
 import { glyphForEntry, glyphForPath } from "../../sdk/system/icons.ts";
 import { createFolderView, type FolderViewHandle } from "../../shell/file-manager/folder-view.ts";
-import { PathBar } from "../../shell/file-manager/path-bar.ts";
+import { PathBar } from "../../sdk/system/files/path-bar.ts";
 import { Box, Icon, Image, Text, effect, type Window } from "../../sdk/gui/toolkit.ts";
 import { signal, untrack, type Signal } from "../../sdk/std/signal.ts";
 import { buildFilerView, refreshTreeWidget, type FilerDocumentTab } from "./view.ts";

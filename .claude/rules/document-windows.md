@@ -56,8 +56,8 @@ app-local "open or create" dialog.
   process, one per app at a time. Cancel leaves no window and the app quits —
   never an empty window. Apps that open an empty draft on launch (Text, Page,
   Sheet, Slide, Brush, Burst, Scribe, Groove) keep doing that.
-- An app that opens documents without a document window (Archiver) records
-  them for Recent with `noteDocumentRecent(cfg, path)`.
+- An app that opens documents without a document window (Wine, Amp, Flash,
+  Retro, WASM-4) records them for Recent with `noteDocumentRecent(cfg, path)`.
 - `localStorage["yore.documents.dialogDebug"]="1"` traces each dialog
   (`[document-dialog]`).
 

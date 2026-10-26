@@ -10,7 +10,7 @@
 //   right pane — Eric's standing rule: any sidebar/rail is a real
 //   `SplitView`, never a fixed-width Box.
 // - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
-//   breadcrumb/type-a-path frame — see shell/file-manager/path-bar.ts) plus a list/icons/columns
+//   breadcrumb/type-a-path frame — see sdk/system/files/path-bar.ts) plus a list/icons/columns
 //   view-mode toggle (the toolkit's `Segmented` icons toggle). The view choice
 //   persists in localStorage under VIEW_KEY so the user's last pick
 //   survives across picker invocations.
@@ -22,7 +22,7 @@
 // becomes shell/file-manager/file-browse-view.ts (plan § 4.1 (7)).
 
 import { createFolderView, type FolderViewMode } from "./folder-view.ts";
-import { PathBar } from "./path-bar.ts";
+import { PathBar } from "../../sdk/system/files/path-bar.ts";
 import { createTreeStore } from "./places-tree.ts";
 import type {
   PickerBrowseOptions,

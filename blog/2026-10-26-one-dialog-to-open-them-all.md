@@ -209,7 +209,13 @@ second port:
   like a UI rule. It turned out to be a process-lifetime rule, and the
   runtime's launch transaction decided where it could be enforced.
 
-The catalog apps — Flash, Wine, WASM-4, and Amp's Eject — still open the plain
-picker with no parent window and nothing tying it to the app's lifetime. That
-was the one question left undecided, so it stays open as the next step rather
-than something this change slipped in.
+The catalog apps followed right after, in a second PR. Flash, Wine, WASM-4,
+Retro and Amp keep their catalogs, but their own Open buttons now use the same
+dialog in open-only mode, with their files filtered and a Recent tab. Each one
+got a five-line `DocumentCfg` and a `noteDocumentRecent` call where a file
+actually loads. Flash already kept a private recent-movies list, which moved
+onto the shared one, so its File menu and the dialog's Recent tab now list the
+same files. Amp is the one place that doesn't use a sheet. Its player window
+is smaller than the dialog, and the playlist window painted over a sheet
+attached to it, so Amp shows the dialog as a screen modal tied to Amp's own
+lifetime instead.

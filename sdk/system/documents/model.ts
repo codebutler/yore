@@ -40,6 +40,9 @@ export interface DocumentCfg {
   /** What the Open dialog lets the user pick: comma-separated extensions or
    *  MIME types, as in an HTML file input (any file when absent). */
   fileAccept?: string;
+  /** Where the Open dialog's Existing tab starts when there are no recents
+   *  (/Home/Documents when absent). */
+  startFolder?: string;
   /** What a new document can start from. The Open dialog's New tab shows
    *  them, and the titlebar menu's New… opens it there. Without templates a
    *  creatable app's New tab has one blank document and New makes one. */

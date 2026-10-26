@@ -21,7 +21,12 @@ import { isAppWindowVisible, loadAppModule } from "../../sdk/system/apps.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
-import { alertDialog, confirmDialog, openFileDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
+import {
+  chooseDocument,
+  noteDocumentRecent,
+  type DocumentCfg,
+} from "../../sdk/system/documents.ts";
 import {
   stat as vfsStat,
   list as vfsList,
@@ -336,20 +341,23 @@ export function create() {
   }
 
   // ── "Open…" — run a local .exe from the VFS ──────────────────────────────
+  // The desktop's document dialog: programs only, with the programs run
+  // lately on its Recent tab.
+  const programs: DocumentCfg = {
+    appLabel: "Wine",
+    fileIcon: "px-wine",
+    canCreate: false,
+    fileAccept: ".exe,.scr",
+    startFolder: "/Home",
+    open: async (path) => {
+      const entry = (await vfsStat(path)) as WineEntry | null;
+      if (!entry) return;
+      noteDocumentRecent(programs, path);
+      await openExeEntry(entry, {});
+    },
+  };
   async function openLocal(from: Window | null): Promise<void> {
-    const path = await openFileDialog({
-      title: "Run Windows Program",
-      folder: "/Home",
-      okLabel: "Run",
-    });
-    if (!path || typeof path !== "string") return;
-    const entry = (await vfsStat(path)) as WineEntry | null;
-    if (!entry) return;
-    if (!/\.(exe|scr)$/i.test(entryName(entry))) {
-      await alertDialog("Pick a Windows program (.exe or .scr).", { parent: from, title: "Wine" });
-      return;
-    }
-    await openExeEntry(entry, {});
+    await chooseDocument(programs, { parent: from });
   }
 
   // ── Catalog window (the app's main window) ───────────────────────────────

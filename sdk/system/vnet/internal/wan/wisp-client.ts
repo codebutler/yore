@@ -555,6 +555,7 @@ export class WispClient {
         this.reconnectTimer = null;
         if (this.destroyed) return;
         if (!this.lazy || this.streams.size > 0) this.registerSocket();
+        else this.outbox = []; // only frames of streams already closed
       }, this.reconnectMs);
     }
   }

@@ -1,0 +1,64 @@
+sdk/system/dialog/internal/open-dialog.ts
+  s_d54dc89e99e314::t_bd6271e3f38c20 152,170,425,540-541,637,655
+  s_d54dc89e99e314::t_6590d2ed016d73 434
+sdk/system/windows/internal/responsiveness-prompt.test.ts
+  s_d54dc89e99e314::t_2df0c1bc4d4b2a 1-81
+sdk/platform/renderer/skia-renderer.ts
+  s_d54dc89e99e314::t_2df0c1bc4d4b2a 995-999
+  s_d54dc89e99e314::t_2f0e021473f1b8 911,1061-1103,1134-1141,1143-1160
+blog/2026-10-26-a-window-can-keep-its-picture.md
+  s_d54dc89e99e314::t_baf87ed2dac328 75-83,85-90,92-97
+sdk/gui/internal/widgets/window.test.ts
+  s_d54dc89e99e314::t_4a59aaedb60f92 989-1010
+sdk/system/windows/internal/not-responding.ts
+  s_d54dc89e99e314::t_bd6271e3f38c20 8-9,13,28-30,32-39,51,57-59,69-71,74-79,81,86-92,94
+  s_d54dc89e99e314::t_e3e421281e0cb1 1,12
+  s_d54dc89e99e314::t_baf87ed2dac328 19-22,72-73
+  s_d54dc89e99e314::t_63197d0fee3654 31,80
+sdk/gui/internal/window-frame/frame-node.ts
+  s_d54dc89e99e314::t_e3e421281e0cb1 1,59,90-96
+  s_d54dc89e99e314::t_4a59aaedb60f92 97-99
+  s_d54dc89e99e314::t_2ba4b829fd8c53 100-111,113
+sdk/platform/renderer/skia-picture-cache.test.ts
+  s_d54dc89e99e314::t_4a59aaedb60f92 31,193-199,201-202,258,261
+  s_d54dc89e99e314::t_a5fd258c984ea6 220-257,259-260,262-271
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_d54dc89e99e314::t_25c0c6c134e4f6 840,868
+  s_d54dc89e99e314::t_2fbb8ba659950d 495-499
+sdk/system/windows/internal/responsiveness.test.ts
+  s_d54dc89e99e314::t_baf87ed2dac328 27-30,161-168
+  s_d54dc89e99e314::t_2df0c1bc4d4b2a 37-42,66,68,70-72,74,76,79,90-122,124-129,133-137,146,148,152,155-157,169-170
+sdk/system/windows/internal/responsiveness.ts
+  s_d54dc89e99e314::t_baf87ed2dac328 27,32-35
+  s_d54dc89e99e314::t_15227baca2bb6c 11-15,21-23,28-30,36,42,45-60,63-64,75-79,94,98-99
+sdk/system/dialog.ts
+  s_d54dc89e99e314::t_bd6271e3f38c20 172-173,222
+sdk/system/windows/internal/responsiveness-prompt.ts
+  s_d54dc89e99e314::t_bd6271e3f38c20 1-12,14-16,18-44
+  s_d54dc89e99e314::t_be650d8ae0668d 13,17
+sdk/system/windows/internal/not-responding.test.ts
+  s_d54dc89e99e314::t_1cd65487526f21 1-16,19-29
+  s_d54dc89e99e314::t_9a9d44a8205eba 17-18
+apps/calc/skia-renderer.test.ts
+  s_d54dc89e99e314::t_03c68599745d8b 646,741
+sdk/platform/renderer/accessible-tree.ts
+  s_d54dc89e99e314::t_cb4a28b53f1802 77,283
+sdk/wren/generated/system/dialog/host.ts
+  s_d54dc89e99e314::t_33cb6a5677e23b 79,182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "69cccce69e4151ae4858632cd7c8e6d38dcdf1c4",
+  "prompts": {},
+  "sessions": {
+    "s_d54dc89e99e314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a178f2-d02d-7113-8f91-f924cfe95895",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

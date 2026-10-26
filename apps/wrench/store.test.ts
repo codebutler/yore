@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, setCode, type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import {
+  addControl,
+  blankForm,
+  setCode,
+  setProp,
+  type FormDoc,
+} from "../../sdk/wren/runtime/form-model.ts";
 import { createWrenchStore, memoryClipboard } from "./store.ts";
 
 function seeded(): FormDoc {
@@ -58,6 +64,21 @@ describe("createWrenchStore", () => {
       dragged: true,
     });
     expect(store.doc.get().controls[0]).toMatchObject({ x: 10, y: 20, width: 150, height: 50 });
+  });
+
+  test("an item's span is its Column Span, and only for a grid's child", () => {
+    let doc = addControl(blankForm(), "Box", { rect: { x: 0, y: 0 }, id: "c_box" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "c_kid", parent: "c_box" }).doc;
+    doc = setProp(doc, "c_kid", "colSpan", 2);
+    doc = setProp(doc, "c_box", "flow", "column");
+    const store = createWrenchStore(doc);
+    const kid = () => store.items.get().find((item) => item.id === "c_kid")!;
+    expect(kid().span).toBeUndefined();
+    store.selection.set(["c_box"]);
+    expect(store.editProperty({ key: "flow", value: "grid", phase: "commit" })).toBeNull();
+    expect(kid().span).toBe(2);
+    expect(store.editProperty({ key: "flow", value: "row", phase: "commit" })).toBeNull();
+    expect(kid().span).toBeUndefined();
   });
 
   test("move/resize/resizeForm commit through form-model and keep item identity", () => {
@@ -300,8 +321,10 @@ describe("Properties window signals", () => {
     expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
     store.selectObject("*multi");
     expect(store.selection.get()).toHaveLength(2);
-    // (Name) dropped for multi; AllowDrop is the first row alphabetically (F17).
-    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("Allow Drop");
+    // (Name) dropped for multi; the shared rows stay (F17).
+    const shared = store.sections.get()[0]?.specs ?? [];
+    expect(shared.some((spec) => spec.key === "name")).toBe(false);
+    expect(shared.some((spec) => spec.key === "allowDrop")).toBe(true);
     store.selectObject(a!);
     expect(store.selection.get()).toEqual([a]);
     expect(store.selectedObject.get()).toBe(a);

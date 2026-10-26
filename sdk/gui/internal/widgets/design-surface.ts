@@ -981,8 +981,11 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
   /** A flowed child: in the row/column, sized per axis by its sizing. */
   #flowItem(wrapper: Box, rect: DesignRect, modes: DesignModes, span?: number): void {
     wrapper.relative().left("auto").top("auto");
-    // Yoga refuses a span that is not a whole number of at least one.
-    wrapper.colSpan(span !== undefined && Number.isInteger(span) && span > 1 ? span : 1);
+    // Only a grid's child spans (`span` is undefined elsewhere). Yoga refuses a
+    // span that is not a whole number of at least one, so anything else is one.
+    const kernel = widgetKernel(wrapper);
+    const spanned = span !== undefined && Number.isInteger(span) && span > 1 ? span : undefined;
+    if (kernel.state.layout.columnSpan !== spanned) kernel.layout({ columnSpan: spanned });
     widgetKernel(wrapper).sizing({
       width: axisSizing(modes.width, rect.width),
       height: axisSizing(modes.height, rect.height),
@@ -1048,7 +1051,9 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       }
       // Out of a Row/Column (onto the surface or into a frame): placed again.
       if (this.#inFlow.delete(wrapper))
-        wrapper.absolute().flexNone().alignSelf("auto").minW("auto").minH("auto");
+        widgetKernel(
+          wrapper.absolute().flexNone().alignSelf("auto").minW("auto").minH("auto"),
+        ).layout({ columnSpan: undefined });
       this.#position(wrapper, this.#preview(item), this.#layoutModes(item));
     }
     this.#viewCache = null;

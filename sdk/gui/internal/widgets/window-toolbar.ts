@@ -17,6 +17,7 @@ import type { Button } from "./button.ts";
 import { Spacer } from "./spacer.ts";
 import { Toolbar } from "./toolbar.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
+import { ToolbarSpace } from "./toolbar-space.ts";
 import type { Widget } from "./widget.ts";
 
 /** What the slot draws from: reactive reads the Window answers. */
@@ -27,9 +28,6 @@ export interface WindowToolbarSource {
   command(id: string): Command | null;
   item(id: string): ToolbarItem | null;
 }
-
-/** The width of a "space" entry. */
-const SPACE_PX = 12;
 
 /** The toolbar slot of a window frame. */
 export class WindowToolbar extends Box {
@@ -68,7 +66,7 @@ export class WindowToolbar extends Box {
 
   #render(): void {
     const labels = this.#source.labels();
-    const parts = this.#source.entries().map((entry) => this.#part(entry));
+    const parts = tidySeparators(this.#source.entries().map((entry) => this.#part(entry)));
     untrack(() => this.#show(labels, parts));
   }
 
@@ -97,7 +95,7 @@ export class WindowToolbar extends Box {
       if (part === null) continue;
       if (part === "separator") children.push(new ToolbarSeparator());
       else if (part === "flexible-space") children.push(new Spacer());
-      else if (part === "space") children.push(new Spacer().flexNone().w(SPACE_PX));
+      else if (part === "space") children.push(new ToolbarSpace());
       else if (typeof part === "string") continue;
       else if (part instanceof Command) {
         keep.add(part);
@@ -135,8 +133,41 @@ export class WindowToolbar extends Box {
   /** Whether a toolbar child is the slot's own: a separator, a space or a
    *  command's button (not an app's item content). */
   #isOwnPart(child: Widget): boolean {
+    // (A ToolbarSpace is a ToolbarSeparator.)
     if (child instanceof ToolbarSeparator || child instanceof Spacer) return true;
     for (const button of this.#buttons.values()) if (button === child) return true;
     return false;
   }
+}
+
+type Part = ToolbarEntry | Command | Widget | null;
+
+/** The parts less what shows nothing (an item with no content) and less the
+ *  separators that would separate nothing: at either end, or after another
+ *  separator, as dropped ids can leave them. Spaces are kept where they are. */
+function tidySeparators(parts: readonly Part[]): Part[] {
+  const shown = parts.filter((part) => part !== null);
+  const isContent = (part: Part) =>
+    part !== "separator" && part !== "space" && part !== "flexible-space";
+  const out: Part[] = [];
+  let contentSinceKept = false;
+  shown.forEach((part, i) => {
+    if (part !== "separator") {
+      if (isContent(part)) contentSinceKept = true;
+      out.push(part);
+      return;
+    }
+    let contentAhead = false;
+    for (const next of shown.slice(i + 1)) {
+      if (next === "separator") break;
+      if (isContent(next)) {
+        contentAhead = true;
+        break;
+      }
+    }
+    if (!contentSinceKept || !contentAhead) return;
+    out.push(part);
+    contentSinceKept = false;
+  });
+  return out;
 }

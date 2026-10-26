@@ -20,6 +20,7 @@ import { Button } from "./button.ts";
 import { Input } from "./input.ts";
 import { Spacer } from "./spacer.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
+import { ToolbarSpace } from "./toolbar-space.ts";
 import { Window, windowSystem } from "./window.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
 
@@ -141,7 +142,10 @@ test("non-empty draws between titlebar and body", () => {
   expect(items).toHaveLength(5);
   expect((items[0] as Button).getIconName()).toBe("format-bold");
   expect(items[1]).toBeInstanceOf(ToolbarSeparator);
-  expect(items[2]).toBeInstanceOf(Spacer);
+  // A space is a fixed gap, not a Spacer (which the toolbar's overflow
+  // treats as flexible room and pins what follows it).
+  expect(items[2]).toBeInstanceOf(ToolbarSpace);
+  expect(items[2]).not.toBeInstanceOf(Spacer);
   expect((items[3] as Button).getIconName()).toBe("copy");
   expect(items[4]).toBeInstanceOf(Spacer);
   const boldButton = items[0] as Button;
@@ -165,6 +169,80 @@ test("non-empty draws between titlebar and body", () => {
   win.removeCommand(bold.id);
   expect(win.toolbarEntries()).toEqual(["separator", "paste", "space", "copy", "flexible-space"]);
   expect(boldButton.lifecycle).toBe("disposed");
+  mounted.dispose();
+});
+
+test("separators left at the ends or doubled by dropped ids are not drawn", () => {
+  const renderer = new RecordingRenderer();
+  const { win } = notes();
+  const mounted = win.mount(renderer, "desktop");
+  win.toolbar(
+    [
+      "separator",
+      "gone",
+      "separator",
+      "bold",
+      "separator",
+      "gone",
+      "separator",
+      "copy",
+      "separator",
+    ],
+    { id: "main" },
+  );
+  const kinds = () =>
+    shown(win).map((w) =>
+      w instanceof ToolbarSpace
+        ? "_"
+        : w instanceof ToolbarSeparator
+          ? "|"
+          : (w as Button).getIconName() || "?",
+    );
+  expect(kinds()).toEqual(["format-bold", "|", "copy"]);
+  // Spaces stay where they are; only the separators that separate nothing go.
+  win.setToolbarEntries(["bold", "separator", "space", "separator", "copy", "space", "separator"]);
+  expect(kinds()).toEqual(["format-bold", "_", "|", "copy", "_"]);
+  mounted.dispose();
+});
+
+test("an item's content is disposed when the item leaves", () => {
+  const renderer = new RecordingRenderer();
+  const { win } = notes();
+  const mounted = win.mount(renderer, "desktop");
+  const first = new Input();
+  const item = new ToolbarItem("search", "Search").content(first);
+  win.addToolbarItem(item);
+  win.toolbar(["bold", "search"], { id: "main" });
+  // A new content replaces the old, which is disposed.
+  const second = new Input();
+  item.content(second);
+  expect(first.lifecycle).toBe("disposed");
+  expect(shown(win)[1]).toBe(second);
+  // An item with the same id replaces the old item and its content.
+  const third = new Input();
+  win.addToolbarItem(new ToolbarItem("search", "Search").content(third));
+  expect(second.lifecycle).toBe("disposed");
+  expect(shown(win)[1]).toBe(third);
+  // An item never placed goes with the window.
+  const unplaced = new Input();
+  win.addToolbarItem(new ToolbarItem("zoom", "Zoom").content(unplaced));
+  mounted.dispose();
+  win.dispose();
+  expect(unplaced.lifecycle).toBe("disposed");
+});
+
+test("an item's content leaves with the view generation that offered it", () => {
+  const renderer = new RecordingRenderer();
+  const { win } = notes();
+  const mounted = win.mount(renderer, "desktop");
+  win.toolbar(["bold", "search"], { id: "main" });
+  const mark = win._contentGenerationMark();
+  const field = new Input();
+  win.addToolbarItem(new ToolbarItem("search", "Search").content(field));
+  expect(shown(win)[1]).toBe(field);
+  win._contentGenerationDisposed(mark);
+  expect(win.toolbarItems()).toEqual([]);
+  expect(field.lifecycle).toBe("disposed");
   mounted.dispose();
 });
 
@@ -375,6 +453,52 @@ test("contentWidth stays exact with a strip", () => {
   expect(after.body().height).toBe(100);
   expect(after.win.frame().height).toBe(withStrip);
   after.dispose();
+});
+
+test("a restored frame keeps its height across launches", () => {
+  // Launch 1: the window system restores a saved frame, then the view
+  // declares its toolbar. The frame stays as saved; the strip comes out of
+  // the content.
+  const first = skiaWindow();
+  first.win.setGeometry({ height: 240 });
+  first.win.toolbar(["bold"], { id: "main" });
+  expect(first.win.frame().height).toBe(240);
+  const saved = first.win.frame().height;
+  const body = first.body().height;
+  first.dispose();
+  // Launch 2 restores what launch 1 saved: the same frame, the same content.
+  const second = skiaWindow();
+  second.win.setGeometry({ height: saved });
+  second.win.toolbar(["bold"], { id: "main" });
+  expect(second.win.frame().height).toBe(saved);
+  expect(second.body().height).toBe(body);
+  // The user hiding and showing it later keeps the content's size.
+  second.win.setToolbarHidden(true);
+  expect(second.body().height).toBe(body);
+  second.win.setToolbarHidden(false);
+  expect(second.body().height).toBe(body);
+  expect(second.win.frame().height).toBe(saved);
+  // Launch 3 opens with the toolbar hidden (saved as the user left it) and
+  // the frame launch 2 saved then; showing it keeps the content's size, and
+  // launch 4 restores the same frame again.
+  second.win.setToolbarHidden(true);
+  const hiddenFrame = second.win.frame().height;
+  second.dispose();
+  const third = skiaWindow();
+  third.win.setGeometry({ height: hiddenFrame });
+  third.win.toolbar(["bold"], { id: "main" });
+  expect(third.win.frame().height).toBe(hiddenFrame);
+  const hiddenBody = third.body().height;
+  third.win.setToolbarHidden(false);
+  expect(third.body().height).toBe(hiddenBody);
+  const shownFrame = third.win.frame().height;
+  third.dispose();
+  const fourth = skiaWindow();
+  fourth.win.setGeometry({ height: shownFrame });
+  fourth.win.toolbar(["bold"], { id: "main" });
+  expect(fourth.win.frame().height).toBe(shownFrame);
+  expect(fourth.body().height).toBe(hiddenBody);
+  fourth.dispose();
 });
 
 test("rolling a window up and down keeps its size and its strip", () => {

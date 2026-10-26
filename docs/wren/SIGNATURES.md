@@ -2785,15 +2785,15 @@ A widget an app offers for its window's toolbar beside its commands: a search fi
 - `label=(_)` (Wren) — `label=(value as String)`. Sets the label that says what the item is.
 - `icon` (Wren) — `icon as String or Null`. Sets the glyph that stands for the item where it is offered ("" or null for none).
 - `icon=(_)` (Wren) — `icon=(value as String)`. Sets the glyph that stands for the item where it is offered ("" or null for none).
-- `content` (Wren) — `content as Widget or Null`. Sets the widget the item shows on the toolbar. The toolbar keeps it, moving it rather than making it again when the arrangement changes.
-- `content=(_)` (Wren) — `content=(value as Widget)`. Sets the widget the item shows on the toolbar. The toolbar keeps it, moving it rather than making it again when the arrangement changes.
+- `content` (Wren) — `content as Widget or Null`. Sets the widget the item shows on the toolbar. The item owns it: the toolbar moves it rather than making it again when the arrangement changes, and it is disposed when another content replaces it or the item leaves its window.
+- `content=(_)` (Wren) — `content=(value as Widget)`. Sets the widget the item shows on the toolbar. The item owns it: the toolbar moves it rather than making it again when the arrangement changes, and it is disposed when another content replaces it or the item leaves its window.
 - `label(_)` → `gui/toolbar-item.ToolbarItem.label` — `label(value as String)`. Sets the label that says what the item is.
 - `getLabel()` → `gui/toolbar-item.ToolbarItem.getLabel` — `getLabel() as String`. The label that says what the item is.
 - `icon()` → `gui/toolbar-item.ToolbarItem.icon` — `icon()`. Sets the glyph that stands for the item where it is offered ("" or null for none).
 - `icon(_)` → `gui/toolbar-item.ToolbarItem.icon` — `icon(name as String)`. Sets the glyph that stands for the item where it is offered ("" or null for none).
 - `getIcon()` → `gui/toolbar-item.ToolbarItem.getIcon` — `getIcon() as String or Null`. The glyph that stands for the item, or null.
-- `content()` → `gui/toolbar-item.ToolbarItem.content` — `content()`. Sets the widget the item shows on the toolbar. The toolbar keeps it, moving it rather than making it again when the arrangement changes.
-- `content(_)` → `gui/toolbar-item.ToolbarItem.content` — `content(widget as Widget)`. Sets the widget the item shows on the toolbar. The toolbar keeps it, moving it rather than making it again when the arrangement changes.
+- `content()` → `gui/toolbar-item.ToolbarItem.content` — `content()`. Sets the widget the item shows on the toolbar. The item owns it: the toolbar moves it rather than making it again when the arrangement changes, and it is disposed when another content replaces it or the item leaves its window.
+- `content(_)` → `gui/toolbar-item.ToolbarItem.content` — `content(widget as Widget)`. Sets the widget the item shows on the toolbar. The item owns it: the toolbar moves it rather than making it again when the arrangement changes, and it is disposed when another content replaces it or the item leaves its window.
 - `getContent()` → `gui/toolbar-item.ToolbarItem.getContent` — `getContent() as Widget or Null`. The widget the item shows on the toolbar, or null.
 
 ## Toolkit (service, import "gui/toolkit")

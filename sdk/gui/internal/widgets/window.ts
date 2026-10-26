@@ -107,6 +107,14 @@ export interface PageSetup {
 }
 
 /** What a window puts back when a content generation ends. */
+/** Disposes the content of toolbar items that left their window. */
+function disposeToolbarItems(items: readonly ToolbarItem[]): void {
+  for (const item of items) {
+    const content = untrack(() => item.getContent());
+    if (content && content.lifecycle !== "disposed") content.dispose();
+  }
+}
+
 interface GenerationMark {
   readonly handler: WindowKeyHandler | null;
   readonly commands: readonly Command[];
@@ -549,6 +557,8 @@ export class Window extends WindowBody {
     });
     widgetKernel(this.#frame).onWindowFrameEvent(({ event }) => this.#policy.emit(event));
     this.#wireTitle();
+    // Its toolbar items' content goes with it, placed on the toolbar or not.
+    this.own(() => disposeToolbarItems(untrack(() => this.#toolbarItems.get())));
   }
 
   // A pressable title (every app window's) opens the Command Palette, hung
@@ -1010,6 +1020,13 @@ export class Window extends WindowBody {
   /** The key #toolbarSaved was read from (null: not read yet). */
   #toolbarSavedKey: string | null = null;
   #toolbarSlot: WindowToolbar | null = null;
+  /** Set while the user's own choice (an arrangement, labels or the hidden
+   *  flag) is being applied. */
+  #toolbarUserChange = false;
+  /** Whether the frame's size came from an exact content size
+   *  (`setBodySize`, a `contentWidth` mount) that no frame size has
+   *  replaced since. */
+  #exactBody = false;
 
   /**
    * Gives the window a toolbar: `defaults` is the app's arrangement — command
@@ -1051,8 +1068,10 @@ export class Window extends WindowBody {
    *  arrangement to name. An item with the same id is replaced. Items added
    *  while a view is built leave with that view's content generation. */
   addToolbarItem(item: ToolbarItem): this {
-    const items = untrack(() => this.#toolbarItems.get()).filter((i) => i.id !== item.id);
-    this.#toolbarItems.set([...items, item]);
+    const all = untrack(() => this.#toolbarItems.get());
+    const replaced = all.filter((i) => i.id === item.id && i !== item);
+    this.#toolbarItems.set([...all.filter((i) => i.id !== item.id), item]);
+    disposeToolbarItems(replaced);
     return this;
   }
 
@@ -1118,7 +1137,13 @@ export class Window extends WindowBody {
   #saveToolbar(change: Partial<SavedToolbar>): this {
     this.#loadToolbarSaved();
     const next = { ...untrack(() => this.#toolbarSaved.get()), ...change };
-    this.#toolbarSaved.set(next);
+    // The strip follows at once (effects run on set), as the user's change.
+    this.#toolbarUserChange = true;
+    try {
+      this.#toolbarSaved.set(next);
+    } finally {
+      this.#toolbarUserChange = false;
+    }
     const key = this.#toolbarSavedKey;
     if (key) writePersistentValue(key, serializeSavedToolbar(next));
     return this;
@@ -1170,6 +1195,13 @@ export class Window extends WindowBody {
    * the strip so the content keeps its size, as a body sized with
    * `contentWidth`/`setBodySize` before the view declared its toolbar must.
    *
+   * It does that when the user shows or hides the strip (or changes what
+   * it holds), and when the frame was sized from its content. A strip that
+   * arrives with the view on a frame restored from its saved geometry (or
+   * sized by the app's frame width and height) comes out of the content
+   * instead: that frame already is the size the user left it at, strip
+   * included, so a saved height never grows from one launch to the next.
+   *
    * Rolling the window up only hides the strip: the frame keeps its room
    * for it, so rolling down again changes nothing. (A strip that comes or
    * goes while the window is rolled up cannot be measured, so the content
@@ -1179,14 +1211,15 @@ export class Window extends WindowBody {
     const frame = this.#frame;
     if (slot.isHidden() !== rolledUp) slot.hidden(rolledUp);
     if (wanted === (slot.parent === frame)) return;
-    const before = rolledUp ? null : this.#bodyHeightForToolbar();
+    const keepContent = !rolledUp && (this.#toolbarUserChange || this.#exactBody);
+    const before = keepContent ? this.#bodyHeightForToolbar() : null;
     if (wanted) frame.insert(slot, frame.childNodes.indexOf(this));
     else frame.remove(slot);
     if (before === null) return;
     try {
       const delta = before - this.measureLayout().height;
       if (Math.abs(delta) >= 0.5)
-        this.setGeometry({ height: Math.round(this.frame().height + delta) });
+        this.#setFrameGeometry({ height: Math.round(this.frame().height + delta) });
     } catch {
       // A renderer that cannot measure keeps the frame as it is.
     }
@@ -1200,7 +1233,10 @@ export class Window extends WindowBody {
       const state = this.frameState();
       if (state.maximized || state.collapsed || this.#frameOptions.mobile) return null;
       if (typeof this.authoredGeometry().height !== "number") return null;
-      return this.measureLayout().height;
+      // No box to measure (a DOM window held display:none while minimized):
+      // the content takes the difference.
+      const height = this.measureLayout().height;
+      return height > 0 ? height : null;
     } catch {
       return null;
     }
@@ -1735,8 +1771,11 @@ export class Window extends WindowBody {
     if (!commandKeys) this.#commandKeys = false;
     // So do the toolbar items it offered (the toolbar's arrangement stays).
     const items = untrack(() => this.#toolbarItems.get());
-    if (items.some((item) => !toolbarItems.includes(item)))
+    const leaving = items.filter((item) => !toolbarItems.includes(item));
+    if (leaving.length) {
       this.#toolbarItems.set(items.filter((item) => toolbarItems.includes(item)));
+      disposeToolbarItems(leaving);
+    }
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
@@ -2131,6 +2170,8 @@ export class Window extends WindowBody {
    * ```
    */
   setGeometry(geometry: WindowGeometry): this {
+    // A frame size replaces an exact content size (#placeToolbarSlot).
+    if (geometry.width !== undefined || geometry.height !== undefined) this.#exactBody = false;
     return this.#setFrameGeometry(geometry);
   }
 
@@ -2149,6 +2190,7 @@ export class Window extends WindowBody {
    */
   setBodySize(width: number, height: number): this {
     validateWindowFrameBodySize(width, height);
+    this.#exactBody = true;
     // Before it is shown the size waits for the frame (show() carries it).
     // (Its frame, not its content: content can leave a mounted frame.)
     if (this.#frame.lifecycle === "detached") this.#pendingBodySize = { width, height };

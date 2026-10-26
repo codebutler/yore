@@ -92,10 +92,14 @@ export class ToolbarItem {
     return this.#icon.get();
   }
 
-  /** Sets the widget the item shows on the toolbar. The toolbar keeps it,
-   *  moving it rather than making it again when the arrangement changes. */
+  /** Sets the widget the item shows on the toolbar. The item owns it: the
+   *  toolbar moves it rather than making it again when the arrangement
+   *  changes, and it is disposed when another content replaces it or the
+   *  item leaves its window. */
   content(widget: Widget | null): this {
+    const old = this.#content.get();
     this.#content.set(widget);
+    if (old && old !== widget && old.lifecycle !== "disposed") old.dispose();
     return this;
   }
 

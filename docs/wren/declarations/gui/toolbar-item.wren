@@ -26,12 +26,16 @@ class ToolbarItem {
   // for none).
   icon=(value as String)
 
-  // Sets the widget the item shows on the toolbar. The toolbar keeps it,
-  // moving it rather than making it again when the arrangement changes.
+  // Sets the widget the item shows on the toolbar. The item owns it: the
+  // toolbar moves it rather than making it again when the arrangement
+  // changes, and it is disposed when another content replaces it or the item
+  // leaves its window.
   content as Widget or Null
 
-  // Sets the widget the item shows on the toolbar. The toolbar keeps it,
-  // moving it rather than making it again when the arrangement changes.
+  // Sets the widget the item shows on the toolbar. The item owns it: the
+  // toolbar moves it rather than making it again when the arrangement
+  // changes, and it is disposed when another content replaces it or the item
+  // leaves its window.
   content=(value as Widget)
 
   // Sets the label that says what the item is.
@@ -51,12 +55,16 @@ class ToolbarItem {
   // The glyph that stands for the item, or null.
   getIcon() as String or Null
 
-  // Sets the widget the item shows on the toolbar. The toolbar keeps it,
-  // moving it rather than making it again when the arrangement changes.
+  // Sets the widget the item shows on the toolbar. The item owns it: the
+  // toolbar moves it rather than making it again when the arrangement
+  // changes, and it is disposed when another content replaces it or the item
+  // leaves its window.
   content() as ToolbarItem
 
-  // Sets the widget the item shows on the toolbar. The toolbar keeps it,
-  // moving it rather than making it again when the arrangement changes.
+  // Sets the widget the item shows on the toolbar. The item owns it: the
+  // toolbar moves it rather than making it again when the arrangement
+  // changes, and it is disposed when another content replaces it or the item
+  // leaves its window.
   content(widget as Widget) as ToolbarItem
 
   // The widget the item shows on the toolbar, or null.

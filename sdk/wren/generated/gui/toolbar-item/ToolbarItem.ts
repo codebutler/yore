@@ -30,7 +30,7 @@ export const ToolbarItem = defineClass("ToolbarItem", {
     ),
     content: prop(
       t.optional(t.handle(Widget)),
-      "Sets the widget the item shows on the toolbar. The toolbar keeps it, moving it rather than making it again when the arrangement changes.",
+      "Sets the widget the item shows on the toolbar. The item owns it: the toolbar moves it rather than making it again when the arrangement changes, and it is disposed when another content replaces it or the item leaves its window.",
       { wren: { get: "return this.getContent()", set: "this.content(value)" } },
     ),
   },
@@ -50,7 +50,7 @@ export const ToolbarItem = defineClass("ToolbarItem", {
     content: method(
       { widget: t.optional(t.handle(Widget)) },
       t.void,
-      "Sets the widget the item shows on the toolbar. The toolbar keeps it, moving it rather than making it again when the arrangement changes.",
+      "Sets the widget the item shows on the toolbar. The item owns it: the toolbar moves it rather than making it again when the arrangement changes, and it is disposed when another content replaces it or the item leaves its window.",
       { fluent: true, nowait: true },
     ),
     getContent: method(

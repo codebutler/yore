@@ -64,7 +64,7 @@ export function entryHasExt(entry, exts) {
 const PLUGINS = [
   {
     id: "mega-drive",
-    claims: (entry) => entryHasExt(entry, ["md", "gen", "smd"]),
+    claims: (entry) => entryHasExt(entry, ["md", "gen"]),
     module: () => import("./plugins/mega-drive.ts"),
   },
   {

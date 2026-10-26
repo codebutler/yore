@@ -35,7 +35,11 @@ import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./iso-mount.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
-import { needsContentDetection, resolveFileHandler } from "./file-opener-policy.ts";
+import {
+  extensionClaimants,
+  needsContentDetection,
+  resolveFileHandler,
+} from "./file-opener-policy.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
 // index signature) — entries arrive from stat/list, from OS-drag payloads,
@@ -128,6 +132,19 @@ function debugResolution(entry: OpenableEntry, app: string | null, detected: unk
   }
 }
 
+// One asynchronous default decision for both double-click and Open With.
+// The ordinary metadata route stays synchronous until it needs a sniff.
+async function resolvedDefaultAppFor(entry: OpenableEntry): Promise<string | null> {
+  const metadataApp = defaultAppFor(entry);
+  if (entry.type !== "file" || (metadataApp && !needsContentDetection(entry, APPS))) {
+    return metadataApp;
+  }
+  const detection = await sniffEntry(entry);
+  const app = resolveFileHandler(entry, APPS, detection);
+  debugResolution(entry, app, detection);
+  return app;
+}
+
 // The DEFAULT opener for a file-like entry — the same resolution
 // openEntry() uses for the type === "file" branch and the
 // creator/opens branch. Returns an app id or null. App-like /
@@ -181,11 +198,12 @@ async function mountAndOpenIso(
 const SELF_OPENING_TYPES = new Set(["app", "wallpaper", "saver", "alias", "shortcut"]);
 
 // The apps that can open `entry`: the default handler first (isDefault:
-// true, when one exists), then any apps that declared this entry under
-// `secondaryOpens`. Each result is { id, label, icon, isDefault }.
+// true, when one exists), then other extension claimants and apps that
+// declared this entry under `secondaryOpens`. Each result is
+// { id, label, icon, isDefault }.
 // Empty for self-opening types and for entries nothing handles. The
 // context menu builds its "Open With ▸" submenu from this.
-export function candidateAppsFor(entry: OpenableEntry | null | undefined) {
+export async function candidateAppsFor(entry: OpenableEntry | null | undefined) {
   if (!entry || !entry.type || SELF_OPENING_TYPES.has(entry.type)) return [];
   const out: Array<{ id: string; label: string; icon: string | null; isDefault: boolean }> = [];
   const seen = new Set<string>();
@@ -201,7 +219,10 @@ export function candidateAppsFor(entry: OpenableEntry | null | undefined) {
     out.push({ id: entry.appId ?? "", label: "Launch App", icon: null, isDefault: true });
     seen.add(entry.appId ?? "");
   }
-  add(defaultAppFor(entry), true);
+  add(await resolvedDefaultAppFor(entry), true);
+  if (entry.type === "file") {
+    for (const id of extensionClaimants(entry.origName || entry.name || "", APPS)) add(id, false);
+  }
   for (const [id, app] of Object.entries(APPS)) {
     if (appHandlesAsSecondary(app, entry)) add(id, false);
   }
@@ -327,12 +348,7 @@ export async function openEntry(
     if (isIsoEntry(entry)) return mountAndOpenIso(entry, parent);
     // An app may claim catch-all `file` records via creator (set at
     // import time — e.g. Viewer for PDFs), mime, or extension.
-    let fileApp = defaultAppFor(entry);
-    if (!fileApp || needsContentDetection(entry, APPS)) {
-      const det = await sniffEntry(entry);
-      fileApp = resolveFileHandler(entry, APPS, det);
-      debugResolution(entry, fileApp, det);
-    }
+    const fileApp = await resolvedDefaultAppFor(entry);
     if (fileApp) return openViaApp(fileApp, entry, parent);
 
     // Nothing handles it — let the user choose (or save to disk).

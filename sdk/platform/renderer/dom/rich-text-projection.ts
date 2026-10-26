@@ -68,7 +68,8 @@ export async function buildRichTextProjection(
   const parents = new WeakMap<RichTextTreeNode, { parent: RichTextTreeNode; index: number }>();
   const displayedText = new WeakMap<RichTextTreeNode, string>();
   const cappedNodes: { source: RichTextTreeNode; target: Text }[] = [];
-  const cappedElements: Element[] = [];
+  const capacityElements: { source: RichTextTreeNode; target: Element }[] = [];
+  let cappedParagraphCount = 0;
   nodes.set(root, fragment);
   const stack: { source: RichTextTreeNode; target: Node; index: number }[] = [
     { source: root, target: fragment, index: 0 },
@@ -105,9 +106,13 @@ export async function buildRichTextProjection(
         if (attributeNamespace) element.setAttributeNS(attributeNamespace, name, value);
         else element.setAttribute(name, value);
       }
+      // This projection-only attribute cannot be authored into a notice.
+      if (source.attributes["data-yore-rich-capacity"] !== undefined || cappedBlocks.has(source))
+        capacityElements.push({ source, target: element });
+      element.removeAttribute("data-yore-rich-capacity");
       if (cappedBlocks.has(source)) {
         element.setAttribute("data-yore-rich-capacity", richParagraphCapacityNotice());
-        cappedElements.push(element);
+        cappedParagraphCount++;
       }
       applyRichTextColor(element);
       target = element;
@@ -192,9 +197,13 @@ export async function buildRichTextProjection(
       if (!installed) throw new Error("Rich projection is not installed");
       const host = nodes.get(root) as Element;
       if (host.isConnected) throw new Error("Rich export must detach before restoring source text");
-      richTextCapacityDebug("export", { paragraphs: cappedElements.length });
+      richTextCapacityDebug("export", { paragraphs: cappedParagraphCount });
       for (const { source, target } of cappedNodes) target.data = source.data ?? "";
-      for (const element of cappedElements) element.removeAttribute("data-yore-rich-capacity");
+      for (const { source, target } of capacityElements) {
+        const original = source.attributes["data-yore-rich-capacity"];
+        if (original === undefined) target.removeAttribute("data-yore-rich-capacity");
+        else target.setAttribute("data-yore-rich-capacity", original);
+      }
       host.removeAttribute("data-yore-rich-capacity");
     },
     caret(value: RichTextTreePoint): Range {

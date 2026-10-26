@@ -1,0 +1,26 @@
+sdk/platform/renderer/skia-loop-animation.test.ts
+  s_d62ba97bd30be6::t_f546d44b2fb38b 6,94-170
+  s_d62ba97bd30be6::t_5225d9263afc56 171
+sdk/platform/renderer/scene-layout.ts
+  s_d62ba97bd30be6::t_5bc4f759171c4b 571-588
+sdk/platform/renderer/scene-layout.test.ts
+  s_d62ba97bd30be6::t_59c3d042e14571 106-109
+  s_d62ba97bd30be6::t_2d06c9c4be62a1 91-101,113-121
+  s_d62ba97bd30be6::t_3ea3a285f621c3 102-105,110-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "23d342e2e1fa430d5fccfda8eff2afa006f03fb3",
+  "prompts": {},
+  "sessions": {
+    "s_d62ba97bd30be6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2561f51b-5dc0-43ac-8311-217583b5fb3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

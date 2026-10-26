@@ -1133,8 +1133,38 @@ describe("state looks (the `states` map)", () => {
     bad("hover:\n  weight: heavy", "states.hover.weight");
     bad("hover:\n  underline: 1", "states.hover.underline");
     bad("hover:\n  cursor: spinning", "states.hover.cursor");
-    bad("hover:\n  background: not-a-colour", "states.hover.background");
     bad("hover: 3", "states.hover");
+  });
+
+  test("a bad colour drops that field and the file still opens; a null value is ignored", () => {
+    const doc = withStates(
+      "hover:\n  background: not-a-colour\n  foreground: accent\n  border: null\nfocus:\n  shadow: 7\n  cursor: null",
+    );
+    expect(controlById(doc, "c_a")!.states).toEqual({ hover: { foreground: "accent" } });
+  });
+
+  test("setStateLook / setStateValue refuse what the file would refuse", () => {
+    const doc = twoControls();
+    expect(() => setStateValue(doc, "c_a", "hover", "sparkle", 1)).toThrow(/sparkle/);
+    expect(() => setStateValue(doc, "c_a", "disabled" as never, "opacity", 1)).toThrow(/disabled/);
+    expect(() => setStateLook(doc, "c_a", "disabled" as never, true)).toThrow(/disabled/);
+    expect(() => setStateValue(doc, "c_a", "hover", "opacity", 7)).toThrow(/Opacity/);
+    expect(() => setStateValue(doc, "c_a", "hover", "weight", "heavy")).toThrow(/Weight/);
+    expect(() => setStateValue(doc, "c_a", "hover", "background", "not-a-colour")).toThrow(
+      /Background/,
+    );
+    expect(() => setStateValue(doc, "c_a", "hover", "underline", "yes")).toThrow(/Underline/);
+    const ok = setStateValue(doc, "c_a", "hover", "background", "#336699/#88aadd");
+    expect(stateLooksOf(controlById(ok, "c_a")!).hover).toEqual({ background: "#336699/#88aadd" });
+    expect(parseForm(serializeForm(ok))).toEqual(ok);
+    expect(
+      stateLooksOf(controlById(setStateValue(ok, "c_a", "hover", "background", undefined), "c_a")!),
+    ).toEqual({ hover: {} });
+  });
+
+  test("a state left empty after parsing is dropped", () => {
+    const doc = withStates("hover:\n  background: not-a-colour\nfocus:\n  opacity: null");
+    expect(controlById(doc, "c_a")!.states).toBeUndefined();
   });
 
   test("an empty look is dropped on save, and a form with none writes no `states`", () => {

@@ -559,6 +559,47 @@ describe("Wrench collaboration — the model", () => {
       });
     }
   });
+
+  test("an adaptive state colour and the removal of a look reach the peer", () => {
+    const store = createProjectStore(blankProject());
+    const button = place(form(store), "Button");
+    const base = store.snapshot();
+    const withStates = (
+      states: ProjectDoc["forms"][number]["doc"]["controls"][number]["states"],
+    ): ProjectDoc =>
+      ({
+        ...base,
+        forms: base.forms.map((f) => ({
+          id: f.id,
+          doc: { ...f.doc, controls: f.doc.controls.map((c) => ({ ...c, states })) },
+        })),
+      }) as ProjectDoc;
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    writeProject(a, null, base);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    const both = withStates({
+      hover: { background: "#336699/#88aadd" },
+      selected: { underline: true },
+    });
+    writeProject(a, base, both);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    expect(readProject(b)!.forms[0]!.doc.controls[0]!.states).toEqual(
+      both.forms[0]!.doc.controls[0]!.states,
+    );
+    // The host removes the Selected look; the peer sees the key go.
+    const without = withStates({ hover: { background: "#336699/#88aadd" } });
+    writeProject(a, both, without);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    const fields = formTypes(b, "f_1")!.controls.get(button.id)!.toJSON();
+    expect("states:selected" in fields).toBe(false);
+    expect(readProject(b)!.forms[0]!.doc.controls[0]!.states).toEqual({
+      hover: { background: "#336699/#88aadd" },
+    });
+    writeProject(a, without, base);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    expect(readProject(b)!.forms[0]!.doc.controls[0]!.states).toBeUndefined();
+  });
 });
 
 describe("Wrench collaboration — menus (F6)", () => {

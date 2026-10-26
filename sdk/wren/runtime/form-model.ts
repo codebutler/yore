@@ -29,6 +29,7 @@
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
 import { Color, normalizeHex } from "../../std/color.ts";
+import { readLocalStorage } from "../../platform/storage.ts";
 import {
   builtinControlType,
   controlShape,
@@ -1142,6 +1143,7 @@ export function stateLooksOf(control: ControlSpec): StateLooks {
 /** Give a control a look for `state` (empty until a field is set), or take
  *  it away. */
 export function setStateLook(doc: FormDoc, id: string, state: StateName, on: boolean): FormDoc {
+  if (!isStateName(state)) throw new Error(`"${state}" is not a state.`);
   return mapControl(doc, id, (control) => {
     const states = control.states ?? {};
     if (on) return state in states ? control : { ...control, states: { ...states, [state]: {} } };
@@ -1153,7 +1155,8 @@ export function setStateLook(doc: FormDoc, id: string, state: StateName, on: boo
 }
 
 /** Set one field of a control's `state` look (adding the look when it has
- *  none), or forget the field when `value` is undefined. */
+ *  none), or forget the field when `value` is undefined. Throws for a state
+ *  or field that does not exist or a value the field cannot hold. */
 export function setStateValue(
   doc: FormDoc,
   id: string,
@@ -1161,6 +1164,17 @@ export function setStateValue(
   field: string,
   value: PropValue | undefined,
 ): FormDoc {
+  // Refuse what the file would refuse on reopening.
+  if (!isStateName(state)) throw new Error(`"${state}" is not a state.`);
+  const spec = stateField(field);
+  if (!spec) throw new Error(`"${field}" is not a state field.`);
+  if (value !== undefined) {
+    const fits =
+      spec.kind === "color"
+        ? typeof value === "string" && Color.parse(value) !== null
+        : stateValueFits(spec, value);
+    if (!fits) throw new Error(`${JSON.stringify(value)} is not a valid ${spec.label} value.`);
+  }
   return mapControl(doc, id, (control) => {
     const states = control.states ?? {};
     const fields = states[state];
@@ -1812,6 +1826,12 @@ function parseMobile(
   return Object.keys(mobile).length ? { mobile } : {};
 }
 
+/** `localStorage["yore.wrench.stateDebug"]="1"` → `[wrench-state]` notes
+ *  (read per call, never at load, so the module stays headless). */
+function stateDebug(message: string): void {
+  if (readLocalStorage("yore.wrench.stateDebug") === "1") console.debug("[wrench-state]", message);
+}
+
 /** `states:` — every state and field must be a known one holding a value of
  *  its kind, so a typo is named rather than silently never applied. */
 function parseStates(raw: unknown, what: string): { states?: StateLooks } {
@@ -1825,10 +1845,18 @@ function parseStates(raw: unknown, what: string): { states?: StateLooks } {
     for (const [key, rawValue] of Object.entries(rawFields)) {
       const field = stateField(key);
       if (!field) throw new FormParseError(`${what}.${name}.${key} is not a state field.`);
-      const value = (field.kind === "color" ? colorFromYaml(rawValue) : rawValue) as PropValue;
-      if (value === null || value === undefined || !stateValueFits(field, value))
+      if (rawValue === null || rawValue === undefined) continue;
+      if (field.kind === "color") {
+        // Like every colour in the file, a bad one is the default, not a
+        // refusal: the field is dropped so a hand-edited file still opens.
+        const color = colorFromYaml(rawValue);
+        if (color === null) stateDebug(`${what}.${name}.${key} is not a colour; dropped.`);
+        else fields[key] = color;
+        continue;
+      }
+      if (!stateValueFits(field, rawValue as PropValue))
         throw new FormParseError(`${what}.${name}.${key} is not a valid ${field.label} value.`);
-      fields[key] = value;
+      fields[key] = rawValue as PropValue;
     }
     if (Object.keys(fields).length) states[name] = fields;
   }

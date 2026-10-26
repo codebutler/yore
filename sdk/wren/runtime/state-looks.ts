@@ -94,8 +94,9 @@ export function stateField(key: string): StateField | undefined {
  *  an empty map is a look not yet given any field. */
 export type StateLooks = Partial<Record<StateName, Readonly<Record<string, PropValue>>>>;
 
-/** Whether `value` is something `field` can hold (colours are checked by
- *  the file parser, which turns a bad one into a miss). */
+/** Whether `value` is something `field` can hold. A colour is only known to
+ *  be a string here: the file parser and the form model check it with
+ *  `Color` (a bad colour in a file drops the field rather than refusing it). */
 export function stateValueFits(field: StateField, value: PropValue): boolean {
   switch (field.kind) {
     case "color":

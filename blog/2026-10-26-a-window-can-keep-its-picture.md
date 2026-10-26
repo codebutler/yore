@@ -72,24 +72,26 @@ recording the first expensive picture remains synchronous.
 
 
 The next step uses that picture to contain repeated stalls. The window system
-now watches the budget ledger: three consecutive frames over 50 milliseconds
-mark a window Not Responding. Skia skips its layout and paint, draws the last
-completed raster with a dimmed body and a frame-owned title, and retries after
-250 milliseconds. Repeated failures double the wait, up to four seconds. A
-successful attempt clears the state. Five seconds of trouble produces a
-floating Wait / Quit App prompt; it leaves other windows usable and quits
-through the application registry.
+now watches the budget ledger: consecutive frames costing over 150 milliseconds
+must consume at least 1.5 seconds before a window becomes Not Responding.
+Quiet gaps reset detection, and dragging or resizing a window is exempt.
+Skia skips deferred layout and paint, draws the completed raster with a dimmed
+body and a frame-owned title, and retries after 250 milliseconds. Repeated
+failures double the wait, up to four seconds. A healthy or quiet retry clears
+the state, even on a DOM host that emits no more frames. Five seconds of
+trouble produces a named Wait / Quit App prompt that stacks with its owner,
+hides with it and quits through the application registry.
 
-For an A/B test, a synthetic painter added 65 milliseconds of synchronous work
-to the same Text window. With isolation disabled, a six-second sample managed
-12 fps and recorded 62 long tasks. Backoff restored 58.7 fps, with two long tasks
-from retries; the control ran at 60 fps. The worst gap remained 106 milliseconds
-because the retry itself still runs synchronously. This is containment of
-repetition, not preemption.
+The distinction between slow and unresponsive changed the test. An injected
+65 milliseconds plus Text's own painting averaged 87 milliseconds per frame;
+it remained responsive under the policy. With a 200-millisecond injection,
+a six-second A/B managed 4.4 fps and 28 long tasks without isolation. Backoff
+restored 58.0 fps with one long task; the control ran at 60 fps. The worst gap
+was still 240 milliseconds because a retry runs synchronously.
 
-DOM presents the same accepted state and recovery choices, based on attributed
-handler and update costs. A synthetic slow button callback exercised that
-route and recovered once its cost was removed. DOM cannot separately suspend
-the browser's layout and painting for one window. Keeping that distinction
-explicit matters: a dimmed window is useful feedback, but it is not evidence
-that an engine has isolated its execution.
+DOM presents the same accepted state and recovery choices based on attributed
+handler and update costs. A heavy burst followed by silence now recovers,
+and shared semantics publish both the busy state and current window title.
+DOM cannot separately suspend the browser's layout and painting for one
+window. A dimmed window is useful feedback, but it does not mean the engine
+has isolated every callback the application can schedule.

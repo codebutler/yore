@@ -28,7 +28,7 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
     return measure(...args);
   };
   const renderer = new SkiaWidgetRenderer();
-  const root = new Window({ frame: { name: "Cache", width: 240, height: 180 } });
+  const root = new Window({ frame: { name: "Cache", labelSuffix: " *", width: 240, height: 180 } });
   const caption = new Box().text("First");
   root.child(caption);
   const target = {
@@ -190,7 +190,16 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
       };
       caption.text("Pending while suspended");
       mounted.flush();
+      root.title("renamed.txt");
+      const labels: string[] = [];
+      const textDraw = text.draw.bind(text);
+      text.draw = (...args) => {
+        labels.push(args[1]);
+        return textDraw(...args);
+      };
       const stalled = draw();
+      text.draw = textDraw;
+      expect(labels).toContain("renamed.txt * (Not Responding)");
       expect(walks).toBe(beforeSuspension);
       expect(stalled).not.toEqual(dark);
       tree.layout.flush = layout;
@@ -206,5 +215,57 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
     expect(tree.cachedPicture).toBeNull();
     text.dispose();
     surface.dispose();
+  }
+});
+
+test("deferred chrome uses compact title metrics and leaves titleless content free of a title band", () => {
+  for (const noTitlebar of [false, true]) {
+    const surface = kit.MakeSurface(300, 180)!;
+    const text = new SkiaText(kit, { ui: face, mono: face });
+    const root = new Window({
+      frame: { name: "Compact", utility: true, noTitlebar, width: 220, height: 120 },
+    });
+    const renderer = new SkiaWidgetRenderer();
+    const mounted = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      scale: 1,
+      palette: themePalette("light"),
+      environment: {
+        typography: { family: "ui", size: 14 },
+        metrics: {
+          viewportWidth: 300,
+          viewportHeight: 180,
+          containingWidth: 300,
+          containingHeight: 180,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+        },
+      },
+    });
+    const tree = renderer.tree(root.frameId());
+    root.reveal(false);
+    tree.flush();
+    renderer.draw(tree);
+    const work = ownWindowWork(root.frameId());
+    try {
+      work.set(true);
+      windowSystem(root).applyFrameState({ notResponding: true });
+      const labels: { text: string; size: unknown }[] = [];
+      const draw = text.draw.bind(text);
+      text.draw = (...args) => {
+        labels.push({ text: args[1], size: args[2].size });
+        return draw(...args);
+      };
+      renderer.draw(tree);
+      expect(labels).toEqual(noTitlebar ? [] : [{ text: "Compact (Not Responding)", size: 11 }]);
+    } finally {
+      work.dispose();
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    }
   }
 });

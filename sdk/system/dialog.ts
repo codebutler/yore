@@ -169,6 +169,8 @@ export interface MessageBoxOptions {
   icon?: MessageIcon;
   /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
+  /** An ordinary floating dialog follows this window’s stacking and visibility. */
+  owner?: DialogParent;
   /** The owner's lifetime: when it aborts the dialog closes unanswered. */
   signal?: AbortSignal;
   /** False: with no parent, an ordinary floating window that leaves the
@@ -217,6 +219,7 @@ export async function messageDialog(
     cancel: false,
     extraButtons: buttons.slice(1).map((label) => ({ label, value: label })),
     parent: opts.parent ?? null,
+    owner: opts.owner,
     signal: opts.signal,
     ...(opts.modal === false ? { modal: false } : {}),
   }).result();

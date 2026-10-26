@@ -986,3 +986,25 @@ test("onActiveChange hears the window stop and start being the active one", () =
   expect(root.isActive()).toBe(true);
   mounted.dispose();
 });
+
+test("Not Responding semantics follow the live title and recover in shared code", () => {
+  const root = new Window({ frame });
+  const mounted = root.mount(new RecordingRenderer(), "desktop");
+  try {
+    windowSystem(root).applyFrameState({ notResponding: true });
+    expect(frameOf(root).snapshot().state.semantics).toMatchObject({
+      busy: true,
+      label: "Notes * (Not Responding)",
+    });
+    root.title("notes.txt");
+    expect(frameOf(root).snapshot().state.semantics).toMatchObject({
+      busy: true,
+      label: "notes.txt * (Not Responding)",
+    });
+    windowSystem(root).applyFrameState({ notResponding: false });
+    expect(frameOf(root).snapshot().state.semantics.busy).toBe(false);
+    expect(frameOf(root).snapshot().state.semantics.label).toBeUndefined();
+  } finally {
+    mounted.dispose();
+  }
+});

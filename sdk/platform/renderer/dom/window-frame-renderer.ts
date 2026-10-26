@@ -470,11 +470,6 @@ export class DomWindowFrameAttachment {
   } = { from: HIDDEN_PRESENCE, to: HIDDEN_PRESENCE, start: 0, duration: 0 };
   private presenceAnimation: Animation | null = null;
 
-  /** Draw the frame's presence for `state`: how much of it shows and how far
-   *  it is tipped back. The DOM animates the change itself; under
-   *  html-in-canvas hosts the element stays opaque and flat (an animating
-   *  opacity freezes in the host's raster cache) and the compositor fades
-   *  the alpha published in `--yore-presence-alpha`. */
   private notRespondingLabel: HTMLElement | null = null;
   private responsiveOpacity: string | null = null;
   private paintResponsiveness(notResponding: boolean): void {
@@ -497,6 +492,11 @@ export class DomWindowFrameAttachment {
     }
   }
 
+  /** Draw the frame's presence for `state`: how much of it shows and how far
+   *  it is tipped back. The DOM animates the change itself; under
+   *  html-in-canvas hosts the element stays opaque and flat (an animating
+   *  opacity freezes in the host's raster cache) and the compositor fades
+   *  the alpha published in `--yore-presence-alpha`. */
   private paintPresence(state: { visible: boolean; active: boolean | undefined }): void {
     const target = presenceTarget({
       visible: state.visible,
@@ -837,6 +837,7 @@ export class DomWindowFrameAttachment {
     directBodies: readonly HTMLElement[],
   ): void {
     for (const dispose of this.partListeners.splice(0)) dispose();
+    this.paintResponsiveness(false);
     const oldBody = this.bodyHost;
     const nextBody = directBodies.length === 1 ? directBodies[0] : null;
     if (oldBody !== nextBody) {
@@ -864,6 +865,7 @@ export class DomWindowFrameAttachment {
       if (this.options.mobile) this.bodyHost.setAttribute("mobile", "");
       this.paintBodyEdge();
     }
+    this.paintResponsiveness(this.chromeState?.notResponding ?? false);
     if (!this.options.noActivate) {
       this.listen(this.element, "pointerdown", (event) => {
         const target = event.target as Element;

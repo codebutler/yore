@@ -906,9 +906,9 @@ export class SkiaTree {
   /** A completed window raster, owned by this mounted lifetime. */
   cachedPicture: Image | null = null;
   #pictureInputs: unknown = null;
-  #pictureRect: Rect | null = null;
   #pictureBody: Rect | null = null;
   #pictureScale = 1;
+  #pictureTitle: { id: WidgetId; rect: Rect; typography: TypographyState } | null = null;
   #pictureBacking: Surface | null = null;
   #pictureContext: object | null = null;
   #pictureOrigin = { left: 0, top: 0 };
@@ -992,10 +992,11 @@ export class SkiaTree {
     this.#pictureMisses = unchanged ? 0 : this.#pictureMisses + 1;
     const direct =
       !pictureCachingEnabled() ||
-      this.windowMirrors.size > 0 ||
-      this.painter.animating ||
-      this.widgetMotion.active ||
-      this.#pictureMisses >= 3;
+      (this.cachedPicture !== null &&
+        (this.windowMirrors.size > 0 ||
+          this.painter.animating ||
+          this.widgetMotion.active ||
+          this.#pictureMisses >= 3));
     if (direct) {
       // Keep the bounded last completed image as a recovery fallback, but do
       // not allocate/snapshot on every frame of a game, worker canvas or spin.
@@ -1052,12 +1053,54 @@ export class SkiaTree {
         this.#pictureContext = context;
         this.#pictureStale = false;
         this.#pictureOrigin = origin;
-        this.#pictureRect = { ...rect };
         this.#pictureScale = scale;
         const body = this.scene
           .get(this.scene.rootId)
           .children.find((id) => this.scene.get(id).kind === "window-body");
         this.#pictureBody = body === undefined ? null : { ...this.layout.windowBodyViewport(body) };
+        this.#pictureTitle = null;
+        const barId = this.scene
+          .get(this.scene.rootId)
+          .children.find((id) => this.scene.get(id).kind === "window-titlebar");
+        if (barId !== undefined) {
+          const bar = this.layout.get(barId).contentRect;
+          const children = this.scene.get(barId).children;
+          let left = bar.left,
+            right = bar.right;
+          const nodes = [...children];
+          for (const id of children) {
+            const node = this.scene.get(id);
+            if (
+              ["window-close", "window-minimize", "window-maximize", "window-collapse"].includes(
+                node.kind,
+              )
+            ) {
+              const control = this.layout.get(id).rect;
+              if (control.left < bar.left + bar.width / 2) left = Math.max(left, control.right);
+              else right = Math.min(right, control.left);
+            }
+          }
+          for (const id of nodes) {
+            const node = this.scene.get(id);
+            if (node.kind === "window-title-label") {
+              const label = this.layout.get(id);
+              this.#pictureTitle = {
+                id,
+                rect: {
+                  left,
+                  right,
+                  top: bar.top,
+                  bottom: bar.bottom,
+                  width: right - left,
+                  height: bar.height,
+                },
+                typography: label.paint.typography ?? {},
+              };
+              break;
+            }
+            nodes.push(...node.children);
+          }
+        }
         this.#pictureInputs = plainClone(inputs);
         noteWindowPicture(this.scene.rootId, "recorded");
         completed = true;
@@ -1071,7 +1114,6 @@ export class SkiaTree {
   }
 
   #drawCachedPicture(canvas: SkiaCanvas): void {
-    const rect = this.#pictureRect!;
     canvas.save();
     try {
       canvas.translate(this.#pictureOrigin.left, this.#pictureOrigin.top);
@@ -1089,31 +1131,33 @@ export class SkiaTree {
       const body = this.#pictureBody;
       paint.setColor(kit.Color(...palette.background.rgb, 0.55));
       if (body) canvas.drawRect(kit.LTRBRect(body.left, body.top, body.right, body.bottom), paint);
-      const options = this.scene.get(this.scene.rootId).state.content.windowFrame;
-      const title = `${(options?.label ?? options?.name ?? "Window").slice(0, 70)} (Not Responding)`;
-      const height = Math.max(20, (body?.top ?? rect.top + 20) - rect.top);
+      const titleBand = this.#pictureTitle;
+      if (!titleBand || !this.scene.has(titleBand.id) || titleBand.rect.height <= 0) return;
+      const label = this.scene.get(titleBand.id);
+      const suffix = label.children
+        .map((id) => this.scene.get(id).state.content.text ?? "")
+        .join("");
+      const title = `${label.state.content.windowTitleLabel ?? ""}${suffix} (Not Responding)`;
+      const band = titleBand.rect;
       canvas.save();
-      canvas.clipRect(
-        kit.LTRBRect(rect.left + 45, rect.top + 2, rect.right - 45, rect.top + height - 2),
-        kit.ClipOp.Intersect,
-        false,
-      );
-      paint.setColor(kit.Color(...palette.background.rgb, 1));
-      canvas.drawRect(
-        kit.LTRBRect(rect.left + 45, rect.top + 2, rect.right - 45, rect.top + height - 2),
-        paint,
-      );
-      paint.setColor(kit.Color(...palette.foreground.rgb, 1));
-      text.draw(
-        canvas,
-        title,
-        { family: "ui", size: 14, align: "center" },
-        rect.left + 45,
-        rect.top + 2,
-        Math.max(1, rect.width - 90),
-        paint,
-      );
-      canvas.restore();
+      try {
+        const bounds = kit.LTRBRect(band.left, band.top, band.right, band.bottom);
+        canvas.clipRect(bounds, kit.ClipOp.Intersect, false);
+        paint.setColor(kit.Color(...palette.background.rgb, 1));
+        canvas.drawRect(bounds, paint);
+        paint.setColor(kit.Color(...palette.foreground.rgb, 1));
+        text.draw(
+          canvas,
+          title,
+          { ...titleBand.typography, align: "center" },
+          band.left,
+          band.top,
+          band.width,
+          paint,
+        );
+      } finally {
+        canvas.restore();
+      }
     } finally {
       paint.delete();
     }

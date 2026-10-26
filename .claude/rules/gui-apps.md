@@ -1686,8 +1686,8 @@ appropriate semantic editor capability for its body.
   a real user-edit signal (Text: CodeMirror's `userEvent`; Brush:
   `scheduleSave`, which only local strokes reach).
 - **`win._history` + `win._revert`** are installed by index.ts's per-window
-  wiring over the opaque win, driving the document menu's Undo/Redo + "Revert
-  to ▸". Both gate `enabled` on `!isSharing(entry) && isWritablePath(path)` — a
+  wiring over the opaque win, driving the `edit.undo`/`edit.redo` commands and `doc.revert`
+  (Revert to ▸). Both gate `enabled` on `!isSharing(entry) && isWritablePath(path)` — a
   whole-doc restore during a live session would clobber peers. `_revert.apply`
   reloads through the SAME sanitize/load path as a normal open, then
   re-baselines the commit() funnel with `sync()` — never `clear()`: the shared
@@ -1765,7 +1765,7 @@ label).
   index.ts supplies `buildDocumentHistoryPanel`
   — starts it CLOSED in its default layout (`closePanel(…, "history")`, so the
   rest render is unchanged), and calls `setDocumentHistoryHost(win, () =>
-  dock.show("history"))` so the document menu shows the dock panel instead.
+  dock.show("history"))` so the `doc.history` command shows the dock panel instead.
 - **Restore is one undoable step.** The panel's Restore and the menu's Revert
   to ▸ both run `restoreDocumentVersion`: flush → `restoreVersionById` →
   `history.record("Restore <time>")` → `_revert.apply()`. So `apply` must not

@@ -10,6 +10,19 @@
 // command, nor an id ending `.print`, `.print-setup`, `.options`,
 // `.preferences`, `.help` or `.settings`. (2) The tooltip scan below.
 //
+// A command PLACED on a toolbar is checked by the defaults scan (by id). A
+// secondary toolbar built with `command.toolButton()` takes its tooltip from
+// the command's label, so the tooltip scan skips command DECLARATIONS
+// (`new Command("id", "Print…")`, and the declaration helpers named in
+// COMMAND_DECLARATORS) — a label there is not a button — and a third scan
+// fails a `new Command(…, "<forbidden label>")…toolButton()` chain written in
+// one expression. A command held in a variable and placed elsewhere is out of
+// reach of a static scan; the defaults scan and review cover that.
+//
+// Known holes (a cheap scan, not a parser): single-quoted ids, a defaults
+// array held in a variable (`toolbar(DEFAULTS)`) and ids built from template
+// strings are not seen.
+//
 // A static scan, deliberately cheap: it reads every app source file and
 // flags a button whose TOOLTIP names one of those commands — `.tooltip("…")`,
 // a `tip:`/`tooltip:` option, or the `helper("icon", "Tooltip", …)` shape
@@ -19,7 +32,16 @@
 // the redo glyph, and neither is Undo/Redo.
 
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
 const APPS = new URL(".", import.meta.url).pathname;
@@ -29,11 +51,22 @@ const APPS = new URL(".", import.meta.url).pathname;
 const FORBIDDEN =
   /^(Undo|Redo|History|Cut|Copy|Paste|Paste Special|Duplicate|Print|Options|Preferences|Settings|Help)\b/;
 
+/** Callees whose `(id, "Label", …)` call DECLARES a command rather than making
+ *  a toolbar button; the two-string-call site skips them so `.tooltip(` and
+ *  `tip:` stay fully checked everywhere. */
+const COMMAND_DECLARATORS = ["Command", "declare", "designerEdit"];
+
 const TOOLTIP_SITES = [
   /\.tooltip\(\s*"([^"]+)"/g,
   /\b(?:tip|tooltip):\s*"([^"]+)"/g,
-  /\b\w+\(\s*"[a-z0-9-]+",\s*"([^"]+)"/g,
+  new RegExp(
+    `\\b(?!(?:${COMMAND_DECLARATORS.join("|")})\\()\\w+\\(\\s*"[a-z0-9-]+",\\s*"([^"]+)"`,
+    "g",
+  ),
 ];
+
+/** A command declared and turned into a button in one expression. */
+const COMMAND_TOOL_BUTTON = /new Command\(\s*[^,]+,\s*"([^"]+)"\s*\)[^;]*?\.toolButton\(/g;
 
 /** A `.toolbar([ … ], …)` call whose first argument is an array literal. */
 const TOOLBAR_DEFAULTS = /\.toolbar\(\s*\[([^\]]*)\]/g;
@@ -68,41 +101,6 @@ const ALLOWED: Array<{ file: string; tooltip: string; why: string }> = [
     why: "the Share Feed command; its result happens to go to the clipboard",
   },
   {
-    file: "wrench/view.ts",
-    tooltip: "Print…",
-    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
-  },
-  {
-    file: "wrench/view.ts",
-    tooltip: "Print Setup…",
-    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
-  },
-  {
-    file: "wrench/view.ts",
-    tooltip: "Duplicate",
-    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
-  },
-  {
-    file: "wrench/view.ts",
-    tooltip: "Options…",
-    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
-  },
-  {
-    file: "wrench/view.ts",
-    tooltip: "Cut",
-    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
-  },
-  {
-    file: "wrench/view.ts",
-    tooltip: "Copy",
-    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
-  },
-  {
-    file: "wrench/view.ts",
-    tooltip: "Paste",
-    why: "a Command declaration (label, not a toolbar button); the title palette and context menus show it, and the defaults scan keeps it off the toolbar",
-  },
-  {
     file: "settings-yorenet/server-view.ts",
     tooltip: "History",
     why: "a per-row button in the Live KV table showing that key's stored values",
@@ -135,16 +133,19 @@ function defaultIds(arrayBody: string): string[] {
   return [...arrayBody.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
 }
 
-function defaultViolations(): string[] {
+function defaultViolations(
+  root = APPS,
+  allowed: typeof ALLOWED_DEFAULTS = ALLOWED_DEFAULTS,
+): string[] {
   const found: string[] = [];
-  for (const path of [...sourceFiles(APPS), ...programFiles(APPS)]) {
-    const file = relative(APPS, path);
+  for (const path of [...sourceFiles(root), ...programFiles(root)]) {
+    const file = relative(root, path);
     if (EXEMPT_APPS[file.split("/")[0]!]) continue;
     const text = readFileSync(path, "utf8");
     for (const match of text.matchAll(TOOLBAR_DEFAULTS)) {
       for (const id of defaultIds(match[1]!)) {
         if (!FORBIDDEN_DEFAULT.test(id)) continue;
-        if (ALLOWED_DEFAULTS.some((a) => a.file === file && a.id === id)) continue;
+        if (allowed.some((a) => a.file === file && a.id === id)) continue;
         const line = text.slice(0, match.index).split("\n").length;
         found.push(`${file}:${line} default "${id}"`);
       }
@@ -159,6 +160,12 @@ function violations(): string[] {
     const file = relative(APPS, path);
     if (EXEMPT_APPS[file.split("/")[0]!]) continue;
     const text = readFileSync(path, "utf8");
+    for (const match of text.matchAll(COMMAND_TOOL_BUTTON)) {
+      const label = match[1]!;
+      if (!FORBIDDEN.test(label)) continue;
+      const line = text.slice(0, match.index).split("\n").length;
+      found.push(`${file}:${line} toolButton() of command "${label}"`);
+    }
     for (const site of TOOLTIP_SITES) {
       for (const match of text.matchAll(site)) {
         const tooltip = match[1]!;
@@ -213,6 +220,48 @@ describe("toolbar rule", () => {
       [...sample.matchAll(site)].map((m) => m[1]!).filter((t) => FORBIDDEN.test(t)),
     );
     expect(hits.sort()).toEqual(["History", "Print (Ctrl+P)", "Undo"]);
+  });
+
+  test("command declarations are skipped, but tooltips in the same file are not", () => {
+    const sample = [
+      `declare("print", "Print…", "Project", { icon: "printer" });`,
+      `designerEdit("cut", "Cut", "cut");`,
+      `new Command("wrench.x", "Copy")`,
+      `new Button().tooltip("Copy")`,
+      `helper("copy", "Copy", () => {})`,
+    ].join("\n");
+    const hits = TOOLTIP_SITES.flatMap((site) =>
+      [...sample.matchAll(site)].map((m) => m[1]!).filter((t) => FORBIDDEN.test(t)),
+    );
+    expect(hits.sort()).toEqual(["Copy", "Copy"]);
+  });
+
+  test("a forbidden command turned into a button in one expression is caught", () => {
+    const bad = `const c = new Command("a.print", "Print…").icon("printer").toolButton();`;
+    const ok = `const c = new Command("a.find", "Find").toolButton("tool");\nnew Command("a.print", "Print…").icon("x");`;
+    expect([...bad.matchAll(COMMAND_TOOL_BUTTON)].map((m) => m[1])).toEqual(["Print…"]);
+    expect([...ok.matchAll(COMMAND_TOOL_BUTTON)].map((m) => m[1])).toEqual(["Find"]);
+  });
+
+  test("the defaults walk reports a fixture and honours the allowlist", () => {
+    const dir = mkdtempSync(join(tmpdir(), "toolbar-rule-"));
+    try {
+      mkdirSync(join(dir, "demo"));
+      writeFileSync(
+        join(dir, "demo", "view.ts"),
+        `window.toolbar(["demo.tool", "demo.print", "edit.copy"], { id: "main" });\n`,
+      );
+      writeFileSync(join(dir, "demo", "p.wap"), `Window.new().toolbar(["demo.help"])\n`);
+      expect(defaultViolations(dir, []).sort()).toEqual([
+        'demo/p.wap:1 default "demo.help"',
+        'demo/view.ts:1 default "demo.print"',
+        'demo/view.ts:1 default "edit.copy"',
+      ]);
+      const allowed = [{ file: "demo/view.ts", id: "demo.print", why: "fixture" }];
+      expect(defaultViolations(dir, allowed)).not.toContain('demo/view.ts:1 default "demo.print"');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("every allowlist entry still matches something", () => {

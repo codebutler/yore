@@ -62,6 +62,8 @@ import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout } from "./scene-layout.ts";
 import type { SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
+import type { ParagraphSelection } from "./skia-paragraph.ts";
+import type { TextRange } from "./text-selection.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
 import {
@@ -162,6 +164,9 @@ export class SkiaPainter {
   clientDecorated: () => boolean = () => false;
   /** The boxes drawn over a PDF page: Find's highlights and the selection. */
   pdfOverlay: (id: WidgetId) => readonly PdfOverlayBox[] = () => [];
+  /** The part of a widget's text the window's selection holds (offsets in
+   *  its paragraph's index space), drawn behind its glyphs. */
+  textSelection: (id: WidgetId) => TextRange | null = () => null;
   hoveredLink: (id: WidgetId) => number | null = () => null;
   /** A VectorCanvas text the shaper refused; the renderer routes it to its
    *  degradation sink. */
@@ -507,6 +512,19 @@ export class SkiaPainter {
       canvas.restore();
       paint.delete();
     }
+  }
+
+  /** The window selection's part of a widget's text, filled in the accent
+   *  as the DOM's `::selection` and a PDF page's selection are. */
+  #selectionFill(id: WidgetId, foreground: RgbColor): ParagraphSelection | null {
+    const range = this.textSelection(id);
+    return range
+      ? {
+          from: range.start,
+          to: range.end,
+          color: this.#color({ token: "accent", opacity: 0.3 }, foreground),
+        }
+      : null;
   }
 
   #color(value: ThemeColor, inherited: RgbColor): Float32Array {
@@ -1668,6 +1686,8 @@ export class SkiaPainter {
                     );
                   },
                 },
+                null,
+                this.#selectionFill(id, foreground),
               );
             } finally {
               canvas.restore();
@@ -1710,6 +1730,7 @@ export class SkiaPainter {
                     }
                   : null,
                 item.textWrap ?? null,
+                this.#selectionFill(id, foreground),
               );
             } finally {
               canvas.restore();

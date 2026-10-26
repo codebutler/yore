@@ -261,7 +261,7 @@ menu is `dock.viewMenu()` — one checkable item per registered panel
 toggle button per panel. It is `dock.panelsButton(shortcut?)` (the standard
 icon menu button with the caret; pass the hint if the app binds a key), and it
 is the LAST child of the app's status bar, at its trailing edge — never on a
-toolbar, which carries the app's tools. Burst, Wrench and Viewer place it there.
+toolbar, which carries the app's tools. Burst, Wrench, Viewer, Filer and Beacon place it there.
 
 **Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
 into a » menu button (the caret standard) and come back when there is room.
@@ -619,8 +619,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
 
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
-  work — today that is Burst, Wrench and Viewer (its Pages/Contents/Find
-  panels, at Eric's direction), and nothing else.** A sidebar,
+  work — today that is Burst, Wrench, and, at Eric's direction, Viewer
+  (Pages/Contents/Find), Filer (Places/Preview) and Beacon (Feeds, beside a
+  plain list/reader `SplitView`), and nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
   Do not reach for `DockLayout` to build a sidebar. `DockLayout`
   (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
@@ -823,7 +824,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   menu or arrowing past the edge scrolls the run to it. One shared
   implementation, `TabStripOverflow` over the pure `tab-overflow.ts` — never
   hand-roll a tab chevron; `localStorage["yore.tabs.overflowDebug"]="1"`
-  traces it (`[tabs-overflow]`). Wrench's New Project dialog and help's
+  traces it (`[tabs-overflow]`). The document dialog (`sdk/system/documents/internal/document-dialog.ts`) and help's
   Contents/Index are the reference uses — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned tab list of
@@ -1113,8 +1114,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   null)` and `.beginRename()`. The caller resolves the glyph and badges
   (glyphForEntry, the VFS, folder-sync); `beginRename()` resolves with the
   new name, or null. The editable name, `IconGridLabel`, is the desktop's
-  (`sdk/gui/desktop.ts`: desktop icons, Filer's list and column rows). Filer's icon mode and Wrench's New Project
-  Existing tab draw it — use it for any file grid instead of re-spelling the
+  (`sdk/gui/desktop.ts`: desktop icons, Filer's list and column rows). Filer's icon mode draws it — use it for any file grid instead of re-spelling the
   28/24 glyph + 76px label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer; it keeps its
   own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a `ListViewItem` row by default (label,

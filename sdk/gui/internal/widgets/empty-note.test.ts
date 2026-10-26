@@ -19,6 +19,7 @@ import { ToolPalette } from "./tool-palette.ts";
 import { Tree } from "./tree.ts";
 import { ListView } from "./list-view.ts";
 import type { Widget } from "./widget.ts";
+import { signal } from "../../../std/signal.ts";
 
 /** Every EmptyState anywhere under `root`. */
 function notes(root: Widget): EmptyState[] {
@@ -102,5 +103,21 @@ describe("a record-driven widget's empty note", () => {
     const dock = new DockLayout().empty("No panels");
     dock.center(new Text("work"));
     expect(shown(dock)).toBeNull();
+  });
+
+  test("bindEmpty keeps following its text and the items after the text changes", () => {
+    // The note is made inside bindEmpty's effect the first time; its own
+    // bindings must outlive that effect's next run.
+    const text = signal("No posts");
+    const rows = signal([{ id: "a", label: "A" }]);
+    const list = new ListView<string>().bindEmpty(text).bindRows(rows);
+    expect(shown(list)).toBeNull();
+    text.set("You haven't posted");
+    rows.set([]);
+    expect(shown(list)).toBe("You haven't posted");
+    text.set("Nothing matches");
+    expect(shown(list)).toBe("Nothing matches");
+    rows.set([{ id: "b", label: "B" }]);
+    expect(shown(list)).toBeNull();
   });
 });

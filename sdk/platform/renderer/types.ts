@@ -2350,6 +2350,10 @@ export interface WidgetRenderer<TTarget, TTree>
   /** Executes the retained mechanical key behavior after shared public and
    * shortcut stages. It must not re-enter the host key-input sink. */
   keyDefault?(tree: TTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult;
+  /** The renderer's default for a key while nothing in the tree has focus
+   * (after shared public and shortcut stages): a renderer that keeps a text
+   * selection of its own copies it here. */
+  unfocusedKeyDefault?(tree: TTree, sample: KeyValueSample): KeyDefaultResult;
   /** Prepare correlation before allowing the original native Button key default. */
   prepareButtonKey?(tree: TTree, correlation: NativeButtonKeyCorrelation): void;
   requestButtonActivation?(tree: TTree, id: WidgetId, operation: number): void;

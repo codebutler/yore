@@ -296,10 +296,10 @@ function emptyState(): WidgetState {
 
 function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   if (node._root !== root) invalidateTooltip(node);
-  if (node._root !== root) {
-    node._root?.unindexNode(node);
-    root?.indexNode(node);
-  }
+  if (node._root !== root) node._root?.unindexNode(node);
+  // A disposal callback can rescue a descendant from a subtree just removed
+  // from this root's index. Reassert membership even on a same-root move.
+  root?.indexNode(node);
   node._root = root;
   node._detachedRoot = null;
   // Recompute only while attached. Clearing the root on dispose must keep

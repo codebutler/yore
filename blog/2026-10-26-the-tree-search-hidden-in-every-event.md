@@ -37,6 +37,13 @@ from the old map and inserts them into the new one. Content-generation swaps,
 including hot reload, use the same child disposal and attachment paths. The
 normal lookup is now a `Map.get`, independent of tree size.
 
+The first pass missed one unusual move. Disposal removes a subtree's entries
+before running child cleanups; a cleanup can rescue another child by attaching
+it elsewhere under the **same** root. Its old and new root pointers match, but
+its ID was just removed from the map. Reasserting membership on every attach,
+including a same-root attach, handles that case. A regression test now makes a
+cleanup rescue a sibling and dispatches to the survivor.
+
 The map is deliberately checked against the actual tree when
 `localStorage["yore.kernel.indexDebug"] = "1"` is set before a reload. In that
 mode, every lookup performs a full DFS and throws on a mismatch. It makes a

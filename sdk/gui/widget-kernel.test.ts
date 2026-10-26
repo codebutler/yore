@@ -119,6 +119,23 @@ describe("widget kernel", () => {
     expect(calls).toEqual([]);
   });
 
+  test("node lookup keeps a descendant rescued by disposal cleanup", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const victim = new WidgetNode("column");
+    const calls: string[] = [];
+    const survivor = new WidgetNode("text-field").onInputEvent(() => calls.push("survived"));
+    const departing = new WidgetNode("column").own(() => root.append(survivor));
+    victim.append(departing).append(survivor);
+    root.append(victim).mount(renderer, "desktop");
+
+    victim.dispose();
+    expect(survivor.parent).toBe(root);
+    expect(survivor.lifecycle).toBe("mounted");
+    renderer.emit({ type: "input", id: survivor.id, value: "still here" });
+    expect(calls).toEqual(["survived"]);
+  });
+
   test("node lookup follows keyed each reorder and removal", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column");

@@ -580,9 +580,9 @@ test("drawing-time root replacement aborts the stale frame and schedules the rep
     );
   };
   try {
-    expect(() => current.scheduler.advance(0)).toThrow(
-      "composition changed during frame observation",
-    );
+    // A legal race, not a failure: the frame is skipped without throwing
+    // out of the animation frame (which reached the desktop crash screen).
+    expect(() => current.scheduler.advance(0)).not.toThrow();
     expect(current.host.rootCount).toBe(1);
     expect(current.scheduler.pending).toBe(1);
     current.scheduler.advance(0);
@@ -612,9 +612,9 @@ test("a callback removing a later root is rejected before that stale root is obs
     laterMount.dispose();
   };
   try {
-    expect(() => current.scheduler.advance(0)).toThrow(
-      "composition changed during frame observation",
-    );
+    // A legal race, not a failure: the frame is skipped without throwing
+    // out of the animation frame (which reached the desktop crash screen).
+    expect(() => current.scheduler.advance(0)).not.toThrow();
     expect(reads).toBe(1);
     expect(current.host.rootCount).toBe(1);
     expect(current.scheduler.pending).toBe(1);
@@ -1399,6 +1399,23 @@ test("acquired frame release runs immediately after paint failure without presen
   }
 });
 
+test("a frame skipped for a composition change releases without presenting", async () => {
+  const current = await acquiredHostFixture();
+  try {
+    const draw = current.host.renderer.drawSurface.bind(current.host.renderer);
+    let skip = true;
+    current.host.renderer.drawSurface = (...args) => {
+      if (!skip) return draw(...args);
+      skip = false;
+      return false;
+    };
+    expect(() => current.host.drawNow()).not.toThrow();
+    expect(current.events).toEqual(["acquire:0", "release:0"]);
+  } finally {
+    current.dispose();
+  }
+});
+
 test("acquisition remains guarded against recursive draws and geometry mutation", async () => {
   let current!: Awaited<ReturnType<typeof acquiredHostFixture>>;
   current = await acquiredHostFixture({
@@ -1426,6 +1443,7 @@ test("disposal during acquisition releases returned frame without painting or pr
   current = await acquiredHostFixture({ acquire: () => current.host.dispose() });
   current.host.renderer.drawSurface = () => {
     paints++;
+    return true;
   };
   try {
     expect(() => current.host.drawNow()).toThrow("disposed during acquisition");
@@ -1525,6 +1543,7 @@ test("failed acquisition owns no renderer receipt and never attempts presentatio
   let paints = 0;
   current.host.renderer.drawSurface = () => {
     paints++;
+    return true;
   };
   try {
     expect(() => current.host.drawNow()).toThrow(failure);

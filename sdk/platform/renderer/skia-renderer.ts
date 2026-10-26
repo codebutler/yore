@@ -1,6 +1,5 @@
 import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
-import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import type { TypographyState } from "./types.ts";
 import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
 import { replayPicture, type FontSpec } from "../drawing/surfaces.ts";
@@ -33,7 +32,7 @@ import { windowMoveProgress } from "./window-motion.ts";
 import { inverseTransformPoint, isIdentityTransform, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
-import { paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
+import { clientBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaSurface as Surface,
@@ -125,6 +124,7 @@ import {
 import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
+import { frameDebug, frameDebugUnmount } from "./skia-frame-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
 import {
   skiaScrollbarGeometry,
@@ -505,7 +505,6 @@ export class SkiaTree {
       start: number;
       offset: number;
       drag: boolean;
-      size: number;
     }
   >();
   readonly buttonPointerOperations = new Map<
@@ -1268,9 +1267,20 @@ export class SkiaTree {
       inlineParagraph: (value, style, width, styled, requests) => {
         const paragraph = this.target.text.editingLayout(value, style, width, undefined, styled);
         try {
+          // A run's boxes stop at each line's last visible character: white
+          // space a line ends with hangs past the edge, as in CSS, and makes
+          // no box (nor scrollable overflow). An all-space run keeps its own.
+          const lines = paragraph.getLineMetrics();
           return {
             height: paragraph.height,
-            ranges: requests.map(({ start, end }) => paragraph.ranges(start, end)),
+            ranges: requests.map(({ start, end }) => {
+              const visible = lines.flatMap((line) => {
+                const from = Math.max(start, line.startIndex);
+                const to = Math.min(end, line.endExcludingWhitespaces);
+                return to > from ? paragraph.ranges(from, to) : [];
+              });
+              return visible.length ? visible : paragraph.ranges(start, end);
+            }),
             placeholders: paragraph.placeholders(),
           };
         } finally {
@@ -1331,7 +1341,7 @@ export class SkiaTree {
       seen.add(node.id);
       const item = this.layout.get(node.id);
       if (item.layout.hidden) return;
-      const box = paddingBoxRect(item.rect, item.paint);
+      const box = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
       const width = Math.round(box.width),
         height = Math.round(box.height);
       if (!(width > 0 && height > 0)) return;
@@ -1367,7 +1377,9 @@ export class SkiaTree {
         const item = this.scene.has(root) ? this.layout.get(root) : null;
         viewports.set(
           root,
-          item && !item.layout.hidden ? paddingBoxRect(item.rect, item.paint) : null,
+          item && !item.layout.hidden
+            ? clientBoxRect(item.rect, item.paint, item.scrollbarGutter)
+            : null,
         );
       }
       return viewports.get(root)!;
@@ -1411,7 +1423,8 @@ export class SkiaTree {
   scrollMetrics(id: WidgetId) {
     const item = this.layout.get(id),
       offset = this.scrollOffsets.get(id);
-    const { left, top, width, height } = paddingBoxRect(item.rect, item.paint);
+    // The client box: content scrolls beside the bars, never under them.
+    const { left, top, width, height } = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
     const paddingRight = item.layout.paddingRight ?? item.layout.padding?.right ?? 0;
     const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
     let right = left + width;
@@ -2289,46 +2302,63 @@ export class SkiaWidgetRenderer
     );
   }
 
-  draw(tree: SkiaTree): void {
-    this.drawSurface(tree.target, [tree]);
+  draw(tree: SkiaTree): boolean {
+    return this.drawSurface(tree.target, [tree]);
   }
 
-  /** Compose roots back-to-front, clearing and presenting the surface once. */
+  /** The observation step a frame is running, for `[skia-frame]` logs. */
+  #observing: string | null = null;
+
+  /** Compose roots back-to-front, clearing and presenting the surface once.
+   *  Returns false, touching no pixels, when observing a root ran a callback
+   *  that retired or replaced one of `trees`: the caller skips presenting this
+   *  frame and draws the next one with the current roots. */
   drawSurface(
     target: Pick<SkiaTarget, "kit" | "surface" | "scale" | "palette">,
     trees: readonly SkiaTree[],
     effects?: SkiaWindowEffects,
-  ): void {
+  ): boolean {
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
     for (const tree of trees)
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia tree is unmounted");
-    for (const tree of trees) {
-      // A prior root's observation may synchronously retire a later member.
-      // Reject before observing or preparing that stale generation.
-      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
-        throw new Error("Skia composition changed during frame observation");
-      if (
-        tree.target.surface !== target.surface ||
-        tree.target.kit !== target.kit ||
-        tree.target.scale !== target.scale
-      )
-        throw new Error("Composed Skia roots must share a surface, engine, and scale");
-      if (tree.widgetMotion.active) tree.flush();
-      this.observeProgressMotion(tree);
-      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
-        throw new Error("Skia composition changed during frame observation");
-      this.#preparePointerPresentation(tree);
-      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
-        throw new Error("Skia composition changed during frame observation");
-    }
+    const current = (tree: SkiaTree) =>
+      !tree.stopped && this.#trees.get(tree.scene.rootId) === tree;
     // Observation can synchronously publish semantic events. A callback may
-    // dispose a root or replace the same root id; never paint the stale
-    // generation after that callback returns.
-    for (const tree of trees)
-      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
-        throw new Error("Skia composition changed during frame observation");
+    // dispose a root or replace the same root id; never observe or paint the
+    // stale generation after that callback returns.
+    const changed = (tree: SkiaTree, step: string) => {
+      frameDebug("frame skipped: composition changed during observation", {
+        root: tree.scene.rootId,
+        step,
+      });
+      return false;
+    };
+    try {
+      for (const tree of trees) {
+        // A prior root's observation may synchronously retire a later member.
+        if (!current(tree)) return changed(tree, "before observation");
+        if (
+          tree.target.surface !== target.surface ||
+          tree.target.kit !== target.kit ||
+          tree.target.scale !== target.scale
+        )
+          throw new Error("Composed Skia roots must share a surface, engine, and scale");
+        this.#observing = "flush";
+        if (tree.widgetMotion.active) tree.flush();
+        if (!current(tree)) return changed(tree, "flush");
+        this.#observing = "progress motion";
+        this.observeProgressMotion(tree);
+        if (!current(tree)) return changed(tree, "progress motion");
+        this.#observing = "pointer presentation";
+        this.#preparePointerPresentation(tree);
+        if (!current(tree)) return changed(tree, "pointer presentation");
+      }
+    } finally {
+      this.#observing = null;
+    }
+    for (const tree of trees) if (!current(tree)) return changed(tree, "after observation");
     const { kit, surface, scale, palette } = target;
     for (const text of new Set(trees.map((tree) => tree.target.text))) text.beginFrame();
     const canvas = surface.getCanvas();
@@ -2370,6 +2400,7 @@ export class SkiaWidgetRenderer
       this.#presented = null;
     }
     this.#deliverWorkerFrames(presented, trees);
+    return true;
   }
 
   /** Mirror sources painted during the current frame (null outside a frame). */
@@ -2487,7 +2518,7 @@ export class SkiaWidgetRenderer
       const local = inverseTransformPoint(item.transform, point);
       if (!local) return;
       const { layout } = item;
-      const rect = paddingBoxRect(item.rect, item.paint);
+      const rect = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
       const clipX = layout.overflowX && layout.overflowX !== "visible";
       const clipY = layout.overflowY && layout.overflowY !== "visible";
       if (clipX && (local.x < rect.left || local.x >= rect.right)) return;
@@ -3543,26 +3574,9 @@ export class SkiaWidgetRenderer
     if (pointer)
       for (const id of path) {
         const item = tree.layout.get(id);
-        if (item.paint.scrollbar === "none") continue;
-        const overflowX = item.layout.overflowX ?? "visible";
-        const overflowY = item.layout.overflowY ?? "visible";
-        if (
-          overflowX !== "auto" &&
-          overflowX !== "scroll" &&
-          overflowY !== "auto" &&
-          overflowY !== "scroll"
-        )
-          continue;
+        if (!item.scrollbarGutter) continue;
         const point = this.#sliderPoint(tree, id, pointer);
         if (!point) continue;
-        const thinScope = path
-          .slice(path.indexOf(id))
-          .some((ancestor) => tree.layout.get(ancestor).paint.scrollbars === "thin");
-        const size = tree.painter.paperScrollbar()
-          ? SCROLLBAR_DEFAULTS.paper.size
-          : item.paint.scrollbar === "thin" || thinScope
-            ? SCROLLBAR_DEFAULTS.thinSize
-            : SCROLLBAR_DEFAULTS.size;
         const offset = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
         const geometry = skiaScrollbarGeometry(
           {
@@ -3570,9 +3584,7 @@ export class SkiaWidgetRenderer
             scrollLeft: offset.left,
             scrollTop: offset.top,
           },
-          overflowX,
-          overflowY,
-          size,
+          item.scrollbarGutter,
         );
         const hit = skiaScrollbarHover(geometry, point);
         if (hit) {
@@ -4099,9 +4111,7 @@ export class SkiaWidgetRenderer
           const item = tree.layout.get(held.id);
           const geometry = skiaScrollbarGeometry(
             { ...metrics, scrollLeft: 0, scrollTop: 0 },
-            item.layout.overflowX ?? "visible",
-            item.layout.overflowY ?? "visible",
-            held.size,
+            item.scrollbarGutter,
           );
           const bar = held.axis === "vertical" ? geometry.vertical : geometry.horizontal;
           if (bar) {
@@ -4135,33 +4145,14 @@ export class SkiaWidgetRenderer
       x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
     for (const id of path) {
       const item = tree.layout.get(id);
-      if (item.paint.scrollbar === "none") continue;
-      const overflowX = item.layout.overflowX ?? "visible";
-      const overflowY = item.layout.overflowY ?? "visible";
-      if (
-        overflowX !== "auto" &&
-        overflowX !== "scroll" &&
-        overflowY !== "auto" &&
-        overflowY !== "scroll"
-      )
-        continue;
+      if (!item.scrollbarGutter) continue;
       const point = this.#sliderPoint(tree, id, sample);
       if (!point) continue;
-      const scope = path
-        .slice(path.indexOf(id))
-        .some((ancestor) => tree.layout.get(ancestor).paint.scrollbars === "thin");
-      const size = tree.painter.paperScrollbar()
-        ? SCROLLBAR_DEFAULTS.paper.size
-        : item.paint.scrollbar === "thin" || scope
-          ? SCROLLBAR_DEFAULTS.thinSize
-          : SCROLLBAR_DEFAULTS.size;
       const metrics = tree.scrollMetrics(id);
       const offset = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
       const geometry = skiaScrollbarGeometry(
         { ...metrics, scrollLeft: offset.left, scrollTop: offset.top },
-        overflowX,
-        overflowY,
-        size,
+        item.scrollbarGutter,
       );
       const hit = (bar: SkiaScrollbarAxis | null, axis: "horizontal" | "vertical") => {
         if (!bar || !contains(bar.track, point.x, point.y)) return false;
@@ -4179,7 +4170,6 @@ export class SkiaWidgetRenderer
           start: coordinate,
           offset: current,
           drag,
-          size,
         });
         if (!drag) {
           const delta =
@@ -4206,7 +4196,6 @@ export class SkiaWidgetRenderer
           start: point.y,
           offset: offset.top,
           drag: false,
-          size,
         });
         return true;
       }
@@ -6996,6 +6985,7 @@ export class SkiaWidgetRenderer
     // Drag leave callbacks can retire this root again or mount a replacement.
     // Publish retirement before invoking them, then clean up this exact tree.
     tree.stopped = true;
+    if (this.#observing !== null) frameDebugUnmount(tree.scene.rootId, this.#observing);
     this.#cancelFrameMotion(tree);
     if (this.#externalDrop?.tree === tree) {
       this.#externalDrop = null;

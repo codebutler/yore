@@ -247,6 +247,8 @@ export async function startGecko(
   const audio = new GeckoAudioOutput();
 
   let disposed = false;
+  // The engine's theme asset URL base (`themeAssetBase`), once it is up.
+  let themeAssetBase: string | null = null;
   let ready!: () => void;
   let failed!: (error: Error) => void;
   const started = new Promise<void>((resolve, reject) => {
@@ -521,6 +523,7 @@ export async function startGecko(
         break;
       case "ready":
         engineUp = true;
+        themeAssetBase = typeof data.themeAssetBase === "string" ? data.themeAssetBase : null;
         ready();
         break;
       case "fatal":
@@ -745,8 +748,9 @@ export async function startGecko(
     await started;
     signal.throwIfAborted();
     // The page's form controls, scrollbars and popups in the desktop's look.
-    const theme = connectGeckoTheme((value: GeckoTheme) =>
-      command<void>("theme", value).catch(() => {}),
+    const theme = connectGeckoTheme(
+      (value: GeckoTheme) => command<void>("theme", value).catch(() => {}),
+      themeAssetBase,
     );
     owned.push(() => theme.dispose());
     await theme.ready.catch(() => {});

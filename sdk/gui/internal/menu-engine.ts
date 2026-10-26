@@ -886,10 +886,15 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     row.child(chip);
   }
   // `&Open` underlines the O; typing O while the menu is open chooses it.
+  // A menu is as wide as its longest row, so the label grows from its own
+  // width (flex-basis auto) and never wraps. `grow()`'s zero basis gave the
+  // label no width under Yoga: Skia's menus stayed at their 120px minimum,
+  // long rows wrapped, and the menu was placed by a stale height.
   const label = new Text()
     .style("inline")
     .text(captionContent(it.label ?? "").content)
-    .grow();
+    .growAuto()
+    .nowrap();
   row.child(label);
   if (it.trailingIcon) {
     row.child(it.trailingIcon.opacity(0.55));

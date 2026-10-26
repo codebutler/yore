@@ -29,7 +29,14 @@ import {
   MENU_CARET_TRAILING,
   WINDOW_FOREGROUND,
 } from "./widget-defaults.ts";
-import { roundedBox, paddingBoxRect, spreadRoundedBox, type RoundedBox } from "./box-geometry.ts";
+import {
+  clientBoxRect,
+  roundedBox,
+  paddingBoxRect,
+  spreadRoundedBox,
+  type RoundedBox,
+  type ScrollbarGutter,
+} from "./box-geometry.ts";
 import type {
   SkiaCanvas as Canvas,
   SkiaApi as CanvasKit,
@@ -260,12 +267,10 @@ export class SkiaPainter {
     canvas: Canvas,
     paint: Paint,
     metrics: SkiaScrollbarMetrics,
-    overflowX: "visible" | "hidden" | "auto" | "scroll",
-    overflowY: "visible" | "hidden" | "auto" | "scroll",
-    size: number,
+    gutter: ScrollbarGutter,
     hover: SkiaScrollbarHover | null,
   ): void {
-    const geometry = skiaScrollbarGeometry(metrics, overflowX, overflowY, size);
+    const geometry = skiaScrollbarGeometry(metrics, gutter);
     if (!geometry.vertical && !geometry.horizontal) return;
     paint.setStyle(this.kit.PaintStyle.Fill);
     const S = SCROLLBAR_DEFAULTS;
@@ -281,6 +286,8 @@ export class SkiaPainter {
       if (rect.width <= 0 || rect.height <= 0) return;
       const path = this.kit.Path.MakeFromSVGString(SCROLLBAR_CHEVRONS[direction]);
       if (!path) return;
+      // The bar's thickness: a short button still draws a whole chevron.
+      const size = direction === "up" || direction === "down" ? rect.width : rect.height;
       canvas.save();
       try {
         canvas.translate(rect.left + (rect.width - size) / 2, rect.top + (rect.height - size) / 2);
@@ -913,7 +920,7 @@ export class SkiaPainter {
       );
       if (bodies.length === 1) frameBodies.add(bodies[0]);
     });
-    const visit = (id: typeof scene.rootId, inherited: RgbColor, thinScope = false) => {
+    const visit = (id: typeof scene.rootId, inherited: RgbColor) => {
       const node = scene.get(id),
         item = layout.get(id);
       let style = item.paint;
@@ -1716,6 +1723,16 @@ export class SkiaPainter {
               !!style.radius,
             );
           }
+          // Content scrolls beside the bars, which then paint in the gutter.
+          const gutterClip = item.scrollbarGutter !== undefined && ownOverflowClip;
+          if (gutterClip) {
+            canvas.save();
+            canvas.clipRect(
+              this.#rect(clientBoxRect(rect, style, item.scrollbarGutter)),
+              this.kit.ClipOp.Intersect,
+              false,
+            );
+          }
           for (const child of scene.paintChildren(id)) {
             const childNode = scene.get(child);
             if (childNode.kind === "window-body" && frameBodies.has(child)) {
@@ -1723,32 +1740,21 @@ export class SkiaPainter {
               canvas.save();
               try {
                 canvas.clipRect(this.#rect(viewport), this.kit.ClipOp.Intersect, false);
-                visit(child, foreground, thinScope || style.scrollbars === "thin");
+                visit(child, foreground);
               } finally {
                 canvas.restore();
               }
-            } else visit(child, foreground, thinScope || style.scrollbars === "thin");
+            } else visit(child, foreground);
           }
-          if (
-            style.scrollbar !== "none" &&
-            (item.layout.overflowX === "auto" ||
-              item.layout.overflowX === "scroll" ||
-              item.layout.overflowY === "auto" ||
-              item.layout.overflowY === "scroll")
-          ) {
+          if (gutterClip) canvas.restore();
+          if (item.scrollbarGutter) {
             const metrics = this.scrollMetrics(id);
             if (metrics)
               this.#scrollbars(
                 canvas,
                 paint,
                 metrics,
-                item.layout.overflowX ?? "visible",
-                item.layout.overflowY ?? "visible",
-                this.paperScrollbar()
-                  ? SCROLLBAR_DEFAULTS.paper.size
-                  : style.scrollbar === "thin" || thinScope || style.scrollbars === "thin"
-                    ? SCROLLBAR_DEFAULTS.thinSize
-                    : SCROLLBAR_DEFAULTS.size,
+                item.scrollbarGutter,
                 this.scrollbarHover(id),
               );
           }

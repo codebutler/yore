@@ -124,9 +124,13 @@ export function createCanvasUiEnvironment(
     cancelFrame = browser.services.scheduler.frame(() => {
       cancelFrame = null;
       if (surface) {
-        renderer.drawSurface(target, tree ? [tree] : []);
-        presentation?.present();
-        if (tree?.visible && tree.painter.animating) invalidate();
+        // False when observing the root retired it; its unmount clears
+        // `tree`, so the next frame draws whatever is mounted then.
+        if (!renderer.drawSurface(target, tree ? [tree] : [])) invalidate();
+        else {
+          presentation?.present();
+          if (tree?.visible && tree.painter.animating) invalidate();
+        }
       }
     });
   };
@@ -224,7 +228,8 @@ export function createCanvasUiEnvironment(
       if (disposed || !tree || tree.stopped || !surface || !presentation)
         throw new Error("Canvas surface is unavailable");
       const scale = browser.services.geometry.read().scale;
-      renderer.drawSurface({ kit, surface, scale, palette }, [tree]);
+      if (!renderer.drawSurface({ kit, surface, scale, palette }, [tree]))
+        throw new Error("Canvas content changed while printing; try again");
       presentation.present();
       const rect = tree.visualRect(id);
       const crop = canvasPrintCrop(rect, canvas, scale);

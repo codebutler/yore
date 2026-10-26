@@ -1,0 +1,19 @@
+blog/2026-10-26-one-dialog-to-open-them-all.md
+  s_c423a453a619a6::t_131fee8ca87ae0 1-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc506c34dae39f95da8ba1f91697d70118daaa46",
+  "prompts": {},
+  "sessions": {
+    "s_c423a453a619a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "435ca870-25d1-4e26-a112-2841f15ca418",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

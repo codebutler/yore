@@ -2882,6 +2882,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `text=(_)` (Wren) — `text=(value as String or Run or List(of String or Run) or Signal(of String or Run or List(of String or Run)) or Computed(of String or Run or List(of String or Run)) or (Fn() as String or Run or List(of String or Run)))`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `tooltip` (Wren) — `tooltip as String`. Sets the text shown when the pointer rests on the widget.
 - `tooltip=(_)` (Wren) — `tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text shown when the pointer rests on the widget.
+- `editOperations` (Wren) — `editOperations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")`. Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own.
+- `editOperations=(_)` (Wren) — `editOperations=(value as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all") or Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")))`. Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own.
 - `items` (Wren) — `items as "start" or "center" or "end" or "stretch" or "baseline"`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `items=(_)` (Wren) — `items=(value as "start" or "center" or "end" or "stretch" or "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `justify` (Wren) — `justify as "start" or "center" or "end" or "between" or "around"`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
@@ -2943,6 +2945,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `tabKey(_)` → `gui/toolkit.Widget.tabKey` — `tabKey(mode as "traverse" or "input")`. Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.
 - `focusStop()` → `gui/toolkit.Widget.focusStop` — `focusStop()`. Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.
 - `keepFocusOnPress()` → `gui/toolkit.Widget.keepFocusOnPress` — `keepFocusOnPress()`. Leaves the focus where it is when the widget is pressed: a toolbar button that acts on the focused editor does not take the focus from it. Tab still reaches it.
+- `editOperations(_)` → `gui/toolkit.Widget.editOperations` — `editOperations(operations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all"))`. Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own.
+- `getEditOperations()` → `gui/toolkit.Widget.getEditOperations` — `getEditOperations() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")`. The standard editing commands this widget performs now (a reactive read).
+- `bindEditOperations(_)` (Wren) — `bindEditOperations(signal as Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")))`. Follows a signal with the standard editing commands this widget performs.
 - `bindTooltip(_)` (Wren) — `bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the widget's tooltip.
 - `ariaLabel(_)` → `gui/toolkit.Widget.ariaLabel` — `ariaLabel(value as String)`. Sets the name a screen reader says for the widget.
 - `role(_)` → `gui/toolkit.Widget.role` — `role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "table" or "rowgroup" or "cell" or "columnheader" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem")`. What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.
@@ -3270,6 +3275,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `each(_,_)` (Wren) — `each(of T)(items as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T))`. Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.
 - `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn as Fn(WordSample))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn as Fn(WidgetLinkEvent))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
+- `onEditCommand(_)` → `gui/toolkit.Widget.onEditCommand` — `onEditCommand(fn as Fn(WidgetEditCommandEvent))`. A standard editing command (Undo, Copy…) went to this widget: the operation to perform.
 - `onItemReorder(_)` → `gui/toolkit.Widget.onItemReorder` — `onItemReorder(fn as Fn(ItemReorder))`. An item of this strip was dropped at another place in it (see `reorderable`).
 - `onItemAdopt(_)` → `gui/toolkit.Widget.onItemAdopt` — `onItemAdopt(fn as Fn(ItemAdopt))`. An item dragged from another strip of the same `mime` was dropped here. A strip with no handler refuses such drags.
 - `onOutsidePress(_)` → `gui/toolkit.Widget.onOutsidePress` — `onOutsidePress(fn as Fn(OutsidePressSample))`. A press landed outside the widget (while `outsidePress` is on): where, and the widgets it hit, nearest first.
@@ -4284,6 +4290,13 @@ A span of selected text: from start up to (not including) end, and which way it 
 What a Widget's Link event carries.
 
 - `href` — `href as String`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WidgetEditCommandEvent (value, import "gui/toolkit")
+
+What a Widget's EditCommand event carries.
+
+- `operation` — `operation as "undo" or "redo" or "cut" or "copy" or "paste" or "select-all"`. A standard editing command (Undo, Copy…) went to this widget: the operation to perform.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetPointerEvent (value, import "gui/toolkit")

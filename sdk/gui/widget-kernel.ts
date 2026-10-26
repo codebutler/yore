@@ -11,7 +11,9 @@ import {
   TextEditingSession,
   editingPosition,
   type TextEditingCarry,
+  type TextEditState,
 } from "./internal/text-editing.ts";
+import { textEditsChanged, watchTextEdits } from "./internal/edit-operations.ts";
 import type { EditingRequest, EditingPresentation } from "../platform/renderer/editing-contract.ts";
 // Renderer-independent widget kernel (#950).
 //
@@ -919,6 +921,14 @@ export class WidgetNode {
     const view = this._root.editing(this.id, request);
     this._root.queue({ type: "content", id: this.id, changes: {} });
     return view;
+  }
+
+  /** The standard Edit commands' view of this text widget's editing session
+   *  (its selection and undo state), or null when it is not mounted or its
+   *  renderer edits it natively (a DOM text field). A reactive read: it
+   *  follows the session's edits. `applyEditing` performs on that session. */
+  protected textEditState(): TextEditState | null {
+    return this._root?.textEditState(this) ?? null;
   }
 
   protected onCodeEditorChangeEvent(
@@ -4850,6 +4860,26 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     } satisfies RichEditingHost);
   }
 
+  /** See `WidgetNode.textEditState`. */
+  textEditState(node: WidgetNode): TextEditState | null {
+    const id = node.id;
+    if (this.#stopped || node._root !== this || node.lifecycle !== "mounted") return null;
+    // A code editor always edits through a session here; a field only when
+    // the renderer runs the shared executor (the DOM's are native inputs).
+    const shared =
+      node.kind === "code-editor" ||
+      ((node.kind === "text-field" || node.kind === "text-area") &&
+        this.renderer.inputConfig?.editingExecutor === "shared");
+    if (!shared) return null;
+    watchTextEdits(node);
+    const owner = this.#editors.get(id);
+    if (owner && owner.generation === node._attachmentGeneration) return owner.session.editState();
+    // No input has reached it yet: no selection, nothing to undo.
+    const code = widgetKernel(node).state.content.codeEditor;
+    const text = code?.document ?? widgetKernel(node).state.control.value ?? "";
+    return { selected: "", length: text.length, canUndo: false, canRedo: false };
+  }
+
   editing(id: WidgetId, request: EditingRequest): EditingPresentation {
     const node = this.#find(id);
     if (!node || this.#stopped || node._root !== this)
@@ -4956,6 +4986,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     }
     if (code && presentation.hoverChanged && node._root === this && !this.#stopped)
       this.#dispatch({ type: "code-editor-hover", id, hover: presentation.hover });
+    // The Edit commands' enabled state follows the session.
+    textEditsChanged(node);
     return presentation;
   }
 

@@ -973,12 +973,22 @@ export class Window extends WindowBody {
           inText: event.inText ?? false,
           inLocalControl: event.inLocalControl ?? false,
         };
-        for (const command of untrack(() => this.#commands.get())) {
-          for (const chord of command.getShortcuts()) {
-            if (!chordMatches(parseChord(chord), sample)) continue;
-            // A disabled command leaves its key for whoever is next.
-            if (!command.run()) continue;
-            return { type: "consume" };
+        // A chord that names the Shift a press has beats one that leaves it
+        // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
+        // never Undo's ⌘Z, even while there is nothing to redo.
+        let exactMatch = false;
+        for (const exact of [true, false]) {
+          if (!exact && exactMatch) break;
+          for (const command of untrack(() => this.#commands.get())) {
+            for (const chord of command.getShortcuts()) {
+              const parsed = parseChord(chord);
+              if (exact !== (parsed.shift === sample.shift)) continue;
+              if (!chordMatches(parsed, sample)) continue;
+              exactMatch ||= exact;
+              // A disabled command leaves its key for whoever is next.
+              if (!command.run()) continue;
+              return { type: "consume" };
+            }
           }
         }
         return;

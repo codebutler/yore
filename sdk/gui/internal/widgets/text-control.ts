@@ -1,8 +1,18 @@
 // Retained TextControl widget infrastructure (#950).
 
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
-import { effect, type ReadSignal } from "../../../std/signal.ts";
-import { Widget } from "./widget.ts";
+import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { Widget, type EditOperation } from "./widget.ts";
+import {
+  clipboardAvailable,
+  isEditingChord,
+  performSessionEdit,
+  textEditsChanged,
+  watchTextEdits,
+  readEditClipboard,
+  sessionEditOperations,
+  writeEditClipboard,
+} from "../edit-operations.ts";
 
 type TextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
 
@@ -51,6 +61,9 @@ export interface TextRange {
  */
 export class TextControl extends Widget {
   readonly #inputHandlers: Array<(value: string) => void> = [];
+  /** Where a natively edited field's selection was when last read (the
+   *  renderer reports none once the field loses the focus). */
+  readonly #nativeSelection = signal<{ start: number; end: number } | null>(null);
 
   protected constructor(
     kind: "text-field" | "text-area",
@@ -69,6 +82,111 @@ export class TextControl extends Widget {
     this.onChangeEvent((event) => {
       this.control({ value: event.value });
     });
+    this.#offerEditCommands();
+  }
+
+  /** The standard Edit commands (Undo, Copy…) act on the field: it declares
+   *  what it can do now and performs them through its own editing. The
+   *  editing keys (⌘C, ⌘Z…) stay with the field, which answers them itself. */
+  #offerEditCommands(): void {
+    this.onKeyEvent((event) => {
+      if (event.kind === "up") this.#readNativeSelection();
+      if (event.kind !== "down" || event.composing) return;
+      const sample = { key: event.key, ...event.modifiers, inText: true };
+      return isEditingChord(sample) ? { type: "stop-propagation" } : undefined;
+    });
+    this.onFocusEvent((event) => {
+      if (event.focused) this.#readNativeSelection();
+    });
+    this.onPointerEvent((event) => {
+      if (event.phase === "up") this.#readNativeSelection();
+    });
+    this.onInputEvent(() => this.#readNativeSelection());
+    this.deriveEditOperations(() => this.#editOperationsNow());
+    this.onEditCommand((operation) => this.#performEdit(operation));
+  }
+
+  #editOperationsNow(): EditOperation[] {
+    // Runs again after an edit, and when the field turns read-only.
+    watchTextEdits(this);
+    const readOnly = this.isReadOnly();
+    const session = this.textEditState();
+    if (session) return sessionEditOperations(session, readOnly);
+    // The renderer edits the field natively (a DOM input): no toolkit
+    // history to undo, so Undo and Redo stay the field's own keys.
+    const selection = this.#nativeSelection.get();
+    const selected = selection !== null && selection.end > selection.start;
+    const clipboard = clipboardAvailable();
+    const operations: EditOperation[] = [];
+    if (!readOnly && selected && clipboard) operations.push("cut");
+    if (selected && clipboard) operations.push("copy");
+    if (!readOnly && clipboard && selection !== null) operations.push("paste");
+    operations.push("select-all");
+    return operations;
+  }
+
+  /** Reads a natively edited field's selection, keeping the last one when
+   *  the renderer reports none (the field has lost the focus). */
+  #readNativeSelection(): void {
+    if (this.lifecycle !== "mounted" || untrack(() => this.textEditState())) return;
+    const selection = this.textSelection();
+    if (!selection) return;
+    const current = untrack(() => this.#nativeSelection.get());
+    if (current?.start !== selection.start || current.end !== selection.end)
+      this.#nativeSelection.set({ start: selection.start, end: selection.end });
+  }
+
+  #performEdit(operation: EditOperation): void {
+    if (this.lifecycle !== "mounted") return;
+    if (untrack(() => this.textEditState())) {
+      performSessionEdit(
+        {
+          state: () => (this.lifecycle === "mounted" ? this.textEditState() : null),
+          apply: (input) => void this.applyEditing({ input }),
+        },
+        operation,
+      );
+      return;
+    }
+    // A natively edited field: through its value and selection.
+    this.#readNativeSelection();
+    const selection = untrack(() => this.#nativeSelection.get());
+    const value = this.getValue();
+    const start = Math.min(selection?.start ?? value.length, value.length);
+    const end = Math.min(selection?.end ?? value.length, value.length);
+    const replace = (text: string) => {
+      if (this.lifecycle !== "mounted" || this.isReadOnly()) return;
+      const now = this.getValue();
+      this.editValue(now.slice(0, start) + text + now.slice(end), start + text.length);
+    };
+    switch (operation) {
+      case "select-all":
+        this.setSelectionRange(0, value.length);
+        this.#nativeSelection.set({ start: 0, end: value.length });
+        return;
+      case "copy":
+        if (end > start) void writeEditClipboard(value.slice(start, end)).catch(clipboardFailed);
+        return;
+      case "cut":
+        if (end > start)
+          void writeEditClipboard(value.slice(start, end))
+            .then((written) => {
+              if (written) replace("");
+            })
+            .catch(clipboardFailed);
+        return;
+      case "paste":
+        void readEditClipboard()
+          .then((text) => {
+            if (text !== null) replace(text);
+          })
+          .catch(clipboardFailed);
+        return;
+      case "undo":
+      case "redo":
+        // Not offered (`#editOperationsNow`): the native field keeps its own history.
+        return;
+    }
   }
 
   /**
@@ -140,7 +258,9 @@ export class TextControl extends Widget {
    * @wren-design
    */
   readOnly(value = true): this {
-    return this.control({ readOnly: value });
+    this.control({ readOnly: value });
+    textEditsChanged(this);
+    return this;
   }
 
   /** Whether the text is read-only. */
@@ -284,4 +404,8 @@ export class TextControl extends Widget {
     });
     return this;
   }
+}
+
+function clipboardFailed(error: unknown): void {
+  console.error("[edit-commands] the clipboard failed", error);
 }

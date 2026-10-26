@@ -87,6 +87,16 @@ const WINDOW_IDS = [
   "window.command-palette",
 ];
 
+/** The standard editing commands every app window also carries. */
+const EDIT_IDS = [
+  "edit.undo",
+  "edit.redo",
+  "edit.cut",
+  "edit.copy",
+  "edit.paste",
+  "edit.select-all",
+];
+
 test("every mounted window has the Window commands", async () => {
   const host = fixture(true);
   try {
@@ -94,9 +104,14 @@ test("every mounted window has the Window commands", async () => {
       { app: "probe", title: "App", body: new Box() },
       null,
     );
-    expect(app.commands().map((command) => command.id)).toEqual(WINDOW_IDS);
-    expect(app.commands().every((command) => command.getGroup() === "Window")).toBe(true);
-    expect(app.commands().every((command) => command.isEnabled())).toBe(true);
+    expect(app.commands().map((command) => command.id)).toEqual([...WINDOW_IDS, ...EDIT_IDS]);
+    const frame = app.commands().filter((command) => command.id.startsWith("window."));
+    expect(frame.every((command) => command.getGroup() === "Window")).toBe(true);
+    expect(frame.every((command) => command.isEnabled())).toBe(true);
+    // Nothing has the focus to act on yet.
+    const edit = app.commands().filter((command) => command.id.startsWith("edit."));
+    expect(edit.every((command) => command.getGroup() === "Edit")).toBe(true);
+    expect(edit.some((command) => command.isEnabled())).toBe(false);
 
     // Abilities: no collapse, no roll-up; no minimize button, a disabled Minimize.
     const plain = await host.mounts.mountWindow(
@@ -279,6 +294,7 @@ test("the Toolbar commands come with a command of the app's own, and toggle the 
     // Not counted as the app's own: they follow it, nothing else.
     expect(win.commands().map((command) => command.id)).toEqual([
       ...WINDOW_IDS,
+      ...EDIT_IDS,
       "bold",
       "toolbar.show",
       "toolbar.customize",
@@ -336,7 +352,8 @@ test("the system's edit.* commands are not an app's own; a failed sheet warns", 
   console.warn = (...args: unknown[]) => void warnings.push(args);
   try {
     const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
-    win.addCommand(new Command("edit.undo", "Undo").group("Edit"));
+    // The system's own Undo, Copy… are on it, and still no toolbar commands.
+    expect(win.command("edit.undo")?.getGroup()).toBe("Edit");
     expect(win.command("toolbar.show")).toBeNull();
 
     win.addCommand(new Command("bold", "Bold"));

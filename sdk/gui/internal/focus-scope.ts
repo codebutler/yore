@@ -1,4 +1,5 @@
 import type { WidgetId } from "../../platform/renderer/types.ts";
+import { signal } from "../../std/signal.ts";
 
 export interface FocusOwner<TRoot = object> {
   readonly root: TRoot;
@@ -29,8 +30,16 @@ export class FocusScope<TRoot extends object = object> {
   #requestToken = 0;
   #activeRequestToken: number | null = null;
   #ownershipRevision = 0;
+  readonly #changes = signal(0);
 
   current(): FocusOwner<TRoot> | null {
+    return this.#current;
+  }
+
+  /** `current()` as a reactive read: a computed or effect that calls it
+   *  runs again whenever the confirmed focus owner changes. */
+  watchCurrent(): FocusOwner<TRoot> | null {
+    this.#changes.get();
     return this.#current;
   }
 
@@ -105,6 +114,7 @@ export class FocusScope<TRoot extends object = object> {
     if (this.#sameNullable(this.#current, owner)) return;
     this.#current = owner;
     this.#ownershipRevision++;
+    this.#changes.set(this.#ownershipRevision);
   }
 
   #change(previous: FocusOwner<TRoot> | null): FocusChange<TRoot> {

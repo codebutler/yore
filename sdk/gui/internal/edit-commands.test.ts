@@ -1,0 +1,373 @@
+// The standard editing commands (Undo … Select All): every app window has
+// them, they go to whatever has the focus (the nearest declaring widget, else
+// the window), and a text field keeps its own editing keys.
+
+import { afterEach, expect, test } from "bun:test";
+import { recordingEnvironment } from "../test-environment.ts";
+import { bindClipboardHost } from "../../platform/clipboard.ts";
+import { Command } from "../commands.ts";
+import { addEditCommands } from "./edit-commands.ts";
+import { inputRoutingScopeFor } from "./input-routing-scope.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
+import { Box } from "./widgets/box.ts";
+import { Button } from "./widgets/button.ts";
+import { Input } from "./widgets/input.ts";
+import { Window } from "./widgets/window.ts";
+import type { Widget } from "./widgets/widget.ts";
+
+let unbind: (() => void) | null = null;
+const clipboard = { text: null as string | null, writes: 0 };
+
+/** A host clipboard a command can reach. */
+function bindClipboard(): void {
+  clipboard.text = null;
+  clipboard.writes = 0;
+  unbind = bindClipboardHost({
+    readText: async () => clipboard.text,
+    writeText: async (text) => {
+      clipboard.writes++;
+      clipboard.text = text;
+      return true;
+    },
+    readImage: async () => null,
+    writeImage: async () => false,
+  });
+}
+
+afterEach(() => {
+  unbind?.();
+  unbind = null;
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A shown window with edit commands, built from `children`. */
+function setup(...children: Widget[]) {
+  const host = recordingEnvironment(800);
+  const win = new Window({ frame: { name: "edit-commands" } });
+  for (const child of children) win.child(child);
+  host.environment.mount(win);
+  win.setVisibility(true).activate();
+  const remove = addEditCommands(win);
+  const inputs = host.renderer.mounts.at(-1)!.inputs;
+  const focus = (widget: Widget) => inputs.observeFocus({ id: widget.id, focused: true });
+  const enabled = (operation: string) => win.command(`edit.${operation}`)!.isEnabled();
+  return {
+    host,
+    win,
+    inputs,
+    focus,
+    enabled,
+    dispose() {
+      remove();
+      host.environment.dispose();
+    },
+  };
+}
+
+test("every operation is a command in group Edit with the standard chord", () => {
+  const { win, dispose } = setup(new Button("Go"));
+  try {
+    const edit = win.commands().filter((command) => command.id.startsWith("edit."));
+    expect(edit.map((command) => command.id)).toEqual([
+      "edit.undo",
+      "edit.redo",
+      "edit.cut",
+      "edit.copy",
+      "edit.paste",
+      "edit.select-all",
+    ]);
+    expect(edit.map((command) => command.getLabel())).toEqual([
+      "Undo",
+      "Redo",
+      "Cut",
+      "Copy",
+      "Paste",
+      "Select All",
+    ]);
+    expect(edit.every((command) => command.getGroup() === "Edit")).toBe(true);
+    expect(win.command("edit.copy")!.getShortcut()).toBe("mod+c");
+  } finally {
+    dispose();
+  }
+});
+
+test("copy goes to the nearest ancestor that declares it", () => {
+  const inner = new Button("Inner");
+  const log: string[] = [];
+  const outer = new Box().child(new Box().child(inner));
+  outer.editOperations(["copy"]).onEditCommand((operation) => void log.push(`outer ${operation}`));
+  const { win, focus, dispose } = setup(outer);
+  try {
+    win.editOperations(["copy"]).onEditCommand((operation) => void log.push(`win ${operation}`));
+    focus(inner);
+    expect(win.command("edit.copy")!.run()).toBe(true);
+    expect(log).toEqual(["outer copy"]);
+  } finally {
+    dispose();
+  }
+});
+
+test("with no declaring widget the command is disabled", () => {
+  const button = new Button("Go");
+  const { win, focus, enabled, dispose } = setup(button);
+  try {
+    focus(button);
+    expect(enabled("copy")).toBe(false);
+    expect(win.command("edit.copy")!.run()).toBe(false);
+  } finally {
+    dispose();
+  }
+});
+
+test("the window is the fallback", () => {
+  const button = new Button("Go");
+  const log: string[] = [];
+  const { win, focus, enabled, dispose } = setup(button);
+  try {
+    expect(enabled("undo")).toBe(false);
+    win.editOperations(["undo"]).onEditCommand((operation) => void log.push(operation));
+    // With the focus on a plain button, and with nothing focused yet.
+    expect(enabled("undo")).toBe(true);
+    focus(button);
+    expect(enabled("undo")).toBe(true);
+    win.command("edit.undo")!.run();
+    expect(log).toEqual(["undo"]);
+  } finally {
+    dispose();
+  }
+});
+
+test("enablement follows the focus and the declared operations", () => {
+  const inside = new Button("Inside");
+  const outside = new Button("Outside");
+  const panel = new Box().child(inside).editOperations(["copy"]);
+  const { focus, enabled, dispose } = setup(panel, outside);
+  try {
+    focus(inside);
+    expect(enabled("copy")).toBe(true);
+    focus(outside);
+    expect(enabled("copy")).toBe(false);
+    focus(inside);
+    expect(enabled("copy")).toBe(true);
+    panel.editOperations([]);
+    expect(enabled("copy")).toBe(false);
+  } finally {
+    dispose();
+  }
+});
+
+test("an Input with a selection offers cut and copy, and copies through the clipboard", async () => {
+  bindClipboard();
+  const input = new Input();
+  const { inputs, focus, enabled, win, dispose } = setup(input);
+  try {
+    focus(input);
+    inputs.editing(input.id, { input: { type: "text", text: "hello" } });
+    expect(enabled("cut")).toBe(false);
+    expect(enabled("copy")).toBe(false);
+    expect(enabled("paste")).toBe(true);
+    expect(enabled("undo")).toBe(true);
+    expect(enabled("select-all")).toBe(true);
+    inputs.editing(input.id, { input: { type: "select", anchor: 0, focus: 5 } });
+    expect(enabled("cut")).toBe(true);
+    expect(enabled("copy")).toBe(true);
+    win.command("edit.copy")!.run();
+    await settle();
+    expect(clipboard.text).toBe("hello");
+    // Cut removes the text once the clipboard took it, as one undo step.
+    win.command("edit.cut")!.run();
+    await settle();
+    expect(input.getValue()).toBe("");
+    win.command("edit.undo")!.run();
+    expect(input.getValue()).toBe("hello");
+    // Paste inserts what the clipboard holds.
+    clipboard.text = "XY";
+    win.command("edit.select-all")!.run();
+    win.command("edit.paste")!.run();
+    await settle();
+    expect(input.getValue()).toBe("XY");
+  } finally {
+    dispose();
+  }
+});
+
+test("a read-only Input offers copy only", () => {
+  bindClipboard();
+  const input = new Input().value("hello").readOnly();
+  const { inputs, focus, enabled, dispose } = setup(input);
+  try {
+    focus(input);
+    inputs.editing(input.id, { input: { type: "select", anchor: 0, focus: 5 } });
+    expect(enabled("copy")).toBe(true);
+    expect(enabled("cut")).toBe(false);
+    expect(enabled("paste")).toBe(false);
+    expect(enabled("undo")).toBe(false);
+    expect(enabled("redo")).toBe(false);
+  } finally {
+    dispose();
+  }
+});
+
+test("without a clipboard a command can reach, Copy, Cut and Paste are not offered", () => {
+  const input = new Input();
+  const { inputs, focus, enabled, dispose } = setup(input);
+  try {
+    focus(input);
+    inputs.editing(input.id, { input: { type: "text", text: "hello" } });
+    inputs.editing(input.id, { input: { type: "select", anchor: 0, focus: 5 } });
+    expect(enabled("copy")).toBe(false);
+    expect(enabled("cut")).toBe(false);
+    expect(enabled("paste")).toBe(false);
+    expect(enabled("undo")).toBe(true);
+  } finally {
+    dispose();
+  }
+});
+
+/** A key press through the environment's whole route: the focused widget's
+ *  handlers, bubbling to the window, then the renderer's default. */
+function routeKey(inputs: ReturnType<typeof setup>["inputs"], key: string, ctrl = true) {
+  let suppressed = false;
+  const result = inputs.key({
+    kind: "down",
+    key,
+    code: `Key${key.toUpperCase()}`,
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl,
+    meta: false,
+    inText: true,
+    composing: false,
+    preventDefault: () => void (suppressed = true),
+    consume: () => void (suppressed = true),
+  });
+  return { result, suppressed };
+}
+
+test("⌘C in a focused Input runs once, in the field, not the window's Copy", () => {
+  bindClipboard();
+  const input = new Input();
+  const button = new Button("Go");
+  const { host, inputs, focus, win, dispose } = setup(input, button);
+  try {
+    focus(input);
+    inputs.editing(input.id, { input: { type: "text", text: "hello" } });
+    inputs.editing(input.id, { input: { type: "select", anchor: 0, focus: 5 } });
+    let runs = 0;
+    win.command("edit.copy")!.onRun(() => void runs++);
+    routeKey(inputs, "c");
+    expect(runs).toBe(0);
+    // The key went on to the field's own editing (the renderer default).
+    expect(host.renderer.keyDefaults.map((entry) => entry.id)).toEqual([input.id]);
+    // The control: a widget that declares Copy but does not answer the key
+    // itself gets it through the window's chord, once.
+    win.editOperations(["copy"]).onEditCommand(() => {});
+    focus(button);
+    routeKey(inputs, "c");
+    expect(runs).toBe(1);
+  } finally {
+    dispose();
+  }
+});
+
+test("a command's tool button leaves the focus on the Input it acts on", () => {
+  bindClipboard();
+  const input = new Input();
+  const holder = new Box();
+  const { host, inputs, focus, win, enabled, dispose } = setup(input, holder);
+  try {
+    const button = win.command("edit.copy")!.toolButton();
+    holder.child(button);
+    expect(widgetKernel(button).state.control.pressFocus).toBe("keep");
+    focus(input);
+    inputs.editing(input.id, { input: { type: "text", text: "hello" } });
+    inputs.editing(input.id, { input: { type: "select", anchor: 0, focus: 5 } });
+    const requests = host.renderer.focusRequests.length;
+    const pointer = (phase: "down" | "up") =>
+      inputs.button({
+        type: "button-pointer",
+        id: button.id,
+        operation: 1,
+        phase,
+        inside: true,
+        sample: {
+          pointerId: 1,
+          pointerType: "mouse",
+          primary: true,
+          button: 0,
+          buttons: phase === "down" ? 1 : 0,
+          clientX: 1,
+          clientY: 1,
+          bounds: { left: 0, top: 0, right: 2, bottom: 2, width: 2, height: 2 },
+          modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+        },
+      });
+    pointer("down");
+    pointer("up");
+    expect(host.renderer.focusRequests.length).toBe(requests);
+    const scope = inputRoutingScopeFor(host.environment);
+    expect(scope.focus.current()?.id).toBe(input.id);
+    expect(enabled("copy")).toBe(true);
+  } finally {
+    dispose();
+  }
+});
+
+test("the focus moving to another window (the palette's field) leaves the commands on the Input", () => {
+  bindClipboard();
+  const input = new Input();
+  const { host, inputs, focus, enabled, dispose } = setup(input);
+  try {
+    focus(input);
+    inputs.editing(input.id, { input: { type: "text", text: "hello" } });
+    inputs.editing(input.id, { input: { type: "select", anchor: 0, focus: 5 } });
+    expect(enabled("copy")).toBe(true);
+    const other = new Button("Elsewhere");
+    const second = new Window({ frame: { name: "edit-commands-other" } }).child(other);
+    host.environment.mount(second);
+    second.setVisibility(true).activate();
+    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: other.id, focused: true });
+    expect(inputRoutingScopeFor(host.environment).focus.current()?.id).toBe(other.id);
+    expect(enabled("copy")).toBe(true);
+  } finally {
+    dispose();
+  }
+});
+
+test("a chord that names Shift beats one without it", () => {
+  const button = new Button("Go");
+  const host = recordingEnvironment(800);
+  const win = new Window({ frame: { name: "edit-shift" } }).child(button);
+  host.environment.mount(win);
+  win.setVisibility(true).activate();
+  const log: string[] = [];
+  const redo = new Command("r", "Redo").shortcut("mod+shift+z").onRun(() => void log.push("redo"));
+  win.addCommand(new Command("u", "Undo").shortcut("mod+z").onRun(() => void log.push("undo")));
+  win.addCommand(redo);
+  const press = (shift: boolean) =>
+    host.renderer.emit({
+      type: "key",
+      id: button.id,
+      kind: "down",
+      key: "z",
+      code: "KeyZ",
+      modifiers: { shift, ctrl: true, meta: false, alt: false },
+      repeat: false,
+      composing: false,
+    });
+  try {
+    press(true);
+    press(false);
+    expect(log).toEqual(["redo", "undo"]);
+    // Nothing to redo: Shift+Ctrl+Z still never undoes.
+    redo.enabled(false);
+    press(true);
+    expect(log).toEqual(["redo", "undo"]);
+  } finally {
+    host.environment.dispose();
+  }
+});

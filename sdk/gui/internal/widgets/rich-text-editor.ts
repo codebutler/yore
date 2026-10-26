@@ -26,7 +26,16 @@ import type {
   RichTextSelection,
   ThemeColor,
 } from "../../../platform/renderer/types.ts";
-import { Widget, type RightClickSample } from "./widget.ts";
+import { Widget, type EditOperation, type RightClickSample } from "./widget.ts";
+import { signal, untrack } from "../../../std/signal.ts";
+import {
+  clipboardAvailable,
+  isEditingChord,
+  readEditClipboard,
+  textEditsChanged,
+  watchTextEdits,
+  writeEditClipboard,
+} from "../edit-operations.ts";
 
 /** A key the rich-text editor reports to its `onKeys` handler (a key-down,
  *  with the widget's value-event fields). */
@@ -97,6 +106,81 @@ export class RichTextEditor extends Widget {
       if (result.type !== "boolean") throw new Error("renderer returned no rich-text Tab answer");
       return result.value ? { type: "consume" } : undefined;
     });
+    this.#offerEditCommands();
+  }
+
+  /** The selection the renderer last reported. */
+  readonly #editSelection = signal<RichTextSelection | null>(null);
+
+  /** The standard Edit commands (Undo, Copy…) act on the page through its
+   *  own operations; its editing keys (⌘C, ⌘Z…) stay with it. */
+  #offerEditCommands(): void {
+    this.onKeyEvent((event) => {
+      if (event.kind !== "down" || event.composing) return;
+      const sample = { key: event.key, ...event.modifiers, inText: true };
+      return isEditingChord(sample) ? { type: "stop-propagation" } : undefined;
+    });
+    this.onRichTextSelectionEvent((event) => this.#editSelection.set(event.selection));
+    this.onRichTextInputEvent(() => textEditsChanged(this));
+    this.deriveEditOperations(() => this.#editOperationsNow());
+    this.onEditCommand((operation) => void this.#performEdit(operation));
+  }
+
+  #editOperationsNow(): EditOperation[] {
+    watchTextEdits(this);
+    const selection = this.#editSelection.get();
+    if (this.lifecycle !== "mounted") return [];
+    const editable = this.#editable;
+    const selected = selection !== null && selection.to > selection.from;
+    const clipboard = clipboardAvailable();
+    // A browser-owned history (the DOM's legacy editor) reads as null: its
+    // Undo and Redo stay its own keys.
+    const history = untrack(() => this.history());
+    const operations: EditOperation[] = [];
+    if (editable && history && history.undo.length) operations.push("undo");
+    if (editable && history && history.redo.length) operations.push("redo");
+    if (editable && selected && clipboard) operations.push("cut");
+    if (selected && clipboard) operations.push("copy");
+    if (editable && selection && clipboard) operations.push("paste");
+    operations.push("select-all");
+    return operations;
+  }
+
+  async #performEdit(operation: EditOperation): Promise<void> {
+    if (this.lifecycle !== "mounted") return;
+    const selection = this.selection() ?? untrack(() => this.#editSelection.get());
+    try {
+      switch (operation) {
+        case "undo":
+        case "redo":
+          await this.historyAction(operation);
+          break;
+        case "select-all":
+          this.select({ from: 0, to: this.length() });
+          break;
+        case "copy":
+          if (selection && selection.to > selection.from)
+            await writeEditClipboard(this.selectedText());
+          break;
+        case "cut":
+          if (selection && selection.to > selection.from && this.#editable) {
+            const text = this.selectedText();
+            if ((await writeEditClipboard(text)) && this.lifecycle === "mounted")
+              this.replaceRange({ from: selection.from, to: selection.to }, "");
+          }
+          break;
+        case "paste": {
+          if (!selection || !this.#editable) break;
+          const text = await readEditClipboard();
+          if (text !== null && this.lifecycle === "mounted")
+            await this.pasteText({ from: selection.from, to: selection.to }, text);
+          break;
+        }
+      }
+    } catch (error) {
+      console.error(`[edit-commands] ${operation} failed on the rich-text editor`, error);
+    }
+    textEditsChanged(this);
   }
 
   #result(action: RichTextAction): RichTextResult {
@@ -435,6 +519,7 @@ export class RichTextEditor extends Widget {
   /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
     this.#editable = editable;
+    textEditsChanged(this);
     this.control({ readOnly: !editable });
     if (this.lifecycle !== "mounted") return this;
     return this.#write({ type: "set-editable", editable });

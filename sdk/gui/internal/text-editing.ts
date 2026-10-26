@@ -110,6 +110,16 @@ export function editingPosition(text: string, offset: number): { line: number; c
   };
 }
 
+/** What a text session offers the standard Edit commands (`editState`). */
+export interface TextEditState {
+  /** Every selection's text, joined by line breaks ("" for carets only). */
+  readonly selected: string;
+  /** The document's length. */
+  readonly length: number;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+}
+
 /** A session's state that outlives a move of its editor (`carry`/`adopt`). */
 export interface TextEditingCarry {
   readonly buffer: EditingBufferCarry;
@@ -2034,6 +2044,17 @@ export class TextEditingSession {
       clipboard,
       replacementIdentity: this.#replacementIdentity,
       replacementAcknowledgment,
+    };
+  }
+
+  /** What the standard Edit commands offer on this session now: the selected
+   *  text (what Copy takes), the document's length and the undo state. */
+  editState(): TextEditState {
+    return {
+      selected: this.#selectedText(),
+      length: this.#document.length,
+      canUndo: this.#collaboration?.canUndo ?? this.#buffer.canUndo,
+      canRedo: this.#collaboration?.canRedo ?? this.#buffer.canRedo,
     };
   }
 

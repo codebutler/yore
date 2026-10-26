@@ -67,7 +67,7 @@ export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { Frame, type FrameLook } from "./internal/widgets/frame.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { each } from "./each.ts";
-export { Widget } from "./internal/widgets/widget.ts";
+export { Widget, type EditOperation } from "./internal/widgets/widget.ts";
 export { Sizing, effectiveMode } from "./sizing.ts";
 export type { AxisSizing, AxisBounds, SizingMode, WidgetSizing } from "./sizing.ts";
 export { Surface, type SurfaceOptions } from "./internal/widgets/surface.ts";

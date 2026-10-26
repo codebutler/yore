@@ -29,7 +29,14 @@ import type {
 } from "../../../platform/renderer/types.ts";
 import { applyCodeEditorEdits } from "../../../platform/renderer/code-editor-contract.ts";
 import { Style } from "../style.ts";
-import { Widget, accentColor } from "./widget.ts";
+import { Widget, accentColor, type EditOperation } from "./widget.ts";
+import {
+  isEditingChord,
+  performSessionEdit,
+  sessionEditOperations,
+  textEditsChanged,
+  watchTextEdits,
+} from "../edit-operations.ts";
 
 /** The editor's line box (13px at line-height 1.5), its content padding (12px
  *  top and bottom) and a 1px frame top and bottom: what `fitContent` sizes
@@ -128,6 +135,31 @@ export class CodeEditor extends Widget {
     this.onCodeEditorBreakpointsMovedEvent((event) => {
       this.#observeState({ breakpoints: event.lines });
     });
+    // The standard Edit commands (Undo, Copy…) act on the editor through its
+    // editing session; its editing keys (⌘C, ⌘Z…) stay with it.
+    this.onKeyEvent((event) => {
+      if (event.kind !== "down" || event.composing) return;
+      const sample = { key: event.key, ...event.modifiers, inText: true };
+      return isEditingChord(sample) ? { type: "stop-propagation" } : undefined;
+    });
+    this.deriveEditOperations(() => this.#editOperationsNow());
+    this.onEditCommand((operation) => {
+      if (this.lifecycle !== "mounted") return;
+      performSessionEdit(
+        {
+          state: () => (this.lifecycle === "mounted" ? this.textEditState() : null),
+          apply: (input) => void this.applyEditing({ input }),
+        },
+        operation,
+      );
+    });
+  }
+
+  #editOperationsNow(): EditOperation[] {
+    // Runs again after an edit, and when the editor turns read-only.
+    watchTextEdits(this);
+    const session = this.textEditState();
+    return session ? sessionEditOperations(session, this.#state.readOnly) : [];
   }
 
   #observeState(changes: Partial<CodeEditorState>): void {
@@ -189,7 +221,9 @@ export class CodeEditor extends Widget {
 
   /** Whether the text can be edited. */
   readOnly(readOnly: boolean): this {
-    return this.#setState({ readOnly });
+    this.#setState({ readOnly });
+    textEditsChanged(this);
+    return this;
   }
 
   /** Shows line numbers in a gutter. */

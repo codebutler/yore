@@ -133,6 +133,13 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       keepFocusOnPress: (_a, _c) => {
         o.keepFocusOnPress();
       },
+      editOperations: (a, _c) => {
+        o.editOperations([...a.operations]);
+      },
+      getEditOperations: (_a, _c) => {
+        const r = o.getEditOperations();
+        return [...r];
+      },
       ariaLabel: (a, _c) => {
         o.ariaLabel(a.value);
       },
@@ -947,6 +954,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       Link: (fire) => {
         o.onLink((p0) => {
           fire({ e: { href: p0 } });
+        });
+      },
+      EditCommand: (fire) => {
+        o.onEditCommand((p0) => {
+          fire({ e: { operation: p0 } });
         });
       },
       ItemReorder: (fire) => {

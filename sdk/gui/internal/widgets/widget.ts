@@ -24,7 +24,7 @@ import type {
   WidgetKind,
   SemanticsState,
 } from "../../../platform/renderer/types.ts";
-import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { effect, signal, untrack, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
 import { FONT_FAMILIES } from "../../../std/font/families.ts";
@@ -508,6 +508,17 @@ const CONTAINING_RECIPES: ReadonlySet<PaintRecipe> = new Set([
 
 let setDesign: (widget: Widget, value: boolean) => void;
 let readDesign: (widget: Widget) => boolean;
+let runEdit: (widget: Widget, operation: EditOperation) => void;
+
+/** A standard editing operation: what the system's Edit commands (Undo,
+ *  Redo, Cut, Copy, Paste, Select All) ask the focused widget to do. */
+export type EditOperation = "undo" | "redo" | "cut" | "copy" | "paste" | "select-all";
+
+/** Internal (the Edit commands): runs `operation` on `widget`, which
+ *  declared it (`editOperations`). Programs never call it. */
+export function runEditOperation(widget: Widget, operation: EditOperation): void {
+  runEdit(widget, operation);
+}
 
 /** Internal (the designer): presents `widget` on an inert design surface,
  *  or takes it off one. Programs never call it. */
@@ -532,8 +543,17 @@ export class Widget extends WidgetNode {
       widget.designModeChanged(value);
     };
     readDesign = (widget) => widget.#designMode;
+    runEdit = (widget, operation) => {
+      for (const handler of widget.#editHandlers.slice()) handler(operation);
+    };
   }
   #designMode = false;
+  /** The editing operations it declared: a list, or (a text widget's own)
+   *  a derivation read only when an Edit command asks. */
+  #editOperations: Signal<
+    { readonly list: readonly EditOperation[] } | { readonly source: () => EditOperation[] }
+  > | null = null;
+  readonly #editHandlers: Array<(operation: EditOperation) => void> = [];
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
     from: Color.accent.withOpacity(0.1),
     to: Color.accent.withOpacity(0.4),
@@ -747,6 +767,72 @@ export class Widget extends WidgetNode {
    *  Tab still reaches it. */
   keepFocusOnPress(): this {
     return this.control({ pressFocus: "keep" });
+  }
+
+  /**
+   * Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
+   * All) this widget performs now. Every app window has those commands: each
+   * goes to the focused widget, or the nearest widget around it, that
+   * declares it, and runs its `onEditCommand` handlers; with none it is
+   * greyed out. Text fields and editors declare their own.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * var canvas = Box.new().editOperations(["copy", "select-all"])
+   * canvas.onEditCommand {|e| System.print(e.operation) }
+   * System.print(canvas.getEditOperations().count) //> 2
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Box } from "../../sdk/gui/toolkit.ts";
+   * const canvas = new Box().editOperations(["copy", "select-all"]);
+   * canvas.onEditCommand((operation) => console.log(operation));
+   * ```
+   */
+  editOperations(operations: readonly EditOperation[]): this {
+    const current = this.#editOperations;
+    if (!current) {
+      this.#editOperations = signal({ list: operations.slice() });
+      return this;
+    }
+    const before = untrack(() => current.get());
+    if (
+      !("list" in before) ||
+      before.list.length !== operations.length ||
+      before.list.some((operation, index) => operation !== operations[index])
+    )
+      current.set({ list: operations.slice() });
+    return this;
+  }
+
+  /** The standard editing commands this widget performs now (a reactive read). */
+  getEditOperations(): EditOperation[] {
+    this.#editOperations ??= signal({ list: [] });
+    const declared = this.#editOperations.get();
+    return "list" in declared ? declared.list.slice() : declared.source().slice();
+  }
+
+  /** Derives the editing operations from the widget's own state (a text
+   *  widget's selection and history): `source` runs only when an Edit
+   *  command asks, inside its reactive read, so the signals it reads keep
+   *  the answer current. `editOperations` replaces it with a fixed list. */
+  protected deriveEditOperations(source: () => EditOperation[]): this {
+    if (this.#editOperations) this.#editOperations.set({ source });
+    else this.#editOperations = signal({ source });
+    return this;
+  }
+
+  /** Follows a signal with the standard editing commands this widget performs. */
+  bindEditOperations(value: ReadSignal<readonly EditOperation[]>): this {
+    return this.own(effect(() => this.editOperations(value.get())));
+  }
+
+  /** A standard editing command (Undo, Copy…) went to this widget: the operation to perform. */
+  onEditCommand(handler: (operation: EditOperation) => void): this {
+    this.#editHandlers.push(handler);
+    return this;
   }
 
   /** Follows a signal with the widget's tooltip. */

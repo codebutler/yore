@@ -25,6 +25,7 @@ import { ScrollSample } from "./ScrollSample.ts";
 import { Style } from "./Style.ts";
 import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
 import { WidgetDragEvent } from "./WidgetDragEvent.ts";
+import { WidgetEditCommandEvent } from "./WidgetEditCommandEvent.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
@@ -56,6 +57,15 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
       bind: "bindTooltip",
     }),
+    editOperations: prop(
+      t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])),
+      "Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own.",
+      {
+        wren: { get: "return this.getEditOperations()", set: "this.editOperations(value)" },
+        bind: "bindEditOperations",
+        docs: '```wren\nimport "gui/toolkit" for Box\nvar canvas = Box.new().editOperations(["copy", "select-all"])\ncanvas.onEditCommand {|e| System.print(e.operation) }\nSystem.print(canvas.getEditOperations().count) //> 2\n```',
+      },
+    ),
     items: prop(
       t.enum(["start", "center", "end", "stretch", "baseline"]),
       'Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".',
@@ -279,6 +289,30 @@ export const Widget = defineClass("Widget", {
       t.void,
       "Leaves the focus where it is when the widget is pressed: a toolbar button that acts on the focused editor does not take the focus from it. Tab still reaches it.",
       { fluent: true },
+    ),
+    editOperations: method(
+      { operations: t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])) },
+      t.void,
+      "Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\nvar canvas = Box.new().editOperations(["copy", "select-all"])\ncanvas.onEditCommand {|e| System.print(e.operation) }\nSystem.print(canvas.getEditOperations().count) //> 2\n```',
+      },
+    ),
+    getEditOperations: method(
+      {},
+      t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])),
+      "The standard editing commands this widget performs now (a reactive read).",
+    ),
+    bindEditOperations: method(
+      { signal: t.follows(t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"]))) },
+      t.void,
+      "Follows a signal with the standard editing commands this widget performs.",
+      {
+        wren: "Signal.bind_(this, signal) {|v| this.editOperations(v) }\nreturn this",
+        fluent: true,
+      },
     ),
     bindTooltip: method(
       { signal: t.follows(t.string) },
@@ -1920,6 +1954,10 @@ export const Widget = defineClass("Widget", {
     Link: event(
       { e: t.value(WidgetLinkEvent) },
       "Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.",
+    ),
+    EditCommand: event(
+      { e: t.value(WidgetEditCommandEvent) },
+      "A standard editing command (Undo, Copy…) went to this widget: the operation to perform.",
     ),
     ItemReorder: event(
       { e: t.value(ItemReorder) },

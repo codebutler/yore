@@ -16,6 +16,12 @@ export function bindClipboardHost(host: ClipboardHost): () => void {
     if (current === host) current = null;
   };
 }
+/** Whether a host bound its clipboard, so a program may read and write it
+ *  without a key press (the standard Edit commands ask before offering
+ *  Copy, Cut and Paste). The native desktop binds none yet. */
+export function clipboardHostBound(): boolean {
+  return current !== null;
+}
 function host(): ClipboardHost {
   if (!current) throw new Error("Clipboard host is not bound");
   return current;

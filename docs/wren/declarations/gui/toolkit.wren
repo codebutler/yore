@@ -493,6 +493,20 @@ class Widget is WidgetNode {
   // Sets the text shown when the pointer rests on the widget.
   tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
+  // All) this widget performs now. Every app window has those commands: each
+  // goes to the focused widget, or the nearest widget around it, that
+  // declares it, and runs its `onEditCommand` handlers; with none it is
+  // greyed out. Text fields and editors declare their own.
+  editOperations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")
+
+  // Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
+  // All) this widget performs now. Every app window has those commands: each
+  // goes to the focused widget, or the nearest widget around it, that
+  // declares it, and runs its `onEditCommand` handlers; with none it is
+  // greyed out. Text fields and editors declare their own.
+  editOperations=(value as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all") or Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")))
+
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
   items as "start" or "center" or "end" or "stretch" or "baseline"
@@ -730,6 +744,19 @@ class Widget is WidgetNode {
   // that acts on the focused editor does not take the focus from it. Tab
   // still reaches it.
   keepFocusOnPress() as Widget
+
+  // Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
+  // All) this widget performs now. Every app window has those commands: each
+  // goes to the focused widget, or the nearest widget around it, that
+  // declares it, and runs its `onEditCommand` handlers; with none it is
+  // greyed out. Text fields and editors declare their own.
+  editOperations(operations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) as Widget
+
+  // The standard editing commands this widget performs now (a reactive read).
+  getEditOperations() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")
+
+  // Follows a signal with the standard editing commands this widget performs.
+  bindEditOperations(signal as Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all"))) as Widget
 
   // Follows a signal with the widget's tooltip.
   bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Widget
@@ -1900,6 +1927,10 @@ class Widget is WidgetNode {
   // Handle a click on a link in this widget's content. Without a handler a
   // styled-text link opens through the desktop's URL handler.
   onLink(fn as Fn(WidgetLinkEvent))
+
+  // A standard editing command (Undo, Copy…) went to this widget: the
+  // operation to perform.
+  onEditCommand(fn as Fn(WidgetEditCommandEvent))
 
   // An item of this strip was dropped at another place in it (see
   // `reorderable`).
@@ -4568,6 +4599,16 @@ class WidgetLinkEvent(of T as Widget) {
   // Handle a click on a link in this widget's content. Without a handler a
   // styled-text link opens through the desktop's URL handler.
   href as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Widget's EditCommand event carries.
+class WidgetEditCommandEvent(of T as Widget) {
+  // A standard editing command (Undo, Copy…) went to this widget: the
+  // operation to perform.
+  operation as "undo" or "redo" or "cut" or "copy" or "paste" or "select-all"
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

@@ -36,6 +36,7 @@ import { desktopList, moveWindowToDesktop, windowDesktop } from "../../desktops.
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { addEditCommands } from "../../../gui/internal/edit-commands.ts";
 import {
   TOPIC_BEFORE_MINIMIZE,
   TOPIC_WINDOW_RESTORED,
@@ -537,6 +538,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       windowDesktop,
       moveToDesktop: moveWindowToDesktop,
     });
+    // Undo, Redo, Cut, Copy, Paste and Select All, which act on the focus.
+    const removeEditCommands = addEditCommands(win);
     const removeToolbarCommands = addToolbarCommands(win);
     const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) =>
       openMenuAt(windowFrameMenu(win), x, y),
@@ -548,6 +551,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       stopMenu();
       stopToolbarMenu();
       removeToolbarCommands();
+      removeEditCommands();
       removeCommands();
     };
   }

@@ -232,9 +232,11 @@ export async function createSkiaDesktopEnvironment(
   let effects: SkiaWindowEffects | undefined;
   let stopEffects: (() => void) | undefined;
   let stopMonoFont: Dispose | undefined;
+  let stopTextMeasurements: Dispose | undefined;
   const releaseResources = () => {
     const errors: unknown[] = [];
     stopMonoFont?.();
+    stopTextMeasurements?.();
     try {
       stopEffects?.();
       effects?.dispose();
@@ -361,6 +363,7 @@ export async function createSkiaDesktopEnvironment(
     invalidated = true;
     schedule();
   };
+  stopTextMeasurements = options.text.value.onMeasurementsChanged(invalidate);
   // The system monospace face changes live: point the roles at it, then lay
   // every root out again (a tree re-measures text on the font revision).
   stopMonoFont = onCoreMonoFontChange(() => {

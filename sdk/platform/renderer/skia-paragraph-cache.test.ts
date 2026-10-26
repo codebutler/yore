@@ -22,7 +22,7 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
   .buffer;
 const style: TypographyState = { family: "ui", size: 20 };
 
-function fixture(fonts?: LoadedCoreFonts) {
+function fixture(fonts?: LoadedCoreFonts, missing?: readonly number[]) {
   const counts = { builds: 0, layouts: 0, deleted: 0 };
   const deleted = new Set<SkiaParagraph>();
   const failures = new Map<object, unknown>();
@@ -78,6 +78,7 @@ function fixture(fonts?: LoadedCoreFonts) {
           counts.builds++;
           const paragraph = build();
           paragraphs.push(paragraph);
+          if (missing) paragraph.unresolvedCodepoints = () => [...missing];
           const layout = paragraph.layout.bind(paragraph);
           const dispose = paragraph.delete.bind(paragraph);
           paragraph.layout = (width) => {
@@ -583,5 +584,43 @@ test("a collection release failure still releases the provider, and both failure
     expect(flat(failure)).toEqual([collectionError, providerError]);
   } finally {
     f.dispose();
+  }
+});
+
+test("measurement reuses each width and invalidates for text, style and font changes", async () => {
+  const f = fixture();
+  try {
+    const a = f.text.measure("one two", style, 40);
+    f.text.measure("one two", style, 200);
+    const builds = f.counts.builds;
+    for (let i = 0; i < 4; i++) {
+      expect(f.text.measure("one two", { ...style }, 40)).toEqual(a);
+      f.text.measure("one two", style, 200);
+    }
+    expect(f.counts.builds).toBe(builds);
+    f.text.measure("one TWO", style, 40);
+    f.text.measure("one two", { ...style, size: 30 }, 40);
+    expect(f.counts.builds).toBe(builds + 2);
+    await f.text.registerFallbackFont("new-face", face.slice(0));
+    f.text.measure("one two", style, 40);
+    expect(f.counts.builds).toBe(builds + 3);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("invisible missing controls do not rebuild a paragraph, but visible missing glyphs do", () => {
+  const id = CORE_FONT_FACES.krypton.id;
+  const fonts = { faces: { [id]: face }, stacks: { ui: [id] } };
+  const invisible = fixture(fonts, [0, 0x7f, 0x200d, 0xfe0f]);
+  const visible = fixture(fonts, [0x1f600]);
+  try {
+    invisible.text.measure("abc", style, 100);
+    visible.text.measure("abc", style, 100);
+    expect(invisible.counts.builds).toBe(1);
+    expect(visible.counts.builds).toBe(2);
+  } finally {
+    invisible.dispose();
+    visible.dispose();
   }
 });

@@ -1294,6 +1294,7 @@ export class SkiaTree {
     return {
       revision: this.scene.revision,
       fonts: this.target.text.fontRevision,
+      textMeasurements: this.target.text.measurementRevision,
       widgetMotionTime: this.widgetMotion.active ? this.#motionTime : null,
       images: this.images.revision,
       environment: this.target.environment,
@@ -1324,6 +1325,7 @@ export class SkiaTree {
 
   /** The text renderer's font revision this tree's layout measured with. */
   #measuredFonts = 0;
+  #measuredText = 0;
 
   flush(expandedOnly = false): void {
     if (this.stopped) throw new Error("Skia tree is unmounted");
@@ -1334,7 +1336,11 @@ export class SkiaTree {
       noteSkippedFlush();
       return;
     }
-    if (this.#measuredFonts !== this.target.text.fontRevision) {
+    if (
+      this.#measuredFonts !== this.target.text.fontRevision ||
+      this.#measuredText !== this.target.text.measurementRevision
+    ) {
+      this.#measuredText = this.target.text.measurementRevision;
       this.layout.invalidateTextMeasurements();
       this.#measuredFonts = this.target.text.fontRevision;
     }

@@ -1,3 +1,5 @@
+import { beginTextMeasureFrame, textMeasureLayout } from "./skia-text-measure-debug.ts";
+import { SkiaMeasureCache } from "./skia-measure-cache.ts";
 import { wordAround } from "./word-boundary.ts";
 import type {
   SkiaApi as CanvasKit,
@@ -307,7 +309,7 @@ export class SkiaParagraphText {
   readonly fonts: NativeFontCollection;
   #disposed = false;
   #paragraphs = 0;
-  readonly #measured = new Map<string, ParagraphMetrics>();
+  readonly #measured = new SkiaMeasureCache<ParagraphMetrics>(MEASURE_CACHE_LIMIT);
   readonly #drawn = new Map<string, DrawEntry>();
   #drawnCodeUnits = 0;
   readonly #missingGlyphs: MissingGlyphSink;
@@ -331,7 +333,14 @@ export class SkiaParagraphText {
    * none or the collection lacks that face. */
   #unresolved(paragraph: Paragraph, family: string): ReadonlySet<number> | null {
     // Skia lists them in no particular order; report in code point order.
-    const points = [...new Set(paragraph.unresolvedCodepoints())].sort((a, b) => a - b);
+    // Formatting controls and variation selectors have no ink to replace.
+    // Restyling them only rebuilds the paragraph and can introduce tofu.
+    const points = [...new Set(paragraph.unresolvedCodepoints())]
+      .filter(
+        (point) =>
+          !/^[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]$/u.test(String.fromCodePoint(point)),
+      )
+      .sort((a, b) => a - b);
     if (!points.length) return null;
     for (const codePoint of points) {
       if (this.#reportedMissing.has(codePoint)) continue;
@@ -376,6 +385,7 @@ export class SkiaParagraphText {
   /** A frame starts: what this frame and the previous one draw stays cached. */
   beginFrame(): void {
     this.#frame++;
+    beginTextMeasureFrame();
   }
 
   /** Explicit native handles owned by this service, including transient layouts. */
@@ -636,7 +646,7 @@ export class SkiaParagraphText {
       this.#paragraphs++;
       // This discovery width does not cap intrinsic metrics: CanvasKit reports
       // max-content beyond it (covered by the 1,040,000px regression probe).
-      paragraph.layout(1e6);
+      textMeasureLayout(() => paragraph!.layout(1e6), content.length, 1e6);
       const missing = this.#unresolved(paragraph, family);
       // Tabs were laid out zero-wide; where each one starts on its unwrapped
       // line says how far it reaches.
@@ -666,30 +676,30 @@ export class SkiaParagraphText {
         fill(again, missing, tabs);
         paragraph = again.build();
         this.#paragraphs++;
-        paragraph.layout(1e6);
+        textMeasureLayout(() => paragraph!.layout(1e6), content.length, 1e6);
       }
       const maxContentWidth = paragraph.getMaxIntrinsicWidth();
       // break-word permits emergency breaks and includes them in min-content.
       // A zero-width layout asks the shaper for its smallest indivisible runs,
       // preserving clusters and styled placeholders without inserting characters.
-      if (emergencyWrap && !singleLine) paragraph.layout(0);
+      if (emergencyWrap && !singleLine)
+        textMeasureLayout(() => paragraph!.layout(0), content.length, 0);
       const minContentWidth = singleLine
         ? maxContentWidth
         : emergencyWrap
           ? paragraph.getLongestLine()
           : paragraph.getMinIntrinsicWidth();
       const unbreakable = Math.abs(minContentWidth - maxContentWidth) < 0.001;
-      paragraph.layout(
-        paintEllipsis
-          ? (inlineWidth ?? maxContentWidth)
-          : editing && singleLine && style.align && style.align !== "left"
-            ? Math.max(inlineWidth ?? 0, maxContentWidth)
-            : singleLine ||
-                inlineWidth === undefined ||
-                (!editing && !emergencyWrap && unbreakable && inlineWidth < minContentWidth)
-              ? maxContentWidth
-              : inlineWidth,
-      );
+      const layoutWidth = paintEllipsis
+        ? (inlineWidth ?? maxContentWidth)
+        : editing && singleLine && style.align && style.align !== "left"
+          ? Math.max(inlineWidth ?? 0, maxContentWidth)
+          : singleLine ||
+              inlineWidth === undefined ||
+              (!editing && !emergencyWrap && unbreakable && inlineWidth < minContentWidth)
+            ? maxContentWidth
+            : inlineWidth;
+      textMeasureLayout(() => paragraph!.layout(layoutWidth), content.length, layoutWidth);
       const longestLine = content.length === 0 ? 0 : paragraph.getLongestLine();
       if (!Number.isFinite(longestLine) || longestLine < 0)
         throw new Error("Paragraph returned an invalid line width");
@@ -959,16 +969,11 @@ export class SkiaParagraphText {
       return this.#measureWrapped(value, style, width!, styled, wrap);
     // Every ParagraphTypography field is a primitive or a plain value, so JSON is a
     // faithful key; differing key order only costs a miss, never a wrong hit.
-    const key = `${canvasText ? "canvas" : "css"}\u0000${width ?? ""}\u0000${value}\u0000${JSON.stringify(style)}${
-      styled ? `\u0000${JSON.stringify(styled.state.ranges)}` : ""
-    }`;
-    const hit = this.#measured.get(key);
-    if (hit) {
-      // Refresh recency: Map iteration order is the eviction order.
-      this.#measured.delete(key);
-      this.#measured.set(key, hit);
-      return hit;
-    }
+    const key = JSON.stringify([canvasText, style, styled?.state.ranges]);
+    const identity = styled?.state.text ?? value;
+    const widthKey = String(width);
+    const hit = this.#measured.get(identity, key, widthKey);
+    if (hit) return hit;
     // Failures throw out of #layout and are never cached, so a style that is
     // rejected stays rejected on every call.
     const metrics = this.#layout(
@@ -982,10 +987,7 @@ export class SkiaParagraphText {
       null,
       canvasText,
     );
-    if (this.#measured.size >= MEASURE_CACHE_LIMIT)
-      this.#measured.delete(this.#measured.keys().next().value as string);
-    // Frozen: every caller that asks for this key shares the one object.
-    this.#measured.set(key, Object.freeze(metrics));
+    this.#measured.set(identity, key, widthKey, Object.freeze(metrics));
     return metrics;
   }
 
@@ -998,15 +1000,11 @@ export class SkiaParagraphText {
     styled: StyledParagraph | null,
     wrap: readonly WrapBand[],
   ): ParagraphMetrics {
-    const key = `wrap\u0000${JSON.stringify(wrap)}\u0000${width}\u0000${value}\u0000${JSON.stringify(style)}${
-      styled ? `\u0000${JSON.stringify(styled.state.ranges)}` : ""
-    }`;
-    const hit = this.#measured.get(key);
-    if (hit) {
-      this.#measured.delete(key);
-      this.#measured.set(key, hit);
-      return hit;
-    }
+    const key = JSON.stringify([wrap, style, styled?.state.ranges]);
+    const identity = styled?.state.text ?? value;
+    const widthKey = String(width);
+    const hit = this.#measured.get(identity, key, widthKey);
+    if (hit) return hit;
     const natural = this.measure(value, style, undefined, styled);
     const segments = this.#segments(value, style, width, styled, wrap);
     const first = this.measure(value, style, segments[0]?.width ?? width, styled);
@@ -1034,9 +1032,7 @@ export class SkiaParagraphText {
       maxContentWidth: natural.maxContentWidth,
       lines,
     });
-    if (this.#measured.size >= MEASURE_CACHE_LIMIT)
-      this.#measured.delete(this.#measured.keys().next().value as string);
-    this.#measured.set(key, metrics);
+    this.#measured.set(identity, key, widthKey, Object.freeze(metrics));
     return metrics;
   }
 

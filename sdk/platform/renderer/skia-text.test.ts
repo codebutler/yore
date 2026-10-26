@@ -678,3 +678,71 @@ test("zero-basis row text wraps at available width without shrinking below its w
     text.dispose();
   }
 });
+
+test("worker measurements publish a layout revision and retire with their font generation", async () => {
+  const { bindModuleWorkerFactory } = await import("../make-worker.ts");
+  const workers: {
+    messages: Record<string, unknown>[];
+    onmessage?: (event: unknown) => void;
+    terminated: boolean;
+    postMessage(message: Record<string, unknown>): void;
+    terminate(): void;
+  }[] = [];
+  const unbind = bindModuleWorkerFactory(() => {
+    const worker = {
+      messages: [] as Record<string, unknown>[],
+      terminated: false,
+      postMessage(message: Record<string, unknown>) {
+        this.messages.push(message);
+      },
+      terminate() {
+        this.terminated = true;
+      },
+    };
+    workers.push(worker);
+    return worker as unknown as Worker;
+  });
+  const text = new SkiaText(kit, { ui: face });
+  const value = "alpha beta ".repeat(500);
+  const style = { family: "ui", size: 14 } as const;
+  let changed = 0;
+  const stop = text.onMeasurementsChanged(() => changed++);
+  try {
+    const estimate = text.measure(value, style, 100);
+    await Bun.sleep(0);
+    expect(workers).toHaveLength(1);
+    await text.registerFallbackFont("late", face.slice(0));
+    expect(workers[0].terminated).toBe(true);
+    text.measure(value, style, 100);
+    await Bun.sleep(0);
+    expect(workers).toHaveLength(2);
+    expect(workers[1].messages[0]).toMatchObject({
+      fonts: { stacks: { ui: ["single-ui", "late"] } },
+    });
+    const metrics = {
+      width: 100,
+      height: 999,
+      baseline: 12,
+      minContentWidth: 8,
+      maxContentWidth: 5000,
+      lines: 50,
+    };
+    workers[0].onmessage!({ data: { id: 1, metrics } });
+    await Bun.sleep(0);
+    expect(changed).toBe(0);
+    expect(text.measurementRevision).toBe(0);
+    workers[1].onmessage!({ data: { id: 1, metrics } });
+    await Bun.sleep(0);
+    expect(changed).toBe(1);
+    expect(text.measurementRevision).toBe(1);
+    expect(text.fontRevision).toBe(1);
+    expect(text.measure(value, style, 100)).toEqual({ width: 100, height: 999, baseline: 12 });
+    expect(estimate.height).not.toBe(999);
+    expect(workers[1].messages).toHaveLength(2);
+  } finally {
+    stop();
+    text.dispose();
+    unbind();
+  }
+  expect(workers.every((worker) => worker.terminated)).toBe(true);
+});

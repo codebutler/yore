@@ -3,6 +3,7 @@ title: "Amp's frozen marquee, and the font that ignored its colour"
 date: 2026-10-26T01:59:41Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/8f64d1c7-9e26-4ddb-80bc-484e48c73074
+pr: https://github.com/codebutler/pc/pull/1958
 tags: [skia, renderer, layout, fonts, colrv1, amp, debugging]
 summary: >
   Under ?renderer=skia, Amp's now-playing title never scrolled and its readouts

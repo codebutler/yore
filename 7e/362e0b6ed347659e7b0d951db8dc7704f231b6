@@ -1,0 +1,28 @@
+shell/file-manager/open-with-dialog.ts
+  s_a06cfa7165cd46::t_676857b8e70965 88
+sdk/system/files/internal/file-opener.ts
+  s_a06cfa7165cd46::t_a2f96a5593bedf 38-42,201-203,223-225
+  s_a06cfa7165cd46::t_676857b8e70965 135-147,206,222,351
+shell/file-manager/icon-menu.ts
+  s_a06cfa7165cd46::t_676857b8e70965 246
+sdk/system/files/internal/plugins.js
+  s_a06cfa7165cd46::t_676857b8e70965 67
+sdk/system/files/internal/binary.ts
+  s_a06cfa7165cd46::t_676857b8e70965 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e362e0b6ed347659e7b0d951db8dc7704f231b6",
+  "prompts": {},
+  "sessions": {
+    "s_a06cfa7165cd46": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-4b8c-72c3-9982-73cbf62565e5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

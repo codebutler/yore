@@ -26,6 +26,12 @@ function expectCompositedPixel(actual: ArrayLike<number>, expected: readonly num
   expect(actual[3]).toBe(expected[3]);
 }
 
+// Whole glyph edges may accumulate five code values across nested alpha layers
+// when the adaptive cache switches between direct and retained paint.
+function sameCompositedPixel(a: Buffer, b: Buffer): boolean {
+  return a[3] === b[3] && [0, 1, 2].every((i) => Math.abs(a[i]! - b[i]!) <= 5);
+}
+
 test("isolated host handles real frame-control clicks and renders visibility transitions", async () => {
   const out = mkdtempSync(join(tmpdir(), "yore-frame-policy-"));
   try {
@@ -68,7 +74,8 @@ test("isolated host handles real frame-control clicks and renders visibility tra
       for (let y = 0; y < initial.height; y++)
         for (let x = 0; x < initial.width; x++) {
           const i = (y * initial.width + x) * 4;
-          if (hover.data.subarray(i, i + 4).equals(initial.data.subarray(i, i + 4))) continue;
+          if (sameCompositedPixel(hover.data.subarray(i, i + 4), initial.data.subarray(i, i + 4)))
+            continue;
           changed++;
           expect(x).toBeGreaterThanOrEqual(node.rect.left + 16);
           expect(x).toBeLessThan(node.rect.right + 16);
@@ -92,7 +99,10 @@ test("isolated host handles real frame-control clicks and renders visibility tra
       expect(restored.height).toBe(initial.height);
       // The pointer remains over the initiating frame control. Restoration
       // must reproduce that complete pre-transition frame, including hover.
-      expect(restored.data.equals(hovered.data)).toBe(true);
+      for (let i = 0; i < restored.data.length; i += 4)
+        expect(
+          sameCompositedPixel(restored.data.subarray(i, i + 4), hovered.data.subarray(i, i + 4)),
+        ).toBe(true);
     }
   } finally {
     rmSync(out, { recursive: true, force: true });
@@ -162,7 +172,10 @@ test("calculator operation scenarios paint results and clear the pending operato
       for (let y = 49; y < 90; y++)
         for (let x = 29; x < 205; x++) {
           const i = (y * initial.width + x) * 4;
-          if (!initial.data.subarray(i, i + 4).equals(painted.data.subarray(i, i + 4))) changed++;
+          if (
+            !sameCompositedPixel(initial.data.subarray(i, i + 4), painted.data.subarray(i, i + 4))
+          )
+            changed++;
         }
       if (sample.name === "clear") expect(changed).toBe(0);
       else expect(changed).toBeGreaterThan(0);

@@ -124,7 +124,13 @@ import {
 import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
-import { noteWindowPicture, forgetWindowPicture } from "./skia-picture-debug.ts";
+import {
+  noteWindowPicture,
+  forgetWindowPicture,
+  installPictureDebug,
+  pictureCachingEnabled,
+} from "./skia-picture-debug.ts";
+import { windowPictures } from "./skia-picture-budget.ts";
 import { windowWorkDeferred } from "../window-work.ts";
 import { windowBudget } from "../window-budget.ts";
 import { frameDebug, frameDebugUnmount } from "./skia-frame-debug.ts";
@@ -204,6 +210,8 @@ export interface SkiaPointerLockHost {
 export interface SkiaTarget {
   readonly kit: CanvasKit;
   readonly surface: Surface;
+  /** Stable GPU resource owner; defaults to the presentation surface. */
+  readonly pictureContext?: object;
   readonly text: SkiaText;
   readonly palette: ThemePalette;
   readonly colorScheme?: "light" | "dark";
@@ -901,8 +909,22 @@ export class SkiaTree {
   #pictureRect: Rect | null = null;
   #pictureBody: Rect | null = null;
   #pictureScale = 1;
+  #pictureBacking: Surface | null = null;
+  #pictureContext: object | null = null;
+  #pictureOrigin = { left: 0, top: 0 };
+  #pictureMisses = 0;
+  #pictureStale = true;
   #paintRevision = 0;
   #layoutRevision = 0;
+
+  releasePicture(): void {
+    windowPictures.forget(this);
+    this.cachedPicture?.delete();
+    this.cachedPicture = null;
+    this.#pictureBacking?.dispose();
+    this.#pictureBacking = null;
+    this.#pictureContext = null;
+  }
 
   invalidate(): void {
     this.#paintRevision++;
@@ -912,10 +934,6 @@ export class SkiaTree {
   /** Reuse only a complete presentation. Animated paints continue sampling
    * their clock; asynchronous producers invalidate this tree alone. */
   paintCached(canvas: SkiaCanvas): void {
-    if (windowWorkDeferred(this.scene.rootId) && this.cachedPicture) {
-      this.#drawCachedPicture(canvas);
-      return;
-    }
     const paint = (canvas: SkiaCanvas) =>
       this.painter.paint(
         canvas,
@@ -931,7 +949,28 @@ export class SkiaTree {
       return;
     }
     const { kit, scale } = this.target;
+    const context = this.target.pictureContext ?? this.target.surface;
+    if (this.#pictureContext !== null && this.#pictureContext !== context) {
+      this.releasePicture();
+      this.#pictureMisses = 0;
+      this.#pictureInputs = null;
+    }
+    if (windowWorkDeferred(this.scene.rootId) && this.cachedPicture) {
+      this.#drawCachedPicture(canvas);
+      return;
+    }
+    const rect = this.layout.get(this.scene.rootId).rect;
+    // Align the backing to the desktop's physical pixel grid. A fractional
+    // DPR/window position must keep the same sampling phase as direct paint.
+    const pixelLeft = Math.floor((this.left + rect.left - 16) * scale);
+    const pixelTop = Math.floor((this.top + rect.top - 16) * scale);
+    const width = Math.max(1, Math.ceil((this.left + rect.right + 16) * scale) - pixelLeft);
+    const height = Math.max(1, Math.ceil((this.top + rect.bottom + 16) * scale) - pixelTop);
+    const origin = { left: pixelLeft / scale - this.left, top: pixelTop / scale - this.top };
     const inputs = {
+      origin,
+      width,
+      height,
       scene: this.scene.revision,
       layout: this.#layoutRevision,
       paint: this.#paintRevision,
@@ -949,38 +988,70 @@ export class SkiaTree {
       focusVisible: this.focusVisible,
       active: this.active,
     };
-    const reuse =
-      this.cachedPicture !== null &&
-      // Mirrors depend on another tree's live presentation. Capture each time
-      // so a suspended mirror window still has a last completed picture.
-      this.windowMirrors.size === 0 &&
-      !this.painter.animating &&
-      !this.widgetMotion.active &&
-      plainEqual(inputs, this.#pictureInputs);
-    noteWindowPicture(this.scene.rootId, reuse);
+    const unchanged = plainEqual(inputs, this.#pictureInputs);
+    this.#pictureMisses = unchanged ? 0 : this.#pictureMisses + 1;
+    const direct =
+      !pictureCachingEnabled() ||
+      this.windowMirrors.size > 0 ||
+      this.painter.animating ||
+      this.widgetMotion.active ||
+      this.#pictureMisses >= 3;
+    if (direct) {
+      // Keep the bounded last completed image as a recovery fallback, but do
+      // not allocate/snapshot on every frame of a game, worker canvas or spin.
+      this.#pictureInputs = plainClone(inputs);
+      this.#pictureStale = true;
+      noteWindowPicture(this.scene.rootId, "direct");
+      paint(canvas);
+      return;
+    }
+    const reuse = this.cachedPicture !== null && unchanged && !this.#pictureStale;
     if (!reuse) {
-      const rect = this.layout.get(this.scene.rootId).rect;
-      const backing = canvas.makeSurface({
-        width: Math.max(1, Math.ceil((rect.width + 32) * scale)),
-        height: Math.max(1, Math.ceil((rect.height + 32) * scale)),
-        alphaType: kit.AlphaType.Premul,
-        colorType: kit.ColorType.RGBA_8888,
-        colorSpace: kit.ColorSpace.SRGB,
-      });
-      // Allocation pressure must not suppress the window's presentation.
+      if (
+        this.#pictureBacking &&
+        (this.#pictureBacking.width() !== width || this.#pictureBacking.height() !== height)
+      )
+        this.releasePicture();
+      if (!this.#pictureBacking) {
+        // Reserve before allocation; the estimate includes transient COW
+        // storage even though a live surface and its snapshot normally share.
+        if (!windowPictures.reserve(this, width * height * 8)) {
+          this.releasePicture();
+          noteWindowPicture(this.scene.rootId, "direct");
+          paint(canvas);
+          return;
+        }
+        this.#pictureBacking = canvas.makeSurface({
+          width,
+          height,
+          alphaType: kit.AlphaType.Premul,
+          colorType: kit.ColorType.RGBA_8888,
+          colorSpace: kit.ColorSpace.SRGB,
+        });
+      }
+      const backing = this.#pictureBacking;
       if (!backing) {
+        this.releasePicture();
+        noteWindowPicture(this.scene.rootId, "allocationFailed");
         paint(canvas);
         return;
       }
+      // Release the shared snapshot before writing, avoiding copy-on-write
+      // texture allocation when a caret or low-frequency producer changes.
+      this.cachedPicture?.delete();
+      this.cachedPicture = null;
+      const target = backing.getCanvas();
+      target.clear(kit.TRANSPARENT);
+      target.save();
+      let completed = false;
       try {
-        const target = backing.getCanvas();
-        target.clear(kit.TRANSPARENT);
         target.scale(scale, scale);
-        target.translate(16 - rect.left, 16 - rect.top);
+        target.translate(-origin.left, -origin.top);
         paint(target);
-        const next = backing.makeImageSnapshot();
-        this.cachedPicture?.delete();
-        this.cachedPicture = next;
+        this.cachedPicture = backing.makeImageSnapshot();
+        this.#pictureContext = context;
+        this.#pictureStale = false;
+        this.#pictureOrigin = origin;
         this.#pictureRect = { ...rect };
         this.#pictureScale = scale;
         const body = this.scene
@@ -988,10 +1059,14 @@ export class SkiaTree {
           .children.find((id) => this.scene.get(id).kind === "window-body");
         this.#pictureBody = body === undefined ? null : { ...this.layout.windowBodyViewport(body) };
         this.#pictureInputs = plainClone(inputs);
+        noteWindowPicture(this.scene.rootId, "recorded");
+        completed = true;
       } finally {
-        backing.dispose();
+        target.restore();
+        if (!completed) this.releasePicture();
       }
-    }
+    } else noteWindowPicture(this.scene.rootId, "reused");
+    windowPictures.touch(this);
     this.#drawCachedPicture(canvas);
   }
 
@@ -999,7 +1074,7 @@ export class SkiaTree {
     const rect = this.#pictureRect!;
     canvas.save();
     try {
-      canvas.translate(rect.left - 16, rect.top - 16);
+      canvas.translate(this.#pictureOrigin.left, this.#pictureOrigin.top);
       canvas.scale(1 / this.#pictureScale, 1 / this.#pictureScale);
       canvas.drawImage(this.cachedPicture!, 0, 0);
     } finally {
@@ -1447,6 +1522,7 @@ export class SkiaTree {
     return {
       revision: this.scene.revision,
       fonts: this.target.text.fontRevision,
+      textMeasurements: this.#textMeasurementRevision,
       widgetMotionTime: this.widgetMotion.active ? this.#motionTime : null,
       images: this.images.revision,
       environment: this.target.environment,
@@ -1477,6 +1553,33 @@ export class SkiaTree {
 
   /** The text renderer's font revision this tree's layout measured with. */
   #measuredFonts = 0;
+  #measuredText = 0;
+  #textMeasurementRevision = 0;
+  readonly #textMeasureScopes = new Map<
+    WidgetId,
+    {
+      version(): unknown;
+      active(): boolean;
+      changed(): void;
+    }
+  >();
+  #textMeasureScope(id: WidgetId = this.scene.rootId) {
+    let scope = this.#textMeasureScopes.get(id);
+    if (!scope) {
+      scope = {
+        // Content snapshots change on text edits, but not unrelated mutations
+        // elsewhere in this window. Deleted nodes no longer need an answer.
+        version: () => this.scene.get(id).state.content,
+        active: () => !this.stopped && this.scene.has(id),
+        changed: () => {
+          this.#textMeasurementRevision++;
+          this.invalidate();
+        },
+      };
+      this.#textMeasureScopes.set(id, scope);
+    }
+    return scope;
+  }
 
   flush(expandedOnly = false): void {
     if (this.stopped) throw new Error("Skia tree is unmounted");
@@ -1488,7 +1591,13 @@ export class SkiaTree {
       noteSkippedFlush();
       return;
     }
-    if (this.#measuredFonts !== this.target.text.fontRevision) {
+    for (const id of this.#textMeasureScopes.keys())
+      if (!this.scene.has(id)) this.#textMeasureScopes.delete(id);
+    if (
+      this.#measuredFonts !== this.target.text.fontRevision ||
+      this.#measuredText !== this.#textMeasurementRevision
+    ) {
+      this.#measuredText = this.#textMeasurementRevision;
       this.layout.invalidateTextMeasurements();
       this.#measuredFonts = this.target.text.fontRevision;
     }
@@ -1570,7 +1679,7 @@ export class SkiaTree {
       frameCollapsed: this.collapsed,
       frameUnsaved: this.frameProjectionState?.unsaved ?? false,
       frameMaximized: this.frameProjectionState?.maximized ?? false,
-      measureText: (value, style, width, styled, wrap) => {
+      measureText: (value, style, width, styled, wrap, owner) => {
         const charge = budget.beginDetail(rootId, "text");
         try {
           return this.target.text.measure(
@@ -1579,15 +1688,21 @@ export class SkiaTree {
             width,
             styled ? { state: styled } : null,
             wrap,
+            this.#textMeasureScope(owner),
           );
         } finally {
           budget.end(charge);
         }
       },
-      intrinsicText: (value, style, styled) => {
+      intrinsicText: (value, style, styled, owner) => {
         const charge = budget.beginDetail(rootId, "text");
         try {
-          return this.target.text.intrinsic(value, style, styled ? { state: styled } : null);
+          return this.target.text.intrinsic(
+            value,
+            style,
+            styled ? { state: styled } : null,
+            this.#textMeasureScope(owner),
+          );
         } finally {
           budget.end(charge);
         }
@@ -2669,9 +2784,11 @@ export class SkiaWidgetRenderer
   ): boolean {
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
+    installPictureDebug();
     for (const tree of trees)
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia tree is unmounted");
+    for (const tree of trees) if (!tree.visible) tree.releasePicture();
     const current = (tree: SkiaTree) =>
       !tree.stopped && this.#trees.get(tree.scene.rootId) === tree;
     // Observation can synchronously publish semantic events. A callback may
@@ -7322,6 +7439,7 @@ export class SkiaWidgetRenderer
         tree.frameProjectionAcceptedRevision = input.revision;
         if (tree.visible && !projectedVisible) tree.progressStarts.clear();
         tree.visible = projectedVisible;
+        if (!projectedVisible) tree.releasePicture();
         if (visibilityStart !== undefined) {
           const restoreProgress = (id: WidgetId, ancestorHidden: boolean): void => {
             const candidate = tree.scene.get(id);
@@ -7520,8 +7638,7 @@ export class SkiaWidgetRenderer
     tree.images.dispose();
     tree.masks.dispose();
     forgetWindowPicture(tree.scene.rootId);
-    tree.cachedPicture?.delete();
-    tree.cachedPicture = null;
+    tree.releasePicture();
     tree.painter.dispose();
     tree.imageSources.clear();
     tree.imageJobs.clear();

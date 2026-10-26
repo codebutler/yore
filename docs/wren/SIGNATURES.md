@@ -3647,7 +3647,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `toolbarHidden()` → `gui/toolkit.Window.toolbarHidden` — `toolbarHidden() as Bool`. Whether the user has hidden the toolbar.
 - `setToolbarHidden()` → `gui/toolkit.Window.setToolbarHidden` — `setToolbarHidden()`. Hides (true) or shows (false) the toolbar and saves it (null: back to shown).
 - `setToolbarHidden(_)` → `gui/toolkit.Window.setToolbarHidden` — `setToolbarHidden(hidden as Bool)`. Hides (true) or shows (false) the toolbar and saves it (null: back to shown).
-- `addPaletteSearch(_)` → `gui/toolkit.Window.addPaletteSearch` — `addPaletteSearch(search as PaletteSearch)`. Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. Searches added while a view is built leave with that view's content generation.
+- `addPaletteSearch(_)` → `gui/toolkit.Window.addPaletteSearch` — `addPaletteSearch(search as PaletteSearch)`. Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. A search whose prefix is empty takes every plain query, and the commands are typed after `>`. Searches added while a view is built leave with that view's content generation.
 - `openCommandPalette()` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette()`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
 - `openCommandPalette(_)` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette(options as CommandPaletteOpenOptions)`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
@@ -3699,7 +3699,7 @@ The semantic application window: the program-facing content root, plus the typed
 
 ## PaletteSearch (class, import "gui/toolkit")
 
-A search the Command Palette offers besides its commands: a query that starts with its prefix searches its items (Wrench's symbols, a file list), and a pick reports the item's id. Give it to `Window.addPaletteSearch`.
+A search the Command Palette offers besides its commands: a query that starts with its prefix searches its items (Wrench's symbols, a file list), and a pick reports the item's id. Give it to `Window.addPaletteSearch`. A search whose prefix is empty takes every plain query; the commands are then typed after `>`.
 
 - `static new(_,_)` (Wren) — `new(prefix as String, placeholder as String)`. A search a query starting with `prefix` ("@") reaches; `placeholder` is the field's hint while it is in use.
 - `items` (Wren) — `items as List(of QuickOpenItem)`. Sets the rows the search offers; an open palette follows.

@@ -126,7 +126,9 @@ interface GenerationMark {
 
 /** How `Window.openCommandPalette` opens the palette. */
 export interface CommandPaletteOpenOptions {
-  /** The field's text on open; a search's prefix opens on that search. */
+  /** The field's text on open; a search's prefix opens on that search.
+   *  When a search takes the plain query (its prefix is empty), "" opens on
+   *  that search and no query on the commands, with `>` typed. */
   readonly query?: string;
   /** Where it hangs: under the title ("title"), or from the top of the
    *  window's content ("center", the default). */
@@ -1319,8 +1321,9 @@ export class Window extends WindowBody {
   /**
    * Adds a search to the window's Command Palette: a query that starts with
    * its prefix searches its items instead of the commands, and a pick
-   * reports the item's id. Searches added while a view is built leave with
-   * that view's content generation.
+   * reports the item's id. A search whose prefix is empty takes every plain
+   * query, and the commands are typed after `>`. Searches added while a view
+   * is built leave with that view's content generation.
    *
    * @example
    * ```wren
@@ -1363,7 +1366,10 @@ export class Window extends WindowBody {
    */
   openCommandPalette(options: CommandPaletteOpenOptions = {}): this {
     const anchor = options.anchor === "title" ? this.#titleBounds() : null;
-    return this.#openPalette({ ...(options.query ? { query: options.query } : {}), anchor });
+    return this.#openPalette({
+      ...(options.query !== undefined ? { query: options.query } : {}),
+      anchor,
+    });
   }
 
   /** The title pill's box, or null when the frame shows none. */
@@ -1399,7 +1405,7 @@ export class Window extends WindowBody {
           width: quickOpenWidth(content),
           legacy,
           searches: this.#paletteSearches,
-          ...(request.query ? { query: request.query } : {}),
+          ...(request.query !== undefined ? { query: request.query } : {}),
           // A press on the title toggles it: the title's handler closes it.
           ...(this.#titlePill ? { trigger: this.#titlePill } : {}),
         },

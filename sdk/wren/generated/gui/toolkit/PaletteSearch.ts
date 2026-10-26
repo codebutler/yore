@@ -11,7 +11,7 @@ export const PaletteSearch = defineClass("PaletteSearch", {
   module: "gui/toolkit",
   wire: "gui/toolkit.PaletteSearch",
   description:
-    "A search the Command Palette offers besides its commands: a query that starts with its prefix searches its items (Wrench's symbols, a file list), and a pick reports the item's id. Give it to `Window.addPaletteSearch`.",
+    "A search the Command Palette offers besides its commands: a query that starts with its prefix searches its items (Wrench's symbols, a file list), and a pick reports the item's id. Give it to `Window.addPaletteSearch`. A search whose prefix is empty takes every plain query; the commands are then typed after `>`.",
   docs: 'The palette asks for fresh items each time the search comes into use\n(`onItemsNeeded`); the list follows `items` whenever they are set.\n\n```wren\nimport "gui/toolkit" for PaletteSearch\nvar notes = PaletteSearch.new("@", "Go to a note")\nnotes.items([{"id": "a", "label": "Apples"}, {"id": "b", "label": "Bananas"}])\nnotes.onPick {|e| System.print(e.id) }\nSystem.print(notes.getItems().count) //> 2\n```',
   constructors: {
     new: ctor(

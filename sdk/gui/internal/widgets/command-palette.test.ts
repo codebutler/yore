@@ -4,6 +4,7 @@ import { recordingEnvironment } from "../../test-environment.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { Menu } from "../menu-tree.ts";
 import { readLegacyMenu, submenuList, type PaletteWindow } from "../palette-model.ts";
+import { PaletteSearch } from "../palette-search.ts";
 import { openCommandPalette, type CommandPalette } from "./command-palette.ts";
 import type { ListView } from "./list-view.ts";
 
@@ -33,7 +34,13 @@ function fixture(commands: readonly Command[], title: readonly string[] = []) {
   const host = recordingEnvironment(800);
   for (let i = 0; i < 8; i++) host.renderer.commandResults.push(rectangle);
   const window: PaletteWindow = { commands: () => commands, getTitleCommands: () => title };
-  const open = (extra: { legacy?: Awaited<ReturnType<typeof readLegacyMenu>> } = {}) =>
+  const open = (
+    extra: {
+      legacy?: Awaited<ReturnType<typeof readLegacyMenu>>;
+      searches?: readonly PaletteSearch[];
+      query?: string;
+    } = {},
+  ) =>
     openCommandPalette(
       { window, at: { center: 200, top: 30 }, width: 400, ...extra },
       host.environment,
@@ -347,6 +354,73 @@ test("clicking a header or a rule leaves the choice where it was", () => {
     // The list shows the choice on Print's row, not on the rule.
     expect(String((list as ListView<string>).getValue()).split("\u0001")[0]).toBe("2");
     expect(palette.lifecycle).toBe("mounted");
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a search with no prefix takes the plain query; commands move behind >", () => {
+  const card = cmd("card", "Card").submenu([cmd("card.new", "New Card")]);
+  const { host, open } = fixture([card, cmd("window.close", "Close", "Window")], ["card"]);
+  const picked: string[] = [];
+  let needed = 0;
+  const symbols = new PaletteSearch("", "Go to a symbol, or type > for commands")
+    .onItemsNeeded(() => {
+      needed++;
+      symbols.items([
+        { id: "a", label: "Apples" },
+        { id: "b", label: "Bananas" },
+      ]);
+    })
+    .onPick(({ id }) => void picked.push(id));
+  try {
+    // An empty query opens on the search: every item, asked for once.
+    const palette = open({ searches: [symbols], query: "" });
+    expect(labels(palette)).toEqual(["Apples", "Bananas"]);
+    expect(needed).toBe(1);
+    palette.type("ban");
+    expect(labels(palette)).toEqual(["Bananas"]);
+    // `>` is the commands: the curated list, then a search of them.
+    palette.type(">");
+    expect(labels(palette)).toEqual(["Card", "", "Close"]);
+    palette.type("> clo");
+    expect(labels(palette)).toEqual(["Close"]);
+    // A pushed list keeps the commands in the field, and ← goes back to them.
+    palette.type(">");
+    host.keyboard.dispatch(key("Enter"));
+    expect(palette.depth()).toBe(2);
+    expect(labels(palette)).toEqual(["Back", "New Card"]);
+    host.keyboard.dispatch(key("Backspace"));
+    expect(palette.depth()).toBe(1);
+    expect(labels(palette)).toEqual(["Card", "", "Close"]);
+    palette.type("app");
+    palette.pick(0);
+    expect(picked).toEqual(["a"]);
+    // With no query it opens on the commands.
+    const again = open({ searches: [symbols] });
+    expect(labels(again)).toEqual(["Card", "", "Close"]);
+    again.close();
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a window opens on its plain search with an empty query, else on the commands", async () => {
+  const { Window, windowSystem } = await import("./window.ts");
+  const host = recordingEnvironment(800);
+  try {
+    const win = new Window({ frame: { name: "palette-plain" } });
+    const command = host.renderer.command.bind(host.renderer);
+    host.renderer.command = (tree, request) =>
+      request.type === "measure" ? rectangle : command(tree, request);
+    host.environment.mount(win);
+    win.setVisibility(true).activate();
+    win.addCommand(cmd("go", "Go")).titleCommands(["go"]);
+    win.addPaletteSearch(new PaletteSearch("", "Symbols").items([{ id: "a", label: "Apples" }]));
+    win.openCommandPalette({ query: "" });
+    expect(labels(windowSystem(win).commandPalette()!)).toEqual(["Apples"]);
+    win.openCommandPalette();
+    expect(labels(windowSystem(win).commandPalette()!)).toEqual(["Go"]);
   } finally {
     host.environment.dispose();
   }

@@ -20,3 +20,23 @@ test("Redo is ⇧⌘Z on a Mac and Ctrl+Y elsewhere", () => {
   expect(standardShortcut("undo", "mac")).toBe("⌘Z");
   expect(standardShortcut("find", "other")).toBe("Ctrl+F");
 });
+
+test("a function key never yields to typing or a control's own keys", async () => {
+  const { chordMatches, parseChord } = await import("./shortcuts.ts");
+  const press = (key: string, extra: Partial<{ shift: boolean; alt: boolean }> = {}) => ({
+    key,
+    ctrl: false,
+    meta: false,
+    alt: extra.alt ?? false,
+    shift: extra.shift ?? false,
+    inText: true,
+    inLocalControl: true,
+  });
+  // F5 starts a program from inside a code editor or a tree.
+  expect(chordMatches(parseChord("f5"), press("F5"))).toBe(true);
+  expect(chordMatches(parseChord("shift+f5"), press("F5", { shift: true }))).toBe(true);
+  expect(chordMatches(parseChord("alt+f8"), press("F8", { alt: true }))).toBe(true);
+  // A key that types still yields to the field.
+  expect(chordMatches(parseChord("delete"), press("Delete"))).toBe(false);
+  expect(chordMatches(parseChord("f"), press("f"))).toBe(false);
+});

@@ -2954,8 +2954,9 @@ class Window is Widget {
 
   // Adds a search to the window's Command Palette: a query that starts with
   // its prefix searches its items instead of the commands, and a pick reports
-  // the item's id. Searches added while a view is built leave with that
-  // view's content generation.
+  // the item's id. A search whose prefix is empty takes every plain query,
+  // and the commands are typed after `>`. Searches added while a view is
+  // built leave with that view's content generation.
   addPaletteSearch(search as PaletteSearch) as Window
 
   // Opens the window's Command Palette: its commands, the curated ones first,
@@ -3148,7 +3149,9 @@ class Window is Widget {
 
 // A search the Command Palette offers besides its commands: a query that
 // starts with its prefix searches its items (Wrench's symbols, a file list),
-// and a pick reports the item's id. Give it to `Window.addPaletteSearch`.
+// and a pick reports the item's id. Give it to `Window.addPaletteSearch`. A
+// search whose prefix is empty takes every plain query; the commands are then
+// typed after `>`.
 class PaletteSearch {
   // A search a query starting with `prefix` ("@") reaches; `placeholder` is
   // the field's hint while it is in use.

@@ -24,6 +24,8 @@ export function paletteSearchPicked(search: PaletteSearch, id: string): void {
  * A search the Command Palette offers besides its commands: a query that
  * starts with its prefix searches its items (Wrench's symbols, a file list),
  * and a pick reports the item's id. Give it to `Window.addPaletteSearch`.
+ * A search whose prefix is empty takes every plain query; the commands are
+ * then typed after `>`.
  *
  * The palette asks for fresh items each time the search comes into use
  * (`onItemsNeeded`); the list follows `items` whenever they are set.

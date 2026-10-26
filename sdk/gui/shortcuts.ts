@@ -57,15 +57,19 @@ export interface ChordSample {
   readonly inLocalControl?: boolean;
 }
 
-/** Whether a key press runs a parsed chord: plain chords yield to text fields and local controls. */
+const FUNCTION_KEY = /^f([1-9]|1[0-9]|2[0-4])$/;
+
+/** Whether a key press runs a parsed chord: plain chords yield to text
+ *  fields and local controls, except a function key (F1–F24), which neither
+ *  types nor navigates (F5 runs a program from inside a code editor). */
 export function chordMatches(c: Chord, e: ChordSample): boolean {
   if (c.key !== e.key.toLowerCase()) return false;
-  const hasModifier = c.ctrl || c.meta || c.mod;
+  const plain = !(c.ctrl || c.meta || c.mod) && !FUNCTION_KEY.test(c.key);
   // Typing wins: plain bindings step aside while a text input has focus.
-  if (!hasModifier && e.inText) return false;
+  if (plain && e.inText) return false;
   // Focused retained controls (splitters, listboxes, trees, etc.) get the
   // same first refusal for their unmodified navigation keys.
-  if (!hasModifier && e.inLocalControl) return false;
+  if (plain && e.inLocalControl) return false;
   if (c.mod ? !(e.ctrl || e.meta) : c.ctrl !== e.ctrl || c.meta !== e.meta) return false;
   if (c.alt !== e.alt) return false;
   // Shift is part of the produced character for printable keys ("+" is

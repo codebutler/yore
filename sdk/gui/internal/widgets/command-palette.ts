@@ -9,7 +9,10 @@
 //   back (a no-op at the root), Escape closes;
 // - typing searches every command at the root, and only the list on top once
 //   one is pushed; a query that starts with a search's prefix searches that
-//   search's items instead (`Window.addPaletteSearch`).
+//   search's items instead (`Window.addPaletteSearch`). A search whose prefix
+//   is empty takes every plain query (Wrench's symbols, VS Code's files):
+//   the commands are then typed after `>`, which an open on the commands
+//   puts in the field.
 //
 // Picking a command closes the palette, gives the focus back to the widget
 // that had it, and only then runs the command, so an edit command acts on the
@@ -100,6 +103,9 @@ interface Shown {
 }
 
 const PLACEHOLDER = "Search commands";
+/** What a query starts with to reach the commands when a search takes the
+ *  plain query. */
+const COMMANDS_PREFIX = ">";
 const EMPTY = "No matching commands";
 const FLAT = { checked: false, disabled: false, opens: false } as const;
 
@@ -117,6 +123,8 @@ export class CommandPalette extends Popover {
   readonly #options: CommandPaletteOptions;
   readonly #legacy: LegacyMenu;
   readonly #searches: readonly PaletteSearch[];
+  // The search a plain query reaches (its prefix is empty), if any.
+  readonly #plain: PaletteSearch | undefined;
   readonly #stack = signal<readonly PaletteList[]>([]);
   readonly #query = signal("");
   readonly #chosen = signal<number | null>(null);
@@ -151,11 +159,14 @@ export class CommandPalette extends Popover {
     this.#options = options;
     this.#legacy = options.legacy ?? NO_LEGACY;
     this.#searches = options.searches ?? [];
+    this.#plain = this.#searches.find((search) => search.getPrefix() === "");
+    // With no query the palette opens on the commands.
+    const query = options.query ?? this.#rootText();
     root((dispose) => {
       this.#endScope = dispose;
       this.#shown = computed(() => this.#compute());
       this.#stack.set([curatedList(options.window, this.#legacy.rows)]);
-      this.#query.set(options.query ?? "");
+      this.#query.set(query);
       this.#chooseFirst();
 
       this.#input = new Input()
@@ -164,7 +175,7 @@ export class CommandPalette extends Popover {
         .autocomplete("off")
         .spellcheck(false)
         .wFull()
-        .value(options.query ?? "")
+        .value(query)
         .onInput((value) => {
           this.#query.set(value);
           this.#chooseFirst();
@@ -230,7 +241,7 @@ export class CommandPalette extends Popover {
     if (this.#closed) return this;
     this.#request++;
     this.#stack.set([...this.#stack.get(), list]);
-    return this.type("");
+    return this.type(this.#rootText());
   }
 
   /** Takes the top list off and clears the field; at the root it does nothing. */
@@ -239,7 +250,7 @@ export class CommandPalette extends Popover {
     if (stack.length <= 1) return this;
     this.#request++;
     this.#stack.set(stack.slice(0, -1));
-    return this.type("");
+    return this.type(this.#rootText());
   }
 
   /** Sets the field's text, as if it was typed. */
@@ -279,7 +290,7 @@ export class CommandPalette extends Popover {
 
   #key(key: string): boolean {
     const chosen = this.#chosen.get();
-    const empty = this.#query.get() === "";
+    const empty = this.#commandQuery() === "";
     switch (key) {
       case "ArrowDown":
         this.#move(1);
@@ -338,11 +349,30 @@ export class CommandPalette extends Popover {
     this.#chosen.set(pickable[Math.max(0, Math.min(pickable.length - 1, at + by))]!);
   }
 
+  /** What the field holds when it shows a list of commands: `>` when a
+   *  search takes the plain query, else nothing. */
+  #rootText(): string {
+    return this.#plain ? COMMANDS_PREFIX : "";
+  }
+
+  /** The search the query reaches now: one its prefix names, else the plain
+   *  one at the root unless the query names the commands. */
   #activeSearch(): PaletteSearch | undefined {
     const query = this.#query.get();
-    return this.#searches.find(
+    const prefixed = this.#searches.find(
       (search) => search.getPrefix() !== "" && query.startsWith(search.getPrefix()),
     );
+    if (prefixed) return prefixed;
+    if (!this.#plain || query.startsWith(COMMANDS_PREFIX)) return undefined;
+    return this.#stack.get().length > 1 ? undefined : this.#plain;
+  }
+
+  /** The text the commands are searched with: the query less its `>`. */
+  #commandQuery(): string {
+    const query = this.#query.get();
+    return this.#plain && query.startsWith(COMMANDS_PREFIX)
+      ? query.slice(COMMANDS_PREFIX.length).trimStart()
+      : query;
   }
 
   /** Closes the palette (the focus goes back), then runs what was picked. */
@@ -366,6 +396,7 @@ export class CommandPalette extends Popover {
     if (!top) return [];
     const query = this.#query.get();
     const search = this.#activeSearch();
+    const commands = this.#commandQuery();
     if (search) {
       const text = query.slice(search.getPrefix().length).trimStart();
       return fuzzyFilter(text, search.getItems(), (item) => item.label)
@@ -378,9 +409,9 @@ export class CommandPalette extends Popover {
             : () => this.#finish(() => paletteSearchPicked(search, item.id)),
         }));
     }
-    if (query.trim() === "") return top.rows.map((row) => this.#row(row));
+    if (commands.trim() === "") return top.rows.map((row) => this.#row(row));
     const scope = stack.length > 1 ? top : "everything";
-    return searchRows(query, scope, this.#options.window, this.#legacy.leaves)
+    return searchRows(commands, scope, this.#options.window, this.#legacy.leaves)
       .slice(0, QUICK_OPEN_MAX_ROWS)
       .map((hit) => ({
         ...(hit.row.kind === "command"

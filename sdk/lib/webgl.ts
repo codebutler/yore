@@ -37,19 +37,40 @@
 import type {
   WorkerSurfaceValue,
   WorkerWebGL,
+  WorkerWebGLOptions,
 } from "../platform/renderer/worker-surface-contract.ts";
 import { openPlatformWorkerWebGL } from "../platform/webgl-worker.ts";
 
-export type { WorkerWebGL };
+export type { WorkerWebGL, WorkerWebGLOptions };
 
 /** The canvas value a worker receives in its init message. */
 export type WorkerSurface = WorkerSurfaceValue;
 
 /** Bind WebGL to the surface this worker was given. Resolves to null when
- *  the platform has no WebGL for it. */
+ *  the platform has no WebGL for it.
+ *
+ *  `options.version` picks the context: 1 (the default) is WebGL 1; 2 is a
+ *  real WebGL2 context (`result.version === 2`), or null when the host cannot
+ *  give one. On the native desktop the surface itself must have been opened
+ *  for version 2.
+ *
+ *  @example
+ *  ```ts
+ *  import { openWorkerWebGL, type WorkerSurface } from "../../sdk/lib/webgl.ts";
+ *  declare const surface: WorkerSurface;
+ *  const view = await openWorkerWebGL(surface, { alpha: false }, { version: 2 });
+ *  if (view) {
+ *    const gl = view.gl as unknown as WebGL2RenderingContext;
+ *    gl.clearColor(0, 0, 0, 1);
+ *    gl.clear(gl.COLOR_BUFFER_BIT);
+ *    view.commit();
+ *  }
+ *  ```
+ */
 export async function openWorkerWebGL(
   surface: WorkerSurface,
   attributes: WebGLContextAttributes = {},
+  options: WorkerWebGLOptions = {},
 ): Promise<WorkerWebGL | null> {
-  return openPlatformWorkerWebGL(surface, attributes);
+  return openPlatformWorkerWebGL(surface, attributes, options);
 }

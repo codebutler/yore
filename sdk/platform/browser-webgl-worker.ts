@@ -1,14 +1,21 @@
-import type { WorkerWebGL } from "./renderer/worker-surface-contract.ts";
+import type { WorkerWebGL, WorkerWebGLOptions } from "./renderer/worker-surface-contract.ts";
 
 /** Browser worker realization of a transferred OffscreenCanvas. Native
  * surface descriptors never load this module. */
 export function openBrowserWorkerWebGL(
   surface: unknown,
   attributes: WebGLContextAttributes,
+  options: WorkerWebGLOptions = {},
 ): WorkerWebGL | null {
   if (typeof OffscreenCanvas === "undefined" || !(surface instanceof OffscreenCanvas)) return null;
   const canvas = surface;
-  const gl = canvas.getContext("webgl", attributes);
+  const version = options.version === 2 ? 2 : 1;
+  // A WebGL2 context is not a WebGLRenderingContext in the type system, but
+  // `WorkerWebGL.gl` is documented to be one when `version` is 2.
+  const gl = canvas.getContext(version === 2 ? "webgl2" : "webgl", attributes) as
+    | WebGLRenderingContext
+    | WebGL2RenderingContext
+    | null;
   if (!gl) return null;
   const lost = new Set<() => void>();
   const restored = new Set<() => void>();
@@ -23,7 +30,8 @@ export function openBrowserWorkerWebGL(
   canvas.addEventListener("webglcontextlost", onLost);
   canvas.addEventListener("webglcontextrestored", onRestored);
   return {
-    gl,
+    gl: gl as WebGLRenderingContext,
+    version,
     get width() {
       return canvas.width;
     },

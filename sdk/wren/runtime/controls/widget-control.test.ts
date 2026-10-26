@@ -11,7 +11,6 @@ import { CONTROL_TYPES } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
-import { Box } from "../../../gui/toolkit.ts";
 import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 import type { PropValue } from "../form-model.ts";
 
@@ -264,14 +263,56 @@ describe("slots (@wren-slot)", () => {
   test("a container whose widget lays out its own children says so", () => {
     const own = CONTROL_TYPES.filter((k) => k.ownFlow).map((k) => k.type);
     expect(own.sort()).toEqual(["StatusBar", "Toolbar"]);
-    for (const type of own) expect(CONTROL_TYPES.find((k) => k.type === type)!.flow).toBe("row");
-    const toolbar = CONTROL_TYPES.find((k) => k.type === "Toolbar")!;
-    expect(toolbar.props.some((p) => p.key === "flow")).toBe(false);
-    expect(toolbar.defaultProps("bar1")).not.toHaveProperty("flow");
-    const design = toolbar.build("design", toolbar.defaultProps("bar1"));
-    expect((design.widget as Box).getFlow()).toBe("row");
-    design.set("flow", "column"); // An older form may still carry Box's Flow row.
-    expect((design.widget as Box).getFlow()).toBe("row");
-    design.dispose();
+    for (const type of own) {
+      const kind = CONTROL_TYPES.find((k) => k.type === type)!;
+      expect(kind.flow).toBe("row");
+      expect(kind.props.some((p) => p.key === "flow")).toBe(false);
+      expect(kind.defaultProps("bar1")).not.toHaveProperty("flow");
+      const design = kind.build("design", kind.defaultProps("bar1"));
+      expect(design.widget.state.layout.mode).toBe("row");
+      design.dispose();
+    }
+  });
+});
+
+// Box's Flow, Columns and Bordered rows lay out a generic box's children. A
+// widget that builds its own insides (a StatusBar, a Select, a SplitView)
+// must not have them: Wrench stores every row's default and the designer
+// replays it, so an inherited Flow "free" turned a StatusBar into a block
+// that hid its items (Porthole's Panels button), as it had a SplitView and
+// a Toolbar before. Such widgets extend Widget, never Box.
+describe("only Box lays out a box's children", () => {
+  const BOX_ROWS = ["flow", "gridColumns", "bordered"];
+
+  test("no control but Box has Box's layout rows", () => {
+    const leaking = DESIGNER_CONTROLS.filter((d) => d.widget !== "Box").flatMap((d) =>
+      d.rows.filter((r) => BOX_ROWS.includes(r.key)).map((r) => `${d.widget}.${r.key}`),
+    );
+    expect(leaking).toEqual([]);
+  });
+
+  test("no generated class but Box is a Box", () => {
+    interface Desc {
+      readonly name: string;
+      readonly kind?: string;
+      readonly extends?: Desc;
+    }
+    const boxes = GENERATED_MODULES.flatMap((m) => m.descriptors as readonly Desc[])
+      .filter((d) => d.kind === "class" && d.extends?.name === "Box")
+      .map((d) => d.name);
+    expect(boxes).toEqual([]);
+  });
+
+  test("replaying a control's defaults leaves it as it was built", () => {
+    for (const kind of CONTROL_TYPES) {
+      const props = kind.defaultProps("control1");
+      const instance = kind.build("design", props);
+      const built = JSON.stringify(instance.widget.state.layout);
+      for (const [key, value] of Object.entries(props)) instance.set(key, value);
+      expect(`${kind.type} ${JSON.stringify(instance.widget.state.layout)}`).toBe(
+        `${kind.type} ${built}`,
+      );
+      instance.dispose();
+    }
   });
 });

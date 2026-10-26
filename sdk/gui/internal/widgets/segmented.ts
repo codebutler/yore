@@ -8,13 +8,12 @@ import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import type { LayoutState, PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Button, setButtonRecipe } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { tabStripRecipe } from "./tab.ts";
 import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
-import { accentColor, foregroundColor } from "./widget.ts";
+import { Widget, accentColor, foregroundColor } from "./widget.ts";
 
 /** How a segmented control is drawn: filter buttons on a flat bar ("tabs",
  *  the default) or as pills ("pill", "pill-xs" for a toolbar); a tab strip over a body ("strip", or
@@ -115,7 +114,7 @@ const LIST_AND_ICONS: readonly SegmentedOption<string>[] = [
  * @wren-control icon=view-columns size=200x26 min=40x18 event=Change
  * @wren-category Bars
  */
-export class Segmented<T extends string = string> extends Box {
+export class Segmented<T extends string = string> extends Widget {
   readonly #current: Signal<T>;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
   #variant: SegmentedVariant;
@@ -137,7 +136,7 @@ export class Segmented<T extends string = string> extends Box {
    *  are given), the first selected. */
   constructor(options?: readonly SegmentedOption<NoInfer<T>>[], opts: SegmentedOptions = {}) {
     const variant = opts.variant ?? "tabs";
-    super(recipeOf(variant));
+    super("box", recipeOf(variant));
     this.#variant = variant;
     this.#compact = opts.compact ?? false;
     const given =

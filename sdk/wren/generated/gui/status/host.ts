@@ -6,14 +6,13 @@ import { compact, handleClass, opt, revive } from "../../../bindings/marshal.ts"
 import * as M from "../../../../gui/status.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
-import { membersBox } from "../toolkit/host.ts";
 import { membersText } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapDocument } from "../document/host.ts";
 import { wrapText } from "../toolkit/host.ts";
 
 export const membersThrobber = (o: M.Throbber): ClassImpl<typeof D.Throbber> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -28,7 +27,7 @@ export const membersThrobber = (o: M.Throbber): ClassImpl<typeof D.Throbber> => 
 };
 export const wrapThrobber = handleClass(D.Throbber, M.Throbber, membersThrobber);
 export const membersStatTile = (o: M.StatTile): ClassImpl<typeof D.StatTile> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props, valueWidget: { get: () => wrapText.wrap(o.valueWidget) } },
     methods: {
@@ -43,7 +42,7 @@ export const membersStatTile = (o: M.StatTile): ClassImpl<typeof D.StatTile> => 
 };
 export const wrapStatTile = handleClass(D.StatTile, M.StatTile, membersStatTile);
 export const membersNotice = (o: M.Notice): ClassImpl<typeof D.Notice> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapNotice = handleClass(D.Notice, M.Notice, membersNotice);
@@ -74,7 +73,7 @@ export const membersBadge = (o: M.Badge): ClassImpl<typeof D.Badge> => {
 };
 export const wrapBadge = handleClass(D.Badge, M.Badge, membersBadge);
 export const membersShareStatus = (o: M.ShareStatus): ClassImpl<typeof D.ShareStatus> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {

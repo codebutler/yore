@@ -1601,7 +1601,7 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
 };
 export const wrapTextControl = handleClass(D.TextControl, M.TextControl, membersTextControl);
 export const membersFormRow = (o: M.FormRow): ClassImpl<typeof D.FormRow> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props, labelWidget: { get: () => wrapText.wrap(o.labelWidget) } },
     methods: { ...base.methods },
@@ -1673,7 +1673,7 @@ export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
 };
 export const wrapStyle = handleClass(D.Style, M.Style, membersStyle);
 export const membersSearchField = (o: M.SearchField): ClassImpl<typeof D.SearchField> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -1734,12 +1734,12 @@ export const membersSearchField = (o: M.SearchField): ClassImpl<typeof D.SearchF
 };
 export const wrapSearchField = handleClass(D.SearchField, M.SearchField, membersSearchField);
 export const membersSpacer = (o: M.Spacer): ClassImpl<typeof D.Spacer> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapSpacer = handleClass(D.Spacer, M.Spacer, membersSpacer);
 export const membersTabbedPane = (o: M.TabbedPane): ClassImpl<typeof D.TabbedPane> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: {
       ...base.props,
@@ -2359,7 +2359,7 @@ export const membersPopover = (o: M.Popover): ClassImpl<typeof D.Popover> => {
 };
 export const wrapPopover = handleClass(D.Popover, M.Popover, membersPopover);
 export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: {
       ...base.props,

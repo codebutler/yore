@@ -144,8 +144,6 @@ forms:
         width: 860
         height: 370
         props:
-          flow: column
-          items: stretch
           panelNames: Desktops
           startupLayout: '{"version":1,"root":{"kind":"split","axis":"x","children":[{"kind":"tabs","panels":["Desktops"],"active":"Desktops"},{"kind":"center"}],"sizes":[200,1]},"hidden":[],"lastPosition":{},"autoHide":{"left":[],"right":[],"top":[],"bottom":[]},"autoHideSize":{},"floating":[]}'
           widthSizing: fill
@@ -174,8 +172,6 @@ forms:
           Activate: documentActivated
           Close: documentClosed
         props:
-          flow: column
-          items: stretch
           widthSizing: fill
           heightSizing: fill
       - id: c_empty

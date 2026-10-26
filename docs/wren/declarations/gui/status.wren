@@ -16,7 +16,7 @@ record ShareStatusInfo {
 }
 
 // A small activity glyph that says something is loading while it is busy.
-class Throbber is Box {
+class Throbber is Widget {
   // Makes a throbber showing the glyph `icon`.
   construct new()
 
@@ -44,7 +44,7 @@ class Throbber is Box {
 
 // A small figure with its caption above it — a status panel's "RX bytes / 1.2
 // MB". Its `value` is the figure's text.
-class StatTile is Box {
+class StatTile is Widget {
   // Makes a tile with its caption and figure.
   construct new()
 
@@ -74,7 +74,7 @@ class StatTile is Box {
 }
 
 // An inline banner with a tinted left rule: an info note, or an error.
-class Notice is Box {
+class Notice is Widget {
   // Makes a banner in the "info" (accent) or "error" (danger) tone.
   construct new()
 
@@ -120,7 +120,7 @@ class Badge is Widget {
 
 // The YoreLink chip: while a document is shared, who hosts it and how many
 // are here.
-class ShareStatus is Box {
+class ShareStatus is Widget {
   // A YoreLink chip, hidden until something is shared.
   construct new()
 

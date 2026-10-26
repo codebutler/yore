@@ -4,7 +4,6 @@
 import { Style } from "../style.ts";
 import type { MenuHandle, MenuItem } from "../menu-engine.ts";
 import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
-import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { isSelectOption, type SelectEntry } from "./select-types.ts";
@@ -20,7 +19,7 @@ import {
   setSorted,
   type StringListState,
 } from "../string-list.ts";
-import { accentColor, foregroundColor } from "./widget.ts";
+import { Widget, accentColor, foregroundColor } from "./widget.ts";
 
 /**
  * A drop-down list: the user picks one of its entries. Its entries are
@@ -41,7 +40,7 @@ import { accentColor, foregroundColor } from "./widget.ts";
  * @wren-control icon=chevron-down size=120x26 min=40x20 event=Change
  * @wren-category Lists
  */
-export class Select extends Box {
+export class Select extends Widget {
   readonly #entries = signal<readonly SelectEntry[]>([]);
   readonly #value = signal("");
   readonly #open = signal(false);
@@ -58,7 +57,7 @@ export class Select extends Box {
 
   /** Makes a drop-down list of options. */
   constructor(entries: readonly SelectEntry[] = []) {
-    super("select");
+    super("box", "select");
     this.#label = new Text().style("inline").grow().minW(0).nowrap().ellipsis().noPointer();
     this.#caret = new Icon("chevron-down-2").w(14).h(14).flexNone().noPointer().opacity(0.55);
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })

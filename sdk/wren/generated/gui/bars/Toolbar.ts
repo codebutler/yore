@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { ctor, defineClass } from "../../../bindings/define.ts";
-import { Box } from "../toolkit/Box.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Toolbar = defineClass("Toolbar", {
   module: "gui/bars",
@@ -10,6 +10,6 @@ export const Toolbar = defineClass("Toolbar", {
   description:
     "A row of tool buttons along the top of a window. When the window is too narrow, the trailing buttons move into a » menu at its end and come back when there is room.",
   docs: '```wren\nimport "gui/bars" for Toolbar, ToolbarSeparator\nimport "gui/toolkit" for Button\nvar bar = Toolbar.new()\n  .child(Button.new().look("tool").icon("play").tooltip("Run"))\n  .child(ToolbarSeparator.new())\n  .child(Button.new("Stop").look("tool"))\n```',
-  extends: Box,
+  extends: Widget,
   constructors: { new: ctor({}, "Makes an empty toolbar.", { host: true }) },
 });

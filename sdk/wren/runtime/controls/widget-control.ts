@@ -562,13 +562,17 @@ export function widgetControlType(design: DesignerControl): ControlType {
         else values[key] = value;
       }
     };
-    // A row already at the fresh widget's own value is left alone (setting a
-    // native button's "middle" explicitly would change how it lays out).
-    for (const [key, value] of Object.entries(props)) {
+    // A row already at the widget's own value is left alone (setting a
+    // native button's "middle" explicitly would change how it lays out). The
+    // designer replays every stored row, defaults included, on each edit.
+    // A value the control keeps itself (Visible in the designer) is not
+    // what the widget reads back, so it is always put.
+    const unchanged = (key: string, value: PropValue) => {
       const row = rows.get(key);
-      if (row && !(widget instanceof Text && key === "text") && read(row) === value) continue;
-      put(key, value);
-    }
+      if (!row || key in values || (mode === "design" && RUN_ONLY.has(key))) return false;
+      return !(widget instanceof Text && key === "text") && read(row) === value;
+    };
+    for (const [key, value] of Object.entries(props)) if (!unchanged(key, value)) put(key, value);
     if (mode === "design") designOutline(widget);
     const handle = wrapWidget.wrap(widget);
     return {
@@ -576,6 +580,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
       set:
         mode === "design"
           ? (key, value) => {
+              if (unchanged(key, value)) return;
               put(key, value);
               designOutline(widget);
             }

@@ -530,7 +530,7 @@ class CodeEditor is Widget {
 // An output transcript and an optional command line. Evaluation, continuation
 // parsing, and persistence belong to the caller. The command line is a code
 // editor, so Tab indents (and accepts an open completion), as in any.
-class Console is Box {
+class Console is Widget {
   // A transcript with a prompt, unless `prompt` is null (a print sink).
   construct new()
 
@@ -584,7 +584,7 @@ class Console is Box {
 
 // A styled document, rendered: headings, lists, tables, code, quotes and
 // images, in a readable look (Help's by default).
-class MarkdownView is Box {
+class MarkdownView is Widget {
   // A view of a document (none: empty until `document`).
   construct new()
 
@@ -885,7 +885,7 @@ class WebView is Widget {
 // playback; disposing the controls releases only their subscriptions. Space
 // toggles playback, Left/Right seek five seconds, Up/Down adjust volume. The
 // volume slider keeps its own standard slider keyboard behavior.
-class MediaControls is Box {
+class MediaControls is Widget {
   // Controls a player without taking ownership of its lifetime.
   construct new()
 

@@ -12,14 +12,13 @@ import * as M from "../../../../gui/lists.ts";
 import * as D from "./index.ts";
 import type { SelectEntry as S_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
 import type { TreeNode as S_TreeNode } from "../../../../gui/internal/widgets/tree.ts";
-import { membersBox } from "../toolkit/host.ts";
 import { membersText } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
 export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -408,7 +407,7 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
 };
 export const wrapListView = handleClass(D.ListView, M.ListView, membersListView);
 export const membersListViewRow = (o: M.ListViewRow): ClassImpl<typeof D.ListViewRow> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -431,7 +430,7 @@ export const membersListViewRow = (o: M.ListViewRow): ClassImpl<typeof D.ListVie
 };
 export const wrapListViewRow = handleClass(D.ListViewRow, M.ListViewRow, membersListViewRow);
 export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -660,7 +659,7 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
 };
 export const wrapRepeater = handleClass(D.Repeater, M.Repeater, membersRepeater);
 export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {

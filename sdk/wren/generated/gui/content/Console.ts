@@ -3,12 +3,12 @@
 
 import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { CodeEditor } from "./CodeEditor.ts";
 import { ConsoleEntry } from "./ConsoleEntry.ts";
 import { ConsoleHistoryChangeEvent } from "./ConsoleHistoryChangeEvent.ts";
 import { ConsolePromptChangeEvent } from "./ConsolePromptChangeEvent.ts";
 import { ConsoleSubmission } from "./ConsoleSubmission.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Console = defineClass("Console", {
   module: "gui/content",
@@ -16,7 +16,7 @@ export const Console = defineClass("Console", {
   description:
     "An output transcript and an optional command line. Evaluation, continuation parsing, and persistence belong to the caller. The command line is a code editor, so Tab indents (and accepts an open completion), as in any.",
   docs: '```wren\nimport "gui/content" for Console\nvar out = Console.new({"prompt": null})\nout.appendEntries({"kind": "stdout", "text": "Hello"})\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       {

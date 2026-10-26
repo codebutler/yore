@@ -582,7 +582,7 @@ function toBounds(a: Bounds): Bounds {
 interface LevelCtrl {
   environment: UiEnvironment;
   surface: MenuSurface;
-  container: Box;
+  container: Widget;
   depth: number;
   rows: Array<{ item: MenuItem; row: MenuRow }>;
   parentRow?: MenuRow;
@@ -851,7 +851,11 @@ function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point
   });
 }
 
-function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; kb: KbRow | null } {
+function buildRow(
+  it: MenuItem,
+  ctrl: LevelCtrl,
+  openedAt: number,
+): { el: Widget; kb: KbRow | null } {
   const { stack, safeZone } = menuContext(ctrl.environment);
   if (it.separator) {
     return { el: new Box().h(1).marginY(2).background(accentColor(0.35)), kb: null };

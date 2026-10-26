@@ -184,7 +184,7 @@ export function makeDesignSurface<I extends DesignItem = DesignItem>(): DesignSu
  * System.print(surface.getSurfaceSize().width) //> 640
  * ```
  */
-export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
+export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
   static {
     makeSurface = <I extends DesignItem>() => new DesignSurface<I>();
   }
@@ -260,7 +260,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
 
   /** An empty 640×400 surface: give it `designItems`. */
   private constructor() {
-    super();
+    super("box");
     this.relative()
       .w(640)
       .h(400)

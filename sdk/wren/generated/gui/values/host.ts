@@ -6,7 +6,6 @@ import { compact, handleClass, nul, opt, revive } from "../../../bindings/marsha
 import * as M from "../../../../gui/values.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
-import { membersBox } from "../toolkit/host.ts";
 import { membersButton } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
@@ -125,7 +124,7 @@ export const wrapColorPicker = handleClass(D.ColorPicker, M.ColorPicker, members
 export const membersColorPickerPanel = (
   o: M.ColorPickerPanel,
 ): ClassImpl<typeof D.ColorPickerPanel> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: {
       ...base.props,

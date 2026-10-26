@@ -3,9 +3,9 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
 import { SelectEntry } from "../toolkit/SelectEntry.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Select = defineClass("Select", {
   module: "gui/lists",
@@ -13,7 +13,7 @@ export const Select = defineClass("Select", {
   description:
     "A drop-down list: the user picks one of its entries. Its entries are values with labels (`entries`), or one-line texts through the classic options face (`options`, `addOption`, `sorted`, `selectedIndex`, …), whose values are their indexes.",
   docs: '```wren\nimport "gui/lists" for Select\nvar size = Select.new().options(["Small", "Medium", "Large"])\nsize.selectedIndex = 2\nSystem.print(size.selectedOption) //> Large\nvar unit = Select.new([{"value": "mm", "label": "Millimetres"}, {"value": "in", "label": "Inches"}])\nSystem.print(unit.value) //> mm\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       {

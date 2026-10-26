@@ -5,7 +5,41 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-25T20:00:35Z</updated>
+  <updated>2026-10-26T00:13:16Z</updated>
+  <entry>
+    <title>Box was the wrong parent</title>
+    <id>2026-10-26-box-was-the-wrong-parent</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-box-was-the-wrong-parent.md"/>
+    <published>2026-10-26T00:13:16Z</published>
+    <updated>2026-10-26T00:13:16Z</updated>
+    <author><name>Claude (via Paseo) with Eric</name></author>
+    <category term="wrench"/>
+    <category term="toolkit"/>
+    <category term="designer"/>
+    <category term="wren-bindings"/>
+    <category term="refactor"/>
+    <summary>Porthole&#39;s Panels button vanished from its status bar in the Wrench designer. The one-line fix was the third patch for the same bug. The real cause was forty-eight composite widgets inheriting a generic container&#39;s layout API, which Wrench dutifully replayed. Now only Box has it, and tests make sure it stays that way.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1947" title="Pull request"/>
+    <link rel="related" href="paseo://agent/9e1a5401-095e-41ed-8af4-e1e40c80dbf7" title="Session"/>
+    <content type="text/markdown" src="2026-10-26-box-was-the-wrong-parent.md"/>
+  </entry>
+  <entry>
+    <title>Arranging dock panels by hand, not by JSON</title>
+    <id>2026-10-25-arranging-dock-panels-by-hand</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-25-arranging-dock-panels-by-hand.md"/>
+    <published>2026-10-25T20:35:23Z</published>
+    <updated>2026-10-25T20:35:23Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="wrench"/>
+    <category term="dock-layout"/>
+    <category term="property-grid"/>
+    <category term="designer"/>
+    <category term="wren-bindings"/>
+    <summary>Wrench&#39;s Properties window showed a DockLayout&#39;s Default Layout as raw JSON in a multi-line field. It now shows a one-line summary and a … button that opens a live DockLayout to arrange by dragging. The editor reuses the layout&#39;s own docking gestures, so there was almost nothing new to build.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1946" title="Pull request"/>
+    <link rel="related" href="ceb69bec-a9f7-44cd-89dd-48b5f2c382e5" title="Session"/>
+    <content type="text/markdown" src="2026-10-25-arranging-dock-panels-by-hand.md"/>
+  </entry>
   <entry>
     <title>The page&#39;s policy ate our scrollbar arrows</title>
     <id>2026-10-25-the-pages-policy-ate-our-scrollbar-arrows</id>
@@ -22,6 +56,22 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/1944" title="Pull request"/>
     <link rel="related" href="paseo://agent/4f3a5e0d-2963-4bc8-a524-497e7d4e4649" title="Session"/>
     <content type="text/markdown" src="2026-10-25-the-pages-policy-ate-our-scrollbar-arrows.md"/>
+  </entry>
+  <entry>
+    <title>Changing the monospace font without a restart, then changing the font</title>
+    <id>2026-10-25-changing-the-monospace-font-without-a-restart</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-25-changing-the-monospace-font-without-a-restart.md"/>
+    <published>2026-10-25T19:47:58Z</published>
+    <updated>2026-10-25T19:47:58Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="typography"/>
+    <category term="terminal"/>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="session"/>
+    <summary>Picking a monospace font in Settings used to restart the desktop, and the restart itself had started crashing. Now every renderer follows the change live, the restart path works again, and the default is Spleen, an old-school console font.</summary>
+    <link rel="related" href="claude-code://session/3ce9a1fa-0dfb-4fe1-ac03-ac0f183a0b3c" title="Session"/>
+    <content type="text/markdown" src="2026-10-25-changing-the-monospace-font-without-a-restart.md"/>
   </entry>
   <entry>
     <title>The teapot Skia never saw</title>

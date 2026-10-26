@@ -240,7 +240,7 @@ class Tools {
 // each value cell its own editor. Give it `sections` (the rows) and `values`
 // (by key); it reports every change as an `onEdit` of `{ key, value, phase
 // }`.
-class PropertyGrid is Box {
+class PropertyGrid is Widget {
   // An empty grid. `persistKey` stores the name column's width and the
   // description pane's height under that key.
   construct new()
@@ -415,7 +415,7 @@ class PropertyGrid is Box {
 // options area underneath. Selection is value-only: the palette shows the
 // tool `value` names and reports a pick with `onPick`; the app decides and
 // sets `value` back. Arrow keys move between the buttons.
-class ToolPalette is Box {
+class ToolPalette is Widget {
   // An empty palette; give it `groups`.
   construct new()
 
@@ -555,7 +555,7 @@ class ToolPalette is Box {
 // backdrop, with optional resize handles. The size is the program's: a handle
 // drag reports proposals, and the program applies a commit by setting
 // `surfaceSize`.
-class Artboard is Box {
+class Artboard is Widget {
   // An empty backdrop; give it a `surface` and a `surfaceSize`.
   construct new()
 
@@ -621,7 +621,7 @@ class Artboard is Box {
 // designer: the chrome real windows wear, drawn around the designer's
 // surface. It is not a window; a press on its titlebar is reported, and
 // nothing acts. An `Artboard` makes one around its surface (`windowFrame`).
-class WindowFramePreview is Box {
+class WindowFramePreview is Widget {
   // The chrome to draw. A title-only change retitles in place.
   look(look as WindowFrameLook) as WindowFramePreview
 
@@ -698,7 +698,7 @@ class WindowFrameInsets(of T as WindowFramePreview) {
 // Dockable panels around one fixed work area, as in an IDE: the user drags a
 // panel by its header to dock it beside another, tab it, pin it to an edge or
 // float it; closed panels come back from the View menu (`viewMenu`).
-class DockLayout is Box {
+class DockLayout is Widget {
   // An empty layout: give it `panel`s and a `center`.
   construct new()
 
@@ -952,7 +952,7 @@ class DockTree {
 // widget is asked for when the item first appears (`onItemNeeded` →
 // `itemContent`) and kept while the item's id and `contentKey` stay. An
 // `Artboard` makes one (`designSurface`) and shows it as its surface.
-class DesignSurface is Box {
+class DesignSurface is Widget {
   // The artboard's size, in pixels.
   surfaceSize as DesignSize
 
@@ -1147,7 +1147,7 @@ class DesignSurface is Box {
 // owns the list (`tabs`), the strip reports presses, closes and drags as
 // requests, and each tab's pane is built the first time it is in front
 // (`onPaneNeeded` → `paneContent`), then kept while it is hidden.
-class DocumentTabs is Box {
+class DocumentTabs is Widget {
   // An empty strip: give it `tabs`.
   construct new()
 
@@ -1260,7 +1260,7 @@ class DocumentTabs is Box {
 // edge, or split from its menu, starts a new group; each tab's pane is built
 // the first time it shows (`onPaneNeeded` → `paneContent`) and kept, moving
 // with its tab, while it is hidden.
-class DocumentLayout is Box {
+class DocumentLayout is Widget {
   // An empty layout. Layouts made with one `key` take each other's tabs
   // (across windows); with a `persistKey` it remembers its arrangement.
   construct new()

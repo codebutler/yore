@@ -7,6 +7,7 @@ import { Box } from "./box.ts";
 import { CodeEditor } from "./code-editor.ts";
 import { ListView } from "./list-view.ts";
 import {
+  Widget,
   accentColor,
   foregroundColor,
   inputColor,
@@ -75,7 +76,7 @@ const ROW_ESTIMATE = 19.5;
  * @wren-control icon=terminal size=320x120 min=80x40 event=Submit
  * @wren-category Content
  */
-export class Console extends Box {
+export class Console extends Widget {
   readonly #entries: ConsoleEntry[] = [];
   #pending: ConsoleEntry[] = [];
   #pendingIndex = 0;
@@ -114,7 +115,7 @@ export class Console extends Box {
 
   /** A transcript with a prompt, unless `prompt` is null (a print sink). */
   constructor(options: ConsoleOptions = {}) {
-    super();
+    super("box");
     this.#options = options;
     const transcript = options.appearance === "transcript";
     this.#padY = transcript ? 6 : 8;

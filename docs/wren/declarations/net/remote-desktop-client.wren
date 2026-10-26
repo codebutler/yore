@@ -43,7 +43,7 @@ class RemoteDesktopViewer {
   fitting as Bool // read-only
 
   // The retained widget to put in a document pane.
-  widget() as Box
+  widget() as Widget
 
   // Opens one address; returns false for invalid input or an already opened
   // viewer.

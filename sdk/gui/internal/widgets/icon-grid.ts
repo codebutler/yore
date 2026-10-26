@@ -83,9 +83,9 @@ interface IconGridActions {
   context(id: string, event: ContextPressSample): WidgetEventResponse;
 }
 
-class IconGridGroup extends Box {
+class IconGridGroup extends Widget {
   constructor(label: string, tiles: Box) {
-    super();
+    super("box");
     this.flexCol()
       .gap(6)
       .semantics({ role: "group", label })
@@ -177,7 +177,7 @@ export class IconGrid extends Widget {
   #tileWidth = 80;
   /** The names `iconTile` made, so they follow `tileWidth`. */
   #iconLabels: IconGridLabel[] = [];
-  #groups: Array<{ container: Box; tiles: Box }> = [];
+  #groups: Array<{ container: Widget; tiles: Box }> = [];
   #activeGroup: Box | null = null;
   #marquee: IconGridMarquee | null = null;
   #scrollLeft = 0;

@@ -44,15 +44,6 @@ export const ColorPickerPanelDesign: DesignerControl = {
       default: null,
     },
     {
-      key: "bordered",
-      label: "Bordered",
-      description: "Draws a thin border around the box (or, given false, none).",
-      kind: "boolean",
-      setter: "bordered",
-      reader: "isBordered",
-      default: false,
-    },
-    {
       key: "draggable",
       label: "Draggable",
       description:
@@ -97,33 +88,6 @@ export const ColorPickerPanelDesign: DesignerControl = {
       default: true,
     },
     {
-      key: "flow",
-      label: "Flow",
-      description: 'Sets how the children are laid out: "free", "row", "column" or "grid".',
-      kind: "enum",
-      options: [
-        {
-          value: "free",
-          label: "Free",
-        },
-        {
-          value: "row",
-          label: "Row",
-        },
-        {
-          value: "column",
-          label: "Column",
-        },
-        {
-          value: "grid",
-          label: "Grid",
-        },
-      ],
-      setter: "flow",
-      reader: "getFlow",
-      default: "free",
-    },
-    {
       key: "font",
       label: "Font",
       description:
@@ -142,16 +106,6 @@ export const ColorPickerPanelDesign: DesignerControl = {
       setter: "foreground",
       reader: "getForeground",
       default: null,
-    },
-    {
-      key: "gridColumns",
-      label: "Grid Columns",
-      description: "The number of equal columns a grid box has (1 by default).",
-      kind: "number",
-      min: 1,
-      setter: "gridColumns",
-      reader: "getGridColumns",
-      default: 1,
     },
     {
       key: "tag",

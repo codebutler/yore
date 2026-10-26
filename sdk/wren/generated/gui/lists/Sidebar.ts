@@ -3,7 +3,6 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { SidebarChangeEvent } from "./SidebarChangeEvent.ts";
 import { SidebarItemContext } from "./SidebarItemContext.ts";
 import { Widget } from "../toolkit/Widget.ts";
@@ -14,7 +13,7 @@ export const Sidebar = defineClass("Sidebar", {
   description:
     "A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` is the picked row's id; a pick — even of the row already picked — reports it through `onChange`.",
   docs: '```wren\nimport "gui/lists" for Sidebar\nvar rail = Sidebar.new([{"header": "Mail", "items": [{"id": "inbox", "label": "Inbox"}, {"id": "sent", "label": "Sent"}]}])\nrail.value = "inbox"\nSystem.print(rail.value) //> inbox\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       {

@@ -487,12 +487,25 @@ export class SkiaText {
       editing: true,
     };
     const started = performance.now();
-    const metrics = await raster.measure({ text: value, style, width, styled, wrap: null }, input);
+    let metrics;
+    try {
+      metrics = await raster.measure(
+        { text: value, style, width, styled, wrap: null },
+        input,
+        signal,
+      );
+    } catch (error) {
+      raster.drop(input);
+      throw error;
+    }
     if (signal?.aborted || this.#disposed) {
       raster.drop(input);
       throw signal?.reason ?? new Error("Text renderer is disposed");
     }
     textMeasureTrace("editor-ready", { length: value.length, ms: performance.now() - started });
+    // A retained shape may survive later paragraph generations. Only its
+    // owner disposal cancels geometry queries; the build signal ends at adoption.
+    const queries = new AbortController();
     let active = true;
     const scope: TextMeasureScope = {
       version: () => 0,
@@ -503,13 +516,14 @@ export class SkiaText {
       metrics,
       (method, args) => {
         textMeasureTrace("editor-query", { method, length: value.length, args });
-        return raster.query(input, method, args);
+        return raster.query(input, method, args, queries.signal);
       },
       (canvas, x, y) => {
         tiles.draw(canvas, input, x, y, metrics, null, paint, scope);
       },
       () => {
         active = false;
+        queries.abort(new Error("Editing layout is disposed"));
         raster.drop(input);
       },
     );

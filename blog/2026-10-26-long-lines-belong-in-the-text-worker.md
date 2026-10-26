@@ -64,6 +64,15 @@ Input, SearchField, and TextArea. The before-and-after captures use the same
 fixture, with the reference on the original revision. Moving to the end of the
 100K line and extending the selection also exercises horizontal scrolling.
 
+The huge-input gate found another lifetime edge: it intentionally never answers
+worker requests, and its synchronous cleanup could no longer retire an editor
+with an admitted layout. Requests now have per-owner cancellation. Aborting a
+request releases its promise and timeout without terminating the shared worker;
+late replies are ignored. Cleanup awaits retirement outside the measured
+render phase. A shape's build generation and its retained geometry owner have
+separate lifetimes, so cancelling an old build does not poison an unchanged
+paragraph reused by the next document generation.
+
 ## The result has two clocks
 
 After the change, repeated first draws spent 4–6 ms on the main thread. The
@@ -78,7 +87,8 @@ output, including mixed-direction text and composed graphemes. An integration
 test refuses any main-thread text submission over 32,768 code units, then
 exercises selection, composition, replacement, find, and queued pointer hits
 on a 100K-character line. The targeted importer sweep also covers the native
-editing path.
+editing path. The complete 308-case huge-input gate also passes locally with
+all four editor shaping exemptions removed.
 
 The useful distinction is between owning a whole paragraph and blocking the
 whole desktop on it. Exact shaping can still own the paragraph. The desktop

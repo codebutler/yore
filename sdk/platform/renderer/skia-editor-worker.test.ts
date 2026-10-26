@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { awaitEditingGeometry } from "./skia-editing-proxy.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaEditorSurface } from "./skia-editor.ts";
 import { TextEditingSession } from "../../gui/internal/text-editing.ts";
@@ -154,6 +155,21 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
     await editor.layoutsSettled();
     await settle();
     expect(maxShaped).toBeLessThan(32768);
+    const generation = new AbortController();
+    const retained = await text.deferredEditingLayout(
+      () => {},
+      "x".repeat(20000),
+      { family: "ui", size: 14, nowrap: true },
+      320,
+      kit.BLACK,
+      null,
+      null,
+      generation.signal,
+    );
+    // Unchanged blocks survive update(), which aborts their build generation.
+    generation.abort(new Error("new paragraph generation"));
+    expect((await awaitEditingGeometry(() => retained.caret(19000))).left).toBeGreaterThan(1000);
+    retained.dispose();
   } finally {
     editor.dispose();
     await editor.layoutsSettled();

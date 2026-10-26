@@ -178,3 +178,33 @@ test("editing geometry shares the raster worker, including null hit results and 
     f.dispose();
   }
 });
+
+test("aborting an editor query releases only that request and ignores its late failure", async () => {
+  const f = fixture();
+  try {
+    const controller = new AbortController(),
+      reason = { cancelled: true };
+    const cancelled = f.thread.query(
+      { ...input, editing: true },
+      "caret",
+      [0, 0, 0],
+      controller.signal,
+    );
+    const active = f.thread.query({ ...input, editing: true }, "hit", [0, 0]);
+    controller.abort(reason);
+    try {
+      await cancelled;
+      throw new Error("accepted cancelled geometry");
+    } catch (error) {
+      expect(error).toBe(reason);
+    }
+    f.workers[0].onmessage!({ data: { id: 1, error: "late obsolete job failure" } });
+    expect(f.workers[0].terminated).toBe(false);
+    f.workers[0].onmessage!({ data: { id: 2, result: 0 } });
+    expect(await active).toBe(0);
+    await expect(f.thread.query(input, "hit", [0, 0], controller.signal)).rejects.toBe(reason);
+    expect(f.workers[0].messages).toHaveLength(3);
+  } finally {
+    f.dispose();
+  }
+});

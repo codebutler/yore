@@ -42,7 +42,7 @@ export class SkiaTextRasterThread {
       kind: "measure" | "raster" | "editing-query";
       resolve(value: TextRasterResult | ParagraphMetrics | EditingQueryResult): void;
       reject(error: unknown): void;
-      timer: ReturnType<typeof setTimeout>;
+      release(): void;
     }
   >();
   constructor(
@@ -62,20 +62,24 @@ export class SkiaTextRasterThread {
   measure(
     request: Omit<MeasureRequest, "type" | "id">,
     input?: RasterParagraphInput,
+    signal?: AbortSignal,
   ): Promise<ParagraphMetrics> {
     return this.#request(
       { type: "measure", id: ++this.#next, request, input },
       request.text.length,
+      signal,
     ) as Promise<ParagraphMetrics>;
   }
   query(
     input: RasterParagraphInput,
     method: EditingQuery,
     args: readonly number[],
+    signal?: AbortSignal,
   ): Promise<EditingQueryResult> {
     return this.#request(
       { type: "editing-query", id: ++this.#next, input, method, args },
       input.text.length,
+      signal,
     ) as Promise<EditingQueryResult>;
   }
   drop(input: RasterParagraphInput): void {
@@ -89,7 +93,9 @@ export class SkiaTextRasterThread {
   #request(
     request: Exclude<TextRasterRequest, { type: "drop" }>,
     length: number,
+    signal?: AbortSignal,
   ): Promise<TextRasterResult | ParagraphMetrics | EditingQueryResult> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.#disposed) return Promise.reject(new Error("Text raster worker is disposed"));
     if (!this.#worker) {
       let worker: Worker;
@@ -107,12 +113,12 @@ export class SkiaTextRasterThread {
         error?: string;
       }>) => {
         if (this.#worker !== worker) return;
+        const pending = this.#pending.get(data.id);
+        if (!pending) return;
         if (data.error) {
           this.#fail(new Error(data.error));
           return;
         }
-        const pending = this.#pending.get(data.id);
-        if (!pending) return;
         const result = data.result;
         if (pending.kind === "editing-query") {
           if (result === undefined) {
@@ -120,7 +126,7 @@ export class SkiaTextRasterThread {
             return;
           }
           this.#pending.delete(data.id);
-          clearTimeout(pending.timer);
+          pending.release();
           pending.resolve(result!);
           return;
         }
@@ -156,7 +162,7 @@ export class SkiaTextRasterThread {
           return;
         }
         this.#pending.delete(data.id);
-        clearTimeout(pending.timer);
+        pending.release();
         pending.resolve(result);
       };
       worker.onerror = (error) => {
@@ -182,7 +188,17 @@ export class SkiaTextRasterThread {
         () => this.#fail(new Error(`Text raster exceeded ${timeout}ms`)),
         timeout,
       );
-      this.#pending.set(request.id, { kind: request.type, resolve, reject, timer });
+      const release = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
+      };
+      const abort = () => {
+        this.#pending.delete(request.id);
+        release();
+        reject(signal!.reason);
+      };
+      this.#pending.set(request.id, { kind: request.type, resolve, reject, release });
+      signal?.addEventListener("abort", abort, { once: true });
       try {
         this.#worker!.postMessage(request);
       } catch (error) {
@@ -194,7 +210,7 @@ export class SkiaTextRasterThread {
     this.#worker?.terminate();
     this.#worker = null;
     for (const pending of this.#pending.values()) {
-      clearTimeout(pending.timer);
+      pending.release();
       pending.reject(error);
     }
     this.#pending.clear();

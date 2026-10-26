@@ -455,7 +455,8 @@ function initializePathBar(
 
     let accumulated = "";
     segments.forEach((segment, index) => {
-      if (index > 0) {
+      // "/" is itself the separator after the root; a named root is not.
+      if (index > 0 || rootLabel !== "/") {
         const separator = new Text("/").style("inline").flexNone().foreground(fg(0.45)).padX(1);
         scroll.child(separator);
         crumbWidgets.push(separator);

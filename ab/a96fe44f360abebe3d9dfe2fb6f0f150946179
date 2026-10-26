@@ -1,0 +1,34 @@
+sdk/platform/renderer/scene-layout.ts
+  s_b651f3ce5be8bc::t_01d29e920a79c0 573-575,579-581
+  s_b651f3ce5be8bc::t_1f85aefeed5216 226-238,252-257,350-370,410-417,419,426-517,519,522-526,555-570,572,576-578,583-607,958,1011-1025,1027,1029-1030,1033-1035,1050,1188,1191,1878,1896-1897,1909,2060-2062,2064-2070,2126
+  s_b651f3ce5be8bc::t_0d203d0bc4a790 239-240,295-300,1858-1875
+  s_b651f3ce5be8bc::t_606ae6148e0f8f 216-218,340,406-407,527-554,571,582,1094,1187,1893,1900,1904,1908,2071-2086
+  s_b651f3ce5be8bc::t_8187b61280139a 303,1895
+  s_b651f3ce5be8bc::t_38257b02c37b82 225,264-268,371
+  s_b651f3ce5be8bc::t_f2c26c0b4b8774 420-424,1910,1933,2054-2059,2063,2087-2125,2156,2160-2161
+  s_b651f3ce5be8bc::t_b476fded964acb 1026,1028,1064
+  s_b651f3ce5be8bc::t_b1261864068cca 1062-1063,1065-1068,1076-1093,1095-1097,1132,1173-1186,1189-1190,1192,1194,1394,1402,1876-1877,1879-1892,1894,1898-1899,1901-1903,1905-1907,1911-1915,1935,2127-2155,2157-2159,2162-2165
+sdk/platform/renderer/retained-scene.ts
+  s_b651f3ce5be8bc::t_6f3f9e16d62182 42,60-64,167,175,187
+sdk/platform/renderer/scene-layout-incremental.test.ts
+  s_b651f3ce5be8bc::t_7be4b27b32a8eb 1-6,10-155,257-260,263-266
+  s_b651f3ce5be8bc::t_46f73b731334c3 7-9,156-240,242-247,249-256
+  s_b651f3ce5be8bc::t_ebfddcc203fa88 241,248,261-262
+  s_b651f3ce5be8bc::t_3d4beaa478fe8a 267-275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aba96fe44f360abebe3d9dfe2fb6f0f150946179",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

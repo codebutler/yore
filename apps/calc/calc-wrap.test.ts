@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { Engine, dispatchKey } from "./engine.ts";
 import { createTestVM } from "../../sdk/wren/test-vm.ts";
-import { parseProject } from "../../sdk/wren/runtime/project-model.ts";
+import { parseProject, serializeProject } from "../../sdk/wren/runtime/project-model.ts";
 
 test("the installed Wren calculator agrees with the original arithmetic engine", async () => {
   const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
@@ -45,4 +45,32 @@ test("the installed Wren calculator agrees with the original arithmetic engine",
   } finally {
     vm.dispose();
   }
+});
+
+test("Calc's form code only wires behaviour", async () => {
+  const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
+  const project = parseProject(source);
+  const doc = project.forms[0]!.doc;
+  for (const look of [
+    ".hover(",
+    ".active(",
+    ".selectedStyle(",
+    ".padX(",
+    ".padY(",
+    ".rounded(",
+    ".size(",
+    ".noOutline(",
+    "Screen.mobile",
+  ])
+    expect(doc.code).not.toContain(look);
+  const control = (name: string) => doc.controls.find((c) => c.name === name)!;
+  for (const name of ["keyAdd", "keySubtract", "keyMultiply", "keyDivide"])
+    expect(control(name).states?.selected).toEqual({
+      background: "accent@0.28",
+      foreground: "foreground",
+      border: "accent@0.4",
+    });
+  expect(control("keyZero").props.colSpan).toBe(2);
+  expect(control("keypad").mobile?.gridRowSizes).toBe("1 1 1 1 1");
+  expect(serializeProject(parseProject(source))).toBe(source);
 });

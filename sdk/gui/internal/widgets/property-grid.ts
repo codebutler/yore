@@ -78,6 +78,8 @@ import { FormRow } from "./form-row.ts";
 import { Icon } from "./icon.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Input } from "./input.ts";
+import { ListView } from "./list-view.ts";
+import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Text } from "./text.ts";
 import { Select } from "./select.ts";
 import type { SelectOption } from "./select-types.ts";
@@ -387,7 +389,7 @@ const gridline = () => foregroundColor(0.12);
 interface RowEntry {
   readonly key: string;
   readonly section: string;
-  readonly row: Box;
+  row: Box | null;
   readonly spec: PropertySpec;
 }
 
@@ -427,6 +429,9 @@ export class PropertyGrid extends Widget {
     (note) => this.#body.relative().child(note),
   );
   readonly #built: Widget[] = [];
+  #virtualList: ListView<string> | null = null;
+  #virtualEntries: Array<{ section: PropertySection; entry?: RowEntry }> = [];
+  #visibleVirtual: Array<{ section: PropertySection; entry?: RowEntry }> = [];
   /** Row editors by key, for focusRow — rebuilt with the sections. */
   readonly #editors = new Map<string, Widget>();
   #onSelect: ((key: string | null) => void) | null = null;
@@ -509,6 +514,9 @@ export class PropertyGrid extends Widget {
    *  disposes the widgets the old sections handed in); a values change does
    *  not. */
   sections(list: readonly PropertySection[]): this {
+    const count = list.reduce((total, section) => total + (section.specs?.length ?? 0), 0);
+    if (count > 100 && list.some((section) => section.content?.length || section.tools?.length))
+      structuralLimit("PropertyGrid with widget content", count, 100);
     this.#sections.set(list);
     return this;
   }
@@ -591,6 +599,7 @@ export class PropertyGrid extends Widget {
 
   /** Ask the host to edit `key`'s formula (Edit Formula… from a menu). */
   editFormula(key: string, typed?: string, preferCustom?: boolean): boolean {
+    this.#reveal(key);
     const cell = this.#cells.get(key);
     if (!cell || !this.#onEditFormula) return false;
     this.#select(key);
@@ -696,6 +705,7 @@ export class PropertyGrid extends Widget {
     if (collapsed) next.add(sectionId);
     else next.delete(sectionId);
     this.#collapsed.set(next);
+    this.#renderVirtualRows();
     return this;
   }
 
@@ -716,6 +726,7 @@ export class PropertyGrid extends Widget {
    *  and a `preview` is emitted, which is what type-to-edit from a designer
    *  needs. Returns false when the key has no editable row. */
   focusRow(key: string, typed?: string): boolean {
+    this.#reveal(key);
     const editor = this.#editors.get(key);
     if (!editor) return false;
     this.#select(key);
@@ -739,13 +750,68 @@ export class PropertyGrid extends Widget {
 
   #disposeBuilt(): void {
     while (this.#built.length) this.#built.pop()?.dispose();
+    this.#virtualList = null;
+    this.#virtualEntries = [];
+    this.#visibleVirtual = [];
   }
 
   // ── Structure ─────────────────────────────────────────────────────────
 
   #rebuild(sections: readonly PropertySection[]): void {
+    const wasVirtual = this.#virtualList !== null;
     this.#disposeBuilt();
     this.#editors.clear();
+    this.#cells.clear();
+    const count = sections.reduce((total, section) => total + (section.specs?.length ?? 0), 0);
+    if (count > 100) {
+      this.#rows.grow().minH(0);
+      const rows: RowEntry[] = [];
+      for (const section of sections) {
+        if (section.label !== undefined) this.#virtualEntries.push({ section });
+        for (const spec of section.specs ?? []) {
+          const entry: RowEntry = { key: spec.key, section: section.id, spec, row: null };
+          rows.push(entry);
+          this.#virtualEntries.push({ section, entry });
+        }
+      }
+      const list = new ListView<string>()
+        .picking(false)
+        .virtual({ estimateSize: ROW_HEIGHT, overscan: 1 })
+        .onRowNeeded(({ index, row }) => {
+          row.plain().wFull().minW(0);
+          const item = this.#visibleVirtual[index];
+          if (!item) return;
+          if (!item.entry) {
+            row.child(
+              this.#category(
+                item.section,
+                computed(() => !this.#collapsed.get().has(item.section.id)),
+              ),
+            );
+          } else {
+            const property = this.#row(item.entry.spec).grow().minW(0);
+            item.entry.row = property;
+            property.own(() => {
+              if (item.entry?.row === property) item.entry.row = null;
+              this.#editors.delete(item.entry!.key);
+              this.#cells.delete(item.entry!.key);
+            });
+            row.child(property);
+          }
+        })
+        .grow()
+        .minH(0)
+        .minW(0);
+      this.#virtualList = list;
+      this.#built.push(list);
+      this.#rows.replaceChildren([list]);
+      this.#rowList.set(rows);
+      this.#renderVirtualRows();
+      const selected = this.#selected.get();
+      if (selected !== null && !rows.some((r) => r.key === selected)) this.#select(null);
+      return;
+    }
+    if (wasVirtual) this.#rows.flexNone();
     const rows: RowEntry[] = [];
     for (const section of sections) {
       const open = computed(() => !this.#collapsed.get().has(section.id));
@@ -767,6 +833,20 @@ export class PropertyGrid extends Widget {
     // A selected key that left with the old sections is not carried over.
     const selected = this.#selected.get();
     if (selected !== null && !rows.some((r) => r.key === selected)) this.#select(null);
+  }
+
+  #renderVirtualRows(): void {
+    if (!this.#virtualList) return;
+    const collapsed = this.#collapsed.get();
+    this.#visibleVirtual = this.#virtualEntries.filter(
+      ({ section, entry }) => !entry || !collapsed.has(section.id),
+    );
+    this.#virtualList.rows(
+      this.#visibleVirtual.map(({ section, entry }) => ({
+        id: entry ? `row:${entry.key}` : `section:${section.id}`,
+        label: "",
+      })),
+    );
   }
 
   #category(section: PropertySection, open: ReadSignal<boolean>): Box {
@@ -980,7 +1060,11 @@ export class PropertyGrid extends Widget {
   #reveal(key: string): void {
     const entry = this.#rowList.get().find((r) => r.key === key);
     if (entry && this.isCollapsed(entry.section)) this.setCollapsed(entry.section, false);
-    if (entry?.row.lifecycle === "mounted") entry.row.scrollIntoView();
+    if (entry?.row?.lifecycle === "mounted") entry.row.scrollIntoView();
+    else if (this.#virtualList) {
+      const index = this.#visibleVirtual.findIndex((item) => item.entry === entry);
+      if (index >= 0) this.#virtualList.scrollToIndex(index);
+    }
   }
 
   /** Go into the value: text-shaped editors select their text. */
@@ -989,9 +1073,9 @@ export class PropertyGrid extends Widget {
     const kind = this.#rowList.get().find((r) => r.key === key)?.spec.kind;
     if (kind === "formula") return this.editFormula(key);
     if (kind === "dockLayout" && this.#onEditValue) return this.#requestValue(key);
+    this.#reveal(key);
     const editor = this.#editors.get(key);
     if (!editor) return false;
-    this.#reveal(key);
     editor.focus();
     if (isTextControl(editor)) {
       const text = editor.getValue();
@@ -1023,7 +1107,7 @@ export class PropertyGrid extends Widget {
       const next = rows[navigate(event.key, index, rows.length, page)];
       if (!next) return { type: "consume" };
       this.#select(next.key);
-      if (next.row.lifecycle === "mounted") next.row.scrollIntoView();
+      this.#reveal(next.key);
       if (!fromGrid) this.#body.focus();
       return { type: "consume" };
     }

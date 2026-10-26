@@ -4,6 +4,8 @@ import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
+import { ListView } from "./list-view.ts";
+import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -73,7 +75,7 @@ export class Sidebar extends Widget {
   );
 
   #groups: readonly SidebarGroup[] = [];
-  #sections: Box[] = [];
+  #sections: Widget[] = [];
 
   /** Makes the rail with its groups of rows, none picked. */
   constructor(groups: readonly SidebarGroup[] = []) {
@@ -92,6 +94,14 @@ export class Sidebar extends Widget {
   }
 
   #build(groups: readonly SidebarGroup[]): void {
+    const count = groups.reduce((total, group) => total + group.items.length, 0);
+    if (
+      count > 100 &&
+      groups.some(
+        (group) => group.extra || group.items.some((item) => typeof item.label !== "string"),
+      )
+    )
+      structuralLimit("Sidebar with widget content", count, 100);
     const current = this.#current;
     const pick = (id: string): void => {
       current.set(id);
@@ -99,6 +109,31 @@ export class Sidebar extends Widget {
     };
     for (const section of this.#sections) section.dispose();
     this.#groups = groups;
+    if (count > 100) {
+      // Widget-valued labels and extras have ownership in their original row.
+      // They cannot be recreated after a virtual row scrolls out and back in.
+      const entries = groups.flatMap((group) => [
+        ...(group.header === undefined ? [] : [{ kind: "header" as const, label: group.header }]),
+        ...group.items.map((item) => ({ kind: "item" as const, item })),
+      ]);
+      const list = new ListView<number>()
+        .picking(false)
+        .virtual({ estimateSize: 26, overscan: 8 })
+        .onRowNeeded(({ index, row }) => {
+          row.plain();
+          const entry = entries[index];
+          if (entry?.kind === "header")
+            row.child(new Text(entry.label).style("section").size(11).padT(8).padX(12).padB(2));
+          else if (entry?.kind === "item") row.child(this.#item(entry.item, current, pick));
+        })
+        .rows(entries.map((_, index) => ({ id: index, label: "" })))
+        .grow()
+        .minH(0);
+      this.#sections = [list];
+      this.child(list);
+      this.#none.set(entries.length === 0);
+      return;
+    }
     this.#sections = groups.map((group) => {
       const section = new Box().flexCol();
       if (group.header !== undefined) {

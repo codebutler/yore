@@ -22,21 +22,7 @@ export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
       reviewBy: "2026-11-26",
     }),
   ),
-  ...[
-    "DataTable",
-    "Table",
-    "Tree",
-    "ColumnBrowser",
-    "IconGrid",
-    "Repeater",
-    "DockLayout",
-    "Segmented",
-    "Sidebar",
-    "TabbedPane",
-    "DocumentTabs",
-    "PropertyGrid",
-    "ToolPalette",
-  ].map(
+  ...["DataTable", "Table", "Tree"].map(
     (widget): HugeInputExemption => ({
       widget,
       cases: ["rows"],

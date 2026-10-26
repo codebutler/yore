@@ -40,3 +40,34 @@ test("a selectable list's row marks come after the child-list patch that mounts 
   expect(second.state.semantics.selected).toBe(true);
   expect(first.state.semantics.selected).toBe(false);
 });
+
+test("large repeaters keep row identity while realizing a small scroll window", () => {
+  const rows = Array.from({ length: 1000 }, () => new Box().h(24));
+  const list = new Repeater().h(200).scrollY().rowsSelectable(true);
+  list.replaceChildren(rows);
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "virtual-repeater");
+  const spacer = list.childNodes[0]!;
+  expect(spacer.childNodes.length).toBeLessThan(30);
+  list.selectedIndex(800);
+  expect(list.getSelectedIndex()).toBe(800);
+  renderer.emit({ type: "scroll", id: list.id, left: 0, top: 800 * 24, width: 320, height: 200 });
+  expect(spacer.childNodes.length).toBeLessThan(30);
+  expect(rows[800]!.lifecycle).toBe("mounted");
+  expect(rows[800]!.state.semantics.selected).toBe(true);
+  list.remove(rows[5]!);
+  expect(list.getSelectedIndex()).toBe(799);
+  mounted.dispose();
+});
+
+test("a horizontal repeater windows along its scrolling axis", () => {
+  const rows = Array.from({ length: 1000 }, () => new Box().w(24));
+  const list = new Repeater().direction("row").w(200).h(40);
+  list.replaceChildren(rows);
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "horizontal-repeater");
+  renderer.emit({ type: "scroll", id: list.id, left: 800 * 24, top: 0, width: 200, height: 40 });
+  expect(rows[800]!.lifecycle).toBe("mounted");
+  expect(list.childNodes[0]!.childNodes.length).toBeLessThan(30);
+  mounted.dispose();
+});

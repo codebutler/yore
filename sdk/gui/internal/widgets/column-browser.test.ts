@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { ColumnBrowser, columnArrowIndex, type ColumnBrowserColumn } from "./column-browser.ts";
+import { ListView } from "./list-view.ts";
 
 test("column arrows skip entries they may not land on", () => {
   const rows = [{}, { landable: false }, { landable: false }, { landable: true }];
@@ -61,4 +62,25 @@ test("a column whose list stays the same keeps its widget; arrows move through t
   expect(second.lifecycle).toBe("disposed");
   expect(descendants(browser).some((node) => node === first)).toBe(true);
   mounted.unmount();
+});
+
+test("a large column keeps only nearby rows and reveals distant keyboard targets", () => {
+  const items = Array.from({ length: 100_000 }, (_, index) => ({
+    id: String(index),
+    label: `Item ${index}`,
+  }));
+  const browser = new ColumnBrowser();
+  const mounted = browser.mount(new RecordingRenderer(), "large-column");
+  const focused: string[] = [];
+  browser.onFocusRequest((id) => focused.push(id));
+  browser.columns([{ id: "root", label: "Root", items }]);
+  const list = browser.columnWidget("root")!.childNodes[0] as ListView<string>;
+  expect(list.visibleRange().end).toBeLessThan(40);
+  browser.revealItem("99999");
+  expect(list.visibleRange().start).toBeGreaterThan(99_900);
+  browser.focusedItem("99999");
+  expect(browser.handleKey({ key: "Home" })).toBe(true);
+  expect(focused).toEqual(["0"]);
+  expect(list.visibleRange().start).toBe(0);
+  mounted.dispose();
 });

@@ -53,6 +53,35 @@ test("IconGrid exposes stable semantic tile widgets", () => {
   expect(renderer.mounts[0].root.children[0].state.interactions.fileDragSource).toBe(true);
 });
 
+test("large icon grids realize nearby tiles and reveal keyboard selection", () => {
+  const grid = new IconGrid().w(320).h(200);
+  for (let index = 0; index < 1000; index++) grid.tile(new Box(), { id: String(index) });
+  const mounted = grid.mount(new RecordingRenderer(), "large-grid");
+  const spacer = grid.childNodes[0]!;
+  expect(spacer.childNodes.length).toBeLessThan(35);
+  grid.value(["997"]);
+  expect(grid.handleKey({ key: "ArrowRight" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["998"]);
+  expect(grid.tileWidget("998")?.lifecycle).toBe("mounted");
+  expect(grid.handleKey({ key: "End" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["999"]);
+  expect(grid.handleKey({ key: "Home" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["0"]);
+  expect(grid.handleKey({ key: "PageDown" })).toBe(true);
+  expect(grid.selectedIds()).not.toEqual(["0"]);
+  expect(spacer.childNodes.length).toBeLessThan(35);
+  mounted.dispose();
+});
+
+test("IconGrid typeahead selects a matching label", () => {
+  const grid = new IconGrid()
+    .iconTile({ id: "a", icon: "file", label: "Alpha" })
+    .iconTile({ id: "b", icon: "file", label: "Beta" });
+  grid.mount(new RecordingRenderer(), "typeahead-grid");
+  expect(grid.handleKey({ key: "B" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["b"]);
+});
+
 test("IconGrid can keep a navigation-only tile visually enabled", () => {
   const grid = new IconGrid().tile(new Box(), {
     id: "/Home/Folder",

@@ -3,6 +3,7 @@
 
 import { Menu, menuOpening, menuRows } from "../menu-tree.ts";
 import { Style } from "../style.ts";
+import { structuralLimit } from "./structural-input-limit-error.ts";
 import {
   readPersistentValue,
   writePersistentValue,
@@ -94,6 +95,20 @@ import {
 } from "./widget.ts";
 import { windowSystem } from "./window.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+
+function assertDockLayoutSize(value: DockLayoutValue): void {
+  const pending: DockTree[] = [value.root];
+  let nodes = 0;
+  while (pending.length) {
+    const node = pending.pop()!;
+    structuralLimit("DockLayout tree", ++nodes, 128);
+    if (node.kind === "split") {
+      for (const child of node.children) pending.push(child);
+    } else if (node.kind === "tabs") structuralLimit("DockLayout tabs", node.panels.length, 64);
+  }
+  structuralLimit("DockLayout hidden panels", value.hidden.length, 64);
+  structuralLimit("DockLayout floating panels", value.floating.length, 64);
+}
 
 /** One panel a DockLayout can show (`DockLayout.panel`). */
 export interface DockPanelSpec {
@@ -528,6 +543,7 @@ export class DockLayout extends Widget {
   /** Declares a panel. The arrangement places it; one it does not name
    *  starts closed (View menu, `show`). */
   panel(spec: DockPanelSpec): this {
+    structuralLimit("DockLayout", this.#panels.size + 1, 64);
     if (this.#panels.has(spec.id)) throw new Error(`duplicate dock panel "${spec.id}"`);
     this.#panels.set(spec.id, {
       spec,
@@ -557,6 +573,7 @@ export class DockLayout extends Widget {
    * @wren-design row=list label=Panels
    */
   panelNames(names: readonly string[]): this {
+    structuralLimit("DockLayout", names.length, 64);
     for (const id of names) if (id && !this.#panels.has(id)) this.panel({ id, title: id });
     return this;
   }
@@ -598,6 +615,7 @@ export class DockLayout extends Widget {
   /** Replaces the current mode's default arrangement. Existing user changes
    * keep their positions; Reset Layout uses this new arrangement. */
   defaultLayout(value: DockLayoutValue): this {
+    assertDockLayoutSize(value);
     this.#startupLayoutText = serialize(value);
     const mode = this.#mode_();
     mode.defaultLayout = value;
@@ -853,11 +871,13 @@ export class DockLayout extends Widget {
   // ── Value plumbing ────────────────────────────────────────────────────────
 
   #addMode(name: string, defaultLayout: DockLayoutValue, suffix: string): void {
+    assertDockLayoutSize(defaultLayout);
     const key = this.#options.persistKey;
     const storageKey = key ? `yore-dock.${key}${suffix}` : null;
     const loaded = storageKey
       ? parse(readPersistentValue(storageKey), defaultLayout)
       : defaultLayout;
+    assertDockLayoutSize(loaded);
     this.#modes.set(name, {
       name,
       defaultLayout,

@@ -8,6 +8,7 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import * as Toolkit from "../../gui/toolkit.ts";
 import { RecordingRenderer, WidgetNode } from "../../gui/widget-kernel.ts";
 import { withTableUpdates } from "../../gui/internal/widgets/table.ts";
+import { StructuralInputLimitError } from "../../gui/internal/widgets/structural-input-limit-error.ts";
 import { DESIGNER_CONTROLS } from "../../wren/generated/designer/index.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -355,6 +356,14 @@ async function run(
       report("scroll-layout", undefined, layout.size);
     }
   } catch (error) {
+    if (error instanceof StructuralInputLimitError) {
+      expect(label).toBe("rows");
+      expect(error.widget).toBe(name);
+      expect(error.count).toBe(labels.length);
+      expect(error.limit).toBeLessThan(labels.length);
+      records.push({ name, label, phase: "input-limit", count: error.count, limit: error.limit });
+      return;
+    }
     // Eager construction may hit the node guard before mounting. The small
     // control still paints, but full-input scroll is blocked by this failure.
     if (mounted) throw error;

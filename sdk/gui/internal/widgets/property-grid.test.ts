@@ -7,6 +7,7 @@ import { recordingEnvironment } from "../../test-environment.ts";
 import { Box } from "./box.ts";
 import { ColorPicker } from "./color-picker.ts";
 import { Input } from "./input.ts";
+import { ListView } from "./list-view.ts";
 import { Select } from "./select.ts";
 import { TextArea } from "./text-area.ts";
 import { PropertyGrid, type PropertyEdit, type PropertySection } from "./property-grid.ts";
@@ -30,6 +31,26 @@ function labels(node: WidgetNode): string[] {
     .map((n) => n.state.content.text)
     .filter((t): t is string => typeof t === "string" && t !== "");
 }
+
+test("large property grids realize nearby editors and reveal a distant row", () => {
+  const specs = Array.from({ length: 1000 }, (_, index) => ({
+    key: `p${index}`,
+    label: `Property ${index}`,
+    kind: "text" as const,
+  }));
+  const grid = new PropertyGrid().h(200).sections([{ id: "many", label: "Many", specs }]);
+  const mounted = grid.mount(new RecordingRenderer(), "large-properties");
+  const list = walk(grid).find((node) => node instanceof ListView) as ListView<string>;
+  expect(list.visibleRange().end).toBeLessThan(30);
+  expect(grid.focusRow("p900")).toBe(true);
+  expect(list.visibleRange().start).toBeGreaterThan(850);
+  expect(editor(grid, "Property 900")).toBeInstanceOf(Input);
+  grid.setCollapsed("many", true);
+  expect(list.visibleRange().end).toBe(1);
+  grid.setCollapsed("many", false);
+  expect(grid.focusRow("p900")).toBe(true);
+  mounted.dispose();
+});
 
 /** The grid row for a property label. */
 function row(grid: PropertyGrid, label: string): WidgetNode | undefined {

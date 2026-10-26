@@ -1,0 +1,19 @@
+blog/2026-10-26-text-you-could-read-but-not-copy.md
+  s_5a2fc5b9eddcc9::t_ca287398039de4 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e4370591c61f6646ade3eeea83b8052aedef3691",
+  "prompts": {},
+  "sessions": {
+    "s_5a2fc5b9eddcc9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b58d37c-d14f-44dc-a99c-6d284f9b43f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

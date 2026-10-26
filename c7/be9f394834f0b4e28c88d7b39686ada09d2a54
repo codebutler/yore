@@ -1,0 +1,29 @@
+sdk/system/apps/internal/app-runtime.ts
+  s_621d659b617682::t_ccd10f0fc1f194 700
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_621d659b617682::t_d927958321121b 319,323
+  s_621d659b617682::t_ccd10f0fc1f194 48-49,208-209,211
+  s_621d659b617682::t_6bee0a694e7d60 281,304
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_621d659b617682::t_3d34436ef6e5d5 860-908
+sdk/system/apps/internal/worker/app-worker.ts
+  s_621d659b617682::t_56242743616233 97-100,108,122,125,135-137,141,143
+blog/2026-10-26-tips-moves-into-a-worker.md
+  s_621d659b617682::t_92b0af1d4ea011 1-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c7be9f394834f0b4e28c88d7b39686ada09d2a54",
+  "prompts": {},
+  "sessions": {
+    "s_621d659b617682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85de6f3d-9c9c-468e-a4a3-34e0ef00779e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

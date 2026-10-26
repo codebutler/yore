@@ -151,6 +151,7 @@ import { createTestsView, testCommandItems } from "./tests-view.ts";
 import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
 import { editDataTable, tableForRecord } from "./data-table-editor.ts";
+import { DOCK_PANELS_KEY, editDockLayout, panelIdsOf } from "./dock-layout-editor.ts";
 import { DataTable } from "../../sdk/gui/lists.ts";
 import {
   wrenchKeyCommand,
@@ -1225,6 +1226,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .onPickPath(({ key, current }) => {
       void opts.pickPath(key, current).then((path) => {
         if (path !== null) grid.pathPicked(key, path);
+      });
+    })
+    // A DockLayout's Default Layout is arranged in a live copy of the
+    // layout, over the panels its own Panels row names.
+    .onEditValue(({ key, current }) => {
+      const [control] = untrack(() => store.selected.get());
+      if (!control) return;
+      const panels = panelIdsOf(String(control.props[DOCK_PANELS_KEY] ?? ""));
+      void editDockLayout(control.name, panels, current, window).then((text) => {
+        if (text !== null) grid.valueEdited(key, text);
       });
     })
     .bindSections(store.sections)

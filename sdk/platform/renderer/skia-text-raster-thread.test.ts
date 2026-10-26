@@ -150,3 +150,31 @@ test("malformed successful responses retire the worker before cache admission", 
     f.dispose();
   }
 });
+
+test("editing geometry shares the raster worker, including null hit results and failure", async () => {
+  const f = fixture();
+  try {
+    const request = { ...input, editing: true };
+    const hit = f.thread.query(request, "hitRange", [999, 1]);
+    expect(f.workers).toHaveLength(1);
+    expect(f.workers[0].messages[1]).toMatchObject({
+      type: "editing-query",
+      id: 1,
+      method: "hitRange",
+      args: [999, 1],
+    });
+    f.workers[0].onmessage!({ data: { id: 1, result: null } });
+    expect(await hit).toBeNull();
+    const caret = f.thread.query(request, "caret", [10000, -1, 0]);
+    f.workers[0].onmessage!({
+      data: { id: 2, result: { left: 50000, top: 0, width: 1, height: 20 } },
+    });
+    expect(await caret).toMatchObject({ left: 50000 });
+    const bad = f.thread.query(request, "hit", [0, 0]);
+    f.workers[0].onmessage!({ data: { id: 3 } });
+    await expect(bad).rejects.toThrow("Invalid editing geometry response");
+    expect(f.workers[0].terminated).toBe(true);
+  } finally {
+    f.dispose();
+  }
+});

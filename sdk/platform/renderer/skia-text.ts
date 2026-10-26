@@ -1,3 +1,6 @@
+import { editingProxy } from "./skia-editing-proxy.ts";
+import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextTiles } from "./skia-text-tiles.ts";
 import { SkiaTextRasterThread } from "./skia-text-raster-thread.ts";
 import { hasModuleWorkerFactory } from "../make-worker.ts";
@@ -8,6 +11,7 @@ import type {
   SkiaCanvas as Canvas,
   SkiaPaint as Paint,
   SkiaSvgDocument,
+  InputColor,
 } from "./skia-api.ts";
 import {
   SkiaParagraphText,
@@ -419,14 +423,31 @@ export class SkiaText {
   }
 
   get asyncEditingLayout(): boolean {
-    return this.kit.ParagraphBuilder.runAsync !== undefined;
+    return !!this.#rasterThread || this.kit.ParagraphBuilder.runAsync !== undefined;
   }
 
   editingLayoutAsync(
     ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
     if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
-    const operation = this.#paragraph.editingLayoutAsync(...args);
+    return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
+  }
+
+  /** Plain editor surfaces replay pending geometry through their input queue.
+   * Rich layout callers still require an eagerly queryable native owner. */
+  deferredEditingLayout(
+    changed: () => void,
+    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
+  ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
+    if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
+    return this.#trackEditingLayout(
+      this.#rasterThread && args[0].length >= 16384
+        ? this.#workerEditingLayout(changed, ...args)
+        : this.#paragraph.editingLayoutAsync(...args),
+    );
+  }
+
+  #trackEditingLayout(operation: ReturnType<SkiaParagraphText["editingLayoutAsync"]>) {
     this.#pendingLayouts.add(operation);
     // The requesting surface owns success/failure and result disposal. This
     // service tracks only the lifetime barrier protecting its shared fonts.
@@ -435,6 +456,63 @@ export class SkiaText {
       () => this.#pendingLayouts.delete(operation),
     );
     return operation;
+  }
+
+  async #workerEditingLayout(
+    changed: () => void,
+    value: string,
+    style: TypographyState,
+    width: number,
+    color: InputColor = this.kit.BLACK,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+    signal?: AbortSignal,
+  ): Promise<ReturnType<SkiaParagraphText["editingLayout"]>> {
+    if (signal?.aborted) throw signal.reason;
+    const raster = this.#rasterThread!,
+      tiles = this.#tiles!;
+    const colors: Record<string, readonly number[]> = {};
+    for (const { format } of styled?.state.ranges ?? [])
+      for (const value of [format.foreground, format.background, format.decorationColor])
+        if (value !== undefined && paint)
+          colors[JSON.stringify(value)] = Array.from(paint.color(value));
+    const input: RasterParagraphInput = {
+      text: value,
+      style,
+      width,
+      color: Array.from(color),
+      colors,
+      styled,
+      wrap: null,
+      editing: true,
+    };
+    const started = performance.now();
+    const metrics = await raster.measure({ text: value, style, width, styled, wrap: null }, input);
+    if (signal?.aborted || this.#disposed) {
+      raster.drop(input);
+      throw signal?.reason ?? new Error("Text renderer is disposed");
+    }
+    textMeasureTrace("editor-ready", { length: value.length, ms: performance.now() - started });
+    let active = true;
+    const scope: TextMeasureScope = {
+      version: () => 0,
+      active: () => active && !this.#disposed,
+      changed,
+    };
+    return editingProxy(
+      metrics,
+      (method, args) => {
+        textMeasureTrace("editor-query", { method, length: value.length, args });
+        return raster.query(input, method, args);
+      },
+      (canvas, x, y) => {
+        tiles.draw(canvas, input, x, y, metrics, null, paint, scope);
+      },
+      () => {
+        active = false;
+        raster.drop(input);
+      },
+    );
   }
 
   /** Lifetime barrier only: each requesting surface owns operation failures. */

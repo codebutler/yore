@@ -1,0 +1,167 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaEditorSurface } from "./skia-editor.ts";
+import { TextEditingSession } from "../../gui/internal/text-editing.ts";
+import { bindModuleWorkerFactory } from "../make-worker.ts";
+import { singleFaceFontAssets } from "../font-assets.ts";
+import { SkiaTextRaster } from "./skia-text-raster.ts";
+import type { TextRasterRequest } from "./skia-text-raster-thread.ts";
+import type { SkiaApi } from "./skia-api.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+test("long editor frames defer shaping, publish tiles, and replay selection, composition and pointer input", async () => {
+  const fonts = singleFaceFontAssets({ ui: face, mono: face });
+  const raster = new SkiaTextRaster(kit, fonts);
+  let workers = 0,
+    changed = 0,
+    maxShaped = 0;
+  const unbind = bindModuleWorkerFactory(() => {
+    workers++;
+    const worker = {
+      onmessage: null as ((event: unknown) => void) | null,
+      terminate() {},
+      postMessage(data: TextRasterRequest | { type: "init" }) {
+        if (data.type === "init") return;
+        setTimeout(() => {
+          try {
+            if (data.type === "drop") {
+              raster.drop(data.input);
+              return;
+            }
+            const result =
+              data.type === "measure"
+                ? raster.measure(data.request, data.input)
+                : data.type === "editing-query"
+                  ? raster.query(data.input, data.method, data.args)
+                  : raster.raster(data.input, data.tile, data.selection);
+            // Exercise the real transport's clone boundary, including bidi enums.
+            worker.onmessage?.({ data: structuredClone({ id: data.id, result }) });
+          } catch (error) {
+            worker.onmessage?.({ data: { id: data.id, error: String(error) } });
+          }
+        }, 0);
+      },
+    };
+    return worker as unknown as Worker;
+  });
+  const tracked: SkiaApi = {
+    ...kit,
+    ParagraphBuilder: {
+      ...kit.ParagraphBuilder,
+      MakeFromFontCollection(style, fonts) {
+        const builder = kit.ParagraphBuilder.MakeFromFontCollection(style, fonts),
+          add = builder.addText.bind(builder);
+        builder.addText = (value) => {
+          maxShaped = Math.max(maxShaped, value.length);
+          if (value.length > 32768) throw new Error("unbounded main-thread shape");
+          add(value);
+        };
+        return builder;
+      },
+    },
+  };
+  const text = new SkiaText(tracked, fonts),
+    session = new TextEditingSession("abcdefghij".repeat(10000));
+  const editor = new SkiaEditorSurface(
+    tracked,
+    text,
+    (r) => session.apply(r),
+    () => {
+      changed++;
+    },
+  );
+  editor.reducedMotion = true;
+  const surface = kit.MakeSurface(320, 200)!,
+    canvas = surface.getCanvas();
+  const draw = () => {
+    text.beginFrame();
+    canvas.clear(kit.WHITE);
+    editor.draw(
+      canvas,
+      { left: 0, top: 0, width: 320, height: 200, right: 320, bottom: 200 },
+      kit.BLACK,
+      kit.BLUE,
+      true,
+    );
+  };
+  const settle = async () => {
+    for (let i = 0; i < 100; i++) {
+      draw();
+      await editor.layoutsSettled();
+      await Bun.sleep(2);
+      if (editor.caret && text.resourceCount > 1) return;
+    }
+    throw new Error("no rendered editor");
+  };
+  try {
+    draw();
+    expect(editor.layoutPending).toBe(true);
+    expect(maxShaped).toBeLessThan(32768);
+    await settle();
+    expect(workers).toBe(1);
+    expect(changed).toBeGreaterThan(0);
+    // A reduced-motion editor has no blink timer to rescue missing tile invalidation.
+    let ink = 0;
+    for (let frame = 0; frame < 100 && ink < 50; frame++) {
+      draw();
+      await Bun.sleep(2);
+      const pixels = canvas.readPixels(0, 0, {
+        width: 320,
+        height: 30,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      ink = 0;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i] < 40 && pixels[i + 1] < 40 && pixels[i + 2] < 40) ink++;
+    }
+    expect(ink).toBeGreaterThan(50);
+    editor.apply({ type: "select", anchor: 99990, focus: 100000 });
+    await settle();
+    expect(editor.apply({ type: "read" }).state.selection).toMatchObject({
+      anchor: 99990,
+      focus: 100000,
+    });
+    editor.apply({ type: "preedit", text: "日本", start: 2, length: 0 });
+    await settle();
+    expect(editor.apply({ type: "read" }).state.composing).not.toBeNull();
+    editor.apply({ type: "cancel-composition" });
+    await settle();
+    editor.apply({ type: "text", text: "END" });
+    await settle();
+    expect(editor.apply({ type: "read" }).document.endsWith("END")).toBe(true);
+    editor.apply({ type: "select", anchor: 0, focus: 0 });
+    editor.apply({ type: "search", input: { action: "update", query: { text: "END" } } });
+    editor.apply({ type: "search", input: { action: "next" } });
+    await settle();
+    expect(editor.apply({ type: "read" }).state.selection.focus).toBe(99993);
+    editor.apply({ type: "search", input: { action: "close" } });
+    editor.scrollTo(300000, 0);
+    await settle();
+    // A real queued hit requires worker geometry before applying the pointer.
+    editor.pointer("down", 100, 10, false);
+    editor.pointer("up", 100, 10, false);
+    await editor.layoutsSettled();
+    await settle();
+    expect(maxShaped).toBeLessThan(32768);
+  } finally {
+    editor.dispose();
+    await editor.layoutsSettled();
+    session.dispose();
+    text.dispose();
+    surface.dispose();
+    unbind();
+    await Bun.sleep(5);
+    raster.dispose();
+  }
+}, 10000);

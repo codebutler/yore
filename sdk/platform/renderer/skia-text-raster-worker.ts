@@ -23,6 +23,13 @@ scope.onmessage = ({ data }) => {
         scope.postMessage({ id: data.id, result: raster.measure(data.request, data.input) });
         return;
       }
+      if (data.type === "editing-query") {
+        scope.postMessage({
+          id: data.id,
+          result: raster.query(data.input, data.method, data.args),
+        });
+        return;
+      }
       const result = raster.raster(data.input, data.tile, data.selection);
       const pixels = new Uint8Array(result.pixels);
       scope.postMessage({ id: data.id, result: { ...result, pixels } }, [pixels.buffer]);

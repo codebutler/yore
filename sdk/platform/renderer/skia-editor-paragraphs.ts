@@ -1,3 +1,4 @@
+import { awaitEditingGeometry } from "./skia-editing-proxy.ts";
 import { AsyncRetirement } from "../async-retirement.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { TextRangeState } from "./types.ts";
@@ -395,7 +396,11 @@ export class SkiaEditorParagraphs {
       if (this.#caretMetrics.has(offset)) continue;
       if (!(await this.#shapeAsync(this.#at(offset)))) return null;
       if (generation !== this.#generation || generation.signal.aborted) return null;
-      this.caret(offset);
+      await awaitEditingGeometry(() => {
+        if (generation !== this.#generation || generation.signal.aborted) return;
+        this.caret(offset);
+      });
+      if (generation !== this.#generation || generation.signal.aborted) return null;
     }
     for (let i = first; i < this.#blocks.length; i++) {
       const block = this.#blocks[i];

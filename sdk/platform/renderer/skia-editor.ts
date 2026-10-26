@@ -1,3 +1,4 @@
+import { EditingGeometryPending } from "./skia-editing-proxy.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
 import { EditorInputPending, EditorInputQueue } from "./editor-input-queue.ts";
 import { EditingNavigationCancelled } from "./editing-contract.ts";
@@ -607,6 +608,15 @@ export class SkiaEditorSurface {
   }
 
   #pendingGeometry(error: unknown): boolean {
+    if (error instanceof EditingGeometryPending) {
+      const pending = error.ready;
+      this.#pendingLayout = pending;
+      void pending.finally(() => {
+        if (this.#pendingLayout === pending) this.#pendingLayout = null;
+        if (!this.#stopped) this.invalidate();
+      });
+      return true;
+    }
     if (error === pendingEditorLayout) return true;
     if (error instanceof EditorParagraphPending && error.owner === this.#shaped)
       return !this.#prepareGeometry(error.owner, [], [error.offset]);
@@ -964,7 +974,8 @@ export class SkiaEditorSurface {
           : false,
         this.text.asyncEditingLayout && !this.style.vertical
           ? (value, ranges, signal) =>
-              this.text.editingLayoutAsync(
+              this.text.deferredEditingLayout(
+                this.invalidate,
                 value,
                 { ...this.style, nowrap: !this.wrap },
                 width,

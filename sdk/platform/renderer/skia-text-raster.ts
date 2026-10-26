@@ -1,3 +1,4 @@
+import type { EditingShape, EditingQuery, EditingQueryResult } from "./skia-editing-proxy.ts";
 import type { SkiaApi, InputColor } from "./skia-api.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import {
@@ -7,6 +8,7 @@ import {
   type ParagraphMetrics,
   type ParagraphSelection,
   type StyledParagraph,
+  type StyledParagraphPaint,
 } from "./skia-paragraph.ts";
 import type { NativeFontAssets } from "../font-assets.ts";
 import type { TypographyState } from "./types.ts";
@@ -15,6 +17,7 @@ import type { WrapBand } from "./float-wrap.ts";
 
 export interface RasterParagraphInput {
   readonly text: string;
+  readonly editing?: boolean;
   readonly style: TypographyState;
   readonly width: number;
   readonly color: readonly number[];
@@ -48,14 +51,16 @@ interface Entry {
   readonly layoutContext: string;
   readonly cost: number;
   readonly paint: PreparedParagraphPaint;
+  readonly editing?: EditingShape;
 }
 
 /** Stable layout identity; transient selection and resolved theme colors are
  * paint state. A worker may retain a replacement color variant behind it. */
 export function textRasterContext(
-  input: Pick<RasterParagraphInput, "style" | "width" | "styled" | "wrap">,
+  input: Pick<RasterParagraphInput, "style" | "width" | "styled" | "wrap" | "editing">,
 ): string {
   return JSON.stringify([
+    input.editing,
     input.style,
     input.width,
     input.styled?.state.ranges,
@@ -83,9 +88,10 @@ export class SkiaTextRaster {
     this.#fonts = new NativeFontCollection(kit, fonts);
     this.#paragraphs = new SkiaParagraphText(kit, this.#fonts, { missingGlyphs: () => {} });
   }
-  #layout(input: RasterParagraphInput): PreparedParagraphPaint {
+  #layout(input: RasterParagraphInput): Entry {
     const text = input.styled?.state.text ?? input.text;
     const context = JSON.stringify([
+      input.editing,
       input.style,
       input.width,
       input.color,
@@ -99,7 +105,7 @@ export class SkiaTextRaster {
     if (hit) {
       this.#lru.delete(hit);
       this.#lru.add(hit);
-      return hit.paint;
+      return hit;
     }
     // Conservative native-layout estimate: glyph IDs/positions, clusters,
     // line records, runs and paragraph copies. Separate from input retention.
@@ -114,35 +120,63 @@ export class SkiaTextRaster {
         nativeBytes(this.#units + cost) > 256 * 1024 * 1024)
     )
       this.#evict(this.#lru.values().next().value!);
-    const paint = this.#paragraphs.preparePaint(
-      input.text,
-      input.style,
-      input.width,
-      Float32Array.from(input.color),
-      input.styled,
-      {
-        color: (value) => Float32Array.from(input.colors[JSON.stringify(value)] ?? input.color),
-        icon: (name, rect, color) => {
-          const tile = this.#tile;
-          if (
-            tile &&
-            rect.left < tile.left + tile.width &&
-            rect.left + rect.width > tile.left &&
-            rect.top < tile.top + tile.height &&
-            rect.top + rect.height > tile.top
-          )
-            this.#icons.push({ name, rect, color: Array.from(color) });
-        },
-      },
-      input.wrap,
-    );
-    const entry = { text, context, layoutContext: textRasterContext(input), cost, paint };
+    const styledPaint: StyledParagraphPaint = {
+      color: (value) => Float32Array.from(input.colors[JSON.stringify(value)] ?? input.color),
+      icon: () => {},
+    };
+    const editing = input.editing
+      ? this.#paragraphs.editingLayout(
+          input.text,
+          input.style,
+          input.width,
+          Float32Array.from(input.color),
+          input.styled,
+          styledPaint,
+        )
+      : undefined;
+    const paint: PreparedParagraphPaint = editing
+      ? {
+          metrics: {
+            width: editing.width,
+            height: editing.height,
+            baseline: editing.getLineMetrics()[0]?.baseline ?? 0,
+            minContentWidth: editing.intrinsic().min,
+            maxContentWidth: editing.intrinsic().max,
+            lines: editing.getLineMetrics().length,
+          },
+          draw: editing.draw,
+          glyphs: () => [],
+          dispose: editing.dispose,
+        }
+      : this.#paragraphs.preparePaint(
+          input.text,
+          input.style,
+          input.width,
+          Float32Array.from(input.color),
+          input.styled,
+          {
+            color: (value) => Float32Array.from(input.colors[JSON.stringify(value)] ?? input.color),
+            icon: (name, rect, color) => {
+              const tile = this.#tile;
+              if (
+                tile &&
+                rect.left < tile.left + tile.width &&
+                rect.left + rect.width > tile.left &&
+                rect.top < tile.top + tile.height &&
+                rect.top + rect.height > tile.top
+              )
+                this.#icons.push({ name, rect, color: Array.from(color) });
+            },
+          },
+          input.wrap,
+        );
+    const entry = { text, context, layoutContext: textRasterContext(input), cost, paint, editing };
     let contexts = this.#texts.get(text);
     if (!contexts) this.#texts.set(text, (contexts = new Map()));
     contexts.set(context, entry);
     this.#lru.add(entry);
     this.#units += cost;
-    return paint;
+    return entry;
   }
   measure(
     request: Omit<MeasureRequest, "type" | "id">,
@@ -151,7 +185,7 @@ export class SkiaTextRaster {
     // Paint admission happens before the deferred measure queue's microtask.
     // If that frame supplied paint inputs, retain the exact same native layout.
     return input
-      ? this.#layout(input).metrics
+      ? this.#layout(input).paint.metrics
       : this.#paragraphs.measure(
           request.text,
           request.style,
@@ -159,6 +193,30 @@ export class SkiaTextRaster {
           request.styled,
           request.wrap,
         );
+  }
+  query(
+    input: RasterParagraphInput,
+    method: EditingQuery,
+    args: readonly number[],
+  ): EditingQueryResult {
+    const shape = this.#layout(input).editing;
+    if (!shape) throw new Error("Geometry requires an editing paragraph");
+    switch (method) {
+      case "caret":
+        return shape.caret(args[0], args[1] as -1 | 0 | 1, !!args[2]);
+      case "ranges":
+        return shape.ranges(args[0], args[1], !!args[2]);
+      case "hit":
+        return shape.hit(args[0], args[1]);
+      case "hitRange":
+        return shape.hitRange(args[0], args[1]);
+      case "getLineMetrics":
+        return shape.getLineMetrics();
+      case "intrinsic":
+        return shape.intrinsic();
+      case "placeholders":
+        return shape.placeholders();
+    }
   }
   drop(input: RasterParagraphInput): void {
     const context = textRasterContext(input);
@@ -185,7 +243,7 @@ export class SkiaTextRaster {
     const width = Math.ceil(tile.width * tile.scale),
       height = Math.ceil(tile.height * tile.scale);
     if (width > 512 || height > 512) throw new Error("Text raster tile exceeds 512 pixels");
-    const paint = this.#layout(input);
+    const paint = this.#layout(input).paint;
     const surface = this.kit.MakeSurface(width, height);
     if (!surface) throw new Error("Could not allocate text raster tile");
     this.#icons = [];

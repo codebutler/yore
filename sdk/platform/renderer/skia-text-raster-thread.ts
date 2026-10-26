@@ -1,3 +1,4 @@
+import type { EditingQuery, EditingQueryResult } from "./skia-editing-proxy.ts";
 import { createModuleWorker } from "../make-worker.ts";
 import {
   measureTimeoutMs,
@@ -8,6 +9,13 @@ import type { ParagraphMetrics, ParagraphSelection } from "./skia-paragraph.ts";
 import type { RasterParagraphInput, TextRasterTile, TextRasterResult } from "./skia-text-raster.ts";
 
 export type TextRasterRequest =
+  | {
+      readonly type: "editing-query";
+      readonly id: number;
+      readonly input: RasterParagraphInput;
+      readonly method: EditingQuery;
+      readonly args: readonly number[];
+    }
   | {
       readonly type: "raster";
       readonly id: number;
@@ -31,8 +39,8 @@ export class SkiaTextRasterThread {
   readonly #pending = new Map<
     number,
     {
-      kind: "measure" | "raster";
-      resolve(value: TextRasterResult | ParagraphMetrics): void;
+      kind: "measure" | "raster" | "editing-query";
+      resolve(value: TextRasterResult | ParagraphMetrics | EditingQueryResult): void;
       reject(error: unknown): void;
       timer: ReturnType<typeof setTimeout>;
     }
@@ -60,6 +68,16 @@ export class SkiaTextRasterThread {
       request.text.length,
     ) as Promise<ParagraphMetrics>;
   }
+  query(
+    input: RasterParagraphInput,
+    method: EditingQuery,
+    args: readonly number[],
+  ): Promise<EditingQueryResult> {
+    return this.#request(
+      { type: "editing-query", id: ++this.#next, input, method, args },
+      input.text.length,
+    ) as Promise<EditingQueryResult>;
+  }
   drop(input: RasterParagraphInput): void {
     // FIFO delivery releases even a layout which was running when its owner died.
     try {
@@ -71,7 +89,7 @@ export class SkiaTextRasterThread {
   #request(
     request: Exclude<TextRasterRequest, { type: "drop" }>,
     length: number,
-  ): Promise<TextRasterResult | ParagraphMetrics> {
+  ): Promise<TextRasterResult | ParagraphMetrics | EditingQueryResult> {
     if (this.#disposed) return Promise.reject(new Error("Text raster worker is disposed"));
     if (!this.#worker) {
       let worker: Worker;
@@ -85,7 +103,7 @@ export class SkiaTextRasterThread {
         data,
       }: MessageEvent<{
         id: number;
-        result?: TextRasterResult | ParagraphMetrics;
+        result?: TextRasterResult | ParagraphMetrics | EditingQueryResult;
         error?: string;
       }>) => {
         if (this.#worker !== worker) return;
@@ -96,6 +114,16 @@ export class SkiaTextRasterThread {
         const pending = this.#pending.get(data.id);
         if (!pending) return;
         const result = data.result;
+        if (pending.kind === "editing-query") {
+          if (result === undefined) {
+            this.#fail(new Error("Invalid editing geometry response"));
+            return;
+          }
+          this.#pending.delete(data.id);
+          clearTimeout(pending.timer);
+          pending.resolve(result!);
+          return;
+        }
         const metrics =
           pending.kind === "measure"
             ? (result as ParagraphMetrics)

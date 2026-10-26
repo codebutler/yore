@@ -19,10 +19,10 @@ chevrons. Filer, one window over, had a single compact row of Back/Forward/Up,
 a breadcrumb you could click into and type a path, and small icons. The two
 looked like they came from different operating systems.
 
-The direction for this session: Archiver windows become document windows, the
-Open button goes, and the toolbar becomes Filer's toolbar. That means one
-row, small icons, and the *same* path bar, a shared system widget and not a
-lookalike.
+This session closed that gap. Archiver now gets the document chrome every
+other file-backed app has, which makes the extra button redundant. Its
+toolbar shrinks to Filer's single row. The breadcrumb is no longer a copy of
+Filer's: it is Filer's widget, moved somewhere both apps may use it.
 
 ![Archiver before: a tall toolbar of labelled Open/Extract/View/Up buttons above a separate breadcrumb row](assets/archiver-shared-path-bar/before.png)
 

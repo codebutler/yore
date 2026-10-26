@@ -47,10 +47,6 @@ async function openArchiver(path?: string): Promise<unknown> {
   // archive is only raised.
   let built = false;
 
-  // NOTE: ToolkitInstanceWindowOpts has no minWidth/minHeight (unlike
-  // ToolkitWindowOpts) — a small parity gap vs. the classic's 380×240
-  // floor; the window is resizable smaller than before until the toolkit
-  // bridge grows that field.
   const { win, value: instance } = await mountToolkitInstanceWindow(
     {
       app: "archiver",
@@ -61,6 +57,8 @@ async function openArchiver(path?: string): Promise<unknown> {
       isolated: true,
       width: 660,
       height: 480,
+      minWidth: 380,
+      minHeight: 240,
     },
     (window) => {
       built = true;

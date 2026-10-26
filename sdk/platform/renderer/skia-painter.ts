@@ -1219,7 +1219,7 @@ export class SkiaPainter {
             this.paintMirror?.(canvas, id, content);
           const rasterGlyph = node.kind === "icon" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
-            node.kind === "canvas"
+            node.kind === "canvas" || node.kind === "media-player"
               ? content.width > 0 && content.height > 0 && !canvas.quickReject(this.#rect(content))
                 ? (this.canvasImage?.(id) ?? null)
                 : null
@@ -1231,7 +1231,10 @@ export class SkiaPainter {
               height = raster.height();
             const fit = rasterGlyph
               ? "contain"
-              : (node.state.content.imageFit ?? style.objectFit ?? "fill");
+              : (node.state.content.mediaFit ??
+                node.state.content.imageFit ??
+                style.objectFit ??
+                "fill");
             let scaleX = content.width / width,
               scaleY = content.height / height;
             if (fit !== "fill") {
@@ -1260,6 +1263,7 @@ export class SkiaPainter {
                 (node.kind === "canvas" &&
                   node.state.content.canvasSurface?.profile === "drawing") ||
                   rasterGlyph ||
+                  node.state.content.mediaPixelated ||
                   style.imageRendering === "pixelated" ||
                   style.imageRendering === "crisp-edges"
                   ? this.kit.FilterMode.Nearest

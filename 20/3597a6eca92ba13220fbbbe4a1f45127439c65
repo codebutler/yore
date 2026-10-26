@@ -1,0 +1,40 @@
+sdk/lib/milkdrop/internal/gunzip.test.ts
+  s_7f3554450b605a::t_4f06fcd9b2fec0 26-32
+sdk/lib/milkdrop/internal/gunzip.ts
+  s_7f3554450b605a::t_5598cb0a8abd5c 5-7,9-12
+  s_7f3554450b605a::t_e794ac1915b226 15-18
+sdk/lib/milkdrop/protocol.ts
+  s_7f3554450b605a::t_a2403cea803311 63-64
+apps/amp/amp-window.test.ts
+  s_7f3554450b605a::t_40f1f238c3fc5f 914-932
+sdk/lib/milkdrop.ts
+  s_7f3554450b605a::t_acecb36066c395 126
+  s_7f3554450b605a::t_a2403cea803311 66-72,79-84,93,161,198-202,204,230-240
+sdk/lib/milkdrop/internal/milkdrop-worker.ts
+  s_7f3554450b605a::t_35771914fab1f4 16,42-50,55-63,104-105
+sdk/lib/milkdrop.test.ts
+  s_7f3554450b605a::t_c9c3b05a574cb2 263-328
+sdk/lib/milkdrop/internal/read-body.test.ts
+  s_7f3554450b605a::t_4f06fcd9b2fec0 1-55
+apps/amp/amp-window.ts
+  s_7f3554450b605a::t_8f8365eaeb1169 29,717-724,752-755
+  s_7f3554450b605a::t_2fc632f5e33811 756-757
+sdk/lib/milkdrop/internal/read-body.ts
+  s_7f3554450b605a::t_5598cb0a8abd5c 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "203597a6eca92ba13220fbbbe4a1f45127439c65",
+  "prompts": {},
+  "sessions": {
+    "s_7f3554450b605a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d8f40c53-a374-407d-8341-7a02c28e2546",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

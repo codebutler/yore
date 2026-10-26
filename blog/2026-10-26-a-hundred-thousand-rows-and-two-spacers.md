@@ -64,6 +64,12 @@ was everything that quietly assumed every row existed:
   when their row left the *data*. A row leaving the *window* must give the
   widget back first, or scrolling past it destroys app state.
 
+The last one surfaced only at the very end, in a consumer: Filer kept its
+own `Map` of row widgets for drag feedback, filled from `onRowBuilt`. Once a
+selected row scrolls out it is disposed, and setting opacity on a disposed
+widget throws — so a drag in a big folder would have died at its first frame.
+Filer now asks `grid.rowWidget(path)`, which knows what exists.
+
 Row height starts as a 24px estimate and adopts the first realized row's
 measured height on the next turn; rows are one ellipsized line, so one number
 holds.
@@ -122,6 +128,8 @@ during construction and first paint.
 | Tree | Skia | 60,001 nodes, 6.35 s gap | 135 nodes, 50 ms |
 | Table | DOM | 20,002 nodes, 21.7 s gap | 64 nodes, 917 ms |
 | Table | Skia | 20,002 nodes, 14.9 s gap | 64 nodes, 917 ms |
+
+![A DataTable window titled "DATATABLE 100000" scrolled to the middle: the sticky Name header above rows 47826 to 47837, the only rows that exist](./assets/a-hundred-thousand-rows-and-two-spacers/datatable-row-47826.png)
 
 The 100-row controls are identical before and after (208, 601 and 202
 nodes, no long tasks on DOM).

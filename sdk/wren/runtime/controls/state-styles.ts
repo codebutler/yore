@@ -1,0 +1,54 @@
+// A control's state looks on its widget. A widget has its own state styles
+// (a button face's hover wash, a recipe's focus ring); a control's looks
+// (Hover, Pressed, Selected, Focused in Properties) go over them as the
+// widget's `paint.states`, and taking a look away puts the widget's own back.
+//
+// So the widget's own are kept apart as `base`: captured once the build's
+// props are applied, and again by `reface` whenever a property change may
+// have restyled the face (the designer's Look or Icon rows: the face writes
+// its own states, and must not find the looks already in them). `reface`
+// puts `base` back for the change and takes the face's new states as `base`.
+
+import type { Widget } from "../../../gui/toolkit.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import type { NamedPaintStates } from "../../../platform/renderer/types.ts";
+import { composeStates, stateDebug, type StateLooks } from "../state-looks.ts";
+
+export interface StateStyles {
+  /** Show these looks (idempotent; `{}` shows the widget's own states). */
+  set(looks: StateLooks): void;
+  /** Run `change`, which may restyle the widget's face, keeping the looks
+   *  over whatever states the face ends with. */
+  reface(change: () => void): void;
+}
+
+export function stateStyles(widget: Widget): StateStyles {
+  const kernel = widgetKernel(widget);
+  const current = (): NamedPaintStates => ({ ...kernel.state.paint.states });
+  let base = current();
+  let looks: StateLooks = {};
+  const write = () => {
+    const states = composeStates(base, looks);
+    stateDebug(`built ${JSON.stringify(states)}`);
+    // `paint` drops a key set to undefined: no states at all is none.
+    kernel.paint({ states: Object.keys(states).length ? states : undefined });
+  };
+  const shown = () => Object.keys(looks).length > 0;
+  return {
+    set(next) {
+      looks = next;
+      write();
+    },
+    reface(change) {
+      if (!shown()) {
+        change();
+        base = current();
+        return;
+      }
+      kernel.paint({ states: Object.keys(base).length ? base : undefined });
+      change();
+      base = current();
+      write();
+    },
+  };
+}

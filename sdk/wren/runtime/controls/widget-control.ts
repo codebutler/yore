@@ -35,6 +35,7 @@ import type { DesignRow, DesignValue, DesignerControl } from "../../bindings/des
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { applyTextKey, textKeyDefault } from "./text-keys.ts";
+import { stateStyles } from "./state-styles.ts";
 import {
   REPEATER_GHOST_ROWS,
   REPEATER_ITEMS_KEY,
@@ -647,6 +648,8 @@ export function widgetControlType(design: DesignerControl): ControlType {
       }
     }
     if (mode === "design") designOutline(widget);
+    // The widget's own state styles, as the props left them.
+    const states = stateStyles(widget);
     const handle = wrapWidget.wrap(widget);
     return {
       widget,
@@ -654,10 +657,12 @@ export function widgetControlType(design: DesignerControl): ControlType {
         mode === "design"
           ? (key, value) => {
               if (unchanged(key, value)) return;
-              put(key, value);
+              // A row (Look, Icon) may restyle the face and its states.
+              states.reface(() => put(key, value));
               designOutline(widget);
             }
           : put,
+      setStates: states.set,
       get(key) {
         const row = rows.get(key);
         if (!row && !(key in values)) {

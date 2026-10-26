@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
 import { addForm, blankProject, addModule } from "./project-model.ts";
-import { printJob } from "./print-view.ts";
+import { printJob, surfaceImageParts } from "./print-view.ts";
+import { addControl, blankForm, setStateValue } from "./form-model.ts";
 
 function texts(node: WidgetNode): string[] {
   const own = node.state.content.text;
@@ -36,4 +37,15 @@ test("Range: Project prints every form, then every module's code, each on its ow
     p.modules,
   );
   expect(images.childNodes).toHaveLength(0);
+});
+
+test("a design image carries each control's state looks", () => {
+  let doc = addControl(blankForm(), "Button", {
+    rect: { x: 0, y: 0, width: 60, height: 24 },
+    id: "c_btn",
+  }).doc;
+  doc = setStateValue(doc, "c_btn", "hover", "opacity", 0.5);
+  const { box, instances } = surfaceImageParts(BUILTIN_CONTROLS, doc);
+  expect(instances.get("c_btn")!.widget.state.paint.states?.hover?.opacity).toBe(0.5);
+  box.dispose();
 });

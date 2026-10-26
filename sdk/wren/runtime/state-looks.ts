@@ -13,7 +13,14 @@
 // reading and writing them is the form model's, and lowering them to paint is
 // the run-time's.
 
-import type { PaintState } from "../../platform/renderer/types.ts";
+import type {
+  NamedPaintStates,
+  PaintRefinementState,
+  PaintState,
+} from "../../platform/renderer/types.ts";
+import { colorThemeValue } from "../../platform/renderer/color-value.ts";
+import { readLocalStorage } from "../../platform/storage.ts";
+import { Color } from "../../std/color.ts";
 import type { PropValue } from "./form-model.ts";
 
 /** The states a control can be given a look for, in file and Properties order. */
@@ -113,4 +120,82 @@ export function stateValueFits(field: StateField, value: PropValue): boolean {
     case "boolean":
       return typeof value === "boolean";
   }
+}
+
+/** `localStorage["yore.wrench.stateDebug"]="1"` → `[wrench-state]` notes
+ *  (read per call, never at load, so the module stays headless). */
+export function stateDebug(message: string): void {
+  if (readLocalStorage("yore.wrench.stateDebug") === "1") console.debug("[wrench-state]", message);
+}
+
+/** One state look as the paint refinement the widget keeps: a colour is
+ *  parsed the way a colour row's value is (`Color.parse`, so a theme token
+ *  stays a token and a `light/dark` pair stays a pair), a border is one
+ *  solid pixel and a shadow the toolkit's default drop shadow
+ *  (`Style.border` / `Style.shadow`). A field the vocabulary does not know,
+ *  holds the wrong kind of value or is not a colour is left out. */
+export function lowerStateLook(fields: Readonly<Record<string, PropValue>>): PaintRefinementState {
+  const out: { -readonly [K in keyof PaintRefinementState]: PaintRefinementState[K] } = {};
+  for (const [key, value] of Object.entries(fields)) {
+    const field = value === null ? undefined : stateField(key);
+    if (value === null || !field || !stateValueFits(field, value)) continue;
+    const color = field.kind === "color" ? Color.parse(String(value)) : null;
+    if (field.kind === "color" && color === null) {
+      stateDebug(`${key} is not a colour; skipped.`);
+      continue;
+    }
+    switch (key) {
+      case "background":
+        out.background = colorThemeValue(color!);
+        break;
+      case "foreground":
+        out.foreground = colorThemeValue(color!);
+        break;
+      case "border":
+        out.border = { width: 1, pattern: "solid", color: colorThemeValue(color!) };
+        break;
+      case "shadow":
+        out.shadow = {
+          offsetX: 0,
+          offsetY: 2,
+          blur: 8,
+          spread: 0,
+          color: colorThemeValue(color!),
+        };
+        break;
+      case "opacity":
+        out.opacity = value as number;
+        break;
+      case "weight":
+        out.weight = value as "normal" | "medium" | "bold";
+        break;
+      case "underline":
+        out.underline = value as boolean;
+        break;
+      case "cursor":
+        out.cursor = value as CursorName;
+        break;
+    }
+  }
+  return out;
+}
+
+/** A widget's own named states with a control's looks over them: per state in
+ *  `looks`, the widget's own refinement with the look's fields on top. A look
+ *  that chooses a background replaces a wash (`overlay`) the widget had for
+ *  its own fill, as `Widget.hover(...)` does; a state with no look, or with a
+ *  look not yet given a field, keeps the widget's own exactly. */
+export function composeStates(base: NamedPaintStates, looks: StateLooks): NamedPaintStates {
+  const next: { -readonly [K in keyof NamedPaintStates]: NamedPaintStates[K] } = { ...base };
+  for (const state of STATE_NAMES) {
+    const fields = looks[state];
+    if (!fields) continue;
+    const lowered = lowerStateLook(fields);
+    if (Object.keys(lowered).length === 0) continue;
+    const own = base[state] ?? {};
+    // A state that chooses a new fill replaces a wash stored for the old one.
+    const { overlay: _wash, ...unwashed } = own;
+    next[state] = { ...(lowered.background === undefined ? own : unwashed), ...lowered };
+  }
+  return next;
 }

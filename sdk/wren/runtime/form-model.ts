@@ -29,7 +29,6 @@
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
 import { Color, normalizeHex } from "../../std/color.ts";
-import { readLocalStorage } from "../../platform/storage.ts";
 import {
   builtinControlType,
   controlShape,
@@ -42,6 +41,7 @@ import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
 import {
   STATE_NAMES,
   isStateName,
+  stateDebug,
   stateField,
   stateValueFits,
   type StateLooks,
@@ -1824,12 +1824,6 @@ function parseMobile(
     }
   }
   return Object.keys(mobile).length ? { mobile } : {};
-}
-
-/** `localStorage["yore.wrench.stateDebug"]="1"` → `[wrench-state]` notes
- *  (read per call, never at load, so the module stays headless). */
-function stateDebug(message: string): void {
-  if (readLocalStorage("yore.wrench.stateDebug") === "1") console.debug("[wrench-state]", message);
 }
 
 /** `states:` — every state and field must be a known one holding a value of

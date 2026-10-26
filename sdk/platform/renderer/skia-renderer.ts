@@ -3350,13 +3350,18 @@ export class SkiaWidgetRenderer
             throw new Error("Canvas: rendering control was already claimed");
           const host = tree.target.workerSurfaces;
           if (host?.painterSurfaces) {
+            let entry: SkiaWorkerCanvas | undefined;
+            // The entry's owner, not this tree: the Canvas may move to another root.
             const lease = host.open(
               Math.max(1, Math.floor(command.action.width)),
               Math.max(1, Math.floor(command.action.height)),
               "offscreen",
-              () => acceptWorkerCanvasFrame(tree, command.id),
+              () => {
+                if (entry) acceptWorkerCanvasFrame(entry.owner, command.id);
+              },
             );
-            tree.workerCanvases.set(command.id, { lease, image: null, due: false });
+            entry = { lease, image: null, due: false, owner: tree };
+            tree.workerCanvases.set(command.id, entry);
             return { type: "canvas-drawing", target: lease.transfer };
           }
           tree.drawingCanvases.set(command.id, {

@@ -514,3 +514,40 @@ test("rolling a window up and down keeps its size and its strip", () => {
   }
   dispose();
 });
+
+test("a right-click on the strip is the window system's toolbar menu", () => {
+  const renderer = new RecordingRenderer();
+  const { win } = notes();
+  const mounted = win.mount(renderer, "desktop");
+  win.toolbar(["bold"], { id: "main" });
+  const points: { x: number; y: number }[] = [];
+  const stop = windowSystem(win).onToolbarMenu((point) => points.push({ x: point.x, y: point.y }));
+  const slot = slotOf(win)!;
+  renderer.commandResults.push({
+    type: "rect" as const,
+    rect: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
+  });
+  const response = renderer.emit({
+    type: "context-press",
+    id: slot.id,
+    clientX: 12,
+    clientY: 30,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(points).toEqual([{ x: 12, y: 30 }]);
+  expect(response).toEqual({ type: "consume" });
+  stop();
+  renderer.commandResults.push({
+    type: "rect" as const,
+    rect: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
+  });
+  renderer.emit({
+    type: "context-press",
+    id: slot.id,
+    clientX: 1,
+    clientY: 2,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(points).toHaveLength(1);
+  mounted.dispose();
+});

@@ -25,7 +25,13 @@ import type {
   WindowEffectRect,
 } from "../../../platform/renderer/window-effects.ts";
 import type { Menu, Window } from "../../../gui/toolkit.ts";
-import { addWindowCommands, windowFrameMenu, windowSnapMenu } from "./window-commands.ts";
+import {
+  addToolbarCommands,
+  addWindowCommands,
+  windowFrameMenu,
+  windowSnapMenu,
+  windowToolbarMenu,
+} from "./window-commands.ts";
 import { desktopList, moveWindowToDesktop, windowDesktop } from "../../desktops.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
@@ -531,11 +537,17 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       windowDesktop,
       moveToDesktop: moveWindowToDesktop,
     });
+    const removeToolbarCommands = addToolbarCommands(win);
     const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) =>
       openMenuAt(windowFrameMenu(win), x, y),
     );
+    const stopToolbarMenu = frameSystem(win).onToolbarMenu(({ x, y }) =>
+      openMenuAt(windowToolbarMenu(win), x, y),
+    );
     return () => {
       stopMenu();
+      stopToolbarMenu();
+      removeToolbarCommands();
       removeCommands();
     };
   }

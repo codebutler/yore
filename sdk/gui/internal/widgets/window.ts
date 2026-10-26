@@ -307,6 +307,20 @@ export interface WindowSystem {
    * disposer runs: where the window system opens the frame menu.
    */
   onFrameMenu(handler: (point: { readonly x: number; readonly y: number }) => void): Dispose;
+  /**
+   * Hears a right-click on the window's toolbar strip until the returned
+   * disposer runs: where the window system opens the toolbar's menu (Hide
+   * Toolbar, Customize Toolbar…).
+   */
+  onToolbarMenu(handler: (point: { readonly x: number; readonly y: number }) => void): Dispose;
+  /**
+   * What the app declared its toolbar as: its default arrangement and labels
+   * style, as a reactive read; null while the window has no toolbar.
+   */
+  toolbarDefaults(): {
+    readonly entries: readonly ToolbarEntry[];
+    readonly labels: ToolbarLabels;
+  } | null;
   /** Whether the window can roll up to its titlebar (it has a collapse button). */
   canCollapse(): boolean;
   /** Opens the window's Command Palette, hung under `anchor` when one is
@@ -452,6 +466,14 @@ export class Window extends WindowBody {
         onFrameEvent: (event) => w.onFrameEvent(event),
         onFrameContextMenu: (handler) => w.#frameContextMenu(handler),
         onFrameMenu: (handler) => w.#onFrameMenu(handler),
+        onToolbarMenu: (handler) => {
+          w.#toolbarMenuHandlers.add(handler);
+          return () => void w.#toolbarMenuHandlers.delete(handler);
+        },
+        toolbarDefaults: () => {
+          const decl = w.#toolbarDecl.get();
+          return decl ? { entries: decl.defaults, labels: decl.labels } : null;
+        },
         canCollapse: () => windowCanCollapse(w.#frameOptions),
         openCommandPalette: (request = {}) => w.#openPalette(request),
         closeCommandPalette: () => w.#closePalette(),
@@ -1020,6 +1042,7 @@ export class Window extends WindowBody {
   /** The key #toolbarSaved was read from (null: not read yet). */
   #toolbarSavedKey: string | null = null;
   #toolbarSlot: WindowToolbar | null = null;
+  readonly #toolbarMenuHandlers = new Set<(point: { x: number; y: number }) => void>();
   /** Set while the user's own choice (an arrangement, labels or the hidden
    *  flag) is being applied. */
   #toolbarUserChange = false;
@@ -1172,6 +1195,9 @@ export class Window extends WindowBody {
       labels: () => this.toolbarLabels(),
       command: (id) => this.command(id),
       item: (id) => this.#toolbarItems.get().find((item) => item.id === id) ?? null,
+      menu: (x, y) => {
+        for (const handler of Array.from(this.#toolbarMenuHandlers)) handler({ x, y });
+      },
     });
     this.#toolbarSlot = slot;
     const stop = root((dispose) => {

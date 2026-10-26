@@ -7,21 +7,25 @@
 // when it mounts an app window (never a dialog, sheet or alert), outside any
 // content generation, so a view rebuild keeps them.
 
-import { effect, type Dispose } from "../../../std/signal.ts";
+import { effect, root, untrack, type Dispose } from "../../../std/signal.ts";
 import { Command } from "../../../gui/commands.ts";
 import { Menu, type Window } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { COMMAND_PALETTE_ID } from "../../../gui/internal/palette-model.ts";
+import { toolbarCustomizeHost } from "../../../gui/internal/toolbar-customize-host.ts";
 import type { DesktopInfo } from "../../desktops.ts";
 
 /** The group the Window commands are filed under. */
 export const WINDOW_COMMAND_GROUP = "Window";
 
+/** The group the Toolbar commands (Show/Hide Toolbar, Customize Toolbar…) are filed under. */
+export const TOOLBAR_COMMAND_GROUP = "Toolbar";
+
 /**
  * The command groups the titlebar's right-click menu lists, in order, with a
- * rule between groups. The Toolbar commands join here when they exist.
+ * rule between groups.
  */
-export const FRAME_MENU_GROUPS: readonly string[] = [WINDOW_COMMAND_GROUP];
+export const FRAME_MENU_GROUPS: readonly string[] = [WINDOW_COMMAND_GROUP, TOOLBAR_COMMAND_GROUP];
 
 /** The tile regions, with the labels and glyphs of the Maximize button's menu. */
 export const TILE_REGIONS: readonly {
@@ -146,6 +150,75 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
     for (const command of commands)
       if (win.command(command.id) === command) win.removeCommand(command.id);
   };
+}
+
+/**
+ * Gives `win` the Toolbar commands — Show/Hide Toolbar and Customize
+ * Toolbar… — while it has a command of its own (one outside the Window and
+ * Toolbar groups); a window with only the frame's commands has no toolbar to
+ * show or customize. Customize Toolbar… shows a hidden toolbar and opens the
+ * sheet (the desktop's Customize Toolbar host); both are disabled while the
+ * window declares no toolbar. The returned disposer stops watching and
+ * removes them.
+ */
+export function addToolbarCommands(win: Window): Dispose {
+  const system = frameSystem(win);
+  let added: Command[] = [];
+  let stops: Dispose[] = [];
+  const remove = () => {
+    for (const stopOne of stops.splice(0)) stopOne();
+    for (const command of added)
+      if (win.command(command.id) === command) win.removeCommand(command.id);
+    added = [];
+  };
+  const stop = effect(() => {
+    const own = win
+      .commands()
+      .some(
+        (command) =>
+          command.getGroup() !== WINDOW_COMMAND_GROUP &&
+          command.getGroup() !== TOOLBAR_COMMAND_GROUP,
+      );
+    untrack(() => {
+      if (!own) return remove();
+      if (added.length) return;
+      const show = new Command("toolbar.show", "Hide Toolbar")
+        .icon("eye-off")
+        .group(TOOLBAR_COMMAND_GROUP)
+        .onRun(() => void win.setToolbarHidden(!win.toolbarHidden()));
+      const customize = new Command("toolbar.customize", "Customize Toolbar…")
+        .icon("tool-case")
+        .group(TOOLBAR_COMMAND_GROUP)
+        .onRun(() => {
+          win.setToolbarHidden(null);
+          void toolbarCustomizeHost()?.open(win);
+        });
+      added = [show, customize];
+      // Their labels and enabled state follow the window's toolbar.
+      // Their own root: the watch above re-runs as the commands change.
+      stops = [
+        root((dispose) => {
+          effect(() => {
+            const hidden = win.toolbarHidden();
+            show.label(hidden ? "Show Toolbar" : "Hide Toolbar").icon(hidden ? "eye" : "eye-off");
+          });
+          for (const command of added)
+            effect(() => void command.enabled(system.toolbarDefaults() !== null));
+          return dispose;
+        }),
+      ];
+      for (const command of added) win.addCommand(command);
+    });
+  });
+  return () => {
+    stop();
+    remove();
+  };
+}
+
+/** The toolbar strip's right-click menu: the window's Toolbar commands. */
+export function windowToolbarMenu(win: Window): Menu | null {
+  return windowFrameMenu(win, [TOOLBAR_COMMAND_GROUP]);
 }
 
 /** The Maximize button's right-click menu: Maximize/Restore, then the Tile rows. */

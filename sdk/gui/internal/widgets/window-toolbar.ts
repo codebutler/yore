@@ -27,6 +27,9 @@ export interface WindowToolbarSource {
   labels(): ToolbarLabels;
   command(id: string): Command | null;
   item(id: string): ToolbarItem | null;
+  /** A right-click on the strip, at a point on the page: the window system
+   *  opens the toolbar's menu there. */
+  menu?(x: number, y: number): void;
 }
 
 /** The toolbar slot of a window frame. */
@@ -46,6 +49,12 @@ export class WindowToolbar extends Box {
     super();
     this.#source = source;
     this.flow("column").flexNone().minW(0);
+    if (source.menu) {
+      this.onRightClick((sample) => {
+        source.menu?.(sample.x, sample.y);
+        return { type: "consume" };
+      });
+    }
     // The slot outlives any view that declared the toolbar: its effect is
     // its own, ended when the slot is disposed.
     const stop = root((dispose: Dispose) => {

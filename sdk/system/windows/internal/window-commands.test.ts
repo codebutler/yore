@@ -8,11 +8,18 @@ import {
 } from "./semantic-window-mounts.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { Command } from "../../../gui/commands.ts";
+import {
+  setToolbarCustomizeHost,
+  type ToolbarCustomizeHost,
+} from "../../../gui/internal/toolbar-customize-host.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import {
   addWindowCommands,
   TILE_REGIONS,
   windowFrameMenu,
   windowSnapMenu,
+  windowToolbarMenu,
   type WindowCommandActions,
 } from "./window-commands.ts";
 import type { DesktopInfo } from "../../desktops.ts";
@@ -246,5 +253,76 @@ test("the titlebar menu lists the Window commands, then later groups", async () 
     ]);
   } finally {
     host.dispose();
+  }
+});
+
+test("the Toolbar commands come with a command of the app's own, and toggle the strip", async () => {
+  const release = bindTestStorage(new Map());
+  const host = fixture(true);
+  const opened: unknown[] = [];
+  const customizeHost: ToolbarCustomizeHost = {
+    open: async (win) => void opened.push(win),
+  };
+  setToolbarCustomizeHost(customizeHost);
+  try {
+    const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
+    // Only the frame's commands: no toolbar to show or customize.
+    expect(win.command("toolbar.show")).toBeNull();
+    expect(win.command("toolbar.customize")).toBeNull();
+
+    win.addCommand(new Command("bold", "Bold").icon("format-bold"));
+    const show = win.command("toolbar.show")!;
+    const customize = win.command("toolbar.customize")!;
+    expect(show.getGroup()).toBe("Toolbar");
+    expect(customize.getGroup()).toBe("Toolbar");
+    expect(customize.getLabel()).toBe("Customize Toolbar…");
+    // Not counted as the app's own: they follow it, nothing else.
+    expect(win.commands().map((command) => command.id)).toEqual([
+      ...WINDOW_IDS,
+      "bold",
+      "toolbar.show",
+      "toolbar.customize",
+    ]);
+    // No toolbar declared yet.
+    expect(show.isEnabled()).toBe(false);
+    expect(customize.isEnabled()).toBe(false);
+
+    win.toolbar(["bold"], { id: "main" });
+    expect(show.isEnabled()).toBe(true);
+    expect(show.getLabel()).toBe("Hide Toolbar");
+    show.run();
+    expect(win.toolbarHidden()).toBe(true);
+    expect(show.getLabel()).toBe("Show Toolbar");
+    show.run();
+    expect(win.toolbarHidden()).toBe(false);
+    expect(show.getLabel()).toBe("Hide Toolbar");
+
+    // Customizing a hidden toolbar shows it, then opens the sheet.
+    win.setToolbarHidden(true);
+    customize.run();
+    expect(win.toolbarHidden()).toBe(false);
+    expect(opened).toEqual([win]);
+
+    // Both rows are in the titlebar menu and the strip's menu.
+    expect(
+      windowFrameMenu(win)!
+        .items()
+        .map((row) => (row.isSeparator() ? "—" : row.getText()))
+        .slice(-3),
+    ).toEqual(["—", "Hide Toolbar", "Customize Toolbar…"]);
+    expect(
+      windowToolbarMenu(win)!
+        .items()
+        .map((row) => row.getText()),
+    ).toEqual(["Hide Toolbar", "Customize Toolbar…"]);
+
+    // Without the app's own commands they go again.
+    win.removeCommand("bold");
+    expect(win.command("toolbar.show")).toBeNull();
+    expect(win.command("toolbar.customize")).toBeNull();
+  } finally {
+    setToolbarCustomizeHost(null);
+    host.dispose();
+    release();
   }
 });

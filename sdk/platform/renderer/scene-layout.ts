@@ -121,6 +121,10 @@ export interface SceneLayoutEnvironment {
     readonly bodyId: WidgetId;
     readonly expandedWidth: number;
   };
+  /** No presentation is animating: `present` returns what it is given for
+   *  any node whose style has not changed, so a remembered style need not
+   *  be presented again (#1991). Absent means it may be animating. */
+  readonly motionActive?: boolean;
 }
 
 export interface LaidOutNode {
@@ -226,6 +230,7 @@ export class SceneLayout {
   #disposed = false;
   #passes = 0;
   #styled = 0;
+  #geometryRevision = 0;
   /**
    * The style pass, remembered per node (#1991). A node's resolved style is
    * reused while everything it was resolved from is the same: its own state
@@ -268,6 +273,12 @@ export class SceneLayout {
    *  (the rest it reused): what a change costs, independent of tree size. */
   get lastFlushStyled(): number {
     return this.#styled;
+  }
+  /** Advances when a flush moves, resizes, adds or removes a laid-out box:
+   *  what resize and visibility observers read. A restyle that keeps every
+   *  box where it was (a hover) leaves it (#1991). */
+  get geometryRevision(): number {
+    return this.#geometryRevision;
   }
   /** Whether `id` was laid out by the last flush. */
   has(id: WidgetId): boolean {
@@ -420,15 +431,14 @@ export class SceneLayout {
         });
         const remembered = this.#resolvedStyles.get(id);
         let resolved: { layout: LayoutState; paint: PaintState };
-        if (
-          remembered &&
+        const resolvedHit =
+          remembered !== undefined &&
           remembered.state === node.state &&
           remembered.firstSibling === firstSibling &&
           remembered.lastSibling === lastSibling &&
           remembered.iconChild === iconChild &&
-          sameInteraction(remembered.interaction, interaction)
-        )
-          resolved = { layout: remembered.layout, paint: remembered.paint };
+          sameInteraction(remembered.interaction, interaction);
+        if (resolvedHit) resolved = { layout: remembered!.layout, paint: remembered!.paint };
         else {
           const bareCheck =
             (node.kind === "checkbox" || node.kind === "radio") &&
@@ -517,12 +527,16 @@ export class SceneLayout {
             firstSibling,
             lastSibling,
             iconChild,
-            interaction: interaction ? { ...interaction } : undefined,
+            // A frozen value is kept as is: an environment's shared value
+            // then compares by identity next time.
+            interaction:
+              interaction && !Object.isFrozen(interaction) ? { ...interaction } : interaction,
             layout: resolved.layout,
             paint: resolved.paint,
           });
         }
-        if (environment.present)
+        // An unchanged style with nothing animating presents as itself.
+        if (environment.present && !(resolvedHit && environment.motionActive === false))
           resolved = environment.present(id, resolved.layout, resolved.paint);
         // Placement, remembered: a flow's children are placed one by one
         // against the flow's cursor, so a flow and its children never are.
@@ -1420,6 +1434,8 @@ export class SceneLayout {
       if (stable) {
         for (const id of this.#inlineCache.keys())
           if (!inlineContexts.has(id)) this.#inlineCache.delete(id);
+        if (movedAny(this.#output, projected, this.#windowBodyViewportRects, viewportRects))
+          this.#geometryRevision++;
         this.#rawOutput = next;
         this.#rawStyles = nextStyles;
         this.#rawOrigins = nextOrigins;
@@ -2186,4 +2202,28 @@ function sameInteraction(
   if (!a || !b) return false;
   for (const key of PAINT_CONTEXT_KEYS) if (a[key] !== b[key]) return false;
   return true;
+}
+
+/** Whether a layout moved, resized, added or removed any box. */
+function movedAny(
+  before: ReadonlyMap<WidgetId, LaidOutNode>,
+  after: ReadonlyMap<WidgetId, LaidOutNode>,
+  viewportsBefore: ReadonlyMap<WidgetId, Rect>,
+  viewportsAfter: ReadonlyMap<WidgetId, Rect>,
+): boolean {
+  if (before.size !== after.size || !plainEqual([...viewportsBefore], [...viewportsAfter]))
+    return true;
+  for (const [id, node] of after) {
+    const old = before.get(id);
+    if (old === node) continue;
+    if (
+      !old ||
+      !plainEqual(old.rect, node.rect) ||
+      !plainEqual(old.contentRect, node.contentRect) ||
+      !plainEqual(old.scrollbarGutter, node.scrollbarGutter) ||
+      old.layout.hidden !== node.layout.hidden
+    )
+      return true;
+  }
+  return false;
 }

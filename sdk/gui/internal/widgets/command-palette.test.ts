@@ -32,7 +32,8 @@ const key = (value: string): KeyInput => ({
 
 function fixture(commands: readonly Command[], title: readonly string[] = []) {
   const host = recordingEnvironment(800);
-  for (let i = 0; i < 8; i++) host.renderer.commandResults.push(rectangle);
+  // Measurements the popover asks for; a scroll-to command takes one too.
+  for (let i = 0; i < 64; i++) host.renderer.commandResults.push(rectangle);
   const window: PaletteWindow = { commands: () => commands, getTitleCommands: () => title };
   const open = (
     extra: {
@@ -85,6 +86,30 @@ test("push, back, back at root is a no-op", () => {
     palette.back();
     palette.back();
     expect(palette.depth()).toBe(1);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a pushed list, a popped one and a new query start at the top", () => {
+  const card = cmd("card", "Card").submenu([cmd("card.new", "New Card")]);
+  const { host, open } = fixture([cmd("window.close", "Close", "Window"), card], ["card"]);
+  try {
+    const palette = open();
+    const scrolledTop = () =>
+      host.renderer.commands.filter(
+        (command) => command.type === "scroll-to" && command.top === 0 && command.left === 0,
+      ).length;
+    let before = scrolledTop();
+    host.keyboard.dispatch(key("Enter"));
+    expect(palette.depth()).toBe(2);
+    expect(scrolledTop()).toBeGreaterThan(before);
+    before = scrolledTop();
+    palette.back();
+    expect(scrolledTop()).toBeGreaterThan(before);
+    before = scrolledTop();
+    palette.type("clo");
+    expect(scrolledTop()).toBeGreaterThan(before);
   } finally {
     host.environment.dispose();
   }
@@ -227,7 +252,8 @@ test("a closed palette stops reading the window's commands", () => {
   // With motion on, the palette fades before it is disposed: its reactive
   // scope must end at close, not after the fade.
   const host = recordingEnvironment(800, false);
-  for (let i = 0; i < 8; i++) host.renderer.commandResults.push(rectangle);
+  // Measurements the popover asks for; a scroll-to command takes one too.
+  for (let i = 0; i < 64; i++) host.renderer.commandResults.push(rectangle);
   const wrap = cmd("wrap", "Word Wrap").checked(true);
   let reads = 0;
   const isChecked = wrap.isChecked.bind(wrap);

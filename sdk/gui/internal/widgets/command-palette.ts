@@ -332,12 +332,16 @@ export class CommandPalette extends Popover {
     return true;
   }
 
-  /** Puts the keys on the first row that can be picked, past a back row. */
+  /** Puts the keys on the first row that can be picked, past a back row, and
+   *  scrolls the list to its top. */
   #chooseFirst(): void {
     const shown = untrack(() => this.#shown.get());
     let first = shown.findIndex((row) => row.pick !== null && row.entry.kind !== "back");
     if (first < 0) first = shown.findIndex((row) => row.pick !== null);
     this.#chosen.set(first < 0 ? null : first);
+    // A new list or a new query starts at its top (a pushed list's back row
+    // too), never at the scroll the last one was left at.
+    if (this.#list?.lifecycle === "mounted") this.#list.scrollTo(0, 0);
   }
 
   /** Moves the choice by `by` pickable rows. */

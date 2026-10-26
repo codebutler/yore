@@ -96,7 +96,7 @@ for (const failure of ["load", "messageerror", "timeout"] as const) {
       const pending = f.thread.measure(request);
       const rejected = pending.catch((error: Error) => error);
       if (failure === "load")
-        f.workers[0].onmessage!({ data: { id: 1, error: "CanvasKit load failed" } });
+        f.workers[0].onmessage!({ data: { id: 1, error: "CanvasKit load failed", fatal: true } });
       if (failure === "messageerror") f.workers[0].onmessageerror!();
       const error = await rejected;
       expect(error).toBeInstanceOf(Error);

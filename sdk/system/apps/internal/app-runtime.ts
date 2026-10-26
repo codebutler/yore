@@ -1,6 +1,10 @@
 import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { spawnAppWorker, type AppWorkerHandle } from "./worker/app-worker-client.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
+
+/** Set to "0" to run worker apps on the main thread (the measurement control). */
+export const WORKER_APPS_FLAG = "yore.apps.workerApps";
 import type {
   AppCatalogContext,
   AppCatalogMetadata,
@@ -683,6 +687,11 @@ export function createAppRuntime({
     return !!moduleFor(id);
   }
 
+  // The A/B control (§ 8.5): `localStorage["yore.apps.workerApps"]="0"` runs
+  // every worker app on main, so the same interaction can be measured both
+  // ways on one build.
+  const workerAppsEnabled = () => readLocalStorage(WORKER_APPS_FLAG) !== "0";
+
   // A worker app's module is a stub whose create() returns the proxy
   // instance; the worker itself imports the real entry (#1973 § 7.1).
   function spawnWorkerModule(id: string, entry: string, rec: ProcessRecord): AppModule {
@@ -768,7 +777,7 @@ export function createAppRuntime({
       try {
         const module = await raceOperation(
           operation,
-          entry.worker
+          entry.worker && workerAppsEnabled()
             ? Promise.resolve(spawnWorkerModule(id, entry.worker, rec))
             : (rec.module ?? developmentModules.get(id) ?? entry.module()),
         );
@@ -1154,7 +1163,7 @@ export function createAppRuntime({
       // A worker app's program is not on this thread: its edit is a fresh
       // worker from the entry URL (§ 7.6, first cut), into a new frame at the
       // old one's place.
-      const workerApp = Boolean(entry.worker);
+      const workerApp = rec.worker !== null;
 
       // Document instance windows (Text, Page, Sheet, Brush — anything mounted
       // with `instanceKey` + `document:`): the window's instanceKey is the file's

@@ -468,9 +468,10 @@ export function createAmpDriver(
     postViz({ mode, samples: Array.from(data) });
   }
 
-  // The display-frame loop runs while audio plays, and in MilkDrop mode
-  // also while paused or stopped (it animates on silence).
-  const loopWanted = (): boolean => vizPlaying || milkdrop !== null;
+  // The display-frame loop runs while audio plays, and while a MilkDrop
+  // session runs, paused or stopped included (it animates on silence). A
+  // MilkDrop still loading, or unavailable, has nothing to draw.
+  const loopWanted = (): boolean => vizPlaying || !!milkdrop?.session;
   function ensureVizLoop(): void {
     if (cancelVizFrame) return;
     const tick = (time: number): void => {
@@ -590,6 +591,7 @@ export function createAmpDriver(
         run.session = session;
         showStatus(null);
         runSession(run, session);
+        ensureVizLoop();
       },
       (error: unknown) => {
         if (milkdrop !== run || run.abort.signal.aborted) return;
@@ -598,7 +600,6 @@ export function createAmpDriver(
         milkdropGone(run, "MilkDrop is unavailable: " + reason);
       },
     );
-    ensureVizLoop();
   }
 
   /** The run cannot draw (no WebGL2, the engine failed): no canvas, and say
@@ -677,7 +678,9 @@ export function createAmpDriver(
     const session = milkdrop?.session;
     if (!session || !presetList) return;
     session.pushAudio(vizPlaying && hasAnalysers() ? readWaveData() : null, dt);
-    const due = presetList.tick(time);
+    // The playlist's clock is now(), the same one noteChanged is given: a
+    // host's frame timestamps need not share its epoch.
+    const due = presetList.tick(scheduler().now());
     if (due !== null) session.load(due, "soft");
   }
 

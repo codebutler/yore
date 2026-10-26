@@ -93,6 +93,9 @@ interface Harness {
   readonly starts: { canvas: Canvas; options: MilkdropOptions }[];
   readonly menus: Menu[];
   readonly backendMenus: number;
+  readonly recording: ReturnType<typeof recordingEnvironment>;
+  /** Display frames requested of the scheduler so far. */
+  readonly frameRequests: number;
   /** Run the scheduler `ms` forward (timers, then one display frame). */
   frame(ms?: number): void;
   click(): void;
@@ -120,6 +123,13 @@ function harness(
     terminate() {},
   }));
   cleanups.push(() => providePainterWorkers(null));
+
+  let frameRequests = 0;
+  const requestFrame = recording.scheduler.frame.bind(recording.scheduler);
+  recording.scheduler.frame = (callback) => {
+    frameRequests++;
+    return requestFrame(callback);
+  };
 
   const store = createAmpStore();
   const starts: Harness["starts"] = [];
@@ -157,6 +167,10 @@ function harness(
     menus,
     get backendMenus() {
       return backendMenus;
+    },
+    recording,
+    get frameRequests() {
+      return frameRequests;
     },
     frame: (ms = 16) => recording.scheduler.advance(ms),
     click: () =>
@@ -385,4 +399,60 @@ test("right-click in milkdrop opens the preset menu", async () => {
   ]);
   expect(rows[4]!.isChecked()).toBe(true);
   expect(rows[5]!.isChecked()).toBe(false);
+});
+
+test("the frame loop rests while milkdrop has no session", async () => {
+  // Still loading: nothing to draw yet.
+  const loading = harness(() => new Promise(() => {}));
+  toMilkdrop(loading);
+  loading.frame();
+  loading.frame();
+  const whileLoading = loading.frameRequests;
+  loading.frame();
+  loading.frame();
+  expect(loading.frameRequests).toBe(whileLoading);
+});
+
+test("the frame loop rests once milkdrop is unavailable", async () => {
+  const h = harness(async () => {
+    throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+  });
+  toMilkdrop(h);
+  await settle();
+  h.frame();
+  h.frame();
+  const settled = h.frameRequests;
+  h.frame();
+  h.frame();
+  expect(h.frameRequests).toBe(settled);
+});
+
+test("the frame loop runs while a milkdrop session does", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  fake.log.length = 0;
+  h.frame();
+  h.frame();
+  expect(fake.log.filter((l) => l.startsWith("audio"))).toHaveLength(2);
+});
+
+test("auto-advance keeps one clock when frame time has its own epoch", async () => {
+  for (const offset of [1e9, -1e9]) {
+    const fake = fakeSession();
+    const h = harness(async () => fake.session);
+    // A host whose frame timestamps share no epoch with now().
+    const deliver = h.recording.scheduler.frame.bind(h.recording.scheduler);
+    h.recording.scheduler.frame = (callback) => deliver((time) => callback(time + offset));
+    toMilkdrop(h);
+    await settle();
+    h.frame();
+    fake.log.length = 0;
+    h.frame(AUTO_ADVANCE_MS - 100);
+    expect(fake.log.filter((l) => l.startsWith("load"))).toHaveLength(0);
+    h.frame(100);
+    expect(fake.log.filter((l) => l.startsWith("load"))).toEqual([expect.stringMatching(/soft$/)]);
+    for (const fn of cleanups.splice(0).reverse()) fn();
+  }
 });

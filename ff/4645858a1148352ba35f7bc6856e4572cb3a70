@@ -1,0 +1,31 @@
+fonts/core-renderer-metadata.json
+  s_d62ba97bd30be6::t_2cd5972c84a51b 62
+fonts/CORE-RENDERER-SOURCE.md
+  s_d62ba97bd30be6::t_e8c8fa52c267c9 16,130-136,142-149
+  s_d62ba97bd30be6::t_ce7f1d3346d242 137-141
+  s_d62ba97bd30be6::t_1ebf4979caf47e 150
+apps/amp/view.ts
+  s_d62ba97bd30be6::t_08c11f304225b5 64
+sdk/platform/renderer/dom/styles/fonts.css
+  s_d62ba97bd30be6::t_ce7f1d3346d242 5-6
+apps/amp/amp-window.ts
+  s_d62ba97bd30be6::t_08c11f304225b5 105
+sdk/platform/renderer/skia-text.test.ts
+  s_d62ba97bd30be6::t_ba893d1f0aff7e 151,164-166,177-184,462,471,494-501
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ff4645858a1148352ba35f7bc6856e4572cb3a70",
+  "prompts": {},
+  "sessions": {
+    "s_d62ba97bd30be6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2561f51b-5dc0-43ac-8311-217583b5fb3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

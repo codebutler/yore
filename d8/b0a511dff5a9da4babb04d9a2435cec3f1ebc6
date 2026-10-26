@@ -1,0 +1,23 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_b651f3ce5be8bc::t_23b939628d4060 1561-1569,1571,1679
+sdk/platform/renderer/threaded-scene-layout.test.ts
+  s_b651f3ce5be8bc::t_ee957a86839c34 5,22-27
+blog/2026-10-26-the-layout-was-not-where-we-thought.md
+  s_b651f3ce5be8bc::t_b2283fba1afc2d 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8b0a511dff5a9da4babb04d9a2435cec3f1ebc6",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

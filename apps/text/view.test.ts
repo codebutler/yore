@@ -84,6 +84,15 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   });
   view.setPreview({ kind: "html", html: "<p>hello</p>" });
   view.setPreviewVisible(true);
+  view.setPreviewVisible(false);
+  view.setPreviewNotice("Markdown preview is off because this file is large.");
+  expect(
+    descendants(view.root).some((node) =>
+      node.state.content.text?.includes("Markdown preview is off"),
+    ),
+  ).toBe(true);
+  view.setPreviewNotice(null);
+  view.setPreviewVisible(true);
   const preview = descendants(view.root).find((node) => node.kind === "web-view");
   expect(preview?.state.content.webSandbox).toEqual({});
   view.setPreviewVisible(true);

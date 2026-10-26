@@ -229,6 +229,7 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 - `static new(_)` (Wren) — `new(document as StyledDocument)`. A view of a document (none: empty until `document`).
 - `markdown` (Wren) — `markdown as String`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
 - `markdown=(_)` (Wren) — `markdown=(value as String)`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
+- `virtualizeIn(_)` → `gui/content.MarkdownView.virtualizeIn` — `virtualizeIn(scroller as Widget)`. Window top-level blocks in an owning scroll viewport. The view keeps its normal document layout for short documents and for float/embed layouts.
 - `document(_)` → `gui/content.MarkdownView.document` — `document(document as StyledDocument)`. The document to show.
 - `markdown(_)` → `gui/content.MarkdownView.markdown` — `markdown(text as String)`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
 - `getMarkdown()` → `gui/content.MarkdownView.getMarkdown` — `getMarkdown() as String`. The Markdown text given to `markdown` ("" once a document is given instead).

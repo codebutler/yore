@@ -30,6 +30,12 @@ export const MarkdownView = defineClass("MarkdownView", {
     ),
   },
   methods: {
+    virtualizeIn: method(
+      { scroller: t.handle(Widget) },
+      t.void,
+      "Window top-level blocks in an owning scroll viewport. The view keeps its normal document layout for short documents and for float/embed layouts.",
+      { fluent: true },
+    ),
     document: method({ document: t.value(StyledDocument) }, t.void, "The document to show.", {
       fluent: true,
     }),

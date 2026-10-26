@@ -73,6 +73,7 @@ import {
   previewKindForPath,
   languageForPath,
   previewDocument,
+  markdownPreviewNotice,
   statusCounts,
   WORD_WRAP_KEY,
 } from "./text-model.ts";
@@ -93,6 +94,8 @@ interface TextEntry {
   path: string | null;
   isPeer?: boolean;
   previewOn: boolean;
+  previewManuallySet: boolean;
+  previewNotice: string | null;
   lastPreview: string | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
   savePending?: Promise<void>;
@@ -130,6 +133,10 @@ function isWinVisible(win: WinHandle): boolean {
 }
 
 export function create() {
+  const previewTrace = (event: string, details: Record<string, unknown>) => {
+    if (storage.getBool("yore.text.previewDebug", false))
+      console.debug("[text-preview]", event, details);
+  };
   const lifecycleTrace = (event: string, details: Record<string, unknown> = {}) => {
     if (storage.getBool("yore.text.lifecycleDebug", false))
       console.debug("[text/lifecycle]", event, details);
@@ -336,6 +343,8 @@ export function create() {
     // Acquire bytes before publishing a window: a failed read must never leave
     // an empty buffer that close/autosave could write over the original file.
     const initial = await readFileBody(id, startPath);
+    const initialPreviewNotice =
+      previewKindForPath(startPath) === "md" ? markdownPreviewNotice(initial) : null;
     // Preview files default to a wider window so the split has room (first mount
     // only; the window is cached by inode after).
     const wide = previewKindForPath(startPath) != null;
@@ -372,13 +381,20 @@ export function create() {
         editor: view.editor,
         id,
         path: startPath,
-        previewOn: true,
+        previewOn: initialPreviewNotice == null,
+        previewManuallySet: false,
+        previewNotice: initialPreviewNotice,
         lastPreview: null,
         saveTimer: null,
         previewTimer: null,
         unfollow: null,
         shareInfo: null,
       };
+      previewTrace("open", {
+        path: startPath,
+        length: initial.length,
+        reason: entry.previewNotice,
+      });
       setWindowInstance(mountedWin, textWindowInstanceKey, entry);
       entryRef = entry;
       wireOwnerWindow(entry);
@@ -402,6 +418,7 @@ export function create() {
         e.history?.changed();
         scheduleSave(e);
         updateStatus(e);
+        applyPreviewPolicy(e);
         schedulePreview(e);
         publishAwareness(e);
       },
@@ -419,6 +436,9 @@ export function create() {
         const e = getEntry();
         if (!e) return;
         e.previewOn = !e.previewOn;
+        e.previewManuallySet = true;
+        e.previewNotice = null;
+        previewTrace("toggle", { path: e.path, enabled: e.previewOn });
         syncPreview(e);
       },
       onShareStatusClick: () => {
@@ -429,7 +449,7 @@ export function create() {
 
   function wireOwnerWindow(entry: TextEntry): void {
     // Seed the editor's language/read-only for the loaded file.
-    entry.view.editor.language(languageForPath(entry.path));
+    entry.view.editor.language(entry.previewNotice ? null : languageForPath(entry.path));
 
     // Document menu Undo/Redo and the History panel route through the window
     // history policy, over CodeMirror's own (named) undo stack. Disabled during
@@ -466,7 +486,8 @@ export function create() {
         applyWritability(entry);
         // A rename can change the extension (notes.txt → notes.md), so
         // re-evaluate syntax highlighting AND preview eligibility.
-        entry.view.editor.language(languageForPath(newPath));
+        applyPreviewPolicy(entry);
+        entry.view.editor.language(entry.previewNotice ? null : languageForPath(newPath));
         syncPreview(entry);
       },
       onGone: () => {
@@ -477,6 +498,24 @@ export function create() {
   }
 
   // ── Preview ────────────────────────────────────────────────────────────
+  function applyPreviewPolicy(entry: TextEntry): void {
+    if (entry.previewManuallySet) return;
+    const notice =
+      previewKindForPath(entry.path) === "md"
+        ? markdownPreviewNotice(entry.view.editor.getValue())
+        : null;
+    if (entry.previewNotice === notice && entry.previewOn === (notice == null)) return;
+    entry.previewNotice = notice;
+    entry.previewOn = notice == null;
+    entry.view.editor.language(notice ? null : languageForPath(entry.path));
+    previewTrace("policy", {
+      path: entry.path,
+      length: entry.view.editor.getValue().length,
+      reason: notice,
+    });
+    syncPreview(entry);
+  }
+
   // Reconcile the preview window with the current file + toggle state. The pane
   // shows only for .md/.html when the toggle is on; the eye shows for any
   // previewable file.
@@ -485,6 +524,7 @@ export function create() {
     const active = !!kind && entry.previewOn;
     entry.view.setPreviewToggleVisible(!!kind);
     entry.view.setPreviewToggleActive(entry.previewOn);
+    entry.view.setPreviewNotice(kind === "md" && !active ? entry.previewNotice : null);
     entry.view.setPreviewVisible(active);
     if (active) renderPreview(entry);
     else entry.lastPreview = null;
@@ -725,6 +765,8 @@ export function create() {
       path: null,
       isPeer: true,
       previewOn: true,
+      previewManuallySet: false,
+      previewNotice: null,
       lastPreview: null,
       saveTimer: null,
       previewTimer: null,

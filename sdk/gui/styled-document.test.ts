@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { documentText, documentInlines, markdownDocument, type Block } from "./styled-document.ts";
 import { Text } from "./internal/widgets/text.ts";
 import { MarkdownView } from "./internal/widgets/markdown-view.ts";
+import { Box } from "./internal/widgets/box.ts";
 import { run, markdown } from "./styled-text.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import type { WidgetNode } from "./widget-kernel.ts";
@@ -86,6 +87,36 @@ describe("MarkdownView", () => {
     view.document(markdownDocument("Only this."));
     expect(texts(view)).toEqual(["Only this."]);
     view.dispose();
+  });
+
+  test("realizes only top-level blocks near a scroll viewport", () => {
+    const source = Array.from(
+      { length: 1000 },
+      (_, index) => `## Section ${index}\n\nBody ${index}.`,
+    ).join("\n\n");
+    const view = new MarkdownView();
+    const scroller = new Box().scrollY();
+    view.virtualizeIn(scroller);
+    scroller.child(view);
+    view.markdown(source);
+    const { environment, renderer } = recordingEnvironment();
+    environment.mount(scroller);
+    expect(texts(view)).toContain("Section 0");
+    expect(texts(view)).not.toContain("Section 100");
+    expect(view.childNodes.length).toBeLessThan(102);
+    renderer.emit({
+      type: "scroll",
+      id: scroller.id,
+      left: 0,
+      top: 20_000,
+      width: 400,
+      // DOM scroll reports content extent here; only resize supplies viewport height.
+      height: 1_000_000,
+    });
+    expect(texts(view)).not.toContain("Section 0");
+    expect(texts(view).some((text) => text.startsWith("Section "))).toBe(true);
+    expect(view.childNodes.length).toBeLessThan(102);
+    environment.dispose();
   });
 
   test("a rule's space above collapses with the block before it", () => {

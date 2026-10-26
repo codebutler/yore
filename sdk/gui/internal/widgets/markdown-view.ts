@@ -174,6 +174,13 @@ export class MarkdownView extends Widget {
   #images = new Map<string, { image: Image; missing: Text | null }[]>();
 
   #markdown = "";
+  #scroller: Widget | null = null;
+  #scrollTop = 0;
+  #viewportHeight = 0;
+  #viewportWidth = 0;
+  #offsets: number[] = [0];
+  #range = { start: 0, end: 0 };
+  #windowable = false;
 
   /** A view of a document (none: empty until `document`). */
   constructor(document?: StyledDocument) {
@@ -187,6 +194,30 @@ export class MarkdownView extends Widget {
     });
     this.#applyLook();
     if (document) this.document(document);
+  }
+
+  /** Window top-level blocks in an owning scroll viewport. The view keeps its
+   * normal document layout for short documents and for float/embed layouts. */
+  virtualizeIn(scroller: Widget): this {
+    if (this.#scroller === scroller) return this;
+    if (this.#scroller) throw new Error("MarkdownView already has a scroll viewport");
+    this.#scroller = scroller;
+    scroller.onScroll(({ top }) => {
+      if (this.lifecycle === "disposed") return;
+      this.#scrollTop = Math.max(0, top);
+      this.#renderWindow();
+    });
+    scroller.onResize(({ id, width, height }) => {
+      if (id !== scroller.id || this.lifecycle === "disposed") return;
+      if (width !== this.#viewportWidth) {
+        this.#viewportWidth = width;
+        this.#rebuildOffsets();
+      }
+      this.#viewportHeight = height;
+      this.#renderWindow();
+    });
+    this.#rebuild();
+    return this;
   }
 
   /** The document to show. */
@@ -284,7 +315,94 @@ export class MarkdownView extends Widget {
     this.#embedKeys.clear();
     const old = this.childNodes.slice();
     this.#images.clear();
-    this.replaceChildren(this.#body(this.#document.blocks));
+    this.#windowable =
+      this.#document.blocks.length > 80 &&
+      !this.#document.blocks.some(
+        (block) => block.kind === "embed" || (block.kind === "image" && block.float),
+      );
+    this.#rebuildOffsets();
+    if (this.#isWindowed()) {
+      this.#range = { start: -1, end: -1 };
+      this.#renderWindow();
+    } else {
+      this.#range = { start: 0, end: this.#document.blocks.length };
+      this.replaceChildren(this.#body(this.#document.blocks));
+    }
+    for (const child of old) if (child.lifecycle !== "disposed") child.dispose();
+  }
+
+  #isWindowed(): boolean {
+    return this.#scroller !== null && this.#windowable;
+  }
+
+  #estimate(block: Block): number {
+    const width = Math.max(220, (this.#viewportWidth || 420) - this.#look.padX * 2);
+    const charsPerLine = Math.max(20, Math.floor(width / 8));
+    switch (block.kind) {
+      case "paragraph":
+      case "heading": {
+        const lines = block.text.text
+          .split("\n")
+          .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / charsPerLine)), 0);
+        return (
+          lines * (block.kind === "heading" ? 34 : 25) +
+          (block.spacing?.after ?? this.#look.blockGap)
+        );
+      }
+      case "code":
+        return block.code.split("\n").length * 22 + this.#look.blockGap;
+      case "list":
+        return block.items.length * 32 + this.#look.blockGap;
+      case "quote":
+        return block.blocks.length * 40 + this.#look.blockGap;
+      case "table":
+        return (block.rows.length + 1) * 32 + this.#look.blockGap;
+      case "image":
+        return 260;
+      case "rule":
+        return 36;
+      case "embed":
+        return 40;
+    }
+  }
+
+  #rebuildOffsets(): void {
+    this.#offsets = [0];
+    this.#document.blocks.forEach((block, index) => {
+      this.#offsets.push(this.#offsets[index]! + this.#estimate(block));
+    });
+  }
+
+  #indexAt(offset: number): number {
+    let low = 0;
+    let high = this.#document.blocks.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (this.#offsets[mid + 1]! <= offset) low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  }
+
+  #renderWindow(): void {
+    if (!this.#isWindowed()) return;
+    const count = this.#document.blocks.length;
+    const start = Math.max(0, this.#indexAt(Math.max(0, this.#scrollTop - 600)));
+    const end = Math.min(
+      count,
+      this.#indexAt(this.#scrollTop + (this.#viewportHeight || 600) + 600) + 1,
+    );
+    if (this.#range.start === start && this.#range.end === end && this.childNodes.length) {
+      (this.childNodes[0] as Box).h(this.#offsets[start]!);
+      (this.childNodes.at(-1) as Box).h(this.#offsets[count]! - this.#offsets[end]!);
+      return;
+    }
+    this.#range = { start, end };
+    const before = new Box().flexNone().h(this.#offsets[start]!);
+    const after = new Box().flexNone().h(this.#offsets[count]! - this.#offsets[end]!);
+    const blocks = this.#blocks(this.#document.blocks.slice(start, end), "body");
+    const old = this.childNodes.slice();
+    this.replaceChildren([before, ...blocks, after]);
     for (const child of old) child.dispose();
   }
 

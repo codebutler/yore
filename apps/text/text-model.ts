@@ -19,6 +19,32 @@ export const SPLIT_DEFAULT = 0.5;
 
 export const SAVE_DEBOUNCE_MS = 400;
 export const PREVIEW_DEBOUNCE_MS = 200;
+export const MARKDOWN_AUTO_PREVIEW_LIMIT = 512 * 1024;
+
+/** A small local sniff until the file-type detector can expose its binary check. */
+export function markdownPreviewNotice(text: string): string | null {
+  const sampleSize = 4096;
+  const starts = [
+    0,
+    Math.max(0, (text.length - sampleSize) >> 1),
+    Math.max(0, text.length - sampleSize),
+  ];
+  for (const start of starts) {
+    const sample = text.slice(start, start + sampleSize);
+    let controls = 0;
+    for (let i = 0; i < sample.length; i++) {
+      const code = sample.charCodeAt(i);
+      if (code === 0 || code === 0xfffd)
+        return "Markdown preview is off because this file appears to be binary. Use the eye button to show it anyway.";
+      if (code < 32 && code !== 9 && code !== 10 && code !== 13) controls++;
+    }
+    if (sample.length && controls / sample.length > 0.02)
+      return "Markdown preview is off because this file appears to be binary. Use the eye button to show it anyway.";
+  }
+  if (text.length > MARKDOWN_AUTO_PREVIEW_LIMIT)
+    return "Markdown preview is off because this file is large. Use the eye button to show it anyway.";
+  return null;
+}
 
 export function pathLabel(path: string | null | undefined): string {
   if (!path) return "Text";

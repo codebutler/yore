@@ -7,6 +7,8 @@ import {
   lineColLabel,
   wordsLabel,
   charsLabel,
+  markdownPreviewNotice,
+  MARKDOWN_AUTO_PREVIEW_LIMIT,
 } from "./text-model.ts";
 
 test("pathLabel takes the basename, falls back to 'Text'", () => {
@@ -51,4 +53,13 @@ test("count labels pluralize", () => {
   expect(wordsLabel(statusCounts("one two", 1, 1))).toBe("2 words");
   expect(charsLabel(statusCounts("x", 1, 1))).toBe("1 char");
   expect(charsLabel(statusCounts("xy", 1, 1))).toBe("2 chars");
+});
+
+test("large and binary Markdown starts with preview off but ordinary Markdown does not", () => {
+  expect(markdownPreviewNotice("# Notes\n\nSome prose.\n")).toBeNull();
+  expect(markdownPreviewNotice("a".repeat(MARKDOWN_AUTO_PREVIEW_LIMIT))).toBeNull();
+  expect(markdownPreviewNotice("a".repeat(MARKDOWN_AUTO_PREVIEW_LIMIT + 1))).toContain("large");
+  expect(markdownPreviewNotice("# Notes\u0000data")).toContain("binary");
+  expect(markdownPreviewNotice("a".repeat(9000) + "\ufffd" + "b".repeat(9000))).toContain("binary");
+  expect(markdownPreviewNotice("# Notes\n\nA tab\tand a line.\n")).toBeNull();
 });

@@ -27,6 +27,7 @@ import {
   type ShareStatusInfo,
   Text,
   Button,
+  Notice,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -72,6 +73,7 @@ export interface TextViewHandle {
   setPreviewToggleActive(active: boolean): void;
   /** null hides the banner; a string shows it with that message. */
   setBanner(text: string | null): void;
+  setPreviewNotice(text: string | null): void;
   /** Show the collab chip for the given session status. */
   setShareStatus(info: ShareStatusInfo): void;
   /** Hide the collab chip. */
@@ -81,6 +83,7 @@ export interface TextViewHandle {
 
 function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dispose"> {
   const bannerText = signal<string | null>(null);
+  const previewNoticeText = signal<string | null>(null);
   const previewVisible = signal(false);
   const previewToggleVisible = signal(false);
   const previewToggleActive = signal(true);
@@ -96,6 +99,14 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .lineHeight(1.3)
     .bindText(computed(() => bannerText.get() ?? ""))
     .bindHidden(computed(() => bannerText.get() == null));
+  const previewNotice = new Notice()
+    .flexNone()
+    .padX(10)
+    .padY(6)
+    .size(13)
+    .lineHeight(1.3)
+    .bindText(computed(() => previewNoticeText.get() ?? ""))
+    .bindHidden(computed(() => previewNoticeText.get() == null));
 
   const editor = new CodeEditor()
     .doc(opts.initialDoc)
@@ -117,7 +128,9 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
         for (const child of previewPane.childNodes.slice()) child.dispose();
         frame = null;
         markdown = new MarkdownView();
-        previewPane.replaceChildren([new Box().grow().minH(0).scrollY().child(markdown)]);
+        const scroller = new Box().grow().minH(0).scrollY();
+        markdown.virtualizeIn(scroller);
+        previewPane.replaceChildren([scroller.child(markdown)]);
       }
       markdown.document(markdownDocument(preview.source));
     } else {
@@ -168,7 +181,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .child(shareStatus);
 
   window.flexCol().fill().background(bgWindow());
-  const root = window.child(banner).child(split).child(statusbar);
+  const root = window.child(banner).child(previewNotice).child(split).child(statusbar);
 
   return {
     root,
@@ -192,6 +205,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
       previewToggle.tooltip(v ? "Hide preview" : "Show preview");
     },
     setBanner: (text) => bannerText.set(text),
+    setPreviewNotice: (text) => previewNoticeText.set(text),
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };

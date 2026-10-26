@@ -833,8 +833,11 @@ const STRINGS_WEBGL2: ReadonlyMap<number, string> = new Map([
   [0x8b8c, "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 ANGLE)"],
 ]);
 
-/** What WebGL2 makes core: no extension stands for it any more. */
+/** WebGL2's extensions. What WebGL2 makes core has no extension any more;
+ *  EXT_color_buffer_float (float and half-float colour attachments) is the
+ *  one a browser offers that WebGL2 programs commonly render through. */
 const WEBGL2_EXTENSIONS: ReadonlyMap<string, string | null> = new Map([
+  ["EXT_color_buffer_float", "GL_EXT_color_buffer_float"],
   ["WEBGL_lose_context", null],
 ]);
 
@@ -1133,6 +1136,8 @@ class NativeOesStandardDerivatives implements OES_standard_derivatives {
 class NativeOesElementIndexUint implements OES_element_index_uint {}
 class NativeOesTextureFloat implements OES_texture_float {}
 
+class NativeExtColorBufferFloat implements EXT_color_buffer_float {}
+
 class NativeWebGLLoseContext implements WEBGL_lose_context {
   readonly #lose: () => void;
   readonly #restore: () => void;
@@ -1155,6 +1160,7 @@ type Extension =
   | NativeOesStandardDerivatives
   | NativeOesElementIndexUint
   | NativeOesTextureFloat
+  | NativeExtColorBufferFloat
   | NativeWebGLLoseContext;
 
 // ---------------------------------------------------------------------------
@@ -1654,6 +1660,8 @@ class NativeWebGLRenderingContext {
         return new NativeOesStandardDerivatives();
       case "OES_element_index_uint":
         return new NativeOesElementIndexUint();
+      case "EXT_color_buffer_float":
+        return new NativeExtColorBufferFloat();
       default:
         return new NativeOesTextureFloat();
     }

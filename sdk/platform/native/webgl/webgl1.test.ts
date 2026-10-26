@@ -949,7 +949,7 @@ describe("WebGL2 core subset", () => {
     expect(gl.getParameter(gl.SHADING_LANGUAGE_VERSION)).toContain("GLSL ES 3.00");
     // What WebGL2 made core is no longer an extension.
     expect(gl.getExtension("OES_vertex_array_object")).toBeNull();
-    expect(gl.getSupportedExtensions()).toEqual(["WEBGL_lose_context"]);
+    expect(gl.getSupportedExtensions()).toEqual(["EXT_color_buffer_float", "WEBGL_lose_context"]);
     h.clear();
     const vao = gl.createVertexArray();
     expect(h.named("glGenVertexArrays")).toHaveLength(1);
@@ -962,6 +962,24 @@ describe("WebGL2 core subset", () => {
     expect(gl.getParameter(gl.VERTEX_ARRAY_BINDING)).toBeNull();
     gl.enable(gl.RASTERIZER_DISCARD);
     expect(gl.getError()).toBe(gl.NO_ERROR);
+  });
+
+  // projectM renders its motion vectors into an RG16F texture; without the
+  // extension ANGLE calls that attachment incomplete, as a browser would.
+  test("EXT_color_buffer_float enables ANGLE's float colour buffers once", () => {
+    const h = harness({ version: 2 });
+    const gl = h.gl as unknown as WebGL2RenderingContext;
+    h.clear();
+    const extension = gl.getExtension("EXT_color_buffer_float");
+    expect(extension).not.toBeNull();
+    expect(gl.getExtension("ext_color_buffer_float")).toBe(extension);
+    const requests = h.named("glRequestExtensionANGLE");
+    expect(requests).toHaveLength(1);
+    expect(new TextDecoder().decode(requests[0].args[0] as Uint8Array)).toBe(
+      "GL_EXT_color_buffer_float\0",
+    );
+    // WebGL 1 has no float colour buffers of this kind.
+    expect(harness().gl.getExtension("EXT_color_buffer_float")).toBeNull();
   });
 
   test("a WebGL 1 context has neither", () => {

@@ -918,6 +918,9 @@ test("the loading status shows how far MilkDrop has got", () => {
   const status = () => h.texts().find((t) => !t.isHidden() && t.getText().startsWith("Loading"));
   expect(status()!.getText()).toBe("Loading MilkDrop…");
   const report = h.starts[0]!.options.onProgress!;
+  // The engine can be ready before the presets' first byte: no "0.0 MB".
+  report({ loaded: 0, total: null });
+  expect(status()!.getText()).toBe("Loading MilkDrop…");
   report({ loaded: 42, total: 100 });
   expect(status()!.getText()).toBe("Loading MilkDrop… 42%");
   report({ loaded: 100, total: 100 });

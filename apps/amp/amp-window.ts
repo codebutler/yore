@@ -768,6 +768,8 @@ export function createAmpDriver(
   /** "Loading MilkDrop… 42%", or the megabytes so far when the size is unknown. */
   function loadingText({ loaded, total }: MilkdropProgress): string {
     if (total) return `Loading MilkDrop… ${Math.min(100, Math.floor((loaded / total) * 100))}%`;
+    // Nothing yet (the engine came first): no "0.0 MB".
+    if (!loaded) return "Loading MilkDrop…";
     return `Loading MilkDrop… ${(loaded / 1_000_000).toFixed(1)} MB`;
   }
 

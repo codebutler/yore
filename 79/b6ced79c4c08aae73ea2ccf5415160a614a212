@@ -1,0 +1,48 @@
+sdk/system/vnet/internal/wan/wan.test.ts
+  s_d95616513f2c20::t_4d1ca962bb18d7 74-75
+shell/internet-toast.test.ts
+  s_d95616513f2c20::t_4bdffac7c5ee46 1-58
+sdk/system/vnet/internal/wan/wan.ts
+  s_d95616513f2c20::t_4d1ca962bb18d7 77
+  s_d95616513f2c20::t_19653b2bbe2b55 92-93,119-120,133-134,136-140,176,284-286
+sdk/system/vnet/internal/wan/integration.test.ts
+  s_d95616513f2c20::t_4d1ca962bb18d7 84-85
+apps/settings-network/view.ts
+  s_d95616513f2c20::t_7f25592f5913b1 77,79-80
+  s_d95616513f2c20::t_90d4b53a1ffc7e 673-679
+  s_d95616513f2c20::t_4bdffac7c5ee46 686
+shell/boot.ts
+  s_d95616513f2c20::t_7f25592f5913b1 27,145-147
+shell/internet-toast.ts
+  s_d95616513f2c20::t_84b0e5240e95fb 64-68
+  s_d95616513f2c20::t_bb62a0ab63c523 1-63,69-79,84-124
+  s_d95616513f2c20::t_3aff0f5201c257 80-83
+blog/2026-10-26-internet-on-by-default.md
+  s_d95616513f2c20::t_f4347a9b18444a 12-13,85-114,123-125
+sdk/system/vnet/internal/wan/udp-egress.test.ts
+  s_d95616513f2c20::t_4d1ca962bb18d7 47-48
+sdk/system/vnet.ts
+  s_d95616513f2c20::t_4d1ca962bb18d7 485,600,611-613
+sdk/system/vnet/internal/wan/wisp-client.ts
+  s_d95616513f2c20::t_19653b2bbe2b55 261-262,265-272,356-357,369,383-395,485,504,506,568,588-591,593
+sdk/system/vnet/internal/wan/forward-checksum.test.ts
+  s_d95616513f2c20::t_4d1ca962bb18d7 71-72
+shell/boot.test.ts
+  s_d95616513f2c20::t_90d4b53a1ffc7e 56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79b6ced79c4c08aae73ea2ccf5415160a614a212",
+  "prompts": {},
+  "sessions": {
+    "s_d95616513f2c20": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a1f21cd-7267-4b3b-9782-3ced0e406662",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

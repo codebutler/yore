@@ -1,0 +1,75 @@
+sdk/gui/internal/widgets/column-browser.test.ts
+  s_6cbf0abdf7eea2::t_66d1a6d02fe6bf 1-64
+sdk/wren/generated/gui/lists/host.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 20-116,825-826
+  s_6cbf0abdf7eea2::t_9de4a39eaf0f6f 827
+sdk/gui/lists.ts
+  s_6cbf0abdf7eea2::t_3fafa3d41e2606 26-32
+  s_6cbf0abdf7eea2::t_224b68d8a340b2 25
+sdk/platform/icon-assets.ts
+  s_6cbf0abdf7eea2::t_cbb1e9b24fb30d 86
+docs/wren/SIGNATURES.md
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1551-1576,1898-1938,2058-2080
+  s_6cbf0abdf7eea2::t_383a10c17ceecf 2081
+sdk/wren/generated/designer/ColumnBrowser.ts
+  s_6cbf0abdf7eea2::t_cbb1e9b24fb30d 11
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1-10,12-228
+sdk/wren/generated/gui/lists/ColumnBrowserColumn.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1-25
+sdk/gui/internal/widgets/column-browser.ts
+  s_6cbf0abdf7eea2::t_dbd165e19ece06 1-126,128-185,188-237,243-247,253-257,263-267,273-405,407-444
+  s_6cbf0abdf7eea2::t_3fafa3d41e2606 406
+  s_6cbf0abdf7eea2::t_cbb1e9b24fb30d 127
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 186-187,238-242,248-252,258-262,268-272
+sdk/wren/generated/gui/lists/ColumnBrowserItem.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1-26
+sdk/wren/generated/gui/lists/ColumnBrowserFocusRequestEvent.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1-21
+shell/file-manager/folder-view.ts
+  s_6cbf0abdf7eea2::t_63442b527f35ee 114,118-120,340,457,900-936,941-951,1013-1022,1025-1037,1041-1053,1056,1063,1073,1079,1155-1156
+  s_6cbf0abdf7eea2::t_a02eab51fe443f 68-69
+  s_6cbf0abdf7eea2::t_5e0a1bb9677681 338-339
+  s_6cbf0abdf7eea2::t_30a4198ab6c8ac 342-344
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1038-1040
+sdk/wren/generated/gui/lists/ColumnBrowserItemPress.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1-31
+sdk/wren/gen/designer.test.ts
+  s_6cbf0abdf7eea2::t_d1a35d9ca8c28a 42
+img/icons/manifest.json
+  s_6cbf0abdf7eea2::t_cbb1e9b24fb30d 1999
+sdk/wren/generated/gui/lists/ColumnBrowserRowRequest.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1-28
+docs/wren/declarations/gui/lists.wren
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 134-212,1195-1270,1484-1514,1516-1518
+  s_6cbf0abdf7eea2::t_d021af3eb9dc39 1515,1519
+sdk/wren/generated/gui/lists/index.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 6,18-21,35-37,61,73-76,90-92,116,122,134-137,151-153
+sdk/wren/generated/gui/lists/ColumnBrowserColumnPressEvent.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1-21
+sdk/wren/generated/designer/index.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 16,88
+sdk/wren/generated/gui/lists/ColumnBrowserContext.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1-27
+sdk/wren/generated/gui/lists/ColumnBrowser.ts
+  s_6cbf0abdf7eea2::t_b177ce8b438ce8 1-154
+img/icons/yore/column-browser.svg
+  s_6cbf0abdf7eea2::t_cbb1e9b24fb30d 1-3
+.claude/rules/gui-apps.md
+  s_6cbf0abdf7eea2::t_2de1a47102e19b 1111-1126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d55d3a90dc0f001da767209246dff7362eab503a",
+  "prompts": {},
+  "sessions": {
+    "s_6cbf0abdf7eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b1afce2-a5fc-4824-8992-c3717519a788",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

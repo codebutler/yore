@@ -1089,6 +1089,12 @@ export class SkiaPainter {
               shader.delete();
             }
           }
+          if (style.overlay) {
+            // A wash over the whole fill, gradients included, in the fill's box.
+            paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
+            paint.setColor(this.#color(style.overlay, foreground));
+            this.#fillBox(canvas, fillRect, style, paint);
+          }
           if (style.gridLines) this.#gridLines(canvas, rect, style, foreground);
           if (style.ruledLines)
             this.#ruledLines(canvas, rect, style, this.editor(id)?.scrollTop ?? 0, foreground);

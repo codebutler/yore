@@ -158,6 +158,36 @@ const faultFixture = (paintState: Parameters<Box["paint"]>[0]) => {
   };
 };
 
+test("an overlay composites over the background", () => {
+  const fixture = faultFixture({
+    background: white,
+    overlay: { rgb: [0, 0, 0], opacity: 0.5 },
+  });
+  try {
+    fixture.paint();
+    const pixels = fixture.pixels();
+    const at = (10 * 20 + 10) * 4;
+    for (const channel of [0, 1, 2])
+      expect(Math.abs(pixels[at + channel] - 127)).toBeLessThanOrEqual(2);
+    expect(pixels[at + 3]).toBe(255);
+  } finally {
+    fixture.dispose();
+  }
+});
+
+test("an overlay with no background paints over the clear canvas", () => {
+  const fixture = faultFixture({ overlay: { rgb: [0, 0, 0], opacity: 0.5 } });
+  try {
+    fixture.paint();
+    const pixels = fixture.pixels();
+    const at = (10 * 20 + 10) * 4;
+    expect([pixels[at], pixels[at + 1], pixels[at + 2]]).toEqual([0, 0, 0]);
+    expect(Math.abs(pixels[at + 3] - 128)).toBeLessThanOrEqual(2);
+  } finally {
+    fixture.dispose();
+  }
+});
+
 test("dashed border paint is released when native path-effect acquisition fails", () => {
   const fixture = faultFixture({
     border: { width: 1, pattern: "dashed", color: black },

@@ -36,6 +36,10 @@ const symbols = {
   ys_path_tangent: { args: ["u32", "f32", "f32", "f32", "f32", "f32"], returns: "i32" },
   ys_path_add_rect: { args: ["u32", "buffer", "buffer_length", "i32"], returns: "i32" },
   ys_path_add_circle: { args: ["u32", "f32", "f32", "f32"], returns: "i32" },
+  ys_path_add_verbs: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_path_op: { args: ["u32", "u32", "i32"], returns: "u32" },
   ys_corner: { args: ["f32"], returns: "u32" },
   ys_filter_shadow_only: {
@@ -695,29 +699,10 @@ export function createNativeSkia(
     addArc(value: API.InputRect, start: number, sweep: number) {
       return this.arcToOval(value, start, sweep, true);
     }
-    // One call per verb across the FFI, as CanvasKit's bulk call does in
-    // wasm; the codes are the kit's *_VERB values below.
     addVerbsPointsWeights(verbs: Uint8Array, points: Float32Array, weights?: Float32Array) {
-      let p = 0,
-        w = 0;
-      for (const verb of verbs) {
-        if (verb === 0) this.moveTo(points[p++]!, points[p++]!);
-        else if (verb === 1) this.lineTo(points[p++]!, points[p++]!);
-        else if (verb === 2) this.quadTo(points[p++]!, points[p++]!, points[p++]!, points[p++]!);
-        else if (verb === 3)
-          this.conicTo(points[p++]!, points[p++]!, points[p++]!, points[p++]!, weights![w++]!);
-        else if (verb === 4)
-          this.cubicTo(
-            points[p++]!,
-            points[p++]!,
-            points[p++]!,
-            points[p++]!,
-            points[p++]!,
-            points[p++]!,
-          );
-        else if (verb === 5) this.close();
-        else throw new Error(`Path: unknown verb ${verb}`);
-      }
+      const w = weights ?? new Float32Array(0);
+      // ys_path_add_verbs checks the spans and that each value is finite.
+      status(s.ys_path_add_verbs(this.handle, verbs, verbs, points, points, w, w));
       return this;
     }
     detach() {

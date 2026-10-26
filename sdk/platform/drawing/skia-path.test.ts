@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { buildKitPath } from "./skia-surface.ts";
 import { PATH_VERBS as V, type PathSpec } from "./surfaces.ts";
+import type { SkiaApi } from "../renderer/skia-api.ts";
+import { createNativeSkia } from "../native/skia/ffi.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -161,4 +163,78 @@ const cases: Record<string, readonly number[]> = {
 for (const [name, verbs] of Object.entries(cases))
   test(`a path's verbs build the same path in bulk: ${name}`, () => {
     expect(built(verbs)).toBe(reference(verbs));
+  });
+
+// The native host's kit builds the same paths through its own bulk call
+// (ys_path_add_verbs): drawn both ways, the pixels match. Needs the built
+// library, as the other native tests do.
+const library = process.env.YORE_SKIA_FFI_LIBRARY;
+const nativeTest = library ? test : test.skip;
+
+function pixels(api: SkiaApi, build: (api: SkiaApi) => ReturnType<typeof buildKitPath>): number[] {
+  const surface = api.MakeSurface(128, 128)!;
+  const paint = new api.Paint();
+  paint.setColor(api.Color(0, 0, 0, 1));
+  paint.setAntiAlias(true);
+  const path = build(api);
+  try {
+    surface.getCanvas().clear(api.Color(255, 255, 255, 1));
+    surface.getCanvas().drawPath(path, paint);
+    paint.setStyle(api.PaintStyle.Stroke);
+    paint.setStrokeWidth(1.5);
+    surface.getCanvas().drawPath(path, paint);
+    return Array.from(
+      surface.getCanvas().readPixels(0, 0, {
+        width: 128,
+        height: 128,
+        colorType: api.ColorType.RGBA_8888,
+        alphaType: api.AlphaType.Unpremul,
+        colorSpace: api.ColorSpace.SRGB,
+      })!,
+    );
+  } finally {
+    path.delete();
+    paint.delete();
+    surface.dispose();
+  }
+}
+
+/** The plain lowering on any kit: one builder call per point verb. */
+function perVerb(api: SkiaApi, verbs: readonly number[]) {
+  const b = new api.PathBuilder();
+  for (let i = 0; i < verbs.length; ) {
+    const op = verbs[i++];
+    if (op === V.moveTo) b.moveTo(verbs[i++]!, verbs[i++]!);
+    else if (op === V.lineTo) b.lineTo(verbs[i++]!, verbs[i++]!);
+    else if (op === V.quadTo) b.quadTo(verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!);
+    else if (op === V.cubicTo)
+      b.cubicTo(verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!);
+    else if (op === V.conicTo)
+      b.conicTo(verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!);
+    else if (op === V.close) b.close();
+    else throw new Error(`perVerb: ${op} is not a point verb`);
+  }
+  const path = b.detach();
+  b.delete();
+  return path;
+}
+
+const small = [V.moveTo, 0, 64];
+for (let x = 1; x < 1024; x++) small.push(V.lineTo, x / 8, 64 + Math.sin(x / 9) * 40);
+const pointCases: Record<string, readonly number[]> = {
+  "a long polyline": small,
+  "curves of every kind": cases["curves of every kind"]!,
+  "a line after a close": cases["a line after a close continues from the last move"]!,
+};
+for (const [name, verbs] of Object.entries(pointCases))
+  nativeTest(`the native kit's bulk path draws as its per-verb path: ${name}`, () => {
+    const owner = createNativeSkia(library!);
+    try {
+      const native = owner.kit as unknown as SkiaApi;
+      const bulk = pixels(native, (api) => buildKitPath(api, { kind: "verbs", verbs }));
+      expect(bulk.filter((value, i) => i % 4 === 0 && value < 128).length).toBeGreaterThan(20);
+      expect(bulk).toEqual(pixels(native, (api) => perVerb(api, verbs)));
+    } finally {
+      owner.dispose();
+    }
   });

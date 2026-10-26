@@ -782,54 +782,62 @@ export function buildKitPath(kit: CanvasKit, spec: PathSpec): KitPath {
   }
 }
 
+/** Per PathSpec verb code: the numbers that follow it in a run of point
+ *  verbs (moves, lines, curves, closes), or -1 for a verb that ends a run. */
+const RUN_ARGS = Int8Array.from({ length: 16 }, (_, op) =>
+  op === PATH_VERBS.moveTo || op === PATH_VERBS.lineTo
+    ? 2
+    : op === PATH_VERBS.quadTo
+      ? 4
+      : op === PATH_VERBS.cubicTo
+        ? 6
+        : op === PATH_VERBS.conicTo
+          ? 5
+          : op === PATH_VERBS.close
+            ? 0
+            : -1,
+);
+
 /** The run of point verbs starting at `start` (a move), added in one call:
  *  where the run ends. */
 function addRun(kit: CanvasKit, b: SkiaPathBuilder, v: readonly number[], start: number): number {
+  // The kit's code for each PathSpec point verb.
+  const codes = new Uint8Array(6);
+  codes[PATH_VERBS.moveTo] = kit.MOVE_VERB;
+  codes[PATH_VERBS.lineTo] = kit.LINE_VERB;
+  codes[PATH_VERBS.quadTo] = kit.QUAD_VERB;
+  codes[PATH_VERBS.cubicTo] = kit.CUBIC_VERB;
+  codes[PATH_VERBS.conicTo] = kit.CONIC_VERB;
+  codes[PATH_VERBS.close] = kit.CLOSE_VERB;
   let i = start,
     verbs = 0,
-    points = 0,
+    numbers = 0,
     weights = 0;
   // Count first, so the arrays are made once at their size.
   for (; i < v.length; ) {
-    const op = v[i]!;
-    if (op === PATH_VERBS.conicTo) weights++;
-    else if (
-      op !== PATH_VERBS.moveTo &&
-      op !== PATH_VERBS.lineTo &&
-      op !== PATH_VERBS.quadTo &&
-      op !== PATH_VERBS.cubicTo &&
-      op !== PATH_VERBS.close
-    )
-      break;
-    const count = VERB_ARGS[op]!;
+    const count = RUN_ARGS[v[i]!] ?? -1;
+    if (count < 0) break;
+    if (count === 5) weights++;
     verbs++;
-    points += op === PATH_VERBS.conicTo ? 4 : count;
+    numbers += count;
     i += 1 + count;
   }
   const end = i;
   const verbList = new Uint8Array(verbs);
-  const pointList = new Float32Array(points);
+  const pointList = new Float32Array(numbers - weights);
   const weightList = weights ? new Float32Array(weights) : undefined;
   let vi = 0,
     pi = 0,
     wi = 0;
   for (i = start; i < end; ) {
     const op = v[i++]!;
-    const count = VERB_ARGS[op]!;
-    verbList[vi++] =
-      op === PATH_VERBS.moveTo
-        ? kit.MOVE_VERB
-        : op === PATH_VERBS.lineTo
-          ? kit.LINE_VERB
-          : op === PATH_VERBS.quadTo
-            ? kit.QUAD_VERB
-            : op === PATH_VERBS.cubicTo
-              ? kit.CUBIC_VERB
-              : op === PATH_VERBS.conicTo
-                ? kit.CONIC_VERB
-                : kit.CLOSE_VERB;
-    if (op === PATH_VERBS.conicTo) {
-      for (let k = 0; k < 4; k++) pointList[pi++] = v[i + k]!;
+    const count = RUN_ARGS[op]!;
+    verbList[vi++] = codes[op]!;
+    if (count === 5) {
+      pointList[pi++] = v[i]!;
+      pointList[pi++] = v[i + 1]!;
+      pointList[pi++] = v[i + 2]!;
+      pointList[pi++] = v[i + 3]!;
       weightList![wi++] = v[i + 4]!;
     } else for (let k = 0; k < count; k++) pointList[pi++] = v[i + k]!;
     i += count;

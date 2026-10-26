@@ -17,7 +17,6 @@ import {
   readBlob as vfsReadBlob,
   moveToTrash as vfsMoveToTrash,
   isWritablePath,
-  isSharedPath,
   list as vfsList,
   checkpointById,
   listVersionsById,
@@ -53,10 +52,12 @@ import {
 } from "../../sdk/net/yorelink/internal/collab-gate.ts";
 import {
   isDraftPath,
+  launchDocumentDialog,
   markDocumentEdited,
   noteDocumentParticipants,
   type DocWin,
   type DocumentCfg,
+  type DocumentSourceItem,
 } from "../../sdk/system/documents.ts";
 import {
   alertDialog,
@@ -166,7 +167,7 @@ import {
 } from "./settings.ts";
 import { SAVE_DEBOUNCE_MS, pathLabel } from "../../sdk/wren/runtime/form-model.ts";
 import { trashedDraftsNotice } from "./draft-recovery.ts";
-import type { InstalledProject, NewProjectChoice, NewProjectResult } from "./new-project.ts";
+import { TEMPLATES } from "./sample-catalog.ts";
 
 type WinHandle = DocWin;
 
@@ -508,9 +509,49 @@ export function create() {
       new Menu().separator(),
       new Menu("Wrench Help").icon("book").onClick(() => void openHelp()),
     ],
-    // The document menu's New… is the New Project dialog, a sheet here.
-    newDocument: (win: WinHandle) => void newProjectFromDialog(win),
+    // The document dialog (New Project at a launch, New… and Open… in the
+    // document menu): its templates, the installed apps, Help.
+    fileAccept: ".wrench,.wap",
+    templates: TEMPLATES.map((template) => ({
+      ...template,
+      draftBody: async () => ({ ...WRENCH_RECORD, body: await templateBody(template.id) }),
+    })),
+    sources: [{ id: "installed", label: "Installed Apps", list: () => installedApps() }],
+    help: () => void openHelp(),
   };
+
+  /** A New Project template's source text. */
+  async function templateBody(id: string): Promise<string> {
+    if (id === "form") return serializeProject(formAppProject());
+    if (id === "code") return serializeProject(codeOnlyProject());
+    if (id === "document") return serializeProject(documentProject());
+    if (id === "terminal") {
+      const { terminalProject } = await import("../../sdk/wren/runtime/project-model.ts");
+      return serializeProject(terminalProject());
+    }
+    return serializeProject(emptyProject());
+  }
+
+  /** The installed Wrench apps under /Apps: read only, so opening one asks
+   *  where to save an editable copy (openProject). */
+  async function installedApps(folder = "/Apps"): Promise<DocumentSourceItem[]> {
+    const items: DocumentSourceItem[] = [];
+    for (const entry of await vfsList(folder)) {
+      if (!entry.path) continue;
+      if (entry.type === "folder") items.push(...(await installedApps(entry.path)));
+      else if (entry.type === "wap") {
+        const app = typeof entry.appId === "string" ? APPS[entry.appId] : null;
+        items.push({
+          path: entry.path,
+          title: String(entry.label || entry.name || "App"),
+          description: app?.description || "Editable Wrench app.",
+          icon: entry.icon?.base?.replace(/^px-/, "") || "wrench",
+          group: folder === "/Apps" ? "Apps" : folder.slice("/Apps/".length),
+        });
+      }
+    }
+    return items;
+  }
 
   let beforeCloseUnsub: (() => void) | null = null;
   let unbindPageHide: (() => void) | null = null;
@@ -636,6 +677,9 @@ export function create() {
       });
       return coldLaunch;
     }
+    // Another launch while projects are open: ask again (as at startup).
+    if (settings.get().showNewProjectDialog)
+      return launchDocumentDialog("wrench", wrenchDocumentCfg, { tab: "new" });
     return openFileAt(await createBlankDraft());
   }
 
@@ -660,10 +704,10 @@ export function create() {
     // A launch always ends with a window: when no draft opened, fall
     // through to a fresh one (this call, so exactly one, whatever failed).
     if (opened > 0 && liveWindows().length > 0) return true;
-    // Nothing to restore: ask what to start with (unless that is turned
-    // off). Cancel, Help, or an open that fails still gets the blank
-    // project below.
-    if (settings.get().showNewProjectDialog && (await startFromDialog())) return true;
+    // Nothing to restore: ask what to start with, unless that is turned off
+    // (Options). Cancel or Help leaves no window, and Wrench quits.
+    if (settings.get().showNewProjectDialog)
+      return launchDocumentDialog("wrench", wrenchDocumentCfg, { tab: "new" });
     return openFileAt(await createBlankDraft());
   }
 
@@ -1177,154 +1221,6 @@ export function create() {
         parent,
       });
       return null;
-    }
-  }
-
-  /** The New Project dialog: a sheet on `parent`, or a screen modal at
-   *  startup. Every way of closing it stores the startup checkbox. */
-  async function askNewProject(parent: WinHandle | null): Promise<NewProjectResult> {
-    const [{ TEMPLATES }, { newProjectBody }, { recentRows }, { presentRecents }] =
-      await Promise.all([
-        import("./sample-catalog.ts"),
-        import("./new-project-view.ts"),
-        import("./new-project.ts"),
-        import("../../sdk/system/documents.ts"),
-      ]);
-    // Only recents that still exist: opening a moved or deleted path would
-    // write a blank project there.
-    const rows = recentRows(await presentRecents(wrenchDocumentCfg));
-    const installed: InstalledProject[] = [];
-    async function collectInstalled(folder: string): Promise<void> {
-      for (const entry of await vfsList(folder)) {
-        if (!entry.path) continue;
-        if (entry.type === "folder") await collectInstalled(entry.path);
-        else if (entry.type === "wap") {
-          const app = typeof entry.appId === "string" ? APPS[entry.appId] : null;
-          const name = entry.label || entry.name || "App";
-          const icon = entry.icon?.base?.replace(/^px-/, "") || "wrench";
-          installed.push({
-            path: entry.path,
-            title: String(name),
-            description: app?.description || "Editable Wrench app.",
-            icon,
-            folder: folder === "/Apps" ? "Apps" : folder.slice("/Apps/".length),
-          });
-        }
-      }
-    }
-    await collectInstalled("/Apps");
-    let dialog: ReturnType<typeof customDialog> | null = null;
-    const view = newProjectBody({
-      templates: TEMPLATES,
-      installed,
-      recents: rows,
-      showAtStartup: settings.get().showNewProjectDialog,
-      listFolder: async (path) =>
-        (await vfsList(path)).flatMap((entry) =>
-          entry.path
-            ? [
-                {
-                  ...entry,
-                  path: entry.path,
-                  name: entry.name ?? "",
-                  type: entry.type ?? "file",
-                  label: typeof entry.label === "string" ? entry.label : undefined,
-                  shared: entry.type === "folder" && isSharedPath(entry.path),
-                },
-              ]
-            : [],
-        ),
-      onOpen: () => dialog?.accept(),
-      onChoiceChange: (choice) => dialog?.setPrimaryEnabled(choice !== null),
-    });
-    dialog = customDialog({
-      title: "New Project",
-      body: view.body,
-      okLabel: "Open",
-      cancelLabel: "Cancel",
-      extraButtons: [{ label: "Help", value: "help", leading: true }],
-      primaryEnabled: view.choice() !== null,
-      initialFocus: view.focusTarget,
-      growBody: true,
-      resize: { width: 600, height: 480, minWidth: 460, minHeight: 380 },
-      parent,
-      signal: proc.signal,
-    });
-    // Killed or quit with the dialog up: it closes unanswered, so nothing
-    // after the await runs — the view goes with the process instead.
-    const disposeView = () => view.dispose();
-    proc.signal.addEventListener("abort", disposeView, { once: true });
-    const answer = await dialog.result();
-    proc.signal.removeEventListener("abort", disposeView);
-    const choice = view.choice();
-    view.dispose();
-    saveSettings({ ...settings.get(), showNewProjectDialog: view.showAtStartup() });
-    if (answer === "help") return { action: "help" };
-    if (answer === true && choice) return { action: "open", choice };
-    return { action: "cancel" };
-  }
-
-  /** Open what the dialog chose: a template as a new draft or a saved project in place. Resolves
-   *  whether a window opened. */
-  async function openChoice(choice: NewProjectChoice): Promise<boolean> {
-    bindLifecycleListeners();
-    if (choice.kind === "file") return openProject(choice.path);
-    let body = "";
-    if (choice.kind === "template" && choice.id === "blank")
-      body = serializeProject(emptyProject());
-    if (choice.kind === "template" && choice.id === "form")
-      body = serializeProject(formAppProject());
-    if (choice.kind === "template" && choice.id === "code")
-      body = serializeProject(codeOnlyProject());
-    if (choice.kind === "template" && choice.id === "terminal") {
-      const { terminalProject } = await import("../../sdk/wren/runtime/project-model.ts");
-      body = serializeProject(terminalProject());
-    }
-    if (choice.kind === "template" && choice.id === "document")
-      body = serializeProject(documentProject());
-    const { createDraft } = await import("../../sdk/system/documents.ts");
-    const target = await createDraft({
-      ...wrenchDocumentCfg,
-      draftBody: { ...WRENCH_RECORD, body },
-    });
-    draftDebug("created draft from", choice.kind, target);
-    return openProject(target);
-  }
-
-  /** New Project… from the document menu. */
-  async function newProjectFromDialog(parent: WinHandle | null): Promise<void> {
-    const result = await askNewProject(parent);
-    if (result.action === "help") void openHelp();
-    if (result.action !== "open") return;
-    try {
-      await openChoice(result.choice);
-    } catch (error) {
-      console.error("[wrench] new project failed:", error);
-      await alertDialog(`Wrench can't open that project.\n\n${String(error)}`, {
-        title: "New Project",
-        parent,
-      });
-    }
-  }
-
-  /** The cold-launch dialog. Resolves whether a window opened; the caller
-   *  opens a blank project when it did not, so a launch always ends with one. */
-  async function startFromDialog(): Promise<boolean> {
-    try {
-      draftDebug("startup dialog");
-      const result = await askNewProject(null);
-      draftDebug("startup dialog answered", result.action);
-      if (result.action === "help") {
-        // The blank project first, so Help opens in front of it.
-        const opened = await openChoice({ kind: "template", id: "blank" });
-        void openHelp();
-        return opened && liveWindows().length > 0;
-      }
-      if (result.action !== "open") return false;
-      return (await openChoice(result.choice)) && liveWindows().length > 0;
-    } catch (error) {
-      console.error("[wrench] New Project dialog failed:", error);
-      return false;
     }
   }
 

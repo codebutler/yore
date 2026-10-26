@@ -5,8 +5,8 @@
 // outline and results list into PdfPages requests. Opening a file, the
 // password prompt and the error and loading overlays are the app's.
 
-import { readBlob, stat } from "../../sdk/system/files.ts";
-import { alertDialog, promptDialog, openFileDialog } from "../../sdk/system/dialog.ts";
+import { readBlob } from "../../sdk/system/files.ts";
+import { promptDialog } from "../../sdk/system/dialog.ts";
 import type { PdfFindMatch, PdfFit, PdfOutlineEntry, Window } from "../../sdk/gui/toolkit.ts";
 import type { TreeNode } from "../../sdk/gui/toolkit.ts";
 import { clampScale, nextZoom, parsePageInput, formatZoom } from "./store.ts";
@@ -32,7 +32,6 @@ function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number): (.
 
 export interface ViewerEngine {
   loadPath(path: string): Promise<void>;
-  openViaPicker(): Promise<void>;
   openFind(): void;
   zoomIn(): void;
   zoomOut(): void;
@@ -48,11 +47,7 @@ export interface ViewerEngine {
   dispose(): void;
 }
 
-export function mountViewerEngine(
-  window: Window,
-  view: ViewerViewHandle,
-  openDocument: (path: string) => Promise<void>,
-): ViewerEngine {
+export function mountViewerEngine(window: Window, view: ViewerViewHandle): ViewerEngine {
   const { pages } = view;
   let path: string | null = null;
   let numPages = 0;
@@ -110,19 +105,6 @@ export function mountViewerEngine(
       showError(msg ? `Couldn't open this PDF — ${msg}` : "Couldn't open this PDF.");
       view.loadingVisible.set(false);
     }
-  }
-
-  async function openViaPicker(): Promise<void> {
-    const picked = await openFileDialog({ title: "Open PDF", okLabel: "Open", folder: "/" });
-    if (!picked) return;
-    const st = await stat(picked).catch(() => null);
-    const isPdf =
-      st && (st.mime === "application/pdf" || /\.pdf$/i.test(st.origName || st.name || picked));
-    if (!isPdf) {
-      await alertDialog("That file isn't a PDF.", { parent: window, title: "Can't open" });
-      return;
-    }
-    await openDocument(picked);
   }
 
   pages.onLoad((doc) => {
@@ -335,7 +317,6 @@ export function mountViewerEngine(
 
   return {
     loadPath,
-    openViaPicker,
     openFind,
     zoomIn,
     zoomOut,

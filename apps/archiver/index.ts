@@ -11,26 +11,37 @@
 
 import { mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
-import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { showWindowGroup, hideWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { activateWindow } from "../../sdk/system/windows/internal/index.ts";
 import { stat as vfsStat } from "../../sdk/system/files.ts";
+import {
+  chooseDocument,
+  launchDocumentDialog,
+  noteDocumentRecent,
+  type DocumentCfg,
+} from "../../sdk/system/documents.ts";
+import { ARCHIVE_EXTS } from "./manifest.ts";
 import { createArchiverStore } from "./store.ts";
 import { buildArchiverView } from "./view.ts";
 
-let bareLaunchCounter = 0;
+// What the document dialog offers: archives only, nothing to create.
+const archiverDocuments: DocumentCfg = {
+  appLabel: "Archiver",
+  fileIcon: "px-archive",
+  canCreate: false,
+  fileAccept: ARCHIVE_EXTS.map((ext) => `.${ext}`).join(","),
+  open: (path) => openArchiver(path),
+};
 
-// Open `path` (a VFS path to an archive file) in Archiver, or a bare empty
-// window when `path` is omitted (Start-menu launch — matches the classic's
-// "no path" contract). Re-uses an existing window for the same archive
-// file (matched by inode via mountToolkitInstanceWindow's instanceKey cache).
+// Open `path` (a VFS path to an archive file) in its own Archiver window, or
+// the document dialog when `path` is omitted (a Start-menu launch): an
+// Archiver window always shows an archive. Re-uses an existing window for
+// the same archive file (matched by inode via mountToolkitInstanceWindow's
+// instanceKey cache).
 async function openArchiver(path?: string): Promise<unknown> {
-  let instanceKey: string;
-  if (path) {
-    const entry = await vfsStat(path).catch(() => null);
-    instanceKey = `arc:${entry ? entry.id : path}`;
-  } else {
-    instanceKey = `arc:bare:${Date.now()}:${++bareLaunchCounter}`;
-  }
+  if (!path) return launchDocumentDialog("archiver", archiverDocuments);
+  const file = await vfsStat(path).catch(() => null);
+  const instanceKey = `arc:${file ? file.id : path}`;
 
   // NOTE: ToolkitInstanceWindowOpts has no minWidth/minHeight (unlike
   // ToolkitWindowOpts) — a small parity gap vs. the classic's 380×240
@@ -45,7 +56,9 @@ async function openArchiver(path?: string): Promise<unknown> {
       height: 480,
     },
     (window) => {
-      const s = createArchiverStore(window);
+      const s = createArchiverStore(window, () =>
+        chooseDocument(archiverDocuments, { parent: window }),
+      );
       s.setOnTitle((name: string) => window.title(name));
       const view = buildArchiverView(window, s);
       return { store: s, view };
@@ -62,7 +75,13 @@ async function openArchiver(path?: string): Promise<unknown> {
   });
 
   showWindowGroup(win);
-  if (path) await instance.store.loadArchive(path);
+  await instance.store.loadArchive(path);
+  // An archive that would not open leaves no empty window behind.
+  if (!instance.store.archiveOpen.get()) {
+    await closeWindow(win);
+    return null;
+  }
+  noteDocumentRecent(archiverDocuments, path);
   activateWindow(win);
   return win;
 }

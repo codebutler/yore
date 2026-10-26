@@ -17,7 +17,7 @@ import {
   write as vfsWrite,
   uniqueName,
 } from "../../sdk/system/files.ts";
-import { alertDialog, openFileDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { open as openArchive } from "../../sdk/lib/archive.ts";
 import {
@@ -157,7 +157,12 @@ export interface ArchiverStore {
 // `win` is the Archiver window this store drives: its "can't read / can't
 // open" alerts and the encrypted-archive password prompt are about the archive
 // THIS window has open, so they show as sheets on it.
-export function createArchiverStore(win: Window | null): ArchiverStore {
+// `pickArchive` is the document dialog as a sheet on that window: index.ts
+// owns it, and an archive it opens gets a window of its own.
+export function createArchiverStore(
+  win: Window | null,
+  pickArchive: () => Promise<unknown>,
+): ArchiverStore {
   let handle: ArchiveHandle | null = null;
   let entries: ArchiveEntry[] = [];
 
@@ -351,8 +356,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
   }
 
   async function openViaPicker(): Promise<void> {
-    const path = await openFileDialog({ title: "Open Archive", folder: "/Home", okLabel: "Open" });
-    if (path) await loadArchive(path as string);
+    await pickArchive();
   }
 
   async function doExtract(): Promise<void> {

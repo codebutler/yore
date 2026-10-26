@@ -9,6 +9,9 @@ paths:
   - "apps/slide/**"
   - "apps/brush/**"
   - "apps/burst/**"
+  - "apps/viewer/**"
+  - "apps/archiver/**"
+  - "apps/wrench/**"
 ---
 
 # Document windows — the shared file-backed-editor contract
@@ -29,8 +32,34 @@ The app stores the returned semantic `Window`. It must not hold a native frame,
 renderer `WindowHandle`, dataset/class state, or structural stand-in.
 
 `DocumentCfg` supplies the file type, app label, icon, draft body, open action,
-optional exporter, and typed extra menu items. It is app policy; native titlebar
+what the Open dialog accepts (`fileAccept`), its `templates`, `sources` and
+`help`, optional exporter, and typed extra menu items. It is app policy; native titlebar
 realization remains renderer-owned.
+
+## Starting a document: the document dialog
+
+New and existing documents come from ONE system dialog,
+`sdk/system/documents/internal/document-dialog.ts`: tabs **New** (the cfg's
+`templates`, or one blank document; absent for `canCreate: false`), one tab
+per `sources` entry (Wrench's Installed Apps), **Existing** (the file
+picker's browse view filtered by `fileAccept`) and **Recent**. Never build an
+app-local "open or create" dialog.
+
+- The titlebar menu's **Open…** opens it as a sheet on Recent/Existing;
+  **New…** (only when the cfg has `templates`) opens it on New. Without
+  templates, **New** still makes a draft at once.
+- `chooseDocument(cfg, { parent, signal, tab })` shows it and opens the
+  choice (a template → `createDraft` with its `draftBody` → `cfg.open`).
+- **An app whose window always shows a document** (Viewer, Archiver, Wrench
+  after its draft restore) answers a launch with no file with
+  `launchDocumentDialog(appId, cfg)`: a screen modal owned by the app's
+  process, one per app at a time. Cancel leaves no window and the app quits —
+  never an empty window. Apps that open an empty draft on launch (Text, Page,
+  Sheet, Slide, Brush, Burst, Scribe, Groove) keep doing that.
+- An app that opens documents without a document window (Archiver) records
+  them for Recent with `noteDocumentRecent(cfg, path)`.
+- `localStorage["yore.documents.dialogDebug"]="1"` traces each dialog
+  (`[document-dialog]`).
 
 ## Lifecycle and state
 

@@ -40,7 +40,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     readOnly: false,
     wordWrap: signal(false),
     voiceMenu: new Menu(),
-    speaking: signal(false),
+    speaking: () => false,
     onWordWrapToggle: () => calls.push("wrap"),
     onSpeakToggle: () => calls.push("speak"),
     onShare: () => calls.push("share-command"),

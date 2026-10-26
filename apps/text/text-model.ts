@@ -26,6 +26,19 @@ export function pathLabel(path: string | null | undefined): string {
   return base || "Text";
 }
 
+/** Whether `getEntry()`'s document is the one being read aloud. Reads the
+ *  speaking signal first, every time: a window's entry is only known after it
+ *  mounts, and a derivation that bailed out before reading the signal would
+ *  never learn that speech started. */
+export function isReadingAloud<T>(
+  speaking: { get(): T | null },
+  getEntry: () => T | undefined,
+): boolean {
+  const current = speaking.get();
+  const entry = getEntry();
+  return !!entry && current === entry;
+}
+
 export type PreviewKind = "md" | "html" | null;
 
 // Which kind of live preview a name warrants, by extension. `.md` renders

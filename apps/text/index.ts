@@ -64,7 +64,7 @@ import {
   setWindowRevert,
 } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
-import { signal, computed } from "../../sdk/std/signal.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
@@ -76,6 +76,7 @@ import {
   previewDocument,
   statusCounts,
   WORD_WRAP_KEY,
+  isReadingAloud,
 } from "./text-model.ts";
 
 // Opaque yore-window handle this DOM-free file touches (checked under
@@ -387,10 +388,7 @@ export function create() {
       readOnly: false,
       wordWrap,
       voiceMenu: voiceMenu(),
-      speaking: computed(() => {
-        const e = getEntry();
-        return !!e && speakingSignal.get() === e;
-      }),
+      speaking: () => isReadingAloud(speakingSignal, getEntry),
       onWordWrapToggle: () => setWordWrap(!wordWrap.get()),
       onSpeakToggle: () => {
         const e = getEntry();
@@ -636,6 +634,7 @@ export function create() {
   // disconnected states.
   function onShareStatus(entry: TextEntry, s: ShareStatusPayload): void {
     const { role, state, memberCount, hostName, hostDocName } = s;
+    entry.view.setSharing(share.isSharing(entry));
     entry.view.setShareStatus({ role, state, memberCount, hostName });
     entry.shareInfo?.update(s);
     // The file's history records who took part in this editing session.
@@ -666,6 +665,7 @@ export function create() {
   function onShareStopped(entry: TextEntry): void {
     entry.shareInfo?.close();
     entry.shareInfo = null;
+    entry.view.setSharing(false);
     entry.view.clearShareStatus();
     applyWritability(entry); // restore editable state + correct banner
   }
@@ -679,6 +679,7 @@ export function create() {
       onStatus: (s: unknown) => onShareStatus(entry, s as ShareStatusPayload),
       onStop: () => onShareStopped(entry),
     });
+    entry.view.setSharing(share.isSharing(entry));
     if (link) {
       const info = makeShareInfo({
         app: "text",
@@ -719,6 +720,7 @@ export function create() {
         buildTextView(window, {
           ...viewOpts(() => entryRef),
           readOnly: true,
+          onShare: undefined,
         }),
     );
     if (!view) return;

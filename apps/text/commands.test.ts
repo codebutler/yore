@@ -4,6 +4,7 @@ import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Menu, Window } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { isReadingAloud } from "./text-model.ts";
 import { buildTextView, type TextViewOpts } from "./view.ts";
 
 function recordingWindow(renderer: RecordingRenderer): Window {
@@ -21,7 +22,7 @@ function opts(calls: string[], over: Partial<TextViewOpts> = {}): TextViewOpts {
     readOnly: false,
     wordWrap: signal(false),
     voiceMenu: new Menu(),
-    speaking: signal(false),
+    speaking: () => false,
     onChange: () => {},
     onUserEdit: () => {},
     onSelectionChange: () => {},
@@ -91,19 +92,45 @@ test("the commands follow and drive the view's state", () => {
   view.dispose();
 });
 
-test("a share session and speech change the YoreLink and Speak rows", () => {
-  const speaking = signal(false);
-  const view = buildTextView(recordingWindow(new RecordingRenderer()), opts([], { speaking }));
+test("the YoreLink row follows whether the document is shared", () => {
+  const view = buildTextView(recordingWindow(new RecordingRenderer()), opts([]));
   const share = view.root.command("text.yorelink")!;
   expect(share.getLabel()).toBe("YoreLink…");
-  view.setShareStatus({ state: "connected", memberCount: 2 });
+  // Sharing has begun, before any status has arrived.
+  view.setSharing(true);
   expect(share.getLabel()).toBe("Stop YoreLink");
-  view.clearShareStatus();
+  view.setSharing(false);
   expect(share.getLabel()).toBe("YoreLink…");
+  view.dispose();
+});
+
+test("a joining peer's window cannot start a share", () => {
+  const view = buildTextView(
+    recordingWindow(new RecordingRenderer()),
+    opts([], { onShare: undefined }),
+  );
+  expect(view.root.command("text.yorelink")?.isEnabled()).toBe(false);
+  view.dispose();
+});
+
+test("the Speak row follows speech started after the window mounted", () => {
+  // Text's real wiring: the entry is only known once the window has mounted,
+  // so the first evaluation sees none; speech starting later must still flip
+  // the label.
+  const speakingEntry = signal<object | null>(null);
+  let entry: object | undefined;
+  const view = buildTextView(
+    recordingWindow(new RecordingRenderer()),
+    opts([], { speaking: () => isReadingAloud(speakingEntry, () => entry) }),
+  );
   const speak = view.root.command("text.speak")!;
   expect(speak.getLabel()).toBe("Speak");
-  speaking.set(true);
+  entry = {};
+  speakingEntry.set(entry);
   expect(speak.getLabel()).toBe("Stop Speaking");
+  // Another window's document being read does not mark this one.
+  speakingEntry.set({});
+  expect(speak.getLabel()).toBe("Speak");
   view.dispose();
 });
 

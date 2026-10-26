@@ -1,7 +1,9 @@
 // Text body view — the toolkit widgets for ONE text window's content: the
 // read-only / session banner, the CodeMirror editor split against a live
-// markdown/html preview, and the yore-statusbar (line/col + word/char counts, a
-// preview-toggle eye, and the collab share-status chip). Everything ELSE about
+// markdown/html preview, and the yore-statusbar (line/col + word/char counts and
+// the collab share-status chip). The window's commands (Preview, Word Wrap,
+// Voice, Speak, YoreLink), its title list and its toolbar are declared here
+// too; the toolbar slot draws the preview toggle. Everything ELSE about
 // a Text window (file load/save, document-window window, collab session, peer
 // windows, followById) is lifecycle driven by index.ts over this file's small
 // imperative handle. Pure filename→kind / counting logic lives in text-model.ts.
@@ -51,8 +53,9 @@ export interface TextViewOpts {
   wordWrap: ReadSignal<boolean>;
   /** The Speech ▸ Voice submenu: a menu that fills itself as it opens. */
   voiceMenu: Menu;
-  /** Whether this window's document is being read aloud. */
-  speaking: ReadSignal<boolean>;
+  /** Whether this window's document is being read aloud. The view follows it
+   *  (it reads signals when called). */
+  speaking: () => boolean;
   onChange: (value: string) => void;
   onUserEdit: () => void;
   onSelectionChange: (sel: CodeEditorSelection) => void;
@@ -60,8 +63,9 @@ export interface TextViewOpts {
   onWordWrapToggle: () => void;
   /** Speak the document, or stop speaking it. */
   onSpeakToggle: () => void;
-  /** Start sharing the document over YoreLink, or stop. */
-  onShare: () => void;
+  /** Start sharing the document over YoreLink, or stop; absent where the
+   *  window cannot share (a joining peer's). */
+  onShare?: () => void;
   /** The share-status chip was clicked (toggles the share-info dialog). */
   onShareStatusClick: () => void;
 }
@@ -81,6 +85,8 @@ export interface TextViewHandle {
   setPreviewToggleActive(active: boolean): void;
   /** null hides the banner; a string shows it with that message. */
   setBanner(text: string | null): void;
+  /** Whether this document is being shared (the YoreLink row's label). */
+  setSharing(on: boolean): void;
   /** Show the collab chip for the given session status. */
   setShareStatus(info: ShareStatusInfo): void;
   /** Hide the collab chip. */
@@ -171,6 +177,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
   // a command the title palette lists (the title list below) and the toolbar
   // can show.
   const sharing = signal(false);
+  const speaking = computed(() => opts.speaking());
   const previewCommand = new Command("text.preview", "Preview")
     .icon("eye")
     .group("View")
@@ -188,10 +195,11 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
   const speakCommand = new Command("text.speak", "Speak")
     .group("Speech")
     .onRun(() => opts.onSpeakToggle());
-  effect(() => void speakCommand.label(opts.speaking.get() ? "Stop Speaking" : "Speak"));
+  effect(() => void speakCommand.label(speaking.get() ? "Stop Speaking" : "Speak"));
   const shareCommand = new Command("text.yorelink", "YoreLink…")
     .group("Share")
-    .onRun(() => opts.onShare());
+    .enabled(!!opts.onShare)
+    .onRun(() => opts.onShare?.());
   effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
   for (const command of [previewCommand, wordWrapCommand, voiceCommand, speakCommand, shareCommand])
     window.addCommand(command);
@@ -228,14 +236,9 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     setPreviewToggleVisible: (v) => previewToggleVisible.set(v),
     setPreviewToggleActive: (v) => previewToggleActive.set(v),
     setBanner: (text) => bannerText.set(text),
-    setShareStatus: (info) => {
-      sharing.set(true);
-      shareStatus.show(info);
-    },
-    clearShareStatus: () => {
-      sharing.set(false);
-      shareStatus.clear();
-    },
+    setSharing: (on) => sharing.set(on),
+    setShareStatus: (info) => shareStatus.show(info),
+    clearShareStatus: () => shareStatus.clear(),
   };
 }
 

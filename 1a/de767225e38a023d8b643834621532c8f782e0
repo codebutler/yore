@@ -1,0 +1,42 @@
+sdk/system/apps/internal/app-runtime.ts
+  s_621d659b617682::t_ce59798b023c60 696-700,706,716,786
+sdk/system/apps/internal/worker/app-worker.ts
+  s_621d659b617682::t_bfd8e875dea85a 35,170-175,190-194,203-205,234-236,238-239,255-310
+sdk/gui/internal/shadow-tree.ts
+  s_621d659b617682::t_a43043c1fd902a 21,24,91-102,195-198,210-234,240,266,269,272-273,278-291,293-307,309-330,333-340,344-363,425-435
+sdk/gui/internal/remote-root.test.ts
+  s_621d659b617682::t_52e75526307ccc 18,346-410
+sdk/gui/internal/remote-root.ts
+  s_621d659b617682::t_7c5e7e0ab0d77a 110-112,216,437
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_621d659b617682::t_ce59798b023c60 39-46,61-65,81-82,84,94-96,211-219,221,236,239,243-256,262,268,286,388,393-396,422,468,502,555-557,564,568,582
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_621d659b617682::t_bfd8e875dea85a 1-2,5-6,8-9,11-13,16-25,37-46
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_621d659b617682::t_0db9f427045181 298-305,308-310,333-337
+  s_621d659b617682::t_52e75526307ccc 132,221,251-254,256,267-297,306-307,311-332,338-341
+vite.config.mts
+  s_621d659b617682::t_7c5e7e0ab0d77a 44
+  s_621d659b617682::t_0db9f427045181 45-47
+sdk/system/bus.ts
+  s_621d659b617682::t_7c5e7e0ab0d77a 46-56,64,77,107
+sdk/system/apps/internal/worker/app-worker-runtime.test.ts
+  s_621d659b617682::t_52e75526307ccc 1-65,71-118
+  s_621d659b617682::t_0db9f427045181 66-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ade767225e38a023d8b643834621532c8f782e0",
+  "prompts": {},
+  "sessions": {
+    "s_621d659b617682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85de6f3d-9c9c-468e-a4a3-34e0ef00779e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

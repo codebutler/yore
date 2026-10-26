@@ -5104,9 +5104,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     icon: "section-copy",
     enabled: computed(() => designerKeys.get() && selectedAny.get()),
   });
+  // Delete removes what deleteSelection acts on: the selected controls or
+  // tray component — or unbinds a selected cord label, whose target is
+  // always selected with it.
   declare("delete", "Delete", "Edit", {
     icon: "delete",
-    enabled: computed(() => designActive.get() && selectedAny.get()),
+    enabled: computed(
+      () => designActive.get() && (selectedAny.get() || store.selectedTray.get() !== null),
+    ),
   });
   declare("wrap-horizontal", "Wrap in Horizontal Box", "Edit", {
     enabled: computed(() => designActive.get() && !cannotWrap.get()),

@@ -4,7 +4,7 @@ import type { RunPause } from "../../sdk/wren/runtime/runtime.ts";
 import type { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
-import { Box, type ToolPalette, Window, Button } from "../../sdk/gui/toolkit.ts";
+import { Box, type ToolPalette, Window, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import type { CodeHistory } from "./code-view.ts";
 import { formAppProject } from "../../sdk/wren/runtime/project-model.ts";
@@ -1320,5 +1320,51 @@ test("every key in Wrench's table belongs to one window command", () => {
       expect([chord, seen.get(chord)]).toEqual([chord, undefined]);
       seen.set(chord, command.id);
     }
+  s.view.dispose();
+});
+
+test("Delete removes a selected tray component, and unbinds a tray cord's label", async () => {
+  const s = setup();
+  // Cords are placed from measured boxes: every measurement answers one.
+  const rect = { left: 0, top: 0, right: 200, bottom: 100, width: 200, height: 100 };
+  const command = s.renderer.command.bind(s.renderer);
+  s.renderer.command = (tree, request) =>
+    request.type === "measure" ? { type: "rect", rect } : command(tree, request);
+  const del = () => s.view.root.command("wrench.delete")!;
+  s.store.selection.set([]);
+  expect(del().isEnabled()).toBe(false);
+  // A tray component, selected on its own.
+  const a = s.store.addTrayItem("Signal")!;
+  expect(s.store.selectedTray.get()).toBe(a);
+  expect(del().isEnabled()).toBe(true);
+  expect(s.key("Delete").handled).toBe(true);
+  expect(s.store.doc.get().tray ?? []).toHaveLength(0);
+  // A binding label whose target is a tray component: Delete unbinds it.
+  const source = s.store.addTrayItem("Signal", "a")!;
+  const target = s.store.addTrayItem("Computed", "b")!;
+  expect(s.store.setFormulaText(target, "formula", "a.value + 1", "Formula")).toBeNull();
+  s.store.selectObject(target);
+  // The cords layer places its labels on a timer.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const label = descendants(s.view.root).find(
+    (n) => n instanceof Text && n.getText() === "b ← a.value + 1",
+  ) as Text | undefined;
+  expect(label).toBeDefined();
+  s.renderer.emit({
+    type: "press",
+    id: label!.id,
+    button: 0,
+    clientX: 1,
+    clientY: 1,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(del().isEnabled()).toBe(true);
+  expect(s.key("Delete").handled).toBe(true);
+  // Unbound: both components stay; b's formula is gone.
+  const tray = s.store.doc.get().tray ?? [];
+  expect(tray.map((t) => t.id).sort()).toEqual([source, target].sort());
+  expect(tray.find((t) => t.id === target)?.formula ?? "").toBe("");
   s.view.dispose();
 });

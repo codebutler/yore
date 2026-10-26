@@ -179,6 +179,25 @@ export class SkiaRichDocument {
   readonly #retired = new Error("Rich document layout is retired");
   #disposed = false;
 
+  paintReady(viewport: { top: number; bottom: number }): boolean {
+    return (
+      this.blocks.every(
+        (block) =>
+          block.height === 0 ||
+          block.top > viewport.bottom ||
+          block.top + block.height < viewport.top ||
+          block.paragraph.paintReady,
+      ) &&
+      this.paints.every(
+        (paint) =>
+          paint.kind !== "text" ||
+          paint.top > viewport.bottom ||
+          paint.top + paint.paragraph.height < viewport.top ||
+          paint.paragraph.paintReady,
+      )
+    );
+  }
+
   private constructor(
     readonly width: number,
     readonly height: number,

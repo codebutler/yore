@@ -7,6 +7,15 @@ import type {
   ParagraphRangeState,
 } from "./skia-paragraph.ts";
 import type { WrapBand } from "./float-wrap.ts";
+import {
+  awaitEditingGeometry,
+  editingPaintReady,
+  prefetchEditingGeometry,
+  EDITOR_LINE_LIMIT,
+  EditingUnavailable,
+} from "./skia-editing-proxy.ts";
+import { TEXT_RASTER_NATIVE_UNIT_LIMIT } from "./skia-text-raster.ts";
+import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
 type LineMetrics = ReturnType<Shape["getLineMetrics"]>[number];
@@ -26,8 +35,9 @@ interface Segment {
  * admitted tree and its revision remain owned by the shared editing session.
  * Paragraph/block composition and source-tree boundaries belong to the caller. */
 export class SkiaRichParagraph {
+  #lineCache: (LineMetrics & { readonly segment: Segment })[] | null = null;
   private constructor(
-    readonly offsets: RichTextWhitespace,
+    readonly offsets: Pick<RichTextWhitespace, "source" | "text" | "toDisplay" | "toSource">,
     private readonly segments: readonly Segment[],
     /** The paragraph's base direction, which maps the Left and Right keys. */
     readonly direction: "ltr" | "rtl",
@@ -37,6 +47,8 @@ export class SkiaRichParagraph {
       readonly end: number;
       readonly color: InputColor;
     }[] = [],
+    /** This paragraph paints an explicit excerpt rather than its authored objects. */
+    readonly unavailable = false,
   ) {}
 
   /** Shape a paragraph `width` wide, or, with `bands`, wrapped beside the
@@ -63,6 +75,18 @@ export class SkiaRichParagraph {
     outOfFlow: readonly number[] = [],
   ): Promise<SkiaRichParagraph> {
     if (signal.aborted) throw signal.reason;
+    // Reserve room for the styled context in the same worker allocation cap.
+    // Refuse only this paragraph; neighbouring blocks remain fully editable.
+    if (source.length >= TEXT_RASTER_NATIVE_UNIT_LIMIT - 65536)
+      return this.#refused(
+        text,
+        source,
+        style,
+        width,
+        color,
+        signal,
+        "Paragraph too large to display",
+      );
     const offsets = new RichTextWhitespace(source, whitespace, hardBreaks, outOfFlow);
     const projected = ranges.flatMap((range) => {
       // A collapsed space keeps the style of its first authored code unit.
@@ -71,14 +95,14 @@ export class SkiaRichParagraph {
       return start < end ? [{ ...range, start, end }] : [];
     });
     const display = offsets.text;
-    const shapeSlice = (from: number, to: number, at: number) => {
+    const shapeSlice = async (from: number, to: number, at: number) => {
       const slice = display.slice(from, to);
       const local = projected.flatMap((range) => {
         const start = Math.max(range.start, from) - from;
         const end = Math.min(range.end, to) - from;
         return start < end ? [{ ...range, start, end }] : [];
       });
-      return text.editingLayoutAsync(
+      const shape = await text.editingLayoutAsync(
         slice,
         style,
         at,
@@ -87,6 +111,27 @@ export class SkiaRichParagraph {
         paint,
         signal,
       );
+      try {
+        // Composition reads these repeatedly (floats, tables, page breaks).
+        // Fetch once, as one batch, and retain outside the bounded query LRU.
+        prefetchEditingGeometry(shape, [
+          { method: "getLineMetrics", args: [] },
+          { method: "intrinsic", args: [] },
+          { method: "placeholders", args: [] },
+        ]);
+        const [lines, intrinsic, placeholders] = await Promise.all([
+          awaitEditingGeometry(() => shape.getLineMetrics(), signal, 3),
+          awaitEditingGeometry(() => shape.intrinsic(), signal, 3),
+          awaitEditingGeometry(() => shape.placeholders(), signal, 3),
+        ]);
+        shape.getLineMetrics = () => lines;
+        shape.intrinsic = () => intrinsic;
+        shape.placeholders = () => placeholders;
+        return shape;
+      } catch (error) {
+        shape.dispose();
+        throw error;
+      }
     };
     const segments: Segment[] = [];
     const release = (errors: unknown[]) => {
@@ -144,6 +189,20 @@ export class SkiaRichParagraph {
     } catch (error) {
       const errors = release([error]);
       if (errors.length > 1) throw new AggregateError(errors, "Rich paragraph layout failed");
+      if (
+        !signal.aborted &&
+        error instanceof EditingUnavailable &&
+        source.length >= EDITOR_LINE_LIMIT
+      )
+        return this.#refused(
+          text,
+          source,
+          style,
+          width,
+          color,
+          signal,
+          "Paragraph temporarily unavailable",
+        );
       throw error;
     }
     const shaped = backgrounds.flatMap((range) => {
@@ -156,6 +215,46 @@ export class SkiaRichParagraph {
       Object.freeze(segments),
       style.direction ?? "ltr",
       shaped,
+    );
+  }
+
+  static async #refused(
+    text: Pick<SkiaText, "editingLayoutAsync">,
+    source: string,
+    style: ParagraphTypography,
+    width: number,
+    color: InputColor,
+    signal: AbortSignal,
+    reason: string,
+  ): Promise<SkiaRichParagraph> {
+    const preview = new RichTextWhitespace(source.slice(0, 256));
+    const notice = `${preview.text}…\n[${reason}. Showing an excerpt; other paragraphs remain editable.]`;
+    const shape = await text.editingLayoutAsync(
+      notice,
+      { ...style, nowrap: false, pre: false, wrapAnywhere: true },
+      width,
+      color,
+      null,
+      null,
+      signal,
+    );
+    const offsets = {
+      source,
+      text: preview.text,
+      toDisplay(offset: number, affinity: -1 | 1 = 1) {
+        if (!Number.isSafeInteger(offset) || offset < 0 || offset > source.length)
+          throw new RangeError("Rich paragraph offset is outside its text");
+        return preview.toDisplay(Math.min(offset, preview.source.length), affinity);
+      },
+      toSource: (offset: number, affinity: -1 | 1 = 1) => preview.toSource(offset, affinity),
+    };
+    textMeasureTrace("rich-refused", { length: source.length, reason });
+    return new SkiaRichParagraph(
+      offsets,
+      [{ shape, start: 0, end: preview.text.length, left: 0, top: 0 }],
+      style.direction ?? "ltr",
+      [],
+      true,
     );
   }
 
@@ -204,14 +303,14 @@ export class SkiaRichParagraph {
 
   /** Every line, in display offsets and paragraph coordinates. */
   #lines(): (LineMetrics & { readonly segment: Segment })[] {
-    return this.segments.flatMap((segment) =>
+    return (this.#lineCache ??= this.segments.flatMap((segment) =>
       segment.shape.getLineMetrics().map((line) => ({
         ...line,
         startIndex: line.startIndex + segment.start,
         baseline: line.baseline + segment.top,
         segment,
       })),
-    );
+    ));
   }
 
   get lineCount(): number {
@@ -369,6 +468,9 @@ export class SkiaRichParagraph {
   draw(canvas: SkiaCanvas, x: number, y: number): void {
     for (const segment of this.segments)
       segment.shape.draw(canvas, x + segment.left, y + segment.top);
+  }
+  get paintReady(): boolean {
+    return this.segments.every((segment) => editingPaintReady(segment.shape));
   }
   dispose(): void {
     const errors: unknown[] = [];

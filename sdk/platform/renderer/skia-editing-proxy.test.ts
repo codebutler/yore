@@ -3,7 +3,31 @@ import {
   editingProxy,
   EditingGeometryPending,
   awaitEditingGeometry,
+  EditingUnavailable,
 } from "./skia-editing-proxy.ts";
+
+test("geometry waits preserve cancellation during a read and bounded retry failure", async () => {
+  const controller = new AbortController();
+  const reason = { closed: true };
+  await expect(
+    awaitEditingGeometry(() => {
+      controller.abort(reason);
+      throw new EditingGeometryPending(new Promise(() => {}));
+    }, controller.signal),
+  ).rejects.toBe(reason);
+  let reads = 0;
+  await expect(
+    awaitEditingGeometry(
+      () => {
+        reads++;
+        throw new EditingGeometryPending(Promise.resolve());
+      },
+      undefined,
+      2,
+    ),
+  ).rejects.toBeInstanceOf(EditingUnavailable);
+  expect(reads).toBe(3);
+});
 
 test("pending exact geometry coalesces, caches affinity, and releases its owner once", async () => {
   const calls: unknown[] = [];

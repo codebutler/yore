@@ -1,0 +1,19 @@
+blog/2026-10-26-the-key-that-was-never-lost.md
+  s_b1cd9c7b3d6aaa::t_dc193f4495a67a 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a217ff4e3316f7e3baaebe254901deae75deb2ff",
+  "prompts": {},
+  "sessions": {
+    "s_b1cd9c7b3d6aaa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4de6ea5-fb89-4c0f-b232-b06de8fa93ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

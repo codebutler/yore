@@ -1,0 +1,84 @@
+sdk/system/dialog.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 172-173,222
+sdk/system/windows/internal/not-responding.test.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 1-29
+apps/legacy-classic-worker-syntax.test.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 14
+sdk/system/windows/internal/responsiveness-prompt.test.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 1-81
+vite.config.mts
+  s_b651f3ce5be8bc::t_cee14627a06d58 112
+sdk/gui/internal/mounted-window-state.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 80
+sdk/system/dialog/internal/open-dialog.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 152,170,425,434,540-541,637,655
+blog/feed.xml
+  s_b651f3ce5be8bc::t_cee14627a06d58 8-22,72-85
+sdk/gui/internal/mounted-window-state.test.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 17
+sdk/platform/renderer/accessible-tree.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 77,283
+sw.js
+  s_b651f3ce5be8bc::t_cee14627a06d58 202
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 1,78
+blog/2026-10-26-a-window-can-keep-its-picture.md
+  s_b651f3ce5be8bc::t_cee14627a06d58 72-97
+sdk/gui/internal/window-frame/frame-node.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 1,59,90-111,113
+sdk/wren/generated/system/dialog/host.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 79,182
+sdk/gui/internal/widgets/window.test.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 329,989-1009
+  s_b651f3ce5be8bc::t_8211f7dfac8f2d 1010
+sdk/platform/transpile.test.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 2,29-95
+apps/calc/skia-renderer.test.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 646,741
+sdk/platform/renderer/window-frame-contract.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 346-347
+sdk/platform/transpile.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 23-25
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 473-494,840,868,1515,1582
+sdk/platform/renderer/skia-renderer.ts
+  s_b651f3ce5be8bc::t_250d922d621858 1016
+  s_b651f3ce5be8bc::t_cee14627a06d58 143,925-927,963,974-977,1013-1015,1017,1074-1121,1131-1134,1138,1143-1181,1768,3035,7636
+sdk/system/windows/internal/responsiveness-prompt.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 1-44
+scripts/check-ts-import-extensions.mjs
+  s_b651f3ce5be8bc::t_cee14627a06d58 62
+sdk/system/windows/internal/responsiveness.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 1-104
+sdk/platform/window-work.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 1-20
+sdk/gui/widget-kernel.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 377,2497
+sdk/system/windows/internal/responsiveness.test.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 1-170
+sdk/platform/renderer/skia-progress.test.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 247
+sdk/system/windows/internal/not-responding.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 1-97
+sdk/platform/renderer/skia-picture-cache.test.ts
+  s_b651f3ce5be8bc::t_cee14627a06d58 3,31,182-212,220-269
+  s_b651f3ce5be8bc::t_58ba7dc4fecff4 270-271
+apps/help/sdk-index.json
+  s_b651f3ce5be8bc::t_45430806f179f4 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "594f097fc94a6caf0d7e5c1a5f53c64f13191490",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

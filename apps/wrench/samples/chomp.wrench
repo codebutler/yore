@@ -74,40 +74,44 @@ forms:
         KeyDown: formKeyDown
         Load: formLoad
     controls:
+      - id: c_toolbar
+        type: Toolbar
+        name: toolbar
+        x: 0
+        y: 0
+        width: 640
+        height: 34
+        tabIndex: 0
+        props:
+          widthSizing: fill
       - id: c_new
         type: Button
         name: newButton
-        x: 8
-        y: 4
-        width: 90
+        width: 30
         height: 26
-        tabIndex: 0
+        tabIndex: 1
+        parent: c_toolbar
         handlers:
           Click: newClick
         props:
-          text: New Game
+          text: ""
+          iconName: reload
+          look: tool
+          tooltip: New Game
       - id: c_pause
         type: Button
         name: pauseButton
-        x: 104
-        y: 4
-        width: 70
+        width: 30
         height: 26
-        tabIndex: 1
+        tabIndex: 2
+        parent: c_toolbar
         handlers:
           Click: pauseClick
         props:
-          text: Pause
-      - id: c_score
-        type: Text
-        name: scoreText
-        x: 184
-        y: 9
-        width: 180
-        height: 20
-        tabIndex: 2
-        props:
-          text: Score 0
+          text: ""
+          iconName: pause
+          look: tool
+          tooltip: Pause
       - id: c_board
         type: Canvas
         name: board
@@ -122,6 +126,26 @@ forms:
         props:
           heightSizing: fill
           widthSizing: fill
+      - id: c_status
+        type: StatusBar
+        name: statusBar
+        x: 0
+        y: 454
+        width: 640
+        height: 26
+        tabIndex: 4
+        props:
+          widthSizing: fill
+      - id: c_score
+        type: Text
+        name: scoreText
+        width: 200
+        height: 20
+        tabIndex: 5
+        parent: c_status
+        props:
+          text: SCORE 0 / 0
+          verticalAlignment: middle
     menus: []
     code: |
       import "gui/form" for Form
@@ -135,8 +159,10 @@ forms:
           board.animate = true
         }
         sync_() {
-          scoreText.text = "Score %(_game.score) / %(_game.total)"
-          pauseButton.text = _game.paused ? "Resume" : "Pause"
+          scoreText.text = "SCORE %(_game.score) / %(_game.total)"
+          var over = _game.phase != "playing"
+          pauseButton.iconName = over || _game.paused ? "play" : "pause"
+          pauseButton.tooltip = over ? "New Game" : (_game.paused ? "Resume" : "Pause")
         }
         newClick(e as Any) {
           _game.reset()
@@ -166,6 +192,7 @@ modules:
       import "gui/drawing" for Paint, Painter
       import "std/color" for Color
       import "std/font" for Font
+      import "system/audio" for Audio
       import "system/screen" for Screen
       import "random" for Random
 
@@ -186,6 +213,7 @@ modules:
         _remaining as Num
         _phase as String
         _paused as Bool
+        _bite as Num
 
         construct new(desktop as Bool) {
           _desktop = desktop
@@ -203,6 +231,7 @@ modules:
           _remaining = 0
           _phase = "playing"
           _paused = false
+          _bite = 0
         }
         score { _score }
         total { _total }
@@ -299,6 +328,29 @@ modules:
           _score = 0
           _phase = "playing"
           _paused = false
+          sound_("start")
+        }
+        // Each cue is a few synthesized tones on the desktop's sound.
+        sound_(cue as String) {
+          var at = Audio.now()
+          if (cue == "bite") {
+            // The chomp alternates two pitches, pellet to pellet.
+            _bite = 1 - _bite
+            Audio.tone({"freq": _bite == 0 ? 520 : 390, "endFreq": _bite == 0 ? 390 : 520,
+              "duration": 0.05, "volume": 0.05, "type": "square"})
+          } else if (cue == "start") {
+            var notes = [262, 330, 392, 523]
+            for (i in 0...4) Audio.tone({"freq": notes[i], "duration": 0.07, "volume": 0.06,
+              "type": "square", "at": at + i * 0.08})
+          } else if (cue == "caught") {
+            Audio.tone({"freq": 700, "endFreq": 70, "duration": 0.7, "volume": 0.1, "type": "sawtooth"})
+          } else if (cue == "won") {
+            var notes = [523, 659, 784, 1047, 784, 1047]
+            for (i in 0...6) Audio.tone({"freq": notes[i], "duration": 0.1, "volume": 0.08,
+              "type": "triangle", "at": at + i * 0.1})
+          } else if (cue == "pause") {
+            Audio.tone({"freq": 880, "duration": 0.04, "volume": 0.05, "type": "triangle"})
+          }
         }
         key(key as String) {
           if (_phase != "playing") {
@@ -306,7 +358,7 @@ modules:
             return
           }
           if (key == " ") {
-            _paused = !_paused
+            pause()
             return
           }
           if (_paused) return
@@ -319,6 +371,9 @@ modules:
           if (dx != 0 || dy != 0) {
             _player["qx"] = dx
             _player["qy"] = dy
+            // A new direction is a new decision: a player standing still at
+            // a cell it already decided would otherwise never turn.
+            _player["decided"] = -1
           }
         }
         pause() {
@@ -327,6 +382,7 @@ modules:
             return
           }
           _paused = !_paused
+          sound_("pause")
         }
         align_(coordinate as Num) {
           var cell = (coordinate - _cell / 2) / _cell
@@ -431,8 +487,10 @@ modules:
             _pellets[index] = false
             _score = _score + 1
             _remaining = _remaining - 1
+            sound_("bite")
             if (_remaining == 0) {
               _phase = "won"
+              sound_("won")
               return
             }
           }
@@ -442,6 +500,7 @@ modules:
             var dy = ghost["y"] - _player["y"]
             if (dx * dx + dy * dy < 24 * 24) {
               _phase = "gameover"
+              sound_("caught")
               return
             }
           }
@@ -517,8 +576,21 @@ tests:
           var form = TestRun.open("ChompWindow")
           form.paint("board")
           form.click("pauseButton")
-          Expect.value(form["pauseButton"].text).toEqual("Resume")
+          Expect.value(form["pauseButton"].iconName).toEqual("play")
+          Expect.value(form["pauseButton"].tooltip).toEqual("Resume")
           form.click("newButton")
-          Expect.value(form["pauseButton"].text).toEqual("Pause")
+          Expect.value(form["pauseButton"].iconName).toEqual("pause")
+          Expect.value(form["scoreText"].text.startsWith("SCORE 0 / ")).toEqual(true)
+        }
+        it.should("turn a standing player with one key") {
+          var form = TestRun.open("ChompWindow")
+          form.paint("board")
+          // A few frames first: the player settles on its cell, standing still.
+          for (i in 0...3) form.frame("board", 0.016)
+          var before = form.paint("board").circles[0]
+          form.press("ArrowLeft")
+          for (i in 0...20) form.frame("board", 0.016)
+          var after = form.paint("board").circles[0]
+          Expect.value(after.x < before.x - 20).toEqual(true)
         }
       }

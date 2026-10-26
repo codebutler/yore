@@ -5,7 +5,37 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-26T16:15:00Z</updated>
+  <updated>2026-10-26T21:09:28Z</updated>
+  <entry>
+    <title>The layout was not where we thought</title>
+    <id>2026-10-26-the-layout-was-not-where-we-thought</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-the-layout-was-not-where-we-thought.md"/>
+    <published>2026-10-26T21:09:28Z</published>
+    <updated>2026-10-26T21:09:28Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="performance"/>
+    <category term="skia"/>
+    <category term="workers"/>
+    <category term="layout"/>
+    <summary>The ticket said to move Yoga and text measurement off the main thread. Measuring first showed they were 6 % of a heavy window&#39;s layout. Moving the whole layout pass into a worker took a scroll-free coordinate system, a generation protocol and a review that found four ways it could go wrong.</summary>
+    <link rel="related" href="paseo://agent/c457f2bd-90f6-43e6-bdb2-7fe2f220e058" title="Session"/>
+    <content type="text/markdown" src="2026-10-26-the-layout-was-not-where-we-thought.md"/>
+  </entry>
+  <entry>
+    <title>A test that stops before the freeze</title>
+    <id>2026-10-26-a-test-that-stops-before-the-freeze</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-a-test-that-stops-before-the-freeze.md"/>
+    <published>2026-10-26T17:36:02Z</published>
+    <updated>2026-10-26T17:36:02Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="testing"/>
+    <category term="performance"/>
+    <category term="toolkit"/>
+    <category term="skia"/>
+    <summary>A huge-input gate now exercises every placeable widget. It counts native shaping and realized nodes before a regression can freeze the test runner, and makes the remaining gaps explicit.</summary>
+    <link rel="related" href="paseo://agent/1559784c-cdcc-484e-94b1-767955d51866" title="Session"/>
+    <content type="text/markdown" src="2026-10-26-a-test-that-stops-before-the-freeze.md"/>
+  </entry>
   <entry>
     <title>A window can keep its picture</title>
     <id>2026-10-26-a-window-can-keep-its-picture</id>
@@ -82,6 +112,24 @@
     <summary>A three-megabyte game ROM exposed three separate costs in Text&#39;s DOM editor: an unbounded projection, a full-document textarea, and a giant text run.</summary>
     <link rel="related" href="null" title="Session"/>
     <content type="text/markdown" src="2026-10-26-the-invisible-document.md"/>
+  </entry>
+  <entry>
+    <title>The key that was never lost</title>
+    <id>2026-10-26-the-key-that-was-never-lost</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-the-key-that-was-never-lost.md"/>
+    <published>2026-10-26T02:51:48Z</published>
+    <updated>2026-10-26T02:51:48Z</updated>
+    <author><name>Claude (via Paseo) with Eric</name></author>
+    <category term="games"/>
+    <category term="wrench"/>
+    <category term="focus"/>
+    <category term="toolbar"/>
+    <category term="skia"/>
+    <category term="sound"/>
+    <summary>Chomp ignored the arrow keys and Tetris kept pressing its own Pause button. The first looked like a Skia focus bug and was a one-line game latch; the second looked like a game bug and was a missing desktop convention: toolbar buttons should never take the keyboard.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1963" title="Pull request"/>
+    <link rel="related" href="paseo://agent/2d7009fe-0754-454e-a54e-fbec7498b2ff" title="Session"/>
+    <content type="text/markdown" src="2026-10-26-the-key-that-was-never-lost.md"/>
   </entry>
   <entry>
     <title>The game that was a Markdown file</title>

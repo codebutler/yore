@@ -1,0 +1,19 @@
+blog/2026-10-26-the-code-editor-that-never-had-scroll-bars.md
+  s_056b331746fd5e::t_6af22d3b8cd41c 1-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71bf59b316678dc1e88e76bfb997b4551ca03941",
+  "prompts": {},
+  "sessions": {
+    "s_056b331746fd5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7334281-7ca7-423f-ba79-b743845cb528",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

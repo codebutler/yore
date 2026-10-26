@@ -84,8 +84,11 @@ export interface AnyControlInstance {
   /** Set a stored value (and repaint). */
   set(prop: string, value: PropValue): void;
   /** Show the control's state looks (Hover, Pressed, Selected, Focused) over
-   *  the widget's own state styles; `{}` shows the widget's own. Idempotent.
-   *  A form's builds call it with the control's stored looks. */
+   *  the widget's own state styles; `{}` shows the widget's own. Looks equal
+   *  to the ones shown paint nothing. In run mode call it once at build,
+   *  before program code runs: a later call discards state styles the code
+   *  made (`.hover`, `.selectedStyle`…). A form's builds call it with the
+   *  control's stored looks. */
   setStates(states: StateLooks): void;
   /** Paint the widget as if it were in `state` (a designer's preview of that
    *  state's look); `null` puts it back to what it really is. Confined to the

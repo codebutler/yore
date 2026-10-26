@@ -649,7 +649,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
     }
     if (mode === "design") designOutline(widget);
     // The widget's own state styles, as the props left them.
-    const states = stateStyles(widget);
+    const states = stateStyles(widget, String(props.name ?? "?"));
     const handle = wrapWidget.wrap(widget);
     return {
       widget,

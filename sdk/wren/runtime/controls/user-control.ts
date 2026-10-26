@@ -165,7 +165,7 @@ export function surfaceInstance(
 ): AnyControlInstance {
   const values: Record<string, PropValue> = { ...props };
   // Its Box is the control's whole surface: looks go on it like any widget's.
-  const states = stateStyles(widget);
+  const states = stateStyles(widget, String(props.name ?? "?"));
   return {
     widget,
     setStates: states.set,

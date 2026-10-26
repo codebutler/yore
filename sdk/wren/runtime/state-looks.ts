@@ -101,6 +101,22 @@ export function stateField(key: string): StateField | undefined {
  *  an empty map is a look not yet given any field. */
 export type StateLooks = Partial<Record<StateName, Readonly<Record<string, PropValue>>>>;
 
+/** Whether two sets of looks say the same thing: the same states, each with
+ *  the same fields and values (field order is not meaning). */
+export function sameStateLooks(a: StateLooks, b: StateLooks): boolean {
+  if (a === b) return true;
+  for (const state of STATE_NAMES) {
+    const x = a[state];
+    const y = b[state];
+    if (x === y) continue;
+    if (!x || !y) return false;
+    const keys = Object.keys(x);
+    if (keys.length !== Object.keys(y).length) return false;
+    for (const key of keys) if (!(key in y) || x[key] !== y[key]) return false;
+  }
+  return true;
+}
+
 /** Whether `value` is something `field` can hold. A colour is only known to
  *  be a string here: the file parser and the form model check it with
  *  `Color` (a bad colour in a file drops the field rather than refusing it). */
@@ -137,8 +153,14 @@ export function stateDebug(message: string): void {
 export function lowerStateLook(fields: Readonly<Record<string, PropValue>>): PaintRefinementState {
   const out: { -readonly [K in keyof PaintRefinementState]: PaintRefinementState[K] } = {};
   for (const [key, value] of Object.entries(fields)) {
-    const field = value === null ? undefined : stateField(key);
-    if (value === null || !field || !stateValueFits(field, value)) continue;
+    if (value === null) continue;
+    const field = stateField(key);
+    if (!field || !stateValueFits(field, value)) {
+      stateDebug(
+        `${key}: ${JSON.stringify(value)} does not fit ${field?.label ?? "any field"}; skipped.`,
+      );
+      continue;
+    }
     const color = field.kind === "color" ? Color.parse(String(value)) : null;
     if (field.kind === "color" && color === null) {
       stateDebug(`${key} is not a colour; skipped.`);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { composeStates, lowerStateLook } from "./state-looks.ts";
+import { composeStates, lowerStateLook, sameStateLooks } from "./state-looks.ts";
 import { Color } from "../../std/color.ts";
 import { colorThemeValue } from "../../platform/renderer/color-value.ts";
 
@@ -64,5 +64,23 @@ describe("composeStates", () => {
   test("no looks is the widget's own states", () => {
     const base = { focus: { opacity: 0.9 } };
     expect(composeStates(base, {})).toEqual(base);
+  });
+});
+
+describe("sameStateLooks", () => {
+  test("equal looks are the same whatever their field order or identity", () => {
+    expect(sameStateLooks({}, {})).toBe(true);
+    expect(sameStateLooks({ hover: {} }, { hover: {} })).toBe(true);
+    expect(
+      sameStateLooks({ hover: { a: 1, b: true } as never }, { hover: { b: true, a: 1 } as never }),
+    ).toBe(true);
+  });
+
+  test("a different state, field or value is a different look", () => {
+    expect(sameStateLooks({}, { hover: {} })).toBe(false);
+    expect(sameStateLooks({ hover: {} }, { pressed: {} })).toBe(false);
+    expect(sameStateLooks({ hover: { opacity: 0.5 } }, { hover: { opacity: 0.6 } })).toBe(false);
+    expect(sameStateLooks({ hover: { opacity: 0.5 } }, { hover: {} })).toBe(false);
+    expect(sameStateLooks({ hover: { opacity: 0.5 } }, { hover: { underline: true } })).toBe(false);
   });
 });

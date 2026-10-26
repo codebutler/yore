@@ -14,6 +14,7 @@ import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
 import { Color, type Widget } from "../../../gui/toolkit.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import type { PropValue } from "../form-model.ts";
 
 /** A value for a row other than its default, of the row's kind. */
@@ -583,6 +584,26 @@ describe("state looks on a control's widget", () => {
     const once = control.widget.state.paint.states;
     control.setStates({ pressed: { opacity: 0.5 } });
     expect(control.widget.state.paint.states).toEqual(once);
+    control.dispose();
+  });
+
+  test("setStates with looks equal to the ones shown paints nothing (the designer re-pushes on every tick)", () => {
+    const control = BUILTIN_CONTROLS.type("Text").build("design", {});
+    const paint = spyOn(widgetKernel(control.widget), "paint");
+    control.setStates({});
+    expect(paint).toHaveBeenCalledTimes(0);
+    control.setStates({ hover: { foreground: "accent", underline: true } });
+    expect(paint).toHaveBeenCalledTimes(1);
+    // A fresh object with the same looks, fields in another order.
+    control.setStates({ hover: { underline: true, foreground: "accent" } });
+    expect(paint).toHaveBeenCalledTimes(1);
+    control.setStates({ hover: { foreground: "accent", underline: false } });
+    expect(paint).toHaveBeenCalledTimes(2);
+    control.setStates({});
+    expect(paint).toHaveBeenCalledTimes(3);
+    control.setStates({});
+    expect(paint).toHaveBeenCalledTimes(3);
+    paint.mockRestore();
     control.dispose();
   });
 

@@ -13,10 +13,18 @@ import type { Widget } from "../../../gui/toolkit.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { setPreviewState } from "../../../gui/internal/preview-state.ts";
 import type { NamedPaintStates } from "../../../platform/renderer/types.ts";
-import { composeStates, stateDebug, type StateLooks, type StateName } from "../state-looks.ts";
+import {
+  composeStates,
+  sameStateLooks,
+  stateDebug,
+  type StateLooks,
+  type StateName,
+} from "../state-looks.ts";
 
 export interface StateStyles {
-  /** Show these looks (idempotent; `{}` shows the widget's own states). */
+  /** Show these looks (`{}` shows the widget's own states). Looks equal to
+   *  the ones shown paint nothing: the designer pushes every control's on
+   *  every document change. */
   set(looks: StateLooks): void;
   /** Paint the widget as if it were in `state` (null: as it really is). */
   preview(state: StateName | null): void;
@@ -25,20 +33,22 @@ export interface StateStyles {
   reface(change: () => void): void;
 }
 
-export function stateStyles(widget: Widget): StateStyles {
+/** `name` is the control's, for the debug line only. */
+export function stateStyles(widget: Widget, name: string): StateStyles {
   const kernel = widgetKernel(widget);
   const current = (): NamedPaintStates => ({ ...kernel.state.paint.states });
   let base = current();
   let looks: StateLooks = {};
   const write = () => {
     const states = composeStates(base, looks);
-    stateDebug(`built ${JSON.stringify(states)}`);
+    stateDebug(`built ${name}: ${JSON.stringify(states)}`);
     // `paint` drops a key set to undefined: no states at all is none.
     kernel.paint({ states: Object.keys(states).length ? states : undefined });
   };
   const shown = () => Object.keys(looks).length > 0;
   return {
     set(next) {
+      if (sameStateLooks(looks, next)) return;
       looks = next;
       write();
     },

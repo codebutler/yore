@@ -71,7 +71,12 @@ import {
   type ProcedureKind,
 } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects } from "../../sdk/wren/runtime/prelude.ts";
-import { STATE_LABELS, stateField, type StateName } from "../../sdk/wren/runtime/state-looks.ts";
+import {
+  STATE_LABELS,
+  stateDebug,
+  stateField,
+  type StateName,
+} from "../../sdk/wren/runtime/state-looks.ts";
 import { ensureImports, typeClassNames } from "../../sdk/wren/language/type-imports.ts";
 import { importInsertion } from "../../sdk/wren/language/imports.ts";
 import { tokenize } from "../../sdk/wren/outline.ts";
@@ -1606,6 +1611,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       // One step: rewind to where the gesture started, record, land the value.
       commit(base, PREVIEW);
       const stateKey = parseStatePropertyKey(key);
+      if (stateKey)
+        stateDebug(
+          `edit ${stateKey.state}.${stateKey.field} = ${JSON.stringify(value)} on ${ids.join(",")}`,
+        );
       record(
         next,
         stateKey
@@ -1625,7 +1634,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const current = doc.get();
       let next = current;
       for (const id of ids) next = setStateLookIn(next, id, state, on);
-      if (next !== current) record(next, `${on ? "Add" : "Remove"} ${STATE_LABELS[state]} Look`);
+      if (next !== current) {
+        stateDebug(`${on ? "add" : "remove"} ${state} look on ${ids.join(",")}`);
+        record(next, `${on ? "Add" : "Remove"} ${STATE_LABELS[state]} Look`);
+      }
       return null;
     },
     hasStateLook(state) {

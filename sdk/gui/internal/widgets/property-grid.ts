@@ -95,6 +95,7 @@ import {
   windowColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { describeDockLayout } from "../dock-layout-model.ts";
 
 /** What a property row reads and writes. */
 export type PropertyValue = string | number | boolean;
@@ -216,6 +217,15 @@ export interface PathPropertySpec extends PropertySpecBase {
   readonly kind: "path";
 }
 
+/** A DockLayout's arrangement, as `serialize` writes it — a summary
+ *  ("2 docked, 1 auto-hidden") plus a "…" button that asks the host to
+ *  edit it graphically (`onEditValue`). Without a handler it is a
+ *  multi-line text row. */
+export interface DockLayoutPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
+  readonly kind: "dockLayout";
+}
+
 /** A length with a sizing mode beside it — Figma's W/H field: the number
  *  (this row's key) and a compact Fixed / Hug / Fill dropdown that edits
  *  ANOTHER key (`modeKey`), each change its own edit. The number is only
@@ -270,7 +280,8 @@ export type PropertySpec =
   | FontPropertySpec
   | IconPropertySpec
   | ListPropertySpec
-  | PathPropertySpec;
+  | PathPropertySpec
+  | DockLayoutPropertySpec;
 
 /** One category and the rows under it. `content` is the composition slot for
  *  the affordances a property row cannot express (an align bar, a row of style
@@ -334,6 +345,15 @@ export interface PropertyPathRequest {
   /** The row's key: answer with `pathPicked(key, path)`. */
   readonly key: string;
   /** The row's current value, where a picker may start. */
+  readonly current: string;
+}
+
+/** A row the host edits in a window of its own (a `dockLayout` row's "…",
+ *  `onEditValue`). */
+export interface PropertyValueRequest {
+  /** The row's key: answer with `valueEdited(key, value)`. */
+  readonly key: string;
+  /** The row's current value, where the editor starts. */
   readonly current: string;
 }
 
@@ -412,6 +432,7 @@ export class PropertyGrid extends Box {
   #onSelect: ((key: string | null) => void) | null = null;
   #onEdit: ((edit: PropertyEdit) => void) | null = null;
   #onPickPath: ((request: PropertyPathRequest) => void) | null = null;
+  #onEditValue: ((request: PropertyValueRequest) => void) | null = null;
   /** The row currently taking keystrokes. Its values echo must not replace them. */
   #draftKey: string | null = null;
 
@@ -605,6 +626,22 @@ export class PropertyGrid extends Box {
    *  as typing it would (one `commit` edit). */
   pathPicked(key: string, path: string): this {
     this.#emit(key, path, "commit");
+    return this;
+  }
+
+  /** A `dockLayout` row's "…" button (or Enter on the row) was pressed:
+   *  open an editor, then hand the result to `valueEdited` (nothing, when
+   *  the user cancelled). Without a handler, such rows are multi-line text —
+   *  give it before the sections. */
+  onEditValue(handler: (request: PropertyValueRequest) => void): this {
+    this.#onEditValue = handler;
+    return this;
+  }
+
+  /** The answer to `onEditValue`: commits `value` as the row's value (one
+   *  `commit` edit). */
+  valueEdited(key: string, value: string): this {
+    this.#emit(key, value, "commit");
     return this;
   }
 
@@ -949,8 +986,9 @@ export class PropertyGrid extends Box {
   /** Go into the value: text-shaped editors select their text. */
   #edit(key: string): boolean {
     // A formula-only row's "editor" is the host's formula popover.
-    if (this.#rowList.get().find((r) => r.key === key)?.spec.kind === "formula")
-      return this.editFormula(key);
+    const kind = this.#rowList.get().find((r) => r.key === key)?.spec.kind;
+    if (kind === "formula") return this.editFormula(key);
+    if (kind === "dockLayout" && this.#onEditValue) return this.#requestValue(key);
     const editor = this.#editors.get(key);
     if (!editor) return false;
     this.#reveal(key);
@@ -1043,6 +1081,8 @@ export class PropertyGrid extends Box {
         return this.#listEditor(spec);
       case "path":
         return this.#pathEditor(spec);
+      case "dockLayout":
+        return this.#dockLayoutEditor(spec);
       case "size":
         return this.#sizeEditor(spec);
       case "segmented":
@@ -1275,7 +1315,7 @@ export class PropertyGrid extends Box {
   }
 
   /** One line at rest; grows to four while it has focus. */
-  #multilineEditor(spec: MultilinePropertySpec): TextArea {
+  #multilineEditor(spec: MultilinePropertySpec | DockLayoutPropertySpec): TextArea {
     const area = cellField(new TextArea()).rows(1).autoGrow(1).resizable("none").padY(1);
     area.onFocus(() => area.autoGrow(4));
     area.onBlur(() => area.autoGrow(1));
@@ -1372,6 +1412,36 @@ export class PropertyGrid extends Box {
       .ariaLabel(`Choose ${spec.label}`)
       .onClick(() => pick({ key: spec.key, current: String(this.#shown(spec.key) ?? "") }));
     return [input, browse];
+  }
+
+  /** A summary of the arrangement plus the host's editor. */
+  #dockLayoutEditor(spec: DockLayoutPropertySpec): TextArea | readonly Widget[] {
+    if (!this.#onEditValue) return this.#multilineEditor(spec);
+    const summary = this.#emphasis(
+      new Text().style("inline").padX(4).ellipsis().minW(0).grow(),
+      spec.key,
+    );
+    summary.own(
+      effect(() => {
+        const value = this.#shown(spec.key);
+        summary.text(value === undefined ? "" : describeDockLayout(String(value)));
+      }),
+    );
+    const open = moreButton()
+      .tooltip(`Edit ${spec.label}`)
+      .ariaLabel(`Edit ${spec.label}`)
+      .onClick(() => {
+        this.#requestValue(spec.key);
+      });
+    return [summary, open];
+  }
+
+  #requestValue(key: string): boolean {
+    const ask = this.#onEditValue;
+    if (!ask || this.#mixed.get().has(key)) return false;
+    this.#reveal(key);
+    ask({ key, current: String(this.#values.get()[key] ?? "") });
+    return true;
   }
 
   #fontEditor(spec: FontPropertySpec): readonly Widget[] {

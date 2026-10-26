@@ -1021,6 +1021,28 @@ export function reconcile(
   return next;
 }
 
+/** A one-line account of a serialized arrangement, for a Properties row:
+ *  "2 docked, 1 auto-hidden, 1 closed". The empty text is the default
+ *  arrangement; text that does not parse says so. */
+export function describeDockLayout(text: string): string {
+  if (!text.trim()) return "(Default)";
+  const unreadable = dockLayout(CENTER);
+  const value = parse(text, unreadable);
+  if (value === unreadable) return "(Unreadable)";
+  const parts: string[] = [];
+  const count = (n: number, what: string) => {
+    if (n) parts.push(`${n} ${what}`);
+  };
+  count(panelsIn(value.root).length, "docked");
+  count(
+    SIDES.reduce((n, side) => n + value.autoHide[side].length, 0),
+    "auto-hidden",
+  );
+  count(value.floating.length, "floating");
+  count(value.hidden.length, "closed");
+  return parts.length ? parts.join(", ") : "Center only";
+}
+
 // ── Serialize / parse ───────────────────────────────────────────────────────
 
 export function serialize(value: DockLayoutValue): string {

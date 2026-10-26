@@ -9,6 +9,7 @@ import {
   autoHideExtent,
   autoHideSideOf,
   closePanel,
+  describeDockLayout,
   dockCenter,
   dockLayout,
   dockPanel,
@@ -1094,4 +1095,15 @@ test("a layout persisted before the split-core extraction reads back unchanged",
   expect(value).not.toBe(fallback);
   expect(serialize(value)).toBe(stored);
   expect(normalize(value)).toBe(value);
+});
+
+test("describeDockLayout counts where each panel is", () => {
+  expect(describeDockLayout("")).toBe("(Default)");
+  expect(describeDockLayout("not json")).toBe("(Unreadable)");
+  expect(describeDockLayout(serialize(dockLayout(dockCenter())))).toBe("Center only");
+  const value = closePanel(
+    pinPanel(dockLayout(dockSplit("x", [dockTabs(["a", "b", "c"]), dockCenter()], [160, 1])), "b"),
+    "c",
+  );
+  expect(describeDockLayout(serialize(value))).toBe("1 docked, 1 auto-hidden, 1 closed");
 });

@@ -59,3 +59,17 @@ test("a Wrap entry carries its Start menu choice in YAML", async () => {
   expect(installedWrapRows("/Apps/Accessories/Calc.wap", project)[0]?.[1].startMenu).toBe(false);
   expect(serializeProject(project)).toContain("startMenu: false");
 });
+
+test("a Wrap's scheme belongs to its window app alone", async () => {
+  for (const sample of SAMPLES.filter((entry) => entry.category === "games")) {
+    const source = await readFile(
+      new URL(`../apps/wrench/samples/${sample.file}`, import.meta.url),
+      "utf8",
+    );
+    const project = parseProject(source);
+    const rows = installedWrapRows(`/Apps/Games/${sample.title}.wap`, project);
+    const claimants = rows.filter(([, row]) => row.scheme).map(([id]) => id);
+    if (!project.project.app.scheme) expect(claimants).toEqual([]);
+    else expect(claimants).toEqual([`${project.project.app.scheme}-app`]);
+  }
+});

@@ -858,6 +858,7 @@ export function rowType(types: ControlRegistry, control: ControlSpec, key: strin
   switch (spec?.kind) {
     case "text":
     case "multiline":
+    case "dockLayout":
       return { kind: "class", name: "String" };
     case "number":
       return { kind: "class", name: "Num" };

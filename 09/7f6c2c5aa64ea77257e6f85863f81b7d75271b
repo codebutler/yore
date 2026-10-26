@@ -1,0 +1,35 @@
+vendor/projectm/COPYING
+  s_7f3554450b605a::t_b1302f353ded4c 1-483
+vendor/projectm/SOURCE.md
+  s_7f3554450b605a::t_87488448f3a123 1-112
+vendor/projectm/build.sh
+  s_7f3554450b605a::t_46de7d8e25c315 1-284
+vendor/projectm/projectm.mjs
+  s_7f3554450b605a::t_f2bd91eca51dc0 1-3
+vendor/projectm/shim.c
+  s_5f8473e8334782::t_a6fc7d27e82338 1-140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "097f6c2c5aa64ea77257e6f85863f81b7d75271b",
+  "prompts": {},
+  "sessions": {
+    "s_5f8473e8334782": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94113396-f350-47db-92af-1dfbffdbd79f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7f3554450b605a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d8f40c53-a374-407d-8341-7a02c28e2546",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

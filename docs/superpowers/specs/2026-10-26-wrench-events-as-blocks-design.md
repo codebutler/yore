@@ -1,6 +1,6 @@
 # Wrench form events as ordinary event blocks
 
-**Status:** proposal. **Goal:** the Wren runtime (`sdk/wren/runtime/runtime.ts`)
+**Status:** proposal (#1977). **Goal:** the Wren runtime (`sdk/wren/runtime/runtime.ts`)
 stops running its own event system. A Wrench form's handlers become what a
 Scribe script or a droplet already uses: `on<Event>` blocks on generated
 widget handles, delivered by the bindings layer (`sdk/wren/bindings/dispatch.ts`).

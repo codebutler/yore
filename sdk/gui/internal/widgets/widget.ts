@@ -2811,9 +2811,10 @@ export class Widget extends WidgetNode {
 
   /** The widget scrolled: where its content is scrolled to, and its size. */
   onScroll(handler: (sample: ScrollSample) => void): this {
-    return this.onScrollEvent((event) =>
-      handler({ left: event.left, top: event.top, width: event.width, height: event.height }),
-    );
+    return this.onScrollEvent((event) => {
+      if (event.id !== this.id) return;
+      handler({ left: event.left, top: event.top, width: event.width, height: event.height });
+    });
   }
 
   /** A pointer entered, moved over, pressed, released or left the widget. */

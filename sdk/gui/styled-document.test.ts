@@ -116,6 +116,18 @@ describe("MarkdownView", () => {
     expect(texts(view)).not.toContain("Section 0");
     expect(texts(view).some((text) => text.startsWith("Section "))).toBe(true);
     expect(view.childNodes.length).toBeLessThan(102);
+    const visibleAfterScroll = texts(view);
+    const nestedScroller = new Box().scrollX();
+    scroller.child(nestedScroller);
+    renderer.emit({
+      type: "scroll",
+      id: nestedScroller.id,
+      left: 50,
+      top: 0,
+      width: 400,
+      height: 100,
+    });
+    expect(texts(view)).toEqual(visibleAfterScroll);
     environment.dispose();
   });
 

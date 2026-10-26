@@ -1,0 +1,28 @@
+sdk/gui/internal/widgets/design-surface.ts
+  s_b728a7805eb190::t_91bc01f8053790 984-985
+  s_b728a7805eb190::t_923dd6781a1dd8 986-988,1054-1056
+sdk/gui/internal/widgets/design-surface.test.ts
+  s_b728a7805eb190::t_5abb15e2f7f93b 643
+  s_b728a7805eb190::t_e030e0d56e862d 647-668
+  s_b728a7805eb190::t_76056772ca51e0 644-646
+apps/wrench/store.test.ts
+  s_b728a7805eb190::t_e030e0d56e862d 2-8,77-78,80
+  s_b728a7805eb190::t_91bc01f8053790 324-327
+  s_b728a7805eb190::t_80f072df8382c5 69-76,79,81-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0cdece9b78116ae6faefcd089a888894cde548d7",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

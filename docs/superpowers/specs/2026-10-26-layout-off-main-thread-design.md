@@ -67,11 +67,11 @@ read the last completed output
 - **Escalation, not migration.** A window moves to the worker when its scene
   is large before it is laid out (≥ 1,500 widgets, ~55 ms at the measured
   ~37 µs per node per pass) or when one of its synchronous flushes took
-  ≥ 16 ms. It stays escalated for the rest of its life (no flapping). The
+  ≥ 33 ms (two frames; § 17). It stays escalated for the rest of its life (no flapping). The
   taskbar (78 nodes, worst flush 1.9 ms), Settings (174 nodes, 6 ms), Help
   (326 nodes, 15.5 ms cold) never escalate; Glyphs (5,493 nodes) escalates
   before its first layout; a mid-sized window such as Wrench's form designer
-  (673 nodes) escalates only once one of its flushes actually exceeds 16 ms.
+  (673 nodes) escalates only once one of its flushes actually exceeds 33 ms.
 - **A renderer setting:** `localStorage["yore.skia.layoutThread"]` =
   `"auto"` (the policy above), `"always"` (every window), `"off"` (today).
   The default is decided by the Phase 2 measurements (§ 15); the browser Skia
@@ -358,8 +358,9 @@ seen painted.
      by `(id, focusRevision)`: the caret rect is then sent to the text input.
      If another focus request wins first (the revision moved) or the node
      leaves the scene, the pending realization is dropped.
-  4. If that delta shows the node hidden after all (resolution hid it), it is
-     blurred the way a focused widget that becomes hidden is.
+  4. If that delta shows the node hidden after all (resolution hid it), the
+     text input is released (no caret rect, inactive) and the widget keeps
+     logical focus, as a focused widget that becomes hidden does today.
   Phase 2 verifies this with an escalated window that focuses a field on its
   first frame and is typed into before its first delta lands.
 - **Caret and selection:** editors (`CodeEditor`, `RichTextEditor`, text
@@ -464,9 +465,10 @@ main: each thread has its own wasm instance. It shares the **bytes**:
 
 - `init` carries the same `NativeFontAssets` `SkiaText` was built from (the
   object `skia-measure-thread.ts` already sends its worker: 3.73 MB of core
-  faces, copied once per worker), and the page's compiled CanvasKit module
-  when it is ready (`kitModule()`), so a worker instantiates instead of
-  compiling (31 ms vs 48 ms ready).
+  faces, copied once per worker). The worker compiles its own CanvasKit
+  (48 ms to ready; the page's compiled module would make it 31 ms, but
+  `drawing/kit-module.ts` reads localStorage, which the renderer's import
+  graph may not reach — `check-calculator-imports`; § 17).
 - **Later registrations are forwarded.** `SkiaText.registerFallbackFont` (the
   CJK and emoji faces the browser host fetches on demand) and
   `replaceFontStacks` (the monospace choice) already bump `fontRevision` and
@@ -537,7 +539,7 @@ last layout and the instrument shows the request's age.
 1. **Mount** (`SkiaWidgetRenderer.mount`): sync. If the root snapshot has
    ≥ 1,500 nodes and the policy is `auto` (or the policy is `always`),
    escalate before the first flush.
-2. **First slow flush:** after a synchronous `SceneLayout.flush` of ≥ 16 ms,
+2. **First slow flush:** after a synchronous `SceneLayout.flush` of ≥ 33 ms,
    escalate. The synchronous output stays as the first completed layout.
 3. **Escalate:** post `mount` (the scene as it is now) and the current
    request; switch `tree.layout` to the `ThreadedSceneLayout`, seeded with the
@@ -630,3 +632,48 @@ the PR says which.
   i.e. today's cost; the instrument names them.
 - **Top-level-await module workers drop early messages** (§ 2.5); the
   handshake is mandatory, and a test posts before `loaded` to keep it so.
+
+## 17. As built (Phase 2)
+
+What the implementation changed from the plan above, and what it measured.
+
+- **Reactive escalation is 33 ms, not 16 ms.** One frame would escalate
+  ordinary windows on a loaded machine (Help's cold layout is 15.5 ms at a
+  load average of 25) and give them a layout's lag for nothing.
+- **Only application windows escalate.** Menus, tooltips and the taskbar
+  are surfaces that must appear laid out on their first frame.
+- **No shared compiled CanvasKit** (§ 9): ready in 43–48 ms per worker.
+- **Two more reads use authored state before a first layout**, as § 6's
+  eligibility does: `readInputAvailability` (a field's "displayed"), and the
+  window open/close effects, which wait for the window's first layout before
+  capturing it instead of forcing one (`skia-window-effects.ts`).
+- **The picture cache (#1985) is told.** A landed delta bumps the tree's
+  layout revision and invalidates through `SkiaTree.invalidate()`, so the
+  window's cached raster never outlives its layout; a threaded window with
+  no layout yet paints nothing.
+- **A settle names its caller** when `yore.skia.layoutThreadDebug` is on. In
+  `always` mode the remaining settles at a window's open are its program's own
+  `measure` (exact by design, § 8); in `auto` mode a Glyphs launch, hover
+  sweep, scroll and search had none.
+
+**A/B on the same script** (HeadlessChrome 155, browser Skia, SwiftShader,
+10 cores, dpr 1, load average 11–19; Glyphs, 5,493 nodes; two runs each,
+`off` is the control):
+
+| | `off` (sync) | `auto` (threaded) |
+|---|---:|---:|
+| launch: Glyphs' main-thread `layout` (window budget) | 265–271 ms | 14–16 ms |
+| launch: longest task / worst frame gap | 657–696 / 667–700 ms | 359–411 / 400–500 ms (first paint, #1985's) |
+| 30 hovers: main-thread flush time | 938–1,026 ms | 132–138 ms |
+| 30 hovers: worst gap / long tasks | 100 ms / 2–3 | 50–67 ms / 0–4 (≤ 54 ms) |
+| 10 scroll steps: `scrollTo` time | 336–371 ms | 103–120 ms |
+| 10 scroll steps: long tasks | 105–124 ms each | 58–69 ms each (paint) |
+| worker layout per request (median / p95) | — | 29–31 / 38–52 ms |
+| request → delta (median) | — | 46–51 ms |
+| verify mode: nodes differing from a main-thread layout | — | 0 (24 verified deltas) |
+| pixels differing after launch (`png-diff.mjs`) | — | 0 |
+
+The remaining launch stall is the first paint of 5,500 tiles; the
+remaining scroll cost is paint. Both are main-thread work this design does
+not move.
+

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="396" viewBox="0 0 760 396" role="img" aria-label="Main-thread self time charged to each desktop root over twelve window resizes, Skia renderer. Resizing the big.md Text window charges it 2,833 ms of 3,004 ms wall time; every other root stays under 28 ms. In the control run, resizing a small.md window charges it 82 ms, while the idle big.md window is still charged 928 ms of painting.">
+<style>
+  svg { background: #fcfcfb; font: 12px ui-sans-serif, system-ui, sans-serif; }
+  .t { fill: #0b0b0b; font-weight: 600; font-size: 13px; }
+  .l { fill: #52514e; }
+  .v { fill: #0b0b0b; font-variant-numeric: tabular-nums; }
+  .b { fill: #2a78d6; }
+  .a { stroke: #d8d7d2; stroke-width: 1; }
+  @media (prefers-color-scheme: dark) {
+    svg { background: #1a1a19; }
+    .t, .v { fill: #f0efec; }
+    .l { fill: #c3c2b7; }
+    .b { fill: #3987e5; }
+    .a { stroke: #3a3936; }
+  }
+</style>
+<line class="a" x1="170" y1="16" x2="170" y2="388"/>
+<text class="t" x="10" y="30">Resize big.md ×12 (3,004 ms wall)</text>
+<text class="l" x="162" y="53" text-anchor="end">Text — big.md</text>
+<path class="b" d="M170,42 H581.5506666666668 Q585.5506666666668,42 585.5506666666668,46 V52 Q585.5506666666668,56 581.5506666666668,56 H170 Z"><title>Text — big.md: 2,833.3 ms</title></path>
+<text class="v" x="591.5506666666668" y="53">2,833.3 ms</text>
+<text class="l" x="162" y="73" text-anchor="end">Clock</text>
+<path class="b" d="M170,62 H172.01666666666665 Q174.03333333333333,62 174.03333333333333,64.01666666666667 V73.98333333333333 Q174.03333333333333,76 172.01666666666665,76 H170 Z"><title>Clock: 27.5 ms</title></path>
+<text class="v" x="180.03333333333333" y="73">27.5 ms</text>
+<text class="l" x="162" y="93" text-anchor="end">Desktop</text>
+<path class="b" d="M170,82 H171.85533333333333 Q173.71066666666667,82 173.71066666666667,83.85533333333333 V94.14466666666667 Q173.71066666666667,96 171.85533333333333,96 H170 Z"><title>Desktop: 25.3 ms</title></path>
+<text class="v" x="179.71066666666667" y="93">25.3 ms</text>
+<text class="l" x="162" y="113" text-anchor="end">Taskbar</text>
+<path class="b" d="M170,102 H171.584 Q173.168,102 173.168,103.584 V114.416 Q173.168,116 171.584,116 H170 Z"><title>Taskbar: 21.6 ms</title></path>
+<text class="v" x="179.168" y="113">21.6 ms</text>
+<text class="l" x="162" y="133" text-anchor="end">Desktop grid</text>
+<path class="b" d="M170,122 H171.47400000000002 Q172.948,122 172.948,123.474 V134.526 Q172.948,136 171.47400000000002,136 H170 Z"><title>Desktop grid: 20.1 ms</title></path>
+<text class="v" x="178.948" y="133">20.1 ms</text>
+<text class="l" x="162" y="153" text-anchor="end">Calc</text>
+<path class="b" d="M170,142 H171.10733333333332 Q172.21466666666666,142 172.21466666666666,143.10733333333334 V154.89266666666666 Q172.21466666666666,156 171.10733333333332,156 H170 Z"><title>Calc: 15.1 ms</title></path>
+<text class="v" x="178.21466666666666" y="153">15.1 ms</text>
+<text class="l" x="162" y="173" text-anchor="end">Vignette</text>
+<path class="b" d="M170,162 H170.5 Q171.0,162 171.0,162.5 V175.5 Q171.0,176 170.5,176 H170 Z"><title>Vignette: 0.9 ms</title></path>
+<text class="v" x="177.0" y="173">0.9 ms</text>
+<text class="t" x="10" y="208">Control: resize small.md ×12 (1,176 ms wall)</text>
+<text class="l" x="162" y="231" text-anchor="end">Text — big.md (idle)</text>
+<path class="b" d="M170,220 H302.048 Q306.048,220 306.048,224 V230 Q306.048,234 302.048,234 H170 Z"><title>Text — big.md (idle): 927.6 ms</title></path>
+<text class="v" x="312.048" y="231">927.6 ms</text>
+<text class="l" x="162" y="251" text-anchor="end">Text — small.md</text>
+<path class="b" d="M170,240 H177.98266666666666 Q181.98266666666666,240 181.98266666666666,244 V250 Q181.98266666666666,254 177.98266666666666,254 H170 Z"><title>Text — small.md: 81.7 ms</title></path>
+<text class="v" x="187.98266666666666" y="251">81.7 ms</text>
+<text class="l" x="162" y="271" text-anchor="end">Clock</text>
+<path class="b" d="M170,260 H172.12666666666667 Q174.25333333333333,260 174.25333333333333,262.12666666666667 V271.87333333333333 Q174.25333333333333,274 172.12666666666667,274 H170 Z"><title>Clock: 29.0 ms</title></path>
+<text class="v" x="180.25333333333333" y="271">29.0 ms</text>
+<text class="l" x="162" y="291" text-anchor="end">Taskbar</text>
+<path class="b" d="M170,280 H171.76733333333334 Q173.53466666666668,280 173.53466666666668,281.76733333333334 V292.23266666666666 Q173.53466666666668,294 171.76733333333334,294 H170 Z"><title>Taskbar: 24.1 ms</title></path>
+<text class="v" x="179.53466666666668" y="291">24.1 ms</text>
+<text class="l" x="162" y="311" text-anchor="end">Desktop grid</text>
+<path class="b" d="M170,300 H171.43733333333333 Q172.87466666666666,300 172.87466666666666,301.43733333333336 V312.56266666666664 Q172.87466666666666,314 171.43733333333333,314 H170 Z"><title>Desktop grid: 19.6 ms</title></path>
+<text class="v" x="178.87466666666666" y="311">19.6 ms</text>
+<text class="l" x="162" y="331" text-anchor="end">Desktop</text>
+<path class="b" d="M170,320 H171.386 Q172.772,320 172.772,321.386 V332.614 Q172.772,334 171.386,334 H170 Z"><title>Desktop: 18.9 ms</title></path>
+<text class="v" x="178.772" y="331">18.9 ms</text>
+<text class="l" x="162" y="351" text-anchor="end">Calc</text>
+<path class="b" d="M170,340 H171.11466666666666 Q172.22933333333333,340 172.22933333333333,341.11466666666666 V352.88533333333334 Q172.22933333333333,354 171.11466666666666,354 H170 Z"><title>Calc: 15.2 ms</title></path>
+<text class="v" x="178.22933333333333" y="351">15.2 ms</text>
+<text class="l" x="162" y="371" text-anchor="end">Vignette</text>
+<path class="b" d="M170,360 H170.5 Q171.0,360 171.0,360.5 V373.5 Q171.0,374 170.5,374 H170 Z"><title>Vignette: 0.9 ms</title></path>
+<text class="v" x="177.0" y="371">0.9 ms</text>
+</svg>

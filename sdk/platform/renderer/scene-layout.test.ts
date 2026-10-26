@@ -1540,3 +1540,22 @@ test("a content-box scroll container gives its gutter out of its content box", (
     layout.dispose();
   }
 });
+
+test("a preview state reaches the resolved paint through scene layout", () => {
+  const tinted = new Button("Tinted").background({ token: "accent", opacity: 0.07 });
+  const root = new Box().flexCol().children([tinted]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(tinted.id).paint.overlay).toBeUndefined();
+    scene.apply([{ type: "paint", id: tinted.id, changes: { previewState: "hover" } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(tinted.id).paint.overlay).toEqual({ token: "accent", opacity: 0.1 });
+    scene.apply([{ type: "paint", id: tinted.id, changes: { previewState: undefined } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(tinted.id).paint.overlay).toBeUndefined();
+  } finally {
+    layout.dispose();
+  }
+});

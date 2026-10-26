@@ -10,8 +10,9 @@ import {
   drawsMenuCaret,
   phoneTextControlStyle,
   resolveWidgetStyle,
+  widgetPaintContext,
 } from "./widget-defaults.ts";
-import type { LinearGradientState, PaintState } from "./types.ts";
+import type { LinearGradientState, PaintState, WidgetState } from "./types.ts";
 
 const accent = (opacity: number) => ({ token: "accent", opacity }) as const;
 describe("shared widget defaults", () => {
@@ -629,4 +630,60 @@ describe("latched standard button", () => {
       expect(r.paint.overlay).toEqual(accent(0.22));
     });
   }
+});
+
+describe("preview state", () => {
+  const RELATIONS = { firstSibling: true, lastSibling: true, iconChild: false };
+  /** A button's resolved look as `previewState` forces it, with no real pointer. */
+  function previewed(paint: PaintState, interaction = {}) {
+    const state = {
+      paint,
+      control: { enabled: true },
+      semantics: {},
+      interactions: {},
+    } as unknown as Pick<WidgetState, "paint" | "control" | "semantics" | "interactions">;
+    return resolveWidgetStyle(
+      {},
+      paint,
+      widgetPaintContext("button", state, RELATIONS, interaction),
+    );
+  }
+  const tinted: PaintState = { recipe: "button", background: accent(0.07) };
+
+  test("hover forces the hover wash", () => {
+    const r = previewed({ ...tinted, previewState: "hover" });
+    expect(r.paint.background).toEqual(accent(0.07));
+    expect(r.paint.overlay).toEqual(accent(0.1));
+  });
+  test("pressed forces the pressed wash", () => {
+    const r = previewed({ ...tinted, previewState: "pressed" });
+    expect(r.paint.overlay).toEqual(accent(0.18));
+  });
+  test("no preview state leaves the rest look", () => {
+    expect(previewed(tinted).paint.overlay).toBeUndefined();
+  });
+  test("selected applies the authored selected look, final", () => {
+    const r = previewed({
+      ...tinted,
+      states: { selected: { background: accent(0.28) } },
+      previewState: "selected",
+    });
+    expect(r.paint.background).toEqual(accent(0.28));
+    expect(r.paint.overlay).toBeUndefined();
+  });
+  test("focus applies the authored focus look", () => {
+    const r = previewed({
+      ...tinted,
+      states: { focus: { background: accent(0.3) } },
+      previewState: "focus",
+    });
+    expect(r.paint.background).toEqual(accent(0.3));
+  });
+  test("real interaction still applies on top", () => {
+    const r = previewed(
+      { ...tinted, states: { selected: { background: accent(0.28) } }, previewState: "selected" },
+      { hovered: true },
+    );
+    expect(r.paint.background).toEqual(accent(0.28));
+  });
 });

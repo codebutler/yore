@@ -807,7 +807,14 @@ export interface EdgeStrokeState extends BorderState {
   readonly endOutset?: number;
 }
 
+/** A state a widget can be forced to paint as if it were in: a designer's
+ *  preview of a state look. Real interaction still applies on top. */
+export type PreviewState = "hover" | "pressed" | "selected" | "focus";
+
 export interface PaintState {
+  /** Paint as if hovered / pressed / selected / focused, whatever the pointer
+   *  and focus really are (see `setPreviewState`). */
+  readonly previewState?: PreviewState;
   /** Strokes along a box's edges, above its children and independent of layout. */
   readonly edgeStrokes?: {
     readonly top?: EdgeStrokeState;

@@ -1,0 +1,41 @@
+sdk/platform/window-budget.ts
+  s_afd3c2106c113b::t_eb6d78f94ea664 23-27,84-86,95-98,101-102,140,191,209-211,213,283-284,287,289-291,300,302,307-316,329-332
+  s_afd3c2106c113b::t_67d44b7e7a3db3 390-391,416,419,431,435-450,452-454,465-477,479-484,488,490-493,498-500
+  s_afd3c2106c113b::t_75571e0eee1e8a 129,157,215,288,292-293,321,326-328,333,344,349
+  s_afd3c2106c113b::t_0d84b198a40a6e 216
+  s_afd3c2106c113b::t_4d84687b03ecfe 317
+sdk/gui/internal/input-routing-scope.test.ts
+  s_afd3c2106c113b::t_f7658232eb495c 10-11,69-102
+  s_afd3c2106c113b::t_e715542100e92e 103-104
+sdk/platform/window-budget.test.ts
+  s_afd3c2106c113b::t_f7658232eb495c 177-197
+scripts/bench-window-budget.ts
+  s_afd3c2106c113b::t_297c76f2a73f19 125-127
+sdk/platform/renderer/skia-renderer.ts
+  s_afd3c2106c113b::t_2e95105c64d5a0 2592-2594
+  s_afd3c2106c113b::t_43bf4d71448ddb 2564-2567,2608
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_afd3c2106c113b::t_79cb7d76baaf61 663-666,746,749
+sdk/gui/internal/input-routing-scope.ts
+  s_afd3c2106c113b::t_c2fc2dcc3cabf4 418-420
+  s_afd3c2106c113b::t_8a39ad23fcc3f5 396-398,409-417,421-427,447
+sdk/platform/renderer/skia-window-budget.test.ts
+  s_afd3c2106c113b::t_c2fc2dcc3cabf4 96-98
+  s_afd3c2106c113b::t_f7658232eb495c 67,91-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a4bc7c0ef7961fdf7d014e0c6e2026f62fbaeb4c",
+  "prompts": {},
+  "sessions": {
+    "s_afd3c2106c113b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e6d6a7e-12a7-416d-96be-a7399336153f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

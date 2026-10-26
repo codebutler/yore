@@ -16,11 +16,8 @@
 // what the service answered (`[wren-lang]`).
 
 import {
-  runQuickOpenPick,
-  type QuickOpenAction,
-  type QuickOpenActionMode,
-} from "../../gui/internal/palette-commands.ts";
-import {
+  Command,
+  PaletteSearch,
   computed,
   effect,
   openQuickOpen,
@@ -30,8 +27,10 @@ import {
   type CodeEditorDiagnostic,
   type CodeEditorTextEdit,
   type Popover,
+  type QuickOpenItem,
   type Window,
 } from "../../gui/toolkit.ts";
+import { root, type Signal } from "../../std/signal.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { formatEdits, type LineRange } from "../format.ts";
 import { editorEdits } from "./edits.ts";
@@ -134,6 +133,15 @@ export interface CodeLanguageOpts {
    *  commands: the reader cannot change it, and an example that shows a
    *  mistake on purpose must not be marked. */
   readonly readOnly?: boolean;
+  /** Whether the editor's Code commands are its window's `code.*` commands
+   *  (the default): one set per window, run on the editor that last had the
+   *  focus. False for an editor in a dialog over another window (Slide's
+   *  button script), whose commands stay in its own menus and keys. */
+  readonly windowCommands?: boolean;
+  /** Whether the editor may take its window's `code.*` commands now (Wrench:
+   *  its Code tab is in front). Absent: always, or a command line while it
+   *  has the focus. */
+  readonly active?: { get(): boolean };
 }
 
 export interface CodeLanguage {
@@ -170,8 +178,8 @@ export interface CodeLanguage {
   /** Run the command a key stroke means in a Wren editor (./keys.ts);
    *  true when it was one — an app's key handler consumes it then. */
   handleKey(key: CodeKey): boolean;
-  /** The Code submenu's (and right-click menu's) items for these commands,
-   *  their keys shown — made fresh. */
+  /** The Code submenu's (and right-click menu's) rows: the editor's Code
+   *  commands' `menuItem()`s, made fresh. */
   commandMenuItems(): Menu[];
   /** The program replaced this unit's text (a load, a REPL prompt cleared or
    *  recalled — no edit event): drop what described the old text (signature
@@ -196,18 +204,15 @@ export const SYMBOL_ICONS: Readonly<Record<WorkspaceSymbolKind, string>> = {
   type: "script",
 };
 
-/** Go to Symbol's rows over a list of symbols; a pick goes to the symbol's
- *  definition. The id is what a pick runs, so a palette can list them beside
- *  commands (Wrench's toolbar search). */
+/** Go to Symbol's rows over a list of symbols: a row's id is
+ *  `symbol:<index>` into the list. */
 export function symbolItems(opts: {
   readonly symbols: readonly WorkspaceSymbol[];
   readonly scope: "project" | "file";
   readonly unitLabel?: (unit: string) => string;
-  readonly goTo: (definition: Definition) => void;
-}): QuickOpenAction[] {
+}): QuickOpenItem[] {
   return opts.symbols.map((s, index) => ({
     id: `symbol:${index}`,
-    run: () => opts.goTo(s.definition),
     label: s.name,
     icon: SYMBOL_ICONS[s.kind],
     detail: [
@@ -222,41 +227,246 @@ export function symbolItems(opts: {
   }));
 }
 
-/** Go to Symbol's palette over a list of symbols; a pick goes to its
- *  definition. Shared by the editors and Wrench's designer (Ctrl+T works
- *  there too). `modes`/`query` pass through to the palette (Wrench's `>`
- *  commands). */
-export function symbolPalette(opts: {
+/** The symbol a `symbolItems` row's id names, or undefined. */
+function symbolPicked(
+  symbols: readonly WorkspaceSymbol[],
+  id: string,
+): WorkspaceSymbol | undefined {
+  return id.startsWith("symbol:") ? symbols[Number(id.slice(7))] : undefined;
+}
+
+/** The hint a symbol search's field shows. */
+export const SYMBOL_SEARCH_PLACEHOLDER = "Go to a symbol, or type > for commands";
+
+/**
+ * The project's symbols as its window's Command Palette search: a plain
+ * query finds a symbol (the commands are typed after `>`), and a pick goes to
+ * its definition. It is added to `window`, and the window's Go to Symbol in
+ * Project (Ctrl+T, `code.go-to-symbol`) opens the palette on it. Wrench calls
+ * it once for its window; the symbols are asked for each time the search
+ * comes into use.
+ */
+export function symbolSearch(opts: {
+  readonly window: Window;
+  readonly symbols: () => readonly WorkspaceSymbol[];
+  readonly unitLabel?: (unit: string) => string;
+  readonly goTo: (definition: Definition) => void;
+}): PaletteSearch {
+  let shown: readonly WorkspaceSymbol[] = [];
+  const search = new PaletteSearch("", SYMBOL_SEARCH_PLACEHOLDER);
+  search.onItemsNeeded(() => {
+    shown = opts.symbols();
+    langDebug("editor goToSymbol", { scope: "project", count: shown.length });
+    search.empty(shown.length ? "No symbol matches" : "No symbols").items(
+      symbolItems({
+        symbols: shown,
+        scope: "project",
+        ...(opts.unitLabel ? { unitLabel: opts.unitLabel } : {}),
+      }),
+    );
+  });
+  search.onPick(({ id }) => {
+    const symbol = symbolPicked(shown, id);
+    if (symbol) opts.goTo(symbol.definition);
+  });
+  opts.window.addPaletteSearch(search);
+  windowCode(opts.window).projectSymbols.set(
+    () => void opts.window.openCommandPalette({ query: "" }),
+  );
+  return search;
+}
+
+/** Go to Symbol's list over the editor (a window with no symbol search, and
+ *  every file's own symbols); a pick goes to the definition. */
+function symbolList(opts: {
   readonly symbols: readonly WorkspaceSymbol[];
   readonly scope: "project" | "file";
   readonly anchor: { left: number; top: number; right: number; bottom: number };
   readonly environment: UiEnvironment;
   readonly unitLabel?: (unit: string) => string;
   readonly goTo: (definition: Definition) => void;
-  readonly onClose?: () => void;
-  readonly placeholder?: string;
-  readonly modes?: readonly QuickOpenActionMode[];
-  readonly query?: string;
+  readonly onClose: () => void;
 }): Popover {
   const { symbols } = opts;
   langDebug("editor goToSymbol", { scope: opts.scope, count: symbols.length });
-  const items = symbolItems(opts);
-  const actions = [...items, ...(opts.modes ?? []).flatMap((mode) => mode.items)];
-  const palette = openQuickOpen(
+  return openQuickOpen(
     {
       anchor: opts.anchor,
-      placeholder:
-        opts.placeholder ??
-        (opts.scope === "file" ? "Go to symbol in this file" : "Go to symbol in project"),
+      placeholder: opts.scope === "file" ? "Go to symbol in this file" : "Go to symbol in project",
       empty: symbols.length ? "No symbol matches" : "No symbols",
-      items,
-      ...(opts.modes ? { modes: opts.modes } : {}),
-      ...(opts.query !== undefined ? { query: opts.query } : {}),
+      items: symbolItems(opts),
     },
     opts.environment,
-  ).onPick(({ id }) => runQuickOpenPick(actions, id));
-  if (opts.onClose) palette.onDismiss(opts.onClose);
-  return palette;
+  )
+    .onPick(({ id }) => {
+      const symbol = symbolPicked(symbols, id);
+      if (symbol) opts.goTo(symbol.definition);
+    })
+    .onDismiss(opts.onClose);
+}
+
+// ── The Code commands ─────────────────────────────────────────────────────
+// Quick Fix, formatting, Go to Symbol and the display settings, as Commands
+// (group "Code"). Each wired editor has its own set for its menus and keys;
+// a window has one more, its `code.*` commands, which run on the editor that
+// last had the focus (and may take them now: `active`).
+
+/** The group the Code commands are filed under. */
+export const CODE_COMMAND_GROUP = "Code";
+
+/** What a set of Code commands acts on: one wired editor. */
+interface CodeTarget {
+  /** A command line: quick fixes and the project's symbols only. */
+  readonly prompt: boolean;
+  readonly active: { get(): boolean };
+  readonly typing: { get(): TypingLevel; set(level: TypingLevel): void };
+  showCodeActions(): void;
+  format(): boolean;
+  formatSelection(): boolean;
+  goToSymbol(scope: "project" | "file"): void;
+}
+
+/** One set of Code commands, as a menu lists them. */
+interface CodeCommandSet {
+  readonly quickFix: Command;
+  readonly formatDocument: Command;
+  readonly formatSelection: Command;
+  readonly fileSymbol: Command;
+  readonly projectSymbol: Command;
+  readonly semanticColors: Command;
+  readonly parameterHints: Command;
+  readonly typeHints: Command;
+  readonly typeChecking: Command;
+}
+
+function codeCommandList(set: CodeCommandSet): Command[] {
+  return [
+    set.quickFix,
+    set.formatDocument,
+    set.formatSelection,
+    set.fileSymbol,
+    set.projectSymbol,
+    set.semanticColors,
+    set.parameterHints,
+    set.typeHints,
+    set.typeChecking,
+  ];
+}
+
+/** The Code commands over whatever `target` names now (null: none, and the
+ *  commands that need an editor are greyed out). `projectSymbols`, when it
+ *  answers, is how Go to Symbol in Project opens (the window's palette). */
+function codeCommands(
+  target: () => CodeTarget | null,
+  projectSymbols: () => (() => void) | null,
+): CodeCommandSet {
+  const prefs = wrenEditorPrefs();
+  const command = (id: string, label: string, icon: string | null) =>
+    new Command(`code.${id}`, label).icon(icon).group(CODE_COMMAND_GROUP);
+  const any = computed(() => target() !== null);
+  const editing = computed(() => target()?.prompt === false);
+  const quickFix = command("code-actions", "Quick Fix / Refactor…", "lightbulb")
+    .shortcut(CODE_ACTIONS_CHORD)
+    .bindEnabled(any)
+    .onRun(() => untrack(target)?.showCodeActions());
+  effect(() => void quickFix.label(target()?.prompt ? "Quick Fix…" : "Quick Fix / Refactor…"));
+  const toggle = (
+    id: string,
+    label: string,
+    icon: string,
+    flag: { get(): boolean; set(on: boolean): void },
+  ) =>
+    command(id, label, icon)
+      .bindChecked(computed(() => flag.get()))
+      .onRun(() => flag.set(!untrack(() => flag.get())));
+  const typing = () => target()?.typing ?? prefs.typing;
+  return {
+    quickFix,
+    formatDocument: command("format-document", "Format Document", "text-align-left")
+      .shortcut(FORMAT_DOCUMENT_CHORD)
+      .bindEnabled(editing)
+      .onRun(() => void untrack(target)?.format()),
+    formatSelection: command("format-selection", "Format Selection", "text-align-left")
+      .bindEnabled(editing)
+      .onRun(() => void untrack(target)?.formatSelection()),
+    fileSymbol: command("go-to-file-symbol", "Go to Symbol in File…", "search")
+      .shortcut(GO_TO_FILE_SYMBOL_CHORD)
+      .bindEnabled(editing)
+      .onRun(() => untrack(target)?.goToSymbol("file")),
+    projectSymbol: command("go-to-symbol", "Go to Symbol in Project…", "search")
+      .shortcut(GO_TO_SYMBOL_CHORD)
+      .bindEnabled(computed(() => projectSymbols() !== null || target() !== null))
+      .onRun(() => {
+        const open = untrack(projectSymbols);
+        if (open) open();
+        else untrack(target)?.goToSymbol("project");
+      }),
+    // What every Wren editor draws beyond the text: one setting each, for
+    // all of them (./editor-prefs.ts).
+    semanticColors: toggle(
+      "semantic-colors",
+      "Semantic Colors",
+      "colors-swatch",
+      prefs.semanticColors,
+    ),
+    parameterHints: toggle(
+      "parameter-hints",
+      "Parameter Name Hints",
+      "wrench-label",
+      prefs.parameterHints,
+    ),
+    typeHints: toggle("type-hints", "Type Hints", "info-box", prefs.typeHints),
+    // How much the types are checked (§ 5.3): no level blocks a Run.
+    typeChecking: command("type-checking", "Type Checking", "shield").submenu(
+      (
+        [
+          ["standard", "Standard"],
+          ["strict", "Strict"],
+          ["off", "Off"],
+        ] as const
+      ).map(([value, label]) =>
+        new Command(`code.type-checking.${value}`, label)
+          .bindChecked(computed(() => typing().get() === value))
+          .onRun(() => untrack(typing).set(value)),
+      ),
+    ),
+  };
+}
+
+/** A window's `code.*` commands and the editors they may run on. */
+interface WindowCode {
+  /** The wired editors, the one that last had the focus first. */
+  readonly targets: Signal<readonly CodeTarget[]>;
+  /** How Go to Symbol in Project opens the window's symbol search, if it has one. */
+  readonly projectSymbols: Signal<(() => void) | null>;
+  readonly commands: readonly Command[];
+}
+
+const windowCodes = new WeakMap<Window, WindowCode>();
+
+/** The window's `code.*` commands, made and added on first use — and added
+ *  again when a view's hot rebuild took them off with its generation. */
+function windowCode(win: Window): WindowCode {
+  let code = windowCodes.get(win);
+  if (!code) {
+    const targets = signal<readonly CodeTarget[]>([]);
+    const projectSymbols = signal<(() => void) | null>(null);
+    // Owned by the win's lifetime (the map entry), not a view's.
+    const commands = root(() => {
+      const current = computed(() => targets.get().find((t) => t.active.get()) ?? null);
+      return codeCommandList(
+        codeCommands(
+          () => current.get(),
+          () => projectSymbols.get(),
+        ),
+      );
+    });
+    code = { targets, projectSymbols, commands };
+    windowCodes.set(win, code);
+  }
+  for (const command of code.commands)
+    if (!untrack(() => win.command(command.id))) win.addCommand(command);
+  return code;
 }
 
 /** How long the caret rests before its symbol's occurrences are marked. */
@@ -663,11 +873,18 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   }
 
   // ── Go to Symbol ────────────────────────────────────────────────────────
+  // The project's symbols are the window's palette search when it has one
+  // (symbolSearch); else, and for this file's, a list over the editor.
   function goToSymbol(scope: "project" | "file"): void {
     if (prompt && scope === "file") return;
+    const search = scope === "project" ? windowCodes.get(opts.window)?.projectSymbols.get() : null;
+    if (search) {
+      search();
+      return;
+    }
     const symbols = scope === "file" ? service.documentSymbols(unit) : service.workspaceSymbols();
     const unitLabel = opts.unitLabel ?? opts.rename?.unitLabel;
-    symbolPalette({
+    symbolList({
       symbols,
       scope,
       anchor: editor.measure(),
@@ -701,63 +918,61 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         return false;
     }
   }
-  function commandMenuItems(codeActionsAt?: { x: number; y: number }): Menu[] {
-    const quickFix = new Menu(prompt ? "Quick Fix…" : "Quick Fix / Refactor…")
-      .icon("lightbulb")
-      .shortcutHint(formatShortcut(CODE_ACTIONS_CHORD))
-      .onClick(() => void showCodeActions(codeActionsAt));
-    const projectSymbol = new Menu("Go to Symbol in Project…")
-      .icon("search")
-      .shortcutHint(formatShortcut(GO_TO_SYMBOL_CHORD))
-      .onClick(() => void goToSymbol("project"));
-    const all: Menu[] = [
-      quickFix,
-      new Menu("Format Document")
-        .icon("text-align-left")
-        .shortcutHint(formatShortcut(FORMAT_DOCUMENT_CHORD))
-        .onClick(() => void format()),
-      new Menu("Format Selection").icon("text-align-left").onClick(() => void formatSelection()),
-      new Menu("Go to Symbol in File…")
-        .icon("search")
-        .shortcutHint(formatShortcut(GO_TO_FILE_SYMBOL_CHORD))
-        .onClick(() => void goToSymbol("file")),
-      projectSymbol,
-    ];
-    // What every Wren editor draws beyond the text: one setting each, for
-    // all of them (./editor-prefs.ts).
-    const toggle = (
-      label: string,
-      icon: string,
-      flag: { get(): boolean; set(on: boolean): void },
-    ): Menu =>
-      new Menu(label)
-        .icon(icon)
-        .indicator("check")
-        .checked(flag.get())
-        .onClick(() => flag.set(!flag.get()));
-    // How much the types are checked (§ 5.3): no level blocks a Run.
-    const levels = new Menu("Type Checking").icon("shield");
-    for (const [value, label] of [
-      ["standard", "Standard"],
-      ["strict", "Strict"],
-      ["off", "Off"],
-    ] as const)
-      levels.add(
-        new Menu(label)
-          .indicator("radio")
-          .checked(typing.get() === value)
-          .onClick(() => typing.set(value)),
-      );
-    const view: Menu[] = [
-      new Menu().separator(),
-      toggle("Semantic Colors", "colors-swatch", prefs.semanticColors),
-      toggle("Parameter Name Hints", "wrench-label", prefs.parameterHints),
-      toggle("Type Hints", "info-box", prefs.typeHints),
-      levels,
-    ];
+  // ── The Code commands: this editor's own set (its menus), and its
+  // window's `code.*` commands, which run on it while it is the editor in
+  // front.
+  // A command line takes them only while it has the focus.
+  const focused = signal(false);
+  editor.onFocusChange((on) => focused.set(on));
+  const target: CodeTarget = {
+    prompt,
+    active: opts.active ?? (prompt ? focused : { get: () => true }),
+    typing,
+    showCodeActions: () => showCodeActions(),
+    format: () => format(),
+    formatSelection: () => formatSelection(),
+    goToSymbol: (scope) => goToSymbol(scope),
+  };
+  const commands = codeCommands(
+    () => target,
+    () => windowCodes.get(opts.window)?.projectSymbols.get() ?? null,
+  );
+  if (!readOnly && opts.windowCommands !== false) {
+    const code = windowCode(opts.window);
+    // Wired editors queue behind those that have had the focus.
+    code.targets.set([...untrack(() => code.targets.get()), target]);
+    editor.onFocusChange((focused) => {
+      if (!focused) return;
+      const rest = untrack(() => code.targets.get()).filter((t) => t !== target);
+      code.targets.set([target, ...rest]);
+    });
+    editor.own(() =>
+      code.targets.set(untrack(() => code.targets.get()).filter((t) => t !== target)),
+    );
+  }
+  function commandMenuItems(): Menu[] {
+    const rule = () => new Menu().separator();
     // A prompt keeps its quick fixes (no refactorings) and the project's
     // symbols; it shows colours, never hints.
-    return prompt ? [quickFix, projectSymbol, ...view.slice(0, 2)] : [...all, ...view];
+    if (prompt)
+      return [
+        commands.quickFix.menuItem(),
+        commands.projectSymbol.menuItem(),
+        rule(),
+        commands.semanticColors.menuItem(),
+      ];
+    return [
+      commands.quickFix.menuItem(),
+      commands.formatDocument.menuItem(),
+      commands.formatSelection.menuItem(),
+      commands.fileSymbol.menuItem(),
+      commands.projectSymbol.menuItem(),
+      rule(),
+      commands.semanticColors.menuItem(),
+      commands.parameterHints.menuItem(),
+      commands.typeHints.menuItem(),
+      commands.typeChecking.menuItem(),
+    ];
   }
 
   editor.own(() => {
@@ -915,9 +1130,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         .onClick(() => {
           if (help) opts.openHelp(help);
         }),
-      ...(readOnly
-        ? []
-        : [new Menu().separator(), ...commandMenuItems({ x: sample.x, y: sample.y })]),
+      ...(readOnly ? [] : [new Menu().separator(), ...commandMenuItems()]),
       ...(opts.moreMenuItems?.() ?? []),
     ];
     openContextMenu(
@@ -942,7 +1155,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     goToSymbol,
     save,
     handleKey,
-    commandMenuItems: () => commandMenuItems(),
+    commandMenuItems,
     documentReplaced() {
       hideSignature();
       if (highlightTimer) clearTimeout(highlightTimer);

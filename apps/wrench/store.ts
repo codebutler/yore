@@ -162,8 +162,6 @@ import {
   GO_TO_FILE_SYMBOL_CHORD,
   GO_TO_SYMBOL_CHORD,
   SAVE_CHORD,
-  codeKeyCommand,
-  type CodeKeyCommand,
 } from "../../sdk/wren/language/keys.ts";
 import {
   applyPropertyEdit,
@@ -584,80 +582,14 @@ export interface WrenchKey {
   readonly inLocalControl?: boolean;
 }
 
+/** The keys the designer answers itself, not through a command: the arrow
+ *  nudges, Escape back to the pointer, and type-to-edit. Every other key of
+ *  Wrench's is a window command's (`WRENCH_SHORTCUTS`). */
 export type WrenchKeyCommand =
-  | { type: "run" }
-  | { type: "restart" }
-  | { type: "view-code" }
-  | { type: "show-bindings" }
-  | { type: "view-object" }
-  | { type: "delete" }
-  | { type: "select-all" }
   | { type: "pointer" }
-  | { type: "undo" }
-  | { type: "redo" }
-  | { type: "copy" }
-  | { type: "cut" }
-  | { type: "paste" }
-  | { type: "duplicate" }
-  | { type: "bring-front" }
-  /** ⌘/Ctrl+\: split the tab in front into a new group to its right. */
-  | { type: "split-right" }
-  /** ⌘/Ctrl+;: Run ▸ Run Tests. */
-  | { type: "run-tests" }
-  | { type: "send-back" }
-  | { type: "print" }
-  | { type: "go-to-definition" }
-  | { type: "find-references" }
-  | { type: "rename-symbol" }
-  | { type: "next-problem" }
-  | { type: "previous-problem" }
-  /** ⌘/Ctrl+Shift+P: the toolbar's search, opened on its commands. */
-  | { type: "command-palette" }
-  | { type: CodeKeyCommand }
-  | { type: DebugCommand }
   | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
   | { type: "type"; text: string };
-
-/** The debugger's commands (F18), from VB6's own keys. */
-export type DebugCommand =
-  | "debug-break"
-  | "debug-step-into"
-  | "debug-step-over"
-  | "debug-step-out"
-  | "debug-run-to-cursor"
-  | "debug-set-next"
-  | "debug-toggle-breakpoint"
-  | "debug-clear-breakpoints"
-  | "debug-quick-watch";
-
-/** VB6's debugging keys: F8 Step Into, Shift+F8 Step Over, Ctrl+Shift+F8
- *  Step Out, Ctrl+F8 Run To Cursor, F9 Toggle Breakpoint, Ctrl+Shift+F9
- *  Clear All Breakpoints, Ctrl+F9 Set Next Statement, Shift+F9 Quick Watch,
- *  Ctrl+Break Break. They work from anywhere, the code editor included.
- *  VS / VS Code's steps work too — F10 Step Over, F11 Step Into, Shift+F11
- *  Step Out — but only as extras: F11 is the browser's full-screen key and
- *  F10/F11 are macOS system keys, so they may never arrive, and the menus
- *  and tooltips name the F8 keys. */
-function debugKey(event: WrenchKey): DebugCommand | null {
-  if (event.alt || event.meta) return null;
-  const { ctrl, shift } = event;
-  // Ctrl+Break arrives as "Cancel" (Chromium) or "Pause".
-  if (ctrl && (event.key === "Cancel" || event.key === "Pause")) return "debug-break";
-  if (event.key === "F8") {
-    if (ctrl && shift) return "debug-step-out";
-    if (ctrl) return "debug-run-to-cursor";
-    return shift ? "debug-step-over" : "debug-step-into";
-  }
-  if (!ctrl && event.key === "F10" && !shift) return "debug-step-over";
-  if (!ctrl && event.key === "F11") return shift ? "debug-step-out" : "debug-step-into";
-  if (event.key === "F9") {
-    if (ctrl && shift) return "debug-clear-breakpoints";
-    if (ctrl) return "debug-set-next";
-    return shift ? "debug-quick-watch" : "debug-toggle-breakpoint";
-  }
-  return null;
-}
 
 const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
   ArrowLeft: { dx: -1, dy: 0 },
@@ -666,12 +598,17 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
   ArrowDown: { dx: 0, dy: 1 },
 };
 
-/** The key that runs each command, in the toolkit keymap's chord syntax
- *  (`formatShortcut` turns it into "Shift+F5"). Tooltips and menu rows read
- *  their hints from here; `wrenchKeyCommand` is what binds the keys, and a
- *  test holds the two to each other. Where a command has two keys (F8 and
- *  F11) this names the one the menus teach. */
-export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"], string>>> = {
+/** The key that runs each of Wrench's commands (`wrench.<name>`, or every
+ *  Wren editor's `code.<name>`), in the toolkit keymap's chord syntax
+ *  (`formatShortcut` turns it into "Shift+F5"). The commands take their
+ *  chords from here, and tooltips their hints. VB6's keys where it had them:
+ *  F5 Start, F7 / Shift+F7 View Code / Object, F8 Step Into, Shift+F8 Step
+ *  Over, Ctrl+Shift+F8 Step Out, Ctrl+F8 Run To Cursor, F9 Toggle
+ *  Breakpoint, Ctrl+Shift+F9 Clear All Breakpoints, Ctrl+F9 Set Next
+ *  Statement, Shift+F9 Quick Watch, Ctrl+Break Break, Ctrl+J / Ctrl+K Bring
+ *  to Front / Send to Back. A second key a command also takes is in
+ *  `WRENCH_ALSO`. */
+export const WRENCH_SHORTCUTS: Readonly<Record<string, string>> = {
   run: "f5",
   restart: "shift+f5",
   "view-code": "f7",
@@ -686,7 +623,6 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   "format-document": FORMAT_DOCUMENT_CHORD,
   "go-to-symbol": GO_TO_SYMBOL_CHORD,
   "go-to-file-symbol": GO_TO_FILE_SYMBOL_CHORD,
-  "command-palette": "mod+shift+p",
   save: SAVE_CHORD,
   "debug-break": "ctrl+pause",
   "debug-step-into": "f8",
@@ -705,9 +641,21 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   delete: "delete",
 };
 
-/** The desktop's standard editing commands, which Wrench binds as every app
- *  does — their hints are the platform's (Redo is ⇧⌘Z on a Mac, Ctrl+Y
- *  elsewhere; the mapper takes both). */
+/** The second keys some commands also take; menus and tooltips teach the
+ *  first. VS / VS Code's steps beside VB6's (F11 is the browser's
+ *  full-screen key and F10/F11 macOS system keys, so they may never
+ *  arrive); Ctrl+Break arrives as "Cancel" in Chromium; a Mac's Delete key
+ *  is Backspace (⌫), and the other keyboard's Delete works too. */
+const WRENCH_ALSO: Readonly<Record<string, readonly string[]>> = {
+  "debug-step-into": ["f11"],
+  "debug-step-over": ["f10"],
+  "debug-step-out": ["shift+f11"],
+  "debug-break": ["ctrl+cancel"],
+};
+
+/** The desktop's standard editing commands, whose hints are the platform's
+ *  (Redo is ⇧⌘Z on a Mac, Ctrl+Y elsewhere). The window's `edit.*` commands
+ *  run them; Print… is Wrench's own command on the standard key. */
 const STANDARD_COMMANDS: readonly StandardCommand[] = [
   "undo",
   "redo",
@@ -726,11 +674,20 @@ export function wrenchShortcut(
 ): string | null {
   if ((STANDARD_COMMANDS as readonly string[]).includes(command))
     return standardChord(command as StandardCommand, on);
-  // A Mac keyboard's Delete key is Backspace (⌫); the mapper takes both.
+  // A Mac keyboard's Delete key is Backspace (⌫).
   if (command === "delete" && on === "mac") return "backspace";
-  return Object.hasOwn(WRENCH_SHORTCUTS, command)
-    ? (WRENCH_SHORTCUTS[command as WrenchKeyCommand["type"]] ?? null)
-    : null;
+  return Object.hasOwn(WRENCH_SHORTCUTS, command) ? WRENCH_SHORTCUTS[command]! : null;
+}
+
+/** Every chord a command runs on, the one its hint shows first. */
+export function wrenchChords(command: string, on: ShortcutPlatform = shortcutPlatform()): string[] {
+  const first = wrenchShortcut(command, on);
+  if (first === null) return [];
+  const rest =
+    command === "delete"
+      ? [first === "delete" ? "backspace" : "delete"]
+      : (WRENCH_ALSO[command] ?? []);
+  return [first, ...rest];
 }
 
 /** Every command with a key hint (the round-trip test walks these). */
@@ -738,76 +695,17 @@ export function wrenchShortcutCommands(): readonly string[] {
   return [...STANDARD_COMMANDS, ...Object.keys(WRENCH_SHORTCUTS)];
 }
 
-/** Typing always wins: nothing here fires while a text field has the input —
- *  that is what keeps Delete, ⌘A and undo from reaching the designer while a
- *  property field is being edited. A control that owns only some keys (the
- *  Properties grid's row navigation) still passes the project's undo and redo
- *  through, as the toolkit keymap passes every chord; the rest wait. */
+/** The designer's own keys (`WrenchKeyCommand`), or null. Typing always
+ *  wins: nothing here fires while a text field or a control that uses the
+ *  keys itself has them. */
 export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
-  // Every Wren editor's keys (wren/language/keys.ts): Ctrl+. code actions,
-  // Shift+Alt+F Format Document, Ctrl+T / Ctrl+Shift+O Go to Symbol, Ctrl+S
-  // save. From anywhere; the window decides which need a Code tab.
-  const code = codeKeyCommand(event);
-  if (code) return { type: code };
-  // Alt+F8 / Alt+Shift+F8: the next / previous problem (VS Code's F8 pair
-  // is VB6's Step Into / Step Over here). From anywhere, like the F-keys.
-  if (event.alt && !event.ctrl && !event.meta && event.key === "F8")
-    return { type: event.shift ? "previous-problem" : "next-problem" };
-  // VB6's function keys work from anywhere, the code editor included:
-  // F5 Start, Shift+F5 Restart, F7 View Code, Shift+F7 View Object.
-  if (!event.ctrl && !event.meta && !event.alt) {
-    if (event.key === "F5") return { type: event.shift ? "restart" : "run" };
-    if (event.key === "F7") return { type: event.shift ? "view-object" : "view-code" };
-    // F12 Go to Definition and Shift+F12 Find All References (VS / VS
-    // Code; VB6 had Shift+F2).
-    if (event.key === "F12") return { type: event.shift ? "find-references" : "go-to-definition" };
-    // F2 renames the symbol at the caret (VS Code's key) — the window only
-    // takes it in a Code tab, so the Outline's and Explorer's F2 stay theirs.
-    if (event.key === "F2" && !event.shift) return { type: "rename-symbol" };
-  }
-  // Ctrl+Alt+B: View ▸ Show Bindings (F16 § 8.1, decision 6).
-  if (event.ctrl && event.alt && !event.meta && !event.shift && event.key.toLowerCase() === "b")
-    return { type: "show-bindings" };
-  const debug = debugKey(event);
-  if (debug) return { type: debug };
-  // ⌘/Ctrl+Shift+P: the command palette (every code editor's key), from
-  // anywhere.
-  if ((event.ctrl || event.meta) && !event.alt && event.shift && event.key.toLowerCase() === "p")
-    return { type: "command-palette" };
-  // Print… (Ctrl/⌘+P) from anywhere too: the browser's own print of the
-  // whole desktop is never what the user means in Wrench.
-  if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key.toLowerCase() === "p")
-    return { type: "print" };
-  // ⌘/Ctrl+\ splits the document in front (VS Code's key), from anywhere —
-  // a Code tab included.
-  if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key === "\\")
-    return { type: "split-right" };
-  // ⌘/Ctrl+; runs the project's tests, from anywhere — a test file's Code
-  // tab included.
-  if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key === ";")
-    return { type: "run-tests" };
-  if (event.inText || event.alt) return null;
+  if (event.inText || event.alt || event.inLocalControl) return null;
   const mod = event.ctrl || event.meta;
-  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  if (mod && key === "z") return { type: event.shift ? "redo" : "undo" };
-  if (mod && key === "y") return { type: "redo" };
-  if (event.inLocalControl) return null;
-  if (mod && key === "a" && !event.shift) return { type: "select-all" };
-  if (mod && !event.shift) {
-    if (key === "c") return { type: "copy" };
-    if (key === "x") return { type: "cut" };
-    if (key === "v") return { type: "paste" };
-    if (key === "d") return { type: "duplicate" };
-    // VB6's own chords: Ctrl+J Bring to Front, Ctrl+K Send to Back.
-    if (key === "j") return { type: "bring-front" };
-    if (key === "k") return { type: "send-back" };
-  }
   const arrow = ARROWS[event.key];
   // Arrows: grid step; Ctrl/⌘ 1 px; Shift resizes (VB6's designer keys).
   if (arrow) return { type: "nudge", ...arrow, ctrl: mod, shift: event.shift };
   if (mod) return null;
-  if (key === "Delete" || key === "Backspace") return { type: "delete" };
-  if (key === "Escape") return { type: "pointer" };
+  if (event.key === "Escape") return { type: "pointer" };
   if (event.key.length === 1 && event.key !== " ") return { type: "type", text: event.key };
   return null;
 }
@@ -1722,7 +1620,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       selection.set([]);
       return true;
     },
-    canPaste: () => (clipboard.get()?.controls.length ?? 0) > 0,
+    // A reactive read: a Paste command re-checks when the clipboard changes.
+    canPaste: () => {
+      clipboard.changed.get();
+      return (clipboard.get()?.controls.length ?? 0) > 0;
+    },
     paste() {
       const payload = clipboard.get();
       if (!payload) return false;

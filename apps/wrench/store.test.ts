@@ -148,7 +148,8 @@ describe("createWrenchStore", () => {
 
 // ── F2: history, property edits, the Properties window signals, keys ──
 
-import { wrenchKeyCommand, wrenchShortcut, wrenchShortcutCommands } from "./store.ts";
+import { wrenchChords, wrenchKeyCommand, wrenchShortcut, wrenchShortcutCommands } from "./store.ts";
+import { formatShortcut, parseChord } from "../../sdk/gui/shortcuts.ts";
 
 describe("history", () => {
   test("one undo step per gesture kind; undo/redo restore through the edit funnel", () => {
@@ -433,88 +434,11 @@ describe("edit and format commands", () => {
 
 describe("wrenchKeyCommand", () => {
   const base = { ctrl: false, meta: false, alt: false, shift: false, inText: false };
-  test("VB6 function keys work even while typing", () => {
-    expect(wrenchKeyCommand({ ...base, key: "F5", inText: true })).toEqual({ type: "run" });
-    expect(wrenchKeyCommand({ ...base, key: "F5", shift: true })).toEqual({ type: "restart" });
-    expect(wrenchKeyCommand({ ...base, key: "F7" })).toEqual({ type: "view-code" });
-    expect(wrenchKeyCommand({ ...base, key: "F7", shift: true })).toEqual({ type: "view-object" });
-    expect(wrenchKeyCommand({ ...base, key: "F5", ctrl: true })).toBeNull();
-  });
-
-  test("Ctrl/⌘+; runs the tests", () => {
-    expect(wrenchKeyCommand({ ...base, key: ";", ctrl: true })).toEqual({ type: "run-tests" });
-    expect(wrenchKeyCommand({ ...base, key: ";", meta: true })).toEqual({ type: "run-tests" });
-    // Like ⌘/Ctrl+\, it works from a Code tab (a test file is where you are).
-    expect(wrenchKeyCommand({ ...base, key: ";", ctrl: true, inText: true })).toEqual({
-      type: "run-tests",
-    });
-  });
-
-  test("VB6's debugging keys work even while typing", () => {
-    const key = (k: string, mods: Partial<typeof base> = {}) =>
-      wrenchKeyCommand({ ...base, inText: true, key: k, ...mods })?.type;
-    expect(key("F8")).toBe("debug-step-into");
-    expect(key("F8", { shift: true })).toBe("debug-step-over");
-    expect(key("F8", { ctrl: true, shift: true })).toBe("debug-step-out");
-    expect(key("F8", { ctrl: true })).toBe("debug-run-to-cursor");
-    expect(key("F9")).toBe("debug-toggle-breakpoint");
-    expect(key("F9", { shift: true })).toBe("debug-quick-watch");
-    expect(key("F9", { ctrl: true })).toBe("debug-set-next");
-    expect(key("F9", { ctrl: true, shift: true })).toBe("debug-clear-breakpoints");
-    expect(key("Cancel", { ctrl: true })).toBe("debug-break");
-    expect(key("Pause", { ctrl: true })).toBe("debug-break");
-    // Alt+F8 is not a step: it goes to the next problem (Alt+Shift+F8 back).
-    expect(key("F8", { alt: true })).toBe("next-problem");
-    expect(key("F8", { alt: true, shift: true })).toBe("previous-problem");
-    expect(key("F8", { alt: true, ctrl: true })).toBeUndefined();
-    // VS / VS Code's steps, as extras beside VB's.
-    expect(key("F10")).toBe("debug-step-over");
-    expect(key("F11")).toBe("debug-step-into");
-    expect(key("F11", { shift: true })).toBe("debug-step-out");
-    expect(key("F10", { inText: true })).toBe("debug-step-over");
-    expect(key("F11", { ctrl: true })).toBeUndefined();
-    expect(key("F12")).toBe("go-to-definition");
-    expect(key("F12", { inText: true })).toBe("go-to-definition");
-    expect(key("F12", { shift: true })).toBe("find-references");
-    expect(key("F2", { inText: true })).toBe("rename-symbol");
-    expect(key("F2", { shift: true })).toBeUndefined();
-  });
-
-  test("Ctrl/⌘+P is Print…, even while typing", () => {
-    expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, inText: true })).toEqual({
-      type: "print",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "P", meta: true })).toEqual({ type: "print" });
-    // Shift makes it the command palette (every code editor's key).
-    expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, shift: true })).toEqual({
-      type: "command-palette",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "P", meta: true, shift: true, inText: true })).toEqual({
-      type: "command-palette",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "p" })).toEqual({ type: "type", text: "p" });
-  });
-
-  test("designer keys, undo/redo chords, and type-to-edit", () => {
-    expect(wrenchKeyCommand({ ...base, key: "Delete" })).toEqual({ type: "delete" });
-    expect(wrenchKeyCommand({ ...base, key: "Backspace" })).toEqual({ type: "delete" });
+  test("the designer's own keys: nudges, Escape and type-to-edit", () => {
     expect(wrenchKeyCommand({ ...base, key: "Escape" })).toEqual({ type: "pointer" });
-    expect(wrenchKeyCommand({ ...base, key: "a", meta: true })).toEqual({ type: "select-all" });
-    expect(wrenchKeyCommand({ ...base, key: "z", ctrl: true })).toEqual({ type: "undo" });
-    expect(wrenchKeyCommand({ ...base, key: "Z", meta: true, shift: true })).toEqual({
-      type: "redo",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "y", ctrl: true })).toEqual({ type: "redo" });
     expect(wrenchKeyCommand({ ...base, key: "G" })).toEqual({ type: "type", text: "G" });
     expect(wrenchKeyCommand({ ...base, key: "1" })).toEqual({ type: "type", text: "1" });
-  });
-  test("clipboard, z-order and arrow nudges", () => {
-    expect(wrenchKeyCommand({ ...base, key: "c", meta: true })).toEqual({ type: "copy" });
-    expect(wrenchKeyCommand({ ...base, key: "x", ctrl: true })).toEqual({ type: "cut" });
-    expect(wrenchKeyCommand({ ...base, key: "v", ctrl: true })).toEqual({ type: "paste" });
-    expect(wrenchKeyCommand({ ...base, key: "d", meta: true })).toEqual({ type: "duplicate" });
-    expect(wrenchKeyCommand({ ...base, key: "j", ctrl: true })).toEqual({ type: "bring-front" });
-    expect(wrenchKeyCommand({ ...base, key: "k", ctrl: true })).toEqual({ type: "send-back" });
+    expect(wrenchKeyCommand({ ...base, key: "p" })).toEqual({ type: "type", text: "p" });
     expect(wrenchKeyCommand({ ...base, key: "ArrowLeft" })).toEqual({
       type: "nudge",
       dx: -1,
@@ -529,30 +453,20 @@ describe("wrenchKeyCommand", () => {
       ctrl: true,
       shift: true,
     });
-    // Never while a property field or a local control has the keys.
-    expect(wrenchKeyCommand({ ...base, key: "ArrowLeft", inText: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "ArrowUp", inLocalControl: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "c", meta: true, inText: true })).toBeNull();
   });
-  test("a local control that owns only some keys still passes undo and redo", () => {
-    expect(wrenchKeyCommand({ ...base, key: "z", ctrl: true, inLocalControl: true })).toEqual({
-      type: "undo",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "y", meta: true, inLocalControl: true })).toEqual({
-      type: "redo",
-    });
+  test("every other key is a command's, not the mapper's", () => {
+    for (const key of ["F5", "F8", "F12", "Delete", "Backspace"])
+      expect(wrenchKeyCommand({ ...base, key })).toBeNull();
+    for (const key of ["c", "z", "d", "j", "p", ";"])
+      expect(wrenchKeyCommand({ ...base, key, ctrl: true })).toBeNull();
   });
   test("typing wins: nothing fires from a text field or a local control", () => {
-    expect(wrenchKeyCommand({ ...base, key: "Delete", inText: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inText: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "z", meta: true, inText: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "ArrowLeft", inText: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "ArrowUp", inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", inText: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "Delete", inLocalControl: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inLocalControl: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "Escape", inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "F10", ctrl: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "q", meta: true })).toBeNull();
   });
 });
 
@@ -978,32 +892,26 @@ describe("shared handlers in the designer (F11)", () => {
 });
 
 describe("WRENCH_SHORTCUTS", () => {
-  // The hints the toolbars and menus show are the keys the mapper binds, on
-  // either keyboard (mod is Ctrl or ⌘; the mapper takes both).
-  const KEY: Readonly<Record<string, string>> = {
-    pause: "Pause",
-    delete: "Delete",
-    backspace: "Backspace",
-  };
+  // The window's commands take these (view.test.ts holds each to its
+  // command); here, that every one is a chord the keymap parses.
   for (const on of ["other", "mac"] as const)
-    test(`every hinted key runs its command (${on})`, () => {
-      for (const command of wrenchShortcutCommands()) {
-        const chord = wrenchShortcut(command, on)!;
-        const parts = chord.split("+");
-        const name = parts.at(-1)!;
-        const key = KEY[name] ?? (/^f\d+$/.test(name) ? name.toUpperCase() : name);
-        const mod = parts.includes("mod");
-        const event = {
-          key,
-          ctrl: parts.includes("ctrl") || (mod && on === "other"),
-          meta: mod && on === "mac",
-          alt: parts.includes("alt"),
-          shift: parts.includes("shift"),
-          inText: false,
-        };
-        expect([command, wrenchKeyCommand(event)?.type]).toEqual([command, command]);
-      }
+    test(`every hinted key is a keymap chord (${on})`, () => {
+      for (const command of wrenchShortcutCommands())
+        for (const chord of wrenchChords(command, on)) {
+          const parsed = parseChord(chord);
+          expect([command, parsed.key.length > 0]).toEqual([command, true]);
+          expect(formatShortcut(chord, on).length).toBeGreaterThan(0);
+        }
     });
+  test("a command's second keys follow the one its hint teaches", () => {
+    expect(wrenchChords("debug-step-into", "other")).toEqual(["f8", "f11"]);
+    expect(wrenchChords("debug-step-over", "other")).toEqual(["shift+f8", "f10"]);
+    expect(wrenchChords("debug-break", "other")).toEqual(["ctrl+pause", "ctrl+cancel"]);
+    expect(wrenchChords("delete", "other")).toEqual(["delete", "backspace"]);
+    expect(wrenchChords("delete", "mac")).toEqual(["backspace", "delete"]);
+    expect(wrenchChords("run", "other")).toEqual(["f5"]);
+    expect(wrenchChords("nothing", "other")).toEqual([]);
+  });
   test("Redo is ⇧⌘Z on a Mac, Ctrl+Y elsewhere", () => {
     expect(wrenchShortcut("redo", "mac")).toBe("mod+shift+z");
     expect(wrenchShortcut("redo", "other")).toBe("mod+y");

@@ -10,6 +10,8 @@ import type { CodeHistory } from "./code-view.ts";
 import { formAppProject } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
 import { buildWrenchView } from "./view.ts";
+import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
+import { WRENCH_SHORTCUTS, wrenchChords } from "./store.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { createTestsModel, rowId } from "./tests-model.ts";
@@ -61,6 +63,10 @@ function setup() {
   const project = createProjectStore(formAppProject());
   const store = project.storeOf("f_1")!;
   const tests = createTestsModel();
+  const sharing = signal(false);
+  // An app window's standard Edit commands (the window system adds them).
+  const stopEdit = addEditCommands(window);
+  window.own(stopEdit);
   const view = buildWrenchView(window, project, {
     onRejected: (message) => calls.push(`rejected:${message}`),
     promptHandlerName: async () => null,
@@ -98,6 +104,10 @@ function setup() {
     historyPanel: () => new Box(),
     onWindowHistory: (history) => installed.push(history),
     onShareStatusClick: () => calls.push("share-status"),
+    onShare: () => calls.push("share"),
+    sharing,
+    onPrintSetup: () => calls.push("print-setup"),
+    onHelp: () => calls.push("help"),
     breakpoints: createBreakpointStore(),
     pause,
     debug: {
@@ -152,7 +162,9 @@ function setup() {
     key: string,
     mods: Partial<{ meta: boolean; inText: boolean; shift: boolean }> = {},
   ) {
-    return renderer.mounts[0]!.inputs.key({
+    // Handled: something took the key (a command, the designer), not merely
+    // that the focused widget heard it.
+    const result = renderer.mounts[0]!.inputs.key({
       kind: "down",
       key,
       code: key,
@@ -168,9 +180,15 @@ function setup() {
       preventDefault() {},
       consume() {},
     });
+    return { ...result, handled: result.response?.type !== "ignored" };
   }
   const wrappers = () => view.surface()!.childNodes[1]!.childNodes;
+  /** The renderer reports this widget focused (a press on the designer
+   *  focuses it; the window's Edit commands follow the focus). */
+  const focus = (id: number) => renderer.mounts[0]!.inputs.observeFocus({ id, focused: true });
+  focus(view.surface()!.id);
   return {
+    focus,
     renderer,
     project,
     store,
@@ -515,13 +533,17 @@ test("type-to-edit lands the typed key in Caption; keys in a field never reach t
   expect(s.store.propertyKey.get()).toBe("text");
   expect((gridEditor(s, "Text") as Input).getValue()).toBe("G");
   expect(s.store.doc.get().controls[0]?.props.text).toBe("G"); // previewed
-  // With focus in a text field nothing reaches the designer.
+  // With focus in a text field nothing reaches the designer: the field
+  // keeps its editing keys (⌘A, ⌘Z) and plain keys.
+  s.focus(gridEditor(s, "Text")!.id);
   expect(s.key("Delete", { inText: true }).handled).toBe(false);
   expect(s.key("a", { meta: true, inText: true }).handled).toBe(false);
   expect(s.key("z", { meta: true, inText: true }).handled).toBe(false);
   expect(s.store.doc.get().controls).toHaveLength(1);
-  // Undo/redo chords from the designer.
-  s.renderer.emit({ type: "change", id: gridEditor(s, "Text")!.id, value: "G", checked: null });
+  // Undo/redo chords from the designer. (The field's focus came after its
+  // typed "G" here, so the commit is a further edit.)
+  s.renderer.emit({ type: "change", id: gridEditor(s, "Text")!.id, value: "Go", checked: null });
+  s.focus(s.view.surface()!.id);
   expect(s.key("z", { meta: true }).handled).toBe(true);
   expect(s.store.doc.get().controls[0]?.props.text).toBe("button1");
   s.view.dispose();
@@ -586,9 +608,9 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
   press("Lock Controls");
   expect(button("Lock Controls").state.semantics.pressed).toBe(true);
   press("Lock Controls");
-  // The Edit rows (right-click and the document menu) carry their keys.
-  const edit = s.view.editMenuItems();
-  expect(labels(edit)).toEqual([
+  // The designer's right-click rows carry their keys.
+  const menu = s.view.designerMenuItems();
+  expect(labels(menu)).toEqual([
     "Cut",
     "Copy",
     "Paste",
@@ -596,17 +618,10 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
     "Delete",
     "Select All",
     "—",
+    "Wrap in Horizontal Box",
+    "Wrap in Vertical Box",
+    "—",
     "Order",
-  ]);
-  expect([edit[1]!.getShortcutHint(), edit[1]!.isEnabled()]).toEqual(["Ctrl+C", true]);
-  edit[1]!.click();
-  s.view.editMenuItems()[2]!.click();
-  expect(s.store.doc.get().controls).toHaveLength(4);
-  s.store.selection.set([ids[0]!]);
-  expect(s.key("ArrowRight").handled).toBe(true);
-  expect(s.store.doc.get().controls[0]!.x).toBe(160);
-  expect(s.key("ArrowRight", { inText: true }).handled).toBe(false);
-  expect(labels(s.view.formatMenuItems())).toEqual([
     "Align",
     "Make Same Size",
     "Horizontal Spacing",
@@ -614,8 +629,23 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
     "Center in Form",
     "—",
     "Lock Controls",
+    "—",
+    "Tab Order",
+    "View Code",
+    "Make UserControl…",
+    "Properties",
   ]);
-  expect(labels(s.view.viewMenuItems()).slice(0, 3)).toEqual(["Code", "Object", "Tab Order"]);
+  expect([menu[1]!.getShortcutHint(), menu[1]!.isEnabled()]).toEqual(["Ctrl+C", true]);
+  menu[1]!.click();
+  s.view.designerMenuItems()[2]!.click();
+  expect(s.store.doc.get().controls).toHaveLength(4);
+  s.store.selection.set([ids[0]!]);
+  expect(s.key("ArrowRight").handled).toBe(true);
+  expect(s.store.doc.get().controls[0]!.x).toBe(160);
+  expect(s.key("ArrowRight", { inText: true }).handled).toBe(false);
+  // Format ▸ Align is a command whose rows are its children.
+  const align = s.view.root.command("wrench.format-align")!;
+  expect(align.getChildren().map((c) => c.getLabel())[0]).toBe("Lefts");
   s.view.dispose();
 });
 
@@ -977,7 +1007,7 @@ test("a tab's title follows a rename after the tab list has changed", () => {
 test("Bindings panel follows the active form and edits to its bindings", () => {
   const s = setup();
   s.view.dock.show("bindings").activatePanel("bindings");
-  expect(labels(s.view.viewMenuItems())).toContain("Bindings");
+  expect(labels(rowsOf(s.view.dock.viewMenuItems()))).toContain("Bindings");
   expect(texts(s.view.root)).toContain("Form1 · No bindings.");
   s.store.armCreate("Text");
   s.pointer("down", 20, 30);
@@ -1092,4 +1122,153 @@ test("a test row's output: its own lines as printed, the program's marked", () =
     { kind: "info", text: "program: clicked" },
   ]);
   expect(testRowName(row)).toBe("T");
+});
+
+test("every former titlebar row is a command", () => {
+  const s = setup();
+  const ids = s.view.root.commands().map((c) => c.id);
+  for (const id of [
+    "wrench.run",
+    "wrench.end",
+    "wrench.restart",
+    "wrench.run-tests",
+    "wrench.run-tests-in-file",
+    "wrench.add-form",
+    "wrench.add-module",
+    "wrench.add-test",
+    "wrench.commands-editor",
+    "wrench.project-preferences",
+    "wrench.make-app",
+    "wrench.options",
+    "wrench.print",
+    "wrench.print-setup",
+    "wrench.share",
+    "wrench.help",
+    // What the Edit, Code, Debug, Format and View submenus held.
+    "edit.cut",
+    "edit.copy",
+    "edit.paste",
+    "edit.select-all",
+    "wrench.duplicate",
+    "wrench.delete",
+    "wrench.bring-front",
+    "wrench.send-back",
+    "wrench.go-to-definition",
+    "wrench.find-references",
+    "wrench.rename-symbol",
+    "wrench.next-problem",
+    "wrench.previous-problem",
+    "wrench.problems",
+    "code.code-actions",
+    "code.format-document",
+    "code.format-selection",
+    "code.go-to-file-symbol",
+    "code.go-to-symbol",
+    "wrench.find",
+    "wrench.bookmarks",
+    "wrench.debug-break",
+    "wrench.debug-step-into",
+    "wrench.debug-step-over",
+    "wrench.debug-step-out",
+    "wrench.debug-run-to-cursor",
+    "wrench.debug-set-next",
+    "wrench.debug-toggle-breakpoint",
+    "wrench.debug-clear-breakpoints",
+    "wrench.debug-quick-watch",
+    "wrench.apply-code",
+    "wrench.format-align",
+    "wrench.format-size",
+    "wrench.format-hspace",
+    "wrench.format-vspace",
+    "wrench.format-center",
+    "wrench.format-lock",
+    "wrench.view-code",
+    "wrench.view-object",
+    "wrench.tab-order",
+    "wrench.show-bindings",
+    "wrench.split-right",
+    "wrench.panels",
+  ])
+    expect([id, ids.includes(id)]).toEqual([id, true]);
+  // Each wrench command is filed under one of Wrench's groups.
+  const groups = new Set(
+    s.view.root
+      .commands()
+      .filter((c) => c.id.startsWith("wrench."))
+      .map((c) => c.getGroup().split(" ▸ ")[0]),
+  );
+  expect([...groups].sort()).toEqual([
+    "Code",
+    "Debug",
+    "Edit",
+    "Format",
+    "Help",
+    "Project",
+    "Run",
+    "View",
+  ]);
+  // The labels follow state: Start is Continue in break mode, YoreLink…
+  // Stop YoreLink while sharing.
+  expect(s.view.root.command("wrench.run")!.getLabel()).toBe("Start");
+  s.view.root.command("wrench.share")!.run();
+  expect(s.calls).toContain("share");
+  s.view.dispose();
+});
+
+test("the title list matches", () => {
+  const s = setup();
+  expect(s.view.root.getTitleCommands()).toEqual([
+    "wrench.run",
+    "wrench.end",
+    "wrench.restart",
+    "separator",
+    "wrench.run-tests",
+    "wrench.run-tests-in-file",
+    "separator",
+    "wrench.add-form",
+    "wrench.add-module",
+    "wrench.add-test",
+    "wrench.commands-editor",
+    "wrench.project-preferences",
+    "wrench.make-app",
+    "separator",
+    "wrench.options",
+    "wrench.print",
+    "wrench.print-setup",
+    "wrench.share",
+    "wrench.help",
+  ]);
+  s.view.dispose();
+});
+
+test("F5 runs wrench.run once", () => {
+  const s = setup();
+  expect(s.view.root.command("wrench.run")!.getShortcuts()).toEqual(["f5"]);
+  expect(s.key("F5").handled).toBe(true);
+  expect(s.calls.filter((c) => c === "run")).toEqual(["run"]);
+  // From a Code tab's editor too: F5 is no typing key.
+  s.key("F7");
+  s.key("F5", { inText: true });
+  expect(s.calls.filter((c) => c === "run")).toEqual(["run", "run"]);
+  s.view.dispose();
+});
+
+test("every key in Wrench's table belongs to one window command", () => {
+  const s = setup();
+  for (const name of Object.keys(WRENCH_SHORTCUTS)) {
+    const owners = s.view.root
+      .commands()
+      .filter((c) => c.id === `wrench.${name}` || c.id === `code.${name}`);
+    expect([name, owners.length]).toEqual([name, 1]);
+    for (const chord of wrenchChords(name))
+      expect([name, owners[0]!.getShortcuts()]).toEqual([name, expect.arrayContaining([chord])]);
+  }
+  // No two commands share a chord.
+  const seen = new Map<string, string>();
+  for (const command of s.view.root.commands())
+    for (const chord of command.getShortcuts()) {
+      expect([chord, seen.get(chord)]).toEqual([chord, undefined]);
+      seen.set(chord, command.id);
+    }
+  s.view.dispose();
 });

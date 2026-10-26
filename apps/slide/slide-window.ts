@@ -1052,6 +1052,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         },
       },
       unitLabel: () => "this script",
+      // The dialog's editor is not Slide's window's: its Code commands stay
+      // in its own right-click menu and keys.
+      windowCommands: false,
     });
     // F12 Go to Definition, Shift+F12 Find All References, F2 Rename Symbol,
     // Alt+F8 / Alt+Shift+F8 the next / previous problem; Ctrl+. code

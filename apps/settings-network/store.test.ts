@@ -155,10 +155,10 @@ describe("wan uplink", () => {
     expect(loadWan().custom?.url).toBe("nope");
   });
 
-  test("loadWan defaults to disabled + the first (default) provider", () => {
+  test("loadWan defaults to enabled + the first (default) provider", () => {
     memStore.clear();
     const prefs = loadWan();
-    expect(prefs.enabled).toBe(false);
+    expect(prefs.enabled).toBe(true);
     expect(prefs.provider).toBe(WAN_PROVIDERS[0].id);
   });
 });

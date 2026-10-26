@@ -75,6 +75,7 @@ interface VnetWanStatus {
   up: boolean;
   endpoint: string;
   connected: boolean;
+  idle: boolean;
   tcpFlows: number;
   udpFlows: number;
 }
@@ -666,8 +667,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     if (s.wanError) return s.wanError;
     if (!w || !w.up) return "Uplink off.";
     const flows = w.tcpFlows + w.udpFlows;
-    return w.connected
-      ? `Connected — ${flows} active flow${flows !== 1 ? "s" : ""}.`
+    if (w.connected) return `Connected — ${flows} active flow${flows !== 1 ? "s" : ""}.`;
+    return w.idle
+      ? "Ready — connects when a guest first goes online."
       : "Connecting to the gateway…";
   });
   const wanDotColor = computed(() => {

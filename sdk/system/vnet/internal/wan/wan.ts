@@ -113,6 +113,8 @@ export interface WispClientLike {
   open(streamType: WispStreamType, host: string, port: number): WispStream;
   destroy(): void;
   readonly connected: boolean;
+  /** Not dialed yet (or dropped and waiting for the next stream). */
+  readonly idle: boolean;
 }
 
 export interface WanDeps {
@@ -126,6 +128,8 @@ export interface WanStatus {
   up: boolean;
   endpoint: string;
   connected: boolean;
+  /** The relay is not dialed: it connects when a guest first goes off-LAN. */
+  idle: boolean;
   tcpFlows: number;
   udpFlows: number;
 }
@@ -162,6 +166,9 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
     auth: cfg.auth,
     reconnectMs: cfg.reconnectMs,
     onReady: () => cfg.onStatusChange?.(),
+    // The uplink is on by default, so the relay is dialed only when a guest
+    // actually sends something off-LAN — a boot never contacts it otherwise.
+    lazy: true,
   });
 
   const writer = tun.writable.getWriter();
@@ -266,6 +273,7 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
         up,
         endpoint: cfg.url,
         connected: client.connected,
+        idle: client.idle,
         tcpFlows: slirp.tcpConn.size,
         udpFlows: conntrack.size,
       };

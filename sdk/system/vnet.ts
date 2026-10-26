@@ -470,8 +470,8 @@ async function enableNow(generation: number) {
   // With a non-zero IP + /0 netmask it is lwIP's catch-all default route, so
   // every off-LAN guest packet — which the guest sends to the gateway (10.0.2.1)
   // per its DHCP default route — is FORWARDED out the TUN as raw IP, where the
-  // slirp terminator re-originates it as a Wisp stream (see ./wan/). Off by
-  // default. This replaces the old bridged-slirp-tap design, which could never
+  // slirp terminator re-originates it as a Wisp stream (see ./wan/). On by
+  // default (until the user turns it off). This replaces the old bridged-slirp-tap design, which could never
   // receive guest frames because the vendored tcpip.js bridge doesn't switch
   // unicast tap→tap (pc#714, proven by sdk/system/vnet/internal/bridge-unicast.test.ts).
   //

@@ -71,6 +71,7 @@ class FakeClient implements WispClientLike {
   opened: { type: WispStreamType; host: string; port: number; stream: FakeStream }[] = [];
   destroyed = false;
   connected = true;
+  idle = false;
   open(type: WispStreamType, host: string, port: number): WispStream {
     const stream = new FakeStream(this.opened.length + 1);
     this.opened.push({ type, host, port, stream });

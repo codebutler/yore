@@ -4,6 +4,8 @@
 // top and are headless-testable on their own; the WispClient class wires them to
 // an injectable socket, runs the v2 handshake when offered (falling back to v1),
 // tracks per-stream flow control (the CONTINUE window), and reconnects on drop.
+// A `lazy` client dials only when the first stream opens, and after a drop waits
+// for the next one, so a relay nobody uses is never contacted.
 //
 // The WebSocket is the ONLY DOM/network dependency, and it is touched only at
 // runtime (inside the default connect factory / a live client), never at module
@@ -252,6 +254,9 @@ export interface WispClientOptions {
    *  (false) — lets the UI reflect connection state, which flips asynchronously
    *  after open(). */
   onReady?: (ready: boolean) => void;
+  /** Dial on the first open() instead of at construction, and after a drop
+   *  stay idle until the next open() instead of reconnecting on a timer. */
+  lazy?: boolean;
 }
 
 const defaultTimers: WispTimers = {
@@ -336,6 +341,7 @@ export class WispClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
   private onReadyCb: ((ready: boolean) => void) | null;
+  private lazy: boolean;
 
   constructor(opts: WispClientOptions) {
     this.url = opts.url;
@@ -346,11 +352,17 @@ export class WispClient {
     this.wispVersion = opts.wispVersion ?? 1;
     this.auth = opts.auth ?? null;
     this.onReadyCb = opts.onReady ?? null;
-    this.registerSocket();
+    this.lazy = opts.lazy ?? false;
+    if (!this.lazy) this.registerSocket();
   }
 
   get connected(): boolean {
     return this.ready;
+  }
+
+  /** No socket open or pending: a lazy client that has not dialed yet. */
+  get idle(): boolean {
+    return this.socket === null && this.reconnectTimer === null;
   }
 
   /** The MOTD from a v2 server's INFO, if any. */
@@ -369,6 +381,7 @@ export class WispClient {
     const typeByte = streamType === "udp" ? WISP_STREAM_TYPE.UDP : WISP_STREAM_TYPE.TCP;
     const stream = new Stream(this, id, typeByte, this.initialBuffer);
     this.streams.set(id, stream);
+    if (this.lazy && this.idle && !this.destroyed) this.registerSocket();
     // CONNECT is not flow-controlled — only DATA is.
     dbg("wisp CONNECT", streamType, `${host}:${port}`, "stream", id, "ready?", this.ready);
     this.rawSend(encodeConnect(id, typeByte, host, port));
@@ -532,7 +545,7 @@ export class WispClient {
     }
     this.streams.clear();
     this.outbox = [];
-    if (!this.destroyed) {
+    if (!this.destroyed && !this.lazy) {
       this.reconnectTimer = this.timers.set(() => {
         this.reconnectTimer = null;
         if (!this.destroyed) this.registerSocket();

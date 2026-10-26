@@ -244,6 +244,46 @@ test("destroy() cancels reconnect and closes the socket", () => {
   expect(pending).toBe(null);
 });
 
+test("a lazy client dials on the first stream, not at construction", () => {
+  const sockets: FakeSocket[] = [];
+  const connect = () => {
+    const s = new FakeSocket();
+    sockets.push(s);
+    return s;
+  };
+  const client = new WispClient({ url: "wss://x", connect, lazy: true });
+  expect(sockets.length).toBe(0);
+  expect(client.idle).toBe(true);
+
+  client.open("tcp", "host", 80);
+  expect(sockets.length).toBe(1);
+  expect(client.idle).toBe(false);
+  sockets[0].open();
+  expect(sockets[0].sent.map((f) => f[0])).toEqual([WISP_TYPE.CONNECT]);
+
+  // A second stream reuses the socket.
+  client.open("udp", "host", 53);
+  expect(sockets.length).toBe(1);
+});
+
+test("a lazy client stays idle after a drop until the next stream", () => {
+  const sockets: FakeSocket[] = [];
+  const connect = () => {
+    const s = new FakeSocket();
+    sockets.push(s);
+    return s;
+  };
+  const t = makeTimers();
+  const client = new WispClient({ url: "wss://x", connect, timers: t.timers, lazy: true });
+  client.open("tcp", "host", 80);
+  sockets[0].drop(); // the relay was unreachable
+  expect(t.pending).toBe(null); // no reconnect loop
+  expect(client.idle).toBe(true);
+
+  client.open("tcp", "host", 80);
+  expect(sockets.length).toBe(2);
+});
+
 // ── Wisp v2 ────────────────────────────────────────────────────────────────
 
 // Build a server INFO frame from a version + extension list (same wire format

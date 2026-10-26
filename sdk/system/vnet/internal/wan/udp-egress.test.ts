@@ -44,6 +44,7 @@ class FakeStream {
 }
 class FakeClient {
   connected = true;
+  idle = false;
   opened = [];
   open(type, host, port) {
     const s = new FakeStream();

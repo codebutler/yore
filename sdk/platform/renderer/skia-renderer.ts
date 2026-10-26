@@ -460,7 +460,7 @@ export class SkiaTree {
       let inside = false;
       this.scene.walk((node) => {
         if (node.id === last) inside = false;
-        if (inside && this.selectableText(node.id)) ids.push(node.id);
+        if (inside && this.hasSelectableText(node.id)) ids.push(node.id);
         if (node.id === first) inside = true;
       });
       return ids;
@@ -776,6 +776,15 @@ export class SkiaTree {
       box: item.textRect ?? item.contentRect,
       wrap: item.textWrap ?? null,
     };
+  }
+
+  /** Whether a widget has text the selection can take (without building
+   *  it: a walk over the tree asks this of every node). */
+  hasSelectableText(id: WidgetId): boolean {
+    if (!this.scene.has(id)) return false;
+    return this.scene.get(id).kind === "pdf-page"
+      ? this.pdfPages.source(id) !== null
+      : this.selectableParagraph(id) !== null;
   }
 
   /** A widget's text for the window's selection: a selectable paragraph, or
@@ -4366,7 +4375,7 @@ export class SkiaWidgetRenderer
   ): { readonly id: WidgetId; readonly offset: number } | null {
     tree.flush();
     for (const id of targets) {
-      if (!tree.selectableText(id)) continue;
+      if (!tree.hasSelectableText(id)) continue;
       const offset = this.#selectionOffset(tree, id, sample);
       return offset === null ? null : { id, offset };
     }
@@ -4384,7 +4393,7 @@ export class SkiaWidgetRenderer
     let best: WidgetId | null = null;
     let bestScore = Infinity;
     tree.scene.walk((node) => {
-      if (!tree.selectableText(node.id)) return;
+      if (!tree.hasSelectableText(node.id)) return;
       const point = this.#sliderPoint(tree, node.id, sample);
       if (!point) return;
       const box = this.#selectionBox(tree, node.id);

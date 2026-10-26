@@ -23,20 +23,22 @@ const font = await Bun.file(
 ).arrayBuffer();
 
 async function fixture() {
-  const width = 300;
-  const height = 120;
   const first = new Text("alpha beta gamma").selectable();
   const plain = new Text("not selectable");
   const last = new Text(run("delta").bold(), " epsilon").selectable();
   const root = new Box()
     .flow("column")
-    .w(width)
-    .h(height)
+    .w(300)
+    .h(120)
     .items("start")
     .background(Color.rgb(255, 255, 255))
     .child(first)
     .child(plain)
     .child(last);
+  return { ...mount(root, 300, 120), first, plain, last };
+}
+
+function mount(root: Box, width: number, height: number) {
   const surface = kit.MakeSurface(width, height)!;
   const text = new SkiaText(kit, { ui: font });
   const renderer = new SkiaWidgetRenderer();
@@ -90,10 +92,11 @@ async function fixture() {
     press(...to, "move");
     press(...to, "up");
   };
-  /** The average colour of a widget's first line. */
-  const shade = (widget: Text) => {
+  /** The average colour of a widget's box (or a part of it). */
+  const shade = (widget: Text, part?: { top: number; height: number }) => {
     renderer.draw(tree);
-    const box = rect(widget);
+    const whole = rect(widget);
+    const box = part ? { ...whole, top: whole.top + part.top, height: part.height } : whole;
     const shot = surface.makeImageSnapshot();
     try {
       const w = Math.floor(box.width),
@@ -117,9 +120,6 @@ async function fixture() {
     tree,
     renderer,
     clipboard,
-    first,
-    plain,
-    last,
     rect,
     press,
     drag,
@@ -179,6 +179,51 @@ test("a drag inside one paragraph selects part of it; two clicks take a word", a
     host.press(x, y);
     host.press(x, y, "up");
     expect(host.tree.textSelection.selectedText()).toBe("gamma");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a paragraph wrapped around a float selects across its bands", () => {
+  // 280px of room: lines beside the 100×50 float are 180px wide, the ones
+  // below it the full width (float-wrap.ts).
+  const words = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do ".repeat(4).trim();
+  const float = new Box()
+    .w(100)
+    .h(50)
+    .mL(10)
+    .floatSide("right")
+    .background(Color.rgb(0, 160, 0));
+  const paragraph = new Text(words).selectable();
+  const root = new Box()
+    .textFlow()
+    .w(280)
+    .h(200)
+    .background(Color.rgb(255, 255, 255))
+    .children([float, paragraph]);
+  const host = mount(root, 280, 200);
+  try {
+    const p = host.rect(paragraph);
+    expect(host.tree.layout.get(paragraph.id).textWrap?.length).toBeGreaterThan(0);
+    expect(p.height).toBeGreaterThan(60);
+    const beside = { top: 2, height: 14 },
+      below = { top: p.height - 16, height: 14 };
+    const before = [host.shade(paragraph, beside), host.shade(paragraph, below)];
+    // From the first character, beside the float, to the last line's middle.
+    host.drag([p.left + 1, p.top + 8], [p.left + 100, p.bottom - 8]);
+    const selected = host.tree.textSelection.selectedText();
+    expect(words.startsWith(selected)).toBe(true);
+    expect(selected.length).toBeGreaterThan(words.length / 2);
+    expect(selected.length).toBeLessThan(words.length);
+    // Both bands are filled.
+    const after = [host.shade(paragraph, beside), host.shade(paragraph, below)];
+    expect(after[0]).not.toEqual(before[0]);
+    expect(after[1]).not.toEqual(before[1]);
+    // A drag that ends beside the float stops there.
+    host.drag([p.left + 1, p.top + 8], [p.left + 60, p.top + 8]);
+    const short = host.tree.textSelection.selectedText();
+    expect(words.startsWith(short)).toBe(true);
+    expect(short.length).toBeLessThan(20);
   } finally {
     host.dispose();
   }

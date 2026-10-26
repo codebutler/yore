@@ -11,6 +11,7 @@ import { ListView } from "./list-view.ts";
 import { Select } from "./select.ts";
 import { TextArea } from "./text-area.ts";
 import { PropertyGrid, type PropertyEdit, type PropertySection } from "./property-grid.ts";
+import { StructuralInputLimitError } from "./structural-input-limit-error.ts";
 import {
   dockCenter,
   dockLayout,
@@ -50,6 +51,22 @@ test("large property grids realize nearby editors and reveal a distant row", () 
   grid.setCollapsed("many", false);
   expect(grid.focusRow("p900")).toBe(true);
   mounted.dispose();
+});
+
+test("large property grids window section captions and cap owned content", () => {
+  const sections = Array.from({ length: 1000 }, (_, index) => ({
+    id: `s${index}`,
+    label: `Section ${index}`,
+  }));
+  const grid = new PropertyGrid().h(200).sections(sections);
+  const mounted = grid.mount(new RecordingRenderer(), "many-sections");
+  expect(walk(grid).find((node) => node instanceof ListView)).toBeInstanceOf(ListView);
+  mounted.dispose();
+  expect(() =>
+    new PropertyGrid().sections([
+      { id: "owned", content: Array.from({ length: 101 }, () => new Box()) },
+    ]),
+  ).toThrow(StructuralInputLimitError);
 });
 
 /** The grid row for a property label. */

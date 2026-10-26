@@ -94,11 +94,17 @@ export class Sidebar extends Widget {
   }
 
   #build(groups: readonly SidebarGroup[]): void {
-    const count = groups.reduce((total, group) => total + group.items.length, 0);
+    const count = groups.reduce(
+      (total, group) =>
+        total + group.items.length + (group.header === undefined ? 0 : 1) + (group.extra ? 1 : 0),
+      0,
+    );
     if (
       count > 100 &&
       groups.some(
-        (group) => group.extra || group.items.some((item) => typeof item.label !== "string"),
+        (group) =>
+          group.extra ||
+          group.items.some((item) => typeof item.label !== "string" || item.trailing),
       )
     )
       structuralLimit("Sidebar with widget content", count, 100);

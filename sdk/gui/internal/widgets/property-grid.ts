@@ -514,7 +514,15 @@ export class PropertyGrid extends Widget {
    *  disposes the widgets the old sections handed in); a values change does
    *  not. */
   sections(list: readonly PropertySection[]): this {
-    const count = list.reduce((total, section) => total + (section.specs?.length ?? 0), 0);
+    const count = list.reduce(
+      (total, section) =>
+        total +
+        (section.label === undefined ? 0 : 1) +
+        (section.specs?.length ?? 0) +
+        (section.content?.length ?? 0) +
+        (section.tools?.length ?? 0),
+      0,
+    );
     if (count > 100 && list.some((section) => section.content?.length || section.tools?.length))
       structuralLimit("PropertyGrid with widget content", count, 100);
     this.#sections.set(list);
@@ -762,7 +770,11 @@ export class PropertyGrid extends Widget {
     this.#disposeBuilt();
     this.#editors.clear();
     this.#cells.clear();
-    const count = sections.reduce((total, section) => total + (section.specs?.length ?? 0), 0);
+    const count = sections.reduce(
+      (total, section) =>
+        total + (section.label === undefined ? 0 : 1) + (section.specs?.length ?? 0),
+      0,
+    );
     if (count > 100) {
       this.#rows.grow().minH(0);
       const rows: RowEntry[] = [];

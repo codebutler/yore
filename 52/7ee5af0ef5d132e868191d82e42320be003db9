@@ -1,0 +1,27 @@
+blog/2026-10-26-the-tree-search-hidden-in-every-event.md
+  s_07d74bc6dccb3c::t_87e8a08904b71e 1-68
+sdk/gui/widget-kernel.test.ts
+  s_07d74bc6dccb3c::t_4ef57eb6972be3 3349-3369
+  s_07d74bc6dccb3c::t_f2a19da9cdf4ea 53-77,105-145
+  s_07d74bc6dccb3c::t_12388e8d846ace 78-104
+sdk/gui/widget-kernel.ts
+  s_07d74bc6dccb3c::t_fd68d69718a004 299-302,314,1871,1884,2139,2232-2238,2254-2266,4481,4483-4491,4493-4504,5299
+  s_07d74bc6dccb3c::t_5b0041648bf3c7 2140-2141,2231,4482
+  s_07d74bc6dccb3c::t_08c6a9eb28c640 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "527ee5af0ef5d132e868191d82e42320be003db9",
+  "prompts": {},
+  "sessions": {
+    "s_07d74bc6dccb3c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a30-d362-7c92-8768-e8b69c243a01",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+blog/2026-10-26-charging-the-window-that-froze-the-desktop.md
+  s_afd3c2106c113b::t_4bbfb7f7840ef5 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c18553ac5f2b00fbb91e008655a6cd1781fdbb3",
+  "prompts": {},
+  "sessions": {
+    "s_afd3c2106c113b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e6d6a7e-12a7-416d-96be-a7399336153f",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

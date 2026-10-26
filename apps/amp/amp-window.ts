@@ -356,12 +356,16 @@ export function createAmpDriver(
       .size(16)
       .lineHeight(1.1)
       .foreground(accent(0.9))
-      // A hard 1px drop in the window colour keeps it legible over a bright preset.
-      .textShadow(bgWindow(), 1, 1, 0)
+      // A translucent window-colour backing keeps it legible over any preset,
+      // bright or dark, on every renderer. It hugs the name, up to the
+      // panel's width, where the name ellipsizes.
+      .background(bgWindow().withOpacity(0.75))
+      .padX(4)
+      .padY(1)
       .absolute()
       .left(8)
-      .right(8)
       .bottom(6)
+      .maxW("94%")
       .nowrap()
       .ellipsis()
       .noPointer()

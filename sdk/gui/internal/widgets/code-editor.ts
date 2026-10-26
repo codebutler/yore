@@ -31,7 +31,7 @@ import { applyCodeEditorEdits } from "../../../platform/renderer/code-editor-con
 import { Style } from "../style.ts";
 import { Widget, accentColor, type EditOperation } from "./widget.ts";
 import {
-  isEditingChord,
+  claimEditingKeys,
   performSessionEdit,
   sessionEditOperations,
   textEditsChanged,
@@ -137,11 +137,7 @@ export class CodeEditor extends Widget {
     });
     // The standard Edit commands (Undo, Copy…) act on the editor through its
     // editing session; its editing keys (⌘C, ⌘Z…) stay with it.
-    this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.composing) return;
-      const sample = { key: event.key, ...event.modifiers, inText: true };
-      return isEditingChord(sample) ? { type: "stop-propagation" } : undefined;
-    });
+    claimEditingKeys(this);
     this.deriveEditOperations(() => this.#editOperationsNow());
     this.onEditCommand((operation) => {
       if (this.lifecycle !== "mounted") return;

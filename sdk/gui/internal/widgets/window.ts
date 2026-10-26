@@ -88,6 +88,7 @@ import {
 } from "../../../platform/renderer/persistent-storage.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
 import { chordMatches, parseChord, shortcutPlatform } from "../../shortcuts.ts";
+import { claimsEditingKeys, isEditingChord } from "../edit-operations.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
@@ -973,6 +974,9 @@ export class Window extends WindowBody {
           inText: event.inText ?? false,
           inLocalControl: event.inLocalControl ?? false,
         };
+        // A focused text field or editor answers its editing keys (⌘C, ⌘Z…)
+        // itself: no command takes them from it, the Edit commands included.
+        if (isEditingChord(sample) && this.#editingKeysClaimed(event.id)) return;
         // A chord that names the Shift a press has beats one that leaves it
         // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
         // never Undo's ⌘Z, even while there is nothing to redo.
@@ -995,6 +999,22 @@ export class Window extends WindowBody {
       });
     }
     return this;
+  }
+
+  /** Whether the widget with this id inside the window, or one around it,
+   *  answers the editing keys itself (`claimEditingKeys`). */
+  #editingKeysClaimed(id: WidgetId): boolean {
+    const find = (node: WidgetNode): WidgetNode | null => {
+      if (node.id === id) return node;
+      for (const child of node.childNodes) {
+        const found = find(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    for (let node = find(this); node && node !== this; node = node.parent)
+      if (claimsEditingKeys(node)) return true;
+    return false;
   }
 
   /** Takes the command with this id off the window, and its keys with it. */

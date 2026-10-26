@@ -47,12 +47,30 @@ export function textEditsChanged(node: object): void {
   if (revision) revision.set(untrack(() => revision.get()) + 1);
 }
 
-/** Whether a key press is one of the standard editing chords (⌘C, ⌘Z…) —
- *  the keys a text field or editor answers itself. */
+/** Whether a key press is one of the standard editing chords (⌘C, ⌘Z,
+ *  ⇧⌘Z…) — the keys a text field or editor answers itself. Shift must match:
+ *  ⇧⌘C is no Copy. */
 export function isEditingChord(sample: ChordSample): boolean {
-  return EDIT_OPERATIONS.some((operation) =>
-    chordMatches(parseChord(standardChord(operation)), sample),
-  );
+  // Sessions take ⇧⌘Z as Redo on every platform, Ctrl+Y included.
+  const chords = [...EDIT_OPERATIONS.map((operation) => standardChord(operation)), "mod+shift+z"];
+  return chords.some((chord) => {
+    const parsed = parseChord(chord);
+    return parsed.shift === sample.shift && chordMatches(parsed, sample);
+  });
+}
+
+const claimants = new WeakSet<object>();
+
+/** Marks `widget` as answering the editing chords itself (a text field, a
+ *  code or rich-text editor): while it has the focus, its window's commands
+ *  leave those keys to it, and to the window's own key handler after it. */
+export function claimEditingKeys(widget: object): void {
+  claimants.add(widget);
+}
+
+/** Whether `widget` answers the editing chords itself (`claimEditingKeys`). */
+export function claimsEditingKeys(widget: object): boolean {
+  return claimants.has(widget);
 }
 
 /** Whether a command (not a key press) may read and write the clipboard:

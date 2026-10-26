@@ -1,11 +1,11 @@
 // Retained TextControl widget infrastructure (#950).
 
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
-import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { effect, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Widget, type EditOperation } from "./widget.ts";
 import {
   clipboardAvailable,
-  isEditingChord,
+  claimEditingKeys,
   performSessionEdit,
   textEditsChanged,
   watchTextEdits,
@@ -61,9 +61,6 @@ export interface TextRange {
  */
 export class TextControl extends Widget {
   readonly #inputHandlers: Array<(value: string) => void> = [];
-  /** Where a natively edited field's selection was when last read (the
-   *  renderer reports none once the field loses the focus). */
-  readonly #nativeSelection = signal<{ start: number; end: number } | null>(null);
 
   protected constructor(
     kind: "text-field" | "text-area",
@@ -77,6 +74,7 @@ export class TextControl extends Widget {
       // synchronously read getValue() from their input callback (Butler,
       // dialogs, formula bars), so update before notifying observers.
       this.control({ value: event.value });
+      textEditsChanged(this);
       for (const handler of this.#inputHandlers) handler(event.value);
     });
     this.onChangeEvent((event) => {
@@ -89,51 +87,29 @@ export class TextControl extends Widget {
    *  what it can do now and performs them through its own editing. The
    *  editing keys (⌘C, ⌘Z…) stay with the field, which answers them itself. */
   #offerEditCommands(): void {
-    this.onKeyEvent((event) => {
-      if (event.kind === "up") this.#readNativeSelection();
-      if (event.kind !== "down" || event.composing) return;
-      const sample = { key: event.key, ...event.modifiers, inText: true };
-      return isEditingChord(sample) ? { type: "stop-propagation" } : undefined;
-    });
-    this.onFocusEvent((event) => {
-      if (event.focused) this.#readNativeSelection();
-    });
-    this.onPointerEvent((event) => {
-      if (event.phase === "up") this.#readNativeSelection();
-    });
-    this.onInputEvent(() => this.#readNativeSelection());
+    claimEditingKeys(this);
     this.deriveEditOperations(() => this.#editOperationsNow());
     this.onEditCommand((operation) => this.#performEdit(operation));
   }
 
   #editOperationsNow(): EditOperation[] {
-    // Runs again after an edit, and when the field turns read-only.
+    // Runs again after an edit, and when the text or read-only state changes.
     watchTextEdits(this);
     const readOnly = this.isReadOnly();
     const session = this.textEditState();
     if (session) return sessionEditOperations(session, readOnly);
-    // The renderer edits the field natively (a DOM input): no toolkit
-    // history to undo, so Undo and Redo stay the field's own keys.
-    const selection = this.#nativeSelection.get();
-    const selected = selection !== null && selection.end > selection.start;
+    // The renderer edits the field natively (a DOM input). It reports no
+    // selection changes, so Cut and Copy are offered while the field holds
+    // text and act on its selection when they run; there is no toolkit
+    // history, so Undo and Redo stay the field's own keys.
+    const text = this.getValue() !== "";
     const clipboard = clipboardAvailable();
     const operations: EditOperation[] = [];
-    if (!readOnly && selected && clipboard) operations.push("cut");
-    if (selected && clipboard) operations.push("copy");
-    if (!readOnly && clipboard && selection !== null) operations.push("paste");
+    if (!readOnly && text && clipboard) operations.push("cut");
+    if (text && clipboard) operations.push("copy");
+    if (!readOnly && clipboard) operations.push("paste");
     operations.push("select-all");
     return operations;
-  }
-
-  /** Reads a natively edited field's selection, keeping the last one when
-   *  the renderer reports none (the field has lost the focus). */
-  #readNativeSelection(): void {
-    if (this.lifecycle !== "mounted" || untrack(() => this.textEditState())) return;
-    const selection = this.textSelection();
-    if (!selection) return;
-    const current = untrack(() => this.#nativeSelection.get());
-    if (current?.start !== selection.start || current.end !== selection.end)
-      this.#nativeSelection.set({ start: selection.start, end: selection.end });
   }
 
   #performEdit(operation: EditOperation): void {
@@ -148,9 +124,10 @@ export class TextControl extends Widget {
       );
       return;
     }
-    // A natively edited field: through its value and selection.
-    this.#readNativeSelection();
-    const selection = untrack(() => this.#nativeSelection.get());
+    // A natively edited field: through its value and selection (none when
+    // it does not have the focus: Copy and Cut then do nothing, and Paste
+    // goes at the end).
+    const selection = this.textSelection();
     const value = this.getValue();
     const start = Math.min(selection?.start ?? value.length, value.length);
     const end = Math.min(selection?.end ?? value.length, value.length);
@@ -162,7 +139,6 @@ export class TextControl extends Widget {
     switch (operation) {
       case "select-all":
         this.setSelectionRange(0, value.length);
-        this.#nativeSelection.set({ start: 0, end: value.length });
         return;
       case "copy":
         if (end > start) void writeEditClipboard(value.slice(start, end)).catch(clipboardFailed);
@@ -171,7 +147,8 @@ export class TextControl extends Widget {
         if (end > start)
           void writeEditClipboard(value.slice(start, end))
             .then((written) => {
-              if (written) replace("");
+              // Only while the field still holds what was copied.
+              if (written && this.getValue() === value) replace("");
             })
             .catch(clipboardFailed);
         return;
@@ -195,7 +172,9 @@ export class TextControl extends Widget {
    * @wren-design
    */
   value(value: string): this {
-    return this.control({ value });
+    this.control({ value });
+    textEditsChanged(this);
+    return this;
   }
 
   /** Sets the text in the field (the same as value). */

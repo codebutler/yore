@@ -4,6 +4,12 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { recordingEnvironment } from "../test-environment.ts";
+import { RecordingRenderer } from "../widget-kernel.ts";
+import { UiEnvironment } from "../../platform/ui-environment.ts";
+import { UiKeyboard } from "../../platform/ui-keyboard.ts";
+import { ManualUiScheduler } from "../../platform/ui-scheduler.ts";
+import { themePalette } from "../../platform/theme-palette.ts";
+import type { TextSelection } from "../../platform/renderer/types.ts";
 import { bindClipboardHost } from "../../platform/clipboard.ts";
 import { Command } from "../commands.ts";
 import { addEditCommands } from "./edit-commands.ts";
@@ -229,6 +235,7 @@ test("without a clipboard a command can reach, Copy, Cut and Paste are not offer
  *  handlers, bubbling to the window, then the renderer's default. */
 function routeKey(inputs: ReturnType<typeof setup>["inputs"], key: string, ctrl = true) {
   let suppressed = false;
+  let stopped = false;
   const result = inputs.key({
     kind: "down",
     key,
@@ -243,9 +250,10 @@ function routeKey(inputs: ReturnType<typeof setup>["inputs"], key: string, ctrl 
     inText: true,
     composing: false,
     preventDefault: () => void (suppressed = true),
-    consume: () => void (suppressed = true),
+    stopPropagation: () => void (stopped = true),
+    consume: () => void (suppressed = stopped = true),
   });
-  return { result, suppressed };
+  return { result, suppressed, stopped };
 }
 
 test("⌘C in a focused Input runs once, in the field, not the window's Copy", () => {
@@ -259,8 +267,12 @@ test("⌘C in a focused Input runs once, in the field, not the window's Copy", (
     inputs.editing(input.id, { input: { type: "select", anchor: 0, focus: 5 } });
     let runs = 0;
     win.command("edit.copy")!.onRun(() => void runs++);
-    routeKey(inputs, "c");
+    const pressed = routeKey(inputs, "c");
     expect(runs).toBe(0);
+    // Nothing stopped or cancelled the key: a DOM editor's own listeners
+    // (CodeMirror's, a native field's copy) still hear it.
+    expect(pressed.stopped).toBe(false);
+    expect(pressed.suppressed).toBe(false);
     // The key went on to the field's own editing (the renderer default).
     expect(host.renderer.keyDefaults.map((entry) => entry.id)).toEqual([input.id]);
     // The control: a widget that declares Copy but does not answer the key
@@ -369,5 +381,92 @@ test("a chord that names Shift beats one without it", () => {
     expect(log).toEqual(["redo", "undo"]);
   } finally {
     host.environment.dispose();
+  }
+});
+
+test("a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All, but not Undo", async () => {
+  bindClipboard();
+  // The DOM renderer's executors: its text fields are native inputs.
+  const renderer = new RecordingRenderer({
+    keyboardDelivery: "direct",
+    tabExecutor: "shared",
+    buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+    checkExecutor: {
+      checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+      radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
+    },
+    sliderExecutor: { pointer: "shared", key: "shared" },
+    editingExecutor: "native-peer",
+    scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
+  });
+  // The native field's selection, as the renderer reads it.
+  let selection: TextSelection | null = null;
+  const command = renderer.command.bind(renderer);
+  renderer.command = (tree, request) => {
+    if (request.type === "read-text-selection") return { type: "text-selection", selection };
+    if (request.type === "set-text-selection") selection = request.selection;
+    return command(tree, request);
+  };
+  const keyboard = new UiKeyboard();
+  const scheduler = new ManualUiScheduler();
+  const environment = new UiEnvironment(
+    {
+      geometry: { read: () => ({ width: 320, height: 240, scale: 1 }), subscribe: () => () => {} },
+      preferences: {
+        read: () => ({
+          palette: themePalette("light"),
+          colorScheme: "light" as const,
+          reducedMotion: true,
+        }),
+        subscribe: () => () => {},
+      },
+      scheduler,
+      keyboard,
+      assets: { read: async () => new Uint8Array() },
+      fonts: { ready: async () => {} },
+    },
+    (root, owner, options) => widgetKernel(root).mount(renderer, "recording", owner, options),
+    () => {
+      keyboard.dispose();
+      scheduler.dispose();
+    },
+  );
+  const input = new Input().value("hello");
+  const win = new Window({ frame: { name: "edit-native" } }).child(input);
+  environment.mount(win);
+  win.setVisibility(true).activate();
+  const remove = addEditCommands(win);
+  const enabled = (operation: string) => win.command(`edit.${operation}`)!.isEnabled();
+  try {
+    selection = { start: 0, end: 5 };
+    renderer.mounts.at(-1)!.inputs.observeFocus({ id: input.id, focused: true });
+    expect(enabled("copy")).toBe(true);
+    expect(enabled("cut")).toBe(true);
+    expect(enabled("paste")).toBe(true);
+    expect(enabled("select-all")).toBe(true);
+    // The field keeps its own history: Undo is nobody's here.
+    expect(enabled("undo")).toBe(false);
+    expect(enabled("redo")).toBe(false);
+    win.command("edit.copy")!.run();
+    await settle();
+    expect(clipboard.text).toBe("hello");
+    selection = { start: 1, end: 3 };
+    win.command("edit.cut")!.run();
+    await settle();
+    expect(clipboard.text).toBe("el");
+    expect(input.getValue()).toBe("hlo");
+    clipboard.text = "XY";
+    selection = { start: 3, end: 3 };
+    win.command("edit.paste")!.run();
+    await settle();
+    expect(input.getValue()).toBe("hloXY");
+    win.command("edit.select-all")!.run();
+    expect(selection).toEqual({ start: 0, end: 5 });
+    // An empty field has nothing to copy.
+    input.value("");
+    expect(enabled("copy")).toBe(false);
+  } finally {
+    remove();
+    environment.dispose();
   }
 });

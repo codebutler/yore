@@ -30,7 +30,7 @@ import { Widget, type EditOperation, type RightClickSample } from "./widget.ts";
 import { signal, untrack } from "../../../std/signal.ts";
 import {
   clipboardAvailable,
-  isEditingChord,
+  claimEditingKeys,
   readEditClipboard,
   textEditsChanged,
   watchTextEdits,
@@ -115,11 +115,7 @@ export class RichTextEditor extends Widget {
   /** The standard Edit commands (Undo, Copy…) act on the page through its
    *  own operations; its editing keys (⌘C, ⌘Z…) stay with it. */
   #offerEditCommands(): void {
-    this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.composing) return;
-      const sample = { key: event.key, ...event.modifiers, inText: true };
-      return isEditingChord(sample) ? { type: "stop-propagation" } : undefined;
-    });
+    claimEditingKeys(this);
     this.onRichTextSelectionEvent((event) => this.#editSelection.set(event.selection));
     this.onRichTextInputEvent(() => textEditsChanged(this));
     this.deriveEditOperations(() => this.#editOperationsNow());

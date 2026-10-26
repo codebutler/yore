@@ -92,6 +92,11 @@ export interface SceneLayoutEnvironment {
     ranges: readonly { start: number; end: number }[],
   ) => InlineParagraphGeometry;
   readonly scrollOffset?: (id: WidgetId) => { left: number; top: number } | undefined;
+  /** How big the document of a widget that scrolls inside its capability
+   *  (a code editor) is, from the renderer's last draw of it; undefined
+   *  until it has been drawn. Its bars are decided from this rather than
+   *  from children, which such a widget has none of. */
+  readonly scrollExtent?: (id: WidgetId) => { width: number; height: number } | undefined;
   readonly imageSize?: (id: WidgetId) => { width: number; height: number } | undefined;
   readonly interaction?: (id: WidgetId) => WidgetPaintContext;
   readonly frameActive?: boolean;
@@ -619,10 +624,18 @@ export class SceneLayout {
         )
           thinScrollbars.add(id);
         let gutter = NO_SCROLLBAR_GUTTER;
+        // A code editor scrolls its document itself whatever the widget's
+        // own overflow says (the DOM's CodeMirror scroller is always
+        // `auto`), so its viewport takes bars like any scroll container.
+        const scrollsDocument = node.kind === "code-editor";
         const scrollsX =
-          resolved.layout.overflowX === "auto" || resolved.layout.overflowX === "scroll";
+          scrollsDocument ||
+          resolved.layout.overflowX === "auto" ||
+          resolved.layout.overflowX === "scroll";
         const scrollsY =
-          resolved.layout.overflowY === "auto" || resolved.layout.overflowY === "scroll";
+          scrollsDocument ||
+          resolved.layout.overflowY === "auto" ||
+          resolved.layout.overflowY === "scroll";
         if (
           (scrollsX || scrollsY) &&
           resolved.paint.scrollbar !== "none" &&
@@ -1223,8 +1236,9 @@ export class SceneLayout {
       const box = paddingBoxRect(item.rect, item.paint);
       const fitsY = box.height >= size * 3 && box.width >= size;
       const fitsX = box.width >= size * 3 && box.height >= size;
-      const autoX = item.layout.overflowX === "auto",
-        autoY = item.layout.overflowY === "auto";
+      const extent = environment.scrollExtent?.(id);
+      const autoX = extent !== undefined || item.layout.overflowX === "auto",
+        autoY = extent !== undefined || item.layout.overflowY === "auto";
       const client = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
       const offset = environment.scrollOffset?.(id);
       const paddingRight = item.layout.paddingRight ?? item.layout.padding?.right ?? 0;
@@ -1243,7 +1257,11 @@ export class SceneLayout {
         if (childX || childY)
           for (const descendant of scene.get(childId).children) visit(descendant, childX, childY);
       };
-      if (autoX || autoY) for (const child of scene.get(id).children) visit(child, autoX, autoY);
+      if (extent) {
+        right = Math.max(right, client.left + extent.width);
+        bottom = Math.max(bottom, client.top + extent.height);
+      } else if (autoX || autoY)
+        for (const child of scene.get(id).children) visit(child, autoX, autoY);
       const shown = this.#scrollbars.get(id) ?? { vertical: false, horizontal: false };
       const keep = (axis: "vertical" | "horizontal", overflows: boolean) => {
         const key = `${id}:${axis}`;

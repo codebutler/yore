@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { documentText, documentInlines, markdownDocument, type Block } from "./styled-document.ts";
 import { Text } from "./internal/widgets/text.ts";
 import { MarkdownView } from "./internal/widgets/markdown-view.ts";
+import { Box } from "./internal/widgets/box.ts";
 import { run, markdown } from "./styled-text.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import type { WidgetNode } from "./widget-kernel.ts";
@@ -86,6 +87,159 @@ describe("MarkdownView", () => {
     view.document(markdownDocument("Only this."));
     expect(texts(view)).toEqual(["Only this."]);
     view.dispose();
+  });
+
+  test("realizes only top-level blocks near a scroll viewport", () => {
+    const source = Array.from(
+      { length: 1000 },
+      (_, index) => `## Section ${index}\n\nBody ${index}.`,
+    ).join("\n\n");
+    const view = new MarkdownView();
+    const scroller = new Box().scrollY();
+    view.virtualizeIn(scroller);
+    scroller.child(view);
+    view.markdown(source);
+    const { environment, renderer } = recordingEnvironment();
+    environment.mount(scroller);
+    expect(texts(view)).toContain("Section 0");
+    expect(texts(view)).not.toContain("Section 100");
+    expect(view.childNodes.length).toBeLessThan(102);
+    renderer.emit({
+      type: "scroll",
+      id: scroller.id,
+      left: 0,
+      top: 20_000,
+      width: 400,
+      // DOM scroll reports content extent here; only resize supplies viewport height.
+      height: 1_000_000,
+    });
+    expect(texts(view)).not.toContain("Section 0");
+    expect(texts(view).some((text) => text.startsWith("Section "))).toBe(true);
+    expect(view.childNodes.length).toBeLessThan(102);
+    const visibleAfterScroll = texts(view);
+    const nestedScroller = new Box().scrollX();
+    scroller.child(nestedScroller);
+    renderer.emit({
+      type: "scroll",
+      id: nestedScroller.id,
+      left: 50,
+      top: 0,
+      width: 400,
+      height: 100,
+    });
+    expect(texts(view)).toEqual(visibleAfterScroll);
+    environment.dispose();
+  });
+
+  test("measured blocks keep an overlapping heading at the same document position while scrolling both ways", async () => {
+    const source = Array.from(
+      { length: 200 },
+      (_, i) => `## Section ${i}\n\nBody ${i} ${"word ".repeat((i % 7) * 15)}`,
+    ).join("\n\n");
+    const view = new MarkdownView();
+    const scroller = new Box().scrollY().w(400).h(220);
+    view.virtualizeIn(scroller);
+    scroller.child(view);
+    view.markdown(source);
+    const { environment, renderer } = recordingEnvironment();
+    environment.mount(scroller);
+    renderer.emit({ type: "resize", id: scroller.id, width: 400, height: 220 });
+    const extent = (child: WidgetNode) => {
+      const label = child.state.content.text ?? "";
+      const match = /^(?:Section|Body) (\d+)/.exec(label);
+      const index = Number(match?.[1] ?? 0);
+      const height = label.startsWith("Section") ? 30 + (index % 4) * 21 : 24 + (index % 6) * 33;
+      const margin = child.state.layout.margin;
+      return { height, total: height + (margin?.top ?? 0) + (margin?.bottom ?? 0) };
+    };
+    const measure = async () => {
+      for (const child of view.childNodes.slice(1, -1)) {
+        const { height } = extent(child);
+        renderer.emit({ type: "resize", id: child.id, width: 320, height });
+      }
+      await Promise.resolve();
+    };
+    const positions = () => {
+      const before = view.childNodes[0]!.state.layout.height;
+      let y = before?.unit === "px" ? before.value : 0;
+      const result = new Map<string, number>();
+      for (const child of view.childNodes.slice(1, -1)) {
+        const label = child.state.content.text ?? "";
+        result.set(label, y);
+        y += extent(child).total;
+      }
+      return result;
+    };
+    await measure();
+    let previous = positions();
+    let shifted = 0;
+    let windowMoves = 0;
+    for (const top of [100, 200, 300, 400, 500, 600, 700, 800, 700, 600, 500, 400, 300]) {
+      renderer.emit({ type: "scroll", id: scroller.id, left: 0, top, width: 400, height: 100_000 });
+      await measure();
+      const next = positions();
+      if (next.keys().next().value !== previous.keys().next().value) windowMoves++;
+      const overlap = [...next.keys()].find(
+        (label) => label.startsWith("Section") && previous.has(label),
+      );
+      if (overlap) {
+        expect(next.get(overlap)!).toBeCloseTo(previous.get(overlap)!, 0);
+        shifted++;
+      }
+      previous = next;
+    }
+    expect(shifted).toBeGreaterThan(8);
+    expect(windowMoves).toBeGreaterThan(2);
+    environment.dispose();
+  });
+
+  test("a windowed rule keeps its collapsed gap at a slice edge", () => {
+    const view = new MarkdownView();
+    const scroller = new Box().scrollY();
+    view.virtualizeIn(scroller);
+    scroller.child(view);
+    view.markdown(Array.from({ length: 120 }, () => "paragraph\n\n---").join("\n\n"));
+    const { environment, renderer } = recordingEnvironment();
+    environment.mount(scroller);
+    let foundEnd = false;
+    let foundStart = false;
+    for (let top = 0; top < 3000 && (!foundEnd || !foundStart); top += 25) {
+      renderer.emit({
+        type: "scroll",
+        id: scroller.id,
+        left: 0,
+        top,
+        width: 400,
+        height: 100_000,
+      });
+      const blocks = view.childNodes.slice(1, -1);
+      const first = blocks[0]!;
+      const last = blocks.at(-1)!;
+      if (last.state.content.text === "paragraph") {
+        expect(last.state.layout.margin?.bottom).toBe(20);
+        foundEnd = true;
+      }
+      if (first.kind === "box" && top > 0) {
+        expect(first.state.layout.margin?.top ?? 0).toBe(0);
+        foundStart = true;
+      }
+    }
+    expect(foundEnd).toBe(true);
+    expect(foundStart).toBe(true);
+    environment.dispose();
+  });
+
+  test("virtualizeIn requires a vertical scroller and can detach", () => {
+    const view = new MarkdownView();
+    expect(() => view.virtualizeIn(new Box())).toThrow("scroll vertically");
+    const scroller = new Box().scrollY();
+    view.virtualizeIn(scroller);
+    scroller.child(view);
+    view.markdown(Array.from({ length: 90 }, (_, i) => `Paragraph ${i}`).join("\n\n"));
+    expect(view.childNodes.length).toBeLessThan(90);
+    view.virtualizeIn(null);
+    expect(view.childNodes.length).toBe(90);
+    scroller.dispose();
   });
 
   test("a rule's space above collapses with the block before it", () => {

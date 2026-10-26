@@ -229,6 +229,8 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 - `static new(_)` (Wren) — `new(document as StyledDocument)`. A view of a document (none: empty until `document`).
 - `markdown` (Wren) — `markdown as String`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
 - `markdown=(_)` (Wren) — `markdown=(value as String)`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
+- `virtualizeIn()` → `gui/content.MarkdownView.virtualizeIn` — `virtualizeIn()`. Window top-level blocks in an owning scroll viewport. The scroller must wrap this view and be the only vertical scroller between them. Pass null to detach; a detached view returns to full document layout. Offscreen blocks are absent from native selection/copy and browser Find. Short documents and float/embed layouts retain the full document tree.
+- `virtualizeIn(_)` → `gui/content.MarkdownView.virtualizeIn` — `virtualizeIn(scroller as Widget)`. Window top-level blocks in an owning scroll viewport. The scroller must wrap this view and be the only vertical scroller between them. Pass null to detach; a detached view returns to full document layout. Offscreen blocks are absent from native selection/copy and browser Find. Short documents and float/embed layouts retain the full document tree.
 - `document(_)` → `gui/content.MarkdownView.document` — `document(document as StyledDocument)`. The document to show.
 - `markdown(_)` → `gui/content.MarkdownView.markdown` — `markdown(text as String)`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
 - `getMarkdown()` → `gui/content.MarkdownView.getMarkdown` — `getMarkdown() as String`. The Markdown text given to `markdown` ("" once a document is given instead).
@@ -3287,7 +3289,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn as Fn(PressSample))`. The user clicked the widget (or pressed Enter or Space on it).
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn as Fn(PressSample))`. The user double-clicked the widget.
 - `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn as Fn(RightClickSample))`. The user right-clicked the widget (or pressed the menu key on it).
-- `onScroll(_)` → `gui/toolkit.Widget.onScroll` — `onScroll(fn as Fn(ScrollSample))`. The widget scrolled: where its content is scrolled to, and its size.
+- `onScroll(_)` → `gui/toolkit.Widget.onScroll` — `onScroll(fn as Fn(ScrollSample))`. A scroll in this widget or a descendant changed: its content offset and size. Scroll events bubble; use `onOwnScroll` for this widget alone.
+- `onOwnScroll(_)` → `gui/toolkit.Widget.onOwnScroll` — `onOwnScroll(fn as Fn(ScrollSample))`. This widget's own scroll changed. Descendant scrolls are ignored.
 - `onPointer(_)` → `gui/toolkit.Widget.onPointer` — `onPointer(fn as Fn(WidgetPointerEvent))`. A pointer entered, moved over, pressed, released or left the widget.
 - `onKeyStroke(_)` → `gui/toolkit.Widget.onKeyStroke` — `onKeyStroke(fn as Fn(KeyStrokeSample))`. Key strokes on this widget or anything inside it (keys bubble from the focused widget), as immutable values. Return a response to consume.
 - `onKeyDown(_)` → `gui/toolkit.Widget.onKeyDown` — `onKeyDown(fn as Fn(KeySample))`. A key went down on this widget or one inside it.

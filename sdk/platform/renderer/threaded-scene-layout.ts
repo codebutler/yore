@@ -217,7 +217,10 @@ export class ThreadedSceneLayout implements LaidOutScene {
     let node = this.#store.get(id);
     if (!node && this.#attached(id)) {
       // A read the caller cannot do without: lay out now rather than fail.
-      this.#settle(`read of #${id} (${this.#scene.get(id).kind}) before its first layout`, caller());
+      this.#settle(
+        `read of #${id} (${this.#scene.get(id).kind}) before its first layout`,
+        caller(),
+      );
       queueMicrotask(() => {
         if (!this.#disposed) this.#host.laidOut();
       });

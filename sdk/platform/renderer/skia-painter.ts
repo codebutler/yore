@@ -1,3 +1,4 @@
+import type { TextMeasureScope } from "./skia-deferred-measure.ts";
 import { animationSample, pulseBackground } from "./animation-frames.ts";
 import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
@@ -216,6 +217,7 @@ export class SkiaPainter {
     if (now < state.start + duration && state.from !== state.target) this.#controlAnimating = true;
     return controlScalarValue(state, now, duration, easing);
   }
+  textPaintScope: (id: WidgetId) => TextMeasureScope | undefined = () => undefined;
   constructor(
     readonly kit: CanvasKit,
     readonly text: SkiaText,
@@ -1682,6 +1684,7 @@ export class SkiaPainter {
                 },
                 null,
                 this.#selectionFill(id, foreground),
+                this.textPaintScope(id),
               );
             } finally {
               canvas.restore();
@@ -1725,6 +1728,7 @@ export class SkiaPainter {
                   : null,
                 item.textWrap ?? null,
                 this.#selectionFill(id, foreground),
+                this.textPaintScope(id),
               );
             } finally {
               canvas.restore();

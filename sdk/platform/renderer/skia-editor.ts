@@ -204,8 +204,18 @@ export class SkiaEditorSurface {
   get scrollTop(): number {
     return this.#top;
   }
+  /** How far the text is scrolled sideways, in pixels. */
+  get scrollLeft(): number {
+    return this.#left;
+  }
   #width = 0;
   #height = 0;
+  /** The document's size as its scroll bars see it, from the last draw:
+   *  what a viewport the size of `box` scrolls over. Null until drawn. A
+   *  wrapped document never overflows sideways. The horizontal clamp's 2px
+   *  of caret room is left out, or every line within 2px of the edge would
+   *  grow a bar. */
+  scrollExtent: { readonly width: number; readonly height: number } | null = null;
   #reveal = true;
   #executionRevealRevision = 0;
   #dragging = false;
@@ -1204,8 +1214,13 @@ export class SkiaEditorSurface {
   }
 
   scroll(x: number, y: number): void {
-    this.#left += x;
-    this.#top += y;
+    this.scrollTo(this.#left + x, this.#top + y);
+  }
+
+  /** Scrolls to an offset (a scroll bar's thumb, track or arrows). */
+  scrollTo(left: number, top: number): void {
+    this.#left = left;
+    this.#top = top;
     this.#clampScroll();
     this.#reveal = false;
     this.invalidate();
@@ -1323,6 +1338,15 @@ export class SkiaEditorSurface {
     this.#reveal = false;
     this.#width = geometry.width;
     this.#height = geometry.height;
+    const extent = {
+      width: this.wrap ? 0 : geometry.width + this.#gutter + 2 * this.inset.x,
+      height: geometry.height + 2 * this.inset.y,
+    };
+    if (extent.width !== this.scrollExtent?.width || extent.height !== this.scrollExtent.height) {
+      this.scrollExtent = extent;
+      // Layout decides the bars from it: lay out and draw again.
+      this.invalidate();
+    }
     const caret = geometry.caret;
     // Edits, replacement, folding and resize can shrink either scroll extent.
     // Reveal only ensures the caret is visible; it cannot keep stale offsets

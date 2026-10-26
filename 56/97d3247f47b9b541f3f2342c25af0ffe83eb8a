@@ -1,0 +1,19 @@
+sdk/platform/renderer/widget-huge-input.test.ts
+  s_ca1b4167c58db2::t_63e1da0a69779d 52,57,59,228,239,364
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5697d3247f47b9b541f3f2342c25af0ffe83eb8a",
+  "prompts": {},
+  "sessions": {
+    "s_ca1b4167c58db2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a0f-0a63-7193-b2a6-2da84001e92e",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

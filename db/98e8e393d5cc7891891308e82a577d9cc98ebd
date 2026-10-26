@@ -1,0 +1,21 @@
+sdk/platform/renderer/pdf-text-geometry.ts
+  s_5a2fc5b9eddcc9::t_c0a08e7ce291d8 45-47
+sdk/platform/renderer/pdf-text-geometry.test.ts
+  s_5a2fc5b9eddcc9::t_7b074897e58672 43-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db98e8e393d5cc7891891308e82a577d9cc98ebd",
+  "prompts": {},
+  "sessions": {
+    "s_5a2fc5b9eddcc9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b58d37c-d14f-44dc-a99c-6d284f9b43f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

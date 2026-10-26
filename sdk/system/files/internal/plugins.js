@@ -63,6 +63,11 @@ export function entryHasExt(entry, exts) {
 /** @type {VfsPluginManifest[]} */
 const PLUGINS = [
   {
+    id: "mega-drive",
+    claims: (entry) => entryHasExt(entry, ["md", "gen", "smd"]),
+    module: () => import("./plugins/mega-drive.ts"),
+  },
+  {
     id: "classic-mac",
     // Folded records carry macType; raw suspects match by extension
     // (.bin MacBinary, .sit/.hqx archives, raw HFS disk images).

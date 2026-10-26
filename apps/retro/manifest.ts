@@ -2,8 +2,8 @@
 // `EJS_core` value (it resolves system → core internally: nes→fceumm,
 // snes→snes9x, gb→gambatte, gba→mgba, segaMD/segaMS/segaGG→
 // genesis_plus_gx). ROM_EXTS is Retro's `openExts`; where another app
-// claims the same extension first (Text's `.md`), a ROM needs creator
-// "retro" to open here (the bundled games are seeded with it).
+// claims the same extension first (Text's `.md`), the opener sniffs the
+// content. Bundled games also carry creator "retro" from their seed.
 //
 // .bin is deliberately NOT claimed for Genesis — it's far too generic an
 // extension to default-route every .bin file to the emulator.

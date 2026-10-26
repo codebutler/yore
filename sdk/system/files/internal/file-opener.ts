@@ -13,8 +13,8 @@
 //   3. wallpaper    → setWallpaper(entry.appId)
 //   4. saver        → activateSaver(entry.appId) — full takeover
 //   5. shortcut     → URL → owning app; VFS path → stat + recurse
-//   6. file         → creator/mime/ext handler; else content-sniff the
-//                     bytes for a real mime; else "Open With…" dialog
+//   6. file         → creator/mime/ext handler; sniff contested extensions
+//                     and unresolved files; else "Open With…" dialog
 //   7. creator      → APPS[entry.creator].openFile()  (overrides type)
 //   8. opens lookup → first app whose `opens` includes entry.type
 //   9. else         → console warn (no handler)
@@ -34,6 +34,8 @@ import { type DialogParent, alertDialog } from "../../dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./iso-mount.ts";
 import { YoreError } from "../../../std/errors.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
+import { needsContentDetection, resolveFileHandler } from "./file-opener-policy.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
 // index signature) — entries arrive from stat/list, from OS-drag payloads,
@@ -94,8 +96,8 @@ function appForExt(fileName: string) {
   return null;
 }
 
-// Content-sniff a `file` entry whose stored mime/extension didn't resolve a
-// handler. The stored mime is often missing or useless — the terminal writes
+// Content-sniff an unresolved or contested `file` entry. The stored mime is
+// often missing or useless — the terminal writes
 // `application/octet-stream` for every `>` redirect — so run the detection
 // chain (type-detect.js: VFS plugins first, then libmagic, authoritative
 // over extension). A plugin may name its opener directly (detection.openWith
@@ -108,6 +110,21 @@ async function sniffEntry(entry: OpenableEntry) {
     return await detectEntry(entry);
   } catch {
     return null;
+  }
+}
+
+function debugResolution(entry: OpenableEntry, app: string | null, detected: unknown) {
+  try {
+    if (readLocalStorage("yore.files.openerDebug") === "1") {
+      console.debug("[files-opener]", entry.path, {
+        creator: entry.creator,
+        mime: entry.mime,
+        app,
+        detected,
+      });
+    }
+  } catch {
+    // Storage may be unavailable in an embedded host.
   }
 }
 
@@ -297,8 +314,9 @@ export async function openEntry(
 
   // 6. Generic file (catch-all for OS-dragged blobs, terminal-written
   // files, unknown content). Resolve a handler from creator / mime /
-  // extension, then — if that misses — content-sniff the bytes to recover
-  // a real mime (the stored one is often `application/octet-stream`). When
+  // extension, then content-sniff if that misses or several apps claim the
+  // extension, to recover a real mime (the stored one is often
+  // `application/octet-stream`). When
   // we know the type, open it in the right app; when we don't, ask the user
   // with an "Open With…" dialog rather than silently downloading. Audio/
   // video have their own types (`music`/`movie`) and route through the
@@ -310,10 +328,10 @@ export async function openEntry(
     // An app may claim catch-all `file` records via creator (set at
     // import time — e.g. Viewer for PDFs), mime, or extension.
     let fileApp = defaultAppFor(entry);
-    if (!fileApp) {
+    if (!fileApp || needsContentDetection(entry, APPS)) {
       const det = await sniffEntry(entry);
-      if (det?.openWith && APPS[det.openWith]) fileApp = det.openWith;
-      else if (det?.mime) fileApp = appForMime(det.mime);
+      fileApp = resolveFileHandler(entry, APPS, det);
+      debugResolution(entry, fileApp, det);
     }
     if (fileApp) return openViaApp(fileApp, entry, parent);
 

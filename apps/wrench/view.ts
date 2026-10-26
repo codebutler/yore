@@ -85,8 +85,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { recordView } from "./record-view.ts";
 import { storeEditorView } from "./store-editor.ts";
-import { commandItems } from "../../sdk/gui/commands.ts";
-import { windowCommands } from "../../sdk/system/command-palette.ts";
+import { commandItems, windowCommands } from "../../sdk/system/command-palette.ts";
 import { onCleanup, root as reactiveRoot } from "../../sdk/std/signal.ts";
 import { DocumentLayout, type DocumentLayoutTab } from "../../sdk/gui/document-layout.ts";
 import type { ControlPacks, LibraryWatch } from "./library-watch.ts";

@@ -1,111 +1,279 @@
-// Commands for a command palette — every command an app offers, gathered
-// from where the app already declares it: its menus (the titlebar menu, with
-// labels, icons and shortcut hints) and its labeled view actions
-// (`cx.action(name, run, { label })`, for commands no menu carries). Pure and
-// headless (commands.test.ts); `openQuickOpen`'s `>` mode shows the result
-// (`commandItems`), and `sdk/system/command-palette.ts` gathers a window's set.
+// commands.ts — Command, one declared command for every surface: its label,
+// glyph, key chords, enabled and checked state and run handler are declared
+// once, and the title palette, a menu row and a toolbar button all follow it.
 
-import type { MenuItem } from "./internal/menu-engine.ts";
-import { sourceRows, type Menu } from "./internal/menu-tree.ts";
-import type { QuickOpenItem, QuickOpenMode } from "./internal/widgets/quick-open.ts";
+/**
+ * One command an app offers: declared once, shown wherever the app wants it.
+ *
+ * A command has an id, a label, a glyph, key chords, an enabled state, a
+ * checked state and a handler. `menuItem()` makes a menu row that follows it
+ * and `toolButton()` a toolbar button, so a surface never restates what the
+ * command is.
+ *
+ * @example
+ * ```wren
+ * import "gui/commands" for Command
+ * var go = Command.new("go", "Go").icon("play").shortcut("mod+p")
+ * go.onRun {|e| System.print("went") }
+ * go.run() //> went
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { Command } from "../../sdk/gui/commands.ts";
+ * const go = new Command("go", "Go").icon("play").shortcut("mod+p");
+ * go.onRun(() => console.log("went"));
+ * go.run();
+ * ```
+ *
+ * @wren-service
+ */
 
-export interface Command {
-  /** The row's text ("Step Into"). */
-  readonly label: string;
-  /** Where the menus keep it ("Debug", "View ▸ Panels"); empty at the top. */
-  readonly path: string;
-  readonly shortcut?: string;
-  readonly icon?: string;
-  run(): void;
+import { effect, signal, untrack, type ReadSignal } from "../std/signal.ts";
+import { Menu, menuOpening } from "./internal/menu-tree.ts";
+import { Button } from "./internal/widgets/button.ts";
+import { formatShortcut } from "./shortcuts.ts";
+
+/** What a command's run handler is told. */
+export interface CommandRunEvent {
+  /** The command that ran. */
+  readonly command: Command;
 }
 
-/** Every item of `menu` that runs something, submenus walked (their items
- *  carry the submenu's path; a submenu that fills itself as it opens is
- *  filled). Separators, headers and disabled items are left out: a palette
- *  lists what can run now — and so is an item out of the palette
- *  (`inCommandPalette(false)`: a submenu of recent files or saved
- *  versions). A trailing "…" stays in the label (the item still opens a
- *  dialog). */
-export async function menuCommands(menu: Menu, path: readonly string[] = []): Promise<Command[]> {
-  return rowCommands(await sourceRows(menu), path);
-}
+/** One command an app declares once and shows on any surface. */
+export class Command {
+  /** The command's stable name ("file.save"). */
+  readonly id: string;
+  readonly #label = signal("");
+  readonly #icon = signal<string | null>(null);
+  readonly #group = signal("");
+  readonly #tooltip = signal<string | null>(null);
+  readonly #chords = signal<readonly string[]>([]);
+  readonly #enabled = signal(true);
+  readonly #checked = signal<boolean | null>(null);
+  readonly #submenu = signal<readonly Command[] | Menu | null>(null);
+  readonly #handlers: ((e: CommandRunEvent) => void)[] = [];
 
-async function rowCommands(
-  items: readonly MenuItem[],
-  path: readonly string[],
-): Promise<Command[]> {
-  const out: Command[] = [];
-  for (const item of items) {
-    if (item.separator || item.header !== undefined || item.disabled || !item.label) continue;
-    if (item.noPalette) continue;
-    if (item.items) {
-      out.push(...(await rowCommands(await sourceRows(item.items), [...path, item.label])));
-      continue;
-    }
-    const run = item.action ?? item.run;
-    if (!run) continue;
-    out.push({
-      label: item.label,
-      path: path.join(" ▸ "),
-      ...(item.shortcut ? { shortcut: item.shortcut } : {}),
-      ...(item.iconName ? { icon: item.iconName } : {}),
-      run,
+  /** Makes a command named `id` that shows `label`. */
+  constructor(id: string, label: string = "") {
+    this.id = id;
+    this.#label.set(label);
+  }
+
+  /** Sets the text the command shows ("Save"). */
+  label(value: string): this {
+    this.#label.set(value);
+    return this;
+  }
+
+  /** The text the command shows. */
+  getLabel(): string {
+    return this.#label.get();
+  }
+
+  /** Sets the glyph the command shows (an icon name, "save"); null for none. */
+  icon(name: string | null): this {
+    this.#icon.set(name ? name.replace(/^px-/, "") : null);
+    return this;
+  }
+
+  /** The glyph the command shows, or null. */
+  getIcon(): string | null {
+    return this.#icon.get();
+  }
+
+  /** Sets where a palette files the command ("View ▸ Panels"); empty for the top. */
+  group(path: string): this {
+    this.#group.set(path);
+    return this;
+  }
+
+  /** Where a palette files the command. */
+  getGroup(): string {
+    return this.#group.get();
+  }
+
+  /** Sets the text a tooltip shows; null shows the label. */
+  tooltip(value: string | null): this {
+    this.#tooltip.set(value || null);
+    return this;
+  }
+
+  /** The text a tooltip shows: its own, or the label. */
+  getTooltip(): string {
+    return this.#tooltip.get() ?? this.#label.get();
+  }
+
+  /**
+   * Sets the keys that run the command ("mod+p", "f5"); null for none. Every
+   * chord runs it, and a hint shows the first.
+   *
+   * @example
+   * ```wren
+   * import "gui/commands" for Command
+   * var save = Command.new("save", "Save").shortcut("mod+s", "f2")
+   * System.print(save.getShortcuts().count) //> 2
+   * ```
+   */
+  shortcut(chord: string | null, ...more: string[]): this {
+    this.#chords.set(chord === null ? [] : [chord, ...more].filter((c) => c.trim() !== ""));
+    return this;
+  }
+
+  /** The first chord that runs the command, or null. */
+  getShortcut(): string | null {
+    return this.#chords.get()[0] ?? null;
+  }
+
+  /** Every chord that runs the command. */
+  getShortcuts(): string[] {
+    return this.#chords.get().slice();
+  }
+
+  /** The first chord as display text ("Ctrl+P", "⌘P" on a Mac), or null. */
+  shortcutHint(): string | null {
+    const chord = this.getShortcut();
+    return chord === null ? null : formatShortcut(chord);
+  }
+
+  /** Lets the command run, or greys it out. */
+  enabled(value: boolean): this {
+    this.#enabled.set(value);
+    return this;
+  }
+
+  /** Whether the command can run. */
+  isEnabled(): boolean {
+    return this.#enabled.get();
+  }
+
+  /** `enabled()` that follows a signal. */
+  bindEnabled(value: ReadSignal<boolean>): this {
+    effect(() => this.enabled(value.get()));
+    return this;
+  }
+
+  /** Marks the command on or off, as a toggle; null makes it no toggle. */
+  checked(value: boolean | null): this {
+    this.#checked.set(value);
+    return this;
+  }
+
+  /** Whether the command is on; null when it is no toggle. */
+  isChecked(): boolean | null {
+    return this.#checked.get();
+  }
+
+  /** `checked()` that follows a signal. */
+  bindChecked(value: ReadSignal<boolean | null>): this {
+    effect(() => this.checked(value.get()));
+    return this;
+  }
+
+  /**
+   * Gives the command a submenu: child commands (a fixed list), or a `Menu`
+   * that fills itself as it opens (Recents); null for none.
+   */
+  submenu(children: readonly Command[] | Menu | null): this {
+    this.#submenu.set(children);
+    return this;
+  }
+
+  /** The `Menu` submenu, if one was set; null when there is none or child commands were set. */
+  getSubmenu(): Menu | null {
+    const submenu = this.#submenu.get();
+    return submenu instanceof Menu ? submenu : null;
+  }
+
+  /** The child commands of the submenu, if they were set (empty otherwise). */
+  getChildren(): Command[] {
+    const submenu = this.#submenu.get();
+    return submenu instanceof Menu || submenu === null ? [] : submenu.slice();
+  }
+
+  /** The command was run: the handler runs. */
+  onRun(handler: (e: CommandRunEvent) => void): this {
+    this.#handlers.push(handler);
+    return this;
+  }
+
+  /** Runs the command; false when it is disabled or nothing handles it. */
+  run(): boolean {
+    return untrack(() => {
+      if (!this.#enabled.get() || this.#handlers.length === 0) return false;
+      const event: CommandRunEvent = { command: this };
+      for (const handler of this.#handlers.slice()) handler(event);
+      return true;
     });
   }
-  return out;
-}
 
-/** The key two sources' copies of one command share: its label without a
- *  trailing ellipsis, case-folded. */
-function commandKey(command: Command): string {
-  return command.label
-    .replace(/(…|\.\.\.)$/, "")
-    .trim()
-    .toLowerCase();
-}
-
-/** The lists as one, in order: a command already listed under the same
- *  label (the menu's row for an action) is not listed again. */
-export function mergeCommands(...lists: readonly (readonly Command[])[]): Command[] {
-  const seen = new Set<string>();
-  const out: Command[] = [];
-  for (const list of lists)
-    for (const command of list) {
-      const key = commandKey(command);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(command);
+  /**
+   * A menu row that follows the command (its label, glyph, hint, enabled and
+   * checked state) and runs it. Child commands become the row's submenu; a
+   * `Menu` submenu is filled each time the row opens.
+   */
+  menuItem(): Menu {
+    const item = new Menu(this.getLabel());
+    item.onClick(() => void this.run());
+    effect(() => {
+      item.text(this.#label.get());
+      item.icon(this.#icon.get());
+      item.shortcutHint(this.shortcutHint());
+      item.enabled(this.#enabled.get());
+      item.checked(this.#checked.get() === true);
+    });
+    const submenu = untrack(() => this.#submenu.get());
+    if (submenu instanceof Menu) {
+      // A Menu's items sit in one parent: borrow them while the row is open
+      // and give them back before the next fill.
+      item.onOpen(() => {
+        const open = this.#submenu.get();
+        if (!(open instanceof Menu)) return;
+        const borrowed = item.items();
+        if (borrowed.length) open.replaceItems(borrowed);
+        menuOpening(open);
+        item.replaceItems(open.items());
+      });
+    } else if (submenu) {
+      effect(() => {
+        const kids = this.#submenu.get();
+        item.replaceItems(
+          Array.isArray(kids) ? (kids as readonly Command[]).map((c) => c.menuItem()) : [],
+        );
+      });
     }
-  return out;
-}
+    return item;
+  }
 
-/** A palette row that does something when picked. */
-export interface QuickOpenAction extends QuickOpenItem {
-  /** What a pick of the row runs. */
-  readonly run: () => void;
-}
-
-/** A palette mode whose rows do something when picked. */
-export interface QuickOpenActionMode extends QuickOpenMode {
-  /** The mode's rows. */
-  readonly items: readonly QuickOpenAction[];
-}
-
-/** Runs the action a palette pick names (by its row's id), if there is one. */
-export function runQuickOpenPick(actions: readonly QuickOpenAction[], id: string): void {
-  actions.find((action) => action.id === id)?.run();
-}
-
-/** Commands as palette rows: the label matched, the menu path as detail,
- *  the key hint at the end, and what a pick runs. Ids are `command:<n>`, so
- *  a palette can mix them with other rows (symbols that go somewhere). */
-export function commandItems(commands: readonly Command[]): QuickOpenAction[] {
-  return commands.map((command, index) => ({
-    id: `command:${index}`,
-    run: () => command.run(),
-    label: command.label,
-    ...(command.path ? { detail: command.path } : {}),
-    ...(command.shortcut ? { shortcut: command.shortcut } : {}),
-    ...(command.icon ? { icon: command.icon } : {}),
-  }));
+  /**
+   * A tool-look button that follows the command: its glyph, or its label as
+   * text when it has none; a tooltip of "Label (hint)"; pressed while checked;
+   * disabled while the command is. A command with a submenu opens it.
+   */
+  toolButton(): Button {
+    const button = new Button().look("tool");
+    // Task 7 adds keepFocusOnPress() here, so a click leaves the editor focused.
+    button.own(
+      effect(() => {
+        const icon = this.#icon.get();
+        const label = this.#label.get();
+        if (icon) button.text("").icon(icon);
+        else button.iconName("").text(label);
+        button.ariaLabel(label);
+      }),
+    );
+    button.own(
+      effect(() => {
+        button.shortcut(this.shortcutHint());
+        button.tooltip(this.getTooltip());
+      }),
+    );
+    button.own(effect(() => void button.pressed(this.#checked.get() === true)));
+    button.own(effect(() => void button.enabled(this.#enabled.get())));
+    const submenu = untrack(() => this.#submenu.get());
+    if (submenu instanceof Menu) button.menu(submenu);
+    else if (submenu) button.menu(new Menu().replaceItems(submenu.map((c) => c.menuItem())));
+    else button.onClick(() => void this.run());
+    return button;
+  }
 }

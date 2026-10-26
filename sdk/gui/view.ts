@@ -15,7 +15,7 @@
 import type { WindowKeySample } from "./internal/widgets/window.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "../std/signal.ts";
 import type { Window } from "./internal/widgets/window.ts";
-import type { Command } from "./commands.ts";
+import type { PaletteCommand } from "./internal/palette-commands.ts";
 import { formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
@@ -86,7 +86,7 @@ export interface ViewCx {
   action(name: string, run: () => void, meta?: ActionMeta): void;
   /** The labeled actions as palette commands, their key hints from
    *  `bindKeys` (or the label's own `shortcut` for an app key table). */
-  commands(): Command[];
+  commands(): PaletteCommand[];
   /** Run a registered action by name; false if none. Buttons dispatch on click,
    *  the keymap dispatches on keydown, scripting can dispatch programmatically. */
   dispatch(name: string): boolean;

@@ -117,6 +117,66 @@ What a Segmented's Change event carries.
 - `value` — `value as String`. Runs when the user selects another segment, with its value.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Command (class, import "gui/commands")
+
+One command an app declares once and shows on any surface.
+
+- `static new(_)` (Wren) — `new(id as String)`. Makes a command named `id` that shows `label`.
+- `static new(_,_)` (Wren) — `new(id as String, label as String)`. Makes a command named `id` that shows `label`.
+- `id` → `gui/commands.Command.id` — `id as String (read-only)`. The command's stable name ("file.save").
+- `label` (Wren) — `label as String`. Sets the text the command shows ("Save").
+- `label=(_)` (Wren) — `label=(value as String)`. Sets the text the command shows ("Save").
+- `icon` (Wren) — `icon as String or Null`. Sets the glyph the command shows (an icon name, "save"); null for none.
+- `icon=(_)` (Wren) — `icon=(value as String)`. Sets the glyph the command shows (an icon name, "save"); null for none.
+- `group` (Wren) — `group as String`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
+- `group=(_)` (Wren) — `group=(value as String)`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
+- `tooltip` (Wren) — `tooltip as String or Null`. Sets the text a tooltip shows; null shows the label.
+- `tooltip=(_)` (Wren) — `tooltip=(value as String)`. Sets the text a tooltip shows; null shows the label.
+- `enabled` (Wren) — `enabled as Bool`. Lets the command run, or greys it out.
+- `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the command run, or greys it out.
+- `checked` (Wren) — `checked as Bool or Null`. Marks the command on or off, as a toggle; null makes it no toggle.
+- `checked=(_)` (Wren) — `checked=(value as Bool or Signal(of Bool or Null) or Computed(of Bool or Null) or (Fn() as Bool or Null))`. Marks the command on or off, as a toggle; null makes it no toggle.
+- `submenu` (Wren) — `submenu as Menu or List(of Command) or Null`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
+- `submenu=(_)` (Wren) — `submenu=(value as Menu or List(of Command))`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
+- `label(_)` → `gui/commands.Command.label` — `label(value as String)`. Sets the text the command shows ("Save").
+- `getLabel()` → `gui/commands.Command.getLabel` — `getLabel() as String`. The text the command shows.
+- `icon()` → `gui/commands.Command.icon` — `icon()`. Sets the glyph the command shows (an icon name, "save"); null for none.
+- `icon(_)` → `gui/commands.Command.icon` — `icon(name as String)`. Sets the glyph the command shows (an icon name, "save"); null for none.
+- `getIcon()` → `gui/commands.Command.getIcon` — `getIcon() as String or Null`. The glyph the command shows, or null.
+- `group(_)` → `gui/commands.Command.group` — `group(path as String)`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
+- `getGroup()` → `gui/commands.Command.getGroup` — `getGroup() as String`. Where a palette files the command.
+- `tooltip()` → `gui/commands.Command.tooltip` — `tooltip()`. Sets the text a tooltip shows; null shows the label.
+- `tooltip(_)` → `gui/commands.Command.tooltip` — `tooltip(value as String)`. Sets the text a tooltip shows; null shows the label.
+- `getTooltip()` → `gui/commands.Command.getTooltip` — `getTooltip() as String`. The text a tooltip shows: its own, or the label.
+- `shortcut()` → `gui/commands.Command.shortcut` — `shortcut()`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.
+- `shortcut(_)` → `gui/commands.Command.shortcut` — `shortcut(chord as String)`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.
+- `shortcut(_,_)` → `gui/commands.Command.shortcut` — `shortcut(chord as String, more as String or List(of String))`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.
+- `getShortcut()` → `gui/commands.Command.getShortcut` — `getShortcut() as String or Null`. The first chord that runs the command, or null.
+- `getShortcuts()` → `gui/commands.Command.getShortcuts` — `getShortcuts() as List(of String)`. Every chord that runs the command.
+- `shortcutHint()` → `gui/commands.Command.shortcutHint` — `shortcutHint() as String or Null`. The first chord as display text ("Ctrl+P", "⌘P" on a Mac), or null.
+- `enabled(_)` → `gui/commands.Command.enabled` — `enabled(value as Bool)`. Lets the command run, or greys it out.
+- `isEnabled()` → `gui/commands.Command.isEnabled` — `isEnabled() as Bool`. Whether the command can run.
+- `bindEnabled(_)` (Wren) — `bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `enabled()` that follows a signal.
+- `checked()` → `gui/commands.Command.checked` — `checked()`. Marks the command on or off, as a toggle; null makes it no toggle.
+- `checked(_)` → `gui/commands.Command.checked` — `checked(value as Bool)`. Marks the command on or off, as a toggle; null makes it no toggle.
+- `isChecked()` → `gui/commands.Command.isChecked` — `isChecked() as Bool or Null`. Whether the command is on; null when it is no toggle.
+- `bindChecked(_)` (Wren) — `bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `checked()` that follows a signal.
+- `submenu()` → `gui/commands.Command.submenu` — `submenu()`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
+- `submenu(_)` → `gui/commands.Command.submenu` — `submenu(children as Menu or List(of Command))`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
+- `getSubmenu()` → `gui/commands.Command.getSubmenu` — `getSubmenu() as Menu or Null`. The `Menu` submenu, if one was set; null when there is none or child commands were set.
+- `getChildren()` → `gui/commands.Command.getChildren` — `getChildren() as List(of Command)`. The child commands of the submenu, if they were set (empty otherwise).
+- `run()` → `gui/commands.Command.run` — `run() as Bool`. Runs the command; false when it is disabled or nothing handles it.
+- `menuItem()` → `gui/commands.Command.menuItem` — `menuItem() as Menu`. A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens.
+- `toolButton()` → `gui/commands.Command.toolButton` — `toolButton() as Button`. A tool-look button that follows the command: its glyph, or its label as text when it has none; a tooltip of "Label (hint)"; pressed while checked; disabled while the command is. A command with a submenu opens it.
+- `onRun(_)` → `gui/commands.Command.onRun` — `onRun(fn as Fn(CommandRunEvent))`. The command was run: the handler runs.
+
+## CommandRunEvent (value, import "gui/commands")
+
+What a command's run handler is told.
+
+- `command` — `command as Command`. The command that ran.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## CodeEditor (class is Widget, import "gui/content")
 
 A code editor: syntax colouring, bracket closing, find and replace, folding, bookmarks and completion, in the desktop's code face. Every field that edits code is one.

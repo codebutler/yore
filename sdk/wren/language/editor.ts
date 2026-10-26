@@ -19,7 +19,7 @@ import {
   runQuickOpenPick,
   type QuickOpenAction,
   type QuickOpenActionMode,
-} from "../../gui/commands.ts";
+} from "../../gui/internal/palette-commands.ts";
 import {
   computed,
   effect,

@@ -19,6 +19,7 @@ import { ToolPalette } from "./tool-palette.ts";
 import { Tree } from "./tree.ts";
 import { ListView } from "./list-view.ts";
 import type { Widget } from "./widget.ts";
+import { signal } from "../../../std/signal.ts";
 
 /** Every EmptyState anywhere under `root`. */
 function notes(root: Widget): EmptyState[] {
@@ -102,5 +103,17 @@ describe("a record-driven widget's empty note", () => {
     const dock = new DockLayout().empty("No panels");
     dock.center(new Text("work"));
     expect(shown(dock)).toBeNull();
+  });
+  test("keeps following the rows when the text it was first given came from an effect that runs again", () => {
+    // A palette binds its note to the search in use (bindEmpty), so the
+    // effect that first gave it text runs again when the search changes.
+    const text = signal("No matches");
+    const list = new ListView<string>().bindEmpty(text);
+    expect(shown(list)).toBe("No matches");
+    text.set("No symbols");
+    list.rows([{ id: "a", label: "A" }]);
+    expect(shown(list)).toBeNull();
+    list.rows([]);
+    expect(shown(list)).toBe("No symbols");
   });
 });

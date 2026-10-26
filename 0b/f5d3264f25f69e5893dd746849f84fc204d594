@@ -1,0 +1,74 @@
+blog/2026-10-26-a-markdown-viewport-is-not-the-document.md
+  s_44c7477a6dac3f::t_c3cdd5e3702383 1-18
+sdk/gui/styled-document.test.ts
+  s_44c7477a6dac3f::t_e7b5c748988608 93-96,107-112,115
+  s_44c7477a6dac3f::t_7cc5abce0e3f78 113-114
+  s_44c7477a6dac3f::t_71bc7f852cdb9f 5,92,97-103,106,118-119
+  s_44c7477a6dac3f::t_25bd7f33f0c7ff 104-105,116-117
+  s_a06cfa7165cd46::t_0d5579e3a9c300 120-121
+apps/text/view.ts
+  s_44c7477a6dac3f::t_cecd673e3dad80 131-133
+  s_44c7477a6dac3f::t_cd48e52c7d3db9 30,76,86,102-109,184,208
+docs/wren/SIGNATURES.md
+  s_44c7477a6dac3f::t_1a1007a0720cc1 232
+apps/text/text-model.ts
+  s_44c7477a6dac3f::t_330d3ba57765da 22-26,32-36,39-47
+  s_44c7477a6dac3f::t_e7b5c748988608 27-31,37-38
+apps/text/text-model.test.ts
+  s_44c7477a6dac3f::t_ec407e84c42c51 10-11,57-64
+  s_6832e8f142d46c::t_b482744d4b0380 65
+docs/wren/declarations/gui/content.wren
+  s_44c7477a6dac3f::t_1a1007a0720cc1 602-605
+sdk/wren/generated/gui/content/host.ts
+  s_44c7477a6dac3f::t_1a1007a0720cc1 352-354
+apps/text/view.test.ts
+  s_44c7477a6dac3f::t_7346c8ed505567 87-95
+sdk/wren/generated/gui/content/MarkdownView.ts
+  s_44c7477a6dac3f::t_1a1007a0720cc1 33-38
+sdk/gui/internal/widgets/markdown-view.ts
+  s_44c7477a6dac3f::t_6348254f74b2f5 372
+  s_44c7477a6dac3f::t_a321778f1ffc86 177-182,199-204,207-209,212-222,323,328-330,332-334,336-343,351-371,373-390,400-405
+  s_44c7477a6dac3f::t_b1c19ad3630b59 183,318-319,324-326,331,335,395-399
+  s_44c7477a6dac3f::t_f3e2a4204a2879 205-206
+  s_44c7477a6dac3f::t_25035bd4609b0b 210-211
+  s_44c7477a6dac3f::t_e7b5c748988608 320-322,327,344-350,391-394
+apps/text/index.ts
+  s_44c7477a6dac3f::t_e0ed4664cfd377 346-347,384,386
+  s_44c7477a6dac3f::t_e702f8864f2353 501-509,516-518,527,768-769
+  s_44c7477a6dac3f::t_a235ef5b444f0b 76,97-98,385,421,439-440,489
+  s_44c7477a6dac3f::t_31ca90b12a951f 136-139,441,511-515
+  s_44c7477a6dac3f::t_2eda7d26774d20 452,490,510
+  s_44c7477a6dac3f::t_c8ba45e38a05ee 393-397
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0bf5d3264f25f69e5893dd746849f84fc204d594",
+  "prompts": {},
+  "sessions": {
+    "s_44c7477a6dac3f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-3f99-7c92-974c-12f1336d6a4b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a06cfa7165cd46": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-4b8c-72c3-9982-73cbf62565e5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

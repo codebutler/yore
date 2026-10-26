@@ -21,11 +21,11 @@ Viewer was still running with no window at all.
 
 ![Archiver on main, launched from the Start menu: an empty window over Wrench's "Draft", which is what Cancel on the New Project dialog left behind](./assets/document-dialog/archiver-before.png)
 
-The request was short. Apps that need a document shouldn't open with an empty
-window. They should share one system dialog that creates a document, if the
-app can, or opens one. Before anyone built anything, it asked for an inventory
-of every app that should switch over. It also set one constraint: leave alone
-the apps that open an empty draft automatically.
+The goal for the session was a single system dialog for all of them: one
+place to start a new document, where the app can make one, or to open an
+existing file, so that no launch ever ends in an empty window. The work began
+with an inventory of every app that should switch over. The apps that already
+open an empty draft on launch were ruled out of scope from the start.
 
 ## The inventory said the premise was half right
 
@@ -113,8 +113,9 @@ The fix lives in the shared launch helper, not in the runtime:
 ```ts
 } finally {
   launches.delete(app);
-  // After the launch that awaited this settles: an empty process ends.
-  if (!opened) setTimeout(() => maybeQuit(app), 0);
+  // After the launch that awaited this settles, a process with nothing
+  // open ends. maybeQuit keeps an app that still has a window.
+  setTimeout(() => maybeQuit(app), 0);
 }
 ```
 
@@ -148,7 +149,7 @@ leaving "No archive open" behind. And the empty state is now
 
 ![Archiver's toolbar Open on the branch: a sheet on the archive's window, with Sample.zip in the Recent tab](./assets/document-dialog/archiver-sheet.png)
 
-## Two self-inflicted wounds
+## Three self-inflicted wounds
 
 **A regex ate an interface member.** Deleting Viewer's dead `openViaPicker`
 included a regex meant to remove that one line from the `ViewerEngine`
@@ -164,16 +165,27 @@ supposed to make. Firing `openApp` without awaiting it and then taking a
 screenshot fixed the probe. The hang was also a small confirmation that
 launches now really do block on the user's choice.
 
+**"Opened" meant "chose," not "a window appeared."** The first version only
+scheduled `maybeQuit` when nothing was chosen. Review caught a path that
+slipped through. Pick an installed app in Wrench's Installed Apps tab and
+Wrench asks where to save an editable copy, because bundled apps are read
+only. Cancel that sheet and nothing opens, but the dialog had already
+returned `true`. Wrench sat running with no windows, the exact bug this change
+existed to remove. Since `maybeQuit` already declines to end an app that has
+something open, the fix was to stop guessing and call it every time.
+
 ## Verified in a browser
 
 Each claim was checked against a reference copy of `origin/main` served on a
 second port:
 
 - **Wrench.** The dialog matches the old one, minus the checkbox. Cancel
-  leaves no window and no process. Double-clicking Form App opens a Form App
+  leaves no window and no process. Picking Calc under Installed Apps still
+  asks to save a copy, and cancelling that ends the process too. Double-clicking Form App opens a Form App
   draft. Title-bar Open… is a sheet. Two rapid launches give one dialog.
 - **Viewer.** Open-only tabs, with only PDF and OBJ selectable. Opening
-  *Welcome to Viewer.pdf* renders it. Cancel ends the process.
+  *Welcome to Viewer.pdf* renders it. Cancel ends the process, which the old
+  picker did not.
 - **Archiver.** Cancel ends the process. A real zip opens. The toolbar Open
   lists it under Recent.
 - **Text.** Title-bar Open… now gets the same dialog. Its New tab has one

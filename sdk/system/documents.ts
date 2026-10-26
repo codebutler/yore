@@ -630,8 +630,11 @@ export function launchDocumentDialog(
       opened = await chooseDocument(documentCfg, { ...options, signal: getProc(app).signal });
     } finally {
       launches.delete(app);
-      // After the launch that awaited this settles: an empty process ends.
-      if (!opened) setTimeout(() => maybeQuit(app), 0);
+      // After the launch that awaited this settles, a process with nothing
+      // open ends — whatever was chosen: an open can still end with no
+      // window (Wrench's Save a Copy, cancelled). maybeQuit keeps an app
+      // that still has a window.
+      setTimeout(() => maybeQuit(app), 0);
     }
     return opened;
   })();

@@ -320,3 +320,63 @@ test("the window's sheet edits, resets and shows the window's own toolbar", () =
   body.dispose();
   mounted.dispose();
 });
+
+test("the Show: control fits Icons and Text on one line", async () => {
+  const { RetainedScene } = await import("../../../platform/renderer/retained-scene.ts");
+  const { SceneLayout } = await import("../../../platform/renderer/scene-layout.ts");
+  const { widgetKernel } = await import("../widget-kernel-access.ts");
+  const { customizer } = harness();
+  customizer.w(480);
+  // 7px a character at 14px, wrapping to a second line when narrower.
+  const measureText = (text: string, style: { size?: unknown }, width?: number) => {
+    const size = Number(style.size);
+    const natural = (text.length * size) / 2;
+    const lines =
+      width !== undefined && width < natural ? Math.ceil(natural / Math.max(1, width)) : 1;
+    return { width: Math.min(width ?? Infinity, natural), height: size * lines };
+  };
+  const scene = new RetainedScene(widgetKernel(customizer).snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, {
+      metrics: {
+        viewportWidth: 1024,
+        viewportHeight: 720,
+        containingWidth: 1024,
+        containingHeight: 720,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+      measureText,
+    });
+    const find = (text: string, id = scene.rootId): WidgetId | null => {
+      const node = scene.get(id);
+      if (node.state.content.text === text) return id;
+      for (const child of node.children) {
+        const found = find(text, child);
+        if (found) return found;
+      }
+      return null;
+    };
+    const both = find("Icons and Text");
+    const icons = find("Icons");
+    expect(both).not.toBeNull();
+    // The bar's segments share its width equally and take none of their
+    // own: a browser sized a bar with no width of its own to 114px and
+    // wrapped "Icons and Text". The bar has a set width that neither grows
+    // nor shrinks…
+    const bar = scene.get(both!).parent!;
+    const declared = scene.get(bar).state.layout;
+    expect(declared.width).toEqual({ unit: "px", value: 240 });
+    expect(declared.shrink).toBe(0);
+    // …and at the dialog's type size its half holds the label on one line,
+    // as tall as the single-word segment beside it.
+    expect(layout.get(bar).rect.width).toBe(240);
+    expect(layout.get(both!).rect.height).toBe(layout.get(icons!).rect.height);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});

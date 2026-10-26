@@ -191,3 +191,30 @@ test("the sheet narrows to its window, down to a minimum", async () => {
     d.dispose();
   }
 });
+
+test("a resize before the frame has followed its body leaves the width alone", async () => {
+  const d = await desktop();
+  try {
+    d.parent.addCommand(new Command("bold", "Bold"));
+    d.parent.toolbar(["bold"], { id: "main" });
+    d.parent.setGeometry({ width: 480 });
+    const { customizer } = (await openToolbarCustomizeSheet(d.parent))!;
+    await settle(d.host.scheduler);
+    let dialog = customizer.parent;
+    while (dialog && !(dialog instanceof Window)) dialog = dialog.parent;
+    const resize = (width: number) => {
+      for (const tree of d.host.renderer.mounts)
+        d.host.renderer.emit({ type: "resize", id: customizer.id, width, height: 300 }, tree);
+    };
+    // The frame still reads no wider than the body: no chrome to measure yet.
+    (dialog as Window).setGeometry({ width: 480 });
+    resize(480);
+    expect(customizer.state.layout.width).toEqual({ unit: "px", value: 480 });
+    // Once the frame has followed, the chrome is measured and the sheet narrows.
+    (dialog as Window).setGeometry({ width: 514 });
+    resize(480);
+    expect(customizer.state.layout.width).toEqual({ unit: "px", value: 446 });
+  } finally {
+    d.dispose();
+  }
+});

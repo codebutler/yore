@@ -96,7 +96,6 @@ export class SkiaTextRasterThread {
     const registration = layoutId === undefined ? input : undefined;
     if (layoutId === undefined) {
       layoutId = ++this.#nextLayout;
-      this.#layouts.set(input, layoutId);
     }
     return this.#request(
       { type: "editing-query", id: ++this.#next, layoutId, input: registration, calls },
@@ -141,12 +140,13 @@ export class SkiaTextRasterThread {
           | EditingQueryResult
           | readonly EditingQueryResult[];
         error?: string;
+        fatal?: boolean;
       }>) => {
         if (this.#worker !== worker) return;
         const pending = this.#pending.get(data.id);
         if (!pending) return;
         if (data.error) {
-          if (pending.kind !== "editing-query") {
+          if (data.fatal) {
             this.#fail(new Error(data.error));
             return;
           }
@@ -236,7 +236,12 @@ export class SkiaTextRasterThread {
       this.#pending.set(request.id, { kind: request.type, resolve, reject, release });
       signal?.addEventListener("abort", abort, { once: true });
       try {
-        this.#worker!.postMessage(request);
+        const worker = this.#worker!;
+        worker.postMessage(request);
+        // postMessage can throw (or a test transport can synchronously fail).
+        // Only this worker's successfully delivered registration is reusable.
+        if (this.#worker === worker && request.type === "editing-query" && request.input)
+          this.#layouts.set(request.input, request.layoutId);
       } catch (error) {
         this.#fail(error);
       }

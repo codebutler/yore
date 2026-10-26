@@ -16,7 +16,13 @@ scope.onmessage = ({ data }) => {
     return;
   }
   void ready
+    .catch((error: unknown) => {
+      if (data.type !== "drop")
+        scope.postMessage({ id: data.id, error: String(error), fatal: true });
+      return null;
+    })
     .then((raster) => {
+      if (!raster) return;
       if (data.type === "drop") {
         raster.drop(data.input);
         if (data.layoutId !== undefined) layouts.delete(data.layoutId);

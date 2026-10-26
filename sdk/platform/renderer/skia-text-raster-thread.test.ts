@@ -11,7 +11,7 @@ const input = {
   wrap: null,
 };
 const tile = { left: 0, top: 0, width: 180, height: 128, scale: 1 };
-function fixture(timeout = () => 1000) {
+function fixture(timeout = () => 1000, constructionFailures = 0) {
   const workers: {
     onmessage: ((event: unknown) => void) | null;
     onerror: ((event: unknown) => void) | null;
@@ -22,6 +22,7 @@ function fixture(timeout = () => 1000) {
     terminate(): void;
   }[] = [];
   const unbind = bindModuleWorkerFactory(() => {
+    if (constructionFailures-- > 0) throw new Error("worker construction failed");
     const worker = {
       onmessage: null,
       onerror: null,
@@ -83,7 +84,7 @@ for (const failure of ["load", "messageerror", "timeout", "error"] as const)
       const pending = f.thread.raster(input, tile, null);
       const rejected = pending.catch((error: Error) => error);
       if (failure === "load")
-        f.workers[0].onmessage!({ data: { id: 1, error: "CanvasKit load failed" } });
+        f.workers[0].onmessage!({ data: { id: 1, error: "CanvasKit load failed", fatal: true } });
       if (failure === "messageerror") f.workers[0].onmessageerror!();
       if (failure === "error") f.workers[0].onerror!({ message: "crashed" });
       const error = await rejected;
@@ -235,6 +236,43 @@ test("cancelled unanswered jobs release their timers as well as their promises",
     expect(f.workers[0].terminated).toBe(false);
     f.workers[0].onmessage!({ data: { id: 1, result: [0] } });
     expect(f.workers[0].terminated).toBe(false);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("registration survives failed creation and is resent after worker replacement", async () => {
+  const f = fixture(undefined, 1);
+  try {
+    await expect(f.thread.query(input, "hit", [0, 0])).rejects.toThrow("construction failed");
+    const retry = f.thread.query(input, "hit", [0, 0]);
+    expect(f.workers[0].messages[1]).toMatchObject({ input });
+    f.workers[0].onmessage!({ data: { id: 2, result: [0] } });
+    expect(await retry).toBe(0);
+    const next = f.thread.query(input, "hit", [1, 0]);
+    expect(f.workers[0].messages[2]).toMatchObject({ input: undefined });
+    f.workers[0].onerror!({ message: "transport failed" });
+    await expect(next).rejects.toThrow("transport failed");
+    const replacement = f.thread.query(input, "hit", [2, 0]);
+    expect(f.workers[1].messages[1]).toMatchObject({ input });
+    f.workers[1].onmessage!({ data: { id: 4, result: [2] } });
+    expect(await replacement).toBe(2);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("a failed measurement does not restart the worker or reject unrelated work", async () => {
+  const f = fixture();
+  try {
+    const failed = f.thread.measure(input, input);
+    const active = f.thread.query({ ...input, text: "unrelated" }, "hit", [0, 0]);
+    f.workers[0].onmessage!({ data: { id: 1, error: "bad paragraph" } });
+    await expect(failed).rejects.toThrow("bad paragraph");
+    expect(f.workers[0].terminated).toBe(false);
+    f.workers[0].onmessage!({ data: { id: 2, result: [0] } });
+    expect(await active).toBe(0);
+    expect(f.workers).toHaveLength(1);
   } finally {
     f.dispose();
   }

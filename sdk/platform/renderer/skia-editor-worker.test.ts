@@ -229,3 +229,91 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
     raster.dispose();
   }
 }, 10000);
+
+test("persistent editor failure cannot hold font changes or repeatedly restart the worker", async () => {
+  let constructions = 0,
+    attempts = 0,
+    terminations = 0;
+  const unbind = bindModuleWorkerFactory(() => {
+    constructions++;
+    const worker = {
+      onmessage: null as ((event: unknown) => void) | null,
+      terminate() {
+        terminations++;
+      },
+      postMessage(data: TextRasterRequest | { type: "init" }) {
+        if (data.type !== "measure") return;
+        attempts++;
+        queueMicrotask(() =>
+          worker.onmessage?.({ data: { id: data.id, error: "persistent paragraph failure" } }),
+        );
+      },
+    };
+    return worker as unknown as Worker;
+  });
+  const fonts = singleFaceFontAssets({ ui: face, mono: face });
+  const text = new SkiaText(kit, fonts),
+    session = new TextEditingSession("x".repeat(100000));
+  const editor = new SkiaEditorSurface(
+    kit,
+    text,
+    (r) => session.apply(r),
+    () => {},
+  );
+  const surface = kit.MakeSurface(320, 200)!,
+    canvas = surface.getCanvas();
+  const deadline = async <T>(operation: Promise<T>): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout>;
+    try {
+      return await Promise.race([
+        operation,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("font barrier did not settle")), 300);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer!);
+    }
+  };
+  try {
+    editor.draw(
+      canvas,
+      { left: 0, top: 0, right: 320, bottom: 200, width: 320, height: 200 },
+      kit.BLACK,
+      kit.BLUE,
+      true,
+    );
+    await deadline(
+      (async () => {
+        while (attempts < 3) await Bun.sleep(5);
+      })(),
+    );
+    expect(attempts).toBe(3);
+    expect(constructions).toBe(1);
+    expect(terminations).toBe(0);
+    expect(editor.layoutPending).toBe(true);
+    await deadline(text.layoutsSettled());
+    await Bun.sleep(150);
+    expect(attempts).toBe(3);
+    const revision = text.fontRevision;
+    await deadline(text.registerFallbackFont("recovery-font", face.slice(0)));
+    await deadline(text.replaceFontStacks({ mono: fonts.stacks.mono }));
+    expect(text.fontRevision).toBe(revision + 2);
+    editor.dispose();
+    await deadline(editor.layoutsSettled());
+    // The renderer also releases parked builds whose caller supplied no signal.
+    const direct = text
+      .deferredEditingLayout(() => {}, "y".repeat(100000), { family: "ui", size: 14 }, 320)
+      .catch((error) => error);
+    await Bun.sleep(250);
+    text.dispose();
+    expect(await deadline(direct)).toBeInstanceOf(Error);
+  } finally {
+    editor.dispose();
+    await editor.layoutsSettled();
+    text.dispose();
+    session.dispose();
+    surface.dispose();
+    unbind();
+  }
+});

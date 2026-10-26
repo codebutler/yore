@@ -90,6 +90,15 @@ arrives. Navigation and hit testing still wait for current-document answers.
 Geometry queries from one frame share a batch and reference registered text by
 ID. Failed tiles paint a bounded excerpt instead of leaving an empty editor.
 
+A second failure probe kept the worker broken instead of failing just once.
+That exposed an overly broad lifetime barrier: worker builds were blocking
+main-thread fallback-font and monospace changes. Worker builds now stay outside
+that barrier, stop automatically retrying after three measurement attempts,
+and release their wait when the editor changes or closes. A paragraph error
+rejects only its request; initialization and transport failures can restart the
+shared worker. Worker text registration is committed only after message delivery,
+so a failed worker constructor cannot leave a permanently missing layout ID.
+
 The worker threshold now applies to individual lines. Groups of ordinary
 lines stay on the synchronous path. Repeated warmed 1K-character controls had
 median first draws of 3.53 ms before and 3.51 ms after, and median per-key exact

@@ -101,6 +101,7 @@ export class SkiaText {
   }
 
   readonly #pendingLayouts = new Set<Promise<unknown>>();
+  readonly #workerBuilds = new Set<AbortController>();
 
   constructor(
     readonly kit: CanvasKit,
@@ -447,11 +448,21 @@ export class SkiaText {
     ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
     if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
-    return this.#trackEditingLayout(
-      this.#rasterThread && hasLongEditorLine(args[0])
-        ? this.#workerEditingLayout(changed, ...args)
-        : this.#paragraph.editingLayoutAsync(...args),
-    );
+    if (!this.#rasterThread || !hasLongEditorLine(args[0]))
+      return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
+    // Worker builds own a separate font provider. A failed worker must not
+    // hold the main-thread font-change barrier while its editor stays open.
+    const owner = args[6],
+      controller = new AbortController();
+    const abort = () => controller.abort(owner!.reason);
+    if (owner?.aborted) abort();
+    else owner?.addEventListener("abort", abort, { once: true });
+    args[6] = controller.signal;
+    this.#workerBuilds.add(controller);
+    return this.#workerEditingLayout(changed, ...args).finally(() => {
+      owner?.removeEventListener("abort", abort);
+      this.#workerBuilds.delete(controller);
+    });
   }
 
   #trackEditingLayout(operation: ReturnType<SkiaParagraphText["editingLayoutAsync"]>) {
@@ -509,7 +520,20 @@ export class SkiaText {
           raster.drop(input);
           throw signal?.reason ?? error;
         }
-        textMeasureTrace("editor-retry", { length: value.length, error: String(error) });
+        textMeasureTrace("editor-retry", {
+          length: value.length,
+          error: String(error),
+          attempt: ++failures,
+        });
+        if (failures >= 3) {
+          // Keep stale/loading paint without hammering a deterministic failure.
+          // A new document/font generation retries with a fresh owner; both
+          // owner cancellation and renderer disposal release this parked build.
+          await new Promise<never>((_resolve, reject) => {
+            if (signal!.aborted) reject(signal!.reason);
+            else signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+          });
+        }
         await new Promise<void>((resolve, reject) => {
           const abort = () => {
             clearTimeout(timer);
@@ -520,7 +544,7 @@ export class SkiaText {
               signal?.removeEventListener("abort", abort);
               resolve();
             },
-            Math.min(1000, 50 * 2 ** Math.min(failures++, 5)),
+            50 * 2 ** (failures - 1),
           );
           signal?.addEventListener("abort", abort, { once: true });
         });
@@ -660,6 +684,7 @@ export class SkiaText {
     if (this.#pendingLayouts.size)
       throw new Error("Text layouts must be awaited before renderer disposal");
     this.#disposed = true;
+    for (const build of this.#workerBuilds) build.abort(new Error("Text renderer is disposed"));
     this.#deferred?.dispose();
     this.#rasterThread?.dispose();
     this.#measurementListeners.clear();

@@ -900,9 +900,15 @@ The protocol and the migration landed as designed, with these findings:
   the entry URL into a frame at the old one's place. Verified under `bun run
   dev` once the Vite plugin's `APP_TABLE` regex was fixed to match the
   frozen table (it had reached no entry for any app).
-- **Not Responding is a sheet**, Wait / Quit App on the app's frontmost
-  window, until #1970's typed frame state exists; Quit App is `killApp`, which
-  terminates the worker before the sweep.
+- **Not Responding is the typed frame state** #1986 added (`notResponding`
+  on `WindowFrameProjectionState`), set on every window of the app by the
+  worker watchdog and rendered by the frame ("(Not Responding)" in the
+  title), with the window system's own `ResponsivenessPrompt` (Wait / Quit
+  App, non-modal, over the frontmost window). The two detectors do not
+  overlap in trigger — #1986's watches a window's main-thread budget, which
+  a spinning worker never touches — and where #1986 has already flagged the
+  window, this watchdog only sets the state, so one prompt shows. Quit App
+  is `killApp`: a hung program cannot answer onQuit.
 - **A retired worker is fenced** (§ 7.3). `maybeQuit` and the HMR fallback
   sweep the record at once while the old worker's `onQuit` still runs; a
   service call from it that acts by app id (`apps.*`, storage, content,

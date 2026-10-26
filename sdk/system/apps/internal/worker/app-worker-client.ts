@@ -6,9 +6,13 @@
 // whose `isVisible()` is answered from main's own windows.
 //
 // Liveness (§ 7.5): while the worker lives, a `ping` goes every half budget
-// and a `pong` is due within a budget; a missing one marks the app
-// not responding (today: a Wait / Quit App sheet on its window, until #1970's
-// typed frame state exists), the next `pong` clears it.
+// and a `pong` is due within a budget; a missing one marks every window of
+// the app Not Responding — the typed frame state #1986 added, which the
+// frame renders — and asks through the window system's own prompt (Wait /
+// Quit App); the next `pong` clears it. The main-thread detector (#1986)
+// watches a window's own budget and never trips for a worker that spins,
+// since main is idle then; where it has already flagged a window, this
+// watchdog sets the state and leaves the prompt to it, so there is one.
 //
 // `localStorage["yore.apps.workerDebug"]="1"` traces every message on both
 // threads as `[apps-worker]`; `globalThis.yoreAppWorkers.dump()` tables each
@@ -29,7 +33,8 @@ import {
 import { ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { isMobile, isTouch } from "../../../environment.ts";
-import { confirmDialog } from "../../../dialog.ts";
+import { messageDialog } from "../../../dialog.ts";
+import { ResponsivenessPrompt } from "../../../windows/internal/responsiveness-prompt.ts";
 import type { AppFactoryContext, AppInstance, AppModule } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 
@@ -206,53 +211,60 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   let pingTimer: ReturnType<typeof setInterval> | null = null;
   let awaitingPong: { seq: number; since: number } | null = null;
   let stallTimer: ReturnType<typeof setTimeout> | null = null;
-  let sheet: { dismiss(): void; dismissed: boolean } | null = null;
-
-  // The stalled state and the prompt are separate: the state flips once per
-  // stall and clears on the next pong; the prompt is offered on every budget
-  // the stall outlasts, so Wait keeps its Quit App (§ 7.5).
   const quit = (): void => {
     if (!options.current()) return;
     options.apps.killApp(app);
   };
-  const prompt = (): void => {
+  const frontWindow = (): Window | null =>
+    context.windows.frontmost() ?? context.windows.windows()[0] ?? null;
+  /** The window system's own question (#1986), asked over the app's
+   *  frontmost window; Quit App ends the worker at once, since a hung
+   *  program cannot answer onQuit. */
+  const prompt = new ResponsivenessPrompt({
+    title: () => frontWindow()?.getTitle() ?? options.label ?? app,
+    app: () => app,
+    visible: () => {
+      const win = frontWindow();
+      return worker !== null && options.current() && win !== null && !win.isSuspended();
+    },
+    show: (message, title, buttons, signal) => {
+      const win = frontWindow();
+      if (!win || signal.aborted) return Promise.resolve(null);
+      return messageDialog(message, { title, buttons, owner: win, modal: false, signal });
+    },
+    quit: async () => quit(),
+    wait: () => armStall(),
+  });
+  /** The typed Not Responding state on every window of the app. */
+  const markWindows = (notResponding: boolean): void => {
+    for (const shadow of shadows.values()) {
+      const win = shadow.window;
+      if (win.lifecycle !== "mounted" || win.isClosed()) continue;
+      if (windowSystem(win).frameState().notResponding === notResponding) continue;
+      windowSystem(win).applyFrameState({ notResponding });
+    }
+  };
+  const offer = (): void => {
     if (!worker || !options.current()) return;
     if (options.onNotResponding) {
       options.onNotResponding({ quit, wait: () => armStall() });
       return;
     }
-    if (sheet) return;
-    const parent = context.windows.frontmost() ?? context.windows.windows()[0] ?? null;
-    const withdraw = new AbortController();
-    const current = { dismiss: () => withdraw.abort(), dismissed: false };
-    sheet = current;
-    const name = options.label ?? app;
-    void confirmDialog(`${name} is not responding. Quit it, or wait for it to finish?`, {
-      parent,
-      title: name,
-      okLabel: "Quit App",
-      cancelLabel: "Wait",
-      signal: withdraw.signal,
-    }).then((chose) => {
-      if (sheet === current) sheet = null;
-      if (current.dismissed) return;
-      if (chose) quit();
-      else if (stats.notResponding) armStall();
-    });
+    // Already flagged by the window's own budget detector: its prompt is
+    // the one on screen.
+    const win = frontWindow();
+    if (win && windowSystem(win).frameState().notResponding && !stats.notResponding) return;
+    void prompt.offer().catch((error: unknown) => dbg("prompt failed", error));
   };
-  const dismissPrompt = (): void => {
-    if (!sheet) return;
-    sheet.dismissed = true;
-    sheet.dismiss();
-    sheet = null;
-  };
+  const dismissPrompt = (): void => prompt.cancel();
   const stalled = (): void => {
     if (!stats.notResponding) {
+      offer();
       stats.notResponding = true;
       stats.stalls++;
       dbg("not responding", awaitingPong);
-    }
-    prompt();
+    } else offer();
+    markWindows(true);
   };
   const responding = (): void => {
     if (!stats.notResponding) return;
@@ -260,6 +272,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     dbg("responding again");
     options.onResponding?.();
     dismissPrompt();
+    markWindows(false);
   };
   const armStall = (): void => {
     if (stallTimer) clearTimeout(stallTimer);

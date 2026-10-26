@@ -1,0 +1,73 @@
+sdk/platform/renderer/skia-text-raster.ts
+  s_4283cc4f728252::t_25826286925b4f 6,13,43,48,53-55,57-62,64-66,104-105,107-108,112-114,139,147-148,150-159,161-171,212-217,219
+  s_4283cc4f728252::t_61c7853a743ebe 56,63,149,160,218
+sdk/platform/renderer/skia-text-tiles.test.ts
+  s_4283cc4f728252::t_06f76e6a98e6c1 212,223-224
+  s_4283cc4f728252::t_6142e7d0514f05 243-401
+  s_4283cc4f728252::t_c148551faf8eb3 34,167,169,173-175
+blog/2026-10-26-a-paragraph-does-not-own-the-frame.md
+  s_4283cc4f728252::t_6d6e42b3349f3a 90-139,143-159
+sdk/platform/renderer/skia-text-raster-thread.ts
+  s_4283cc4f728252::t_7c0213b42a662a 2-4,6-7,10-15,17-21,23-24,26,35,49-50,52-55,57-59,61-72,74,86-90,152,159
+  s_4283cc4f728252::t_9689d27f5abdaf 34,98-126,132,157
+  s_4283cc4f728252::t_ae2227a79da074 77-82
+  s_4283cc4f728252::t_e8f1ab8d7cbb8f 5,16,22,51,56,60,73
+sdk/platform/renderer/skia-text.ts
+  s_4283cc4f728252::t_4fd34fcb744db6 324
+  s_4283cc4f728252::t_5b3c78e1d5c8f3 14,292
+  s_4283cc4f728252::t_06f76e6a98e6c1 74
+  s_4283cc4f728252::t_ae2227a79da074 494
+  s_4283cc4f728252::t_aa2d65820a834b 4-5,41,73,79,128,318-323,325-336,457-458,473-478,495-496
+sdk/platform/renderer/skia-text-raster-worker.ts
+  s_4283cc4f728252::t_7c0213b42a662a 11,18-25,30-32
+sdk/platform/renderer/skia-renderer.ts
+  s_4283cc4f728252::t_06f76e6a98e6c1 1364-1368
+sdk/platform/renderer/skia-measure-thread.test.ts
+  s_4283cc4f728252::t_ca153d4f23d288 3-4,55,64
+  s_4283cc4f728252::t_9dd39b1bbf696e 97,101-109
+sdk/platform/renderer/skia-measure-cache.test.ts
+  s_4283cc4f728252::t_475dc1961aca74 252-300
+sdk/platform/renderer/skia-paragraph.ts
+  s_4283cc4f728252::t_5b3c78e1d5c8f3 242-245,247,251-263,286,1217-1224,1227-1244,1246-1274
+  s_4283cc4f728252::t_ae2227a79da074 1205-1213
+  s_4283cc4f728252::t_74eb59b79cf15a 246,1245
+sdk/platform/renderer/skia-text-tiles.ts
+  s_4283cc4f728252::t_06f76e6a98e6c1 105-106,528-537,541,549-550,597-601
+  s_4283cc4f728252::t_80a878612c5af1 6,10-11,17-18,24,26-27,34,37-38,68-70,80,88-89,94-95,104,111,115,130,132-137,140,159-163,165,184-186,190-192,198-202,206-207,218-222,224-229,244-245,247-262,264-265,281-284,290,300-301,307-312,322-340,342,345-368,370-380,382-393,395-398,403,407,409-412,418,446-449,451-453,455-459,461-464,466-475,497,501-503,506-516,525-526,540,542-548,552-555,557,564,578-579,583,602,615,617
+  s_4283cc4f728252::t_6142e7d0514f05 175,476,608-609
+  s_4283cc4f728252::t_4fd34fcb744db6 36,87,119-124,141-158,187-189,193-197,230-243,246,285,413-417,420-424,432-441,443-445
+  s_4283cc4f728252::t_bbc6ee950f5f64 408,425-431
+  s_4283cc4f728252::t_663025a54f9079 131,223,263,275,369,381,394,450,460,479-486,498-500
+sdk/platform/renderer/skia-deferred-measure.ts
+  s_4283cc4f728252::t_06f76e6a98e6c1 13-14,53-68,73-80,201-204,241-242
+  s_4283cc4f728252::t_ca153d4f23d288 69-72
+sdk/platform/renderer/skia-text-raster-thread.test.ts
+  s_4283cc4f728252::t_6142e7d0514f05 110-135,149-152
+  s_4283cc4f728252::t_9689d27f5abdaf 62-69,71,136-144,146,148
+  s_4283cc4f728252::t_9dd39b1bbf696e 14,41,81,84,89-99,145,147
+sdk/platform/renderer/skia-measure-thread.ts
+  s_4283cc4f728252::t_ca153d4f23d288 3
+sdk/platform/renderer/skia-text-raster.test.ts
+  s_4283cc4f728252::t_ae2227a79da074 179-235
+  s_4283cc4f728252::t_2bb704aeb3dbd9 26,281-282
+  s_4283cc4f728252::t_4b3cf68810ee1d 6,175-178,236-280,283
+  s_4283cc4f728252::t_6142e7d0514f05 152-174,284-286
+sdk/platform/renderer/skia-text.test.ts
+  s_4283cc4f728252::t_ca153d4f23d288 730,734
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c92d4177072c2974b3d9b3b33cd47ce722eec3c",
+  "prompts": {},
+  "sessions": {
+    "s_4283cc4f728252": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-3660-7760-a0a0-3230ce920fa4",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

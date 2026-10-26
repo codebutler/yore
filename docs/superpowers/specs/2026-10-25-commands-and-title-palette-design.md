@@ -41,6 +41,10 @@ title became a search box. Every window has one.
   always shows. Clicking the title opens the palette whether or not the
   arrow is showing.
 - **Document windows** keep their document icon before the title, as today.
+  Double-clicking the title still renames inline, with no delay. As with
+  today's menu, the first click opens the palette immediately, and the second
+  click closes it and starts the rename (`installDocumentRename`,
+  `sdk/system/documents.ts:866`). Eric's decision.
 - **With nothing typed**, the palette shows the window's **curated list**, in
   sections:
   1. **Document**, on document windows: New, Open…, Recents ▸, Save…, Move…,

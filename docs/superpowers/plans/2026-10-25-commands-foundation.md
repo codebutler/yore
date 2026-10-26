@@ -345,6 +345,7 @@ absent).
   - `test("pressing any window's title opens the palette anchored under it")`
   - `test("the chevron shows on hover and on the active window, always on touch")`
   - `test("a document window shows its icon; a plain window does not")`
+  - `test("double-click closes the palette and starts the rename")`: emit a title press with `clickCount 1`, then one with `clickCount 2`. The palette opens on the first press, with no delay. The second press closes it and calls `beginTitleEdit`. This keeps today's `installDocumentRename` and `closeAllMenus` pairing (`documents.ts:363–378`), with the palette closed in place of the menus.
   - `test("a legacy setTitleMenu menu shows in the palette, not as a drop-down")`
 - [ ] **Step 2:** Run them. Expected: FAIL.
 - [ ] **Step 3:** Implement.

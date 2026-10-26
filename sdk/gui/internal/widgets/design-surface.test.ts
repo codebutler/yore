@@ -644,6 +644,23 @@ describe("flow containers", () => {
     s.mounted.dispose();
   });
 
+  test("a grid flow's Row Sizes set the flow layer's rows", () => {
+    const s = flowSetup();
+    const grid = { ...row, flow: { ...row.flow, direction: "grid" as const, columns: 2 } };
+    s.items.set([grid, { ...a }, { ...b }]);
+    const layer = () => s.surface.childNodes[1].childNodes[0].childNodes[1];
+    expect(layer().state.layout.rowTracks).toBeUndefined();
+    s.items.set([{ ...grid, flow: { ...grid.flow, rowSizes: "1 1" } }, { ...a }, { ...b }]);
+    expect(layer().state.layout.rowTracks).toEqual([
+      { unit: "fraction", value: 1 },
+      { unit: "fraction", value: 1 },
+    ]);
+    // Back to automatic rows, and a column flow takes none.
+    s.items.set([grid, { ...a }, { ...b }]);
+    expect(layer().state.layout.rowTracks).toBeUndefined();
+    s.mounted.dispose();
+  });
+
   test("only a grid's children span; a row's or column's do not, and leaving a grid clears it", () => {
     const s = flowSetup();
     const grid = { ...row, flow: { ...row.flow, direction: "grid" as const, columns: 3 } };

@@ -95,6 +95,14 @@ describe("sizing", () => {
     });
     expect(flowOf("column", { items: "sideways" }).align).toBe("center");
   });
+  test("a grid's Row Sizes ride its flow; a row's or column's ignore them", () => {
+    expect(flowOf("grid", { gridColumns: 2, gridRowSizes: "1 1 2" }).rowSizes).toBe("1 1 2");
+    expect(flowOf("grid", {}).rowSizes).toBeUndefined();
+    expect(flowOf("grid", { gridRowSizes: "" }).rowSizes).toBeUndefined();
+    expect(flowOf("column", { gridRowSizes: "1 1 2" }).rowSizes).toBeUndefined();
+    // A value the Box refuses is not carried.
+    expect(flowOf("grid", { gridRowSizes: "1 x" }).rowSizes).toBeUndefined();
+  });
   test("each axis is Fixed unless it says Hug or Fill", () => {
     expect(modesOf({})).toEqual({ width: "fixed", height: "fixed" });
     expect(modesOf({ widthSizing: "fill", heightSizing: "hug" })).toEqual({

@@ -72,6 +72,8 @@ export interface DesignFlow {
   direction: "row" | "column" | "grid";
   /** A grid's column count. */
   columns?: number;
+  /** A grid's Row Sizes: whitespace-separated shares ("1 1 2" is three rows, the last twice as tall); absent for rows sized by content. */
+  rowSizes?: string;
   /** The space between children, in pixels. */
   gap: number;
   /** The space inside the container's edge, in pixels. */

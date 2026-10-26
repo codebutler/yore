@@ -1400,6 +1400,10 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
       gridColumns: (a, _c) => {
         o.gridColumns(a.value);
       },
+      gridRowSizes: (a, _c) => {
+        o.gridRowSizes(a.value);
+      },
+      getGridRowSizes: (_a, _c) => o.getGridRowSizes(),
       getGridColumns: (_a, _c) => o.getGridColumns(),
       bordered: (a, _c) => {
         o.bordered(opt(a.value));

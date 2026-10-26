@@ -993,6 +993,7 @@ A flow container's layout — the toolkit's row/column box, closed.
 
 - `direction` — `direction as "row" or "column" or "grid"`. Children side by side (`row`), stacked (`column`) or in `columns` equal columns (`grid`).
 - `columns` — `columns as Num or Null`. A grid's column count.
+- `rowSizes` — `rowSizes as String or Null`. A grid's Row Sizes: whitespace-separated shares ("1 1 2" is three rows, the last twice as tall); absent for rows sized by content.
 - `gap` — `gap as Num`. The space between children, in pixels.
 - `padding` — `padding as Num`. The space inside the container's edge, in pixels.
 - `justify` — `justify as "start" or "center" or "end" or "between" or "around"`. Where the children sit along the flow.
@@ -2982,7 +2983,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `gridTracks(_)` → `gui/toolkit.Widget.gridTracks` — `gridTracks(tracks as List(of Length))`. Lays the children out in a grid with these column widths (`fr(1)`, `px(80)`…).
 - `subgridColumns()` → `gui/toolkit.Widget.subgridColumns` — `subgridColumns()`. Lines the children up on the parent grid's columns.
 - `bindGridTracks(_)` (Wren) — `bindGridTracks(signal as Signal(of List(of Length)) or Computed(of List(of Length)) or (Fn() as List(of Length)))`. Follows a signal with the grid's column widths.
-- `gridRows(_)` → `gui/toolkit.Widget.gridRows` — `gridRows(tracks as List(of Length))`. The grid's row heights (`px(24)`, `fr(1)`…).
+- `gridRows(_)` → `gui/toolkit.Widget.gridRows` — `gridRows(tracks as List(of Length))`. The grid's row heights (`px(24)`, `fr(1)`…); none puts automatic rows back.
 - `gridAutoRows(_)` → `gui/toolkit.Widget.gridAutoRows` — `gridAutoRows(value as String or Num or Length)`. The height of rows the grid makes as it needs them.
 - `colSpan(_)` → `gui/toolkit.Widget.colSpan` — `colSpan(value as Num)`. How many grid columns the widget spans.
 - `scrollX()` → `gui/toolkit.Widget.scrollX` — `scrollX()`. Scrolls the widget's content sideways when it is wider than the widget.
@@ -3262,11 +3263,15 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `flow=(_)` (Wren) — `flow=(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `gridColumns` (Wren) — `gridColumns as Num`. The number of equal columns a grid box has (1 by default).
 - `gridColumns=(_)` (Wren) — `gridColumns=(value as Num)`. The number of equal columns a grid box has (1 by default).
+- `gridRowSizes` (Wren) — `gridRowSizes as String`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
+- `gridRowSizes=(_)` (Wren) — `gridRowSizes=(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none).
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none).
 - `flow(_)` → `gui/toolkit.Box.flow` — `flow(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `getFlow()` → `gui/toolkit.Box.getFlow` — `getFlow() as "free" or "row" or "column" or "grid"`. How the children are laid out.
 - `gridColumns(_)` → `gui/toolkit.Box.gridColumns` — `gridColumns(value as Num)`. The number of equal columns a grid box has (1 by default).
+- `gridRowSizes(_)` → `gui/toolkit.Box.gridRowSizes` — `gridRowSizes(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
+- `getGridRowSizes()` → `gui/toolkit.Box.getGridRowSizes` — `getGridRowSizes() as String`. The rows a grid box has, as relative shares ("" for rows sized by content).
 - `getGridColumns()` → `gui/toolkit.Box.getGridColumns` — `getGridColumns() as Num`. The number of columns a grid box has.
 - `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none).
 - `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none).

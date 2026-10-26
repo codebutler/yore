@@ -70,6 +70,8 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     for (const kind of CONTROL_TYPES) {
       for (const spec of kind.props) {
         if (spec.key === "name" || ["left", "top", "width", "height"].includes(spec.key)) continue;
+        // Row Sizes refuses text that is not shares ("Changed"); box.test.ts holds it.
+        if (spec.key === "gridRowSizes") continue;
         // A fresh control per row: a range's min would clamp its value.
         const instance = kind.build("run", kind.defaultProps("x1"));
         const current = instance.get(spec.key);
@@ -476,7 +478,7 @@ describe("slots (@wren-slot)", () => {
 // that hid its items (Porthole's Panels button), as it had a SplitView and
 // a Toolbar before. Such widgets extend Widget, never Box.
 describe("only Box lays out a box's children", () => {
-  const BOX_ROWS = ["flow", "gridColumns", "bordered"];
+  const BOX_ROWS = ["flow", "gridColumns", "gridRowSizes", "bordered"];
 
   test("no control but Box has Box's layout rows", () => {
     const leaking = DESIGNER_CONTROLS.filter((d) => d.widget !== "Box").flatMap((d) =>

@@ -2,6 +2,7 @@
 // PR 3; it replaced Row, Column and Grid).
 
 import type { PaintRecipe } from "../../../platform/renderer/types.ts";
+import { parseFrTracks } from "../grid-tracks.ts";
 import { Widget, foregroundColor } from "./widget.ts";
 
 /** How a box lays its children out. */
@@ -27,13 +28,14 @@ export type BoxFlow = "free" | "row" | "column" | "grid";
  * const keypad = new Box().flow("grid").gridColumns(4).gap(4);
  * ```
  *
- * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gap:Spacing,padding,rounded:Corner_Radius,justify,items:Align,bordered omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,rounded:Corner_Radius,justify,items:Align,bordered omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Layout
  * @wren-container
  */
 export class Box extends Widget {
   #flow: BoxFlow = "free";
   #columns = 1;
+  #rowSizes = "";
   #bordered = false;
 
   /** Makes an empty box. */
@@ -51,14 +53,18 @@ export class Box extends Widget {
     this.#flow = value;
     switch (value) {
       case "row":
-        return this.flexRow();
+        this.flexRow();
+        break;
       case "column":
-        return this.flexCol();
+        this.flexCol();
+        break;
       case "grid":
-        return this.gridCols(this.#columns);
+        this.gridCols(this.#columns);
+        break;
       default:
-        return this.block();
+        this.block();
     }
+    return this.#applyRowSizes();
   }
 
   /** How the children are laid out. */
@@ -75,6 +81,33 @@ export class Box extends Widget {
   gridColumns(value: number): this {
     this.#columns = Math.max(1, Math.floor(value));
     return this.#flow === "grid" ? this.gridCols(this.#columns) : this;
+  }
+
+  /**
+   * The heights of a grid box's rows, as relative shares: "1 1 2" is three
+   * rows, the last twice as tall. Empty (the default) sizes the rows by their
+   * content. A grid's rows only; kept, and unused, while the flow is
+   * something else.
+   *
+   * @wren-design
+   * @wren-default ""
+   */
+  gridRowSizes(value: string): this {
+    const tracks = parseFrTracks(value);
+    this.#rowSizes = tracks.length ? value.trim().split(/\s+/).join(" ") : "";
+    return this.#applyRowSizes();
+  }
+
+  /** The rows a grid box has, as relative shares ("" for rows sized by content). */
+  getGridRowSizes(): string {
+    return this.#rowSizes;
+  }
+
+  /** The row tracks the flow calls for: the sizes in a grid, none anywhere else. */
+  #applyRowSizes(): this {
+    return this.gridRows(
+      this.#flow === "grid" && this.#rowSizes ? parseFrTracks(this.#rowSizes) : [],
+    );
   }
 
   /** The number of columns a grid box has. */

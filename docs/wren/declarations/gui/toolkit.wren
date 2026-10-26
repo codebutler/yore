@@ -1155,7 +1155,8 @@ class Widget is WidgetNode {
   // Follows a signal with the grid's column widths.
   bindGridTracks(signal as Signal(of List(of Length)) or Computed(of List(of Length)) or (Fn() as List(of Length))) as Widget
 
-  // The grid's row heights (`px(24)`, `fr(1)`…).
+  // The grid's row heights (`px(24)`, `fr(1)`…); none puts automatic rows
+  // back.
   gridRows(tracks as List(of Length)) as Widget
 
   // The height of rows the grid makes as it needs them.
@@ -2118,6 +2119,18 @@ class Box is Widget {
   // The number of equal columns a grid box has (1 by default).
   gridColumns=(value as Num)
 
+  // The heights of a grid box's rows, as relative shares: "1 1 2" is three
+  // rows, the last twice as tall. Empty (the default) sizes the rows by their
+  // content. A grid's rows only; kept, and unused, while the flow is
+  // something else.
+  gridRowSizes as String
+
+  // The heights of a grid box's rows, as relative shares: "1 1 2" is three
+  // rows, the last twice as tall. Empty (the default) sizes the rows by their
+  // content. A grid's rows only; kept, and unused, while the flow is
+  // something else.
+  gridRowSizes=(value as String)
+
   // Draws a thin border around the box (or, given false, none).
   bordered as Bool
 
@@ -2132,6 +2145,16 @@ class Box is Widget {
 
   // The number of equal columns a grid box has (1 by default).
   gridColumns(value as Num) as Box
+
+  // The heights of a grid box's rows, as relative shares: "1 1 2" is three
+  // rows, the last twice as tall. Empty (the default) sizes the rows by their
+  // content. A grid's rows only; kept, and unused, while the flow is
+  // something else.
+  gridRowSizes(value as String) as Box
+
+  // The rows a grid box has, as relative shares ("" for rows sized by
+  // content).
+  getGridRowSizes() as String
 
   // The number of columns a grid box has.
   getGridColumns() as Num

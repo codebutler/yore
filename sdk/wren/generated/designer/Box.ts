@@ -237,6 +237,16 @@ export const BoxDesign: DesignerControl = {
       default: 0,
     },
     {
+      key: "gridRowSizes",
+      label: "Row Sizes",
+      description:
+        "The heights of a grid box's rows, as relative shares: \"1 1 2\" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.",
+      kind: "text",
+      setter: "gridRowSizes",
+      reader: "getGridRowSizes",
+      default: "",
+    },
+    {
       key: "gap",
       label: "Spacing",
       description: "Sets the space between the children, in pixels.",

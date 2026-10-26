@@ -74,6 +74,11 @@ export const Box = defineClass("Box", {
     gridColumns: prop(t.num, "The number of equal columns a grid box has (1 by default).", {
       wren: { get: "return this.getGridColumns()", set: "this.gridColumns(value)" },
     }),
+    gridRowSizes: prop(
+      t.string,
+      "The heights of a grid box's rows, as relative shares: \"1 1 2\" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.",
+      { wren: { get: "return this.getGridRowSizes()", set: "this.gridRowSizes(value)" } },
+    ),
     bordered: prop(t.bool, "Draws a thin border around the box (or, given false, none).", {
       wren: { get: "return this.isBordered()", set: "this.bordered(value)" },
     }),
@@ -95,6 +100,17 @@ export const Box = defineClass("Box", {
       t.void,
       "The number of equal columns a grid box has (1 by default).",
       { fluent: true, nowait: true },
+    ),
+    gridRowSizes: method(
+      { value: t.string },
+      t.void,
+      "The heights of a grid box's rows, as relative shares: \"1 1 2\" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.",
+      { fluent: true, nowait: true },
+    ),
+    getGridRowSizes: method(
+      {},
+      t.string,
+      'The rows a grid box has, as relative shares ("" for rows sized by content).',
     ),
     getGridColumns: method({}, t.num, "The number of columns a grid box has."),
     bordered: method(

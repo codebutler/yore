@@ -135,7 +135,6 @@ import { bindingCycles, formulaUnitId } from "./formula-units.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
 import type { PropValue } from "../../sdk/wren/runtime/controls/registry.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
-import { modesOf } from "../../sdk/wren/runtime/layout.ts";
 import { controlPreview, paintControlPreview } from "../../sdk/wren/runtime/control-preview.ts";
 import {
   projectResource,
@@ -156,6 +155,7 @@ import { DataTable } from "../../sdk/gui/lists.ts";
 import {
   wrenchKeyCommand,
   wrenchShortcut,
+  mobilePreviewItems,
   type WrenchDesignItem,
   type WrenchStore,
 } from "./store.ts";
@@ -1821,22 +1821,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     const visibleItems = computed((): readonly WrenchDesignItem[] => {
       const items = form.items.get();
-      if (!mobilePreview.get()) return items;
-      const controls = new Map(visibleDoc.get().controls.map((control) => [control.id, control]));
-      return items.map((item) => {
-        const control = controls.get(item.id) ?? item.control;
-        return {
-          ...item,
-          x: control.x,
-          y: control.y,
-          width: control.width,
-          height: control.height,
-          sizing: modesOf(control.props),
-          control,
-          locked: true,
-          resizable: false,
-        };
-      });
+      return mobilePreview.get() ? mobilePreviewItems(items, visibleDoc.get()) : items;
     });
     // Every control built so far, by id: a Label's access key underlines
     // once it is pointed at the control after it in Tab order.

@@ -1406,9 +1406,10 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.gridTracks(tracks.get())));
   }
 
-  /** The grid's row heights (`px(24)`, `fr(1)`…). */
+  /** The grid's row heights (`px(24)`, `fr(1)`…); none puts automatic rows back. */
   gridRows(tracks: readonly Length[]): this {
-    return this.layout({ mode: "grid", rowTracks: [...tracks] });
+    if (tracks.length) return this.layout({ mode: "grid", rowTracks: [...tracks] });
+    return this.state.layout.rowTracks === undefined ? this : this.layout({ rowTracks: undefined });
   }
 
   /** The height of rows the grid makes as it needs them. */

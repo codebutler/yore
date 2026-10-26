@@ -57,6 +57,7 @@ export const DesignSurface = defineClass("DesignSurface", {
                 {
                   direction: t.enum(["row", "column", "grid"]),
                   columns: t.optional(t.num),
+                  rowSizes: t.optional(t.string),
                   gap: t.num,
                   padding: t.num,
                   justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -173,6 +174,7 @@ export const DesignSurface = defineClass("DesignSurface", {
                   {
                     direction: t.enum(["row", "column", "grid"]),
                     columns: t.optional(t.num),
+                    rowSizes: t.optional(t.string),
                     gap: t.num,
                     padding: t.num,
                     justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -227,6 +229,7 @@ export const DesignSurface = defineClass("DesignSurface", {
                     {
                       direction: t.enum(["row", "column", "grid"]),
                       columns: t.optional(t.num),
+                      rowSizes: t.optional(t.string),
                       gap: t.num,
                       padding: t.num,
                       justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -275,6 +278,7 @@ export const DesignSurface = defineClass("DesignSurface", {
             {
               direction: t.enum(["row", "column", "grid"]),
               columns: t.optional(t.num),
+              rowSizes: t.optional(t.string),
               gap: t.num,
               padding: t.num,
               justify: t.enum(["start", "center", "end", "between", "around"]),

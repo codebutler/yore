@@ -15,6 +15,7 @@
 // A Fill axis follows both edges, so there is exactly one way to stretch.
 
 import type { PropValue } from "./controls/types.ts";
+import { validFrTracks } from "../../gui/internal/grid-tracks.ts";
 import { Sizing, type AxisSizing, type WidgetSizing } from "../../gui/sizing.ts";
 
 export type SizingMode = "fixed" | "hug" | "fill";
@@ -40,6 +41,8 @@ export interface FlowProps {
   readonly direction: FlowDirection;
   /** A grid flow's column count. */
   readonly columns: number;
+  /** A grid flow's Row Sizes ("1 1 2"), when it has any. */
+  readonly rowSizes?: string;
   readonly gap: number;
   readonly padding: number;
   readonly justify: "start" | "center" | "end" | "between" | "around";
@@ -70,9 +73,17 @@ export function flowOf(
   direction: FlowDirection,
   props: Readonly<Record<string, PropValue>>,
 ): FlowProps {
+  const rowSizes = props.gridRowSizes;
   return {
     direction,
     columns: Math.max(1, Math.floor(count(props.gridColumns ?? null, 1))),
+    // Only a grid has rows to size; a value the Box refuses is not carried.
+    ...(direction === "grid" &&
+    typeof rowSizes === "string" &&
+    rowSizes.trim() !== "" &&
+    validFrTracks(rowSizes)
+      ? { rowSizes }
+      : {}),
     // The Box's own members (the toolkit Box's row/column defaults).
     gap: count(props.gap ?? null, 0),
     padding: count(props.padding ?? null, 0),

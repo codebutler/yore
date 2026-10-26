@@ -895,7 +895,7 @@ export const Widget = defineClass("Widget", {
     gridRows: method(
       { tracks: t.list(t.value(Length)) },
       t.void,
-      "The grid's row heights (`px(24)`, `fr(1)`…).",
+      "The grid's row heights (`px(24)`, `fr(1)`…); none puts automatic rows back.",
       { fluent: true },
     ),
     gridAutoRows: method(

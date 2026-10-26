@@ -3,10 +3,12 @@ import {
   addControl,
   blankForm,
   setCode,
+  setMobileOverride,
   setProp,
+  withMobileOverrides,
   type FormDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
-import { createWrenchStore, memoryClipboard } from "./store.ts";
+import { createWrenchStore, memoryClipboard, mobilePreviewItems } from "./store.ts";
 
 function seeded(): FormDoc {
   return addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" }).doc;
@@ -1081,6 +1083,34 @@ describe("sizing (Fixed / Hug / Fill)", () => {
     store.editProperty({ key: "widthSizing", value: "hug", phase: "commit" });
     store.editProperty({ key: "heightSizing", value: "hug", phase: "commit" });
     expect(store.doc.get().controls[0]).toMatchObject({ width: 114, height: 66 });
+  });
+});
+
+describe("grid Row Sizes in the designer", () => {
+  function gridForm(): FormDoc {
+    let d = addControl(blankForm(), "Box", {
+      rect: { x: 10, y: 10, width: 300, height: 200 },
+      id: "g",
+    }).doc;
+    d = setProp(d, "g", "flow", "grid");
+    return setProp(d, "g", "gridRowSizes", "1 2");
+  }
+
+  test("the item's flow carries a grid's Row Sizes", () => {
+    const store = createWrenchStore(gridForm());
+    expect(store.items.get()[0]!.flow).toMatchObject({ direction: "grid", rowSizes: "1 2" });
+    store.selection.set(["g"]);
+    store.editProperty({ key: "gridRowSizes", value: "", phase: "commit" });
+    expect(store.items.get()[0]!.flow!.rowSizes).toBeUndefined();
+  });
+
+  test("the mobile preview shows the mobile document's flow", () => {
+    const doc = setMobileOverride(gridForm(), "g", "gridRowSizes", "3 1");
+    const store = createWrenchStore(doc);
+    expect(store.items.get()[0]!.flow!.rowSizes).toBe("1 2");
+    const shown = mobilePreviewItems(store.items.get(), withMobileOverrides(doc));
+    expect(shown[0]!.flow!.rowSizes).toBe("3 1");
+    expect(shown[0]).toMatchObject({ locked: true, resizable: false });
   });
 });
 

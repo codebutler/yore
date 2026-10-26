@@ -64,6 +64,27 @@ describe("run view grid", () => {
   });
 });
 
+describe("run view grid rows", () => {
+  const rows = (doc: ReturnType<typeof flowForm>) => {
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    const tracks = view.form.childNodes[0]!.state.layout.rowTracks;
+    view.dispose();
+    return tracks;
+  };
+  test("a grid Box's stored Row Sizes lay out its rows", () => {
+    let doc = flowForm();
+    doc = setProp(doc, "c_row", "flow", "grid");
+    expect(rows(doc)).toBeUndefined();
+    doc = setProp(doc, "c_row", "gridRowSizes", "1 1");
+    expect(rows(doc)).toEqual([
+      { unit: "fraction", value: 1 },
+      { unit: "fraction", value: 1 },
+    ]);
+    // Not in a grid: ignored.
+    expect(rows(setProp(doc, "c_row", "flow", "column"))).toBeUndefined();
+  });
+});
+
 describe("run view flow", () => {
   test("spacing and justify update the flow box, and a child takes its measured rectangle", () => {
     const view = buildRunView(BUILTIN_CONTROLS, flowForm());

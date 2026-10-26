@@ -121,10 +121,12 @@ export interface SceneLayoutEnvironment {
     readonly bodyId: WidgetId;
     readonly expandedWidth: number;
   };
-  /** No presentation is animating: `present` returns what it is given for
-   *  any node whose style has not changed, so a remembered style need not
-   *  be presented again (#1991). Absent means it may be animating. */
-  readonly motionActive?: boolean;
+  /** Whether any presentation is animating, asked as each node is styled
+   *  (a node styled earlier in the same pass may have just started one).
+   *  While none is, `present` returns what it is given for a node whose
+   *  style has not changed, so a remembered style is not presented again
+   *  (#1991). Absent means it may be animating. */
+  readonly motionActive?: () => boolean;
 }
 
 export interface LaidOutNode {
@@ -536,7 +538,7 @@ export class SceneLayout {
           });
         }
         // An unchanged style with nothing animating presents as itself.
-        if (environment.present && !(resolvedHit && environment.motionActive === false))
+        if (environment.present && !(resolvedHit && environment.motionActive?.() === false))
           resolved = environment.present(id, resolved.layout, resolved.paint);
         // Placement, remembered: a flow's children are placed one by one
         // against the flow's cursor, so a flow and its children never are.
@@ -591,7 +593,10 @@ export class SceneLayout {
             );
           // Its leaf measure stands: the inputs are the same, and a measurer
           // answers the same for the same inputs (SceneLayoutEnvironment), so
-          // the callback of the flush that measured it is still right.
+          // the callback of the flush that measured it is still right. A
+          // measurer that changes (new fonts, a worker's replaced SkiaText)
+          // comes with `invalidateTextMeasurements`, which forgets these
+          // remembered styles, so no stale callback outlives it.
           continue;
         }
         this.#styled++;

@@ -12,6 +12,9 @@ import { Color } from "../../std/color.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { plainEqual } from "./plain-equal.ts";
+import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
+import { themePalette } from "../theme-palette.ts";
+import { percent } from "../../gui/internal/widgets/widget.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
 import type { WidgetId } from "./types.ts";
 
@@ -269,6 +272,65 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     }
     // Not vacuous: most steps reused most styles.
     expect(reused).toBeGreaterThan(30);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a transition started earlier in a flush is presented, not skipped, in a later pass", () => {
+  // The hovered tile starts a background transition in pass 1; a child sized
+  // in percent makes the flush take another pass. A remembered style must
+  // not stand in for presentation then: the tile shows the transition's
+  // start, not its end, and reaches the end as time passes.
+  const motion = new SkiaWidgetMotion();
+  let now = 1000;
+  const tile = new Box()
+    .w(120)
+    .h(40)
+    // The hover border narrows the tile's content box, which the child's
+    // percent width reads from the previous pass: a second pass.
+    .hover(new Style().background(Color.hex("#ff0000")).border(Color.hex("#000000"), 6))
+    .motion(["background"], 200, "linear")
+    .child(new Box().w(percent(50)).h(10));
+  const root = new Box().w(320).h(200).flexCol().child(tile);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 320, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const palette = themePalette("light");
+  const env = (): SceneLayoutEnvironment => ({
+    ...environment(state),
+    present: (_id, layout, paint) =>
+      motion.present(
+        _id,
+        layout,
+        paint,
+        now,
+        false,
+        () => palette,
+        () => "light",
+      ),
+    motionActive: () => motion.active,
+  });
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, env());
+    const before = layout.get(tile.id).paint.background;
+    state.hovered = new Set([tile.id]);
+    layout.flush(scene, env());
+    expect(layout.lastFlushPasses).toBeGreaterThan(1);
+    // At the moment the hover starts the tile shows the transition's start —
+    // the new colour at no opacity — not its end.
+    expect(before).toBeUndefined();
+    expect(layout.get(tile.id).paint.background).toEqual({ rgb: [255, 0, 0], opacity: 0 });
+    now += 100;
+    layout.flush(scene, env());
+    const halfway = layout.get(tile.id).paint.background;
+    expect(halfway).not.toEqual(before);
+    for (let i = 0; i < 3; i++) {
+      now += 400;
+      layout.flush(scene, env());
+    }
+    expect(motion.active).toBe(false);
+    expect(layout.get(tile.id).paint.background).not.toEqual(halfway);
   } finally {
     layout.dispose();
   }

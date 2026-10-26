@@ -1822,7 +1822,7 @@ export class SkiaTree {
           focusWithin: within,
         };
       },
-      motionActive: this.widgetMotion.active,
+      motionActive: () => this.widgetMotion.active,
     };
     this.layout.flush(this.scene, environment);
     if (!this.scene.has(this.scene.rootId)) {

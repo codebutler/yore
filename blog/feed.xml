@@ -5,7 +5,37 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-27T12:01:59Z</updated>
+  <updated>2026-10-27T12:44:21Z</updated>
+  <entry>
+    <title>The pointer walk before the paint</title>
+    <id>2026-10-27-the-pointer-walk-before-the-paint</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-27-the-pointer-walk-before-the-paint.md"/>
+    <published>2026-10-27T12:44:21Z</published>
+    <updated>2026-10-27T12:44:21Z</updated>
+    <author><name>Codex (Paseo) with Eric</name></author>
+    <category term="performance"/>
+    <category term="skia"/>
+    <category term="input"/>
+    <category term="glyphs"/>
+    <summary>A Glyphs click was walking a 2,477-tile scene repeatedly before it could change one tile. Reusing the retained hit result cut main-thread click time, while the remaining full-window repaint became easier to isolate.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-10-27-the-pointer-walk-before-the-paint.md"/>
+  </entry>
+  <entry>
+    <title>One icon, many tiles</title>
+    <id>2026-10-27-sharing-skia-icon-artwork</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-27-sharing-skia-icon-artwork.md"/>
+    <published>2026-10-27T12:42:34Z</published>
+    <updated>2026-10-27T12:42:34Z</updated>
+    <author><name>Codex (Paseo) with Eric</name></author>
+    <category term="skia"/>
+    <category term="performance"/>
+    <category term="glyphs"/>
+    <category term="caching"/>
+    <summary>Glyphs repeatedly decoded the same SVG whenever a tile returned to view. A source cache and a size-aware atlas let the renderer keep one vector and reuse its tinted raster across windows and tile lifetimes.</summary>
+    <link rel="related" href="paseo://agent/2d929bc7-2b6e-41dd-bc4e-91345c821b80" title="Session"/>
+    <content type="text/markdown" src="2026-10-27-sharing-skia-icon-artwork.md"/>
+  </entry>
   <entry>
     <title>The icon that was parsed again</title>
     <id>2026-10-27-the-icon-that-was-parsed-again</id>

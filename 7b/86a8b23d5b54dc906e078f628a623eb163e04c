@@ -1,0 +1,20 @@
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_14850846f5241f 1603-1665,1670-1694
+  s_bc36baa8c3f452::t_bec7398e98ca48 1666-1669
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b86a8b23d5b54dc906e078f628a623eb163e04c",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

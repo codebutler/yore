@@ -3726,7 +3726,7 @@ A search the Command Palette offers besides its commands: a query that starts wi
 
 ## Menu (class, import "gui/toolkit")
 
-A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it. Build one in code and pop it up with a window's `popupMenu(menu)`.
+A menu item — and, through its items, a menu: text, a check mark, a key hint, a submenu. Click handlers run when the user picks it. Build one in code and pop it up with a window's `popupMenu(menu)`.
 
 - `static new()` (Wren) — `new()`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
 - `static new(_)` (Wren) — `new(text as String)`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
@@ -3753,10 +3753,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `header=(_)` (Wren) — `header=(value as Bool)`. Makes the item a caption heading the items under it (not pickable).
 - `inCommandPalette` (Wren) — `inCommandPalette as Bool`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
 - `inCommandPalette=(_)` (Wren) — `inCommandPalette=(value as Bool)`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
-- `shortcut` (Wren) — `shortcut as String or Null`. Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.
-- `shortcut=(_)` (Wren) — `shortcut=(value as String or Null)`. Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.
-- `shortcutHint` (Wren) — `shortcutHint as String or Null`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. Unlike `shortcut()`, the text is shown as given.
-- `shortcutHint=(_)` (Wren) — `shortcutHint=(value as String or Null)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. Unlike `shortcut()`, the text is shown as given.
+- `shortcutHint` (Wren) — `shortcutHint as String or Null`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item.
+- `shortcutHint=(_)` (Wren) — `shortcutHint=(value as String or Null)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item.
 - `tag` (Wren) — `tag as Any`. Keeps any value with the item (a file's path on a Recent item).
 - `tag=(_)` (Wren) — `tag=(value as Any)`. Keeps any value with the item (a file's path on a Recent item).
 - `separator` (Wren) — `separator as Bool`. Makes the item a separator line (it has no text, check mark or items).
@@ -3793,11 +3791,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `isHeader()` → `gui/toolkit.Menu.isHeader` — `isHeader() as Bool`. Whether the item is a caption.
 - `inCommandPalette(_)` → `gui/toolkit.Menu.inCommandPalette` — `inCommandPalette(on as Bool)`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
 - `isInCommandPalette()` → `gui/toolkit.Menu.isInCommandPalette` — `isInCommandPalette() as Bool`. Whether the item is listed in a command palette.
-- `shortcut()` → `gui/toolkit.Menu.shortcut` — `shortcut()`. Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.
-- `shortcut(_)` → `gui/toolkit.Menu.shortcut` — `shortcut(value as String)`. Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.
-- `getShortcut()` → `gui/toolkit.Menu.getShortcut` — `getShortcut() as String or Null`. The item's shortcut ("Ctrl+S"), or null.
-- `shortcutHint()` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint()`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. Unlike `shortcut()`, the text is shown as given.
-- `shortcutHint(_)` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint(hint as String)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. Unlike `shortcut()`, the text is shown as given.
+- `shortcutHint()` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint()`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item.
+- `shortcutHint(_)` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint(hint as String)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item.
 - `getShortcutHint()` → `gui/toolkit.Menu.getShortcutHint` — `getShortcutHint() as String or Null`. The item's shortcut hint, or null.
 - `tag(_)` → `gui/toolkit.Menu.tag` — `tag(value as Any)`. Keeps any value with the item (a file's path on a Recent item).
 - `getTag()` → `gui/toolkit.Menu.getTag` — `getTag() as Any`. The value kept with the item.

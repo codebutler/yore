@@ -15,7 +15,7 @@ import { computed, signal, untrack, type ReadSignal } from "../../std/signal.ts"
 import { Command, Menu, type EditOperation, type Window } from "../../gui/toolkit.ts";
 import type { CommandSpec, FormDoc } from "./form-model.ts";
 import { commandChildren } from "./command-model.ts";
-import { parseShortcut } from "../../gui/internal/menu-shortcut.ts";
+import { parseShortcut } from "../../gui/internal/command-shortcut.ts";
 import { editChords } from "../../gui/internal/edit-operations.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import type { WindowHistory } from "../../system/windows/internal/window-policy-state.ts";

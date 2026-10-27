@@ -68,3 +68,33 @@ test("a menubar Button's chain stops at the end of its statement", () => {
   const source = ['const view = new Button("View").minW(0);', "other.menu(m);"].join("\n");
   expect(findTitlebarMenuHooks(source)).toEqual([]);
 });
+
+test("a trailing comment is not code", () => {
+  expect(findTitlebarMenuHooks("save(); // win.menu(m) used to be here")).toEqual([]);
+  expect(findTitlebarMenuHooks('const url = "http://x"; win.menu(m);').map((h) => h.line)).toEqual([
+    1,
+  ]);
+  // An apostrophe in a comment inside a chain does not hide its `.menu(`.
+  const chain = ['new Button("File")', '  .look("tool") // don\'t', "  .menu(file);"].join("\n");
+  expect(findTitlebarMenuHooks(chain).map((h) => h.line)).toEqual([1]);
+});
+
+test("Wren: a menubar Button is rejected; other menus pass", () => {
+  const wren = (source: string) => findTitlebarMenuHooks(source, "wren").map((h) => h.line);
+  for (const label of ["File", "Edit", "View", "Help", "Movie", "Emulation"])
+    expect(wren(`var b = Button.new("${label}").menu(m)`)).toEqual([1]);
+  const source = [
+    'var file = Button.new("File")', // 1
+    '  .tooltip("File")', // 2
+    "  .menu(fileMenu)", // 3
+    'var edit = Button.new("Edit").onClick {|e| save() }.menu = editMenu', // 4
+    'var align = Button.new("Align").menu(alignMenu)', // 5
+    'var view = Button.new("View").onClick {|e| other.menu(m) }', // 6
+    "panelsButton.menu(dock.viewMenu())", // 7
+    '// Button.new("Help").menu(help)', // 8
+    'var help = Button.new("Help") // .menu(help)', // 9
+  ].join("\n");
+  expect(wren(source)).toEqual([1, 4]);
+  // TypeScript-only rules do not apply to Wren.
+  expect(wren("win.menu(m)")).toEqual([]);
+});

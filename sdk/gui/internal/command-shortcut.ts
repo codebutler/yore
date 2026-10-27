@@ -1,7 +1,9 @@
-// The shortcut a menu item answers to: parsed from what a program or a
-// designer types ("ctrl+s" → "Ctrl+S") and shown as the item's key hint.
-// A function key may stand alone; anything else needs Ctrl or Alt, so a
-// shortcut never takes a key the window's text boxes and buttons need. Pure.
+// The stored spelling of a form command's shortcut (a Wren form's
+// `commands:`, the Commands panel, `Command.shortcut` set from Wren): what a
+// designer or program types, normalized ("ctrl+s" → "Ctrl+S"). The runtime
+// turns it into a toolkit chord (run-commands.ts). A function key may stand
+// alone; anything else needs Ctrl or Alt, so a shortcut never takes a key the
+// running form's text boxes and buttons need. Pure.
 
 const MODIFIERS = ["Ctrl", "Alt", "Shift"] as const;
 type Modifier = (typeof MODIFIERS)[number];

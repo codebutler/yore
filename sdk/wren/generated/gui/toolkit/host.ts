@@ -2268,13 +2268,6 @@ export const membersMenu = (o: M.Menu): ClassImpl<typeof D.Menu> => {
         o.inCommandPalette(a.on);
       },
       isInCommandPalette: (_a, _c) => o.isInCommandPalette(),
-      shortcut: (a, _c) => {
-        o.shortcut(nul(a.value));
-      },
-      getShortcut: (_a, _c) => {
-        const r = o.getShortcut();
-        return nul(r);
-      },
       shortcutHint: (a, _c) => {
         o.shortcutHint(nul(a.hint));
       },

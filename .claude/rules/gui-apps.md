@@ -351,9 +351,11 @@ anywhere: its items are commands in the title list. A window has no `Menu` of
 its own for the title to show, and a document's `DocumentCfg` has no rows to
 append — an app's own actions are `Command`s in `titleCommands`.
 `scripts/check-titlebar-menus.mjs`, run by `bun run typecheck`, fails on a
-menubar button and on any titlebar-menu hook (`extraMenuItems`, a `titleMenu`
-option, `installAuxiliaryTitleMenu`, `window.menu(…)`), naming the file and
-line; it has no ledger. Menus everywhere else are fine: `Button.menu`,
+menubar button — `new Button("File")` in TypeScript or `Button.new("File")` in
+Wren (`.wren`, `.wap`, `.wrench`) with `.menu` in its call chain, matched by
+the literal label only — and on any titlebar-menu hook (`extraMenuItems`, a
+`titleMenu` option, `installAuxiliaryTitleMenu`, `window.menu(…)`), naming the
+file and line; it has no ledger. Menus everywhere else are fine: `Button.menu`,
 `popupMenu`, `openMenu`, `Command.submenu`, DockLayout and Select menus, the
 tray.
 

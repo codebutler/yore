@@ -1,5 +1,5 @@
-// A Menu is a retained tree: rows are read at each open, an item sits in one
-// submenu at a time, and a shortcut picks only an item the user could reach.
+// A Menu is a retained tree: rows are read at each open, and an item sits in
+// one submenu at a time.
 
 import { describe, expect, test, spyOn } from "bun:test";
 import { Color } from "../../std/color.ts";
@@ -15,7 +15,7 @@ function menus() {
     file: item("File"),
     fileNew: item("New"),
     sep: new Menu().separator(),
-    open: item("Open").shortcut("Ctrl+O"),
+    open: item("Open").shortcutHint("Ctrl+O"),
     recent: item("Recent"),
     one: item("One").tag("/Home/one.txt"),
     two: item("Two"),
@@ -33,7 +33,7 @@ const submenu = (row: MenuItem) => menuRows(row.items as Menu);
 const labels = (rows: MenuItem[]) => rows.map((r) => (r.separator ? "-" : r.label));
 
 describe("Menu", () => {
-  test("rows: checks, shortcuts, submenus; hidden items and stray separators go", () => {
+  test("rows: checks, key hints, submenus; hidden items and stray separators go", () => {
     const m = menus();
     const top = menuRows(m.root);
     expect(labels(top)).toEqual(["File", "View"]);
@@ -59,14 +59,13 @@ describe("Menu", () => {
     expect(seen).toEqual(["open", "again", "open", "again"]);
   });
 
-  test("properties are values; a bad shortcut or a separator's text is refused", () => {
+  test("properties are values; a separator's text is refused", () => {
     const m = menus();
     m.open.text("Open…");
     expect(m.open.getText()).toBe("Open…");
     expect(String(m.open)).toBe("Open…");
-    expect(() => m.open.shortcut("Q")).toThrow(/Ctrl or Alt/);
-    expect(m.open.shortcut("ctrl+shift+o").getShortcut()).toBe("Ctrl+Shift+O");
-    expect(m.open.shortcut(null).getShortcut()).toBeNull();
+    expect(m.open.shortcutHint("⇧⌘O").getShortcutHint()).toBe("⇧⌘O");
+    expect(m.open.shortcutHint(null).getShortcutHint()).toBeNull();
     expect(() => m.sep.text("x")).toThrow(/separator/);
     expect(() => m.sep.add(new Menu("x"))).toThrow(/separator/);
     expect(m.one.getTag()).toBe("/Home/one.txt");

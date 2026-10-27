@@ -30,7 +30,7 @@ import {
   type FormToolbarSpec,
   type PopupSpec,
 } from "./form-model.ts";
-import { parseShortcut } from "../../gui/internal/menu-shortcut.ts";
+import { parseShortcut } from "../../gui/internal/command-shortcut.ts";
 
 export function newCommandId(): string {
   return "cm_" + Math.random().toString(36).slice(2, 10);

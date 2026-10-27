@@ -15,7 +15,6 @@ import type { Color } from "../../std/color.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { effect, type ReadSignal } from "../../std/signal.ts";
 import type { MenuItem, MenuSource } from "./menu-engine.ts";
-import { parseShortcut } from "./menu-shortcut.ts";
 
 let rowsOf: (menu: Menu) => MenuItem[];
 let openingOf: (menu: Menu) => void;
@@ -28,17 +27,17 @@ export type MenuIndicator = "check" | "radio";
 
 /**
  * A menu item — and, through its items, a menu: text, a check mark, a
- * shortcut, a submenu. Click handlers run when the user picks it. Build one
+ * key hint, a submenu. Click handlers run when the user picks it. Build one
  * in code and pop it up with a window's `popupMenu(menu)`.
  *
  * @example
  * ```wren
  * import "gui/toolkit" for Menu
  * var edit = Menu.new("Edit")
- * var copy = Menu.new("Copy").shortcut("Ctrl+C").onClick {|e| System.print("copied") }
+ * var copy = Menu.new("Copy").shortcutHint("Ctrl+C").onClick {|e| System.print("copied") }
  * edit.add(copy).add(Menu.new().separator()).add(Menu.new("Select All"))
  * System.print(edit.items().count) //> 3
- * System.print(copy.shortcut) //> Ctrl+C
+ * System.print(copy.shortcutHint) //> Ctrl+C
  * ```
  */
 export class Menu {
@@ -57,7 +56,6 @@ export class Menu {
   #checked = false;
   #enabled = true;
   #visible = true;
-  #shortcut: string | null = null;
   #hint: string | null = null;
   #tag: JsonValue = null;
   #separator = false;
@@ -273,35 +271,9 @@ export class Menu {
     return this.#palette;
   }
 
-  /**
-   * Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N";
-   * null for none. A key other than F1–F24 needs Ctrl or Alt (the window's
-   * text boxes need the rest). The menu shows the key; a `Command` with the
-   * same shortcut is what runs it.
-   *
-   * @example
-   * ```wren
-   * import "gui/toolkit" for Menu
-   * System.print(Menu.new("Save").shortcut("ctrl+s").shortcut) //> Ctrl+S
-   * ```
-   */
-  shortcut(value: string | null): this {
-    this.#own("shortcut");
-    const text = value === null ? "" : value.trim();
-    this.#shortcut = text ? parseShortcut(text) : null;
-    this.#changed();
-    return this;
-  }
-
-  /** The item's shortcut ("Ctrl+S"), or null. */
-  getShortcut(): string | null {
-    return this.#shortcut;
-  }
-
   /** Shows a key that runs the same command, as display text ("⇧⌘Z",
    *  "Ctrl+Shift+F8") — a hint only: the key is bound where the command is
-   *  (a window's keymap), not by the item. Unlike `shortcut()`, the text is
-   *  shown as given. */
+   *  (a window's keymap), not by the item. */
   shortcutHint(hint: string | null): this {
     this.#own("shortcutHint");
     this.#hint = hint || null;
@@ -540,7 +512,7 @@ export class Menu {
           ...look,
           ...(item.#checked ? { current: true } : {}),
           ...(item.#indicator ? { indicator: item.#indicator } : {}),
-          ...(item.#shortcut || item.#hint ? { shortcut: item.#shortcut ?? item.#hint! } : {}),
+          ...(item.#hint ? { shortcut: item.#hint } : {}),
           ...(item.#keepOpen ? { keepOpen: true } : {}),
           // An item nothing listens to runs nothing (a palette leaves it out).
           ...(item.#clicks.length ? { action: () => item.#invoke() } : {}),

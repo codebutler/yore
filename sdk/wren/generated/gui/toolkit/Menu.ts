@@ -12,8 +12,8 @@ export const Menu = defineClass("Menu", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Menu",
   description:
-    "A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it. Build one in code and pop it up with a window's `popupMenu(menu)`.",
-  docs: '```wren\nimport "gui/toolkit" for Menu\nvar edit = Menu.new("Edit")\nvar copy = Menu.new("Copy").shortcut("Ctrl+C").onClick {|e| System.print("copied") }\nedit.add(copy).add(Menu.new().separator()).add(Menu.new("Select All"))\nSystem.print(edit.items().count) //> 3\nSystem.print(copy.shortcut) //> Ctrl+C\n```',
+    "A menu item — and, through its items, a menu: text, a check mark, a key hint, a submenu. Click handlers run when the user picks it. Build one in code and pop it up with a window's `popupMenu(menu)`.",
+  docs: '```wren\nimport "gui/toolkit" for Menu\nvar edit = Menu.new("Edit")\nvar copy = Menu.new("Copy").shortcutHint("Ctrl+C").onClick {|e| System.print("copied") }\nedit.add(copy).add(Menu.new().separator()).add(Menu.new("Select All"))\nSystem.print(edit.items().count) //> 3\nSystem.print(copy.shortcutHint) //> Ctrl+C\n```',
   constructors: {
     new: ctor(
       { text: t.optional(t.string) },
@@ -77,17 +77,9 @@ export const Menu = defineClass("Menu", {
       "Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).",
       { wren: { get: "return this.isInCommandPalette()", set: "this.inCommandPalette(value)" } },
     ),
-    shortcut: prop(
-      t.optional(t.string),
-      'Sets the key shown at the item\'s right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window\'s text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.',
-      {
-        wren: { get: "return this.getShortcut()", set: "this.shortcut(value)" },
-        docs: '```wren\nimport "gui/toolkit" for Menu\nSystem.print(Menu.new("Save").shortcut("ctrl+s").shortcut) //> Ctrl+S\n```',
-      },
-    ),
     shortcutHint: prop(
       t.optional(t.string),
-      'Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window\'s keymap), not by the item. Unlike `shortcut()`, the text is shown as given.',
+      'Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window\'s keymap), not by the item.',
       { wren: { get: "return this.getShortcutHint()", set: "this.shortcutHint(value)" } },
     ),
     tag: prop(t.any, "Keeps any value with the item (a file's path on a Recent item).", {
@@ -216,21 +208,10 @@ export const Menu = defineClass("Menu", {
       { fluent: true, nowait: true },
     ),
     isInCommandPalette: method({}, t.bool, "Whether the item is listed in a command palette."),
-    shortcut: method(
-      { value: t.optional(t.string) },
-      t.void,
-      'Sets the key shown at the item\'s right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window\'s text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.',
-      {
-        fluent: true,
-        nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for Menu\nSystem.print(Menu.new("Save").shortcut("ctrl+s").shortcut) //> Ctrl+S\n```',
-      },
-    ),
-    getShortcut: method({}, t.optional(t.string), 'The item\'s shortcut ("Ctrl+S"), or null.'),
     shortcutHint: method(
       { hint: t.optional(t.string) },
       t.void,
-      'Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window\'s keymap), not by the item. Unlike `shortcut()`, the text is shown as given.',
+      'Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window\'s keymap), not by the item.',
       { fluent: true, nowait: true },
     ),
     getShortcutHint: method({}, t.optional(t.string), "The item's shortcut hint, or null."),

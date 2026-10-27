@@ -3203,9 +3203,9 @@ class PaletteSearch {
   onPick(fn as Fn(QuickOpenPick))
 }
 
-// A menu item — and, through its items, a menu: text, a check mark, a
-// shortcut, a submenu. Click handlers run when the user picks it. Build one
-// in code and pop it up with a window's `popupMenu(menu)`.
+// A menu item — and, through its items, a menu: text, a check mark, a key
+// hint, a submenu. Click handlers run when the user picks it. Build one in
+// code and pop it up with a window's `popupMenu(menu)`.
 class Menu {
   // A new item showing `text`. `Menu.new()` makes one to use as a separator
   // or a menu that is only its items.
@@ -3296,28 +3296,14 @@ class Menu {
   // it out (true by default; a Recent Files submenu is data, not commands).
   inCommandPalette=(value as Bool)
 
-  // Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N";
-  // null for none. A key other than F1–F24 needs Ctrl or Alt (the window's
-  // text boxes need the rest). The menu shows the key; a `Command` with the
-  // same shortcut is what runs it.
-  shortcut as String or Null
-
-  // Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N";
-  // null for none. A key other than F1–F24 needs Ctrl or Alt (the window's
-  // text boxes need the rest). The menu shows the key; a `Command` with the
-  // same shortcut is what runs it.
-  shortcut=(value as String or Null)
-
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. Unlike `shortcut()`, the text is shown
-  // as given.
+  // window's keymap), not by the item.
   shortcutHint as String or Null
 
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. Unlike `shortcut()`, the text is shown
-  // as given.
+  // window's keymap), not by the item.
   shortcutHint=(value as String or Null)
 
   // Keeps any value with the item (a file's path on a Recent item).
@@ -3439,31 +3425,14 @@ class Menu {
   // Whether the item is listed in a command palette.
   isInCommandPalette() as Bool
 
-  // Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N";
-  // null for none. A key other than F1–F24 needs Ctrl or Alt (the window's
-  // text boxes need the rest). The menu shows the key; a `Command` with the
-  // same shortcut is what runs it.
-  shortcut() as Menu
-
-  // Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N";
-  // null for none. A key other than F1–F24 needs Ctrl or Alt (the window's
-  // text boxes need the rest). The menu shows the key; a `Command` with the
-  // same shortcut is what runs it.
-  shortcut(value as String) as Menu
-
-  // The item's shortcut ("Ctrl+S"), or null.
-  getShortcut() as String or Null
-
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. Unlike `shortcut()`, the text is shown
-  // as given.
+  // window's keymap), not by the item.
   shortcutHint() as Menu
 
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. Unlike `shortcut()`, the text is shown
-  // as given.
+  // window's keymap), not by the item.
   shortcutHint(hint as String) as Menu
 
   // The item's shortcut hint, or null.

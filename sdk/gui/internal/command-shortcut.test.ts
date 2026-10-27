@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseShortcut } from "./menu-shortcut.ts";
+import { parseShortcut } from "./command-shortcut.ts";
 
 describe("shortcuts", () => {
   test("normalized", () => {

@@ -70,7 +70,7 @@ const post = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]): nu
     message.kind === "patches" && currentTrace
       ? { ...message, seq: next, trace: { ...currentTrace, flushAt: wallMs() } }
       : { ...message, seq: next };
-  if (full.kind === "patches" && currentInputRound && !transfer?.length) {
+  if (full.kind === "patches" && currentInputRound) {
     const ring = patchRings.get(full.window);
     if (ring) writePatchRing(ring, full as Extract<WorkerMessage, { kind: "patches" }>);
   }

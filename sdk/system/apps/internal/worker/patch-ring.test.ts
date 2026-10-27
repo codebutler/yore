@@ -56,6 +56,16 @@ test("undefined properties survive the shared slot", () => {
   expect(readPatchRing(ring)).toEqual(message);
 });
 
+test("a transferred disposal list has an independent typed copy in the shared slot", () => {
+  const { ring } = createPatchRing();
+  const ids = Float64Array.from([2, 5, 9]);
+  const message = { ...patch(1), batch: [{ type: "dispose-many", ids }] } as PatchMessage;
+  expect(writePatchRing(ring, message)).toBe(true);
+  ids[0] = 99;
+  const read = readPatchRing(ring) as PatchMessage;
+  expect(read.batch[0]).toEqual({ type: "dispose-many", ids: Float64Array.from([2, 5, 9]) });
+});
+
 test("an oversized batch leaves the slot free for a later small input", () => {
   const { ring } = createPatchRing();
   const large = {

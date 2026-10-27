@@ -294,6 +294,11 @@
             ),
           },
           ringWins: group.reduce((n, record) => n + record.worker.ringWins, 0),
+          longTaskClicks: group.reduce(
+            (n, record) =>
+              n + Number(record.worker.longTasks > 0) + Number(record.main.longTasks > 0),
+            0,
+          ),
           slowest: group
             .toSorted((a, b) => b.delta - a.delta)
             .slice(0, 5)
@@ -387,13 +392,18 @@
       visible: document.visibilityState,
       viewport: [innerWidth, innerHeight],
       gl: (() => {
-        const gl = canvas.getContext("webgl2");
+        const gl = document.createElement("canvas").getContext("webgl2");
         const extension = gl?.getExtension("WEBGL_debug_renderer_info");
         return extension ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL) : null;
       })(),
     },
     perClick: samples,
     byArm,
+    pairDeltas: pairRecords.map((record) => ({
+      arm: record.arm,
+      pumpMode: record.pumpMode,
+      delta: +record.delta.toFixed(3),
+    })),
   };
   globalThis.__glyphsPairedLast = result;
   return { ...result, perClick: undefined };

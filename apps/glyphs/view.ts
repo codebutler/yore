@@ -70,6 +70,9 @@ export interface GlyphsView {
   park(): void;
   unpark(): void;
   dispose(): void;
+  /** The icon corpus has populated the reactive grid. HMR waits for this
+   *  before replacing the previous worker's already populated view. */
+  ready: Promise<void>;
 }
 
 function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> {
@@ -82,7 +85,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   // Load manifest + dotto emoji map + noun-project attribution (store);
   // everything renders reactively once `data` lands.
-  void loadGlyphData().then((d) => data.set(d));
+  const ready = loadGlyphData().then((d) => data.set(d));
 
   // ── derived (the join/filter logic lives in the store) ──
   const pairs = computed<Pair[]>(() => joinPairs(data.get(), active.get()));
@@ -340,10 +343,11 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     root,
     park: () => parked.set(true),
     unpark: () => parked.set(false),
+    ready,
   };
 }
 
 export function buildGlyphsView(window: Window): GlyphsView {
-  const { park, unpark, dispose } = mountView(window, glyphsView);
-  return { park, unpark, dispose };
+  const { park, unpark, dispose, ready } = mountView(window, glyphsView);
+  return { park, unpark, dispose, ready };
 }

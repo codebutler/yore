@@ -116,3 +116,75 @@ test("a retired worker's late kill does not end the app's replacement, and a loa
     await runtime.dispose();
   }
 }, 60_000);
+
+test("HMR stages a new worker and swaps its shadow under the same frame", async () => {
+  const { runtime } = runtimeHarness();
+  try {
+    await runtime.openApp("fixture");
+    const oldWorker = workerRegistry().get("fixture")!;
+    const oldInstance = (await runtime.loadAppModule("fixture")) as Record<
+      string,
+      () => Promise<unknown>
+    >;
+    await oldInstance.armLateKill!();
+    const frame = runtime.appWindows("fixture")[0]!;
+    windowSystem(frame).applyFrameState({ minimized: true });
+    const result = await runtime.replaceAppModuleForDevelopment(
+      "fixture",
+      await import("./app-worker.fixture.ts"),
+      FIXTURE_ENTRY,
+    );
+    expect(result).toBe(true);
+    expect(runtime.appWindows("fixture")).toEqual([frame]);
+    expect(windowSystem(frame).frameState().minimized).toBe(true);
+    const nextWorker = workerRegistry().get("fixture")!;
+    expect(nextWorker).not.toBe(oldWorker);
+    expect(nextWorker.alive).toBe(true);
+    await sleep(600);
+    expect(oldWorker.alive).toBe(false);
+    expect(nextWorker.alive).toBe(true);
+    expect(runtime.appWindows("fixture")).toEqual([frame]);
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);
+
+test("a replacement that fails to import leaves the old worker and frame live", async () => {
+  const { runtime } = runtimeHarness();
+  try {
+    await runtime.openApp("fixture");
+    const oldWorker = workerRegistry().get("fixture")!;
+    const frame = runtime.appWindows("fixture")[0]!;
+    const replaced = await runtime.replaceAppModuleForDevelopment(
+      "fixture",
+      await import("./app-worker.fixture.ts"),
+      new URL("./missing-hmr-entry.ts", import.meta.url).href,
+    );
+    expect(replaced).toBe(false);
+    expect(oldWorker.alive).toBe(true);
+    expect(workerRegistry().get("fixture")).toBe(oldWorker);
+    expect(runtime.appWindows("fixture")).toEqual([frame]);
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);
+
+test("a replacement whose show never settles times out with the old frame intact", async () => {
+  const { runtime } = runtimeHarness();
+  try {
+    await runtime.openApp("fixture");
+    const oldWorker = workerRegistry().get("fixture")!;
+    const frame = runtime.appWindows("fixture")[0]!;
+    const replaced = await runtime.replaceAppModuleForDevelopment(
+      "fixture",
+      await import("./app-worker.fixture.ts"),
+      new URL("./app-worker-hang.fixture.ts", import.meta.url).href,
+    );
+    expect(replaced).toBe(false);
+    expect(oldWorker.alive).toBe(true);
+    expect(workerRegistry().get("fixture")).toBe(oldWorker);
+    expect(runtime.appWindows("fixture")).toEqual([frame]);
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);

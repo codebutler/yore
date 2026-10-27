@@ -9,7 +9,12 @@ export function create(context: AppFactoryContext) {
   let lateKill = false;
   return {
     show: async () => {
-      await context.windows.mount({ app: context.appId, title: "Fixture", singleton: true });
+      const win = await context.windows.mount({
+        app: context.appId,
+        title: "Fixture",
+        singleton: true,
+      });
+      context.windows.show(win);
     },
     hide: () => {},
     isVisible: () => false,

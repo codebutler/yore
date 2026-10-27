@@ -626,27 +626,31 @@ importers (`docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md`
 § 2.1); `shell/dev-hmr.ts` hands the re-imported module to
 `replaceAppModuleForDevelopment` (`app-runtime.ts:1062`). For a worker app:
 
-- **First cut — respawn.** `replaceAppModuleForDevelopment` takes the entry
-  URL instead of a module namespace, spawns a new worker from
-  `<entry>?yore-hmr-entry=<rev>` (Vite serves to workers), runs the hot path's
-  three steps across the two workers — `release(window)` on the old worker
-  (old `onQuit`, drop its shadow subtree generation), swap `rec.worker`, then
-  `adopt(window)` on the new worker (new generation, `build`, `onShow`) into
-  the **same frame**. The frame rect, z-order and minimized state are main's
-  and never move. The old worker is terminated after its release acks; its
-  epoch is retired first (§ 3), so a patch or a service call it posts after
-  the swap is dropped, and a held default it owed lapses. The
-  cost is a worker spawn: 2 ms median under Bun (§ 8.3), to be measured in the
-  browser; the Wren VM's 26 ms is wasm boot and not comparable.
+- **First cut — two-worker handoff (#2013).** The Vite client passes its
+  versioned entry URL alongside the re-imported module. For a worker app
+  with one live singleton window and no tray footprint, the registry starts
+  a second worker while the old one remains visible. The new worker's
+  `windows.mount` binds to that same semantic frame without calling the
+  mount adapter again; its patches, frame commands and keymap are staged.
+  After its `show()` settles, main retires the old shadow and replays the
+  staged updates under the frame in one task, then publishes `rec.worker`.
+  The old `onQuit` has a bounded receipt and the old worker is terminated
+  afterward. Its late window calls cannot hide or close the adopted frame,
+  and calls by app id are refused by the generation fence (§ 7.3). The
+  frame's rect, stacking and minimized state never move. A replacement
+  that fails before activation leaves the old view visible and asks the
+  dev client to reload. An app whose view loads data after construction
+  must keep `show()` pending until its first usable tree exists; Glyphs
+  now awaits its icon corpus in `onShow` for that reason.
 - **Later — in-worker swap.** The worker itself re-imports the entry and runs
   `release` / `adopt` on its own node tree, so module-level store state
   survives as it does today. That is the `development` seam's current
   contract (`toolkit-app.ts`, `development.owns/release/adopt`) moved inside
   the worker, and it is the follow-up once the respawn path is proven.
-- The fallback (teardown + relaunch with the frame rect restored) applies to
-  worker apps the same way; the document-window rebuild
-  (`releaseInstanceWindowForDevelopment`) needs the instance-window RPCs first
-  and is out of scope for the first targets.
+- Multi-window, instance-keyed and tray-resident worker apps still take the
+  fallback (teardown + relaunch, or a page reload when their state cannot be
+  replayed). The document-window rebuild
+  (`releaseInstanceWindowForDevelopment`) needs the instance-window RPCs.
 
 ## 8. Measurement plan
 
@@ -900,11 +904,11 @@ The protocol and the migration landed as designed, with these findings:
   `measure` / `measure-layout` / `scroll-metrics` / `read-text-selection`
   return `none` and trace under the debug flag; `read-frame` answers from
   the frame mirror. No first target measures.
-- **HMR is the relaunch fallback** (§ 7.6's first cut without the two-worker
-  handoff): a worker app's edit quits it and launches a fresh worker from
-  the entry URL into a frame at the old one's place. Verified under `bun run
-  dev` once the Vite plugin's `APP_TABLE` regex was fixed to match the
-  frozen table (it had reached no entry for any app).
+- **HMR began as the relaunch fallback**: a worker app's edit quit it and
+  launched a fresh worker into a new frame at the old one's place. It was
+  verified under `bun run dev` after the Vite plugin's `APP_TABLE` regex was
+  fixed to match the frozen table. The two-worker handoff in § 7.6 now keeps
+  a singleton frame and its old view visible while the new worker prepares.
 - **Not Responding is the typed frame state** #1986 added (`notResponding`
   on `WindowFrameProjectionState`), set on every window of the app by the
   worker watchdog and rendered by the frame ("(Not Responding)" in the
@@ -1029,3 +1033,36 @@ The protocol and the migration landed as designed, with these findings:
   defaults (§ 5.3's "held" rows — every hook is declared or async in Tips),
   and the per-request `ack` for held events. Each is the next migrated
   app's finding.
+
+## 14. Two-worker HMR handoff (#2013)
+
+The runtime stages a replacement worker's window messages while the old
+`ShadowTree` remains attached to the singleton frame. `show()` must resolve
+after the first usable view is built: Glyphs originally resolved before
+`loadGlyphData()` populated its grid, so an early handoff kept the frame but
+still painted four empty samples. The app now awaits its own data in
+`onShow`; the shared runtime has no Glyphs branch. A failed import leaves
+the old worker and window intact until the dev client reloads; a show that
+does not settle within five seconds also takes that recovery path.
+
+A/B against the relaunch fallback at `27e620393` (the Glyphs PR base), Chrome
+155, 10 cores, dpr 1, SwiftShader software GL, host load about 12–20. Each
+run imported a revisioned entry, replaced the running Glyphs worker, and
+sampled every animation frame through the handoff plus 250 ms:
+
+| Renderer | Path | HMR wall time | Samples with no window / empty grid | Longest main task | Worst frame gap | Frame identity |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| DOM | relaunch control | 970 ms | 41 / 4 of 48 | 203 ms | 232 ms | changed |
+| DOM | handoff | 720 ms | 0 / 0 of 34 | 186 ms | 216 ms | same |
+| Skia | relaunch control | 901 ms | 40 / 3 of 47 | 219 ms | 224 ms | changed |
+| Skia | handoff | 627 ms | 0 / 0 of 35 | 119 ms | 248 ms | same |
+
+The worst Skia gap rose despite the shorter wall time and task; on this
+shared host it is not evidence of a renderer improvement. An actual Vite
+source edit also kept the same frame and worker replacement with no empty
+samples across 439 DOM and 508 Skia animation frames, with zero page errors.
+`localStorage["yore.apps.workerDebug"]="1"` logs staging, swap and old-worker
+retirement as `[apps-worker]` entries. The new worker must still respawn;
+the in-worker swap in § 7.6 remains future work. Multi-window and
+instance-keyed windows need their own handoff protocol before they can keep
+their frames across edits.

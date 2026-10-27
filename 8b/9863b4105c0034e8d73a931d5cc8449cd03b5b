@@ -1,0 +1,19 @@
+blog/2026-10-27-the-shadow-that-copied-every-tile.md
+  s_3fd2ac504e8d8b::t_5cb2078dfd1a3a 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8b9863b4105c0034e8d73a931d5cc8449cd03b5b",
+  "prompts": {},
+  "sessions": {
+    "s_3fd2ac504e8d8b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17e07-9266-7941-a960-349236cf6782",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

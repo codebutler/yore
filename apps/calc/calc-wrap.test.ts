@@ -1,8 +1,21 @@
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { APP_TABLE } from "../../shell/app-table.ts";
+import { loadWrenLibrary } from "../../sdk/wren/language/library.ts";
+import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
+import { wrenchLanguageProvider } from "../wrench/language-provider.ts";
 import { Engine, dispatchKey } from "./engine.ts";
 import { createTestVM } from "../../sdk/wren/test-vm.ts";
-import { parseProject, serializeProject } from "../../sdk/wren/runtime/project-model.ts";
+import { setBind } from "../../sdk/wren/runtime/form-model.ts";
+import {
+  parseProject,
+  replaceForm,
+  serializeProject,
+} from "../../sdk/wren/runtime/project-model.ts";
+import { startProgramHost } from "../../sdk/wren/runtime/testing/program-host.ts";
+import { createFakes } from "../../sdk/wren/runtime/testing/fakes.ts";
 
 test("the installed Wren calculator agrees with the original arithmetic engine", async () => {
   const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
@@ -14,7 +27,6 @@ test("the installed Wren calculator agrees with the original arithmetic engine",
   const vm = await createTestVM({ stdlib: true });
   try {
     expect(await vm.interpret(calcState!.code)).toBe(0);
-    expect(await vm.interpret("CalcState.init()")).toBe(0);
     for (const expression of [
       "1/3",
       "1/100000000",
@@ -94,4 +106,87 @@ test("Calc's looks: bold operators, 18px keys (28px on mobile), the display's pa
   const display = doc.controls.find((c) => c.name === "resultText")!;
   expect([display.props.padX, display.props.padY]).toEqual([10, 8]);
   expect([display.mobile?.padX, display.mobile?.padY]).toEqual([20, 18]);
+});
+
+test("Calc's form has no Load handler: its display and operator keys are bound rows", async () => {
+  const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
+  const doc = parseProject(source).forms[0]!.doc;
+  expect(doc.form.handlers?.Load).toBeUndefined();
+  expect(doc.code).not.toContain("formLoad");
+  expect(doc.code).not.toContain("CalcState.init");
+  expect(doc.code).not.toContain("bindText");
+  expect(doc.code).not.toContain("bindSelected");
+  const control = (name: string) => doc.controls.find((c) => c.name === name)!;
+  expect(control("resultText").binds).toEqual({ text: { formula: "CalcState.display" } });
+  expect(control("resultText").props.text).toBe("resultText");
+  const tags = { keyAdd: "+", keySubtract: "-", keyMultiply: "*", keyDivide: "/" };
+  for (const [name, tag] of Object.entries(tags)) {
+    expect(control(name).props.tag).toBe(tag);
+    expect(control(name).binds).toEqual({
+      selected: { formula: `CalcState.pending == ${JSON.stringify(tag)}` },
+    });
+  }
+  expect(serializeProject(parseProject(source))).toBe(source);
+});
+
+test("Calc's bound rows follow CalcState while the form runs", async () => {
+  const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
+  const host = await startProgramHost(parseProject(source), { fakes: createFakes() });
+  try {
+    expect(host.get("resultText", "text")).toBe("0");
+    for (const key of ["keyAdd", "keySubtract", "keyMultiply", "keyDivide"])
+      expect(host.get(key, "selected")).toBe(false);
+    await host.click("keySeven");
+    expect(host.get("resultText", "text")).toBe("7");
+    await host.click("keyAdd");
+    expect(host.get("keyAdd", "selected")).toBe(true);
+    expect(host.get("keySubtract", "selected")).toBe(false);
+    await host.click("keyTwo");
+    await host.click("keyMultiply");
+    expect(host.get("keyAdd", "selected")).toBe(false);
+    expect(host.get("keyMultiply", "selected")).toBe(true);
+    expect(host.get("resultText", "text")).toBe("9");
+    await host.click("keyEquals");
+    expect(host.get("resultText", "text")).toBe("81");
+    for (const key of ["keyAdd", "keySubtract", "keyMultiply", "keyDivide"])
+      expect(host.get(key, "selected")).toBe(false);
+    // The scripting verbs reach the same state, with no form event.
+    await host.tell("clear");
+    expect(host.get("resultText", "text")).toBe("0");
+    await host.tell("press", { key: "4" });
+    expect(host.get("resultText", "text")).toBe("4");
+    expect(await host.tell("display")).toBe("4");
+  } finally {
+    await host.dispose();
+  }
+});
+
+test("Calc's formulas check clean in the language service, and a wrong one is reported", async () => {
+  const root = join(import.meta.dir, "../..");
+  const library = await loadWrenLibrary(
+    (path) => Bun.file(join(root, path)).text(),
+    APP_TABLE as AppsRegistry,
+  );
+  const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
+  const service = (project: ReturnType<typeof parseProject>) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: wrenchLanguageProvider(() => project),
+    });
+  const project = parseProject(source);
+  const good = service(project);
+  expect([...good.problems()].flatMap(([, list]) => list)).toEqual([]);
+  // CalcState.display is a String (its annotation), which the Text row takes.
+  expect(good.expressionType("formula:f_calc/c_resulttext/text")).toEqual({
+    kind: "class",
+    name: "String",
+  });
+  const formDoc = project.forms[0]!.doc;
+  const wrong = replaceForm(
+    project,
+    "f_calc",
+    setBind(formDoc, "c_keyadd", "selected", { formula: "CalcState.nope" }),
+  );
+  const found = [...service(wrong).problems()].flatMap(([, list]) => list);
+  expect(found.map((d) => d.code)).toEqual(["unknown-member"]);
 });

@@ -51,7 +51,6 @@ forms:
       maximizable: false
       handlers:
         KeyDown: formKeyDown
-        Load: formLoad
       mobile:
         height: 784
         width: 390
@@ -82,8 +81,9 @@ forms:
         height: 45
         tabIndex: 1
         parent: c_body
+        binds:
+          text: CalcState.display
         props:
-          text: "0"
           ariaLabel: Calculator display
           background: accent@0.04
           borderColor: accent@0.3
@@ -191,6 +191,8 @@ forms:
         parent: c_keypad
         handlers:
           Click: keyClick
+        binds:
+          selected: "CalcState.pending == \"/\""
         props:
           text: "÷"
           tag: /
@@ -281,6 +283,8 @@ forms:
         parent: c_keypad
         handlers:
           Click: keyClick
+        binds:
+          selected: "CalcState.pending == \"*\""
         props:
           text: "×"
           tag: "*"
@@ -371,6 +375,8 @@ forms:
         parent: c_keypad
         handlers:
           Click: keyClick
+        binds:
+          selected: "CalcState.pending == \"-\""
         props:
           text: "−"
           tag: "-"
@@ -461,6 +467,8 @@ forms:
         parent: c_keypad
         handlers:
           Click: keyClick
+        binds:
+          selected: "CalcState.pending == \"+\""
         props:
           text: "+"
           tag: "+"
@@ -546,19 +554,10 @@ forms:
           padY: 0
     menus: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
+      import "gui/form" for Form
       import "gui/toolkit" for Button, KeySample, PressSample
-      import "std/signal" for Signal
 
       class CalcForm is Form {
-        formLoad(e as FormLoadEvent) {
-          CalcState.init()
-          resultText.bindText(CalcState.displaySignal)
-          for (key in [keyAdd, keySubtract, keyMultiply, keyDivide]) {
-            var tag = key.tag
-            key.bindSelected(Signal.computed { CalcState.pending == tag })
-          }
-        }
         formKeyDown(e as KeySample) { CalcState.press(e.key) }
         keyClick(e as PressSample(of Button)) { CalcState.press(e.source.tag) }
       }
@@ -584,8 +583,8 @@ modules:
         }
         static displaySignal { __display }
         static pendingSignal { __pending }
-        static display { __display.value }
-        static pending { __pending.value }
+        static display as String { __display.value }
+        static pending as String or Null { __pending.value }
         static clear() {
           __acc = null
           __op = null
@@ -685,6 +684,10 @@ modules:
           return text.bytes.map {|b as Num| String.fromByte(b >= 65 && b <= 90 ? b + 32 : b) }.join()
         }
       }
+
+      // The state exists from the moment the module loads: the form binds to it,
+      // and so do the scripting verbs, with no Load handler to start it.
+      CalcState.init()
   - id: m_verbs
     name: Verbs
     code: |

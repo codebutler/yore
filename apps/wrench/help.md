@@ -1975,6 +1975,24 @@ Bindings made with the picker reopen with their source and transform
 selected. **OK** saves, **Cancel** leaves the binding unchanged, and
 **Unbind** restores the property's default.
 
+#### The design canvas shows the current value
+
+On the Design tab a bound property paints the value it has right now, not
+its formula: a Label bound to `CalcState.display` reads `0`, and a key bound
+to `pending == "+"` looks selected when `pending` starts as `"+"`.
+Properties still shows the formula, and the preview never changes the
+form.
+
+To get the values, Wrench briefly boots a private copy of the project in
+the background after you stop editing: every module's top-level code, the
+form's components and its bindings. It does not run Load, show the form or
+call any handler, and it is discarded as soon as the values are read. The
+copy cannot reach the desktop's services (files, network, mail, dialogs),
+so code that calls them at top level fails there and the canvas keeps its
+last values. A preview that runs longer than half a second is stopped. Any
+error is reported once on a "Design preview" line in Output; fix the code
+and the values return. Previews pause while the program is running.
+
 ### Components (the tray)
 
 The strip under the form holds the form's **components** — objects it

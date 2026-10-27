@@ -440,8 +440,37 @@ function handleMessage(message: MainMessage): void {
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;
     }
+    case "run-command": {
+      const remote = windows.get(message.window);
+      const started = wallMs();
+      const response = deliverWorkerInput(
+        () => (remote?.root.runCommand(message.path) ? { type: "consume" } : { type: "ignored" }),
+        (error) => console.warn("[apps-worker] command handler aborted", error),
+      );
+      remote?.root.flush();
+      post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
+      return;
+    }
+    case "menu-open":
+    case "menu-pick": {
+      const remote = windows.get(message.window);
+      const started = wallMs();
+      const response = deliverWorkerInput(
+        () =>
+          remote?.root.menuEvent(message.kind, message.token)
+            ? { type: "consume" }
+            : { type: "ignored" },
+        (error) => console.warn("[apps-worker] menu handler aborted", error),
+      );
+      remote?.root.flush();
+      post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
+      return;
+    }
     case "control":
       windows.get(message.window)?.root.applyControl(message.changes, message.revision);
+      return;
+    case "toolbar-state":
+      windows.get(message.window)?.root.applyToolbarState(message.state);
       return;
     case "frame-state":
       windows.get(message.window)?.root.applyFrameMirror(message.mirror);

@@ -20,6 +20,7 @@ let rowsOf: (menu: Menu) => MenuItem[];
 let openingOf: (menu: Menu) => void;
 let watchOf: (menu: Menu, fn: () => void) => () => void;
 let paletteOf: (menu: Menu) => boolean;
+let opensOf: (menu: Menu) => boolean;
 
 /** How a checkable item shows its state: a check mark, or a radio dot (one
  *  of a set of choices). */
@@ -51,6 +52,7 @@ export class Menu {
       return () => void menu.#watchers.delete(fn);
     };
     paletteOf = (menu) => menu.#palette;
+    opensOf = (menu) => menu.#opens.length > 0;
   }
   #text: string;
   #checked = false;
@@ -543,6 +545,11 @@ export function watchMenu(menu: Menu, fn: () => void): () => void {
 /** Whether `menu` belongs in a command palette. */
 export function menuInPalette(menu: Menu): boolean {
   return paletteOf(menu);
+}
+
+/** Whether opening this menu calls program code. */
+export function menuHasOpenHandler(menu: Menu): boolean {
+  return opensOf(menu);
 }
 
 /** The rows any menu source gives as it opens (a tree's Open handlers run

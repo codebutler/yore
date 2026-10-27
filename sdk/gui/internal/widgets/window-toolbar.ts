@@ -27,6 +27,8 @@ export interface WindowToolbarSource {
   labels(): ToolbarLabels;
   command(id: string): Command | null;
   item(id: string): ToolbarItem | null;
+  /** Keep an app item mounted when it leaves the visible arrangement. */
+  retain?(content: Widget): void;
   /** A right-click on the strip, at a point on the page: the window system
    *  opens the toolbar's menu there. */
   menu?(x: number, y: number): void;
@@ -143,7 +145,11 @@ export class WindowToolbar extends Box {
       // the toolbar is the app's, so it is taken out before the old bar (with
       // its separators, spaces and overflow button) is disposed.
       this.remove(old);
-      for (const content of placed) if (old.contains(content)) content.parent?.remove(content);
+      for (const content of placed) {
+        if (!old.contains(content)) continue;
+        if (this.#source.retain) this.#source.retain(content);
+        else content.parent?.remove(content);
+      }
       old.dispose();
     }
   }

@@ -81,6 +81,7 @@ import {
   writePersistentValue,
 } from "../../../platform/renderer/persistent-storage.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
+import { Box } from "./box.ts";
 import { chordMatches, parseChord, shortcutPlatform, type ChordSample } from "../../shortcuts.ts";
 import { inputRoutingScopeFor } from "../input-routing-scope.ts";
 import { claimsEditingKeys, isEditingChord } from "../edit-operations.ts";
@@ -132,6 +133,18 @@ export interface CommandPaletteOpenOptions {
   /** Where it hangs: under the title ("title"), or from the top of the
    *  window's content ("center", the default). */
   readonly anchor?: "title" | "center";
+}
+
+export type WorkerChromeIntent =
+  | { readonly type: "open-palette"; readonly options: CommandPaletteOpenOptions }
+  | { readonly type: "toolbar-entries"; readonly entries: readonly ToolbarEntry[] | null }
+  | { readonly type: "toolbar-labels"; readonly labels: ToolbarLabels | null }
+  | { readonly type: "toolbar-hidden"; readonly hidden: boolean | null };
+
+export interface WorkerToolbarState {
+  readonly entries: readonly ToolbarEntry[];
+  readonly labels: ToolbarLabels;
+  readonly hidden: boolean;
 }
 
 /** What `WindowSystem.openCommandPalette` takes: the public options, or a
@@ -307,6 +320,26 @@ export interface WindowSystem {
     readonly entries: readonly ToolbarEntry[];
     readonly labels: ToolbarLabels;
   } | null;
+  toolbarDeclaration(): {
+    readonly id: string;
+    readonly defaults: readonly ToolbarEntry[];
+    readonly labels: ToolbarLabels;
+  } | null;
+  toolbarVisible(): boolean;
+  enableWorkerToolbar(): void;
+  syncWorkerToolbarContent(): void;
+  syncMirroredToolbarContent(): void;
+  bindWorkerChromeIntent(handler: (intent: WorkerChromeIntent) => void): Dispose;
+  applyWorkerToolbarState(state: WorkerToolbarState): void;
+  applyWorkerToolbar(
+    declaration: {
+      readonly id: string;
+      readonly defaults: readonly ToolbarEntry[];
+      readonly labels: ToolbarLabels;
+    } | null,
+    visible: boolean,
+  ): void;
+  removeWorkerToolbarItem(id: string): void;
   /** Whether the window can roll up to its titlebar (it has a collapse button). */
   canCollapse(): boolean;
   /**
@@ -487,6 +520,43 @@ export class Window extends WindowBody {
         toolbarDefaults: () => {
           const decl = w.#toolbarDecl.get();
           return decl ? { entries: decl.defaults, labels: decl.labels } : null;
+        },
+        toolbarDeclaration: () => w.#toolbarDecl.get(),
+        toolbarVisible: () => w.#toolbarVisible.get(),
+        enableWorkerToolbar: () => {
+          if (w.#workerToolbarHolder) return;
+          w.#workerToolbarHolder = new Box().hidden(true);
+          w.#frame.append(w.#workerToolbarHolder);
+          w.#syncWorkerToolbarContent();
+        },
+        syncWorkerToolbarContent: () => w.#syncWorkerToolbarContent(),
+        syncMirroredToolbarContent: () => w.#syncMirroredToolbarContent(),
+        bindWorkerChromeIntent: (handler) => {
+          w.#workerChromeIntent = handler;
+          return () => {
+            if (w.#workerChromeIntent === handler) w.#workerChromeIntent = null;
+          };
+        },
+        applyWorkerToolbarState: (state) => {
+          w.#workerToolbarState = state;
+        },
+        applyWorkerToolbar: (declaration, visible) => {
+          if (!w.#mirroredToolbarHolder) {
+            w.#mirroredToolbarHolder = new Box().hidden(true);
+            w.#frame.append(w.#mirroredToolbarHolder);
+          }
+          w.#toolbarDecl.set(declaration);
+          w.#toolbarVisible.set(visible);
+          if (declaration) {
+            w.#loadToolbarSaved();
+            w.#ensureToolbarSlot();
+          }
+        },
+        removeWorkerToolbarItem: (id) => {
+          const items = w.#toolbarItems.get();
+          const leaving = items.filter((item) => item.id === id);
+          w.#toolbarItems.set(items.filter((item) => item.id !== id));
+          disposeToolbarItems(leaving);
         },
         canCollapse: () => windowCanCollapse(w.#frameOptions),
         setTiled: (tiled) => {
@@ -1127,6 +1197,10 @@ export class Window extends WindowBody {
     readonly labels: ToolbarLabels;
   } | null>(null);
   readonly #toolbarItems = signal<readonly ToolbarItem[]>([]);
+  #workerToolbarHolder: Box | null = null;
+  #mirroredToolbarHolder: Box | null = null;
+  #workerChromeIntent: ((intent: WorkerChromeIntent) => void) | null = null;
+  #workerToolbarState: WorkerToolbarState | null = null;
   readonly #toolbarSaved = signal<SavedToolbar>(NOTHING_SAVED);
   /** The key #toolbarSaved was read from (null: not read yet). */
   #toolbarSavedKey: string | null = null;
@@ -1171,8 +1245,9 @@ export class Window extends WindowBody {
       defaults: defaults.slice(),
       labels: options.labels ?? "icons",
     });
+    this.#workerToolbarState = null;
     this.#loadToolbarSaved();
-    this.#ensureToolbarSlot();
+    if (!this.#workerToolbarHolder) this.#ensureToolbarSlot();
     return this;
   }
 
@@ -1183,8 +1258,28 @@ export class Window extends WindowBody {
     const all = untrack(() => this.#toolbarItems.get());
     const replaced = all.filter((i) => i.id === item.id && i !== item);
     this.#toolbarItems.set([...all.filter((i) => i.id !== item.id), item]);
+    this.#syncWorkerToolbarContent();
     disposeToolbarItems(replaced);
     return this;
+  }
+
+  #syncWorkerToolbarContent(): void {
+    const holder = this.#workerToolbarHolder;
+    if (!holder) return;
+    for (const item of this.#toolbarItems.get()) {
+      const content = item.getContent();
+      if (content && content.lifecycle !== "disposed" && content.parent !== holder)
+        holder.append(content);
+    }
+  }
+
+  #syncMirroredToolbarContent(): void {
+    const holder = this.#mirroredToolbarHolder;
+    if (!holder) return;
+    for (const item of this.#toolbarItems.get()) {
+      const content = item.getContent();
+      if (content && content.lifecycle !== "disposed" && !content.parent) holder.append(content);
+    }
   }
 
   /** The toolbar items the window offers, in the order they were added. */
@@ -1196,6 +1291,7 @@ export class Window extends WindowBody {
    *  default, less any id the window has no command or item for. Empty when
    *  the window has no toolbar. */
   toolbarEntries(): readonly ToolbarEntry[] {
+    if (this.#workerToolbarState) return this.#workerToolbarState.entries;
     const decl = this.#toolbarDecl.get();
     if (!decl) return [];
     const known = new Set<ToolbarEntry>();
@@ -1207,28 +1303,45 @@ export class Window extends WindowBody {
   /** Sets the user's arrangement of the toolbar and saves it (null: back to
    *  the app's default). */
   setToolbarEntries(entries: readonly ToolbarEntry[] | null): this {
+    if (this.#workerChromeIntent) {
+      this.#workerChromeIntent({
+        type: "toolbar-entries",
+        entries: entries ? entries.slice() : null,
+      });
+      return this;
+    }
     return this.#saveToolbar({ entries: entries ? entries.slice() : null });
   }
 
   /** How the toolbar's command buttons look: "icons" or "icons-and-text". */
   toolbarLabels(): ToolbarLabels {
+    if (this.#workerToolbarState) return this.#workerToolbarState.labels;
     return this.#toolbarSaved.get().labels ?? this.#toolbarDecl.get()?.labels ?? "icons";
   }
 
   /** Sets how the toolbar's command buttons look and saves it (null: back
    *  to the app's default). */
   setToolbarLabels(labels: ToolbarLabels | null): this {
+    if (this.#workerChromeIntent) {
+      this.#workerChromeIntent({ type: "toolbar-labels", labels });
+      return this;
+    }
     return this.#saveToolbar({ labels });
   }
 
   /** Whether the user has hidden the toolbar. */
   toolbarHidden(): boolean {
+    if (this.#workerToolbarState) return this.#workerToolbarState.hidden;
     return this.#toolbarSaved.get().hidden ?? false;
   }
 
   /** Hides (true) or shows (false) the toolbar and saves it (null: back to
    *  shown). */
   setToolbarHidden(hidden: boolean | null): this {
+    if (this.#workerChromeIntent) {
+      this.#workerChromeIntent({ type: "toolbar-hidden", hidden });
+      return this;
+    }
     return this.#saveToolbar({ hidden });
   }
 
@@ -1307,12 +1420,17 @@ export class Window extends WindowBody {
    *  in the frame while #toolbarWanted says. The slot and its effect belong
    *  to the window, not to the view that declared the toolbar. */
   #ensureToolbarSlot(): void {
+    if (this.#workerToolbarHolder) return;
     if (this.#toolbarSlot) return;
     const slot = new WindowToolbar({
       entries: () => this.toolbarEntries(),
       labels: () => this.toolbarLabels(),
       command: (id) => this.command(id),
       item: (id) => this.#toolbarItems.get().find((item) => item.id === id) ?? null,
+      retain: (content) => {
+        if (this.#mirroredToolbarHolder) this.#mirroredToolbarHolder.append(content);
+        else content.parent?.remove(content);
+      },
       menu: (x, y) => {
         for (const handler of Array.from(this.#toolbarMenuHandlers)) handler({ x, y });
       },
@@ -1419,6 +1537,8 @@ export class Window extends WindowBody {
    * ```
    */
   addPaletteSearch(search: PaletteSearch): this {
+    if (this.#workerChromeIntent)
+      throw new Error("app worker addPaletteSearch bridge is unavailable");
     this.#paletteSearches = [...this.#paletteSearches, search];
     return this;
   }
@@ -1444,6 +1564,11 @@ export class Window extends WindowBody {
    * ```
    */
   openCommandPalette(options: CommandPaletteOpenOptions = {}): this {
+    if (this.#workerChromeIntent) {
+      if (!this.isShowing()) throw new Error("Cannot open a hidden window's command palette");
+      this.#workerChromeIntent({ type: "open-palette", options });
+      return this;
+    }
     const anchor = options.anchor === "title" ? this.#titleBounds() : null;
     return this.#openPalette({
       ...(options.query !== undefined ? { query: options.query } : {}),

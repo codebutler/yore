@@ -1,0 +1,287 @@
+import type { SkiaParagraphText } from "./skia-paragraph.ts";
+
+export type EditingShape = ReturnType<SkiaParagraphText["editingLayout"]>;
+export type EditingQuery =
+  | "caret"
+  | "ranges"
+  | "hit"
+  | "hitRange"
+  | "getLineMetrics"
+  | "intrinsic"
+  | "placeholders";
+export type EditingQueryResult = ReturnType<EditingShape[EditingQuery]>;
+export interface EditingQueryCall {
+  readonly method: EditingQuery;
+  readonly args: readonly number[];
+}
+const preparation = new WeakMap<EditingShape, (calls: readonly EditingQueryCall[]) => void>();
+const painting = new WeakMap<EditingShape, () => boolean>();
+export function hasDeferredEditingGeometry(shape: EditingShape): boolean {
+  return preparation.has(shape);
+}
+export function prefetchEditingGeometry(
+  shape: EditingShape,
+  calls: readonly EditingQueryCall[],
+): void {
+  preparation.get(shape)?.(calls);
+}
+export function editingPaintReady(shape: EditingShape): boolean {
+  return painting.get(shape)?.() ?? true;
+}
+export const EDITOR_LINE_LIMIT = 16384;
+export function hasLongEditorLine(value: string): boolean {
+  if (value.length < EDITOR_LINE_LIMIT) return false;
+  let from = 0;
+  while (from < value.length) {
+    const newline = value.indexOf("\n", from);
+    const to = newline < 0 ? value.length : newline;
+    if (to - from >= EDITOR_LINE_LIMIT) return true;
+    from = to + 1;
+  }
+  return false;
+}
+
+/** Geometry-dependent input waits for an exact answer; paint may retain its last content. */
+export class EditingGeometryPending {
+  constructor(readonly ready: Promise<void>) {}
+}
+/** A worker exhausted its bounded retries; callers may show an explicit excerpt. */
+export class EditingUnavailable extends Error {}
+/** A deterministic limit; another attempt with the same input cannot succeed. */
+export class EditingCapacity extends EditingUnavailable {}
+export class EditingSelectionOverflow extends EditingCapacity {}
+export async function awaitEditingGeometry<T>(
+  read: () => T,
+  signal?: AbortSignal,
+  maxWaits = Infinity,
+): Promise<T> {
+  let waits = 0;
+  const deadline = performance.now() + 3000;
+  for (;;) {
+    if (signal?.aborted) throw signal.reason;
+    try {
+      return read();
+    } catch (error) {
+      if (!(error instanceof EditingGeometryPending)) throw error;
+      if (waits++ >= maxWaits)
+        throw new EditingUnavailable("Editor geometry is temporarily unavailable");
+      await new Promise<void>((resolve, reject) => {
+        const finish = (error?: unknown) => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", abort);
+          if (error !== undefined) reject(error);
+          else resolve();
+        };
+        const abort = () => finish(signal!.reason);
+        const timer = Number.isFinite(maxWaits)
+          ? setTimeout(
+              () => finish(new EditingUnavailable("Editor geometry timed out")),
+              Math.max(0, deadline - performance.now()),
+            )
+          : undefined;
+        if (signal?.aborted) {
+          abort();
+          return;
+        }
+        signal?.addEventListener("abort", abort, { once: true });
+        void error.ready.then(
+          () => finish(),
+          (error: unknown) => finish(error),
+        );
+      });
+    }
+  }
+}
+
+/** Bounded waits belong to rich paragraph fallback, not the plain editor. */
+export function awaitRichEditingGeometry<T>(
+  read: () => T,
+  signal?: AbortSignal,
+  maxWaits = 8,
+): Promise<T> {
+  return awaitEditingGeometry(read, signal, maxWaits);
+}
+
+/** One microtask batches frame geometry. Rich callers bound transient failures
+ * and replace unavailable paragraphs; plain callers retain retryable paint. */
+export function editingProxy(
+  metrics: Pick<EditingShape, "width" | "height">,
+  query: (calls: readonly EditingQueryCall[]) => Promise<readonly EditingQueryResult[]>,
+  draw: EditingShape["draw"],
+  retire: () => void,
+  paintReady = () => true,
+  maxFailures = Infinity,
+): EditingShape {
+  type Entry = {
+    call: EditingQueryCall;
+    value?: EditingQueryResult;
+    pending?: EditingGeometryPending;
+    unread: boolean;
+    resolve(): void;
+  };
+  const cache = new Map<string, Entry>(),
+    queued = new Map<string, Entry>(),
+    consumed = new Map<string, Entry>();
+  const waiters = new Set<() => void>();
+  let disposed = false,
+    scheduled = false;
+  const failures = new Map<string, number>();
+  let unavailable: EditingUnavailable | undefined;
+  const timers = new Map<ReturnType<typeof setTimeout>, () => void>();
+  const releasePin = (key: string, entry: Entry) => {
+    entry.unread = false;
+    consumed.delete(key);
+    consumed.set(key, entry);
+    if (consumed.size > 512) {
+      const oldest = consumed.keys().next().value!;
+      const evicted = consumed.get(oldest);
+      consumed.delete(oldest);
+      if (cache.get(oldest) === evicted) cache.delete(oldest);
+    }
+  };
+  const flush = async () => {
+    scheduled = false;
+    const batch = [...queued];
+    queued.clear();
+    if (disposed) return;
+    try {
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      const operation = query(batch.map(([, entry]) => entry.call));
+      const values = await (Number.isFinite(maxFailures)
+        ? Promise.race([
+            operation,
+            new Promise<never>((_, reject) => {
+              timeout = setTimeout(
+                () => reject(new EditingUnavailable("Editor geometry timed out")),
+                500,
+              );
+            }),
+          ]).finally(() => clearTimeout(timeout))
+        : operation);
+      if (values.length !== batch.length || values.some((value) => value === undefined))
+        throw new Error("Incomplete editor geometry batch");
+      batch.forEach(([key, entry], i) => {
+        failures.delete(key);
+        entry.value = values[i];
+        entry.pending = undefined;
+        entry.resolve();
+      });
+      // Awaiting consumers run in this task's promise jobs. Abandoned paint
+      // prefetches lose their pin next task, so they cannot accumulate forever.
+      const cleanup = setTimeout(() => {
+        timers.delete(cleanup);
+        for (const [key, entry] of batch)
+          if (cache.get(key) === entry && entry.unread) releasePin(key, entry);
+      }, 0);
+      timers.set(cleanup, () => {});
+    } catch (error) {
+      let attempts = 0;
+      for (const [key] of batch) {
+        const count = (failures.get(key) ?? 0) + 1;
+        failures.set(key, count);
+        attempts = Math.max(attempts, count);
+      }
+      while (failures.size > 512) failures.delete(failures.keys().next().value!);
+      if (error instanceof EditingCapacity || attempts >= maxFailures)
+        unavailable =
+          error instanceof EditingUnavailable
+            ? error
+            : new EditingUnavailable("Editor geometry is temporarily unavailable", {
+                cause: error,
+              });
+      const retry = () => {
+        for (const [key, entry] of batch) {
+          if (cache.get(key) === entry) {
+            cache.delete(key);
+            consumed.delete(key);
+          }
+          entry.resolve();
+        }
+      };
+      if (disposed || unavailable) return retry();
+      const timer = setTimeout(
+        () => {
+          timers.delete(timer);
+          retry();
+        },
+        Math.min(1000, 50 * 2 ** Math.min(attempts - 1, 5)),
+      );
+      timers.set(timer, retry);
+    }
+  };
+  const read = <K extends EditingQuery>(
+    method: K,
+    args: readonly number[],
+  ): ReturnType<EditingShape[K]> => {
+    if (disposed) throw new Error("Editing layout is disposed");
+    if (unavailable) throw unavailable;
+    const key = JSON.stringify([method, args]);
+    let entry = cache.get(key);
+    if (!entry) {
+      let resolve = () => {};
+      const pending = new EditingGeometryPending(
+        new Promise<void>((r) => {
+          resolve = () => {
+            waiters.delete(resolve);
+            r();
+          };
+          waiters.add(resolve);
+        }),
+      );
+      entry = { call: { method, args }, pending, resolve, unread: true };
+      cache.set(key, entry);
+      queued.set(key, entry);
+      if (!scheduled) {
+        scheduled = true;
+        queueMicrotask(() => {
+          void flush();
+        });
+      }
+    }
+    if (entry.pending) throw entry.pending;
+    releasePin(key, entry);
+    // A batch owns its pending/unconsumed answers until each caller reads it.
+    // Evicting those answers would make a >512-call batch re-query forever.
+    return entry.value as ReturnType<EditingShape[K]>;
+  };
+  const shape: EditingShape = {
+    ...metrics,
+    caret: (offset, association = 0, text = false) =>
+      read("caret", [offset, association, Number(text)]),
+    ranges: (start, end, tight = false) => read("ranges", [start, end, Number(tight)]),
+    hit: (x, y) => read("hit", [x, y]),
+    hitRange: (x, y) => read("hitRange", [x, y]),
+    getLineMetrics: () => read("getLineMetrics", []),
+    intrinsic: () => read("intrinsic", []),
+    placeholders: () => read("placeholders", []),
+    draw: (canvas, x, y) => {
+      if (!disposed) draw(canvas, x, y);
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      for (const [timer, retry] of timers) {
+        clearTimeout(timer);
+        retry();
+      }
+      timers.clear();
+      for (const resolve of waiters) resolve();
+      waiters.clear();
+      failures.clear();
+      cache.clear();
+      queued.clear();
+      consumed.clear();
+      retire();
+    },
+  };
+  preparation.set(shape, (calls) => {
+    for (const { method, args } of calls)
+      try {
+        read(method, args);
+      } catch (error) {
+        if (!(error instanceof EditingGeometryPending)) throw error;
+      }
+  });
+  painting.set(shape, paintReady);
+  return shape;
+}

@@ -1,6 +1,6 @@
 // Retained Spacer widget (#950).
 
-import { Box } from "./box.ts";
+import { Widget } from "./widget.ts";
 
 /**
  * Empty space that grows to push its neighbours apart in a row or column.
@@ -8,10 +8,10 @@ import { Box } from "./box.ts";
  * @wren-control icon=expand size=40x20 min=4x4
  * @wren-category Layout
  */
-export class Spacer extends Box {
+export class Spacer extends Widget {
   /** Makes a spacer. */
   constructor() {
-    super();
+    super("box");
     // Match the public toolkit Spacer's historical `flex: 1 1 auto`.
     // The item has no content, but retaining the auto basis avoids changing
     // flex distribution if a caller applies dimensions later in its chain.

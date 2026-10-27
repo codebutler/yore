@@ -46,8 +46,16 @@ export async function getMyEventsSince(ts: number) {
 }
 
 export async function putSeen(event: BeaconEvent) {
+  await putManySeen([event]);
+}
+
+/** Caches many posts in one transaction, trimming to SEEN_CAP once — a
+ *  feed's first import is hundreds of items, and a transaction per item
+ *  re-read the whole cache each time. */
+export async function putManySeen(events: readonly BeaconEvent[]) {
+  if (!events.length) return;
   await db.transaction(["seen"], "readwrite", async (tx) => {
-    await tx.put("seen", event.id, event);
+    for (const event of events) await tx.put("seen", event.id, event);
     const all = (await tx.entries<BeaconEvent>("seen")).map(([, e]) => e);
     if (all.length <= SEEN_CAP) return;
     const oldest = all.sort((a, b) => a.ts - b.ts).slice(0, all.length - SEEN_CAP);

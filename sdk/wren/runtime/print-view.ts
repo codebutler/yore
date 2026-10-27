@@ -29,7 +29,14 @@ import {
 } from "./controls/registry.ts";
 import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
-import { flowOfControl, parentMap, slotOf, type ControlSpec, type FormDoc } from "./form-model.ts";
+import {
+  flowOfControl,
+  parentMap,
+  slotOf,
+  stateLooksOf,
+  type ControlSpec,
+  type FormDoc,
+} from "./form-model.ts";
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
 import { anchoredRect, effectiveAnchors, modesOf, realizedModes } from "./layout.ts";
 import { formAsText, type PrintWhat } from "./print-model.ts";
@@ -73,6 +80,7 @@ export function surfaceImageParts(
   doc.controls.forEach((control, z) => {
     const kind = types.type(control.type);
     const instance = kind.build("design", control.props);
+    instance.setStates(stateLooksOf(control));
     built.push({ spec: control, instance });
     instances.set(control.id, instance);
     form.own(() => instance.dispose());

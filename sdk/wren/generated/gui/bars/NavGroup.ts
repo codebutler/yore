@@ -3,11 +3,11 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { Button } from "../toolkit/Button.ts";
 import { NavGroupBackEvent } from "./NavGroupBackEvent.ts";
 import { NavGroupForwardEvent } from "./NavGroupForwardEvent.ts";
 import { NavGroupHomeEvent } from "./NavGroupHomeEvent.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const NavGroup = defineClass("NavGroup", {
   module: "gui/bars",
@@ -15,7 +15,7 @@ export const NavGroup = defineClass("NavGroup", {
   description:
     "The back/forward (and home) cluster of a browsing toolbar. Its buttons report `onBack`, `onForward` and `onHome`; `backEnabled` and `forwardEnabled` grey them out when there is nowhere to go.",
   docs: '```wren\nimport "gui/bars" for NavGroup\nvar nav = NavGroup.new({"home": {"tooltip": "Home"}})\nnav.backEnabled = false\nnav.onForward {|e| System.print("forward") }\nSystem.print(nav.backEnabled) //> false\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       {

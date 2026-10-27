@@ -241,7 +241,7 @@ const HALF_WIDTH = 18;
  * @wren-control icon=paint-eyedropper size=240x220 min=160x160 event=Change toolbox=hidden
  * @wren-category Values
  */
-export class ColorPickerPanel extends Box {
+export class ColorPickerPanel extends Widget {
   #initial: Color;
   readonly #current;
   /** Whether the custom colour is split into light and dark halves. Kept
@@ -264,7 +264,7 @@ export class ColorPickerPanel extends Box {
 
   /** A panel open on `options.value`. */
   constructor(options: ColorPickerPanelOptions = {}) {
-    super();
+    super("box");
     this.#environment = options.environment ?? null;
     this.#fixed = options.fixed ?? false;
     const value = options.value ?? Color.hex("#000000");

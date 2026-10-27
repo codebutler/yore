@@ -66,6 +66,11 @@ export const Widget = defineClass("Widget", {
         docs: '```wren\nimport "gui/toolkit" for Box\nvar canvas = Box.new().editOperations(["copy", "select-all"])\ncanvas.onEditCommand {|e| System.print(e.operation) }\nSystem.print(canvas.getEditOperations().count) //> 2\n```',
       },
     ),
+    ariaLabel: prop(
+      t.string,
+      "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
+      { wren: { get: "return this.getAriaLabel()", set: "this.ariaLabel(value)" } },
+    ),
     items: prop(
       t.enum(["start", "center", "end", "stretch", "baseline"]),
       'Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".',
@@ -104,11 +109,20 @@ export const Widget = defineClass("Widget", {
     padding: prop(t.num, "Sets the padding on all four sides, in pixels (the same as p).", {
       wren: { get: "return this.getPadding()", set: "this.padding(value)" },
     }),
+    padX: prop(t.num, "Sets the padding on the left and right, in pixels.", {
+      wren: { get: "return this.getPadX()", set: "this.padX(value)" },
+    }),
+    padY: prop(t.num, "Sets the padding on the top and bottom, in pixels.", {
+      wren: { get: "return this.getPadY()", set: "this.padY(value)" },
+    }),
     verticalAlignment: prop(
       t.enum(["top", "middle", "bottom"]),
       "Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.",
       { wren: { get: "return this.getVerticalAlignment()", set: "this.verticalAlignment(value)" } },
     ),
+    rounded: prop(t.num, "Rounds the widget's corners, by a radius in pixels.", {
+      wren: { get: "return this.getRounded()", set: "this.rounded(value)" },
+    }),
     font: prop(
       t.oneOf(t.string, t.value(Font)),
       "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
@@ -134,6 +148,16 @@ export const Widget = defineClass("Widget", {
       t.bool,
       "Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.",
       { wren: { get: "return this.isPressed()", set: "this.pressed(value)" }, bind: "bindPressed" },
+    ),
+    lineHeight: prop(
+      t.oneOf(t.string, t.num, t.value(Length)),
+      'The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.',
+      { wren: { get: "return this.getLineHeight()", set: "this.lineHeight(value)" } },
+    ),
+    nowrap: prop(
+      t.bool,
+      "Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.",
+      { wren: { get: "return this.isNowrap()", set: "this.nowrap(value)" } },
     ),
     hidden: prop(
       t.bool,
@@ -323,8 +347,13 @@ export const Widget = defineClass("Widget", {
     ariaLabel: method(
       { value: t.string },
       t.void,
-      "Sets the name a screen reader says for the widget.",
-      { fluent: true },
+      "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
+      { fluent: true, nowait: true },
+    ),
+    getAriaLabel: method(
+      {},
+      t.string,
+      'The name a screen reader says for the widget: the one given, else its own, or "" when it has none.',
     ),
     role: method(
       {
@@ -794,10 +823,22 @@ export const Widget = defineClass("Widget", {
     ),
     padX: method({ value: t.num }, t.void, "Sets the padding on the left and right, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
+    getPadX: method(
+      {},
+      t.num,
+      "The padding left and right, in pixels (the left side's, where the sides differ).",
+    ),
     padY: method({ value: t.num }, t.void, "Sets the padding on the top and bottom, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
+    getPadY: method(
+      {},
+      t.num,
+      "The padding above and below, in pixels (the top side's, where the sides differ).",
+    ),
     padT: method({ value: t.num }, t.void, "The padding above the content, in pixels.", {
       fluent: true,
     }),
@@ -894,7 +935,7 @@ export const Widget = defineClass("Widget", {
     gridRows: method(
       { tracks: t.list(t.value(Length)) },
       t.void,
-      "The grid's row heights (`px(24)`, `fr(1)`…).",
+      "The grid's row heights (`px(24)`, `fr(1)`…); none puts automatic rows back.",
       { fluent: true },
     ),
     gridAutoRows: method(
@@ -985,7 +1026,12 @@ export const Widget = defineClass("Widget", {
       { value: t.num },
       t.void,
       "Rounds the widget's corners, by a radius in pixels.",
-      { fluent: true },
+      { fluent: true, nowait: true },
+    ),
+    getRounded: method(
+      {},
+      t.num,
+      "The corner radius in pixels (the top-left corner's, where they differ; the widget's own look supplies one where none was set).",
     ),
     border: method(
       {
@@ -1566,10 +1612,21 @@ export const Widget = defineClass("Widget", {
     lineHeight: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
-      "The height of a line of text: a multiple of the text size, a length, or a CSS value.",
-      { fluent: true },
+      'The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.',
+      { fluent: true, nowait: true },
     ),
-    nowrap: method({}, t.void, "Keeps the widget's text on one line.", { fluent: true }),
+    getLineHeight: method(
+      {},
+      t.num,
+      'The line height as a multiple of the text size; 0 for "normal" or a line height that is not a multiple.',
+    ),
+    nowrap: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.",
+      { fluent: true, nowait: true },
+    ),
+    isNowrap: method({}, t.bool, "Whether the widget keeps its text on one line."),
     normalWhitespace: method(
       {},
       t.void,
@@ -1998,7 +2055,11 @@ export const Widget = defineClass("Widget", {
     ),
     Scroll: event(
       { e: t.value(ScrollSample) },
-      "The widget scrolled: where its content is scrolled to, and its size.",
+      "A scroll in this widget or a descendant changed: its content offset and size. Scroll events bubble; use `onOwnScroll` for this widget alone.",
+    ),
+    OwnScroll: event(
+      { e: t.value(ScrollSample) },
+      "This widget's own scroll changed. Descendant scrolls are ignored.",
     ),
     Pointer: event(
       { e: t.value(WidgetPointerEvent) },

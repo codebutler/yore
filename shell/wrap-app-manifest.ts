@@ -2,7 +2,7 @@
 // only the runtime hooks that cannot be represented as YAML values.
 import { appPath, type AppManifest } from "../sdk/system/apps.ts";
 import { madeAppRegistryFields } from "../sdk/system/scripting/internal/droplet-manifest.ts";
-import type { ProjectDoc } from "../sdk/wren/runtime/project-model.ts";
+import { defaultRunTarget, type ProjectDoc } from "../sdk/wren/runtime/project-model.ts";
 
 type MadeKind = "app" | "wallpaper" | "saver";
 
@@ -47,7 +47,19 @@ function installedApp(
 /** Every app entry comes from the same installed file; no parallel catalog. */
 export function installedWrapRows(path: string, project: ProjectDoc): Array<[string, AppManifest]> {
   const icon = project.project.icon;
-  return project.project.app.entries.map((entry) => {
+  const { app } = project.project;
+  // The project claims one scheme, so one entry holds it: the window app
+  // (the default Run Target when it is one), never a wallpaper twin.
+  // Every entry claiming it made the registry warn and hand the scheme to
+  // whichever came first — Serpent's wallpaper.
+  const target = defaultRunTarget(project);
+  const schemeOwner = (
+    target?.kind === "app"
+      ? target
+      : (app.entries.find((entry) => entry.kind === "app") ?? target ?? app.entries[0])
+  )?.id;
+  const { scheme: _scheme, ...appWithoutScheme } = app;
+  return app.entries.map((entry) => {
     const manifest: Omit<AppManifest, "module"> = {
       label: entry.label,
       kind: entry.kind,
@@ -55,7 +67,7 @@ export function installedWrapRows(path: string, project: ProjectDoc): Array<[str
       icon: icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench",
       description: project.project.description,
       ...(project.project.keywords?.length ? { keywords: [...project.project.keywords] } : {}),
-      ...madeAppRegistryFields(project.project.app, entry.id),
+      ...madeAppRegistryFields(entry.id === schemeOwner ? app : appWithoutScheme, entry.id),
       ...(entry.startMenu === false ? { startMenu: false } : {}),
       ...(project.resources?.some((resource) => resource.name === "Help.md")
         ? { help: `wap:${path}` }

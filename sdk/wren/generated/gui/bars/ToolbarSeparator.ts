@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { ctor, defineClass } from "../../../bindings/define.ts";
-import { Box } from "../toolkit/Box.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const ToolbarSeparator = defineClass("ToolbarSeparator", {
   module: "gui/bars",
@@ -10,6 +10,6 @@ export const ToolbarSeparator = defineClass("ToolbarSeparator", {
   description:
     "A thin vertical rule between groups of toolbar buttons. In an overflowed toolbar it becomes a menu separator.",
   docs: "",
-  extends: Box,
+  extends: Widget,
   constructors: { new: ctor({}, "Makes a separator.", { host: true }) },
 });

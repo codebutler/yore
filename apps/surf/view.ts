@@ -125,8 +125,6 @@ export interface SurfView {
   /** Set the window's frame (a torn-off tab's new window, before it shows). */
   place(rect: { x: number; y: number; width: number; height: number }): void;
   raise(): void;
-  /** The titlebar menu's tab and window commands, with their keys. */
-  readonly titleMenu: Menu;
   dispose(): void;
 }
 
@@ -476,9 +474,6 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .onBack(() => void front()?.goBack())
     .onForward(() => void front()?.goForward());
   const reloadBtn = navBtn("reload", "Reload").onClick(() => void front()?.reload());
-  const consoleBtn = navBtn("terminal", "Console").onClick(() => {
-    dock.show("console").activatePanel("console");
-  });
   const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
   const urlBox = new Box().grow().flexRow().items("stretch").m(0).child(urlInput);
@@ -506,7 +501,6 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
         .minW(0)
         .child(navGroup)
         .child(reloadBtn)
-        .child(consoleBtn)
         .child(urlBox)
         .child(goBtn),
     )
@@ -532,15 +526,6 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     "ctrl+tab": "next-tab",
     "ctrl+shift+tab": "previous-tab",
   });
-  const command = (label: string, action: string) =>
-    new Menu(label).shortcutHint(cx.shortcut(action)).onClick(() => cx.dispatch(action));
-  const titleMenu = new Menu()
-    .add(command("New Tab", "new-tab"))
-    .add(command("New Window", "new-window"))
-    .add(command("Close Tab", "close-tab").bindEnabled(computed(() => !!tabs.active.get())))
-    .add(new Menu().separator())
-    .add(command("Next Tab", "next-tab"))
-    .add(command("Previous Tab", "previous-tab"));
 
   // ── Assembly ────────────────────────────────────────────────────────
 
@@ -648,18 +633,8 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .minW(0)
     .minH(0);
   status.child(new Spacer()).child(dock.panelsButton());
-  const viewMenu = new Menu("View");
-  viewMenu.onOpen(() => viewMenu.replaceItems(dock.viewMenuItems()));
   cx.action("console", () => dock.show("console").activatePanel("console"));
   cx.bindKeys({ "mod+shift+j": "console" });
-  titleMenu
-    .add(new Menu().separator())
-    .add(viewMenu)
-    .add(
-      new Menu("Console")
-        .shortcutHint(cx.shortcut("console"))
-        .onClick(() => cx.dispatch("console")),
-    );
 
   const root = cx.window;
   root.fill().minW(320).minH(220).child(topbar).child(dock).child(status);
@@ -696,7 +671,6 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
         height: rect.height,
       }),
     raise: () => cx.window.activate(),
-    titleMenu,
   };
 }
 

@@ -17,13 +17,7 @@ import { Box } from "./box.ts";
 import { documentTabRow, readTabTitle, type DocumentLayoutTab } from "./document-tab-row.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
-import {
-  type PointerSample,
-  type Widget,
-  buttonColor,
-  foregroundColor,
-  inputColor,
-} from "./widget.ts";
+import { type PointerSample, Widget, buttonColor, foregroundColor, inputColor } from "./widget.ts";
 
 /** One pointer sample from a tab, in client pixels. */
 export interface DocumentGroupGrip {
@@ -38,7 +32,7 @@ function toDocRect(rect: Rect): DocRect {
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
-export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab> extends Box {
+export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab> extends Widget {
   /** The pane area: the layout parents each tab's pane host here. */
   readonly body: Box;
   readonly group: string;
@@ -63,7 +57,7 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
   #onFocusRequest: (() => void) | null = null;
 
   constructor(group: string) {
-    super();
+    super("box");
     this.group = group;
     this.flexCol().grow().minW(0).minH(0);
 

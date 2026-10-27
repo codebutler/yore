@@ -180,6 +180,14 @@ unwound into stores — the audit that closed it is the reference for what
   follows its tail — for long single-column lists; for multi-column tile grids use `contentVisibility(w, h)` +
   `containLayout()` + a `viewportHydrator` (one shared IntersectionObserver;
   tiles attach their image/mask on viewport entry and release it on exit).
+  `DataTable` and `Tree` window themselves past 400 rows shown
+  (`sdk/gui/internal/row-window.ts`, #1994): a spacer, the rows near the view,
+  a spacer, with the keys, ranges and reveal walking the model, so
+  `rowWidget`/`onRowBuilt` and the drop targets cover only realized rows. A
+  `Table` windows only the rows a `withTableUpdates` batch adds, and only
+  when it scrolls itself; anything else realizes every row as before.
+  `localStorage["yore.toolkit.windowDebug"]="1"` logs each window
+  (`[toolkit-window]`).
 
 ## Commands, the title palette and toolbars
 
@@ -339,7 +347,7 @@ menu is `dock.viewMenu()` — one checkable item per registered panel
 toggle button per panel. It is `dock.panelsButton(shortcut?)` (the standard
 icon menu button with the caret; pass the hint if the app binds a key), and it
 is the LAST child of the app's status bar, at its trailing edge — never on a
-toolbar, which carries the app's tools. Burst and Wrench place it there.
+toolbar, which carries the app's tools. Burst, Wrench, Viewer, Filer and Beacon place it there.
 
 **Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
 into a » menu button (the caret standard) and come back when there is room.
@@ -691,7 +699,9 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
 
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
-  work — today that is Burst and (later) Wrench, and nothing else.** A sidebar,
+  work — today that is Burst, Wrench, and, at Eric's direction, Viewer
+  (Pages/Contents/Find), Filer (Places/Preview) and Beacon (Feeds, beside a
+  plain list/reader `SplitView`), and nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
   Do not reach for `DockLayout` to build a sidebar. `DockLayout`
   (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
@@ -894,7 +904,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   menu or arrowing past the edge scrolls the run to it. One shared
   implementation, `TabStripOverflow` over the pure `tab-overflow.ts` — never
   hand-roll a tab chevron; `localStorage["yore.tabs.overflowDebug"]="1"`
-  traces it (`[tabs-overflow]`). Wrench's New Project dialog and help's
+  traces it (`[tabs-overflow]`). The document dialog (`sdk/system/documents/internal/document-dialog.ts`) and help's
   Contents/Index are the reference uses — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned tab list of
@@ -1178,14 +1188,29 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   desktop is NOT a consumer: its icons sit at arbitrary x/y, not in a grid.
   `shell/file-manager/folder-view.ts`'s icon mode is the reference consumer,
   shared by Filer and the file picker),
+  `ColumnBrowser` (Miller columns — the NeXT/Finder column browser: a row of
+  fixed-width lists, each the contents of the branch chosen before it. The
+  program sets the stack with `columns([{ id, label, items, error? }])`
+  (items `{ id, label, branch?, landable?, muted? }`; passing the SAME items
+  list keeps a column's rows and scroll, and a new last column scrolls into
+  view), marks the choice with `selectedItems(ids)` (the branches on the way
+  to the last column are highlighted too) and fills rows through
+  `onRowNeeded({ column, item, row })` (the browser draws the chevron, the
+  highlight and the dimming). It reports `onItemPress` (`clickCount` 2 for a
+  double-click), `onColumnPress` (a column's empty space), `onContextMenu`
+  (`column`/`id` null past the last column / on empty space), and, from
+  `handleKey(e)` with `focusedItem(id)` set, `onFocusRequest(id)` — Up/Down
+  within the column, Right into the column it opened, Left back to its
+  branch. `itemWidget`/`columnWidget` reach a row or column for drag and drop.
+  Filer and the file picker (`shell/file-manager/folder-view.ts`'s column
+  mode) and Archiver are its consumers — never hand-roll a column strip),
   `FileTile` (one icon-view file tile, made only by `IconGrid.fileTile`: a
   file's `Glyph` over its editable name, with the alias/shared/syncing
   badges, `.spec()` for the content-type upgrade, `.syncing("up" | "down" |
   null)` and `.beginRename()`. The caller resolves the glyph and badges
   (glyphForEntry, the VFS, folder-sync); `beginRename()` resolves with the
   new name, or null. The editable name, `IconGridLabel`, is the desktop's
-  (`sdk/gui/desktop.ts`: desktop icons, Filer's list and column rows). Filer's icon mode and Wrench's New Project
-  Existing tab draw it — use it for any file grid instead of re-spelling the
+  (`sdk/gui/desktop.ts`: desktop icons, Filer's list and column rows). Filer's icon mode draws it — use it for any file grid instead of re-spelling the
   28/24 glyph + 76px label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer; it keeps its
   own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a `ListViewItem` row by default (label,
@@ -1580,8 +1605,9 @@ leaves the browser's own default. Tasks' and Page's titlebar Print… rows
   `yorePrint.release()`. Headless Chromium has no print dialog and the revert
   runs on the next tick, so this is the only way to screenshot or PDF-export
   the print document, and it is how the "live UI unchanged" check is taken.
-- **Honest gaps.** Virtualized content (`CodeEditor`, a windowed `ListView`) prints
-  only what it has rendered. Under the flag-gated html-in-canvas compositor
+- **Honest gaps.** Virtualized content (`CodeEditor`, a windowed `ListView`,
+  and a `DataTable`, `Tree` or batched `Table` past 400 rows) prints only what
+  it has rendered. Under the flag-gated html-in-canvas compositor
   windows live inside `layoutsubtree` canvases and print output is unverified.
   Nested scroll regions *inside* the printed subtree keep their own clipping —
   only the target and its ancestors are un-clamped.

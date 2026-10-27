@@ -155,7 +155,9 @@ export interface PropIR extends DocIR {
    *  changing (a slider's Input): a computed that reads it follows it. */
   /** `@wren-design` / `@wren-default` on the setter: a designer's
    *  Properties row (the tag's text refines it), and the value a new control
-   *  starts with when the probe cannot read one (`NAME`: the control's name). */
+   *  starts with when the probe cannot read one (`NAME`: the control's name;
+   *  `auto`: the row's default depends on the control's other rows, so a
+   *  designer derives it — `DesignRow.derived`). */
   readonly design?: {
     /** `@wren-design` is present: a row wherever the property is inherited. */
     readonly row: boolean;

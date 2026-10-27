@@ -16,6 +16,7 @@ import Yoga, {
 } from "../../../vendor/yoga/yoga.mjs";
 import type { LayoutState, Length, PaintState, Rect } from "./types.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
+import { NO_SCROLLBAR_GUTTER, type ScrollbarGutter } from "./box-geometry.ts";
 
 export interface LayoutMetrics {
   readonly viewportWidth: number;
@@ -169,9 +170,16 @@ export class YogaLayoutBox {
    * equal values is not free in Yoga: some setters mark the node dirty
    * unconditionally, which re-measures a text leaf on every flush.
    */
+  /** The track lists last given to Yoga. */
+  #tracks: {
+    readonly columns: readonly Track[];
+    readonly rows: readonly Track[];
+    readonly autoRows: readonly Track[];
+  } | null = null;
   #applied: {
     readonly layout: LayoutState;
     readonly borders: readonly (number | undefined)[];
+    readonly gutter: ScrollbarGutter;
     readonly metrics: LayoutMetrics;
   } | null = null;
 
@@ -179,7 +187,15 @@ export class YogaLayoutBox {
     if (this.#disposed) throw new Error("Layout box is disposed");
   }
 
-  update(layout: LayoutState, paint: PaintState, metrics: LayoutMetrics): void {
+  /** `gutter` is the room a scroll container's scroll bars take: between
+   *  its border and its padding, as the DOM's classic scroll bars sit, so
+   *  its children are laid out beside the bars rather than under them. */
+  update(
+    layout: LayoutState,
+    paint: PaintState,
+    metrics: LayoutMetrics,
+    gutter: ScrollbarGutter = NO_SCROLLBAR_GUTTER,
+  ): void {
     this.#assertLive();
     // Paint contributes only its border widths to layout; colours and the
     // rest may change (a hover) without touching Yoga.
@@ -194,6 +210,8 @@ export class YogaLayoutBox {
     if (
       last &&
       plainEqual(last.borders, borders) &&
+      last.gutter.right === gutter.right &&
+      last.gutter.bottom === gutter.bottom &&
       plainEqual(last.layout, layout) &&
       plainEqual(last.metrics, metrics)
     )
@@ -201,11 +219,21 @@ export class YogaLayoutBox {
     // Cleared first so an input that throws part-way is never mistaken for
     // an applied one.
     this.#applied = null;
-    this.#applyStyle(layout, paint, metrics);
-    this.#applied = { layout: plainClone(layout), borders, metrics: plainClone(metrics) };
+    this.#applyStyle(layout, paint, metrics, gutter);
+    this.#applied = {
+      layout: plainClone(layout),
+      borders,
+      gutter: { ...gutter },
+      metrics: plainClone(metrics),
+    };
   }
 
-  #applyStyle(layout: LayoutState, paint: PaintState, metrics: LayoutMetrics): void {
+  #applyStyle(
+    layout: LayoutState,
+    paint: PaintState,
+    metrics: LayoutMetrics,
+    gutter: ScrollbarGutter,
+  ): void {
     const node = this.#node;
     if (layout.mode === "stack") throw new Error("Stack layout is not implemented yet");
     const autoFillWidth = layout.autoFillColumnWidth ?? layout.autoColumnsMin;
@@ -266,10 +294,21 @@ export class YogaLayoutBox {
           ? Align.SpaceAround
           : alignment[layout.contentAlign ?? "stretch"],
     );
-    node.setWidth(dimension(layout.width, metrics, "x"));
-    node.setHeight(dimension(layout.height, metrics, "y"));
-    const limit = (value: Length | undefined, axis: "x" | "y") => {
+    // CSS takes a scroll bar out of the content box, whatever the box
+    // sizing. Yoga adds a content-box border outside the given size, so a
+    // definite content-box size gives the gutter back. (A percentage is
+    // left alone: Yoga resolves it later.)
+    const sized = (value: Length | undefined, axis: "x" | "y") => {
       const result = dimension(value, metrics, axis);
+      const gutterSize = axis === "x" ? gutter.right : gutter.bottom;
+      return layout.boxSizing === "content-box" && typeof result === "number"
+        ? Math.max(0, result - gutterSize)
+        : result;
+    };
+    node.setWidth(sized(layout.width, "x"));
+    node.setHeight(sized(layout.height, "y"));
+    const limit = (value: Length | undefined, axis: "x" | "y") => {
+      const result = sized(value, axis);
       return result === "auto" ? undefined : result;
     };
     node.setMinWidth(limit(layout.minWidth, "x"));
@@ -318,7 +357,12 @@ export class YogaLayoutBox {
           : safeAreaBase + metrics.safeArea[side],
       );
       node.setMargin(edge, layout.margin?.[side] ?? 0);
-      node.setBorder(edge, borders[side]?.width ?? paint.border?.width ?? 0);
+      // Yoga has no scroll bars; an extra border reserves the same room.
+      node.setBorder(
+        edge,
+        (borders[side]?.width ?? paint.border?.width ?? 0) +
+          (side === "right" ? gutter.right : side === "bottom" ? gutter.bottom : 0),
+      );
       const value = layout[side];
       if (value?.unit === "auto") {
         node.setPositionAuto(edge);
@@ -349,33 +393,42 @@ export class YogaLayoutBox {
       layout.mode === "grid" ? (autoFillWidth ?? null) : null,
       layout.autoFillColumnWidth === undefined && layout.autoColumnsMin !== undefined,
     );
-    node.setGridTemplateColumns(
-      layout.mode === "grid"
-        ? (layout.columnTracks?.map((value) => track(value, metrics, "x")) ??
+    // Yoga's track-list setters mark the node dirty whatever they are
+    // given, so a list is set only when it changed: a restyle that keeps
+    // every Yoga input (a hover) must leave the tree clean (#2014).
+    const tracks = {
+      columns:
+        layout.mode === "grid"
+          ? (layout.columnTracks?.map((value) => track(value, metrics, "x")) ??
             Array.from({ length: columns }, () => ({
               type: GridTrackType.Minmax,
               min: { type: GridTrackType.Points, value: 0 },
               max: { type: GridTrackType.Fr, value: 1 },
             })))
-        : [],
-    );
-    node.setGridTemplateColumnsSubgrid(layout.mode === "grid" && layout.columnSubgrid === true);
-    node.setGridTemplateRows(layout.rowTracks?.map((value) => track(value, metrics, "y")) ?? []);
-    node.setGridAutoRows(
-      layout.autoRowTrack === "min-content"
-        ? [{ type: GridTrackType.MinContent }]
-        : layout.autoRowTrack
-          ? [
-              track(
-                layout.autoRowTrack === "max-content"
-                  ? { unit: "max-content" }
-                  : layout.autoRowTrack,
-                metrics,
-                "y",
-              ),
-            ]
           : [],
-    );
+      rows: layout.rowTracks?.map((value) => track(value, metrics, "y")) ?? [],
+      autoRows:
+        layout.autoRowTrack === "min-content"
+          ? [{ type: GridTrackType.MinContent }]
+          : layout.autoRowTrack
+            ? [
+                track(
+                  layout.autoRowTrack === "max-content"
+                    ? { unit: "max-content" }
+                    : layout.autoRowTrack,
+                  metrics,
+                  "y",
+                ),
+              ]
+            : [],
+    };
+    const set = this.#tracks;
+    if (!set || !plainEqual(set.columns, tracks.columns))
+      node.setGridTemplateColumns(tracks.columns);
+    node.setGridTemplateColumnsSubgrid(layout.mode === "grid" && layout.columnSubgrid === true);
+    if (!set || !plainEqual(set.rows, tracks.rows)) node.setGridTemplateRows(tracks.rows);
+    if (!set || !plainEqual(set.autoRows, tracks.autoRows)) node.setGridAutoRows(tracks.autoRows);
+    this.#tracks = tracks;
     if (layout.columnSpan) node.setGridColumnEndSpan(layout.columnSpan);
     else node.setGridColumnEndAuto();
     node.setAspectRatio(layout.aspectRatio);
@@ -450,6 +503,14 @@ export class YogaLayoutBox {
   calculate(width?: number, height?: number): void {
     this.#assertLive();
     this.#node.calculateLayout(width, height, Direction.LTR);
+  }
+
+  /** Whether an input under this box changed since its last `calculate`:
+   *  Yoga marks a changed node and its ancestors. A root that is not dirty
+   *  computes exactly the layout it computed last time. */
+  get dirty(): boolean {
+    this.#assertLive();
+    return this.#node.isDirty();
   }
 
   bounds(): Rect {

@@ -116,4 +116,20 @@ describe("a record-driven widget's empty note", () => {
     list.rows([]);
     expect(shown(list)).toBe("No symbols");
   });
+
+  test("bindEmpty keeps following its text and the items after the text changes", () => {
+    // The note is made inside bindEmpty's effect the first time; its own
+    // bindings must outlive that effect's next run.
+    const text = signal("No posts");
+    const rows = signal([{ id: "a", label: "A" }]);
+    const list = new ListView<string>().bindEmpty(text).bindRows(rows);
+    expect(shown(list)).toBeNull();
+    text.set("You haven't posted");
+    rows.set([]);
+    expect(shown(list)).toBe("You haven't posted");
+    text.set("Nothing matches");
+    expect(shown(list)).toBe("Nothing matches");
+    rows.set([{ id: "b", label: "B" }]);
+    expect(shown(list)).toBeNull();
+  });
 });

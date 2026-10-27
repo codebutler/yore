@@ -10,7 +10,7 @@ import {
 import { handleClass, nul } from "../../../bindings/marshal.ts";
 import * as M from "../../../../net/remote-desktop-client.ts";
 import * as D from "./index.ts";
-import { wrapBox } from "../../gui/toolkit/host.ts";
+import { wrapWidget } from "../../gui/toolkit/host.ts";
 
 export const membersRemoteDesktopDiscovery = (
   o: M.RemoteDesktopDiscovery,
@@ -51,7 +51,7 @@ export const membersRemoteDesktopViewer = (
     methods: {
       widget: (_a, _c) => {
         const r = o.widget();
-        return wrapBox.wrap(r);
+        return wrapWidget.wrap(r);
       },
       open: (a, _c) => o.open(a.address),
       requestOrReleaseControl: (_a, _c) => {

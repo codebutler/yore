@@ -249,7 +249,7 @@ class ColorPicker is Button {
 
 // The picker body: palette grid, theme row, recents, a hex field and the
 // "Different in dark mode" split.
-class ColorPickerPanel is Box {
+class ColorPickerPanel is Widget {
   // A panel open on `options.value`.
   construct new()
 

@@ -106,7 +106,7 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
 }
 
 /** The default row: a compact one-line row for a ListViewItem or a string. */
-class ItemRow<K extends ListKey> extends Box {
+class ItemRow<K extends ListKey> extends Widget {
   readonly #item = signal<ListViewItem<K>>({ id: "" as K, label: "" });
   readonly #label = new Text().style("inline").ellipsis().minW(0);
   #leading: WidgetNode | null = null;
@@ -116,7 +116,7 @@ class ItemRow<K extends ListKey> extends Box {
   #muted = false;
 
   constructor(item: ListViewItem<K>) {
-    super();
+    super("box");
     this.#item.set(item);
     this.flexRow()
       .flexNone()
@@ -418,6 +418,26 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   /** Replaces the rows: items the default row draws. */
   rows(value: readonly ListViewItem<K>[]): this {
     this.#items.set(value);
+    return this;
+  }
+
+  /** Replaces the list by string keys for a program that fills visible rows
+   *  with `onRowNeeded`. A parallel version string changes when the program's
+   *  data for a row changes, so that row is requested again. The two string
+   *  lists cross a scripting bridge in one call instead of one item map per
+   *  row.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Text
+   * import "gui/lists" for ListView
+   * var list = ListView.new().onRowNeeded {|e| e.row.child(Text.new("%(e.key)")) }
+   * list.keys(["ada", "grace"], ["Ada Lovelace", "Grace Hopper"])
+   * ``` */
+  keys(values: readonly string[], versions?: readonly string[]): this {
+    if (versions && versions.length !== values.length)
+      throw new Error("ListView.keys: versions must match keys");
+    this.#items.set(values.map((id, i) => ({ id: id as K, label: versions?.[i] ?? id })));
     return this;
   }
 

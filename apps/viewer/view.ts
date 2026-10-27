@@ -1,5 +1,5 @@
-// Viewer's window — toolbar, collapsible sidebar (Pages/Contents/Find tabs),
-// and the pages — built on the sdk/gui toolkit. PdfPages owns the document;
+// Viewer's window — toolbar, the Pages/Contents/Find dock panels, and the
+// pages — built on the sdk/gui toolkit. PdfPages owns the document;
 // this app owns the thumbnails, toolbar, outline tree, search results and overlays,
 // reactive off the signals this file returns, which engine.ts writes.
 
@@ -12,7 +12,6 @@ import {
   PdfPages,
   each,
   SearchField,
-  TabbedPane,
   Tree,
   StatusBar,
   EmptyState,
@@ -27,9 +26,14 @@ import {
   type Window,
   type Signal,
   type TreeNode,
+  type DockTree,
   type SelectOption,
   Box,
-  SplitView,
+  DockLayout,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
   Style,
   Text,
   Color,
@@ -41,6 +45,15 @@ import { PdfThumbnails } from "./thumbnails.ts";
 /** How much of the text before a Find match its row shows. */
 const LEAD_CHARS = 14;
 
+/** The panels' default column: the old sidebar's width. */
+const PANEL_COLUMN_PX = 224;
+
+/** Pages, Contents and Find tabbed together left of the pages, as the
+ *  sidebar was. */
+const VIEWER_DEFAULT_LAYOUT = dockLayout(
+  dockSplit("x", [dockTabs(["thumbs", "outline", "search"]), dockCenter()], [PANEL_COLUMN_PX, 1]),
+);
+
 export interface SearchMatchItem {
   k: number;
   page: number;
@@ -50,7 +63,6 @@ export interface SearchMatchItem {
 }
 
 export interface ViewerViewHandlers {
-  onToggleSidebar: () => void;
   onPrev: () => void;
   onNext: () => void;
   onZoomOut: () => void;
@@ -59,7 +71,6 @@ export interface ViewerViewHandlers {
   onOpen: () => void;
   onPageCommit: (raw: string) => void;
   onZoomChange: (value: string) => void;
-  onTabChange: (value: string) => void;
   onOutlineSelect: (id: string) => void;
   onSearchInput: (value: string) => void;
   onSearchEnter: (shift: boolean) => void;
@@ -69,9 +80,8 @@ export interface ViewerViewHandlers {
 export interface ViewerViewHandle {
   root: Window;
   pages: PdfPages;
+  dock: DockLayout;
 
-  sidebarShown: Signal<boolean>;
-  activeTab: Signal<string>;
   outlineNodes: Signal<TreeNode[]>;
   outlineExpanded: Signal<Set<string>>;
   outlineValue: Signal<string | null>;
@@ -96,14 +106,12 @@ export interface ViewerViewHandle {
    *  guard). */
   pageInputFocused: Signal<boolean>;
 
-  /** Focus the Find field — engine.ts calls this when the "search" tab
-   *  becomes active (classic's `switchPanel`'s `setTimeout(…focus…)`). */
+  /** Focus the Find field — engine.ts calls this when Find is opened, and
+   *  the view when the Find panel comes to the front. */
   focusSearch(): void;
 }
 
 function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
-  const sidebarShown = signal(true);
-  const activeTab = signal("thumbs");
   const outlineNodes = signal<TreeNode[]>([]);
   const outlineExpanded = signal<Set<string>>(new Set());
   const outlineValue = signal<string | null>(null);
@@ -125,10 +133,6 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const pageInputFocused = signal(false);
 
   // ── Toolbar ──────────────────────────────────────────────────────
-  const sidebarToggle = new Button("Show / hide panel")
-    .look("icon")
-    .iconName("list-box-sharp")
-    .onClick(h.onToggleSidebar);
   const prevBtn = new Button("Previous page (↑)")
     .look("icon")
     .iconName("chevron-up")
@@ -164,8 +168,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const zoomInBtn = new Button("Zoom in (+)").look("icon").iconName("plus").onClick(h.onZoomIn);
   const findBtn = new Button("Find (Ctrl/⌘+F)").look("icon").iconName("search").onClick(h.onFind);
 
-  const toolbar = new Toolbar().child(sidebarToggle);
-  toolbar.child(new ToolbarSeparator());
+  const toolbar = new Toolbar();
   toolbar.child(prevBtn).child(pageInput).child(pageTotal).child(nextBtn);
   toolbar.child(new ToolbarSeparator());
   toolbar
@@ -175,7 +178,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .child(new Box().grow())
     .child(findBtn);
 
-  // ── Sidebar (Pages / Contents / Find) ───────────────────────────────
+  // ── Panels (Pages / Contents / Find) ────────────────────────────────
   const pages = new PdfPages().grow();
   const thumbsPane = new PdfThumbnails(pages).grow();
 
@@ -192,7 +195,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     variant: "padded-overlay",
   });
   outlineEmpty.bindVisible(computed(() => outlineNodes.get().length === 0));
-  const outlinePane = new Box().grow().minH(0).scrollY().thinScrollbar().child(outlineTree);
+  const outlinePane = new Box().grow().minH(0).scrollY().child(outlineTree);
   outlinePane.child(outlineEmpty);
 
   const searchField = new SearchField({ placeholder: "Find in document…" })
@@ -260,32 +263,8 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .flexCol()
     .child(searchBar)
     .child(searchSummaryLabel)
-    .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(resultsBox));
+    .child(new Box().grow().minH(0).scrollY().child(resultsBox));
   searchPane.child(searchEmpty);
-
-  const tabbedPane = new TabbedPane(
-    [
-      { value: "thumbs", label: "Pages" },
-      { value: "outline", label: "Contents" },
-      { value: "search", label: "Find" },
-    ],
-    { variant: "subtle" },
-  )
-    .bindValue(activeTab)
-    .onChange((value) => activeTab.set(value));
-  tabbedPane.pane("thumbs", thumbsPane);
-  tabbedPane.pane("outline", outlinePane);
-  tabbedPane.pane("search", searchPane);
-  // Fires once on mount (with the initial "thumbs") too, matching the
-  // classic's own initial switchPanel() call — engine.ts's handler is a
-  // no-op for that case (it only acts on "search", to focus the field).
-  effect(() => h.onTabChange(activeTab.get()));
-
-  // Each pane is `bindVisible`-toggled by `tabbedPane.pane()` above — only
-  // one is ever in flow, so a plain flex column (not the classic's
-  // absolute-inset stack) is enough; ordinary layout, no positioning needed.
-
-  const sidebar = new Box().flexCol().minH(0).child(tabbedPane);
 
   // ── Page scroll area ────────────────────────────────────────────────
   const emptyOverlay = new Box()
@@ -328,37 +307,41 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .child(emptyOverlay)
     .child(loadingOverlay);
 
-  // Resizable collapsible rail (gui-apps.md: "sidebars … MUST be a resizable
-  // SplitView … never a fixed-width Box + a show/hide toggle"). bindShowA
-  // hides pane A AND the divider together, and persists whether it is shown
-  // next to the width the divider already stores.
-  // `slotPx` is the classic sidebar's declared 224px border-box width, whose
-  // own 1px borderRight the divider replaces (it even defaults to the same
-  // fg(0.18) fill).
-  const main = new SplitView(sidebar, scrollWrap, {
-    persistKey: "viewer.sidebar.w",
-    slotPx: 224,
-    min: 150,
-    max: 420,
-    persistShown: true,
+  // The panels dock, tab, float and auto-hide like Burst's; Panels▾ at the
+  // end of the status bar opens a closed one.
+  const dock = new DockLayout({ persistKey: "viewer.dock", defaultLayout: VIEWER_DEFAULT_LAYOUT })
+    .panel({ id: "thumbs", title: "Pages", minWidth: 150, content: thumbsPane })
+    .panel({ id: "outline", title: "Contents", minWidth: 150, content: outlinePane })
+    .panel({ id: "search", title: "Find", minWidth: 150, content: searchPane })
+    .floating()
+    .center(scrollWrap)
+    .grow()
+    .minW(0)
+    .minH(0);
+
+  // Bringing Find to the front puts the caret in its field, wherever the
+  // panel is (a tab click, a float, View ▸ Find).
+  let findInFront = isFindInFront(dock);
+  dock.onLayoutChange(() => {
+    const now = isFindInFront(dock);
+    if (now && !findInFront) setTimeout(() => searchField.focus(), 0);
+    findInFront = now;
   });
-  sidebarShown.set(main.storedShown("a") ?? sidebarShown.get());
-  main.bindShowA(sidebarShown);
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()
     .child(new Text().selectable().bindText(statusPageText))
     .child(new Box().grow())
-    .child(new Text().selectable().tabularNums().bindText(statusZoomText));
+    .child(new Text().selectable().tabularNums().bindText(statusZoomText))
+    .child(dock.panelsButton());
 
   const root = window;
-  root.fill().minH(0).child(toolbar).child(main).child(status);
+  root.fill().minH(0).child(toolbar).child(dock).child(status);
 
   return {
     root,
     pages,
-    sidebarShown,
-    activeTab,
+    dock,
     outlineNodes,
     outlineExpanded,
     outlineValue,
@@ -382,6 +365,21 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
       searchField.focus();
     },
   };
+}
+
+/** Whether Find is shown in front: its float, or the active tab of its
+ *  docked group (a slide-out takes focus itself). */
+function isFindInFront(dock: DockLayout): boolean {
+  const value = dock.value();
+  if (value.hidden.includes("search")) return false;
+  if (value.floating.some((f) => f.panel === "search")) return true;
+  return activeIn(value.root, "search");
+}
+
+function activeIn(node: DockTree, panel: string): boolean {
+  if (node.kind === "tabs") return node.active === panel;
+  if (node.kind === "split") return node.children.some((child) => activeIn(child, panel));
+  return false;
 }
 
 export function buildViewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {

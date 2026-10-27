@@ -470,8 +470,8 @@ async function enableNow(generation: number) {
   // With a non-zero IP + /0 netmask it is lwIP's catch-all default route, so
   // every off-LAN guest packet — which the guest sends to the gateway (10.0.2.1)
   // per its DHCP default route — is FORWARDED out the TUN as raw IP, where the
-  // slirp terminator re-originates it as a Wisp stream (see ./wan/). Off by
-  // default. This replaces the old bridged-slirp-tap design, which could never
+  // slirp terminator re-originates it as a Wisp stream (see ./wan/). On by
+  // default (until the user turns it off). This replaces the old bridged-slirp-tap design, which could never
   // receive guest frames because the vendored tcpip.js bridge doesn't switch
   // unicast tap→tap (pc#714, proven by sdk/system/vnet/internal/bridge-unicast.test.ts).
   //
@@ -482,6 +482,7 @@ async function enableNow(generation: number) {
   const wanPrefs = loadWanPrefs();
   wanError = null;
   let wanResolved: ResolvedProvider | null = null;
+  const wanLabel = getProvider(wanPrefs.provider)?.label ?? wanPrefs.provider;
   if (wanPrefs.enabled) {
     const provider = getProvider(wanPrefs.provider);
     if (!provider) {
@@ -596,6 +597,7 @@ async function enableNow(generation: number) {
     const cidr6 = parseCidr6(cidr6Text);
     wanHandle = enableWan(wanTun, {
       url: wanResolved.url,
+      label: wanLabel,
       wispVersion: wanResolved.wispVersion,
       auth: wanResolved.auth,
       routerMac: macBytes(WAN_ROUTER_MAC),
@@ -606,8 +608,9 @@ async function enableNow(generation: number) {
       // The guest LAN — so broadcast/on-LAN traffic (DHCP, mDNS) isn't uplinked.
       lan: { network: ipBytes(cidr.network), mask: ipBytes(cidr.netmask) },
       lan6: { network: cidr6.network, prefixLen: cidr6.prefix },
-      // Re-announce vnet state when the uplink connects/drops so the control
-      // panel's status stops reading "Connecting…" once the socket is up.
+      // Re-announce vnet state whenever the relay connection changes phase
+      // (dialing, ready, waiting, idle): the control panel's status and the
+      // shell's dial toast (shell/internet-toast.ts) both follow it.
       onStatusChange: () => {
         if (enabled) announce();
       },

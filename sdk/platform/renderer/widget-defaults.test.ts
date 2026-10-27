@@ -10,8 +10,9 @@ import {
   drawsMenuCaret,
   phoneTextControlStyle,
   resolveWidgetStyle,
+  widgetPaintContext,
 } from "./widget-defaults.ts";
-import type { LinearGradientState, PaintState } from "./types.ts";
+import type { LinearGradientState, PaintState, WidgetState } from "./types.ts";
 
 const accent = (opacity: number) => ({ token: "accent", opacity }) as const;
 describe("shared widget defaults", () => {
@@ -250,6 +251,15 @@ describe("shared widget defaults", () => {
         selected: true,
       }).paint.background,
     ).toEqual(accent(0.3));
+  });
+  test("a disabled direct-icon Tool stays fully clear even when semantically pressed", () => {
+    const resolved = resolveWidgetStyle(
+      {},
+      { recipe: "tool-button", background: { rgb: [0, 0, 0], opacity: 0 } },
+      { enabled: false, directIconChild: true, semanticPressed: true },
+    );
+    expect(resolved.paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
+    expect(resolved.paint.overlay).toBeUndefined();
   });
   test("tabs keep semantic selection separate and disabled hover remains visible", () => {
     const plain = resolveWidgetStyle({}, { recipe: "tab" }, { semanticPressed: true });
@@ -510,4 +520,170 @@ test("a bare text field takes the base sheet's frame, a bare box does not", () =
   );
   expect(focused.paint.outline).toMatchObject({ offset: -1, width: 1 });
   expect(resolveWidgetStyle({}, { recipe: "bare-input" }).paint.border).toBeUndefined();
+});
+
+describe("overlay washes", () => {
+  test("an untinted button's hover is unchanged", () => {
+    const r = resolveWidgetStyle({}, { recipe: "button" }, { kind: "button", hovered: true });
+    expect(r.paint.background).toEqual(accent(0.1));
+    expect(r.paint.overlay).toBeUndefined();
+  });
+  test("a tinted button keeps its tint and gains the hover wash", () => {
+    const r = resolveWidgetStyle(
+      {},
+      { recipe: "button", background: accent(0.07) },
+      { kind: "button", hovered: true },
+    );
+    expect(r.paint.background).toEqual(accent(0.07));
+    expect(r.paint.overlay).toEqual(accent(0.1));
+  });
+  test("pressed replaces the hover wash", () => {
+    const r = resolveWidgetStyle(
+      {},
+      { recipe: "button", background: accent(0.07) },
+      { kind: "button", hovered: true, pressed: true },
+    );
+    expect(r.paint.overlay).toEqual(accent(0.18));
+  });
+  test("a tinted button at rest has no overlay", () => {
+    const r = resolveWidgetStyle(
+      {},
+      { recipe: "button", background: accent(0.07) },
+      { kind: "button" },
+    );
+    expect(r.paint.overlay).toBeUndefined();
+  });
+  test("an authored hover background is final", () => {
+    const r = resolveWidgetStyle(
+      {},
+      {
+        recipe: "button",
+        background: accent(0.07),
+        states: { hover: { background: accent(0.16) } },
+      },
+      { kind: "button", hovered: true },
+    );
+    expect(r.paint.background).toEqual(accent(0.16));
+    expect(r.paint.overlay).toBeUndefined();
+  });
+  test("an authored hover that sets only a border keeps the wash", () => {
+    const r = resolveWidgetStyle(
+      {},
+      {
+        recipe: "button",
+        background: accent(0.07),
+        states: { hover: { border: { width: 1, pattern: "solid", color: accent(1) } } },
+      },
+      { kind: "button", hovered: true },
+    );
+    expect(r.paint.overlay).toEqual(accent(0.1));
+  });
+  test("tool and tint buttons wash too", () => {
+    for (const recipe of ["tool-button", "tint-button"] as const) {
+      const r = resolveWidgetStyle(
+        {},
+        { recipe, background: { token: "success", opacity: 0.2 } },
+        { kind: "button", hovered: true },
+      );
+      expect(r.paint.background).toEqual({ token: "success", opacity: 0.2 });
+      expect(r.paint.overlay).toBeDefined();
+    }
+  });
+  test("a recipe that does not opt in is unchanged", () => {
+    // The select's hover sets a background, as a button's does.
+    const r = resolveWidgetStyle(
+      {},
+      { recipe: "select", background: accent(0.07) },
+      { kind: "box", hovered: true },
+    );
+    expect(r.paint.background).toEqual(accent(0.07));
+    expect(r.paint.overlay).toBeUndefined();
+  });
+  test("a disabled tinted button gets no wash", () => {
+    const r = resolveWidgetStyle(
+      {},
+      { recipe: "button", background: accent(0.07) },
+      { kind: "button", hovered: true, enabled: false },
+    );
+    expect(r.paint.overlay).toBeUndefined();
+  });
+});
+
+describe("latched standard button", () => {
+  const latched = {
+    background: accent(0.22),
+    border: { width: 1, pattern: "solid", color: accent(0.7) },
+  };
+  for (const flag of ["semanticSelected", "semanticPressed"] as const) {
+    test(`a ${flag} standard button is latched`, () => {
+      const r = resolveWidgetStyle({}, { recipe: "button" }, { kind: "button", [flag]: true });
+      expect(r.paint.background).toEqual(latched.background);
+      expect(r.paint.border).toEqual(latched.border);
+    });
+    test(`a ${flag} tinted button keeps its tint and gains the latch wash`, () => {
+      const r = resolveWidgetStyle(
+        {},
+        { recipe: "button", background: accent(0.07) },
+        { kind: "button", [flag]: true },
+      );
+      expect(r.paint.background).toEqual(accent(0.07));
+      expect(r.paint.overlay).toEqual(accent(0.22));
+    });
+  }
+});
+
+describe("preview state", () => {
+  const RELATIONS = { firstSibling: true, lastSibling: true, iconChild: false };
+  /** A button's resolved look as `previewState` forces it, with no real pointer. */
+  function previewed(paint: PaintState, interaction = {}) {
+    const state = {
+      paint,
+      control: { enabled: true },
+      semantics: {},
+      interactions: {},
+    } as unknown as Pick<WidgetState, "paint" | "control" | "semantics" | "interactions">;
+    return resolveWidgetStyle(
+      {},
+      paint,
+      widgetPaintContext("button", state, RELATIONS, interaction),
+    );
+  }
+  const tinted: PaintState = { recipe: "button", background: accent(0.07) };
+
+  test("hover forces the hover wash", () => {
+    const r = previewed({ ...tinted, previewState: "hover" });
+    expect(r.paint.background).toEqual(accent(0.07));
+    expect(r.paint.overlay).toEqual(accent(0.1));
+  });
+  test("pressed forces the pressed wash", () => {
+    const r = previewed({ ...tinted, previewState: "pressed" });
+    expect(r.paint.overlay).toEqual(accent(0.18));
+  });
+  test("no preview state leaves the rest look", () => {
+    expect(previewed(tinted).paint.overlay).toBeUndefined();
+  });
+  test("selected applies the authored selected look, final", () => {
+    const r = previewed({
+      ...tinted,
+      states: { selected: { background: accent(0.28) } },
+      previewState: "selected",
+    });
+    expect(r.paint.background).toEqual(accent(0.28));
+    expect(r.paint.overlay).toBeUndefined();
+  });
+  test("focus applies the authored focus look", () => {
+    const r = previewed({
+      ...tinted,
+      states: { focus: { background: accent(0.3) } },
+      previewState: "focus",
+    });
+    expect(r.paint.background).toEqual(accent(0.3));
+  });
+  test("real interaction still applies on top", () => {
+    const r = previewed(
+      { ...tinted, states: { selected: { background: accent(0.28) } }, previewState: "selected" },
+      { hovered: true },
+    );
+    expect(r.paint.background).toEqual(accent(0.28));
+  });
 });

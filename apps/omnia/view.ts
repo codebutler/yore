@@ -35,7 +35,7 @@ import {
   ListView,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import {
@@ -284,7 +284,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // row-stacking layout can't override). listCol's border-right is reactive
   // retained border binding above and drops on Home for both layouts.
   const isHome = computed(() => modeSig.get() === "home");
-  let main: Box;
+  let main: Widget;
   if (MOBILE) {
     // The 3 panes always stack in a single column regardless of Home/section
     // (the classic app's mobile layout behaved the same — one 1fr column for

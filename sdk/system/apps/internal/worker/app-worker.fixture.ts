@@ -1,0 +1,66 @@
+// Test fixture (not a *.test.ts): an app whose program misbehaves or probes
+// on request, for app-worker-client.test.ts.
+
+import type { AppFactoryContext } from "../app-registry-types.ts";
+import { appWindows, isAppWindowVisible, killApp, listRunningProcesses } from "../../../apps.ts";
+import { on as busOn } from "../../../bus.ts";
+
+export function create(context: AppFactoryContext) {
+  let lateKill = false;
+  return {
+    show: async () => {
+      const win = await context.windows.mount({
+        app: context.appId,
+        title: "Fixture",
+        singleton: true,
+      });
+      context.windows.show(win);
+    },
+    openAnother: async () => {
+      const win = await context.windows.mount({
+        app: context.appId,
+        title: "Another",
+      });
+      context.windows.show(win);
+    },
+    frameState: () => {
+      const win = context.windows.windows()[0];
+      return win
+        ? { minimized: win.isMinimized(), active: win.isActive(), suspended: win.isSuspended() }
+        : null;
+    },
+    hide: () => {},
+    isVisible: () => false,
+    /** With `armLateKill`, the retiring program kills its app by id after a
+     *  moment — the retired-worker-kills-replacement case (P1). */
+    onQuit: async () => {
+      if (!lateKill) return;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      await killApp(context.appId);
+    },
+    armLateKill: () => {
+      lateKill = true;
+    },
+    /** A handler that awaits longer than the budget: never flagged. */
+    slow: (ms: number) => new Promise<string>((resolve) => setTimeout(() => resolve("done"), ms)),
+    /** A timer that spins after its request was acknowledged: flagged. */
+    later: () => {
+      setTimeout(() => {
+        for (;;) {
+          /* spin */
+        }
+      }, 5);
+      return "scheduled";
+    },
+    /** The synchronous reads about the app's own windows keep their types. */
+    visibility: () => ({
+      visibleType: typeof isAppWindowVisible(context.appId),
+      visible: isAppWindowVisible(context.appId),
+      windows: appWindows(context.appId).length,
+    }),
+    unsupportedRuntime: () => listRunningProcesses(),
+    catalog: () => context.catalog.list(),
+    suspend: () => context.lifecycle.onSuspend(() => {}),
+    bus: () => busOn("yore.test", () => {}),
+  };
+}

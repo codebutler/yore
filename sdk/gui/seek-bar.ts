@@ -22,9 +22,9 @@
 
 import { Style } from "./internal/style.ts";
 import { Box } from "./internal/widgets/box.ts";
-import { accentColor as accent, type DragSample } from "./internal/widgets/widget.ts";
+import { Widget, accentColor as accent, type DragSample } from "./internal/widgets/widget.ts";
 
-export class SeekBar extends Box {
+export class SeekBar extends Widget {
   private readonly fillElement: Box;
   private max = 0;
   private value = 0;
@@ -44,7 +44,7 @@ export class SeekBar extends Box {
       formatValue?: (value: number, max: number) => string;
     },
   ) {
-    super();
+    super("box");
     this.step = Number.isFinite(step) && step > 0 ? step : 1;
     this.formatValue = formatValue;
     this.relative()

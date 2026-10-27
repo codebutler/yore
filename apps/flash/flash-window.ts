@@ -1,17 +1,21 @@
 // Flash file loading, recents, dialogs and menu actions. The app view owns
 // catalog navigation; the retained FlashConsole owns only the Ruffle player.
 
-import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
+import {
+  chooseDocument,
+  forgetDocumentRecent,
+  noteDocumentRecent,
+  storedDocumentRecents,
+  type DocumentCfg,
+} from "../../sdk/system/documents.ts";
 import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
 import { literalCaption } from "../../sdk/gui/menu.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
 import { readBlob, stat } from "../../sdk/system/files.ts";
 import type { FlashConsole, FlashConsoleState } from "./player.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 const MOVIE_EXTS = ["swf", "spl"];
-const RECENT_KEY = "yore.flash.recent";
-const MAX_RECENT = 8;
 
 /** The menubar's menus; the driver fills each as it opens. */
 export interface FlashMenus {
@@ -33,21 +37,6 @@ export interface FlashDriver {
   teardown(): void;
 }
 
-function loadRecents(): string[] {
-  try {
-    const value = JSON.parse(readLocalStorage(RECENT_KEY) || "[]");
-    return Array.isArray(value)
-      ? value.filter((path: unknown): path is string => typeof path === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveRecents(paths: string[]): void {
-  writeLocalStorage(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
-}
-
 function isMovieFilename(name: string): boolean {
   const lower = name.toLowerCase();
   return MOVIE_EXTS.some((extension) => lower.endsWith("." + extension));
@@ -63,9 +52,19 @@ export function createFlashDriver(
   // open" — a sheet on that window, not a desktop-wide modal.
   let state: FlashConsoleState = { name: null, started: false };
 
-  function rememberRecent(path: string): void {
-    saveRecents([path, ...loadRecents().filter((recent) => recent !== path)]);
-  }
+  // Open Movie… is the desktop's document dialog: movies only, with the
+  // movies opened lately on its Recent tab and in the File menu.
+  const movies: DocumentCfg = {
+    appLabel: "Flash",
+    fileIcon: "px-zap",
+    canCreate: false,
+    fileAccept: MOVIE_EXTS.map((extension) => `.${extension}`).join(","),
+    startFolder: "/Home",
+    open: async (path) => {
+      const entry = await stat(path);
+      if (entry) await loadMovie(entry);
+    },
+  };
 
   async function loadMovie(entryValue: unknown): Promise<void> {
     const entry = entryValue as {
@@ -85,7 +84,7 @@ export function createFlashDriver(
     }
     try {
       const bytes = new Uint8Array(await (await readBlob(entry.path)).arrayBuffer());
-      rememberRecent(entry.path);
+      noteDocumentRecent(movies, entry.path);
       player.loadMovie(bytes, name);
     } catch (error) {
       alertDialog(
@@ -98,10 +97,7 @@ export function createFlashDriver(
   }
 
   async function openMoviePicker(): Promise<void> {
-    const path = await openFileDialog({ title: "Open Movie", folder: "/Home", okLabel: "Open" });
-    if (!path) return;
-    const entry = await stat(path);
-    if (entry) await loadMovie(entry);
+    await chooseDocument(movies, { parent: parentWindow });
   }
 
   async function openRecent(path: string): Promise<void> {
@@ -112,7 +108,7 @@ export function createFlashDriver(
       // Continue into the missing-file handling.
     }
     if (!entry) {
-      saveRecents(loadRecents().filter((recent) => recent !== path));
+      forgetDocumentRecent(movies, path);
       alertDialog(`“${path}” is gone — removed from Recent Movies.`, {
         parent: parentWindow,
         title: "Flash",
@@ -131,7 +127,7 @@ export function createFlashDriver(
     const file = menus.file.clear();
     file.add(new Menu("Open Movie…").onClick(() => void openMoviePicker()));
     if (state.name) file.add(new Menu("Back to Catalog").onClick(backToCatalog));
-    const recents = loadRecents();
+    const recents = storedDocumentRecents(movies);
     if (!recents.length) return;
     file.add(new Menu().separator());
     for (const path of recents)
@@ -142,7 +138,7 @@ export function createFlashDriver(
       );
     file
       .add(new Menu().separator())
-      .add(new Menu("Clear Recent Movies").onClick(() => saveRecents([])));
+      .add(new Menu("Clear Recent Movies").onClick(() => forgetDocumentRecent(movies)));
   });
 
   // Movie's commands work once a movie has started.

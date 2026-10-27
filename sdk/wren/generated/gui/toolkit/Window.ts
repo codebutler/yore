@@ -305,7 +305,7 @@ export const Window = defineClass("Window", {
       "Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. A search whose prefix is empty takes every plain query, and the commands are typed after `>`. Searches added while a view is built leave with that view's content generation.",
       {
         fluent: true,
-        docs: '```wren\nimport "gui/toolkit" for PaletteSearch, Window\nvar notes = PaletteSearch.new("@", "Go to a note").items([{"id": "a", "label": "Apples"}])\nvar win = Window.new().title("Notes").addPaletteSearch(notes)\n```',
+        docs: '```wren\nimport "gui/palette" for PaletteSearch\nimport "gui/toolkit" for Window\nvar notes = PaletteSearch.new("@", "Go to a note").items([{"id": "a", "label": "Apples"}])\nvar win = Window.new().title("Notes").addPaletteSearch(notes)\n```',
       },
     ),
     openCommandPalette: method(

@@ -33,10 +33,20 @@ import {
   builtinControlType,
   controlShape,
   CONTROL_TYPES,
+  effectiveDefaults,
   type ControlRegistry,
 } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
+import {
+  STATE_NAMES,
+  isStateName,
+  stateDebug,
+  stateField,
+  stateValueFits,
+  type StateLooks,
+  type StateName,
+} from "./state-looks.ts";
 import {
   newTrayId,
   parseTrayItem,
@@ -223,6 +233,10 @@ export interface ControlSpec {
   readonly props: Readonly<Record<string, PropValue>>;
   /** Sparse mobile values, keyed by the same names as the Properties rows. */
   readonly mobile?: Readonly<Record<string, PropValue>>;
+  /** Its state looks (hover, pressed, selected, focus): the paint fields
+   *  that apply while it is in that state. They do not vary by layout, so
+   *  mobile mode leaves them as they are. */
+  readonly states?: StateLooks;
   /** Its bound rows (F16 § 5): row key → the formula that drives it. A
    *  bound row has no stored value (`props` and `binds` are disjoint by
    *  key); absent: none (the file leaves the key out). */
@@ -724,6 +738,13 @@ export function isFlowed(doc: FormDoc, id: string): boolean {
   return parent !== null && flowOfControl(controlById(doc, parent)) !== null;
 }
 
+/** Whether the control's container is a Box laid out as a grid, so its
+ *  Column Span means something. */
+export function isInGrid(doc: FormDoc, id: string): boolean {
+  const parent = parentOf(doc, id);
+  return parent !== null && flowOfControl(controlById(doc, parent))?.direction === "grid";
+}
+
 /** The container `parent` (null = the form) went from `was` to `now`: move
  *  and size its anchored children to match, and — for each child container
  *  whose size changed — its children too. Flowed children are the flowing
@@ -1070,6 +1091,15 @@ export function setProp(doc: FormDoc, id: string, key: string, value: PropValue)
   );
 }
 
+/** Forget one stored value, so the control reads the row's default again. */
+export function removeProp(doc: FormDoc, id: string, key: string): FormDoc {
+  return mapControl(doc, id, (c) => {
+    if (!(key in c.props)) return c;
+    const { [key]: _removed, ...props } = c.props;
+    return { ...c, props };
+  });
+}
+
 /** Set one mobile Properties value without changing its desktop value. */
 export function setMobileOverride(
   doc: FormDoc,
@@ -1103,6 +1133,59 @@ export function removeMobileOverride(doc: FormDoc, id: string | null, key: strin
     return form === doc.form ? doc : { ...doc, form };
   }
   return mapControl(doc, id, (control) => remove(control));
+}
+
+/** The control's state looks (none: an empty record). */
+export function stateLooksOf(control: ControlSpec): StateLooks {
+  return control.states ?? {};
+}
+
+/** Give a control a look for `state` (empty until a field is set), or take
+ *  it away. */
+export function setStateLook(doc: FormDoc, id: string, state: StateName, on: boolean): FormDoc {
+  if (!isStateName(state)) throw new Error(`"${state}" is not a state.`);
+  return mapControl(doc, id, (control) => {
+    const states = control.states ?? {};
+    if (on) return state in states ? control : { ...control, states: { ...states, [state]: {} } };
+    if (!(state in states)) return control;
+    const { [state]: _removed, ...rest } = states;
+    const { states: _old, ...without } = control;
+    return Object.keys(rest).length ? { ...without, states: rest } : without;
+  });
+}
+
+/** Set one field of a control's `state` look (adding the look when it has
+ *  none), or forget the field when `value` is undefined. Throws for a state
+ *  or field that does not exist or a value the field cannot hold. */
+export function setStateValue(
+  doc: FormDoc,
+  id: string,
+  state: StateName,
+  field: string,
+  value: PropValue | undefined,
+): FormDoc {
+  // Refuse what the file would refuse on reopening.
+  if (!isStateName(state)) throw new Error(`"${state}" is not a state.`);
+  const spec = stateField(field);
+  if (!spec) throw new Error(`"${field}" is not a state field.`);
+  if (value !== undefined) {
+    const fits =
+      spec.kind === "color"
+        ? typeof value === "string" && Color.parse(value) !== null
+        : stateValueFits(spec, value);
+    if (!fits) throw new Error(`${JSON.stringify(value)} is not a valid ${spec.label} value.`);
+  }
+  return mapControl(doc, id, (control) => {
+    const states = control.states ?? {};
+    const fields = states[state];
+    if (value === undefined) {
+      if (!fields || !(field in fields)) return control;
+      const { [field]: _removed, ...rest } = fields;
+      return { ...control, states: { ...states, [state]: rest } };
+    }
+    if (fields && fields[field] === value) return control;
+    return { ...control, states: { ...states, [state]: { ...fields, [field]: value } } };
+  });
 }
 
 /** The concrete form and control values for the desktop's mobile mode. */
@@ -1480,13 +1563,17 @@ function parseSurface(
 // ── Colours in the file ────────────────────────────────────────────────────
 // A colour is written as a theme colour's name (`backColor: accent`), a hex
 // (`backColor: "#336699"`), or — when it differs in dark mode — a mapping
-// (`backColor: { light: "#336699", dark: "#88aadd" }`). In memory it is the
-// Color's text (`#336699/#88aadd`); the slash form never reaches a file.
+// (`backColor: { light: "#336699", dark: "#88aadd" }`, plus `opacity: 0.5` when
+// translucent). In memory it is the Color's text (`#336699/#88aadd@0.5`); the
+// slash form never reaches a file.
 
 /** A stored colour as the file writes it. */
 function colorYaml(value: PropValue): YamlValue {
   const color = typeof value === "string" ? Color.parse(value) : null;
-  return color?.isAdaptive ? { light: color.light, dark: color.dark } : value;
+  if (!color?.isAdaptive) return value;
+  return color.opacity === 1
+    ? { light: color.light, dark: color.dark }
+    : { light: color.light, dark: color.dark, opacity: color.opacity };
 }
 
 /** A colour read from the file, as its stored text. Anything that is not a
@@ -1496,7 +1583,13 @@ function colorFromYaml(value: unknown): string | null {
   if (isRecord(value)) {
     const light = typeof value.light === "string" ? normalizeHex(value.light) : null;
     const dark = typeof value.dark === "string" ? normalizeHex(value.dark) : null;
-    return light && dark ? Color.adaptive(light, dark).toString() : null;
+    if (!light || !dark) return null;
+    const pair = Color.adaptive(light, dark);
+    if (value.opacity === undefined) return pair.toString();
+    const opacity = value.opacity;
+    if (typeof opacity !== "number" || !Number.isFinite(opacity) || opacity < 0 || opacity > 1)
+      return null;
+    return pair.withOpacity(opacity).toString();
   }
   if (typeof value !== "string" || value.includes("/")) return null;
   return Color.parse(value)?.toString() ?? null;
@@ -1537,14 +1630,30 @@ const MOBILE_FORM_KEYS = new Set<string>([
   "allowDrop",
 ]);
 
+/** What a derived row (`DesignRow.derived`) reads on a control that has not
+ *  set it: its reader's answer given the control's other rows. Undefined for
+ *  any other row, and for a type that is not a Toolbox control. */
+export function derivedDefault(
+  c: Pick<ControlSpec, "type" | "name" | "props">,
+  key: string,
+): PropValue | undefined {
+  const kind = builtinControlType(c.type);
+  if (!kind?.design.rows.some((row) => row.derived && row.key === key)) return undefined;
+  return effectiveDefaults(kind, c.props, c.name)[key];
+}
+
 /** A control's stored values that differ from what a new control of its
  *  type and name starts with (its descriptor's design defaults), in stable
  *  key order. A value the type does not declare is always kept. */
 export function changedProps(
   c: Pick<ControlSpec, "type" | "name" | "props">,
 ): Record<string, PropValue> {
-  // Any other type (a UserControl) stores only what was set: all of it.
-  const defaults = builtinControlType(c.type)?.defaultProps(c.name) ?? {};
+  // Any other type (a UserControl) stores only what was set: all of it. A
+  // derived row (a Button's padding) is compared with what the control's
+  // other rows give it, so an explicit 12 on a tool Button (which reads 0) is
+  // written, and an unset one never is.
+  const kind = builtinControlType(c.type);
+  const defaults = kind ? effectiveDefaults(kind, c.props, c.name) : {};
   const out: Record<string, PropValue> = {};
   for (const [key, value] of Object.entries(orderedProps(c.props)))
     if (!(key in defaults) || defaults[key] !== value) out[key] = value;
@@ -1589,7 +1698,25 @@ export function controlRecord(c: ControlSpec, flowed = false): YamlRecord {
     ...(c.mobile && Object.keys(c.mobile).length
       ? { mobile: mobileRecord(c.mobile, colorKeys(c.type)) }
       : {}),
+    ...statesRecord(c.states),
   };
+}
+
+/** `states:` — the looks in state order, each state's fields sorted, colours
+ *  in their file form. A look with no field yet is written as `{}`: it exists
+ *  once added, so a save, a peer and an undo all keep it. */
+function statesRecord(states: StateLooks | undefined): { states?: YamlRecord } {
+  const out: Record<string, YamlRecord> = {};
+  for (const name of STATE_NAMES) {
+    const fields = states?.[name];
+    if (!fields) continue;
+    out[name] = Object.fromEntries(
+      Object.entries(fields)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, value]) => [key, stateField(key)?.kind === "color" ? colorYaml(value) : value]),
+    );
+  }
+  return Object.keys(out).length ? { states: out } : {};
 }
 
 function mobileRecord(
@@ -1710,6 +1837,37 @@ function parseMobile(
   return Object.keys(mobile).length ? { mobile } : {};
 }
 
+/** `states:` — every state and field must be a known one holding a value of
+ *  its kind, so a typo is named rather than silently never applied. */
+function parseStates(raw: unknown, what: string): { states?: StateLooks } {
+  if (raw === undefined) return {};
+  if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
+  const states: Partial<Record<StateName, Record<string, PropValue>>> = {};
+  for (const [name, rawFields] of Object.entries(raw)) {
+    if (!isStateName(name)) throw new FormParseError(`${what}.${name} is not a state.`);
+    if (!isRecord(rawFields)) throw new FormParseError(`${what}.${name} must be an object.`);
+    const fields: Record<string, PropValue> = {};
+    for (const [key, rawValue] of Object.entries(rawFields)) {
+      const field = stateField(key);
+      if (!field) throw new FormParseError(`${what}.${name}.${key} is not a state field.`);
+      if (rawValue === null || rawValue === undefined) continue;
+      if (field.kind === "color") {
+        // Like every colour in the file, a bad one is the default, not a
+        // refusal: the field is dropped so a hand-edited file still opens.
+        const color = colorFromYaml(rawValue);
+        if (color === null) stateDebug(`${what}.${name}.${key} is not a colour; dropped.`);
+        else fields[key] = color;
+        continue;
+      }
+      if (!stateValueFits(field, rawValue as PropValue))
+        throw new FormParseError(`${what}.${name}.${key} is not a valid ${field.label} value.`);
+      fields[key] = rawValue as PropValue;
+    }
+    states[name] = fields;
+  }
+  return Object.keys(states).length ? { states } : {};
+}
+
 function parseHandlers(raw: unknown, what: string): { handlers?: Record<string, string> } {
   if (raw === undefined) return {};
   if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
@@ -1764,6 +1922,7 @@ function parseControl(raw: unknown, index: number): ControlSpec {
         : {}),
     props: builtin ? { ...builtin.defaultProps(name), ...props } : props,
     ...parseMobile(raw.mobile, `${at}.mobile`, colors),
+    ...parseStates(raw.states, `${at}.states`),
   };
 }
 

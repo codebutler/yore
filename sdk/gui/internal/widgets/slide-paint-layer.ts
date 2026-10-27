@@ -20,10 +20,9 @@ import type { CanvasPixels } from "../../../platform/renderer/canvas-values-cont
 import { Paint } from "../../drawing.ts";
 import { CanvasDrawing } from "../canvas-drawing.ts";
 import type { SlidePaintTool } from "../slide-document.ts";
-import { Box } from "./box.ts";
 import { Canvas, canvasModes } from "./canvas.ts";
 import { resolveColorHex } from "./color-picker-panel.ts";
-import type { PointerSample } from "./widget.ts";
+import { Widget, type PointerSample } from "./widget.ts";
 
 /** What a paint layer shows and how a stroke on it draws. */
 export interface SlidePaintLayerState {
@@ -80,7 +79,7 @@ function pngDataUrl(bytes: Uint8Array): string {
  * paints on while `active`. Each finished stroke reports the whole layer as
  * a PNG data URL (`onPaintChange`).
  */
-export class SlidePaintLayer extends Box {
+export class SlidePaintLayer extends Widget {
   readonly #canvas: Canvas;
   readonly #drawing: CanvasDrawing;
   #state: SlidePaintLayerState;
@@ -91,7 +90,7 @@ export class SlidePaintLayer extends Box {
   readonly #changes: ((paint: string) => void)[] = [];
 
   constructor(state: SlidePaintLayerState) {
-    super();
+    super("box");
     this.#state = state;
     this.#shown = state.paint;
     this.#canvas = new Canvas()

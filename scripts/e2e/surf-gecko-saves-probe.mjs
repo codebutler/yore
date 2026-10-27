@@ -317,11 +317,11 @@ try {
     );
 
     command(["set", "media", "dark"]);
-    evaluate("document.documentElement.setAttribute('data-accent','purple');true");
+    evaluate("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('purple'), true))");
     await menuSave("#text", "Save Link As…");
     await chooser();
     shot("save-dialog-dark-purple");
-    evaluate("document.documentElement.setAttribute('data-accent','green');true");
+    evaluate("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('green'), true))");
     shot("save-dialog-dark-green");
     click("Cancel");
     await until(() => evaluate("geckoProbeEngine.saves.size") === 0);

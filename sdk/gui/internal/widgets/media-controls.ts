@@ -8,7 +8,7 @@ import { Text } from "./text.ts";
 import { Overlay } from "./overlay.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Z_BANDS } from "../floating-layer.ts";
-import { rgbColor, fillLength, px } from "./widget.ts";
+import { Widget, rgbColor, fillLength, px } from "./widget.ts";
 import type { MediaPlayer } from "./media-player.ts";
 
 function time(seconds: number, showHours: boolean): string {
@@ -25,17 +25,17 @@ function time(seconds: number, showHours: boolean): string {
  * Space toggles playback, Left/Right seek five seconds, Up/Down adjust volume.
  * The volume slider keeps its own standard slider keyboard behavior.
  *
- * @wren-control icon=play size=360x32 min=280x28 omit=flow,gridColumns event=Click
+ * @wren-control icon=play size=360x32 min=280x28 event=Click
  * @wren-category Content
  */
-export class MediaControls extends Box {
+export class MediaControls extends Widget {
   readonly #player = signal<MediaPlayer | null>(null);
   readonly #presenting = signal(false);
   readonly #download = signal<(() => Promise<void> | void) | null>(null);
   #closePresentation: (() => void) | null = null;
   /** Controls a player without taking ownership of its lifetime. */
   constructor(player?: MediaPlayer) {
-    super();
+    super("box");
     this.#player.set(player ?? null);
     const error = new Text().size(11).mT(4).visible(false);
     // Keep the live region mounted even while its message is empty, so a

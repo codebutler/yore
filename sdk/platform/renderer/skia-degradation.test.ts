@@ -21,6 +21,7 @@ import {
   type SkiaDegradation,
 } from "./skia-capability-admission.ts";
 import { SkiaText } from "./skia-text.ts";
+import { windowPictures } from "./skia-picture-budget.ts";
 import { SkiaWidgetRenderer, type SkiaTarget } from "./skia-renderer.ts";
 import type { PaintRecipe } from "./types.ts";
 import { resolveWidgetStyle } from "./widget-defaults.ts";
@@ -86,6 +87,7 @@ const kit = await init({
 });
 
 test("a window of every recipe mounts on Skia with nothing to report", () => {
+  const pictureBytesBefore = windowPictures.bytes;
   const seen: SkiaDegradation[] = [];
   const renderer = new SkiaWidgetRenderer("direct", undefined, (value) => seen.push(value));
   const surface = kit.MakeSurface(80, 80)!;
@@ -119,14 +121,18 @@ test("a window of every recipe mounts on Skia with nothing to report", () => {
     },
     invalidate: () => {},
   };
+  let mounted: { dispose(): void } | undefined;
   try {
-    root.mount(renderer, target);
+    mounted = root.mount(renderer, target);
     windowSystem(root).reveal(false);
     renderer.draw(renderer.tree(windowSystem(root).frameId()));
     expect(seen).toEqual([]);
   } finally {
-    root.dispose();
+    // Disposing the widget alone leaves the renderer's cached picture charged.
+    if (mounted) mounted.dispose();
+    else root.dispose();
     text.dispose();
     surface.delete();
   }
+  expect(windowPictures.bytes).toBe(pictureBytesBefore);
 });

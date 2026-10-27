@@ -1,3 +1,4 @@
+import type { TextMeasureScope } from "./skia-deferred-measure.ts";
 import { animationSample, pulseBackground } from "./animation-frames.ts";
 import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
@@ -22,17 +23,21 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
-import {
-  CODE_EDITOR_PRESENTATION as EDITOR,
-  codeEditorInsets,
-} from "./code-editor-presentation.ts";
+import { codeEditorInsets, codeEditorType } from "./code-editor-presentation.ts";
 import {
   drawsMenuCaret,
   MENU_CARET,
   MENU_CARET_TRAILING,
   WINDOW_FOREGROUND,
 } from "./widget-defaults.ts";
-import { roundedBox, paddingBoxRect, spreadRoundedBox, type RoundedBox } from "./box-geometry.ts";
+import {
+  clientBoxRect,
+  roundedBox,
+  paddingBoxRect,
+  spreadRoundedBox,
+  type RoundedBox,
+  type ScrollbarGutter,
+} from "./box-geometry.ts";
 import type {
   SkiaCanvas as Canvas,
   SkiaApi as CanvasKit,
@@ -55,9 +60,11 @@ import type {
   PaintState,
 } from "./types.ts";
 import { RetainedScene } from "./retained-scene.ts";
-import { SceneLayout } from "./scene-layout.ts";
+import type { LaidOutScene } from "./scene-layout.ts";
 import type { SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
+import type { ParagraphSelection } from "./skia-paragraph.ts";
+import type { TextRange } from "./text-selection.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
 import {
@@ -66,6 +73,7 @@ import {
   type SkiaScrollbarMetrics,
 } from "./skia-scrollbar.ts";
 import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
+import { rectsMeet, type PaintCull } from "./paint-extent.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
@@ -158,6 +166,9 @@ export class SkiaPainter {
   clientDecorated: () => boolean = () => false;
   /** The boxes drawn over a PDF page: Find's highlights and the selection. */
   pdfOverlay: (id: WidgetId) => readonly PdfOverlayBox[] = () => [];
+  /** The part of a widget's text the window's selection holds (offsets in
+   *  its paragraph's index space), drawn behind its glyphs. */
+  textSelection: (id: WidgetId) => TextRange | null = () => null;
   hoveredLink: (id: WidgetId) => number | null = () => null;
   /** A VectorCanvas text the shaper refused; the renderer routes it to its
    *  degradation sink. */
@@ -170,8 +181,8 @@ export class SkiaPainter {
   editorFocused: (id: WidgetId) => boolean = () => false;
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
   scrollbarHover: (id: WidgetId) => SkiaScrollbarHover | null = () => null;
-  /** A widget's decoded `maskImage`, or null until it has loaded. */
-  maskImage: (id: WidgetId) => Image | null = () => null;
+  /** Paint a source-shared mask after the widget's own box/background. */
+  drawMask: (id: WidgetId, canvas: Canvas, rect: Rect, color: RgbColor) => void = () => {};
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating || this.#controlAnimating;
   }
@@ -207,6 +218,7 @@ export class SkiaPainter {
     if (now < state.start + duration && state.from !== state.target) this.#controlAnimating = true;
     return controlScalarValue(state, now, duration, easing);
   }
+  textPaintScope: (id: WidgetId) => TextMeasureScope | undefined = () => undefined;
   constructor(
     readonly kit: CanvasKit,
     readonly text: SkiaText,
@@ -263,12 +275,10 @@ export class SkiaPainter {
     canvas: Canvas,
     paint: Paint,
     metrics: SkiaScrollbarMetrics,
-    overflowX: "visible" | "hidden" | "auto" | "scroll",
-    overflowY: "visible" | "hidden" | "auto" | "scroll",
-    size: number,
+    gutter: ScrollbarGutter,
     hover: SkiaScrollbarHover | null,
   ): void {
-    const geometry = skiaScrollbarGeometry(metrics, overflowX, overflowY, size);
+    const geometry = skiaScrollbarGeometry(metrics, gutter);
     if (!geometry.vertical && !geometry.horizontal) return;
     paint.setStyle(this.kit.PaintStyle.Fill);
     const S = SCROLLBAR_DEFAULTS;
@@ -284,6 +294,8 @@ export class SkiaPainter {
       if (rect.width <= 0 || rect.height <= 0) return;
       const path = this.kit.Path.MakeFromSVGString(SCROLLBAR_CHEVRONS[direction]);
       if (!path) return;
+      // The bar's thickness: a short button still draws a whole chevron.
+      const size = direction === "up" || direction === "down" ? rect.width : rect.height;
       canvas.save();
       try {
         canvas.translate(rect.left + (rect.width - size) / 2, rect.top + (rect.height - size) / 2);
@@ -503,6 +515,19 @@ export class SkiaPainter {
       canvas.restore();
       paint.delete();
     }
+  }
+
+  /** The window selection's part of a widget's text, filled in the accent
+   *  as the DOM's `::selection` and a PDF page's selection are. */
+  #selectionFill(id: WidgetId, foreground: RgbColor): ParagraphSelection | null {
+    const range = this.textSelection(id);
+    return range
+      ? {
+          from: range.start,
+          to: range.end,
+          color: this.#color({ token: "accent", opacity: 0.3 }, foreground),
+        }
+      : null;
   }
 
   #color(value: ThemeColor, inherited: RgbColor): Float32Array {
@@ -897,29 +922,48 @@ export class SkiaPainter {
   paint(
     canvas: Canvas,
     scene: RetainedScene,
-    layout: SceneLayout,
+    layout: LaidOutScene,
     pendingSliders?: ReadonlySet<WidgetId>,
     progressStarts?: Map<WidgetId, number>,
+    /** Paint only what reaches `cull.rect`: a node whose extent (with its
+     *  descendants, `paint-extent.ts`) misses it is skipped whole. A caller
+     *  repainting part of a cached raster clips to the same rect (#2026). */
+    cull?: PaintCull,
+    /** A cached window raster keeps root opacity at one; composition applies
+     *  the current window opacity without repainting its body on activation. */
+    cacheRootOpacity = false,
   ): void {
     void progressStarts;
     let sampledControlTime: number | undefined;
     const controlTime = () => (sampledControlTime ??= this.now?.() ?? performance.now());
     const seenControls = new Set<WidgetId>();
-    this.#controlAnimating = false;
+    // A partial paint sees only some nodes: what it did not visit keeps its
+    // animation state, and the flags only gain.
+    if (!cull) this.#controlAnimating = false;
     const activeSpins = new Set<WidgetId>();
     let progressAnimating = false;
-    const frameBodies = new Set<WidgetId>();
-    scene.walk((node) => {
-      if (node.kind !== "application-window") return;
-      const bodies = node.children.filter(
-        (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === node.id,
-      );
-      if (bodies.length === 1) frameBodies.add(bodies[0]);
-    });
-    const visit = (id: typeof scene.rootId, inherited: RgbColor, thinScope = false) => {
+    // An application window's one body is clipped to its viewport.
+    const isFrameBody = (parent: WidgetId, child: WidgetId) => {
+      const owner = scene.get(parent);
+      if (owner.kind !== "application-window") return false;
+      let bodies = 0;
+      for (const id of owner.children)
+        if (scene.get(id).kind === "window-body" && scene.get(id).parent === parent) bodies++;
+      return bodies === 1 && scene.get(child).parent === parent;
+    };
+    const visit = (id: typeof scene.rootId, inherited: RgbColor) => {
+      // A threaded window's node with no layout yet is drawn when its
+      // layout lands (#1974); a synchronous layout has every attached node.
+      if (!layout.has(id)) return;
+      if (cull) {
+        const extent = cull.extent(id);
+        if (extent === undefined || (extent !== null && !rectsMeet(extent, cull.rect))) return;
+      }
       const node = scene.get(id),
         item = layout.get(id);
       let style = item.paint;
+      if (cacheRootOpacity && id === scene.rootId && node.kind === "application-window")
+        style = { ...style, opacity: 1 };
       if (item.layout.hidden || style.visibility === "hidden") return;
       const rect = item.rect,
         content = item.contentRect;
@@ -1085,6 +1129,15 @@ export class SkiaPainter {
               shader.delete();
             }
           }
+          if (style.overlay && !style.ruledLines) {
+            // A wash over the whole fill, gradients included, in the fill's box.
+            // Not over a ruled-lines fill: the DOM's `background` shorthand for
+            // ruled paper has no layer for it (style-declarations.ts), so both
+            // renderers leave the overlay off there.
+            paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
+            paint.setColor(this.#color(style.overlay, foreground));
+            this.#fillBox(canvas, fillRect, style, paint);
+          }
           if (style.gridLines) this.#gridLines(canvas, rect, style, foreground);
           if (style.ruledLines)
             this.#ruledLines(canvas, rect, style, this.editor(id)?.scrollTop ?? 0, foreground);
@@ -1159,6 +1212,18 @@ export class SkiaPainter {
               const filters = [];
               const layerPaint = new this.kit.Paint();
               try {
+                if (layer.role === "base" && glyph.shadow) {
+                  const shadow = this.kit.ImageFilter.MakeDropShadow(
+                    GLYPH_DEFAULTS.shadowOffset,
+                    GLYPH_DEFAULTS.shadowOffset,
+                    GLYPH_DEFAULTS.shadowBlur,
+                    GLYPH_DEFAULTS.shadowBlur,
+                    this.#color(glyph.shadow, foreground),
+                    null,
+                  );
+                  filters.push(shadow);
+                  layerPaint.setImageFilter(shadow);
+                }
                 if (layer.role === "overlay") {
                   const h = GLYPH_DEFAULTS.overlayHalo;
                   for (const [dx, dy] of [
@@ -1195,7 +1260,7 @@ export class SkiaPainter {
             this.paintMirror?.(canvas, id, content);
           const rasterGlyph = node.kind === "icon" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
-            node.kind === "canvas"
+            node.kind === "canvas" || node.kind === "media-player"
               ? content.width > 0 && content.height > 0 && !canvas.quickReject(this.#rect(content))
                 ? (this.canvasImage?.(id) ?? null)
                 : null
@@ -1207,7 +1272,10 @@ export class SkiaPainter {
               height = raster.height();
             const fit = rasterGlyph
               ? "contain"
-              : (node.state.content.imageFit ?? style.objectFit ?? "fill");
+              : (node.state.content.mediaFit ??
+                node.state.content.imageFit ??
+                style.objectFit ??
+                "fill");
             let scaleX = content.width / width,
               scaleY = content.height / height;
             if (fit !== "fill") {
@@ -1226,6 +1294,18 @@ export class SkiaPainter {
               ? this.kit.ColorFilter.MakeMatrix([...BLUEPRINT_FILTERS[this.colorScheme()]])
               : null;
             if (filter) imagePaint.setColorFilter(filter);
+            const rasterShadow = rasterGlyph && node.state.content.glyph?.shadow;
+            const shadow = rasterShadow
+              ? this.kit.ImageFilter.MakeDropShadow(
+                  GLYPH_DEFAULTS.shadowOffset,
+                  GLYPH_DEFAULTS.shadowOffset,
+                  GLYPH_DEFAULTS.shadowBlur,
+                  GLYPH_DEFAULTS.shadowBlur,
+                  this.#color(rasterShadow, foreground),
+                  null,
+                )
+              : null;
+            if (shadow) imagePaint.setImageFilter(shadow);
             canvas.save();
             try {
               canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
@@ -1236,6 +1316,7 @@ export class SkiaPainter {
                 (node.kind === "canvas" &&
                   node.state.content.canvasSurface?.profile === "drawing") ||
                   rasterGlyph ||
+                  node.state.content.mediaPixelated ||
                   style.imageRendering === "pixelated" ||
                   style.imageRendering === "crisp-edges"
                   ? this.kit.FilterMode.Nearest
@@ -1247,39 +1328,14 @@ export class SkiaPainter {
               canvas.restore();
               imagePaint.delete();
               filter?.delete();
+              shadow?.delete();
             }
           }
           // A mask paints the widget in its foreground wherever the image is
           // opaque: the image contained and centred in the border box, as
           // the DOM's `mask: url() center/contain` over `currentColor`.
           if (style.maskImage) {
-            const mask = this.maskImage(id);
-            if (mask && rect.width > 0 && rect.height > 0) {
-              const width = mask.width(),
-                height = mask.height();
-              const scale = Math.min(rect.width / width, rect.height / height);
-              const left = rect.left + (rect.width - width * scale) / 2;
-              const top = rect.top + (rect.height - height * scale) / 2;
-              const tint = new this.kit.Paint();
-              const filter = this.kit.ColorFilter.MakeBlend(
-                this.kit.Color(...foreground.rgb, foreground.opacity),
-                this.kit.BlendMode.SrcIn,
-              );
-              tint.setColorFilter(filter);
-              try {
-                canvas.drawImageRectOptions(
-                  mask,
-                  this.kit.LTRBRect(0, 0, width, height),
-                  this.kit.LTRBRect(left, top, left + width * scale, top + height * scale),
-                  this.kit.FilterMode.Linear,
-                  this.kit.MipmapMode.None,
-                  tint,
-                );
-              } finally {
-                tint.delete();
-                filter.delete();
-              }
-            }
+            this.drawMask(id, canvas, rect, foreground);
           }
           if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);
           if (node.kind === "vector-canvas" && node.state.content.vectorCanvas)
@@ -1539,14 +1595,14 @@ export class SkiaPainter {
             // field centres its line in the box, as a native input does.
             const field = node.kind === "text-field" || node.kind === "text-area";
             const transparent = node.state.content.codeEditor?.transparentBackground === true;
+            // A code editor uses the selected code face and its type size.
+            const code = codeEditorType(transparent);
             const size =
               field && typeof style.typography?.size === "number"
                 ? style.typography.size
                 : field
                   ? 14
-                  : transparent
-                    ? EDITOR.transparentFontSize
-                    : EDITOR.fontSize;
+                  : code.size;
             // A field also sets its face and leading in its recipe's type (a
             // note pad's handwriting, whose ruled lines follow the leading).
             // A face the host does not bundle (Buzz's chat face) keeps the
@@ -1562,7 +1618,7 @@ export class SkiaPainter {
               ...(field && style.typography ? style.typography : {}),
               family:
                 node.kind === "code-editor"
-                  ? "mono"
+                  ? "code"
                   : face && this.text.hasFontFamily(face)
                     ? face
                     : "ui",
@@ -1573,7 +1629,7 @@ export class SkiaPainter {
                   (typeof leading === "object" && leading.unit === "px"))
                   ? leading
                   : node.kind === "code-editor" || transparent
-                    ? EDITOR.lineHeight
+                    ? code.lineHeight
                     : 1.4,
               align: style.typography?.align,
               ...(field && typeof style.typography?.letterSpacing === "number"
@@ -1637,7 +1693,12 @@ export class SkiaPainter {
               this.text.draw(
                 canvas,
                 item.inlineParagraph.text,
-                style.typography!,
+                {
+                  ...style.typography!,
+                  resolvedTextShadow: style.typography?.textShadow
+                    ? this.#color(style.typography.textShadow.color, foreground)
+                    : undefined,
+                },
                 content.left,
                 content.top,
                 content.width,
@@ -1655,6 +1716,9 @@ export class SkiaPainter {
                     );
                   },
                 },
+                null,
+                this.#selectionFill(id, foreground),
+                this.textPaintScope(id),
               );
             } finally {
               canvas.restore();
@@ -1670,7 +1734,12 @@ export class SkiaPainter {
               this.text.draw(
                 canvas,
                 item.text,
-                style.typography!,
+                {
+                  ...style.typography!,
+                  resolvedTextShadow: style.typography?.textShadow
+                    ? this.#color(style.typography.textShadow.color, foreground)
+                    : undefined,
+                },
                 textRect.left,
                 textRect.top,
                 textRect.width,
@@ -1697,6 +1766,8 @@ export class SkiaPainter {
                     }
                   : null,
                 item.textWrap ?? null,
+                this.#selectionFill(id, foreground),
+                this.textPaintScope(id),
               );
             } finally {
               canvas.restore();
@@ -1719,39 +1790,38 @@ export class SkiaPainter {
               !!style.radius,
             );
           }
-          for (const child of scene.paintChildren(id)) {
+          // Content scrolls beside the bars, which then paint in the gutter.
+          const gutterClip = item.scrollbarGutter !== undefined && ownOverflowClip;
+          if (gutterClip) {
+            canvas.save();
+            canvas.clipRect(
+              this.#rect(clientBoxRect(rect, style, item.scrollbarGutter)),
+              this.kit.ClipOp.Intersect,
+              false,
+            );
+          }
+          for (const child of cull?.children?.(id) ?? scene.paintChildren(id)) {
             const childNode = scene.get(child);
-            if (childNode.kind === "window-body" && frameBodies.has(child)) {
+            if (childNode.kind === "window-body" && isFrameBody(id, child)) {
               const viewport = layout.windowBodyViewport(child);
               canvas.save();
               try {
                 canvas.clipRect(this.#rect(viewport), this.kit.ClipOp.Intersect, false);
-                visit(child, foreground, thinScope || style.scrollbars === "thin");
+                visit(child, foreground);
               } finally {
                 canvas.restore();
               }
-            } else visit(child, foreground, thinScope || style.scrollbars === "thin");
+            } else visit(child, foreground);
           }
-          if (
-            style.scrollbar !== "none" &&
-            (item.layout.overflowX === "auto" ||
-              item.layout.overflowX === "scroll" ||
-              item.layout.overflowY === "auto" ||
-              item.layout.overflowY === "scroll")
-          ) {
+          if (gutterClip) canvas.restore();
+          if (item.scrollbarGutter) {
             const metrics = this.scrollMetrics(id);
             if (metrics)
               this.#scrollbars(
                 canvas,
                 paint,
                 metrics,
-                item.layout.overflowX ?? "visible",
-                item.layout.overflowY ?? "visible",
-                this.paperScrollbar()
-                  ? SCROLLBAR_DEFAULTS.paper.size
-                  : style.scrollbar === "thin" || thinScope || style.scrollbars === "thin"
-                    ? SCROLLBAR_DEFAULTS.thinSize
-                    : SCROLLBAR_DEFAULTS.size,
+                item.scrollbarGutter,
                 this.scrollbarHover(id),
               );
           }
@@ -1926,6 +1996,10 @@ export class SkiaPainter {
         scene.rootId,
         resolveThemeColor(WINDOW_FOREGROUND, palette, palette.foreground, this.colorScheme()),
       );
+    }
+    if (cull) {
+      this.#progressAnimating ||= progressAnimating;
+      return;
     }
     for (const id of this.#spins.keys()) if (!activeSpins.has(id)) this.#spins.delete(id);
     for (const id of this.#controlScalars.keys())

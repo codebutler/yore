@@ -12,6 +12,7 @@ import type { KeyStrokeSample, Widget } from "../../../gui/toolkit.ts";
 import type { DesignerControl } from "../../bindings/designer.ts";
 import { lineage, type ClassDesc, type EventDesc } from "../../bindings/define.ts";
 import { designRows } from "../../bindings/model.ts";
+import type { StateLooks, StateName } from "../state-looks.ts";
 
 export type PropValue = string | number | boolean | null;
 
@@ -33,6 +34,7 @@ export type PropSpec = PropSpecBase &
   (
     | { readonly kind: "text" }
     | { readonly kind: "multiline" }
+    | { readonly kind: "dockLayout" }
     | {
         readonly kind: "number";
         readonly min?: number;
@@ -81,6 +83,17 @@ export interface AnyControlInstance {
   };
   /** Set a stored value (and repaint). */
   set(prop: string, value: PropValue): void;
+  /** Show the control's state looks (Hover, Pressed, Selected, Focused) over
+   *  the widget's own state styles; `{}` shows the widget's own. Looks equal
+   *  to the ones shown paint nothing. In run mode call it once at build,
+   *  before program code runs: a later call discards state styles the code
+   *  made (`.hover`, `.selectedStyle`…). A form's builds call it with the
+   *  control's stored looks. */
+  setStates(states: StateLooks): void;
+  /** Paint the widget as if it were in `state` (a designer's preview of that
+   *  state's look); `null` puts it back to what it really is. Confined to the
+   *  control's own widget. */
+  previewState(state: StateName | null): void;
   /** A stored value, live at run time (what the user typed or picked). */
   get(prop: string): PropValue;
   /** Hear one of the widget's own events (Click, Change, Input…) with the
@@ -159,8 +172,17 @@ export interface ControlType {
   /** A control with one slot per value of a list property (a TabbedPane's
    *  pages, one per tab): that property's key. Needs `container`. */
   readonly slotList?: string;
-  /** The stored values a new control named `name` starts with. */
+  /** The stored values a new control named `name` starts with. A derived
+   *  row (`DesignRow.derived`) has none: a new control stores nothing for it. */
   defaultProps(name: string): Record<string, PropValue>;
+  /** What every row reads on a control named `name` holding `props`: the
+   *  `defaultProps`, plus each derived row's value on a widget built from
+   *  the other rows (a tool Button with a glyph has no padding). Absent: no
+   *  derived rows, so `defaultProps` is it. */
+  propDefaults?(
+    props: Readonly<Record<string, PropValue>>,
+    name: string,
+  ): Record<string, PropValue>;
   build(
     mode: ControlMode,
     props: Readonly<Record<string, PropValue>>,
@@ -178,6 +200,16 @@ export interface ControlType {
   /** Its controls are a row template, built once per item at run time (the
    *  Repeater, F16 § 6): they are not members of the form. Needs `container`. */
   readonly repeats?: true;
+}
+
+/** What a control's rows read when nothing was set on them: its type's
+ *  `propDefaults` for the values it holds, else the plain `defaultProps`. */
+export function effectiveDefaults(
+  kind: Pick<ControlType, "defaultProps" | "propDefaults">,
+  props: Readonly<Record<string, PropValue>>,
+  name: string,
+): Record<string, PropValue> {
+  return kind.propDefaults ? kind.propDefaults(props, name) : kind.defaultProps(name);
 }
 
 /** Design props that are ControlSpec fields, not stored values: the name,

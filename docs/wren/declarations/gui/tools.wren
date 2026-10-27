@@ -96,7 +96,7 @@ record PropertySection {
 }
 
 record PropertySpec {
-  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "formula" or "font" or "icon" or "list" or "path"
+  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "formula" or "font" or "icon" or "list" or "path" or "dockLayout"
   min as Num or Null
   max as Num or Null
   step as Num or Null
@@ -240,7 +240,7 @@ class Tools {
 // each value cell its own editor. Give it `sections` (the rows) and `values`
 // (by key); it reports every change as an `onEdit` of `{ key, value, phase
 // }`.
-class PropertyGrid is Box {
+class PropertyGrid is Widget {
   // An empty grid. `persistKey` stores the name column's width and the
   // description pane's height under that key.
   construct new()
@@ -330,6 +330,10 @@ class PropertyGrid is Box {
   // typing it would (one `commit` edit).
   pathPicked(key as String, path as String) as PropertyGrid
 
+  // The answer to `onEditValue`: commits `value` as the row's value (one
+  // `commit` edit).
+  valueEdited(key as String, value as String) as PropertyGrid
+
   // Keys whose rows render blank because the selection disagrees on them. An
   // edit to a blank row still emits normally, so the caller can apply it to
   // every selected object.
@@ -396,6 +400,12 @@ class PropertyGrid is Box {
   // handler, path rows are a plain text field — give it before the sections.
   onPickPath(fn as Fn(PropertyPathRequest))
 
+  // A `dockLayout` row's "…" button (or Enter on the row) was pressed: open
+  // an editor, then hand the result to `valueEdited` (nothing, when the user
+  // cancelled). Without a handler, such rows are multi-line text — give it
+  // before the sections.
+  onEditValue(fn as Fn(PropertyValueRequest))
+
   // The user moved to another row (or a rebuild dropped the selected one:
   // null).
   onSelect(fn as Fn(PropertyGridSelectEvent))
@@ -405,7 +415,7 @@ class PropertyGrid is Box {
 // options area underneath. Selection is value-only: the palette shows the
 // tool `value` names and reports a pick with `onPick`; the app decides and
 // sets `value` back. Arrow keys move between the buttons.
-class ToolPalette is Box {
+class ToolPalette is Widget {
   // An empty palette; give it `groups`.
   construct new()
 
@@ -545,7 +555,7 @@ class ToolPalette is Box {
 // backdrop, with optional resize handles. The size is the program's: a handle
 // drag reports proposals, and the program applies a commit by setting
 // `surfaceSize`.
-class Artboard is Box {
+class Artboard is Widget {
   // An empty backdrop; give it a `surface` and a `surfaceSize`.
   construct new()
 
@@ -611,7 +621,7 @@ class Artboard is Box {
 // designer: the chrome real windows wear, drawn around the designer's
 // surface. It is not a window; a press on its titlebar is reported, and
 // nothing acts. An `Artboard` makes one around its surface (`windowFrame`).
-class WindowFramePreview is Box {
+class WindowFramePreview is Widget {
   // The chrome to draw. A title-only change retitles in place.
   look(look as WindowFrameLook) as WindowFramePreview
 
@@ -688,7 +698,7 @@ class WindowFrameInsets(of T as WindowFramePreview) {
 // Dockable panels around one fixed work area, as in an IDE: the user drags a
 // panel by its header to dock it beside another, tab it, pin it to an edge or
 // float it; closed panels come back from the View menu (`viewMenu`).
-class DockLayout is Box {
+class DockLayout is Widget {
   // An empty layout: give it `panel`s and a `center`.
   construct new()
 
@@ -834,6 +844,10 @@ class DockLayout is Box {
   // The current mode's arrangement.
   value() as DockLayoutValue
 
+  // The current mode's arrangement as text, the form `startupLayout` takes: a
+  // designer that let the user arrange the panels stores it.
+  layoutText() as String
+
   // Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps
   // its own arrangement; switching moves the live panel content into the
   // other arrangement — content is never rebuilt.
@@ -938,7 +952,7 @@ class DockTree {
 // widget is asked for when the item first appears (`onItemNeeded` →
 // `itemContent`) and kept while the item's id and `contentKey` stay. An
 // `Artboard` makes one (`designSurface`) and shows it as its surface.
-class DesignSurface is Box {
+class DesignSurface is Widget {
   // The artboard's size, in pixels.
   surfaceSize as DesignSize
 
@@ -1133,7 +1147,7 @@ class DesignSurface is Box {
 // owns the list (`tabs`), the strip reports presses, closes and drags as
 // requests, and each tab's pane is built the first time it is in front
 // (`onPaneNeeded` → `paneContent`), then kept while it is hidden.
-class DocumentTabs is Box {
+class DocumentTabs is Widget {
   // An empty strip: give it `tabs`.
   construct new()
 
@@ -1246,7 +1260,7 @@ class DocumentTabs is Box {
 // edge, or split from its menu, starts a new group; each tab's pane is built
 // the first time it shows (`onPaneNeeded` → `paneContent`) and kept, moving
 // with its tab, while it is hidden.
-class DocumentLayout is Box {
+class DocumentLayout is Widget {
   // An empty layout. Layouts made with one `key` take each other's tabs
   // (across windows); with a `persistKey` it remembers its arrangement.
   construct new()
@@ -1443,6 +1457,19 @@ class PropertyPathRequest(of T as PropertyGrid) {
   key as String
 
   // The row's current value, where a picker may start.
+  current as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A row the host edits in a window of its own (a `dockLayout` row's "…",
+// `onEditValue`).
+class PropertyValueRequest(of T as PropertyGrid) {
+  // The row's key: answer with `valueEdited(key, value)`.
+  key as String
+
+  // The row's current value, where the editor starts.
   current as String
 
   // The object the event happened to: the one whose handler or block it is.

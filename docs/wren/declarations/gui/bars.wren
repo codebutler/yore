@@ -56,7 +56,7 @@ class StatusToggle is Button {
 // The back/forward (and home) cluster of a browsing toolbar. Its buttons
 // report `onBack`, `onForward` and `onHome`; `backEnabled` and
 // `forwardEnabled` grey them out when there is nowhere to go.
-class NavGroup is Box {
+class NavGroup is Widget {
   // Makes the cluster.
   construct new()
 
@@ -120,7 +120,7 @@ class NavGroup is Box {
 
 // A thin vertical rule between groups of toolbar buttons. In an overflowed
 // toolbar it becomes a menu separator.
-class ToolbarSeparator is Box {
+class ToolbarSeparator is Widget {
   // Makes a separator.
   construct new()
 }
@@ -131,7 +131,7 @@ class ToolbarSeparator is Box {
 // click (or, on a tab strip, an arrow key) changes it and reports the new one
 // through `onChange`. A strip over panes that should read as one framed
 // control is a `TabbedPane`.
-class Segmented is Box {
+class Segmented is Widget {
   // Makes the control over `options` (for "icons", List and Icons when none
   // are given), the first selected.
   construct new()
@@ -219,14 +219,14 @@ class Segmented is Box {
 // A row of tool buttons along the top of a window. When the window is too
 // narrow, the trailing buttons move into a » menu at its end and come back
 // when there is room.
-class Toolbar is Box {
+class Toolbar is Widget {
   // Makes an empty toolbar.
   construct new()
 }
 
 // The strip along the bottom of a window: status text, counts, small toggles.
 // Every window footer is one.
-class StatusBar is Box {
+class StatusBar is Widget {
   // Makes an empty status bar.
   construct new()
 }

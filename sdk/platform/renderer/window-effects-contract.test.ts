@@ -65,6 +65,20 @@ describe("window-effects platform seam", () => {
     expect(play).toBeGreaterThan(show);
   });
 
+  test("the shared reveal policy leaves a minimized window to its restore", () => {
+    // Skia's host animates every tree it is given; a document window mounted
+    // minimized used to arrive twice (mount, then show).
+    const actions = readFileSync(
+      new URL("../../system/windows/internal/window-actions.ts", import.meta.url),
+      "utf8",
+    );
+    const start = actions.indexOf("function playRevealEffect");
+    const body = actions.slice(start, actions.indexOf("function requestAttention", start));
+    const filter = body.indexOf("frameState().minimized");
+    expect(filter).toBeGreaterThan(-1);
+    expect(body.indexOf("host.reveal(effectMembers(arriving)")).toBeGreaterThan(filter);
+  });
+
   test("window-manager policy starts wobble on drag and resize", () => {
     const wm = readFileSync(
       new URL("../../system/windows/internal/index.ts", import.meta.url),

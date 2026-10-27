@@ -5,6 +5,7 @@
 // block, or Wrench's row template over `WrenchRepeat_`).
 
 import { Style } from "../style.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -20,6 +21,12 @@ import { Widget, accentColor } from "./widget.ts";
 
 /** Which way a Repeater stacks its rows. */
 export type RepeaterDirection = "column" | "row";
+
+interface RepeaterFrame {
+  frame: Box;
+  row: WidgetNode;
+  index: number;
+}
 
 /**
  * A list of rows the program builds itself: one child per item, laid out
@@ -60,8 +67,12 @@ export type RepeaterDirection = "column" | "row";
 export class Repeater extends Widget {
   #virtual = false;
   #allRows: WidgetNode[] = [];
+  #lazyItems: readonly unknown[] | null = null;
+  #makeRow: ((item: unknown, index: number) => WidgetNode) | null = null;
+  readonly #lazyCount = signal(0);
+  readonly #selectedLazyIndex = signal<number | null>(null);
   #spacer: Box | null = null;
-  #frames: Array<{ frame: Box; row: WidgetNode; index: number }> = [];
+  #frames: RepeaterFrame[] = [];
   #visibleRows: WidgetNode[] = [];
   #windowEnd = 0;
   #scrollTop = 0;
@@ -89,7 +100,7 @@ export class Repeater extends Widget {
   readonly #activate: ((index: number) => void)[] = [];
   /** "No items" while it has no rows. */
   readonly #emptyNote = new EmptyNote(
-    () => this.#rows.get().length === 0,
+    () => (this.#lazyItems ? this.#lazyCount.get() : this.#rows.get().length) === 0,
     (note) => {
       this.relative();
       super.append(note);
@@ -116,9 +127,7 @@ export class Repeater extends Widget {
     this.onScrollEvent((event) => {
       if (!this.#virtual || event.id !== this.id) return;
       this.#scrollTop = Math.max(0, event.top);
-      this.#viewportHeight = event.height;
       this.#scrollLeft = Math.max(0, event.left);
-      this.#viewportWidth = event.width;
       this.#renderWindow();
     });
     this.onResize((event) => {
@@ -145,7 +154,7 @@ export class Repeater extends Widget {
               this.#virtual ? this.#rowEstimate : (rows[0]?.measure().height ?? 0),
             )
           : 1;
-      const next = listNavigationIndex(key, current, rows.length, page);
+      const next = listNavigationIndex(key, current, this.#rowCount(), page);
       if (next < 0) return { type: "consume" };
       this.#pick(next);
       if (this.#virtual) this.#revealVirtual(next);
@@ -159,8 +168,14 @@ export class Repeater extends Widget {
       effect(() => {
         if (!this.#selectable.get()) return;
         const picked = this.#selectedRow.get();
+        const lazyPicked = this.#selectedLazyIndex.get();
         for (const row of this.#virtual ? this.#visibleRows : this.#rows.get())
-          if (row instanceof Widget) row.selected(row === picked);
+          if (row instanceof Widget)
+            row.selected(
+              this.#lazyItems
+                ? this.#frames.some((frame) => frame.row === row && frame.index === lazyPicked)
+                : row === picked,
+            );
       }),
     );
     this.own(() => {
@@ -176,9 +191,16 @@ export class Repeater extends Widget {
         frame.remove(row);
         frame.dispose();
       }
+      if (this.#lazyItems && row.lifecycle !== "disposed") row.dispose();
     }
     this.#frames = [];
     this.#visibleRows = [];
+  }
+
+  #rowCount(): number {
+    return (
+      this.#lazyItems?.length ?? (this.#virtual ? this.#allRows.length : this.#rows.get().length)
+    );
   }
 
   #startVirtual(rows: readonly WidgetNode[]): void {
@@ -210,22 +232,40 @@ export class Repeater extends Widget {
     const first = this.#indexAt(position);
     const last = this.#indexAt(position + (viewport || 12 * this.#rowEstimate));
     const start = Math.max(0, first - 4);
-    const end = Math.min(this.#allRows.length, last + 5);
+    const end = Math.min(this.#rowCount(), last + 5);
     this.#windowEnd = end;
-    if (
-      this.#frames.length === end - start &&
-      this.#frames.every(({ row }, offset) => row === this.#allRows[start + offset])
-    ) {
-      this.#frames.forEach(({ frame }, offset) =>
-        horizontal
-          ? frame.left(this.#offset(start + offset))
-          : frame.top(this.#offset(start + offset)),
-      );
-      return;
+    const retained = new Map<number, RepeaterFrame>();
+    for (const entry of this.#frames) {
+      const { frame, row, index } = entry;
+      if (
+        frame.lifecycle !== "disposed" &&
+        index >= start &&
+        index < end &&
+        (this.#lazyItems !== null || row === this.#allRows[index])
+      ) {
+        retained.set(index, entry);
+        continue;
+      }
+      if (frame.lifecycle !== "disposed") {
+        frame.remove(row);
+        frame.dispose();
+      }
+      if (this.#lazyItems && row.lifecycle !== "disposed") row.dispose();
     }
-    this.#releaseFrames();
+    this.#frames = [];
+    this.#visibleRows = [];
     for (let index = start; index < end; index++) {
-      const row = this.#allRows[index]!;
+      const existing = retained.get(index);
+      if (existing) {
+        if (horizontal) existing.frame.left(this.#offset(index));
+        else existing.frame.top(this.#offset(index));
+        this.#frames.push(existing);
+        this.#visibleRows.push(existing.row);
+        continue;
+      }
+      const row = this.#lazyItems
+        ? this.#makeRow!(this.#lazyItems[index], index)
+        : this.#allRows[index]!;
       const frame = horizontal
         ? new Box().absolute().left(this.#offset(index)).top(0)
         : new Box().absolute().left(0).right(0).top(this.#offset(index));
@@ -239,7 +279,11 @@ export class Repeater extends Widget {
       this.#frames.push({ frame, row, index });
       this.#visibleRows.push(row);
       if (this.#selectable.get() && row instanceof Widget)
-        row.selected(row === this.#selectedRow.get());
+        row.selected(
+          this.#lazyItems
+            ? index === this.#selectedLazyIndex.get()
+            : row === this.#selectedRow.get(),
+        );
     }
   }
 
@@ -264,7 +308,7 @@ export class Repeater extends Widget {
   #sizeSpacer(): void {
     const total = Math.max(
       0,
-      this.#offset(this.#allRows.length) - (this.#allRows.length ? this.#rowGap() : 0),
+      this.#offset(this.#rowCount()) - (this.#rowCount() ? this.#rowGap() : 0),
     );
     if (this.#direction.get() === "row") this.#spacer?.w(total).h("100%");
     else this.#spacer?.h(total).w("100%");
@@ -295,12 +339,12 @@ export class Repeater extends Widget {
   #resetMeasurements(): void {
     this.#measured.clear();
     let capacity = 1024;
-    while (capacity < this.#allRows.length) capacity *= 2;
+    while (capacity < this.#rowCount()) capacity *= 2;
     this.#heightDeltas = new Float64Array(capacity + 1);
   }
 
   #ensureMeasureCapacity(): void {
-    if (this.#allRows.length < this.#heightDeltas.length) return;
+    if (this.#rowCount() < this.#heightDeltas.length) return;
     const prior = new Map(this.#measured);
     this.#resetMeasurements();
     for (const [index, size] of prior) this.#storeMeasurement(index, size);
@@ -318,7 +362,7 @@ export class Repeater extends Widget {
 
   #indexAt(offset: number): number {
     let low = 0;
-    let high = this.#allRows.length;
+    let high = this.#rowCount();
     while (low < high) {
       const mid = (low + high) >>> 1;
       if (this.#offset(mid + 1) - this.#rowGap() <= offset) low = mid + 1;
@@ -358,6 +402,12 @@ export class Repeater extends Widget {
   }
 
   #pick(index: number): void {
+    if (this.#lazyItems) {
+      if (index === this.#selectedLazyIndex.get()) return;
+      this.#selectedLazyIndex.set(index);
+      this.#fireChange();
+      return;
+    }
     const row = this.#rows.get()[index] ?? null;
     if (row === this.#selectedRow.get()) return;
     this.#selectedRow.set(row);
@@ -389,7 +439,45 @@ export class Repeater extends Widget {
     }
   }
 
+  /** Replaces the rows with data and an on-request row builder. The builder
+   * runs only for the visible window; rows are disposed on exit. The eager
+   * child API remains available separately for callers that own row widgets. */
+  data<T>(items: readonly T[], makeRow: (item: T, index: number) => WidgetNode): this {
+    const started = performance.now();
+    this.#releaseFrames();
+    for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
+    this.#lazyItems = null;
+    this.#startVirtual([]);
+    this.#lazyItems = items;
+    this.#makeRow = makeRow as (item: unknown, index: number) => WidgetNode;
+    this.#selectedRow.set(null);
+    this.#selectedLazyIndex.set(null);
+    this.#lazyCount.set(items.length);
+    this.#resetMeasurements();
+    this.#sizeSpacer();
+    this.#renderWindow();
+    flagLog(
+      "yore.collections.itemDebug",
+      "collections-items",
+      "Repeater.data",
+      items.length,
+      "items",
+      Math.round(performance.now() - started),
+      "ms",
+      this.#frames.length,
+      "realized",
+    );
+    return this;
+  }
+
   override replaceChildren(children: readonly WidgetNode[]): this {
+    if (this.#lazyItems) {
+      this.#releaseFrames();
+      this.#lazyItems = null;
+      this.#makeRow = null;
+      this.#lazyCount.set(0);
+      this.#selectedLazyIndex.set(null);
+    }
     if (this.#virtual || children.length > 100) {
       this.#releaseFrames();
       const keep = new Set(children);
@@ -410,6 +498,8 @@ export class Repeater extends Widget {
   }
 
   override append(child: WidgetNode): this {
+    if (this.#lazyItems && !this.#replacing)
+      throw new Error("use data() to update a data-backed Repeater");
     if (this.#virtual && !this.#replacing) {
       this.#allRows.push(child);
       this.#ensureMeasureCapacity();
@@ -429,6 +519,8 @@ export class Repeater extends Widget {
   }
 
   override insert(child: WidgetNode, index: number): this {
+    if (this.#lazyItems && !this.#replacing)
+      throw new Error("use data() to update a data-backed Repeater");
     if (this.#virtual && !this.#replacing) {
       this.#allRows.splice(index, 0, child);
       this.#resetMeasurements();
@@ -444,6 +536,8 @@ export class Repeater extends Widget {
   }
 
   override remove(child: WidgetNode): boolean {
+    if (this.#lazyItems && !this.#replacing)
+      throw new Error("use data() to update a data-backed Repeater");
     if (this.#virtual && !this.#replacing) {
       const index = this.#allRows.indexOf(child);
       if (index < 0) return false;
@@ -541,6 +635,12 @@ export class Repeater extends Widget {
    * when the rows reorder, and clears when the row leaves.
    */
   selectedIndex(index: number | null): this {
+    if (this.#lazyItems) {
+      this.#selectedLazyIndex.set(
+        index !== null && index >= 0 && index < this.#rowCount() ? index : null,
+      );
+      return this;
+    }
     const row = index === null ? null : (this.#rows.get()[index] ?? null);
     this.#selectedRow.set(row);
     return this;
@@ -548,6 +648,7 @@ export class Repeater extends Widget {
 
   /** The index of the picked row, or null. */
   getSelectedIndex(): number | null {
+    if (this.#lazyItems) return this.#selectedLazyIndex.get();
     const row = this.#selectedRow.get();
     if (!row) return null;
     const index = this.#rows.get().indexOf(row);

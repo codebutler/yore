@@ -452,6 +452,29 @@ function sampleProgressClock(target: SkiaTarget): number {
   return now;
 }
 
+/** A command-stream Canvas's replay state (see `SkiaTree.drawingCanvases`). */
+interface SkiaDrawingCanvas {
+  surface: SkiaDrawingSurface | null;
+  image: Image | null;
+  due: boolean;
+  pending: DrawingPicture | null;
+}
+
+/** A worker-owned Canvas surface (see `SkiaTree.workerCanvases`). */
+interface SkiaWorkerCanvas {
+  readonly lease: SkiaWorkerSurfaceLease;
+  image: Image | null;
+  due: boolean;
+  /** The tree the Canvas is in now: a re-parented Canvas changes trees. */
+  owner: SkiaTree;
+}
+
+/** Worker and stream canvases a tree released for another root to adopt. */
+interface SkiaReleasedCanvas {
+  readonly worker?: SkiaWorkerCanvas;
+  readonly drawing?: SkiaDrawingCanvas;
+}
+
 /** What a display list is charged when its host cannot size it. */
 const DISPLAY_LIST_FALLBACK_BYTES = 256 * 1024;
 
@@ -482,24 +505,13 @@ export class SkiaTree {
   /** Canvases sampled by the painter during this composition, including mirrors. */
   readonly presentedCanvases = new Set<WidgetId>();
   /** Renderer-owned replay surfaces; their callbacks follow presentation. */
-  readonly drawingCanvases = new Map<
-    WidgetId,
-    {
-      surface: SkiaDrawingSurface | null;
-      image: Image | null;
-      due: boolean;
-      pending: DrawingPicture | null;
-    }
-  >();
+  readonly drawingCanvases = new Map<WidgetId, SkiaDrawingCanvas>();
   /** Renderer-owned backings for persistent drawings and pixel blits. */
   readonly canvasSurfaces = new Map<WidgetId, SkiaCanvasSurface>();
   /** Worker-owned Canvas surfaces: the lease, the frame on screen, and
    *  whether a frame callback is owed (delivered after the next frame that
    *  presents this tree, so a window nobody shows parks its worker). */
-  readonly workerCanvases = new Map<
-    WidgetId,
-    { readonly lease: SkiaWorkerSurfaceLease; image: Image | null; due: boolean }
-  >();
+  readonly workerCanvases = new Map<WidgetId, SkiaWorkerCanvas>();
   readonly contextMenuListeners = new Set<{
     readonly handler: WindowFrameContextHandler;
   }>();
@@ -1005,6 +1017,7 @@ export class SkiaTree {
   #pictureOrigin = { left: 0, top: 0 };
   #pictureMisses = 0;
   #pictureStale = true;
+  #bulkPictureHold: { since: number; frames: number } | null = null;
   #paintRevision = 0;
   #layoutRevision = 0;
 
@@ -1052,12 +1065,30 @@ export class SkiaTree {
   #pictureExtents: Map<WidgetId, PaintExtent> | null = null;
   #pictureIndex: PaintExtentIndex | null = null;
   #pictureSceneNodes: Map<WidgetId, Pick<SceneNode, "state" | "children">> | null = null;
+  /** Parents whose last presented picture had a large child list. Detached
+   *  nodes can remain retained, so the changed-ID count alone misses a clear. */
+  readonly #pictureLargeChildren = new Set<WidgetId>();
   #layoutDamageIds: Set<WidgetId> | null = null;
   #pictureFullLayoutRevision = 0;
   #pictureSnapshotGeneration = 0;
   /** Only atlas variants sampled by this window can invalidate its raster. */
   #pictureAtlasVersions = new Map<string, number>();
   #pictureAtlasCheckedRevision = 0;
+
+  #rememberLargeChildren(changed?: ReadonlySet<WidgetId> | null): void {
+    if (changed === undefined || changed === null) {
+      this.#pictureLargeChildren.clear();
+      this.scene.walk((node) => {
+        if (node.children.length > 128) this.#pictureLargeChildren.add(node.id);
+      });
+      return;
+    }
+    for (const id of changed) {
+      if (this.scene.has(id) && this.scene.get(id).children.length > 128)
+        this.#pictureLargeChildren.add(id);
+      else this.#pictureLargeChildren.delete(id);
+    }
+  }
 
   /** Index a completed picture in the next task, off its recording frame.
    * A patch that beats this task takes the safe full-record fallback. */
@@ -1413,6 +1444,50 @@ export class SkiaTree {
       this.#drawCachedPicture(canvas);
       return;
     }
+    const previousScene = (this.#pictureInputs as { scene?: number } | null)?.scene;
+    const sceneChanges =
+      previousScene === undefined ? undefined : this.scene.changesSince(previousScene);
+    // A truncated change log is the largest kind of backlog, not an empty one.
+    const bulkChange =
+      sceneChanges !== undefined &&
+      (sceneChanges === null ||
+        sceneChanges.size > 128 ||
+        [...sceneChanges].some(
+          (id) =>
+            this.#pictureLargeChildren.has(id) ||
+            (this.scene.has(id) && this.scene.get(id).children.length > 128),
+        ));
+    const pendingBulkLayout =
+      bulkChange && this.layout instanceof ThreadedSceneLayout && !this.layout.current;
+    if (pendingBulkLayout) {
+      const canHold =
+        this.cachedPicture &&
+        !this.#pictureStale &&
+        !this.motionActive &&
+        !this.painter.animating &&
+        this.windowMirrors.size === 0 &&
+        pictureCachingEnabled();
+      const now = performance.now();
+      if (canHold) {
+        const hold = (this.#bulkPictureHold ??= { since: now, frames: 0 });
+        if (hold.frames < 8 && now - hold.since < 250) {
+          // Show the last complete picture for at most a few frames while the
+          // worker places new children. A continuously changing window must
+          // eventually present the new scene even if no reply wins a frame.
+          hold.frames++;
+          this.#drawCachedPicture(canvas);
+          return;
+        }
+        noteDamageDebug(this.scene.rootId, "bulk picture hold expired", {
+          frames: hold.frames,
+          ms: Math.round(now - hold.since),
+        });
+      }
+      this.#bulkPictureHold = null;
+      // The hold expired (or this window paints directly): complete the
+      // pending layout before recording, never expose half-restored children.
+      this.exactLayout(() => this.flush());
+    } else this.#bulkPictureHold = null;
     // A threaded window whose first layout has not landed draws nothing yet.
     if (!this.layout.has(this.scene.rootId)) return;
     const rect = this.layout.get(this.scene.rootId).rect;
@@ -1626,6 +1701,7 @@ export class SkiaTree {
           this.#pictureAtlasCheckedRevision = maskCache.atlasRevision;
           if (sceneChange) {
             this.#pictureInputs = plainClone(inputs);
+            this.#rememberLargeChildren(sceneChanges);
             this.#pictureNodes = sceneChange.nodes;
             this.#pictureExtents = sceneChange.extents;
             this.#rememberPictureChrome();
@@ -1642,6 +1718,7 @@ export class SkiaTree {
     }
     if (reuse && sceneChange) {
       this.#pictureInputs = plainClone(inputs);
+      this.#rememberLargeChildren(sceneChanges);
       this.#pictureNodes = sceneChange.nodes;
       this.#pictureExtents = sceneChange.extents;
       this.#rememberPictureChrome();
@@ -1694,7 +1771,28 @@ export class SkiaTree {
         target.scale(scale, scale);
         target.translate(-origin.left, -origin.top);
         const drawnVariants = new Set<string>();
-        maskCache.collectAtlasVariants(drawnVariants, () => paint(target, undefined, true));
+        // A large structural edit invalidates the picture, but its thousands
+        // of offscreen children cannot affect pixels in this backing. Cull
+        // the re-recording against the backing's bounds using the new layout.
+        // The old picture's child index cannot be used: it predates inserts.
+        const cull: PaintCull | undefined = bulkChange
+          ? {
+              rect: {
+                left: origin.left,
+                top: origin.top,
+                right: origin.left + width / scale,
+                bottom: origin.top + height / scale,
+                width: width / scale,
+                height: height / scale,
+              },
+              extent: (id) => this.#paintExtent(id),
+            }
+          : undefined;
+        if (cull)
+          noteDamageDebug(this.scene.rootId, "bulk record cull", {
+            changed: sceneChanges?.size ?? "truncated",
+          });
+        maskCache.collectAtlasVariants(drawnVariants, () => paint(target, cull, true));
         this.cachedPicture = backing.makeImageSnapshot();
         this.#pictureContext = context;
         this.#pictureStale = false;
@@ -1702,6 +1800,7 @@ export class SkiaTree {
         this.#pictureScale = scale;
         this.#rememberPictureChrome();
         this.#pictureInputs = plainClone(inputs);
+        this.#rememberLargeChildren();
         this.#pictureAtlasVersions = new Map(
           [...drawnVariants].map((variant) => [variant, maskCache.atlasVersion(variant)]),
         );
@@ -2115,7 +2214,7 @@ export class SkiaTree {
     this.painter.drawMask = (id, canvas, rect, color) => this.masks.draw(id, canvas, rect, color);
     this.painter.scrollMetrics = (id) => {
       const offset = this.scrollPosition(id);
-      return { ...this.scrollMetrics(id), scrollLeft: offset.left, scrollTop: offset.top };
+      return { ...this.#paintScrollMetrics(id), scrollLeft: offset.left, scrollTop: offset.top };
     };
     this.painter.terminal = (id) => (this.isTerminal(id) ? this.terminal(id) : null);
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
@@ -3008,6 +3107,15 @@ export class SkiaTree {
    *  container's whole subtree; the painter asks every frame (#2026). */
   readonly #scrollMetrics = new Map<WidgetId, { key: string; metrics: ScrollerBox }>();
 
+  #paintScrollMetrics(id: WidgetId): ScrollerBox {
+    if (this.layout instanceof ThreadedSceneLayout && !this.layout.current) {
+      // Paint still shows the prior layout while its worker answer is pending.
+      // Commands and scroll input need current bounds and may settle instead.
+      return this.#scrollMetrics.get(id)?.metrics ?? Object.freeze(this.#measureScroll(id, true));
+    }
+    return this.scrollMetrics(id);
+  }
+
   scrollMetrics(id: WidgetId): ScrollerBox {
     let offsets = "";
     for (const [scroller, offset] of this.scrollOffsets)
@@ -3021,7 +3129,7 @@ export class SkiaTree {
     return metrics;
   }
 
-  #measureScroll(id: WidgetId): ScrollerBox {
+  #measureScroll(id: WidgetId, skipPending = false): ScrollerBox {
     const item = this.layout.get(id),
       offset = this.scrollOffsets.get(id);
     // The client box: content scrolls beside the bars, never under them.
@@ -3043,6 +3151,9 @@ export class SkiaTree {
     // Project each descendant once. An axis stops at its own nested scroll
     // container, but the other axis may still need to visit its children.
     const visit = (childId: WidgetId, x: boolean, y: boolean) => {
+      // Paint may use the prior shown layout while the worker places newly
+      // attached children; command reads instead demand their current boxes.
+      if (skipPending && !this.layout.has(childId)) return;
       const child = this.layout.get(childId);
       if (child.layout.hidden) return;
       // Transforms can extend scrollable overflow but cannot shrink its
@@ -3461,6 +3572,10 @@ export class SkiaWidgetRenderer
 {
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
+  /** Canvases released with `preserve` and not adopted yet; closed after a
+   *  microtask unless another root takes them (a full-screen overlay, a
+   *  floated panel). */
+  readonly #releasedCanvases = new Map<WidgetId, SkiaReleasedCanvas>();
   readonly #pointHitCache = new WeakMap<
     SkiaTree,
     {
@@ -3669,6 +3784,15 @@ export class SkiaWidgetRenderer
       "inserted-subtree",
       tree.target.videoMedia?.available() === true,
     );
+    // Ids a `preserve` release takes out of this tree: another root may adopt them.
+    const preserved = new Set<WidgetId>();
+    const collectPreserved = (id: WidgetId): void => {
+      if (!tree.scene.has(id)) return;
+      preserved.add(id);
+      for (const child of tree.scene.get(id).children) collectPreserved(child);
+    };
+    for (const patch of patches)
+      if (patch.type === "release" && patch.preserve) collectPreserved(patch.id);
     // A children patch can attach a previously detached subtree. The scene
     // change log names its root, but descendants' image, mask and media
     // leases were released while it was away from this window.
@@ -3882,6 +4006,8 @@ export class SkiaWidgetRenderer
     for (const id of progressIds) if (!tree.scene.has(id)) progressIds.delete(id);
     sliderStaging.complete();
     tree.widgetMotion.prune((id) => attachedSceneNode(tree, id) !== undefined);
+    this.#handOffCanvases(tree, preserved, (id) => attachedSceneNode(tree, id) !== undefined);
+    this.#adoptCanvases(tree, inserted);
     tree.syncCanvasSurfaces();
     if (!tree.scene.has(tree.scene.rootId)) return;
     if (tree.stopped) return;
@@ -3909,6 +4035,91 @@ export class SkiaWidgetRenderer
     this.#reconcileInput(tree);
     this.#reconcileFileDrag(tree, patches);
     if (paperAppearanceChanged && !tree.stopped) tree.invalidate();
+  }
+
+  /** Worker and stream canvases a `preserve` release took out of `tree` wait
+   *  one microtask for another root to adopt them, then close. */
+  #handOffCanvases(
+    tree: SkiaTree,
+    preserved: ReadonlySet<WidgetId>,
+    attached: (id: WidgetId) => boolean,
+  ): void {
+    for (const id of preserved) {
+      if (attached(id)) continue;
+      const worker = tree.workerCanvases.get(id);
+      const drawing = tree.drawingCanvases.get(id);
+      if (!worker && !drawing) continue;
+      tree.workerCanvases.delete(id);
+      tree.drawingCanvases.delete(id);
+      this.#parkCanvas(id, worker, drawing);
+    }
+  }
+
+  /** Hold a canvas's worker or stream state for one microtask, for a root
+   *  that takes the canvas in the same turn; close it if none does. */
+  #parkCanvas(
+    id: WidgetId,
+    worker: SkiaWorkerCanvas | undefined,
+    drawing: SkiaDrawingCanvas | undefined,
+  ): void {
+    this.#releasedCanvases.set(id, {
+      ...(worker ? { worker } : {}),
+      ...(drawing ? { drawing } : {}),
+    });
+    queueMicrotask(() => {
+      const released = this.#releasedCanvases.get(id);
+      if (!released) return;
+      this.#releasedCanvases.delete(id);
+      if (released.worker) closeWorkerCanvas(released.worker);
+      released.drawing?.image?.delete();
+      released.drawing?.surface?.dispose();
+    });
+  }
+
+  /** A worker or stream Canvas inserted into `tree` keeps the surface it had
+   *  in another root: the one a release handed off, or (when the new root
+   *  flushes before the old one) the one the old root still holds. */
+  #adoptCanvases(tree: SkiaTree, inserted: readonly RenderSnapshot[]): void {
+    const ids: WidgetId[] = [];
+    const collect = (snapshot: RenderSnapshot): void => {
+      if (snapshot.kind === "canvas") ids.push(snapshot.id);
+      for (const child of snapshot.children) collect(child);
+    };
+    for (const snapshot of inserted) collect(snapshot);
+    for (const id of ids) {
+      if (tree.workerCanvases.has(id) || tree.drawingCanvases.has(id)) continue;
+      const node = attachedSceneNode(tree, id);
+      if (node?.kind !== "canvas" || node.state.content.canvasSurface?.profile !== "worker")
+        continue;
+      let worker: SkiaWorkerCanvas | undefined;
+      let drawing: SkiaDrawingCanvas | undefined;
+      const released = this.#releasedCanvases.get(id);
+      if (released) {
+        this.#releasedCanvases.delete(id);
+        ({ worker, drawing } = released);
+      } else {
+        for (const other of this.#trees.values()) {
+          if (other === tree || other.stopped) continue;
+          worker = other.workerCanvases.get(id);
+          drawing = other.drawingCanvases.get(id);
+          if (!worker && !drawing) continue;
+          other.workerCanvases.delete(id);
+          other.drawingCanvases.delete(id);
+          break;
+        }
+      }
+      if (worker) {
+        worker.owner = tree;
+        tree.workerCanvases.set(id, worker);
+      }
+      if (drawing) {
+        // Its replay surface was made from the old root's target: start a new one.
+        drawing.surface?.dispose();
+        drawing.surface = null;
+        tree.drawingCanvases.set(id, drawing);
+      }
+      if (worker || drawing) tree.target.invalidate?.();
+    }
   }
 
   observeProgressMotion(tree: SkiaTree, reduced?: boolean): void {
@@ -4813,13 +5024,18 @@ export class SkiaWidgetRenderer
             throw new Error("Canvas: rendering control was already claimed");
           const host = tree.target.workerSurfaces;
           if (host?.painterSurfaces) {
+            let entry: SkiaWorkerCanvas | undefined;
+            // The entry's owner, not this tree: the Canvas may move to another root.
             const lease = host.open(
               Math.max(1, Math.floor(command.action.width)),
               Math.max(1, Math.floor(command.action.height)),
               "offscreen",
-              () => acceptWorkerCanvasFrame(tree, command.id),
+              () => {
+                if (entry) acceptWorkerCanvasFrame(entry.owner, command.id);
+              },
             );
-            tree.workerCanvases.set(command.id, { lease, image: null, due: false });
+            entry = { lease, image: null, due: false, owner: tree };
+            tree.workerCanvases.set(command.id, entry);
             return { type: "canvas-drawing", target: lease.transfer };
           }
           tree.drawingCanvases.set(command.id, {
@@ -4853,10 +5069,13 @@ export class SkiaWidgetRenderer
             throw new Error("Canvas: rendering control was already claimed");
           const width = Math.max(1, Math.floor(command.action.width));
           const height = Math.max(1, Math.floor(command.action.height));
-          const lease = host.open(width, height, command.action.context, () =>
-            acceptWorkerCanvasFrame(tree, command.id),
-          );
-          tree.workerCanvases.set(command.id, { lease, image: null, due: false });
+          let entry: SkiaWorkerCanvas | undefined;
+          // The entry's owner, not this tree: the Canvas may move to another root.
+          const lease = host.open(width, height, command.action.context, () => {
+            if (entry) acceptWorkerCanvasFrame(entry.owner, command.id);
+          });
+          entry = { lease, image: null, due: false, owner: tree };
+          tree.workerCanvases.set(command.id, entry);
           return { type: "canvas-transfer", transfer: lease.transfer };
         }
         if (command.action.type === "worker-frame-committed") {
@@ -9051,12 +9270,12 @@ export class SkiaWidgetRenderer
     tree.scrollbarPointers.clear();
     for (const canvas of tree.canvasSurfaces.values()) canvas.dispose();
     tree.canvasSurfaces.clear();
-    for (const drawing of tree.drawingCanvases.values()) {
-      drawing.image?.delete();
-      drawing.surface?.dispose();
-    }
+    // Worker and stream canvases wait a microtask for another root that takes
+    // them in this turn (one moved out of this root before it flushed the
+    // move); the rest close then.
+    for (const id of new Set([...tree.workerCanvases.keys(), ...tree.drawingCanvases.keys()]))
+      this.#parkCanvas(id, tree.workerCanvases.get(id), tree.drawingCanvases.get(id));
     tree.drawingCanvases.clear();
-    for (const worker of tree.workerCanvases.values()) closeWorkerCanvas(worker);
     tree.workerCanvases.clear();
     for (const editor of tree.editors.values()) editor.dispose();
     tree.editors.clear();

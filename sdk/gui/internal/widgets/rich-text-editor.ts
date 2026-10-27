@@ -151,6 +151,13 @@ export class RichTextEditor extends Widget {
   async #performEdit(operation: EditOperation): Promise<void> {
     if (this.lifecycle !== "mounted") return;
     const selection = this.selection() ?? untrack(() => this.#editSelection.get());
+    const before = operation === "paste" ? this.plainText() : null;
+    const selectionStillCurrent = () => {
+      if (this.lifecycle !== "mounted" || !this.#editable || this.plainText() !== before)
+        return false;
+      const current = this.selection();
+      return current?.from === selection?.from && current?.to === selection?.to;
+    };
     try {
       switch (operation) {
         case "undo":
@@ -176,7 +183,7 @@ export class RichTextEditor extends Widget {
           // The rich form too, so a Paste command keeps the formatting a
           // Copy command (or the copy key) put there, as the paste key does.
           const clipboard = await readEditClipboardRich();
-          if (this.lifecycle !== "mounted") break;
+          if (!selectionStillCurrent()) break;
           // The same verdict the paste key gets (an empty clipboard still
           // asks, so the program can explain itself).
           const verdict = this.#pasteHandler?.({
@@ -194,6 +201,7 @@ export class RichTextEditor extends Widget {
               html = "";
             } else html = verdict.insertHtml;
           } else if (!clipboard) break;
+          if (!selectionStillCurrent()) break;
           const result = this.#result({
             type: "paste-text",
             range: { from: selection.from, to: selection.to },

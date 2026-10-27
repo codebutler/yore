@@ -180,6 +180,16 @@ export const ButtonDesign: DesignerControl = {
       default: "standard",
     },
     {
+      key: "selected",
+      label: "Selected",
+      description:
+        "Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.",
+      kind: "boolean",
+      setter: "selected",
+      reader: "isSelected",
+      default: false,
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

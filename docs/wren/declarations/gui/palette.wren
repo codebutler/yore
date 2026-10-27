@@ -73,6 +73,10 @@ class QuickOpenItem {
   // Dim text after it (a symbol's class and file).
   detail as String or Null
 
+  // More text the query matches, never shown or marked (a preset's folder
+  // path). A match here ranks below a like match in the label.
+  keywords as String or Null
+
   // A glyph before it (the symbol's kind).
   icon as String or Null
 

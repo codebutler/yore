@@ -1,0 +1,24 @@
+docs/repros/rich-copy-perf.mjs
+  s_cf97d94310459e::t_caec84dbbc0e17 3,10-13,63-64,75,79-81,200
+  s_cf97d94310459e::t_85998d3c03f257 65-74,76-78,85-88,112-118,154-156
+  s_cf97d94310459e::t_52ae8bc13a932d 163-165
+  s_cf97d94310459e::t_4b83624fe5df2e 84,111,170
+blog/2026-10-27-the-clipboard-reply-was-the-next-pause.md
+  s_cf97d94310459e::t_1bafd6bd110136 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5c0cf766d138a884e0bc835dc6e3e7efcdb20100",
+  "prompts": {},
+  "sessions": {
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

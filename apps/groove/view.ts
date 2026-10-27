@@ -3,19 +3,22 @@
 import {
   Box,
   Button,
+  Command,
   Input,
   Menu,
   Select,
   StatusBar,
   Style,
   Text,
+  ToolbarItem,
   Toolbar,
   VectorCanvas,
   each,
+  type EditOperation,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { computed, effect, type ReadSignal } from "../../sdk/std/signal.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
@@ -80,52 +83,107 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
     .w(210)
     .bindValue(computed(() => String(e.active.get()?.program ?? 0)))
     .onChange((value) => e.instrument(Number(value)));
-  const toolbar = new Toolbar()
-    .gap(6)
-    .child(
-      new Button("Library…")
-        .look("tool")
-        .tooltip("Open a MIDI from your music library")
-        .onClick(options.library),
-    )
-    .child(
-      new Button()
-        .look("tool")
-        .icon("play")
-        .ariaLabel("Play or pause")
-        .tooltip("Play / pause (Space)")
-        .bindPressed(t.playing)
-        .onClick(() => void t.toggle()),
-    )
-    .child(
-      new Button()
-        .look("tool")
-        .icon("stop")
-        .ariaLabel("Stop and rewind")
-        .tooltip("Stop and rewind")
-        .onClick(() => {
-          t.stop();
-          e.cursor.set(0);
-          e.page.set(0);
-        }),
-    )
-    .child(
-      numberField(
-        "Tempo",
-        computed(() => short(e.bpm.get())),
-        e.tempo,
-        4,
-        1000,
-        1,
-      ),
-    )
-    .child(new Text().size(12).opacity(0.6).text("at cursor"))
-    .child(new Box().grow())
-    .child(
+  // ── Commands ──────────────────────────────────────────────────────────────
+  const libraryCommand = new Command("groove.library", "Music Library…")
+    .icon("music")
+    .group("File")
+    .tooltip("Open a MIDI from your music library")
+    .onRun(() => options.library());
+  const playCommand = new Command("groove.play", "Play / Pause")
+    .icon("play")
+    .group("Transport")
+    .tooltip("Play / pause")
+    .shortcut("space")
+    .bindChecked(t.playing)
+    .onRun(() => void t.toggle());
+  const stopCommand = new Command("groove.stop", "Stop and Rewind")
+    .icon("stop")
+    .group("Transport")
+    .tooltip("Stop and rewind")
+    .onRun(() => {
+      t.stop();
+      e.cursor.set(0);
+      e.page.set(0);
+    });
+  const selectToolCommand = new Command("groove.tool-select", "Select Tool")
+    .icon("cursor-minimal")
+    .group("Tool")
+    .indicator("radio")
+    .bindChecked(computed(() => roll.tool.get() === "select"))
+    .onRun(() => roll.tool.set("select"));
+  const drawToolCommand = new Command("groove.tool-draw", "Draw Tool")
+    .icon("pencil")
+    .group("Tool")
+    .indicator("radio")
+    .bindChecked(computed(() => roll.tool.get() === "draw"))
+    .onRun(() => roll.tool.set("draw"));
+  const octaveDownCommand = new Command("groove.octave-down", "Lower Octave")
+    .icon("arrow-down")
+    .group("View")
+    .onRun(() => e.topPitch.set(Math.max(35, e.topPitch.get() - 12)));
+  const octaveUpCommand = new Command("groove.octave-up", "Higher Octave")
+    .icon("arrow-up")
+    .group("View")
+    .onRun(() => e.topPitch.set(Math.min(127, e.topPitch.get() + 12)));
+  const deleteCommand = new Command("groove.delete", "Delete Notes")
+    .icon("trash")
+    .group("Edit")
+    .shortcut("delete", "backspace")
+    .bindEnabled(hasSelection)
+    .onRun(() => e.remove());
+  for (const command of [
+    libraryCommand,
+    playCommand,
+    stopCommand,
+    selectToolCommand,
+    drawToolCommand,
+    octaveDownCommand,
+    octaveUpCommand,
+    deleteCommand,
+  ])
+    cx.window.addCommand(command);
+  cx.window.titleCommands(["groove.library"]);
+
+  // The slot: the former top toolbar, in its order. The tempo field and the
+  // BEAT readout are widgets, so they are toolbar items.
+  cx.window.addToolbarItem(
+    new ToolbarItem("groove.tempo", "Tempo").content(
+      new Box()
+        .flexRow()
+        .items("center")
+        .gap(6)
+        .child(
+          numberField(
+            "Tempo",
+            computed(() => short(e.bpm.get())),
+            e.tempo,
+            4,
+            1000,
+            1,
+          ),
+        )
+        .child(new Text().size(12).opacity(0.6).text("at cursor")),
+    ),
+  );
+  cx.window.addToolbarItem(
+    new ToolbarItem("groove.beat", "Beat").content(
       new Text()
         .size(14)
         .bindText(computed(() => `BEAT ${short(e.cursor.get() / e.song.get().ppq + 1)}`)),
-    );
+    ),
+  );
+  cx.window.toolbar(
+    [
+      "groove.library",
+      "groove.play",
+      "groove.stop",
+      "groove.tempo",
+      "flexible-space",
+      "groove.beat",
+    ],
+    { id: "main" },
+  );
+
   const tracks = each(
     e.parts,
     (part) =>
@@ -192,18 +250,8 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
     .child(tracks);
   const controls = new Toolbar()
     .gap(5)
-    .child(
-      new Button("Select")
-        .look("tool")
-        .bindPressed(computed(() => roll.tool.get() === "select"))
-        .onClick(() => roll.tool.set("select")),
-    )
-    .child(
-      new Button("Draw")
-        .look("tool")
-        .bindPressed(computed(() => roll.tool.get() === "draw"))
-        .onClick(() => roll.tool.set("draw")),
-    )
+    .child(selectToolCommand.toolButton())
+    .child(drawToolCommand.toolButton())
     .child(instrument)
     .child(new Text("Snap").size(13))
     .child(
@@ -221,24 +269,41 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
         .onChange((v) => e.snap.set(Number(v))),
     )
     .child(new Box().grow())
-    .child(
-      new Button("Oct −")
-        .look("tool")
-        .ariaLabel("Lower octave")
-        .onClick(() => e.topPitch.set(Math.max(35, e.topPitch.get() - 12))),
-    )
-    .child(
-      new Button("Oct +")
-        .look("tool")
-        .ariaLabel("Higher octave")
-        .onClick(() => e.topPitch.set(Math.min(127, e.topPitch.get() + 12))),
-    );
+    .child(octaveDownCommand.toolButton())
+    .child(octaveUpCommand.toolButton());
   const canvas = new VectorCanvas()
     .ariaLabel("Piano roll")
     .grow()
     .minH(260)
     .onVectorPointer(roll.pointer);
   effect(() => canvas.scene(roll.scene()));
+  // Undo, Redo, the clipboard and Select All act on the piano roll while it
+  // has the focus. Undo and Redo are the document history the window answers
+  // for elsewhere, so each press goes to exactly one of them.
+  const historyTick = signal(0);
+  onCleanup(e.history.subscribe(() => historyTick.set(historyTick.get() + 1)));
+  canvas
+    .bindEditOperations(
+      computed(() => {
+        historyTick.get();
+        const operations: EditOperation[] = ["select-all", "paste"];
+        if (hasSelection.get()) operations.push("cut", "copy");
+        if (e.history.canUndo()) operations.push("undo");
+        if (e.history.canRedo()) operations.push("redo");
+        return operations;
+      }),
+    )
+    .onEditCommand((operation) => {
+      if (operation === "undo") e.history.undo();
+      else if (operation === "redo") e.history.redo();
+      else if (operation === "select-all")
+        e.selection.set(e.active.get()?.notes.map((n) => n.id) ?? []);
+      else if (operation === "copy") e.copy();
+      else if (operation === "cut") {
+        e.copy();
+        e.remove();
+      } else if (operation === "paste") e.paste();
+    });
   canvas.onRightClick((event) => {
     openContextMenu(
       event.x,
@@ -401,23 +466,11 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
         ),
     )
     .child(new Text().size(12).bindText(options.saveStatus));
+  // Transposing and moving the selection stay keys: nothing else claims the
+  // arrows. Everything else the keyboard did is a command or an edit operation.
   cx.window.onKey((key) => {
     if (key.inText) return;
-    const mod = key.ctrl || key.meta;
-    const lower = key.key.toLowerCase();
-    if (mod && lower === "z") {
-      if (key.shift) e.history.redo();
-      else e.history.undo();
-    } else if (mod && lower === "y") e.history.redo();
-    else if (mod && lower === "a") e.selection.set(e.active.get()?.notes.map((n) => n.id) ?? []);
-    else if (mod && lower === "c") e.copy();
-    else if (mod && lower === "x") {
-      e.copy();
-      e.remove();
-    } else if (mod && lower === "v") e.paste();
-    else if (key.key === " ") void t.toggle();
-    else if (key.key === "Delete" || key.key === "Backspace") e.remove();
-    else if (key.key === "ArrowUp" || key.key === "ArrowDown")
+    if (key.key === "ArrowUp" || key.key === "ArrowDown")
       e.update(
         e.selected.get().map((n) => ({
           id: n.id,
@@ -438,12 +491,8 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
     else return;
     key.consume();
   });
-  const root = cx.window
-    .flexCol()
-    .items("stretch")
-    .justify("start")
-    .children([toolbar, body, status]);
-  return { root };
+  const root = cx.window.flexCol().items("stretch").justify("start").children([body, status]);
+  return { root, canvas };
 }
 export function buildGrooveView(window: Window, options: GrooveViewOptions) {
   return mountView(window, (cx) => grooveView(cx, options));

@@ -80,3 +80,19 @@ test("Ctrl+Alt is AltGr: its character never matches by the physical key", async
   expect(chordMatches(parseChord("ctrl+alt+b"), altGr)).toBe(false);
   expect(chordMatches(parseChord("ctrl+alt+b"), { ...altGr, key: "b" })).toBe(true);
 });
+
+test("space names the space bar, which yields to typing", async () => {
+  const { chordMatches, parseChord, formatShortcut } = await import("./shortcuts.ts");
+  const press = (inText: boolean) => ({
+    key: " ",
+    ctrl: false,
+    meta: false,
+    alt: false,
+    shift: false,
+    inText,
+  });
+  expect(chordMatches(parseChord("space"), press(false))).toBe(true);
+  expect(chordMatches(parseChord("space"), press(true))).toBe(false);
+  expect(chordMatches(parseChord("mod+space"), { ...press(false), ctrl: true })).toBe(true);
+  expect(formatShortcut("space", "other")).toBe("Space");
+});

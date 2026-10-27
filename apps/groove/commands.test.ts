@@ -1,0 +1,201 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { blankSong } from "./midi-file.ts";
+import { createEditor } from "./model.ts";
+import { createTransport } from "./transport.ts";
+import { buildGrooveView } from "./view.ts";
+
+function recordingWindow(renderer = new RecordingRenderer()): Window {
+  const root = new Window({ frame: { name: "groove-commands", noResize: true } });
+  const mounted = root.mount(renderer, "groove-commands");
+  root.own(() => mounted.unmount());
+  windowSystem(root).reveal(false);
+  return root;
+}
+
+function build(window: Window, calls: string[] = []) {
+  const editor = createEditor(blankSong(), () => {});
+  const real = createTransport(editor);
+  const transport = { ...real, toggle: () => void calls.push("toggle") } as typeof real;
+  const view = buildGrooveView(window, {
+    editor,
+    transport,
+    saveStatus: signal("Saved"),
+    library: () => void calls.push("library"),
+    report: () => {},
+  });
+  return { editor, view, transport: real };
+}
+
+function press(
+  renderer: RecordingRenderer,
+  id: number,
+  key: string,
+  mods: Partial<{ ctrl: boolean; meta: boolean; shift: boolean }> = {},
+  inText = false,
+) {
+  return renderer.emit({
+    type: "key",
+    id,
+    kind: "down",
+    inText,
+    key,
+    code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
+    modifiers: { shift: false, ctrl: false, meta: false, alt: false, ...mods },
+    repeat: false,
+    composing: false,
+  });
+}
+
+const IDS = [
+  "groove.library",
+  "groove.play",
+  "groove.stop",
+  "groove.tool-select",
+  "groove.tool-draw",
+  "groove.octave-down",
+  "groove.octave-up",
+  "groove.delete",
+];
+
+test("Groove declares its commands, a title list and the old toolbar as the default slot", () => {
+  const win = build(recordingWindow()).view.root;
+  const ids = win.commands().map((c) => c.id);
+  for (const id of IDS) expect(ids).toContain(id);
+  expect(win.getTitleCommands()).toEqual(["groove.library"]);
+  expect(win.toolbarEntries()).toEqual([
+    "groove.library",
+    "groove.play",
+    "groove.stop",
+    "groove.tempo",
+    "flexible-space",
+    "groove.beat",
+  ]);
+  expect(win.toolbarItems().map((i) => i.id)).toEqual(["groove.tempo", "groove.beat"]);
+});
+
+test("labels, icons, groups and chords", () => {
+  const win = build(recordingWindow()).view.root;
+  const play = win.command("groove.play")!;
+  expect([play.getLabel(), play.getIcon(), play.getShortcuts()]).toEqual([
+    "Play / Pause",
+    "play",
+    ["space"],
+  ]);
+  expect(win.command("groove.stop")!.getLabel()).toBe("Stop and Rewind");
+  expect(win.command("groove.stop")!.getIcon()).toBe("stop");
+  expect(win.command("groove.library")!.getLabel()).toBe("Music Library…");
+  expect(win.command("groove.delete")!.getShortcuts()).toEqual(["delete", "backspace"]);
+});
+
+test("the play command is checked while the song plays", () => {
+  const { view, transport } = build(recordingWindow());
+  const play = view.root.command("groove.play")!;
+  expect(play.isChecked()).toBe(false);
+  (transport.playing as unknown as { set(v: boolean): void }).set(true);
+  expect(play.isChecked()).toBe(true);
+});
+
+test("the tool commands follow and set the piano roll's tool", () => {
+  const win = build(recordingWindow()).view.root;
+  const select = win.command("groove.tool-select")!;
+  const draw = win.command("groove.tool-draw")!;
+  const state = () => [select.isChecked(), draw.isChecked()];
+  const first = state();
+  expect(first[0] !== first[1]).toBe(true);
+  draw.run();
+  expect(state()).toEqual([false, true]);
+  select.run();
+  expect(state()).toEqual([true, false]);
+});
+
+test("the octave commands move the visible range within bounds", () => {
+  const { editor, view } = build(recordingWindow());
+  const down = view.root.command("groove.octave-down")!;
+  const up = view.root.command("groove.octave-up")!;
+  expect(editor.topPitch.get()).toBe(84);
+  down.run();
+  expect(editor.topPitch.get()).toBe(72);
+  for (let i = 0; i < 10; i++) down.run();
+  expect(editor.topPitch.get()).toBe(35);
+  for (let i = 0; i < 20; i++) up.run();
+  expect(editor.topPitch.get()).toBeLessThanOrEqual(127);
+});
+
+test("Space toggles playback once, but not while a text field has focus", () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const { view } = build(recordingWindow(renderer), calls);
+  press(renderer, view.canvas.id, " ");
+  expect(calls).toEqual(["toggle"]);
+  calls.length = 0;
+  // The tempo field (or any input) is a text field: typing a space is its own.
+  press(renderer, view.canvas.id, " ", {}, true);
+  expect(calls).toEqual([]);
+});
+
+test("Delete removes the selected notes once and is left alone with none", () => {
+  const renderer = new RecordingRenderer();
+  const { editor, view } = build(recordingWindow(renderer));
+  editor.add(0, 60);
+  editor.selection.set(editor.active.get()!.notes.map((n) => n.id));
+  const count = () => editor.active.get()!.notes.length;
+  expect(count()).toBe(1);
+  expect(view.root.command("groove.delete")!.isEnabled()).toBe(true);
+  press(renderer, view.canvas.id, "Delete");
+  expect(count()).toBe(0);
+  expect(view.root.command("groove.delete")!.isEnabled()).toBe(false);
+});
+
+test("with the piano roll focused, Copy and Paste run once and Undo uses the history", () => {
+  const host = recordingEnvironment(800);
+  const win = new Window({ frame: { name: "groove-edit" } });
+  const { editor, view } = build(win);
+  host.environment.mount(win);
+  win.setVisibility(true).activate();
+  const remove = addEditCommands(win);
+  try {
+    editor.add(0, 60);
+    const notes = () => editor.active.get()!.notes.length;
+    editor.selection.set(editor.active.get()!.notes.map((n) => n.id));
+    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: view.canvas.id, focused: true });
+    win.command("edit.copy")!.run();
+    win.command("edit.paste")!.run();
+    expect(notes()).toBe(2);
+    win.command("edit.undo")!.run();
+    expect(notes()).toBe(1);
+    win.command("edit.redo")!.run();
+    expect(notes()).toBe(2);
+    win.command("edit.select-all")!.run();
+    expect(editor.selection.get().length).toBe(2);
+    win.command("edit.cut")!.run();
+    expect(notes()).toBe(0);
+  } finally {
+    remove();
+    host.environment.dispose();
+  }
+});
+
+test("the titlebar menu is gone from the document config and the view", () => {
+  const index = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+  expect(index).not.toContain("extraMenuItems");
+  expect(index).not.toContain("titleMenu");
+  const view = readFileSync(new URL("./view.ts", import.meta.url), "utf8");
+  expect(view).not.toContain("win.menu(");
+  expect(view).not.toContain("installAuxiliaryTitleMenu");
+  // The window key handler keeps only the arrows; every other key it used to
+  // handle is a command chord or an edit operation now.
+  const handler = view.slice(
+    view.indexOf("cx.window.onKey("),
+    view.indexOf("const root = cx.window"),
+  );
+  expect(handler).toContain("ArrowUp");
+  for (const gone of ['" "', '"Delete"', '"Backspace"', '"z"', '"c"', '"v"', '"a"'])
+    expect(handler).not.toContain(gone);
+});

@@ -33,7 +33,7 @@ const MODIFIER_NAMES = new Set(["ctrl", "meta", "alt", "shift", "mod"]);
 
 /** Parse `[modifier+]*key`. If any `+`-separated prefix is NOT a known
  *  modifier, the whole string is a literal key — so bindings for "+" or "-"
- *  themselves work. */
+ *  themselves work. "space" names the space bar. */
 export function parseChord(chord: string): Chord {
   const out: Chord = { key: chord, ctrl: false, meta: false, alt: false, shift: false, mod: false };
   const parts = chord.toLowerCase().split("+");
@@ -41,6 +41,9 @@ export function parseChord(chord: string): Chord {
     for (const p of parts.slice(0, -1)) out[p as "ctrl" | "meta" | "alt" | "shift" | "mod"] = true;
     out.key = parts[parts.length - 1] || "+"; // trailing "+" ("mod++") is the plus key
   }
+  // The space bar's key is " ", which no chord can be written with (a blank
+  // chord is dropped), so it is spelled "space".
+  if (out.key.toLowerCase() === "space") out.key = " ";
   return out;
 }
 

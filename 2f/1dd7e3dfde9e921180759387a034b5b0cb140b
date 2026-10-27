@@ -1,0 +1,23 @@
+sdk/platform/renderer/scene-layout.test.ts
+  s_acccd57b8d17ec::t_adb2328b462a54 91-107
+sdk/platform/renderer/scene-layout.ts
+  s_acccd57b8d17ec::t_564721bb438e4d 928
+sdk/platform/renderer/skia-inline-paragraph-layout.test.ts
+  s_acccd57b8d17ec::t_6936698f8a049f 111-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f1dd7e3dfde9e921180759387a034b5b0cb140b",
+  "prompts": {},
+  "sessions": {
+    "s_acccd57b8d17ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-1a58-7f43-9a86-62985df208e8",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

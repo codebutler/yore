@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { recordingEnvironment } from "../test-environment.ts";
+import { Box } from "./widgets/box.ts";
 import {
   attachHostServices,
   hostServicesOf,
@@ -38,6 +39,15 @@ describe("host services", () => {
     attachHostServices(environment, services);
     services.widgetState = memoryWidgetState();
     expect(hostServicesOf(environment).widgetState).toBeUndefined();
+    environment.dispose();
+  });
+
+  test("they are attached before the environment mounts anything", () => {
+    const { environment } = recordingEnvironment(320, true, { host: null });
+    environment.mount(new Box());
+    expect(environment.mountedRoots).toBe(1);
+    expect(() => attachHostServices(environment, {})).toThrow(/before it mounts/);
+    expect(hostServicesOf(environment)).toEqual({});
     environment.dispose();
   });
 

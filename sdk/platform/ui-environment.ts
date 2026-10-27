@@ -106,11 +106,14 @@ export class UiEnvironment {
     return this.#hostServices ?? NO_HOST_SERVICES;
   }
 
-  /** Attach the host's services, once. The set is copied, so the caller
-   *  cannot change it afterwards. */
+  /** Attach the host's services, once, before anything is mounted (a widget
+   *  mounted earlier would have resolved none). The set is copied, so the
+   *  caller cannot change it afterwards. */
   attachHostServices(services: UiHostServices): void {
     if (this.#disposed) throw new Error("UI environment is disposed");
     if (this.#hostServices) throw new Error("UI environment already has host services");
+    if (this.#mounts.size)
+      throw new Error("UI environment host services must be attached before it mounts a root");
     this.#hostServices = Object.freeze({ ...services });
   }
 

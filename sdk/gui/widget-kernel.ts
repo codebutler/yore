@@ -183,6 +183,7 @@ export type {
 // Shared with the Tree's selection trace (sdk/gui/internal/widgets/tree.ts).
 const SELECT_DEBUG = "yore.tree.selectDebug";
 const PATCH_DEBUG = "yore.gui.patchDebug";
+const HOST_DEBUG = "yore.gui.hostDebug";
 // Reload after enabling: localStorage["yore.kernel.disposeDebug"] = "1".
 const DISPOSE_DEBUG = readPersistentValue("yore.kernel.disposeDebug") === "1";
 const DETACH_FOR_DISPOSAL = Symbol("widget.detachForDisposal");
@@ -329,10 +330,26 @@ function runEnvironmentHooks(pending: readonly WidgetNode[], environment: UiEnvi
     const hooks = node._environmentHooks;
     node._environmentHooks = null;
     if (!hooks || node.lifecycle === "disposed") continue;
-    for (const hook of hooks) hook(environment);
+    for (const hook of hooks) runEnvironmentHook(node, hook, environment);
     ran = true;
   }
   return ran;
+}
+
+/** One hook. A hook that throws is reported and skipped: the others still
+ *  run, and the mount or insert it runs inside still completes. */
+function runEnvironmentHook(
+  node: WidgetNode,
+  hook: (environment: UiEnvironment) => void,
+  environment: UiEnvironment,
+): void {
+  flagLog(HOST_DEBUG, "gui-host", "whenEnvironment", node.kind, node.id);
+  try {
+    hook(environment);
+  } catch (error) {
+    flagLog(HOST_DEBUG, "gui-host", "whenEnvironment threw", node.kind, node.id, error);
+    console.error("[gui-host] a whenEnvironment hook threw", error);
+  }
 }
 
 /** Before a root mount's first snapshot: run every hook waiting in the
@@ -754,18 +771,29 @@ export class WidgetNode {
   }
 
   /**
-   * Run `fn` once, with the environment, as soon as this widget has one: now
-   * if it is mounted in one, else when it joins one — mounted as a root with
-   * an environment, or inserted into a tree that has one. It runs before the
-   * widget's state is first drawn there, so what it sets (a restored width)
-   * shows from the first frame. On a root mount it runs before the widget is
-   * attached: use the argument, not `this.environment`. A widget mounted
-   * without an environment never runs it; a disposed one drops it.
+   * A one-shot initial resolve: run `fn` once, in the first environment this
+   * widget joins — now if it is mounted in one, else when it is mounted as a
+   * root with an environment or inserted into a tree that has one. It runs
+   * before the widget's state is first drawn there, so what it sets (a
+   * restored width) shows from the first frame. It never runs again, even if
+   * the widget moves to another environment.
+   *
+   * `fn` must use its `env` argument: on a root mount it runs before the
+   * widget is attached, while `this.environment` is still null.
+   *
+   * Use-time actions (floating a panel, presenting a window, writing state)
+   * are not for this hook: resolve `hostServicesOf(this.environment)` when
+   * they happen, and skip them when there is no environment.
+   *
+   * A widget mounted without an environment never runs it; a disposed one
+   * drops it. A hook that throws is logged (`console.error`, and
+   * `[gui-host]` under `localStorage["yore.gui.hostDebug"]="1"`) and the
+   * rest still run.
    */
   protected whenEnvironment(fn: (environment: UiEnvironment) => void): void {
     if (this.lifecycle === "disposed") return;
     const environment = this.environment;
-    if (environment) fn(environment);
+    if (environment) runEnvironmentHook(this, fn, environment);
     else (this._environmentHooks ??= []).push(fn);
   }
 

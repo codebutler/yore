@@ -3985,6 +3985,60 @@ describe("whenEnvironment", () => {
     acceptedHost.environment.dispose();
   });
 
+  test("on a root mount the hook gets the environment while the widget has none yet", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    let during: unknown = "unset";
+    let given: unknown = null;
+    root.whenEnvironment((env) => {
+      during = root.environment;
+      given = env;
+    });
+    root.mount(renderer, "root", environment);
+    expect(during).toBeNull();
+    expect(given).toBe(environment);
+    expect(root.environment).toBe(environment);
+    environment.dispose();
+  });
+
+  test("a throwing hook is reported; the others run and the insert completes", () => {
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const first = new WidgetNode("box");
+    const second = new WidgetNode("box");
+    first.append(second);
+    const seen: string[] = [];
+    first.whenEnvironment(() => {
+      seen.push("first");
+      throw new Error("boom");
+    });
+    first.whenEnvironment(() => seen.push("first again"));
+    second.whenEnvironment(() => seen.push("second"));
+    const errors: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args);
+    try {
+      root.append(first);
+    } finally {
+      console.error = original;
+    }
+    expect(seen).toEqual(["first", "first again", "second"]);
+    expect(errors.length).toBe(1);
+    expect(String(errors[0][0])).toContain("[gui-host]");
+    expect(first.parent).toBe(root);
+    expect(first.lifecycle).toBe("mounted");
+    expect(second.lifecycle).toBe("mounted");
+    scheduler.flush();
+    const children = renderer.batches
+      .flat()
+      .find((patch) => patch.type === "children" && patch.id === root.id);
+    expect(children?.type === "children" ? children.children.map((c) => c.id) : []).toEqual([
+      first.id,
+    ]);
+    environment.dispose();
+  });
+
   test("a hook a hook registers during a root mount still runs", () => {
     const { environment, renderer } = recordingEnvironment();
     const root = new WidgetNode("column");

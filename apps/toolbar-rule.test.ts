@@ -71,9 +71,10 @@ const COMMAND_TOOL_BUTTON = /new Command\(\s*[^,]+,\s*"([^"]+)"\s*\)[^;]*?\.tool
 /** A `.toolbar([ … ], …)` call whose first argument is an array literal. */
 const TOOLBAR_DEFAULTS = /\.toolbar\(\s*\[([^\]]*)\]/g;
 
-/** A toolbar default that is a system command, or a Print/Options/Help id. */
+/** A toolbar default that is a system command, or a Print/Options/Help id
+ *  (`a.print`, or a compound one such as `a.project-preferences`). */
 const FORBIDDEN_DEFAULT =
-  /^(?:(?:edit|doc|window|toolbar)\.|.*\.(?:print|print-setup|options|preferences|help|settings)$)/;
+  /^(?:(?:edit|doc|window|toolbar)\.|.*[.-](?:print|print-setup|options|preferences|help|settings)$)/;
 
 /** Default-arrangement entries that are allowed anyway, with the reason. */
 const ALLOWED_DEFAULTS: Array<{ file: string; id: string; why: string }> = [
@@ -160,7 +161,7 @@ function defaultViolations(
   return found;
 }
 
-function violations(): string[] {
+function violations(allowed: typeof ALLOWED = ALLOWED): string[] {
   const found: string[] = [];
   for (const path of sourceFiles(APPS)) {
     const file = relative(APPS, path);
@@ -176,7 +177,7 @@ function violations(): string[] {
       for (const match of text.matchAll(site)) {
         const tooltip = match[1]!;
         if (!FORBIDDEN.test(tooltip)) continue;
-        if (ALLOWED.some((a) => a.file === file && a.tooltip === tooltip)) continue;
+        if (allowed.some((a) => a.file === file && a.tooltip === tooltip)) continue;
         const line = text.slice(0, match.index).split("\n").length;
         found.push(`${file}:${line} "${tooltip}"`);
       }
@@ -208,6 +209,7 @@ describe("toolbar rule", () => {
       "edit.copy",
       "toolbar.customize",
       "window.close",
+      "wrench.project-preferences",
     ]);
   });
 
@@ -270,12 +272,22 @@ describe("toolbar rule", () => {
     }
   });
 
-  test("every allowlist entry still matches something", () => {
-    for (const { file, id } of ALLOWED_DEFAULTS) {
-      expect(readFileSync(join(APPS, file), "utf8")).toContain(`"${id}"`);
-    }
-    for (const { file, tooltip } of ALLOWED) {
-      expect(readFileSync(join(APPS, file), "utf8")).toContain(`"${tooltip}"`);
-    }
+  test("every allowlist entry excuses a violation the scan really finds", () => {
+    // An entry the rule would not report anyway (its id or tooltip no longer
+    // matches, or the call site is gone) is dead and must be deleted.
+    const defaults = defaultViolations(APPS, []);
+    for (const { file, id } of ALLOWED_DEFAULTS)
+      expect({
+        file,
+        id,
+        reported: defaults.some((v) => v.startsWith(`${file}:`) && v.endsWith(` default "${id}"`)),
+      }).toEqual({ file, id, reported: true });
+    const tooltips = violations([]);
+    for (const { file, tooltip } of ALLOWED)
+      expect({
+        file,
+        tooltip,
+        reported: tooltips.some((v) => v.startsWith(`${file}:`) && v.endsWith(` "${tooltip}"`)),
+      }).toEqual({ file, tooltip, reported: true });
   });
 });

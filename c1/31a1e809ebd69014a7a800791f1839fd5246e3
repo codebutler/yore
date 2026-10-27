@@ -1,0 +1,22 @@
+.claude/rules/gui-apps.md
+  s_6832e8f142d46c::t_8195d75e644fad 248-260,275-313
+  s_6832e8f142d46c::t_31222a95a7c483 314
+.claude/rules/wren.md
+  s_6832e8f142d46c::t_8195d75e644fad 885-889
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c131a1e809ebd69014a7a800791f1839fd5246e3",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

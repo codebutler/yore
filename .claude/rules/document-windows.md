@@ -38,9 +38,8 @@ renderer `WindowHandle`, dataset/class state, or structural stand-in.
 
 `DocumentCfg` supplies the file type, app label, icon, draft body, open action,
 and optional exporter. An app's own rows (Print…, Word Wrap, Card ▸, YoreLink…)
-are `Command`s listed in `window.titleCommands([...])`, not appended to the
-document menu: `DocumentCfg.extraMenuItems` is **deprecated** (it only feeds the
-palette's legacy section) and Plan 4 removes it. `DocumentCfg` is app policy.
+are `Command`s listed in `window.titleCommands([...])`; `DocumentCfg` has no
+hook for appending rows. `DocumentCfg` is app policy.
 
 ## Lifecycle and state
 

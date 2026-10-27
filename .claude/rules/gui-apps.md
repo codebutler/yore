@@ -219,14 +219,14 @@ code. The chevron shows on hover, on the active window and always on touch. A
 document window keeps its icon; double-click renames a document and rolls up a
 plain window. The curated empty view is, in order: **Document** (`edit.undo`/
 `edit.redo` + the `doc.*` commands, document windows only), **the app's title
-list**, the legacy bridge (below), **Toolbar**, **Window**, then **All Commands
+list**, **Toolbar**, **Window**, then **All Commands
 ▸** when those leave out a command other than an `edit.*` one (those are
 always a search away, so Calc shows no All Commands row). The curated view
 chooses no row: Enter does nothing until the user types (which chooses the
 best match) or arrows, so an accidental Enter never runs Undo. Typing searches
 every command ("Parent ▸ Child"), disabled ones dimmed and inert, toggles
 checked. Submenus, All
-Commands and a legacy submenu push a list with a back row (→/Enter open, ←/
+Commands and a command's `Menu` submenu push a list with a back row (→/Enter open, ←/
 Backspace on an empty field go back, Escape closes). Picking closes the
 palette, gives the focus back, then runs the command. Other searches are
 `PaletteSearch`es: `window.addPaletteSearch(new PaletteSearch(prefix,
@@ -345,13 +345,17 @@ Only the top-level toolbar is customizable; a secondary toolbar inside the
 content (Wrench's per-tab toolbars, Page's formatting row) stays app-built,
 its buttons made from commands.
 
-**Menubars are banned.** A row of labeled File / Edit / View / Help menu buttons
-is not allowed anywhere (Flash and Retro lose theirs): its items become commands
-in the title list. `titleMenu: true` + `window.menu(menu)`,
-`installAuxiliaryTitleMenu` and `DocumentCfg.extraMenuItems` are **deprecated**:
-they only feed the palette's legacy section (a transitional bridge) until
-Plan 4 deletes them. Do not use them in new code; a converted app moves each
-row to a `Command` in `titleCommands`.
+**Menubars are banned, and no window has a titlebar menu.** A row of labeled
+File / Edit / View / Help (or Movie / Emulation) menu buttons is not allowed
+anywhere: its items are commands in the title list. A window has no `Menu` of
+its own for the title to show, and a document's `DocumentCfg` has no rows to
+append — an app's own actions are `Command`s in `titleCommands`.
+`scripts/check-titlebar-menus.mjs`, run by `bun run typecheck`, fails on a
+menubar button and on any titlebar-menu hook (`extraMenuItems`, a `titleMenu`
+option, `installAuxiliaryTitleMenu`, `window.menu(…)`), naming the file and
+line; it has no ledger. Menus everywhere else are fine: `Button.menu`,
+`popupMenu`, `openMenu`, `Command.submenu`, DockLayout and Select menus, the
+tray.
 
 **Right-click menus** reuse commands: a row that does what a command does (Undo,
 Copy, New Card, Delete, Run…) is `command.menuItem()`, and the object's own rows
@@ -424,9 +428,9 @@ before the Spacer move into », its width held in reserve.
 **Command palette.** See "Commands, the title palette and toolbars" above: one
 palette per window, opened by its title, fed by the window's commands and its
 `PaletteSearch`es (`openQuickOpen` takes `modes` for a prefix list of its own,
-as Wrench's search field does). Palette rows from a legacy titlebar `Menu`
-(`extraMenuItems`, an auxiliary title menu, `Window.menu()`) are the
-deprecated bridge, removed in Plan 4.
+as Wrench's search field does). It lists commands only; the one `Menu` it
+shows is a command's own submenu, pushed as a list when the command is
+picked.
 
 **Shortcut hints.** Every toolbar tooltip, palette row and menu row names its
 key, and it comes from the command: `command.shortcut("mod+p")` binds the chord
@@ -1761,7 +1765,8 @@ appropriate semantic editor capability for its body.
 - **`index.ts` is DOM-free and mirrors `text/index.ts`.** Every window value it
   touches is the semantic toolkit `Window`, never `any`, `unknown`, or a
   renderer handle. It owns: the `<app>DocumentCfg` literal (`type`/`appLabel`/
-  `fileIcon`/`draftBody`/`open`/`exporter`; `extraMenuItems` is deprecated), `create()`
+  `fileIcon`/`draftBody`/`open`/`exporter`; the app's own rows are `Command`s in
+  its title list), `create()`
   returning `{ show, hide, isVisible, openFile, openUrl?, onQuit }`, the
   draft flow (`restoreDrafts` on cold launch → `createDraft` only if it
   returned 0), the mount, and the collab orchestration.

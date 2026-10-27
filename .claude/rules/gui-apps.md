@@ -243,7 +243,18 @@ once.
 **`window.titleCommands(entries)` is where an app's own commands go** — Print…,
 Options…, Help…, YoreLink…, Word Wrap, Card ▸, Start. An entry is a command id
 or `"separator"`: a list of ids the app chooses, never raw `Menu` rows. There
-is no hook for appending rows, so the junk drawer cannot come back.
+is no hook for appending rows, so the junk drawer cannot come back. The rows
+the document apps once appended to their titlebar menu are title lists now:
+Page `page.print, separator, page.share`; Sheet, Brush and Burst their
+`<app>.share`; Slide `slide.print, slide.card` (New / Duplicate / Delete Card),
+then `slide.share`; Scribe `scribe.save-as-droplet`; Groove `groove.library`;
+Viewer `viewer.open`. Surf's own titlebar menu became `surf.new-tab`,
+`surf.new-window`, `surf.close-tab`, `surf.next-tab`, `surf.previous-tab`,
+`surf.console`; its View ▸ rows, like Burst's guest window's, are the
+`view.panel.*` commands a `DockLayout` registers (search, All Commands).
+YoreLink is always `<app>.share` (group Share, "YoreLink…" / "Stop YoreLink");
+a peer or guest window builds the same view, so it has the same commands and
+slot, minus `doc.*`.
 
 **System commands the app does not declare:** `window.*` on every window
 (Minimize, Maximize/Restore, Roll Up, Tile ▸, Move to Desktop ▸, Close — the
@@ -1533,8 +1544,8 @@ listWrap.print({ title: "Tasks — All", margin: "normal" });
 `PrintOptions` is closed and all-optional — `title` (the browser's page header
 and "Save as PDF" filename, restored afterwards), `orientation`
 (`portrait`/`landscape`), `margin` (`normal`/`narrow`/`none`). Omitting a field
-leaves the browser's own default. Tasks' and Page's titlebar Print… rows
-(Ctrl/⌘+P) are the two consumers.
+leaves the browser's own default. Tasks' titlebar Print… row and Page's
+`page.print` command (Ctrl/⌘+P, in its title list) are the two consumers.
 
 - **An app never writes print CSS.** The renderer marks the ancestor chain from
   the widget up to `<body>`, and the shared sheet

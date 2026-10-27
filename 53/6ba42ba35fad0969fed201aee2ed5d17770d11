@@ -1,0 +1,20 @@
+sdk/gui/widget-kernel.test.ts
+  s_a7350821f7cd63::t_557a45fae7b972 75-84,86,88-89,110-158
+  s_a7350821f7cd63::t_4219e27ce2a963 85,87,90-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "536ba42ba35fad0969fed201aee2ed5d17770d11",
+  "prompts": {},
+  "sessions": {
+    "s_a7350821f7cd63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b1d-d5ea-77d1-8e1b-50e4cf2350db",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

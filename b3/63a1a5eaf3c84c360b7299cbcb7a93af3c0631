@@ -1,0 +1,40 @@
+sdk/platform/window-work.ts
+  s_bc36baa8c3f452::t_4d4f91db7640da 7-22
+scripts/diagnose-glyphs-present.js
+  s_bc36baa8c3f452::t_e8d50cf9175f3a 1-205,210-491
+  s_bc36baa8c3f452::t_53eefa09efc2e5 206-209
+sdk/platform/window-work.test.ts
+  s_bc36baa8c3f452::t_484671e11490ee 6-7,11-29
+  s_bc36baa8c3f452::t_30d1e8d64e54b7 30
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_630b78b24e18cb 24,38,552-554
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_bc36baa8c3f452::t_ef570429badf04 27,350-361,387-401,413-414,536-538,584,725,746,801-803
+  s_bc36baa8c3f452::t_19530904941e2e 23,349,706-711
+apps/glyphs/probe-main.ts
+  s_bc36baa8c3f452::t_2519d5fd4cdd79 1-36
+measurements/2026-10-27-worker-same-frame-metal.json
+  s_bc36baa8c3f452::t_65d8bb66e73e28 1
+measurements/2026-10-27-worker-same-frame-outcome.md
+  s_bc36baa8c3f452::t_9b82adec730419 1-26
+measurements/2026-10-27-worker-same-frame-task-excerpts.json
+  s_bc36baa8c3f452::t_1fee3887ce1ccb 1
+shell/app-table.ts
+  s_bc36baa8c3f452::t_ca0a0af2e3ec56 121-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b363a1a5eaf3c84c360b7299cbcb7a93af3c0631",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

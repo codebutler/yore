@@ -1,0 +1,35 @@
+apps/glyphs/manifest.ts
+  s_621d659b617682::t_7114325f2323f2 13-14
+apps/glyphs/view.ts
+  s_621d659b617682::t_0051e469a6dfc4 207-213,304
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_621d659b617682::t_fb62b0f3abbefa 287-291
+sdk/gui/internal/app-worker-protocol.ts
+  s_621d659b617682::t_743c11b509c54c 40-45,186-190,193,195
+sdk/gui/internal/remote-root.test.ts
+  s_621d659b617682::t_c2e0842b45865f 97,112-113,127-129,205,414-467
+sdk/gui/internal/remote-root.ts
+  s_621d659b617682::t_9bb26780caf293 16,110-114,184-185,222-230,253-265,458-471
+sdk/gui/internal/shadow-tree.ts
+  s_621d659b617682::t_47af918e12be6e 23,43,133-151,168-170,204,472-479,485-494,602-605,610-625
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_621d659b617682::t_25f8645e5b4565 86-88,143-144,190-191,219,224,452,477
+sdk/system/apps/internal/worker/app-worker.ts
+  s_621d659b617682::t_77be93b1baf9d0 384,388-390,435-436
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9fe365e50efd8d8f4451e0911e4b8ace564b544b",
+  "prompts": {},
+  "sessions": {
+    "s_621d659b617682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85de6f3d-9c9c-468e-a4a3-34e0ef00779e",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

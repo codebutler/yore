@@ -8,6 +8,7 @@
 // program's: it sets `columns` and answers `onItemPress`/`onFocusRequest`.
 
 import { computed, signal } from "../../../std/signal.ts";
+import { ListTypeAhead } from "../list-typeahead.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import type { IconGridKeyInput } from "./icon-grid.ts";
@@ -87,6 +88,7 @@ export interface ColumnBrowserContext {
 interface BuiltColumn {
   spec: ColumnBrowserColumn;
   box: Box;
+  list: ListView<string> | null;
   rows: Map<string, ListViewRow>;
 }
 
@@ -133,6 +135,7 @@ export class ColumnBrowser extends Widget {
   readonly #specs = signal<readonly ColumnBrowserColumn[]>([]);
   readonly #selected = signal<ReadonlySet<string>>(new Set());
   #focused: string | null = null;
+  readonly #typeAhead = new ListTypeAhead();
   #rowNeeded: ((request: ColumnBrowserRowRequest) => void) | null = null;
   readonly #pressCallbacks: Array<(press: ColumnBrowserItemPress) => void> = [];
   readonly #columnPressCallbacks: Array<(column: string) => void> = [];
@@ -290,8 +293,7 @@ export class ColumnBrowser extends Widget {
     const move = (target: BuiltColumn, id: string | undefined) => {
       if (!id) return;
       for (const callback of this.#focusCallbacks) callback(id);
-      const row = target.rows.get(id);
-      if (row?.lifecycle === "mounted") row.scrollIntoView("nearest");
+      this.#revealRow(target, id);
     };
     const firstLandable = (target: BuiltColumn) => {
       const to = columnArrowIndex(target.spec.items, -1, 1);
@@ -301,6 +303,37 @@ export class ColumnBrowser extends Widget {
       const at = f ? column.spec.items.findIndex((item) => item.id === f) : -1;
       const to = columnArrowIndex(column.spec.items, at, input.key === "ArrowDown" ? 1 : -1);
       if (to !== null) move(column, column.spec.items[to]?.id);
+      return true;
+    }
+    if (input.key === "Home" || input.key === "End") {
+      const from = input.key === "Home" ? -1 : column.spec.items.length;
+      const to = columnArrowIndex(column.spec.items, from, input.key === "Home" ? 1 : -1);
+      if (to !== null) move(column, column.spec.items[to]?.id);
+      return true;
+    }
+    if (input.key === "PageUp" || input.key === "PageDown") {
+      const at = f ? column.spec.items.findIndex((item) => item.id === f) : -1;
+      const height = column.list?.lifecycle === "mounted" ? column.list.measure().height : 240;
+      const page = Math.max(1, Math.floor(height / 24));
+      const delta = input.key === "PageDown" ? 1 : -1;
+      let to = Math.max(0, Math.min(column.spec.items.length - 1, at + delta * page));
+      while (to >= 0 && to < column.spec.items.length && column.spec.items[to]?.landable === false)
+        to += delta;
+      if (to >= 0 && to < column.spec.items.length) move(column, column.spec.items[to]?.id);
+      return true;
+    }
+    if (input.key.length === 1 && !input.shiftKey && /\S/.test(input.key)) {
+      const items = column.spec.items;
+      const at = f ? items.findIndex((item) => item.id === f) : -1;
+      const to = this.#typeAhead.find(
+        input.key,
+        items,
+        at,
+        (item) => item.label,
+        (item) => item.landable !== false,
+      );
+      if (to < 0) return false;
+      move(column, items[to]?.id);
       return true;
     }
     if (input.key === "ArrowRight") {
@@ -322,8 +355,7 @@ export class ColumnBrowser extends Widget {
   /** Scrolls an entry's row into view. */
   revealItem(id: string): this {
     for (const column of this.#built) {
-      const row = column.rows.get(id);
-      if (row?.lifecycle === "mounted") row.scrollIntoView("nearest");
+      this.#revealRow(column, id);
     }
     return this;
   }
@@ -342,6 +374,22 @@ export class ColumnBrowser extends Widget {
     return this.#built.find((column) => column.spec.id === id)?.box ?? null;
   }
 
+  #revealRow(column: BuiltColumn, id: string): void {
+    const row = column.rows.get(id);
+    if (row?.lifecycle === "mounted") {
+      row.scrollIntoView("nearest");
+      return;
+    }
+    const index = column.spec.items.findIndex((item) => item.id === id);
+    if (index >= 0 && column.list) {
+      if (column.list.lifecycle === "mounted") column.list.scrollToIndex(index);
+      else
+        this.afterMount(() => {
+          if (column.list?.lifecycle === "mounted") column.list.scrollToIndex(index);
+        });
+    }
+  }
+
   #create(spec: ColumnBrowserColumn): BuiltColumn {
     const box = widgetKernel(
       new Box()
@@ -356,7 +404,7 @@ export class ColumnBrowser extends Widget {
     )
       .semantics({ role: "list" })
       .ariaLabel(spec.label);
-    const column: BuiltColumn = { spec, box, rows: new Map() };
+    const column: BuiltColumn = { spec, box, list: null, rows: new Map() };
     // A column's empty space: rows consume their own presses.
     box.onClick(() => {
       for (const callback of this.#columnPressCallbacks) callback(column.spec.id);
@@ -373,6 +421,8 @@ export class ColumnBrowser extends Widget {
     const old = [...column.box.childNodes];
     column.rows.clear();
     const { spec } = column;
+    const list = spec.error ? null : new ListView<string>().picking(false);
+    if (spec.items.length > 100) list?.virtual({ estimateSize: 24 });
     const body = spec.error
       ? new Text()
           .style("inline")
@@ -382,8 +432,7 @@ export class ColumnBrowser extends Widget {
           .selectable()
           .normalWhitespace()
           .text(spec.error)
-      : new ListView<string>()
-          .picking(false)
+      : list!
           .onRowNeeded(({ index, row }) => {
             const item = spec.items[index];
             if (item) this.#buildRow(column, item, index, row);
@@ -392,6 +441,7 @@ export class ColumnBrowser extends Widget {
           .thinScrollbar()
           .grow()
           .minH(0);
+    column.list = body instanceof ListView ? body : null;
     column.box.replaceChildren([body]);
     for (const node of old) node.dispose();
   }
@@ -413,6 +463,9 @@ export class ColumnBrowser extends Widget {
       .ariaLabel(item.label);
     if (item.muted) row.opacity(0.45);
     column.rows.set(item.id, row);
+    row.own(() => {
+      if (column.rows.get(item.id) === row) column.rows.delete(item.id);
+    });
     row.onClick((sample) => {
       const press: ColumnBrowserItemPress = {
         column: columnId,

@@ -1,0 +1,19 @@
+sdk/platform/renderer/widget-huge-input-exemptions.ts
+  s_8e3a4c3b309d8c::t_289979934f46bb 14-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "014d2ef0212b8fe9b0fc80d1972d1dc9a7b35ccb",
+  "prompts": {},
+  "sessions": {
+    "s_8e3a4c3b309d8c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e242-7082-b90a-e2cceab50744",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -5,6 +5,7 @@ docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
   s_bc36baa8c3f452::t_39e83c5d9d2830 1168-1189
   s_bc36baa8c3f452::t_25d1ce095ff1b8 1113
   s_bc36baa8c3f452::t_0534abc0788941 1153-1154,1156-1159,1163-1167
+  s_bc36baa8c3f452::t_12d149b1316386 644-645
 blog/2026-10-27-glyphs-in-a-worker-and-the-message-storm.md
   s_bc36baa8c3f452::t_cb7a34b4a9586d 183-191
   s_bc36baa8c3f452::t_e681c860e72cbe 168-171,173-176,192

@@ -1766,3 +1766,14 @@ test("a panel showing before onPanelNeeded is given is asked after the turn", as
   expect(asked).toEqual(["layers"]);
   expect(within(layers, dock)).toBe(true);
 });
+
+test("a float closes through the host that opened it, even once floating is off", async () => {
+  const { dock, windows, closed } = floating();
+  dock.float("layers", floatRect);
+  await settle();
+  expect(windows).toHaveLength(1);
+  // Floating is turned off (no float host now), then the layout goes.
+  dock.floating(false);
+  dock.dispose();
+  expect(closed).toEqual([windows[0]!]);
+});

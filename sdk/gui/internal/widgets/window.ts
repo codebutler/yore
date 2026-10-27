@@ -51,6 +51,7 @@ import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 import { keepWindow } from "../window-presenter.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { documentOf, type WindowDocument } from "../document.ts";
@@ -256,12 +257,14 @@ export function bindWindowOwnerPolicy(
  *  none) goes to: the environment's, else the one its owner is shown in.
  *  Never another environment's: with neither, there is none, and it throws. */
 function windowHostFor(owner: Window | null, environment: UiEnvironment | undefined): WindowHost {
+  const route = environment ? "explicit" : owner ? "owner" : "none";
   const services = environment
     ? environment.hostServices
     : owner
       ? widgetKernel(owner).hostServices
       : null;
   const host = services?.windows;
+  flagLog("yore.gui.hostDebug", "gui-host", "Window.show", route, host ? "present" : "absent");
   if (!host) throw new Error("no window host: the window was shown with no desktop to go on");
   return host;
 }
@@ -647,13 +650,15 @@ export class Window extends WindowBody {
     environment?: UiEnvironment,
   ): this {
     if (drawing) setWindowDrawing(this, drawing);
-    if (signal && this.#frame.lifecycle !== "mounted") {
+    if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
+    if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
+    // The host before the lifetime: a show that cannot happen keeps nothing.
+    const host = windowHostFor(owner, environment);
+    if (signal) {
       if (signal.aborted) throw new Error("the program that showed the window has ended");
       keepWindow(signal, this, () => this.dispose());
     }
-    if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
-    if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
-    windowHostFor(owner, environment).present(this, {
+    host.present(this, {
       owner,
       ...(program ? { program } : {}),
       title: this.#label,

@@ -54,6 +54,7 @@ import {
   type DropTarget,
 } from "../dock-layout-model.ts";
 import type { DockFloatHost } from "../dock-float-host.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
 import type { Dispose } from "../../widget-kernel.ts";
 import { openContextMenu, type MenuItem } from "../menu-engine.ts";
 import { Z_BANDS } from "../floating-layer.ts";
@@ -229,6 +230,9 @@ interface FloatShell {
   /** The layout value this open started against. A later value (close, pin,
    *  reset, re-dock) means the open must not float the panel when it resolves. */
   epoch: DockLayoutValue;
+  /** The float host that opened the window, and closes it — whatever the
+   *  layout's environment (or `floating`) is by then. */
+  readonly host: DockFloatHost;
   readonly disposers: Dispose[];
   closed: boolean;
 }
@@ -733,7 +737,16 @@ export class DockLayout extends Widget {
   get #floatHost(): DockFloatHost | null {
     if (!this.#floating) return null;
     const host = this.hostServices?.dockFloat;
-    return host?.available() ? host : null;
+    const available = host?.available() ?? false;
+    flagLog(
+      "yore.gui.hostDebug",
+      "gui-host",
+      "DockLayout",
+      "dockFloat",
+      host ? "present" : "absent",
+      host ? (available ? "available" : "unavailable") : "",
+    );
+    return available ? host! : null;
   }
 
   // ── Commands ──────────────────────────────────────────────────────────────
@@ -2025,6 +2038,7 @@ export class DockLayout extends Widget {
       more: null,
       rect: rectOf(rect),
       epoch,
+      host,
       disposers: [],
       closed: false,
     };
@@ -2184,7 +2198,7 @@ export class DockLayout extends Widget {
     }
     if (window.lifecycle === "mounted") window.onKey(null);
     if (this.lifecycle !== "disposed") this.flush();
-    this.#floatHost?.close(window);
+    shell.host.close(window);
   }
 
   #beginFloatDrag(panel: string, x: number, y: number): void {

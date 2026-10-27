@@ -14,6 +14,7 @@ import { Button } from "./button.ts";
 import { Input } from "./input.ts";
 import { Window, windowSystem } from "./window.ts";
 import { Menu } from "../menu-tree.ts";
+import { windowsKeptOpen } from "../window-presenter.ts";
 
 /** The frame realized around a Window's content — what these tests assert on. */
 const frameOf = (win: Window) => windowFrameNode(win);
@@ -1058,4 +1059,10 @@ test("menu() on a shown window goes to its host's titlebar", () => {
   expect(host.windows.menus.get(win)).toBe(menu);
   win.menu(null);
   expect(host.windows.menus.get(win)).toBeNull();
+});
+
+test("a show with no window host keeps nothing alive", () => {
+  const life = new AbortController();
+  expect(() => new Window().show(null, life.signal)).toThrow("no window host");
+  expect(windowsKeptOpen(life.signal)).toBe(0);
 });

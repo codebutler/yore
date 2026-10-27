@@ -1298,8 +1298,8 @@ export class PropertyGrid extends Widget {
   }
 
   /** The live-preview gesture every text-shaped editor shares: each keystroke
-   *  previews, Enter (single line) or a changed blur commits, and Escape puts back the value the
-   *  field had when it took focus and reports `cancel` if anything previewed. */
+   *  previews, Enter (single line) or a changed blur commits, and Escape puts
+   *  back the value at focus and reports `cancel` if anything previewed. */
   #liveEditor<T extends TextControl>(spec: PropertySpec, input: T): T {
     let start = "";
     let previewed = false;

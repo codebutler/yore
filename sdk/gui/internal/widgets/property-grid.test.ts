@@ -133,6 +133,13 @@ function key(renderer: RecordingRenderer, id: string, name: string, extra: objec
   } as Extract<WidgetEvent, { type: "key" }>);
 }
 
+function commitText(renderer: RecordingRenderer, id: string, value: string): void {
+  renderer.emit({ type: "focus", id, focused: true });
+  renderer.emit({ type: "input", id, value });
+  key(renderer, id, "Enter", { inText: true });
+  renderer.emit({ type: "focus", id, focused: false });
+}
+
 function pointerDown(renderer: RecordingRenderer, id: string) {
   renderer.emit({
     type: "pointer",
@@ -312,8 +319,7 @@ test("PropertyGrid previews every keystroke and commits the gesture once", () =>
   const type = editor(grid, "Type")!;
   const angle = editor(grid, "Angle")!;
 
-  renderer.emit({ type: "input", id: angle.id, value: "45" });
-  renderer.emit({ type: "change", id: angle.id, value: "45", checked: null });
+  commitText(renderer, angle.id, "45");
   renderer.emit({ type: "change", id: type.id, value: "linear", checked: null });
 
   expect(edits).toEqual([
@@ -456,11 +462,12 @@ test("text, multiline, boolean, readonly and unsettable color rows", () => {
   expect(labels(row(grid, "BackColor")!)).toContain("Theme");
   expect((editor(grid, "BackColor") as ColorPicker).state.paint.opacity).toBe(0.35);
 
-  renderer.emit({ type: "input", id: name.id, value: "Go" });
-  renderer.emit({ type: "change", id: name.id, value: "Go", checked: null });
+  commitText(renderer, name.id, "Go");
   renderer.emit({ type: "change", id: enabled.id, value: "false", checked: null });
-  // A blank number never commits (tabbing through an empty row is not an edit).
-  renderer.emit({ type: "change", id: width.id, value: "", checked: null });
+  // Tabbing through a blank number is not an edit.
+  width.value("");
+  renderer.emit({ type: "focus", id: width.id, focused: true });
+  renderer.emit({ type: "focus", id: width.id, focused: false });
   expect(edits).toEqual([
     { key: "name", value: "Go", phase: "preview" },
     { key: "name", value: "Go", phase: "commit" },
@@ -908,8 +915,7 @@ test("a size row edits its number and its mode as two keys", () => {
   const mode = walk(r).find((n) => n instanceof Select) as Select;
   expect(input.getValue()).toBe("120");
   expect(input.state.control.readOnly).not.toBe(true);
-  renderer.emit({ type: "input", id: input.id, value: "150" });
-  renderer.emit({ type: "change", id: input.id, value: "150", checked: null });
+  commitText(renderer, input.id, "150");
   renderer.emit({ type: "change", id: mode.id, value: "fill", checked: null });
   expect(edits).toEqual([
     { key: "width", value: 150, phase: "preview" },

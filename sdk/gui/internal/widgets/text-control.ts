@@ -6,6 +6,8 @@ import { Widget } from "./widget.ts";
 
 type TextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
 
+const composingKey = (event: TextKeyEvent): boolean => event.composing || event.keyCode === 229;
+
 /** A key stroke in a text field: the key, its code, and the modifier keys held. */
 export type TextControlKeySample = TextKeyEvent & {
   /** The key's number (65 for A), 0 when the platform has none. */
@@ -70,13 +72,6 @@ export class TextControl extends Widget {
       this.#editedSinceCommit = true;
       for (const handler of this.#inputHandlers) handler(event.value);
     });
-    this.onChangeEvent((event) => {
-      this.control({ value: event.value });
-      // Non-text native controls can still report a committed change.
-      this.#commitBaseline = event.value;
-      this.#editedSinceCommit = false;
-      for (const handler of this.#commitHandlers) handler(event.value);
-    });
     this.onFocusEvent((event) => {
       if (event.focused) {
         this.#commitBaseline = this.getValue();
@@ -92,7 +87,7 @@ export class TextControl extends Widget {
         this.kind === "text-field" &&
         event.kind === "down" &&
         event.key === "Enter" &&
-        !event.composing &&
+        !composingKey(event) &&
         !event.repeat
       )
         this.#commitChangedValue();
@@ -239,7 +234,7 @@ export class TextControl extends Widget {
   /** The user pressed Enter: the text. */
   onEnter(handler: (value: string) => void): this {
     return this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.key !== "Enter" || event.composing) return;
+      if (event.kind !== "down" || event.key !== "Enter" || composingKey(event)) return;
       handler(this.state.control.value ?? "");
       return { type: "consume" };
     });
@@ -248,7 +243,7 @@ export class TextControl extends Widget {
   /** The user pressed Escape. */
   onEscape(handler: () => void): this {
     return this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.key !== "Escape" || event.composing) return;
+      if (event.kind !== "down" || event.key !== "Escape" || composingKey(event)) return;
       handler();
       return { type: "consume" };
     });
@@ -275,7 +270,7 @@ export class TextControl extends Widget {
     });
   }
 
-  /** A changed value was committed by Enter (single line) or focus loss. */
+  /** A changed user value commits on Enter in Input, or on focus loss in Input or TextArea. */
   onCommit(handler: (value: string) => void): this {
     this.#commitHandlers.push(handler);
     return this;

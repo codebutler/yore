@@ -28,6 +28,10 @@ import {
 import { RemoteRoot } from "../../../../gui/internal/remote-root.ts";
 import { Window } from "../../../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
+import {
+  createSyncRectRead,
+  waitForSyncRectRead,
+} from "../../../../gui/internal/app-worker-sync-read.ts";
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
 import type { Dispose } from "../../../../gui/widget-kernel.ts";
 import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
@@ -120,7 +124,16 @@ function remoteWindowContext(appId: string): AppWindowContext {
           titleMenu: manifest.titleMenu,
         },
       });
-      const root = new RemoteRoot(win, { window: reply.ref, post, mirror: reply.mirror });
+      const root = new RemoteRoot(win, {
+        window: reply.ref,
+        post,
+        mirror: reply.mirror,
+        measure: (command) => {
+          const sync = createSyncRectRead();
+          post({ kind: "command", window: reply.ref, command, sync });
+          return waitForSyncRectRead(sync);
+        },
+      });
       const remote: RemoteWindow = {
         ref: reply.ref,
         window: win,
@@ -432,8 +445,6 @@ function handleMessage(message: MainMessage): void {
       for (const remote of windows.values()) remote.root.acked(message.handled);
       return;
     case "result":
-      for (const remote of windows.values())
-        if (remote.root.applyResult(message.to, message.result)) return;
       return;
   }
 }

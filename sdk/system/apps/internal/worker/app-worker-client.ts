@@ -31,6 +31,7 @@ import {
   type WorkerMessage,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import { ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
+import { answerSyncRectRead } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { isMobile, isTouch } from "../../../environment.ts";
 import { messageDialog } from "../../../dialog.ts";
@@ -473,9 +474,15 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         }
         return;
       }
-      case "command":
-        shadows.get(message.window)?.applyCommand(message.command, message.seq);
+      case "command": {
+        const shadow = shadows.get(message.window);
+        if (shadow) shadow.applyCommand(message.command, message.seq, message.sync);
+        else if (message.command.type === "measure" || message.command.type === "measure-layout") {
+          if (message.sync) answerSyncRectRead(message.sync, { type: "none" });
+          else post({ kind: "result", to: message.seq, result: { type: "none" } });
+        }
         return;
+      }
       case "frame":
         shadows.get(message.window)?.applyFrameCommand(message.command);
         return;

@@ -34,6 +34,7 @@ import { WidgetNode, type Dispose, type WindowKeyInfo } from "../widget-kernel.t
 import { chordMatches } from "../view.ts";
 import { parseChord, type Chord } from "../shortcuts.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
+import { answerSyncRectRead } from "./app-worker-sync-read.ts";
 import { windowSystem, type Window } from "./widgets/window.ts";
 import {
   APP_WORKER_DEBUG,
@@ -241,7 +242,7 @@ export class ShadowTree {
     this.stats.flushMs += ms - (patched - started);
     if (ms > this.stats.worstApplyMs) this.stats.worstApplyMs = ms;
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main apply", seq, batch.length, `${ms.toFixed(2)}ms`);
-    this.#post({ kind: "ack", handled: seq, applied: wallMs() });
+    this.#postAfterEvents({ kind: "ack", handled: seq, applied: wallMs() });
   }
 
   /** Register main nodes for every new snapshot in a children patch. */
@@ -492,6 +493,13 @@ export class ShadowTree {
     this.#post({ kind: "events", window: this.ref, events });
   }
 
+  /** Preserve the dispatch order across event batches and every other
+   * message type, even when a later input task runs before afterTask. */
+  #postAfterEvents(message: Unsequenced<MainMessage>): number {
+    this.#postEvents();
+    return this.#post(message);
+  }
+
   /** Post every control whose accepted state differs from what the worker
    *  last heard (all of them when `all`), before the event that follows. */
   #observeControls(all: boolean): void {
@@ -511,7 +519,7 @@ export class ShadowTree {
     if (!changes.length) return;
     const revision = ++this.#controlRevision;
     for (const change of changes) this.#accepted.set(change.id, revision);
-    this.#post({ kind: "control", window: this.ref, revision, changes });
+    this.#postAfterEvents({ kind: "control", window: this.ref, revision, changes });
   }
 
   // ── The window itself ───────────────────────────────────────────────
@@ -534,7 +542,7 @@ export class ShadowTree {
         inLocalControl: key.inLocalControl ?? false,
       };
       if (this.#chords.some((chord) => chordMatches(chord, sample))) key.consume();
-      this.#post({ kind: "window-key", window: this.ref, sample });
+      this.#postAfterEvents({ kind: "window-key", window: this.ref, sample });
     });
     this.#cleanups.push(() => this.window.onKey(null));
   }
@@ -552,17 +560,17 @@ export class ShadowTree {
         return;
       }
       if (this.window.lifecycle !== "mounted") return;
-      this.#post({ kind: "frame-state", window: this.ref, mirror: this.frameMirror() });
+      this.#postAfterEvents({ kind: "frame-state", window: this.ref, mirror: this.frameMirror() });
     });
     this.#cleanups.push(stop);
     this.window.onGeometryChange(() => {
       if (this.#disposed || this.window.lifecycle !== "mounted") return;
-      this.#post({ kind: "frame-state", window: this.ref, mirror: this.frameMirror() });
+      this.#postAfterEvents({ kind: "frame-state", window: this.ref, mirror: this.frameMirror() });
     });
     this.#cleanups.push(
       windowSystem(this.window).onFrameEvent((event) => {
         if (this.#disposed) return;
-        this.#post({ kind: "frame-event", window: this.ref, event });
+        this.#postAfterEvents({ kind: "frame-event", window: this.ref, event });
       }),
     );
   }
@@ -599,13 +607,25 @@ export class ShadowTree {
     }
   }
 
-  /** A renderer command the worker's node sent; a read is answered as a
-   *  `result` for `seq`, and the shadow starts reporting the widget's size so
-   *  the worker's mirror stays current (§ 4.4). */
-  applyCommand(command: RenderCommand, seq: number): void {
-    if (this.#disposed) return;
+  /** Renderer commands from the worker. A synchronous geometry read always
+   * measures the live shadow, including its current position after moves and
+   * scrolls; it never changes the widget's resize subscription. */
+  applyCommand(command: RenderCommand, seq: number, sync?: SharedArrayBuffer): void {
+    const read = command.type === "measure" || command.type === "measure-layout";
+    const unavailable = () => {
+      if (!read) return;
+      if (sync) answerSyncRectRead(sync, { type: "none" });
+      else this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+    };
+    if (this.#disposed) {
+      unavailable();
+      return;
+    }
     const node = this.#byWorker.get(command.id);
-    if (!node) return;
+    if (!node) {
+      unavailable();
+      return;
+    }
     switch (command.type) {
       case "measure":
       case "measure-layout": {
@@ -616,11 +636,8 @@ export class ShadowTree {
         } catch (error) {
           flagLog(APP_WORKER_DEBUG, "apps-worker", "read failed", command.type, String(error));
         }
-        if (!widgetKernel(node).state.interactions.resize) {
-          widgetKernel(node).interactions({ resize: true });
-          this.#relay("resize");
-        }
-        this.#post({ kind: "result", to: seq, result });
+        if (sync) answerSyncRectRead(sync, result);
+        else this.#postAfterEvents({ kind: "result", to: seq, result });
         break;
       }
       case "focus":

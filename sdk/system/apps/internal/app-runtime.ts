@@ -690,7 +690,9 @@ export function createAppRuntime({
   // The A/B control (§ 8.5): `localStorage["yore.apps.workerApps"]="0"` runs
   // every worker app on main, so the same interaction can be measured both
   // ways on one build.
-  const workerAppsEnabled = () => readLocalStorage(WORKER_APPS_FLAG) !== "0";
+  const workerAppsEnabled = (id: string, entry: AppManifest) =>
+    readLocalStorage(WORKER_APPS_FLAG) !== "0" &&
+    (!entry.workerOptIn || readLocalStorage(`yore.apps.workerOptIn.${id}`) === "1");
 
   // A worker app's module is a stub whose create() returns the proxy
   // instance; the worker itself imports the real entry (#1973 § 7.1). The
@@ -782,7 +784,7 @@ export function createAppRuntime({
       try {
         const module = await raceOperation(
           operation,
-          entry.worker && workerAppsEnabled()
+          entry.worker && workerAppsEnabled(id, entry)
             ? spawnWorkerModule(id, entry.worker, rec)
             : (rec.module ?? developmentModules.get(id) ?? entry.module()),
         );

@@ -102,6 +102,8 @@ export type WorkerMessage =
       readonly kind: "command";
       readonly window: WindowRef;
       readonly command: RenderCommand;
+      /** Only for a synchronous worker `measure` / `measure-layout` read. */
+      readonly sync?: SharedArrayBuffer;
     }
   /** A window frame command. */
   | {

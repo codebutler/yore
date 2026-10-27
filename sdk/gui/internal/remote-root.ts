@@ -3,8 +3,8 @@
 // when the tree was attached with `attachRemoteRoot`: it coalesces the
 // kernel's patches exactly as `MountedRoot.queue()` does and posts each
 // flush as one `patches` message; renderer commands are posted fire and
-// forget; reads are answered from a mirror main keeps current (the frame's
-// accepted state and rect). It owns no focus, input or control state — those
+// forget; frame reads use an accepted-state mirror and geometry reads make a
+// bounded synchronous request to main's live shadow. It owns no focus, input or control state — those
 // stay with main's `MountedRoot` under the shadow tree (shadow-tree.ts).
 //
 // One RemoteRoot per window. The frame node (and its titlebar) is attached
@@ -13,7 +13,6 @@
 // for a frame-only node is dropped.
 
 import type {
-  Rect,
   RenderCommand,
   RenderPatch,
   RenderResult,
@@ -68,6 +67,10 @@ export interface RemoteRootOptions {
   readonly window: WindowRef;
   readonly post: RemotePost;
   readonly mirror: FrameMirror;
+  /** A worker-only, synchronous round trip to main for live geometry. */
+  readonly measure: (
+    command: Extract<RenderCommand, { type: "measure" | "measure-layout" }>,
+  ) => RenderResult;
 }
 
 const stopsPropagation = (response: WidgetEventResponse): boolean =>
@@ -94,6 +97,7 @@ export class RemoteRoot implements WidgetRoot {
   readonly renderer = Object.freeze({});
   readonly window: WindowRef;
   readonly #post: RemotePost;
+  readonly #measure: RemoteRootOptions["measure"];
   #content: Window;
   #frame: WidgetNode;
   #frameOnly = new Set<WidgetId>();
@@ -107,11 +111,6 @@ export class RemoteRoot implements WidgetRoot {
   #stopped = false;
   #detach: Dispose | null = null;
   #readyWaiters = new Map<number, Array<() => void>>();
-  /** The measure mirror (§ 4.4): each widget's last known rect, from main's
-   *  answer to a read and from every `resize` event after it. */
-  readonly #rects = new Map<WidgetId, Rect>();
-  /** Reads posted to main whose answer is still due, by their seq. */
-  readonly #reads = new Map<number, { id: WidgetId; kind: "measure" | "measure-layout" }>();
   #lastSeq = 0;
   /** The highest patches `seq` main has applied: readiness asked after it
    *  settles at once instead of waiting for an ack that never comes. */
@@ -120,6 +119,7 @@ export class RemoteRoot implements WidgetRoot {
   constructor(content: Window, options: RemoteRootOptions) {
     this.window = options.window;
     this.#post = options.post;
+    this.#measure = options.measure;
     this.#mirror = options.mirror;
     this.#content = content;
     this.#frame = windowFrameNode(content);
@@ -181,8 +181,6 @@ export class RemoteRoot implements WidgetRoot {
     this.#coalesced.clear();
     this.#ordered = [];
     this.#childrenSources.clear();
-    this.#rects.clear();
-    this.#reads.clear();
     for (const waiters of this.#readyWaiters.values()) for (const resolve of waiters) resolve();
     this.#readyWaiters.clear();
     this.#detach?.();
@@ -219,15 +217,6 @@ export class RemoteRoot implements WidgetRoot {
     }
   }
 
-  /** Main answered a read posted as `to`: the mirror takes it. */
-  applyResult(to: number, result: RenderResult): boolean {
-    const read = this.#reads.get(to);
-    if (!read) return false;
-    this.#reads.delete(to);
-    if (result.type === "rect") this.#rects.set(read.id, result.rect);
-    return true;
-  }
-
   /** Main applied the batch posted as `seq`: readiness waiters settle. */
   acked(seq: number): void {
     if (seq > this.#lastAcked) this.#lastAcked = seq;
@@ -250,19 +239,6 @@ export class RemoteRoot implements WidgetRoot {
    *  does. Rejected when the route no longer describes the tree (§ 3). */
   deliverEvent(event: WidgetEvent, route: readonly RouteEntry[]): WidgetEventResponse {
     if (this.#stopped || route.length === 0) return { type: "ignored" };
-    if (event.type === "resize") {
-      const known = this.#rects.get(event.id);
-      const left = known?.left ?? 0;
-      const top = known?.top ?? 0;
-      this.#rects.set(event.id, {
-        left,
-        top,
-        right: left + event.width,
-        bottom: top + event.height,
-        width: event.width,
-        height: event.height,
-      });
-    }
     const path: WidgetNode[] = [];
     const target = this.#find(event.id);
     if (!target || target.lifecycle !== "mounted") return { type: "ignored" };
@@ -456,17 +432,11 @@ export class RemoteRoot implements WidgetRoot {
     }
     if (this.#frameOnly.has(command.id)) return { type: "none" };
     if (command.type === "measure" || command.type === "measure-layout") {
-      // Answered from the mirror (§ 4.4): as fresh as the last answer or
-      // `resize` event. A first read has no sample yet: it answers an empty
-      // rect, posts the read, and main declares `resize` on the shadow so
-      // every later read is current (an app that needs the first one right
-      // keeps its own `onResize`, as Glyphs does).
-      const known = this.#rects.get(command.id);
-      const seq = this.#post({ kind: "command", window: this.window, command });
-      this.#reads.set(seq, { id: command.id, kind: command.type });
-      if (known) return { type: "rect", rect: known };
-      flagLog(APP_WORKER_DEBUG, "apps-worker", "read before any sample", command.type, command.id);
-      return { type: "rect", rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } };
+      // A synchronous renderer read cannot answer from an unknown or stale
+      // mirror: a first drag, window move, or scroll needs the live rect.
+      const result = this.#measure(command);
+      if (result.type === "rect") return result;
+      throw new Error(`app worker ${command.type} could not measure widget ${command.id}`);
     }
     if (command.type === "scroll-metrics" || command.type === "read-text-selection") {
       flagLog(APP_WORKER_DEBUG, "apps-worker", "unanswered read", command.type, command.id);

@@ -10,6 +10,8 @@ export const manifest = {
   keywords: ["icons", "glyphs", "character map", "symbols", "emoji", "pictograms"],
   help: "apps/glyphs/help.md",
   module: () => import("./index.ts"),
-  // The program runs in its own worker (#2013): main keeps the window.
+  // The worker migration is available for opt-in testing while its Skia
+  // interaction budget is still under review (#2013).
   worker: new URL("./index.ts", import.meta.url).href,
+  workerOptIn: true,
 };

@@ -11,12 +11,15 @@ import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
 import type { MainMessage, WorkerMessage } from "./app-worker-protocol.ts";
 import { RemoteRoot } from "./remote-root.ts";
 import { ShadowTree } from "./shadow-tree.ts";
+import { createSyncRectRead, waitForSyncRectRead } from "./app-worker-sync-read.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
 import { Box } from "./widgets/box.ts";
+import { SplitView } from "./widgets/split-view.ts";
 import { Text } from "./widgets/text.ts";
 import { Window, windowSystem } from "./widgets/window.ts";
+import { windowFrameNode } from "./window-frame/frame-node.ts";
 import { onWindowKeymap, windowKeymap } from "./window-keymap.ts";
 
 interface Harness {
@@ -76,6 +79,11 @@ function harness(frame = CALC_FRAME_OPTIONS): Harness {
   const root = new RemoteRoot(remote, {
     window: 1,
     mirror: shadow.frameMirror(),
+    measure: (command) => {
+      const sync = createSyncRectRead();
+      shadow.applyCommand(command, ++workerSeq, sync);
+      return waitForSyncRectRead(sync);
+    },
     post: (message) => {
       const seq = ++workerSeq;
       inFlight++;
@@ -94,7 +102,7 @@ function harness(frame = CALC_FRAME_OPTIONS): Harness {
         shadow.apply(data.batch, data.controlRevision, data.seq);
         break;
       case "command":
-        shadow.applyCommand(data.command, data.seq);
+        shadow.applyCommand(data.command, data.seq, data.sync);
         break;
       case "frame":
         shadow.applyFrameCommand(data.command);
@@ -123,9 +131,6 @@ function harness(frame = CALC_FRAME_OPTIONS): Harness {
         break;
       case "ack":
         root.acked(data.handled);
-        break;
-      case "result":
-        root.applyResult(data.to, data.result);
         break;
     }
   };
@@ -412,18 +417,15 @@ test("readiness asked after the last batch was acknowledged settles at once", as
   h.dispose();
 });
 
-test("a measure is answered from the mirror: empty first, then main's answer, then each resize", async () => {
+test("the first measure reads live geometry without declaring resize, and later reads track position", async () => {
   const h = harness({ name: "measure" });
   const grid = new Box();
   h.remote.child(grid);
   await h.settle();
-  // Nothing known yet: an empty rect, and the read goes to main.
-  expect(grid.measure().width).toBe(0);
   h.renderer.commandResults.push({
     type: "rect",
     rect: { left: 10, top: 20, right: 310, bottom: 220, width: 300, height: 200 },
   });
-  await h.settle();
   expect(grid.measure()).toEqual({
     left: 10,
     top: 20,
@@ -432,14 +434,115 @@ test("a measure is answered from the mirror: empty first, then main's answer, th
     width: 300,
     height: 200,
   });
-  // Main declared `resize` on the shadow; the next size change is relayed
-  // and the mirror follows it.
   const shadowGrid = h.shadowOf(grid.id);
-  expect(shadowGrid.state.interactions.resize).toBe(true);
-  h.emit({ type: "resize", id: shadowGrid.id, width: 480, height: 200 });
+  expect(shadowGrid.state.interactions.resize).not.toBe(true);
+  h.renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 55, top: 68, right: 535, bottom: 268, width: 480, height: 200 },
+  });
+  expect(grid.measureLayout()).toEqual({
+    left: 55,
+    top: 68,
+    right: 535,
+    bottom: 268,
+    width: 480,
+    height: 200,
+  });
+  expect(shadowGrid.state.interactions.resize).not.toBe(true);
+  h.dispose();
+});
+
+test("a gone or disposed shadow answers a synchronous measure with none", async () => {
+  const h = harness({ name: "gone-measure" });
+  const gone = createSyncRectRead();
+  h.shadow.applyCommand({ type: "measure", id: 999_999 as WidgetId }, 1, gone);
+  expect(waitForSyncRectRead(gone)).toEqual({ type: "none" });
+  h.shadow.dispose();
+  const disposed = createSyncRectRead();
+  h.shadow.applyCommand({ type: "measure-layout", id: h.remote.id }, 2, disposed);
+  expect(waitForSyncRectRead(disposed)).toEqual({ type: "none" });
+  h.dispose();
+});
+
+test("a worker SplitView reads its fixed pane before the first drag and keyboard resize", async () => {
+  const h = harness({ name: "split" });
+  const split = new SplitView(new Box(), new Box(), { slotPx: 160, min: 120 });
+  h.remote.child(split);
   await h.settle();
-  expect(grid.measure().width).toBe(480);
-  expect(grid.measure().left).toBe(10);
+  const id = h.shadowOf(split.divider.id).id;
+  const drag = (phase: "start" | "move", deltaX: number): WidgetEvent => ({
+    type: "drag",
+    id,
+    phase,
+    pointerId: 1,
+    pointerType: "mouse",
+    startX: 100,
+    startY: 100,
+    clientX: 100 + deltaX,
+    clientY: 100,
+    deltaX,
+    deltaY: 0,
+    stepX: deltaX,
+    stepY: 0,
+    bounds: { left: 0, top: 0, right: 9, bottom: 300, width: 9, height: 300 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  h.renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 0, top: 0, right: 159, bottom: 300, width: 159, height: 300 },
+  });
+  h.emit(drag("start", 0));
+  h.emit(drag("move", 10));
+  await h.settle();
+  expect(split.getPosition()).toBe(169);
+  h.renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 0, top: 0, right: 169, bottom: 300, width: 169, height: 300 },
+  });
+  h.emit({
+    type: "key",
+    id,
+    kind: "down",
+    key: "ArrowRight",
+    code: "ArrowRight",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  await h.settle();
+  expect(split.getPosition()).toBe(177);
+  h.dispose();
+});
+
+test("a widget key reaches the worker before the same window's key hook", async () => {
+  const h = harness({ name: "key-order" });
+  const order: string[] = [];
+  const child = new Box();
+  widgetKernel(child).onKeyEvent((event) => void order.push(`widget:${event.key}`));
+  h.remote.onKey((event) => void order.push(`window:${event.key}`));
+  h.remote.child(child);
+  await h.settle();
+  h.emit({
+    type: "key",
+    id: h.shadowOf(child.id).id,
+    kind: "down",
+    key: "x",
+    code: "KeyX",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  windowFrameNode(h.real)._windowKeyHandler()?.({
+    key: "x",
+    code: "KeyX",
+    ctrl: false,
+    meta: false,
+    alt: false,
+    shift: false,
+    inText: false,
+  });
+  await h.settle();
+  expect(order).toEqual(["widget:x", "window:x"]);
   h.dispose();
 });
 

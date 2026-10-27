@@ -338,18 +338,19 @@ The 17 command sites in `widget-kernel.ts` and the 16 frame-command sites in
 | Kind | Commands | In the worker |
 |---|---|---|
 | fire-and-forget | `focus`, `blur`, `activate`, `scroll-to`, `scroll-to-end`, `scroll-into-view`, `print`, `set-text-selection`, `write-clipboard`, `capture-pointer`, `release-pointer`, every `set-*` frame command, `move-to`, `detach` | posted; `{ type: "none" }` returned at once |
-| reads | `measure`, `measure-layout`, `scroll-metrics`, `read-text-selection`, `read-frame`, `read-authored-geometry` | **answered from the mirror**: the last `onResize` sample for a widget, the last `configure` for the frame, the last `scroll` event for a scroller, the last `code-editor-selection` / `rich-text-selection` for a selection |
+| live geometry reads | `measure`, `measure-layout` | a synchronous worker → main command with one SharedArrayBuffer status word and six doubles; main measures the current shadow and wakes the worker, or answers `none` if the node is gone |
+| other reads | `scroll-metrics`, `read-text-selection`, `read-frame`, `read-authored-geometry` | `read-frame` uses the accepted frame mirror; the others still answer `none` until a migrated app needs them |
 
-This is the one app-visible semantic change of the cut: a measurement read
-in the worker is as fresh as the last event, never a forced synchronous
-layout. `MountedRoot.command()` today flushes and reads the realized tree
-(`widget-kernel.ts:3433`). 29 call sites in 12 apps read `.measure(` /
-`measureLayout(` / `.rect()` (`apps/glyphs/view.ts`, `apps/page/float.ts`,
-`apps/wrench/view.ts`, `apps/amp/*`, the engine hosts). The migration of each
-app audits those: most follow an `onResize` already. A read that needs the
-realized value after a mutation the same turn uses the `whenReady`-shaped
-async form (`sdk/gui` gains `measureAsync()` only if a migrated caller proves
-the need; none of the first targets do).
+`MountedRoot.command()` flushes and reads the realized tree. The worker does
+the same: it flushes its pending patches, then waits on its own thread while
+main measures the current shadow. Main never waits. A first gesture read
+cannot return a fabricated zero rect; moves and scrolls cannot leave stale
+position in a cache; `measure()` does not subscribe the node to `resize` or
+change which handlers run. The wait is bounded at 5 s and an unavailable node
+fails loudly. The exceptional SAB is only a reply cell for this synchronous
+API; patches, events and service calls still use ordered messages. 29 call
+sites in 12 apps read `.measure(` / `measureLayout(` / `.rect()` (`apps/glyphs/view.ts`,
+`apps/page/float.ts`, `apps/wrench/view.ts`, `apps/amp/*`, the engine hosts).
 
 ### 4.5 Accepted control state is main's, and it flows back unconditionally
 
@@ -723,9 +724,10 @@ with the environment (renderer, GL backend, cores, dpr, load). This mirrors
 
 ## 9. Risks
 
-- **Reads become mirrors** (§ 4.4). An app that measures after mutating in
-  the same turn reads the old size. Mitigation: the audit per migrated app;
-  `measureAsync` only if proven needed.
+- **A live geometry read blocks its own worker** (§ 4.4). A main-thread stall
+  can delay it for up to 5 s, but the desktop remains responsive and no
+  fabricated rectangle reaches gesture code. Other unproxied reads still
+  fail by name until a migrated app needs them.
 - **Hold-and-replay on DOM is narrow** (§ 5.2). Apps that `preventDefault`
   field keys cannot migrate on DOM until `editingExecutor` is `shared` there.
   Mitigation: order (§ 10); the decision is explicit and separate.
@@ -971,13 +973,24 @@ The protocol and the migration landed as designed, with these findings:
   18 messages to open, 4 of them `events`. The instrument counts messages
   by kind each way (`kindsIn` / `kindsOut` in `yoreAppWorkers.dump()`),
   which is what made the storm's shape legible.
-- **Reads are mirrored where a target needs them.** `measure` /
-  `measure-layout` answer from a mirror of the rects main has reported for
-  that widget: an unknown one answers the zero rect and posts a read, main
-  answers with a `result` and declares a resize observation on the widget
-  so later sizes keep arriving. Glyphs' keyboard navigation no longer
-  measures at all: the grid keeps its width from its own resize samples,
-  which is right from the first frame on either thread.
+- **A synchronous first measure is accurate.** The first rect mirror returned
+  zero while an asynchronous read went to main. That broke the SplitView
+  sidebar's first drag and keyboard resize: a 159 px pane plus 10 px snapped
+  to its 120 px minimum. Geometry now crosses as a synchronous, bounded
+  worker-only read (§ 4.4), with a live position on every call and no extra
+  resize subscription. The harness covers 159 + 10 = 169 px and the browser
+  reproduced it on Glyphs' real divider. Glyphs' grid still keeps its own
+  width from resize samples for cheap keyboard navigation.
+- **Batched events preserve total order.** Before any `control`, `window-key`,
+  `frame-state`, `frame-event`, `result` or patch ack posts, the shadow flushes
+  events it has queued. The focused widget's `key` therefore reaches the
+  worker before its window's `onKey`, even when a MessagePort callback would
+  otherwise run later. The task-wide observer batching remains.
+- **Glyphs is opt-in while its Skia interaction budget is open.** The generic
+  `workerOptIn` manifest policy requires
+  `localStorage["yore.apps.workerOptIn.glyphs"]="1"` to run Glyphs in its
+  worker; ordinary launches stay on main. The global `workerApps=0` control
+  still forces main for every app. Tips remains worker by default.
 - **Glyphs measured before the incremental Skia layout change (#2021).** Forty tile clicks and
   twenty page scrolls, worker against main, load 10–18. DOM: click → change
   12.1 / 27.8 ms (p50 / p95) against 11.0 / 13.7; scroll → every in-view

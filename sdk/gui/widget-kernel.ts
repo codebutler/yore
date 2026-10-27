@@ -185,6 +185,7 @@ const SELECT_DEBUG = "yore.tree.selectDebug";
 const PATCH_DEBUG = "yore.gui.patchDebug";
 // Reload after enabling: localStorage["yore.kernel.disposeDebug"] = "1".
 const DISPOSE_DEBUG = readPersistentValue("yore.kernel.disposeDebug") === "1";
+const DETACH_FOR_DISPOSAL = Symbol("widget.detachForDisposal");
 
 export type WidgetLifecycle = "detached" | "mounted" | "disposed";
 
@@ -1491,6 +1492,24 @@ export class WidgetNode {
     if (!live(this)) return this;
     for (const child of this.childNodes.slice()) if (child.parent === this) this.remove(child);
     return this;
+  }
+
+  /** Retire direct children at one structural boundary before keyed cleanup. */
+  [DETACH_FOR_DISPOSAL](removing: ReadonlySet<WidgetNode>): void {
+    const children = this.childNodes;
+    const detached: WidgetNode[] = [];
+    let retained = 0;
+    for (const child of children) {
+      if (removing.has(child)) detached.push(child);
+      else children[retained++] = child;
+    }
+    if (!detached.length) return;
+    children.length = retained;
+    for (const child of detached) {
+      child.parent = null;
+      (child._root ?? child._detachedRoot)?.unindexSubtree(child);
+    }
+    this.#queueChildren();
   }
 
   /** Whether a widget is this one or inside it. */
@@ -3534,22 +3553,31 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           this.#cancelFlushSchedule();
           throw new Error("Widget renderer exceeded 100 reentrant patch generations");
         }
+        // Detach this generation before resolving lazy child snapshots. Any
+        // queue() re-entering from that work belongs to the next generation.
         const coalesced = this.#coalesced;
-        const ordered = this.#cancelledReleases.size
-          ? this.#ordered.filter((patch) => !this.#cancelledReleases.has(patch))
+        const childrenSources = this.#childrenSources;
+        const cancelledReleases = this.#cancelledReleases;
+        const ordered = cancelledReleases.size
+          ? this.#ordered.filter((patch) => !cancelledReleases.has(patch))
           : this.#ordered;
+        this.#coalesced = new Map();
+        this.#childrenSources = new Map();
+        this.#ordered = [];
+        this.#orderedReleases = new Map();
+        this.#cancelledReleases = new Set();
         if (DISPOSE_DEBUG && this.#disposeQueueCount)
           console.info("[kernel-dispose] queued patches", {
             count: this.#disposeQueueCount,
             queueMs: +this.#disposeQueueMs.toFixed(1),
-            cancelledReleases: this.#cancelledReleases.size,
+            cancelledReleases: cancelledReleases.size,
           });
         this.#disposeQueueCount = 0;
         this.#disposeQueueMs = 0;
         for (const [key, patch] of coalesced) {
           if (patch.type !== "children") continue;
-          const parent = this.#childrenSources.get(patch.id);
-          this.#childrenSources.delete(patch.id);
+          const parent = childrenSources.get(patch.id);
+          childrenSources.delete(patch.id);
           if (this.#unmounting)
             flagLog(PATCH_DEBUG, "gui-patch", "unmount children", this.node.id, patch.id, {
               parent: parent?.parent?.id,
@@ -3575,10 +3603,6 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
             children: parent.childNodes.map((child) => widgetKernel(child).snapshot()),
           });
         }
-        this.#coalesced = new Map();
-        this.#ordered = [];
-        this.#orderedReleases = new Map();
-        this.#cancelledReleases = new Set();
         // The detached batch is handed to the renderer exactly once. If apply
         // throws, it may be partially realized and is deliberately not replayed;
         // independently queued reentrant work remains in the fresh queues.
@@ -5572,6 +5596,17 @@ export interface KeyedChild<T> {
   readonly update?: (value: T) => void;
 }
 
+function detachForDisposal(nodes: readonly WidgetNode[]): void {
+  const byParent = new Map<WidgetNode, Set<WidgetNode>>();
+  for (const node of nodes) {
+    if (!node.parent) continue;
+    const children = byParent.get(node.parent) ?? new Set<WidgetNode>();
+    children.add(node);
+    byParent.set(node.parent, children);
+  }
+  for (const [parent, children] of byParent) parent[DETACH_FOR_DISPOSAL](children);
+}
+
 export class KeyedChildren<T, K> {
   #records = new Map<K, KeyedChild<T>>();
 
@@ -5595,19 +5630,18 @@ export class KeyedChildren<T, K> {
       }
     }
     const disposalStarted = DISPOSE_DEBUG ? performance.now() : 0;
-    let removed = 0;
-    for (const [id, record] of this.#records) {
-      if (!next.has(id)) {
-        removed++;
-        record.dispose?.();
-        record.node.dispose();
-      }
+    const removedRecords: KeyedChild<T>[] = [];
+    for (const [id, record] of this.#records) if (!next.has(id)) removedRecords.push(record);
+    detachForDisposal(removedRecords.map((record) => record.node));
+    for (const record of removedRecords) {
+      record.dispose?.();
+      record.node.dispose();
     }
     const disposalEnded = DISPOSE_DEBUG ? performance.now() : 0;
     this.#records = next;
-    if (DISPOSE_DEBUG && removed)
+    if (DISPOSE_DEBUG && removedRecords.length)
       console.info("[kernel-dispose] keyed reconcile", {
-        removed,
+        removed: removedRecords.length,
         remaining: next.size,
         disposalMs: +(disposalEnded - disposalStarted).toFixed(1),
         reconcileMs: +(disposalEnded - started).toFixed(1),
@@ -5616,6 +5650,7 @@ export class KeyedChildren<T, K> {
   }
 
   dispose(): void {
+    detachForDisposal([...this.#records.values()].map((record) => record.node));
     for (const record of this.#records.values()) {
       record.dispose?.();
       record.node.dispose();

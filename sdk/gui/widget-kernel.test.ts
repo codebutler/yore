@@ -1855,6 +1855,33 @@ describe("widget kernel", () => {
     );
   });
 
+  test("keyed sibling disposal keeps scope and widget cleanup order with one parent patch", () => {
+    const renderer = new RecordingRenderer();
+    const parent = new WidgetNode("column");
+    const keyed = new KeyedChildren<string, string>();
+    const calls: string[] = [];
+    const make = (value: string) => ({
+      node: new WidgetNode("row").own(() => calls.push(`widget:${value}`)),
+      dispose: () => calls.push(`scope:${value}`),
+    });
+    const rows = keyed.reconcile(["a", "b", "c"], (value) => value, make);
+    parent.replaceChildren(rows);
+    const mount = parent.mount(renderer, "siblings");
+
+    keyed.reconcile(["b"], (value) => value, make);
+    expect(parent.childNodes).toEqual([rows[1]]);
+    expect(calls).toEqual(["scope:a", "widget:a", "scope:c", "widget:c"]);
+    mount.flush();
+    expect(
+      renderer.batches
+        .flat()
+        .filter((patch) => patch.type === "children" && patch.id === parent.id),
+    ).toHaveLength(1);
+    expect(rows[0].lifecycle).toBe("disposed");
+    expect(rows[2].lifecycle).toBe("disposed");
+    mount.dispose();
+  });
+
   test("keyed reconciliation updates widget records when values change under a stable key", () => {
     const keyed = new KeyedChildren<{ id: string; label: string }, string>();
     const updates: string[] = [];

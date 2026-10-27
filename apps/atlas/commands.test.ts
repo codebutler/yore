@@ -1,0 +1,86 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
+import { providePainterWorkers } from "../../sdk/gui/internal/painter-workers.ts";
+import { buildAtlasView } from "./view.ts";
+
+// The map draws in a painter worker the desktop starts; a headless view gets a
+// worker that never paints, which is all the commands need.
+beforeAll(() =>
+  providePainterWorkers(() => ({
+    thread: {} as never,
+    post() {},
+    onMessage: () => () => {},
+    onError: () => () => {},
+    terminate() {},
+  })),
+);
+afterAll(() => providePainterWorkers(null));
+
+function recordingWindow(): Window {
+  const root = new Window({ frame: { name: "atlas-commands", noTitlebar: true, noResize: true } });
+  const mounted = root.mount(new RecordingRenderer(), "atlas-commands");
+  root.own(() => mounted.unmount());
+  windowSystem(root).reveal(false);
+  return root;
+}
+
+test("Atlas declares its commands, an empty title list and the old toolbar as default", () => {
+  const view = buildAtlasView(recordingWindow());
+  const win = view.root;
+  const spec: Array<[string, string, string]> = [
+    ["atlas.mode-pan", "Pan & Zoom", "globe"],
+    ["atlas.mode-pin", "Drop Pushpin", "flag"],
+    ["atlas.mode-route", "Plan Route", "target"],
+    ["atlas.zoom-in", "Zoom In", "plus"],
+    ["atlas.zoom-out", "Zoom Out", "minus"],
+    ["atlas.clear", "Clear Pins & Route", "trash"],
+    ["atlas.layers", "Map Layers", "database"],
+  ];
+  for (const [id, label, icon] of spec) {
+    const command = win.command(id)!;
+    expect([command.getLabel(), command.getIcon()]).toEqual([label, icon]);
+  }
+  expect(win.getTitleCommands()).toEqual([]);
+  expect(win.toolbarEntries()).toEqual([
+    "atlas.mode-pan",
+    "atlas.mode-pin",
+    "atlas.mode-route",
+    "atlas.zoom-in",
+    "atlas.zoom-out",
+    "atlas.clear",
+    "atlas.layers",
+    "flexible-space",
+    "atlas.search",
+  ]);
+  expect(win.toolbarItems().map((i) => i.id)).toEqual(["atlas.search"]);
+  view.onQuit();
+});
+
+test("the mode commands are toggles that follow and set the map's mode", () => {
+  const view = buildAtlasView(recordingWindow());
+  const win = view.root;
+  const [pan, pin, route] = ["pan", "pin", "route"].map((m) => win.command(`atlas.mode-${m}`)!);
+  expect([pan.isChecked(), pin.isChecked(), route.isChecked()]).toEqual([true, false, false]);
+  pin.run();
+  expect([pan.isChecked(), pin.isChecked(), route.isChecked()]).toEqual([false, true, false]);
+  route.run();
+  expect([pan.isChecked(), pin.isChecked(), route.isChecked()]).toEqual([false, false, true]);
+  view.onQuit();
+});
+
+test("Map Layers is a submenu whose Roads radios and Overlays checks fill as it opens", async () => {
+  const view = buildAtlasView(recordingWindow());
+  const layers = view.root.command("atlas.layers")!;
+  const menu = layers.getSubmenu()!;
+  expect(menu.items()).toHaveLength(0);
+  await sourceRows(menu);
+  const rows = menu.items();
+  expect(rows[0].getText()).toBe("Roads");
+  // One road source is the active radio; overlays are checks.
+  expect(rows.filter((r) => r.getIndicator() === "radio" && r.isChecked())).toHaveLength(1);
+  expect(rows.some((r) => r.getIndicator() === "check")).toBe(true);
+  view.onQuit();
+});

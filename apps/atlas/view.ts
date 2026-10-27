@@ -1,4 +1,4 @@
-// view.ts — Atlas's toolbar/search/statusbar CHROME (sdk/gui toolkit). The
+// view.ts — Atlas's commands/search/statusbar CHROME (sdk/gui toolkit). The
 // map itself — canvas drawing, pan/zoom pointer handling, tiled-data
 // streaming, pushpins, and the edition/layers menu — is DOM-owning engine
 // machinery that stays in map-canvas.ts (the routing graph search itself is
@@ -8,9 +8,9 @@
 
 import {
   Box,
-  Toolbar,
-  Icon,
+  Command,
   SearchField,
+  ToolbarItem,
   StatusBar,
   each,
   effect,
@@ -19,10 +19,8 @@ import {
   windowColor as bgWindow,
   percent,
   type Window,
-  type ReadSignal,
   Style,
   Text,
-  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
@@ -35,54 +33,46 @@ export interface AtlasViewHandle {
   onQuit(): void;
 }
 
-function modeButton(
-  mode: AtlasMode,
-  icon: string,
-  tip: string,
-  current: ReadSignal<AtlasMode>,
-  engine: { setMode(m: AtlasMode): void },
-): Button {
-  return new Button()
-    .look("tool")
-    .child(new Icon(icon))
-    .tooltip(tip)
-    .bindPressed(computed(() => current.get() === mode))
-    .onClick(() => engine.setMode(mode));
-}
-
 function atlasView(cx: ViewCx): AtlasViewHandle {
   const state = createAtlasState();
 
   const stage = new Box().grow().minH(0).relative().clip();
   const engine: AtlasEngine = mountAtlasEngine(stage, state, cx.window);
 
-  const toolbar = new Toolbar();
-  toolbar.children([
-    modeButton("pan", "globe", "Pan & zoom", state.mode, engine),
-    modeButton("pin", "flag", "Drop pushpin", state.mode, engine),
-    modeButton("route", "target", "Plan route", state.mode, engine),
-    new Button()
-      .look("tool")
-      .child(new Icon("plus"))
-      .tooltip("Zoom in")
-      .onClick(() => engine.zoomAt("in")),
-    new Button()
-      .look("tool")
-      .child(new Icon("minus"))
-      .tooltip("Zoom out")
-      .onClick(() => engine.zoomAt("out")),
-    new Button()
-      .look("tool")
-      .child(new Icon("trash"))
-      .tooltip("Clear pins & route")
-      .onClick(() => engine.clearAll()),
-    new Button()
-      .look("tool")
-      .child(new Icon("database"))
-      .tooltip("Map layers")
-      .bindPressed(state.editionActive)
-      .onClick((e) => engine.openEditionMenu(e.bounds.left, e.bounds.bottom)),
-  ]);
+  // ── Commands ─────────────────────────────────────────────────────
+  // The old toolbar's buttons. Atlas has no titlebar commands (its title
+  // list is empty); the toolbar below is where they live.
+  const modeCommand = (mode: AtlasMode, label: string, icon: string) =>
+    new Command(`atlas.mode-${mode}`, label)
+      .icon(icon)
+      .group("Map")
+      .bindChecked(computed(() => state.mode.get() === mode))
+      .onRun(() => engine.setMode(mode));
+  const layersCommand = new Command("atlas.layers", "Map Layers")
+    .icon("database")
+    .group("Map")
+    .submenu(engine.layersMenu())
+    .bindChecked(state.editionActive);
+  for (const command of [
+    modeCommand("pan", "Pan & Zoom", "globe"),
+    modeCommand("pin", "Drop Pushpin", "flag"),
+    modeCommand("route", "Plan Route", "target"),
+    new Command("atlas.zoom-in", "Zoom In")
+      .icon("plus")
+      .group("Map")
+      .onRun(() => engine.zoomAt("in")),
+    new Command("atlas.zoom-out", "Zoom Out")
+      .icon("minus")
+      .group("Map")
+      .onRun(() => engine.zoomAt("out")),
+    new Command("atlas.clear", "Clear Pins & Route")
+      .icon("trash")
+      .group("Map")
+      .onRun(() => engine.clearAll()),
+    layersCommand,
+  ])
+    cx.window.addCommand(command);
+  cx.window.titleCommands([]);
 
   const suggestRow = (c: CitySuggestion) =>
     new Box()
@@ -129,8 +119,25 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
   const searchWrap = new Box().relative();
   searchWrap.children([search, suggestList]);
 
-  toolbar.child(new Box().grow()); // pushes the search field to the toolbar's end
-  toolbar.child(searchWrap);
+  // The city search with its suggestion popup is a toolbar item, pinned at
+  // the end after the arrangement's flexible space.
+  cx.window.addToolbarItem(
+    new ToolbarItem("atlas.search", "Search").icon("search").content(searchWrap),
+  );
+  cx.window.toolbar(
+    [
+      "atlas.mode-pan",
+      "atlas.mode-pin",
+      "atlas.mode-route",
+      "atlas.zoom-in",
+      "atlas.zoom-out",
+      "atlas.clear",
+      "atlas.layers",
+      "flexible-space",
+      "atlas.search",
+    ],
+    { id: "main" },
+  );
 
   const coords = new Text().style("inline").opacity(0.8);
   const msg = new Text().style("inline").opacity(0.9).ellipsis();
@@ -140,7 +147,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
   status.children([coords, msg]);
 
   const root = cx.window;
-  root.fill().minH(0).children([toolbar, stage, status]);
+  root.fill().minH(0).children([stage, status]);
 
   return { root, onQuit: () => engine.onQuit() };
 }

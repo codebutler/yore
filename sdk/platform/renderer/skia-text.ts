@@ -1,4 +1,10 @@
-import { editingProxy, hasLongEditorLine } from "./skia-editing-proxy.ts";
+import {
+  editingProxy,
+  hasLongEditorLine,
+  EDITOR_LINE_LIMIT,
+  EditingUnavailable,
+  EditingCapacity,
+} from "./skia-editing-proxy.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextTiles } from "./skia-text-tiles.ts";
@@ -133,6 +139,7 @@ export class SkiaText {
 
   /** A frame starts drawing (see `SkiaParagraphText.beginFrame`). */
   beginFrame(): void {
+    this.#richStarted = performance.now();
     if (!this.#disposed) {
       this.#paragraph.beginFrame();
       this.#tiles?.beginFrame();
@@ -447,14 +454,47 @@ export class SkiaText {
     return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
   }
 
-  /** Plain editor surfaces replay pending geometry through their input queue.
-   * Rich layout callers still require an eagerly queryable native owner. */
+  /** Editor surfaces replay pending geometry through their input queue. */
   deferredEditingLayout(
     changed: () => void,
     ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
+    return this.#deferredEditingLayout(hasLongEditorLine(args[0]), changed, args);
+  }
+
+  /** Rich paragraphs wrap as one shaping unit, including authored hard breaks. */
+  #richStarted = performance.now();
+  #richYield: Promise<void> | null = null;
+  async richEditingLayout(
+    changed: () => void,
+    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
+  ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
+    if (!this.kit.ParagraphBuilder.runAsync && args[0].length < EDITOR_LINE_LIMIT) {
+      if (performance.now() - this.#richStarted >= 8) {
+        const elapsed = performance.now() - this.#richStarted;
+        this.#richYield ??= new Promise<void>((resolve) =>
+          setTimeout(() => {
+            this.#richStarted = performance.now();
+            this.#richYield = null;
+            textMeasureTrace("rich-yield", { ms: elapsed });
+            resolve();
+          }, 0),
+        );
+        await this.#richYield;
+      }
+      if (args[6]?.aborted) throw args[6].reason;
+    }
+    return this.#deferredEditingLayout(args[0].length >= EDITOR_LINE_LIMIT, changed, args, true);
+  }
+
+  #deferredEditingLayout(
+    large: boolean,
+    changed: () => void,
+    args: Parameters<SkiaParagraphText["editingLayoutAsync"]>,
+    refuseFailure = false,
+  ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
     if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
-    if (!this.#rasterThread || !hasLongEditorLine(args[0]))
+    if (!this.#rasterThread || !large)
       return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
     // Worker builds own a separate font provider. A failed worker must not
     // hold the main-thread font-change barrier while its editor stays open.
@@ -465,7 +505,7 @@ export class SkiaText {
     else owner?.addEventListener("abort", abort, { once: true });
     args[6] = controller.signal;
     this.#workerBuilds.add(controller);
-    return this.#workerEditingLayout(changed, ...args).finally(() => {
+    return this.#workerEditingLayout(changed, ...args, refuseFailure).finally(() => {
       owner?.removeEventListener("abort", abort);
       this.#workerBuilds.delete(controller);
     });
@@ -491,6 +531,7 @@ export class SkiaText {
     styled: StyledParagraph | null = null,
     paint: StyledParagraphPaint | null = null,
     signal?: AbortSignal,
+    refuseFailure = false,
   ): Promise<ReturnType<SkiaParagraphText["editingLayout"]>> {
     if (signal?.aborted) throw signal.reason;
     const raster = this.#rasterThread!,
@@ -508,7 +549,7 @@ export class SkiaText {
       colors,
       styled,
       wrap: null,
-      editing: true,
+      editing: refuseFailure ? "rich" : true,
     };
     const started = performance.now();
     let metrics;
@@ -531,7 +572,17 @@ export class SkiaText {
           error: String(error),
           attempt: ++failures,
         });
+        if (error instanceof EditingCapacity) {
+          raster.drop(input);
+          throw error;
+        }
         if (failures >= 3) {
+          if (refuseFailure) {
+            raster.drop(input);
+            throw new EditingUnavailable("Paragraph shaping is temporarily unavailable", {
+              cause: error,
+            });
+          }
           // Keep stale/loading paint without hammering a deterministic failure.
           // A new document/font generation retries with a fresh owner; both
           // owner cancellation and renderer disposal release this parked build.
@@ -612,6 +663,7 @@ export class SkiaText {
         raster.drop(input);
       },
       () => painted,
+      refuseFailure ? 3 : Infinity,
     );
   }
 

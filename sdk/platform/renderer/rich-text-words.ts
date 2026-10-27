@@ -14,20 +14,12 @@ import type {
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const words = new Intl.Segmenter(undefined, { granularity: "word" });
-const space = /^\s+$/u;
 
-interface Run {
-  readonly start: number;
-  readonly end: number;
-  readonly space: boolean;
-}
-
-function wordRuns(text: string): Run[] {
-  return [...words.segment(text)].map((segment) => ({
-    start: segment.index,
-    end: segment.index + segment.segment.length,
-    space: space.test(segment.segment),
-  }));
+function containing(segments: Intl.Segments, text: string, offset: number) {
+  // Probe inside a supplementary code point. Bun/JSC's containing() at its
+  // leading surrogate can include the preceding segment; the trailing unit
+  // belongs to exactly the same code point and preserves full Unicode context.
+  return segments.containing((text.codePointAt(offset) ?? 0) > 0xffff ? offset + 1 : offset);
 }
 
 /** The next caret offset in `text` one grapheme or word away, or null at the
@@ -41,22 +33,19 @@ export function richTextStep(
   if (!Number.isInteger(offset) || offset < 0 || offset > text.length)
     throw new RangeError("Rich text step is outside its text");
   if (granularity === "character") {
-    const boundaries = [0, ...[...graphemes.segment(text)].map((g) => g.index + g.segment.length)];
-    if (direction > 0) return boundaries.find((value) => value > offset) ?? null;
-    for (let index = boundaries.length - 1; index >= 0; index--)
-      if (boundaries[index] < offset) return boundaries[index];
-    return null;
+    // containing() retains the full Unicode context without allocating an
+    // object for every preceding grapheme on each arrow key.
+    const segment = containing(graphemes.segment(text), text, direction > 0 ? offset : offset - 1);
+    return segment ? segment.index + (direction > 0 ? segment.segment.length : 0) : null;
   }
-  const runs = wordRuns(text);
-  if (direction > 0) {
-    for (const run of runs) if (run.end > offset && !run.space) return run.end;
-    return null;
-  }
-  for (let index = runs.length - 1; index >= 0; index--) {
-    const run = runs[index];
-    if (run.start < offset && !run.space) return run.start;
-  }
-  return null;
+  // Skip whitespace in the engine rather than walking a potentially huge
+  // sequence of separate newline/control segments in JavaScript.
+  const remaining =
+    direction > 0 ? text.slice(offset).trimStart() : text.slice(0, offset).trimEnd();
+  if (!remaining.length) return null;
+  const at = direction > 0 ? text.length - remaining.length : remaining.length - 1;
+  const segment = containing(words.segment(text), text, at)!;
+  return segment.index + (direction > 0 ? segment.segment.length : 0);
 }
 
 /** The word (or run of white space or punctuation) under a point, as a
@@ -69,14 +58,11 @@ export function richWordSelection(
   const source = new RichDocumentSource(richBlockFlow(root, isEmbed), isEmbed);
   const position = source.position(point, 1);
   const text = source.paragraphs[position.block].source.text;
-  const runs = wordRuns(text);
-  const run =
-    runs.find((value) => value.start <= position.offset && position.offset < value.end) ??
-    runs[runs.length - 1];
+  const run = containing(words.segment(text), text, Math.min(position.offset, text.length - 1));
   if (!run) return { anchor: point, focus: point };
   return {
-    anchor: source.point({ block: position.block, offset: run.start }, 1),
-    focus: source.point({ block: position.block, offset: run.end }, -1),
+    anchor: source.point({ block: position.block, offset: run.index }, 1),
+    focus: source.point({ block: position.block, offset: run.index + run.segment.length }, -1),
   };
 }
 

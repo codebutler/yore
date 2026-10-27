@@ -41,6 +41,25 @@ test("a selectable list's row marks come after the child-list patch that mounts 
   expect(first.state.semantics.selected).toBe(false);
 });
 
+test("small eager repeaters still navigate their child rows", () => {
+  const list = new Repeater().rowsSelectable(true);
+  list.replaceChildren([new Box(), new Box()]);
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "small-repeater");
+  renderer.emit({
+    type: "key",
+    id: list.id,
+    kind: "down",
+    key: "ArrowDown",
+    code: "ArrowDown",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(list.getSelectedIndex()).toBe(0);
+  mounted.dispose();
+});
+
 test("large repeaters keep row identity while realizing a small scroll window", () => {
   const rows = Array.from({ length: 1000 }, () => new Box().h(24));
   const list = new Repeater().h(200).scrollY().rowsSelectable(true);
@@ -94,5 +113,71 @@ test("virtual repeaters retain gap, padding, and measured row offsets", () => {
     height: 200,
   });
   expect(rows[900]!.lifecycle).toBe("mounted");
+  mounted.dispose();
+});
+
+test("data-backed repeaters build a bounded window and release rows on long scroll", () => {
+  const made: Box[] = [];
+  const list = new Repeater().h(200).scrollY().gap(4).padY(10).rowsSelectable(true);
+  list.data(
+    Array.from({ length: 100_000 }, (_, index) => index),
+    () => {
+      const row = new Box().h(24);
+      made.push(row);
+      return row;
+    },
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "on-request-repeater");
+  const first = made[0]!;
+  expect(made.length).toBeLessThan(30);
+  list.selectedIndex(90_000);
+  renderer.emit({
+    type: "scroll",
+    id: list.id,
+    left: 0,
+    top: 90_000 * 28,
+    width: 320,
+    height: 200,
+  });
+  expect(list.getSelectedIndex()).toBe(90_000);
+  expect(first.lifecycle).toBe("disposed");
+  expect(made.length).toBeLessThan(60);
+  expect(list.childNodes[0]!.childNodes.length).toBeLessThan(30);
+  mounted.dispose();
+});
+
+test("data-backed repeaters keep overlapping rows through 200 one-row scrolls", () => {
+  const made: Box[] = [];
+  const list = new Repeater().h(200).scrollY().gap(4);
+  list.data(
+    Array.from({ length: 100_000 }, (_, index) => index),
+    () => {
+      const row = new Box().h(24);
+      made.push(row);
+      return row;
+    },
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "sustained-repeater");
+  renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+  const firstWindow = made.length;
+  const retained = list.childNodes[0]!.childNodes[5];
+  let maxPerStep = 0;
+  for (let step = 1; step <= 200; step++) {
+    const before = made.length;
+    renderer.emit({
+      type: "scroll",
+      id: list.id,
+      left: 0,
+      top: step * 28,
+      width: 320,
+      height: 2_800_000,
+    });
+    maxPerStep = Math.max(maxPerStep, made.length - before);
+    if (step === 1) expect(list.childNodes[0]!.childNodes).toContain(retained!);
+  }
+  expect(maxPerStep).toBeLessThanOrEqual(2);
+  expect(made.length).toBeLessThan(firstWindow + 400);
   mounted.dispose();
 });

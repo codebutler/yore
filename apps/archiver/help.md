@@ -11,7 +11,7 @@ other file.
 ## Browsing an archive
 
 - Each archive opens in its own window. To open another, choose **Open…**
-  from the window's title menu, or double-click one in Filer.
+  from the Command Palette (click the window title), or double-click one in Filer.
 - Folders inside the archive work like any other folder — double-click to
   go in. The path bar shows where you are: click a part of it to go back
   there, use **Back**, **Forward** and **Up**, or click the box at its end

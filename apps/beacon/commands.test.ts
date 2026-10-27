@@ -59,9 +59,11 @@ test("Beacon declares its commands, a one-row title list and the old toolbar as 
     "beacon.refresh",
     "beacon.compose",
     "beacon.follow",
-    "beacon.search",
+    "separator",
     "beacon.mark-all-read",
     "beacon.share-feed",
+    "flexible-space",
+    "beacon.search",
   ]);
   expect(win.toolbarItems().map((i) => i.id)).toEqual(["beacon.search"]);
   view.dispose();

@@ -143,12 +143,22 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   expect(view.root.lifecycle).toBe("mounted");
   let nodes = descendants(view.root);
   expect(nodes.some((node) => node.state.content.text === "README.txt")).toBe(true);
-  // One toolbar row: the shared path bar (its root crumb names the archive)
-  // and the archive's tools. Opening another archive is the titlebar menu's.
-  expect(nodes.some((node) => node.state.content.text === "proof.zip")).toBe(true);
-  for (const label of ["Back", "Forward", "Up", "Extract", "View"])
-    expect(nodes.some((node) => node.state.semantics.label === label)).toBe(true);
-  expect(nodes.some((node) => node.state.semantics.label === "Open")).toBe(false);
+  // The toolbar slot: the shared path bar (its root crumb names the archive)
+  // and the view switch are toolbar items; Extract and View are commands.
+  // Opening another archive is the document command Open… (doc.open).
+  const bar = view.root
+    .toolbarItems()
+    .flatMap((item) => (item.getContent() ? descendants(item.getContent()!) : []));
+  expect(bar.some((node) => node.state.content.text === "proof.zip")).toBe(true);
+  for (const label of ["Back", "Forward", "Up"])
+    expect(bar.some((node) => node.state.semantics.label === label)).toBe(true);
+  expect(view.root.toolbarEntries()).toEqual([
+    "archiver.path",
+    "archiver.mode",
+    "archiver.extract",
+    "archiver.view",
+  ]);
+  expect(view.root.command("archiver.open")).toBeNull();
   // Previews are built when shown: nothing is open, so no player, PDF view
   // or text block exists yet (a renderer without video refuses only video).
   expect(nodes.some((node) => node.kind === "media-player")).toBe(false);
@@ -208,7 +218,7 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   // Filer's three views: the toggle sits in the toolbar, and each view shows
   // the same rows.
   for (const label of ["List view", "Icon view", "Column view"])
-    expect(descendants(view.root).some((node) => node.state.semantics.label === label)).toBe(true);
+    expect(bar.some((node) => node.state.semantics.label === label)).toBe(true);
   viewMode.set("icons");
   expect(descendants(view.root).some((node) => node instanceof IconGrid)).toBe(true);
   expect(descendants(view.root).some((node) => node instanceof DataTable)).toBe(false);

@@ -113,6 +113,9 @@ for (const mode of ["row", "column"] as const) {
         expect(tree.rect(root.id)).toEqual(body);
         expect(tree.layout.get(caption.id).textRect).toEqual(captionRect);
         expect(tree.scene.get(caption.id).state.content.text).toBe("Show next tip");
+        // Collapsing/expanding consecutively can enter the animation bypass.
+        // Compare the settled retained frame with the initial retained frame.
+        pixels();
         expect(pixels()).toEqual(before);
       }
       root.toggleCollapse();

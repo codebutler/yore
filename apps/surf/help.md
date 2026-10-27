@@ -29,9 +29,8 @@ open in Surf.
   Use its `+` button to save the current page. Right-click a row to add any
   address, or right-click a saved link to edit or remove it. The **History** panel lists
   the front tab's visited pages; select an entry to return to it.
-  History starts closed. Use **Panels** at the right end of the status bar or
-  **View** in the window menu to show, hide, or reset panels. You can also dock,
-  pin, or float them.
+  History starts closed. Use **Panels** at the right end of the status bar to
+  show, hide, or reset panels. You can also dock, pin, or float them.
 
 ## Tabs
 

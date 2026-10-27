@@ -32,7 +32,7 @@ export function paletteSearchPicked(search: PaletteSearch, id: string): void {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for PaletteSearch
+ * import "gui/palette" for PaletteSearch
  * var notes = PaletteSearch.new("@", "Go to a note")
  * notes.items([{"id": "a", "label": "Apples"}, {"id": "b", "label": "Bananas"}])
  * notes.onPick {|e| System.print(e.id) }

@@ -27,6 +27,7 @@ import {
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { perfPhase } from "../../../platform/perf-debug.ts";
 import { Sizing, type AxisSizing, type SizingMode } from "../../sizing.ts";
+import { frTracksOrNone } from "../grid-tracks.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Text } from "./text.ts";
@@ -184,7 +185,7 @@ export function makeDesignSurface<I extends DesignItem = DesignItem>(): DesignSu
  * System.print(surface.getSurfaceSize().width) //> 640
  * ```
  */
-export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
+export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
   static {
     makeSurface = <I extends DesignItem>() => new DesignSurface<I>();
   }
@@ -260,14 +261,14 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
 
   /** An empty 640×400 surface: give it `designItems`. */
   private constructor() {
-    super();
+    super("box");
     this.relative()
       .w(640)
       .h(400)
       .shrink(0)
       .overflow("hidden")
       .tabIndex(0)
-      .ariaLabel("Design surface")
+      .semantics({ label: "Design surface" })
       .children([this.#gridView, this.#itemsView, this.#chrome, this.#capture]);
     this.#capture.onPointer((event) => this.#pointer(event));
     this.#capture.onDoubleClick((event) => {
@@ -622,6 +623,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
         )
           .items(flow.align)
           .justify(flow.justify)
+          .gridRows(flow.direction === "grid" && flow.rowSizes ? frTracksOrNone(flow.rowSizes) : [])
           .gap(flow.gap)
           .p(flow.padding);
       }
@@ -979,8 +981,13 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     });
   }
   /** A flowed child: in the row/column, sized per axis by its sizing. */
-  #flowItem(wrapper: Box, rect: DesignRect, modes: DesignModes): void {
+  #flowItem(wrapper: Box, rect: DesignRect, modes: DesignModes, span?: number): void {
     wrapper.relative().left("auto").top("auto");
+    // Only a grid's child spans (`span` is undefined elsewhere). Yoga refuses a
+    // span that is not a whole number of at least one, so anything else is one.
+    const kernel = widgetKernel(wrapper);
+    const spanned = span !== undefined && Number.isInteger(span) && span > 1 ? span : undefined;
+    if (kernel.state.layout.columnSpan !== spanned) kernel.layout({ columnSpan: spanned });
     widgetKernel(wrapper).sizing({
       width: axisSizing(modes.width, rect.width),
       height: axisSizing(modes.height, rect.height),
@@ -1035,13 +1042,20 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
       const up = this.#parents.get(item.id) ?? null;
       const flow = up === null ? undefined : this.#items.find((i) => i.id === up)?.flow;
       if (flow) {
-        this.#flowItem(wrapper, this.#preview(item), this.#layoutModes(item));
+        this.#flowItem(
+          wrapper,
+          this.#preview(item),
+          this.#layoutModes(item),
+          flow.direction === "grid" ? item.span : undefined,
+        );
         this.#inFlow.add(wrapper);
         continue;
       }
       // Out of a Row/Column (onto the surface or into a frame): placed again.
       if (this.#inFlow.delete(wrapper))
-        wrapper.absolute().flexNone().alignSelf("auto").minW("auto").minH("auto");
+        widgetKernel(
+          wrapper.absolute().flexNone().alignSelf("auto").minW("auto").minH("auto"),
+        ).layout({ columnSpan: undefined });
       this.#position(wrapper, this.#preview(item), this.#layoutModes(item));
     }
     this.#viewCache = null;

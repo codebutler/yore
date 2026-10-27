@@ -3,7 +3,12 @@
 
 import { readBlob, stat } from "../../sdk/system/files.ts";
 import type { Wasm4View } from "./view.ts";
-import { openFileDialog } from "../../sdk/system/dialog.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import {
+  chooseDocument,
+  noteDocumentRecent,
+  type DocumentCfg,
+} from "../../sdk/system/documents.ts";
 
 interface CartEntry {
   readonly path: string;
@@ -15,7 +20,18 @@ export interface Wasm4Driver {
   openFile(entry: unknown): Promise<void>;
 }
 
-export function createWasm4Driver(view: Wasm4View): Wasm4Driver {
+export function createWasm4Driver(view: Wasm4View, window: Window): Wasm4Driver {
+  // Open from Files is the desktop's document dialog: carts only, with the
+  // carts opened lately on its Recent tab.
+  const carts: DocumentCfg = {
+    appLabel: "WASM-4",
+    fileIcon: "px-wasm4",
+    canCreate: false,
+    fileAccept: ".wasm",
+    startFolder: "/Home",
+    open: async (path) => openFile(await stat(path)),
+  };
+
   async function openFile(entryValue: unknown): Promise<void> {
     const entry = entryValue as CartEntry | null;
     if (!entry?.path) return;
@@ -24,6 +40,7 @@ export function createWasm4Driver(view: Wasm4View): Wasm4Driver {
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const name = (entry.origName ?? entry.name ?? "cart").replace(/\.wasm$/i, "");
       view.console.openCart(bytes, `wasm4-${name}`);
+      noteDocumentRecent(carts, entry.path);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.warn("[wasm4] VFS cart load failed", error);
@@ -31,12 +48,7 @@ export function createWasm4Driver(view: Wasm4View): Wasm4Driver {
     }
   }
 
-  view.openFiles.onClick(() => {
-    void (async () => {
-      const entry = await openFileDialog({ title: "Open WASM-4 Cart", folder: "/" });
-      if (entry) await openFile(await stat(entry));
-    })();
-  });
+  view.openFiles.onClick(() => void chooseDocument(carts, { parent: window }));
 
   return { openFile };
 }

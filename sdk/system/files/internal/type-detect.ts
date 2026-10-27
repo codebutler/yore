@@ -1,9 +1,9 @@
 // sdk/system/files/internal/type-detect.js — VFS-level file-type detection for entries that carry no
-// useful type/creator metadata (extension-less files, terminal-written blobs,
-// files on read-only mounts). A provider CHAIN: VFS plugins
+// useful type/creator metadata or have contested extensions (terminal-written
+// blobs, user-added ROMs, files on read-only mounts). A provider CHAIN: VFS plugins
 // (sdk/system/files/internal/plugins.js — format-specific inspectors like classic-mac) get first
 // claim; the terminal fallback reads the head of the file through the normal
-// VFS seam (readBlob — works on every backing: userFS, mounted ISOs, network
+// VFS seam (openReadSource — works on every backing: userFS, mounted ISOs, network
 // shares) and identifies it with REAL libmagic (sdk/system/files/internal/magic.js → the vendored
 // file/libmagic 5.45 wasm, off-main-thread).
 //
@@ -17,6 +17,7 @@
 // mime/openWith fallback, and the Info window's plugin section.
 
 import { readBlob, readFork } from "../../files.ts";
+import { boundFileSystem } from "./files-binding.ts";
 import { pluginsClaiming, loadPlugin } from "./plugins.js";
 import { sniffMagic } from "./magic.ts";
 import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
@@ -94,9 +95,33 @@ const pluginIo: PluginIo = {
   readFork,
   /** First n bytes of the entry's main stream as a Uint8Array. */
   async readHead(path: string, n = SNIFF_HEAD_BYTES) {
-    const blob = await readBlob(path);
-    if (!blob || !blob.size) return null;
-    return new Uint8Array(await blob.slice(0, n).arrayBuffer());
+    const length = Math.min(Math.max(0, n), SNIFF_HEAD_BYTES);
+    if (!length) return null;
+    const source = await boundFileSystem().openReadSource(path);
+    if (source instanceof Blob) {
+      if (!source.size) return null;
+      return new Uint8Array(await source.slice(0, length).arrayBuffer());
+    }
+    try {
+      const chunks: Uint8Array[] = [];
+      let offset = 0;
+      while (offset < Math.min(length, source.size)) {
+        const chunk = await source.read(offset, Math.min(65536, length - offset));
+        if (!chunk.length) break;
+        chunks.push(chunk);
+        offset += chunk.length;
+      }
+      if (!offset) return null;
+      const head = new Uint8Array(offset);
+      let written = 0;
+      for (const chunk of chunks) {
+        head.set(chunk, written);
+        written += chunk.length;
+      }
+      return head;
+    } finally {
+      await source.close();
+    }
   },
 };
 

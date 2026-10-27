@@ -1,0 +1,786 @@
+// The protocol harness (#1973 § 11): native Calc's view on a RemoteRoot at
+// one end of a real MessageChannel, its shadow under the RecordingRenderer at
+// the other. Both ends run in this process so the test can read both trees;
+// the app-worker runtime's test runs the same protocol across a Bun Worker.
+
+import { expect, jest, test } from "bun:test";
+import { Engine } from "../../../apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "../../../apps/calc/view.ts";
+import type { RenderSnapshot, WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
+import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
+import type { MainMessage, WorkerMessage } from "./app-worker-protocol.ts";
+import { RemoteRoot } from "./remote-root.ts";
+import { ShadowTree } from "./shadow-tree.ts";
+import { createSyncRectRead, waitForSyncRectRead } from "./app-worker-sync-read.ts";
+import { onWindowPresentationResumed, windowPresentationHeld } from "../../platform/window-work.ts";
+import { APP_WORKER_PRESENTATION_HOLD_MS } from "./shadow-tree.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
+import { Checkbox } from "./widgets/checkbox.ts";
+import { Button } from "./widgets/button.ts";
+import { Box } from "./widgets/box.ts";
+import { SearchField } from "./widgets/search-field.ts";
+import { SplitView } from "./widgets/split-view.ts";
+import { Text } from "./widgets/text.ts";
+import { Window, windowSystem } from "./widgets/window.ts";
+import { windowFrameNode } from "./window-frame/frame-node.ts";
+import { onWindowKeymap, windowKeymap } from "./window-keymap.ts";
+
+interface Harness {
+  readonly renderer: RecordingRenderer;
+  readonly real: Window;
+  readonly shadow: ShadowTree;
+  readonly remote: Window;
+  readonly root: RemoteRoot;
+  /** Wait until both directions are drained. */
+  settle(): Promise<void>;
+  /** The shadow node for the worker's widget. */
+  shadowOf(workerId: WidgetId): WidgetNode;
+  emit(event: WidgetEvent): void;
+  lastMainSeq(): number;
+  dispose(): void;
+  readonly log: string[];
+}
+
+function find(node: WidgetNode, test: (node: WidgetNode) => boolean): WidgetNode | null {
+  if (test(node)) return node;
+  for (const child of node.childNodes) {
+    const found = find(child, test);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** A snapshot with ids stripped, so two trees compare by shape and state. */
+function shape(snapshot: RenderSnapshot): unknown {
+  return {
+    kind: snapshot.kind,
+    state: snapshot.state,
+    children: snapshot.children.map(shape),
+  };
+}
+
+function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
+  const log: string[] = [];
+  const channel = new MessageChannel();
+  const renderer = new RecordingRenderer();
+  const real = new Window({ frame });
+  real.mount(renderer, "desktop");
+  windowSystem(real).reveal(false);
+  let mainSeq = 0;
+  let workerSeq = 0;
+  let inFlight = 0;
+  const shadow = new ShadowTree({
+    window: real,
+    ref: 1,
+    post: (message) => {
+      const seq = ++mainSeq;
+      inFlight++;
+      channel.port1.postMessage({ ...message, seq });
+      return seq;
+    },
+  });
+  const remote = new Window({ frame });
+  const root = new RemoteRoot(remote, {
+    window: 1,
+    mirror: shadow.frameMirror(),
+    measure: (command) => {
+      const sync = createSyncRectRead();
+      shadow.applyCommand(command, ++workerSeq, sync);
+      return waitForSyncRectRead(sync);
+    },
+    post: (message) => {
+      const seq = ++workerSeq;
+      inFlight++;
+      channel.port2.postMessage({ ...message, seq });
+      return seq;
+    },
+  });
+  root.attach();
+  onWindowKeymap(remote, (chords) => shadow.declareKeymap(chords));
+  // Main's end: what the worker posted on port2 arrives on port1.
+  channel.port1.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
+    inFlight--;
+    log.push(`main<-${data.kind}`);
+    switch (data.kind) {
+      case "ack":
+        shadow.workerAck(data.handled);
+        break;
+      case "patches":
+        shadow.apply(data.batch, data.controlRevision, data.seq);
+        break;
+      case "command":
+        shadow.applyCommand(data.command, data.seq, data.sync);
+        break;
+      case "frame":
+        shadow.applyFrameCommand(data.command);
+        break;
+      case "keymap":
+        shadow.declareKeymap(data.chords);
+        break;
+    }
+  };
+  // The worker's end.
+  channel.port2.onmessage = ({ data }: MessageEvent<MainMessage>) => {
+    inFlight--;
+    log.push(`worker<-${data.kind}`);
+    switch (data.kind) {
+      case "events":
+        for (const { event, route } of data.events) root.deliverEvent(event, route);
+        root.flush();
+        if (ackEvents) {
+          inFlight++;
+          channel.port2.postMessage({
+            kind: "ack",
+            seq: ++workerSeq,
+            handled: data.seq,
+            ran: [0, 0],
+          } satisfies WorkerMessage);
+        }
+        break;
+      case "window-key":
+        root.deliverWindowKey(data.sample);
+        root.flush();
+        if (ackEvents) {
+          inFlight++;
+          channel.port2.postMessage({
+            kind: "ack",
+            seq: ++workerSeq,
+            handled: data.seq,
+            ran: [0, 0],
+          } satisfies WorkerMessage);
+        }
+        break;
+      case "control":
+        root.applyControl(data.changes, data.revision);
+        break;
+      case "frame-state":
+        root.applyFrameMirror(data.mirror);
+        break;
+      case "ack":
+        root.acked(data.handled);
+        break;
+    }
+  };
+  const settle = async () => {
+    for (let round = 0; round < 50; round++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      root.flush();
+      if (inFlight === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (inFlight === 0) return;
+      }
+    }
+    throw new Error("the channel did not settle");
+  };
+  return {
+    renderer,
+    real,
+    shadow,
+    remote,
+    root,
+    log,
+    settle,
+    shadowOf: (workerId) => {
+      const worker = find(remote, (node) => node.id === workerId);
+      if (!worker) throw new Error(`no worker node ${workerId}`);
+      // Match by position: the shadow mirrors the worker tree's shape.
+      const path: number[] = [];
+      for (let node: WidgetNode | null = worker; node && node !== remote; node = node.parent)
+        path.unshift(node.parent!.childNodes.indexOf(node));
+      let current: WidgetNode = real;
+      for (const index of path) current = current.childNodes[index]!;
+      return current;
+    },
+    emit: (event) => void renderer.emit(event),
+    lastMainSeq: () => mainSeq,
+    dispose: () => {
+      root.dispose();
+      real.dispose();
+      channel.port1.close();
+      channel.port2.close();
+    },
+  };
+}
+
+const press = (id: WidgetId): WidgetEvent => ({
+  type: "press",
+  id,
+  button: 0,
+  clientX: 4,
+  clientY: 4,
+  clickCount: 1,
+  bounds: { left: 0, top: 0, right: 18, bottom: 18, width: 18, height: 18 },
+  modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+});
+
+test("the shadow of Calc's view is the tree a direct mount builds, and a relayed press updates it", async () => {
+  const h = harness();
+  const engine = new Engine();
+  mountCalc(h.remote, engine);
+  await h.settle();
+
+  const direct = new Window({ frame: CALC_FRAME_OPTIONS });
+  direct.mount(new RecordingRenderer(), "desktop");
+  mountCalc(direct, new Engine());
+  direct.flush();
+  expect(shape(h.real.snapshot())).toEqual(shape(direct.snapshot()));
+  expect(h.real.childNodes.length).toBe(2);
+
+  const seven = find(h.remote, (n) => n.kind === "button" && n.state.content.text === "7")!;
+  const shadowSeven = h.shadowOf(seven.id);
+  expect(shadowSeven.kind).toBe("button");
+  // The shadow holds no handlers; the relay at the root posts the press once.
+  h.emit(press(shadowSeven.id));
+  await h.settle();
+  expect(engine.display.get()).toBe("7");
+  const display = find(h.remote, (n) => n.kind === "text" && n.state.content.text === "7")!;
+  expect(h.shadowOf(display.id).state.content.text).toBe("7");
+  expect(h.log.filter((line) => line === "worker<-events")).toHaveLength(1);
+  // The patch reached the renderer: the last recorded batch carries the text.
+  const last = h.renderer.batches.at(-1)!;
+  expect(last.some((p) => p.type === "content" && p.changes.text === "7")).toBe(true);
+  direct.dispose();
+  h.dispose();
+});
+
+test("a worker input holds only its window picture through the worker ack", async () => {
+  const h = harness();
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  h.emit(press(h.shadowOf(tile.id).id));
+  expect(windowPresentationHeld(windowFrameNode(h.real).id)).toBe(true);
+  expect(windowPresentationHeld(999_999 as WidgetId)).toBe(false);
+  await h.settle();
+  expect(h.log).toContain("main<-ack");
+  expect(windowPresentationHeld(windowFrameNode(h.real).id)).toBe(false);
+  h.dispose();
+});
+
+test("main-owned typing, wheel and button state never acquire a picture hold", async () => {
+  const h = harness();
+  const field = new SearchField({ placeholder: "Find" });
+  const scroller = new Box().onWheel(() => {});
+  const button = new Button("Next").onClick(() => {});
+  h.remote.child(field).child(scroller).child(button);
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  h.emit({
+    type: "key",
+    id: h.shadowOf(field.id).id,
+    kind: "down",
+    key: "a",
+    code: "KeyA",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(windowPresentationHeld(id)).toBe(false);
+  h.emit({
+    type: "wheel",
+    id: h.shadowOf(scroller.id).id,
+    deltaX: 0,
+    deltaY: 120,
+    unit: "pixel",
+    clientX: 4,
+    clientY: 4,
+    bounds: { left: 0, top: 0, right: 18, bottom: 18, width: 18, height: 18 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(windowPresentationHeld(id)).toBe(false);
+  h.emit(press(h.shadowOf(button.id).id));
+  expect(windowPresentationHeld(id)).toBe(false);
+  h.dispose();
+});
+
+test("a worker that never acknowledges cannot hold a picture past its deadline", async () => {
+  const h = harness(CALC_FRAME_OPTIONS, false);
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  h.emit(press(h.shadowOf(tile.id).id));
+  expect(windowPresentationHeld(id)).toBe(true);
+  expect(windowPresentationHeld(id, performance.now() + APP_WORKER_PRESENTATION_HOLD_MS)).toBe(
+    false,
+  );
+  h.dispose();
+});
+
+test("disposing a shadow mid-hold releases its picture exactly once", async () => {
+  const h = harness();
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  let resumed = 0;
+  const stop = onWindowPresentationResumed(id, () => resumed++);
+  h.emit(press(h.shadowOf(tile.id).id));
+  expect(windowPresentationHeld(id)).toBe(true);
+  h.shadow.dispose();
+  h.shadow.dispose();
+  expect(windowPresentationHeld(id)).toBe(false);
+  expect(resumed).toBe(1);
+  stop();
+  h.dispose();
+});
+
+test("two worker shadows hold their own window pictures independently", async () => {
+  const first = harness();
+  const second = harness();
+  const tileA = new Box().onClick(() => {});
+  const tileB = new Box().onClick(() => {});
+  first.remote.child(tileA);
+  second.remote.child(tileB);
+  await Promise.all([first.settle(), second.settle()]);
+  const firstId = windowFrameNode(first.real).id;
+  const secondId = windowFrameNode(second.real).id;
+  first.emit(press(first.shadowOf(tileA.id).id));
+  second.emit(press(second.shadowOf(tileB.id).id));
+  expect(windowPresentationHeld(firstId)).toBe(true);
+  expect(windowPresentationHeld(secondId)).toBe(true);
+  first.shadow.dispose();
+  expect(windowPresentationHeld(firstId)).toBe(false);
+  expect(windowPresentationHeld(secondId)).toBe(true);
+  first.dispose();
+  second.dispose();
+});
+
+test("window-key presentation hold ends on its worker ack", async () => {
+  const h = harness();
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  windowFrameNode(h.real)._windowKeyHandler()?.({
+    key: "x",
+    code: "KeyX",
+    ctrl: false,
+    meta: false,
+    alt: false,
+    shift: false,
+    inText: false,
+  });
+  expect(windowPresentationHeld(id)).toBe(true);
+  await h.settle();
+  expect(windowPresentationHeld(id)).toBe(false);
+  h.dispose();
+});
+
+test("a timeout latches until a later input ack covers the pending watermark", async () => {
+  const h = harness(CALC_FRAME_OPTIONS, false);
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  const target = h.shadowOf(tile.id).id;
+  jest.useFakeTimers();
+  try {
+    h.emit(press(target));
+    h.shadow.flushPendingEvents();
+    expect(windowPresentationHeld(id)).toBe(true);
+    jest.advanceTimersByTime(APP_WORKER_PRESENTATION_HOLD_MS);
+    expect(windowPresentationHeld(id)).toBe(false);
+    h.emit(press(target));
+    h.shadow.flushPendingEvents();
+    expect(windowPresentationHeld(id)).toBe(false);
+    h.shadow.workerAck(h.lastMainSeq());
+    h.emit(press(target));
+    expect(windowPresentationHeld(id)).toBe(true);
+  } finally {
+    jest.useRealTimers();
+    h.dispose();
+  }
+});
+
+test("a declared chord is consumed on main and dispatched by the worker", async () => {
+  const h = harness();
+  const engine = new Engine();
+  mountCalc(h.remote, engine);
+  await h.settle();
+  expect(windowKeymap(h.remote)).toContain("8");
+  const result = h.renderer.mounts[0]!.inputs.key({
+    kind: "down",
+    key: "8",
+    code: "Digit8",
+    keyCode: 56,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault() {},
+    consume() {},
+  });
+  expect(result.handled).toBe(true);
+  await h.settle();
+  expect(engine.display.get()).toBe("8");
+  h.dispose();
+});
+
+test("a press on a row inside a column reaches each handler once, capture before bubble", async () => {
+  const h = harness({ name: "nested" });
+  const order: string[] = [];
+  const row = new Box();
+  const column = new Box().child(row);
+  widgetKernel(column).onPressEvent(() => void order.push("column:capture"), "capture");
+  widgetKernel(column).onPressEvent(() => void order.push("column:bubble"));
+  widgetKernel(row).onPressEvent(() => void order.push("row:capture"), "capture");
+  widgetKernel(row).onPressEvent(() => void order.push("row:bubble"));
+  h.remote.child(column);
+  await h.settle();
+  h.emit(press(h.shadowOf(row.id).id));
+  await h.settle();
+  expect(order).toEqual(["column:capture", "row:capture", "row:bubble", "column:bubble"]);
+  order.length = 0;
+  widgetKernel(column).onPressEvent(() => ({ type: "stop-propagation" }), "capture");
+  h.emit(press(h.shadowOf(row.id).id));
+  await h.settle();
+  expect(order).toEqual(["column:capture"]);
+  h.dispose();
+});
+
+test("a checkbox with no onChange toggled by main's controller reads checked in the worker", async () => {
+  const h = harness({ name: "checks" });
+  const box = new Checkbox("Show tips");
+  h.remote.child(box);
+  await h.settle();
+  const shadowBox = h.shadowOf(box.id);
+  const inputs = h.renderer.mounts[0]!.inputs;
+  const operation = inputs.beginCheckOperation(shadowBox.id, "pointer");
+  const sample = {
+    pointerId: 1,
+    pointerType: "mouse" as const,
+    button: 0,
+    buttons: 1,
+    clientX: 2,
+    clientY: 3,
+    pressure: 0.5,
+    width: 1,
+    height: 1,
+    tiltX: 0,
+    tiltY: 0,
+    twist: 0,
+    primary: true,
+    bounds: { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  };
+  inputs.check({
+    type: "check-pointer",
+    id: shadowBox.id,
+    operation,
+    phase: "down",
+    inside: true,
+    sample,
+  });
+  inputs.check({
+    type: "check-pointer",
+    id: shadowBox.id,
+    operation,
+    phase: "up",
+    inside: true,
+    sample: { ...sample, buttons: 0, pressure: 0 },
+  });
+  expect(shadowBox.state.control.checked).toBe(true);
+  await h.settle();
+  expect(box.isChecked()).toBe(true);
+  expect(box.state.semantics.checked).toBe(true);
+  // A later children snapshot does not put the old value back on main.
+  h.remote.child(new Button("later"));
+  await h.settle();
+  expect(shadowBox.state.control.checked).toBe(true);
+  // And the program's own write is a proposal main accepts.
+  box.checked(false);
+  await h.settle();
+  expect(shadowBox.state.control.checked).toBe(false);
+  h.dispose();
+});
+
+test("an event posted before a dispose but read after it is rejected", async () => {
+  const h = harness({ name: "fence" });
+  let presses = 0;
+  const button = new Button("go");
+  widgetKernel(button).onPressEvent(() => void presses++);
+  h.remote.child(button);
+  await h.settle();
+  const shadowButton = h.shadowOf(button.id);
+  h.emit(press(shadowButton.id));
+  // The press is in the channel; the worker disposes the target before it reads it.
+  button.dispose();
+  await h.settle();
+  expect(presses).toBe(0);
+  expect(h.real.childNodes.length).toBe(0);
+  h.dispose();
+});
+
+test("the worker's window mirrors main's frame state", async () => {
+  const h = harness({ name: "mirror" });
+  await h.settle();
+  expect(windowSystem(h.remote).frameState()).toEqual(windowSystem(h.real).frameState());
+  windowSystem(h.real).applyFrameState({ minimized: true });
+  await h.settle();
+  expect(windowSystem(h.remote).frameState().minimized).toBe(true);
+  expect(h.remote.isMinimized()).toBe(true);
+  h.remote.title("Renamed");
+  await h.settle();
+  expect(h.real.getTitle()).toBe("Renamed");
+  h.dispose();
+});
+
+test("a widget edited while detached paints its snapshot state when it comes back", async () => {
+  const h = harness({ name: "detached" });
+  const button = new Button("before");
+  let presses = 0;
+  widgetKernel(button).onPressEvent(() => void presses++);
+  h.remote.child(button);
+  await h.settle();
+  const shadow = h.shadowOf(button.id);
+  h.remote.remove(button);
+  await h.settle();
+  expect(h.real.childNodes.length).toBe(0);
+  // The mounted root normally rejects detached ids before the shadow's
+  // capture handler. Call that handler path directly to exercise its own
+  // attachment check, including a stale event already in dispatch.
+  const relayed = () => h.log.filter((entry) => entry === "worker<-events").length;
+  const before = relayed();
+  h.real._dispatch(press(shadow.id), "capture");
+  await h.settle();
+  expect(relayed()).toBe(before);
+  expect(presses).toBe(0);
+  h.real._dispatch(press(999_999 as WidgetId), "capture");
+  await h.settle();
+  expect(relayed()).toBe(before);
+  expect(presses).toBe(0);
+  // No root while detached: the write changes only the retained state.
+  button.text("after");
+  h.remote.child(button);
+  await h.settle();
+  expect(h.shadowOf(button.id)).toBe(shadow);
+  expect(shadow.state.content.text).toBe("after");
+  h.emit(press(shadow.id));
+  await h.settle();
+  expect(relayed()).toBe(before + 1);
+  expect(presses).toBe(1);
+  h.dispose();
+});
+
+test("widget references inside state cross as main's ids, and back", async () => {
+  const h = harness({ name: "refs" });
+  const target = new Button("Go");
+  const label = new Text("Press");
+  widgetKernel(label).semantics({ accessTarget: target.id });
+  h.remote.child(label).child(target);
+  await h.settle();
+  expect(h.shadowOf(label.id).state.semantics.accessTarget).toBe(h.shadowOf(target.id).id);
+  const other = new Button("Other");
+  h.remote.child(other);
+  await h.settle();
+  widgetKernel(label).semantics({ accessTarget: other.id });
+  await h.settle();
+  expect(h.shadowOf(label.id).state.semantics.accessTarget).toBe(h.shadowOf(other.id).id);
+  // The reverse: an outside press names main's widgets; the worker hears its own.
+  let seen: readonly WidgetId[] = [];
+  widgetKernel(target).onOutsidePressEvent((e) => {
+    seen = e.targetWidgets;
+  });
+  await h.settle();
+  h.emit({
+    type: "outside-press",
+    id: h.shadowOf(target.id).id,
+    clientX: 0,
+    clientY: 0,
+    targetWidgets: [h.shadowOf(other.id).id, 999_999 as WidgetId],
+  });
+  await h.settle();
+  expect(seen).toEqual([other.id]);
+  h.dispose();
+});
+
+test("readiness asked after the last batch was acknowledged settles at once", async () => {
+  const h = harness({ name: "ready" });
+  const button = new Button("x");
+  h.remote.child(button);
+  await h.settle();
+  const outcome = await Promise.race([
+    widgetKernel(button)
+      .whenReady()
+      .then(() => "ready"),
+    new Promise((resolve) => setTimeout(() => resolve("timeout"), 300)),
+  ]);
+  expect(outcome).toBe("ready");
+  h.dispose();
+});
+
+test("the first measure reads live geometry without declaring resize, and later reads track position", async () => {
+  const h = harness({ name: "measure" });
+  const grid = new Box();
+  h.remote.child(grid);
+  await h.settle();
+  h.renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 10, top: 20, right: 310, bottom: 220, width: 300, height: 200 },
+  });
+  expect(grid.measure()).toEqual({
+    left: 10,
+    top: 20,
+    right: 310,
+    bottom: 220,
+    width: 300,
+    height: 200,
+  });
+  const shadowGrid = h.shadowOf(grid.id);
+  expect(shadowGrid.state.interactions.resize).not.toBe(true);
+  h.renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 55, top: 68, right: 535, bottom: 268, width: 480, height: 200 },
+  });
+  expect(grid.measureLayout()).toEqual({
+    left: 55,
+    top: 68,
+    right: 535,
+    bottom: 268,
+    width: 480,
+    height: 200,
+  });
+  expect(shadowGrid.state.interactions.resize).not.toBe(true);
+  h.dispose();
+});
+
+test("a gone or disposed shadow answers a synchronous measure with none", async () => {
+  const h = harness({ name: "gone-measure" });
+  const gone = createSyncRectRead();
+  h.shadow.applyCommand({ type: "measure", id: 999_999 as WidgetId }, 1, gone);
+  expect(waitForSyncRectRead(gone)).toEqual({ type: "none" });
+  h.shadow.dispose();
+  const disposed = createSyncRectRead();
+  h.shadow.applyCommand({ type: "measure-layout", id: h.remote.id }, 2, disposed);
+  expect(waitForSyncRectRead(disposed)).toEqual({ type: "none" });
+  h.dispose();
+});
+
+test("a worker SplitView reads its fixed pane before the first drag and keyboard resize", async () => {
+  const h = harness({ name: "split" });
+  const split = new SplitView(new Box(), new Box(), { slotPx: 160, min: 120 });
+  h.remote.child(split);
+  await h.settle();
+  const id = h.shadowOf(split.divider.id).id;
+  const drag = (phase: "start" | "move", deltaX: number): WidgetEvent => ({
+    type: "drag",
+    id,
+    phase,
+    pointerId: 1,
+    pointerType: "mouse",
+    startX: 100,
+    startY: 100,
+    clientX: 100 + deltaX,
+    clientY: 100,
+    deltaX,
+    deltaY: 0,
+    stepX: deltaX,
+    stepY: 0,
+    bounds: { left: 0, top: 0, right: 9, bottom: 300, width: 9, height: 300 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  h.renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 0, top: 0, right: 159, bottom: 300, width: 159, height: 300 },
+  });
+  h.emit(drag("start", 0));
+  h.emit(drag("move", 10));
+  await h.settle();
+  expect(split.getPosition()).toBe(169);
+  h.renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 0, top: 0, right: 169, bottom: 300, width: 169, height: 300 },
+  });
+  h.emit({
+    type: "key",
+    id,
+    kind: "down",
+    key: "ArrowRight",
+    code: "ArrowRight",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  await h.settle();
+  expect(split.getPosition()).toBe(177);
+  h.dispose();
+});
+
+test("a widget key reaches the worker before the same window's key hook", async () => {
+  const h = harness({ name: "key-order" });
+  const order: string[] = [];
+  const child = new Box();
+  widgetKernel(child).onKeyEvent((event) => void order.push(`widget:${event.key}`));
+  h.remote.onKey((event) => void order.push(`window:${event.key}`));
+  h.remote.child(child);
+  await h.settle();
+  h.emit({
+    type: "key",
+    id: h.shadowOf(child.id).id,
+    kind: "down",
+    key: "x",
+    code: "KeyX",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  windowFrameNode(h.real)._windowKeyHandler()?.({
+    key: "x",
+    code: "KeyX",
+    ctrl: false,
+    meta: false,
+    alt: false,
+    shift: false,
+    inText: false,
+  });
+  await h.settle();
+  expect(order).toEqual(["widget:x", "window:x"]);
+  h.dispose();
+});
+
+test("events dispatched in one task travel as one message and one flush", async () => {
+  const h = harness();
+  const engine = new Engine();
+  mountCalc(h.remote, engine);
+  await h.settle();
+  const digit = (text: string) => {
+    const node = find(h.remote, (n) => n.kind === "button" && n.state.content.text === text)!;
+    return h.shadowOf(node.id);
+  };
+  const before = h.log.length;
+  // Three presses in one task travel as one batch; visibility observers can
+  // send hundreds of notifications in a task.
+  h.emit(press(digit("1").id));
+  h.emit(press(digit("2").id));
+  h.emit(press(digit("3").id));
+  await h.settle();
+  expect(engine.display.get()).toBe("123");
+  const since = h.log.slice(before);
+  expect(since.filter((line) => line === "worker<-events")).toHaveLength(1);
+  expect(since.filter((line) => line === "main<-patches")).toHaveLength(1);
+  h.dispose();
+});
+
+test("visibility notifications still batch at the task boundary", async () => {
+  const h = harness();
+  const child = new Box();
+  let visible = 0;
+  child.observeVisibility(
+    h.remote,
+    0,
+    () => visible++,
+    () => {},
+  );
+  h.remote.child(child);
+  await h.settle();
+  const id = h.shadowOf(child.id).id;
+  const before = h.log.length;
+  for (let i = 0; i < 3; i++) h.emit({ type: "visibility", id, visible: true });
+  await h.settle();
+  expect(visible).toBe(3);
+  expect(h.log.slice(before).filter((line) => line === "worker<-events")).toHaveLength(1);
+  h.dispose();
+});

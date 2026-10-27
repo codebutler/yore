@@ -34,6 +34,7 @@ import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { TabStripOverflow } from "./tab-strip-overflow.ts";
+import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Widget, buttonColor, ch, foregroundColor, INHERIT_PAINT, inputColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -77,7 +78,7 @@ export interface DocumentTab {
  * @wren-control icon=files size=320x200 min=80x40 event=Activate
  * @wren-category Bars
  */
-export class DocumentTabs extends Box {
+export class DocumentTabs extends Widget {
   readonly #bar: Box;
   readonly #strip: Box;
   /** The » menu of the tabs that do not fit, beside the strip. */
@@ -115,7 +116,7 @@ export class DocumentTabs extends Box {
 
   /** An empty strip: give it `tabs`. */
   constructor() {
-    super();
+    super("box");
     this.flexCol().minH(0);
     this.own(() => {
       for (const dispose of this.#scopes.values()) dispose();
@@ -196,6 +197,7 @@ export class DocumentTabs extends Box {
   /** The app's tab list. Rows are kept by id, so a new list with a changed
    *  record for an id updates that tab in place. */
   tabs(list: readonly DocumentTab[]): this {
+    structuralLimit("DocumentTabs", list.length, 128);
     this.#tabs.set(list);
     return this;
   }

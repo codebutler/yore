@@ -37,12 +37,57 @@ export interface DocumentCfg {
   open: (path: string) => unknown;
   /** Readers can open existing files without offering a blank document. */
   canCreate?: boolean;
+  /** What the Open dialog lets the user pick: comma-separated extensions or
+   *  MIME types, as in an HTML file input (any file when absent). */
+  fileAccept?: string;
+  /** Where the Open dialog's Existing tab starts when there are no recents
+   *  (/Home/Documents when absent). */
+  startFolder?: string;
+  /** What a new document can start from. The Open dialog's New tab shows
+   *  them, and the titlebar menu's New… opens it there. Without templates a
+   *  creatable app's New tab has one blank document and New makes one. */
+  templates?: readonly DocumentTemplate[];
+  /** Collections of existing documents the Open dialog shows as tabs of
+   *  their own between New and Existing (Wrench's installed apps). */
+  sources?: readonly DocumentSource[];
+  /** The Open dialog's Help button: it closes the dialog, then this runs. */
+  help?: () => void;
   beforeClose?: (win: DocWin) => void | Promise<void>;
-  newDocument?: (win: DocWin) => unknown;
   exporter?: ExporterCfg;
   /** The app's own items after the built-in ones, made fresh as the menu
    *  opens (a Card ▸ submenu, Print…). */
   extraMenuItems?: (win: DocWin) => Menu[];
+}
+
+/** One thing a new document can start from. */
+export interface DocumentTemplate {
+  readonly id: string;
+  readonly title: string;
+  /** One line, shown under the grid while the tile is selected. */
+  readonly description?: string;
+  /** An icon name (no `px-` prefix). */
+  readonly icon: string;
+  /** The record the draft is written with (the cfg's `draftBody` when
+   *  absent). */
+  readonly draftBody?: () => unknown | Promise<unknown>;
+}
+
+/** A document a source lists. */
+export interface DocumentSourceItem {
+  readonly path: string;
+  readonly title: string;
+  readonly description?: string;
+  /** An icon name (no `px-` prefix). */
+  readonly icon?: string;
+  /** A heading the item is listed under. */
+  readonly group?: string;
+}
+
+/** A collection of existing documents, listed when the Open dialog opens. */
+export interface DocumentSource {
+  readonly id: string;
+  readonly label: string;
+  list(): Promise<readonly DocumentSourceItem[]>;
 }
 
 interface VfsListEntry {

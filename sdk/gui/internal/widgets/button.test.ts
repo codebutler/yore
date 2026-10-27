@@ -1,8 +1,9 @@
-import { calculatedLength, percent, px } from "./widget.ts";
+import { accentColor, calculatedLength, percent, px } from "./widget.ts";
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
+import { Style } from "../style.ts";
 import { resolveWidgetStyle } from "../../../platform/renderer/widget-defaults.ts";
 
 const bounds = { left: 10, top: 20, right: 40, bottom: 50, width: 30, height: 30 };
@@ -148,7 +149,62 @@ test("a pressed icon tool button keeps an accent wash over its clear face", () =
   const toggle = new Button().look("tool").icon("bold-solid").pressed(true);
   const context = { kind: "button" as const, selected: true, semanticPressed: true };
   const on = resolveWidgetStyle(toggle.state.layout, toggle.state.paint, context);
-  expect(on.paint.background).toEqual({ token: "accent", opacity: 0.22 });
+  expect(on.paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
+  expect(on.paint.overlay).toEqual({ token: "accent", opacity: 0.22 });
   const off = resolveWidgetStyle(toggle.state.layout, toggle.state.paint, { kind: "button" });
   expect(off.paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
+});
+
+const hoveredPaint = (button: Button) =>
+  resolveWidgetStyle(button.state.layout, button.state.paint, {
+    kind: "button",
+    hovered: true,
+  }).paint;
+
+test("an icon button's hover wash survives an authored background", () => {
+  const tint = accentColor(0.07);
+  const icon = hoveredPaint(new Button().look("icon").icon("x").background(tint));
+  expect(icon.background).toEqual({ token: "accent", opacity: 0.07 });
+  expect(icon.overlay).toEqual({ token: "foreground", opacity: 0.08 });
+
+  const tool = hoveredPaint(new Button().look("tool").icon("x").background(tint));
+  expect(tool.background).toEqual({ token: "accent", opacity: 0.07 });
+  expect(tool.overlay).toEqual({ token: "accent", opacity: 0.12 });
+
+  const iconLabel = hoveredPaint(new Button().look("iconLabel").icon("x").background(tint));
+  expect(iconLabel.background).toEqual({ token: "accent", opacity: 0.07 });
+  expect(iconLabel.overlay).toEqual({ token: "foreground", opacity: 0.06 });
+});
+
+test("an untinted icon button's hover washes over its clear fill", () => {
+  const icon = hoveredPaint(new Button().look("icon").icon("x"));
+  expect(icon.background).toMatchObject({ opacity: 0 });
+  expect(icon.overlay).toEqual({ token: "foreground", opacity: 0.08 });
+});
+
+test("an authored state background replaces the face's wash", () => {
+  const faces = [
+    () => new Button().look("icon").icon("x"),
+    () => new Button().look("iconLabel").icon("x"),
+    () => new Button().look("tool").icon("x"),
+  ];
+  const x = accentColor(0.3);
+  for (const make of faces) {
+    const hover = make().hover(new Style().background(x));
+    const h = resolveWidgetStyle(hover.state.layout, hover.state.paint, {
+      kind: "button",
+      hovered: true,
+    }).paint;
+    expect(h.background).toEqual({ token: "accent", opacity: 0.3 });
+    expect(h.overlay).toBeUndefined();
+
+    const active = make().active(new Style().background(x));
+    const a = resolveWidgetStyle(active.state.layout, active.state.paint, {
+      kind: "button",
+      hovered: true,
+      pressed: true,
+    }).paint;
+    expect(a.background).toEqual({ token: "accent", opacity: 0.3 });
+    expect(a.overlay).toBeUndefined();
+  }
 });

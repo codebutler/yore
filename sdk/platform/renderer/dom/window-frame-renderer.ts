@@ -531,6 +531,28 @@ export class DomWindowFrameAttachment {
   } = { from: HIDDEN_PRESENCE, to: HIDDEN_PRESENCE, start: 0, duration: 0 };
   private presenceAnimation: Animation | null = null;
 
+  private notRespondingLabel: HTMLElement | null = null;
+  private responsiveOpacity: string | null = null;
+  private paintResponsiveness(notResponding: boolean): void {
+    if (notResponding && this.titleLabel && !this.notRespondingLabel) {
+      this.notRespondingLabel = this.element.ownerDocument.createElement("span");
+      this.notRespondingLabel.textContent = " (Not Responding)";
+      this.titleLabel.after(this.notRespondingLabel);
+    } else if (!notResponding) {
+      this.notRespondingLabel?.remove();
+      this.notRespondingLabel = null;
+    }
+    if (this.bodyHost) {
+      if (notResponding) {
+        this.responsiveOpacity ??= this.bodyHost.style.opacity;
+        this.bodyHost.style.opacity = "0.45";
+      } else if (this.responsiveOpacity !== null) {
+        this.bodyHost.style.opacity = this.responsiveOpacity;
+        this.responsiveOpacity = null;
+      }
+    }
+  }
+
   /** Draw the frame's presence for `state`: how much of it shows and how far
    *  it is tipped back. The DOM animates the change itself; under
    *  html-in-canvas hosts the element stays opaque and flat (an animating
@@ -876,6 +898,7 @@ export class DomWindowFrameAttachment {
     directBodies: readonly HTMLElement[],
   ): void {
     for (const dispose of this.partListeners.splice(0)) dispose();
+    this.paintResponsiveness(false);
     const oldBody = this.bodyHost;
     const nextBody = directBodies.length === 1 ? directBodies[0] : null;
     if (oldBody !== nextBody) {
@@ -903,6 +926,7 @@ export class DomWindowFrameAttachment {
       if (this.options.mobile) this.bodyHost.setAttribute("mobile", "");
       this.paintBodyEdge();
     }
+    this.paintResponsiveness(this.chromeState?.notResponding ?? false);
     if (!this.options.noActivate) {
       this.listen(this.element, "pointerdown", (event) => {
         const target = event.target as Element;
@@ -1585,6 +1609,7 @@ export class DomWindowFrameAttachment {
         // an inactive paper window hides, an unsaved close turns red).
         this.chromeState = state;
         this.paintPresence(state);
+        this.paintResponsiveness(state.notResponding);
         this.onChromeChange?.();
         this.paintBodyEdge();
         // Hiding a focused native title descendant may synchronously dispatch
@@ -1651,6 +1676,7 @@ export class DomWindowFrameAttachment {
         this.frameProjectionAcceptedState = previousState;
         this.chromeState = previousState;
         this.paintPresence(previousState ?? { visible: false, active: undefined });
+        this.paintResponsiveness(previousState?.notResponding ?? false);
         this.onChromeChange?.();
         this.paintBodyEdge();
         rolledBack = true;

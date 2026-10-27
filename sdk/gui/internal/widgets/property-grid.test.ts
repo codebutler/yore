@@ -7,9 +7,18 @@ import { recordingEnvironment } from "../../test-environment.ts";
 import { Box } from "./box.ts";
 import { ColorPicker } from "./color-picker.ts";
 import { Input } from "./input.ts";
+import { ListView } from "./list-view.ts";
 import { Select } from "./select.ts";
 import { TextArea } from "./text-area.ts";
 import { PropertyGrid, type PropertyEdit, type PropertySection } from "./property-grid.ts";
+import {
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  pinPanel,
+  serialize,
+} from "../dock-layout-model.ts";
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -22,6 +31,65 @@ function labels(node: WidgetNode): string[] {
     .map((n) => n.state.content.text)
     .filter((t): t is string => typeof t === "string" && t !== "");
 }
+
+test("large property grids realize nearby editors and reveal a distant row", () => {
+  const specs = Array.from({ length: 1000 }, (_, index) => ({
+    key: `p${index}`,
+    label: `Property ${index}`,
+    kind: "text" as const,
+  }));
+  const grid = new PropertyGrid().h(200).sections([{ id: "many", label: "Many", specs }]);
+  const mounted = grid.mount(new RecordingRenderer(), "large-properties");
+  const list = walk(grid).find((node) => node instanceof ListView) as ListView<string>;
+  expect(list.visibleRange().end).toBeLessThan(30);
+  expect(grid.focusRow("p900")).toBe(true);
+  expect(list.visibleRange().start).toBeGreaterThan(850);
+  expect(editor(grid, "Property 900")).toBeInstanceOf(Input);
+  grid.setCollapsed("many", true);
+  expect(list.visibleRange().end).toBe(1);
+  grid.setCollapsed("many", false);
+  expect(grid.focusRow("p900")).toBe(true);
+  mounted.dispose();
+});
+
+test("large property grids window section captions and retain owned content", () => {
+  const sections = Array.from({ length: 1000 }, (_, index) => ({
+    id: `s${index}`,
+    label: `Section ${index}`,
+  }));
+  const grid = new PropertyGrid().h(200).sections(sections);
+  const mounted = grid.mount(new RecordingRenderer(), "many-sections");
+  expect(walk(grid).find((node) => node instanceof ListView)).toBeInstanceOf(ListView);
+  mounted.dispose();
+  const content = Array.from({ length: 1000 }, () => new Box());
+  const owned = new PropertyGrid().h(200).sections([{ id: "owned", label: "Owned", content }]);
+  const ownedMount = owned.mount(new RecordingRenderer(), "owned-content");
+  const list = walk(owned).find((node) => node instanceof ListView) as ListView<string>;
+  list.scrollToIndex(900);
+  expect(content[0]!.lifecycle).not.toBe("disposed");
+  expect(walk(owned)).toContain(content[899]!);
+  list.scrollToIndex(1);
+  expect(walk(owned)).toContain(content[0]!);
+  ownedMount.dispose();
+  owned.dispose();
+  expect(content[0]!.lifecycle).toBe("disposed");
+
+  const tools = Array.from({ length: 1000 }, () => new Box());
+  const withTools = new PropertyGrid()
+    .h(200)
+    .sections(
+      tools.map((tool, index) => ({ id: `tool-${index}`, label: `Tool ${index}`, tools: [tool] })),
+    );
+  const toolsMount = withTools.mount(new RecordingRenderer(), "owned-tools");
+  const toolsList = walk(withTools).find((node) => node instanceof ListView) as ListView<string>;
+  toolsList.scrollToIndex(900);
+  expect(tools[0]!.lifecycle).not.toBe("disposed");
+  toolsList.scrollToIndex(0);
+  expect(walk(withTools)).toContain(tools[0]!);
+  toolsMount.dispose();
+  withTools.dispose();
+  expect(tools[0]!.lifecycle).toBe("disposed");
+});
 
 /** The grid row for a property label. */
 function row(grid: PropertyGrid, label: string): WidgetNode | undefined {
@@ -698,6 +766,41 @@ test("path rows without a picker are a plain field", () => {
     .values({ p: "/x.png" });
   expect(walk(grid).some((n) => n.state.semantics.label === "Choose Picture")).toBe(false);
   expect((editor(grid, "Picture") as Input).getValue()).toBe("/x.png");
+});
+
+test("dock layout rows summarise the arrangement and ask the host to edit it", () => {
+  const asks: string[] = [];
+  const edits: PropertyEdit[] = [];
+  const layout = serialize(
+    pinPanel(dockLayout(dockSplit("x", [dockTabs(["a", "b"]), dockCenter()], [160, 1])), "b"),
+  );
+  const grid = new PropertyGrid()
+    .onEditValue(({ key, current }) => {
+      asks.push(`${key}:${current === layout}`);
+      grid.valueEdited(key, "");
+    })
+    .onEdit((edit) => edits.push(edit))
+    .sections([
+      { id: "all", specs: [{ key: "layout", label: "Default Layout", kind: "dockLayout" }] },
+    ])
+    .values({ layout });
+  expect(labels(grid)).toContain("1 docked, 1 auto-hidden");
+  const open = walk(grid).find((n) => n.state.semantics.label === "Edit Default Layout");
+  expect(open).toBeDefined();
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "root");
+  press(renderer, open!.id);
+  expect(asks).toEqual(["layout:true"]);
+  expect(edits.at(-1)).toEqual({ key: "layout", value: "", phase: "commit" });
+  mounted.dispose();
+});
+
+test("dock layout rows without an editor are multi-line text", () => {
+  const grid = new PropertyGrid()
+    .sections([{ id: "all", specs: [{ key: "l", label: "Layout", kind: "dockLayout" }] }])
+    .values({ l: "{}" });
+  expect(walk(grid).some((n) => n.state.semantics.label === "Edit Layout")).toBe(false);
+  expect((editor(grid, "Layout") as TextArea).getValue()).toBe("{}");
 });
 
 test("a context press on a property row reports its key and position", () => {

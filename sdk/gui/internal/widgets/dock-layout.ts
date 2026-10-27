@@ -4,6 +4,7 @@
 import { Command } from "../../commands.ts";
 import { Menu, menuOpening, menuRows } from "../menu-tree.ts";
 import { Style } from "../style.ts";
+import { structuralLimit } from "./structural-input-limit-error.ts";
 import {
   readPersistentValue,
   writePersistentValue,
@@ -97,6 +98,20 @@ import {
 } from "./widget.ts";
 import { windowSystem } from "./window.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+
+function assertDockLayoutSize(value: DockLayoutValue): void {
+  const pending: DockTree[] = [value.root];
+  let nodes = 0;
+  while (pending.length) {
+    const node = pending.pop()!;
+    structuralLimit("DockLayout tree", ++nodes, 128);
+    if (node.kind === "split") {
+      for (const child of node.children) pending.push(child);
+    } else if (node.kind === "tabs") structuralLimit("DockLayout tabs", node.panels.length, 64);
+  }
+  structuralLimit("DockLayout hidden panels", value.hidden.length, 64);
+  structuralLimit("DockLayout floating panels", value.floating.length, 64);
+}
 
 /** One panel a DockLayout can show (`DockLayout.panel`). */
 export interface DockPanelSpec {
@@ -374,7 +389,7 @@ export function dockPanelMenuRows(dock: DockLayout, panel: string): MenuItem[] {
  *   .center(new Box());
  * ```
  *
- * @wren-control icon=app size=480x320 min=160x120 event=LayoutChange
+ * @wren-control icon=app size=480x320 min=160x120 omit=flow,gridColumns event=LayoutChange
  * @wren-category Layout
  */
 /*  The arrangement is a `DockLayoutValue` (`../dock-layout-model.ts`); this
@@ -396,7 +411,7 @@ export function dockPanelMenuRows(dock: DockLayout, panel: string): MenuItem[] {
  *  content re-parented in. Dragging that window's titlebar back over the
  *  layout brings up the compass; dropping on a guide docks it there. Its close
  *  button and Escape dock it where it floated from. */
-export class DockLayout extends Box {
+export class DockLayout extends Widget {
   static {
     panelRowsOf = (dock, panel) => dock.#panelMenuRows(panel);
   }
@@ -473,7 +488,7 @@ export class DockLayout extends Box {
 
   /** An empty layout: give it `panel`s and a `center`. */
   constructor(options: DockLayoutOptions = {}) {
-    super();
+    super("box");
     this.#options = options;
     this.#addMode(DOCK_DEFAULT_MODE, options.defaultLayout ?? dockLayout(dockCenter()), "");
     for (const [name, layout] of Object.entries(options.modes ?? {})) {
@@ -550,6 +565,7 @@ export class DockLayout extends Box {
   /** Declares a panel. The arrangement places it; one it does not name
    *  starts closed (View menu, `show`). */
   panel(spec: DockPanelSpec): this {
+    structuralLimit("DockLayout", this.#panels.size + 1, 64);
     if (this.#panels.has(spec.id)) throw new Error(`duplicate dock panel "${spec.id}"`);
     this.#panels.set(spec.id, {
       spec,
@@ -580,6 +596,7 @@ export class DockLayout extends Box {
    * @wren-design row=list label=Panels
    */
   panelNames(names: readonly string[]): this {
+    structuralLimit("DockLayout", names.length, 64);
     for (const id of names) if (id && !this.#panels.has(id)) this.panel({ id, title: id });
     return this;
   }
@@ -622,6 +639,7 @@ export class DockLayout extends Box {
   /** Replaces the current mode's default arrangement. Existing user changes
    * keep their positions; Reset Layout uses this new arrangement. */
   defaultLayout(value: DockLayoutValue): this {
+    assertDockLayoutSize(value);
     this.#startupLayoutText = serialize(value);
     const mode = this.#mode_();
     mode.defaultLayout = value;
@@ -634,7 +652,7 @@ export class DockLayout extends Box {
    * row declares its ids first; the designer can then show this arrangement
    * without running the form's program.
    *
-   * @wren-design row=multiline label=Default_Layout
+   * @wren-design row=dockLayout label=Default_Layout
    * @wren-default ""
    */
   startupLayout(value: string): this {
@@ -798,6 +816,12 @@ export class DockLayout extends Box {
     return untrack(() => this.#signal().get());
   }
 
+  /** The current mode's arrangement as text, the form `startupLayout`
+   *  takes: a designer that let the user arrange the panels stores it. */
+  layoutText(): string {
+    return serialize(this.value());
+  }
+
   /** Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps
    *  its own arrangement; switching moves the live panel content into the
    *  other arrangement — content is never rebuilt. */
@@ -957,11 +981,13 @@ export class DockLayout extends Box {
   // ── Value plumbing ────────────────────────────────────────────────────────
 
   #addMode(name: string, defaultLayout: DockLayoutValue, suffix: string): void {
+    assertDockLayoutSize(defaultLayout);
     const key = this.#options.persistKey;
     const storageKey = key ? `yore-dock.${key}${suffix}` : null;
     const loaded = storageKey
       ? parse(readPersistentValue(storageKey), defaultLayout)
       : defaultLayout;
+    assertDockLayoutSize(loaded);
     this.#modes.set(name, {
       name,
       defaultLayout,

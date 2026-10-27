@@ -1,4 +1,5 @@
 import type { Rect } from "./types.ts";
+import type { ScrollbarGutter } from "./box-geometry.ts";
 
 export interface SkiaScrollbarMetrics {
   readonly left: number;
@@ -49,23 +50,21 @@ function rect(left: number, top: number, right: number, bottom: number): Rect {
   return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
 
-/** Classic scrollbar chrome sits inside the padding box, above scrolled content. */
+/** Classic scroll bar chrome: `metrics` is the client box (the padding box
+ *  less the bars) and `gutter` the room layout reserved beside it, between
+ *  border and padding. Layout decides which bars show (scene-layout's
+ *  `#decideScrollbars`); this only places their parts. */
 export function skiaScrollbarGeometry(
   metrics: SkiaScrollbarMetrics,
-  overflowX: "visible" | "hidden" | "auto" | "scroll",
-  overflowY: "visible" | "hidden" | "auto" | "scroll",
-  size: number,
+  gutter: ScrollbarGutter | undefined,
 ): SkiaScrollbarGeometry {
-  const verticalVisible =
-    overflowY === "scroll" || (overflowY === "auto" && metrics.scrollHeight > metrics.height + 0.5);
-  const horizontalVisible =
-    overflowX === "scroll" || (overflowX === "auto" && metrics.scrollWidth > metrics.width + 0.5);
-  // Below two buttons and a thumb there is no useful control to paint.
-  const vertical = verticalVisible && metrics.width >= size && metrics.height >= size * 3;
-  const horizontal = horizontalVisible && metrics.height >= size && metrics.width >= size * 3;
+  const across = gutter?.right ?? 0,
+    down = gutter?.bottom ?? 0;
   const right = metrics.left + metrics.width;
   const bottom = metrics.top + metrics.height;
-  const corner = vertical && horizontal ? rect(right - size, bottom - size, right, bottom) : null;
+  const vertical = across > 0;
+  const horizontal = down > 0;
+  const corner = across > 0 && down > 0 ? rect(right, bottom, right + across, bottom + down) : null;
   const axis = (
     track: Rect,
     offset: number,
@@ -73,6 +72,7 @@ export function skiaScrollbarGeometry(
     extent: number,
     upright: boolean,
   ) => {
+    const size = upright ? track.width : track.height;
     const length = upright ? track.height : track.width;
     const button = Math.min(size, length / 2);
     const start = upright
@@ -94,7 +94,7 @@ export function skiaScrollbarGeometry(
   return {
     vertical: vertical
       ? axis(
-          rect(right - size, metrics.top, right, bottom - (horizontal ? size : 0)),
+          rect(right, metrics.top, right + across, bottom),
           metrics.scrollTop,
           metrics.height,
           metrics.scrollHeight,
@@ -103,7 +103,7 @@ export function skiaScrollbarGeometry(
       : null,
     horizontal: horizontal
       ? axis(
-          rect(metrics.left, bottom - size, right - (vertical ? size : 0), bottom),
+          rect(metrics.left, bottom, right, bottom + down),
           metrics.scrollLeft,
           metrics.width,
           metrics.scrollWidth,

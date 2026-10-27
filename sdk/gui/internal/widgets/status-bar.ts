@@ -1,6 +1,6 @@
 // Retained StatusBar widget (#950).
 
-import { Box } from "./box.ts";
+import { Widget } from "./widget.ts";
 
 /**
  * The strip along the bottom of a window: status text, counts, small
@@ -17,9 +17,10 @@ import { Box } from "./box.ts";
  * @wren-category Bars
  * @wren-container flow row own
  */
-export class StatusBar extends Box {
+export class StatusBar extends Widget {
   /** Makes an empty status bar. */
   constructor() {
-    super("status-bar");
+    super("box", "status-bar");
+    this.flexRow();
   }
 }

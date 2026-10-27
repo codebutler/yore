@@ -8,6 +8,7 @@
 import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
+  Widget,
   Box,
   Button,
   Checkbox,
@@ -25,9 +26,9 @@ import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 
-class InstallerPage extends Box {
+class InstallerPage extends Widget {
   constructor(kind: "welcome" | "finish" | "progress" | "components") {
-    super();
+    super("box");
     this.ariaLabel(`Installer ${kind}`);
   }
 }
@@ -137,7 +138,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
 
   // Banner page (Welcome / Finish): accent vertical strip with a large glyph,
   // then a big title + intro copy.
-  function bannerPage(role: "welcome" | "finish", title: string, text: string): Box {
+  function bannerPage(role: "welcome" | "finish", title: string, text: string): Widget {
     return new InstallerPage(role)
       .flexRow()
       .items("stretch")

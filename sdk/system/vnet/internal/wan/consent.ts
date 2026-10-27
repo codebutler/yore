@@ -1,7 +1,8 @@
-// consent.ts — the on-demand "Connect to the Internet?" prompt. The vnet DNS
-// handler (sdk/system/vnet.ts) fires this the FIRST time any guest resolves an
-// off-LAN name while the Wisp uplink is off — i.e. the first real internet-access
-// attempt, never local LAN traffic. It lives in the network stack (not any one
+// consent.ts — the on-demand "Connect to the Internet?" prompt. The uplink is
+// on by default (sdk/system/vnet/wan/config.ts), so this only appears after the
+// user turned it off in Settings ▸ Network. The vnet DNS handler
+// (sdk/system/vnet.ts) fires it the FIRST time any guest then resolves an
+// off-LAN name — i.e. a real internet-access attempt, never local LAN traffic. It lives in the network stack (not any one
 // app), so it covers every guest — Linux, v86, QEMU — uniformly.
 //
 // On Connect it flips the same saved uplink pref the TCP/IP control panel writes
@@ -15,17 +16,15 @@
 // The panel can still enable/disable/change the relay afterwards.
 import { customDialog } from "../../../dialog.ts";
 import { Box, Select, signal, Text } from "../../../../gui/toolkit.ts";
-import { loadWanPrefs, saveWanPrefs } from "../../wan/config.ts";
+import { loadWanPrefs, saveWanPrefs, UPLINK_OFFERED_KEY } from "../../wan/config.ts";
 import { WAN_PROVIDERS, DEFAULT_PROVIDER_ID } from "./providers.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../../platform/storage.ts";
-
-const OFFERED_KEY = "yore.vnet.uplinkOffered";
 
 /** Already enabled, or already offered-and-declined → don't prompt again. */
 export function uplinkConsentDecided(): boolean {
   try {
     if (loadWanPrefs().enabled) return true;
-    return readLocalStorage(OFFERED_KEY) === "1";
+    return readLocalStorage(UPLINK_OFFERED_KEY) === "1";
   } catch {
     return true; // storage blocked → fail closed (never nag)
   }
@@ -33,7 +32,7 @@ export function uplinkConsentDecided(): boolean {
 
 function markOffered(): void {
   try {
-    writeLocalStorage(OFFERED_KEY, "1");
+    writeLocalStorage(UPLINK_OFFERED_KEY, "1");
   } catch {
     /* storage blocked — the session guard in index.ts still prevents re-prompts */
   }

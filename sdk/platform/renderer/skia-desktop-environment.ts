@@ -13,11 +13,17 @@ import type {
   DesktopWheelSample,
 } from "../desktop-input-routing.ts";
 import { RENDERER_ROOT_RETIREMENT } from "../desktop-input-routing.ts";
-import { WINDOW_TYPOGRAPHY } from "../font-assets.ts";
+import {
+  CORE_FONT_ASSETS,
+  onCoreCodeFontChange,
+  onCoreMonoFontChange,
+  WINDOW_TYPOGRAPHY,
+} from "../font-assets.ts";
 import { UiEnvironment, type UiEnvironmentServices } from "../ui-environment.ts";
 import type { TypographyState } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
+import { windowBudget } from "../window-budget.ts";
 
 export type SkiaDesktopResource<T> =
   | { readonly ownership: "supplied"; readonly value: T }
@@ -75,7 +81,10 @@ interface SkiaDesktopEnvironmentCommonOptions {
   readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
   readonly pointerLockHost?: SkiaTarget["pointerLockHost"];
   readonly audioMedia?: SkiaTarget["audioMedia"];
+  readonly videoMedia?: SkiaTarget["videoMedia"];
   readonly kit: CanvasKit;
+  /** Stable native GPU owner across transient presentation drawables. */
+  readonly pictureContext?: object;
   readonly effects?: SkiaEffectMeshBackend;
   readonly text: SkiaDesktopResource<SkiaText>;
   readonly services: SkiaDesktopResource<Omit<UiEnvironmentServices, "geometry">>;
@@ -231,8 +240,12 @@ export async function createSkiaDesktopEnvironment(
   let stopDesktopEffects: (() => void) | undefined;
   let effects: SkiaWindowEffects | undefined;
   let stopEffects: (() => void) | undefined;
+  let stopMonoFont: Dispose | undefined;
+  let stopCodeFont: Dispose | undefined;
   const releaseResources = () => {
     const errors: unknown[] = [];
+    stopMonoFont?.();
+    stopCodeFont?.();
     try {
       stopEffects?.();
       effects?.dispose();
@@ -345,6 +358,17 @@ export async function createSkiaDesktopEnvironment(
       )
       .map(([tree]) => tree);
 
+  // Pointer routing on a root, with the handlers it runs, is that window's time.
+  const chargeInput = (tree: SkiaTree, deliver: () => boolean): boolean => {
+    const budget = windowBudget();
+    const charge = budget.begin(tree.scene.rootId, "input");
+    try {
+      return deliver();
+    } finally {
+      budget.end(charge);
+    }
+  };
+
   let drawFrame: () => void;
   const schedule = () => {
     if (disposed || cancelFrame !== null || drawing) return;
@@ -359,6 +383,17 @@ export async function createSkiaDesktopEnvironment(
     invalidated = true;
     schedule();
   };
+  // Either font choice changes live: update both native roles and remeasure.
+  const updateMonoFonts = () => {
+    const ids = (role: "mono" | "code") => CORE_FONT_ASSETS[role].map((face) => face.id);
+    void options.text.value
+      .replaceFontStacks({ mono: ids("mono"), code: ids("code") })
+      .then(invalidate, (error: unknown) => {
+        if (!disposed) console.error("[skia-font] monospace change failed", error);
+      });
+  };
+  stopMonoFont = onCoreMonoFontChange(updateMonoFonts);
+  stopCodeFont = onCoreCodeFontChange(updateMonoFonts);
 
   const inputRoots: DesktopInputRoots = Object.freeze({
     snapshot: () => {
@@ -438,15 +473,15 @@ export async function createSkiaDesktopEnvironment(
         },
         pointer: (sample: DesktopPointerSample) => {
           if (disposed || record.state !== "live" || tree.stopped) return false;
-          return renderer.pointer(tree, sample).handled;
+          return chargeInput(tree, () => renderer.pointer(tree, sample).handled);
         },
         pointerLeave: (pointerId: number) => {
           if (disposed || record.state !== "live" || tree.stopped) return false;
-          return renderer.pointerLeave(tree, pointerId);
+          return chargeInput(tree, () => renderer.pointerLeave(tree, pointerId));
         },
         wheel: (sample: DesktopWheelSample) => {
           if (disposed || record.state !== "live" || tree.stopped) return false;
-          return renderer.wheel(tree, sample);
+          return chargeInput(tree, () => renderer.wheel(tree, sample));
         },
       });
       roots.set(tree, record);
@@ -536,7 +571,9 @@ export async function createSkiaDesktopEnvironment(
     workerSurfaces: options.workerSurfaces,
     pointerLockHost: options.pointerLockHost,
     audioMedia: options.audioMedia,
+    videoMedia: options.videoMedia,
     kit: options.kit,
+    pictureContext: options.pictureContext,
     get surface() {
       if (disposed) throw new Error("Skia desktop environment is disposed");
       const surface = acquiredFrame?.surface ?? activeFrame?.snapshot.surface;
@@ -636,6 +673,10 @@ export async function createSkiaDesktopEnvironment(
     const geometry = presentationGeometry;
     invalidated = false;
     drawing = true;
+    // Acquiring, composing and presenting the frame is the desktop's shared
+    // work; each root's own observation and painting nest inside it.
+    const budget = windowBudget();
+    const shared = budget.begin(null, "paint");
     let animate = false;
     let failure: unknown;
     let presentationFailure: unknown;
@@ -656,7 +697,11 @@ export async function createSkiaDesktopEnvironment(
           });
         }
       }
-      if (!unavailable) {
+      // drawSurface is false when observing a root ran a callback that
+      // retired or replaced one: nothing was drawn. Keep the last presented
+      // frame and draw again with the roots as they are now.
+      if (!unavailable && !renderer.drawSurface(target, trees, effects)) invalidated = true;
+      else if (!unavailable) {
         const receipt: SkiaDesktopFrameReceipt = acquired
           ? Object.freeze({
               frame: Object.freeze({ ...geometry!, surface: acquired.surface }),
@@ -664,7 +709,6 @@ export async function createSkiaDesktopEnvironment(
                 !disposed && acquiredFrame === acquired && presentationGeometry === geometry,
             })
           : frame!.receipt;
-        renderer.drawSurface(target, trees, effects);
         desktopEffects?.paint(
           target.surface.getCanvas(),
           () => target.surface.makeImageSnapshot(),
@@ -678,7 +722,7 @@ export async function createSkiaDesktopEnvironment(
           !!effects?.animating ||
           trees.some(
             (tree) =>
-              !tree.stopped && tree.visible && (tree.painter.animating || tree.widgetMotion.active),
+              !tree.stopped && tree.visible && (tree.painter.animating || tree.motionActive),
           );
         if (receipt.current()) {
           presenting = true;
@@ -712,6 +756,10 @@ export async function createSkiaDesktopEnvironment(
       }
     }
     drawing = false;
+    budget.end(shared);
+    // A drawn frame closes each window's budget frame: what it cost since the
+    // last one, dispatch between draws included.
+    budget.endFrame();
     if (presentationFailure !== undefined && !disposed) {
       try {
         environment.dispose();

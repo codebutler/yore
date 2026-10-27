@@ -42,7 +42,9 @@ export function rangeText(runs: readonly PdfTextRun[], range: PdfTextRange): str
     const run = runs[i]!;
     const start = starts[i]!;
     const end = start + run.text.length;
-    if (end < range.start || start >= range.end) continue;
+    // A run that ends where the range starts adds nothing, not even its
+    // line break (a drag from a line's first character).
+    if (end <= range.start || start >= range.end) continue;
     text += run.text.slice(Math.max(0, range.start - start), range.end - start);
     if (run.eol && end < range.end) text += "\n";
   }

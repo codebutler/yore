@@ -103,6 +103,11 @@ export class SkiaImages<TKey = WidgetId> {
   get revision(): number {
     return this.#revision;
   }
+  /** Every key with an image or one on its way. */
+  keys(): IterableIterator<TKey> {
+    return this.#entries.keys();
+  }
+
   get(id: TKey): Image | null {
     return this.#entries.get(id)?.image ?? null;
   }

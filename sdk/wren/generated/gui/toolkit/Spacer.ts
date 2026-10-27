@@ -2,13 +2,13 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { ctor, defineClass } from "../../../bindings/define.ts";
-import { Box } from "./Box.ts";
+import { Widget } from "./Widget.ts";
 
 export const Spacer = defineClass("Spacer", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Spacer",
   description: "Empty space that grows to push its neighbours apart in a row or column.",
   docs: "",
-  extends: Box,
+  extends: Widget,
   constructors: { new: ctor({}, "Makes a spacer.", { host: true }) },
 });

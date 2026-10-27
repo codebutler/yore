@@ -74,6 +74,7 @@ export async function createWorkerVM(
   // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
   // shim in createModuleWorker is the path that actually starts.
   let worker: Worker | null = createModuleWorker(new URL("./vm-worker.ts", import.meta.url));
+  const bridgeDebug = readLocalStorage("yore.wren.bridgeDebug") === "1";
   let alive = true;
   let nextRequest = 0;
   let death: Error | null = null;
@@ -177,6 +178,7 @@ export async function createWorkerVM(
           break;
         case "write":
           host.write(data.text);
+          if (bridgeDebug) console.log("[wren-bridge] stdout", data.text);
           break;
         case "pictureDrawn":
           surfaceEvents.get(data.surface)?.committed();
@@ -223,6 +225,22 @@ export async function createWorkerVM(
               ran
                 ? `worker ran ${(ran[1] - ran[0]).toFixed(1)} ms, started ${(ran[0] - (sent.get(data.id) ?? ran[0])).toFixed(1)} ms after send, read ${(now - ran[1]).toFixed(1)} ms after it finished`
                 : "",
+            );
+          }
+          if ("bridge" in data && data.bridge) {
+            performance.mark(`wren-bridge:${data.id}:worker-start`, {
+              startTime: data.bridge.started - performance.timeOrigin,
+            });
+            performance.mark(`wren-bridge:${data.id}:result`);
+            console.log(
+              "[wren-bridge]",
+              `interpret #${data.id}`,
+              JSON.stringify({
+                calls: data.bridge.calls,
+                posts: data.bridge.posts,
+                waitMs: Math.round(data.bridge.waitMs * 10) / 10,
+                runMs: Math.round(data.bridge.runMs * 10) / 10,
+              }),
             );
           }
           sent.delete(data.id);
@@ -482,6 +500,7 @@ export async function createWorkerVM(
         : {}),
       ...(watchdogOpts ? { watchdog: true } : {}),
       ...(watchdogOpts && watchdogDebugEnabled() ? { watchdogTrace: true } : {}),
+      ...(bridgeDebug ? { bridgeTrace: true } : {}),
     });
     return vm;
   } catch (error) {

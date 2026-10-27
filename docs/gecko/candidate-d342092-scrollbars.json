@@ -1,0 +1,124 @@
+{
+  "session": "scrollbars-28264f8aa317-85430",
+  "mode": "candidate",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/56cd12395585e589567bc12386f0222c27917ec8e68951768c19d43cedea2be1.iso",
+    "bytes": 70582272,
+    "sha256": "56cd12395585e589567bc12386f0222c27917ec8e68951768c19d43cedea2be1"
+  },
+  "checks": [
+    {
+      "name": "root has a 16px gutter",
+      "ok": true,
+      "detail": 16
+    },
+    {
+      "name": "nested has a 16px gutter",
+      "ok": true,
+      "detail": 16
+    },
+    {
+      "name": "textarea has a 16px gutter",
+      "ok": true,
+      "detail": 16
+    },
+    {
+      "name": "frame has a 16px gutter",
+      "ok": true,
+      "detail": 16
+    },
+    {
+      "name": "theme art is served from the engine's asset host",
+      "ok": true,
+      "detail": "url(\"resource://embed-theme/checkbox-check-59030966.svg\")"
+    },
+    {
+      "name": "theme art loads under the page's img-src 'self'",
+      "ok": true,
+      "detail": "load"
+    },
+    {
+      "name": "page down arrow scrolls",
+      "ok": true,
+      "detail": 57
+    },
+    {
+      "name": "page right arrow scrolls",
+      "ok": true,
+      "detail": 45
+    },
+    {
+      "name": "page thumb dragging scrolls",
+      "ok": true,
+      "detail": 299
+    },
+    {
+      "name": "#nested down arrow scrolls its content",
+      "ok": true
+    },
+    {
+      "name": "#nested leaves the page in place",
+      "ok": true
+    },
+    {
+      "name": "#text down arrow scrolls its content",
+      "ok": true
+    },
+    {
+      "name": "#text leaves the page in place",
+      "ok": true
+    },
+    {
+      "name": "embedded document arrow scrolls its content",
+      "ok": true
+    },
+    {
+      "name": "wheel scrolling still works",
+      "ok": true,
+      "detail": 250
+    },
+    {
+      "name": "keyboard page scrolling still works",
+      "ok": true
+    },
+    {
+      "name": "live dark-purple accent reaches the native page",
+      "ok": true,
+      "detail": {
+        "color": "rgba(185, 145, 255, 0.25) rgb(37, 29, 51)",
+        "frame": 16,
+        "nested": 16,
+        "root": 16,
+        "textarea": 16
+      }
+    },
+    {
+      "name": "live accent change preserves scrollbar geometry",
+      "ok": true,
+      "detail": {
+        "color": "rgba(115, 215, 155, 0.25) rgb(19, 39, 26)",
+        "frame": 16,
+        "nested": 16,
+        "root": 16,
+        "textarea": 16
+      }
+    },
+    {
+      "name": "page-authored scrollbar-width:none is respected",
+      "ok": true
+    },
+    {
+      "name": "page-authored overflow:hidden is respected",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "metrics": {
+    "color": "rgba(40, 70, 140, 0.25) rgb(234, 239, 246)",
+    "frame": 16,
+    "nested": 16,
+    "root": 16,
+    "textarea": 16
+  },
+  "phase": "page-authored overflow:hidden is respected"
+}

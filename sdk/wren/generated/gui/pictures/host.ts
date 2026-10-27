@@ -245,7 +245,13 @@ export const bindings: readonly ServiceBinding[] = [
                   overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
                 }))(a.spec)
               : a.spec,
-          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  shadow: r.shadow == null ? undefined : revive(T_Color, r.shadow),
+                })(a.options),
         ),
       ),
   }),

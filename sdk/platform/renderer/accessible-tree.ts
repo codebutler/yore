@@ -74,6 +74,7 @@ export interface AccessibleNode {
   readonly frame?: Rect;
   readonly focused?: boolean;
   readonly disabled?: boolean;
+  readonly busy?: boolean;
   readonly checked?: boolean;
   readonly selected?: boolean;
   readonly expanded?: boolean;
@@ -279,6 +280,7 @@ function describe(
     id: node.id,
     role,
     name: name.replace(/\s+/g, " ").trim(),
+    ...(semantics.busy !== undefined ? { busy: semantics.busy } : {}),
     ...(semantics.description ? { description: semantics.description } : {}),
     ...(value !== undefined ? { value } : {}),
     ...((semantics.valueMin ?? control.min) !== undefined

@@ -1023,7 +1023,10 @@ export class Window extends WindowBody {
       this.#commandKeys = true;
       // A held key repeats its command, as it did through Window.onKey.
       this.onKeyEvent((event) => {
-        if (event.kind !== "down") return;
+        // With nothing inside focused the window's content hears the key as
+        // its own stroke (a form's KeyDown); the frame's key handler below
+        // runs the commands after the app's `onKey`, as before.
+        if (event.kind !== "down" || event.id === this.id) return;
         return this.#runCommandKeys(
           {
             key: event.key,
@@ -1080,7 +1083,8 @@ export class Window extends WindowBody {
       if (response) return response;
       const environment = widgetKernel(this).environment;
       const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
-      if (owner && owner.root === this._root) return;
+      // (A focus route and a widget root are one object for a mounted root.)
+      if (owner && Object.is(owner.root, this._root)) return;
       return this.#runCommandKeys(
         {
           key: info.key,
@@ -1445,7 +1449,8 @@ export class Window extends WindowBody {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for PaletteSearch, Window
+   * import "gui/palette" for PaletteSearch
+   * import "gui/toolkit" for Window
    * var notes = PaletteSearch.new("@", "Go to a note").items([{"id": "a", "label": "Apples"}])
    * var win = Window.new().title("Notes").addPaletteSearch(notes)
    * ```

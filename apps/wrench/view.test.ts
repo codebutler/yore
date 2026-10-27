@@ -270,6 +270,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Lock Controls",
     "Layout: Desktop",
     "Preview: Desktop",
+    "State: Normal",
   ]);
   // Menu buttons say so; the renderer draws their caret.
   const popup = (bar: WidgetNode) =>
@@ -285,6 +286,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Center in Form",
     "Layout: Desktop",
     "Preview: Desktop",
+    "State: Normal",
   ]);
   // No menubar: no labeled tool button with a menu and no dropdown caret.
   expect(
@@ -696,6 +698,7 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
     "Wrap in Vertical Box",
     "—",
     "Order",
+    "State Looks",
     "Align",
     "Make Same Size",
     "Horizontal Spacing",
@@ -720,6 +723,87 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
   // Format ▸ Align is a command whose rows are its children.
   const align = s.view.root.command("wrench.format-align")!;
   expect(align.getChildren().map((c) => c.getLabel())[0]).toBe("Lefts");
+  // Format ▸ State Looks: a toggle command per state for the selection.
+  const hover = s.view.root.command("wrench.state-look-hover")!;
+  expect([hover.getLabel(), hover.getGroup(), hover.isChecked()]).toEqual([
+    "Hover",
+    "Format ▸ State Looks",
+    false,
+  ]);
+  hover.run();
+  expect(hover.isChecked()).toBe(true);
+  s.view.dispose();
+});
+
+/** The Designer toolbar's State picker, found by its text. */
+function stateButton(s: ReturnType<typeof setup>, text: string): Button {
+  const found = descendants(s.view.root).find(
+    (n): n is Button => n instanceof Button && n.getText() === text,
+  );
+  if (!found) throw new Error(`no "${text}" button`);
+  return found;
+}
+
+test("the State picker previews a state on the selected controls' design widgets", () => {
+  const s = setup();
+  for (const x of [20, 150]) {
+    s.store.armCreate("Button");
+    s.pointer("down", x, 20 + x / 10);
+    s.pointer("up", x, 20 + x / 10);
+  }
+  const [a, b] = s.store.doc.get().controls.map((c) => c.id);
+  const widgetOf = (index: number) =>
+    descendants(s.wrappers()[index]!).find((n) => n.kind === "button")!;
+  const previews = () => [0, 1].map((i) => widgetOf(i).state.paint.previewState);
+  s.store.selection.set([a!]);
+  expect(previews()).toEqual([undefined, undefined]);
+  // The picker lists the five states, Normal checked.
+  const rows = rowsOf(stateButton(s, "State: Normal").getMenu()!);
+  expect(rows.map((row) => row.getText())).toEqual([
+    "Normal",
+    "Hover",
+    "Pressed",
+    "Selected",
+    "Focused",
+  ]);
+  expect(rows.map((row) => row.isChecked())).toEqual([true, false, false, false, false]);
+  // Selected: the selected control shows it, the other stays as it is.
+  rows[3]!.click();
+  expect(previews()).toEqual(["selected", undefined]);
+  expect(stateButton(s, "State: Selected")).toBeDefined();
+  // The flag follows the selection.
+  s.store.selection.set([b!]);
+  expect(previews()).toEqual([undefined, "selected"]);
+  s.store.selection.set([a!, b!]);
+  expect(previews()).toEqual(["selected", "selected"]);
+  // Normal puts every widget back.
+  rowsOf(stateButton(s, "State: Selected").getMenu()!)[0]!.click();
+  expect(previews()).toEqual([undefined, undefined]);
+  s.view.dispose();
+});
+
+test("a control's stored state look reaches its design widget; editing a state row picks that state", () => {
+  const s = setup();
+  s.store.armCreate("Button");
+  s.pointer("down", 40, 60);
+  s.pointer("up", 40, 60);
+  const widget = () => descendants(s.wrappers()[0]!).find((n) => n.kind === "button")!;
+  expect(widget().state.paint.states?.selected).toBeUndefined();
+  expect(s.store.setStateLook("selected", true)).toBeNull();
+  s.store.editProperty({ key: "state:selected:opacity", value: 0.5, phase: "commit" });
+  expect(widget().state.paint.states?.selected).toMatchObject({ opacity: 0.5 });
+  // Taking the look away puts the widget's own states back.
+  expect(s.store.setStateLook("selected", false)).toBeNull();
+  expect(widget().state.paint.states?.selected).toBeUndefined();
+  // Editing a Hover row in Properties switches the picker to Hover.
+  expect(s.store.setStateLook("hover", true)).toBeNull();
+  s.view.grid.valueEdited("state:hover:background", "accent@0.28");
+  expect(stateButton(s, "State: Hover")).toBeDefined();
+  expect(widget().state.paint.previewState).toBe("hover");
+  expect(widget().state.paint.states?.hover?.background).toBeDefined();
+  // A different form's design tab starts at Normal again.
+  s.project.openDesign(s.project.addForm());
+  expect(stateButton(s, "State: Normal")).toBeDefined();
   s.view.dispose();
 });
 

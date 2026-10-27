@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" role="img" aria-labelledby="title desc">
+  <title id="title">Glyphs click latency medians on SwiftShader</title>
+  <desc id="desc">Before: main 52.16 milliseconds, worker 110.73. After hit reuse: main 16.36, worker 64.15. Each result uses 100 interleaved worker and main clicks.</desc>
+  <rect width="760" height="320" fill="#f7f7f3"/>
+  <text x="32" y="39" fill="#202a31" font-family="sans-serif" font-size="20" font-weight="bold">Click to selected-state update</text>
+  <text x="32" y="63" fill="#4a5962" font-family="sans-serif" font-size="13">Skia / SwiftShader · 100 interleaved worker–main pairs · median milliseconds</text>
+  <g stroke="#cad1d2" stroke-width="1">
+    <line x1="204" y1="86" x2="204" y2="272"/>
+    <line x1="325" y1="86" x2="325" y2="272"/>
+    <line x1="446" y1="86" x2="446" y2="272"/>
+    <line x1="567" y1="86" x2="567" y2="272"/>
+    <line x1="688" y1="86" x2="688" y2="272"/>
+  </g>
+  <g fill="#52616a" font-family="sans-serif" font-size="12">
+    <text x="204" y="291" text-anchor="middle">0</text>
+    <text x="325" y="291" text-anchor="middle">30</text>
+    <text x="446" y="291" text-anchor="middle">60</text>
+    <text x="567" y="291" text-anchor="middle">90</text>
+    <text x="688" y="291" text-anchor="middle">120 ms</text>
+  </g>
+  <g fill="#202a31" font-family="sans-serif" font-size="14">
+    <text x="32" y="118">Main, before</text>
+    <text x="32" y="162">Main, after</text>
+    <text x="32" y="206">Worker, before</text>
+    <text x="32" y="250">Worker, after</text>
+  </g>
+  <rect x="204" y="99" width="210" height="25" rx="3" fill="#607d8b"/>
+  <rect x="204" y="143" width="66" height="25" rx="3" fill="#2b9474"/>
+  <rect x="204" y="187" width="447" height="25" rx="3" fill="#607d8b"/>
+  <rect x="204" y="231" width="259" height="25" rx="3" fill="#2b9474"/>
+  <g fill="#202a31" font-family="sans-serif" font-size="13" font-weight="bold">
+    <text x="423" y="117">52.16</text>
+    <text x="279" y="161">16.36</text>
+    <text x="660" y="205">110.73</text>
+    <text x="472" y="249">64.15</text>
+  </g>
+</svg>

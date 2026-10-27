@@ -5,12 +5,16 @@
 // their controls stay disabled with a short explanation. UI sounds,
 // snap-to-grid and accent remain available.
 
-import { signal, computed, onCleanup, type Signal } from "../../sdk/std/signal.ts";
+import { signal, computed, effect, onCleanup, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Checkbox,
   FormRow,
+  Input,
+  openPopover,
+  accentColor,
+  windowColor,
   Select,
   foregroundColor as fg,
   rgbColor as rgb,
@@ -23,8 +27,22 @@ import {
   TabbedPane,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import { Color } from "../../sdk/std/color.ts";
-import { monoFontId, MONO_FONT_OPTIONS, setSystemMonoFont } from "../../sdk/system/typography.ts";
+import {
+  codeFontId,
+  codeFontSize,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  monoFontId,
+  MONO_FONT_OPTIONS,
+  setSystemCodeFont,
+  setSystemCodeSize,
+  setSystemMonoFont,
+  setSystemMonoSize,
+  terminalFontSize,
+  type MonoFontId,
+} from "../../sdk/system/typography.ts";
 import {
   closeEffect,
   openEffect,
@@ -93,6 +111,99 @@ const NO_PICTURE = "";
 // The dropdown entry that opens the file picker (a value no path can be).
 const OTHER_PICTURE = "other:";
 const IMAGE_FIT = { fill: "cover", fit: "contain", stretch: "fill" } as const;
+
+function fontPickerButton(
+  label: string,
+  family: Signal<string>,
+  size: Signal<number>,
+  setFamily: (value: MonoFontId) => Promise<void>,
+  setSize: (value: number) => Promise<void>,
+): Button {
+  const name = (id: string) => MONO_FONT_OPTIONS.find((option) => option.value === id)?.label ?? id;
+  const faceName = new Text()
+    .size(14)
+    .ellipsis()
+    .w(146)
+    .textAlign("left")
+    .bindText(computed(() => name(family.get())));
+  if (label === "Terminal") faceName.mono();
+  else faceName.codeFont();
+  const trigger = new Button()
+    .w(212)
+    .h(34)
+    .padX(8)
+    .ariaLabel(`Choose ${label.toLowerCase()} font`)
+    .tooltip(`Choose ${label.toLowerCase()} font and size`)
+    .child(
+      new Box()
+        .flexRow()
+        .items("center")
+        .w(196)
+        .children([
+          faceName,
+          new Text()
+            .w(50)
+            .textAlign("right")
+            .opacity(0.7)
+            .bindText(computed(() => `${size.get()} px ▾`)),
+        ]),
+    );
+  let close: (() => void) | null = null;
+  trigger.onClick((event) => {
+    if (close) {
+      close();
+      return;
+    }
+    const sample = new Text("Aa Bb 0123  {} =>").size(size.get()).minW(0);
+    if (label === "Terminal") sample.mono();
+    else sample.codeFont();
+    sample.own(effect(() => sample.size(size.get())));
+    const familySelect = new Select(MONO_FONT_OPTIONS)
+      .w(210)
+      .bindValue(family)
+      .onChange((value) => {
+        const choice = MONO_FONT_OPTIONS.find((option) => option.value === value);
+        if (!choice) return;
+        void setFamily(choice.value).then(() => {
+          family.set(choice.value);
+          size.set(label === "Terminal" ? terminalFontSize() : codeFontSize());
+        });
+      });
+    const sizeInput = new Input()
+      .numeric({ min: FONT_SIZE_MIN, max: FONT_SIZE_MAX, step: 1 })
+      .w(72)
+      .bindValue(computed(() => String(size.get())))
+      .ariaLabel(`${label} font size`)
+      .onInput((raw) => {
+        const value = Number(raw);
+        if (!Number.isInteger(value) || value < FONT_SIZE_MIN || value > FONT_SIZE_MAX) return;
+        void setSize(value).then(() => size.set(value));
+      });
+    const content = new Box()
+      .flexCol()
+      .gap(9)
+      .p(10)
+      .w(246)
+      .border(accentColor(0.55))
+      .background(windowColor())
+      .shadow(accentColor(0.2), 2, 2, 0)
+      .children([
+        new FormRow("Font", familySelect, { labelWidth: 40, gap: 8, labelAlign: "left" }),
+        new FormRow("Size", sizeInput, { labelWidth: 40, gap: 8, labelAlign: "left" }),
+        new Box().p(7).border(fg(0.25)).child(sample),
+      ]);
+    const handle = openPopover(
+      { anchor: event.bounds, content, trigger, placement: "bottom-start", band: "menu" },
+      environmentOf(trigger),
+    ).onDismiss(() => {
+      close = null;
+    });
+    close = () => handle.close();
+    familySelect.focus();
+  });
+  onCleanup(() => close?.());
+  return trigger;
+}
 
 function fileName(path: string): string {
   return (path.split("/").pop() || path).replace(/\.[^.]+$/, "");
@@ -360,6 +471,9 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const accent = signal(accentId());
   const colorScheme = signal<ColorSchemeChoice>(colorSchemeChoice());
   const monoFont = signal<string>(monoFontId());
+  const codeFont = signal<string>(codeFontId());
+  const monoSize = signal(terminalFontSize());
+  const codeSize = signal(codeFontSize());
 
   function refresh(): void {
     fx.set(FX_ROWS.map((r) => fxEnabled(r.id)));
@@ -369,6 +483,9 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     accent.set(accentId());
     colorScheme.set(colorSchemeChoice());
     monoFont.set(monoFontId());
+    codeFont.set(codeFontId());
+    monoSize.set(terminalFontSize());
+    codeSize.set(codeFontSize());
   }
 
   const unsupportedNote = new Text()
@@ -456,14 +573,15 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .gap(6)
     .child(
       new FormRow(
-        "Monospace",
-        new Select(MONO_FONT_OPTIONS)
-          .w(180)
-          .bindValue(monoFont)
-          .onChange((value) => {
-            const choice = MONO_FONT_OPTIONS.find((option) => option.value === value);
-            if (choice) void setSystemMonoFont(choice.value);
-          }),
+        "Terminal",
+        fontPickerButton("Terminal", monoFont, monoSize, setSystemMonoFont, setSystemMonoSize),
+        { labelWidth: "auto", gap: 8, labelAlign: "left" },
+      ),
+    )
+    .child(
+      new FormRow(
+        "Code editor",
+        fontPickerButton("Code editor", codeFont, codeSize, setSystemCodeFont, setSystemCodeSize),
         { labelWidth: "auto", gap: 8, labelAlign: "left" },
       ),
     )
@@ -473,7 +591,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         .opacity(0.65)
         .lineHeight(1.3)
         .text(
-          "Used in terminals, code editors, consoles, and code blocks. Changing it restarts the desktop.",
+          "Terminal font also styles general monospace text; code editor font styles code consoles.",
         ),
     );
 

@@ -1,7 +1,7 @@
 import { CORE_FONT_FACES } from "../font-assets.ts";
 import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../theme-palette.ts";
-import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "../renderer/scrollbar-art.ts";
-import { webControlCss } from "./gecko-web-theme.ts";
+import { SCROLLBAR_CHEVRONS, scrollbarArrowSvg } from "../renderer/scrollbar-art.ts";
+import { inlineThemeImage, webControlCss, type ThemeImage } from "./gecko-web-theme.ts";
 import { preferences } from "../preferences.ts";
 
 export interface GeckoTheme {
@@ -9,10 +9,34 @@ export interface GeckoTheme {
   readonly popupCss: string;
   readonly dark: boolean;
   readonly selection: { readonly background: string; readonly text: string };
+  /** The SVG images `contentCss` names, by file name (see `geckoTheme`). */
+  readonly assets?: Readonly<Record<string, string>>;
 }
 
-/** UA defaults for page controls and YoreUI chrome for native scrollbars. */
-export function geckoTheme(mode: ThemeMode, accent: AccentId, fontData: string): GeckoTheme {
+/** UA defaults for page controls and YoreUI chrome for native scrollbars.
+ *
+ *  `assetBase` is the engine's `themeAssetBase`, or null on an engine
+ *  that predates it. With a base, every image is a theme asset served from
+ *  it; a page's Content-Security-Policy does not apply there. Without one,
+ *  images are inline `data:` URLs, which a page whose img-src omits `data:`
+ *  blocks (Hacker News: the scrollbar arrows, select arrow and checkbox
+ *  marks went missing). Asset names carry a hash of their SVG, because the
+ *  engine's image cache keys on the URL. */
+export function geckoTheme(
+  mode: ThemeMode,
+  accent: AccentId,
+  fontData: string,
+  assetBase: string | null = null,
+): GeckoTheme {
+  const assets: Record<string, string> = {};
+  const image: ThemeImage =
+    assetBase === null
+      ? inlineThemeImage
+      : (stem, svg) => {
+          const name = `${stem}-${fnv1a(svg)}.svg`;
+          assets[name] = svg;
+          return `url("${assetBase}${name}")`;
+        };
   const palette = themePalette(mode, accent);
   const color = (name: keyof typeof palette, opacity = 1) =>
     `rgba(${palette[name].rgb.join(",")},${opacity})`;
@@ -20,6 +44,10 @@ export function geckoTheme(mode: ThemeMode, accent: AccentId, fontData: string):
   const font = `"${CORE_FONT_FACES.vt323.family}", sans-serif`;
   const hex = (channels: readonly number[]) =>
     `#${channels.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("")}`;
+  const contentCss =
+    '@namespace xul url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");\n' +
+    webControlCss(mode, accent, fontData, image) +
+    geckoScrollbarCss(mode, accent, image);
   return {
     dark: mode === "dark",
     selection: {
@@ -28,10 +56,7 @@ export function geckoTheme(mode: ThemeMode, accent: AccentId, fontData: string):
       ),
       text: hex(palette.foreground.rgb),
     },
-    contentCss:
-      '@namespace xul url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");\n' +
-      webControlCss(mode, accent, fontData) +
-      geckoScrollbarCss(mode, accent),
+    contentCss,
     // Mozilla's select actor still supplies page-authored option fonts/colors.
     // These chrome defaults (and selection colors) also update an open popup.
     popupCss: `
@@ -44,16 +69,30 @@ menuitem, menucaption { appearance: none; border-radius: 0; padding: 3px 8px; mi
 menuitem[_moz-menuactive="true"] { background-color: ${color("accent", 0.18)}; color: ${fg}; }
 menuitem[disabled="true"] { color: ${fg}; opacity: .4; }
 `,
+    ...(assetBase === null ? {} : { assets }),
   };
 }
 
+/** 32-bit FNV-1a of `text`, as eight hex digits. */
+function fnv1a(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
 /** Native anonymous parts keep Gecko scrolling and layout; colors match SCROLLBAR_CSS. */
-function geckoScrollbarCss(mode: ThemeMode, accent: AccentId): string {
+function geckoScrollbarCss(mode: ThemeMode, accent: AccentId, image: ThemeImage): string {
   const palette = themePalette(mode, accent);
   const rgba = (opacity: number) => `rgba(${palette.accent.rgb.join(",")},${opacity})`;
   const track = `rgb(${themeSurfaces(mode, accent).scrollTrack.join(",")})`;
   const arrow = (direction: keyof typeof SCROLLBAR_CHEVRONS) =>
-    scrollbarArrow(palette.foreground.rgb, SCROLLBAR_CHEVRONS[direction]);
+    image(
+      `scrollbar-${direction}`,
+      scrollbarArrowSvg(palette.foreground.rgb, SCROLLBAR_CHEVRONS[direction]),
+    );
   return `
 :root { scrollbar-color: ${rgba(0.25)} ${track}; }
 /* Keep the outer scrollbar's native appearance: removing it collapses the gutter. */
@@ -72,8 +111,12 @@ xul|scrollbar[vertical] > xul|scrollbarbutton[type="decrement"] { background-ima
 `;
 }
 
-/** Owns the font request and theme subscriptions for one engine's lifetime. */
-export function connectGeckoTheme(setTheme: (theme: GeckoTheme) => Promise<void>): {
+/** Owns the font request and theme subscriptions for one engine's lifetime.
+ *  `assetBase` is the engine's `themeAssetBase` (see `geckoTheme`). */
+export function connectGeckoTheme(
+  setTheme: (theme: GeckoTheme) => Promise<void>,
+  assetBase: string | null = null,
+): {
   ready: Promise<void>;
   dispose(): void;
 } {
@@ -96,7 +139,7 @@ export function connectGeckoTheme(setTheme: (theme: GeckoTheme) => Promise<void>
       while (dirty && !disposed) {
         dirty = false;
         await setTheme(
-          geckoTheme(appearance.read().colorScheme, appearance.read().accent, fontData),
+          geckoTheme(appearance.read().colorScheme, appearance.read().accent, fontData, assetBase),
         );
       }
     })()

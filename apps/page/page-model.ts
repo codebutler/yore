@@ -21,6 +21,91 @@ export function countDoc(text: string): { words: number; chars: number } {
   return { words, chars: trimmed.length };
 }
 
+/** Counts retained beside the worker's flat text. A plain insertion can update
+ * them from the two characters around the caret without rendering the whole
+ * document again. Other edits take the full-count path. */
+export interface PageCountSnapshot {
+  readonly offsetText: string;
+  readonly words: number;
+  readonly chars: number;
+  readonly first: number;
+  readonly last: number;
+}
+
+export function pageCountSnapshot(renderedText: string, offsetText: string): PageCountSnapshot {
+  const { words, chars } = countDoc(renderedText);
+  let first = 0;
+  while (first < offsetText.length && /\s/u.test(offsetText[first])) first++;
+  let last = offsetText.length;
+  while (last > first && /\s/u.test(offsetText[last - 1])) last--;
+  return { offsetText, words, chars, first, last };
+}
+
+export function pageCountInserted(
+  previous: PageCountSnapshot,
+  nextText: string,
+  data: string | null,
+  caret: number | null,
+): PageCountSnapshot | null {
+  if (!data || data.length > 64 || /\s/u.test(data) || caret === null) return null;
+  const at = caret - data.length;
+  const left = previous.offsetText[at - 1];
+  const right = previous.offsetText[at];
+  const terminalBreak =
+    at === previous.offsetText.length - 1 && right === "\n" && at === previous.last;
+  if (
+    previous.first === previous.last ||
+    nextText.length !== previous.offsetText.length + data.length ||
+    at < previous.first ||
+    at > previous.last ||
+    nextText.slice(at, caret) !== data ||
+    (left !== undefined && /\s/u.test(left)) ||
+    (right !== undefined && /\s/u.test(right) && !terminalBreak)
+  )
+    return null;
+  return {
+    offsetText: nextText,
+    words: previous.words,
+    chars: previous.chars + data.length,
+    first: previous.first,
+    last: previous.last + data.length,
+  };
+}
+
+export function pageCountDeleted(
+  previous: PageCountSnapshot,
+  nextText: string,
+  inputType: string,
+  caret: number | null,
+): PageCountSnapshot | null {
+  if (
+    (inputType !== "deleteContentBackward" && inputType !== "deleteContentForward") ||
+    caret === null ||
+    previous.first === previous.last ||
+    nextText.length !== previous.offsetText.length - 1
+  )
+    return null;
+  const at = caret;
+  const removed = previous.offsetText[at];
+  const left = previous.offsetText[at - 1];
+  const right = previous.offsetText[at + 1];
+  if (
+    at <= previous.first ||
+    at >= previous.last ||
+    !removed ||
+    /\s/u.test(removed) ||
+    ((left === undefined || /\s/u.test(left)) && (right === undefined || /\s/u.test(right)))
+  )
+    return null;
+  return {
+    offsetText: nextText,
+    words: previous.words,
+    chars: previous.chars - 1,
+    first: previous.first,
+    last: previous.last - 1,
+  };
+}
+
 export function wordsLabel(words: number): string {
   return words + (words === 1 ? " word" : " words");
 }

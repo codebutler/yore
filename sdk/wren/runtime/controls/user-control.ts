@@ -21,8 +21,10 @@ import {
 import { surfaceImageParts } from "../print-view.ts";
 import { paintControlPreview } from "../control-preview.ts";
 import { codeProperties } from "./code-properties.ts";
+import { stateStyles } from "./state-styles.ts";
 import {
   builtinControlType,
+  effectiveDefaults,
   type AnyControlInstance,
   type BuildContext,
   type ControlRegistry,
@@ -56,6 +58,7 @@ const PLACEMENT = new Set([
   "height",
   "widthSizing",
   "heightSizing",
+  "colSpan",
   "tabIndex",
   "visible",
   "enabled",
@@ -161,8 +164,12 @@ export function surfaceInstance(
   slot?: (name: string) => Widget | null,
 ): AnyControlInstance {
   const values: Record<string, PropValue> = { ...props };
+  // Its Box is the control's whole surface: looks go on it like any widget's.
+  const states = stateStyles(widget, String(props.name ?? "?"));
   return {
     widget,
+    setStates: states.set,
+    previewState: states.preview,
     ...(slot ? { slot } : {}),
     set(prop, value) {
       values[prop] = value;
@@ -216,7 +223,9 @@ export function userControlType(
   types: () => ControlRegistry,
   embed: EmbedUserControl | null,
 ): ControlType {
-  const box = builtinControlType("Box")!;
+  // Not Box's `propDefaults`: it answers for Box's rows, and a placed
+  // UserControl's defaults are its own `defaultProps`.
+  const { propDefaults: _boxDefaults, ...box } = builtinControlType("Box")!;
   const doc = unit.doc;
   const name = doc.form.name;
   const size = { width: doc.form.width, height: doc.form.height };
@@ -270,7 +279,11 @@ export function userControlType(
         if (target)
           out[e.name] =
             target.control.props[e.prop] ??
-            types().type(target.control.type).defaultProps(target.control.name)[e.prop] ??
+            effectiveDefaults(
+              types().type(target.control.type),
+              target.control.props,
+              target.control.name,
+            )[e.prop] ??
             null;
       }
       return out;

@@ -43,6 +43,7 @@ import {
 import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type {
   DesignChange,
+  DesignFlow,
   DesignItem,
   DesignSize,
   DesignTool,
@@ -70,6 +71,12 @@ import {
   type ProcedureKind,
 } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects } from "../../sdk/wren/runtime/prelude.ts";
+import {
+  STATE_LABELS,
+  stateDebug,
+  stateField,
+  type StateName,
+} from "../../sdk/wren/runtime/state-looks.ts";
 import { ensureImports, typeClassNames } from "../../sdk/wren/language/type-imports.ts";
 import { importInsertion } from "../../sdk/wren/language/imports.ts";
 import { tokenize } from "../../sdk/wren/outline.ts";
@@ -122,6 +129,7 @@ import {
   setProp,
   setMobileOverride as setMobileValue,
   removeMobileOverride as removeMobileValue,
+  setStateLook as setStateLookIn,
   fitHuggingBoxes,
   resizeControl,
   selectionLabel,
@@ -169,6 +177,9 @@ import {
   canOverrideOnMobile,
   defaultsFor,
   mobileKeysFor,
+  parseStatePropertyKey,
+  sharedStates,
+  stateFieldSpec,
   storedMobileValue,
   sectionsFor,
   sectionsSignature,
@@ -199,6 +210,55 @@ export interface ObjectOption {
 export interface WrenchDesignItem extends DesignItem {
   /** The live spec (replaced on every commit; the item object itself stays). */
   control: ControlSpec;
+}
+
+/** A grid's child spans its stored Column Span (a bad one the surface reads
+ *  as one); a control in any other flow has none. */
+function spanIn(
+  doc: FormDoc,
+  control: ControlSpec,
+  parent: string | undefined,
+): number | undefined {
+  const stored = control.props.colSpan;
+  return parent !== undefined &&
+    typeof stored === "number" &&
+    flowOfControl(controlIn(doc, parent))?.direction === "grid"
+    ? stored
+    : undefined;
+}
+
+/** The flow a control lays its children out in on the designer (none for a
+ *  Toolbar, which lays them out itself, or a control that does not flow). */
+function designFlowOf(control: ControlSpec): DesignFlow | undefined {
+  return controlShape(control.type).ownFlow ? undefined : (flowOfControl(control) ?? undefined);
+}
+
+/** The items of the mobile preview: the base items placed, sized and flowed
+ *  as the mobile document (`withMobileOverrides`) has them, and not editable. */
+export function mobilePreviewItems(
+  items: readonly WrenchDesignItem[],
+  mobile: FormDoc,
+): readonly WrenchDesignItem[] {
+  const controls = new Map(mobile.controls.map((control) => [control.id, control]));
+  const parents = parentMap(mobile.controls);
+  return items.map((item) => {
+    const control = controls.get(item.id) ?? item.control;
+    const flow = designFlowOf(control);
+    const span = spanIn(mobile, control, parents.get(control.id) ?? undefined);
+    return {
+      ...item,
+      span,
+      x: control.x,
+      y: control.y,
+      width: control.width,
+      height: control.height,
+      sizing: modesOf(control.props),
+      flow,
+      control,
+      locked: true,
+      resizable: false,
+    };
+  });
 }
 
 /** The form's undo history, named steps included (the History panel reads
@@ -391,6 +451,11 @@ export interface WrenchStore {
   /** Add or remove the selected form/control's opt-in mobile row. */
   setMobileOverride(key: string, enabled: boolean): string | null;
   hasMobileOverride(key: string): boolean;
+  /** Give the selected controls a look for `state` (Hover, Pressed, Selected,
+   *  Focused) or take it away; one undo step. Null when done, else why not. */
+  setStateLook(state: StateName, on: boolean): string | null;
+  /** Whether every selected control has a look for `state`. */
+  hasStateLook(state: StateName): boolean;
   /** The row type-to-edit should land on for the current selection. */
   typeToEditKey(): string | null;
 
@@ -741,6 +806,18 @@ export function propertyStepName(spec: PropSpec | undefined, value: unknown): st
   return `${label} → ${shown || "(none)"}`;
 }
 
+/** A state look's edit as an undo step: "Hover Background → accent@0.28"
+ *  (an emptied field is "Reset Hover Background"). */
+function stateStepName(
+  { state, field }: { state: StateName; field: string },
+  value: unknown,
+): string {
+  const label = `${STATE_LABELS[state]} ${stateField(field)?.label ?? field}`;
+  if (value === "") return `Reset ${label}`;
+  const spec = stateFieldSpec(state, stateField(field)!);
+  return `${STATE_LABELS[state]} ${propertyStepName(spec, value)}`;
+}
+
 /** A rename in the designer carries into the code what it names: the
  *  form's class. (A control's handlers are methods like any other: their
  *  names do not follow the control's.) */
@@ -867,11 +944,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const container = types().type(control.type).container === true;
       // A Toolbar lays its controls out itself: the designer gives its
       // widget as the slot they flow in (view.ts), not a flow box of its own.
-      const flow = controlShape(control.type).ownFlow
-        ? undefined
-        : (flowOfControl(control) ?? undefined);
+      const flow = designFlowOf(control);
       const slot = parent === undefined ? undefined : (control.slot ?? undefined);
       const sizing = modesOf(control.props);
+      const span = spanIn(next, control, parent);
       // Every control can be sized by hand: a handle makes its axis Fixed.
       const resizable = true;
       keep.add(control.id);
@@ -894,6 +970,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           ...(container ? { container } : {}),
           ...(flow ? { flow } : {}),
           sizing,
+          ...(span !== undefined ? { span } : {}),
           control,
         };
         retained.set(control.id, item);
@@ -909,6 +986,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item.container = container || undefined;
         item.flow = flow;
         item.sizing = sizing;
+        item.span = span;
         item.resizable = resizable;
         item.control = control;
       }
@@ -1039,6 +1117,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           ? traySpecsFor(doc.get(), item, options.recordNames?.())
           : specsFor(types(), doc.get(), ids),
         item ? undefined : mobileKeysFor(doc.get(), ids),
+        item ? undefined : sharedStates(doc.get(), ids),
       );
       sectionCache.set(key, built);
     }
@@ -1429,14 +1508,38 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
       // One step: rewind to where the gesture started, record, land the value.
       commit(base, PREVIEW);
+      const stateKey = parseStatePropertyKey(key);
+      if (stateKey)
+        stateDebug(
+          `edit ${stateKey.state}.${stateKey.field} = ${JSON.stringify(value)} on ${ids.join(",")}`,
+        );
       record(
         next,
-        `${basePropertyKey(key) === null ? "" : "Mobile "}${propertyStepName(
-          specsFor(types(), base, ids).find((p) => p.key === (basePropertyKey(key) ?? key)),
-          value,
-        )}`,
+        stateKey
+          ? stateStepName(stateKey, value)
+          : `${basePropertyKey(key) === null ? "" : "Mobile "}${propertyStepName(
+              specsFor(types(), base, ids).find((p) => p.key === (basePropertyKey(key) ?? key)),
+              value,
+            )}`,
       );
       return null;
+    },
+    setStateLook(state, on) {
+      if (readOnly.get()) return "This project is read-only.";
+      if (running.get()) return "The program is running. End it to edit the form.";
+      const ids = selectedIds.get();
+      if (trayItem() || !ids.length) return "Select a control.";
+      const current = doc.get();
+      let next = current;
+      for (const id of ids) next = setStateLookIn(next, id, state, on);
+      if (next !== current) {
+        stateDebug(`${on ? "add" : "remove"} ${state} look on ${ids.join(",")}`);
+        record(next, `${on ? "Add" : "Remove"} ${STATE_LABELS[state]} Look`);
+      }
+      return null;
+    },
+    hasStateLook(state) {
+      return sharedStates(doc.get(), selectedIds.get()).includes(state);
     },
     setMobileOverride(key, enabled) {
       if (readOnly.get()) return "This project is read-only.";

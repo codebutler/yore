@@ -22,6 +22,17 @@ export const BoxDesign: DesignerControl = {
   slots: [],
   rows: [
     {
+      key: "ariaLabel",
+      label: "Accessible Name",
+      description:
+        "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
+      kind: "text",
+      setter: "ariaLabel",
+      reader: "getAriaLabel",
+      default: "",
+      derived: true,
+    },
+    {
       key: "items",
       label: "Align",
       description:
@@ -92,6 +103,16 @@ export const BoxDesign: DesignerControl = {
       setter: "gridColumns",
       reader: "getGridColumns",
       default: 1,
+    },
+    {
+      key: "rounded",
+      label: "Corner Radius",
+      description: "Rounds the widget's corners, by a radius in pixels.",
+      kind: "number",
+      setter: "rounded",
+      reader: "getRounded",
+      default: 0,
+      derived: true,
     },
     {
       key: "draggable",
@@ -214,6 +235,16 @@ export const BoxDesign: DesignerControl = {
       setter: "padding",
       reader: "getPadding",
       default: 0,
+    },
+    {
+      key: "gridRowSizes",
+      label: "Row Sizes",
+      description:
+        "The heights of a grid box's rows, as relative shares: \"1 1 2\" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.",
+      kind: "text",
+      setter: "gridRowSizes",
+      reader: "getGridRowSizes",
+      default: "",
     },
     {
       key: "gap",

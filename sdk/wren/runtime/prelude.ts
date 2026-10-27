@@ -137,6 +137,7 @@ function rowFallback(row: DesignRow): PropValue {
   switch (row.kind) {
     case "text":
     case "multiline":
+    case "dockLayout":
       return "";
     case "number":
       return 0;

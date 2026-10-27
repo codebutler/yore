@@ -566,15 +566,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     new ToolbarItem("surf.activity", "Activity").icon("globe").content(throbber),
   );
   cx.window.toolbar(
-    [
-      "surf.back",
-      "surf.forward",
-      "surf.reload",
-      "surf.console",
-      "surf.address",
-      "surf.go",
-      "surf.activity",
-    ],
+    ["surf.back", "surf.forward", "surf.reload", "surf.address", "surf.go", "surf.activity"],
     { id: "main" },
   );
 

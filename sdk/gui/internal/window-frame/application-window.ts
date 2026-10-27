@@ -75,6 +75,7 @@ export function buildApplicationWindow(
   const { titlebar, resizeHandle } = buildWindowChrome(options);
   if (titlebar) frame.append(titlebar);
   frame.append(body);
+  frame.setContent(body);
   registerWindowFrameNode(body, frame);
   if (resizeHandle) frame.append(resizeHandle);
   applyWindowGroupPresentation(frame, options);

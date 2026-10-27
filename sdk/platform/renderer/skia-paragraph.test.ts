@@ -344,6 +344,52 @@ test("native paragraph measures distinct intrinsic widths and width-dependent li
   expect(() => text.measure("late", style)).toThrow("disposed");
 });
 
+test("native paragraph paints a resolved text shadow behind transparent labels", () => {
+  const { fonts, text } = makeText();
+  const surface = kit.MakeSurface(80, 40)!;
+  try {
+    const canvas = surface.getCanvas();
+    canvas.clear(kit.BLACK);
+    text.draw(
+      canvas,
+      "Home",
+      {
+        family: "ui",
+        size: 20,
+        lineHeight: 1,
+        textShadow: {
+          color: { token: "button", opacity: 1 },
+          offsetX: 2,
+          offsetY: 2,
+          blur: 0.6,
+        },
+        resolvedTextShadow: kit.WHITE,
+      },
+      0,
+      0,
+      80,
+      kit.BLACK,
+    );
+    const image = surface.makeImageSnapshot();
+    try {
+      const pixels = image.readPixels(0, 0, {
+        width: 80,
+        height: 40,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      expect(pixels.some((channel) => channel > 0 && channel < 255)).toBe(true);
+    } finally {
+      image.delete();
+    }
+  } finally {
+    surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
 test("paragraph failures release transient native handles", () => {
   const { fonts, text } = makeText();
   try {

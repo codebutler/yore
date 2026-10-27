@@ -8,13 +8,13 @@ import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import type { LayoutState, PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Button, setButtonRecipe } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { tabStripRecipe } from "./tab.ts";
 import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
-import { accentColor, foregroundColor } from "./widget.ts";
+import { structuralLimit } from "./structural-input-limit-error.ts";
+import { Widget, accentColor, foregroundColor } from "./widget.ts";
 
 /** How a segmented control is drawn: filter buttons on a flat bar ("tabs",
  *  the default) or as pills ("pill", "pill-xs" for a toolbar); a tab strip over a body ("strip", or
@@ -115,7 +115,7 @@ const LIST_AND_ICONS: readonly SegmentedOption<string>[] = [
  * @wren-control icon=view-columns size=200x26 min=40x18 event=Change
  * @wren-category Bars
  */
-export class Segmented<T extends string = string> extends Box {
+export class Segmented<T extends string = string> extends Widget {
   readonly #current: Signal<T>;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
   #variant: SegmentedVariant;
@@ -137,11 +137,12 @@ export class Segmented<T extends string = string> extends Box {
    *  are given), the first selected. */
   constructor(options?: readonly SegmentedOption<NoInfer<T>>[], opts: SegmentedOptions = {}) {
     const variant = opts.variant ?? "tabs";
-    super(recipeOf(variant));
+    super("box", recipeOf(variant));
     this.#variant = variant;
     this.#compact = opts.compact ?? false;
     const given =
       options ?? (variant === "icons" ? (LIST_AND_ICONS as readonly SegmentedOption<T>[]) : []);
+    structuralLimit("Segmented", given.length, 128);
     this.#current = signal<T>((given[0]?.value ?? "") as T);
     this.#look(given);
   }
@@ -187,6 +188,7 @@ export class Segmented<T extends string = string> extends Box {
 
   /** Builds the current variant's look over `options`. */
   #look(options: readonly SegmentedOption<T>[]): void {
+    structuralLimit("Segmented", options.length, 128);
     const variant = this.#variant;
     if (variant === "strip" || variant === "subtle") {
       this.semantics({ role: "tablist" });
@@ -230,6 +232,7 @@ export class Segmented<T extends string = string> extends Box {
   }
 
   #build(options: readonly SegmentedOption<T>[]): void {
+    structuralLimit("Segmented", options.length, 128);
     const current = this.#current;
     for (const button of this.#buttons) button.dispose();
     this.#options = options;

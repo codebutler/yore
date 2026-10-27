@@ -3,8 +3,7 @@
 
 import { Style } from "../style.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import { Box } from "./box.ts";
-import { accentColor } from "./widget.ts";
+import { Widget, accentColor } from "./widget.ts";
 
 let makeRow: () => ListViewRow;
 
@@ -15,7 +14,7 @@ export function makeListViewRow(): ListViewRow {
 
 /** A ListView's row around a program's content: `leading`/`trailing`
  *  widgets, a `rule` under it, the hover and selected wash. */
-export class ListViewRow extends Box {
+export class ListViewRow extends Widget {
   static {
     makeRow = () => new ListViewRow();
   }
@@ -24,7 +23,7 @@ export class ListViewRow extends Box {
 
   /** Made by a ListView (`onRowNeeded`); a program never makes one. */
   private constructor() {
-    super("list-row");
+    super("box", "list-row");
     this.flexRow()
       .items("center")
       .gap(8)

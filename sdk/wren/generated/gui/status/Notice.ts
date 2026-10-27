@@ -3,14 +3,14 @@
 
 import { ctor, defineClass } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Notice = defineClass("Notice", {
   module: "gui/status",
   wire: "gui/status.Notice",
   description: "An inline banner with a tinted left rule: an info note, or an error.",
   docs: '```wren\nimport "gui/status" for Notice\nimport "gui/toolkit" for Text\nvar warning = Notice.new("error").p(8).child(Text.new("Could not save."))\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       { tone: t.optional(t.enum(["info", "error"])) },

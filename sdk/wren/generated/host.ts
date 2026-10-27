@@ -12,6 +12,7 @@ import { bindings as m_gui_engines } from "./gui/engines/host.ts";
 import { bindings as m_gui_form } from "./gui/form/host.ts";
 import { bindings as m_gui_lists } from "./gui/lists/host.ts";
 import { bindings as m_gui_mesh } from "./gui/mesh/host.ts";
+import { bindings as m_gui_palette } from "./gui/palette/host.ts";
 import { bindings as m_gui_pictures } from "./gui/pictures/host.ts";
 import { bindings as m_gui_printer } from "./gui/printer/host.ts";
 import { bindings as m_gui_sheet } from "./gui/sheet/host.ts";
@@ -72,6 +73,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_form,
   ...m_gui_lists,
   ...m_gui_mesh,
+  ...m_gui_palette,
   ...m_gui_pictures,
   ...m_gui_printer,
   ...m_gui_sheet,

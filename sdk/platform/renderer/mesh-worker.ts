@@ -5,6 +5,7 @@ import type {
   WorkerSurfaceValue as WorkerSurface,
   WorkerWebGL,
 } from "./worker-surface-contract.ts";
+import { workerFramePublisher } from "../worker-frame-publisher.ts";
 import { parseObj } from "./obj-model.ts";
 import { tessellatePatches } from "./mesh-geometry.ts";
 import type { MeshScene } from "./mesh-contract.ts";
@@ -128,6 +129,9 @@ interface Renderer {
 let renderer: Renderer | null = null;
 let running = true;
 let displayPaced = false;
+// Browser Skia composites a snapshot of the canvas sent on a frame port; the
+// DOM renderer and the native desktop show the surface itself (null).
+let publish: (() => void) | null = null;
 let rafId = 0;
 let spin = 0; // turntable angle, radians, advances every frame
 let lastFrame = 0;
@@ -161,6 +165,7 @@ async function init(msg: InitMessage): Promise<void> {
   displayPaced = msg.displayPaced;
   view = await openWorkerWebGL(msg.canvas, { antialias: true, alpha: false });
   if (!view) throw new Error("WebGL is not available.");
+  publish = workerFramePublisher(msg, "canvas", msg.canvas);
   view.onContextLost(() => {
     renderer = null;
   });
@@ -247,6 +252,7 @@ function frame(now: number): void {
   gl.drawElements(gl.TRIANGLES, renderer.indexCount, gl.UNSIGNED_SHORT, 0);
   if (!view.commit()) return;
   // Publish before notifying the compositor.
+  publish?.();
   if (displayPaced) scope.postMessage({ type: "frame" });
   schedule();
 }

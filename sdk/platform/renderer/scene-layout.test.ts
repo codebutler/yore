@@ -13,6 +13,7 @@ import { TextArea } from "../../gui/internal/widgets/text-area.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
 import { TabbedPane } from "../../gui/internal/widgets/tabbed-pane.ts";
+import { CodeEditor } from "../../gui/internal/widgets/code-editor.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { YogaLayoutBox } from "./yoga-layout.ts";
@@ -82,6 +83,37 @@ test("inline children of a plain block share a line", () => {
       nameRect.top,
     ]);
     expect(layout.get(following.id).rect.top).toBeGreaterThan(nameRect.top);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("an inline run in a block hugs its content and follows the block's text alignment", () => {
+  // Amp's now-playing marquee measures its strip against the clipped box: a
+  // strip stretched to the box would never overflow, so it never scrolled.
+  const strip = new Text("A long title that overflows").style("inline").inlineBlock();
+  const clipped = new Box().w(100).nowrap().clip().child(strip);
+  const label = new Text("Hi").style("inline");
+  const centered = new Box().w(100).align("center").child(label);
+  const root = new Box().flexCol().children([clipped, centered]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    // An unwrapped run is as long as its text, as Skia's paragraphs measure it.
+    layout.flush(scene, {
+      ...environment,
+      measureText: (text, style, width) => ({
+        width: Math.min(
+          style.nowrap ? Infinity : (width ?? Infinity),
+          (text.length * Number(style.size)) / 2,
+        ),
+        height: Number(style.size),
+      }),
+    });
+    expect(layout.get(strip.id).rect.width).toBeGreaterThan(100);
+    const labelRect = layout.get(label.id).rect;
+    expect(labelRect.width).toBe(20);
+    expect(labelRect.left).toBe(40);
   } finally {
     layout.dispose();
   }
@@ -1397,11 +1429,11 @@ test("a flush that only moves boxes settles in one pass", () => {
       height: before.height,
     });
     // A wider scroller changes every row's containing block: the rows' 50%
-    // is only right after a second pass.
+    // (of the width beside the scroll bar) is only right after a second pass.
     scene.apply([{ type: "layout", id: scroller.id, changes: { width: px(300) } }]);
     layout.flush(scene, scrolled);
     expect(layout.lastFlushPasses).toBe(2);
-    expect(layout.get(rows[5]!.id).rect.width).toBe(150);
+    expect(layout.get(rows[5]!.id).rect.width).toBe((300 - 16) / 2);
   } finally {
     layout.dispose();
     scene.dispose();
@@ -1491,5 +1523,156 @@ test("two growing items in a row that only hugs through its containers split it 
   } finally {
     layout.dispose();
     scene.dispose();
+  }
+});
+
+test("text measured with old faces measures again once the faces change", () => {
+  let advance = 10;
+  const faces: SceneLayoutEnvironment = {
+    ...environment,
+    measureText: (text, style) => ({ width: text.length * advance, height: Number(style.size) }),
+  };
+  const label = new Text("mono");
+  const root = new Box().flexRow().items("start").child(label);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, faces);
+    expect(layout.get(label.id).rect.width).toBe(40);
+    advance = 12;
+    // Same inputs: the measurement is kept.
+    layout.flush(scene, faces);
+    expect(layout.get(label.id).rect.width).toBe(40);
+    layout.invalidateTextMeasurements();
+    layout.flush(scene, faces);
+    expect(layout.get(label.id).rect.width).toBe(48);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a scroll container reserves its scrollbar's gutter only while it overflows", () => {
+  const rows = Array.from({ length: 10 }, (_, index) => new Text(`Row ${index}`));
+  const pane = new Box()
+    .flexCol()
+    .w(200)
+    .h(100)
+    .border(Color.foreground, 1)
+    .scrollY()
+    .children(rows);
+  const scene = new RetainedScene(new Box().child(pane).snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    // As the DOM's classic gutter: the bar sits between border and padding,
+    // and the children are laid out beside it, never under it.
+    expect(layout.get(pane.id).scrollbarGutter).toEqual({ right: 16, bottom: 0 });
+    expect(layout.get(rows[0].id).rect.width).toBe(200 - 2 - 16);
+    expect(layout.get(pane.id).contentRect.width).toBe(200 - 2 - 16);
+    // Content that fits keeps the whole width.
+    scene.apply(
+      rows.slice(3).map((row) => ({ type: "layout", id: row.id, changes: { hidden: true } })),
+    );
+    layout.flush(scene, environment);
+    expect(layout.get(pane.id).scrollbarGutter).toBeUndefined();
+    expect(layout.get(rows[0].id).rect.width).toBe(200 - 2);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a code editor takes bars from its document's extent, whatever its own overflow", () => {
+  // Spin's editor clips (`overflow: hidden`), and an editor has no children
+  // to measure: its bars follow the document size the renderer reports.
+  const editor = new CodeEditor().w(200).h(100).clip();
+  const scene = new RetainedScene(new Box().child(editor).snapshot());
+  const layout = new SceneLayout();
+  const flush = (extent?: { width: number; height: number }) =>
+    layout.flush(scene, { ...environment, scrollExtent: () => extent });
+  try {
+    // Not drawn yet: nothing to scroll.
+    flush();
+    expect(layout.get(editor.id).scrollbarGutter).toBeUndefined();
+    flush({ width: 150, height: 60 });
+    expect(layout.get(editor.id).scrollbarGutter).toBeUndefined();
+    flush({ width: 150, height: 400 });
+    expect(layout.get(editor.id).scrollbarGutter).toEqual({ right: 16, bottom: 0 });
+    flush({ width: 600, height: 60 });
+    expect(layout.get(editor.id).scrollbarGutter).toEqual({ right: 0, bottom: 16 });
+    flush({ width: 600, height: 400 });
+    expect(layout.get(editor.id).scrollbarGutter).toEqual({ right: 16, bottom: 16 });
+    expect(layout.get(editor.id).contentRect.width).toBe(200 - 16);
+    expect(layout.get(editor.id).contentRect.height).toBe(100 - 16);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("thin and hidden scrollbars reserve their own gutter", () => {
+  const make = () => {
+    const row = new Box().h(300).flexNone();
+    return { row, pane: new Box().flexCol().w(200).h(100).scrollY().child(row) };
+  };
+  const thin = make();
+  const scoped = make();
+  const hidden = make();
+  thin.pane.thinScrollbar();
+  hidden.pane.hideScrollbar();
+  const root = new Box().children([
+    thin.pane,
+    new Box().thinScrollbarScope().child(scoped.pane),
+    hidden.pane,
+  ]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(thin.row.id).rect.width).toBe(190);
+    expect(layout.get(scoped.row.id).rect.width).toBe(190);
+    expect(layout.get(hidden.row.id).rect.width).toBe(200);
+    // A pane too short for two buttons and a thumb shows no bar, and keeps
+    // its width rather than giving it to a gutter with nothing in it.
+    scene.apply([{ type: "layout", id: thin.pane.id, changes: { height: px(20) } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(thin.pane.id).scrollbarGutter).toBeUndefined();
+    expect(layout.get(thin.row.id).rect.width).toBe(200);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a content-box scroll container gives its gutter out of its content box", () => {
+  const rows = Array.from({ length: 10 }, (_, index) => new Text(`Row ${index}`));
+  const pane = new Box().flexCol().boxContent().w(200).maxH(100).p(4).scrollY().children(rows);
+  const scene = new RetainedScene(new Box().child(pane).snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    // As in CSS: the box keeps its size and the bar narrows the content.
+    expect(layout.get(pane.id).scrollbarGutter).toEqual({ right: 16, bottom: 0 });
+    expect(layout.get(pane.id).rect.width).toBe(200 + 8);
+    expect(layout.get(pane.id).rect.height).toBe(100 + 8);
+    expect(layout.get(rows[0].id).rect.width).toBe(200 - 16);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a preview state reaches the resolved paint through scene layout", () => {
+  const tinted = new Button("Tinted").background({ token: "accent", opacity: 0.07 });
+  const root = new Box().flexCol().children([tinted]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(tinted.id).paint.overlay).toBeUndefined();
+    scene.apply([{ type: "paint", id: tinted.id, changes: { previewState: "hover" } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(tinted.id).paint.overlay).toEqual({ token: "accent", opacity: 0.1 });
+    scene.apply([{ type: "paint", id: tinted.id, changes: { previewState: undefined } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(tinted.id).paint.overlay).toBeUndefined();
+  } finally {
+    layout.dispose();
   }
 });

@@ -9,6 +9,7 @@ import {
   autoHideExtent,
   autoHideSideOf,
   closePanel,
+  describeDockLayout,
   dockCenter,
   dockLayout,
   dockPanel,
@@ -380,6 +381,25 @@ describe("reconcile", () => {
     const next = reconcile(fallback, ["props", "output", "extra"], fallback);
     expect(next.hidden).toEqual(["output"]);
     expect(isPanelVisible(next, "extra")).toBe(true);
+  });
+
+  test("a new panel the default closes reopens where the default would put it", () => {
+    const persisted = dockLayout(dockSplit("x", [dockTabs(["props"]), dockCenter()], [200, 1]));
+    const fallback = closePanel(
+      dockLayout(
+        dockSplit(
+          "x",
+          [dockTabs(["props"]), dockSplit("y", [dockCenter(), dockTabs(["output"])], [1, 170])],
+          [200, 1],
+        ),
+      ),
+      "output",
+    );
+    const next = reconcile(persisted, ["props", "output"], fallback);
+    expect(next.hidden).toEqual(["output"]);
+    const shown = showPanel(next, "output", fallback);
+    expect(shape(shown)).toEqual({ x: ["props", { y: ["C", "output"] }] });
+    expect(nearestSide(shown.root, "output")).toBe("bottom");
   });
 
   test("an already-reconciled layout is unchanged by identity", () => {
@@ -1075,4 +1095,15 @@ test("a layout persisted before the split-core extraction reads back unchanged",
   expect(value).not.toBe(fallback);
   expect(serialize(value)).toBe(stored);
   expect(normalize(value)).toBe(value);
+});
+
+test("describeDockLayout counts where each panel is", () => {
+  expect(describeDockLayout("")).toBe("(Default)");
+  expect(describeDockLayout("not json")).toBe("(Unreadable)");
+  expect(describeDockLayout(serialize(dockLayout(dockCenter())))).toBe("Center only");
+  const value = closePanel(
+    pinPanel(dockLayout(dockSplit("x", [dockTabs(["a", "b", "c"]), dockCenter()], [160, 1])), "b"),
+    "c",
+  );
+  expect(describeDockLayout(serialize(value))).toBe("1 docked, 1 auto-hidden, 1 closed");
 });

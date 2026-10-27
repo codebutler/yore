@@ -3,7 +3,6 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "./Box.ts";
 import { SearchFieldEnterEvent } from "./SearchFieldEnterEvent.ts";
 import { SearchFieldEscapeEvent } from "./SearchFieldEscapeEvent.ts";
 import { SearchFieldInputEvent } from "./SearchFieldInputEvent.ts";
@@ -16,7 +15,7 @@ export const SearchField = defineClass("SearchField", {
   description:
     "A search box: a magnifier, a bare text field and a clear button. It keeps its own text (`value`); `onInput` reports every change, the clear button's included.",
   docs: '```wren\nimport "gui/toolkit" for SearchField\nvar find = SearchField.new({"placeholder": "Find a city…"})\nfind.onInput {|e| System.print("looking for %(e.value)") }\nfind.value = "Oslo"\nSystem.print(find.value) //> Oslo\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       { opts: t.optional(t.record({ placeholder: t.optional(t.string) }, "SearchFieldOptions")) },

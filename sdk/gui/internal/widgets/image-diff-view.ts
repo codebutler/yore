@@ -42,7 +42,7 @@ import { Select } from "./select.ts";
 import { Slider } from "./slider.ts";
 import { Spacer } from "./spacer.ts";
 import { Text } from "./text.ts";
-import { foregroundColor } from "./widget.ts";
+import { Widget, foregroundColor } from "./widget.ts";
 
 const MODE_LABELS: Record<ImageDiffMode, string> = {
   side: "Side by side",
@@ -68,7 +68,7 @@ interface Picture {
 
 /** Reviews a picture against the one it should match: side by side, the
  *  difference, an onion skin, a swipe, and a pixel zoom. */
-export class ImageDiffView extends Box {
+export class ImageDiffView extends Widget {
   readonly #value = signal<ImageDiffValue | null>(null);
   readonly #mode = signal<ImageDiffMode>("side");
   readonly #opacity = signal(50);
@@ -104,7 +104,7 @@ export class ImageDiffView extends Box {
 
   /** Makes an empty review; give it a value. */
   constructor() {
-    super();
+    super("box");
     this.flexCol().gap(6).minW(0).minH(0);
 
     // ── Header ────────────────────────────────────────────────────────────

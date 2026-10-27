@@ -16,13 +16,7 @@ import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { type DesignItem, type DesignSurface, makeDesignSurface } from "./design-surface.ts";
 import { type WindowFramePreview, makeWindowFramePreview } from "./window-frame-preview.ts";
-import {
-  type PointerSample,
-  type Widget,
-  accentColor,
-  foregroundColor,
-  windowColor,
-} from "./widget.ts";
+import { type PointerSample, Widget, accentColor, foregroundColor, windowColor } from "./widget.ts";
 
 /** A surface size, in pixels. */
 export interface ArtboardSize {
@@ -114,7 +108,7 @@ function axis(value: ArtboardSize | undefined, key: "width" | "height", fallback
  * @wren-control icon=clipboard size=320x200 min=60x40 event=SurfaceResize
  * @wren-category Layout
  */
-export class Artboard extends Box {
+export class Artboard extends Widget {
   readonly #stage: Box;
   readonly #outline: Box;
   readonly #extent: Box;
@@ -130,7 +124,7 @@ export class Artboard extends Box {
 
   /** An empty backdrop; give it a `surface` and a `surfaceSize`. */
   constructor() {
-    super();
+    super("box");
     // Brush's sunken Win95 client area: light top/left, dark bottom/right.
     this.grow()
       .minW(0)

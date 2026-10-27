@@ -394,6 +394,14 @@ test("an unresolved themed text shadow fails by name", () => {
   const { fonts, text } = makeText();
   const surface = kit.MakeSurface(80, 40)!;
   try {
+    // Layout runs before theme resolution. It must retain the label's metrics.
+    expect(
+      text.measure("Home", {
+        family: "ui",
+        size: 20,
+        textShadow: { color: { token: "accent", opacity: 1 }, offsetX: 2, offsetY: 2, blur: 1 },
+      }).width,
+    ).toBeGreaterThan(0);
     expect(() =>
       text.draw(
         surface.getCanvas(),
@@ -440,6 +448,27 @@ test("painted paragraph rejects a textShadow it cannot realize", () => {
   } finally {
     paint.delete();
     surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("prepared raster refuses a textShadow without a paint-time color", () => {
+  const { fonts, text } = makeText();
+  try {
+    expect(() =>
+      text.preparePaint(
+        "Home",
+        {
+          family: "ui",
+          size: 20,
+          textShadow: { color: { token: "accent", opacity: 1 }, offsetX: 2, offsetY: 2, blur: 1 },
+        },
+        80,
+        kit.BLACK,
+      ),
+    ).toThrow("textShadow");
+  } finally {
     text.dispose();
     fonts.dispose();
   }

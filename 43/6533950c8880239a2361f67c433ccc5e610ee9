@@ -1,0 +1,43 @@
+sdk/platform/window-work.ts
+  s_bc36baa8c3f452::t_fd561115131001 5-6,23-54
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_15e1326103e14f 24,61-62,65-69,349,351,412-423
+  s_bc36baa8c3f452::t_fbdbb4dc6b0ae8 20,350
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_a89adb0f60af10 38-47,108,209,298-299
+sdk/platform/window-work.test.ts
+  s_bc36baa8c3f452::t_70747e0b92e0da 1-26
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_727bad668c8757 218,245-246,616-617,776
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_24423d0e97210e 146-150,2722,2883-2888,3291-3295,8098-8099
+  s_bc36baa8c3f452::t_8788fbd54aac74 1006-1009
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_6628a84d7fee98 15-16,60,103-105,127-136,140-149
+  s_bc36baa8c3f452::t_43b88e22fb9637 249,253,263,265
+  s_bc36baa8c3f452::t_76fdb47899aaf8 243-248,250-252,254-262,264,266-268
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_ee4f94bd5991f5 37,193-199,235-236,495-497,538-539,546-550,552-555,557-575
+  s_bc36baa8c3f452::t_43b88e22fb9637 38,551
+  s_bc36baa8c3f452::t_00dbbe5c7442e2 61,175,192,219,494,540-545
+  s_bc36baa8c3f452::t_ecf90d38de44c5 156-167,170
+  s_bc36baa8c3f452::t_68039e7a720577 191,492-493,511-517,534
+  s_bc36baa8c3f452::t_7b91090d786510 627-629
+  s_bc36baa8c3f452::t_b6f6c0575b6122 168-169,556
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "436533950c8880239a2361f67c433ccc5e610ee9",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

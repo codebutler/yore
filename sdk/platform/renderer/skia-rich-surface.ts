@@ -10,7 +10,7 @@ import type { SkiaRichDocument } from "./skia-rich-document.ts";
 import { SkiaRichPresentation, type SkiaRichView } from "./skia-rich-presentation.ts";
 import type { Rect } from "./types.ts";
 import {
-  awaitEditingGeometry,
+  awaitRichEditingGeometry as awaitEditingGeometry,
   EditingGeometryPending,
   EditingUnavailable,
 } from "./skia-editing-proxy.ts";
@@ -309,6 +309,26 @@ export class SkiaRichSurface {
   rangeRects(selection: RichTextTreeSelection): readonly Rect[] {
     const view = this.#presentation.view;
     return view ? view.layout.treeRanges(selection) : [];
+  }
+
+  /** Retain the presented layout while Find fills its own rectangle cache. */
+  async prepareRanges(
+    selections: readonly RichTextTreeSelection[],
+  ): Promise<readonly (readonly Rect[])[]> {
+    const lease = this.#presentation.lease();
+    if (!lease) return [];
+    try {
+      const layout = lease.view.layout;
+      const ranges = layout.prepareRanges
+        ? await layout.prepareRanges(selections, this.#lifetime.signal)
+        : selections.map((selection) => layout.treeRanges(selection));
+      // Find may replace a failed paragraph after installation. Its shorter
+      // document must also bring a viewport at the old bottom back into range.
+      if (!this.#disposed) this.#clampScroll();
+      return ranges;
+    } finally {
+      lease.release();
+    }
   }
 
   /** The embedded objects of the presentation on screen, their art's boxes in

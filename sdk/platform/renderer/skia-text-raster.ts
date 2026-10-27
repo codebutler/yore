@@ -1,5 +1,10 @@
-import { EditingCapacity } from "./skia-editing-proxy.ts";
-import type { EditingShape, EditingQuery, EditingQueryResult } from "./skia-editing-proxy.ts";
+import { EditingCapacity, EditingSelectionOverflow } from "./skia-editing-proxy.ts";
+import type {
+  EditingShape,
+  EditingQuery,
+  EditingQueryCall,
+  EditingQueryResult,
+} from "./skia-editing-proxy.ts";
 import type { SkiaApi, InputColor } from "./skia-api.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import {
@@ -90,7 +95,9 @@ export class SkiaTextRaster {
     readonly limits = { entries: 32, units: 8_388_608 },
   ) {
     this.#fonts = new NativeFontCollection(kit, fonts);
-    this.#paragraphs = new SkiaParagraphText(kit, this.#fonts, { missingGlyphs: () => {} });
+    this.#paragraphs = new SkiaParagraphText(kit, this.#fonts, {
+      missingGlyphs: () => {},
+    });
   }
   #layout(input: RasterParagraphInput): Entry {
     const text = input.styled?.state.text ?? input.text;
@@ -175,7 +182,14 @@ export class SkiaTextRaster {
           },
           input.wrap,
         );
-    const entry = { text, context, layoutContext: textRasterContext(input), cost, paint, editing };
+    const entry = {
+      text,
+      context,
+      layoutContext: textRasterContext(input),
+      cost,
+      paint,
+      editing,
+    };
     let contexts = this.#texts.get(text);
     if (!contexts) this.#texts.set(text, (contexts = new Map()));
     contexts.set(context, entry);
@@ -206,16 +220,35 @@ export class SkiaTextRaster {
   ): EditingQueryResult {
     const shape = this.#layout(input).editing;
     if (!shape) throw new Error("Geometry requires an editing paragraph");
-    const bounded = <T>(items: T[]): T[] => {
+    return this.#query(shape, input, method, args);
+  }
+  /** Resolve the styled layout once, not once per highlight in the batch. */
+  queryBatch(
+    input: RasterParagraphInput,
+    calls: readonly EditingQueryCall[],
+  ): EditingQueryResult[] {
+    const shape = this.#layout(input).editing;
+    if (!shape) throw new Error("Geometry requires an editing paragraph");
+    return calls.map(({ method, args }) => this.#query(shape, input, method, args));
+  }
+  #query(
+    shape: EditingShape,
+    input: RasterParagraphInput,
+    method: EditingQuery,
+    args: readonly number[],
+  ): EditingQueryResult {
+    const bounded = <T>(items: T[], selection = false): T[] => {
       if (input.editing === "rich" && items.length > 8192)
-        throw new EditingCapacity("Rich paragraph geometry exceeds the 8192-item response budget");
+        throw selection
+          ? new EditingSelectionOverflow("Selection exceeds the 8192-rectangle response budget")
+          : new EditingCapacity("Rich paragraph geometry exceeds the 8192-item response budget");
       return items;
     };
     switch (method) {
       case "caret":
         return shape.caret(args[0], args[1] as -1 | 0 | 1, !!args[2]);
       case "ranges":
-        return bounded(shape.ranges(args[0], args[1], !!args[2]));
+        return bounded(shape.ranges(args[0], args[1], !!args[2]), true);
       case "hit":
         return shape.hit(args[0], args[1]);
       case "hitRange":
@@ -267,7 +300,10 @@ export class SkiaTextRaster {
         canvas,
         0,
         0,
-        selection && { ...selection, color: Float32Array.from(selection.color as InputColor) },
+        selection && {
+          ...selection,
+          color: Float32Array.from(selection.color as InputColor),
+        },
       );
       const pixels = canvas.readPixels(0, 0, {
         width,

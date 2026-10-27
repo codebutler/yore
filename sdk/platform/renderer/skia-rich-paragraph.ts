@@ -8,12 +8,13 @@ import type {
 } from "./skia-paragraph.ts";
 import type { WrapBand } from "./float-wrap.ts";
 import {
-  awaitEditingGeometry,
+  awaitRichEditingGeometry as awaitEditingGeometry,
   editingPaintReady,
   prefetchEditingGeometry,
   EDITOR_LINE_LIMIT,
   EditingUnavailable,
   EditingCapacity,
+  EditingSelectionOverflow,
   EditingGeometryPending,
 } from "./skia-editing-proxy.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
@@ -47,6 +48,7 @@ export class SkiaRichParagraph {
   #replacement: SkiaRichParagraph | null = null;
   #replacing: EditingGeometryPending | null = null;
   #replacementError: unknown;
+  #replacementListeners: Set<() => void> | null = null;
   #fallback: ((error: EditingUnavailable) => Promise<SkiaRichParagraph>) | null = null;
   #lineCache: (LineMetrics & { readonly segment: Segment })[] | null = null;
   private constructor(
@@ -70,6 +72,10 @@ export class SkiaRichParagraph {
   get offsets(): Pick<RichTextWhitespace, "source" | "text" | "toDisplay" | "toSource"> {
     return this.#replacement?.offsets ?? this.originalOffsets;
   }
+  onGeometryReplacement(listener: () => void): () => void {
+    (this.#replacementListeners ??= new Set()).add(listener);
+    return () => this.#replacementListeners?.delete(listener);
+  }
   get unavailable(): boolean {
     return this.refused || !!this.#replacement;
   }
@@ -92,6 +98,7 @@ export class SkiaRichParagraph {
             return;
           }
           this.#replacement = value;
+          for (const listener of this.#replacementListeners ?? []) listener();
           for (const segment of this.segments) segment.shape.dispose();
         },
         (failure: unknown) => {
@@ -253,9 +260,11 @@ export class SkiaRichParagraph {
           width,
           color,
           signal,
-          error instanceof EditingCapacity
-            ? "Paragraph exceeds display capacity"
-            : "Paragraph temporarily unavailable",
+          error instanceof EditingSelectionOverflow
+            ? "Selection too complex to display"
+            : error instanceof EditingCapacity
+              ? "Paragraph exceeds display capacity"
+              : "Paragraph temporarily unavailable",
         );
       throw error;
     }
@@ -278,9 +287,11 @@ export class SkiaRichParagraph {
         width,
         color,
         paragraph.#lifetime.signal,
-        error instanceof EditingCapacity
-          ? "Paragraph exceeds display capacity"
-          : "Paragraph temporarily unavailable",
+        error instanceof EditingSelectionOverflow
+          ? "Selection too complex to display"
+          : error instanceof EditingCapacity
+            ? "Paragraph exceeds display capacity"
+            : "Paragraph temporarily unavailable",
       );
     // Retain background geometry outside the proxy LRU: first paint must contain
     // every highlight even when a paragraph has more than 512 styled runs.
@@ -512,6 +523,7 @@ export class SkiaRichParagraph {
     readonly width: number;
     readonly height: number;
   }[] {
+    if (this.#replacement) return this.#replacement.placeholders;
     return this.segments.flatMap((segment) =>
       segment.shape.placeholders().map((box) => this.#place(segment, box)),
     );
@@ -519,11 +531,13 @@ export class SkiaRichParagraph {
 
   /** Min-content and max-content widths (of an unwrapped paragraph). */
   get intrinsic(): { readonly min: number; readonly max: number } {
+    if (this.#replacement) return this.#replacement.intrinsic;
     return this.segments[0].shape.intrinsic();
   }
 
   /** The first line's baseline, from the paragraph's top. */
   get firstBaseline(): number {
+    if (this.#replacement) return this.#replacement.firstBaseline;
     const line = this.segments[0].shape.getLineMetrics()[0];
     if (!line) throw new Error("Rich paragraph has no line");
     return line.baseline;
@@ -532,6 +546,7 @@ export class SkiaRichParagraph {
   /** The first line's font ascent (a paragraph shaped with a normal line
    * height reports its primary font's). */
   get firstAscent(): number {
+    if (this.#replacement) return this.#replacement.firstAscent;
     const line = this.segments[0].shape.getLineMetrics()[0];
     if (!line) throw new Error("Rich paragraph has no line");
     return line.ascent;
@@ -548,19 +563,34 @@ export class SkiaRichParagraph {
 
   #backgroundBoxes: { color: InputColor; boxes: ReturnType<SkiaRichParagraph["ranges"]> }[] = [];
   async prepareBackgrounds(signal: AbortSignal): Promise<void> {
-    this.#backgroundBoxes = await Promise.all(
-      this.backgrounds.map(async ({ start, end, color }) => ({
-        color,
-        boxes: await awaitEditingGeometry(
-          () =>
-            this.#geometry(
-              () => this.#shapedRanges(start, end, true),
-              () => [],
-            ),
-          signal,
-        ),
-      })),
-    );
+    try {
+      this.#backgroundBoxes = await Promise.all(
+        this.backgrounds.map(async ({ start, end, color }) => ({
+          color,
+          boxes: await awaitEditingGeometry(
+            () =>
+              this.#geometry(
+                () => this.#shapedRanges(start, end, true),
+                () => [],
+              ),
+            signal,
+          ),
+        })),
+      );
+    } catch (error) {
+      if (signal.aborted || !(error instanceof EditingUnavailable)) throw error;
+      await awaitEditingGeometry(
+        () =>
+          this.#geometry(
+            () => {
+              throw error;
+            },
+            () => undefined,
+          ),
+        signal,
+      );
+      this.#backgroundBoxes = [];
+    }
   }
 
   /** Inline highlights: each run's font box, ascent to descent. */
@@ -597,6 +627,7 @@ export class SkiaRichParagraph {
   }
   dispose(): void {
     if (--this.#references > 0) return;
+    this.#replacementListeners?.clear();
     this.#lifetime.abort(new Error("Rich paragraph retired"));
     if (this.#replacement) {
       this.#replacement.dispose();

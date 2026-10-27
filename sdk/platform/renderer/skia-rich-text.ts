@@ -50,7 +50,10 @@ import { richReplacementRanges } from "./rich-text-replacements.ts";
 import { prepareSkiaRichProfile } from "./skia-rich-profile.ts";
 import type { RichTextProfileLook } from "./rich-text-profiles.ts";
 import { SkiaRichSurface } from "./skia-rich-surface.ts";
-import { awaitEditingGeometry, EditingGeometryPending } from "./skia-editing-proxy.ts";
+import {
+  awaitRichEditingGeometry as awaitEditingGeometry,
+  EditingGeometryPending,
+} from "./skia-editing-proxy.ts";
 import type { SkiaText } from "./skia-text.ts";
 import { buildOffsetMap, type OffsetNode } from "../text-offsets.ts";
 import { CaretBlink } from "./caret-blink.ts";
@@ -239,11 +242,7 @@ export class SkiaRichText {
               }).text === find.text
             ) {
               const selections = this.#treeRanges(value.root, find.ranges);
-              const rects = await Promise.all(
-                selections.map((selection) =>
-                  awaitEditingGeometry(() => layout.treeRanges(selection), signal),
-                ),
-              );
+              const rects = await layout.prepareRanges(selections, signal);
               this.#preparedFind.set(layout, {
                 find,
                 tree: { root: value.root, selections, rects },
@@ -690,20 +689,42 @@ export class SkiaRichText {
     // Mapped once per presentation, not per frame.
     if (find.tree?.root !== snapshot.presentation.root) {
       const root = snapshot.presentation.root;
-      find.tree = { root, selections: this.#treeRanges(root, find.ranges) };
+      const tree: RichFindTree = {
+        root,
+        selections: this.#treeRanges(root, find.ranges),
+        rects: [],
+      };
+      find.tree = tree;
+      // Initial Find has no revision to prefetch at install. Fill its retained
+      // answers asynchronously instead of querying every match on every paint.
+      setTimeout(() => {
+        if (this.#disposed || this.#find !== find || find.tree !== tree) return;
+        void this.#surface
+          .prepareRanges(tree.selections)
+          .then((rects) => {
+            if (this.#disposed || this.#find !== find || find.tree !== tree) return;
+            find.tree = { ...tree, rects };
+            this.services.invalidate();
+          })
+          .catch((error: unknown) => {
+            textMeasureTrace("rich-highlight-unavailable", { error: String(error) });
+          });
+      }, 0);
     }
     const marks: { rect: Rect; color: InputColor; text?: InputColor }[] = [];
     // The current match also repaints its text in the foreground, as the
     // word processor's active highlight does, so a match coloured near the
     // accent stays readable.
     const foreground = this.services.color({ token: "foreground", opacity: 1 });
+    const activeColor = this.services.color(RICH_TEXT_PAGE_BLOCKS.findActive);
+    const matchColor = this.services.color(RICH_TEXT_PAGE_BLOCKS.findMatch);
     find.tree.selections.forEach((selection, index) => {
       const active = index === find.active;
-      const color = this.services.color(
-        active ? RICH_TEXT_PAGE_BLOCKS.findActive : RICH_TEXT_PAGE_BLOCKS.findMatch,
-      );
-      for (const rect of find.tree!.rects?.[index] ??
-        this.#surface.paintGeometry(() => this.#surface.rangeRects(selection), []))
+      const color = active ? activeColor : matchColor;
+      const rects = find.tree!.rects;
+      for (const rect of rects
+        ? (rects[index] ?? [])
+        : this.#surface.paintGeometry(() => this.#surface.rangeRects(selection), []))
         marks.push(active ? { rect, color, text: foreground } : { rect, color });
     });
     return marks;

@@ -118,3 +118,28 @@ in 975.1 ms versus 624.9 ms; worst main-thread gaps were 61.8 ms versus 16.4 ms,
 with no long tasks in either run. Exact per-key completion was 48.2–140.0 ms
 versus 17.1–26.9 ms. The actual mixed-direction Select All repro settled in
 15.8 ms, and attempting PDF export returned the explicit excerpt refusal.
+
+
+The next review found a mistake in that prefetch: 1,500 highlights competed for a
+512-answer cache. Answers were evicted before their waiting callers could read
+them, so successful work looked like a failure. Pending and unread batch answers
+now survive until consumed; abandoned paint prefetches lose that protection on
+the following task. The worker also resolves the styled paragraph once per batch,
+which avoids rebuilding its large style key for every tiny range. Find retains
+its rectangles outside the cache and fills them in groups of 256, including when
+Find first opens. A decoration failure cannot reject the document installation.
+
+In Page, 1,500 background spans now prepared in 146 ms and accepted an edit in
+166 ms without an excerpt or a long task. Showing 1,500 find marks had a 10.2 ms
+worst main-thread gap; the next selection revision took 57.5 ms with a 14.0 ms
+gap and no long tasks. These were the cases that previously rejected preparation.
+
+An excerpt also has to change the surrounding layout. The mixed-direction Select
+All case had retained an 8,810-pixel document after displaying only a short
+excerpt. It now recomposes the blocks to 137 pixels in 24.4 ms; the next paragraph
+sits immediately below a notice that names selection complexity. Numbered lists
+use the replacement's baseline too. The plain editor keeps its original wait
+behavior: the bounded wait and refusal policy belong to the rich editor.
+
+The merged huge-input gate now exercises RichTextEditor without exemptions,
+including an assertion that its 10 MB paragraph paints the visible capacity notice.

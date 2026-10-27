@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { createHistory, editorHistory, historyKeydown } from "./history.ts";
+import { createHistory, editorHistory } from "./history.ts";
 
 // A trivial string-valued model so the tests exercise the manager, not a
 // particular document shape.
@@ -259,38 +259,7 @@ test("the restore guard releases once an async restore settles", async () => {
   expect(box.v).toBe("");
 });
 
-test("historyKeydown routes the standard shortcuts", () => {
-  const { box, h } = model("a");
-  h.record();
-  box.v = "ab";
-
-  const ev = (init) => ({
-    ...init,
-    preventDefault() {
-      this.defaulted = true;
-    },
-  });
-
-  const z = ev({ ctrl: true, meta: false, shift: false, key: "z" });
-  expect(historyKeydown(h, z)).toBe(true);
-  expect(z.defaulted).toBe(true);
-  expect(box.v).toBe("a");
-
-  const shiftZ = ev({ ctrl: true, meta: false, shift: true, key: "Z" });
-  expect(historyKeydown(h, shiftZ)).toBe(true);
-  expect(box.v).toBe("ab");
-
-  h.undo(); // back to 'a'
-  const y = ev({ ctrl: false, meta: true, shift: false, key: "y" });
-  expect(historyKeydown(h, y)).toBe(true);
-  expect(box.v).toBe("ab");
-
-  // Non-undo combos and bare keys are ignored.
-  expect(historyKeydown(h, ev({ ctrl: false, meta: false, shift: false, key: "z" }))).toBe(false);
-  expect(historyKeydown(h, ev({ ctrl: true, meta: false, shift: false, key: "s" }))).toBe(false);
-});
-
-test("historyKeydown defers to native undo when disabled", () => {
+test("a disabled history does nothing, so the platform's own undo can run", () => {
   let on = true;
   const box = { v: "a" };
   const h = createHistory({
@@ -303,17 +272,12 @@ test("historyKeydown defers to native undo when disabled", () => {
   h.record();
   box.v = "ab";
   on = false;
-  const z = {
-    ctrl: true,
-    meta: false,
-    shift: false,
-    key: "z",
-    preventDefault() {
-      this.defaulted = true;
-    },
-  };
-  expect(historyKeydown(h, z)).toBe(false);
-  expect(z.defaulted).toBeUndefined(); // did not swallow the event
+  expect(h.canUndo()).toBe(false);
+  expect(h.undo()).toBe(false);
+  expect(box.v).toBe("ab");
+  on = true;
+  expect(h.undo()).toBe(true);
+  expect(box.v).toBe("a");
 });
 
 // ── Named steps + the History panel's timeline ──────────────────────────

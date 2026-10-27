@@ -31,6 +31,15 @@ test("bulk lists preserve Unicode, embedded separators, empties, null and raw by
   ).toEqual({ header: { self: "h1", tag: "x" }, lists: [["a:\n🎵\0", ""], null], bytes: raw });
 });
 
+test("bulk lists preserve a leading BOM in the first non-empty item", () => {
+  for (const values of [
+    ["\uFEFFx", "y"],
+    ["", "\uFEFFx"],
+  ]) {
+    expect(decodeStringLists(frame({}, [values]), 1, false).lists).toEqual([values]);
+  }
+});
+
 test("bulk lists reject malformed lengths and split code points", () => {
   const valid = frame({}, [["🎵"]]);
   const broken = valid.slice();

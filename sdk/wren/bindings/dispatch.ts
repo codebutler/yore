@@ -28,6 +28,7 @@ import {
 } from "./define.ts";
 import { eventMethodName, reachable, RESUME } from "./emit-wren.ts";
 import { decodeStringLists } from "./string-lists.ts";
+import { flagLog } from "../../platform/perf-debug.ts";
 import type { Params, WrenType } from "./types.ts";
 
 export type JsonMethod = (json: string) => Promise<string>;
@@ -577,6 +578,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     if (stringLists.length) {
       binMethods[wire] = async (bytes) => {
         const decoded = decodeStringLists(bytes, stringLists.length, bytesParam !== undefined);
+        flagLog(
+          "yore.wren.listFrameDebug",
+          "wren-list-frame",
+          wire,
+          bytes.length,
+          decoded.lists.map((list) => list?.length ?? null),
+        );
         const raw = { ...decoded.header };
         stringLists.forEach((name, i) => (raw[name] = decoded.lists[i]));
         if (bytesParam !== undefined) raw[bytesParam] = decoded.bytes;

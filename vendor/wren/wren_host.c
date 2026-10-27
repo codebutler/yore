@@ -149,7 +149,8 @@ static void fn_call_bin(WrenVM* vm) {
 
 // Pack top-level List(of String) arguments without walking and stringifying
 // every element in Wren. The generated binding passes a small JSON header,
-// its string lists (null is allowed for an optional list), and optional raw
+// its string lists (null is allowed for an optional list), argument names for
+// precise validation errors, and optional raw
 // bytes. WLS1 is: magic, header length + header, each list's count and item
 // byte lengths, concatenated UTF-8 text length + bytes, then raw bytes.
 // The host knows the number and order of lists from the method descriptor.
@@ -168,38 +169,52 @@ static void list_frame_error(WrenVM* vm, const char* message) {
 
 static void fn_encode_lists(WrenVM* vm) {
   if (wrenGetSlotType(vm, 1) != WREN_TYPE_STRING ||
-      wrenGetSlotType(vm, 2) != WREN_TYPE_LIST ||
-      (wrenGetSlotType(vm, 3) != WREN_TYPE_STRING &&
-       wrenGetSlotType(vm, 3) != WREN_TYPE_NULL)) {
+      wrenGetSlotType(vm, 2) != WREN_TYPE_STRING ||
+      wrenGetSlotType(vm, 3) != WREN_TYPE_LIST ||
+      wrenGetSlotType(vm, 4) != WREN_TYPE_LIST ||
+      (wrenGetSlotType(vm, 5) != WREN_TYPE_STRING &&
+       wrenGetSlotType(vm, 5) != WREN_TYPE_NULL)) {
     list_frame_error(vm, "wren bindings: invalid string-list arguments");
     return;
   }
-  wrenEnsureSlots(vm, 6);
+  wrenEnsureSlots(vm, 9);
   int headerLen = 0, rawLen = 0;
-  const char* header = wrenGetSlotBytes(vm, 1, &headerLen);
-  const char* raw = wrenGetSlotType(vm, 3) == WREN_TYPE_STRING
-    ? wrenGetSlotBytes(vm, 3, &rawLen) : "";
-  const int lists = wrenGetListCount(vm, 2);
+  const char* header = wrenGetSlotBytes(vm, 2, &headerLen);
+  const char* raw = wrenGetSlotType(vm, 5) == WREN_TYPE_STRING
+    ? wrenGetSlotBytes(vm, 5, &rawLen) : "";
+  const int lists = wrenGetListCount(vm, 3);
+  if (wrenGetListCount(vm, 4) != lists) {
+    list_frame_error(vm, "wren bindings: invalid string-list arguments");
+    return;
+  }
   uint64_t metadata = 8 + (uint64_t)headerLen;
   uint64_t textLen = 0;
   for (int i = 0; i < lists; i++) {
-    wrenGetListElement(vm, 2, i, 4);
+    wrenGetListElement(vm, 3, i, 6);
     metadata += 4;
-    if (wrenGetSlotType(vm, 4) == WREN_TYPE_NULL) continue;
-    if (wrenGetSlotType(vm, 4) != WREN_TYPE_LIST) {
+    if (wrenGetSlotType(vm, 6) == WREN_TYPE_NULL) continue;
+    if (wrenGetSlotType(vm, 6) != WREN_TYPE_LIST) {
       list_frame_error(vm, "wren bindings: expected a list of strings");
       return;
     }
-    int count = wrenGetListCount(vm, 4);
+    int count = wrenGetListCount(vm, 6);
     metadata += (uint64_t)count * 4;
     for (int j = 0; j < count; j++) {
-      wrenGetListElement(vm, 4, j, 5);
-      if (wrenGetSlotType(vm, 5) != WREN_TYPE_STRING) {
-        list_frame_error(vm, "wren bindings: expected String list item");
+      wrenGetListElement(vm, 6, j, 7);
+      if (wrenGetSlotType(vm, 7) != WREN_TYPE_STRING) {
+        wrenGetListElement(vm, 4, i, 8);
+        if (wrenGetSlotType(vm, 8) != WREN_TYPE_STRING) {
+          list_frame_error(vm, "wren bindings: invalid string-list arguments");
+          return;
+        }
+        char message[512];
+        snprintf(message, sizeof(message), "%s: arg \"%s\" expected list of string, got list",
+            wrenGetSlotString(vm, 1), wrenGetSlotString(vm, 8));
+        list_frame_error(vm, message);
         return;
       }
       int length = 0;
-      wrenGetSlotBytes(vm, 5, &length);
+      wrenGetSlotBytes(vm, 7, &length);
       textLen += (uint64_t)length;
     }
   }
@@ -218,29 +233,29 @@ static void fn_encode_lists(WrenVM* vm) {
   write_u32(&cursor, (uint32_t)headerLen);
   memcpy(cursor, header, (size_t)headerLen); cursor += headerLen;
   for (int i = 0; i < lists; i++) {
-    wrenGetListElement(vm, 2, i, 4);
-    if (wrenGetSlotType(vm, 4) == WREN_TYPE_NULL) {
+    wrenGetListElement(vm, 3, i, 6);
+    if (wrenGetSlotType(vm, 6) == WREN_TYPE_NULL) {
       write_u32(&cursor, UINT32_MAX);
       continue;
     }
-    int count = wrenGetListCount(vm, 4);
+    int count = wrenGetListCount(vm, 6);
     write_u32(&cursor, (uint32_t)count);
     for (int j = 0; j < count; j++) {
-      wrenGetListElement(vm, 4, j, 5);
+      wrenGetListElement(vm, 6, j, 7);
       int length = 0;
-      wrenGetSlotBytes(vm, 5, &length);
+      wrenGetSlotBytes(vm, 7, &length);
       write_u32(&cursor, (uint32_t)length);
     }
   }
   write_u32(&cursor, (uint32_t)textLen);
   for (int i = 0; i < lists; i++) {
-    wrenGetListElement(vm, 2, i, 4);
-    if (wrenGetSlotType(vm, 4) == WREN_TYPE_NULL) continue;
-    int count = wrenGetListCount(vm, 4);
+    wrenGetListElement(vm, 3, i, 6);
+    if (wrenGetSlotType(vm, 6) == WREN_TYPE_NULL) continue;
+    int count = wrenGetListCount(vm, 6);
     for (int j = 0; j < count; j++) {
-      wrenGetListElement(vm, 4, j, 5);
+      wrenGetListElement(vm, 6, j, 7);
       int length = 0;
-      const char* item = wrenGetSlotBytes(vm, 5, &length);
+      const char* item = wrenGetSlotBytes(vm, 7, &length);
       memcpy(cursor, item, (size_t)length); cursor += length;
     }
   }
@@ -454,7 +469,7 @@ static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
   if (isStatic && strcmp(signature, "call(_,_)") == 0) return fn_call;
   if (isStatic && strcmp(signature, "callBin(_,_)") == 0) return fn_call_bin;
   if (isStatic && strcmp(className, "RawHost_") == 0 &&
-      strcmp(signature, "encodeLists(_,_,_)") == 0) return fn_encode_lists;
+      strcmp(signature, "encodeLists(_,_,_,_,_)") == 0) return fn_encode_lists;
   if (isStatic && strcmp(className, "LocalHost_") == 0 && isLocalSignature(signature))
     return fn_local;
   return NULL;

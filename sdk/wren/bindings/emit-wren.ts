@@ -489,7 +489,7 @@ function callBody(call: Call): string[] {
   const lines = names.flatMap((n) => checks(n, call.params[n]!));
   const ret = call.returns;
   if (stringLists.length && !call.nowait) {
-    const payload = `Host.encodeLists(JSON_.stringify(${map}), [${stringLists.join(", ")}], ${bytesParam ?? '""'})`;
+    const payload = `Host.encodeLists(${wrenString(call.wire)}, JSON_.stringify(${map}), [${stringLists.join(", ")}], [${stringLists.map(wrenString).join(", ")}], ${bytesParam ?? '""'})`;
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
     lines.push(`return ${ret.type === "bytes" ? raw : decode(`JSON_.parse(${raw})`, ret)}`);
   } else if (bytesParam !== undefined || ret.type === "bytes") {

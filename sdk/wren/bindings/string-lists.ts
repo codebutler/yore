@@ -23,7 +23,8 @@ export function decodeStringLists(
   at = 4;
   const headerLength = u32();
   if (headerLength > data.length - at) throw bad();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+  // Wren strings preserve U+FEFF at the start of the first non-empty item.
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   let parsed: unknown;
   try {
     parsed = JSON.parse(decoder.decode(data.subarray(at, at + headerLength)));

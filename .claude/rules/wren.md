@@ -1059,6 +1059,8 @@ the embedder's `RawHost_.encodeLists` walks Wren lists in C, and
 `bindings/string-lists.ts` decodes the WLS1 frame in one UTF-8 pass. The
 small non-list arguments stay in a JSON header; an optional list may be null.
 One-way posts retain their JSON channel.
+`localStorage["yore.wren.listFrameDebug"]="1"` logs each decoded frame's
+member name, byte length, and list sizes for bridge diagnostics.
 `localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated source,
 numbered, when the stdlib is assembled. `bun run report:wrench-coverage`
 (`scripts/report-wrench-app-coverage.mjs`) prints how many of the 64

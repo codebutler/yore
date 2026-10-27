@@ -20,7 +20,7 @@ export function hostSource(stdlib = false): string {
 class RawHost_ {
   foreign static call(name, arg)
   foreign static callBin(name, arg)
-  foreign static encodeLists(header, lists, bytes)
+  foreign static encodeLists(wire, header, lists, names, bytes)
 }
 class Host {
   static checked_(value) {
@@ -30,7 +30,7 @@ class Host {
   }
   static call(name, arg) { checked_(RawHost_.call(name, arg)) }
   static callBin(name, arg) { checked_(RawHost_.callBin(name, arg)) }
-  static encodeLists(header, lists, bytes) { RawHost_.encodeLists(header, lists, bytes) }
+  static encodeLists(wire, header, lists, names, bytes) { RawHost_.encodeLists(wire, header, lists, names, bytes) }
   static post(name, arg) { LocalHost_.local("${POST}", name, arg) }
   ${
     stdlib

@@ -361,6 +361,9 @@ test("generated bindings bulk-marshal string lists, including optional lists and
 var n = RtLists.send(["a:\\n🎵" + String.fromByte(0), ""], "tag", ["v\\n1", ""])
 var m = RtLists.send([], "empty", null)
 var b = RtLists.bytes(["🎵"], String.fromByte(0) + String.fromByte(255))
+var bom = String.fromCodePoint(65279) + "x"
+var c = RtLists.send([bom, "y"], "bom", null)
+var d = RtLists.send(["", bom], "bom", null)
 System.print("%(n),%(m),%(b.bytes.count)")
 `),
     ).toBe(0);
@@ -369,11 +372,25 @@ System.print("%(n),%(m),%(b.bytes.count)")
       { values: ["a:\n🎵\0", ""], tag: "tag", versions: ["v\n1", ""] },
       { values: [], tag: "empty", versions: null },
       { values: ["🎵"], data: new Uint8Array([0, 255]) },
+      { values: ["\uFEFFx", "y"], tag: "bom", versions: null },
+      { values: ["", "\uFEFFx"], tag: "bom", versions: null },
     ]);
     vm.reset();
     expect(await vm.interpret('RtLists.send([42], "bad", null)')).toBe(2);
-    expect(vm.errors().some((e) => e.message.includes("expected String list item"))).toBe(true);
-    expect(seen).toHaveLength(3);
+    expect(vm.errors().find((e) => e.type === 1)?.message).toBe(
+      'rtlists.send: arg "values" expected list of string, got list',
+    );
+    vm.reset();
+    expect(await vm.interpret('RtLists.send(["a", null], "bad", null)')).toBe(2);
+    expect(vm.errors().find((e) => e.type === 1)?.message).toBe(
+      'rtlists.send: arg "values" expected list of string, got list',
+    );
+    vm.reset();
+    expect(await vm.interpret('RtLists.send(["a"], "bad", [42])')).toBe(2);
+    expect(vm.errors().find((e) => e.type === 1)?.message).toBe(
+      'rtlists.send: arg "versions" expected list of string, got list',
+    );
+    expect(seen).toHaveLength(5);
   } finally {
     vm.dispose();
     binding.dispose();

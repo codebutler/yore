@@ -1600,3 +1600,269 @@ default and restores the infinite-loop isolation shipped by #1988. Glyphs'
 input/relay work and expensive window presentation, rather than the
 approximately 1 / 3.6 ms cost shared by Wren and Tips, are the measured
 difference; keep Glyphs opt-in while renderer changes are evaluated.
+
+## 16. Worker-painted Skia window picture (#2046 proposal)
+
+Move a window's **base picture** off the desktop thread. The app worker may
+own CanvasKit and paint its own retained window, but the smaller first step is
+to extend the shared layout worker: it already holds a per-window
+`RetainedScene`, `SceneLayout`, CanvasKit, font bytes, and ordered patch batches
+(#1974). After layout of a patch generation, a worker-side `SkiaPainter` could
+record that window into an `OffscreenCanvas` and transfer a completed
+`ImageBitmap`. Main would import and composite the latest accepted image at the
+window's origin, instead of walking its 2,477 Glyphs tiles during the desktop
+draw. #1962 already transfers worker canvas frames and retains at most one
+undrawn bitmap; this needs a separate **window-picture** protocol with a window
+ID and scene/layout/paint generation. Main's `SkiaTree` remains authoritative
+for input, semantics, and layout reads. The app worker remains the owner of
+program state; a painter worker only realizes its patches.
+
+Main must continue hit-testing against its current `RetainedScene` and last
+committed layout, route pointer/key events to the program worker, and manage
+focus, capture, caret, and accessibility. A picture response may replace only
+the base generation it answers; an older bitmap is closed, and a pending
+response does not hold an unrelated window. Keep the current bounded 12 ms
+worker-patch presentation lease. If a paint response misses its own deadline,
+show the last complete image and schedule the next frame; on worker failure,
+unsupported paint content, or resize, fall back to main painting until a new
+complete picture is ready. Compositing must not wait for a worker message.
+
+**Main-owned interaction layer.** Hover, press, focus ring, caret, typing,
+wheel scroll, and window chrome can change before any app reply. They must be
+composed immediately above the worker base, with their own damage and without
+entering its presentation hold. This requires separating those paint inputs
+from `SkiaPainter`'s base pass: the current painter mixes interaction, editors,
+scrollbars, and content in one walk, so merely moving today's `paintCached()`
+call would freeze those visuals. A Glyphs prototype can cover a tile's hover
+and press in a clipped main overlay and draw the selected state in the worker
+picture; the general path also needs a main-owned editing overlay and a scroll
+strategy that transforms an existing content layer at once, then repaints
+exposed strips or falls back to main. Main keeps input hit-testing synchronized
+with the layout generation used for the picture.
+
+The worker owns base-layer damage and can reuse the #2026 extent/cull algorithm
+within its backing. Main owns overlay damage and should never ask the worker
+to repaint the whole window for a caret blink or hover. The #1985 picture cache
+budget and eviction still apply: charge imported window images at their pixel
+cost, include scale, geometry, palette, font, decoded-image and scene/layout
+generations in validity, close superseded bitmaps/Skia images, and retain at
+most one last complete picture per window. Resource handling is substantial:
+Glyphs uses decoded masks/images and icon fetches that currently live in
+main's `SkiaImages`/`SkiaPainter`; the worker must receive or load equivalent
+assets, and reject a picture until all required resources are present.
+Editors, terminals, live canvases, video, and window mirrors need explicit
+eligibility or a main-paint fallback; no shared renderer policy may branch on
+the Glyphs app name. #1962 supplies the transferable-frame pattern, #1974
+supplies scene/layout replication, #2026 supplies damage logic, and #1985
+supplies cache accounting. None yet splits Skia paint into base and immediate
+interaction layers or paints a whole window in a worker.
+
+### Phase-two diagnostic result (2026-10-27)
+
+A flag-gated prototype (`yore.skia.workerPicture=1`) made the shared layout
+worker paint its replicated window after layout and patch batches, transfer an
+`ImageBitmap`, and made main composite that bitmap in place of its normal
+window paint. A temporary main Glyphs alias supplied a same-page control.
+The prototype is preserved as
+[`6301fff60`](https://github.com/codebutler/pc/commit/6301fff60) on
+`experiment/worker-window-picture-2046`; it is not production code. Its worker
+SVG path rasterizer covers the visible Glyphs icons, but not every SVG feature
+or every `SkiaPainter` resource. The picture
+also lacks the separate main-owned interaction layer required above. The
+visual comparison showed the same visible icon grid and selection state in
+the worker and main windows; it did not establish general rendering parity.
+
+Each backend used four 25-pair ABBA batches (100 worker/main pairs, 200 clicks)
+on visible Chrome 155 Skia, Apple M1 Pro, 10 cores, dpr 1. `uptime` was below
+10 before each batch. No selected update was missed. The ordinary rows are
+older, separate-session controls from § 15, included for context rather than
+as a causal A/B against this prototype.
+
+| GL backend | Prototype loads | Worker click → update p50 / p95 | Same-run main p50 / p95 | Paired added p50 / p95 | Ordinary added p50 / p95 (separate session) | 200-click wall | Main long tasks / longest | Worst heartbeat gap |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SwiftShader | 8.94, 8.49, 6.93, 8.04 | 130.90 / 244.25 ms | 53.13 / 63.55 ms | **+78.04 / +189.63 ms** | +59.17 / +69.13 ms | 55.68 s | 331 / 487 ms | 747.7 ms |
+| ANGLE Metal | 8.14, 8.15, 7.59, 6.64 | 84.21 / 127.26 ms | 55.41 / 63.83 ms | **+25.73 / +70.73 ms** | +61.24 / +74.63 ms | 29.85 s | 206 / 504 ms | 597.9 ms |
+
+This **naive full worker paint** misses the ≤1.5 / ≤4 ms added budget. In
+`paintWindow`, every update clears its backing and calls an unculled
+`SkiaPainter.paint()` over the whole 2,477-tile scene. It uses neither #2026's
+damage-rect repaint nor #1985's cached picture, while the ordinary main path
+can reuse its picture and repaint a changed tile's damage. Worker painting is
+also serialized behind layout and patch handling, followed by a fresh
+`ImageBitmap` import on main. These structural differences are verified in the
+code, but their individual time costs were not measured. Metal's same-run
+addition remains 17 times the median limit, and neither p95 is close. The
+result shows that **full worker repaint loses**; it does not establish whether
+a damage-tracked worker painter can meet the budget. Next, measure actual
+damage area and paint time for worker and main windows, then test a dedicated
+paint queue and damage-only worker repaint with a main interaction layer.
+Keep Glyphs worker opt-in; do not ship this prototype or turn it on by default.
+
+## 17. Damage and SVG icon accounting on current main (#2046 follow-up)
+
+The worker window does **not** bypass #2026's damage or #1985's picture
+cache. It uses the same `SkiaTree.paintCached()` path as the main Glyphs
+control. A one-tile selection nevertheless often repaints the whole 640×540
+window (345,600 logical px) in **both** modes. The input also changes hover,
+press, active-window state, scene patches, and layout generations. The picture
+inputs reject a bounded repaint when those changes coincide; after three
+misses the window paints directly. In the measured full paints, about 228
+visible icon masks were drawn and paint took 22–26 ms. The masks themselves
+cost about 1.2 ms per paint (roughly 5% of that time, including probe
+overhead). The exact one-tile change is smaller than this frame-wide work.
+
+A diagnostic branch, [`5192a706b`](https://github.com/codebutler/pc/commit/5192a706b)
+on `experiment/worker-window-damage-probe`, preserved the same-page Glyphs
+main control, added source/mask probes, and tried disjoint damage regions with
+a four-region cap. In a steady single window, the changed tile and nearby
+status paint used two or three regions: two or three mask draws, about
+0.1–0.2 ms in masks, and about 0.6–0.9 ms per clipped region. This is a
+**local paint** result. Switching worker and main windows still changed the
+root's inactive opacity and title/hover appearance; treating the opacity as
+a composite property required scanning all 2,477 layout nodes and sometimes
+repainting many regions. That prototype made the paired result worse and was
+not shipped. The current #1985 fallback to direct painting remains correct
+when a damage extent is unbounded or too large.
+
+The strict two-window probe used four 25-pair ABBA batches (100 adjacent
+worker/main pairs, 200 clicks) on visible Chrome 155, Apple M1 Pro, 10 cores,
+dpr 1, Skia/SwiftShader. Every batch began below load 10. The main control
+was in the same page and received the same selected-tile setter probe. These
+are separate browser sessions, so the small difference is descriptive rather
+than a causal A/B estimate; the failed candidate cannot support a budget
+claim.
+
+| Code | Loads before batches | Worker click → update p50 / p95 | Same-run main p50 / p95 | Paired added p50 / p95 | 200-click wall | Main long tasks / longest | Worst heartbeat gap |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Current main `c6529b628` | 8.11, 9.13, 9.49, 8.52 | 110.73 / 119.58 ms | 52.16 / 55.11 ms | **+58.77 / +68.07 ms** | 41.06 s | 552 / 132 ms | 256.4 ms |
+| Bounded-damage diagnostic `5192a706b` | 4.12, 4.16, 5.53, 5.41 | 113.97 / 123.44 ms | 52.20 / 55.83 ms | **+62.59 / +74.08 ms** | 43.32 s | 568 / 196 ms | 408.5 ms |
+
+The same diagnostic's one 25-pair ANGLE Metal pilot was +62.06 / +112.92 ms
+added at p50 / p95 (worker 111.23 / 164.02 ms, same-run main 49.37 /
+56.07 ms). One batch does not establish a comparable p95. Current main's
+separate 100-pair Metal control was +61.24 / +74.63 ms. A steady-window
+partial repaint is worth preserving as an option for a worker-painted cache,
+but its scan and interaction work must be made cheaper before production.
+
+### Icon source and raster lifecycle
+
+The Glyphs catalog's Skia `px-*` **mask** path is keyed by **widget ID**, not
+icon source. Each realized mask calls `SkiaImages.set(id, url)`, reads its
+SVG bytes, decodes/rasterizes the SVG through the browser's `OffscreenCanvas`
+path on this host, and creates a CanvasKit image. Disposal deletes that ID's
+image. `SkiaIcons`, used for other UI icons, already caches artwork by asset;
+this finding concerns the catalog mask path. A warm tile
+click does **zero** SVG reads/parses/rasterizations, but a new realization
+repeats the work even for the same icon URL. The probes counted source reads,
+SVG decode/raster calls, and CanvasKit image creations; CanvasKit's internal
+GPU texture upload is not exposed to this JavaScript probe, so an upload
+count is **unknown**, not zero.
+
+| Skia Glyphs scenario | Worker window | Main window | Per-frame / per-tile observation |
+| --- | ---: | ---: | --- |
+| First visible grid | 230 source reads / SVG decodes / rasters | 229 more after opening main control | One of each per realized mask widget, including repeated names |
+| Warm one-tile click | 0 new | 0 new | Full paint still draws about 228 masks; no SVG parse |
+| Scroll to index 1500, then back | About 300 new sources, then 228 repeats of the original grid | Same pattern | Re-realized IDs miss the per-widget cache |
+| Filter to `arrow`, then clear | +72, then +188 | +111, then +188 | The main run first entered a no-match filter; compare only the clear step |
+| Accent / dark theme / dpr 1→2 | 0 new | 0 new | Existing images are tinted at draw; no source reparse |
+
+DOM Glyphs sets an inline CSS `mask-image` URL on each realized tile, but
+the URL is stable and is **not** a per-tile data URL. Browser resource caching
+shares the SVG between tiles and between worker/main windows. In a fresh DOM
+session, opening worker Glyphs caused 216 unique `img/icons/pixelarticons`
+network requests; the trace recorded 239 SVG-document-host creations,
+including desktop SVGs outside that icon path. Opening the main Glyphs
+control then caused **zero** more icon requests and **zero** SVG-host
+creations. The trace recorded 75 generic compositor `RasterTask` events
+for the worker opening and 35 for the main opening; those are not per-icon
+raster counts. Scrolling
+away and back caused zero new requests and zero `IsolatedSVGDocumentHost`
+parses for returned icons. Scrolling farther to previously unseen names
+caused 51 SVG parses, and filtering to `arrow` then clearing caused 59
+parses for newly exposed icons and zero on return. Accent, dark theme, and
+dpr 1→2 caused zero SVG parses. The generic compositor `RasterTask` trace
+does not identify icon rasters, so it cannot prove an icon-raster count or
+GPU-upload count; DOM's resource and parse reuse is established by the
+request and SVG-host counts.
+
+### Cache design and next experiment
+
+Use the browser's resource lifecycle as the model for Skia. **Level 1:**
+parse each icon **name** once per session into a resolution-independent
+`SkPicture` or recorded `SkPath` draw commands. Share it across widget IDs,
+scroll realization, filters, and both window modes. New size, dpr, tint, or
+theme must not parse the SVG again. **Level 2:** when a raster beats direct
+vector drawing, rasterize per `(name, size, dpr)` into a shared small-image
+texture atlas; apply tint with a per-draw color filter or mask color. Theme
+and accent changes then reuse both levels. Bound atlas/raster bytes with
+the #1985 picture-cache budget and LRU, deleting evicted GPU resources.
+CanvasKit exposes `drawAtlas` with per-sprite colors: batch the visible tile
+quads by atlas so 2,477 icons need a few draws rather than one image call
+per tile, while keeping tint out of the cache key.
+Compare cached vector draws against atlas quads for 16–32 px icons before
+choosing the crossover. Keep DOM's stable CSS mask URL and browser cache;
+do not create per-tile data URLs. The source-cache work is tracked in
+[#2051](https://github.com/codebutler/pc/issues/2051).
+
+The next experiment separated active-window chrome from the content picture
+and used #1974's changed-node delta; its results follow. Keep Glyphs worker
+opt-in until the existing ≤1.5 / ≤4 ms added budget is repeatably met.
+
+## 18. Bounded worker-window damage (#2046)
+
+The full repaint had several independent triggers. Activation changed the
+window root's opacity, invalidating its cached body even though the pixels
+inside it were otherwise unchanged. Hover, press and focus changed the
+picture inputs, so a one-tile interaction could not reuse the picture. A
+worker scene patch and the ensuing layout generation then invalidated it
+again. The earlier bounded-damage attempt still scanned all 2,477 layout
+nodes to find changed extents and scanned large sibling lists while painting
+each clipped region. The combined cost dominated the click.
+
+The candidate on `perf/worker-window-bounded-damage` applies root opacity
+when compositing the cached window, damages the old and new extents for
+hover/focus/press and changed scene/layout IDs, and indexes painted extents
+spatially so each clipped region visits only nearby children. The threaded
+layout sends a changed-node set; full replacements and scroll fall back to a
+full record. An eight-region and half-window-area limit also falls back to a
+full record. This keeps filtering and other large changes bounded in work.
+The picture snapshot is prepared in a microtask before the next input task,
+avoiding a timer that had often left the first subsequent patch without an
+extent snapshot.
+
+#2054's shared icon atlas landed while this candidate was being measured.
+An atlas update changed mask pixels outside a partial repaint: with the
+atlas-enabled retained picture, 110 of 117 ANGLE Metal damage verification
+comparisons differed. Retained window pictures now draw from the stable
+source masks; direct paints can still use the atlas. After that change,
+**103 of 103** partial-versus-full comparisons matched pixel-for-pixel on
+each of SwiftShader and ANGLE Metal (maximum channel difference zero).
+Verified partial areas ranged from 728 to 24,785 logical px², with a
+5,824 px² median, versus 345,600 px² for the whole 640×540 window.
+
+The final probe used Chrome 155 on an Apple M1 Pro (10 cores), dpr 1, a
+visible 1280×577 Skia desktop with two 640×540 Glyphs windows, and a fixed
+tile-position click probe reading the selected semantic update. Each row is
+four 25-pair ABBA batches (100 adjacent worker/main pairs), with 1.2 s
+settling before each batch. One-minute host load was checked below 10 before
+every batch. The two rows for each backend are separate sessions; the
+same-run main window is the control for each paired added number.
+
+| Backend and code | Loads before batches | Worker p50 / p95 | Same-run main p50 / p95 | Paired added p50 / p95 | 200-click wall | Main long tasks / longest | Worst heartbeat gap |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SwiftShader, main `9fba38fc4` | 6.47, 8.02, 9.01, 8.69 | 77.05 / 82.08 ms | 17.58 / 20.04 ms | **+60.28 / +65.51 ms** | 30.289 s | 379 / 161 ms | 256.6 ms |
+| SwiftShader, bounded damage | 3.98, 4.80, 4.96, 5.69 | 20.16 / 27.82 ms | 16.57 / 18.40 ms | **+4.94 / +12.46 ms** | 11.585 s | 2 / 64 ms | 146.7 ms |
+| ANGLE Metal, main `9fba38fc4` | 6.73, 7.32, 6.71, 6.03 | 69.26 / 74.85 ms | 15.74 / 17.86 ms | **+54.74 / +60.29 ms** | 28.805 s | 278 / 72 ms | 156.6 ms |
+| ANGLE Metal, bounded damage | 3.88, 3.69, 3.67, 3.94 | 22.85 / 26.84 ms | 16.13 / 19.02 ms | **+6.74 / +12.51 ms** | 11.699 s | 1 / 50 ms | 97.6 ms |
+
+The candidate removes most of the heavy-window repaint cost, but **does not
+meet** the ≤1.5 ms median / ≤4 ms p95 added budget. Glyphs stays opt-in.
+A 25-pair SwiftShader diagnostic on the final source (load 4.55) places the
+remaining worker path at median 2.65 ms relay→post, 1.21 ms worker→patch
+flush, and 2.57 ms flush→main receipt (7.64 ms p95 for that last stage);
+post→worker and receive→apply were 0.15 ms and below 0.01 ms at median.
+That short diagnostic attributes a substantial part of the residual tail to
+message scheduling, but is not a new budget run. Further work should measure
+how often an arrived patch misses the current presentation frame and whether
+the relay batch or frame scheduling can be shortened without weakening the
+12 ms presentation deadline or the main-owned typing/scroll/hover path.

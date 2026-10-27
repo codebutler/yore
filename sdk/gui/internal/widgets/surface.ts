@@ -8,6 +8,7 @@
 
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { Widget } from "./widget.ts";
+import { Z_LAYERS } from "../../../platform/z-bands.ts";
 
 /** How a surface is realized. */
 export interface SurfaceOptions {
@@ -15,8 +16,14 @@ export interface SurfaceOptions {
   readonly shadow?: boolean;
   /** Stable compatibility marker for a renderer-owned surface role. */
   readonly marker?: "context-menu" | "desktop";
-  /** Put it on the desktop, beneath every window, instead of over them. */
-  readonly layer?: "desktop";
+  /**
+   * Where it sits. `desktop`: on the desktop, beneath every window, instead
+   * of over them. `presentation`: a full-screen presentation (a slide show,
+   * full-screen video or visuals), over every window, the taskbar and the
+   * vignette, under dialogs and menus. Left out, it sits wherever its own
+   * `z()` puts it. Placement only: input and isolation are unchanged.
+   */
+  readonly layer?: "desktop" | "presentation";
 }
 
 /**
@@ -41,9 +48,10 @@ export class Surface extends Widget {
       surface: {
         shadow: options.shadow ?? true,
         ...(options.marker ? { marker: options.marker } : {}),
-        ...(options.layer ? { layer: options.layer } : {}),
+        ...(options.layer === "desktop" ? { layer: options.layer } : {}),
       },
     });
+    if (options.layer === "presentation") this.z(Z_LAYERS.presentation);
   }
 
   /** Puts the surface up on the desktop. */

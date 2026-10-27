@@ -1,4 +1,4 @@
-import { coreMonoFont } from "../font-assets.ts";
+import { coreCodeFont, coreCodeSize } from "../font-assets.ts";
 import type { MonoFontId } from "../mono-font-options.ts";
 
 /** Measurements shared by the DOM and Skia code-editor projections. */
@@ -22,9 +22,8 @@ type CodeLeading = number | { readonly unit: "px"; readonly value: number };
 
 /** The type code text is set in, per face: a code editor's, and (`prompt`) a
  *  prompt or command line set into its host. An outline face keeps 13px
- *  (12px in a prompt) at 1.5 leading. A pixel face is sharp only on its grid,
- *  so it is set at its grid size with a whole-pixel line pitch: a fractional
- *  pitch puts every other baseline on a half pixel. */
+ *  (12px in a prompt) at 1.5 leading. Pixel faces use whole-pixel line
+ *  pitches so every baseline lands on the same pixel alignment. */
 const CODE_TYPE: Readonly<
   Record<
     MonoFontId,
@@ -33,34 +32,40 @@ const CODE_TYPE: Readonly<
 > = {
   spleen: { size: 16, pitch: { unit: "px", value: 24 }, promptPitch: { unit: "px", value: 20 } },
   departure: {
-    size: 11,
-    pitch: { unit: "px", value: 16 },
-    promptPitch: { unit: "px", value: 14 },
+    size: 13,
+    pitch: { unit: "px", value: 19 },
+    promptPitch: { unit: "px", value: 17 },
   },
   iosevka: { size: 13, pitch: 1.5, promptPitch: 1.5 },
   krypton: { size: 13, pitch: 1.5, promptPitch: 1.5 },
 };
 
-/** The type code text is set in for the system monospace face: a code
+/** The type code text is set in for the selected code face: a code
  *  editor and a code console's transcript (`transparent` false), or a prompt
  *  or command line set into its host (`transparent`). `lineHeight` is a
  *  multiple of the size, or whole pixels. */
 export function codeEditorType(
   transparent: boolean,
-  face: MonoFontId = coreMonoFont(),
+  face: MonoFontId = coreCodeFont(),
 ): { readonly size: number; readonly lineHeight: CodeLeading } {
   const type = CODE_TYPE[face];
   const outline = typeof type.pitch === "number";
+  const chosenSize = face === coreCodeFont() ? coreCodeSize() : null;
+  const size = chosenSize ?? type.size;
+  const leading = (value: CodeLeading): CodeLeading =>
+    typeof value === "number"
+      ? value
+      : { unit: "px", value: Math.round((value.value / type.size) * size) };
   return {
-    size: transparent && outline ? 12 : type.size,
-    lineHeight: transparent ? type.promptPitch : type.pitch,
+    size: transparent && outline && chosenSize === null ? 12 : size,
+    lineHeight: leading(transparent ? type.promptPitch : type.pitch),
   };
 }
 
 /** `codeEditorType`'s leading in pixels. */
 export function codeEditorLinePitch(
   transparent: boolean,
-  face: MonoFontId = coreMonoFont(),
+  face: MonoFontId = coreCodeFont(),
 ): number {
   const { size, lineHeight } = codeEditorType(transparent, face);
   return typeof lineHeight === "number" ? size * lineHeight : lineHeight.value;

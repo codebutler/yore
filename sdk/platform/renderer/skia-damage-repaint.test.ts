@@ -76,7 +76,7 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     .children([label, grid, new Box().flexRow().child(rotated)]);
   const root = new Window({ frame: { name: "Damage", width: 320, height: 260 } }).child(content);
   const surface = kit.MakeSurface(400, 320)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const pending = new Map<string, () => void>();
   const mounted = root.mount(renderer, {
@@ -191,7 +191,7 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
 
 test("resources return with a subtree moved between windows", () => {
   const surface = kit.MakeSurface(400, 300)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const holderA = new Box();
   const holderB = new Box();
@@ -273,12 +273,114 @@ test("resources return with a subtree moved between windows", () => {
   }
 });
 
+test("an atlas sprite added by another window leaves this retained picture cached", async () => {
+  const firstAsset = "img/icons/pixelarticons/window-first.svg";
+  const secondAsset = "img/icons/pixelarticons/window-second.svg";
+  const svg = new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>');
+  const first = new Window({ frame: { name: "First", width: 180, height: 140 } }).child(
+    new Box().w(24).h(24).mask(firstAsset),
+  );
+  const second = new Window({ frame: { name: "Second", width: 180, height: 140 } }).child(
+    new Box().w(24).h(24).mask(secondAsset),
+  );
+  const surface = kit.MakeSurface(400, 300)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    assets: { read: async () => svg },
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: 400,
+        viewportHeight: 300,
+        containingWidth: 400,
+        containingHeight: 300,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  };
+  const mountedA = first.mount(renderer, target);
+  const mountedB = second.mount(renderer, target);
+  const firstTree = renderer.tree(first.frameId());
+  const secondTree = renderer.tree(second.frameId());
+  try {
+    first.reveal(false);
+    second.reveal(false);
+    for (let i = 0; i < 30; i++) {
+      mountedA.flush();
+      renderer.draw(firstTree);
+      if (firstTree.masks.cache.atlas(firstAsset, 24, 24, 1)) break;
+      await Bun.sleep(5);
+    }
+    const atlas = firstTree.masks.cache.atlas(firstAsset, 24, 24, 1)!;
+    expect(atlas).not.toBeNull();
+    expect(atlas.sprite(firstAsset, true)).not.toBeNull();
+    renderer.draw(firstTree);
+    await Bun.sleep(5);
+    renderer.draw(firstTree);
+    let firstPaints = 0;
+    const firstPaintModes: boolean[] = [];
+    const original = firstTree.painter.paint.bind(firstTree.painter);
+    firstTree.painter.paint = (...args) => {
+      firstPaints++;
+      firstPaintModes.push(args[6] === true);
+      return original(...args);
+    };
+    renderer.draw(firstTree);
+    expect(firstPaints).toBe(0);
+    for (let i = 0; i < 30; i++) {
+      mountedB.flush();
+      renderer.draw(secondTree);
+      if (firstTree.masks.cache.atlas(secondAsset, 24, 24, 1)) break;
+      await Bun.sleep(5);
+    }
+    expect(firstTree.masks.cache.atlas(secondAsset, 24, 24, 1)).toBe(atlas);
+    renderer.draw(firstTree);
+    expect(firstPaints).toBe(0);
+
+    // Several snapshots of a sprite this picture uses must re-record it, then
+    // settle back to reuse. They are asynchronous resource changes, not an
+    // animated window that should enter direct-paint mode indefinitely.
+    const cache = firstTree.masks.cache;
+    const variant = cache.atlasVariant(firstAsset, 24, 24, 1);
+    for (let i = 0; i < 3; i++) {
+      cache.atlasVersions.set(variant, cache.atlasVersion(variant) + 1);
+      cache.atlasRevision++;
+      renderer.draw(firstTree);
+    }
+    const afterSnapshots = firstPaints;
+    renderer.draw(firstTree);
+    expect(firstPaints).toBe(afterSnapshots);
+
+    // Resource arrivals must not disable the normal direct-paint fallback for
+    // a window whose non-atlas inputs really keep changing every frame.
+    for (const theme of ["dark", "light", "dark"] as const) {
+      target.palette = themePalette(theme);
+      renderer.draw(firstTree);
+    }
+    expect(firstPaintModes.slice(-3)).toEqual([true, true, false]);
+  } finally {
+    mountedA.dispose();
+    mountedB.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
 test("fractional DPR and scrolled damage agree with a full paint", async () => {
   for (const scale of [1.25, 1.5, 2]) {
     const width = 400 * scale;
     const height = 300 * scale;
     const surface = kit.MakeSurface(width, height)!;
-    const text = new SkiaText(kit, { ui: face, mono: face });
+    const text = new SkiaText(kit, { ui: face, mono: face, code: face });
     const renderer = new SkiaWidgetRenderer();
     let arrive!: () => void;
     const tile = new Box()
@@ -286,7 +388,7 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
       .h(37)
       .flexNone()
       .background(Color.rgb(200, 40, 30))
-      .mask("tile.png");
+      .mask(`dpr-tile-${scale}.png`);
     const scroller = new Box()
       .w(130)
       .h(105)
@@ -371,7 +473,7 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
 
 test("editor paint invalidations survive recording and repainting", async () => {
   const surface = kit.MakeSurface(400, 300)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const editor = new CodeEditor()
     .doc(Array.from({ length: 15 }, (_, i) => `line ${i}`).join("\n"))
@@ -461,7 +563,7 @@ test("editor paint invalidations survive recording and repainting", async () => 
 
 test("damage raised during a full or partial paint reaches the next frame", async () => {
   const surface = kit.MakeSurface(400, 300)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const tile = new Box()
     .w(25)
@@ -520,6 +622,98 @@ test("damage raised during a full or partial paint reaches the next frame", asyn
   } finally {
     mounted.dispose();
     text.dispose();
+    surface.dispose();
+  }
+});
+
+test("a cached window composites active opacity like a direct full paint", async () => {
+  const root = new Window({ frame: { name: "Opacity", width: 180, height: 120 } }).child(
+    new Box()
+      .w(140)
+      .h(70)
+      .background(Color.rgb(220, 40, 70)),
+  );
+  const surface = kit.MakeSurface(240, 180)!;
+  const scratch = kit.MakeSurface(240, 180)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const palette = themePalette("light");
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette,
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 240,
+        viewportHeight: 180,
+        containingWidth: 240,
+        containingHeight: 180,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(windowSystem(root).frameId());
+  const pixels = (canvas: ReturnType<typeof surface.getCanvas>) =>
+    canvas.readPixels(0, 0, {
+      width: 240,
+      height: 180,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Premul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+  try {
+    root.reveal(false);
+    renderer.draw(tree);
+    await Bun.sleep(0);
+    const state = {
+      visible: true,
+      minimized: false,
+      active: true,
+      closed: false,
+      collapsed: false,
+      maximized: false,
+      attention: false,
+      notResponding: false,
+      offDesktop: false,
+      taskButtonHidden: false,
+      pinned: false,
+      unsaved: false,
+    };
+    for (const active of [false, true, false]) {
+      const projection = renderer.prepareWindowFrameProjection(tree, {
+        id: tree.scene.rootId,
+        revision: tree.frameProjectionIssuedRevision + 1,
+        expectedAcceptedRevision: tree.frameProjectionAcceptedRevision,
+        state: { ...state, active },
+      });
+      projection.commit();
+      projection.publish();
+      renderer.draw(tree);
+      const cached = pixels(surface.getCanvas());
+      const directCanvas = scratch.getCanvas();
+      directCanvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+      directCanvas.save();
+      directCanvas.translate(tree.left, tree.top);
+      tree.painter.paint(
+        directCanvas,
+        tree.scene,
+        tree.layout,
+        tree.pendingSliderProjections,
+        tree.progressStarts,
+      );
+      directCanvas.restore();
+      expect(maximumPixelDelta(cached, pixels(directCanvas))).toBeLessThanOrEqual(1);
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    scratch.dispose();
     surface.dispose();
   }
 });

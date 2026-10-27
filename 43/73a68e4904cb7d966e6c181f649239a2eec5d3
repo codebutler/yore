@@ -1,0 +1,37 @@
+sdk/wren/generated/gui/pictures/Icon.ts
+  s_901f5834c3e5b0::t_57a98170ae05f3 41
+sdk/platform/renderer/dom/glyph-painter.ts
+  s_901f5834c3e5b0::t_ddea69a8bf57c7 18,90-92
+sdk/wren/generated/gui/pictures/host.ts
+  s_901f5834c3e5b0::t_57a98170ae05f3 251-254
+sdk/gui/internal/widgets/icon.ts
+  s_901f5834c3e5b0::t_ddea69a8bf57c7 35-36,71
+sdk/platform/renderer/types.ts
+  s_901f5834c3e5b0::t_ddea69a8bf57c7 1054-1055
+docs/wren/declarations/gui/pictures.wren
+  s_901f5834c3e5b0::t_57a98170ae05f3 20
+shell/desktop/surface.ts
+  s_901f5834c3e5b0::t_ddea69a8bf57c7 220,227
+sdk/platform/renderer/skia-painter.ts
+  s_901f5834c3e5b0::t_ddea69a8bf57c7 1189-1201,1214,1271-1282,1305
+sdk/platform/renderer/glyph-layout.ts
+  s_901f5834c3e5b0::t_ddea69a8bf57c7 15-17
+sdk/platform/renderer/skia-image-widget.test.ts
+  s_901f5834c3e5b0::t_ddea69a8bf57c7 303,309,315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4373a68e4904cb7d966e6c181f649239a2eec5d3",
+  "prompts": {},
+  "sessions": {
+    "s_901f5834c3e5b0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b70-0e91-7662-8e94-e696ab6edd59",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

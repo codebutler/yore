@@ -60,7 +60,10 @@ export const Repeater = defineClass("Repeater", {
       { signal: t.follows(t.enum(["column", "row"])) },
       t.void,
       "Follows a signal with the direction.",
-      { wren: "Signal.bind_(this, signal) {|v| this.direction(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "direction", signal) {|v| this.direction(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     empty: method({ text: t.string }, t.void, "Sets the note shown while there are no rows.", {
       fluent: true,
@@ -71,7 +74,10 @@ export const Repeater = defineClass("Repeater", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal with the note shown while there are no rows.",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     rowsSelectable: method(
       { value: t.optional(t.bool) },
@@ -85,7 +91,7 @@ export const Repeater = defineClass("Repeater", {
       t.void,
       "Follows a signal with whether the user may pick a row.",
       {
-        wren: "Signal.bind_(this, signal) {|v| this.rowsSelectable(v) }\nreturn this",
+        wren: 'Signal.bind_(this, "rowsSelectable", signal) {|v| this.rowsSelectable(v) }\nreturn this',
         fluent: true,
       },
     ),
@@ -101,7 +107,7 @@ export const Repeater = defineClass("Repeater", {
       t.void,
       "Follows a signal with the picked row's index.",
       {
-        wren: "Signal.bind_(this, signal) {|v| this.selectedIndex(v) }\nreturn this",
+        wren: 'Signal.bind_(this, "selectedIndex", signal) {|v| this.selectedIndex(v) }\nreturn this',
         fluent: true,
       },
     ),

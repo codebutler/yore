@@ -1,5 +1,5 @@
 // Page's document window on the native Skia desktop: autosave, a named
-// version and Revert, the titlebar document menu, a rename the window follows,
+// version and Revert, the title's Command Palette, a rename the window follows,
 // and an edited draft's close prompt (cancel, then delete). The machinery is
 // the shared document-window system (sdk/system/documents.ts); this proves it
 // needs nothing from a browser. SDL events drive input, as in the other
@@ -63,13 +63,25 @@ gpu(
         await Bun.sleep(50);
       expect((await saved(path)).html).toBe("<p>Original text typed.</p>");
 
-      // The titlebar's document menu opens natively with the shared rows.
+      // Pressing the title opens the Command Palette natively; its Document
+      // section is Undo and Redo (the Edit commands, with their chords), then
+      // the document system's doc.* commands.
       const title = find((content) => content.windowTitleLabel !== undefined);
       if (!title?.rect) throw new Error("No document title");
       await click(title.rect);
-      await until("the document menu", () => !!find((content) => content.text === "Revert to"));
-      // Rows and key hints as browser Page's menu shows them on a Mac.
-      for (const row of ["Undo", "⌘Z", "Redo", "⇧⌘Z", "History", "Revert to"])
+      await until("the palette", () => !!find((content) => content.text === "Revert to"));
+      // Rows and key hints as browser Page's palette shows them on a Mac.
+      for (const row of [
+        "Undo",
+        "⌘Z",
+        "Redo",
+        "⇧⌘Z",
+        "Open…",
+        "Duplicate",
+        "History",
+        "Revert to",
+        "Name This Version…",
+      ])
         expect(find((content) => content.text === row)).not.toBeNull();
       await capture(shots, "page-document-menu");
       j.key("Escape");

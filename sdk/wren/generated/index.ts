@@ -3,6 +3,7 @@
 
 // The generated Wren modules, one per tagged TypeScript module. Pure.
 import { MODULE as m_gui_bars } from "./gui/bars/index.ts";
+import { MODULE as m_gui_commands } from "./gui/commands/index.ts";
 import { MODULE as m_gui_content } from "./gui/content/index.ts";
 import { MODULE as m_gui_design_surface_geom } from "./gui/design-surface-geom/index.ts";
 import { MODULE as m_gui_document } from "./gui/document/index.ts";
@@ -12,12 +13,14 @@ import { MODULE as m_gui_engines } from "./gui/engines/index.ts";
 import { MODULE as m_gui_form } from "./gui/form/index.ts";
 import { MODULE as m_gui_lists } from "./gui/lists/index.ts";
 import { MODULE as m_gui_mesh } from "./gui/mesh/index.ts";
+import { MODULE as m_gui_palette } from "./gui/palette/index.ts";
 import { MODULE as m_gui_pictures } from "./gui/pictures/index.ts";
 import { MODULE as m_gui_printer } from "./gui/printer/index.ts";
 import { MODULE as m_gui_sheet } from "./gui/sheet/index.ts";
 import { MODULE as m_gui_status } from "./gui/status/index.ts";
 import { MODULE as m_gui_styled_document } from "./gui/styled-document/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
+import { MODULE as m_gui_toolbar_item } from "./gui/toolbar-item/index.ts";
 import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
 import { MODULE as m_gui_tools } from "./gui/tools/index.ts";
 import { MODULE as m_gui_values } from "./gui/values/index.ts";
@@ -70,6 +73,7 @@ import { MODULE as m_system_yorenet } from "./system/yorenet/index.ts";
 
 export const GENERATED_MODULES = [
   m_gui_bars,
+  m_gui_commands,
   m_gui_content,
   m_gui_design_surface_geom,
   m_gui_document,
@@ -79,12 +83,14 @@ export const GENERATED_MODULES = [
   m_gui_form,
   m_gui_lists,
   m_gui_mesh,
+  m_gui_palette,
   m_gui_pictures,
   m_gui_printer,
   m_gui_sheet,
   m_gui_status,
   m_gui_styled_document,
   m_gui_styled_text,
+  m_gui_toolbar_item,
   m_gui_toolkit,
   m_gui_tools,
   m_gui_values,

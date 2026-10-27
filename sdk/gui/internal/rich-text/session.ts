@@ -481,7 +481,7 @@ export class RichEditingSession {
         if (next !== before) typingFont = Object.freeze({});
         break;
       case "paste":
-        next = pasteRichDocument(before, command.content, this.#options);
+        next = pasteRichDocument(before, command.content, this.#options, command.range);
         if (next !== before) typingFont = Object.freeze({});
         break;
       case "replace-ranges":

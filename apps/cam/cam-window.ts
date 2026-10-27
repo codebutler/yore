@@ -11,13 +11,12 @@ import { openCamera, type Camera } from "../../sdk/system/camera.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import type { Pixels } from "../../sdk/gui/drawing.ts";
 import { canvasPicture, readCanvasPicture, recordPicture } from "../../sdk/gui/canvas-surface.ts";
-import { FILTERS, OUTPUT_HEIGHT, OUTPUT_WIDTH, paintNoBg } from "./filters.ts";
+import { DEFAULT_FILTER_ID, FILTERS, OUTPUT_HEIGHT, OUTPUT_WIDTH, paintNoBg } from "./filters.ts";
 
 type CamFilter = (typeof FILTERS)[number];
 
 const SNAP_DIR = "/Home/Desktop";
 const FRAME_INTERVAL_MS = 1000 / 18;
-const DEFAULT_FILTER_ID = "ascii";
 
 export interface CamCallbacks {
   onStatus: (msg: string) => void;

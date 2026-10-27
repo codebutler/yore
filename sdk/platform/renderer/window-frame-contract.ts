@@ -153,9 +153,6 @@ export interface WindowFrameOptions {
 
   readonly document?: boolean;
   readonly documentIcon?: string;
-  /** The title opens a menu that is not the document menu. Paints the same
-   *  disclosure chevron. Set at mount: the title pill is built once. */
-  readonly titleMenu?: boolean;
   readonly paper?: boolean;
   readonly mobile?: boolean;
 
@@ -412,6 +409,12 @@ export interface WindowFrameRendererContract<TTree> {
 export interface WindowFrameContextSample {
   readonly x: number;
   readonly y: number;
+  /** The right-click landed on the titlebar itself, its title included, not
+   *  a caption button. Shared window policy offers the frame menu there. */
+  readonly titlebar: boolean;
+  /** It landed on a document window's title icon (the file's proxy), where
+   *  shared window policy offers the file's path menu instead. */
+  readonly titleIcon: boolean;
 }
 
 /** Answers a frame right-click: `prevent-default` keeps the desktop's own menu

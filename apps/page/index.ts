@@ -12,8 +12,6 @@
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
 import { YoreError } from "../../sdk/std/errors.ts";
-import { Menu } from "../../sdk/gui/toolkit.ts";
-import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   stat as vfsStat,
   readById,
@@ -153,19 +151,6 @@ export function create() {
         return richTextToMarkdown(await surface.checkpointTree());
       },
     },
-    extraMenuItems: (win) => {
-      const entry = getWindowInstance(win, pageWindowInstanceKey);
-      return [
-        new Menu().separator(),
-        new Menu("Print…")
-          .shortcutHint(standardShortcut("print"))
-          .onClick(() => void entry?.driver?.print()),
-        new Menu().separator(),
-        new Menu(entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {
-          if (entry) void onShareClick(entry);
-        }),
-      ];
-    },
   };
 
   // Collab module is lazy — the network stack stays offline until Share.
@@ -175,7 +160,10 @@ export function create() {
     return _share;
   }
 
-  function pageViewOpts(getEntry: () => PageEntry | undefined): PageViewOpts {
+  function pageViewOpts(
+    getEntry: () => PageEntry | undefined,
+    { canShare }: { canShare: boolean },
+  ): PageViewOpts {
     return {
       onCmd: (cmd) => getEntry()?.driver?.exec(cmd),
       onBlockStyle: (v) => getEntry()?.driver?.formatBlock(v),
@@ -185,6 +173,13 @@ export function create() {
       onFancyText: () => getEntry()?.driver?.insertFancyText(),
       onClipart: () => getEntry()?.driver?.insertClipart(),
       onFind: () => getEntry()?.driver?.openFind(false),
+      onReplace: () => getEntry()?.driver?.openFind(true),
+      onPrint: () => getEntry()?.driver?.print(),
+      onShare: () => {
+        const entry = getEntry();
+        if (entry) void onShareClick(entry);
+      },
+      canShare,
       onColor: (v) => getEntry()?.driver?.setColor(v),
       onColorOpen: () => getEntry()?.driver?.beginColor(),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
@@ -202,6 +197,7 @@ export function create() {
       onStatus: (s: CollabStatus) => onShareStatus(entry, s),
       onStop: () => onShareStopped(entry),
     });
+    entry.view.setSharing(mod.isSharing(entry));
     if (link) {
       entry.shareInfo = makeShareInfo({
         app: "page",
@@ -216,6 +212,7 @@ export function create() {
 
   function onShareStatus(entry: PageEntry, s: CollabStatus): void {
     const { role, state, memberCount, hostName, hostDocName } = s;
+    if (entry.shareMod) entry.view.setSharing(entry.shareMod.isSharing(entry));
     // role is always "host"/"peer" at runtime (yorelink-doc.ts pins it from the
     // connection descriptor) — CollabStatus keeps it as `string` so this
     // handler stays assignable as doc-collab's onStatus hook (whose upstream
@@ -225,7 +222,7 @@ export function create() {
     if (role !== "peer") return;
     if (hostDocName && entry.win) entry.win.title(hostDocName);
     const editable = state === "connected";
-    entry.surface?.setEditable(editable);
+    entry.view.setEditable(editable);
     entry.view.setBanner(
       state === "connected"
         ? null
@@ -238,6 +235,7 @@ export function create() {
   function onShareStopped(entry: PageEntry): void {
     entry.shareInfo?.close();
     entry.shareInfo = null;
+    entry.view.setSharing(false);
     entry.view.clearShareStatus();
     if (!entry.isPeer) entry.driver?.applyWritability();
   }
@@ -259,7 +257,7 @@ export function create() {
       (window) =>
         buildPageView(
           window,
-          pageViewOpts(() => entryRef),
+          pageViewOpts(() => entryRef, { canShare: false }),
         ),
     );
     const view = value as PageViewHandle;
@@ -394,7 +392,7 @@ export function create() {
       (window) =>
         buildPageView(
           window,
-          pageViewOpts(() => entryRef),
+          pageViewOpts(() => entryRef, { canShare: true }),
         ),
     );
     const mountedWin = win;

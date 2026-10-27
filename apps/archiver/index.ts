@@ -1,6 +1,6 @@
 // Archiver — WinRAR-inspired archive opener. Each opened archive is a
-// document window keyed by its inode (the shared titlebar menu, recents and
-// rename-follow come from sdk/system/documents.ts, like Viewer's). This
+// document window keyed by its inode (the shared document commands, recents
+// and rename-follow come from sdk/system/documents.ts, like Viewer's). This
 // module has no `create()` factory: it is itself the registry's instance,
 // and every window's state lives in its own store (store.ts) and view
 // (view.ts). DOM-free, like every app file.
@@ -16,8 +16,8 @@ import { ARCHIVE_EXTS } from "./manifest.ts";
 import { createArchiverStore } from "./store.ts";
 import { buildArchiverView } from "./view.ts";
 
-// The document window's titlebar menu (Open…, Recents, Move…, Duplicate) is
-// the shared one; the dialog it opens offers archives only, nothing to create.
+// The document window's commands (Open…, Recents, Move…, Duplicate) are the
+// shared ones; the dialog Open… shows offers archives only, nothing to create.
 const archiverDocuments: DocumentCfg = {
   appLabel: "Archiver",
   fileIcon: "px-archive",

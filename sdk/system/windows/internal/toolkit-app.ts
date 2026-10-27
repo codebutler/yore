@@ -20,7 +20,6 @@ export interface ToolkitWindowOpts {
   center?: boolean;
   aspectBody?: string;
   exactInitialSize?: boolean;
-  titleMenu?: boolean;
   contentWidth?: number;
   contentHeight?: number;
   width?: number;

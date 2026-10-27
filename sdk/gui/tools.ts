@@ -85,6 +85,9 @@ export {
   type WindowFrameInsets,
   type WindowFrameLook,
   type WindowFrameStyle,
+  type WindowFrameToolbar,
+  type WindowFrameToolbarEntry,
+  type WindowFrameToolbarEntryKind,
 } from "./internal/widgets/window-frame-preview.ts";
 export {
   DOCK_DEFAULT_MODE,

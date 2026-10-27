@@ -130,6 +130,24 @@ export interface WindowChrome {
   readonly resizeHandle: WindowResizeHandle | null;
 }
 
+/** Whether a frame built with these options can roll up to its titlebar: it
+ *  has a titlebar and a collapse button (no dialog, no sticky-note paper). */
+export function windowCanCollapse(options: WindowFrameOptions): boolean {
+  return (
+    windowTitlebarHeight(options) !== 0 &&
+    !options.noCollapse &&
+    !options.dialog &&
+    options.paper !== true
+  );
+}
+
+/** Whether the frame's title opens the Command Palette: an app window's
+ *  titled frame. A dialog's title is plain, and a sticky note's paper title is
+ *  a label the pointer passes through. */
+export function titleOpensPalette(options: WindowFrameOptions): boolean {
+  return windowTitlebarHeight(options) !== 0 && !options.dialog && options.paper !== true;
+}
+
 /**
  * The semantic chrome parts a frame draws around its content: titlebar (with
  * its controls and title pill) and the resize grip. Real windows and
@@ -209,18 +227,21 @@ function buildTitlebar(
     title.translate(percent(-50), px(0));
   }
   if (!options.document) title.uppercase();
-  // documentTitle marks the pill so the frame can synthesize a click. Titlebar
+  // Every app window's title opens its Command Palette; a dialog's is plain.
+  // `pressable` marks the pill so the frame can synthesize a click: titlebar
   // pointerdown preventDefaults the native click, and only that marker gets a
-  // replacement — a chevron without it never reaches onTitleClick.
-  if (options.document || options.titleMenu) title.documentTitle();
+  // replacement, after a press that never became a drag.
+  const opensPalette = titleOpensPalette(options);
+  if (opensPalette) title.pressable();
   if (options.document && options.documentIcon)
     title.child(new WindowTitleIcon(options.documentIcon).flexNone());
   title.child(
     new WindowTitleLabel(options.label ?? options.name, options.labelSuffix).minW(0).ellipsis(),
   );
-  if (options.document || options.titleMenu) title.child(new WindowTitleChevron().flexNone());
+  // Shown on hover, on the active window and on touch (the Window drives it).
+  if (opensPalette) title.child(new WindowTitleChevron().flexNone());
   bar.child(title);
-  if (!options.noCollapse && !options.dialog && !isPaper) {
+  if (windowCanCollapse(options)) {
     bar.child(
       new WinButton("collapse", buttonSize)
         .absolute()

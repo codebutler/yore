@@ -1,6 +1,6 @@
 // One MIDI document per inode. The shared document service owns drafts,
 // Save/Export, recents, close confirmation, history and rename/move policy.
-import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import * as files from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
@@ -94,10 +94,6 @@ export function create() {
       await entry?.flush();
       entry?.transport.stop();
     },
-    extraMenuItems: (win) => [
-      new Menu().separator(),
-      new Menu("Music library…").onClick(() => void library(win)),
-    ],
   };
   async function library(win?: Window) {
     try {

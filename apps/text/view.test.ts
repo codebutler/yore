@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent, WidgetId } from "../../sdk/platform/renderer/types.ts";
-import { Window } from "../../sdk/gui/toolkit.ts";
+import { Menu, Window } from "../../sdk/gui/toolkit.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { buildTextView } from "./view.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
@@ -37,7 +38,12 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     initialDoc: "hello",
     language: "markdown",
     readOnly: false,
-    wrap: false,
+    wordWrap: signal(false),
+    voiceMenu: new Menu(),
+    speaking: () => false,
+    onWordWrapToggle: () => calls.push("wrap"),
+    onSpeakToggle: () => calls.push("speak"),
+    onShare: () => calls.push("share-command"),
     onChange: (value) => calls.push(`change:${value}`),
     onUserEdit: () => calls.push("user-edit"),
     onSelectionChange: ({ line, col }) => calls.push(`selection:${line}:${col}`),
@@ -126,8 +132,11 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     id: editor!.id,
     selection: { line: 2, col: 4 },
   });
-  const previewToggle = nodes.find((node) => node.state.content.tooltip === "Hide preview");
-  renderer.emit(press(previewToggle!.id));
+  // The statusbar's eye is the Preview command's button.
+  expect(descendants(view.root).some((node) => node.state.content.tooltip === "Hide preview")).toBe(
+    true,
+  );
+  expect(view.root.command("text.preview")?.run()).toBe(true);
   const share = nodes.find((node) =>
     node.childNodes.some((child) => child.state.content.icon === "handshake"),
   );

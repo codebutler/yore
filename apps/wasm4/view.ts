@@ -6,7 +6,6 @@ import {
   Icon,
   IconGrid,
   Image,
-  Menu,
   SearchField,
   Text,
   Throbber,
@@ -22,8 +21,7 @@ import { Wasm4Console } from "./player.ts";
 import { confirmDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
 import { readBlob, writeBlob } from "../../sdk/system/files.ts";
 import { isTouch } from "../../sdk/system/environment.ts";
-import { desktopEnvironment } from "../../sdk/system/environment.ts";
-import { openMenu } from "../../sdk/gui/menu.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 const COLORS = [
   "#3b5dc9",
   "#257179",
@@ -34,14 +32,26 @@ const COLORS = [
   "#41a6f6",
   "#7b5e2a",
 ];
+/** The window's commands. The driver gives `open` its behaviour; the rest run
+ *  against the player here. */
+export interface Wasm4Commands {
+  open: Command;
+  launcher: Command;
+  saveState: Command;
+  loadState: Command;
+  restart: Command;
+  screenshot: Command;
+  importDisk: Command;
+  exportDisk: Command;
+  clearDisk: Command;
+}
 export interface Wasm4View {
   root: Window;
   console: Wasm4Console;
-  openFiles: Button;
+  commands: Wasm4Commands;
   showError(message: string): void;
 }
 function wasm4View(cx: ViewCx): Wasm4View {
-  const hovered = signal(false);
   const notice = signal("");
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
   cx.window.own(() => {
@@ -55,19 +65,12 @@ function wasm4View(cx: ViewCx): Wasm4View {
     .w("100%")
     .h("100%")
     .bindHidden(computed(() => store.mode.get() !== "playing" && store.mode.get() !== "loading"))
-    .onHoverChange((on) => hovered.set(on))
     .onState(store.playerState)
     .onNotice((message) => {
       notice.set(message);
       if (noticeTimer) clearTimeout(noticeTimer);
       noticeTimer = setTimeout(() => notice.set(""), 2_000);
     });
-  const openFiles = new Button()
-    .flexRow()
-    .gap(4)
-    .children([new Icon("folder"), new Text("Open from Files…")])
-    .look("tool")
-    .tooltip("Open a cartridge from Files");
   const grid = new IconGrid().tileWidth(104).gridAutoColumns(104).gap(6).p(8).alignContent("start");
   const launch = (game: CatalogGame) => {
     void store.launch(game).then((cart) => {
@@ -136,7 +139,6 @@ function wasm4View(cx: ViewCx): Wasm4View {
         new SearchField({ placeholder: "Search games…" })
           .grow()
           .onInput((value) => store.query.set(value)),
-        openFiles,
       ]),
       new Box()
         .grow()
@@ -174,17 +176,6 @@ function wasm4View(cx: ViewCx): Wasm4View {
       new Text().bindText(store.message).size(14).textAlign("center"),
       new Button("Back to Launcher").onClick(back).tooltip("Cancel and return to games"),
     ]);
-  const backButton = new Button("Launcher")
-    .absolute()
-    .top(8)
-    .left(8)
-    .z(20)
-    .bindOpacity(computed(() => (hovered.get() || isTouch() ? 1 : 0)))
-    .background(rgbColor(0, 0, 0, 0.55))
-    .foreground(hexColor("#f4f4f4"))
-    .tooltip("Back to launcher")
-    .onClick(back)
-    .bindHidden(computed(() => store.mode.get() !== "playing"));
   const diskError = (error: unknown) => {
     console.warn("[wasm4] file action failed", error);
     notice.set(error instanceof Error ? error.message : String(error));
@@ -251,53 +242,75 @@ function wasm4View(cx: ViewCx): Wasm4View {
       diskError(error);
     }
   };
-  const stateControls = new Box()
-    .absolute()
-    .top(8)
-    .right(8)
-    .z(20)
-    .flexRow()
-    .gap(4)
-    .bindOpacity(computed(() => (hovered.get() || isTouch() ? 1 : 0)))
-    .bindHidden(computed(() => store.mode.get() !== "playing"))
-    .children([
-      new Button("Save")
-        .look("tool")
-        .tooltip("Save state (2)")
-        .onClick(() => {
-          player.saveState();
-        }),
-      new Button("Load")
-        .look("tool")
-        .tooltip("Load state (4)")
-        .onClick(() => {
-          player.loadState();
-        }),
-      new Button("Restart")
-        .look("tool")
-        .tooltip("Restart cartridge (R)")
-        .onClick(() => {
-          player.restart();
-        }),
-      new Button("Files…")
-        .look("tool")
-        .tooltip("Screenshot and cartridge disk tools")
-        .onClick((event) => {
-          openMenu(
-            {
-              x: event.left,
-              y: event.bottom,
-              menu: new Menu().replaceItems([
-                new Menu("Save Screenshot…").onClick(() => void exportFrame()),
-                new Menu("Import Disk…").onClick(() => void importDisk()),
-                new Menu("Export Disk…").onClick(() => void exportDisk()),
-                new Menu("Clear Disk…").onClick(() => void clearDisk()),
-              ]),
-            },
-            desktopEnvironment(),
-          );
-        }),
-    ]);
+  // Save/Load/Restart were text buttons: no glyph, so the toolbar shows their
+  // label as before. They (and the disk commands) need a running cartridge.
+  const playing = computed(() => store.mode.get() === "playing");
+  const commands: Wasm4Commands = {
+    open: new Command("wasm4.open", "Open Cartridge…")
+      .group("File")
+      .icon("folder")
+      .shortcut("mod+o")
+      .tooltip("Open a cartridge from Files"),
+    launcher: new Command("wasm4.launcher", "Back to Launcher")
+      .group("File")
+      .icon("arrow-left")
+      .bindEnabled(playing)
+      .onRun(back),
+    saveState: new Command("wasm4.save-state", "Save")
+      .group("Game")
+      .shortcut("2")
+      .tooltip("Save state")
+      .bindEnabled(playing)
+      .onRun(() => void player.saveState()),
+    loadState: new Command("wasm4.load-state", "Load")
+      .group("Game")
+      .shortcut("4")
+      .tooltip("Load state")
+      .bindEnabled(playing)
+      .onRun(() => void player.loadState()),
+    restart: new Command("wasm4.restart", "Restart")
+      .group("Game")
+      .shortcut("r")
+      .tooltip("Restart cartridge")
+      .bindEnabled(playing)
+      .onRun(() => void player.restart()),
+    screenshot: new Command("wasm4.screenshot", "Save Screenshot…")
+      .group("File")
+      .bindEnabled(playing)
+      .onRun(() => void exportFrame()),
+    importDisk: new Command("wasm4.import-disk", "Import Disk…")
+      .group("Disk")
+      .bindEnabled(playing)
+      .onRun(() => void importDisk()),
+    exportDisk: new Command("wasm4.export-disk", "Export Disk…")
+      .group("Disk")
+      .bindEnabled(playing)
+      .onRun(() => void exportDisk()),
+    clearDisk: new Command("wasm4.clear-disk", "Clear Disk…")
+      .group("Disk")
+      .bindEnabled(playing)
+      .onRun(() => void clearDisk()),
+  };
+  for (const command of Object.values(commands)) cx.window.addCommand(command);
+  cx.window.titleCommands([
+    "wasm4.open",
+    "wasm4.screenshot",
+    "separator",
+    "wasm4.import-disk",
+    "wasm4.export-disk",
+    "wasm4.clear-disk",
+  ]);
+  cx.window.toolbar(
+    [
+      "wasm4.open",
+      "wasm4.launcher",
+      "separator",
+      "wasm4.save-state",
+      "wasm4.load-state",
+      "wasm4.restart",
+    ],
+    { id: "main" },
+  );
   const touches = new Map<number, number>();
   const syncTouch = () => {
     let mask = 0;
@@ -375,19 +388,20 @@ function wasm4View(cx: ViewCx): Wasm4View {
     .foreground(hexColor("#f4f4f4"))
     .bindText(notice)
     .bindHidden(computed(() => notice.get() === ""));
-  cx.window.fill().child(
-    new Box()
-      .fill()
-      .relative()
-      .clip()
-      .onHoverChange((on) => hovered.set(on))
-      .children([catalog, player, overlay, touchControls, backButton, stateControls, noticeLabel]),
-  );
+  cx.window
+    .fill()
+    .child(
+      new Box()
+        .fill()
+        .relative()
+        .clip()
+        .children([catalog, player, overlay, touchControls, noticeLabel]),
+    );
   void store.start();
   return {
     root: cx.window,
     console: player,
-    openFiles,
+    commands,
     showError: store.showError,
   };
 }

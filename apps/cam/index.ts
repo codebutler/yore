@@ -1,6 +1,4 @@
-import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
-import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Cam — webcam piped through a selectable retro filter. Single-instance
 // window. The view (view.ts) builds the toolkit window; the driver
 // (cam-window.ts) reads frames from the camera service and paints them with
@@ -10,8 +8,6 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // honest.
 
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
-import { openMenu } from "../../sdk/gui/menu.ts";
-import { FILTERS } from "./filters.ts";
 import { buildCamView } from "./view.ts";
 import { createCamDriver, type CamDriver } from "./cam-window.ts";
 
@@ -32,27 +28,11 @@ export function create(context: AppFactoryContext) {
     (window) => {
       let driver: CamDriver;
 
-      function openFilterMenu(bounds: { left: number; bottom: number }): void {
-        const menu = new Menu().replaceItems(
-          FILTERS.map((f, i) =>
-            new Menu(f.label)
-              .indicator("radio")
-              .checked(i === driver.filterIdx())
-              .onClick(() => void driver.selectFilter(i)),
-          ),
-        );
-        menu.add(new Menu().separator());
-        menu.add(
-          new Menu("NO BG")
-            .indicator("check")
-            .checked(driver.noBg())
-            .onClick(() => void driver.toggleNoBg()),
-        );
-        openMenu({ menu, x: bounds.left, y: bounds.bottom }, desktopEnvironment());
-      }
-
       const view = buildCamView(window, {
-        onFilterClick: openFilterMenu,
+        filterIndex: () => driver.filterIdx(),
+        noBackground: () => driver.noBg(),
+        onFilterSelect: (i) => void driver.selectFilter(i),
+        onNoBackgroundToggle: () => void driver.toggleNoBg(),
         onSnapshot: () => {
           void driver.snapshot().catch((error) => {
             console.warn("[cam] snapshot failed:", error);

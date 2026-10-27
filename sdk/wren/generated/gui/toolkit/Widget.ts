@@ -25,6 +25,7 @@ import { ScrollSample } from "./ScrollSample.ts";
 import { Style } from "./Style.ts";
 import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
 import { WidgetDragEvent } from "./WidgetDragEvent.ts";
+import { WidgetEditCommandEvent } from "./WidgetEditCommandEvent.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
@@ -56,6 +57,15 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
       bind: "bindTooltip",
     }),
+    editOperations: prop(
+      t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])),
+      "Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.",
+      {
+        wren: { get: "return this.getEditOperations()", set: "this.editOperations(value)" },
+        bind: "bindEditOperations",
+        docs: '```wren\nimport "gui/toolkit" for Box\n// A drawing surface: a plain Box takes no focus, so it opts in to\n// being focused by a press; editOperations alone only routes.\nvar canvas = Box.new().takeFocusOnPress().editOperations(["copy", "select-all"])\ncanvas.onEditCommand {|e| System.print(e.operation) }\nSystem.print(canvas.getEditOperations().count) //> 2\n```',
+      },
+    ),
     ariaLabel: prop(
       t.string,
       "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
@@ -262,7 +272,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       '`text()` that follows a signal: `bindText(computed(() => [run(n).bold(), " left"]))`.',
-      { wren: "Signal.bind_(this, signal) {|v| this.text(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "text", signal) {|v| this.text(v) }\nreturn this', fluent: true },
     ),
     tooltip: method(
       { value: t.string },
@@ -298,11 +308,53 @@ export const Widget = defineClass("Widget", {
       "Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.",
       { fluent: true },
     ),
+    keepFocusOnPress: method(
+      {},
+      t.void,
+      "Leaves the focus where it is when the widget is pressed: a toolbar button that acts on the focused editor does not take the focus from it. Tab still reaches it.",
+      { fluent: true },
+    ),
+    takeFocusOnPress: method(
+      {},
+      t.void,
+      "Makes the widget a focus stop that takes the focus when pressed (a primary press on it or on anything inside it that has no focus of its own). For a leaf editing surface drawn on a canvas, which nothing native focuses: once it has the focus, the Edit commands it declares with `editOperations` and its keys reach it. A container that only answers Edit commands for what is focused inside it does not call this.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\n// A drawing: pressing it focuses it, so ⌘A reaches it.\nvar drawing = Box.new().takeFocusOnPress().editOperations(["select-all"])\nSystem.print(drawing.getEditOperations()[0]) //> select-all\n```',
+      },
+    ),
+    editOperations: method(
+      { operations: t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])) },
+      t.void,
+      "Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\n// A drawing surface: a plain Box takes no focus, so it opts in to\n// being focused by a press; editOperations alone only routes.\nvar canvas = Box.new().takeFocusOnPress().editOperations(["copy", "select-all"])\ncanvas.onEditCommand {|e| System.print(e.operation) }\nSystem.print(canvas.getEditOperations().count) //> 2\n```',
+      },
+    ),
+    getEditOperations: method(
+      {},
+      t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])),
+      "The standard editing commands this widget performs now (a reactive read).",
+    ),
+    bindEditOperations: method(
+      { signal: t.follows(t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"]))) },
+      t.void,
+      "Follows a signal with the standard editing commands this widget performs.",
+      {
+        wren: 'Signal.bind_(this, "editOperations", signal) {|v| this.editOperations(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     bindTooltip: method(
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal with the widget's tooltip.",
-      { wren: "Signal.bind_(this, signal) {|v| this.tooltip(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "tooltip", signal) {|v| this.tooltip(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     ariaLabel: method(
       { value: t.string },
@@ -402,7 +454,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether screen readers hear the widget as checked.",
-      { wren: "Signal.bind_(this, signal) {|v| this.checkedState(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "checkedState", signal) {|v| this.checkedState(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     flexRow: method(
       {},
@@ -538,7 +593,10 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Follows a signal with how the width is decided.",
-      { wren: "Signal.bind_(this, signal) {|v| this.widthSizing(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "widthSizing", signal) {|v| this.widthSizing(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bindHeightSizing: method(
       {
@@ -560,7 +618,10 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Follows a signal with how the height is decided.",
-      { wren: "Signal.bind_(this, signal) {|v| this.heightSizing(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "heightSizing", signal) {|v| this.heightSizing(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     grow: method(
       { value: t.optional(t.num) },
@@ -674,7 +735,7 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "Follows a signal with the width.",
-      { wren: "Signal.bind_(this, signal) {|v| this.w(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "w", signal) {|v| this.w(v) }\nreturn this', fluent: true },
     ),
     wFull: method({}, t.void, "Makes the widget as wide as its container.", { fluent: true }),
     hFull: method({}, t.void, "Makes the widget as tall as its container.", { fluent: true }),
@@ -890,7 +951,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.list(t.value(Length))) },
       t.void,
       "Follows a signal with the grid's column widths.",
-      { wren: "Signal.bind_(this, signal) {|v| this.gridTracks(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "gridTracks", signal) {|v| this.gridTracks(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     gridRows: method(
       { tracks: t.list(t.value(Length)) },
@@ -1034,7 +1098,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.value(Color)) },
       t.void,
       "Follows a signal with the right border's colour (null: none).",
-      { wren: "Signal.bind_(this, signal) {|v| this.borderRight(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "borderRight", signal) {|v| this.borderRight(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     borderBottom: method(
       {
@@ -1121,7 +1188,10 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Follows a signal with the box's shadows.",
-      { wren: "Signal.bind_(this, signal) {|v| this.shadows(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "shadows", signal) {|v| this.shadows(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     translate: method(
       { x: t.oneOf(t.num, t.value(Length)), y: t.oneOf(t.num, t.value(Length)) },
@@ -1262,7 +1332,7 @@ export const Widget = defineClass("Widget", {
       t.void,
       "Follows a signal with whether the background pulses (see `backgroundPulse`).",
       {
-        wren: "Signal.bind_(this, signal) {|v| this.backgroundPulse(v) }\nreturn this",
+        wren: 'Signal.bind_(this, "backgroundPulse", signal) {|v| this.backgroundPulse(v) }\nreturn this',
         fluent: true,
       },
     ),
@@ -1326,7 +1396,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.enum(["light", "dark"])) },
       t.void,
       "Follows a signal with the colour scheme the widget paints in (see `colorScheme`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.colorScheme(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "colorScheme", signal) {|v| this.colorScheme(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     visibility: method(
       { value: t.enum(["visible", "hidden"]) },
@@ -1371,7 +1444,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.num) },
       t.void,
       "Follows a signal with how opaque the widget is.",
-      { wren: "Signal.bind_(this, signal) {|v| this.opacity(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "opacity", signal) {|v| this.opacity(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     brightness: method(
       { value: t.num },
@@ -1383,7 +1459,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.num) },
       t.void,
       "Follows a signal with the brightness.",
-      { wren: "Signal.bind_(this, signal) {|v| this.brightness(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "brightness", signal) {|v| this.brightness(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     backdropBlur: method(
       { value: t.num },
@@ -1395,13 +1474,19 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.value(Color)) },
       t.void,
       "Follows a signal with the background colour.",
-      { wren: "Signal.bind_(this, signal) {|v| this.background(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "background", signal) {|v| this.background(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bindForeground: method(
       { signal: t.follows(t.value(Color)) },
       t.void,
       "Follows a signal with the text colour.",
-      { wren: "Signal.bind_(this, signal) {|v| this.foreground(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "foreground", signal) {|v| this.foreground(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     size: method(
       { value: t.oneOf(t.literals(t.string, ["inherit"]), t.num, t.value(Length)) },
@@ -1419,7 +1504,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.oneOf(t.enum(["normal", "bold", "medium"]), t.num)) },
       t.void,
       "Follows a signal with the text weight.",
-      { wren: "Signal.bind_(this, signal) {|v| this.weight(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "weight", signal) {|v| this.weight(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     uiFont: method({}, t.void, "Sets the text in the desktop's UI face.", { fluent: true }),
     mono: method(
@@ -1542,7 +1630,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "`selected()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.selected(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "selected", signal) {|v| this.selected(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     pressed: method(
       { on: t.optional(t.bool) },
@@ -1555,7 +1646,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "`pressed()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.pressed(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "pressed", signal) {|v| this.pressed(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     focusStyle: method(
       { style: t.handle(Style) },
@@ -1631,7 +1725,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the text is underlined.",
-      { wren: "Signal.bind_(this, signal) {|v| this.underline(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "underline", signal) {|v| this.underline(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     wrapAnywhere: method({}, t.void, "Lets the text wrap inside any word when it must.", {
       fluent: true,
@@ -1646,7 +1743,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the text is italic.",
-      { wren: "Signal.bind_(this, signal) {|v| this.italic(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "italic", signal) {|v| this.italic(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     cursor: method(
       {
@@ -1780,7 +1880,7 @@ export const Widget = defineClass("Widget", {
       t.void,
       "Follows a signal with whether the widget takes presses.",
       {
-        wren: "Signal.bind_(this, signal) {|v| this.pointerEnabled(v) }\nreturn this",
+        wren: 'Signal.bind_(this, "pointerEnabled", signal) {|v| this.pointerEnabled(v) }\nreturn this',
         fluent: true,
       },
     ),
@@ -1794,19 +1894,28 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget hears presses outside it.",
-      { wren: "Signal.bind_(this, signal) {|v| this.outsidePress(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "outsidePress", signal) {|v| this.outsidePress(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bindVisible: method(
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget shows (true) or is hidden.",
-      { wren: "Signal.bind_(this, signal) {|v| this.visible(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "visible", signal) {|v| this.visible(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bindHidden: method(
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget is hidden.",
-      { wren: "Signal.bind_(this, signal) {|v| this.hidden(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "hidden", signal) {|v| this.hidden(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     hidden: method(
       { value: t.optional(t.bool) },
@@ -1864,7 +1973,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget is inert (see `inert`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.inert(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "inert", signal) {|v| this.inert(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     enabled: method(
       { value: t.optional(t.bool) },
@@ -1885,7 +1997,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget is enabled.",
-      { wren: "Signal.bind_(this, signal) {|v| this.enabled(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "enabled", signal) {|v| this.enabled(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     tag: method(
       { value: t.any },
@@ -1971,6 +2086,10 @@ export const Widget = defineClass("Widget", {
     Link: event(
       { e: t.value(WidgetLinkEvent) },
       "Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.",
+    ),
+    EditCommand: event(
+      { e: t.value(WidgetEditCommandEvent) },
+      "A standard editing command (Undo, Copy…) went to this widget: the operation to perform.",
     ),
     ItemReorder: event(
       { e: t.value(ItemReorder) },

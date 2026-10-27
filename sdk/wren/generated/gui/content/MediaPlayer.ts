@@ -46,7 +46,10 @@ export const MediaPlayer = defineClass("MediaPlayer", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal with the source address.",
-      { wren: "Signal.bind_(this, signal) {|v| this.source(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "source", signal) {|v| this.source(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     volume: method({ value: t.num }, t.void, "Playback volume, from silent (0) to full (1).", {
       fluent: true,

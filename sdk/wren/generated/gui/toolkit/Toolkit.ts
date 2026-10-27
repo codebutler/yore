@@ -7,7 +7,7 @@ import { Color } from "../../std/color/Color.ts";
 import { Length } from "./Length.ts";
 import { Listbox } from "./Listbox.ts";
 import { Popover } from "./Popover.ts";
-import { QuickOpen } from "./QuickOpen.ts";
+import { QuickOpen } from "../palette/QuickOpen.ts";
 import { Widget } from "./Widget.ts";
 
 export const Toolkit = defineService("Toolkit", {
@@ -87,6 +87,10 @@ export const Toolkit = defineService("Toolkit", {
                   keywords: t.optional(t.string),
                   icon: t.optional(t.string),
                   shortcut: t.optional(t.string),
+                  checked: t.optional(t.bool),
+                  indicator: t.optional(t.enum(["check", "radio"])),
+                  disabled: t.optional(t.bool),
+                  opens: t.optional(t.bool),
                 },
                 "QuickOpenItem",
               ),
@@ -108,6 +112,10 @@ export const Toolkit = defineService("Toolkit", {
                           keywords: t.optional(t.string),
                           icon: t.optional(t.string),
                           shortcut: t.optional(t.string),
+                          checked: t.optional(t.bool),
+                          indicator: t.optional(t.enum(["check", "radio"])),
+                          disabled: t.optional(t.bool),
+                          opens: t.optional(t.bool),
                         },
                         "QuickOpenItem",
                       ),

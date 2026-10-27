@@ -133,15 +133,15 @@ test("Window composes exact titlebar, body, and resize semantics", () => {
   expect(title?.children.map((child) => child.kind)).toEqual([
     "icon",
     "window-title-label",
-    "text",
+    "icon",
   ]);
   expect(title?.children[1]).toMatchObject({
     kind: "window-title-label",
     state: { content: { windowTitleLabel: "Notes" } },
   });
   expect(title?.children[2]).toMatchObject({
-    kind: "text",
-    state: { content: { text: "▾" } },
+    kind: "icon",
+    state: { content: { icon: "chevron-down" } },
   });
 });
 

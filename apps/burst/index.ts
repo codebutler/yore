@@ -12,7 +12,6 @@
 // Mirrors the document-editor spine (see .claude/rules/gui-apps.md §
 // "Porting a file-backed document editor").
 
-import { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   write as vfsWrite,
@@ -159,17 +158,6 @@ export function create() {
           : entry.view.canvas.exportSvg();
       },
     },
-    extraMenuItems: (win: BurstWin) => {
-      const entry = getWindowInstance(win, burstWindowInstanceKey);
-      return [
-        new Menu().separator(),
-        new Menu("View").replaceItems(entry?.view.dock.viewMenuItems() ?? []),
-        new Menu().separator(),
-        new Menu(entry?.share ? "Stop YoreLink" : "YoreLink…").onClick(() => {
-          if (entry) void onShareClick(entry);
-        }),
-      ];
-    },
   };
 
   // The sharing module is lazy — the network stack stays offline until Collab.
@@ -181,12 +169,27 @@ export function create() {
 
   // The view's callbacks resolve the entry lazily off a holder (the driver
   // doesn't exist yet when the view is built), then dispatch to the driver.
-  function burstViewOpts(getEntry: () => BurstEntry | undefined): BurstViewOpts {
+  function burstViewOpts(
+    getEntry: () => BurstEntry | undefined,
+    { canShare }: { canShare: boolean },
+  ): BurstViewOpts {
     return {
       onToolPick: (t) => getEntry()?.driver?.pickTool(t),
       onSnapToggle: () => getEntry()?.driver?.toggleSnap(),
       onPlace: () => getEntry()?.driver?.placeImage(),
       onExitSymbol: () => getEntry()?.driver?.exitSymbolEdit(),
+      onDelete: () => getEntry()?.driver?.deleteSelection(),
+      onGroup: () => getEntry()?.driver?.groupSelection(),
+      onUngroup: () => getEntry()?.driver?.ungroupSelection(),
+      onReorder: (where) => getEntry()?.driver?.reorderSelection(where),
+      onSelectAll: () => getEntry()?.driver?.selectAll(),
+      onUndo: () => getEntry()?.driver?.undo(),
+      onRedo: () => getEntry()?.driver?.redo(),
+      onShare: () => {
+        const entry = getEntry();
+        if (entry) void onShareClick(entry);
+      },
+      canShare,
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
       onDocResize: (change) => getEntry()?.driver?.resizeDoc(change),
       docMin: DOC_MIN_SIZE,
@@ -207,6 +210,7 @@ export function create() {
       onStatus: (s: BurstShareStatus) => onShareStatus(entry, s),
       onStop: () => onShareStop(entry),
     });
+    entry.view.setSharing(!!entry.share);
     if (link) {
       entry.shareInfo = makeShareInfo({
         app: "burst",
@@ -231,6 +235,7 @@ export function create() {
 
   function onShareStop(entry: BurstEntry): void {
     entry.shareMod = null;
+    entry.view.setSharing(false);
     entry.view.clearShareStatus();
     try {
       entry.shareInfo?.close();
@@ -268,12 +273,11 @@ export function create() {
         width: 760,
         height: 560,
         isolated: true,
-        titleMenu: true,
       },
       (window) =>
         buildBurstView(
           window,
-          burstViewOpts(() => entryRef),
+          burstViewOpts(() => entryRef, { canShare: false }),
         ),
     );
     const view = value as BurstViewHandle;
@@ -283,9 +287,6 @@ export function create() {
     entry.isPeer = true;
     entry.readOnly = true;
     setWindowInstance(win, burstWindowInstanceKey, entry);
-    const viewMenu = new Menu("View");
-    viewMenu.onOpen(() => viewMenu.replaceItems(entry.view.dock.viewMenuItems()));
-    win.menu(new Menu().add(viewMenu));
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {
@@ -384,7 +385,7 @@ export function create() {
       (window) =>
         buildBurstView(
           window,
-          burstViewOpts(() => entryRef),
+          burstViewOpts(() => entryRef, { canShare: true }),
         ),
     );
     const mountedWin = win;

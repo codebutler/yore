@@ -57,7 +57,6 @@ export const Form = defineClass("Form", {
                   aspectBody: t.optional(t.string),
                   document: t.optional(t.bool),
                   documentIcon: t.optional(t.string),
-                  titleMenu: t.optional(t.bool),
                   paper: t.optional(t.bool),
                   mobile: t.optional(t.bool),
                   minimized: t.optional(t.bool),

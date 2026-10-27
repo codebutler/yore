@@ -1,0 +1,234 @@
+// keepFocusOnPress(): a pointer press on a control that declares
+// `pressFocus: "keep"` requests no focus in shared control policy (the Skia
+// path, whose button and check executors are shared), and the DOM's native
+// peer is told to keep its default focus off.
+
+import { expect, test } from "bun:test";
+import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
+import { Box } from "./widgets/box.ts";
+import { Button } from "./widgets/button.ts";
+import { Input } from "./widgets/input.ts";
+import { VectorCanvas } from "./widgets/vector-canvas.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
+import { Window } from "./widgets/window.ts";
+
+const sample = (down: boolean) => ({
+  pointerId: 1,
+  pointerType: "mouse" as const,
+  primary: true,
+  button: 0,
+  buttons: down ? 1 : 0,
+  clientX: 1,
+  clientY: 1,
+  bounds: { left: 0, top: 0, right: 2, bottom: 2, width: 2, height: 2 },
+  modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+});
+
+function pressButton(keep: boolean) {
+  const renderer = new RecordingRenderer();
+  const button = new Button("Copy");
+  if (keep) button.keepFocusOnPress();
+  let presses = 0;
+  button.onClick(() => presses++);
+  const mounted = button.mount(renderer, "desktop");
+  const inputs = renderer.mounts[0].inputs;
+  const pointer = (phase: "down" | "up") => ({
+    type: "button-pointer" as const,
+    id: button.id,
+    operation: 1,
+    phase,
+    inside: true,
+    sample: sample(phase === "down"),
+  });
+  inputs.button(pointer("down"));
+  inputs.button(pointer("up"));
+  const requested = renderer.focusRequests.map((request) => request.id);
+  mounted.dispose();
+  return { requested, presses, id: button.id };
+}
+
+test("keepFocusOnPress declares pressFocus keep", () => {
+  const button = new Button("Copy").keepFocusOnPress();
+  expect(widgetKernel(button).state.control.pressFocus).toBe("keep");
+  expect(widgetKernel(new Button("Copy")).state.control.pressFocus).toBeUndefined();
+});
+
+test("a pressed button takes the focus by default", () => {
+  const { requested, presses, id } = pressButton(false);
+  expect(requested).toEqual([id]);
+  expect(presses).toBe(1);
+});
+
+test("a keep-focus button is pressed without taking the focus", () => {
+  const { requested, presses } = pressButton(true);
+  expect(requested).toEqual([]);
+  expect(presses).toBe(1);
+});
+
+test("a keep-focus check box toggles without taking the focus", () => {
+  for (const keep of [false, true]) {
+    const checkbox = new WidgetNode("checkbox")
+      .control({ checked: false, enabled: true, ...(keep ? { pressFocus: "keep" } : {}) })
+      .semantics({ checked: false });
+    const renderer = new RecordingRenderer();
+    const mounted = checkbox.mount(renderer, "check");
+    const inputs = renderer.mounts[0].inputs;
+    const operation = inputs.beginCheckOperation(checkbox.id, "pointer");
+    const pointer = (phase: "down" | "up") =>
+      inputs.check({
+        type: "check-pointer",
+        id: checkbox.id,
+        operation,
+        phase,
+        inside: true,
+        sample: sample(phase === "down"),
+      });
+    pointer("down");
+    pointer("up");
+    expect(checkbox.state.semantics.checked).toBe(true);
+    expect(renderer.focusRequests.map((request) => request.id)).toEqual(keep ? [] : [checkbox.id]);
+    mounted.dispose();
+  }
+});
+
+// Declaring editOperations only routes the Edit commands. A leaf surface that
+// nothing native focuses (a drawing) opts in with takeFocusOnPress.
+test("a container that declares editing operations is no focus stop", () => {
+  const container = new Box().editOperations(["copy", "select-all"]);
+  const { control, semantics } = widgetKernel(container).state;
+  expect([control.focusStop, control.pressFocus, semantics.focusable]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+test("takeFocusOnPress makes a focus stop that takes the press focus", () => {
+  const surface = new Box();
+  expect(widgetKernel(surface).state.control.pressFocus).toBeUndefined();
+  surface.takeFocusOnPress();
+  const { control, semantics } = widgetKernel(surface).state;
+  expect([control.focusStop, control.pressFocus, semantics.focusable]).toEqual([
+    true,
+    "take",
+    true,
+  ]);
+  // A focusability the widget set for itself is left alone.
+  const own = new Box().semantics({ focusable: false } as never).takeFocusOnPress();
+  expect(widgetKernel(own).state.semantics.focusable).toBe(false);
+});
+
+test("a press inside a container that only declares editing operations requests no focus", () => {
+  const renderer = new RecordingRenderer();
+  const inner = new Box();
+  const container = new Box().editOperations(["copy"]).child(inner);
+  const mounted = container.mount(renderer, "edit-container");
+  renderer.mounts[0].inputs.event({
+    type: "pointer",
+    id: inner.id,
+    phase: "down",
+    ...sample(true),
+  } as never);
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+test("a window that answers editing commands (a document's history) stays out of the Tab order", () => {
+  const win = new Window({ frame: { name: "doc" } });
+  win.editOperations(["undo", "redo"]);
+  const { control, semantics } = widgetKernel(win).state;
+  expect([control.focusStop, control.pressFocus, semantics.focusable]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+test("a primary press on an editing surface, or inside it, requests its focus", () => {
+  const renderer = new RecordingRenderer();
+  const inner = new Box();
+  const surface = new Box().takeFocusOnPress().editOperations(["copy"]).child(inner);
+  const mounted = surface.mount(renderer, "edit-surface");
+  const inputs = renderer.mounts[0].inputs;
+  const press = (id: number, button = 0) =>
+    inputs.event({
+      type: "pointer",
+      id,
+      phase: "down",
+      ...sample(true),
+      button,
+    } as never);
+  press(inner.id);
+  expect(renderer.focusRequests.map((request) => request.id)).toEqual([surface.id]);
+  // Taking the focus must not scroll the surface under the pointer.
+  expect(renderer.focusRequests[0].preventScroll).toBe(true);
+  // A secondary press does not move the focus.
+  renderer.focusRequests.length = 0;
+  press(surface.id, 2);
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+test("a press on a canvas that declares editing operations requests its focus", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new VectorCanvas().takeFocusOnPress().editOperations(["select-all"]);
+  const mounted = canvas.mount(renderer, "edit-canvas");
+  renderer.mounts[0].inputs.event({
+    type: "vector-canvas-pointer",
+    id: canvas.id,
+    sample: { phase: "down", x: 1, y: 1, pointerId: 1, pointerType: "mouse", button: 0 },
+  } as never);
+  expect(renderer.focusRequests.map((request) => request.id)).toEqual([canvas.id]);
+  mounted.dispose();
+});
+
+test("a button inside an editing surface keeps its own press", () => {
+  const renderer = new RecordingRenderer();
+  const button = new Button("Go").keepFocusOnPress();
+  const surface = new Box().takeFocusOnPress().editOperations(["copy"]).child(button);
+  const mounted = surface.mount(renderer, "edit-surface-button");
+  renderer.mounts[0].inputs.event({
+    type: "pointer",
+    id: button.id,
+    phase: "down",
+    ...sample(true),
+  } as never);
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+test("a field or another focus stop inside an editing surface keeps its own press", () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const stop = new Box().focusStop();
+  const plain = new Box().child(stop);
+  const surface = new Box().takeFocusOnPress().editOperations(["copy"]).child(field).child(plain);
+  const mounted = surface.mount(renderer, "edit-surface-stops");
+  const down = (id: number) =>
+    renderer.mounts[0].inputs.event({
+      type: "pointer",
+      id,
+      phase: "down",
+      ...sample(true),
+    } as never);
+  down(field.id);
+  down(stop.id);
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+test("a plain button inside an editing surface keeps its own press", () => {
+  const renderer = new RecordingRenderer();
+  const button = new Button("Go");
+  const surface = new Box().takeFocusOnPress().editOperations(["copy"]).child(button);
+  const mounted = surface.mount(renderer, "edit-surface-plain-button");
+  renderer.mounts[0].inputs.event({
+    type: "pointer",
+    id: button.id,
+    phase: "down",
+    ...sample(true),
+  } as never);
+  // The surface asks for nothing; the button's own policy decides its focus.
+  expect(renderer.focusRequests.some((request) => request.id === surface.id)).toBe(false);
+  mounted.dispose();
+});

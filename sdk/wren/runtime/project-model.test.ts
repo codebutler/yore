@@ -84,7 +84,7 @@ describe("blank project / parse / serialize", () => {
     expect(serializeProject(parseProject(text))).toBe(text);
     const json = readFile(text);
     expect(Object.keys(json)).toEqual(["version", "project", "forms", "modules"]);
-    expect(Object.keys(json.forms[0])).toEqual(["id", "form", "controls", "menus", "code"]);
+    expect(Object.keys(json.forms[0])).toEqual(["id", "form", "controls", "commands", "code"]);
     expect(Object.keys(json.modules[0])).toEqual(["id", "name", "code"]);
   });
 
@@ -505,7 +505,7 @@ describe("UserControls (F15.2)", () => {
     );
   });
 
-  test("the file keeps a surface's own spec: no Text, menus or window switches", async () => {
+  test("the file keeps a surface's own spec: no Text, commands or window switches", async () => {
     const pm = await import("./project-model.ts");
     const { project, id } = pm.addUserControl(pm.blankProject());
     expect(project.userControls.map((u) => [u.id, u.doc.form.name])).toEqual([
@@ -516,7 +516,7 @@ describe("UserControls (F15.2)", () => {
     expect(section).toContain(
       "    control:\n      name: UserControl1\n      width: 160\n      height: 40\n",
     );
-    expect(section).not.toContain("menus");
+    expect(section).not.toContain("commands");
     expect(section).not.toContain("text:");
     // A surface may be smaller than a form (FORM_MIN is 100x60).
     const small = pm.parseProject(text.replace("height: 40", "height: 20"));

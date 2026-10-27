@@ -168,7 +168,7 @@ forms:
           Click: statsClick
         props:
           text: Stats
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent

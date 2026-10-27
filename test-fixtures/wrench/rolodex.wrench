@@ -173,7 +173,7 @@ forms:
         of: Contact
         props:
           persist: /Home/Documents/Rolodex.json
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
 

@@ -133,7 +133,25 @@ async function openSample(file) {
     : shipped
       ? "/apps/wrench/samples/"
       : "/test-fixtures/wrench/legacy-samples/";
-  const text = await (await fetch(`${base}${file}`)).text();
+  let text = await (await fetch(`${base}${file}`)).text();
+  // A fixture from before Run Targets (#1634) has none, and F5 runs nothing
+  // then: give it the starter's one window target over its startup object.
+  const pm = await import("/sdk/wren/runtime/project-model.ts");
+  const project = pm.parseProject(text);
+  if (project.project.app.entries.length === 0) {
+    const [starter] = pm.formAppProject().project.app.entries;
+    text = pm.serializeProject({
+      ...project,
+      project: {
+        ...project.project,
+        defaultTarget: starter.id,
+        app: {
+          ...project.project.app,
+          entries: [{ ...starter, startup: project.project.startup }],
+        },
+      },
+    });
+  }
   const legacyLibraries = {
     "address-book.wrench": {
       "/Home/Library/Wrench/Libraries/Contacts.wrench": "contacts-library.wrench",
@@ -279,14 +297,14 @@ class Form1 is Form {
     input1.value = "from code"
   }
   // Code set the value above: this runs only for the user's typing.
-  typed(e as TextControlInputEvent(of Input)) { label2.text = "changed: " + e.value }
+  typed(e as TextControlInputEvent(of Input)) { text2.text = "changed: " + e.value }
   keyDown(e as KeySample(of Input)) {
     if (e.key == "x") e.preventDefault()
   }
   formKeyDown(e as KeySample) {
     if (e.ctrl && e.key == "s") {
       e.preventDefault()
-      label1.text = "saved " + input1.value
+      text1.text = "saved " + input1.value
     }
   }
   clicked(e as PressSample(of Button)) {
@@ -309,7 +327,7 @@ class Form1 is Form {
     "keyDown",
   );
   doc = fm.setHandler(types, doc, ["b1"], "Click", "clicked");
-  const text = pm.serializeProject(pm.replaceForm(pm.blankProject(), "f_1", doc));
+  const text = pm.serializeProject(pm.replaceForm(pm.formAppProject(), "f_1", doc));
   await vfs.write("/Home/Documents/Wrench/smoke-keys.wrench", {
     type: "wrench",
     creator: "wrench",
@@ -656,31 +674,18 @@ evaluate(() => {
   localStorage["yore.print.hold"] = "1";
 });
 await start("address-book.wrench");
-async function titleMenuItem(label) {
+async function paletteCommand(label) {
+  // The title opens the window's Command Palette; typing the row's label
+  // finds it (the form's File ▸ commands are searchable as "File ▸ Print …"), Enter runs it.
   ab("click", '.yore-window[label="Address Book"] .yore-title');
-  // The menu renderer has no semantic roles yet; locate its visible caption
-  // and click the row with real pointer input.
-  for (const caption of ["File", label]) {
-    const [x, y] = evaluate((caption) => {
-      for (const menu of document.querySelectorAll(".yore-context-menu")) {
-        const text = [...(menu.shadowRoot?.querySelectorAll("span") ?? [])].find(
-          (node) => node.textContent === caption,
-        );
-        if (text) {
-          const r = text.parentElement.getBoundingClientRect();
-          return [r.left + r.width / 2, r.top + r.height / 2];
-        }
-      }
-      throw new Error(`Missing menu item: ${caption}`);
-    }, caption);
-    ab("mouse", "move", String(Math.round(x)), String(Math.round(y)));
-    ab("mouse", "down");
-    ab("mouse", "up");
-    await sleep(200);
-  }
+  await sleep(300);
+  ab("keyboard", "type", label);
+  await sleep(200);
+  ab("press", "Enter");
+  await sleep(200);
 }
 for (const label of ["Print Directory", "Print Contact"]) {
-  await titleMenuItem(label);
+  await paletteCommand(label);
   assert.equal(
     evaluate(() => window.yorePrint?.held()),
     true,

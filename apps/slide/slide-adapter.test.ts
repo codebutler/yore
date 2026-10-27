@@ -363,22 +363,12 @@ describe("author keyboard commands", () => {
       inText: false,
       ...mods,
     });
-  test("history chords on either platform modifier", () => {
-    expect(key("z", { ctrl: true })).toEqual({ type: "undo" });
-    expect(key("Z", { meta: true, shift: true })).toEqual({ type: "redo" });
-    expect(key("y", { ctrl: true })).toEqual({ type: "redo" });
-    expect(key("z")).toBeNull();
-  });
-  test("Ctrl/⌘+D duplicates the card", () => {
-    expect(key("d", { ctrl: true })).toEqual({ type: "duplicate-card" });
-    expect(key("D", { meta: true })).toEqual({ type: "duplicate-card" });
-    expect(key("d")).toBeNull();
-    expect(key("d", { ctrl: true, inText: true })).toBeNull();
-  });
-  test("Ctrl/⌘+P prints the stack", () => {
-    expect(key("p", { ctrl: true })).toEqual({ type: "print" });
-    expect(key("P", { meta: true })).toEqual({ type: "print" });
-    expect(key("p")).toBeNull();
+  test("history, duplicate and print chords are window commands, not author keys", () => {
+    expect(key("z", { ctrl: true })).toBeNull();
+    expect(key("Z", { meta: true, shift: true })).toBeNull();
+    expect(key("y", { ctrl: true })).toBeNull();
+    expect(key("d", { ctrl: true })).toBeNull();
+    expect(key("p", { meta: true })).toBeNull();
   });
   test("delete and arrows follow the geometry leaf's nudge rules", () => {
     expect(key("Delete")).toEqual({ type: "delete" });

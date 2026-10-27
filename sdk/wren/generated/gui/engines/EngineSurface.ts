@@ -72,7 +72,10 @@ export const EngineSurface = defineClass("EngineSurface", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no program (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     reload: method({}, t.void, "Loads the current address again.", { fluent: true }),
     back: method({}, t.void, "Goes back a page (Gecko).", { fluent: true }),

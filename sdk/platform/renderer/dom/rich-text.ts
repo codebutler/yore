@@ -12,6 +12,7 @@ import {
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
 import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
+import { SelectionFanout } from "./selection-fanout.ts";
 import { richContextMenuTarget } from "../rich-context-target.ts";
 import {
   RICH_TEXT_COLOR_INPUT_TYPE,
@@ -324,6 +325,9 @@ export class RichTextSurface {
   private sharedInput: RichTextInputReceiver | null = null;
   private sharedOwner: RichEditingHost | null = null;
   private sharedInputHandlers = new Set<(sample: InputSample) => void>();
+  /** The shared session's selection, published at each presentation: the
+   *  inert projection never holds it in the browser's Selection. */
+  private readonly sharedSelection = new SelectionFanout<TextSelection>();
   private sharedPasteHandlers = new Set<(sample: PasteSample) => PasteVerdict | void>();
   private editable = true;
   private disposed = false;
@@ -662,6 +666,12 @@ export class RichTextSurface {
       };
       this.paintSharedSelection(selected);
       this.refreshSharedCaret(true);
+      // The owner records this presentation once the commit returns, and the
+      // selection is read from that record.
+      queueMicrotask(() => {
+        if (this.disposed || !this.sharedOwner?.presented) return;
+        this.sharedSelection.publish(this.selection());
+      });
       richTextDebug("projection:committed", {
         revision: value.revision,
         active: richTextActiveElement(this.editor.ownerDocument),
@@ -1505,21 +1515,22 @@ export class RichTextSurface {
   /** Paste-shaped plain-text insert over `at`: each line break becomes a
    *  `<br>` (a bare `\n` in a text node would render as a space), and the
    *  caret lands after the text. Like `insertHtml`, it fires no `input`. */
-  async pasteText(text: string, at: TextRange): Promise<string> {
+  async pasteText(text: string, at: TextRange, html = ""): Promise<string> {
     if (this.disposed) throw this.retiredError;
     if (!this.editable) throw new Error("Rich editing document is read only");
     richReplacementRanges([at], this.length());
-    if (!text) return this.getHtml();
+    if (!text && !html) return this.getHtml();
     if (this.sharedOwned) {
       const snapshot = this.sharedSnapshot();
       const result = await this.sharedOwner!.apply({
         session: this.sharedOwner!.session,
         baseRevision: snapshot.state.revision,
+        // The paste key's command: the session says foreign HTML in the
+        // document's vocabulary and splits blocks, the same for both.
         command: {
-          type: "replace",
+          type: "paste",
           range: { ...at },
-          label: "Paste",
-          content: { type: "paste-text", text },
+          content: html ? { type: "html", html } : { type: "paste-text", text },
         },
       });
       if (this.disposed) throw this.retiredError;
@@ -2075,12 +2086,12 @@ export class RichTextSurface {
     };
   }
 
+  /** The presented selection, once per change. Every surface is shared-owned
+   *  (the renderer attaches the owner before any listener), so the session's
+   *  presentation is the only source: the browser's `selectionchange` never
+   *  sees the inert projection's range. */
   onSelectionChange(fn: (s: TextSelection | null) => void): Dispose {
-    return this.listen(document, "selectionchange", () => {
-      if (!this.editor.isConnected) return;
-      if (!liveRangeWithin(this.root, this.editor)) return;
-      fn(this.selection());
-    });
+    return this.sharedSelection.add(fn);
   }
 
   /** Every click inside the editor, carrying the embed under the pointer or
@@ -2246,6 +2257,9 @@ export class RichTextSurface {
     this.sharedInput?.dispose();
     this.sharedInput = null;
     this.sharedOwner = null;
+    // Shared ownership ends only here: forget the listeners and the last
+    // selection told, so nothing compares against a dead session's range.
+    this.sharedSelection.clear();
     for (const off of this.disposers) off();
     this.disposers.length = 0;
     this.geometryHandlers.clear();

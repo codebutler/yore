@@ -68,7 +68,7 @@ forms:
         props:
           text: Black to move
           textAlign: center
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "gui/pictures" for Canvas, CanvasPaintEvent

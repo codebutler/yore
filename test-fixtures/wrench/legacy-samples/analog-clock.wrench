@@ -46,7 +46,7 @@ forms:
           text: ""
           font: display 22px
           textAlign: center
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "std/color" for Color

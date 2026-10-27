@@ -115,3 +115,35 @@ test("reorder items switch to grabbing after a click-and-hold", () => {
     jest.useRealTimers();
   }
 });
+
+test("a drag from another strip past the last item shows the line after that item", () => {
+  const renderer = new RecordingRenderer();
+  const mime = "application/x-test-adopt";
+  const chip = new Box().reorderItem("chip");
+  const source = new Box().reorderable({ mime }).child(chip);
+  const first = new Box().reorderItem("first");
+  const last = new Box().reorderItem("last");
+  const adopted: unknown[] = [];
+  const target = new Box()
+    .reorderable({ mime })
+    .onItemAdopt((move) => void adopted.push(move))
+    .children([first, last]);
+  new Box().children([source, target]).mount(renderer, "root");
+  // Source strip at y 0–20; target strip at y 40–60, items at x 0–20 and 20–40.
+  const pushRects = () =>
+    renderer.commandResults.push(
+      measured({ left: 0, top: 0, right: 40, bottom: 20, width: 40, height: 20 }),
+      measured({ left: 0, top: 40, right: 200, bottom: 60, width: 200, height: 20 }),
+      measured({ left: 0, top: 40, right: 20, bottom: 60, width: 20, height: 20 }),
+      measured({ left: 20, top: 40, right: 40, bottom: 60, width: 20, height: 20 }),
+    );
+  renderer.emit(drag(chip.id, "start", { x: 10, y: 10 }));
+  pushRects();
+  renderer.emit(drag(chip.id, "move", { x: 150, y: 50 }));
+  expect(last.state.paint.borderRight?.width).toBe(2);
+  expect(first.state.paint.borderRight).toBeUndefined();
+  pushRects();
+  renderer.emit(drag(chip.id, "end", { x: 150, y: 50 }));
+  expect(adopted).toEqual([{ item: "chip", target: null, after: true }]);
+  expect(last.state.paint.borderRight).toBeUndefined();
+});

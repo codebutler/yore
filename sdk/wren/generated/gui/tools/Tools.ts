@@ -32,7 +32,24 @@ export const Tools = defineService("Tools", {
             minimize: t.optional(t.bool),
             maximize: t.optional(t.bool),
             collapse: t.optional(t.bool),
-            titleMenu: t.optional(t.bool),
+            toolbar: t.optional(
+              t.record(
+                {
+                  entries: t.list(
+                    t.record(
+                      {
+                        label: t.string,
+                        icon: t.optional(t.string),
+                        kind: t.enum(["command", "separator", "space", "flexible-space"]),
+                      },
+                      "WindowFrameToolbarEntry",
+                    ),
+                  ),
+                  labels: t.enum(["icons", "icons-and-text"]),
+                },
+                "WindowFrameToolbar",
+              ),
+            ),
             document: t.optional(t.bool),
             documentIcon: t.optional(t.string),
           },
@@ -53,7 +70,24 @@ export const Tools = defineService("Tools", {
             minimize: t.optional(t.bool),
             maximize: t.optional(t.bool),
             collapse: t.optional(t.bool),
-            titleMenu: t.optional(t.bool),
+            toolbar: t.optional(
+              t.record(
+                {
+                  entries: t.list(
+                    t.record(
+                      {
+                        label: t.string,
+                        icon: t.optional(t.string),
+                        kind: t.enum(["command", "separator", "space", "flexible-space"]),
+                      },
+                      "WindowFrameToolbarEntry",
+                    ),
+                  ),
+                  labels: t.enum(["icons", "icons-and-text"]),
+                },
+                "WindowFrameToolbar",
+              ),
+            ),
             document: t.optional(t.bool),
             documentIcon: t.optional(t.string),
           },

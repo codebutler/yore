@@ -21,7 +21,7 @@ forms:
         height: 180
         tabIndex: 0
         props: {}
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
 

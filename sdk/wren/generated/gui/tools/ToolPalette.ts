@@ -102,7 +102,10 @@ export const ToolPalette = defineClass("ToolPalette", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no tools (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     value: method(
       { tool: t.optional(t.string) },
@@ -115,7 +118,10 @@ export const ToolPalette = defineClass("ToolPalette", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the active tool (see `value`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     locked: method(
       { tool: t.optional(t.string) },
@@ -128,7 +134,10 @@ export const ToolPalette = defineClass("ToolPalette", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the locked tool (see `locked`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.locked(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "locked", signal) {|v| this.locked(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     groupValue: method(
       { group: t.string, tool: t.optional(t.string) },
@@ -182,7 +191,7 @@ export const ToolPalette = defineClass("ToolPalette", {
       t.void,
       "Follows a signal of the options area's visibility (see `optionsVisible`).",
       {
-        wren: "Signal.bind_(this, signal) {|v| this.optionsVisible(v) }\nreturn this",
+        wren: 'Signal.bind_(this, "optionsVisible", signal) {|v| this.optionsVisible(v) }\nreturn this',
         fluent: true,
       },
     ),

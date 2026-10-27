@@ -26,7 +26,6 @@ import { Spacer } from "./spacer.ts";
 import { toolButtonMenuRow, toolButtonRows, Button } from "./button.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
 import { Widget } from "./widget.ts";
-import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** `localStorage["yore.toolbar.overflowDebug"]="1"` traces every reflow:
  *  why it ran, what it measured, what moved (`[toolbar-overflow]`). */
@@ -108,7 +107,7 @@ export class Toolbar extends Widget {
     // A toolbar button acts on what the keyboard is on and never takes the
     // focus from it (Win32's toolbars, a Mac's): a game's Pause clicked and
     // then Space pressed would otherwise press Pause again.
-    if (child instanceof Button) widgetKernel(child).control({ pressFocus: "keep" });
+    if (child instanceof Button) child.keepFocusOnPress();
     return this;
   }
 
@@ -127,10 +126,16 @@ export class Toolbar extends Widget {
     if (!this.#holder || !this.#more) {
       this.#holder = new Box().hidden();
       this.#more = toolButtonRows(
-        new Button().look("tool").icon("overflow").tooltip("More").ariaLabel("More").hidden(),
+        new Button()
+          .look("tool")
+          .icon("overflow")
+          .tooltip("More")
+          .ariaLabel("More")
+          // Its rows act on the focused editor, as the buttons they stand for do.
+          .keepFocusOnPress()
+          .hidden(),
         () => this.#overflowItems(),
       );
-      widgetKernel(this.#more).control({ pressFocus: "keep" });
       super.insert(this.#holder, this.childNodes.length);
       super.insert(this.#more, this.childNodes.length);
     }

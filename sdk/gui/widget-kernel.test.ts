@@ -1609,6 +1609,16 @@ describe("widget kernel", () => {
         external: false,
       }),
     ).toEqual({ type: "file-drop-over", accepted: true, effect: "move" });
+    // Alt (Option) held: the drop will copy, and the cursor says so.
+    expect(
+      renderer.emit({
+        type: "file-drop-over",
+        id: widget.id,
+        paths: ["/Home/readme.txt"],
+        point: { x: 1, y: 1, modifiers: { alt: true } },
+        external: false,
+      }),
+    ).toEqual({ type: "file-drop-over", accepted: true, effect: "copy" });
     expect(
       renderer.emit({
         type: "file-drop-over",

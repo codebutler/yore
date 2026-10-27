@@ -99,7 +99,10 @@ export const Segmented = defineClass("Segmented", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no segments (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     value: method({ value: t.string }, t.void, "Selects the segment whose value is `value`.", {
       fluent: true,
@@ -107,7 +110,7 @@ export const Segmented = defineClass("Segmented", {
     }),
     getValue: method({}, t.string, "The selected segment's value."),
     bindValue: method({ signal: t.follows(t.string) }, t.void, "`value()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
+      wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
       fluent: true,
     }),
     linkValue: method(

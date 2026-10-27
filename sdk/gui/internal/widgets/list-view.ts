@@ -249,6 +249,17 @@ function isListItem(value: unknown): value is ListViewItem {
   return typeof value === "object" && value !== null && "id" in value && "label" in value;
 }
 
+/** The keys a focused list acts on itself (only while its rows are
+ *  choices): every other plain key reaches the window's commands. */
+const LIST_VIEW_KEYS: readonly string[] = [
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+];
+
 /**
  * A list of rows, one per item: a `ListViewItem` (an id, a label and, when
  * given, a glyph, a dim detail, a key hint and marked characters), a plain
@@ -368,6 +379,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
         this.#reveal(next);
         return { type: "consume" };
       })
+      .localKeys(LIST_VIEW_KEYS)
       .onScrollEvent((event) => {
         if (event.id !== this.id || !this.#isVirtual()) return;
         if (event.top !== this.#scrollTop) this.#pinnedIndex = null;
@@ -518,6 +530,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
    *  off and keeps the hover wash. */
   picking(on: boolean): this {
     this.#picking = on;
+    this.localKeys(on ? LIST_VIEW_KEYS : []);
     return this;
   }
 

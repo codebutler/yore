@@ -28,9 +28,9 @@
 // `enabled()` (optional) gates the whole thing: while it returns false
 // (e.g. a live collaborative Share session, where restoring a
 // whole-document snapshot would clobber peers' concurrent edits)
-// record/commit/undo/redo are no-ops and canUndo/canRedo report false —
-// historyKeydown then falls through so the platform's native undo (a
-// Yjs binding, a textarea's built-in stack) can take over.
+// record/commit/undo/redo are no-ops and canUndo/canRedo report false, so
+// the window's Undo and Redo (the `edit.*` commands) fall through to the
+// platform's native undo (a Yjs binding, a textarea's built-in stack).
 //
 // Named steps (the History panel). record(label) / commit(label) name the
 // step they create — a string, or `{ label, icon }` — and the name travels
@@ -139,7 +139,7 @@ export function createHistory<S>(
   // Set by record(): the step for the mutation that follows is already on
   // the stack, so a commit() the same mutation causes only moves the
   // baseline. Lets a commit()-style app take a discrete record() (the
-  // document menu's Restore) without the save funnel recording it twice.
+  // History panel's Restore) without the save funnel recording it twice.
   let recorded = false;
   let reset: HistoryTimelineStep | null = null;
   let dropped = 0;
@@ -308,6 +308,12 @@ export function createHistory<S>(
       pendingLabel = label;
     },
 
+    // Tell subscribers to read this history again when `enabled()` has
+    // changed since they last did (Slide's Play and Present turn it off).
+    refresh() {
+      noticeEnabled();
+    },
+
     // Adopt the current state as the commit() baseline without recording.
     // Call after load and any time the model is replaced wholesale.
     sync() {
@@ -385,44 +391,6 @@ export function createHistory<S>(
   };
 }
 
-/**
- * Standard Undo/Redo keyboard routing for a document window. Apps call
- * this from their existing keydown path; returns true (and prevents
- * default) when it handled the event so the caller can stop.
- *   Ctrl/Cmd+Z        → undo
- *   Ctrl/Cmd+Shift+Z  → redo
- *   Ctrl/Cmd+Y        → redo
- * When the history is disabled (Share session) it does nothing and
- * returns false, leaving the platform's native undo intact.
- * @param {ReturnType<typeof createHistory>} history
- * @param {HistoryKeySample} e
- */
-export interface HistoryKeySample {
-  readonly key: string;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly shift: boolean;
-  preventDefault(): void;
-}
-
-export function historyKeydown(
-  history: ReturnType<typeof createHistory>,
-  e: HistoryKeySample,
-): boolean {
-  if (!history) return false;
-
-  if (!e.ctrl && !e.meta) return false;
-
-  const k = (e.key || "").toLowerCase();
-  if (k !== "z" && k !== "y") return false;
-  if (!history.isEnabled()) return false;
-
-  e.preventDefault();
-  if (k === "y" || (k === "z" && e.shift)) history.redo();
-  else history.undo();
-  return true;
-}
-
 /** The editor surface `editorHistory` drives — CodeEditor's history API. */
 export interface EditorHistorySource {
   history(): {
@@ -438,8 +406,8 @@ export interface EditorHistorySource {
 
 /**
  * A window history over an editor that keeps its own undo stack (Text's
- * CodeEditor), in the shape createHistory() returns — so the document menu
- * and the History panel treat it like any other. The editor names its steps;
+ * CodeEditor), in the shape createHistory() returns — so the document
+ * commands and the History panel treat it like any other. The editor names its steps;
  * the app calls `changed()` from its change funnel so the panel hears edits.
  */
 export function editorHistory(source: EditorHistorySource, enabled: () => boolean = () => true) {

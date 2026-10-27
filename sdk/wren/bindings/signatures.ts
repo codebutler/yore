@@ -149,7 +149,10 @@ function propSignatures(
       isStatic,
       wire: host ? `${wire}=` : null,
       // A bindable property's setter also takes what binds it (F16 § 2.1).
-      typed: `${name}=(value as ${notation(p.type, true)}${p.bind ? ` or ${notation({ type: "any", follows: p.type })}` : ""})`,
+      // A setter has no shorter arity to stand for null: an optional
+      // property's setter takes Null, and says so (a `t.text` takes any
+      // value, Printable, as a parameter does).
+      typed: `${name}=(value as ${notation(p.type, p.type.type === "text")}${p.bind ? ` or ${notation({ type: "any", follows: p.type })}` : ""})`,
       description: p.description,
     });
   return out;

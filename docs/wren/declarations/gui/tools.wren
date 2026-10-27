@@ -163,7 +163,7 @@ record WindowFrameLook {
   minimize as Bool or Null
   maximize as Bool or Null
   collapse as Bool or Null
-  titleMenu as Bool or Null
+  toolbar as WindowFrameToolbar or Null
   document as Bool or Null
   documentIcon as String or Null
 }
@@ -176,9 +176,20 @@ record WindowFrameStyle {
   minimize as Bool or Null
   maximize as Bool or Null
   collapse as Bool or Null
-  titleMenu as Bool or Null
+  toolbar as WindowFrameToolbar or Null
   document as Bool or Null
   documentIcon as String or Null
+}
+
+record WindowFrameToolbar {
+  entries as List(of WindowFrameToolbarEntry)
+  labels as "icons" or "icons-and-text"
+}
+
+record WindowFrameToolbarEntry {
+  label as String
+  icon as String or Null
+  kind as "command" or "separator" or "space" or "flexible-space"
 }
 
 // The widgets an editor or designer is built from: `PropertyGrid`,
@@ -265,7 +276,7 @@ class PropertyGrid is Widget {
   // sections rebuild keeps the selection on the same key when that key still
   // exists, so a property stays selected while the inspected object changes —
   // the "sticky" property.
-  selectedKey=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  selectedKey=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Undo/redo discarded the in-progress digits. The next values push must
   // show the restored document, not the preview those keys would commit
@@ -432,7 +443,7 @@ class ToolPalette is Widget {
   value as String or Null
 
   // Shows the palette's own tool `tool` pressed (null: none).
-  value=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // The tool the app keeps armed for repeated use (a designer's "sticky"
   // tool): its button gets a solid accent border. Null for none.
@@ -440,7 +451,7 @@ class ToolPalette is Widget {
 
   // The tool the app keeps armed for repeated use (a designer's "sticky"
   // tool): its button gets a solid accent border. Null for none.
-  locked=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  locked=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Shows or hides the options area, its rule included.
   optionsVisible as Bool
@@ -644,11 +655,9 @@ class WindowFramePreview is Widget {
   // A press on the titlebar (its buttons included — they do not act).
   onTitlebarPress(fn as Fn(PressSample))
 
-  // A press on the title itself while the look has a `titleMenu` — where a
-  // real window opens its titlebar menu. The sample's bounds are the title's,
-  // so a designer can anchor its own picture of that menu under it.
-  // `onTitlebarPress` still hears the same press.
-  onTitlePress(fn as Fn(PressSample))
+  // A press on the toolbar strip (its buttons included — they do not act):
+  // where a designer opens its toolbar's customizer.
+  onToolbarPress(fn as Fn(PressSample))
 }
 
 // The frame flags a look stands for — pass them to a window's mount so the
@@ -862,10 +871,10 @@ class DockLayout is Widget {
   // The auto-hidden panel currently slid out, or null.
   slidOut() as String or Null
 
-  // Ready-made "View" items, made fresh: one checkable item per registered
-  // panel (checked while it is docked, tabbed, floating or auto-hidden;
-  // choosing it toggles the panel), then Reset Layout — for an app's own View
-  // menu to include as it opens.
+  // Ready-made "View" items, made fresh: the rows of the panels' View
+  // commands (one per closable panel, checked while it is docked, tabbed,
+  // floating or auto-hidden; choosing it toggles the panel), then Reset
+  // Layout — for an app's own View menu to include as it opens.
   viewMenuItems() as List(of Menu)
 
   // The View items as one menu (the Panels▾ button's), rebuilt as it opens.
@@ -1163,7 +1172,7 @@ class DocumentTabs is Widget {
   activeTab as String or Null
 
   // Puts the tab `id` in front (null: none), showing its pane.
-  activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // The note shown while it has no tabs ("" shows none).
   empty as String
@@ -1275,7 +1284,7 @@ class DocumentLayout is Widget {
 
   // Shows the tab `id` in its group and gives that group the focus (null:
   // leave things as they are).
-  activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // The drag key this layout was made with.
   key as String or Null // read-only

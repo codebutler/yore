@@ -67,6 +67,7 @@ import { manifest as wasm4Manifest } from "../apps/wasm4/manifest.ts";
 import { manifest as machinesManifest } from "../apps/machines/manifest.ts";
 import { manifest as helpManifest } from "../apps/help/manifest.ts";
 import { manifest as tipsManifest } from "../apps/tips/manifest.ts";
+import { manifest as calcNativeControlManifest } from "../apps/calc/manifest.ts";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
 import { manifest as matrixManifest } from "../apps/matrix/manifest.ts";
@@ -99,6 +100,14 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   installer: installerManifest,
   help: helpManifest,
   tips: tipsManifest,
+  "tips-main-control": {
+    ...tipsManifest,
+    label: "Tips Main Control",
+    module: () => import("../apps/tips/probe-main.ts"),
+    worker: undefined,
+    workerOptIn: undefined,
+  },
+  "calc-native-control": { ...calcNativeControlManifest, scripting: undefined, verbs: undefined },
   atlas: atlasManifest,
   omnia: omniaManifest,
   stickies: stickiesManifest,

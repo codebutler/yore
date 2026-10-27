@@ -13,7 +13,7 @@ export function create(context: AppFactoryContext) {
   return toolkitApp(
     context,
     {
-      app: "calc",
+      app: "calc-native-control",
       title: CALC_FRAME_OPTIONS.name,
       minimized: true,
       noResize: CALC_FRAME_OPTIONS.noResize,

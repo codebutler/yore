@@ -1,0 +1,38 @@
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_745b3ddd2e4742::t_d13e8464aa3562 157
+sdk/gui/internal/widgets/input.test.ts
+  s_745b3ddd2e4742::t_9915e2aa0770e6 32-55
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_745b3ddd2e4742::t_4462d3a40910a7 3985-3986
+sdk/wren/generated/gui/toolkit/TextControlCommitEvent.ts
+  s_745b3ddd2e4742::t_d13e8464aa3562 18
+docs/wren/declarations/gui/toolkit.wren
+  s_745b3ddd2e4742::t_d13e8464aa3562 2462,4734
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_745b3ddd2e4742::t_355a7305e45b3b 559-560
+  s_745b3ddd2e4742::t_32a17543dd6988 491,500
+  s_745b3ddd2e4742::t_92ce9e9dfd6574 472-490,492-499,501-520
+sdk/gui/internal/widgets/text-control.ts
+  s_745b3ddd2e4742::t_4462d3a40910a7 54-55,75-76,78,80-82,84-86,88-103,106,108-110,278,280-281
+  s_745b3ddd2e4742::t_b78e3de1fd941b 56,70,77,83,87,104-105,107,234
+docs/wren/SIGNATURES.md
+  s_745b3ddd2e4742::t_d13e8464aa3562 3479,4421
+sdk/gui/internal/widgets/property-grid.ts
+  s_745b3ddd2e4742::t_355a7305e45b3b 1301,1342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1b5175fd430eb88b0ef23ef6317c84e547010689",
+  "prompts": {},
+  "sessions": {
+    "s_745b3ddd2e4742": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17eb9-6a81-7001-952d-4a90c065f9e5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

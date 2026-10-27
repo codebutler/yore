@@ -281,6 +281,8 @@ export interface InlineParagraphGeometry {
 
 type MeasureCallback = Parameters<YogaLayoutBox["measure"]>[0] & {};
 const IDENTITY_PAINT_TRANSFORM: PaintTransform = Object.freeze([1, 0, 0, 1, 0, 0] as const);
+/** The box of a node in a hidden subtree, relative to its parent's origin. */
+const NO_BOX: Rect = Object.freeze({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
 
 /**
  * Retains one private Yoga realization per semantic identity across patches.
@@ -1498,7 +1500,9 @@ export class SceneLayout implements LaidOutScene {
         // Nothing Yoga reads changed after a sparse pass, and nothing in an
         // inline paragraph: every box is where it was, so only the restyled
         // nodes lay out anew, in the maps of the pass before (#2014).
-        const inPlace = sparse && yogaClean && !inlineTouched && !readsFlow;
+        // Not after a structural change: a box moved into a hidden subtree
+        // leaves Yoga's root clean (see `lay`), and has to be laid out anew.
+        const inPlace = sparse && structureKnown && yogaClean && !inlineTouched && !readsFlow;
         const next = inPlace ? previous : new Map<WidgetId, LaidOutNode>();
         const nextStyles = inPlace ? previousStyles : new Map<WidgetId, unknown>();
         const nextOrigins = inPlace
@@ -1515,6 +1519,14 @@ export class SceneLayout implements LaidOutScene {
             plainEqual([...floatBottoms], [...previousFloatBottoms]));
         const lay = (id: WidgetId): void => {
           const node = scene.get(id);
+          // A node in a hidden subtree has no box (CSS display: none), and is
+          // never read from Yoga: Yoga zeroes such a subtree only when it
+          // lays the subtree's root out again, and the nodes inside keep
+          // their dirty flags, so a box moved in after that stays as its
+          // removal left it (NaN) while the root reports clean (#2014).
+          const noBox = hiddenSubtree.has(id);
+          const boundsOf = (box: YogaLayoutBox) => (noBox ? NO_BOX : box.bounds());
+          const contentOf = (box: YogaLayoutBox) => (noBox ? NO_BOX : box.contentBounds());
           // What the pass before left, read before this one writes (they are
           // the same maps when it lays out in place).
           const prior = previous.get(id);
@@ -1530,15 +1542,21 @@ export class SceneLayout implements LaidOutScene {
           nextStyles.set(id, style);
           nextOrigins.set(id, { left: parentLeft, top: parentTop });
           const sameStyle = prior !== undefined && !viewport && priorStyle === style;
-          if (sameStyle && yogaClean) {
+          if (sameStyle && yogaClean && !noBox) {
             if (origin && origin.left === parentLeft && origin.top === parentTop) {
               next.set(id, prior!);
               return;
             }
           }
-          const local = this.#boxes.get(id)!.bounds();
+          const local = boundsOf(this.#boxes.get(id)!);
           if (viewport) {
-            const host = viewport.bounds();
+            // The viewport around a Window body is hidden only with what
+            // holds it (or by the window's presentation), not with the body.
+            const host =
+              (node.parent !== null && hiddenSubtree.has(node.parent)) ||
+              environment.windowPresentation?.bodyId === id
+                ? NO_BOX
+                : viewport.bounds();
             const hostLeft = parentLeft + host.left;
             const hostTop = parentTop + host.top;
             viewportRects.set(id, {
@@ -1563,7 +1581,7 @@ export class SceneLayout implements LaidOutScene {
             top = local.top + parentTop;
           if (sameStyle) {
             // Laid out from the same style into the same boxes: the same node.
-            const content = this.#boxes.get(id)!.contentBounds();
+            const content = contentOf(this.#boxes.get(id)!);
             if (
               prior.rect.left === left &&
               prior.rect.top === top &&
@@ -1594,7 +1612,7 @@ export class SceneLayout implements LaidOutScene {
             Math.abs(before.height - rect.height) > 0.001
           )
             stable = false;
-          const content = this.#boxes.get(id)!.contentBounds();
+          const content = contentOf(this.#boxes.get(id)!);
           const contentRect = {
             ...content,
             left: content.left + parentLeft,
@@ -2371,9 +2389,17 @@ export class SceneLayout implements LaidOutScene {
     }
     const sameChildren = (a: readonly YogaLayoutBox[] | undefined, b: readonly YogaLayoutBox[]) =>
       (a ?? []).length === b.length && b.every((box, index) => a![index] === box);
+    // A box no longer in the tree (its node released, or held by a released
+    // owner) still holds its Yoga children: a child moving on from it would
+    // have two owners, and Yoga then lays it out as NaN. Such a box gives
+    // its children up; it gets them back if it is attached again.
+    const orphans = [...this.#attached.keys()].filter(
+      (box) => box !== this.#rootContainingBox && !wanted.has(box),
+    );
     const restructured =
       staleBoxes.length > 0 ||
       staleViewports.length > 0 ||
+      orphans.length > 0 ||
       [...wanted].some(([box, children]) => !sameChildren(this.#attached.get(box), children));
     if (restructured) {
       // Only the boxes whose children changed are touched (#2014): the rest
@@ -2405,6 +2431,11 @@ export class SceneLayout implements LaidOutScene {
         this.#placedStyles.delete(id);
       }
       for (const [, box] of staleViewports) {
+        box.children([]);
+        this.#attached.delete(box);
+      }
+      for (const box of orphans) {
+        if (!this.#attached.has(box)) continue;
         box.children([]);
         this.#attached.delete(box);
       }

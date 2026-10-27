@@ -9,6 +9,7 @@ import { Window } from "../../gui/internal/widgets/window.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
 import { Style } from "../../gui/internal/style.ts";
 import { Color } from "../../std/color.ts";
+import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { plainEqual } from "./plain-equal.ts";
@@ -236,11 +237,18 @@ test("an incremental layout equals a fresh one after every kind of change", () =
   }
 });
 
-test("a window with inline runs, a float, an image and nested scrollers stays exact under every kind of change", () => {
+/** A window with inline runs, a float, an image, nested scrollers, a
+ *  released owner and a hidden subtree, laid out after every kind of change
+ *  and mixes of them. With a `flow` container no flush may skip a node;
+ *  without one, most flushes visit only what changed (#2014). */
+function mixedWindow(withFlow: boolean) {
   const inlineRuns = [new Text("one ").style("inline"), new Text("two three").style("inline")];
   const paragraph = new Box().children(inlineRuns);
   const float = new Box().w(40).h(40).floatSide("left");
-  const flow = new Box().textFlow().children([float, new Text("Text that wraps beside a float.")]);
+  const flow = (withFlow ? new Box().textFlow() : new Box().flexCol()).children([
+    float,
+    new Text("Text that wraps beside a float."),
+  ]);
   const image = new Image().w(48);
   const innerRows = Array.from({ length: 8 }, (_, i) => new Text(`inner ${i}`));
   const inner = new Box().h(60).scrollY().children(innerRows);
@@ -261,11 +269,17 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     new Text("fixed").w(40),
   ];
   const sized = new Box().w(200).h(40).flexRow().wrap().children(sizedChildren);
+  // A child that wanders between an owner that leaves the tree and comes
+  // back, and a subtree that is hidden and shown.
+  const wanderer = new Box().w(30).h(12).child(new Text("w"));
+  const holder = new Box().w(60).h(20).child(wanderer);
+  const den = new Box().w(60).h(20);
+  const shelter = new Box().hidden(true).child(den);
   const outer = new Box()
     .flexCol()
     .grow()
     .scrollY()
-    .children([paragraph, flow, image, inner, row, sized]);
+    .children([paragraph, flow, image, inner, row, sized, holder, shelter]);
   const window = new Window({ frame: { name: "Mixed", width: 360, height: 300 } }).child(outer);
   const scene = new RetainedScene(frameOf(window).snapshot());
   const state = {
@@ -448,6 +462,52 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
       },
     ],
     [
+      "release and return",
+      () => {
+        // The owner leaves the tree with whatever it holds, or comes back.
+        const before = scene.revision;
+        const children = scene.get(outer.id).children;
+        if (children.includes(holder.id))
+          scene.apply([{ type: "release", id: holder.id, preserve: true }]);
+        else
+          scene.apply([
+            { type: "children", id: outer.id, children: [...children.map(held), held(holder.id)] },
+          ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "wander",
+      () => {
+        // To the other owner, out of its current one (detached or not):
+        // into the hidden subtree, or back to the owner that may be gone.
+        const before = scene.revision;
+        const to = scene.get(wanderer.id).parent === den.id ? holder : den;
+        scene.apply([
+          {
+            type: "children",
+            id: to.id,
+            children: [...scene.get(to.id).children.map(held), held(wanderer.id)],
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "shelter",
+      () => {
+        const before = scene.revision;
+        scene.apply([
+          {
+            type: "layout",
+            id: shelter.id,
+            changes: { hidden: !scene.get(shelter.id).state.layout.hidden },
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
       "container width",
       () => {
         const before = scene.revision;
@@ -543,8 +603,12 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
       if (count > 1) mixed++;
       told = random(5) > 0;
       layout.flush(scene, env());
-      if (layout.lastFlushStyled < scene.size) reused++;
-      if (layout.lastFlushVisited < scene.size) sparse++;
+      // Against the nodes laid out, not the scene (which keeps released
+      // ones): a full pass visits every attached node.
+      let attached = 0;
+      scene.walk(() => attached++);
+      if (layout.lastFlushStyled < attached) reused++;
+      if (layout.lastFlushVisited < attached) sparse++;
       const fresh = new SceneLayout();
       try {
         fresh.flush(scene, env());
@@ -559,13 +623,25 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     }
     for (const [name] of kinds)
       expect({ name, ran: (ran.get(name) ?? 0) >= 5 }).toEqual({ name, ran: true });
-    // Not vacuous: most steps reused most styles, and many mixed kinds.
+    // Not vacuous: most steps reused most styles, many mixed kinds, and
+    // without a flow container most flushes visited only what changed.
     expect(reused).toBeGreaterThan(160);
     expect(mixed).toBeGreaterThan(60);
-    expect(sparse).toBeGreaterThan(60);
+    if (withFlow) expect(sparse).toBe(0);
+    else expect(sparse).toBeGreaterThan(60);
+    return sparse;
   } finally {
     layout.dispose();
   }
+}
+
+test("a window with a flow container stays exact under every kind of change", () => {
+  mixedWindow(true);
+});
+
+test("a window without one visits only what changed, and stays exact under every kind of change", () => {
+  const sparse = mixedWindow(false);
+  console.log(`[scene-layout-incremental] sparse flushes: ${sparse} of 320`);
 });
 
 test("a transition started earlier in a flush is presented, not skipped, in a later pass", () => {
@@ -624,5 +700,51 @@ test("a transition started earlier in a flush is presented, not skipped, in a la
     expect(layout.get(tile.id).paint.background).not.toEqual(halfway);
   } finally {
     layout.dispose();
+  }
+});
+
+test("a retained child moved out of a released owner into a hidden subtree lays out finite", () => {
+  // The kernel's batches, applied as they come: `a` leaves the tree with its
+  // child, then the child moves into a hidden subtree. A released owner kept
+  // its Yoga child, which then had two owners and laid out as NaN (#2014).
+  const child = new Box().w(40).h(20).child(new Text("abc"));
+  const a = new Box().w(100).h(100).child(child);
+  const b = new Box().w(100).h(100);
+  const hidden = new Box().hidden(true).child(b);
+  const root = new Box().w(400).h(400).flexRow().children([a, hidden]);
+  const renderer = new RecordingRenderer();
+  const mounted = root.mount(renderer, "test");
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const layout = new SceneLayout();
+  const step = () => {
+    root.flush();
+    for (const patches of renderer.batches.splice(0)) scene.apply(patches);
+    layout.flush(scene, environment(state));
+    const fresh = new SceneLayout();
+    try {
+      fresh.flush(scene, environment(state));
+      const attached: WidgetId[] = [];
+      scene.walk((node) => attached.push(node.id));
+      for (const id of attached)
+        expect({ id, rect: layout.get(id).rect }).toEqual({ id, rect: fresh.get(id).rect });
+    } finally {
+      fresh.dispose();
+    }
+  };
+  try {
+    step();
+    root.remove(a);
+    step();
+    b.child(child);
+    step();
+    expect(layout.get(child.id).rect).toMatchObject({ width: 0, height: 0 });
+    // Back out of the hidden subtree into a visible owner: laid out again.
+    root.child(child);
+    step();
+    expect(layout.get(child.id).rect).toMatchObject({ width: 40, height: 20 });
+  } finally {
+    layout.dispose();
+    mounted.unmount();
   }
 });

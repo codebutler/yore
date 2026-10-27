@@ -49,7 +49,7 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     if (i % 7 === 0) tile.shadow(Color.rgb(0, 0, 0), 2, 3, 6, 1);
     return tile;
   });
-  const grid = new Box().flexRow().wrap().h(70).scrollY().children(tiles);
+  const grid = new Box().flexRow().wrap().h(150).scrollY().children(tiles);
   const rotated = new Box()
     .w(30)
     .h(30)
@@ -144,19 +144,6 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     }
     // Every tile repainted in part; the rotated one could not be bounded.
     expect(partial).toBe(24);
-    // A layout that only moved some nodes (the grid scrolled): their old
-    // and new places are repainted, and the rest of the window is kept.
-    let scrolled = 0;
-    for (const top of [12, 40, 7, 0]) {
-      culls.length = 0;
-      tree.scrollTo(grid.id, 0, top);
-      const repainted = pixels();
-      if (culls.some((cull) => cull !== undefined)) scrolled++;
-      tree.invalidate();
-      const full = pixels();
-      expect({ top, same: Buffer.compare(repainted, full) === 0 }).toEqual({ top, same: true });
-    }
-    expect(scrolled).toBe(4);
   } finally {
     mounted.dispose();
     text.dispose();

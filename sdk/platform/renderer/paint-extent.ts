@@ -8,7 +8,7 @@
 // or an animation on the node or an ancestor — is unbounded, and a repaint
 // that needs it repaints the whole window.
 
-import type { LaidOutNode, LaidOutScene } from "./scene-layout.ts";
+import type { LaidOutScene } from "./scene-layout.ts";
 import type { RetainedScene } from "./retained-scene.ts";
 import type { PaintState, Rect, WidgetId } from "./types.ts";
 
@@ -61,11 +61,10 @@ export function rectsMeet(a: Rect, b: Rect): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
-/** How far a node paints outside its box (a node whose kind is no longer
- *  known is taken to be a check control, the widest). */
-function overhang(kind: string | undefined, style: PaintState): number {
+/** How far a node paints outside its box. */
+function overhang(kind: string, style: PaintState): number {
   let by = EDGE;
-  if (kind === undefined || kind === "checkbox" || kind === "radio") by = Math.max(by, CHECK_RING);
+  if (kind === "checkbox" || kind === "radio") by = Math.max(by, CHECK_RING);
   const outline = style.outline;
   if (outline && outline !== "none")
     by = Math.max(by, EDGE + Math.max(0, outline.offset + outline.width));
@@ -96,19 +95,8 @@ function identity(transform: readonly number[]): boolean {
   );
 }
 
-/** Where one laid-out node itself painted, its descendants aside: absent
- *  when it painted nothing, null when a transform or an animation moved it. */
-export function ownPaintExtent(
-  kind: string | undefined,
-  item: LaidOutNode,
-): PaintExtent | undefined {
-  if (item.layout.hidden || item.paint.visibility === "hidden") return undefined;
-  if (!identity(item.transform) || item.paint.animation !== undefined) return null;
-  return expand(item.rect, overhang(kind, item.paint));
-}
-
 /** Whether the painter clips this node's children to its box. */
-export function clipsChildren(layout: { overflowX?: string; overflowY?: string }): boolean {
+function clipsChildren(layout: { overflowX?: string; overflowY?: string }): boolean {
   const clips = (value: string | undefined) =>
     value === "hidden" || value === "auto" || value === "scroll";
   return clips(layout.overflowX) || clips(layout.overflowY);

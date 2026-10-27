@@ -157,14 +157,7 @@ import {
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
-import {
-  clipsChildren,
-  ownPaintExtent,
-  paintExtents,
-  unionRects,
-  type PaintCull,
-  type PaintExtent,
-} from "./paint-extent.ts";
+import { paintExtents, unionRects, type PaintCull, type PaintExtent } from "./paint-extent.ts";
 import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
 import { printPalette, resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
@@ -1019,57 +1012,6 @@ export class SkiaTree {
     return extents.map.get(id);
   }
 
-  /** Each node's laid-out object when the cached raster was last painted
-   *  whole or in part: a layout that changed only some of them damages only
-   *  those (an unchanged node keeps its object). */
-  #pictureNodes: Map<WidgetId, LaidOutNode> | null = null;
-
-  #laidOutNodes(): Map<WidgetId, LaidOutNode> {
-    const nodes = new Map<WidgetId, LaidOutNode>();
-    this.scene.walk((node) => {
-      if (this.layout.has(node.id)) nodes.set(node.id, this.layout.get(node.id));
-    });
-    return nodes;
-  }
-
-  /** What changed between the cached raster's layout and the shown one: the
-   *  old box of every node whose laid-out object changed or went away, and
-   *  the extent of every one that changed or came. Null damage when one
-   *  cannot be bounded (a transform). Public for its tests. */
-  layoutDamage(): { damage: Rect | null | undefined; nodes: Map<WidgetId, LaidOutNode> } {
-    const before = this.#pictureNodes!;
-    const nodes = this.#laidOutNodes();
-    let damage: Rect | undefined;
-    let unbounded = false;
-    const add = (rect: Rect | null | undefined) => {
-      if (rect === undefined) return;
-      if (rect === null) unbounded = true;
-      else damage = damage ? unionRects(damage, rect) : rect;
-    };
-    for (const [id, now] of nodes) {
-      const was = before.get(id);
-      if (was === now) continue;
-      // Its whole subtree now (opacity and clips reach descendants), and
-      // where it was: descendants that moved changed objects themselves.
-      add(this.#paintExtent(id));
-      if (was) {
-        // A node that starts or stops clipping changes where its unchanged
-        // descendants show, outside either box.
-        if (clipsChildren(was.layout) !== clipsChildren(now.layout)) unbounded = true;
-        add(ownPaintExtent(this.scene.get(id).kind, was));
-      }
-      if (unbounded) return { damage: null, nodes };
-    }
-    for (const [id, was] of before) {
-      if (nodes.has(id)) continue;
-      // Gone: where it was painted. Under a transform that place is unknown.
-      if (this.#paintExtent(this.scene.rootId) === null) return { damage: null, nodes };
-      add(ownPaintExtent(this.scene.has(id) ? this.scene.get(id).kind : undefined, was));
-      if (unbounded) return { damage: null, nodes };
-    }
-    return { damage, nodes };
-  }
-
   /** Where the damaged nodes paint: a rect, null when one cannot be bounded,
    *  or undefined when none of them paints any more. */
   #damageRect(): Rect | null | undefined {
@@ -1146,27 +1088,7 @@ export class SkiaTree {
       focusVisible: this.focusVisible,
       active: this.active,
     };
-    let unchanged = plainEqual(inputs, this.#pictureInputs);
-    // Only the shown layout changed (a threaded window's layout landed, a
-    // flush that restyled a few nodes): the nodes it changed are damage, and
-    // the raster is current as of this layout once they are repainted.
-    let laidOut: Rect | undefined;
-    if (
-      !unchanged &&
-      this.cachedPicture !== null &&
-      !this.#pictureStale &&
-      this.#pictureBacking !== null &&
-      this.#pictureNodes !== null &&
-      plainEqual({ ...inputs, layout: 0 }, { ...(this.#pictureInputs as object), layout: 0 })
-    ) {
-      const changed = this.layoutDamage();
-      if (changed.damage !== null) {
-        unchanged = true;
-        laidOut = changed.damage;
-        this.#pictureInputs = plainClone(inputs);
-        this.#pictureNodes = changed.nodes;
-      }
-    }
+    const unchanged = plainEqual(inputs, this.#pictureInputs);
     this.#pictureMisses = unchanged ? 0 : this.#pictureMisses + 1;
     const direct =
       !pictureCachingEnabled() ||
@@ -1186,16 +1108,14 @@ export class SkiaTree {
       return;
     }
     let reuse = this.cachedPicture !== null && unchanged && !this.#pictureStale;
-    if (reuse && (this.#damaged.size || laidOut)) {
-      const nodes = this.#damageRect();
-      const damage =
-        nodes === null ? null : nodes && laidOut ? unionRects(nodes, laidOut) : (nodes ?? laidOut);
+    if (reuse && this.#damaged.size) {
+      const damage = this.#damageRect();
       const backing = this.#pictureBacking;
       if (damage === undefined) this.#damaged.clear();
       else if (damage === null || !backing) reuse = false;
       else {
-        // Only those nodes changed: repaint their extents in the cached
-        // raster, skipping every subtree that cannot reach them.
+        // Only the damaged nodes changed: repaint their extents in the
+        // cached raster, skipping every subtree that cannot reach them.
         this.#repaintDamage(backing, damage, origin, scale, paint);
         noteWindowPicture(this.scene.rootId, "damaged");
         windowPictures.touch(this);
@@ -1298,7 +1218,6 @@ export class SkiaTree {
           }
         }
         this.#pictureInputs = plainClone(inputs);
-        this.#pictureNodes = this.#laidOutNodes();
         this.#damaged.clear();
         noteWindowPicture(this.scene.rootId, "recorded");
         completed = true;

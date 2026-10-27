@@ -18,6 +18,7 @@ import { ThreadedSceneLayout } from "./threaded-scene-layout.ts";
 import { endLayoutThreads } from "./skia-layout-thread.ts";
 import { hitDebugEnabled, resetHitDebugForTests } from "./skia-hit-debug.ts";
 import { transformPoint } from "./paint-transform.ts";
+import type { WidgetId } from "./types.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -406,6 +407,258 @@ for (const [name, transform, scrolled] of [
     }
   }, 60_000);
 }
+
+/** An independent, slightly displaced point forces #pointHit to walk. A
+ * stationary hit after a mutation must agree with that fresh walk. The
+ * separate hit-debug case above proves the distant-restyle control reuses. */
+test("threaded stationary hit reuse agrees with a fresh walk across scene mutations", async () => {
+  const base = () =>
+    new Box()
+      .relative()
+      .w(190)
+      .h(105)
+      .background(Color.rgb(230, 230, 230));
+  const tile = () => new Box().absolute().left(0).top(0).w(40).h(40);
+  type Case = {
+    name: string;
+    content: Box;
+    pointNode: Box;
+    mutate: () => void;
+    shift?: { x: number; y: number };
+    before?: (host: ReturnType<typeof fixture>) => Promise<void>;
+  };
+  const cases: Case[] = [];
+  {
+    const content = base();
+    const inner = new Box().relative().w(40).h(40).rotate(15);
+    const scaled = new Box().relative().w(60).h(60).scale(1.3).child(inner);
+    const holder = new Box().absolute().left(25).top(15).w(70).h(70).translate(30, 0).child(scaled);
+    content.child(holder);
+    cases.push({
+      name: "nested translate scale rotate",
+      content,
+      pointNode: inner,
+      mutate: () => inner.child(tile()),
+    });
+  }
+  {
+    const content = base();
+    const holder = new Box().absolute().left(20).top(10).w(40).h(40).translate(45, 0).clip();
+    content.child(holder);
+    cases.push({
+      name: "child protrudes beyond translated clip",
+      content,
+      pointNode: holder,
+      shift: { x: 30, y: 0 },
+      mutate: () => holder.child(tile().left(40)),
+    });
+  }
+  {
+    const content = base();
+    const marker = new Box().absolute().left(70).top(20).w(40).h(40);
+    content.child(marker);
+    cases.push({
+      name: "new parent and child in one flush",
+      content,
+      pointNode: marker,
+      mutate: () => content.child(new Box().absolute().left(70).top(20).w(40).h(40).child(tile())),
+    });
+  }
+  {
+    const content = base();
+    const parent = new Box().absolute().left(30).top(15).w(50).h(50).relative().scale(1.4);
+    content.child(parent);
+    cases.push({
+      name: "grandchild under new scaled parent",
+      content,
+      pointNode: parent,
+      mutate: () => parent.child(new Box().relative().w(40).h(40).child(tile())),
+    });
+  }
+  for (const translated of [false, true]) {
+    const content = base();
+    const parent = new Box().absolute().left(25).top(15).w(50).h(50).relative();
+    if (translated) parent.translate(35, 0);
+    const a = tile().background(Color.rgb(170, 40, 40));
+    const b = tile().background(Color.rgb(40, 40, 170));
+    parent.children([a, b]);
+    content.child(parent);
+    cases.push({
+      name: `overlap z-order ${translated ? "translated send-back" : "plain bring-front"}`,
+      content,
+      pointNode: a,
+      mutate: () => (translated ? b.sendToBack() : a.bringToFront()),
+    });
+  }
+  {
+    const content = base();
+    const parent = new Box().absolute().left(25).top(15).w(50).h(50).relative();
+    const a = tile();
+    const b = tile();
+    parent.children([a, b]);
+    content.child(parent);
+    cases.push({
+      name: "overlap child-list reorder",
+      content,
+      pointNode: a,
+      mutate: () => parent.children([b, a]),
+    });
+  }
+  {
+    const content = base().flexRow();
+    const first = new Box().w(70).h(40);
+    const second = new Box().w(40).h(40);
+    content.children([first, second]);
+    cases.push({
+      name: "layout-only flex sibling move",
+      content,
+      pointNode: first,
+      shift: { x: 15, y: 0 },
+      mutate: () => first.w(25),
+    });
+  }
+  for (const [name, change] of [
+    ["unpainted pointer-events", (node: Box) => node.pointerEvents("none")],
+    ["unpainted inert", (node: Box) => node.inert()],
+    ["unpainted hidden", (node: Box) => node.hidden()],
+    ["unpainted move", (node: Box) => node.left(95)],
+  ] as const) {
+    const content = base();
+    const target = tile().left(30).top(15);
+    content.child(target);
+    cases.push({ name, content, pointNode: target, mutate: () => change(target) });
+  }
+  for (const [name, initial, change] of [
+    [
+      "unpainted pointer-events restored",
+      (node: Box) => node.pointerEvents("none"),
+      (node: Box) => node.pointerEvents("auto"),
+    ],
+    ["unpainted inert restored", (node: Box) => node.inert(), (node: Box) => node.inert(false)],
+    ["unpainted hidden restored", (node: Box) => node.hidden(), (node: Box) => node.hidden(false)],
+    ["unpainted move restored", (node: Box) => node.left(95), (node: Box) => node.left(30)],
+  ] as const) {
+    const content = base();
+    const target = tile().left(30).top(15);
+    initial(target);
+    content.child(target);
+    const marker = new Box().absolute().left(30).top(15).w(40).h(40).pointerEvents("none");
+    content.child(marker);
+    cases.push({ name, content, pointNode: marker, mutate: () => change(target) });
+  }
+  {
+    const content = base();
+    const parent = new Box().absolute().left(25).top(15).w(50).h(50).relative();
+    const target = tile().translate(25, 0);
+    parent.child(target);
+    content.child(parent);
+    cases.push({
+      name: "transformed target removal",
+      content,
+      pointNode: target,
+      mutate: () => parent.children([]),
+    });
+  }
+  {
+    const content = base();
+    const scroller = new Box().w(150).h(70).scrollY();
+    const tall = new Box().relative().w(150).h(160);
+    const rotated = new Box().absolute().left(25).top(55).w(40).h(40).relative().rotate(15);
+    tall.child(rotated);
+    scroller.child(tall);
+    content.child(scroller);
+    cases.push({
+      name: "rotated child in scrolled ancestor",
+      content,
+      pointNode: rotated,
+      before: async (host) => {
+        scroller.scrollTo(0, 30);
+        await host.draw();
+      },
+      mutate: () => rotated.child(tile()),
+    });
+  }
+  {
+    const content = base();
+    const scroller = new Box().w(150).h(70).scrollY();
+    const tall = new Box().relative().w(150).h(180);
+    const rotated = new Box().absolute().left(25).top(55).w(40).h(40).rotate(15);
+    tall.child(rotated);
+    scroller.child(tall);
+    content.child(scroller);
+    cases.push({
+      name: "scroll rotated hit away",
+      content,
+      pointNode: rotated,
+      before: async (host) => {
+        scroller.scrollTo(0, 30);
+        await host.draw();
+      },
+      mutate: () => scroller.scrollTo(0, 100),
+    });
+  }
+  {
+    const content = base();
+    const near = tile().left(30).top(15);
+    const far = tile().left(110).top(15);
+    content.children([near, far]);
+    cases.push({
+      name: "sibling transform moves under pointer",
+      content,
+      pointNode: near,
+      mutate: () => far.translate(-80, 0),
+    });
+  }
+  {
+    const content = base();
+    const near = tile().left(30).top(15);
+    const far = tile().left(130).top(15);
+    content.children([near, far]);
+    cases.push({
+      name: "distant restyle control",
+      content,
+      pointNode: near,
+      mutate: () => far.background(Color.rgb(40, 130, 200)),
+    });
+  }
+  for (const scenario of cases) {
+    const root = new Window({ frame: { name: scenario.name, width: 220, height: 160 } }).child(
+      scenario.content,
+    );
+    const host = fixture(root);
+    try {
+      await host.draw();
+      await scenario.before?.(host);
+      const rect = host.tree.layout.get(scenario.pointNode.id).rect;
+      let point = {
+        x: rect.left + rect.width / 2 + (scenario.shift?.x ?? 0),
+        y: rect.top + rect.height / 2 + (scenario.shift?.y ?? 0),
+      };
+      for (
+        let id: WidgetId | null = scenario.pointNode.id;
+        id !== null;
+        id = host.tree.scene.get(id).parent
+      )
+        point = transformPoint(host.tree.layout.get(id).transform, point);
+      host.renderer.pointer(host.tree, { type: "move", ...point, pointerId: 94 });
+      await host.draw();
+      scenario.mutate();
+      scenario.content.flush();
+      await host.draw();
+      const reused = host.tree.presentationPath[0];
+      host.renderer.pointer(host.tree, {
+        type: "move",
+        x: point.x + 0.01,
+        y: point.y,
+        pointerId: 94,
+      });
+      await host.draw();
+      expect(host.tree.presentationPath[0]).toBe(reused);
+    } finally {
+      host.dispose();
+    }
+  }
+}, 120_000);
 
 test("threaded sparse changes preserve pixels across order, lifetime and geometry changes", async () => {
   const a = new Box()

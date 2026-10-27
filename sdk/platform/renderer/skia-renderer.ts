@@ -1259,6 +1259,9 @@ export class SkiaTree {
       if (!outside(oldExtent === null ? projectedSubtree(id, true) : oldExtent)) return false;
       return outside(projectedSubtree(id, false));
     };
+    // Keep these scene-input checks in sync with #admits, #containsSelf and
+    // #pointHit. The threaded hit oracle tests compare reuse with a fresh
+    // walk after each kind of scene and layout mutation.
     for (const id of sceneChanged) {
       const was = beforeScene.get(id);
       const now = this.scene.has(id) ? this.scene.get(id) : null;
@@ -4579,6 +4582,7 @@ export class SkiaWidgetRenderer
 
   /** The per-node half of eligibility: what excludes a node and its subtree. */
   #admits(tree: SkiaTree, id: WidgetId, presentation: boolean): boolean {
+    // Hit inputs here must also invalidate hitUnchangedOutsideChanges.
     const node = tree.scene.get(id);
     // A threaded window's node with no layout yet is judged by its authored
     // state: resolution can add a `hidden` (frame chrome, a shaded body),
@@ -4601,6 +4605,8 @@ export class SkiaWidgetRenderer
    * every node's ancestry.
    */
   #pointHit(tree: SkiaTree, x: number, y: number, presentation: boolean): WidgetId | null {
+    // Keep every new hit input here and in #containsSelf in sync with
+    // hitUnchangedOutsideChanges; its spatial reuse skips this walk.
     if (!tree.visible || !tree.scene.has(tree.scene.rootId)) return null;
     const sceneRevision = tree.scene.revision;
     const hitRevision = tree.hitRevision;
@@ -4719,6 +4725,8 @@ export class SkiaWidgetRenderer
     item: LaidOutNode,
     point: { x: number; y: number },
   ): boolean {
+    // Keep hit geometry and special shapes here in sync with
+    // hitUnchangedOutsideChanges before allowing spatial reuse.
     if (node.kind === "window-body") {
       const rect = tree.layout.windowBodyViewport(node.id);
       return (

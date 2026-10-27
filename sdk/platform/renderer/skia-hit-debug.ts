@@ -12,7 +12,7 @@ interface HitStats {
 
 let stats: HitStats | null | undefined;
 
-/** Re-read the storage flag after a test's scoped storage binding changes. */
+/** @internal Test-only hook: re-read the flag after scoped storage changes. */
 export function resetHitDebugForTests(): void {
   stats = undefined;
   delete (globalThis as { yoreSkiaHits?: unknown }).yoreSkiaHits;

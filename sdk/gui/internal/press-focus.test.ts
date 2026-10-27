@@ -10,6 +10,7 @@ import { Button } from "./widgets/button.ts";
 import { Input } from "./widgets/input.ts";
 import { VectorCanvas } from "./widgets/vector-canvas.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
+import { Window } from "./widgets/window.ts";
 
 const sample = (down: boolean) => ({
   pointerId: 1,
@@ -107,6 +108,17 @@ test("a widget that declares editing operations is a focus stop that takes the p
   surface.editOperations([]);
   expect(widgetKernel(surface).state.control.pressFocus).toBe("take");
   expect(widgetKernel(surface).state.control.focusStop).toBe(true);
+});
+
+test("a window that answers editing commands (a document's history) stays out of the Tab order", () => {
+  const win = new Window({ frame: { name: "doc" } });
+  win.editOperations(["undo", "redo"]);
+  const { control, semantics } = widgetKernel(win).state;
+  expect([control.focusStop, control.pressFocus, semantics.focusable]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });
 
 test("declaring editing operations leaves what the widget set for itself alone", () => {

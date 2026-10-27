@@ -816,8 +816,11 @@ export class Widget extends WidgetNode {
    *  not move the widget in and out of the Tab order. Whatever the widget set
    *  for itself (a focus stop, a `keep` press, focusability) is left alone. */
   #takeEditFocus(): void {
-    // The window's own fallback is its frame, not a focus stop.
-    if (this.#editFocus || this.kind === "application-window") return;
+    // The window's own fallback (a document's history) is its frame, not a
+    // focus stop: neither the frame nor the content root a program composes
+    // (`Window`, kind "window-body") joins the Tab order or takes presses.
+    if (this.#editFocus || this.kind === "application-window" || this.kind === "window-body")
+      return;
     this.#editFocus = true;
     const { control, semantics } = widgetKernel(this).state;
     if (control.focusStop !== true) this.control({ focusStop: true });

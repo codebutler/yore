@@ -22,6 +22,12 @@ import { Widget, accentColor } from "./widget.ts";
 /** Which way a Repeater stacks its rows. */
 export type RepeaterDirection = "column" | "row";
 
+interface RepeaterFrame {
+  frame: Box;
+  row: WidgetNode;
+  index: number;
+}
+
 /**
  * A list of rows the program builds itself: one child per item, laid out
  * top to bottom (or left to right), with an empty note while there are
@@ -66,7 +72,7 @@ export class Repeater extends Widget {
   readonly #lazyCount = signal(0);
   readonly #selectedLazyIndex = signal<number | null>(null);
   #spacer: Box | null = null;
-  #frames: Array<{ frame: Box; row: WidgetNode; index: number }> = [];
+  #frames: RepeaterFrame[] = [];
   #visibleRows: WidgetNode[] = [];
   #windowEnd = 0;
   #scrollTop = 0;
@@ -121,9 +127,7 @@ export class Repeater extends Widget {
     this.onScrollEvent((event) => {
       if (!this.#virtual || event.id !== this.id) return;
       this.#scrollTop = Math.max(0, event.top);
-      this.#viewportHeight = event.height;
       this.#scrollLeft = Math.max(0, event.left);
-      this.#viewportWidth = event.width;
       this.#renderWindow();
     });
     this.onResize((event) => {
@@ -230,22 +234,35 @@ export class Repeater extends Widget {
     const start = Math.max(0, first - 4);
     const end = Math.min(this.#rowCount(), last + 5);
     this.#windowEnd = end;
-    if (
-      this.#frames.length === end - start &&
-      this.#frames.every(
-        ({ row, index }, offset) =>
-          index === start + offset && (this.#lazyItems !== null || row === this.#allRows[index]),
-      )
-    ) {
-      this.#frames.forEach(({ frame }, offset) =>
-        horizontal
-          ? frame.left(this.#offset(start + offset))
-          : frame.top(this.#offset(start + offset)),
-      );
-      return;
+    const retained = new Map<number, RepeaterFrame>();
+    for (const entry of this.#frames) {
+      const { frame, row, index } = entry;
+      if (
+        frame.lifecycle !== "disposed" &&
+        index >= start &&
+        index < end &&
+        (this.#lazyItems !== null || row === this.#allRows[index])
+      ) {
+        retained.set(index, entry);
+        continue;
+      }
+      if (frame.lifecycle !== "disposed") {
+        frame.remove(row);
+        frame.dispose();
+      }
+      if (this.#lazyItems && row.lifecycle !== "disposed") row.dispose();
     }
-    this.#releaseFrames();
+    this.#frames = [];
+    this.#visibleRows = [];
     for (let index = start; index < end; index++) {
+      const existing = retained.get(index);
+      if (existing) {
+        if (horizontal) existing.frame.left(this.#offset(index));
+        else existing.frame.top(this.#offset(index));
+        this.#frames.push(existing);
+        this.#visibleRows.push(existing.row);
+        continue;
+      }
       const row = this.#lazyItems
         ? this.#makeRow!(this.#lazyItems[index], index)
         : this.#allRows[index]!;
@@ -424,8 +441,7 @@ export class Repeater extends Widget {
 
   /** Replaces the rows with data and an on-request row builder. The builder
    * runs only for the visible window; rows are disposed on exit. The eager
-   * child API remains available separately for callers that own row widgets.
-   * @wren-hidden The worker VM cannot answer a synchronous widget factory. */
+   * child API remains available separately for callers that own row widgets. */
   data<T>(items: readonly T[], makeRow: (item: T, index: number) => WidgetNode): this {
     const started = performance.now();
     this.#releaseFrames();

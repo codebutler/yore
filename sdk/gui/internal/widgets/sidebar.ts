@@ -320,7 +320,7 @@ export class Sidebar extends Widget {
       );
     } else if (item.count === undefined && !item.badgeCount && !item.trailing && !item.trailingIcon)
       row.text(item.label);
-    else row.child(new Text(item.label));
+    else row.child(new Text(item.label).style("inline").clip().ellipsis().nowrap());
     if (item.count !== undefined) {
       row.child(new Text(String(item.count)).opacity(0.55).tabularNums().size(11));
     }

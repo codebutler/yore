@@ -146,3 +146,38 @@ test("data-backed repeaters build a bounded window and release rows on long scro
   expect(list.childNodes[0]!.childNodes.length).toBeLessThan(30);
   mounted.dispose();
 });
+
+test("data-backed repeaters keep overlapping rows through 200 one-row scrolls", () => {
+  const made: Box[] = [];
+  const list = new Repeater().h(200).scrollY().gap(4);
+  list.data(
+    Array.from({ length: 100_000 }, (_, index) => index),
+    () => {
+      const row = new Box().h(24);
+      made.push(row);
+      return row;
+    },
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "sustained-repeater");
+  renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+  const firstWindow = made.length;
+  const retained = list.childNodes[0]!.childNodes[5];
+  let maxPerStep = 0;
+  for (let step = 1; step <= 200; step++) {
+    const before = made.length;
+    renderer.emit({
+      type: "scroll",
+      id: list.id,
+      left: 0,
+      top: step * 28,
+      width: 320,
+      height: 2_800_000,
+    });
+    maxPerStep = Math.max(maxPerStep, made.length - before);
+    if (step === 1) expect(list.childNodes[0]!.childNodes).toContain(retained!);
+  }
+  expect(maxPerStep).toBeLessThanOrEqual(2);
+  expect(made.length).toBeLessThan(firstWindow + 400);
+  mounted.dispose();
+});

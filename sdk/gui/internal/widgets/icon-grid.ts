@@ -144,6 +144,12 @@ interface IconGridRecord {
   readonly lazy?: boolean;
 }
 
+interface IconGridFrame {
+  frame: Box;
+  record: IconGridRecord;
+  index: number;
+}
+
 interface IconGridMarquee {
   readonly overlay: Box;
   readonly startX: number;
@@ -196,11 +202,11 @@ export class IconGrid extends Widget {
   readonly #ordered: IconGridRecord[] = [];
   #virtual = false;
   #spacer: Box | null = null;
-  #frames: Array<{ frame: Box; record: IconGridRecord }> = [];
+  #frames: IconGridFrame[] = [];
   readonly #pendingTiles = new Set<string>();
   readonly #tileNeeded: Array<(id: string, tile: Widget) => void> = [];
   #itemNeeded: ((id: string, opts: IconGridTileOptions) => Widget) | null = null;
-  readonly #heldTiles = new Set<string>();
+  readonly #heldTiles = new Map<string, number>();
   #viewportWidth = 320;
   #viewportHeight = 200;
   #tileRowHeight = 32;
@@ -257,9 +263,13 @@ export class IconGrid extends Widget {
         if (event.id !== this.id) return;
         this.#scrollLeft = event.left;
         this.#scrollTop = event.top;
-        this.#viewportWidth = event.width;
-        this.#viewportHeight = event.height;
         this.#renderWindow();
+        flagLog("yore.collections.itemDebug", "collections-items", "IconGrid.scroll", {
+          top: event.top,
+          scrollHeight: event.height,
+          viewportHeight: this.#viewportHeight,
+          realized: this.#frames.length,
+        });
       })
       .onResize((event) => {
         if (event.id !== this.id) return;
@@ -328,8 +338,7 @@ export class IconGrid extends Widget {
 
   /** Replaces the grid with keyed data. Only visible items ask `makeContent`
    * for a widget; that widget is disposed when it leaves the window. Keep
-   * item state in the data, since a later visit makes a fresh widget.
-   * @wren-hidden The worker VM cannot answer a synchronous widget factory. */
+   * item state in the data, since a later visit makes a fresh widget. */
   data<T extends IconGridTileOptions>(
     items: readonly T[],
     makeContent: (id: string, opts: T) => Widget,
@@ -401,11 +410,11 @@ export class IconGrid extends Widget {
   }
 
   #releaseFrames(): void {
-    const held: Array<{ frame: Box; record: IconGridRecord }> = [];
-    for (const { frame, record } of this.#frames) {
+    const held: IconGridFrame[] = [];
+    for (const { frame, record, index } of this.#frames) {
       if (frame.lifecycle === "disposed") continue;
       if (this.#heldTiles.has(record.opts.id)) {
-        held.push({ frame, record });
+        held.push({ frame, record, index });
         continue;
       }
       if (record.tile) frame.remove(record.tile);
@@ -445,6 +454,7 @@ export class IconGrid extends Widget {
 
   #renderWindow(): void {
     if (!this.#virtual || !this.#spacer) return;
+    this.#sizeSpacer();
     const columns = this.#columns();
     const firstRow = Math.max(0, Math.floor(this.#scrollTop / this.#tileRowHeight) - 1);
     const lastRow = Math.min(
@@ -453,34 +463,37 @@ export class IconGrid extends Widget {
     );
     const start = firstRow * columns;
     const end = Math.min(this.#ordered.length, lastRow * columns);
-    if (
-      this.#frames.length === end - start &&
-      this.#frames.every(({ record }, offset) => record === this.#ordered[start + offset])
-    ) {
-      this.#frames.forEach(({ frame }, offset) => {
-        const index = start + offset;
-        frame.left(10 + (index % columns) * (this.#tileWidth + 8));
-        frame.top(10 + Math.floor(index / columns) * this.#tileRowHeight);
-      });
-      return;
+    const retained = new Map<number, IconGridFrame>();
+    const held: IconGridFrame[] = [];
+    for (const entry of this.#frames) {
+      const { frame, record, index } = entry;
+      if (frame.lifecycle === "disposed") continue;
+      const current = this.#ordered[index] === record;
+      if (current && index >= start && index < end) retained.set(index, entry);
+      else if (current && this.#heldTiles.has(record.opts.id)) held.push(entry);
+      else {
+        if (record.tile) frame.remove(record.tile);
+        frame.dispose();
+        this.#dropTile(record);
+      }
     }
-    this.#releaseFrames();
+    this.#frames = [];
     for (let index = start; index < end; index++) {
       const record = this.#ordered[index]!;
-      const tile = this.#ensureTile(record);
-      const held = this.#frames.find(({ record: existing }) => existing === record);
-      const frame =
-        held?.frame ??
-        new Box()
-          .absolute()
-          .left(10 + (index % columns) * (this.#tileWidth + 8))
-          .top(10 + Math.floor(index / columns) * this.#tileRowHeight)
-          .w(this.#tileWidth);
-      if (held) {
-        frame.left(10 + (index % columns) * (this.#tileWidth + 8));
-        frame.top(10 + Math.floor(index / columns) * this.#tileRowHeight);
+      const existing = retained.get(index);
+      if (existing) {
+        existing.frame.left(10 + (index % columns) * (this.#tileWidth + 8));
+        existing.frame.top(10 + Math.floor(index / columns) * this.#tileRowHeight);
+        existing.frame.w(this.#tileWidth);
+        this.#frames.push(existing);
         continue;
       }
+      const tile = this.#ensureTile(record);
+      const frame = new Box()
+        .absolute()
+        .left(10 + (index % columns) * (this.#tileWidth + 8))
+        .top(10 + Math.floor(index / columns) * this.#tileRowHeight)
+        .w(this.#tileWidth);
       frame.onResize((event) => {
         if (event.id !== frame.id || event.height + 8 <= this.#tileRowHeight) return;
         this.#tileRowHeight = event.height + 8;
@@ -491,7 +504,13 @@ export class IconGrid extends Widget {
       this.#pendingTiles.delete(record.opts.id);
       tile.setSelected(this.#selection.has(record.opts.id));
       this.#spacer.child(frame);
-      this.#frames.push({ frame, record });
+      this.#frames.push({ frame, record, index });
+    }
+    for (const entry of held) {
+      entry.frame.left(10 + (entry.index % columns) * (this.#tileWidth + 8));
+      entry.frame.top(10 + Math.floor(entry.index / columns) * this.#tileRowHeight);
+      entry.frame.w(this.#tileWidth);
+      this.#frames.push(entry);
     }
   }
 
@@ -553,19 +572,26 @@ export class IconGrid extends Widget {
     return tile;
   }
 
-  /** The mounted tile wrapper, if this item is in the current window.
-   * @wren-hidden Internal lifecycle lookup for file dragging. */
+  /** The mounted tile wrapper, if this item is in the current window. */
   visibleTileWidget(id: string): Widget | undefined {
     return this.#frames.find(({ record }) => record.opts.id === id)?.record.tile ?? undefined;
   }
 
-  /** Keep a drag source mounted while autoscroll moves its row offscreen.
-   * @wren-hidden Internal lifecycle lease for file dragging. */
+  /** Keep a drag source mounted while autoscroll moves its row offscreen. */
   holdTile(id: string): () => void {
-    if (this.visibleTileWidget(id)) this.#heldTiles.add(id);
+    if (!this.visibleTileWidget(id)) return () => {};
+    this.#heldTiles.set(id, (this.#heldTiles.get(id) ?? 0) + 1);
+    let released = false;
     return () => {
-      if (!this.#heldTiles.delete(id)) return;
-      this.#renderWindow();
+      if (released) return;
+      released = true;
+      const count = this.#heldTiles.get(id);
+      if (!count) return;
+      if (count > 1) this.#heldTiles.set(id, count - 1);
+      else {
+        this.#heldTiles.delete(id);
+        this.#renderWindow();
+      }
     };
   }
 

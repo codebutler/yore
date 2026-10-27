@@ -129,3 +129,68 @@ export function revealAndRenameLast() {
     activeElement: document.activeElement?.tagName,
   };
 }
+
+/** A sustained, one-row-at-a-time Filer scroll with renderer flushes. */
+export async function probeFilerSustained(count, steps = 200) {
+  const entries = Array.from({ length: count }, (_, index) => ({
+    path: `/Home/Bench/file-${String(index).padStart(6, "0")}.txt`,
+    name: `file-${String(index).padStart(6, "0")}.txt`,
+    type: "file",
+    size: 1024,
+  }));
+  const status = await import("/sdk/system/sync/internal/status.ts");
+  const beforeListeners = status.syncStatusSubscriberCount?.() ?? null;
+  const root = new Window({ frame: { name: "Filer sustained probe", width: 700, height: 500 } });
+  const view = createFolderView({
+    path: "/Home/Bench",
+    viewMode: "icons",
+    entries,
+    readOnly: true,
+  });
+  view.mountInto(root);
+  const mounted = desktopEnvironment().mount(root);
+  root.setVisibility(true);
+  await Promise.resolve();
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  mounted.flush();
+  const grid = findGrid(root);
+  if (!grid) throw new Error("Filer icon grid was not built");
+  const initialVisible = grid.childNodes[0]?.childNodes.length ?? 0;
+  const columns = new Set(
+    grid.childNodes[0]?.childNodes.map((frame) => frame.state.layout.left?.value) ?? [],
+  ).size;
+  const initialListeners = status.syncStatusSubscriberCount?.() ?? null;
+  let built = 0;
+  let maxBuiltPerStep = 0;
+  let maxListeners = initialListeners;
+  const samples = [];
+  grid.onTileNeeded(() => built++);
+  const firstScrollableRow = Math.max(0, Math.ceil(initialVisible / columns) - 3);
+  const start = performance.now();
+  for (let step = 1; step <= steps; step++) {
+    const before = built;
+    const target = Math.min(entries.length - 1, (firstScrollableRow + step - 1) * columns);
+    grid.revealTile(entries[target].path);
+    mounted.flush();
+    maxBuiltPerStep = Math.max(maxBuiltPerStep, built - before);
+    const listeners = status.syncStatusSubscriberCount?.() ?? null;
+    if (listeners !== null) maxListeners = Math.max(maxListeners ?? 0, listeners);
+    if ([1, 2, 5, 10, 50, 100, 200].includes(step))
+      samples.push({ step, built, listeners, frames: grid.childNodes[0]?.childNodes.length });
+  }
+  const elapsedMs = Math.round(performance.now() - start);
+  mounted.dispose();
+  view.destroy();
+  return {
+    count,
+    steps,
+    elapsedMs,
+    built,
+    maxBuiltPerStep,
+    initialVisible,
+    initialListeners: initialListeners === null ? null : initialListeners - (beforeListeners ?? 0),
+    maxListeners: maxListeners === null ? null : maxListeners - (beforeListeners ?? 0),
+    finalListeners: status.syncStatusSubscriberCount?.() ?? null,
+    samples,
+  };
+}

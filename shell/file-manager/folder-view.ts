@@ -42,7 +42,12 @@ import {
   isSharedPath,
   isUserReadOnly,
 } from "../../sdk/system/files.ts";
-import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
+import {
+  glyphForEntry,
+  upgradeGlyphSpecWhenDetected,
+  type GlyphSpec,
+} from "../../sdk/system/icons.ts";
+import { flagLog } from "../../sdk/platform/perf-debug.ts";
 // IconGrid owns tile selection, marquee, context projection, and spatial
 // keyboard navigation. Folder View routes finite key values into the current
 // grid and receives selected path ids back.
@@ -482,6 +487,7 @@ export function createFolderView(opts: {
     }
 
     const tiles = new Map<string, FileTile>();
+    let activeSyncListeners = 0;
     const entriesByPath = new Map(entries.map((entry) => [entry.path, entry]));
     grid.onTileNeeded((id, tile) => {
       const entry = entriesByPath.get(id);
@@ -496,10 +502,13 @@ export function createFolderView(opts: {
         title: (entry.label || entry.name) as string,
         isAlias: entry.type === "alias" || entry.type === "shortcut",
         isShared: entry.type === "folder" && isSharedPath(entry.path),
+        glyph: undefined as GlyphSpec | null | undefined,
+        glyphRequested: false,
       })),
       (id, item) => {
         const entry = entriesByPath.get(id)!;
-        const tile = makeFileTile(item.title, glyphForEntry(entry), {
+        if (item.glyph === undefined) item.glyph = glyphForEntry(entry);
+        const tile = makeFileTile(item.title, item.glyph, {
           ...item,
           syncing: tileSync(getSyncStatus(id)),
         });
@@ -507,14 +516,33 @@ export function createFolderView(opts: {
         tile.own(() => {
           if (tiles.get(id) === tile) tiles.delete(id);
         });
-        tile.own(
-          subscribeSyncStatus((path, state) => {
-            if (path === id) tile.syncing(tileSync(state));
-          }),
-        );
-        upgradeGlyphSpecWhenDetected(entry, (spec) => {
-          if (tile.lifecycle !== "disposed") tile.spec(spec);
+        const unsubscribe = subscribeSyncStatus((path, state) => {
+          if (path === id) tile.syncing(tileSync(state));
         });
+        activeSyncListeners++;
+        flagLog(
+          "yore.collections.itemDebug",
+          "collections-items",
+          "Filer sync listeners",
+          activeSyncListeners,
+        );
+        tile.own(() => {
+          unsubscribe();
+          activeSyncListeners--;
+          flagLog(
+            "yore.collections.itemDebug",
+            "collections-items",
+            "Filer sync listeners",
+            activeSyncListeners,
+          );
+        });
+        if (!item.glyphRequested) {
+          item.glyphRequested = true;
+          upgradeGlyphSpecWhenDetected(entry, (spec) => {
+            item.glyph = spec;
+            tiles.get(id)?.spec(spec);
+          });
+        }
         return tile;
       },
     );

@@ -229,8 +229,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       const label = new IconGridLabel(model.name)
         .maxW(88)
         .textAlign("center")
-        .background(Color.button.withOpacity(0.85))
-        .padX(3);
+        .textShadow(Color.button.withOpacity(0.9), 1, 1, 0.6);
       const tile = new Box("desktop-icon")
         .absolute()
         .right(model.position.x)

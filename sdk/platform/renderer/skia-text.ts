@@ -17,6 +17,7 @@ import {
   SkiaParagraphText,
   DRAW_CACHE_CODE_UNITS,
   type MissingGlyphSink,
+  type ParagraphTypography,
   type ParagraphRangeFormat,
   type ParagraphSelection,
   type ParagraphSelectionText,
@@ -286,7 +287,7 @@ export class SkiaText {
   draw(
     canvas: Canvas,
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     x: number,
     top: number,
     width: number,

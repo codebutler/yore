@@ -1693,7 +1693,12 @@ export class SkiaPainter {
               this.text.draw(
                 canvas,
                 item.inlineParagraph.text,
-                style.typography!,
+                {
+                  ...style.typography!,
+                  resolvedTextShadow: style.typography?.textShadow
+                    ? this.#color(style.typography.textShadow.color, foreground)
+                    : undefined,
+                },
                 content.left,
                 content.top,
                 content.width,
@@ -1729,7 +1734,12 @@ export class SkiaPainter {
               this.text.draw(
                 canvas,
                 item.text,
-                style.typography!,
+                {
+                  ...style.typography!,
+                  resolvedTextShadow: style.typography?.textShadow
+                    ? this.#color(style.typography.textShadow.color, foreground)
+                    : undefined,
+                },
                 textRect.left,
                 textRect.top,
                 textRect.width,

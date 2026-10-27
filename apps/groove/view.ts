@@ -27,6 +27,7 @@ import { type Editor, noteName } from "./model.ts";
 import type { Transport } from "./transport.ts";
 import { createRoll } from "./piano-roll.ts";
 import { INSTRUMENTS } from "./instruments.ts";
+import { grooveContextMenu } from "./context-menu.ts";
 
 export interface GrooveViewOptions {
   editor: Editor;
@@ -312,22 +313,7 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
     )
     .onEditCommand(runEdit);
   canvas.onRightClick((event) => {
-    openContextMenu(
-      event.x,
-      event.y,
-      new Menu().replaceItems([
-        new Menu("Undo").enabled(e.history.canUndo()).onClick(() => e.history.undo()),
-        new Menu("Redo").enabled(e.history.canRedo()).onClick(() => e.history.redo()),
-        new Menu().separator(),
-        new Menu("Copy notes").enabled(hasSelection.get()).onClick(e.copy),
-        new Menu("Paste notes at cursor").onClick(e.paste),
-        new Menu("Delete notes").enabled(hasSelection.get()).onClick(e.remove),
-        new Menu("Select all notes").onClick(() =>
-          e.selection.set(e.active.get()?.notes.map((n) => n.id) ?? []),
-        ),
-      ]),
-      environmentOf(canvas),
-    );
+    openContextMenu(event.x, event.y, grooveContextMenu(cx.window), environmentOf(canvas));
   });
   const navigation = new Toolbar()
     .gap(5)

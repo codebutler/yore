@@ -4,7 +4,6 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // never reaches through the widget for a DOM node.  The renderer turns the
 // value document into the visible card surface and reports semantic events.
 
-import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   Menu,
   Box,
@@ -26,6 +25,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { SlideTextEdit, SlideLayer } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
+import { slideContextMenu } from "./context-menu.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../sdk/system/files.ts";
@@ -135,9 +135,6 @@ export interface SlideDriver {
   newBackground(): void;
   duplicateCard(): void;
   deleteCard(): void;
-  /** New / Duplicate / Delete Card as menu rows — the titlebar menu's Card
-   *  submenu (the card's right-click menu shows the same rows). */
-  cardMenuItems(): Menu[];
   prev(): void;
   next(): void;
   setTool(tool: string): void;
@@ -759,37 +756,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     labelNext("Duplicate Card");
     gotoCard(entry.stack.current);
   }
-  // The Card commands as menu rows. The view owns the commands (their state
-  // follows the session gate and Play); the context menu only lists them.
-  function cardMenuItems(): Menu[] {
-    return ["slide.new-card", "slide.duplicate-card", "slide.delete-card"].flatMap((id) => {
-      const command = entry.view.root.command(id);
-      return command ? [command.menuItem()] : [];
-    });
-  }
-  // The card's right-click menu: undo/redo and the card commands, which are
-  // not toolbar buttons (gui-apps.md's toolbar rule).
+  // The card's right-click menu: Edit and Card commands (context-menu.ts),
+  // which are not toolbar buttons (gui-apps.md's toolbar rule).
   author.surface.onContextMenu((sample) => {
     if (!entry.stack || entry.playState || presentationActive || editingId) return;
-    const history = entry.history;
-    const canHistory = authorEditable && !!history;
     openMenu(
-      {
-        x: sample.x,
-        y: sample.y,
-        menu: new Menu().replaceItems([
-          new Menu("Undo")
-            .shortcutHint(standardShortcut("undo"))
-            .enabled(canHistory && history.canUndo())
-            .onClick(() => void history?.undo()),
-          new Menu("Redo")
-            .shortcutHint(standardShortcut("redo"))
-            .enabled(canHistory && history.canRedo())
-            .onClick(() => void history?.redo()),
-          new Menu().separator(),
-          ...cardMenuItems(),
-        ]),
-      },
+      { x: sample.x, y: sample.y, menu: slideContextMenu(entry.view.root) },
       desktopEnvironment(),
     );
   });
@@ -1312,7 +1284,6 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     newBackground,
     duplicateCard,
     deleteCard,
-    cardMenuItems,
     prev: () => gotoCard((entry.stack?.current ?? 0) - 1),
     next: () => gotoCard((entry.stack?.current ?? 0) + 1),
     setTool,

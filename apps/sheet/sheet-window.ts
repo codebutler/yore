@@ -12,11 +12,11 @@ import {
   type SheetSelection,
 } from "../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
-import { formatShortcut } from "../../sdk/gui/shortcuts.ts";
 import { createHistory } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
 import { notify } from "../../sdk/system/notify.ts";
+import { sheetContextMenu } from "./context-menu.ts";
 import { recalc } from "./formula.ts";
 import type { SheetViewHandle } from "./view.ts";
 import {
@@ -24,7 +24,6 @@ import {
   structureEditLabel,
   structureShortcut,
   structureStrokeIsChord,
-  STRUCTURE_COMMANDS,
   type SheetAxis,
   type SheetStructureKind,
 } from "./structure.ts";
@@ -371,44 +370,12 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
 
   function contextMenu(): Menu {
     const range = activeRange();
-    const rows = range.r1 - range.r0 + 1;
-    const cols = range.c1 - range.c0 + 1;
-    const locked = !entry.writable;
-    const history = entry.history;
-    const plural = (n: number, one: string) => (n === 1 ? one : `${n} ${one}s`);
-    const enabledHistory = !locked && !!history?.isEnabled();
-    return new Menu().replaceItems([
-      new Menu("Undo")
-        .icon("undo")
-        .shortcutHint("Ctrl+Z")
-        .enabled(enabledHistory && !!history?.canUndo())
-        .onClick(() => void history?.undo()),
-      new Menu("Redo")
-        .icon("redo")
-        .shortcutHint("Ctrl+Y")
-        .enabled(enabledHistory && !!history?.canRedo())
-        .onClick(() => void history?.redo()),
-      new Menu().separator(),
-      ...STRUCTURE_COMMANDS.map(({ axis, kind, icon, chord }) =>
-        new Menu(
-          kind === "insert"
-            ? axis === "row"
-              ? `Insert ${plural(rows, "row")} above`
-              : `Insert ${plural(cols, "column")} left`
-            : `Delete ${plural(axis === "row" ? rows : cols, axis === "row" ? "row" : "column")}`,
-        )
-          .icon(icon)
-          .shortcutHint(formatShortcut(chord))
-          .enabled(!locked)
-          .onClick(() => void editStructure(axis, kind)),
-      ),
-      new Menu().separator(),
-      new Menu("Clear contents")
-        .icon("close")
-        .shortcutHint("Del")
-        .enabled(!locked)
-        .onClick(() => void clearCells()),
-    ]);
+    return sheetContextMenu(entry.win, {
+      rows: range.r1 - range.r0 + 1,
+      cols: range.c1 - range.c0 + 1,
+      locked: !entry.writable,
+      clear: () => void clearCells(),
+    });
   }
 
   function applyImageAction(action: SheetImageAction): void {

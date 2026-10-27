@@ -19,7 +19,6 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // construction and tree/editor/dialog orchestration.
 
 import {
-  Menu,
   Box,
   Input,
   TextArea,
@@ -55,6 +54,7 @@ import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
+import { spinTreeMenu } from "./context-menu.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { SITE_ROOT } from "../../sdk/system/web/config.ts";
@@ -822,33 +822,28 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   // Right-click menu, tailored to what was clicked (page / folder / empty).
+  // New Page, New Folder and Open in Surf are the window's commands, which act
+  // on the selection, so the click selects first, as a click would.
   function openTreeMenu(d: { kind: string; id: string; x: number; y: number }): void {
-    const item = (label: string, icon: string, run: () => unknown) =>
-      new Menu(label).icon(icon).onClick(() => void run());
-    let items: Menu[];
-    if (d.kind === "leaf") {
-      items = [
-        item("Open in Surf", "external-link", () => viewInSurf(d.id)),
-        item("Rename", "edit", () => renameItem(d.id)),
-        item("Duplicate", "copy", () => duplicatePage(d.id)),
-        new Menu().separator(),
-        item("Delete", "trash", () => deleteItem(d.id, false)),
-      ];
-    } else if (d.kind === "branch") {
-      items = [
-        item("New Page", "plus", () => newPage(d.id)),
-        item("New Folder", "folder", () => newFolder(d.id)),
-        new Menu().separator(),
-        item("Rename", "edit", () => renameItem(d.id)),
-        item("Delete", "trash", () => deleteItem(d.id, true)),
-      ];
+    const kind = d.kind === "leaf" || d.kind === "branch" ? d.kind : "root";
+    if (kind === "root") {
+      selectedFolder = SITE_ROOT;
+      treeSel = null;
+      tree.value(null);
     } else {
-      items = [
-        item("New Page", "plus", () => newPage(SITE_ROOT)),
-        item("New Folder", "folder", () => newFolder(SITE_ROOT)),
-      ];
+      treeSel = d.id;
+      tree.value(d.id);
+      if (kind === "leaf") {
+        selectedFolder = null;
+        void selectPage(d.id);
+      } else selectedFolder = d.id;
     }
-    openMenu({ menu: new Menu().replaceItems(items), x: d.x, y: d.y }, desktopEnvironment());
+    const menu = spinTreeMenu(cx.window, kind, {
+      rename: () => renameItem(d.id),
+      duplicate: () => duplicatePage(d.id),
+      remove: () => deleteItem(d.id, kind === "branch"),
+    });
+    openMenu({ menu, x: d.x, y: d.y }, desktopEnvironment());
   }
 
   function schedulePreview(): void {

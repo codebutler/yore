@@ -189,6 +189,81 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
   }
 });
 
+test("distant scene patches repaint separate regions", async () => {
+  const top = new Box().w(32).h(32).background(Color.rgb(180, 20, 20));
+  const bottom = new Box().w(32).h(32).background(Color.rgb(20, 20, 180)).alignSelf("end");
+  const content = new Box().flexCol().h(220).justify("space-between").children([top, bottom]);
+  const root = new Window({ frame: { name: "Separated", width: 320, height: 260 } }).child(content);
+  const surface = kit.MakeSurface(400, 320)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 400,
+        viewportHeight: 320,
+        containingWidth: 400,
+        containingHeight: 320,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(windowSystem(root).frameId());
+  const culls: Array<PaintCull | undefined> = [];
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+    culls.push(cull);
+    return paint(canvas, scene, layout, sliders, progress, cull);
+  };
+  const pixels = () => {
+    surface.getCanvas().clear(kit.TRANSPARENT);
+    renderer.draw(tree);
+    const image = surface.makeImageSnapshot();
+    try {
+      return image.readPixels(0, 0, {
+        width: 400,
+        height: 320,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+    } finally {
+      image.delete();
+    }
+  };
+  try {
+    root.reveal(false);
+    mounted.flush();
+    pixels();
+    await Bun.sleep(0);
+    pixels();
+    top.background(Color.rgb(20, 180, 20));
+    bottom.background(Color.rgb(180, 180, 20));
+    mounted.flush();
+    culls.length = 0;
+    const partial = pixels();
+    const regions = culls.filter((cull): cull is PaintCull => cull !== undefined);
+    expect(regions.length).toBeGreaterThanOrEqual(2);
+    expect(regions.reduce((sum, region) => sum + region.rect.width * region.rect.height, 0)).toBeLessThan(320 * 260 / 2);
+    tree.invalidate();
+    const full = pixels();
+    expect(maximumPixelDelta(partial, full)).toBeLessThanOrEqual(1);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
 test("resources return with a subtree moved between windows", () => {
   const surface = kit.MakeSurface(400, 300)!;
   const text = new SkiaText(kit, { ui: face, mono: face });

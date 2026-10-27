@@ -6,6 +6,10 @@ import { openLink } from "../../link-opener.ts";
 import { observeProIconCanvases } from "./pro-icon-canvases.ts";
 import { desktopPointerActionService } from "../../input.ts";
 
+const svgProbeSources = new WeakMap<Uint8Array, string>();
+const svgProbe = (event: unknown) =>
+  (globalThis as { __svgProbe?: (event: unknown) => void }).__svgProbe?.(event);
+
 /** Browser service ownership shared by explicit DOM and canvas hosts.
  * Font readiness and key context are supplied by the chosen renderer host. */
 export function createBrowserUiServices(
@@ -61,6 +65,8 @@ export function createBrowserUiServices(
       });
       if (!response.ok) throw new Error(`UI asset ${path}: HTTP ${response.status}`);
       const bytes = new Uint8Array(await response.arrayBuffer());
+      svgProbeSources.set(bytes, path);
+      svgProbe({ kind: "fetch", path, at: performance.now(), bytes: bytes.byteLength });
       assertLive();
       return bytes;
     } finally {
@@ -96,6 +102,9 @@ export function createBrowserUiServices(
         rasterizeSvg: async (bytes, signal, size) => {
           assertLive();
           signal?.throwIfAborted();
+          const path = svgProbeSources.get(bytes);
+          const started = performance.now();
+          svgProbe({ kind: "svgDecodeStart", path, at: started });
           const blob = new Blob([new Uint8Array(bytes)], { type: "image/svg+xml" });
           const url = URL.createObjectURL(blob);
           const image = document.createElement("img");
@@ -121,6 +130,7 @@ export function createBrowserUiServices(
               signal?.addEventListener("abort", aborted, { once: true });
               image.src = url;
             });
+            svgProbe({ kind: "svgDecodeEnd", path, at: performance.now(), ms: performance.now() - started });
             signal?.throwIfAborted();
             const width = size === "intrinsic" ? image.naturalWidth : 96;
             const height = size === "intrinsic" ? image.naturalHeight : 96;
@@ -129,7 +139,9 @@ export function createBrowserUiServices(
             const canvas = new OffscreenCanvas(width, height);
             const context = canvas.getContext("2d", { willReadFrequently: true });
             if (!context) throw new Error("Browser SVG rasterizer is unavailable");
+            const rasterAt = performance.now();
             context.drawImage(image, 0, 0, width, height);
+            svgProbe({ kind: "svgRaster", path, at: performance.now(), ms: performance.now() - rasterAt, width, height });
             signal?.throwIfAborted();
             return { width, height, data: context.getImageData(0, 0, width, height).data };
           } finally {

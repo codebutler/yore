@@ -4671,7 +4671,20 @@ export class SkiaWidgetRenderer
         visit(child, local, pointerBlocked, cannotInput);
     };
     visit(tree.scene.rootId, { x, y }, false, false);
-    noteHitWalk(visited, timed ? performance.now() - started : 0);
+    noteHitWalk(
+      visited,
+      timed ? performance.now() - started : 0,
+      timed
+        ? {
+            root: tree.scene.rootId,
+            pointChanged: !prior || prior.x !== x || prior.y !== y,
+            sceneChanged: !prior || prior.scene !== sceneRevision,
+            hitChanged: !prior || prior.layout !== hitRevision,
+            layoutChanged: !prior || prior.layoutObject !== layoutObject,
+            changedIds: prior ? tree.scene.changesSince(prior.scene)?.size ?? null : null,
+          }
+        : undefined,
+    );
     if (
       tree.scene.revision === sceneRevision &&
       tree.hitRevision === hitRevision &&

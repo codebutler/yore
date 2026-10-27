@@ -36,6 +36,7 @@ import type { SkiaText } from "./skia-text.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
 import type { Rect, RenderSnapshot, WidgetId } from "./types.ts";
 import { storageHost } from "../storage-host.ts";
+import { hitDebugEnabled } from "./skia-hit-debug.ts";
 
 export type LayoutThreadMode = "auto" | "always" | "off";
 
@@ -469,6 +470,24 @@ export class ThreadedSceneLayout implements LaidOutScene {
         message.viewports.length > 0 ||
         message.removedViewports.length > 0;
       let hitChanged = moved;
+      const changedViewports = hitDebugEnabled()
+        ? message.viewports.filter(([id, rect]) => !plainEqual(this.#viewports.get(id), rect)).length
+        : 0;
+      const removedDetails = hitDebugEnabled()
+        ? message.removed.map((id) => ({ id, rect: this.#store.get(id)?.rect }))
+        : [];
+      const changedDetails = hitDebugEnabled()
+        ? message.changed.map((node) => {
+            const before = this.#store.get(node.id);
+            return {
+              id: node.id,
+              kind: this.#scene.has(node.id) ? this.#scene.get(node.id).kind : "gone",
+              before: before?.rect,
+              after: node.rect,
+              hit: before ? hitDiffers(before, node) : true,
+            };
+          })
+        : [];
       for (const id of message.removed) {
         this.#store.delete(id);
         this.#placed.delete(id);
@@ -486,6 +505,36 @@ export class ThreadedSceneLayout implements LaidOutScene {
       }
       if (moved) this.#geometryRevision++;
       if (hitChanged) this.#hitRevision++;
+      if (hitDebugEnabled()) {
+        const debug = globalThis as typeof globalThis & {
+          yoreLayoutHitEvents?: Array<{
+            at: number;
+            root: number;
+            changed: number;
+            viewports: number;
+            changedViewports: number;
+            removed: number;
+            moved: boolean;
+            hitChanged: boolean;
+            removedDetails: typeof removedDetails;
+            changedDetails: typeof changedDetails;
+          }>;
+        };
+        const events = (debug.yoreLayoutHitEvents ??= []);
+        events.push({
+          at: performance.now(),
+          root: this.#scene.rootId,
+          changed: message.changed.length,
+          viewports: message.viewports.length,
+          changedViewports,
+          removed: message.removed.length,
+          moved,
+          hitChanged,
+          removedDetails,
+          changedDetails,
+        });
+        if (events.length > 2000) events.shift();
+      }
       for (const id of message.removedViewports) this.#viewports.delete(id);
       for (const [id, rect] of message.viewports) this.#viewports.set(id, rect);
       this.#generation = message.seq;

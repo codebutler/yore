@@ -118,6 +118,13 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   terminal: terminalManifest,
   linux: linuxManifest,
   glyphs: glyphsManifest,
+  "glyphs-main-control": {
+    ...glyphsManifest,
+    label: "Glyphs Main Control",
+    module: () => import("../apps/glyphs/probe-main.ts"),
+    worker: undefined,
+    workerOptIn: undefined,
+  },
   "skia-small-damage-probe": {
     ...glyphsManifest,
     label: "Small Damage Probe",

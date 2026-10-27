@@ -8,6 +8,17 @@ interface HitStats {
   visited: number;
   walkMs: number;
 }
+interface HitEvent {
+  at: number;
+  root: number;
+  visited: number;
+  ms: number;
+  pointChanged: boolean;
+  sceneChanged: boolean;
+  hitChanged: boolean;
+  layoutChanged: boolean;
+  changedIds: number | null;
+}
 
 let stats: HitStats | null | undefined;
 
@@ -24,6 +35,7 @@ export function hitDebugEnabled(): boolean {
     }
     if (stats)
       (globalThis as { yoreSkiaHits?: unknown }).yoreSkiaHits = {
+        events: [] as HitEvent[],
         reset() {
           stats = fresh();
         },
@@ -45,9 +57,14 @@ export function noteHitReuse(): void {
   if (stats) stats.reused++;
 }
 
-export function noteHitWalk(visited: number, elapsedMs: number): void {
+export function noteHitWalk(visited: number, elapsedMs: number, detail?: Omit<HitEvent, "at" | "visited" | "ms">): void {
   if (!stats) return;
   stats.walked++;
   stats.visited += visited;
   stats.walkMs += elapsedMs;
+  if (detail) {
+    const events = (globalThis as { yoreSkiaHits?: { events: HitEvent[] } }).yoreSkiaHits?.events;
+    events?.push({ at: performance.now(), visited, ms: elapsedMs, ...detail });
+    if (events && events.length > 2000) events.shift();
+  }
 }

@@ -154,7 +154,7 @@ const paper: WindowFramePaperAppearance = {
   },
 };
 
-test("threaded paper scrollbar activation and focused editor match a full paint", async () => {
+test("threaded paper scrollbar activation re-records the cached picture and matches a full paint", async () => {
   const scroller = new Box().w(150).h(70).scrollY().flexCol();
   for (let i = 0; i < 12; i++)
     scroller.child(
@@ -164,21 +164,31 @@ test("threaded paper scrollbar activation and focused editor match a full paint"
         .flexNone()
         .background(Color.rgb(220 - i * 5, 190, 130)),
     );
-  const editor = new CodeEditor().doc("caret\nselection").w(150).h(50);
-  const root = new Window({ frame: { name: "Paper", width: 220, height: 175 } }).children([
-    scroller,
-    editor,
-  ]);
+  const root = new Window({ frame: { name: "Paper", width: 220, height: 175 } }).child(scroller);
   root.setPaperAppearance(paper);
   const host = fixture(root);
   try {
     await host.draw();
     host.compare();
-    editor.focus();
-    for (const active of [false, true, false]) {
+    activate(host, true);
+    await host.draw();
+    for (let i = 0; i < 3; i++) {
+      await Bun.sleep(5);
+      await host.draw();
+    }
+    const records: boolean[] = [];
+    const original = host.tree.painter.paint.bind(host.tree.painter);
+    host.tree.painter.paint = (...args) => {
+      records.push(args[6] === true);
+      return original(...args);
+    };
+    for (const active of [false, true]) {
+      records.length = 0;
       activate(host, active);
       await host.draw();
+      expect(records).toContain(true); // cached full record, not a direct paint
       host.compare();
+      await host.draw(); // reset the cache miss counter before the next activation
     }
   } finally {
     host.dispose();

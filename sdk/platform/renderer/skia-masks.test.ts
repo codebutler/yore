@@ -158,6 +158,53 @@ test("atlas changes advance the retained picture generation", async () => {
   }
 });
 
+test("a new sprite preserves another window's atlas variant and a frozen verifier cannot snapshot", async () => {
+  const first = "img/icons/pixelarticons/window-first.svg";
+  const second = "img/icons/pixelarticons/window-second.svg";
+  const masks = new SkiaMasks<string>(kit, async () => svg);
+  const surface = kit.MakeSurface(24, 24)!;
+  try {
+    expect((await masks.set(first, first)).state).toBe("ready");
+    expect((await masks.set(second, second)).state).toBe("ready");
+    const firstVariants = new Set<string>();
+    masks.cache.collectAtlasVariants(firstVariants, () =>
+      masks.draw(first, surface.getCanvas(), rect, color),
+    );
+    expect(firstVariants.size).toBe(1);
+    await Promise.all(masks.cache.atlasJobs.values());
+    const firstAtlas = masks.cache.atlas(first, 24, 24, 1)!;
+    const firstImage = firstAtlas.sprite(first, true)?.image;
+    expect(firstImage).toBeDefined();
+    const firstVariant = [...firstVariants][0]!;
+    const firstVersion = masks.cache.atlasVersion(firstVariant);
+    const secondVariants = new Set<string>();
+    masks.cache.collectAtlasVariants(secondVariants, () =>
+      masks.draw(second, surface.getCanvas(), rect, color),
+    );
+    await Promise.all(masks.cache.atlasJobs.values());
+    const secondVariant = [...secondVariants][0]!;
+    expect(masks.cache.atlas(second, 24, 24, 1)).toBe(firstAtlas);
+    expect(masks.cache.atlasVersion(firstVariant)).toBe(firstVersion);
+    expect(
+      masks.cache.withoutAtlasChanges(() =>
+        firstAtlas.sprite(first, false, masks.cache.atlasSnapshotsFrozen),
+      )?.image,
+    ).toBe(firstImage);
+    expect(
+      masks.cache.withoutAtlasChanges(() =>
+        firstAtlas.sprite(second, false, masks.cache.atlasSnapshotsFrozen),
+      ),
+    ).toBeNull();
+    const beforeSnapshot = masks.cache.atlasVersion(secondVariant);
+    expect(firstAtlas.sprite(second, true)).not.toBeNull();
+    expect(masks.cache.atlasVersion(secondVariant)).toBeGreaterThan(beforeSnapshot);
+    expect(masks.cache.atlasVersion(firstVariant)).toBe(firstVersion);
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
 test("an evicted source rebuilds in the sliced queue while its atlas sprite remains visible", async () => {
   const masks = new SkiaMasks(kit, async () => svg);
   const surface = kit.MakeSurface(24, 24)!;

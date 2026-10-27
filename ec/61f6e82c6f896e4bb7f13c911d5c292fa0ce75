@@ -1,0 +1,19 @@
+blog/2026-10-27-the-list-that-built-five-thousand-checkboxes.md
+  s_ddd40f63f469dd::t_6f858850b856b5 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ec61f6e82c6f896e4bb7f13c911d5c292fa0ce75",
+  "prompts": {},
+  "sessions": {
+    "s_ddd40f63f469dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b84-d55d-7771-8fb3-ef9ad4a5c77a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

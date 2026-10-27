@@ -124,15 +124,29 @@ export class TableGridModel<T> {
   }
 
   rows(): readonly TableGridModelRow<T>[] {
+    return this.rowsIn(0, Infinity);
+  }
+
+  /** The rows from `start` up to `end`, in order shown. Only these rows'
+   *  cells are made: a windowed table asks for the rows it realizes. */
+  rowsIn(start: number, end: number): readonly TableGridModelRow<T>[] {
     if (!this.#table) return [];
-    return this.#table.getRowModel().rows.map((row) => ({
-      original: row.original,
-      cells: row.getVisibleCells().map((cell) => ({
-        columnId: cell.column.id,
-        row: row.original,
-        width: cell.column.getSize(),
-      })),
-    }));
+    return this.#table
+      .getRowModel()
+      .rows.slice(start, end)
+      .map((row) => ({
+        original: row.original,
+        cells: row.getVisibleCells().map((cell) => ({
+          columnId: cell.column.id,
+          row: row.original,
+          width: cell.column.getSize(),
+        })),
+      }));
+  }
+
+  /** How many rows are shown. */
+  rowCount(): number {
+    return this.#table?.getRowModel().rows.length ?? 0;
   }
 
   visibleRows(): T[] {

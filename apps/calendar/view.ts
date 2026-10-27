@@ -91,6 +91,7 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
     window.addCommand(
       new Command(`calendar.view-${name}`, `${VIEW_LABELS[name]} View`)
         .group("View")
+        .indicator("radio")
         .shortcut(String(index + 1))
         .bindChecked(computed(() => viewSig.get() === name))
         .onRun(() => selectView(name)),

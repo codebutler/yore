@@ -64,6 +64,7 @@ test("the commands drive the app and the view toggles follow the active view", (
   win.command("calendar.new-event")!.run();
   win.command("calendar.view-week")!.run();
   expect(calls).toEqual(["today", "new", "view:week"]);
+  expect(win.command("calendar.view-day")!.getIndicator()).toBe("radio");
   const checked = () =>
     ["month", "week", "day", "agenda"].map(
       (n) => win.command(`calendar.view-${n}`)!.isChecked() === true,

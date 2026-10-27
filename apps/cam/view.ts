@@ -21,7 +21,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { FILTERS, OUTPUT_HEIGHT, OUTPUT_WIDTH } from "./filters.ts";
+import { DEFAULT_FILTER_ID, FILTERS, OUTPUT_HEIGHT, OUTPUT_WIDTH } from "./filters.ts";
 
 export interface CamViewOpts {
   /** The camera's filter state, read when the filter menu opens. */
@@ -64,12 +64,14 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     );
     filterMenu.replaceItems(rows);
   });
-  const filterCommand = new Command("cam.filter", "ASCII")
+  const filterCommand = new Command(
+    "cam.filter",
+    FILTERS.find((f) => f.id === DEFAULT_FILTER_ID)?.label ?? "",
+  )
     .group("Camera")
     .tooltip("Filter")
     .submenu(filterMenu);
-  const snapshotCommand = new Command("cam.snapshot", "Snapshot")
-    .icon("camera")
+  const snapshotCommand = new Command("cam.snapshot", "SNAP")
     .group("Camera")
     .tooltip("Save snapshot to Desktop")
     .shortcut("space")

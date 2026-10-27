@@ -35,11 +35,8 @@ test("Cam declares its commands, an empty title list and the old toolbar as defa
   const view = build([]);
   const win = view.root;
   const snap = win.command("cam.snapshot")!;
-  expect([snap.getLabel(), snap.getIcon(), snap.getShortcuts()]).toEqual([
-    "Snapshot",
-    "camera",
-    ["space"],
-  ]);
+  expect([snap.getLabel(), snap.getIcon(), snap.getShortcuts()]).toEqual(["SNAP", null, ["space"]]);
+  expect(snap.getTooltip()).toBe("Save snapshot to Desktop");
   expect(win.command("cam.filter")?.getTooltip()).toBe("Filter");
   expect(win.getTitleCommands()).toEqual([]);
   expect(win.toolbarEntries()).toEqual([

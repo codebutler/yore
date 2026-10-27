@@ -13,7 +13,12 @@ import type {
   DesktopWheelSample,
 } from "../desktop-input-routing.ts";
 import { RENDERER_ROOT_RETIREMENT } from "../desktop-input-routing.ts";
-import { CORE_FONT_ASSETS, onCoreMonoFontChange, WINDOW_TYPOGRAPHY } from "../font-assets.ts";
+import {
+  CORE_FONT_ASSETS,
+  onCoreCodeFontChange,
+  onCoreMonoFontChange,
+  WINDOW_TYPOGRAPHY,
+} from "../font-assets.ts";
 import { UiEnvironment, type UiEnvironmentServices } from "../ui-environment.ts";
 import type { TypographyState } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -236,9 +241,11 @@ export async function createSkiaDesktopEnvironment(
   let effects: SkiaWindowEffects | undefined;
   let stopEffects: (() => void) | undefined;
   let stopMonoFont: Dispose | undefined;
+  let stopCodeFont: Dispose | undefined;
   const releaseResources = () => {
     const errors: unknown[] = [];
     stopMonoFont?.();
+    stopCodeFont?.();
     try {
       stopEffects?.();
       effects?.dispose();
@@ -376,16 +383,17 @@ export async function createSkiaDesktopEnvironment(
     invalidated = true;
     schedule();
   };
-  // The system monospace face changes live: point the roles at it, then lay
-  // every root out again (a tree re-measures text on the font revision).
-  stopMonoFont = onCoreMonoFontChange(() => {
+  // Either font choice changes live: update both native roles and remeasure.
+  const updateMonoFonts = () => {
     const ids = (role: "mono" | "code") => CORE_FONT_ASSETS[role].map((face) => face.id);
     void options.text.value
       .replaceFontStacks({ mono: ids("mono"), code: ids("code") })
       .then(invalidate, (error: unknown) => {
         if (!disposed) console.error("[skia-font] monospace change failed", error);
       });
-  });
+  };
+  stopMonoFont = onCoreMonoFontChange(updateMonoFonts);
+  stopCodeFont = onCoreCodeFontChange(updateMonoFonts);
 
   const inputRoots: DesktopInputRoots = Object.freeze({
     snapshot: () => {

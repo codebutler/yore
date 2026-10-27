@@ -26,6 +26,8 @@ export type ParagraphTypography = TypographyState & {
   readonly fontFamilies?: readonly string[];
   /** Resolved base direction; auto-direction belongs to document style resolution. */
   readonly direction?: "ltr" | "rtl";
+  /** Theme-resolved text shadow supplied by the painting host. */
+  readonly resolvedTextShadow?: InputColor;
 };
 export type ParagraphRangeFormat = TextRangeFormat & {
   readonly fontFamilies?: readonly string[];
@@ -552,7 +554,7 @@ export class SkiaParagraphText {
       color,
       fontStyle,
       fontVariations,
-      ...this.#weightShadows(style.fontFamilies ? null : family, style.weight, color as InputColor),
+      ...this.#textShadows(style, style.fontFamilies ? null : family, style.weight, color),
       heightMultiplier: lineHeight,
       halfLeading: true,
       letterSpacing: (typeof style.letterSpacing === "number" ? style.letterSpacing : 0) * size,
@@ -2063,7 +2065,7 @@ export class SkiaParagraphText {
             : this.kit.FontWeight.Normal,
       },
       fontVariations: [{ axis: "wght", value: numericWeight(weight) }],
-      shadows: this.#weightShadows(role, weight, color).shadows ?? [],
+      shadows: this.#textShadows(style, role, weight, color).shadows ?? [],
       letterSpacing:
         mono && range.letterSpacing === undefined
           ? 0
@@ -2086,6 +2088,29 @@ export class SkiaParagraphText {
       throw new Error("This Skia host does not draw shifted baselines (sub/superscript)");
     if (!Number.isFinite(value)) throw new Error("Invalid paragraph baseline shift");
     return value;
+  }
+
+  /** Compose the requested shadow with the face's synthetic weight stroke. */
+  #textShadows(
+    style: ParagraphTypography,
+    family: TypographyState["family"] | null,
+    weight: TypographyState["weight"],
+    color: InputColor,
+  ): Pick<TextStyle, "shadows"> {
+    const weightShadows = this.#weightShadows(family, weight, color).shadows ?? [];
+    const shadow = style.textShadow;
+    if (!shadow || !style.resolvedTextShadow)
+      return weightShadows.length ? { shadows: weightShadows } : {};
+    return {
+      shadows: [
+        ...weightShadows,
+        {
+          color: style.resolvedTextShadow,
+          offset: [shadow.offsetX, shadow.offsetY],
+          blurRadius: shadow.blur,
+        },
+      ],
+    };
   }
 
   /** Comic Neue's regular cut paints visibly thinner in Skia than in the DOM.

@@ -4,7 +4,13 @@ import { createHash } from "node:crypto";
 import {
   CORE_FONT_ASSETS,
   CORE_FONT_FACES,
+  CODE_FONT_STACK,
+  configureCoreCodeFont,
+  configureCoreCodeSize,
   configureCoreMonoFont,
+  configureCoreMonoSize,
+  coreCodeFont,
+  coreCodeSize,
   coreMonoFont,
   fauxBold,
   monoFaceFauxBold,
@@ -15,6 +21,7 @@ import {
   requireNativeFontRoles,
   MONO_FONT_STACK,
   monoFontStack,
+  onCoreCodeFontChange,
   onCoreMonoFontChange,
   type BundledFontFace,
 } from "./font-assets.ts";
@@ -122,26 +129,31 @@ test("native host readiness reads role stacks and rejects an unregistered role",
 test("the pre-module palette spells the default mono stack", () => {
   const script = readFileSync(new URL("./renderer/dom/theme-vars.js", import.meta.url), "utf8");
   expect(script).toContain(`"default":{"--font-mono":${JSON.stringify(MONO_FONT_STACK)}`);
+  expect(script).toContain(`"departure":{"--font-code":${JSON.stringify(CODE_FONT_STACK)}`);
 });
 
-test("the selected system face changes both native roles and the DOM/terminal stack", () => {
+test("terminal and code faces change independently", () => {
   const script = readFileSync(new URL("./renderer/dom/theme-vars.js", import.meta.url), "utf8");
   try {
     configureCoreMonoFont("krypton");
     expect(CORE_FONT_ASSETS.mono[0].id).toBe("core-monaspace-krypton");
-    expect(CORE_FONT_ASSETS.code[0].id).toBe("core-monaspace-krypton");
+    expect(CORE_FONT_ASSETS.code[0].id).toBe("core-departure-mono");
     expect(script).toContain(`"krypton":{"--font-mono":${JSON.stringify(MONO_FONT_STACK)}`);
-    configureCoreMonoFont("departure");
-    expect(CORE_FONT_ASSETS.mono[0].id).toBe("core-departure-mono");
+    configureCoreCodeFont("iosevka");
+    expect(CORE_FONT_ASSETS.code[0].id).toBe("core-iosevka-term-slab");
+    expect(CORE_FONT_ASSETS.mono[0].id).toBe("core-monaspace-krypton");
     expect(parseMonoFontId("unknown")).toBe("spleen");
+    expect(parseMonoFontId("unknown", "departure")).toBe("departure");
     expect(parseMonoFontId("departure")).toBe("departure");
   } finally {
     configureCoreMonoFont("spleen");
+    configureCoreCodeFont("departure");
   }
 });
 
 test("a pixel face sets the terminal size to its grid and draws faux bold", () => {
   expect(coreMonoFont()).toBe("spleen");
+  expect(coreCodeFont()).toBe("departure");
   expect([terminalFontSize(), fauxBold("mono"), fauxBold("code")]).toEqual([16, true, true]);
   expect([terminalFontSize("departure"), monoFaceFauxBold("departure")]).toEqual([11, true]);
   for (const outline of ["iosevka", "krypton"] as const)
@@ -151,6 +163,29 @@ test("a pixel face sets the terminal size to its grid and draws faux bold", () =
     expect([terminalFontSize(), fauxBold("mono")]).toEqual([14, false]);
   } finally {
     configureCoreMonoFont("spleen");
+  }
+});
+
+test("terminal and code size changes notify their own renderers", () => {
+  const mono: number[] = [];
+  const code: number[] = [];
+  const stopMono = onCoreMonoFontChange(() => mono.push(terminalFontSize()));
+  const stopCode = onCoreCodeFontChange(() => code.push(coreCodeSize() ?? 13));
+  try {
+    configureCoreMonoSize(18);
+    expect(terminalFontSize()).toBe(18);
+    expect(terminalFontSize("spleen")).toBe(16);
+    expect(code).toEqual([]);
+    configureCoreCodeSize(15);
+    expect(mono).toEqual([18]);
+    expect(code).toEqual([15]);
+    configureCoreMonoSize(18);
+    expect(mono).toEqual([18]);
+  } finally {
+    stopMono();
+    stopCode();
+    configureCoreMonoSize(null);
+    configureCoreCodeSize(null);
   }
 });
 
@@ -171,4 +206,20 @@ test("a face change is heard once, and only when the face really changes", () =>
   configureCoreMonoFont("krypton");
   configureCoreMonoFont("spleen");
   expect(heard).toHaveLength(2);
+});
+
+test("code font listeners receive only code changes", () => {
+  const heard: string[] = [];
+  const stop = onCoreCodeFontChange((id) => heard.push(`${id}:${CODE_FONT_STACK}`));
+  try {
+    configureCoreMonoFont("krypton");
+    expect(heard).toEqual([]);
+    configureCoreCodeFont("spleen");
+    configureCoreCodeFont("spleen");
+    expect(heard).toEqual([`spleen:${monoFontStack("spleen")}`]);
+  } finally {
+    configureCoreMonoFont("spleen");
+    configureCoreCodeFont("departure");
+    stop();
+  }
 });

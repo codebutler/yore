@@ -12,6 +12,9 @@ export const GLYPH_DEFAULTS = {
   accent: 0.85,
   /** The window-coloured halo around an overlay, in px. */
   overlayHalo: 1,
+  /** The subtle offset shadow an icon can opt into. */
+  shadowOffset: 1,
+  shadowBlur: 0.6,
 } as const;
 
 export function glyphMetrics(glyph: GlyphState) {

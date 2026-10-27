@@ -31,7 +31,7 @@ const HEIGHT = 240;
 
 function mount(document: string, wrap: boolean) {
   const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
-  const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
+  const text = new SkiaText(kit, { ui: uiFont, mono: uiFont, code: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const editor = new CodeEditor().doc(document).grow().lineWrap(wrap);
   const root = new Window({

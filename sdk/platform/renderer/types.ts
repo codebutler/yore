@@ -1062,6 +1062,8 @@ export interface SurfaceState {
 
 export interface GlyphState {
   readonly spec: GlyphSpec | null;
+  /** Optional theme-aware shadow behind the picture. */
+  readonly shadow?: ThemeColor;
   readonly metrics: {
     readonly box: number;
     readonly icon: number;

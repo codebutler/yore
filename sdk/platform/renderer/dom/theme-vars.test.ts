@@ -9,13 +9,20 @@ test("the pre-TypeScript palette follows accent and OS colour scheme", () => {
   const properties = new Map<string, string>();
   let accent: string | null = null;
   let mono: string | null = null;
+  let codeFont: string | null = null;
   let dark = false;
   let accentChanged = () => {};
   let schemeChanged = () => {};
   const root = {
     style: { setProperty: (name: string, value: string) => properties.set(name, value) },
     getAttribute: (name: string) =>
-      name === "data-accent" ? accent : name === "data-mono-font" ? mono : null,
+      name === "data-accent"
+        ? accent
+        : name === "data-mono-font"
+          ? mono
+          : name === "data-code-font"
+            ? codeFont
+            : null,
   };
   class FakeObserver {
     constructor(callback: () => void) {
@@ -54,6 +61,7 @@ test("the pre-TypeScript palette follows accent and OS colour scheme", () => {
   expect(properties.get("--z-curtain")).toBe("100000");
   expect(properties.get("--font-mono")).toContain("Spleen 8x16");
   expect(properties.get("--mono-faux-bold")).toBe("1");
+  expect(properties.get("--font-code")).toContain("Departure Mono");
   accent = "purple";
   accentChanged();
   check("light", "purple");
@@ -69,4 +77,8 @@ test("the pre-TypeScript palette follows accent and OS colour scheme", () => {
   accentChanged();
   expect(properties.get("--font-mono")).toContain("Departure Mono");
   expect(properties.get("--mono-faux-bold")).toBe("1");
+  codeFont = "spleen";
+  accentChanged();
+  expect(properties.get("--font-code")).toContain("Spleen 8x16");
+  expect(properties.get("--font-mono")).toContain("Departure Mono");
 });

@@ -1212,6 +1212,18 @@ export class SkiaPainter {
               const filters = [];
               const layerPaint = new this.kit.Paint();
               try {
+                if (layer.role === "base" && glyph.shadow) {
+                  const shadow = this.kit.ImageFilter.MakeDropShadow(
+                    GLYPH_DEFAULTS.shadowOffset,
+                    GLYPH_DEFAULTS.shadowOffset,
+                    GLYPH_DEFAULTS.shadowBlur,
+                    GLYPH_DEFAULTS.shadowBlur,
+                    this.#color(glyph.shadow, foreground),
+                    null,
+                  );
+                  filters.push(shadow);
+                  layerPaint.setImageFilter(shadow);
+                }
                 if (layer.role === "overlay") {
                   const h = GLYPH_DEFAULTS.overlayHalo;
                   for (const [dx, dy] of [
@@ -1282,6 +1294,18 @@ export class SkiaPainter {
               ? this.kit.ColorFilter.MakeMatrix([...BLUEPRINT_FILTERS[this.colorScheme()]])
               : null;
             if (filter) imagePaint.setColorFilter(filter);
+            const rasterShadow = rasterGlyph && node.state.content.glyph?.shadow;
+            const shadow = rasterShadow
+              ? this.kit.ImageFilter.MakeDropShadow(
+                  GLYPH_DEFAULTS.shadowOffset,
+                  GLYPH_DEFAULTS.shadowOffset,
+                  GLYPH_DEFAULTS.shadowBlur,
+                  GLYPH_DEFAULTS.shadowBlur,
+                  this.#color(rasterShadow, foreground),
+                  null,
+                )
+              : null;
+            if (shadow) imagePaint.setImageFilter(shadow);
             canvas.save();
             try {
               canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
@@ -1304,6 +1328,7 @@ export class SkiaPainter {
               canvas.restore();
               imagePaint.delete();
               filter?.delete();
+              shadow?.delete();
             }
           }
           // A mask paints the widget in its foreground wherever the image is
@@ -1570,7 +1595,7 @@ export class SkiaPainter {
             // field centres its line in the box, as a native input does.
             const field = node.kind === "text-field" || node.kind === "text-area";
             const transparent = node.state.content.codeEditor?.transparentBackground === true;
-            // A code editor sets its text in the monospace face's code type.
+            // A code editor uses the selected code face and its type size.
             const code = codeEditorType(transparent);
             const size =
               field && typeof style.typography?.size === "number"
@@ -1593,7 +1618,7 @@ export class SkiaPainter {
               ...(field && style.typography ? style.typography : {}),
               family:
                 node.kind === "code-editor"
-                  ? "mono"
+                  ? "code"
                   : face && this.text.hasFontFamily(face)
                     ? face
                     : "ui",
@@ -1668,7 +1693,12 @@ export class SkiaPainter {
               this.text.draw(
                 canvas,
                 item.inlineParagraph.text,
-                style.typography!,
+                {
+                  ...style.typography!,
+                  resolvedTextShadow: style.typography?.textShadow
+                    ? this.#color(style.typography.textShadow.color, foreground)
+                    : undefined,
+                },
                 content.left,
                 content.top,
                 content.width,
@@ -1704,7 +1734,12 @@ export class SkiaPainter {
               this.text.draw(
                 canvas,
                 item.text,
-                style.typography!,
+                {
+                  ...style.typography!,
+                  resolvedTextShadow: style.typography?.textShadow
+                    ? this.#color(style.typography.textShadow.color, foreground)
+                    : undefined,
+                },
                 textRect.left,
                 textRect.top,
                 textRect.width,

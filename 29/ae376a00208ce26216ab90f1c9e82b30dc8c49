@@ -1,0 +1,85 @@
+sdk/gui/form.test.ts
+  s_b728a7805eb190::t_90766ac7a52c87 5-6,8-11,16,20,24,53,55,57-59,68-69,77,80-89
+  s_b728a7805eb190::t_1409a9b2eef9f1 25-27
+  s_b728a7805eb190::t_8a88a25b2039fe 90
+sdk/gui/internal/window-presenter.test.ts
+  s_b728a7805eb190::t_90766ac7a52c87 6-7,9,15-17,33
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_b728a7805eb190::t_86efbe1c80b4e6 199
+sdk/wren/runtime/testing/program-host.test.ts
+  s_b728a7805eb190::t_a5272d1973d7f2 9-10,173,204-207,225-228,231,234-235,239-243,245
+  s_b728a7805eb190::t_72cf541bb687fd 174-181,191-201,244,249-265,276-296,298-303,305-310
+sdk/gui/internal/widgets/dock-layout.ts
+  s_b728a7805eb190::t_b06722d6e0f691 405-407
+  s_b728a7805eb190::t_5fd60cccf4a0dc 56,730-732,734-736
+apps/help/wren-examples.test.ts
+  s_b728a7805eb190::t_18580065d6fda0 188-189
+sdk/wren/runtime/testing/program-host.ts
+  s_b728a7805eb190::t_1f8c3d3625c0ca 141-142,1162-1188,1457-1459,1477,1542
+  s_b728a7805eb190::t_13cac783b06b80 520
+  s_b728a7805eb190::t_2bdbca86eb6c4a 1530-1532
+sdk/wren/runtime/testing/runner.test.ts
+  s_b728a7805eb190::t_c9c15e8003bafe 840-849,860-883,887-893
+sdk/gui/internal/window-presenter.ts
+  s_b728a7805eb190::t_62a6480909b064 1-6
+shell/desktop-runtime.test.ts
+  s_b728a7805eb190::t_809d6477afad56 225-233
+  s_b728a7805eb190::t_08a43a2fd18c52 8,32,35-36
+  s_b728a7805eb190::t_596c0dae66e822 223-224,276-277,282-293
+sdk/wren/generated/gui/toolkit/host.ts
+  s_b728a7805eb190::t_86efbe1c80b4e6 1958
+docs/wren/SIGNATURES.md
+  s_b728a7805eb190::t_86efbe1c80b4e6 1527-1528,3674
+sdk/system/windows/toolkit-app.ts
+  s_b728a7805eb190::t_716ecb3e709a58 27,351-354,359
+shell/desktop-host-services.ts
+  s_b728a7805eb190::t_9d60c8f444411d 7-10,12-17,19-20,26-28,31-85,98-99
+  s_b728a7805eb190::t_ef7f19362ef3d8 21
+sdk/gui/internal/widgets/window.test.ts
+  s_b728a7805eb190::t_41fae07553fd8c 16,1012-1061
+sdk/system/windows/internal/desktop-window-binding.ts
+  s_b728a7805eb190::t_9d60c8f444411d 19-23
+docs/wren/declarations/gui/toolkit.wren
+  s_b728a7805eb190::t_86efbe1c80b4e6 2940-2943
+sdk/gui/internal/widgets/window.ts
+  s_b728a7805eb190::t_edfb4dfb4d4fdf 53-54,255-268,590-592,610-613,626,628-635,639-640,647,656
+sdk/gui/internal/dock-float-host.ts
+  s_b728a7805eb190::t_62a6480909b064 1-6,33-34,36-38
+shell/desktop-runtime.ts
+  s_b728a7805eb190::t_ef7f19362ef3d8 16
+sdk/wren/generated/gui/form/Form.ts
+  s_b728a7805eb190::t_86efbe1c80b4e6 98
+sdk/wren/generated/gui/form/host.ts
+  s_b728a7805eb190::t_86efbe1c80b4e6 20
+sdk/wren/runtime/design-preview.test.ts
+  s_b728a7805eb190::t_574b871c329b32 322-325,336
+sdk/gui/form.ts
+  s_b728a7805eb190::t_a4c1bee048a9e2 29,78,81-88,94-95,97-101,106-114
+.claude/rules/gui-apps.md
+  s_b728a7805eb190::t_523fc0db63a8f2 698-702
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_b728a7805eb190::t_d5f0eea7531f6e 26-44,84-95,97-98,1184,1568-1569,1571-1573,1586-1600
+  s_b728a7805eb190::t_6ec9de47e202f4 1601-1602
+docs/wren/declarations/gui/form.wren
+  s_b728a7805eb190::t_86efbe1c80b4e6 84-85,90-91
+sdk/wren/bindings/define.ts
+  s_b728a7805eb190::t_82b4462f5de3a6 57-58
+.claude/rules/wren.md
+  s_b728a7805eb190::t_523fc0db63a8f2 894-899
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "29ae376a00208ce26216ab90f1c9e82b30dc8c49",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

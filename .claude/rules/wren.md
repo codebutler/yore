@@ -864,7 +864,8 @@ program ends. TypeScript keeps the property object itself (`.get()`,
 compiles only what it imports: `gui/toolkit` is the core (Widget, Window,
 Style, Menu and the Common, Text, Layout, Values and Pictures groups), and
 the Toolbox's Bars, Status and Lists groups are `gui/bars`, `gui/status`
-and `gui/lists`. A group is a public file (`sdk/gui/lists.ts`) that
+and `gui/lists`; the Command Palette's searches (`PaletteSearch`,
+`QuickOpen`) are `gui/palette`, and commands are `gui/commands`. A group is a public file (`sdk/gui/lists.ts`) that
 re-exports its widgets; `toolkit.ts` re-exports it (`export *`), so
 TypeScript imports are unchanged, and the generator gives a class re-exported
 from another public module to that module. A handle or value whose module

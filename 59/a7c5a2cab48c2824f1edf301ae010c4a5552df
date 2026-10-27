@@ -1,0 +1,37 @@
+sdk/gui/internal/window-actions.test.ts
+  s_5b86f134e3f844::t_c39f8a8fb73499 12-13,113-129
+  s_5b86f134e3f844::t_7940219ab7374c 11,14,101-112
+  s_5b86f134e3f844::t_f4460c22e2fd5d 130
+test-fixtures/wrench/legacy-samples/glyph-finder.wrench
+  s_5b86f134e3f844::t_79b274ba7074ee 85
+sdk/gui/internal/remote-root.ts
+  s_5b86f134e3f844::t_780108931bb283 569-572
+test-fixtures/wrench/legacy-samples/address-book.wrench
+  s_5b86f134e3f844::t_79b274ba7074ee 440-442
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_5b86f134e3f844::t_a8f16bd5934e73 5855-5857
+sdk/gui/widget-kernel.ts
+  s_5b86f134e3f844::t_57c8042e2d7e29 4402-4403
+  s_5b86f134e3f844::t_8af7a8a8c3d1b0 572
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_5b86f134e3f844::t_a8f16bd5934e73 73-74
+  s_5b86f134e3f844::t_6753261554ca0b 72,75
+sdk/wren/runtime/print-view.ts
+  s_5b86f134e3f844::t_5c41f8c8b2dc61 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "59a7c5a2cab48c2824f1edf301ae010c4a5552df",
+  "prompts": {},
+  "sessions": {
+    "s_5b86f134e3f844": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17edb-1334-77f2-a667-1d201e526733",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,8 +1,8 @@
 // ShadowTree — main's copy of a worker program's widget tree (#1973 § 2.2).
 //
 // One shadow node per worker widget, of the same kind with the same six
-// state areas, built from the snapshots in `children` patches and updated by
-// the state patches, under the REAL window the window system mounted. It is
+// state areas, built from the snapshots in `children` patches (or a toolbar
+// item's content snapshot) and updated by the state patches, under the REAL window the window system mounted. It is
 // an ordinary subtree of a `MountedRoot` under the real renderer, so focus,
 // tab traversal, button / check / slider behaviour, scroll policy, tooltips
 // and drags run on main exactly as for a main-thread app. The shadow nodes
@@ -37,11 +37,16 @@ import {
   type WindowKeyInfo,
 } from "../widget-kernel.ts";
 import { chordMatches, parseChord, type Chord } from "../shortcuts.ts";
+import { isEditingChord } from "./edit-operations.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { holdWindowPresentation } from "../../platform/window-work.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
 import { answerSyncRectRead } from "./app-worker-sync-read.ts";
 import { windowSystem, type Window } from "./widgets/window.ts";
+import { Command } from "../commands.ts";
+import { ToolbarItem } from "../toolbar-item.ts";
+import { Menu } from "./menu-tree.ts";
+import { Widget } from "./widgets/widget.ts";
 import {
   APP_WORKER_DEBUG,
   wallMs,
@@ -53,6 +58,9 @@ import {
   type Unsequenced,
   type WindowRef,
   type WorkerPatch,
+  type MirroredCommand,
+  type MirroredMenu,
+  type WindowChromeMirror,
 } from "./app-worker-protocol.ts";
 
 /** What the tree posts with; the runtime stamps `seq` and sends. */
@@ -121,7 +129,7 @@ function eventTypesFor(interaction: string): readonly WidgetEvent["type"][] {
 }
 
 /** A main-side stand-in for one worker widget: kind and state, no handlers. */
-class ShadowNode extends WidgetNode {
+class ShadowNode extends Widget {
   constructor(kind: WidgetKind) {
     super(kind);
   }
@@ -173,6 +181,11 @@ export class ShadowTree {
   readonly #byWorker = new Map<WidgetId, WidgetNode>();
   /** Main's id → the worker's. */
   readonly #byMain = new Map<WidgetId, WidgetId>();
+  readonly #mirroredCommands = new Map<string, Command>();
+  readonly #mirroredItems = new Map<string, ToolbarItem>();
+  readonly #mirroredMenus = new Map<string, Menu>();
+  readonly #menuOpenWired = new Set<string>();
+  readonly #toolbarRoots = new Set<WidgetId>();
   /** The worker's attachment generation per node, mirrored (§ 3). */
   readonly #generations = new Map<WidgetId, number>();
   readonly #relayed = new Set<WidgetEvent["type"]>();
@@ -180,7 +193,8 @@ export class ShadowTree {
   readonly #sentControl = new Map<WidgetId, SentControl>();
   readonly #accepted = new Map<WidgetId, number>();
   #controlRevision = 0;
-  #chords: Chord[] = [];
+  #rawChords: Chord[] = [];
+  #commandChords: Chord[] = [];
   /** Events relayed in the current task, posted together at its end. */
   #pendingEvents: RelayedEvent[] = [];
   #eventsScheduled = false;
@@ -234,8 +248,18 @@ export class ShadowTree {
     this.#latestInputRound = 0;
     this.#acknowledgedInputRound = 0;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
+    for (const id of this.#mirroredCommands.keys()) this.window.removeCommand(id);
+    const system = windowSystem(this.window);
+    for (const id of this.#mirroredItems.keys()) system.removeWorkerToolbarItem(id);
+    system.applyWorkerToolbar(null, true);
+    this.window.titleCommands([]);
     this.#byWorker.clear();
     this.#byMain.clear();
+    this.#mirroredCommands.clear();
+    this.#mirroredItems.clear();
+    this.#mirroredMenus.clear();
+    this.#menuOpenWired.clear();
+    this.#toolbarRoots.clear();
     this.#generations.clear();
     this.#controls.clear();
   }
@@ -322,6 +346,139 @@ export class ShadowTree {
     this.#postAfterEvents({ kind: "ack", handled: seq, applied: wallMs() });
   }
 
+  applyChrome(mirror: WindowChromeMirror, controlRevision: number): void {
+    if (this.#disposed) return;
+    const incoming = new Set(mirror.commands.map((command) => command.id));
+    for (const [id] of this.#mirroredCommands) {
+      if (incoming.has(id)) continue;
+      this.window.removeCommand(id);
+      this.#mirroredCommands.delete(id);
+    }
+    for (const state of mirror.commands) {
+      let command = this.#mirroredCommands.get(state.id);
+      if (!command) {
+        if (this.window.command(state.id))
+          throw new Error(`app worker command bridge: duplicate main-thread command ${state.id}`);
+        command = new Command(state.id);
+        command.onRun(() => {
+          // The main window has already handled this key. Drop the capture
+          // relay so the worker does not run the same command a second time.
+          this.#pendingEvents = this.#pendingEvents.filter((entry) => entry.event.type !== "key");
+          this.#postAfterEvents({ kind: "run-command", window: this.ref, path: [state.id] });
+        });
+        this.#mirroredCommands.set(state.id, command);
+        this.window.addCommand(command);
+      }
+      this.#updateCommand(command, state, [state.id]);
+    }
+    this.#commandChords = mirror.commands
+      .filter((command) => command.enabled)
+      .flatMap((command) => command.chords.map(parseChord));
+    this.window.titleCommands(mirror.titleCommands);
+    const system = windowSystem(this.window);
+    system.applyWorkerToolbar(mirror.toolbar, mirror.toolbarVisible);
+    const itemIds = new Set(mirror.items.map((item) => item.id));
+    for (const [id, item] of this.#mirroredItems) {
+      if (itemIds.has(id)) continue;
+      const content = item.getContent();
+      if (content) {
+        const workerId = this.#byMain.get(content.id);
+        if (workerId !== undefined) this.#forget(content);
+        if (workerId !== undefined) this.#toolbarRoots.delete(workerId);
+      }
+      system.removeWorkerToolbarItem(id);
+      this.#mirroredItems.delete(id);
+    }
+    for (const state of mirror.items) {
+      let item = this.#mirroredItems.get(state.id);
+      if (!item) {
+        if (this.window.toolbarItems().some((existing) => existing.id === state.id))
+          throw new Error(`app worker toolbar bridge: duplicate main-thread item ${state.id}`);
+        item = new ToolbarItem(state.id, state.label);
+        this.#mirroredItems.set(state.id, item);
+        this.window.addToolbarItem(item);
+      }
+      item.label(state.label).icon(state.icon);
+      const previous = item.getContent();
+      if (previous && (!state.content || this.#byWorker.get(state.content.id) !== previous)) {
+        const workerId = this.#byMain.get(previous.id);
+        if (workerId !== undefined) {
+          this.#forget(previous);
+          this.#toolbarRoots.delete(workerId);
+        }
+      }
+      if (state.content) {
+        this.#allocateSnapshot(state.content);
+        for (const [id, generation] of state.generations) this.#generations.set(id, generation);
+        const content = this.#reconcile(state.content, controlRevision);
+        this.#toolbarRoots.add(state.content.id);
+        item.content(content as Widget);
+      } else item.content(null);
+    }
+  }
+
+  #updateCommand(command: Command, state: MirroredCommand, path: readonly string[]): void {
+    command
+      .label(state.label)
+      .icon(state.icon)
+      .group(state.group)
+      .tooltip(state.tooltip)
+      .shortcut(state.chords[0] ?? null, ...state.chords.slice(1))
+      .enabled(state.enabled)
+      .checked(state.checked)
+      .indicator(state.indicator);
+    if (state.menu) command.submenu(this.#mirrorMenu(state.menu, path, []));
+    else if (state.children.length) {
+      command.submenu(
+        state.children.map((child) => {
+          const childPath = [...path, child.id];
+          const mirrored = new Command(child.id);
+          mirrored.onRun(() =>
+            this.#postAfterEvents({ kind: "run-command", window: this.ref, path: childPath }),
+          );
+          this.#updateCommand(mirrored, child, childPath);
+          return mirrored;
+        }),
+      );
+    } else command.submenu(null);
+  }
+
+  #mirrorMenu(state: MirroredMenu, command: readonly string[], path: readonly number[]): Menu {
+    const key = JSON.stringify([command, path]);
+    let menu = this.#mirroredMenus.get(key);
+    if (!menu) {
+      menu = new Menu();
+      this.#mirroredMenus.set(key, menu);
+      menu.onClick(() =>
+        this.#postAfterEvents({ kind: "menu-pick", window: this.ref, command, path }),
+      );
+    }
+    menu
+      .text(state.text)
+      .icon(state.icon)
+      .enabled(state.enabled)
+      .checked(state.checked)
+      .indicator(state.indicator)
+      .shortcutHint(state.hint)
+      .visible(state.visible)
+      .inCommandPalette(state.inPalette);
+    if (state.separator || state.header) menu.clear();
+    menu.separator(state.separator);
+    menu.header(state.header);
+    if (!state.separator && !state.header) {
+      if (state.opens && !this.#menuOpenWired.has(key)) {
+        this.#menuOpenWired.add(key);
+        menu.onOpen(() =>
+          this.#postAfterEvents({ kind: "menu-open", window: this.ref, command, path }),
+        );
+      }
+      menu.replaceItems(
+        state.children.map((child, index) => this.#mirrorMenu(child, command, [...path, index])),
+      );
+    }
+    return menu;
+  }
+
   /** Register main nodes for every new snapshot in a children patch. */
   #allocate(patch: Extract<WorkerPatch, { type: "children" }>): void {
     if (this.#contentId === null) {
@@ -329,6 +486,10 @@ export class ShadowTree {
       this.#byWorker.set(patch.id, this.window);
       this.#byMain.set(this.window.id, patch.id);
     }
+    for (const child of patch.children) if ("kind" in child) this.#allocateSnapshot(child);
+  }
+
+  #allocateSnapshot(snapshot: RenderSnapshot): void {
     const visit = (snapshot: RenderSnapshot): void => {
       if (!this.#byWorker.has(snapshot.id)) {
         const node = new ShadowNode(snapshot.kind);
@@ -344,7 +505,7 @@ export class ShadowTree {
       }
       for (const child of snapshot.children) visit(child);
     };
-    for (const child of patch.children) if ("kind" in child) visit(child);
+    visit(snapshot);
   }
 
   #applyPatch(patch: WorkerPatch, controlRevision: number): void {
@@ -509,9 +670,14 @@ export class ShadowTree {
   #relay(type: WidgetEvent["type"]): void {
     if (this.#relayed.has(type)) return;
     this.#relayed.add(type);
-    widgetKernel(this.window).onEvent(type, (event) => this.#relayEvent(event), "capture", {
-      declare: false,
-    });
+    widgetKernel(windowFrameNode(this.window)).onEvent(
+      type,
+      (event) => this.#relayEvent(event),
+      "capture",
+      {
+        declare: false,
+      },
+    );
   }
 
   #routeFor(mainId: WidgetId): RouteEntry[] | null {
@@ -523,7 +689,8 @@ export class ShadowTree {
       const workerId = this.#byMain.get(current.id);
       if (workerId === undefined) return null;
       route.push({ id: workerId, generation: this.#generations.get(workerId) ?? 0 });
-      if (current === (this.window as unknown as WidgetNode)) return route.reverse();
+      if (current === (this.window as unknown as WidgetNode) || this.#toolbarRoots.has(workerId))
+        return route.reverse();
     }
     // A retained worker node can be detached from the shown window. The ID
     // maps still own it, but no input path may reach it until reattachment.
@@ -670,7 +837,7 @@ export class ShadowTree {
 
   /** The chords `cx.bindKeys` declared in the worker (§ 5.3). */
   declareKeymap(chords: readonly string[]): void {
-    this.#chords = chords.map((chord) => parseChord(chord));
+    this.#rawChords = chords.map((chord) => parseChord(chord));
   }
 
   #installWindowKey(): void {
@@ -685,7 +852,12 @@ export class ShadowTree {
         inText: key.inText,
         inLocalControl: key.inLocalControl ?? false,
       };
-      if (this.#chords.some((chord) => chordMatches(chord, sample))) key.consume();
+      if (
+        this.#rawChords.some((chord) => chordMatches(chord, sample)) ||
+        (!(key.inText && isEditingChord(sample)) &&
+          this.#commandChords.some((chord) => chordMatches(chord, sample)))
+      )
+        key.consume();
       if (!key.inText && !key.inLocalControl) this.#beginPresentationHold();
       const seq = this.#postAfterEvents({ kind: "window-key", window: this.ref, sample });
       if (!key.inText && !key.inLocalControl) this.#latestInputRound = seq;

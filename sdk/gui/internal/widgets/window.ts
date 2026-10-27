@@ -307,6 +307,21 @@ export interface WindowSystem {
     readonly entries: readonly ToolbarEntry[];
     readonly labels: ToolbarLabels;
   } | null;
+  toolbarDeclaration(): {
+    readonly id: string;
+    readonly defaults: readonly ToolbarEntry[];
+    readonly labels: ToolbarLabels;
+  } | null;
+  toolbarVisible(): boolean;
+  applyWorkerToolbar(
+    declaration: {
+      readonly id: string;
+      readonly defaults: readonly ToolbarEntry[];
+      readonly labels: ToolbarLabels;
+    } | null,
+    visible: boolean,
+  ): void;
+  removeWorkerToolbarItem(id: string): void;
   /** Whether the window can roll up to its titlebar (it has a collapse button). */
   canCollapse(): boolean;
   /**
@@ -487,6 +502,22 @@ export class Window extends WindowBody {
         toolbarDefaults: () => {
           const decl = w.#toolbarDecl.get();
           return decl ? { entries: decl.defaults, labels: decl.labels } : null;
+        },
+        toolbarDeclaration: () => w.#toolbarDecl.get(),
+        toolbarVisible: () => w.#toolbarVisible.get(),
+        applyWorkerToolbar: (declaration, visible) => {
+          w.#toolbarDecl.set(declaration);
+          w.#toolbarVisible.set(visible);
+          if (declaration) {
+            w.#loadToolbarSaved();
+            w.#ensureToolbarSlot();
+          }
+        },
+        removeWorkerToolbarItem: (id) => {
+          const items = w.#toolbarItems.get();
+          const leaving = items.filter((item) => item.id === id);
+          w.#toolbarItems.set(items.filter((item) => item.id !== id));
+          disposeToolbarItems(leaving);
         },
         canCollapse: () => windowCanCollapse(w.#frameOptions),
         setTiled: (tiled) => {

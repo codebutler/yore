@@ -228,7 +228,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const shadowsByWindow = new Map<Window, ShadowTree>();
   type WindowUpdate = Extract<
     WorkerMessage,
-    { kind: "patches" | "command" | "frame" | "frame-state" | "keymap" }
+    { kind: "patches" | "command" | "frame" | "frame-state" | "keymap" | "window-chrome" }
   >;
   const staged = new Map<WindowRef, { updates: WindowUpdate[] }>();
   const stagedByWindow = new Map<Window, WindowRef>();
@@ -587,6 +587,9 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       case "keymap":
         shadows.get(message.window)?.declareKeymap(message.chords);
         return;
+      case "window-chrome":
+        shadows.get(message.window)?.applyChrome(message.mirror, message.controlRevision);
+        return;
     }
   };
 
@@ -603,6 +606,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       case "frame":
       case "frame-state":
       case "keymap":
+      case "window-chrome":
         if (
           staged.has(message.window) &&
           message.kind === "command" &&

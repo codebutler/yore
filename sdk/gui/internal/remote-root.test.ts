@@ -17,6 +17,7 @@ import { APP_WORKER_PRESENTATION_HOLD_MS } from "./shadow-tree.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
+import { Input } from "./widgets/input.ts";
 import { Box } from "./widgets/box.ts";
 import { SearchField } from "./widgets/search-field.ts";
 import { SplitView } from "./widgets/split-view.ts";
@@ -24,6 +25,9 @@ import { Text } from "./widgets/text.ts";
 import { Window, windowSystem } from "./widgets/window.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
 import { onWindowKeymap, windowKeymap } from "./window-keymap.ts";
+import { Command } from "../commands.ts";
+import { ToolbarItem } from "../toolbar-item.ts";
+import { Menu, menuOpening } from "./menu-tree.ts";
 
 interface Harness {
   readonly renderer: RecordingRenderer;
@@ -120,6 +124,9 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
       case "keymap":
         shadow.declareKeymap(data.chords);
         break;
+      case "window-chrome":
+        shadow.applyChrome(data.mirror, data.controlRevision);
+        break;
     }
   };
   // The worker's end.
@@ -152,6 +159,15 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
             ran: [0, 0],
           } satisfies WorkerMessage);
         }
+        break;
+      case "run-command":
+        root.runCommand(data.path);
+        root.flush();
+        break;
+      case "menu-open":
+      case "menu-pick":
+        root.menuEvent(data.kind, data.command, data.path);
+        root.flush();
         break;
       case "control":
         root.applyControl(data.changes, data.revision);
@@ -529,6 +545,148 @@ test("a declared chord is consumed on main and dispatched by the worker", async 
   expect(result.handled).toBe(true);
   await h.settle();
   expect(engine.display.get()).toBe("8");
+  h.dispose();
+});
+
+test("worker commands mirror their state, title list, toolbar and toolbar widget", async () => {
+  const h = harness({ name: "chrome" });
+  const command = new Command("app.find", "Find")
+    .icon("search")
+    .group("Edit")
+    .tooltip("Find a glyph")
+    .shortcut("mod+f");
+  let runs = 0;
+  command.onRun(() => void runs++);
+  const search = new SearchField();
+  h.remote.addCommand(command).titleCommands(["app.find"]);
+  h.remote.addToolbarItem(new ToolbarItem("app.search", "Search").icon("search").content(search));
+  h.remote.toolbar(["app.search", "app.find"], { id: "main", labels: "icons-and-text" });
+  await h.settle();
+  const mirrored = h.real.command("app.find")!;
+  expect(mirrored.getLabel()).toBe("Find");
+  expect(mirrored.getIcon()).toBe("search");
+  expect(mirrored.getGroup()).toBe("Edit");
+  expect(mirrored.getTooltip()).toBe("Find a glyph");
+  expect(mirrored.getShortcuts()).toEqual(["mod+f"]);
+  expect(h.real.getTitleCommands()).toEqual(["app.find"]);
+  expect(h.real.toolbarEntries()).toEqual(["app.search", "app.find"]);
+  expect(h.real.toolbarLabels()).toBe("icons-and-text");
+  expect(h.real.toolbarItems()[0]?.getContent()?.kind).toBe(search.kind);
+  command.label("Search Glyphs").enabled(false).checked(true).indicator("radio");
+  await h.settle();
+  expect(mirrored.getLabel()).toBe("Search Glyphs");
+  expect(mirrored.isEnabled()).toBe(false);
+  expect(mirrored.isChecked()).toBe(true);
+  expect(mirrored.getIndicator()).toBe("radio");
+  expect(mirrored.run()).toBe(false);
+  command.enabled(true);
+  await h.settle();
+  expect(mirrored.run()).toBe(true);
+  await h.settle();
+  expect(runs).toBe(1);
+  h.remote.toolbarVisible(false);
+  await h.settle();
+  expect(windowSystem(h.real).toolbarVisible()).toBe(false);
+  h.shadow.dispose();
+  expect(h.real.command("app.find")).toBeNull();
+  expect(h.real.toolbarItems()).toEqual([]);
+  h.dispose();
+});
+
+test("a worker command chord is consumed on main and runs only once", async () => {
+  const h = harness({ name: "command key" });
+  let runs = 0;
+  h.remote.addCommand(new Command("app.find", "Find").shortcut("mod+f").onRun(() => void runs++));
+  h.remote.addToolbarItem(new ToolbarItem("app.control", "Control").content(new Button("Control")));
+  h.remote.toolbar(["app.control"], { id: "main" });
+  await h.settle();
+  const key = () =>
+    h.renderer.mounts[0]!.inputs.key({
+      kind: "down",
+      key: "f",
+      code: "KeyF",
+      keyCode: 70,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: true,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+  const result = key();
+  expect(result.handled).toBe(true);
+  await h.settle();
+  expect(runs).toBe(1);
+  h.real.toolbarItems()[0]?.getContent()?.focus();
+  expect(key().handled).toBe(true);
+  await h.settle();
+  expect(runs).toBe(2);
+  h.dispose();
+});
+
+test("a toolbar item's widget sends its press to the worker once", async () => {
+  const h = harness({ name: "toolbar input" });
+  let presses = 0;
+  const button = new Button("Run").onClick(() => void presses++);
+  h.remote.addCommand(new Command("app.run", "Run").onRun(() => {}));
+  h.remote.addToolbarItem(new ToolbarItem("app.control", "Control").content(button));
+  h.remote.toolbar(["app.control"], { id: "main" });
+  await h.settle();
+  const shadow = h.real.toolbarItems()[0]?.getContent();
+  expect(shadow).not.toBeNull();
+  h.emit(press(shadow!.id));
+  await h.settle();
+  expect(presses).toBe(1);
+  h.dispose();
+});
+
+test("an older toolbar snapshot cannot overwrite main's accepted field value", async () => {
+  const h = harness({ name: "toolbar control" });
+  const command = new Command("app.find", "Find").onRun(() => {});
+  const field = new Input();
+  h.remote
+    .addCommand(command)
+    .addToolbarItem(new ToolbarItem("app.search", "Search").content(field));
+  h.remote.toolbar(["app.search"], { id: "main" });
+  await h.settle();
+  const shadow = h.real.toolbarItems()[0]?.getContent();
+  expect(shadow).not.toBeNull();
+  widgetKernel(shadow!).updateControlFromRenderer({ value: "accepted" });
+  h.emit({ type: "input", id: shadow!.id, value: "accepted" });
+  command.label("Find again");
+  await h.settle();
+  expect(widgetKernel(shadow!).state.control.value).toBe("accepted");
+  h.dispose();
+});
+
+test("worker command children and a live Menu submenu run in the worker", async () => {
+  const h = harness({ name: "command submenus" });
+  const runs: string[] = [];
+  const child = new Command("app.child", "Child").onRun(() => void runs.push("child"));
+  h.remote.addCommand(new Command("app.parent", "Parent").submenu([child]));
+  const menu = new Menu();
+  menu.onOpen(() =>
+    menu.replaceItems([new Menu("Recent file").onClick(() => void runs.push("recent"))]),
+  );
+  h.remote.addCommand(new Command("app.recent", "Recent").submenu(menu));
+  await h.settle();
+  const mirroredChild = h.real.command("app.parent")?.getChildren()[0];
+  expect(mirroredChild?.getLabel()).toBe("Child");
+  expect(mirroredChild?.run()).toBe(true);
+  await h.settle();
+  expect(runs).toEqual(["child"]);
+  const mirroredMenu = h.real.command("app.recent")?.getSubmenu();
+  expect(mirroredMenu).not.toBeNull();
+  menuOpening(mirroredMenu!);
+  await h.settle();
+  expect(mirroredMenu?.items().map((row) => row.getText())).toEqual(["Recent file"]);
+  mirroredMenu?.items()[0]?.click();
+  await h.settle();
+  expect(runs).toEqual(["child", "recent"]);
   h.dispose();
 });
 

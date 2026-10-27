@@ -440,6 +440,19 @@ function handleMessage(message: MainMessage): void {
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;
     }
+    case "run-command": {
+      const remote = windows.get(message.window);
+      remote?.root.runCommand(message.path);
+      remote?.root.flush();
+      return;
+    }
+    case "menu-open":
+    case "menu-pick": {
+      const remote = windows.get(message.window);
+      remote?.root.menuEvent(message.kind, message.command, message.path);
+      remote?.root.flush();
+      return;
+    }
     case "control":
       windows.get(message.window)?.root.applyControl(message.changes, message.revision);
       return;

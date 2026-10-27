@@ -14,6 +14,7 @@ const initial = (): WindowFrameProjectionState => ({
   collapsed: false,
   maximized: false,
   attention: false,
+  notResponding: false,
   offDesktop: false,
   taskButtonHidden: false,
   pinned: false,

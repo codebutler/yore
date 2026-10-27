@@ -41,7 +41,10 @@ function appEntries(): Map<string, string> {
     }
   }
   // APP_TABLE = { <id>: <binding>, "<id>": <binding>, … }
-  const apps = table.match(/export const APP_TABLE[^=]*=\s*\{([\s\S]*?)\n\};/);
+  // The table is `Object.freeze({ … })`, so it closes with `});`.
+  const apps = table.match(
+    /export const APP_TABLE[^=]*=\s*(?:Object\.freeze\()?\{([\s\S]*?)\n\}\)?;/,
+  );
   const entries = new Map<string, string>();
   if (!apps) return entries;
   for (const m of apps[1].matchAll(/^\s*(?:"([^"]+)"|([\w-]+))\s*:\s*([\w$]+)\s*,/gm)) {
@@ -109,6 +112,7 @@ function yoreHmr(): Plugin {
           const source = fs.readFileSync(path.join(root, pathname.slice(1)), "utf8");
           const code = transpileClassicWorker(source, {
             transforms: ["typescript"],
+            disableESTransforms: true,
             filePath: pathname,
           }).code;
           res.statusCode = 200;

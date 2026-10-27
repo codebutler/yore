@@ -229,6 +229,8 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 - `static new(_)` (Wren) — `new(document as StyledDocument)`. A view of a document (none: empty until `document`).
 - `markdown` (Wren) — `markdown as String`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
 - `markdown=(_)` (Wren) — `markdown=(value as String)`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
+- `virtualizeIn()` → `gui/content.MarkdownView.virtualizeIn` — `virtualizeIn()`. Window top-level blocks in an owning scroll viewport. The scroller must wrap this view and be the only vertical scroller between them. Pass null to detach; a detached view returns to full document layout. Offscreen blocks are absent from native selection/copy and browser Find. Short documents and float/embed layouts retain the full document tree.
+- `virtualizeIn(_)` → `gui/content.MarkdownView.virtualizeIn` — `virtualizeIn(scroller as Widget)`. Window top-level blocks in an owning scroll viewport. The scroller must wrap this view and be the only vertical scroller between them. Pass null to detach; a detached view returns to full document layout. Offscreen blocks are absent from native selection/copy and browser Find. Short documents and float/embed layouts retain the full document tree.
 - `document(_)` → `gui/content.MarkdownView.document` — `document(document as StyledDocument)`. The document to show.
 - `markdown(_)` → `gui/content.MarkdownView.markdown` — `markdown(text as String)`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
 - `getMarkdown()` → `gui/content.MarkdownView.getMarkdown` — `getMarkdown() as String`. The Markdown text given to `markdown` ("" once a document is given instead).
@@ -1550,9 +1552,35 @@ Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the
 - `static AUTO_VIRTUAL_ROWS` (Wren) — `AUTO_VIRTUAL_ROWS = 400`. Above this many rows a list of default rows windows itself.
 - `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
 
+## ColumnBrowser (class is Widget, import "gui/lists")
+
+Miller columns: a row of lists, each the contents of the branch picked in the list before it. The program sets the stack with `columns`, marks what is chosen with `selectedItems`, and hears presses (`onItemPress`). The branches on the way to the last column stay highlighted.
+
+- `static new()` (Wren) — `new()`. An empty browser.
+- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `focusedItem` (Wren) — `focusedItem as String or Null`. The entry the arrow keys move from (null: none yet).
+- `focusedItem=(_)` (Wren) — `focusedItem=(value as String)`. The entry the arrow keys move from (null: none yet).
+- `columnWidth(_)` → `gui/lists.ColumnBrowser.columnWidth` — `columnWidth(px as Num)`. The width of every column (200 by default).
+- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `getColumns()` → `gui/lists.ColumnBrowser.getColumns` — `getColumns() as List(of ColumnBrowserColumn)`. The stack of columns.
+- `selectedItems(_)` → `gui/lists.ColumnBrowser.selectedItems` — `selectedItems(ids as List(of String))`. Marks the chosen entries (highlighted, like the open branches).
+- `focusedItem()` → `gui/lists.ColumnBrowser.focusedItem` — `focusedItem()`. The entry the arrow keys move from (null: none yet).
+- `focusedItem(_)` → `gui/lists.ColumnBrowser.focusedItem` — `focusedItem(id as String)`. The entry the arrow keys move from (null: none yet).
+- `getFocusedItem()` → `gui/lists.ColumnBrowser.getFocusedItem` — `getFocusedItem() as String or Null`. The entry the arrow keys move from.
+- `handleKey(_)` → `gui/lists.ColumnBrowser.handleKey` — `handleKey(input as IconGridKeyInput) as Bool`. Moves with an arrow key from the focused entry: Up and Down within its column, Right into the column it opened, Left back to its branch. True when the key was one the browser uses.
+- `revealItem(_)` → `gui/lists.ColumnBrowser.revealItem` — `revealItem(id as String)`. Scrolls an entry's row into view.
+- `itemWidget(_)` → `gui/lists.ColumnBrowser.itemWidget` — `itemWidget(id as String) as Widget or Null`. The row showing an entry, once built (a program wires file drags on it).
+- `columnWidget(_)` → `gui/lists.ColumnBrowser.columnWidget` — `columnWidget(id as String) as Widget or Null`. The column showing a branch (a program makes it a drop target).
+- `onRowNeeded(_)` → `gui/lists.ColumnBrowser.onRowNeeded` — `onRowNeeded(fn as Fn(ColumnBrowserRowRequest))`. Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label.
+- `onItemPress(_)` → `gui/lists.ColumnBrowser.onItemPress` — `onItemPress(fn as Fn(ColumnBrowserItemPress))`. The user pressed an entry (`e.clickCount` 2 for a double-click).
+- `onColumnPress(_)` → `gui/lists.ColumnBrowser.onColumnPress` — `onColumnPress(fn as Fn(ColumnBrowserColumnPressEvent))`. The user pressed a column's empty space: the id of its branch.
+- `onContextMenu(_)` → `gui/lists.ColumnBrowser.onContextMenu` — `onContextMenu(fn as Fn(ColumnBrowserContext))`. The user right-clicked an entry, a column or past the last column.
+- `onFocusRequest(_)` → `gui/lists.ColumnBrowser.onFocusRequest` — `onFocusRequest(fn as Fn(ColumnBrowserFocusRequestEvent))`. An arrow key moved to an entry (`handleKey`); the program focuses it.
+
 ## DataTable (class is Widget, import "gui/lists")
 
-A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.
+A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting. Past 400 rows only the rows near the view exist (`rowWidget` and `onRowBuilt` cover those), so a printed long table shows only them.
 
 - `static new()` (Wren) — `new()`. Makes an empty table (no columns, no rows).
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
@@ -1642,6 +1670,7 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `fileTile(_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
 - `fileTile(_,_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions, glyph as String or GlyphComposite) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
 - `tileWidget(_)` → `gui/lists.IconGrid.tileWidget` — `tileWidget(id as String) as Widget or Null`. The tile (the box around its content) with this id, if there is one.
+- `revealTile(_)` → `gui/lists.IconGrid.revealTile` — `revealTile(id as String) as Bool`. Brings an item into view before acting on its content (for example, inline rename).
 - `value(_)` → `gui/lists.IconGrid.value` — `value(ids as List(of String))`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
 - `selectedIds()` → `gui/lists.IconGrid.selectedIds` — `selectedIds() as List(of String)`. The selected tiles' ids, in the order they were added.
 - `handleKey(_)` → `gui/lists.IconGrid.handleKey` — `handleKey(input as IconGridKeyInput) as Bool`. Moves the selection with an arrow key to the nearest tile that way; true when the key was one the grid uses.
@@ -1649,6 +1678,7 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `empty(_)` → `gui/lists.IconGrid.empty` — `empty(text as String)`. The note shown while it has no tiles ("" shows none).
 - `getEmpty()` → `gui/lists.IconGrid.getEmpty` — `getEmpty() as String`. The note shown while it has no tiles.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tiles (see `empty`).
+- `onTileNeeded(_)` → `gui/lists.IconGrid.onTileNeeded` — `onTileNeeded(fn as Fn(IconGridTileNeededEvent))`. Runs whenever a tile wrapper is created, including after a virtual row returns.
 - `onSelectionChange(_)` → `gui/lists.IconGrid.onSelectionChange` — `onSelectionChange(fn as Fn(IconGridSelectionChangeEvent))`. The user changed the selection (click, marquee or keys): the selected ids.
 - `onOpen(_)` → `gui/lists.IconGrid.onOpen` — `onOpen(fn as Fn(IconGridOpenEvent))`. A tile was opened: double-clicked, or tapped on a touch screen.
 - `onTileContextMenu(_)` → `gui/lists.IconGrid.onTileContextMenu` — `onTileContextMenu(fn as Fn(IconGridTileContext))`. A tile was right-clicked (it is selected first).
@@ -1784,7 +1814,7 @@ A drop-down list: the user picks one of its entries. Its entries are values with
 
 ## Tree (class is Widget, import "gui/lists")
 
-A tree of rows: branches open and close, one row (or, with `multiSelect`, several) is selected, and the keyboard walks the visible rows. Rows are `TreeNode` values; the selection and what is open are the program's, shown with `value`/`values` and `expanded`.
+A tree of rows: branches open and close, one row (or, with `multiSelect`, several) is selected, and the keyboard walks the visible rows. Rows are `TreeNode` values; the selection and what is open are the program's, shown with `value`/`values` and `expanded`. Past 400 rows shown, only the rows near the view exist, so a printed long tree shows only them.
 
 - `static new()` (Wren) — `new()`. An empty tree.
 - `empty` (Wren) — `empty as String`. The note shown while it has no items ("" shows none).
@@ -1870,6 +1900,47 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/lists.Sidebar.onChange` — `onChange(fn as Fn(SidebarChangeEvent))`. Runs when the user picks a row — the one already picked included — with its id.
 - `onItemContextMenu(_)` → `gui/lists.Sidebar.onItemContextMenu` — `onItemContextMenu(fn as Fn(SidebarItemContext))`. Runs when a row is right-clicked, with its id and where.
+
+## ColumnBrowserColumn (value, import "gui/lists")
+
+One column: the contents of a branch.
+
+- `id` — `id as String`. The branch it shows: the id of an item in the column before it (the first column's is the root's).
+- `label` — `label as String`. What it is called, for accessibility.
+- `items` — `items as List(of ColumnBrowserItem)`. Its entries, in order. Passing the same list again keeps its rows.
+- `error` — `error as String or Null`. Shown instead of the items when the column could not be listed.
+
+## ColumnBrowserRowRequest (value, import "gui/lists")
+
+A row the browser asks its program to fill (`onRowNeeded`).
+
+- `column` — `column as String`. The column it is in.
+- `item` — `item as ColumnBrowserItem`. The entry it shows.
+- `index` — `index as Num`. Where it is in its column.
+- `row` — `row as ListViewRow`. The row to fill: content with `child`, a glyph with `leading`.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColumnBrowserItemPress (value, import "gui/lists")
+
+A press on an entry.
+
+- `column` — `column as String`. The column it is in.
+- `id` — `id as String`. The entry's id.
+- `clickCount` — `clickCount as Num`. 1 for a click, 2 for a double-click.
+- `shift` — `shift as Bool`. Shift was held.
+- `ctrl` — `ctrl as Bool`. Control was held.
+- `meta` — `meta as Bool`. Command (macOS) or Windows key was held.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColumnBrowserContext (value, import "gui/lists")
+
+A right-click on an entry, a column, or the strip past the last column.
+
+- `column` — `column as String or Null`. The column (null past the last one).
+- `id` — `id as String or Null`. The entry (null on a column's empty space).
+- `x` — `x as Num`. Its x.
+- `y` — `y as Num`. Its y.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DataTableRowClick (value, import "gui/lists")
 
@@ -1990,6 +2061,30 @@ Where a sidebar row was right-clicked: its id and the pointer's position.
 - `clientY` — `clientY as Num`. The pointer's y on the page.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## ColumnBrowserItem (value, import "gui/lists")
+
+One entry in a column.
+
+- `id` — `id as String`. What tells it apart; unique across the browser (a path).
+- `label` — `label as String`. The row's text.
+- `branch` — `branch as Bool or Null`. It opens a column of its own (a folder): its row ends in a chevron.
+- `landable` — `landable as Bool or Null`. The arrow keys may land on it (true unless false).
+- `muted` — `muted as Bool or Null`. Dims the row (an entry that cannot be chosen).
+
+## ColumnBrowserColumnPressEvent (value, import "gui/lists")
+
+What a ColumnBrowser's ColumnPress event carries.
+
+- `column` — `column as String`. The user pressed a column's empty space: the id of its branch.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColumnBrowserFocusRequestEvent (value, import "gui/lists")
+
+What a ColumnBrowser's FocusRequest event carries.
+
+- `id` — `id as String`. An arrow key moved to an entry (`handleKey`); the program focuses it.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DataTableRowDblClickEvent (value, import "gui/lists")
 
 What a DataTable's RowDblClick event carries.
@@ -2030,6 +2125,14 @@ What a FileList's Load event carries.
 What a FolderList's Change event carries.
 
 - `folder` — `folder as String`. The user opened a folder (double-clicked its row): the open folder now.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridTileNeededEvent (value, import "gui/lists")
+
+What a IconGrid's TileNeeded event carries.
+
+- `id` — `id as String`. Runs whenever a tile wrapper is created, including after a virtual row returns.
+- `tile` — `tile as Widget`. Runs whenever a tile wrapper is created, including after a virtual row returns.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## IconGridSelectionChangeEvent (value, import "gui/lists")
@@ -2382,6 +2485,7 @@ A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row
 - `getSelectedImage()` → `gui/sheet.Sheet.getSelectedImage` — `getSelectedImage() as String or Null`. The selected image's id, or null.
 - `editable(_)` → `gui/sheet.Sheet.editable` — `editable(editable as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
 - `isEditable()` → `gui/sheet.Sheet.isEditable` — `isEditable() as Bool`. Whether the user can edit the sheet.
+- `commitEdit()` → `gui/sheet.Sheet.commitEdit` — `commitEdit()`. Ends an open cell edit and keeps what was typed (`onCellCommit`), as Enter does without moving.
 - `onSelectionChange(_)` → `gui/sheet.Sheet.onSelectionChange` — `onSelectionChange(fn as Fn(SheetSelectionChange))`. The active cell or the selection moved (the sheet keeps it already).
 - `onCellCommit(_)` → `gui/sheet.Sheet.onCellCommit` — `onCellCommit(fn as Fn(SheetCellCommit))`. A cell was edited: its position and the text typed. Parse it, compute what depends on it, and show the new document.
 - `onCellResize(_)` → `gui/sheet.Sheet.onCellResize` — `onCellResize(fn as Fn(SheetResize))`. A column or row was dragged to a new size.
@@ -3217,7 +3321,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn as Fn(PressSample))`. The user clicked the widget (or pressed Enter or Space on it).
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn as Fn(PressSample))`. The user double-clicked the widget.
 - `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn as Fn(RightClickSample))`. The user right-clicked the widget (or pressed the menu key on it).
-- `onScroll(_)` → `gui/toolkit.Widget.onScroll` — `onScroll(fn as Fn(ScrollSample))`. The widget scrolled: where its content is scrolled to, and its size.
+- `onScroll(_)` → `gui/toolkit.Widget.onScroll` — `onScroll(fn as Fn(ScrollSample))`. A scroll in this widget or a descendant changed: its content offset and size. Scroll events bubble; use `onOwnScroll` for this widget alone.
+- `onOwnScroll(_)` → `gui/toolkit.Widget.onOwnScroll` — `onOwnScroll(fn as Fn(ScrollSample))`. This widget's own scroll changed. Descendant scrolls are ignored.
 - `onPointer(_)` → `gui/toolkit.Widget.onPointer` — `onPointer(fn as Fn(WidgetPointerEvent))`. A pointer entered, moved over, pressed, released or left the widget.
 - `onKeyStroke(_)` → `gui/toolkit.Widget.onKeyStroke` — `onKeyStroke(fn as Fn(KeyStrokeSample))`. Key strokes on this widget or anything inside it (keys bubble from the focused widget), as immutable values. Return a response to consume.
 - `onKeyDown(_)` → `gui/toolkit.Widget.onKeyDown` — `onKeyDown(fn as Fn(KeySample))`. A key went down on this widget or one inside it.

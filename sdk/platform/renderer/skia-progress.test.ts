@@ -244,6 +244,7 @@ test("window visibility projection restarts Progress and rollback restores its e
     collapsed: false,
     maximized: false,
     attention: false,
+    notResponding: false,
     offDesktop: false,
     taskButtonHidden: false,
     pinned: false,

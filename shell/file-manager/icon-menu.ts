@@ -243,7 +243,7 @@ export async function openIconMenu(
   // this entry under `secondaryOpens`) exists beyond the default. The
   // submenu lists every candidate, default first ("… (default)"), each
   // routing through openEntryWith → the app's openFile().
-  const candidates = candidateAppsFor(entry);
+  const candidates = await candidateAppsFor(entry);
   const openWithItem = candidates.some((c) => !c.isDefault)
     ? new Menu("Open With").replaceItems(
         candidates.map((c) =>

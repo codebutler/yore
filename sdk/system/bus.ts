@@ -43,6 +43,17 @@ type SignalHandler = (payload: unknown) => void;
 type PropertyHandler = (next: unknown, prev: unknown) => void;
 type AnyHandler = (topic: string, payload: unknown, kind: "signal" | "property") => void;
 
+/** Set where the bus cannot serve a program: an app worker's bus would be a
+ *  private Map that crosses to nothing (#1973 § 6), so every call there fails
+ *  with the reason instead of appearing to work. */
+let unavailable: string | null = null;
+export function markBusUnavailable(reason: string): void {
+  unavailable = reason;
+}
+function assertAvailable(): void {
+  if (unavailable) throw new Error(unavailable);
+}
+
 const signalHandlers = new Map<string, Set<SignalHandler>>(); // topic → Set<fn>
 const propertyCells = new Map<string, { value: unknown; handlers: Set<PropertyHandler> }>(); // topic → { value, handlers: Set<fn> }
 const anyHandlers = new Set<AnyHandler>(); // fn(topic, payload, kind)
@@ -50,6 +61,7 @@ const anyHandlers = new Set<AnyHandler>(); // fn(topic, payload, kind)
 // ── Signals ──────────────────────────────────────────────────────────
 
 export function on<T = unknown>(topic: string, fn: (payload: T) => void) {
+  assertAvailable();
   let set = signalHandlers.get(topic);
   if (!set) {
     set = new Set();
@@ -62,6 +74,7 @@ export function on<T = unknown>(topic: string, fn: (payload: T) => void) {
 }
 
 export function emit(topic: string, payload?: unknown) {
+  assertAvailable();
   const set = signalHandlers.get(topic);
   if (set) {
     for (const fn of set) {
@@ -91,6 +104,7 @@ export interface BusProperty<T> {
 }
 
 export function property<T = unknown>(topic: string, initial: T): BusProperty<T> {
+  assertAvailable();
   // First caller wins the initial value. Later callers get the existing
   // cell so multiple modules importing the same topic see the same state.
   let found = propertyCells.get(topic);

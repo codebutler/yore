@@ -20,6 +20,13 @@ import type { EditingRequest, EditingPresentation } from "../platform/renderer/e
 // string protocol.
 
 import { flagLog, perfPhase } from "../platform/perf-debug.ts";
+import { readPersistentValue } from "../platform/renderer/persistent-storage.ts";
+import {
+  describeBudgetWindow,
+  forgetBudgetWindow,
+  windowBudget,
+  type WindowBudgetKind,
+} from "../platform/window-budget.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import { keyDbg, tabDbg } from "../platform/tab-routing-debug.ts";
@@ -287,8 +294,12 @@ function emptyState(): WidgetState {
   };
 }
 
-function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+function setRoot(node: WidgetNode, root: WidgetRoot | null): void {
   if (node._root !== root) invalidateTooltip(node);
+  if (node._root !== root) node._root?.unindexNode(node);
+  // A disposal callback can rescue a descendant from a subtree just removed
+  // from this root's index. Reassert membership even on a same-root move.
+  root?.indexNode(node);
   node._root = root;
   node._detachedRoot = null;
   // Recompute only while attached. Clearing the root on dispose must keep
@@ -298,8 +309,9 @@ function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): 
   for (const child of node.childNodes) setRoot(child, root);
 }
 
-function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+function setDetachedRoot(node: WidgetNode, root: WidgetRoot | null): void {
   invalidateTooltip(node);
+  node._root?.unindexNode(node);
   node._root = null;
   node._detachedRoot = root;
   if (root) node._hosted = !!root.environment;
@@ -310,7 +322,7 @@ function setLifecycle(node: WidgetNode, lifecycle: WidgetLifecycle): void {
   const entries: Array<{
     node: WidgetNode;
     generation: number;
-    owner: MountedRoot<unknown, unknown> | null;
+    owner: WidgetRoot | null;
   }> = [];
   const assign = (current: WidgetNode): void => {
     entries.push({
@@ -368,6 +380,7 @@ const leftoverWindowState: Readonly<WindowFrameProjectionState> = Object.freeze(
   collapsed: false,
   maximized: false,
   attention: false,
+  notResponding: false,
   offDesktop: false,
   taskButtonHidden: false,
   pinned: false,
@@ -500,6 +513,65 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
 }
 
 /**
+ * What a node asks of the root it is attached to. `MountedRoot` (below) is the
+ * root under a real renderer: focus, input routing and the control
+ * controllers live there. A `RemoteRoot` (sdk/gui/internal/remote-root.ts)
+ * implements the same surface for a tree whose program runs in a worker:
+ * it posts the patches to the main thread's shadow of the tree and answers
+ * reads from a mirror, and owns no input state (#1973).
+ */
+export interface WidgetRoot {
+  readonly environment?: UiEnvironment | undefined;
+  /** Record `node` in the root's id index (#2000): lookups never walk the tree. */
+  indexNode(node: WidgetNode): void;
+  /** Drop `node` from the id index if it is the indexed node for its id. */
+  unindexNode(node: WidgetNode): void;
+  /** Drop `node` and its descendants from the id index. */
+  unindexSubtree(node: WidgetNode): void;
+  readonly renderer: { readonly nativeWebContent?: boolean };
+  queue(patch: RenderPatch): void;
+  queueChildren(parent: WidgetNode): void;
+  flush(): void;
+  command(command: RenderCommand): RenderResult;
+  whenReady(id: WidgetId): Promise<void>;
+  editing(id: WidgetId, request: EditingRequest): EditingPresentation;
+  selectInputLead(selected: boolean): void;
+  pressAccessKey(key: string): boolean;
+  cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): void;
+  admitSubtrees(nodes: readonly WidgetNode[]): void;
+  hasSnapshotAdmission(): boolean;
+  updateCheckState<A extends PatchArea>(
+    node: WidgetNode,
+    area: A,
+    changes: Partial<WidgetState[A]>,
+  ): boolean;
+  updateSliderState<A extends PatchArea>(
+    node: WidgetNode,
+    area: A,
+    changes: Partial<WidgetState[A]>,
+  ): boolean;
+  updateCheckMembership(): void;
+  updateSliderMembership(): void;
+  checkEligibilityChanged<A extends PatchArea>(
+    node: WidgetNode,
+    area: A,
+    changes: Partial<WidgetState[A]>,
+  ): void;
+  windowFrameState(id: WidgetId): Readonly<WindowFrameProjectionState>;
+  windowFrameStateRevision(id: WidgetId): number;
+  reviseWindowFrameState(
+    id: WidgetId,
+    patch: Partial<WindowFrameProjectionState>,
+    onAccepted?: () => void,
+    onCommitted?: (transition: MountedWindowStateTransition) => void,
+  ): MountedWindowStateTransition;
+  captureWindowFrameState(id: WidgetId): MountedWindowStateTransition;
+}
+
+/** A widget state area a patch names. */
+export type { PatchArea };
+
+/**
  * The root of every widget: a node of the retained tree the renderer draws.
  * Its own members are the renderer's; a script uses its subclasses'.
  */
@@ -517,6 +589,7 @@ export class WidgetNode {
           onPressEvent: (handler, phase) => node.onPressEvent(handler, phase),
           onOutsidePressEvent: (handler, phase) => node.onOutsidePressEvent(handler, phase),
           onContextPressEvent: (handler, phase) => node.onContextPressEvent(handler, phase),
+          onEvent: (type, handler, phase, options) => node.onEvent(type, handler, phase, options),
           get state() {
             return node.state;
           },
@@ -555,8 +628,8 @@ export class WidgetNode {
   protected readonly state = emptyState();
   /** The widget this one is inside, or null. */
   parent: WidgetNode | null = null;
-  _root: MountedRoot<unknown, unknown> | null = null;
-  _detachedRoot: MountedRoot<unknown, unknown> | null = null;
+  _root: WidgetRoot | null = null;
+  _detachedRoot: WidgetRoot | null = null;
   _hosted = false;
   _lifecycle: WidgetLifecycle = "detached";
   _attachmentGeneration = 0;
@@ -1811,6 +1884,12 @@ export class WidgetNode {
   /** Postcommit reactive publication hook overridden by Window. */
   _publishWindowFrameState(_revision: number): void {}
 
+  /** The widget that hears a key typed into this mounted root while nothing
+   *  in it has the focus (a window frame: its content). Null: none. */
+  _rootKeyTarget(): WidgetNode | null {
+    return null;
+  }
+
   _publishLifecycle(): void {}
 
   protected mount<TTarget, TTree>(
@@ -1829,7 +1908,7 @@ export class WidgetNode {
     const root = new MountedRoot(renderer, target, this, environment, options);
     root.start(snapshot);
     if (detachedRoot) detachedRoot.queue({ type: "release", id: this.id, preserve: true });
-    setRoot(this, root as MountedRoot<unknown, unknown>);
+    setRoot(this, root);
     try {
       root.finishMount();
       setLifecycle(this, "mounted");
@@ -1855,6 +1934,7 @@ export class WidgetNode {
       this.parent = null;
       const index = parent.childNodes.indexOf(this);
       if (index >= 0) parent.childNodes.splice(index, 1);
+      root?.unindexSubtree(this);
       parent.#queueChildren();
     }
     while (this.childNodes.length) this.childNodes[0].dispose();
@@ -1867,6 +1947,18 @@ export class WidgetNode {
     this._lifecycle = "disposed";
     this._publishLifecycle();
     if (root) root.queue({ type: "dispose", id: this.id });
+    // A cleanup can reattach this node while disposal is still in progress.
+    // Leave neither a dead child nor a stale entry in the new root.
+    const reattachedParent = this.parent as WidgetNode | null;
+    if (reattachedParent) {
+      const parent = reattachedParent;
+      this.parent = null;
+      const index = parent.childNodes.indexOf(this);
+      if (index >= 0) parent.childNodes.splice(index, 1);
+      parent.#queueChildren();
+    }
+    (this._root ?? this._detachedRoot)?.unindexNode(this);
+    root?.unindexNode(this);
     this._root = null;
     this._detachedRoot = null;
   }
@@ -1907,16 +1999,32 @@ export class WidgetNode {
     return this;
   }
 
+  /** Hear one event type by name, whatever it is: the shadow of a worker's
+   *  tree relays every type its nodes declare (sdk/gui/internal/shadow-tree.ts). */
+  protected onEvent(
+    type: WidgetEvent["type"],
+    handler: WidgetEventHandler,
+    phase: WidgetEventPhase = "bubble",
+    options: { declare?: boolean } = {},
+  ): this {
+    return this.#on(type, handler, phase, options.declare ?? true);
+  }
+
   #on<E extends WidgetEvent>(
     type: E["type"],
     handler: WidgetEventHandler<E>,
     phase: WidgetEventPhase,
+    declare = true,
   ): this {
     if (!live(this)) return this;
     let handlers = this.#handlers.get(type);
     if (!handlers) {
       handlers = { capture: [], bubble: [] };
       this.#handlers.set(type, handlers);
+    }
+    // A relay that only forwards what descendants declared does not make
+    // this node a target of its own (the shadow tree's root relays).
+    if (declare && !this.state.interactions[interactionFor(type)]) {
       const interaction = interactionFor(type);
       // A widget that handles drags owns the press, so a drag-anywhere or
       // titlebar-less window must not move from it too: it blocks the frame
@@ -2119,8 +2227,11 @@ export class WidgetNode {
 // returns is collected with its node.
 const carriedEditing = new WeakMap<WidgetNode, TextEditingCarry>();
 
-class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
+class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePressRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
+  readonly #nodesById = new Map<WidgetId, WidgetNode>();
+  // Reload after enabling: localStorage["yore.kernel.indexDebug"] = "1".
+  readonly #indexDebug = readPersistentValue("yore.kernel.indexDebug") === "1";
   #childrenSources = new Map<WidgetId, WidgetNode>();
   readonly #editors = new Map<
     WidgetId,
@@ -2210,6 +2321,14 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     readonly environment?: UiEnvironment,
     readonly options: WidgetMountOptions = {},
   ) {
+    if (this.#indexDebug) console.info("[kernel-index] checking root", node.id);
+    // The renderer may report events during its first mount, before setRoot
+    // assigns ownership to the already-built widget tree.
+    const index = (node: WidgetNode): void => {
+      this.indexNode(node);
+      for (const child of node.childNodes) index(child);
+    };
+    index(node);
     this.semanticGroupScope = options.semanticGroupScope ?? createSemanticGroupScope();
     this.#checkController = mountedCheckControllerFor(this.semanticGroupScope);
     this.#checkContract = this.#createCheckContract();
@@ -2224,6 +2343,22 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   }
 
   readonly semanticGroupScope: SemanticGroupScope;
+
+  indexNode(node: WidgetNode): void {
+    this.#nodesById.set(node.id, node);
+  }
+
+  unindexNode(node: WidgetNode): void {
+    if (this.#nodesById.get(node.id) === node) this.#nodesById.delete(node.id);
+  }
+
+  unindexSubtree(node: WidgetNode): void {
+    // The outer disposal already removed this entire subtree. Descendant
+    // dispose calls must not repeat the walk at every depth.
+    if (this.#nodesById.get(node.id) !== node) return;
+    this.unindexNode(node);
+    for (const child of node.childNodes) this.unindexSubtree(child);
+  }
 
   start(snapshot: RenderSnapshot): void {
     if (this.#started) return;
@@ -2294,11 +2429,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
           : new InputRoutingScope();
       this.#inputScope.claimDelivery("direct");
     }
-    const eventSink = (event: WidgetEvent): WidgetEventResponse => {
-      if (event.type !== "pointer") return this.#dispatch(event);
+    const eventSink = this.#charged("event", (event: WidgetEvent): WidgetEventResponse => {
+      if (event.type !== "pointer") {
+        const response = this.#dispatch(event);
+        // A scroll handler may replace a virtual window. The renderer can
+        // paint in this same turn, so retire old rows before returning.
+        if (event.type === "scroll" && !this.#stopped) this.flush();
+        return response;
+      }
       const response = this.#dispatch(event);
       return this.#stopped ? response : strongerEventResponse(response, this.#drags.pointer(event));
-    };
+    });
     const inputs: WidgetHostInputSink = {
       tooltip: (observation) => {
         const target = this.#find(observation.id);
@@ -2314,7 +2455,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       event: eventSink,
       cancelPointerGestures: (pointerId) => this.#drags.cancel(pointerId),
       attachRichEditing: (id, prepare, trace) => this.#attachRichEditing(id, prepare, trace),
-      editing: (id, request) => this.editing(id, request),
+      editing: this.#charged("input", (id, request) => this.editing(id, request)),
       prepareEditingNavigation: async (id, session, right, extend) => {
         this.editing(id, { session, input: { type: "read" } });
         await this.#editors.get(id)!.session.prepareNavigation(right, extend);
@@ -2391,7 +2532,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
         keyDbg("direct", { root: this.node.kind, ...routeTrace(sample, routed) });
         return routed;
       },
-      wheel: (report) => this.#wheelScroll(report),
+      wheel: this.#charged("input", (report) => this.#wheelScroll(report)),
       observePointerPress: (id) => {
         this.#pressAnchor = id;
       },
@@ -2402,13 +2543,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
           ? this.#inputScope.pointerDown(report)
           : deliverOutsidePress([this], report),
       heldKeyOperations: (id) => this.#heldKeyOperations(id),
-      button: (input) => this.#receiveButton(input),
+      button: this.#charged("input", (input) => this.#receiveButton(input)),
       beginButtonOperation: () => ++this.#buttonOperations,
       groupNamespace: semanticGroupNamespace(this.semanticGroupScope),
       beginCheckOperation: () => ++this.#checkOperations,
-      check: (input) => this.#receiveCheck(input),
+      check: this.#charged("input", (input) => this.#receiveCheck(input)),
       beginSliderOperation: () => this.#sliderInput.begin(),
-      slider: (input) => this.#receiveSlider(input),
+      slider: this.#charged("input", (input) => this.#receiveSlider(input)),
     };
     // Renderers attach their rich-editing hosts while building the initial
     // tree, before WidgetNode.mount publishes this root on its nodes.
@@ -2422,6 +2563,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       this.#starting = false;
     }
     this.#started = true;
+    describeBudgetWindow(this.node.id, () => budgetLabel(this.node));
     this.#inputScope?.addOutsidePressRoute(this);
     if (inputConfig?.keyboardDelivery === "direct") {
       if (this.options.semanticGroupScope) this.#inputScope?.selectLeadIfNone(this);
@@ -2486,6 +2628,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       collapsed: false,
       maximized: false,
       attention: false,
+      notResponding: false,
       offDesktop: false,
       taskButtonHidden: frame.noTaskButton ?? false,
       pinned: frame.sticky ?? false,
@@ -2708,9 +2851,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
             (node.kind !== "slider" || this.#sliders.has(node.id)) &&
             widgetKernel(node).state.semantics.disabled !== true &&
             widgetKernel(node).state.semantics.hidden !== true &&
-            widgetKernel(node).state.semantics.focusable !== false &&
-            tabIndex >= 0 &&
-            declaresTabStop(node)
+            sequentialTabStop(node)
           )
             candidates.push({
               id: node.id,
@@ -3362,6 +3503,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     this.#cancelFlushSchedule();
     this.#flushing = true;
     let generations = 0;
+    // Realizing this root's own updates is its window's time.
+    const budget = windowBudget();
+    const charge = budget.begin(this.node.id, "update");
     try {
       while (!this.#stopped && (this.#coalesced.size || this.#ordered.length)) {
         if (generations++ >= MountedRoot.MAX_FLUSH_GENERATIONS) {
@@ -3425,11 +3569,39 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       }
     } finally {
       this.#flushing = false;
+      budget.end(charge);
     }
     if (this.#sliderAdmissionPending && !this.#stopped) this.#syncSliders();
   }
 
   command(command: RenderCommand): RenderResult {
+    const budget = windowBudget();
+    const charge = budget.begin(this.node.id, "update");
+    try {
+      return this.#command(command);
+    } finally {
+      budget.end(charge);
+    }
+  }
+
+  /** Time spent dispatching to this root's handlers is its window's: the root
+   *  is the window frame, so its id is the frame id the budget is keyed by. */
+  #charged<A extends unknown[], R>(
+    kind: WindowBudgetKind,
+    run: (...args: A) => R,
+  ): (...args: A) => R {
+    return (...args) => {
+      const budget = windowBudget();
+      const charge = budget.begin(this.node.id, kind);
+      try {
+        return run(...args);
+      } finally {
+        budget.end(charge);
+      }
+    };
+  }
+
+  #command(command: RenderCommand): RenderResult {
     this.flush();
     if (this.#stopped) throw new Error("Widget tree was unmounted while flushing a command");
     if (this.#inputScope && (command.type === "focus" || command.type === "blur")) {
@@ -3489,14 +3661,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     return ids;
   };
 
-  deliverOutsidePress = (id: WidgetId, report: PointerDownReport): WidgetEventResponse =>
-    this.#dispatch({
-      type: "outside-press",
-      id,
-      clientX: report.clientX,
-      clientY: report.clientY,
-      targetWidgets: report.targetWidgets,
-    });
+  deliverOutsidePress = this.#charged(
+    "event",
+    (id: WidgetId, report: PointerDownReport): WidgetEventResponse =>
+      this.#dispatch({
+        type: "outside-press",
+        id,
+        clientX: report.clientX,
+        clientY: report.clientY,
+        targetWidgets: report.targetWidgets,
+      }),
+  );
 
   captureRoute = (id: WidgetId): (() => boolean) => this.#captureRoute(id).isCurrent;
 
@@ -3851,6 +4026,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     return Boolean(facts?.attached && facts.displayed);
   }
 
+  /** The frame a key routed here is charged to: this root is the window frame. */
+  get budgetFrame(): WidgetId {
+    return this.node.id;
+  }
+
   publicKey = (id: WidgetId, input: KeyInput): WidgetEventResponse =>
     this.#dispatch({
       type: "key",
@@ -3870,6 +4050,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
         meta: input.meta,
       },
     });
+
+  rootKey = (input: KeyInput): WidgetEventResponse => {
+    const target = this.node._rootKeyTarget();
+    if (!target || target._root !== this || !this.#windowRootInputAvailable())
+      return { type: "ignored" };
+    return this.publicKey(target.id, input);
+  };
 
   localKeyContext = (id: WidgetId, _input: KeyInput): boolean => this.#find(id)?.kind === "slider";
 
@@ -4398,15 +4585,31 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   }
 
   #find(id: WidgetId): WidgetNode | null {
-    const visit = (node: WidgetNode): WidgetNode | null => {
-      if (node.id === id) return node;
-      for (const child of node.childNodes) {
-        const found = visit(child);
-        if (found) return found;
-      }
-      return null;
+    const found = this.#nodesById.get(id) ?? null;
+    if (this.#indexDebug) this.#checkNodeIndex();
+    return found;
+  }
+
+  #checkNodeIndex(): void {
+    if (this.#stopped) return;
+    const visited = new Map<WidgetId, WidgetNode>();
+    const visit = (node: WidgetNode): void => {
+      if (node.lifecycle === "disposed") return;
+      visited.set(node.id, node);
+      for (const child of node.childNodes) visit(child);
     };
-    return visit(this.node);
+    visit(this.node);
+    if (
+      visited.size === this.#nodesById.size &&
+      [...visited].every(([id, node]) => this.#nodesById.get(id) === node)
+    )
+      return;
+    console.error("[kernel-index] index differs from live widget DFS", {
+      root: this.node.id,
+      indexed: [...this.#nodesById.keys()],
+      visited: [...visited.keys()],
+    });
+    throw new Error("[kernel-index] widget index is inconsistent");
   }
 
   #keyResult(
@@ -4652,7 +4855,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     if (
       transitioned.focusDefault === "allow" &&
       input.type === "button-pointer" &&
-      input.phase === "down"
+      input.phase === "down" &&
+      widgetKernel(target).state.control.pressFocus !== "keep"
     )
       this.#requestFocus(input.id, false);
     let finalResponse = response;
@@ -5199,12 +5403,29 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     this.#sliderInput.clear();
     attempt(() => this.#checkController.detach(this.#checkContract));
     attempt(() => this.renderer.unmount(this.#tree));
+    forgetBudgetWindow(this.node.id);
     setRoot(this.node, null);
+    this.#nodesById.clear();
     if (this.node.lifecycle !== "disposed") attempt(() => setLifecycle(this.node, "detached"));
     this.#unmounting = false;
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, "Mounted tree teardown failed");
   }
+}
+
+/** A root's name in `yoreWindowBudget.dump()`: a window's name and title, or
+ *  another root's element id or kind (the taskbar, the desktop, a menu). */
+function budgetLabel(root: WidgetNode): string {
+  const content = widgetKernel(root).state.content;
+  let title = "";
+  const visit = (node: WidgetNode): void => {
+    if (title) return;
+    title = widgetKernel(node).state.content.windowTitleLabel ?? "";
+    for (const child of node.childNodes) visit(child);
+  };
+  visit(root);
+  const name = content.windowFrame?.name ?? content.elementId ?? root.kind;
+  return title && title !== name ? `${name} "${title}"` : name;
 }
 
 function checkRoute(input: CheckControlInput): "pointer" | "key" | "programmatic" {
@@ -5237,6 +5458,14 @@ const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
 /** Whether a widget declares itself a Tab stop: by its kind, by focusable or tab-index
  *  semantics, or as a capability with a private focusable peer. The caller
  *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
+/** Whether Tab stops on the widget by its own declaration — a natural stop
+ *  or a declared one, not removed (`tabIndex < 0`, `focusable: false`) —
+ *  whatever its window's state. */
+function sequentialTabStop(node: WidgetNode): boolean {
+  const { semantics } = widgetKernel(node).state;
+  return (semantics.tabIndex ?? 0) >= 0 && semantics.focusable !== false && declaresTabStop(node);
+}
+
 function declaresTabStop(node: WidgetNode): boolean {
   const { semantics, control } = widgetKernel(node).state;
   return (
@@ -5245,6 +5474,26 @@ function declaresTabStop(node: WidgetNode): boolean {
     semantics.tabIndex !== undefined ||
     control.focusStop === true
   );
+}
+
+/**
+ * Attach a detached, unparented tree to a `WidgetRoot` that is not a
+ * `MountedRoot` — the worker side of an app whose program runs off the main
+ * thread (#1973). Every node in the subtree gets the root and becomes
+ * "mounted"; `root.windowFrameState` must already answer for `node.id` if the
+ * node is an application-window frame. Returns the detach.
+ */
+export function attachRemoteRoot(node: WidgetNode, root: WidgetRoot): Dispose {
+  assertAlive(node);
+  if (node.parent) throw new Error("only an unparented widget can be attached as a root");
+  if (node._root) throw new Error("widget is already attached to a renderer");
+  setRoot(node, root);
+  setLifecycle(node, "mounted");
+  return () => {
+    if (node._root !== root) return;
+    setDetachedRoot(node, null);
+    setLifecycle(node, "detached");
+  };
 }
 
 export class MountedWidgetTree<TTarget, TTree> {

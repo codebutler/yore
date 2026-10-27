@@ -23,6 +23,14 @@
  * @wren-service
  */
 export {
+  ColumnBrowser,
+  type ColumnBrowserColumn,
+  type ColumnBrowserContext,
+  type ColumnBrowserItem,
+  type ColumnBrowserItemPress,
+  type ColumnBrowserRowRequest,
+} from "./internal/widgets/column-browser.ts";
+export {
   DataTable,
   type DataTableBackgroundContextMenuInfo,
   type DataTableCell,

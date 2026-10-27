@@ -7,7 +7,7 @@ import { Command } from "../commands/Command.ts";
 import { Document } from "../document/Document.ts";
 import { Menu } from "./Menu.ts";
 import { PageSetup } from "./PageSetup.ts";
-import { PaletteSearch } from "./PaletteSearch.ts";
+import { PaletteSearch } from "../palette/PaletteSearch.ts";
 import { ToolbarItem } from "../toolbar-item/ToolbarItem.ts";
 import { Widget } from "./Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";

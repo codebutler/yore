@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const PaletteSearchItemsNeededEvent = defineValue("PaletteSearchItemsNeededEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.PaletteSearchItemsNeededEvent",
+  module: "gui/palette",
+  wire: "gui/palette.PaletteSearchItemsNeededEvent",
   description: "What a PaletteSearch's ItemsNeeded event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "PaletteSearch" }],

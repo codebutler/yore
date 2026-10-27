@@ -56,6 +56,7 @@ export * from "./status.ts";
 export * from "./lists.ts";
 export * from "./content.ts";
 export * from "./tools.ts";
+export * from "./palette.ts";
 export * from "./pictures.ts";
 export * from "./mesh.ts";
 export * from "./vector.ts";
@@ -119,7 +120,6 @@ export {
   type WindowKeySample,
   type WindowOptions,
 } from "./internal/widgets/window.ts";
-export { PaletteSearch } from "./internal/palette-search.ts";
 export type { WindowFrameRect } from "../platform/renderer/window-frame-contract.ts";
 export type { TextSelection } from "../platform/renderer/types.ts";
 export { Menu } from "./internal/menu-tree.ts";
@@ -158,14 +158,7 @@ export {
   type ListboxOptions,
   type ListboxRowSample,
 } from "./internal/widgets/listbox.ts";
-export {
-  QuickOpen,
-  openQuickOpen,
-  type QuickOpenPick,
-  type QuickOpenItem,
-  type QuickOpenMode,
-  type QuickOpenOptions,
-} from "./internal/widgets/quick-open.ts";
+export { openQuickOpen } from "./internal/widgets/quick-open.ts";
 export { fuzzyFilter, fuzzyMatch, type FuzzyMatch } from "../std/fuzzy.ts";
 export { Popover, openPopover, type PopoverOptions } from "./internal/widgets/popover.ts";
 export {

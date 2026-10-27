@@ -5,8 +5,8 @@ import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const QuickOpenPick = defineValue("QuickOpenPick", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.QuickOpenPick",
+  module: "gui/palette",
+  wire: "gui/palette.QuickOpenPick",
   description: "A row of a quick-open palette was picked.",
   docs: "",
   fields: { id: t.string },

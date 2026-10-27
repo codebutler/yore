@@ -3,12 +3,12 @@
 
 import { defineClass, event } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Popover } from "./Popover.ts";
+import { Popover } from "../toolkit/Popover.ts";
 import { QuickOpenPick } from "./QuickOpenPick.ts";
 
 export const QuickOpen = defineClass("QuickOpen", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.QuickOpen",
+  module: "gui/palette",
+  wire: "gui/palette.QuickOpen",
   description:
     "A quick-open palette: a query field over a list that narrows as it is typed (fuzzy, best first), hung from the top of a box. Picking a row closes it and reports `onPick`; Escape or a press outside closes it too (`onDismiss`, after a pick as well). Open one with `openQuickOpen`.",
   docs: "",

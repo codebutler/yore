@@ -2328,6 +2328,57 @@ A lit, perspective view of an arbitrary triangle mesh.
 - `spin(_)` → `gui/mesh.MeshView.spin` — `spin(radiansPerSecond as Num)`. Continuous turntable speed in radians per second; zero stops it.
 - `camera(_)` → `gui/mesh.MeshView.camera` — `camera(distance as Num)`. Distance from the origin. The camera uses a 36-degree field of view.
 
+## PaletteSearch (class, import "gui/palette")
+
+A search the Command Palette offers besides its commands: a query that starts with its prefix searches its items (Wrench's symbols, a file list), and a pick reports the item's id. Give it to `Window.addPaletteSearch`. A search whose prefix is empty takes every plain query; the commands are then typed after `>`.
+
+- `static new(_,_)` (Wren) — `new(prefix as String, placeholder as String)`. A search a query starting with `prefix` ("@") reaches; `placeholder` is the field's hint while it is in use.
+- `items` (Wren) — `items as List(of QuickOpenItem)`. Sets the rows the search offers; an open palette follows.
+- `items=(_)` (Wren) — `items=(value as List(of QuickOpenItem))`. Sets the rows the search offers; an open palette follows.
+- `empty` (Wren) — `empty as String or Null`. Sets what the list says when nothing matches; null for the default.
+- `empty=(_)` (Wren) — `empty=(value as String or Null)`. Sets what the list says when nothing matches; null for the default.
+- `getPrefix()` → `gui/palette.PaletteSearch.getPrefix` — `getPrefix() as String`. What a query starts with to reach the search.
+- `getPlaceholder()` → `gui/palette.PaletteSearch.getPlaceholder` — `getPlaceholder() as String`. The field's hint while the search is in use.
+- `items(_)` → `gui/palette.PaletteSearch.items` — `items(rows as List(of QuickOpenItem))`. Sets the rows the search offers; an open palette follows.
+- `getItems()` → `gui/palette.PaletteSearch.getItems` — `getItems() as List(of QuickOpenItem)`. The rows the search offers.
+- `empty()` → `gui/palette.PaletteSearch.empty` — `empty()`. Sets what the list says when nothing matches; null for the default.
+- `empty(_)` → `gui/palette.PaletteSearch.empty` — `empty(text as String)`. Sets what the list says when nothing matches; null for the default.
+- `getEmpty()` → `gui/palette.PaletteSearch.getEmpty` — `getEmpty() as String or Null`. What the list says when nothing matches, or null for the default.
+- `onItemsNeeded(_)` → `gui/palette.PaletteSearch.onItemsNeeded` — `onItemsNeeded(fn as Fn(PaletteSearchItemsNeededEvent))`. The palette began using the search: set its items now if they change.
+- `onPick(_)` → `gui/palette.PaletteSearch.onPick` — `onPick(fn as Fn(QuickOpenPick))`. A row was picked: its id. The palette has closed.
+
+## QuickOpen (class is Popover, import "gui/palette")
+
+A quick-open palette: a query field over a list that narrows as it is typed (fuzzy, best first), hung from the top of a box. Picking a row closes it and reports `onPick`; Escape or a press outside closes it too (`onDismiss`, after a pick as well). Open one with `openQuickOpen`.
+
+- `onPick(_)` → `gui/palette.QuickOpen.onPick` — `onPick(fn as Fn(QuickOpenPick))`. A row was picked (Enter, or a click): its id. The palette has closed.
+
+## QuickOpenItem (value, import "gui/palette")
+
+One row of a quick-open palette.
+
+- `id` — `id as String`. The row's id: `onPick` reports it.
+- `label` — `label as String`. What the query matches, and the row's text.
+- `detail` — `detail as String or Null`. Dim text after it (a symbol's class and file).
+- `icon` — `icon as String or Null`. A glyph before it (the symbol's kind).
+- `shortcut` — `shortcut as String or Null`. The key that runs it too, at the row's end (a command's "F5").
+- `checked` — `checked as Bool or Null`. A checkmark at the row's end: a toggle that is on.
+- `indicator` — `indicator as "check" or "radio" or Null`. How `checked` shows: a check mark ("check", the default) or a radio dot ("radio", the chosen one of a set).
+- `disabled` — `disabled as Bool or Null`. Dims the row: it is listed but cannot be picked.
+- `opens` — `opens as Bool or Null`. A chevron at the row's end: picking it opens a list.
+
+## QuickOpenPick (value, import "gui/palette")
+
+A row of a quick-open palette was picked.
+
+- `id` — `id as String`. The row's id.
+
+## PaletteSearchItemsNeededEvent (value, import "gui/palette")
+
+What a PaletteSearch's ItemsNeeded event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## Canvas (class is Widget, import "gui/pictures")
 
 A surface a program draws on, one frame at a time.
@@ -3833,25 +3884,6 @@ The semantic application window: the program-facing content root, plus the typed
 - `onGeometryChange(_)` → `gui/toolkit.Window.onGeometryChange` — `onGeometryChange(fn as Fn(WindowFrameRect))`. The user finished moving or resizing the window: its new place and size.
 - `onContextMenu(_)` → `gui/toolkit.Window.onContextMenu` — `onContextMenu(fn as Fn(WindowContextSample))`. The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away.
 
-## PaletteSearch (class, import "gui/toolkit")
-
-A search the Command Palette offers besides its commands: a query that starts with its prefix searches its items (Wrench's symbols, a file list), and a pick reports the item's id. Give it to `Window.addPaletteSearch`. A search whose prefix is empty takes every plain query; the commands are then typed after `>`.
-
-- `static new(_,_)` (Wren) — `new(prefix as String, placeholder as String)`. A search a query starting with `prefix` ("@") reaches; `placeholder` is the field's hint while it is in use.
-- `items` (Wren) — `items as List(of QuickOpenItem)`. Sets the rows the search offers; an open palette follows.
-- `items=(_)` (Wren) — `items=(value as List(of QuickOpenItem))`. Sets the rows the search offers; an open palette follows.
-- `empty` (Wren) — `empty as String or Null`. Sets what the list says when nothing matches; null for the default.
-- `empty=(_)` (Wren) — `empty=(value as String or Null)`. Sets what the list says when nothing matches; null for the default.
-- `getPrefix()` → `gui/toolkit.PaletteSearch.getPrefix` — `getPrefix() as String`. What a query starts with to reach the search.
-- `getPlaceholder()` → `gui/toolkit.PaletteSearch.getPlaceholder` — `getPlaceholder() as String`. The field's hint while the search is in use.
-- `items(_)` → `gui/toolkit.PaletteSearch.items` — `items(rows as List(of QuickOpenItem))`. Sets the rows the search offers; an open palette follows.
-- `getItems()` → `gui/toolkit.PaletteSearch.getItems` — `getItems() as List(of QuickOpenItem)`. The rows the search offers.
-- `empty()` → `gui/toolkit.PaletteSearch.empty` — `empty()`. Sets what the list says when nothing matches; null for the default.
-- `empty(_)` → `gui/toolkit.PaletteSearch.empty` — `empty(text as String)`. Sets what the list says when nothing matches; null for the default.
-- `getEmpty()` → `gui/toolkit.PaletteSearch.getEmpty` — `getEmpty() as String or Null`. What the list says when nothing matches, or null for the default.
-- `onItemsNeeded(_)` → `gui/toolkit.PaletteSearch.onItemsNeeded` — `onItemsNeeded(fn as Fn(PaletteSearchItemsNeededEvent))`. The palette began using the search: set its items now if they change.
-- `onPick(_)` → `gui/toolkit.PaletteSearch.onPick` — `onPick(fn as Fn(QuickOpenPick))`. A row was picked: its id. The palette has closed.
-
 ## Menu (class, import "gui/toolkit")
 
 A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it (or presses its shortcut). Build one in code and pop it up with a window's `popupMenu(menu)`.
@@ -3990,12 +4022,6 @@ A floating list of rows hung from a widget — a completion or suggestion popup.
 - `onHover(_)` → `gui/toolkit.Listbox.onHover` — `onHover(fn as Fn(ListboxRowSample))`. The pointer moved onto a row.
 - `onDismissRequest(_)` → `gui/toolkit.Listbox.onDismissRequest` — `onDismissRequest(fn as Fn(ListboxDismissRequest))`. A press outside would dismiss the listbox; `preventDefault()` keeps it open.
 - `onDismiss(_)` → `gui/toolkit.Listbox.onDismiss` — `onDismiss(fn as Fn(ListboxDismissEvent))`. An outside press dismissed the listbox (it closes next).
-
-## QuickOpen (class is Popover, import "gui/toolkit")
-
-A quick-open palette: a query field over a list that narrows as it is typed (fuzzy, best first), hung from the top of a box. Picking a row closes it and reports `onPick`; Escape or a press outside closes it too (`onDismiss`, after a pick as well). Open one with `openQuickOpen`.
-
-- `onPick(_)` → `gui/toolkit.QuickOpen.onPick` — `onPick(fn as Fn(QuickOpenPick))`. A row was picked (Enter, or a click): its id. The palette has closed.
 
 ## Popover (class is Widget, import "gui/toolkit")
 
@@ -4378,26 +4404,6 @@ A right-click on the window's frame (`Window.onContextMenu`): where, on the page
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops the desktop's own menu for the click. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
-## QuickOpenItem (value, import "gui/toolkit")
-
-One row of a quick-open palette.
-
-- `id` — `id as String`. The row's id: `onPick` reports it.
-- `label` — `label as String`. What the query matches, and the row's text.
-- `detail` — `detail as String or Null`. Dim text after it (a symbol's class and file).
-- `icon` — `icon as String or Null`. A glyph before it (the symbol's kind).
-- `shortcut` — `shortcut as String or Null`. The key that runs it too, at the row's end (a command's "F5").
-- `checked` — `checked as Bool or Null`. A checkmark at the row's end: a toggle that is on.
-- `indicator` — `indicator as "check" or "radio" or Null`. How `checked` shows: a check mark ("check", the default) or a radio dot ("radio", the chosen one of a set).
-- `disabled` — `disabled as Bool or Null`. Dims the row: it is listed but cannot be picked.
-- `opens` — `opens as Bool or Null`. A chevron at the row's end: picking it opens a list.
-
-## QuickOpenPick (value, import "gui/toolkit")
-
-A row of a quick-open palette was picked.
-
-- `id` — `id as String`. The row's id.
-
 ## ListboxRowSample (value, import "gui/toolkit")
 
 A row of a listbox, by its index.
@@ -4637,12 +4643,6 @@ What a Window's SuspendedChange event carries.
 What a Window's ActiveChange event carries.
 
 - `active` — `active as Bool`. The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## PaletteSearchItemsNeededEvent (value, import "gui/toolkit")
-
-What a PaletteSearch's ItemsNeeded event carries.
-
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MenuOpenEvent (value, import "gui/toolkit")

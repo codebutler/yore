@@ -25,6 +25,8 @@ import type { Length as U_Length } from "../../../../platform/renderer/types.ts"
 import { membersWidgetNode } from "../widget-kernel/host.ts";
 import { wrapCommand } from "../commands/host.ts";
 import { wrapDocument } from "../document/host.ts";
+import { wrapPaletteSearch } from "../palette/host.ts";
+import { wrapQuickOpen } from "../palette/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapToolbarItem } from "../toolbar-item/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
@@ -2181,46 +2183,6 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
   };
 };
 export const wrapWindow = handleClass(D.Window, M.Window, membersWindow);
-export const membersPaletteSearch = (o: M.PaletteSearch): ClassImpl<typeof D.PaletteSearch> => {
-  return {
-    props: {},
-    methods: {
-      getPrefix: (_a, _c) => o.getPrefix(),
-      getPlaceholder: (_a, _c) => o.getPlaceholder(),
-      items: (a, _c) => {
-        o.items(a.rows.map((x) => ((r) => ({ ...compact(r) }))(x)));
-      },
-      getItems: (_a, _c) => {
-        const r = o.getItems();
-        return r.map((x) => x);
-      },
-      empty: (a, _c) => {
-        o.empty(nul(a.text));
-      },
-      getEmpty: (_a, _c) => {
-        const r = o.getEmpty();
-        return nul(r);
-      },
-    },
-    events: {
-      ItemsNeeded: (fire) => {
-        o.onItemsNeeded(() => {
-          fire({ e: {} });
-        });
-      },
-      Pick: (fire) => {
-        o.onPick((p0) => {
-          fire({ e: { id: p0.id } });
-        });
-      },
-    },
-  };
-};
-export const wrapPaletteSearch = handleClass(
-  D.PaletteSearch,
-  M.PaletteSearch,
-  membersPaletteSearch,
-);
 export const membersMenu = (o: M.Menu): ClassImpl<typeof D.Menu> => {
   return {
     props: { toString: { get: () => o.toString() } },
@@ -2441,22 +2403,6 @@ export const membersListbox = (o: M.Listbox): ClassImpl<typeof D.Listbox> => {
   };
 };
 export const wrapListbox = handleClass(D.Listbox, M.Listbox, membersListbox);
-export const membersQuickOpen = (o: M.QuickOpen): ClassImpl<typeof D.QuickOpen> => {
-  const base = membersPopover(o);
-  return {
-    props: { ...base.props },
-    methods: { ...base.methods },
-    events: {
-      ...base.events,
-      Pick: (fire) => {
-        o.onPick((p0) => {
-          fire({ e: { id: p0.id } });
-        });
-      },
-    },
-  };
-};
-export const wrapQuickOpen = handleClass(D.QuickOpen, M.QuickOpen, membersQuickOpen);
 export const membersPopover = (o: M.Popover): ClassImpl<typeof D.Popover> => {
   const base = membersWidget(o);
   return {
@@ -2762,9 +2708,6 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.PaletteSearch, {
-    new: (a, _c) => wrapPaletteSearch.wrap(new M.PaletteSearch(a.prefix, a.placeholder)),
-  }),
   constructorsOf(D.Menu, { new: (a, _c) => wrapMenu.wrap(new M.Menu(opt(a.text))) }),
   constructorsOf(D.Text, {
     new: (a, _c) =>
@@ -2781,7 +2724,6 @@ export const bindings: readonly ServiceBinding[] = [
       wrapInput.wrap(new M.Input(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts))),
   }),
   constructorsOf(D.Listbox, {}),
-  constructorsOf(D.QuickOpen, {}),
   constructorsOf(D.Popover, {
     new: (a, _c) =>
       wrapPopover.wrap(

@@ -877,8 +877,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   raises `onTearOff({ owner, tab, rect, restore? })`: the program opens a
   window whose layout has the same key and moves the tab's record into it
   (list it there, then drop it here), and the live pane follows by the same
-  claim as a drop — even to a layout whose window has not shown yet, which
-  waits for the pane while a mounted layout of its key holds it. Without the handler
+  claim as a drop — even to a layout whose window is shown but not mounted
+  yet (the desktop mounts it asynchronously): show the window, then drop the
+  record. A pane only ever moves inside one UI environment: a layout in
+  another (a test run's sandbox) or not shown anywhere never takes it, and
+  a keyed layout builds its panes once it is mounted. Without the handler
   there is no tear-off. TypeScript apps answer with
   `editorWindowTearOff(spec)` (`sdk/system/windows/toolkit-app.ts`) or their
   own window; a Wren program opens a `Window` of its own the same way, so

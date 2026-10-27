@@ -51,6 +51,7 @@ export function installSpiedDesktop() {
   return {
     calls,
     renderer: desktop.renderer,
+    scheduler: desktop.scheduler,
     environment,
     /** Everything that reached the desktop, by service, as one list. */
     touched: () => Object.values(calls).flat(),

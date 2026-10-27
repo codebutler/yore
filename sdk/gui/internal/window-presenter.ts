@@ -9,6 +9,8 @@ import type { Window } from "./widgets/window.ts";
 import type { Menu } from "./menu-tree.ts";
 import type { ProgramContext } from "../../std/program-context.ts";
 import { onAbort } from "../../std/internal/abort.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 
 /** What a window asks for when it is shown the first time. */
 export interface WindowShowRequest {
@@ -75,4 +77,32 @@ export function onKeptWindowClosed(signal: AbortSignal, fn: () => void): () => v
   const entry = keptBy(signal);
   entry.listeners.add(fn);
   return () => void entry.listeners.delete(fn);
+}
+
+// ── The windows opening in an environment ────────────────────────────────
+// A window handed to an environment's window host is that environment's from
+// then on, though the host may mount it later (the desktop's does, after it
+// has prepared the frame). Until it is mounted, what is inside it belongs to
+// no environment yet; the environment it is opening in is the one it will
+// join. A DocumentLayout hands a tab's live pane only to a layout in its own
+// environment — one mounted there, or inside a window opening there.
+
+const opening = new WeakMap<UiEnvironment, Set<Window>>();
+
+/** `win` was handed to `environment`'s window host. */
+export function markWindowOpening(environment: UiEnvironment, win: Window): void {
+  if (widgetKernel(win).environment) return;
+  let set = opening.get(environment);
+  if (!set) opening.set(environment, (set = new Set()));
+  set.add(win);
+}
+
+/** The windows handed to `environment`'s window host that are not mounted
+ *  yet (and not closed). */
+export function windowsOpeningIn(environment: UiEnvironment): readonly Window[] {
+  const set = opening.get(environment);
+  if (!set) return [];
+  for (const win of set)
+    if (win.lifecycle === "disposed" || widgetKernel(win).environment) set.delete(win);
+  return [...set];
 }

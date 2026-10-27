@@ -50,7 +50,7 @@ import { menuForShortcut, type Menu } from "../menu-tree.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
-import { keepWindow } from "../window-presenter.ts";
+import { keepWindow, markWindowOpening } from "../window-presenter.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
@@ -658,6 +658,9 @@ export class Window extends WindowBody {
       if (signal.aborted) throw new Error("the program that showed the window has ended");
       keepWindow(signal, this, () => this.dispose());
     }
+    // The environment it joins: what is inside it belongs there meanwhile.
+    const joining = environment ?? (owner ? widgetKernel(owner).environment : null);
+    if (joining) markWindowOpening(joining, this);
     host.present(this, {
       owner,
       ...(program ? { program } : {}),

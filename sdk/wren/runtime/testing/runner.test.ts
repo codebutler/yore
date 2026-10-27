@@ -25,6 +25,11 @@ import { themePalette } from "../../../platform/theme-palette.ts";
 import { GENERATED_BINDINGS } from "../../generated/host.ts";
 import { installSpiedDesktop } from "./spied-desktop.ts";
 import { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { signal } from "../../../std/signal.ts";
+import { DocumentLayout } from "../../../gui/internal/widgets/document-layout.ts";
+import type { DocumentLayoutTab } from "../../../gui/internal/widgets/document-tab-row.ts";
+import { Text } from "../../../gui/internal/widgets/text.ts";
+import { Window } from "../../../gui/internal/widgets/window.ts";
 
 function withScore() {
   const { project, id } = addModule(blankProject());
@@ -3377,6 +3382,62 @@ Testie.test("Main") {|it|
       );
       expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
       expect(output.join("")).toContain("floating false stored false");
+      expect(desktop.touched()).toEqual([]);
+    } finally {
+      desktop.dispose();
+    }
+  }, 30000);
+
+  test("a test's document layouts never take a desktop layout's live pane, during the run or after", async () => {
+    const desktop = installSpiedDesktop();
+    try {
+      // The desktop shows a document whose pane holds something private.
+      const tabs = signal<readonly DocumentLayoutTab[]>([{ id: "f_1", title: "Secret" }]);
+      const secret = new Text("SECRET");
+      const held = new DocumentLayout({ key: "wrench-docs" }).bindTabs(tabs);
+      held.onPaneNeeded((id) => held.paneContent(id, secret));
+      desktop.environment.mount(new Window({ frame: { name: "Docs" } }).child(held));
+      desktop.scheduler.flush();
+      expect(held.paneFor("f_1")).toBe(secret);
+      const results = await runWren(
+        codeOnlyProject(),
+        String.raw`import "wren-testie/testie" for Testie, Expect
+import "gui/toolkit" for Window
+import "gui/tools" for DocumentLayout
+var Trap = DocumentLayout.new({"key": "wrench-docs"}).tabs([{"id": "f_1", "title": "x"}])
+Testie.test("T") {|it|
+  it.should("not get the pane, shown") {
+    var shown = DocumentLayout.new({"key": "wrench-docs"}).tabs([{"id": "f_1", "title": "x"}])
+    Window.new().title("W").children([shown]).show()
+    Expect.value(shown.paneFor("f_1")).toEqual(null)
+  }
+  it.should("not get the pane when the desktop lets it go") {
+    var trap = DocumentLayout.new({"key": "wrench-docs"}).tabs([{"id": "f_1", "title": "x"}])
+    Host.call("drop", "")
+    Expect.value(trap.paneFor("f_1")).toEqual(null)
+    Expect.value(Trap.paneFor("f_1")).toEqual(null)
+  }
+}
+`,
+        {
+          methods: {
+            // The desktop closes the document while the test runs.
+            drop: async () => {
+              tabs.set([]);
+              await Promise.resolve();
+              await Promise.resolve();
+              return "null";
+            },
+          },
+        },
+      );
+      expect(results.map((r) => [r.status, r.failure?.message])).toEqual([
+        ["pass", undefined],
+        ["pass", undefined],
+      ]);
+      // Nobody in the run took it: the desktop disposed it.
+      expect(secret.lifecycle).toBe("disposed");
+      expect(secret.parent).toBeNull();
       expect(desktop.touched()).toEqual([]);
     } finally {
       desktop.dispose();

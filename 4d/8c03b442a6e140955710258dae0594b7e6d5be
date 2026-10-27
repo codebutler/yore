@@ -1,0 +1,21 @@
+sdk/gui/internal/palette-model.test.ts
+  s_6832e8f142d46c::t_ef21d63e4cf060 54,76-77,91-110,131
+sdk/gui/internal/palette-model.ts
+  s_6832e8f142d46c::t_3ecac9578ae5d3 83,85,123-126,160-162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4d8c03b442a6e140955710258dae0594b7e6d5be",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -334,6 +334,16 @@ async function pasteCommand(
       type: "rich-text",
       result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
     });
+    for (let i = 0; i < 2; i++) {
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "string", value: "stable" },
+      });
+    }
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+    });
     renderer.commandResults.push({
       type: "rich-text",
       result: { type: "string-task", value: Promise.resolve("receipt") },
@@ -375,6 +385,16 @@ async function richPasteActions(
       id: editor.id,
       selection: { from: 2, to: 4, direction: "forward" },
     } as never);
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+    });
+    for (let i = 0; i < 2; i++) {
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "string", value: "stable" },
+      });
+    }
     renderer.commandResults.push({
       type: "rich-text",
       result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
@@ -460,11 +480,24 @@ async function editCommand(operation: "copy" | "cut" | "paste") {
       type: "rich-text",
       result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
     });
-    if (operation === "paste")
+    if (operation === "paste") {
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "string", value: "stable" },
+      });
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "string", value: "stable" },
+      });
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+      });
       renderer.commandResults.push({
         type: "rich-text",
         result: { type: "string-task", value: Promise.resolve("receipt") },
       });
+    }
     runEditOperation(editor, operation);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const actions = renderer.commands.flatMap((command) =>

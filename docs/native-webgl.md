@@ -97,9 +97,35 @@ queue, lost-context semantics, the default-framebuffer mapping, typed
 `getParameter` results, `UNPACK_FLIP_Y_WEBGL` / `UNPACK_PREMULTIPLY_ALPHA_WEBGL`
 and the extensions it lists from `getSupportedExtensions()`.
 
+A context made with `version: 2` (over an ES 3.0 ANGLE context) is
+WebGL2's core subset plus the entry points guests have needed, and no more —
+a guest that calls anything else fails by name:
+
+- **Core:** vertex array objects, GLSL ES 3.00, `RASTERIZER_DISCARD`, the ES
+  3.0 limits through `getParameter`, read/draw framebuffers, the WebGL2
+  buffer targets, pixel-store parameters and pixel unpack buffer offsets.
+- **WebRender (Gecko):** `texStorage2D`, `vertexAttribDivisor`,
+  `vertexAttribIPointer`, `drawArraysInstanced`, `drawElementsInstanced`,
+  `blitFramebuffer`, `invalidateFramebuffer`.
+- **projectM (Amp's MilkDrop):** `createSampler` / `deleteSampler` /
+  `isSampler` / `bindSampler` / `samplerParameteri`, `drawBuffers` (WebGL's
+  `BACK` names the drawing buffer's `COLOR_ATTACHMENT0`), `texImage3D`
+  (views, heap offsets and unpack-buffer offsets, sized by
+  `UNPACK_IMAGE_HEIGHT` / `UNPACK_SKIP_IMAGES`), `uniformMatrix3x4fv`,
+  `getActiveUniformBlockName` and `getProgramParameter(ACTIVE_UNIFORM_BLOCKS)`,
+  plus WebGL2's `(srcData, srcOffset, length)` overloads of `bufferData`,
+  `bufferSubData`, `uniform*v`, `uniformMatrix*fv` (where `transpose` may be
+  true), `texImage2D` and `compressedTexImage2D` — the shapes in which
+  Emscripten passes a range of the wasm heap.
+  [`projectm-coverage.test.ts`](../sdk/platform/native/webgl/projectm-coverage.test.ts)
+  reads `vendor/projectm/projectm.mjs` with
+  [`gl-calls.ts`](../sdk/platform/native/webgl/gl-calls.ts) and fails, by
+  name, when the glue can call a context method this context lacks.
+
 Not covered, by design or yet:
 
-- **WebGL 2** and extensions beyond the supported list.
+- The rest of **WebGL 2** (queries, transform feedback, uniform buffers,
+  `texSubImage3D`, `readBuffer`, …) and extensions beyond the supported list.
 - `TexImageSource` uploads other than `ImageData`-shaped `{width, height, data}`
   (no `ImageBitmap`/`HTMLImageElement` exists in a native worker); they throw.
 - Conformance: the Khronos suite is HTML-driven and has not been run. Parity is

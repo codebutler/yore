@@ -173,6 +173,14 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
       else findVisible.set(true);
     });
   window.addCommand(findCommand);
+  window.addCommand(
+    new Command("filer.find-toggle", "Show Find")
+      .icon("search")
+      .group("Edit")
+      .indicator("check")
+      .bindChecked(findVisible)
+      .onRun(() => findVisible.set(!findVisible.get())),
+  );
 
   const newTab = new Command("filer.new-tab", "New Tab")
     .icon("plus")
@@ -226,7 +234,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   // its command. The path bar fills the row, as the old toolbar's did.
   window.addToolbarItem(new ToolbarItem("filer.path", "Path").icon("folder").content(pathBarBox));
   window.addToolbarItem(new ToolbarItem("filer.view", "View").icon("grid-2x2").content(modeToggle));
-  window.toolbar(["filer.path", "filer.view", "filer.find"], { id: "main" });
+  window.toolbar(["filer.path", "filer.view", "filer.find-toggle"], { id: "main" });
 
   // .yore-filer-find-scope / .yore-filer-find-count.
   const findScope = new Text()

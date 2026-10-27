@@ -690,7 +690,7 @@ export async function createBrowserSkiaDesktop(
           },
         );
         // Not a plain editor: a rich one, whose write arrives later.
-        if (!deferred) startRichWrite(clipboard);
+        if (!deferred && host.renderer.hasFocusedRichText()) startRichWrite(clipboard);
       };
       listen(field, "copy", clipboardOut);
       listen(field, "cut", clipboardOut);

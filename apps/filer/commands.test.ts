@@ -64,7 +64,7 @@ test("Filer declares its commands, an empty title list and the old toolbar as de
     expect([id, command.getLabel(), command.getShortcuts()]).toEqual([id, label, chords]);
   }
   expect(win.getTitleCommands()).toEqual([]);
-  expect(win.toolbarEntries()).toEqual(["filer.path", "filer.view", "filer.find"]);
+  expect(win.toolbarEntries()).toEqual(["filer.path", "filer.view", "filer.find-toggle"]);
   expect(win.toolbarItems().map((i) => i.id)).toEqual(["filer.path", "filer.view"]);
   // One command per chord.
   const seen = new Map<string, string>();
@@ -98,6 +98,12 @@ test("Find opens the find bar and leaves an open one open", () => {
   find.run();
   expect(view.findVisible.get()).toBe(true);
   find.run();
+  expect(view.findVisible.get()).toBe(true);
+  const toggle = win.command("filer.find-toggle")!;
+  expect(toggle.isChecked()).toBe(true);
+  toggle.run();
+  expect(view.findVisible.get()).toBe(false);
+  toggle.run();
   expect(view.findVisible.get()).toBe(true);
 });
 

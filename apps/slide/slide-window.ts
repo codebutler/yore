@@ -1211,7 +1211,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       max: UNDO_MAX,
       // Off while sharing (a whole-document restore would clobber peers) and
       // during Play and Present, where Undo must not rewrite the hidden deck.
-      enabled: () => !entry.shareMod?.isSharing(entry) && !entry.playState && !presentationActive,
+      enabled: () =>
+        authorEditable &&
+        !entry.playState &&
+        !presentationActive &&
+        !entry.shareMod?.isSharing(entry),
     });
     entry.history.sync();
     // Undo and Redo: the author surface answers the standard commands while

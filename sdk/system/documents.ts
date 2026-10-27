@@ -413,7 +413,6 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
     id
       ? followById(documentVfs(documentCfg), String(id), {
           onPath: refresh,
-          onChange: refresh,
           onGone: refresh,
         })
       : () => {},

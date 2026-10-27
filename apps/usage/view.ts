@@ -126,12 +126,11 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       scanRoot.set(v);
       rescan();
     });
-  // Rescan owns both chords; it is off while a scan runs.
+  // Keep both chords claimed during a scan; starting another scan supersedes it.
   const rescanCommand = new Command("usage.rescan", "Rescan")
     .icon("reload")
     .group("Scan")
     .shortcut("mod+r", "f5")
-    .bindEnabled(computed(() => !scanning.get()))
     .onRun(rescan);
   cx.window.addCommand(rescanCommand);
   cx.window.titleCommands([]);

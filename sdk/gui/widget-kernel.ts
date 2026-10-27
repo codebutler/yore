@@ -560,6 +560,8 @@ export interface WidgetRoot {
   unindexNode(node: WidgetNode): void;
   /** Drop `node` and its descendants from the id index. */
   unindexSubtree(node: WidgetNode): void;
+  /** Refresh check order after a sibling list is reordered in one pass. */
+  noteChildOrder(parent: WidgetNode): void;
   readonly renderer: { readonly nativeWebContent?: boolean };
   queue(patch: RenderPatch): void;
   queueChildren(parent: WidgetNode): void;
@@ -569,7 +571,8 @@ export interface WidgetRoot {
   editing(id: WidgetId, request: EditingRequest): EditingPresentation;
   selectInputLead(selected: boolean): void;
   pressAccessKey(key: string): boolean;
-  cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): void;
+  /** True when cancellation can run a focus or editor callback. */
+  cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): boolean;
   admitSubtrees(nodes: readonly WidgetNode[]): void;
   hasSnapshotAdmission(): boolean;
   updateCheckState<A extends PatchArea>(
@@ -675,7 +678,7 @@ export class WidgetNode {
   #fileDragSource: FileDragSource | null = null;
   /** While `replaceChildren` runs: its child-list and membership updates,
    *  done once at the end instead of once per insert and removal. */
-  #childBatch: { queued: boolean; membership: boolean } | null = null;
+  #childBatch: { queued: boolean; membership: boolean; admitted: Set<WidgetNode> } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
   #fileDropRevision = 0;
   #fileDragExport: FileDragSnapshot | FileDragRefusal | null = null;
@@ -1413,7 +1416,8 @@ export class WidgetNode {
     const oldRoot = child._root ?? child._detachedRoot;
     const newRoot = this._root;
     const destinationAttachmentGeneration = this._attachmentGeneration;
-    newRoot?.admitSubtrees([child]);
+    if (!this.#childBatch?.admitted.has(child) || (oldParent !== null && oldParent !== this))
+      newRoot?.admitSubtrees([child]);
     if (oldParent && oldParent !== this) {
       const oldAttachmentGeneration = child._attachmentGeneration;
       // Temporary migration boundary: legacy native controls preserve focus and
@@ -1447,7 +1451,10 @@ export class WidgetNode {
       oldParent.#queueChildren(oldRoot !== newRoot);
     }
 
-    const existing = this.childNodes.indexOf(child);
+    // A node arriving from another parent cannot already be in this list.
+    // Avoid scanning a growing sibling list for every new child in a bulk
+    // replacement (a restored Glyphs grid has thousands of them).
+    const existing = oldParent === this ? this.childNodes.indexOf(child) : -1;
     if (existing >= 0) this.childNodes.splice(existing, 1);
     const at = Math.max(0, Math.min(index, this.childNodes.length));
     this.childNodes.splice(at, 0, child);
@@ -1477,30 +1484,51 @@ export class WidgetNode {
     if (!live(this)) return this;
     const keep = new Set(children);
     if (keep.size !== children.length) throw new Error("duplicate widget child");
+    // The list it already has: nothing moves, so nothing is queued or newly
+    // admitted (a Tree re-rendering its rows for a selection change).
+    if (
+      children.length === this.childNodes.length &&
+      children.every((child, index) => child === this.childNodes[index])
+    )
+      return this;
+    const incoming = children.filter((child) => child.parent !== this);
     if (this._root?.hasSnapshotAdmission()) {
       for (const child of children) {
         if (!live(child)) return this;
         if (child === this || child.contains(this)) throw new Error("widget cycle");
       }
       // Reject the complete proposed list before removing any accepted child.
-      this._root.admitSubtrees(children);
+      // Children already attached here were admitted on their first attach.
+      if (incoming.length) this._root.admitSubtrees(incoming);
     }
-    // The list it already has: nothing moves, so nothing is queued (a Tree
-    // re-rendering its rows for a selection change re-realized every row).
-    if (
-      children.length === this.childNodes.length &&
-      children.every((child, index) => child === this.childNodes[index])
-    )
-      return this;
     // One child-list patch and one membership pass for the whole list: per
     // insert, each walked the window's tree, which made an N-row rebuild
     // (a code outline on every keystroke) quadratic.
     const outer = this.#childBatch;
-    const batch = outer ?? { queued: false, membership: false };
+    const batch = outer ?? { queued: false, membership: false, admitted: new Set<WidgetNode>() };
+    for (const child of incoming) batch.admitted.add(child);
     this.#childBatch = batch;
     try {
       for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
-      children.forEach((child, index) => this.insert(child, index));
+      // A bulk replacement commonly keeps most old siblings and appends new
+      // ones. Attach the newcomers, then order the list once; repeatedly
+      // inserting the kept siblings searches and splices the same large list.
+      // A move from another parent still uses insert's cancellation and
+      // generation checks for each child.
+      if (children.every((child) => child.parent === this || child.parent === null)) {
+        for (const child of children)
+          if (child.parent === null) this.insert(child, this.childNodes.length);
+        const present = new Set(this.childNodes);
+        if (
+          this.childNodes.length === children.length &&
+          children.every((child) => child.parent === this && present.has(child))
+        ) {
+          for (let index = 0; index < children.length; index++)
+            this.childNodes[index] = children[index]!;
+          this._root?.noteChildOrder(this);
+          this.#queueChildren();
+        } else children.forEach((child, index) => this.insert(child, index));
+      } else children.forEach((child, index) => this.insert(child, index));
     } finally {
       if (!outer) {
         this.#childBatch = null;
@@ -1515,7 +1543,7 @@ export class WidgetNode {
     if (!live(this)) return false;
     const index = this.childNodes.indexOf(child);
     if (index < 0) return false;
-    (this._root ?? this._detachedRoot)?.cancelInput(child);
+    if ((this._root ?? this._detachedRoot)?.cancelInput(child)) this.#childBatch?.admitted.clear();
     // Focus-loss callbacks may synchronously remove or reparent this child.
     // Recheck the relationship before applying the original mutation.
     if (child.parent !== this) return true;
@@ -2465,6 +2493,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (this.#nodesById.get(node.id) !== node) return;
     this.unindexNode(node);
     for (const child of node.childNodes) this.unindexSubtree(child);
+  }
+
+  noteChildOrder(parent: WidgetNode): void {
+    if (this.#checkNodes.size === 0) return;
+    for (const node of this.#checkNodes.values())
+      if (parent.contains(node)) this.#checkOrderDirty.add(node.id);
+    if (this.#checkOrderDirty.size > 0) this.#checkMembershipDirty = true;
   }
 
   #rebuildCheckOrder(): void {
@@ -4068,7 +4103,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.#inputScope.selectLead(this, selected);
   }
 
-  cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): void {
+  cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): boolean {
     const nodes: WidgetNode[] = [];
     const visit = (current: WidgetNode): void => {
       nodes.push(current);
@@ -4076,6 +4111,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     };
     visit(node);
     const ids = new Set(nodes.map((current) => current.id));
+    let mayRunCallbacks = nodes.some((current) => this.#editors.has(current.id));
     for (const id of ids) this.#retiringInput.add(id);
     try {
       let releasedFocus: WidgetId | null = null;
@@ -4088,6 +4124,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           !isMigratedInputKind(this.#find(requested.id)?.kind),
         );
         if (requested?.root === this && ids.has(requested.id) && !preserveRequested) {
+          mayRunCallbacks = true;
           if (this.#focusRequest?.owner?.root === this && ids.has(this.#focusRequest.owner.id))
             this.#focusRequest = null;
           this.#commitFocus(this.#inputScope.focus.observe(requested, false));
@@ -4100,6 +4137,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           !isMigratedInputKind(this.#find(current.id)?.kind),
         );
         if (current?.root === this && ids.has(current.id) && !preserveCurrent) {
+          mayRunCallbacks = true;
           releasedFocus = current.id;
           this.#commitFocus(this.#inputScope.focus.observe(current, false));
         }
@@ -4140,6 +4178,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         this.#retiringInput.delete(current.id);
       }
     }
+    return mayRunCallbacks;
   }
 
   #releaseHostFocus(id: WidgetId): void {

@@ -16,7 +16,7 @@
 
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { Bounds } from "../floating-layer.ts";
-import { fuzzyFilter } from "../../../std/fuzzy.ts";
+import { fuzzyMatch } from "../../../std/fuzzy.ts";
 import { computed, signal } from "../../../std/signal.ts";
 import { Style } from "../style.ts";
 import { Box } from "./box.ts";
@@ -37,6 +37,9 @@ export interface QuickOpenItem {
   readonly label: string;
   /** Dim text after it (a symbol's class and file). */
   readonly detail?: string;
+  /** More text the query matches, never shown or marked (a preset's folder
+   *  path). A match here ranks below a like match in the label. */
+  readonly keywords?: string;
   /** A glyph before it (the symbol's kind). */
   readonly icon?: string;
   /** The key that runs it too, at the row's end (a command's "F5"). */
@@ -101,8 +104,23 @@ export function quickOpenMatches(
 ) {
   const active = quickOpenMode(query, modes);
   const text = active ? query.slice(active.prefix.length).trimStart() : query;
-  return fuzzyFilter(text, active ? active.items : items, (item) => item.label);
+  const scored: { item: QuickOpenItem; marks: readonly number[]; score: number; index: number }[] =
+    [];
+  (active ? active.items : items).forEach((item, index) => {
+    const label = fuzzyMatch(text, item.label);
+    const extra = item.keywords ? fuzzyMatch(text, item.keywords) : null;
+    const extraScore = extra ? extra.score - KEYWORD_PENALTY : -Infinity;
+    if (label && label.score >= extraScore)
+      scored.push({ item, marks: label.marks, score: label.score, index });
+    else if (extra) scored.push({ item, marks: [], score: extraScore, index });
+  });
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  return scored.map(({ item, marks }) => ({ item, marks }));
 }
+
+/** How far a match in an item's keywords ranks below the same match in its
+ *  label: a name that says it beats a folder that does. */
+const KEYWORD_PENALTY = 20;
 
 /** Rows shown at most: a query narrows the rest. */
 export const QUICK_OPEN_MAX_ROWS = 200;

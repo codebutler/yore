@@ -114,9 +114,12 @@ export function openToolbarCustomizeSheet(
     return { customizer, closed };
   })();
   open.set(key, opening);
-  void opening.then((sheet) => {
-    if (!sheet) open.delete(key);
-  });
+  void opening.then(
+    (sheet) => {
+      if (!sheet) open.delete(key);
+    },
+    () => open.delete(key),
+  );
   return opening;
 }
 

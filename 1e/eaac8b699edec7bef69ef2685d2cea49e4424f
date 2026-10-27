@@ -1,0 +1,29 @@
+blog/2026-10-27-amp-clock-after-minimize.md
+  s_2af64041cc7b18::t_a76b7177d0f7e3 1-23
+apps/amp/index.ts
+  s_2af64041cc7b18::t_909aa8258ddbd1 589,1182-1185
+  s_2af64041cc7b18::t_229b5c8ffa962a 135,359-362
+  s_2af64041cc7b18::t_bd22685d5cc187 67,136-138,885-889,1008,1015
+  s_2af64041cc7b18::t_76125e6447e11e 554-557,602-605
+sdk/system/midi-playback.test.ts
+  s_2af64041cc7b18::t_031be398e9e20e 1-42
+sdk/system/midi-playback.ts
+  s_2af64041cc7b18::t_b5ac38b4f419df 17-18,111
+  s_2af64041cc7b18::t_2ff6c171cbc16b 25,71-72,82,88,90,98,103,113,117-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1eeaac8b699edec7bef69ef2685d2cea49e4424f",
+  "prompts": {},
+  "sessions": {
+    "s_2af64041cc7b18": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-2583-7cd3-8c4d-0c02a40b12b3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

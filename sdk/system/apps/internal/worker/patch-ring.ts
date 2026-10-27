@@ -9,6 +9,7 @@ const EMPTY = 0;
 const READY = 1;
 const READING = 2;
 const CLOSED = 3;
+const UNDEFINED_TAG = "$appWorkerUndefined";
 
 export interface PatchRing {
   readonly state: Int32Array;
@@ -25,7 +26,13 @@ export function attachPatchRing(buffer: SharedArrayBuffer): PatchRing {
 }
 
 function jsonSafe(value: unknown, seen: Set<object>, depth: number): boolean {
-  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    value === undefined
+  )
+    return true;
   if (typeof value === "number") return Number.isFinite(value) && !Object.is(value, -0);
   if (typeof value !== "object" || depth > 64 || seen.has(value)) return false;
   seen.add(value);
@@ -39,6 +46,7 @@ function jsonSafe(value: unknown, seen: Set<object>, depth: number): boolean {
     if (prototype !== Object.prototype && prototype !== null) return false;
     const keys = Object.keys(value);
     if (Reflect.ownKeys(value).length !== keys.length) return false;
+    if (keys.includes(UNDEFINED_TAG) || keys.includes("__proto__")) return false;
     for (const key of keys) {
       const property = Object.getOwnPropertyDescriptor(value, key);
       if (!property || !Object.hasOwn(property, "value")) return false;
@@ -57,7 +65,11 @@ export function writePatchRing(
   let encoded: Uint8Array;
   try {
     if (!jsonSafe(message, new Set(), 0)) return false;
-    encoded = new TextEncoder().encode(JSON.stringify(message));
+    encoded = new TextEncoder().encode(
+      JSON.stringify(message, (_key, value: unknown) =>
+        value === undefined ? { [UNDEFINED_TAG]: 1 } : value,
+      ),
+    );
   } catch {
     return false;
   }
@@ -76,7 +88,17 @@ export function readPatchRing(ring: PatchRing, expectedSeq?: number): WorkerMess
   const encoded = ring.bytes.slice(0, length);
   Atomics.store(ring.state, 0, EMPTY);
   try {
-    const message: unknown = JSON.parse(new TextDecoder().decode(encoded));
+    const restore = (value: unknown): unknown => {
+      if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i++) value[i] = restore(value[i]);
+      } else if (value && typeof value === "object") {
+        const record = value as Record<string, unknown>;
+        if (Object.keys(record).length === 1 && record[UNDEFINED_TAG] === 1) return undefined;
+        for (const key of Object.keys(record)) record[key] = restore(record[key]);
+      }
+      return value;
+    };
+    const message: unknown = restore(JSON.parse(new TextDecoder().decode(encoded)));
     if (
       message &&
       typeof message === "object" &&

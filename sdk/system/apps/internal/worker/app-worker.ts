@@ -70,14 +70,16 @@ const post = (message: Unsequenced<WorkerMessage>): number => {
     message.kind === "patches" && currentTrace
       ? { ...message, seq: next, trace: { ...currentTrace, flushAt: wallMs() } }
       : { ...message, seq: next };
-  // A failed structured clone (for example a show() returning a view) is
-  // retried by the caller without that result. Only sent messages get a seq.
-  scope.postMessage(full as WorkerMessage);
-  seq = next;
   if (full.kind === "patches" && currentInputRound) {
     const ring = patchRings.get(full.window);
     if (ring) writePatchRing(ring, full as Extract<WorkerMessage, { kind: "patches" }>);
   }
+  // The shared slot is published before the port wakes main. The strict
+  // serializer only accepts cloneable values; the port stays the ordered
+  // fallback. A failed structured clone (for example a show() returning a
+  // view) is retried by its caller. Only sent messages get a seq.
+  scope.postMessage(full as WorkerMessage);
+  seq = next;
   return next;
 };
 const dbg = (...values: unknown[]): void => {

@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-bounded-threaded.test.ts
+  s_bc36baa8c3f452::t_0577bd4c3b5bed 51
+sdk/platform/renderer/skia-damage-repaint.test.ts
+  s_bc36baa8c3f452::t_ddfbce05d02a9f 79,194,287,330,334,362-369,383,476,566,638
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5872e0f89a3750cc04f768ae2aeb4a58cb9d9f5",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

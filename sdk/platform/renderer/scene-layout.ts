@@ -930,7 +930,7 @@ export class SceneLayout implements LaidOutScene {
           if (
             (resolved.layout.mode === undefined || resolved.layout.mode === "block") &&
             !withinInline &&
-            node.state.content.text === undefined &&
+            !node.state.content.text &&
             node.children.length > 0 &&
             !soleTextLeaf &&
             node.children.every((child) => inlineFormattingChild(scene.get(child)))

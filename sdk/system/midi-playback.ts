@@ -14,9 +14,8 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 //   2. Compute a "skip to first audible note" offset — many MIDIs have
 //      several seconds of CC / program-change setup before any note
 //      actually plays. Without skipping, playback feels broken.
-//   3. End-of-track detection via a requestAnimationFrame poll (NOT
-//      setTimeout — that drifts and fires unreliably when the tab is
-//      backgrounded), for Amp's own progress bar.
+//   3. End-of-track detection from the backend audio position, on a timer
+//      independent of window presentation, for Amp's progress bar.
 //
 // The runtime `Midi` parser from @tonejs/midi is loaded via <script> in
 // index.html. Its shape is local to this integration instead of augmenting
@@ -68,39 +67,45 @@ export async function loadMidiFile(url: URL | RequestInfo) {
   return { midi, buffer, skipToSec: firstNoteSec(midi) };
 }
 
-// Drive a rAF-paced poll loop over a playing backend, firing onTick each
-// frame and onEnd once when the play head reaches the MIDI's duration.
+// Check track end and the readout from the backend audio position independently
+// of presentation. Visual updates follow frames and resume at the current audio
+// position when a minimized window becomes visible again.
 // Returns an opaque handle with .stop() — call it from pause/stop/destroy
 // paths so the loop doesn't keep ticking on a backend that's no longer
 // playing.
 //
-// rAF (not setTimeout) is essential: setTimeout drifts, fires sluggishly
-// under load, and pauses in backgrounded tabs — onEnd would miss the end
-// and looping would stall.
 export function startPlaybackLoop({
   backend,
   midi,
+  onClock,
   onTick,
   onEnd,
 }: {
   backend: { playing: boolean; getPositionSec: () => number };
   midi: { duration: number };
+  onClock?: (pos: number) => void;
   onTick?: (pos: number) => void;
   onEnd?: () => void;
 }) {
+  const scheduler = desktopEnvironment().services.scheduler;
+  let cancelClock: (() => void) | null = null;
   let cancelFrame: (() => void) | null = null;
   let stopped = false;
   let ended = false;
-  function tick() {
+  function tickClock() {
     if (stopped) return;
     // Backend stopped externally (pause/stop/seek-then-pause): bail out
     // without firing onEnd — that's reserved for natural track end.
     if (!backend.playing) {
+      cancelClock = null;
+      cancelFrame?.();
       cancelFrame = null;
       return;
     }
     const pos = backend.getPositionSec();
     if (pos >= midi.duration) {
+      cancelClock = null;
+      cancelFrame?.();
       cancelFrame = null;
       if (!ended) {
         ended = true;
@@ -108,13 +113,22 @@ export function startPlaybackLoop({
       }
       return;
     }
-    onTick?.(pos);
-    cancelFrame = desktopEnvironment().services.scheduler.frame(tick);
+    onClock?.(pos);
+    if (!stopped) cancelClock = scheduler.delay(100, tickClock);
   }
-  cancelFrame = desktopEnvironment().services.scheduler.frame(tick);
+  function tickFrame() {
+    if (stopped || ended || !backend.playing) return;
+    const pos = backend.getPositionSec();
+    if (pos < midi.duration) onTick?.(pos);
+    if (!stopped && !ended) cancelFrame = scheduler.frame(tickFrame);
+  }
+  cancelClock = scheduler.delay(100, tickClock);
+  cancelFrame = scheduler.frame(tickFrame);
   return {
     stop() {
       stopped = true;
+      cancelClock?.();
+      cancelClock = null;
       cancelFrame?.();
       cancelFrame = null;
     },

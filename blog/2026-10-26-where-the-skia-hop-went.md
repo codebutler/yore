@@ -9,7 +9,7 @@ summary: >
   main, and the first explanation was wrong. A per-click trace and a CPU
   profile put the time in two places nobody had looked: every frame painting
   the desktop's icons and taskbar through JavaScript, and a layout flush
-  inside every apply.
+  inside every apply. One got fixed; the other hit a contract.
 ---
 
 When Tips moved into a worker, the DOM renderer barely noticed: the worker's
@@ -70,13 +70,15 @@ What the merged ranking had labelled as the worker's `flush` was main's
 `tcpip.mjs` timers, the virtual network stack doing its own thing.
 
 The per-thread profile then pointed at `SkiaTree.flush` being called from
-`apply`: `#reconcileInput` laid the whole window out synchronously after
-every batch, to re-judge which nodes were still attached and admitted for
-input. For a text change that answer cannot differ. `apply` now reconciles
-input only for a batch that can change membership or admission (children,
-layout, visibility, inert, enabled, frame options); everything else leaves
-input alone, and the frame's own observation lays out before it paints, as
-it always did. That was 0.3 ms of the 0.5 ms apply.
+`apply`: `#reconcileInput` lays the whole window out synchronously after
+every batch, to re-judge which nodes are still attached and admitted for
+input. For a text change that answer cannot differ, and skipping it saved
+0.3 ms of the 0.5 ms apply. It also broke four tests. Not tests of input:
+paragraph and visibility tests that read `tree.layout` right after `apply`
+without flushing, because the renderer's contract is that layout is current
+after an apply. That contract is older than the worker and worth more than
+0.3 ms, so the change was reverted and the lever written down instead: a
+cheaper incremental layout for a text change, not a skipped one.
 
 ## After
 
@@ -86,15 +88,21 @@ this machine:
 
 | run | Tips on | click → update p50 / p95 | hop p50 / p95 |
 |---|---|---|---|
-| 1 | main | 2.1 / 3.0 ms | — |
-| 1 | worker | 2.0 / 5.6 ms | 0.38 / 3.2 ms |
-| 2 | main | 1.8 / 2.6 ms | — |
-| 2 | worker | 2.2 / 7.7 ms | 0.33 / 2.9 ms |
+| run | Tips on | click → update p50 / p95 | hop p50 / p95 |
+|---|---|---|---|
+| 1 | main | 1.8 / 3.4 ms | — |
+| 1 | worker | 4.0 / 9.3 ms | 1.9 / 4.1 ms |
+| 2 | main | 1.9 / 3.2 ms | — |
+| 2 | worker | 3.5 / 6.4 ms | 0.8 / 3.7 ms |
 
-The median is within the design's budget in both runs, the p95 in one. What
-is left of the tail is a reply landing behind a frame that still costs 2.6
-ms: the window's own re-record on each update and the taskbar's replay. Both
-are measured, neither is explained away.
+That is with the display list and without the reconcile change. The frame is
+2.6 ms instead of 3.3, and the worker still adds about 2 ms at the median:
+the press schedules a frame, the reply arrives 0.3 ms after the press task
+ends, and when the frame runs first the reply waits it out. With the
+reconcile change in as well the two modes had measured the same median,
+which is what makes the next lever clear even though this PR does not pull
+it: the synchronous relayout a text change pays inside `apply`, made
+incremental rather than skipped.
 
 ## Lessons
 

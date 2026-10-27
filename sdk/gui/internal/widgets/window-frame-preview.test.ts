@@ -306,17 +306,22 @@ test("a look with no toolbar commands draws no strip, the rule a real window fol
   expect(slotOf(frame)).toBeDefined();
 });
 
-test("a toolbar edit updates the strip in place; labels change the buttons' style", () => {
+test("a toolbar edit updates the same strip in place", () => {
   const { frame, look } = setup({ title: "Form1", toolbar: TOOLBAR });
   const slot = slotOf(frame)!;
-  const buttons = () => (slot.childNodes[0] as WindowToolbar).bar()!.childNodes;
-  expect(buttons()).toHaveLength(4);
+  const strip = slot.childNodes[0] as WindowToolbar;
+  expect(strip.bar()!.childNodes).toHaveLength(4);
   look.set({
     title: "Form1",
     toolbar: { entries: TOOLBAR.entries.slice(0, 1), labels: "icons-and-text" },
   });
+  // The slot and the strip in it are the ones that were there.
   expect(slotOf(frame)).toBe(slot);
-  expect(buttons()).toHaveLength(1);
+  expect(slot.childNodes).toEqual([strip]);
+  expect(strip.bar()!.childNodes).toHaveLength(1);
+  look.set({ title: "Form1", toolbar: TOOLBAR });
+  expect(slot.childNodes[0]).toBe(strip);
+  expect(strip.bar()!.childNodes).toHaveLength(4);
 });
 
 test("a press on the strip is reported", () => {
@@ -351,7 +356,19 @@ test("the strip's height is part of the frame's metrics once it is laid out", ()
   expect(reported.at(-1)).toBe(base + 30);
   look.look({ title: "Form1" });
   expect(frame.getInsets().top).toBe(base);
+  // Shown again, the strip's old height is not the frame's until it is laid out.
+  look.look({ title: "Form1", toolbar: TOOLBAR });
+  expect(frame.getInsets().top).toBe(base);
+  renderer.emit({ type: "resize", id: slotOf(frame)!.id, width: 480, height: 24 });
+  expect(frame.getInsets().top).toBe(base + 24);
 });
+
+function chevronsOf(node: WidgetNode): WindowTitleChevron[] {
+  return [
+    ...(node instanceof WindowTitleChevron ? [node] : []),
+    ...node.childNodes.flatMap(chevronsOf),
+  ];
+}
 
 test("every window's title shows the palette chevron, as a real window of the look does", () => {
   const looks: WindowFrameLook[] = [
@@ -362,24 +379,10 @@ test("every window's title shows the palette chevron, as a real window of the lo
     { title: "E", document: true, documentIcon: "px-note" },
   ];
   for (const look of looks) {
-    const { frame } = setup(look);
-    const chevron = find(frame, "icon") as WidgetNode | undefined;
-    const chevrons: WindowTitleChevron[] = [];
-    const walk = (node: WidgetNode) => {
-      if (node instanceof WindowTitleChevron) chevrons.push(node);
-      node.childNodes.forEach(walk);
-    };
-    walk(frame);
-    expect(chevron).toBeDefined();
+    const chevrons = chevronsOf(setup(look).frame);
     expect(chevrons).toHaveLength(1);
     expect(chevrons[0].snapshot().state.paint.visibility).toBe("visible");
   }
-  const { frame } = setup({ title: "Quiet", active: false });
-  const quiet: WindowTitleChevron[] = [];
-  const walk = (node: WidgetNode) => {
-    if (node instanceof WindowTitleChevron) quiet.push(node);
-    node.childNodes.forEach(walk);
-  };
-  walk(frame);
+  const quiet = chevronsOf(setup({ title: "Quiet", active: false }).frame);
   expect(quiet[0].snapshot().state.paint.visibility).toBe("hidden");
 });

@@ -3771,8 +3771,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function showHandler(formId: string, object: string, event: string): void {
     openCode(formId)?.showHandler(object, event);
   }
-  /** A command's Run handler (its Handler method — wired to a new one when it
-   *  has none), written when missing, shown in its form's Code tab. */
   /** The Customize Toolbar sheet over a form's toolbar: the form's commands to
    *  place, the form's arrangement, and `setToolbar` for each edit (one
    *  History step). One sheet at a time. */
@@ -3783,13 +3781,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       return;
     }
     if (toolbarSheet) return;
-    toolbarSheet = customizeToolbar(window, formToolbarModel(target, opts.onRejected)).finally(
-      () => {
-        toolbarSheet = null;
-      },
-    );
+    const model = formToolbarModel(target, opts.onRejected);
+    toolbarSheet = customizeToolbar(window, model).finally(() => {
+      model.dispose();
+      toolbarSheet = null;
+    });
   }
 
+  /** A command's Run handler (its Handler method — wired to a new one when it
+   *  has none), written when missing, shown in its form's Code tab. */
   function showCommandHandler(formId: string, id: string): void {
     const caret = project.storeOf(formId)?.ensureCommandHandler(id);
     if (caret) openCode(formId)?.reveal(caret);

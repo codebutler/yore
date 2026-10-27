@@ -4,6 +4,9 @@
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Command } from "../../../gui/commands.ts";
+import type { ToolbarCustomizerModel } from "../../../gui/internal/widgets/toolbar-customizer.ts";
+import { signal } from "../../../std/signal.ts";
+import type { ToolbarEntry } from "../../../gui/toolbar-item.ts";
 import { Box, Window } from "../../../gui/toolkit.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
@@ -14,6 +17,7 @@ import { installDesktopEnvironment } from "../../environment/internal/ui-environ
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
+import { customizeToolbar } from "../toolbar.ts";
 import { createDesktopWindowMounts, type DesktopWindowMounts } from "./browser-window-mounts.ts";
 import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
@@ -157,6 +161,66 @@ test("closing the sheet releases the window model it was reading", async () => {
     const after = reads;
     d.parent.addCommand(new Command("paste", "Paste"));
     expect(reads).toBe(after);
+  } finally {
+    d.dispose();
+  }
+});
+
+test("a sheet over a model arranges the model, not the window's own toolbar", async () => {
+  const d = await desktop();
+  try {
+    d.parent.addCommand(new Command("bold", "Bold"));
+    d.parent.toolbar(["bold"], { id: "main" });
+    const entries = signal<readonly ToolbarEntry[]>(["open"]);
+    const asked: unknown[] = [];
+    const model: ToolbarCustomizerModel = {
+      items: signal([
+        { id: "open", label: "Open", icon: "folder", group: "File" },
+        { id: "save", label: "Save", icon: "save", group: "File" },
+      ]),
+      entries,
+      labels: signal("icons" as const),
+      defaults: { entries: [], labels: "icons" },
+      onChange(change) {
+        asked.push(change);
+        if (change.entries) entries.set(change.entries);
+      },
+    };
+    const sheet = (await openToolbarCustomizeSheet(d.parent, model))!;
+    // The same sheet for the same model object, a different one for the window's own.
+    expect(await openToolbarCustomizeSheet(d.parent, model)).toBe(sheet);
+    const own = (await openToolbarCustomizeSheet(d.parent))!;
+    expect(own).not.toBe(sheet);
+    sheet.customizer.selectWell("save");
+    sheet.customizer.addSelectedWell();
+    expect(asked).toEqual([{ entries: ["open", "save"] }]);
+    expect(entries.get()).toEqual(["open", "save"]);
+    // The window's own toolbar is untouched.
+    expect(d.parent.toolbarEntries()).toEqual(["bold"]);
+    sheet.customizer.reset();
+    expect(entries.get()).toEqual([]);
+  } finally {
+    d.dispose();
+  }
+});
+
+test("customizeToolbar resolves when its sheet closes with Done", async () => {
+  const d = await desktop();
+  try {
+    const model: ToolbarCustomizerModel = {
+      items: signal([]),
+      entries: signal<readonly ToolbarEntry[]>([]),
+      labels: signal("icons" as const),
+      defaults: { entries: [], labels: "icons" },
+      onChange() {},
+    };
+    let closed = false;
+    const done = customizeToolbar(d.parent, model).then(() => (closed = true));
+    await settle(d.host.scheduler);
+    expect(closed).toBe(false);
+    d.host.keyboard.dispatch(enter());
+    await done;
+    expect(closed).toBe(true);
   } finally {
     d.dispose();
   }

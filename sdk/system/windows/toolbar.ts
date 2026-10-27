@@ -16,9 +16,11 @@ export type {
 } from "../../gui/internal/widgets/toolbar-customizer.ts";
 
 /**
- * Opens the Customize Toolbar sheet on `parent` over `model` (the sheet that
- * is open for the same model when there is one). Resolves when the sheet
- * closes, or at once when `parent` is gone.
+ * Opens the Customize Toolbar sheet on `parent` over `model`. A second call
+ * with the same model object while its sheet is open joins that sheet (a
+ * fresh model object is a fresh sheet, so a caller that must have one sheet
+ * keeps its own guard). Resolves when the sheet closes, or at once when
+ * `parent` is gone.
  */
 export async function customizeToolbar(
   parent: Window,

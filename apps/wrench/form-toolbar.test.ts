@@ -67,18 +67,26 @@ test("a sheet edit is one History step; Reset is one more, and clears the toolba
   expect(store.toolbar.get().entries).toEqual([open, "separator", save]);
   expect(steps()).toBe(before + 1);
   model.onChange({ labels: "icons-and-text" });
+  expect(steps()).toBe(before + 2);
   expect(store.toolbar.get()).toEqual({
     entries: [open, "separator", save],
     labels: "icons-and-text",
   });
+  // What the sheet's Reset reports: the defaults, and the toolbar shown.
   model.onChange({
     entries: [...model.defaults.entries],
     labels: model.defaults.labels,
     hidden: false,
   });
+  expect(steps()).toBe(before + 3);
   expect(store.toolbar.get()).toEqual({ entries: [], labels: "icons" });
   store.history.undo();
-  expect(store.toolbar.get().labels).toBe("icons-and-text");
+  expect(store.toolbar.get()).toEqual({
+    entries: [open, "separator", save],
+    labels: "icons-and-text",
+  });
+  expect(steps()).toBe(before + 3);
+  model.dispose();
 });
 
 test("a refused edit says why and changes nothing", () => {
@@ -90,4 +98,33 @@ test("a refused edit says why and changes nothing", () => {
   model.onChange({ entries: ["nope"] });
   expect(said).toEqual(['There is no command named "nope" on this form.']);
   expect(store.toolbar.get().entries).toEqual([open]);
+  model.dispose();
+});
+
+test("a read-only form or a running program refuses the edit with a message", () => {
+  const store = createWrenchStore(blankForm());
+  const open = add(store, "Open");
+  const save = add(store, "Save");
+  const said: string[] = [];
+  const model = formToolbarModel(store, (message) => said.push(message));
+  store.readOnly.set(true);
+  model.onChange({ entries: [open, save] });
+  expect(said).toHaveLength(1);
+  expect(said[0]).toMatch(/can't be changed/);
+  expect(store.toolbar.get().entries).toEqual([]);
+  // Asking for what is already there is not a refusal.
+  model.onChange({ entries: [] });
+  expect(said).toHaveLength(1);
+  model.dispose();
+});
+
+test("the model's signals end with dispose()", () => {
+  const store = createWrenchStore(blankForm());
+  const open = add(store, "Open");
+  const model = formToolbarModel(store, () => {});
+  expect(model.items.get().map((offer) => offer.id)).toEqual([open]);
+  model.dispose();
+  // After the sheet is gone the store's edits no longer reach the model.
+  add(store, "Save");
+  expect(model.items.get().map((offer) => offer.id)).toEqual([open]);
 });

@@ -22,7 +22,7 @@
 // builder (`WindowToolbar`, inert) and only while it has something to show —
 // the rule a real window follows. A press on it is `onToolbarPress`.
 
-import { effect, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Command } from "../../commands.ts";
 import type { ToolbarLabels } from "../../toolbar-item.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
@@ -216,11 +216,10 @@ export class WindowFramePreview extends Box {
   #structure = "";
   #onTitlebarPress: ((sample: PressSample) => void) | null = null;
   #onToolbarPress: ((sample: PressSample) => void) | null = null;
-  /** The toolbar to draw (null: none), the slot that holds it and its strip. */
-  #toolbar: WindowFrameToolbar | null = null;
-  #toolbarKey = "null";
+  /** The toolbar to draw (null: none), and the slot that holds its strip. */
+  readonly #toolbar = signal<WindowFrameToolbar | null>(null);
   #slot: Box | null = null;
-  #strip: WindowToolbar | null = null;
+  /** The strip's laid-out height while the slot is in the frame. */
   #slotHeight = 0;
   readonly #onInsets: ((insets: WindowFrameInsets) => void)[] = [];
 
@@ -243,7 +242,7 @@ export class WindowFramePreview extends Box {
     // The picture's own state is not what a bound look follows.
     untrack(() => {
       this.#rebuild(look);
-      this.#drawToolbar(look.toolbar ?? null);
+      this.#toolbar.set(look.toolbar ?? null);
       this.#place();
     });
     return this;
@@ -348,16 +347,46 @@ export class WindowFramePreview extends Box {
   }
 
   #slotShown(): boolean {
-    const toolbar = this.#toolbar;
+    const toolbar = untrack(() => this.#toolbar.get());
     return !!toolbar && toolbar.entries.some((entry) => entry.kind === "command");
   }
 
   /** The strip's wrapper, made when the first toolbar comes: it holds the
-   *  drawn toolbar and hears a press on it. */
+   *  drawn toolbar and hears a press on it. The strip follows the toolbar
+   *  signal in place, so an edit updates the one strip. */
   #toolbarSlot(): Box {
     if (this.#slot) return this.#slot;
+    // Each entry is a command of its own that does nothing: the strip is a
+    // picture, made by the builder a real window uses.
+    const made = root((dispose) => {
+      this.own(dispose);
+      return computed(() => {
+        const commands = new Map<string, Command>();
+        const entries: string[] = [];
+        (this.#toolbar.get()?.entries ?? []).forEach((entry, index) => {
+          if (entry.kind !== "command") {
+            entries.push(entry.kind);
+            return;
+          }
+          const id = `preview:${index}`;
+          commands.set(id, new Command(id, entry.label).icon(entry.icon));
+          entries.push(id);
+        });
+        return { commands, entries };
+      });
+    });
+    const strip = new WindowToolbar(
+      {
+        entries: () => made.get().entries,
+        labels: () => this.#toolbar.get()?.labels ?? "icons",
+        command: (id) => made.get().commands.get(id) ?? null,
+        item: () => null,
+      },
+      { inert: true },
+    );
     const slot = new Box()
       .flexNone()
+      .child(strip)
       .onClick((sample) => this.#onToolbarPress?.(sample))
       .onResize((sample) => {
         if (sample.id !== slot.id) return;
@@ -372,50 +401,6 @@ export class WindowFramePreview extends Box {
     return slot;
   }
 
-  /** Draws `toolbar` in the slot: a fresh strip when it differs from the
-   *  one shown (a designer's edit is rare, and the strip is a picture). */
-  #drawToolbar(toolbar: WindowFrameToolbar | null): void {
-    const key = JSON.stringify(toolbar);
-    if (key === this.#toolbarKey) return;
-    this.#toolbarKey = key;
-    this.#toolbar = toolbar;
-    const shown = this.#slotShown();
-    if (!shown && !this.#slot) return;
-    const slot = this.#toolbarSlot();
-    const old = this.#strip;
-    this.#strip = null;
-    if (shown && toolbar) {
-      // Each entry is a command of its own that does nothing: the strip is
-      // a picture, made by the builder a real window uses.
-      const commands = new Map<string, Command>();
-      const entries: string[] = [];
-      toolbar.entries.forEach((entry, index) => {
-        if (entry.kind !== "command") {
-          entries.push(entry.kind);
-          return;
-        }
-        const id = `preview:${index}`;
-        commands.set(id, new Command(id, entry.label).icon(entry.icon));
-        entries.push(id);
-      });
-      const strip = new WindowToolbar(
-        {
-          entries: () => entries,
-          labels: () => toolbar.labels,
-          command: (id) => commands.get(id) ?? null,
-          item: () => null,
-        },
-        { inert: true },
-      );
-      this.#strip = strip;
-      slot.append(strip);
-    }
-    if (old) {
-      slot.remove(old);
-      old.dispose();
-    }
-  }
-
   /** The frame's parts in order: titlebar, toolbar strip (while it shows
    *  anything), client, resize grip. Only a change of them replaces children. */
   #place(): void {
@@ -423,6 +408,8 @@ export class WindowFramePreview extends Box {
     const wanted: Widget[] = [];
     if (titlebar) wanted.push(titlebar);
     if (this.#slotShown()) wanted.push(this.#toolbarSlot());
+    // Out of the frame the strip has no height: it is measured again when shown.
+    else this.#slotHeight = 0;
     wanted.push(this.#client);
     if (resizeHandle) wanted.push(resizeHandle);
     const now = this.childNodes;

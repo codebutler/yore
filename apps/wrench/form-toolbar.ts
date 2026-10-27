@@ -14,7 +14,7 @@ import type {
   ToolbarCustomizerModel,
   ToolbarOffer,
 } from "../../sdk/system/windows/toolbar.ts";
-import { computed } from "../../sdk/std/signal.ts";
+import { computed, root } from "../../sdk/std/signal.ts";
 import type { CommandSpec, FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { DEFAULT_FORM_TOOLBAR } from "../../sdk/wren/runtime/form-model.ts";
 import type { WrenchStore } from "./store.ts";
@@ -45,15 +45,22 @@ function offerOf(command: CommandSpec): ToolbarOffer {
   };
 }
 
+/** A model for the Customize Toolbar sheet, and the end of its signals. */
+export interface FormToolbarModel extends ToolbarCustomizerModel {
+  /** Ends the model's signals (the sheet has closed). */
+  dispose(): void;
+}
+
 /** What the Customize Toolbar sheet arranges for a form: its commands to
  *  place, its toolbar now, and `store.setToolbar` for every edit. A refused
- *  edit (the form is read-only, a program is running) is reported to
- *  `onRejected` with the store's reason, and changes nothing. */
+ *  edit (a bad name, the form is read-only or a program is running) is
+ *  reported to `onRejected` with the reason, and changes nothing. The model's
+ *  signals live until `dispose()`: call it when the sheet closes. */
 export function formToolbarModel(
   store: Pick<WrenchStore, "commands" | "toolbar" | "setToolbar">,
   onRejected: (message: string) => void,
-): ToolbarCustomizerModel {
-  return {
+): FormToolbarModel {
+  return root((dispose) => ({
     items: computed(() =>
       store.commands
         .get()
@@ -63,15 +70,27 @@ export function formToolbarModel(
     entries: computed(() => store.toolbar.get().entries),
     labels: computed(() => store.toolbar.get().labels),
     defaults: DEFAULT_FORM_TOOLBAR,
+    dispose,
     onChange(change: ToolbarCustomizerChange) {
       const now = store.toolbar.get();
       // A form's toolbar is always there: "hidden" is the user's, not the designer's.
       const next = { entries: change.entries ?? now.entries, labels: change.labels ?? now.labels };
       try {
-        store.setToolbar(next);
+        if (store.setToolbar(next)) return;
       } catch (error) {
         onRejected((error as Error).message);
+        return;
       }
+      // false is "nothing to change" or a refusal; only the refusal is news.
+      const same =
+        next.labels === now.labels &&
+        next.entries.length === now.entries.length &&
+        next.entries.every((entry, i) => entry === now.entries[i]);
+      if (!same) onRejected(REFUSED);
     },
-  };
+  }));
 }
+
+/** Said when the store will not take an edit that changes the toolbar. */
+const REFUSED =
+  "The form's toolbar can't be changed now (it is read-only, or its program is running).";

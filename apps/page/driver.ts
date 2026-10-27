@@ -549,15 +549,6 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   surface.onBlur(saveInBackground);
 
   surface.onKeys((k) => {
-    // Undo/redo first, and NEVER consumed when the history stack is disabled
-    // (a live share) — historyKeydown returns false and the browser's own
-    // contenteditable undo takes over, exactly as before.
-    const key = k.key.toLowerCase();
-    const modified = k.modifiers.ctrl || k.modifiers.meta;
-    if (modified && (key === "z" || key === "y") && entry.history?.isEnabled()) {
-      undoRedo(key === "y" || (key === "z" && k.modifiers.shift) ? "redo" : "undo");
-      return { type: "prevent-default" };
-    }
     if (k.key === "Backspace" || k.key === "Delete") {
       const selected = surface.selectedEmbed();
       if (selected) {
@@ -577,17 +568,6 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
           });
         return { type: "prevent-default" };
       }
-    }
-    if (!modified) return;
-    if (k.key === "f" || k.key === "F") {
-      void openFind(false);
-      return { type: "prevent-default" };
-    } else if (k.key === "h" || k.key === "H") {
-      void openFind(true);
-      return { type: "prevent-default" };
-    } else if (k.key === "p" || k.key === "P") {
-      print();
-      return { type: "prevent-default" };
     }
   });
 

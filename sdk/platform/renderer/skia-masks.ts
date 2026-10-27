@@ -102,6 +102,7 @@ class MaskAtlas implements PictureOwner {
     readonly width: number,
     readonly height: number,
     readonly onEvict: () => void,
+    readonly onChange: () => void,
   ) {
     this.strideX = width + 2;
     this.strideY = height + 2;
@@ -165,6 +166,7 @@ class MaskAtlas implements PictureOwner {
     this.nextSlot++;
     this.dirty = true;
     this.lastAddAt = performance.now();
+    this.onChange();
     return true;
   }
   sprite(source: string, forceSnapshot = false): { image: SkiaImage; sourceRect: number[] } | null {
@@ -178,6 +180,7 @@ class MaskAtlas implements PictureOwner {
       this.image?.delete();
       this.image = this.surface.makeImageSnapshot();
       this.dirty = false;
+      this.onChange();
     }
     if (!this.image) return null;
     iconAtlasPictures.touch(this);
@@ -245,6 +248,8 @@ class SharedMasks {
   readonly idleIcons = new Map<string, number>();
   idleBytes = 0;
   readonly atlasEnabled: boolean;
+  /** A retained window picture must not mix atlas generations. */
+  atlasRevision = 0;
   readonly atlases = new Map<string, MaskAtlas[]>();
   readonly atlasJobs = new Map<string, Promise<void>>();
   readonly atlasFailures = new Set<string>();
@@ -388,11 +393,18 @@ class SharedMasks {
     }
     let page = pages.find((candidate) => candidate.hasRoom);
     if (!page) {
-      page = new MaskAtlas(this.kit, width, height, () => {
-        this.stats.atlasEvictions++;
-        this.atlasFailures.clear();
-        this.#removePage(key, page!);
-      });
+      page = new MaskAtlas(
+        this.kit,
+        width,
+        height,
+        () => {
+          this.stats.atlasEvictions++;
+          this.atlasRevision++;
+          this.atlasFailures.clear();
+          this.#removePage(key, page!);
+        },
+        () => this.atlasRevision++,
+      );
       if (!page.capacity) {
         if (!pages.length) this.atlases.delete(key);
         return null;
@@ -716,9 +728,7 @@ export class SkiaMasks<TKey = WidgetId> {
         this.invalidate(id);
       }
   }
-  /** A retained picture opts out of atlas sprites so a later atlas snapshot
-   * cannot change pixels outside the next bounded damage region. */
-  draw(id: TKey, canvas: SkiaCanvas, rect: Rect, color: RgbColor, atlas = true): void {
+  draw(id: TKey, canvas: SkiaCanvas, rect: Rect, color: RgbColor): void {
     if (this.#disposed || rect.width <= 0 || rect.height <= 0) return;
     const source = this.#sources.get(id);
     if (!source) return;
@@ -769,7 +779,6 @@ export class SkiaMasks<TKey = WidgetId> {
       if (
         (!mask || mask.kind === "vector") &&
         cache.atlasEnabled &&
-        atlas &&
         canvas.drawAtlas &&
         pixelWidth <= 128 &&
         pixelHeight <= 128

@@ -1053,9 +1053,8 @@ export class SkiaTree {
   #pictureFullLayoutRevision = 0;
   #pictureSnapshotGeneration = 0;
 
-  /** Index the completed picture before the next input or worker-message
-   * task. A timer may run after that task, leaving a new picture without any
-   * extent snapshot and forcing repeated full records. */
+  /** Index a completed picture in the next task, off its recording frame.
+   * A patch that beats this task takes the safe full-record fallback. */
   #schedulePictureSnapshot(): void {
     const generation = ++this.#pictureSnapshotGeneration;
     this.#pictureNodes = null;
@@ -1064,7 +1063,7 @@ export class SkiaTree {
     this.#pictureSceneNodes = null;
     const scene = this.scene.revision,
       layout = this.#layoutRevision;
-    queueMicrotask(() => {
+    setTimeout(() => {
       if (
         generation !== this.#pictureSnapshotGeneration ||
         !this.cachedPicture ||
@@ -1078,10 +1077,10 @@ export class SkiaTree {
       this.#pictureIndex = new PaintExtentIndex(this.scene, this.#pictureExtents);
       const sceneNodes = new Map<WidgetId, Pick<SceneNode, "state" | "children">>();
       this.scene.walk((node) =>
-        sceneNodes.set(node.id, { state: node.state, children: node.children.slice() }),
+        sceneNodes.set(node.id, { state: node.state, children: node.children }),
       );
       this.#pictureSceneNodes = sceneNodes;
-    });
+    }, 0);
   }
 
   /** Repaint one node's painted extent. A root that is not a window keeps
@@ -1256,7 +1255,7 @@ export class SkiaTree {
       else before.delete(id);
       if (this.scene.has(id)) {
         const node = this.scene.get(id);
-        beforeScene.set(id, { state: node.state, children: node.children.slice() });
+        beforeScene.set(id, { state: node.state, children: node.children });
       } else beforeScene.delete(id);
     }
     for (const id of calculated.keys())
@@ -1427,6 +1426,7 @@ export class SkiaTree {
       paint: this.#paintRevision,
       fonts: this.target.text.fontRevision,
       images: this.images.revision,
+      atlas: this.masks.cache.atlasRevision,
       // A mask that arrives damages its node (`invalidateNode`); one that
       // changes comes with the scene's revision.
       palette: this.target.palette,
@@ -1438,6 +1438,8 @@ export class SkiaTree {
       scrollbarHover: this.scrollbarHover,
       focus: this.focus,
       focusVisible: this.focusVisible,
+      editingFocused:
+        this.focus === null ? false : (this.inputs.editingFocused?.(this.focus) ?? this.active),
       active: this.active,
     };
     let unchanged = plainEqual(inputs, this.#pictureInputs);
@@ -1463,6 +1465,7 @@ export class SkiaTree {
           scrollbarHover: null,
           focus: null,
           focusVisible: false,
+          editingFocused: false,
           active: false,
         },
         {
@@ -1474,6 +1477,7 @@ export class SkiaTree {
           scrollbarHover: null,
           focus: null,
           focusVisible: false,
+          editingFocused: false,
           active: false,
         },
       )
@@ -1509,9 +1513,21 @@ export class SkiaTree {
             addInteraction(inputs.scrollbarHover?.id);
         if (
           bounded &&
-          (previous.focus !== inputs.focus || previous.focusVisible !== inputs.focusVisible)
+          (previous.focus !== inputs.focus ||
+            previous.focusVisible !== inputs.focusVisible ||
+            previous.editingFocused !== inputs.editingFocused ||
+            previous.active !== inputs.active)
         )
           bounded = addInteraction(previous.focus) && addInteraction(inputs.focus);
+        // Paper scrollbars read activation at paint time, even when their
+        // layout and scene nodes did not change. A paper window may have many
+        // scrollers; repaint it rather than scan them on each activation.
+        if (
+          bounded &&
+          previous.active !== inputs.active &&
+          this.scene.get(this.scene.rootId).state.content.windowPaper
+        )
+          bounded = false;
         if (!bounded) sceneChange.damage = null;
         else unchanged = true;
       }
@@ -1568,20 +1584,28 @@ export class SkiaTree {
       else if (reuse) {
         // Only the damaged nodes changed: repaint their extents in the
         // cached raster, skipping every subtree that cannot reach them.
+        const atlasBefore = this.masks.cache.atlasRevision;
         this.#repaintDamage(backing, damage, origin, scale, paint);
-        if (sceneChange) {
-          this.#pictureInputs = plainClone(inputs);
-          this.#pictureNodes = sceneChange.nodes;
-          this.#pictureExtents = sceneChange.extents;
-          this.#rememberPictureChrome();
+        if (this.masks.cache.atlasRevision !== atlasBefore) {
+          // A newly ready sprite changes the reference full paint. Re-record
+          // now instead of presenting a picture with mixed atlas generations.
+          this.releasePicture();
+          reuse = false;
+        } else {
+          if (sceneChange) {
+            this.#pictureInputs = plainClone(inputs);
+            this.#pictureNodes = sceneChange.nodes;
+            this.#pictureExtents = sceneChange.extents;
+            this.#rememberPictureChrome();
+          }
+          this.#layoutDamageIds = new Set();
+          if (this.layout instanceof ThreadedSceneLayout)
+            this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
+          noteWindowPicture(this.scene.rootId, "damaged");
+          windowPictures.touch(this);
+          this.#drawCachedPicture(canvas);
+          return;
         }
-        this.#layoutDamageIds = new Set();
-        if (this.layout instanceof ThreadedSceneLayout)
-          this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
-        noteWindowPicture(this.scene.rootId, "damaged");
-        windowPictures.touch(this);
-        this.#drawCachedPicture(canvas);
-        return;
       }
     }
     if (reuse && sceneChange) {
@@ -1644,7 +1668,7 @@ export class SkiaTree {
         this.#pictureOrigin = origin;
         this.#pictureScale = scale;
         this.#rememberPictureChrome();
-        this.#pictureInputs = plainClone(inputs);
+        this.#pictureInputs = plainClone({ ...inputs, atlas: this.masks.cache.atlasRevision });
         this.#layoutDamageIds = new Set();
         if (this.layout instanceof ThreadedSceneLayout)
           this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
@@ -2049,8 +2073,7 @@ export class SkiaTree {
       const paper = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette;
       return paper ? { thumb: paper.thumb, active: this.active } : null;
     };
-    this.painter.drawMask = (id, canvas, rect, color, atlas) =>
-      this.masks.draw(id, canvas, rect, color, atlas);
+    this.painter.drawMask = (id, canvas, rect, color) => this.masks.draw(id, canvas, rect, color);
     this.painter.scrollMetrics = (id) => {
       const offset = this.scrollPosition(id);
       return { ...this.scrollMetrics(id), scrollLeft: offset.left, scrollTop: offset.top };

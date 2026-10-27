@@ -1,0 +1,52 @@
+sdk/platform/font-assets.ts
+  s_9a661291056276::t_b98d2a9b1d12f6 134-135,342-349,368-378,393-396
+sdk/platform/renderer/code-editor-presentation.ts
+  s_9a661291056276::t_cc8a4eee07ba55 1,53-58,60-61
+sdk/platform/mono-font-prefs.ts
+  s_9a661291056276::t_b98d2a9b1d12f6 8-38
+apps/settings-display/view.ts
+  s_9a661291056276::t_b86154a6b1d093 123-125,128-130,143
+  s_9a661291056276::t_a2449cf46b208f 8,14-17,30,34-36,40,42-44,115-122,131-140,142,149-174,176-207,475-476,487-488,577,584
+  s_9a661291056276::t_4c0c91fe2a49f3 175
+  s_9a661291056276::t_1da33d2e731a27 126-127,141,144-148
+apps/settings-display/help.md
+  s_9a661291056276::t_c14114c1551540 4,18-24
+sdk/platform/renderer/code-editor-presentation.test.ts
+  s_9a661291056276::t_df90a3060dad1c 3,33-41
+  s_901f5834c3e5b0::t_d6629e11dc880b 42
+sdk/system/typography.ts
+  s_9a661291056276::t_cc8a4eee07ba55 2-8,11-13,15,18,20,24-36,51-62
+  s_901f5834c3e5b0::t_83c7052f9e3ef5 1
+sdk/platform/font-assets.test.ts
+  s_9a661291056276::t_df90a3060dad1c 13
+  s_9a661291056276::t_51717442b5bf1a 169-191
+  s_9a661291056276::t_1e7af570705027 9,11
+shell/bootstrap-mono-font.ts
+  s_9a661291056276::t_cc8a4eee07ba55 7-12
+  s_9a661291056276::t_9fee59cad5f5b6 1-6
+  s_9a661291056276::t_b98d2a9b1d12f6 16-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc1438365e2a78beebc57660e7d8f26220536792",
+  "prompts": {},
+  "sessions": {
+    "s_901f5834c3e5b0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b70-0e91-7662-8e94-e696ab6edd59",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_9a661291056276": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b6a-2ebb-7fd2-ba8e-057906634889",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

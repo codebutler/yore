@@ -127,6 +127,7 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
     .bindEnabled(authoringEnabled)
     .onRun(() => opts.onNewBg());
   const duplicateCard = new Command("slide.duplicate-card", "Duplicate Card")
+    .icon("copy")
     .group("Card")
     .shortcut("mod+d")
     .bindEnabled(computed(() => authoringEnabled.get() && !editingText.get()))

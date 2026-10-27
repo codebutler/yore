@@ -95,6 +95,13 @@ test("Slide declares its commands, a title list and the default toolbar", () => 
   expect(win.command("slide.new-card")?.getIcon()).toBe("plus");
   expect(win.command("slide.new-background")?.getIcon()).toBe("section-plus");
   expect(win.command("slide.delete-card")?.getIcon()).toBe("trash");
+  expect(win.command("slide.duplicate-card")?.getIcon()).toBe("copy");
+  // One glyph, one meaning: no two Slide commands share an icon.
+  const icons = win
+    .commands()
+    .map((c) => c.getIcon())
+    .filter((icon): icon is string => icon !== null && icon !== "");
+  expect(new Set(icons).size).toBe(icons.length);
   expect(win.command("slide.play")?.getIcon()).toBe("play");
   expect(win.command("slide.present")?.getIcon()).toBe("expand");
   expect(win.command("slide.print")?.getIcon()).toBe("printer");

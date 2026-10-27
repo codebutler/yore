@@ -762,7 +762,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         {
           step: (trayId, op, arg) => {
             if (state !== "running") return;
-            void interpret(storeHistorySource(id, trayId, op, arg), true);
+            // A dialog's handler is parked in showDialog: the step goes to
+            // its loop, as events do (an interpret would wait for the close).
+            const loop = activeModal();
+            if (loop) deliverModal(loop, [id, "history", trayId, op, arg]);
+            else void interpret(storeHistorySource(id, trayId, op, arg), true);
           },
           showHistory: () => {
             if (f.win) showDocumentHistory(f.win);

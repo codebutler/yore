@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { blankForm, setCode, type FormDoc } from "./form-model.ts";
+import { addControl, blankForm, setCode, type FormDoc } from "./form-model.ts";
 import {
   addCommand,
   addPopup,
@@ -8,7 +8,7 @@ import {
   setPopupItems,
   setToolbar,
 } from "./command-model.ts";
-import { blankProject, replaceForm, type DocumentSpec } from "./project-model.ts";
+import { addForm, blankProject, replaceForm, type DocumentSpec } from "./project-model.ts";
 import {
   addStoreHistoryCommands,
   addTrayShareCommand,
@@ -637,6 +637,73 @@ describe("run-time dispatch (real VM)", () => {
     expect(await log()).toBe("[open, block Open, closure on Form1]");
     expect(run.vm.errors()).toEqual([]);
   });
+});
+
+test("a tray Store on a dialog: Undo while the dialog waits steps the Store then", async () => {
+  // A dialog's handler is parked in showDialog: an Undo has to reach the VM
+  // through the dialog's loop, as its events do, or it waits for the close.
+  let p = addForm(blankProject(), "f_2").project;
+  const one = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
+  p = replaceForm(
+    p,
+    "f_1",
+    setCode(
+      one,
+      `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {
+    Forms.Form2.showDialog()
+    System.print("closed")
+  }
+}
+`,
+    ),
+  );
+  const two = addControl(p.forms[1]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" }).doc;
+  p = replaceForm(p, "f_2", {
+    ...setCode(
+      two,
+      `import "gui/form" for Form
+class Form2 is Form {
+  button1_Click() {
+    if (_removed == null) {
+      people.remove(people.items.value[0])
+      _removed = true
+    }
+    System.print("count %(people.count)")
+  }
+}
+`,
+    ),
+    tray: [
+      {
+        id: "t_people",
+        kind: "Store",
+        name: "people",
+        of: "Person",
+        props: { initial: '[{"name":"Ada"},{"name":"Grace"}]' },
+      },
+    ],
+  });
+  p = {
+    ...p,
+    records: [
+      { id: "r_person", name: "Person", fields: [{ name: "name", type: "String" }], rules: [] },
+    ],
+  };
+  const run = await startTestRun(p);
+  try {
+    run.modal("Form2.button1", "Click");
+    run.modalDo(() => runEditOperation(run.formWindow("Form2"), "undo"));
+    run.modal("Form2.button1", "Click");
+    run.modalClose("Form2");
+    await run.fire("button1", "Click");
+    await run.settled();
+    expect(run.vm.errors()).toEqual([]);
+    expect(run.vm.output()).toBe("count 1\ncount 2\nclosed\n");
+  } finally {
+    run.vm.dispose();
+  }
 });
 
 test("a tray Store's change on the VM enables the window's Undo, which steps the Store", async () => {

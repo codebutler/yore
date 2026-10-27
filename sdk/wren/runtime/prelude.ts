@@ -410,7 +410,8 @@ const HOST_SOURCE = `class WrenchHost_ {
   // "close" (a window's close button: that form
   // unloads); "block" ["fire", id, json] / ["release", id] (a block the host
   // calls back — a timer's tick — on its own form); "host" [step] (the
-  // host's own work, kept in order with the events around it).
+  // host's own work, kept in order with the events around it); "history"
+  // [tray, op, arg] (a tray Store's Undo, Redo or jump, from its window).
   // A dialog's wait: one host call (wrench.modalWait) parked until the
   // dialog unloads. While it waits the host answers it early with its
   // events — each a run of the dispatcher block below — so they run here,
@@ -434,6 +435,8 @@ const HOST_SOURCE = `class WrenchHost_ {
       block_(ev[0], ev[2], ev[3], ev[4])
     } else if (kind == "host") {
       Host.callJSON("wrench.hostStep", ev[2])
+    } else if (kind == "history") {
+      WrenchTray_.historyStep_(ev[0], ev[2], ev[3], ev[4])
     }
   }
   // Put a control (a widget) on a form, in a container on it or — fid

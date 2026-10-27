@@ -857,10 +857,15 @@ export async function startProgramHost(
     tray = formTray(
       { store: kinds.includes("Store"), share: kinds.includes("Share") },
       {
-        step: (trayId, op, arg) =>
-          void runs.push(
-            vm.interpret(storeHistorySource(formId, trayId, op, arg), { library: true }),
-          ),
+        // While a dialog waits the step is its loop's next entry (runtime.ts
+        // hands it to the loop the same way).
+        step: (trayId, op, arg) => {
+          if (dialogWaits.size > 0) pending.unshift([formId, "history", trayId, op, arg]);
+          else
+            void runs.push(
+              vm.interpret(storeHistorySource(formId, trayId, op, arg), { library: true }),
+            );
+        },
         showHistory: () => {},
         showShare: () => {},
       },

@@ -1178,7 +1178,8 @@ export class SkiaTree {
     let visited = 0;
     const currentExtent = (id: WidgetId): PaintExtent | undefined => {
       if (calculated.has(id)) return calculated.get(id);
-      if (++visited > 128 || !this.scene.has(id) || !this.layout.has(id)) return undefined;
+      if (++visited > 128) return null;
+      if (!this.scene.has(id) || !this.layout.has(id)) return undefined;
       const old = oldExtents.get(id);
       const node = this.scene.get(id);
       const was = before.get(id);

@@ -17,8 +17,11 @@ test("each titlebar-menu hook is reported with its line", () => {
     "  .menu(fileMenu);", // 10
     "new Button('Emulation').menu(emulation);", // 11
     'new Button("Movie").look("tool").menu(movie);', // 12
+    'const w = new Window({ frame: { name: "x" } })', // 13
+    '  .title("Notes")', // 14
+    "  .menu(file);", // 15
   ].join("\n");
-  expect(lines(source)).toEqual([2, 4, 5, 6, 7, 8, 11, 12]);
+  expect(lines(source)).toEqual([2, 4, 5, 6, 7, 8, 11, 12, 13]);
   for (const hit of findTitlebarMenuHooks(source))
     expect(hit.message).toContain(".claude/rules/gui-apps.md");
 });
@@ -48,6 +51,17 @@ test("a clean source passes", () => {
     " * titleMenu: true used to be an option",
   ].join("\n");
   expect(findTitlebarMenuHooks(source)).toEqual([]);
+});
+
+test("a menubar Button's chain ends where the chain does", () => {
+  // A plain "Edit" button beside a menu button: the menu is not the Edit button's.
+  const row =
+    'row.children([new Button("Edit").onClick(save), new Button().icon("more").menu(m)]);';
+  expect(findTitlebarMenuHooks(row)).toEqual([]);
+  const nested = 'new Button("Help").onClick(() => other.menu(m)).tooltip("Help");';
+  expect(findTitlebarMenuHooks(nested)).toEqual([]);
+  // A Window built in place may take commands, not a menu.
+  expect(findTitlebarMenuHooks('new Window().title("x").popupMenu(m);')).toEqual([]);
 });
 
 test("a menubar Button's chain stops at the end of its statement", () => {

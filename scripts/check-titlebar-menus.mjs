@@ -41,13 +41,46 @@ const LINE_RULES = [
   },
 ];
 
+// The start of a chain whose `.menu(` link is banned: a Button with a
+// menubar label, and a Window built in place.
 const MENUBAR = new RegExp(
-  `new\\s+Button\\s*\\(\\s*["'\`](${MENUBAR_LABELS.join("|")})["'\`]\\s*\\)[^;]*?\\.menu\\s*\\(`,
+  `new\\s+Button\\s*\\(\\s*(["'\`])(${MENUBAR_LABELS.join("|")})\\1\\s*\\)`,
   "g",
 );
+const NEW_WINDOW = /new\s+Window\s*\(/g;
 
 /** A comment line (`//`, a block comment's `*` or opener). */
 const isComment = (line) => /^\s*(\/\/|\/\*|\*)/.test(line);
+
+/** The index just past the parenthesis matching the one at `open`, or -1. */
+function pastParens(source, open) {
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    const c = source[i];
+    if (c === '"' || c === "'" || c === "`") {
+      for (i++; i < source.length && source[i] !== c; i++) if (source[i] === "\\") i++;
+    } else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+/** Whether the method chain that starts at `from` (just past a call) has a
+ *  `.menu(…)` link; it ends at the first character that is not `.name` or
+ *  `.name(…)`. */
+function chainHasMenu(source, from) {
+  const link = /^\s*\??\.\s*([A-Za-z_$][\w$]*)\s*/;
+  let at = from;
+  for (;;) {
+    const match = link.exec(source.slice(at));
+    if (!match) return false;
+    at += match[0].length;
+    if (source[at] !== "(") continue;
+    if (match[1] === "menu") return true;
+    at = pastParens(source, at);
+    if (at < 0) return false;
+  }
+}
 
 /**
  * The titlebar-menu hooks in one source file: `{ line, message }` for each
@@ -59,19 +92,23 @@ export function findTitlebarMenuHooks(source) {
   const lines = source.split("\n");
   /** @type {{ line: number; message: string }[]} */
   const hits = [];
+  const add = (line, message) => {
+    if (isComment(lines[line - 1]) || hits.some((hit) => hit.line === line)) return;
+    hits.push({ line, message: `${message} (${RULE})` });
+  };
   lines.forEach((text, index) => {
-    if (isComment(text)) return;
     const rule = LINE_RULES.find(({ pattern }) => pattern.test(text));
-    if (rule) hits.push({ line: index + 1, message: `${rule.message} (${RULE})` });
+    if (rule) add(index + 1, rule.message);
   });
+  const lineOf = (index) => source.slice(0, index).split("\n").length;
   for (const match of source.matchAll(MENUBAR)) {
-    const line = source.slice(0, match.index).split("\n").length;
-    if (isComment(lines[line - 1])) continue;
-    if (hits.some((hit) => hit.line === line)) continue;
-    hits.push({
-      line,
-      message: `a "${match[1]}" menu button is a menubar: make its items Commands (${RULE})`,
-    });
+    if (chainHasMenu(source, match.index + match[0].length))
+      add(lineOf(match.index), `a "${match[2]}" menu button is a menubar: make its items Commands`);
+  }
+  for (const match of source.matchAll(NEW_WINDOW)) {
+    const end = pastParens(source, match.index + match[0].length - 1);
+    if (end > 0 && chainHasMenu(source, end))
+      add(lineOf(match.index), "Window.menu() is gone: declare Commands with window.addCommand");
   }
   return hits.sort((a, b) => a.line - b.line);
 }

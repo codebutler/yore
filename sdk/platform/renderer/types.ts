@@ -1268,6 +1268,8 @@ export interface InteractionState {
   readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
+  /** Shared text-control policy resolves an edited Enter or blur into one change. */
+  readonly textCommit?: boolean;
   readonly pointer?: boolean;
   readonly wheel?: boolean;
   readonly keyboard?: boolean;

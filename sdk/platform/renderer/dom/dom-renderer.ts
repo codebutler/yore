@@ -4021,6 +4021,8 @@ function installEventRouting(
       settleNativeSlider(tree, target, pending.operation, "change", event);
       return;
     }
+    // Text editing commits from the toolkit's shared Enter/focus policy.
+    if (target.kind === "text-field" || target.kind === "text-area") return;
     respond(event, tree.events({ type: "change", id: target.id, value, checked }));
   });
   const key =

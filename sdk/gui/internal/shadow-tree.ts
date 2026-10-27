@@ -19,7 +19,6 @@ import { effect, type Dispose as SignalDispose } from "../../std/signal.ts";
 import type {
   ControlState,
   InteractionState,
-  RenderCommand,
   RenderResult,
   RenderSnapshot,
   SemanticsState,
@@ -53,6 +52,7 @@ import {
   type FrameMirror,
   type MainMessage,
   type RelayedEvent,
+  type RemoteWidgetCommand,
   type RemoteFrameCommand,
   type RouteEntry,
   type Unsequenced,
@@ -91,6 +91,7 @@ const EVENTS_BY_INTERACTION: Readonly<Record<string, readonly WidgetEvent["type"
   contextPress: ["context-press"],
   input: ["input"],
   change: ["change"],
+  textCommit: [],
   pointer: ["pointer"],
   wheel: ["wheel"],
   keyboard: ["key"],
@@ -972,7 +973,7 @@ export class ShadowTree {
   /** Renderer commands from the worker. A synchronous geometry read always
    * measures the live shadow, including its current position after moves and
    * scrolls; it never changes the widget's resize subscription. */
-  applyCommand(command: RenderCommand, seq: number, sync?: SharedArrayBuffer): void {
+  applyCommand(command: RemoteWidgetCommand, seq: number, sync?: SharedArrayBuffer): void {
     const read = command.type === "measure" || command.type === "measure-layout";
     const unavailable = () => {
       if (!read) return;
@@ -1007,6 +1008,9 @@ export class ShadowTree {
         break;
       case "blur":
         node.blur();
+        break;
+      case "text-user-edit":
+        node._root?.textUserEdit(node.id);
         break;
       case "activate":
         node.activate();

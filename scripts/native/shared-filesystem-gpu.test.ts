@@ -65,8 +65,11 @@ gpu(
       await entry.driver!.flushSave();
       const saved = await files.read(path);
       id = saved.id!;
-      body = saved.body as string;
-      expect(body.startsWith("data:image/png;base64,")).toBe(true);
+      const blob = await files.readBlob(path);
+      expect(blob.type).toBe("image/png");
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+      body = `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
       const checkpoint = await files.checkpointById(id, { label: "Saved stroke" });
       const savingSession = (await files.listSessionsById(id)).find(
         (s) => s.app === "brush" && !s.implicit && s.endedAt === null,
@@ -115,7 +118,7 @@ gpu(
         `
  const {createNativeSqliteUserFs}=await import(${JSON.stringify(import.meta.resolve("../../sdk/system/files/internal/backends/native-sqlite-user-fs.ts"))});
  const fs=createNativeSqliteUserFs({rootDirectory:${JSON.stringify(profile)}});
- try {await fs.init();const rec=await fs.readById(${JSON.stringify(id)});const sessions=await fs.listSessionsById(rec.id);console.log(JSON.stringify({body:rec.body,ended:sessions.filter(s=>s.app==="brush" && !s.implicit).every(s=>s.endedAt!==null)}));}finally{await fs.dispose();}
+ try {await fs.init();const rec=await fs.readById(${JSON.stringify(id)});const sessions=await fs.listSessionsById(rec.id);const body='data:image/png;base64,'+Buffer.from(await rec.blob.arrayBuffer()).toString('base64');console.log(JSON.stringify({body,ended:sessions.filter(s=>s.app==="brush" && !s.implicit).every(s=>s.endedAt!==null)}));}finally{await fs.dispose();}
  `,
       ],
       { stdout: "pipe", stderr: "pipe" },

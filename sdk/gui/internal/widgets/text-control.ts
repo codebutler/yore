@@ -16,6 +16,8 @@ import {
 
 type TextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
 
+const composingKey = (event: TextKeyEvent): boolean => event.composing || event.keyCode === 229;
+
 /** A key stroke in a text field: the key, its code, and the modifier keys held. */
 export type TextControlKeySample = TextKeyEvent & {
   /** The key's number (65 for A), 0 when the platform has none. */
@@ -76,9 +78,6 @@ export class TextControl extends Widget {
       this.control({ value: event.value });
       textEditsChanged(this);
       for (const handler of this.#inputHandlers) handler(event.value);
-    });
-    this.onChangeEvent((event) => {
-      this.control({ value: event.value });
     });
     this.#offerEditCommands();
   }
@@ -307,6 +306,7 @@ export class TextControl extends Widget {
    */
   editValue(value: string, start: number, end = start): this {
     this.value(value).setSelectionRange(start, end);
+    this._root?.textUserEdit(this.id);
     for (const handler of this.#inputHandlers) handler(value);
     return this;
   }
@@ -314,7 +314,7 @@ export class TextControl extends Widget {
   /** The user pressed Enter: the text. */
   onEnter(handler: (value: string) => void): this {
     return this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.key !== "Enter" || event.composing) return;
+      if (event.kind !== "down" || event.key !== "Enter" || composingKey(event)) return;
       handler(this.state.control.value ?? "");
       return { type: "consume" };
     });
@@ -323,7 +323,7 @@ export class TextControl extends Widget {
   /** The user pressed Escape. */
   onEscape(handler: () => void): this {
     return this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.key !== "Escape" || event.composing) return;
+      if (event.kind !== "down" || event.key !== "Escape" || composingKey(event)) return;
       handler();
       return { type: "consume" };
     });
@@ -350,12 +350,10 @@ export class TextControl extends Widget {
     });
   }
 
-  /** Commit a native editing gesture (`change`), distinct from live input. */
+  /** A changed user value commits on Enter in Input, or on focus loss in Input or TextArea. */
   onCommit(handler: (value: string) => void): this {
-    return this.onChangeEvent((event) => {
-      this.control({ value: event.value });
-      handler(event.value);
-    });
+    this.interactions({ textCommit: true });
+    return this.onChangeEvent((event) => handler(event.value));
   }
 
   /** The field lost the focus: its text. */

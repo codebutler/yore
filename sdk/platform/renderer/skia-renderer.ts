@@ -181,7 +181,7 @@ import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaPdfPages } from "./skia-pdf-pages.ts";
 import { storageHost } from "../storage-host.ts";
-import type { StyledParagraph } from "./skia-paragraph.ts";
+import { SkiaTextShadowError, type StyledParagraph } from "./skia-paragraph.ts";
 import type { WrapBand } from "./float-wrap.ts";
 import {
   TextSelection,
@@ -2074,15 +2074,26 @@ export class SkiaTree {
         paint.setColor(kit.Color(...palette.background.rgb, 1));
         canvas.drawRect(bounds, paint);
         paint.setColor(kit.Color(...palette.foreground.rgb, 1));
-        text.draw(
-          canvas,
-          title,
-          { ...titleBand.typography, align: "center" },
-          band.left,
-          band.top,
-          band.width,
-          paint,
-        );
+        try {
+          text.draw(
+            canvas,
+            title,
+            {
+              ...titleBand.typography,
+              align: "center",
+              resolvedTextShadow: titleBand.typography.textShadow
+                ? this.painter.themeColor(titleBand.typography.textShadow.color)
+                : undefined,
+            },
+            band.left,
+            band.top,
+            band.width,
+            paint,
+          );
+        } catch (error) {
+          if (!(error instanceof SkiaTextShadowError)) throw error;
+          this.painter.textShadowFailed(titleBand.id, error);
+        }
       } finally {
         canvas.restore();
       }
@@ -3758,6 +3769,10 @@ export class SkiaWidgetRenderer
     tree.painter.paintMirror = (canvas, id, rect) => this.#paintMirror(tree, canvas, id, rect);
     tree.painter.vectorTextFailed = (id) =>
       this.#degradations.report([skiaPaintDegradation(id, "vector-canvas", "vector-text")]);
+    tree.painter.textShadowFailed = (id, error) =>
+      this.#degradations.report([
+        skiaPaintDegradation(id, tree.scene.get(id).kind, "text-shadow", error.message),
+      ]);
     this.#trees.set(admittedRoot.id, tree);
     this.#presentationResumes.set(
       tree,

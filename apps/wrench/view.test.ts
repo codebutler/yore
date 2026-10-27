@@ -235,6 +235,27 @@ function setup(
   };
 }
 
+function enterText(renderer: RecordingRenderer, id: string): void {
+  renderer.emit({
+    type: "key",
+    id,
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    repeat: false,
+    composing: false,
+    inText: true,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+}
+
+function commitText(renderer: RecordingRenderer, id: string, value: string): void {
+  renderer.emit({ type: "focus", id, focused: true });
+  renderer.emit({ type: "input", id, value });
+  enterText(renderer, id);
+  renderer.emit({ type: "focus", id, focused: false });
+}
+
 test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the design tab, and the status readout", () => {
   const s = setup();
   expect(s.renderer.mounts).toHaveLength(1);
@@ -592,13 +613,15 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   const caption = gridEditor(s, "Text")!;
+  s.renderer.emit({ type: "focus", id: caption.id, focused: true });
   s.renderer.emit({ type: "input", id: caption.id, value: "G" });
   s.renderer.emit({ type: "input", id: caption.id, value: "Go" });
   // The retained Button under the design surface follows the preview.
   const button = descendants(s.wrappers()[0]!).find((n) => n.kind === "button");
   expect(button?.state.content.text).toBe("Go");
   expect(s.store.history.canUndo()).toBe(true); // the create
-  s.renderer.emit({ type: "change", id: caption.id, value: "Go", checked: null });
+  enterText(s.renderer, caption.id);
+  s.renderer.emit({ type: "focus", id: caption.id, focused: false });
   expect(s.store.doc.get().controls[0]?.props.text).toBe("Go");
   s.store.history.undo();
   expect(s.store.doc.get().controls[0]?.props.text).toBe("button1");
@@ -610,7 +633,7 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.store.history.redo();
   s.store.selection.set([s.store.doc.get().controls[0]!.id]);
   const name = gridEditor(s, "(Name)")!;
-  s.renderer.emit({ type: "change", id: name.id, value: "bad name", checked: null });
+  commitText(s.renderer, name.id, "bad name");
   expect(s.store.doc.get().controls[0]?.name).toBe("button1");
   expect((name as Input).getValue()).toBe("button1");
   expect(s.calls).toEqual([
@@ -619,7 +642,7 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.view.dispose();
 });
 
-test("type-to-edit lands the typed key in Caption; keys in a field never reach the designer", () => {
+test("type-to-edit starts Caption; further input commits without reaching the designer", () => {
   const s = setup();
   s.store.armCreate("Button");
   s.pointer("down", 40, 60);
@@ -635,9 +658,13 @@ test("type-to-edit lands the typed key in Caption; keys in a field never reach t
   expect(s.key("a", { meta: true, inText: true }).handled).toBe(false);
   expect(s.key("z", { meta: true, inText: true }).handled).toBe(false);
   expect(s.store.doc.get().controls).toHaveLength(1);
-  // Undo/redo chords from the designer. (The field's focus came after its
-  // typed "G" here, so the commit is a further edit.)
-  s.renderer.emit({ type: "change", id: gridEditor(s, "Text")!.id, value: "Go", checked: null });
+  // Continue the edit (the field's focus came after its typed "G" here, so
+  // the commit is a further edit), then use the designer's undo chord.
+  const caption = gridEditor(s, "Text")!;
+  s.renderer.emit({ type: "focus", id: caption.id, focused: true });
+  s.renderer.emit({ type: "input", id: caption.id, value: "Go" });
+  enterText(s.renderer, caption.id);
+  s.renderer.emit({ type: "focus", id: caption.id, focused: false });
   s.focus(s.view.surface()!.id);
   expect(s.key("z", { meta: true }).handled).toBe(true);
   expect(s.store.doc.get().controls[0]?.props.text).toBe("button1");

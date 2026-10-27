@@ -12,6 +12,7 @@ import type {
 } from "./skia-api.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import { fauxBold, isBoldWeight } from "../font-assets.ts";
+import { storageHost } from "../storage-host.ts";
 import { wrapSegments, type WrapBand, type WrapLine, type WrapSegment } from "./float-wrap.ts";
 import type {
   StyledTextState,
@@ -29,6 +30,28 @@ export type ParagraphTypography = TypographyState & {
   /** Theme-resolved text shadow supplied by the painting host. */
   readonly resolvedTextShadow?: InputColor;
 };
+
+/** A text-shadow paint failure that a widget painter can report and contain. */
+export class SkiaTextShadowError extends Error {
+  constructor(reason: string) {
+    super(`Skia textShadow ${reason}`);
+    this.name = "SkiaTextShadowError";
+  }
+}
+
+/** Check at the paint handoff, including before work moves to a raster worker. */
+export function assertSkiaTextShadow(style: ParagraphTypography): void {
+  const shadow = style.textShadow;
+  if (!shadow) return;
+  if (!style.resolvedTextShadow) throw new SkiaTextShadowError("color was not resolved at paint");
+  if (
+    !Number.isFinite(shadow.offsetX) ||
+    !Number.isFinite(shadow.offsetY) ||
+    !Number.isFinite(shadow.blur) ||
+    shadow.blur < 0
+  )
+    throw new SkiaTextShadowError("requires finite offsets and a non-negative blur");
+}
 export type ParagraphRangeFormat = TextRangeFormat & {
   readonly fontFamilies?: readonly string[];
   readonly lineHeight?: TypographyState["lineHeight"];
@@ -1088,6 +1111,7 @@ export class SkiaParagraphText {
     canvasText = false,
     selection: ParagraphSelection | null = null,
   ): ParagraphMetrics {
+    assertSkiaTextShadow(style);
     if (this.#wraps(style, width, wrap)) {
       // Each run of lines at the width its band leaves, where its band says.
       for (const segment of this.#segments(value, style, width, styled, wrap))
@@ -1157,7 +1181,7 @@ export class SkiaParagraphText {
 
   preparePaint(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     color: InputColor,
     styled: StyledParagraph | null = null,
@@ -1165,6 +1189,7 @@ export class SkiaParagraphText {
     wrap: readonly WrapBand[] | null = null,
   ): PreparedParagraphPaint {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+    assertSkiaTextShadow(style);
     const parts: {
       paragraph: Paragraph;
       metrics: ParagraphMetrics;
@@ -1436,6 +1461,8 @@ export class SkiaParagraphText {
     paint: StyledParagraphPaint | null = null,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+    if (style.textShadow)
+      throw new SkiaTextShadowError("cannot draw with a shader or stroke paint");
     const background = new this.kit.Paint();
     try {
       background.setColor(this.kit.TRANSPARENT);
@@ -2099,8 +2126,29 @@ export class SkiaParagraphText {
   ): Pick<TextStyle, "shadows"> {
     const weightShadows = this.#weightShadows(family, weight, color).shadows ?? [];
     const shadow = style.textShadow;
-    if (!shadow || !style.resolvedTextShadow)
-      return weightShadows.length ? { shadows: weightShadows } : {};
+    if (!shadow) return weightShadows.length ? { shadows: weightShadows } : {};
+    // Measurement has no theme color and does not need the shadow geometry.
+    if (!style.resolvedTextShadow) return weightShadows.length ? { shadows: weightShadows } : {};
+    if (
+      !Number.isFinite(shadow.offsetX) ||
+      !Number.isFinite(shadow.offsetY) ||
+      !Number.isFinite(shadow.blur) ||
+      shadow.blur < 0
+    )
+      throw new SkiaTextShadowError("requires finite offsets and a non-negative blur");
+    // localStorage["yore.skia.textShadowDebug"]="1" traces each authored shadow.
+    try {
+      if (storageHost().local.get("yore.skia.textShadowDebug") === "1")
+        console.info("[skia-text-shadow]", {
+          offsetX: shadow.offsetX,
+          offsetY: shadow.offsetY,
+          blur: shadow.blur,
+          color: Array.from(style.resolvedTextShadow),
+          fauxBold: weightShadows.length > 0,
+        });
+    } catch {
+      // The native host may have no local storage binding during early paint.
+    }
     return {
       shadows: [
         ...weightShadows,

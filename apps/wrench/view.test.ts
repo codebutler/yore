@@ -809,12 +809,17 @@ test("the toolbar target picker follows project edits and directs Start and Step
   s.key("F5");
   expect(s.calls).toHaveLength(callsBefore);
   expect(picker.state.semantics.disabled).toBe(true);
-  for (const label of ["Start", "Make App…"])
+  for (const label of ["Start", "Make App…", "Step Into", "Step Over"])
     expect(
       descendants(frameOf(s)).find(
         (node) => node.kind === "button" && node.state.semantics.label === label,
       )?.state.control.enabled,
     ).toBe(false);
+  // F8 with nothing to run does nothing, and its commands say so.
+  s.key("F8");
+  expect(s.calls).toHaveLength(callsBefore);
+  for (const id of ["wrench.debug-step-into", "wrench.debug-step-over"])
+    expect(s.view.root.command(id)!.isEnabled()).toBe(false);
   s.view.dispose();
 });
 

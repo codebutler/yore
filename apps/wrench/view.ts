@@ -5171,7 +5171,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   );
 
   // Debug (VB6's Debug menu, F18). Start / Continue is Run's.
-  const stepping = computed(() => !(running.get() && !paused.get()));
+  // In break mode they step; in design they start the program stopped at its
+  // first line, which needs something to run.
+  const stepping = computed(() => paused.get() || (hasRunTargets.get() && !running.get()));
   declare("debug-break", "Break", "Debug", {
     icon: "pause",
     enabled: computed(() => running.get() && !paused.get()),

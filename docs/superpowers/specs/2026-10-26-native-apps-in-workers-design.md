@@ -1419,6 +1419,60 @@ gate. Glyphs remains worker opt-in until added click → update latency is
 ≤1.5 ms at p50 and ≤4 ms at p95 on repeatable quiet-host pairs. #2046 tracks
 the window-presentation follow-up as part of epic #1975 layer 3.
 
+### Dense-window relay lookup and real-GPU repeat (2026-10-27)
+
+For #2046 we opened a worker Glyphs window and an otherwise identical
+main-thread Glyphs control on the **same visible Skia desktop**, then sent
+100 adjacent worker/main tile-click pairs in ABBA order on each GL backend.
+The control is preserved in
+[`fa1ec552c`](https://github.com/codebutler/pc/commit/fa1ec552c)
+(`experiment/worker-window-2046-paired`). Four 25-pair batches per backend
+started with `uptime` load below 10 (SwiftShader: 6.03, 6.36, 6.60, 6.48;
+Metal: 5.09, 5.07, 5.56, 4.92; after-lookup SwiftShader: 3.64, 4.49,
+4.90, 4.60; after-lookup Metal: 9.20, 3.12, 3.16, 3.22). The exact tile `selected` setter ended each
+click, with a per-sample long-task observer and heartbeat. Chrome 155 was
+visible and cross-origin isolated on a 10-core Mac at dpr 1. WebGL reported
+ANGLE SwiftShader/Vulkan and, in the separate real-GPU run, ANGLE Metal on
+Apple M1 Pro. Neither arm missed an update.
+
+| GL backend, 100 pairs | Worker click → update p50 / p95 | Main control p50 / p95 | Paired added p50 / p95 | 200-click wall | Main long tasks / longest | Worst heartbeat gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SwiftShader, before | 113.27 / 127.60 ms | 52.60 / 56.53 ms | +62.50 / +74.40 ms | 42.72 s | 538 / 204 ms | 415.7 ms |
+| SwiftShader, direct route lookup | 105.97 / 118.07 ms | 49.84 / 55.13 ms | +55.32 / +68.12 ms | 40.07 s | 479 / 189 ms | 341.6 ms |
+| ANGLE Metal, before | 110.98 / 122.74 ms | 50.25 / 56.33 ms | +61.24 / +74.63 ms | 41.16 s | 534 / 200 ms | 392.8 ms |
+| ANGLE Metal, direct route lookup | 108.16 / 118.37 ms | 48.59 / 52.40 ms | +61.00 / +68.75 ms | 40.49 s | 518 / 201 ms | 401.3 ms |
+
+These absolute click times exceed the earlier single-window results because
+this control keeps **two 2,477-tile windows visible** and alternates their
+activation. The paired added numbers compare the worker and main control
+under that same load; they must not be silently substituted for the earlier
+single-window +14.83 / +20.14 ms result. The direct lookup removes a recursive
+walk of the mirrored tree from each worker event's route construction. It
+improves both backends, especially SwiftShader, but falls far short of the
+≤1.5 / ≤4 ms budget. Glyphs remains opt-in.
+
+The remaining wait is not worker computation. In a 10-pair Metal trace before
+the lookup change, median input → relay was 50.18 ms, relay → post 7.51 ms,
+post → worker 0.11 ms, worker handler → patch flush 1.30 ms, and **flush →
+main receipt 53.50 ms**; apply → selected was 0.04 ms. The same probe split
+the three synthetic pointer events into median 17.19 ms move, 23.18 ms down,
+and 14.64 ms up. These events execute consecutively in one browser evaluation,
+so their input → relay time is a property of this reproducible control, not
+an estimate of separate real-user pointer tasks. A 25-pair Metal test of
+immediate interactive posting reduced relay → post to 0.03 ms but left the
+paired median at +65.04 ms: reply receipt simply waited longer behind main
+work. Removing the window cache's direct-paint fallback produced 31–37
+damaged repaints and 53–68 full recordings per window in 25 pairs, with no
+latency gain. A prototype that retained cached rasters on geometry-stable
+layout and hover changes likewise did not improve the 25-pair median. These
+prototypes were not shipped.
+
+**Remaining #2046 work:** make a worker patch received during a costly draw
+available to that draw, or move dense-window painting off main, while keeping
+the 12 ms presentation deadline and independent main-owned typing, wheel,
+press and hover updates. Repeat the budget gate on both GL backends before
+turning Glyphs on by default.
+
 ### Wrench precedent and Tips repeat (2026-10-27)
 
 Wrench `.wap` Calc's `=` handler runs in the Wren VM worker. We compared it

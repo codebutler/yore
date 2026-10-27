@@ -454,28 +454,19 @@ export class ShadowTree {
   }
 
   #routeFor(mainId: WidgetId): RouteEntry[] | null {
-    const target = this.#findMain(mainId);
+    const workerId = this.#byMain.get(mainId);
+    const target = workerId === undefined ? null : this.#byWorker.get(workerId);
     if (!target) return null;
     const route: RouteEntry[] = [];
     for (let current: WidgetNode | null = target; current; current = current.parent) {
       const workerId = this.#byMain.get(current.id);
       if (workerId === undefined) return null;
       route.push({ id: workerId, generation: this.#generations.get(workerId) ?? 0 });
-      if (current === (this.window as unknown as WidgetNode)) break;
+      if (current === (this.window as unknown as WidgetNode)) return route.reverse();
     }
-    return route.reverse();
-  }
-
-  #findMain(id: WidgetId): WidgetNode | null {
-    const visit = (node: WidgetNode): WidgetNode | null => {
-      if (node.id === id) return node;
-      for (const child of node.childNodes) {
-        const found = visit(child);
-        if (found) return found;
-      }
-      return null;
-    };
-    return visit(this.window as unknown as WidgetNode);
+    // A retained worker node can be detached from the shown window. The ID
+    // maps still own it, but no input path may reach it until reattachment.
+    return null;
   }
 
   #relayEvent(event: WidgetEvent): WidgetEventResponse | void {

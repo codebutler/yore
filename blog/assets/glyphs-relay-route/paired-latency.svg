@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="350" viewBox="0 0 920 350" role="img" aria-labelledby="title desc">
+  <title id="title">Paired added Glyphs click latency before and after direct route lookup</title>
+  <desc id="desc">SwiftShader median fell from 62.50 to 55.32 milliseconds and p95 from 74.40 to 68.12. ANGLE Metal median fell from 61.24 to 61.00 and p95 from 74.63 to 68.75. The 1.5 millisecond median and 4 millisecond p95 budgets remain far below all bars.</desc>
+  <rect width="920" height="350" fill="#fffdf7"/>
+  <text x="32" y="35" font-family="system-ui,sans-serif" font-size="21" font-weight="700" fill="#1e293b">Added click → update latency, 100 paired clicks</text>
+  <text x="32" y="59" font-family="system-ui,sans-serif" font-size="13" fill="#475569">Two visible Glyphs windows on Skia · lower is better · milliseconds</text>
+  <g font-family="system-ui,sans-serif" font-size="13" fill="#1e293b">
+    <text x="32" y="111">SwiftShader p50</text><text x="32" y="162">SwiftShader p95</text>
+    <text x="32" y="235">ANGLE Metal p50</text><text x="32" y="286">ANGLE Metal p95</text>
+  </g>
+  <g fill="#9ca3af"><rect x="198" y="85" width="562.5" height="15"/><rect x="198" y="136" width="669.6" height="15"/><rect x="198" y="209" width="551.2" height="15"/><rect x="198" y="260" width="671.7" height="15"/></g>
+  <g fill="#2563eb"><rect x="198" y="104" width="497.9" height="15"/><rect x="198" y="155" width="613.1" height="15"/><rect x="198" y="228" width="549" height="15"/><rect x="198" y="279" width="618.8" height="15"/></g>
+  <g font-family="system-ui,sans-serif" font-size="12" fill="#1e293b"><text x="765" y="98">62.50</text><text x="701" y="117">55.32</text><text x="872" y="149">74.40</text><text x="816" y="168">68.12</text><text x="755" y="222">61.24</text><text x="752" y="241">61.00</text><text x="874" y="273">74.63</text><text x="824" y="292">68.75</text></g>
+  <rect x="33" y="318" width="13" height="13" fill="#9ca3af"/><text x="54" y="329" font-family="system-ui,sans-serif" font-size="12" fill="#334155">Before</text>
+  <rect x="124" y="318" width="13" height="13" fill="#2563eb"/><text x="145" y="329" font-family="system-ui,sans-serif" font-size="12" fill="#334155">Direct route lookup</text>
+</svg>

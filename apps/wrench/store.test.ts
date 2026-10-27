@@ -893,6 +893,29 @@ describe("named history steps", () => {
     expect(store.history.timeline().steps.at(-1)!.label).toBe("Rename popup → context");
   });
 
+  test("a toolbar, title list or popup naming no command is refused with a reason", () => {
+    const store = createWrenchStore(blankForm());
+    const a = store.addCommand(null, 0)!;
+    store.setCommandProp(a, "name", "go");
+    const popup = store.addPopup()!;
+    const base = store.history.timeline().steps.length;
+    expect(() => store.setTitleCommands(["go", "gone"])).toThrow(/no command named "gone"/);
+    expect(() => store.setToolbar({ entries: ["nope"], labels: "icons" })).toThrow(/"nope"/);
+    expect(() => store.setPopupItems(popup, ["separator", "nope"])).toThrow(/"nope"/);
+    // A toolbar's rules are not commands; a bad label style is its own reason.
+    expect(
+      store.setToolbar({
+        entries: ["go", "space", "flexible-space", "separator"],
+        labels: "icons",
+      }),
+    ).toBe(true);
+    expect(() => store.setToolbar({ entries: [], labels: "text" as unknown as "icons" })).toThrow(
+      /Toolbar labels/,
+    );
+    expect(store.history.timeline().steps).toHaveLength(base + 1);
+    expect(store.titleCommands.get()).toEqual([]);
+  });
+
   test("toolbar, title list and popup edits are single named steps; unchanged is no step", () => {
     const store = createWrenchStore(blankForm());
     const a = store.addCommand(null, 0)!;

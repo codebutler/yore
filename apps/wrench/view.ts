@@ -219,7 +219,7 @@ import {
   type BreakpointStore,
 } from "./debug-model.ts";
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
-import { buildMenuEditor } from "./menu-editor.ts";
+import { buildCommandsEditor } from "./commands-editor.ts";
 import { commandTree, type CommandNode } from "../../sdk/wren/runtime/command-model.ts";
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
@@ -441,7 +441,7 @@ export interface WrenchViewHandle {
  *  Output and Immediate. */
 const WRENCH_DEFAULT_LAYOUT = [
   "history",
-  "menus",
+  "commands",
   "references",
   "bindings",
   "problems",
@@ -479,7 +479,7 @@ const WRENCH_DEFAULT_LAYOUT = [
         ),
         dockSplit(
           "y",
-          [dockTabs(["explorer"]), dockTabs(["properties", "history", "menus"])],
+          [dockTabs(["explorer"]), dockTabs(["properties", "history", "commands"])],
           [1, 2],
         ),
       ],
@@ -500,8 +500,10 @@ const QUICK_WATCH_UNIT = "*quickwatch";
 
 /** The Outline's root row: the form. Control ids are `c_…`; this cannot be one. */
 const OUTLINE_FORM = "*form";
-/** The Outline's "Menu" branch (the form's titlebar menu), after the controls. */
-const OUTLINE_MENUS = "*menus";
+/** The Outline's "Commands" branch (the form's commands), after the controls. */
+const OUTLINE_COMMANDS = "*commands";
+/** The Outline's "Popup Menus" branch, after the commands. */
+const OUTLINE_POPUPS = "*popups";
 
 const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
 const RUN_MODE_LABELS = {
@@ -1468,14 +1470,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // `ids` in stack order and its `index` among the rest, which is exactly
   // `placeInStack`. Rename, reorder and the per-row lock/eye all go through
   // store methods that are one undo step each.
-  const menuNode = ({ item, children }: CommandNode): TreeNode => ({
+  const commandNode = ({ item, children }: CommandNode): TreeNode => ({
     id: item.id,
     label: item.name,
     renamable: true,
-    // Menu rows are the Menu Editor's to arrange, not the Outline's.
+    // Command rows are the Commands editor's to arrange, not the Outline's.
     fixed: true,
     holds: false,
-    ...(children.length ? { children: children.map(menuNode) } : {}),
+    ...(children.length ? { children: children.map(commandNode) } : {}),
   });
   const controlNode = (entry: OutlineEntry): TreeNode => {
     const c = entry.control;
@@ -1518,25 +1520,49 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       ],
       children: [
         ...store.outline.get().map(controlNode),
-        // The titlebar menu under the form, as the Menu Editor shows it.
+        // The commands and popup menus under the form, as the Commands editor
+        // shows them.
         ...(store.commands.get().length
           ? [
               {
-                id: OUTLINE_MENUS,
-                label: "Menu",
+                id: OUTLINE_COMMANDS,
+                label: "Commands",
                 icon: "menu",
                 renamable: false,
                 fixed: true,
                 holds: false,
-                children: commandTree(store.commands.get()).map(menuNode),
+                children: commandTree(store.commands.get()).map(commandNode),
+              },
+            ]
+          : []),
+        ...(store.popups.get().length
+          ? [
+              {
+                id: OUTLINE_POPUPS,
+                label: "Popup Menus",
+                icon: "list-box",
+                renamable: false,
+                fixed: true,
+                holds: false,
+                children: store.popups.get().map(
+                  (p): TreeNode => ({
+                    id: p.id,
+                    label: p.name,
+                    renamable: true,
+                    fixed: true,
+                    holds: false,
+                  }),
+                ),
               },
             ]
           : []),
       ],
     },
   ]);
-  /** Menu ids in the Outline (they rename by name; no drag, no toggles). */
-  const outlineMenuIds = computed(() => new Set(store.commands.get().map((m) => m.id)));
+  /** Command ids in the Outline (they rename by name; no drag, no toggles). */
+  const outlineCommandIds = computed(() => new Set(store.commands.get().map((m) => m.id)));
+  /** Popup ids in the Outline (they rename by name too). */
+  const outlinePopupIds = computed(() => new Set(store.popups.get().map((p) => p.id)));
   const outlineContainers = computed(
     () =>
       new Set(
@@ -1564,9 +1590,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       store.selectOutline(values.map(storeId), storeId(focus)),
     )
     .onRename((id, name) => {
-      const message = outlineMenuIds.get().has(id)
+      const message = outlineCommandIds.get().has(id)
         ? store.setCommandProp(id, "name", name)
-        : store.renameObject(id === OUTLINE_FORM ? "" : id, name);
+        : outlinePopupIds.get().has(id)
+          ? store.renamePopup(id, name)
+          : store.renameObject(id === OUTLINE_FORM ? "" : id, name);
       if (message) opts.onRejected(message);
     })
     .onRowToggle((id, toggle, on) => {
@@ -1593,8 +1621,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     })
     .onContext((detail) => {
       if (detail.kind === "root") return;
-      // The menu rows: their handler, or the Menu Editor.
-      if (detail.id === OUTLINE_MENUS || outlineMenuIds.get().has(detail.id)) {
+      // The command and popup rows: a command's handler, or the Commands editor.
+      if (
+        detail.id === OUTLINE_COMMANDS ||
+        detail.id === OUTLINE_POPUPS ||
+        outlineCommandIds.get().has(detail.id) ||
+        outlinePopupIds.get().has(detail.id)
+      ) {
         const item = store.commands.get().find((m) => m.id === detail.id);
         openContextMenu(
           detail.x,
@@ -1604,7 +1637,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               ? [
                   new Menu("View Code")
                     .icon("script")
-                    .onClick(() => showMenuHandler(project.activeForm.get(), item.id)),
+                    .onClick(() => showCommandHandler(project.activeForm.get(), item.id)),
                 ]
               : []),
             command("commands-editor").menuItem(),
@@ -1632,7 +1665,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const selection = store.selectionOrder.get();
       const open = [
         OUTLINE_FORM,
-        OUTLINE_MENUS,
+        OUTLINE_COMMANDS,
+        OUTLINE_POPUPS,
         ...outlineContainers.get(),
         ...store.commands.get().map((m) => m.id),
       ].filter((id) => !collapsed.has(id));
@@ -2058,7 +2092,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               y: sample.bottom,
               menu: new Menu().replaceItems(
                 designMenuRows(commandTree(form.doc.get().commands), (id) =>
-                  showMenuHandler(formId, id),
+                  showCommandHandler(formId, id),
                 ),
               ),
             },
@@ -3765,9 +3799,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function showHandler(formId: string, object: string, event: string): void {
     openCode(formId)?.showHandler(object, event);
   }
-  /** A menu item's Click handler (its Handler method — wired to a new one
-   *  when it has none), written when missing, shown in its form's Code tab. */
-  function showMenuHandler(formId: string, id: string): void {
+  /** A command's Run handler (its Handler method — wired to a new one when it
+   *  has none), written when missing, shown in its form's Code tab. */
+  function showCommandHandler(formId: string, id: string): void {
     const caret = project.storeOf(formId)?.ensureCommandHandler(id);
     if (caret) openCode(formId)?.reveal(caret);
   }
@@ -4714,8 +4748,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const localsPanel = buildLocalsPanel(debugPanelOpts);
   const callStackPanel = buildCallStackPanel(debugPanelOpts);
 
-  const menuEditor = buildMenuEditor(store, {
-    viewCode: (id) => showMenuHandler(project.activeForm.get(), id),
+  const commandsEditor = buildCommandsEditor(store, {
+    viewCode: (id) => showCommandHandler(project.activeForm.get(), id),
     onRejected: (message) => opts.onRejected(message),
     environment,
     locked,
@@ -4848,11 +4882,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       minWidth: 200,
     })
     .panel({
-      id: "menus",
-      title: "Menu Editor",
+      id: "commands",
+      title: "Commands",
       icon: "menu",
       minWidth: 200,
-      content: menuEditor,
+      content: commandsEditor.root,
     })
     // Built when first shown: it follows the document's versions.
     .onPanelNeeded((id) => {
@@ -5053,10 +5087,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   declare("add-form", "Add Form", "Project", { icon: "window-frame", enabled: designable });
   declare("add-module", "Add Module", "Project", { icon: "file-text", enabled: designable });
   declare("add-test", "Add Test", "Project", { icon: "check-double", enabled: designable });
-  // The form's titlebar menu (F6): the Menu Editor panel.
-  declare("commands-editor", "Menu Editor", "Project", {
+  // The form's commands, title list, toolbar and popups (F6): the Commands panel.
+  declare("commands-editor", "Commands", "Project", {
     icon: "menu",
-    run: () => void dock.show("menus").activatePanel("menus"),
+    run: () => void dock.show("commands").activatePanel("commands"),
   });
   declare("project-preferences", "Project Preferences", "Project", {
     icon: "settings-cog",

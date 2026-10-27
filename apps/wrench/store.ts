@@ -293,6 +293,18 @@ export interface ModelRename {
   readonly retype?: { readonly from: string; readonly to: string };
 }
 
+/** The words besides command names a toolbar arrangement may hold. */
+const TOOLBAR_RULES: readonly string[] = ["separator", "space", "flexible-space"];
+
+/** Throws a readable reason when a name in a toolbar, title list or popup is
+ *  neither one of `rules` nor a command of the form. */
+function requireCommandNames(doc: FormDoc, names: readonly string[], rules: readonly string[]) {
+  const known = new Set(doc.commands.map((c) => c.name));
+  for (const name of names)
+    if (!rules.includes(name) && !known.has(name))
+      throw new Error(`There is no command named "${name}" on this form.`);
+}
+
 /** Every Events-row and command Handler assignment of `from` repointed to `to`. */
 export function repointHandlers(doc: FormDoc, from: string, to: string): FormDoc {
   let changed = false;
@@ -551,18 +563,26 @@ export interface WrenchStore {
   /** The command names the form's title palette lists, in order (`"separator"`
    *  entries too). */
   readonly titleCommands: ReadSignal<readonly string[]>;
-  /** Replace the title list (one "Title List" step); false when unchanged. */
+  /** Replace the title list (one "Title List" step); false when unchanged or
+   *  the form is read-only or running. Throws a readable reason when a name
+   *  is neither `"separator"` nor one of the form's commands. */
   setTitleCommands(names: readonly string[]): boolean;
   /** The form's toolbar: its default arrangement and label style. */
   readonly toolbar: ReadSignal<FormToolbarSpec>;
-  /** Replace the toolbar (one "Toolbar" step); false when unchanged. */
+  /** Replace the toolbar (one "Toolbar" step); false when unchanged or the
+   *  form is read-only or running. Throws a readable reason when the labels
+   *  are not a label style, or an entry is neither a toolbar rule
+   *  (`"separator"`, `"space"`, `"flexible-space"`) nor one of the form's
+   *  commands. */
   setToolbar(spec: FormToolbarSpec): boolean;
   /** The form's popup menus. */
   readonly popups: ReadSignal<readonly PopupSpec[]>;
   /** Add an empty popup (one step); its id, or null when the form is
    *  read-only. */
   addPopup(): string | null;
-  /** Replace a popup's items (one "Edit Popup" step); false when unchanged. */
+  /** Replace a popup's items (one "Edit Popup" step); false when unchanged.
+   *  Throws a readable reason when an item is neither `"separator"` nor one
+   *  of the form's commands. */
   setPopupItems(id: string, items: readonly string[]): boolean;
   /** Rename a popup; the rename engine carries every code reference along.
    *  The message to show when refused, or null. */
@@ -2107,6 +2127,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     titleCommands: computed(() => doc.get().titleCommands),
     setTitleCommands(names) {
       const current = doc.get();
+      requireCommandNames(current, names, ["separator"]);
       const same =
         current.titleCommands.length === names.length &&
         current.titleCommands.every((n, i) => n === names[i]);
@@ -2115,13 +2136,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     },
     toolbar: computed(() => doc.get().toolbar),
     setToolbar(spec) {
-      let next: FormDoc;
-      try {
-        next = setToolbarIn(doc.get(), spec);
-      } catch {
-        return false;
-      }
-      return recordCommands(next, "Toolbar");
+      requireCommandNames(doc.get(), spec.entries, TOOLBAR_RULES);
+      return recordCommands(setToolbarIn(doc.get(), spec), "Toolbar");
     },
     popups: computed(() => doc.get().popups),
     addPopup() {
@@ -2131,9 +2147,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     },
     setPopupItems(id, items) {
       const popup = popupById(doc.get(), id);
-      return popup
-        ? recordCommands(setPopupItemsIn(doc.get(), id, items), `Edit Popup ${popup.name}`)
-        : false;
+      if (!popup) return false;
+      requireCommandNames(doc.get(), items, ["separator"]);
+      return recordCommands(setPopupItemsIn(doc.get(), id, items), `Edit Popup ${popup.name}`);
     },
     renamePopup(id, name) {
       if (running.get()) return "The program is running. End it to edit the form.";

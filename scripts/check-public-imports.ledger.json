@@ -240,7 +240,6 @@
   "apps/wrench/index.ts -> sdk/system/windows/internal/window-policy-state.ts",
   "apps/wrench/index.ts -> sdk/wren/compile-check.ts",
   "apps/wrench/index.ts -> sdk/wren/stdlib.ts",
-  "apps/wrench/menu-editor.ts -> sdk/platform/ui-environment.ts",
   "apps/wrench/refactor.ts -> sdk/platform/storage.ts",
   "apps/wrench/share.ts -> sdk/net/yorelink/internal/y-history.ts",
   "apps/wrench/share.ts -> sdk/net/yorelink/internal/yorelink-doc.ts",

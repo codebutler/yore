@@ -652,7 +652,7 @@ test("Panels▾ lists every panel, checked while it is open", () => {
   const rows = () => rowsOf(s.view.dock.viewMenuItems());
   const properties = () => rows().find((row) => row.getText() === "Properties")!;
   expect(labels(rows())).toEqual(
-    expect.arrayContaining(["Project", "Toolbox", "Outline", "Properties", "Menu Editor"]),
+    expect.arrayContaining(["Project", "Toolbox", "Outline", "Properties", "Commands"]),
   );
   // The row is the panel's View command's: a check mark while it is open.
   expect(s.view.dock.isPanelVisible("properties")).toBe(true);

@@ -72,6 +72,75 @@ class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
 }
 
 describe("widget kernel", () => {
+  test("incremental check and slider membership matches a full walk across random tree edits", () => {
+    // beforeEach enables the kernel's DFS/index equality assertion. Exercise
+    // both roots so a transfer must retire the old membership before admission.
+    const first = new WidgetNode("column");
+    const second = new WidgetNode("column");
+    const buckets = [
+      new WidgetNode("column"),
+      new WidgetNode("column"),
+      new WidgetNode("column"),
+      new WidgetNode("column"),
+    ];
+    first.append(buckets[0]).append(buckets[1]);
+    second.append(buckets[2]).append(buckets[3]);
+    const firstMount = first.mount(new RecordingRenderer(), "first");
+    const secondMount = second.mount(new RecordingRenderer(), "second");
+    const branches: WidgetNode[] = [];
+    const controls: WidgetNode[] = [];
+    let seed = 0x19752020;
+    const next = (limit: number): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed % limit;
+    };
+    for (let step = 0; step < 300; step++) {
+      const liveControls = controls.filter((node) => node.lifecycle !== "disposed");
+      if (liveControls.length && next(4) === 0) {
+        const control = liveControls[next(liveControls.length)];
+        switch (next(4)) {
+          case 0:
+            control.parent?.remove(control);
+            break;
+          case 1:
+          case 2:
+            buckets[next(buckets.length)].append(control);
+            break;
+          default:
+            control.dispose();
+        }
+      } else if (branches.length < 2 || next(5) === 0) {
+        const branch = new WidgetNode("column");
+        const radio = new WidgetNode("radio").control({ group: `g${next(3)}` });
+        const checkbox = new WidgetNode("checkbox");
+        const slider = new WidgetNode("slider");
+        branch.append(radio).append(checkbox).append(slider);
+        controls.push(radio, checkbox, slider);
+        branches.push(branch);
+        buckets[next(buckets.length)].append(branch);
+      } else {
+        const index = next(branches.length);
+        const branch = branches[index];
+        switch (next(4)) {
+          case 0:
+            branch.parent?.remove(branch);
+            break;
+          case 1:
+          case 2:
+            buckets[next(buckets.length)].append(branch);
+            break;
+          default:
+            branch.dispose();
+            branches.splice(index, 1);
+        }
+      }
+      firstMount.flush();
+      secondMount.flush();
+    }
+    firstMount.dispose();
+    secondMount.dispose();
+  });
+
   test("node lookup follows subtree reparent, detach, and slot reattach", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("row");

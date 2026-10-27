@@ -1395,6 +1395,9 @@ export class WidgetNode {
     if (oldParent) {
       const oldIndex = oldParent.childNodes.indexOf(child);
       if (oldIndex >= 0) oldParent.childNodes.splice(oldIndex, 1);
+      // The old parent's membership reconciliation runs before setRoot below.
+      // Retire this subtree from its index now when it crosses roots.
+      if (oldRoot !== newRoot) oldRoot?.unindexSubtree(child);
       // A same-root move is not a membership boundary. Queue its old-parent
       // realization first, then reconcile checks after the destination has
       // completed the structural transfer below.
@@ -2230,6 +2233,12 @@ const carriedEditing = new WeakMap<WidgetNode, TextEditingCarry>();
 class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePressRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
   readonly #nodesById = new Map<WidgetId, WidgetNode>();
+  readonly #checkNodes = new Map<WidgetId, WidgetNode>();
+  readonly #sliderNodes = new Map<WidgetId, WidgetNode>();
+  #checkMembershipDirty = false;
+  #sliderMembershipDirty = false;
+  // Reload after enabling: localStorage["yore.kernel.membershipDebug"] = "1".
+  readonly #membershipDebug = readPersistentValue("yore.kernel.membershipDebug") === "1";
   // Reload after enabling: localStorage["yore.kernel.indexDebug"] = "1".
   readonly #indexDebug = readPersistentValue("yore.kernel.indexDebug") === "1";
   #childrenSources = new Map<WidgetId, WidgetNode>();
@@ -2346,10 +2355,25 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
 
   indexNode(node: WidgetNode): void {
     this.#nodesById.set(node.id, node);
+    if (node.kind === "checkbox" || node.kind === "radio") {
+      this.#checkNodes.set(node.id, node);
+      this.#checkMembershipDirty = true;
+    } else if (node.kind === "slider") {
+      this.#sliderNodes.set(node.id, node);
+      this.#sliderMembershipDirty = true;
+    }
   }
 
   unindexNode(node: WidgetNode): void {
-    if (this.#nodesById.get(node.id) === node) this.#nodesById.delete(node.id);
+    if (this.#nodesById.get(node.id) !== node) return;
+    this.#nodesById.delete(node.id);
+    if (node.kind === "checkbox" || node.kind === "radio") {
+      this.#checkNodes.delete(node.id);
+      this.#checkMembershipDirty = true;
+    } else if (node.kind === "slider") {
+      this.#sliderNodes.delete(node.id);
+      this.#sliderMembershipDirty = true;
+    }
   }
 
   unindexSubtree(node: WidgetNode): void {
@@ -2358,6 +2382,25 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (this.#nodesById.get(node.id) !== node) return;
     this.unindexNode(node);
     for (const child of node.childNodes) this.unindexSubtree(child);
+  }
+
+  #assertMembershipIndex(): void {
+    if (!this.#indexDebug) return;
+    const checks = new Map<WidgetId, WidgetNode>();
+    const sliders = new Map<WidgetId, WidgetNode>();
+    const visit = (node: WidgetNode): void => {
+      if (node.kind === "checkbox" || node.kind === "radio") checks.set(node.id, node);
+      else if (node.kind === "slider") sliders.set(node.id, node);
+      for (const child of node.childNodes) visit(child);
+    };
+    visit(this.node);
+    if (
+      checks.size !== this.#checkNodes.size ||
+      sliders.size !== this.#sliderNodes.size ||
+      [...checks].some(([id, node]) => this.#checkNodes.get(id) !== node) ||
+      [...sliders].some(([id, node]) => this.#sliderNodes.get(id) !== node)
+    )
+      throw new Error("Widget membership index disagrees with the mounted tree");
   }
 
   start(snapshot: RenderSnapshot): void {
@@ -2567,7 +2610,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
 
   finishMount(): void {
     this.#checkController.mount(this.#checkContract);
-    this.#hasChecks = this.#checkValues().length > 0;
+    this.#hasChecks = this.#checkNodes.size > 0;
+    this.#checkMembershipDirty = false;
     this.#syncSliders();
     this.#admitWindowFrameState();
   }
@@ -3105,28 +3149,15 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
 
   updateSliderMembership(): void {
     if (!this.#started || this.#stopped) return;
+    this.#assertMembershipIndex();
     // Ordinary siblings do not change slider admission. Flushing on every
     // sibling insertion/removal defeats patch coalescing (and repeatedly
     // realizes partially rebuilt child lists). Only a changed slider set or
     // attachment generation needs the synchronous admission barrier.
-    let count = 0;
-    let changed = false;
-    const visit = (node: WidgetNode): void => {
-      if (node.kind === "slider") {
-        count++;
-        const entry = this.#sliders.get(node.id);
-        if (
-          !entry ||
-          entry.node !== node ||
-          entry.generation !== node._attachmentGeneration ||
-          node._root !== this
-        )
-          changed = true;
-      }
-      for (const child of node.childNodes) visit(child);
-    };
-    visit(this.node);
-    if (!changed && count === this.#sliders.size) return;
+    if (!this.#sliderMembershipDirty) return;
+    this.#sliderMembershipDirty = false;
+    if (this.#membershipDebug)
+      console.info("[kernel-membership] sliders", this.node.id, this.#sliderNodes.size);
     if (this.#flushing) {
       this.#sliderAdmissionPending = true;
       return;
@@ -3138,12 +3169,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
 
   #syncSliders(): void {
     this.#sliderAdmissionPending = false;
-    const current = new Map<WidgetId, WidgetNode>();
-    const visit = (node: WidgetNode): void => {
-      if (node.kind === "slider") current.set(node.id, node);
-      for (const child of node.childNodes) visit(child);
-    };
-    visit(this.node);
+    this.#sliderMembershipDirty = false;
+    // Admission callbacks can dispose or move a node. Keep this pass stable.
+    const current = new Map(this.#sliderNodes);
     for (const [id, entry] of this.#sliders) {
       if (
         current.get(id) === entry.node &&
@@ -3358,8 +3386,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   }
 
   updateCheckMembership(): void {
-    const hasChecks = this.#checkValues().length > 0;
+    this.#assertMembershipIndex();
+    if (!this.#checkMembershipDirty) return;
+    this.#checkMembershipDirty = false;
+    const hasChecks = this.#checkNodes.size > 0;
     if (!this.#hasChecks && !hasChecks) return;
+    if (this.#membershipDebug)
+      console.info("[kernel-membership] checks", this.node.id, this.#checkNodes.size);
     this.#checkAuthoredGeneration++;
     this.#checkController.revise(this.#checkContract);
     this.#hasChecks = hasChecks;

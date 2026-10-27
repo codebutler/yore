@@ -1,0 +1,37 @@
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_a7bd7a0e420fe6 285
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_dffdc286d6df52 455-457
+  s_bc36baa8c3f452::t_49f4ad369c0f8b 100,107-114,119-121
+sdk/system/apps/internal/worker/ordered-worker-messages.ts
+  s_bc36baa8c3f452::t_98c5fa2967f40c 1-37
+sdk/system/apps/internal/worker/ordered-worker-messages.test.ts
+  s_bc36baa8c3f452::t_13fc5c4d91b065 1-71
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_0f1328d19ad3c6 55,737,739-740,745,747-748,760,802,943
+  s_bc36baa8c3f452::t_87a30b6055db9a 22-25,239,248,250-251,304-314,511
+sdk/platform/renderer/skia-window-effects.ts
+  s_bc36baa8c3f452::t_9b071badd446bd 97-105
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_0b5b03ed852303 3615,4322,4420,4422,4425-4428,4430-4438,4440-4441,4446-4498,9381
+  s_bc36baa8c3f452::t_a7bd7a0e420fe6 153,3807
+  s_bc36baa8c3f452::t_5ec06791fd7e75 9382
+sdk/platform/window-work.ts
+  s_bc36baa8c3f452::t_a7bd7a0e420fe6 8-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1614859a16d3b53d0372977fc44676de34a451be",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

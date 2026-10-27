@@ -1,0 +1,36 @@
+blog/2026-10-27-the-queue-behind-the-keystroke.md
+  s_af948f00a71d49::t_769081be3ec33e 2,9,29-36
+  s_af948f00a71d49::t_6ba1e76db5debe 38-39
+  s_af948f00a71d49::t_55b077de4374fb 28,37,40
+sdk/gui/widget-kernel.test.ts
+  s_af948f00a71d49::t_7aedb41c356a7a 1876-1878
+  s_af948f00a71d49::t_f8d14bc0ff4c28 1858-1875,1879-1884
+sdk/gui/widget-kernel.ts
+  s_af948f00a71d49::t_a77b1766f84879 188,1497-1510,1512,5599-5607,5635,5653
+  s_af948f00a71d49::t_074bda4eea1233 1511,1513-1514,5633-5634,5636-5638,5642,5644
+  s_af948f00a71d49::t_da2986c436d2b2 3560-3562,3573
+  s_af948f00a71d49::t_b4ed83a24e5562 3556-3557,3559,3564-3568,3579-3580
+  s_af948f00a71d49::t_8fa6841f84c783 5608-5609
+blog/assets/the-queue-behind-the-keystroke/parent-time.svg
+  s_af948f00a71d49::t_bfa10f05eec529 1-13
+sdk/gui/widget-kernel-disposal.test.ts
+  s_af948f00a71d49::t_258f396f64bf2a 1,52-76
+  s_af948f00a71d49::t_61b24e96564f33 2-8,16-51
+  s_af948f00a71d49::t_7aedb41c356a7a 9-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d03dba08239a15dd8a4e9fc4460024d81ea7b7e9",
+  "prompts": {},
+  "sessions": {
+    "s_af948f00a71d49": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b68-5043-7cf2-89c1-d8247b41cae8",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -23,6 +23,15 @@ describe("Command", () => {
     expect(log).toEqual(["go", "go"]);
   });
 
+  test("keeps a tag the handler can read from the event", () => {
+    const seen: unknown[] = [];
+    const command = new Command("go", "Go");
+    expect(command.getTag()).toBeNull();
+    command.tag({ row: 3 }).onRun((e) => void seen.push(e.command.getTag()));
+    command.run();
+    expect(seen).toEqual([{ row: 3 }]);
+  });
+
   test("binding enabled or checked again replaces the earlier binding", () => {
     const first = signal(true);
     const second = signal(false);

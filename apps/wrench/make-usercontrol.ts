@@ -174,7 +174,11 @@ export function planMakeUserControl(
       .filter((m) => !movingNames.has(baseName(m.name)))
       .map((m) => baseName(m.name)),
   );
-  const keptNames = new Set([...kept.map((c) => c.name), ...doc.commands.map((x) => x.name)]);
+  const keptNames = new Set([
+    ...kept.map((c) => c.name),
+    ...doc.commands.map((x) => x.name),
+    ...doc.popups.map((x) => x.name),
+  ]);
   for (const m of methods) {
     const outside = new Set<string>();
     for (let i = 0; i < tokens.length; i++) {

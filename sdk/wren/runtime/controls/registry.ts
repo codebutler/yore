@@ -6,6 +6,7 @@
 // layer, run mode places it in a plain window and wires events.
 
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
+import { Command } from "../../generated/gui/commands/Command.ts";
 import { Menu } from "../../generated/gui/toolkit/Menu.ts";
 import type { ControlSlot, ControlType } from "./types.ts";
 import { warningColor, Text } from "../../../gui/toolkit.ts";
@@ -21,8 +22,11 @@ export type {
   PropValue,
 } from "./types.ts";
 
-/** What a menu item is (a form's menus are toolkit Menus): its hover text. */
+/** What a popup is (a toolkit Menu): its hover text. */
 export const MENU_DESCRIPTION = Menu.description;
+
+/** What a command is (a form's commands are toolkit Commands): its hover text. */
+export const COMMAND_DESCRIPTION = Command.description;
 
 /** Toolbox order for the classic controls: pictures and text first, then
  *  the buttons, the lists, the ranges, the files, the shapes and the layout

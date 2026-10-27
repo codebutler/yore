@@ -63,6 +63,14 @@ export const Command = defineClass("Command", {
       "Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.",
       { wren: { get: "return this.getSubmenu()", set: "this.submenu(value)" } },
     ),
+    tag: prop(
+      t.any,
+      "Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.",
+      {
+        wren: { get: "return this.getTag()", set: "this.tag(value)" },
+        docs: '```wren\nimport "gui/commands" for Command\nvar open = Command.new("open", "Open").tag("a.txt")\nopen.onRun {|e| System.print(e.command.tag) }\nopen.run() //> a.txt\n```',
+      },
+    ),
   },
   methods: {
     label: method({ value: t.string }, t.void, 'Sets the text the command shows ("Save").', {
@@ -180,6 +188,17 @@ export const Command = defineClass("Command", {
       t.list(t.handle(self)),
       "The child commands of the submenu, if they were set (empty otherwise).",
     ),
+    tag: method(
+      { value: t.any },
+      t.void,
+      "Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/commands" for Command\nvar open = Command.new("open", "Open").tag("a.txt")\nopen.onRun {|e| System.print(e.command.tag) }\nopen.run() //> a.txt\n```',
+      },
+    ),
+    getTag: method({}, t.any, "The value kept with `tag`, or null."),
     run: method({}, t.bool, "Runs the command; false when it is disabled or nothing handles it."),
     menuItem: method(
       { options: t.optional(t.record({ label: t.optional(t.string) }, "CommandMenuItemOptions")) },

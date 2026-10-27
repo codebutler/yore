@@ -29,6 +29,7 @@
  * @wren-service
  */
 
+import type { JsonValue } from "../std/json-value.ts";
 import { effect, signal, untrack, type Dispose, type ReadSignal } from "../std/signal.ts";
 import { Menu, menuOpening } from "./internal/menu-tree.ts";
 import { Button } from "./internal/widgets/button.ts";
@@ -87,6 +88,7 @@ export class Command {
   readonly #indicator = signal<CommandIndicator>("check");
   readonly #submenu = signal<readonly Command[] | Menu | null>(null);
   readonly #handlers: ((e: CommandRunEvent) => void)[] = [];
+  #tag: JsonValue = null;
   // The effects that follow a bound signal; binding again replaces them.
   #enabledBinding: Dispose | null = null;
   #checkedBinding: Dispose | null = null;
@@ -260,6 +262,28 @@ export class Command {
   getChildren(): Command[] {
     const submenu = this.#submenu.get();
     return submenu instanceof Menu || submenu === null ? [] : submenu.slice();
+  }
+
+  /**
+   * Keeps a value of your own with the command (the toolkit never reads it),
+   * so one handler shared by several commands can tell which ran.
+   *
+   * @example
+   * ```wren
+   * import "gui/commands" for Command
+   * var open = Command.new("open", "Open").tag("a.txt")
+   * open.onRun {|e| System.print(e.command.tag) }
+   * open.run() //> a.txt
+   * ```
+   */
+  tag(value: JsonValue): this {
+    this.#tag = value;
+    return this;
+  }
+
+  /** The value kept with `tag`, or null. */
+  getTag(): JsonValue {
+    return this.#tag;
   }
 
   /** The command was run: the handler runs. */

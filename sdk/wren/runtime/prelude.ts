@@ -2,15 +2,15 @@
 // strings and executed against the real VM. No DOM/VFS at load.
 //
 // What the program sees is described once, as binding descriptors
-// (model/*.ts): the Event family. A control or a menu item is not described
-// here: it is its toolkit widget or Menu, a generated class (`import
+// (model/*.ts): the Event family. A control, command or popup is not described
+// here: it is its toolkit widget, Command or Menu, a generated class (`import
 // "gui/toolkit" for Button, Menu`), and the prelude only records which form
-// each designer control and menu item belongs to (`WrenchForms_.control_`). `emitWren` turns the descriptors into Wren;
+// each designer control, command and popup belongs to (`WrenchForms_.control_`). `emitWren` turns the descriptors into Wren;
 // runtime.ts and test-run.ts answer their host members through the
 // generated dispatcher; completion and Help read the same descriptors
 // (Help's API Reference). What is left here is the glue no descriptor describes:
 // the event loop's Wren side, the modal loop, one drag's state, the
-// project's forms, and every control and menu item the designer drew.
+// project's forms, and every control, command and popup the designer drew.
 //
 // The prelude is LIBRARY code (createVM's `library` option): it compiles with
 // the stdlib bootstrap, so a failure inside a generated setter is attributed
@@ -21,19 +21,19 @@
 //                              dispatcher, a block's delivery, the dialog
 //                              message loop, placing a control
 //   class WrenchForms_         every form instance by id, which are loaded,
-//                              and the designer's controls and menu items
+//                              and the designer's controls, commands and popups
 //   class WrenchForm_          Wrench's lifecycle around each form's toolkit
 //                              Form (its Load / Unload in the VM)
 //   class Forms                one static getter per form: `Forms.Detail`
-//   WrenchForms_.control_("c_9f2", "f_1")   (a menu item's id too)
+//   WrenchForms_.control_("c_9f2", "f_1")   (a command's or popup's id too)
 //
 // Every form is registered with the bindings' `Refs_` under its host id, and
-// a control or menu item is its widget's or Menu's handle, so a ref the host
+// a control, command or popup is its widget's, Command's or Menu's handle, so a ref the host
 // sends back (an event's source, `this.controls`, a Menu's items) is the
 // same object code holds.
 //
 // A project is ONE Wren module (the VM's shim has no module loader), but
-// controls and menu items belong to their form (M2): each is a GETTER on the
+// controls, commands and popups belong to their form (M2): each is a GETTER on the
 // form's run class (bootClassSource: `button1 { WrenchForms_.own_("c_9f2") }`).
 // Inside a method Wren compiles a lowercase bare name to a send to `this`,
 // so the form's own code says `button1.text`; anything else says
@@ -69,7 +69,7 @@
 // behind the caller. It returns when the dialog unloads — with what it
 // passed to close(result), or null when the user closed its window.
 
-import type { FormDoc, CommandSpec, RaisedEvent } from "./form-model.ts";
+import type { FormDoc, CommandSpec, PopupSpec, RaisedEvent } from "./form-model.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
 import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
 import {
@@ -236,7 +236,9 @@ export interface PreludeForm {
   readonly name: string;
   readonly controls: readonly PreludeControl[];
   /** Absent: none (test fixtures). */
-  readonly menus?: readonly CommandSpec[];
+  readonly commands?: readonly CommandSpec[];
+  /** The form's popup menus; absent: none. */
+  readonly popups?: readonly PopupSpec[];
   /** The handlers its base class raises (formHandlers); absent: none. */
   readonly handlers?: readonly BootHandler[];
   /** A UserControl's own face (F15.3); absent for a form. */
@@ -261,7 +263,8 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
       id: f.id,
       name: f.doc.form.name,
       controls: f.doc.controls,
-      menus: f.doc.commands,
+      commands: f.doc.commands,
+      popups: f.doc.popups,
       handlers: formHandlers(f.doc),
       ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
       ...(f.doc.form.userControl
@@ -287,8 +290,13 @@ export function formHandlers(doc: FormDoc): BootHandler[] {
 }
 
 /** The form's commands (each is an object code can reach). */
-export function menuObjects(menus: readonly CommandSpec[] = []): CommandSpec[] {
-  return [...menus];
+export function commandObjects(commands: readonly CommandSpec[] = []): CommandSpec[] {
+  return [...commands];
+}
+
+/** The form's popup menus (each is an object code can reach). */
+export function popupObjects(popups: readonly PopupSpec[] = []): PopupSpec[] {
+  return [...popups];
 }
 
 /** A Wren string literal. */
@@ -361,7 +369,7 @@ const HOST_SOURCE = `class WrenchHost_ {
   }
   static pressPrevented_(serial) { __pressed != null && __pressed.remove(serial) != null }
   // One event on form fid: the method it is wired to, with ONE argument, e. A control's, the form's or a
-  // menu item's event is its object's sample value (what an on<Event> block
+  // command's event is its object's sample value (what an on<Event> block
   // on it gets — the bindings deliver those blocks); e.source is the
   // object, so one handler serves several.
   // preventDefault() on a sample is recorded in the VM (@wren-local) and
@@ -439,8 +447,8 @@ const HOST_SOURCE = `class WrenchHost_ {
   }
 }
 class WrenchForms_ {
-  // A form's designed control or menu item (its id in the designer): a
-  // control is its widget and a menu item its Menu, which the host builds
+  // A form's designed control, command or popup (its id in the designer): a
+  // control is its widget, a command its Command and a popup its Menu, which the host builds
   // when the form loads. A copy of a form (Note.new(path)) has controls of
   // its own, so they are kept per form.
   static own_(form, id) {
@@ -1084,7 +1092,7 @@ export interface BootForm {
   /** The user's class declares `construct new()`: the run class calls it. */
   readonly userConstructor: boolean;
   readonly handlers: readonly BootHandler[];
-  /** The form's controls and named menu items: one getter each. */
+  /** The form's controls, commands and popups: one getter each. */
   readonly objects: readonly { readonly id: string; readonly name: string }[];
   /** Its component tray (F16 § 4): one getter each, made in `tray_()`. */
   readonly tray?: readonly TrayItemSpec[];
@@ -1096,7 +1104,7 @@ export interface BootForm {
   readonly tables?: readonly BootDataTable[];
 }
 
-/** A form's controls and named menu items, as its base class's getters. */
+/** A form's controls, commands and popups, as its base class's getters. */
 export function formObjects(form: {
   readonly controls: readonly {
     readonly id: string;
@@ -1104,14 +1112,16 @@ export function formObjects(form: {
     readonly type?: string;
     readonly parent?: string;
   }[];
-  readonly menus?: readonly CommandSpec[];
+  readonly commands?: readonly CommandSpec[];
+  readonly popups?: readonly PopupSpec[];
 }): { id: string; name: string }[] {
   // A Repeater's template controls exist once per row (F16 § 6.1): they are
   // not members of the form, so `doneBox` is never ambiguous.
   const under = templateMap(form.controls.map((c) => ({ ...c, type: c.type ?? "" })));
   return [
     ...form.controls.filter((c) => !under.has(c.id)).map((c) => ({ id: c.id, name: c.name })),
-    ...menuObjects(form.menus).map((m) => ({ id: m.id, name: m.name })),
+    ...commandObjects(form.commands).map((m) => ({ id: m.id, name: m.name })),
+    ...popupObjects(form.popups).map((p) => ({ id: p.id, name: p.name })),
   ];
 }
 
@@ -1120,7 +1130,8 @@ export function formObjects(form: {
  *  place, so the boot and the Edit-and-Continue re-emit cannot drift. */
 export function bootFormParts(doc: {
   readonly controls: readonly PreludeControl[];
-  readonly menus?: readonly CommandSpec[];
+  readonly commands?: readonly CommandSpec[];
+  readonly popups?: readonly PopupSpec[];
   readonly tray?: readonly TrayItemSpec[];
 }): Pick<BootForm, "objects" | "tray" | "bindings" | "repeaters" | "tables"> {
   const bindings = formBindings(doc.controls);
@@ -1222,7 +1233,7 @@ export function runnableFormCode(code: string, formName: string): string | null 
 }
 
 /** One form's base class, declared in the prelude before the project's text.
- *  It has a getter per control and menu item (`button1`), so the form's code
+ *  It has a getter per control, command and popup (`button1`), so the form's code
  *  reaches them as members of `this`, and every copy of the form has its
  *  own. `raise_` dispatches by name to the handlers that exist, passing the
  *  first `arity` arguments (null past the event's own). Edit and Continue
@@ -1773,7 +1784,7 @@ export function rowHandlerParams(itemType: string | null): string[] {
 }
 
 /** Every object on a form whose events code can handle — the form itself,
- *  each named control, each named menu item — with its events, what each is
+ *  each named control, each command — with its events, what each is
  *  wired to, and the type a handler's parameter takes. */
 export function eventObjects(
   types: ControlRegistry,
@@ -1785,7 +1796,7 @@ export function eventObjects(
     readonly controls: readonly (PreludeControl & {
       readonly handlers?: Readonly<Record<string, string>>;
     })[];
-    readonly menus?: readonly CommandSpec[];
+    readonly commands?: readonly CommandSpec[];
     readonly tray?: readonly TrayItemSpec[];
   },
 ): EventObject[] {
@@ -1822,12 +1833,12 @@ export function eventObjects(
           ...(extra ? { extra } : {}),
         };
       }),
-    ...menuObjects(doc.menus).map(
+    ...commandObjects(doc.commands).map(
       (m): EventObject => ({
         name: m.name,
-        events: ["Click"],
-        wired: m.handler ? { Click: m.handler } : {},
-        samples: { Click: "MenuClickEvent" },
+        events: ["Run"],
+        wired: m.handler ? { Run: m.handler } : {},
+        samples: { Run: "CommandRunEvent" },
       }),
     ),
     // The component tray (F16 § 4): a kind with events (a Timer's Tick).

@@ -139,16 +139,24 @@ import {
   type DesignFlag,
   type FormDoc,
   type CommandSpec,
+  type FormToolbarSpec,
   type OutlineEntry,
+  type PopupSpec,
   type ProjectNames,
 } from "../../sdk/wren/runtime/form-model.ts";
 import {
   addCommand,
+  addPopup as addPopupIn,
   commandById,
   deleteCommands,
+  deletePopup as deletePopupIn,
   findCommand,
   moveCommand,
-  setCommandProp as setMenuPropIn,
+  popupById,
+  renamePopup as renamePopupIn,
+  setCommandProp,
+  setPopupItems as setPopupItemsIn,
+  setToolbar as setToolbarIn,
   stepCommand,
   stepTarget,
   type CommandPropKey,
@@ -252,13 +260,13 @@ export interface WrenchStoreOptions {
    *  form-model (the scripting system's per-app classes: Text, Mail…). */
   readonly reservedNames?: ReadonlySet<string>;
   /** The project's other form and module class names (a project is one
-   *  Wren module, so those are project-wide; controls and menu items belong
-   *  to their form). Read at edit time. */
+   *  Wren module, so those are project-wide; controls, commands and popups
+   *  belong to their form). Read at edit time. */
   readonly projectNames?: () => ProjectNames;
   /** Record classes in this project, for a Store component's Of picker. */
   readonly recordNames?: () => readonly string[];
   /** The project's rename engine (refactor.ts): the (Name) row, the
-   *  Outline's F2 and a menu item's Name go through it, so every code
+   *  Outline's F2 and a command's or popup's Name go through it, so every code
    *  reference follows — the form's, other forms' and modules'. Read at
    *  edit time; null (or absent) renames the object here. The engine returns
    *  a refusal, or null when done. */
@@ -285,7 +293,7 @@ export interface ModelRename {
   readonly retype?: { readonly from: string; readonly to: string };
 }
 
-/** Every Events-row and menu Handler assignment of `from` repointed to `to`. */
+/** Every Events-row and command Handler assignment of `from` repointed to `to`. */
 export function repointHandlers(doc: FormDoc, from: string, to: string): FormDoc {
   let changed = false;
   const repoint = (handlers: Readonly<Record<string, string>>) => {
@@ -473,12 +481,12 @@ export interface WrenchStore {
   // ── Code (F4) ────────────────────────────────────────────────────────
   readonly code: ReadSignal<string>;
   /** Objects code can handle events of: `Form`, then every control, then
-   *  every named menu item — each with its wiring. */
+   *  every command — each with its wiring. */
   readonly eventObjects: ReadSignal<readonly EventObject[]>;
   /** A user edit in the code editor (not a model undo step). */
   setCode(code: string): void;
-  /** The method `object`'s `event` runs (the form, a control or a menu
-   *  item, by name): written when it is not yet, and wired first — to a new
+  /** The method `object`'s `event` runs (the form, a control or a
+   *  command, by name): written when it is not yet, and wired first — to a new
    *  method named after the object and the event — when nothing is (one
    *  step). The caret for its body, or null while the document is
    *  read-only. */
@@ -519,26 +527,47 @@ export interface WrenchStore {
    *  from before the switch. */
   useSharedHistory(history: SharedHistory | null): void;
 
-  // ── Menus (F6; each edit one named History step) ─────────────────────
-  /** The form's titlebar menu, top-level items first. */
-  readonly menus: ReadSignal<readonly CommandSpec[]>;
+  // ── Commands (each edit one named History step) ──────────────────────
+  /** The form's commands, top-level first (a command's submenu follows it). */
+  readonly commands: ReadSignal<readonly CommandSpec[]>;
   /** Add a command at `index` among `parent`'s children (null = the top
    *  level). Returns the new command's id, or null when the form is
    *  read-only. */
-  addMenu(parent: string | null, index: number): string | null;
-  /** Delete items with their submenus. */
-  deleteMenus(ids: readonly string[]): boolean;
-  /** Move an item (and its submenu) to `index` among `parent`'s children. */
-  moveMenu(id: string, parent: string | null, index: number): boolean;
+  addCommand(parent: string | null, index: number): string | null;
+  /** Delete commands with their submenus; the toolbar, title list and popups
+   *  forget them in the same step. */
+  deleteCommands(ids: readonly string[]): boolean;
+  /** Move a command (and its submenu) to `index` among `parent`'s children. */
+  moveCommand(id: string, parent: string | null, index: number): boolean;
   /** Move Up / Move Down / Indent / Outdent. */
-  stepMenu(id: string, step: CommandStep): boolean;
-  canStepMenu(id: string, step: CommandStep): boolean;
-  /** Set one property of an item; the message to show when it is refused. */
-  setMenuProp(id: string, key: CommandPropKey, value: string | boolean | null): string | null;
-  /** The method the item's Click runs: its Handler, written when it is not
+  stepCommand(id: string, step: CommandStep): boolean;
+  canStepCommand(id: string, step: CommandStep): boolean;
+  /** Set one property of a command; the message to show when it is refused. */
+  setCommandProp(id: string, key: CommandPropKey, value: string | boolean | null): string | null;
+  /** The method the command's Run runs: its Handler, written when it is not
    *  yet — and wired first to a new method when it has none (one step). The
    *  caret for its body. */
-  ensureMenuHandler(id: string): Caret | null;
+  ensureCommandHandler(id: string): Caret | null;
+  /** The command names the form's title palette lists, in order (`"separator"`
+   *  entries too). */
+  readonly titleCommands: ReadSignal<readonly string[]>;
+  /** Replace the title list (one "Title List" step); false when unchanged. */
+  setTitleCommands(names: readonly string[]): boolean;
+  /** The form's toolbar: its default arrangement and label style. */
+  readonly toolbar: ReadSignal<FormToolbarSpec>;
+  /** Replace the toolbar (one "Toolbar" step); false when unchanged. */
+  setToolbar(spec: FormToolbarSpec): boolean;
+  /** The form's popup menus. */
+  readonly popups: ReadSignal<readonly PopupSpec[]>;
+  /** Add an empty popup (one step); its id, or null when the form is
+   *  read-only. */
+  addPopup(): string | null;
+  /** Replace a popup's items (one "Edit Popup" step); false when unchanged. */
+  setPopupItems(id: string, items: readonly string[]): boolean;
+  /** Rename a popup; the rename engine carries every code reference along.
+   *  The message to show when refused, or null. */
+  renamePopup(id: string, name: string): string | null;
+  deletePopup(id: string): boolean;
 
   /** Fires after every mutation with the new document. `info` says what kind:
    *  a Properties preview (not a step, not yet committed), or a document
@@ -750,7 +779,7 @@ export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
   return code === next.code ? next : { ...next, code };
 }
 
-/** Wire `event` of `object` (the form, or a control or menu item by name)
+/** Wire `event` of `object` (the form, or a control or command by name)
  *  to `method`. */
 export function wireEvent(
   types: ControlRegistry,
@@ -763,7 +792,7 @@ export function wireEvent(
   const control = doc.controls.find((c) => c.name === object);
   if (control) return setHandler(types, doc, [control.id], event, method);
   const item = doc.commands.find((m) => m.name === object);
-  if (item) return setMenuPropIn(doc, item.id, "handler", method);
+  if (item) return setCommandProp(doc, item.id, "handler", method);
   const tray = doc.tray?.find((t) => t.name === object);
   return tray ? setTrayHandler(doc, tray.id, event, method) : doc;
 }
@@ -833,7 +862,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const snapOn = options.snap ?? (() => true);
   const reservedNames = options.reservedNames;
   /** The project's other form and module names: what renaming the form
-   *  checks against (controls and menu items check only their form). */
+   *  checks against (controls, commands and popups check only their form). */
   const elsewhere = (): ProjectNames => options.projectNames?.() ?? new Map();
   const doc = signal<FormDoc>(initial);
   const selection = signal<string[]>([]);
@@ -982,13 +1011,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     return `${ids.length} controls`;
   }
 
-  /** Record a menu edit as one named step; false when nothing changed. */
-  function recordMenu(next: FormDoc, label: string): boolean {
+  /** Record a command, toolbar or popup edit as one named step; false when
+   *  nothing changed. */
+  function recordCommands(next: FormDoc, label: string): boolean {
     if (next === doc.get() || running.get() || readOnly.get()) return false;
     record(next, label);
     return true;
   }
-  const menuName = (id: string) => {
+  const commandName = (id: string) => {
     const item = commandById(doc.get(), id);
     return item ? item.name : "";
   };
@@ -1721,7 +1751,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         if (objectId !== undefined && name !== undefined) {
           if (objectId === "") next = renameForm(next, name, reservedNames, elsewhere());
           else if (controlIn(next, objectId)) next = renameControl(next, objectId, name);
-          else if (commandById(next, objectId)) next = setMenuPropIn(next, objectId, "name", name);
+          else if (commandById(next, objectId)) next = setCommandProp(next, objectId, "name", name);
+          else if (popupById(next, objectId)) next = renamePopupIn(next, objectId, name);
           else if (trayItemById(next, objectId)) next = renameTrayItem(next, objectId, name);
         }
         if (method) next = repointHandlers(next, method.from, method.to);
@@ -1995,28 +2026,28 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       publish(next, {});
     },
 
-    menus: computed(() => doc.get().commands),
-    addMenu(parent, index) {
+    commands: computed(() => doc.get().commands),
+    addCommand(parent, index) {
       if (running.get()) return null;
       const added = addCommand(doc.get(), { parent, index });
-      return recordMenu(added.doc, `Add command ${added.item.name}`) ? added.item.id : null;
+      return recordCommands(added.doc, `Add Command ${added.item.name}`) ? added.item.id : null;
     },
-    deleteMenus(ids) {
-      const names = ids.map(menuName).filter(Boolean);
-      return recordMenu(
+    deleteCommands(ids) {
+      const names = ids.map(commandName).filter(Boolean);
+      return recordCommands(
         deleteCommands(doc.get(), ids),
         names.length === 1 ? `Delete ${names[0]}` : `Delete ${names.length} commands`,
       );
     },
-    moveMenu(id, parent, index) {
-      return recordMenu(moveCommand(doc.get(), id, parent, index), `Move ${menuName(id)}`);
+    moveCommand(id, parent, index) {
+      return recordCommands(moveCommand(doc.get(), id, parent, index), `Move ${commandName(id)}`);
     },
-    stepMenu(id, step) {
+    stepCommand(id, step) {
       const verb = { up: "Move up", down: "Move down", indent: "Indent", outdent: "Outdent" }[step];
-      return recordMenu(stepCommand(doc.get(), id, step), `${verb} ${menuName(id)}`);
+      return recordCommands(stepCommand(doc.get(), id, step), `${verb} ${commandName(id)}`);
     },
-    canStepMenu: (id, step) => stepTarget(doc.get(), id, step) !== null,
-    setMenuProp(id, key, value) {
+    canStepCommand: (id, step) => stepTarget(doc.get(), id, step) !== null,
+    setCommandProp(id, key, value) {
       if (running.get()) return "The program is running. End it to edit the form.";
       if (readOnly.get()) return "This copy is read only until the host is back.";
       const item = commandById(doc.get(), id);
@@ -2025,26 +2056,29 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (engine && key === "name" && item.name !== value) return engine(id, String(value));
       let next: FormDoc;
       try {
-        next = setMenuPropIn(doc.get(), id, key, value);
+        next = setCommandProp(doc.get(), id, key, value);
       } catch (err) {
         return (err as Error).message;
       }
-      // A Text edit that carries the item's suggested name along is a rename
-      // too: the text lands as its own step, then the engine renames the
-      // item and every reference to it.
+      // A Text edit that carries the command's suggested name along is a
+      // rename too: the text lands as its own step, then the engine renames
+      // the command and every reference to it.
       const followed = commandById(next, id)?.name;
       if (engine && key !== "name" && followed !== undefined && followed !== item.name) {
         const kept: FormDoc = {
           ...next,
           commands: next.commands.map((m) => (m.id === id ? { ...m, name: item.name } : m)),
         };
-        recordMenu(kept, `${item.name} ${key[0]!.toUpperCase()}${key.slice(1)} → ${String(value)}`);
+        recordCommands(
+          kept,
+          `${item.name} ${key[0]!.toUpperCase()}${key.slice(1)} → ${String(value)}`,
+        );
         return engine(id, followed);
       }
       // As stored (a shortcut normalized), not as typed.
       const stored = commandById(next, id)?.[key] ?? value;
       const shown = stored === "" || stored === null ? "(none)" : String(stored);
-      recordMenu(
+      recordCommands(
         next,
         key === "name"
           ? `Rename ${item.name} → ${shown}`
@@ -2052,23 +2086,74 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       );
       return null;
     },
-    ensureMenuHandler(id) {
+    ensureCommandHandler(id) {
       // A peer with no verified host may not write a handler stub.
       if (readOnly.get()) return null;
       const d = doc.get();
       const item = findCommand(d.commands, id)?.item;
       if (!item || !item.name) return null;
       if (item.handler) {
-        const edit = writeHandler(d, item.handler, "MenuClickEvent");
+        const edit = writeHandler(d, item.handler, "CommandRunEvent");
         if (edit.source !== d.code) commit(withCode(d, edit.source));
         return edit.caret;
       }
       if (running.get()) return null;
-      const name = freeMethodName(d, suggestedHandlerName(item.name, "Click"));
-      const edit = writeHandler(d, name, "MenuClickEvent");
-      const wired = setMenuPropIn(d, id, "handler", name);
-      record(withCode(wired, edit.source), `${item.name} Click → ${name}`);
+      const name = freeMethodName(d, suggestedHandlerName(item.name, "Run"));
+      const edit = writeHandler(d, name, "CommandRunEvent");
+      const wired = setCommandProp(d, id, "handler", name);
+      record(withCode(wired, edit.source), `${item.name} Run → ${name}`);
       return edit.caret;
+    },
+    titleCommands: computed(() => doc.get().titleCommands),
+    setTitleCommands(names) {
+      const current = doc.get();
+      const same =
+        current.titleCommands.length === names.length &&
+        current.titleCommands.every((n, i) => n === names[i]);
+      if (same) return false;
+      return recordCommands({ ...current, titleCommands: names.slice() }, "Title List");
+    },
+    toolbar: computed(() => doc.get().toolbar),
+    setToolbar(spec) {
+      let next: FormDoc;
+      try {
+        next = setToolbarIn(doc.get(), spec);
+      } catch {
+        return false;
+      }
+      return recordCommands(next, "Toolbar");
+    },
+    popups: computed(() => doc.get().popups),
+    addPopup() {
+      if (running.get()) return null;
+      const added = addPopupIn(doc.get());
+      return recordCommands(added.doc, `Add Popup ${added.popup.name}`) ? added.popup.id : null;
+    },
+    setPopupItems(id, items) {
+      const popup = popupById(doc.get(), id);
+      return popup
+        ? recordCommands(setPopupItemsIn(doc.get(), id, items), `Edit Popup ${popup.name}`)
+        : false;
+    },
+    renamePopup(id, name) {
+      if (running.get()) return "The program is running. End it to edit the form.";
+      if (readOnly.get()) return "This copy is read only until the host is back.";
+      const popup = popupById(doc.get(), id);
+      if (!popup || popup.name === name) return null;
+      const engine = options.rename?.();
+      if (engine) return engine(id, name);
+      let next: FormDoc;
+      try {
+        next = renamePopupIn(doc.get(), id, name);
+      } catch (err) {
+        return (err as Error).message;
+      }
+      recordCommands(next, `Rename ${popup.name} → ${name}`);
+      return null;
+    },
+    deletePopup(id) {
+      const popup = popupById(doc.get(), id);
+      return popup ? recordCommands(deletePopupIn(doc.get(), id), `Delete ${popup.name}`) : false;
     },
     snapshot: () => doc.get(),
     serialize: () => serializeForm(doc.get()),

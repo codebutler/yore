@@ -74,6 +74,14 @@ class Command {
   // that fills itself as it opens (Recents); null for none.
   submenu=(value as Menu or List(of Command) or Null)
 
+  // Keeps a value of your own with the command (the toolkit never reads it),
+  // so one handler shared by several commands can tell which ran.
+  tag as Any
+
+  // Keeps a value of your own with the command (the toolkit never reads it),
+  // so one handler shared by several commands can tell which ran.
+  tag=(value as Any)
+
   // Sets the text the command shows ("Save").
   label(value as String) as Command
 
@@ -171,6 +179,13 @@ class Command {
 
   // The child commands of the submenu, if they were set (empty otherwise).
   getChildren() as List(of Command)
+
+  // Keeps a value of your own with the command (the toolkit never reads it),
+  // so one handler shared by several commands can tell which ran.
+  tag(value as Any) as Command
+
+  // The value kept with `tag`, or null.
+  getTag() as Any
 
   // Runs the command; false when it is disabled or nothing handles it.
   run() as Bool

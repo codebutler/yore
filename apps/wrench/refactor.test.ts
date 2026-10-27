@@ -105,7 +105,7 @@ describe("the designer's renames go through the engine", () => {
     );
   });
 
-  test("the Properties (Name) row and a menu item's Name take the same path", () => {
+  test("the Properties (Name) row and a command's Name take the same path", () => {
     const { project, codeOf } = workspace(addressBook);
     const card = project.storeOf("f_card")!;
     card.selection.set(["c_name"]);
@@ -113,9 +113,9 @@ describe("the designer's renames go through the engine", () => {
     expect(codeOf("f_card")).toContain('fullName.value = arg["contact"]["name"]');
     expect(codeOf("f_card")).not.toContain("nameText");
 
-    // A menu item used by code: its uses follow its Name; its handler is a
+    // A command used by code: its uses follow its Name; its handler is a
     // method whose name stays.
-    const id = card.addMenu(null, 0)!;
+    const id = card.addCommand(null, 0)!;
     const item = card.doc.get().commands.find((m) => m.id === id)!.name;
     card.setCode(
       codeOf("f_card").replace(
@@ -123,10 +123,30 @@ describe("the designer's renames go through the engine", () => {
         `cancelButtonClick(e as PressSample(of Button)) { close() }\n  picked(e) { ${item}.checked = true }`,
       ),
     );
-    expect(card.setMenuProp(id, "handler", "picked")).toBeNull();
-    expect(card.setMenuProp(id, "name", "fileOpen")).toBeNull();
+    expect(card.setCommandProp(id, "handler", "picked")).toBeNull();
+    expect(card.setCommandProp(id, "name", "fileOpen")).toBeNull();
     expect(codeOf("f_card")).toContain("picked(e) { fileOpen.checked = true }");
     expect(card.doc.get().commands.find((m) => m.id === id)!.handler).toBe("picked");
+  });
+
+  test("a popup's name goes through the engine: code follows, the popup's items stay", () => {
+    const { project, codeOf } = workspace(addressBook);
+    const card = project.storeOf("f_card")!;
+    const popup = card.addPopup()!;
+    const name = card.doc.get().popups.find((p) => p.id === popup)!.name;
+    card.setCode(
+      codeOf("f_card").replace(
+        "cancelButtonClick(e as PressSample(of Button)) { close() }",
+        `cancelButtonClick(e as PressSample(of Button)) { close() }\n  menuOpen(e) { ${name}.items() }`,
+      ),
+    );
+    expect(card.renamePopup(popup, "contextMenu")).toBeNull();
+    expect(codeOf("f_card")).toContain("menuOpen(e) { contextMenu.items() }");
+    expect(card.doc.get().popups.find((p) => p.id === popup)!.name).toBe("contextMenu");
+    // The same rules as any object: a taken name is refused.
+    expect(card.renamePopup(popup, "okButton")).toBe(
+      "There is already a control named okButton on Card.",
+    );
   });
 
   test("renaming a form renames Forms.X everywhere; a module, its uses in the forms", () => {

@@ -1519,7 +1519,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       children: [
         ...store.outline.get().map(controlNode),
         // The titlebar menu under the form, as the Menu Editor shows it.
-        ...(store.menus.get().length
+        ...(store.commands.get().length
           ? [
               {
                 id: OUTLINE_MENUS,
@@ -1528,7 +1528,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 renamable: false,
                 fixed: true,
                 holds: false,
-                children: commandTree(store.menus.get()).map(menuNode),
+                children: commandTree(store.commands.get()).map(menuNode),
               },
             ]
           : []),
@@ -1536,7 +1536,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     },
   ]);
   /** Menu ids in the Outline (they rename by name; no drag, no toggles). */
-  const outlineMenuIds = computed(() => new Set(store.menus.get().map((m) => m.id)));
+  const outlineMenuIds = computed(() => new Set(store.commands.get().map((m) => m.id)));
   const outlineContainers = computed(
     () =>
       new Set(
@@ -1565,7 +1565,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     )
     .onRename((id, name) => {
       const message = outlineMenuIds.get().has(id)
-        ? store.setMenuProp(id, "name", name)
+        ? store.setCommandProp(id, "name", name)
         : store.renameObject(id === OUTLINE_FORM ? "" : id, name);
       if (message) opts.onRejected(message);
     })
@@ -1595,7 +1595,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (detail.kind === "root") return;
       // The menu rows: their handler, or the Menu Editor.
       if (detail.id === OUTLINE_MENUS || outlineMenuIds.get().has(detail.id)) {
-        const item = store.menus.get().find((m) => m.id === detail.id);
+        const item = store.commands.get().find((m) => m.id === detail.id);
         openContextMenu(
           detail.x,
           detail.y,
@@ -1634,7 +1634,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         OUTLINE_FORM,
         OUTLINE_MENUS,
         ...outlineContainers.get(),
-        ...store.menus.get().map((m) => m.id),
+        ...store.commands.get().map((m) => m.id),
       ].filter((id) => !collapsed.has(id));
       untrack(() =>
         outlineTree
@@ -3765,7 +3765,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** A menu item's Click handler (its Handler method — wired to a new one
    *  when it has none), written when missing, shown in its form's Code tab. */
   function showMenuHandler(formId: string, id: string): void {
-    const caret = project.storeOf(formId)?.ensureMenuHandler(id);
+    const caret = project.storeOf(formId)?.ensureCommandHandler(id);
     if (caret) openCode(formId)?.reveal(caret);
   }
   const activeTabInfo = computed(() => parseTabId(project.activeTab.get() ?? ""));

@@ -21,8 +21,17 @@ import {
   type Type,
 } from "../../sdk/wren/language/types.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
-import { eventObjects, menuObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
-import { MENU_DESCRIPTION, controlShape } from "../../sdk/wren/runtime/controls/registry.ts";
+import {
+  commandObjects,
+  eventObjects,
+  popupObjects,
+  verbMethods,
+} from "../../sdk/wren/runtime/prelude.ts";
+import {
+  COMMAND_DESCRIPTION,
+  MENU_DESCRIPTION,
+  controlShape,
+} from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   libraryControlsOf,
   projectControls,
@@ -561,7 +570,6 @@ export function wrenchLanguageProvider(
    *  libraries' (registryUserControls). */
   const userControls = () => registryUserControls(project(), libraryControls());
   const controlDescription = (type: string, _name: string) => types().type(type).desc.description;
-  const menuDescription = MENU_DESCRIPTION;
   /** `item` and `index` for a formula unit under a Repeater: the item typed
    *  from the Repeater's Items — its Type row when the formula names a tray
    *  item, else what the service makes of the formula (a Signal or Computed
@@ -662,7 +670,7 @@ export function wrenchLanguageProvider(
         ...recordLangClasses(project().records),
       ];
     },
-    // A form's controls and menu items are members of its class (the run
+    // A form's controls, commands and popups are members of its class (the run
     // class's getters), so `this.names`, bare `names` inside the form and
     // `Forms.Book.names` resolve through the form — and only that form's.
     // A UserControl's controls are members of its class the same way; they
@@ -725,16 +733,30 @@ export function wrenchLanguageProvider(
             ...own,
           };
         }),
-        ...menuObjects(form.doc.commands).map(
+        // A command is a Command, a popup a Menu to open (popupMenu).
+        ...commandObjects(form.doc.commands).map(
           (m): LangMember => ({
             name: m.name,
             kind: "getter",
             isStatic: false,
             display: m.name,
-            typed: `${m.name}: Menu`,
-            description: menuDescription,
-            returns: { kind: "class", name: "Menu" },
+            typed: `${m.name}: Command`,
+            description: COMMAND_DESCRIPTION,
+            returns: { kind: "class", name: "Command" },
             ...controlDefinition(m.id),
+            ...own,
+          }),
+        ),
+        ...popupObjects(form.doc.popups).map(
+          (p): LangMember => ({
+            name: p.name,
+            kind: "getter",
+            isStatic: false,
+            display: p.name,
+            typed: `${p.name}: Menu`,
+            description: MENU_DESCRIPTION,
+            returns: { kind: "class", name: "Menu" },
+            ...controlDefinition(p.id),
             ...own,
           }),
         ),

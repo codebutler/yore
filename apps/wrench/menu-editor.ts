@@ -91,7 +91,7 @@ const SECTIONS: readonly PropertySection[] = [
 
 export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Box {
   const selected = signal<string | null>(null);
-  const menus = store.menus;
+  const menus = store.commands;
   // A selection the model no longer has (deleted, undone) is none.
   const current = computed(() => {
     const id = selected.get();
@@ -121,13 +121,13 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
           index: commandChildren(menus.get(), at.parent ?? null).indexOf(at) + 1,
         }
       : { parent: null, index: commandChildren(menus.get(), null).length };
-    focusAfter(store.addMenu(place.parent, place.index));
+    focusAfter(store.addCommand(place.parent, place.index));
   }
   /** A new item at the end of the selected item's submenu. */
   function addChild(): void {
     const at = current.get();
     if (!at) return;
-    focusAfter(store.addMenu(at.id, commandChildren(menus.get(), at.id).length));
+    focusAfter(store.addCommand(at.id, commandChildren(menus.get(), at.id).length));
   }
 
   const tree = new Tree()
@@ -136,16 +136,16 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
     .ariaLabel("Menu items")
     .onSelect((id) => selected.set(id))
     .onRename((id, text) => {
-      const message = store.setMenuProp(id, "text", text);
+      const message = store.setCommandProp(id, "text", text);
       if (message) opts.onRejected(message);
     })
     .sortable()
-    .onReorder((move) => void store.moveMenu(move.id, move.parent, move.index))
+    .onReorder((move) => void store.moveCommand(move.id, move.parent, move.index))
     .onKeys(({ key, preventDefault }) => {
       const at = current.get();
       if (at && (key === "Delete" || key === "Backspace")) {
         preventDefault();
-        store.deleteMenus([at.id]);
+        store.deleteCommands([at.id]);
       }
     })
     .onContext((detail) => {
@@ -160,7 +160,7 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
           new Menu("View Code").icon("script").onClick(() => opts.viewCode(item.id)),
           new Menu("Add Submenu Item").icon("plus").onClick(addChild),
           new Menu().separator(),
-          new Menu("Delete").icon("trash").onClick(() => store.deleteMenus([item.id])),
+          new Menu("Delete").icon("trash").onClick(() => store.deleteCommands([item.id])),
         ]),
         opts.environment(),
       );
@@ -197,7 +197,7 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       // Text fields preview every keystroke; the model changes on commit.
       if (!id || edit.phase !== "commit") return;
       const value = typeof edit.value === "boolean" ? edit.value : String(edit.value ?? "");
-      const message = store.setMenuProp(id, edit.key as CommandPropKey, value);
+      const message = store.setCommandProp(id, edit.key as CommandPropKey, value);
       if (message) opts.onRejected(message);
     });
 
@@ -208,11 +208,11 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
     computed(() => {
       const at = current.get();
       menus.get();
-      return !at || !store.canStepMenu(at.id, step);
+      return !at || !store.canStepCommand(at.id, step);
     });
   const step = (s: "up" | "down" | "indent" | "outdent") => () => {
     const at = current.get();
-    if (at) store.stepMenu(at.id, s);
+    if (at) store.stepCommand(at.id, s);
   };
   const toolbar = new Toolbar()
     .flexNone()
@@ -221,7 +221,7 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       tool("plus", "Add Item", () => add()),
       tool("trash", "Delete", () => {
         const at = current.get();
-        if (at) store.deleteMenus([at.id]);
+        if (at) store.deleteCommands([at.id]);
       }).bindEnabled(computed(() => !none.get())),
       new ToolbarSeparator(),
       tool("arrow-up", "Move Up", step("up")).bindEnabled(computed(() => !cannot("up").get())),

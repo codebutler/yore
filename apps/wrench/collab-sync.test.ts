@@ -532,14 +532,14 @@ describe("Wrench collaboration — menus (F6)", () => {
   const menu = (s: WrenchStore, name: string) => s.doc.get().commands.find((m) => m.name === name)!;
   /** File ▸ New, Open; View. */
   function fileMenu(s: WrenchStore) {
-    const file = s.addMenu(null, 0)!;
-    s.setMenuProp(file, "text", "File");
+    const file = s.addCommand(null, 0)!;
+    s.setCommandProp(file, "text", "File");
     for (const text of ["New", "Open"]) {
-      const id = s.addMenu(file, 9)!;
-      s.setMenuProp(id, "text", text);
+      const id = s.addCommand(file, 9)!;
+      s.setCommandProp(id, "text", text);
     }
-    const view = s.addMenu(null, 1)!;
-    s.setMenuProp(view, "text", "View");
+    const view = s.addCommand(null, 1)!;
+    s.setCommandProp(view, "text", "View");
     return file;
   }
 
@@ -560,9 +560,9 @@ describe("Wrench collaboration — menus (F6)", () => {
     const file = fileMenu(form(host));
     net.offline();
     // The host reorders File's submenu; the peer checks View and renames Open.
-    form(host).stepMenu(menu(form(host), "fileOpen").id, "up");
-    form(peer).setMenuProp(menu(form(peer), "view").id, "checked", true);
-    form(peer).setMenuProp(menu(form(peer), "fileOpen").id, "text", "Open…");
+    form(host).stepCommand(menu(form(host), "fileOpen").id, "up");
+    form(peer).setCommandProp(menu(form(peer), "view").id, "checked", true);
+    form(peer).setCommandProp(menu(form(peer), "fileOpen").id, "text", "Open…");
     net.online();
     for (const s of [form(host), form(peer)]) {
       const kids = s.doc.get().commands.filter((m) => m.parent === file);
@@ -576,8 +576,8 @@ describe("Wrench collaboration — menus (F6)", () => {
     const { host, peer, net } = session();
     const file = fileMenu(form(host));
     net.offline();
-    form(host).deleteMenus([file]);
-    const added = form(peer).addMenu(file, 0)!;
+    form(host).deleteCommands([file]);
+    const added = form(peer).addCommand(file, 0)!;
     net.online();
     for (const s of [form(host), form(peer)]) {
       const item = s.doc.get().commands.find((m) => m.id === added)!;
@@ -590,8 +590,8 @@ describe("Wrench collaboration — menus (F6)", () => {
   test("the same new name on both peers is made unique by the host", () => {
     const { host, peer, net } = session();
     net.offline();
-    form(host).addMenu(null, 0);
-    form(peer).addMenu(null, 0);
+    form(host).addCommand(null, 0);
+    form(peer).addCommand(null, 0);
     net.online();
     const names = form(host)
       .doc.get()
@@ -603,7 +603,7 @@ describe("Wrench collaboration — menus (F6)", () => {
   test("a menu edit is this peer's undo step", () => {
     const { host, peer } = session();
     const file = fileMenu(form(host));
-    form(peer).setMenuProp(file, "enabled", false);
+    form(peer).setCommandProp(file, "enabled", false);
     expect(menu(form(host), "file").enabled).toBe(false);
     expect(form(peer).history.undo()).toBe(true);
     expect(menu(form(host), "file").enabled).toBe(true);

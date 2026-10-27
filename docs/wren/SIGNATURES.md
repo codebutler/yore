@@ -140,6 +140,8 @@ One command an app declares once and shows on any surface.
 - `indicator=(_)` (Wren) — `indicator=(value as "check" or "radio")`. Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.
 - `submenu` (Wren) — `submenu as Menu or List(of Command) or Null`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
 - `submenu=(_)` (Wren) — `submenu=(value as Menu or List(of Command) or Null)`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
+- `tag` (Wren) — `tag as Any`. Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.
+- `tag=(_)` (Wren) — `tag=(value as Any)`. Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.
 - `label(_)` → `gui/commands.Command.label` — `label(value as String)`. Sets the text the command shows ("Save").
 - `getLabel()` → `gui/commands.Command.getLabel` — `getLabel() as String`. The text the command shows.
 - `icon()` → `gui/commands.Command.icon` — `icon()`. Sets the glyph the command shows (an icon name, "save"); null for none.
@@ -169,6 +171,8 @@ One command an app declares once and shows on any surface.
 - `submenu(_)` → `gui/commands.Command.submenu` — `submenu(children as Menu or List(of Command))`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
 - `getSubmenu()` → `gui/commands.Command.getSubmenu` — `getSubmenu() as Menu or Null`. The `Menu` submenu, if one was set; null when there is none or child commands were set.
 - `getChildren()` → `gui/commands.Command.getChildren` — `getChildren() as List(of Command)`. The child commands of the submenu, if they were set (empty otherwise).
+- `tag(_)` → `gui/commands.Command.tag` — `tag(value as Any)`. Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.
+- `getTag()` → `gui/commands.Command.getTag` — `getTag() as Any`. The value kept with `tag`, or null.
 - `run()` → `gui/commands.Command.run` — `run() as Bool`. Runs the command; false when it is disabled or nothing handles it.
 - `menuItem()` → `gui/commands.Command.menuItem` — `menuItem() as Menu`. A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens. `options.label` words the row for what it acts on and stays while the rest follows the command.
 - `menuItem(_)` → `gui/commands.Command.menuItem` — `menuItem(options as CommandMenuItemOptions) as Menu`. A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens. `options.label` words the row for what it acts on and stays while the rest follows the command.

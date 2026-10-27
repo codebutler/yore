@@ -1,7 +1,7 @@
 // Wrench's rename engine — headless, bun-tested (refactor.test.ts). One path
 // for every rename in a project, wherever it starts: F2 in a Code tab, the
-// designer's (Name) row, the Outline's and Project Explorer's F2, a menu
-// item's Name. The Wren language service plans it (sdk/wren/language/
+// designer's (Name) row, the Outline's and Project Explorer's F2, a command's
+// Name. The Wren language service plans it (sdk/wren/language/
 // symbols.ts: every reference across the forms and modules, handlers named
 // after a control, `Forms.Book.names`, M2's naming rules); this file applies
 // the plan:
@@ -9,7 +9,7 @@
 //   - each file's edits land in that file's open code editor as one named
 //     step ("Rename names → people"), or through the store when its tab is
 //     closed;
-//   - the designer follows: a control's, a menu item's or the form's name,
+//   - the designer follows: a control's, command's, popup's or the form's name,
 //     a module's name, and shared-handler assignments of a renamed method;
 //   - every piece is linked (sdk/lib/history/linked.ts), so ONE undo anywhere —
 //     the Code tab, the designer, the History panel — restores all of it.
@@ -33,7 +33,7 @@ import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
 import type { Position, RenamePlan, SymbolInfo, TextEdit } from "../../sdk/wren/language/types.ts";
 import { userControlEventClass } from "../../sdk/wren/runtime/controls/user-control.ts";
 import { editorEdits } from "../../sdk/wren/language/edits.ts";
-import { commandById } from "../../sdk/wren/runtime/command-model.ts";
+import { commandById, popupById } from "../../sdk/wren/runtime/command-model.ts";
 import { parseFormulaUnit } from "./formula-units.ts";
 import { trayItemById } from "../../sdk/wren/runtime/form-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
@@ -307,10 +307,11 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
           name,
         );
       const control = doc.controls.find((c) => c.id === objectId);
-      const menu = control ? null : commandById(doc, objectId);
+      const command = control ? null : commandById(doc, objectId);
+      const popup = control || command ? undefined : popupById(doc, objectId);
       // A tray item is a member of the form like a control (F16 § 4).
-      const tray = control || menu ? undefined : trayItemById(doc, objectId);
-      const old = control?.name ?? menu?.name ?? tray?.name;
+      const tray = control || command || popup ? undefined : trayItemById(doc, objectId);
+      const old = control?.name ?? command?.name ?? popup?.name ?? tray?.name;
       if (old === undefined) return null;
       const ref = controlRef(formId, objectId);
       return renameSymbol(

@@ -83,6 +83,10 @@ export const membersCommand = (o: M.Command): ClassImpl<typeof D.Command> => {
         const r = o.getChildren();
         return r.map((x) => wrapCommand.wrap(x));
       },
+      tag: (a, _c) => {
+        o.tag(a.value);
+      },
+      getTag: (_a, _c) => o.getTag(),
       run: (_a, _c) => o.run(),
       menuItem: (a, _c) => {
         const r = o.menuItem(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));

@@ -152,7 +152,7 @@ export function parseTabId(id: string): ProjectTab | null {
 
 /** What a project's renames go through (refactor.ts's WrenchRefactor). */
 export interface RenameEngine {
-  /** A control, a menu item, or the form itself (objectId ""). */
+  /** A control, command, popup, or the form itself (objectId ""). */
   renameObject(formId: string, objectId: string, name: string): string | null;
   renameModule(moduleId: string, name: string): string | null;
 }
@@ -1145,14 +1145,23 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     format: (id) => now().format(id),
     formatEnabled: (id) => now().formatEnabled(id),
     nudge: (key) => now().nudge(key),
-    menus: read((x) => x.menus),
-    addMenu: (parent, index) => now().addMenu(parent, index),
-    deleteMenus: (ids) => now().deleteMenus(ids),
-    moveMenu: (id, parent, index) => now().moveMenu(id, parent, index),
-    stepMenu: (id, step) => now().stepMenu(id, step),
-    canStepMenu: (id, step) => now().canStepMenu(id, step),
-    setMenuProp: (id, key, value) => now().setMenuProp(id, key, value),
-    ensureMenuHandler: (id) => now().ensureMenuHandler(id),
+    commands: read((x) => x.commands),
+    addCommand: (parent, index) => now().addCommand(parent, index),
+    deleteCommands: (ids) => now().deleteCommands(ids),
+    moveCommand: (id, parent, index) => now().moveCommand(id, parent, index),
+    stepCommand: (id, step) => now().stepCommand(id, step),
+    canStepCommand: (id, step) => now().canStepCommand(id, step),
+    setCommandProp: (id, key, value) => now().setCommandProp(id, key, value),
+    ensureCommandHandler: (id) => now().ensureCommandHandler(id),
+    titleCommands: read((x) => x.titleCommands),
+    setTitleCommands: (names) => now().setTitleCommands(names),
+    toolbar: read((x) => x.toolbar),
+    setToolbar: (spec) => now().setToolbar(spec),
+    popups: read((x) => x.popups),
+    addPopup: () => now().addPopup(),
+    setPopupItems: (id, items) => now().setPopupItems(id, items),
+    renamePopup: (id, name) => now().renamePopup(id, name),
+    deletePopup: (id) => now().deletePopup(id),
     selectOnly: (id) => now().selectOnly(id),
     outline: read((x) => x.outline),
     renameObject: (id, name) => now().renameObject(id, name),

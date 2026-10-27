@@ -784,25 +784,25 @@ describe("named history steps", () => {
     expect(store.doc.get().controls).toHaveLength(1);
   });
 
-  test("menu edits are named History steps; undo and redo them", () => {
+  test("command edits are named History steps; undo and redo them", () => {
     const store = createWrenchStore(blankForm());
-    const file = store.addMenu(null, 0)!;
-    store.setMenuProp(file, "text", "File");
-    const open = store.addMenu(file, 0)!;
-    store.setMenuProp(open, "text", "Open");
-    store.setMenuProp(open, "shortcut", "ctrl+o");
-    store.setMenuProp(open, "checked", true);
-    const save = store.addMenu(file, 1)!;
-    store.stepMenu(save, "up");
-    store.deleteMenus([save]);
+    const file = store.addCommand(null, 0)!;
+    store.setCommandProp(file, "text", "File");
+    const open = store.addCommand(file, 0)!;
+    store.setCommandProp(open, "text", "Open");
+    store.setCommandProp(open, "shortcut", "ctrl+o");
+    store.setCommandProp(open, "checked", true);
+    const save = store.addCommand(file, 1)!;
+    store.stepCommand(save, "up");
+    store.deleteCommands([save]);
     expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
-      "Add command newCommand",
+      "Add Command newCommand",
       "newCommand Text → File",
-      "Add command fileNewCommand",
+      "Add Command fileNewCommand",
       "fileNewCommand Text → Open",
       "fileOpen Shortcut → Ctrl+O",
       "fileOpen Checked → true",
-      "Add command fileNewCommand",
+      "Add Command fileNewCommand",
       "Move up fileNewCommand",
       "Delete fileNewCommand",
     ]);
@@ -815,28 +815,111 @@ describe("named history steps", () => {
     store.history.redo();
     expect(store.doc.get().commands).toHaveLength(2);
     // A refused value is a message, not a step.
-    expect(store.setMenuProp(open, "shortcut", "Q")).toMatch(/Ctrl or Alt/);
+    expect(store.setCommandProp(open, "shortcut", "Q")).toMatch(/Ctrl or Alt/);
     expect(store.history.timeline().steps).toHaveLength(9);
   });
 
-  test("a menu item's handler is wired, not named; a control can't take its name", () => {
+  test("a command's handler is wired, not named; a control can't take its name", () => {
     const store = createWrenchStore(blankForm());
-    const id = store.addMenu(null, 0)!;
-    store.setMenuProp(id, "name", "item");
-    // View Code wires the item's Click to a new method and writes it, typed.
-    expect(store.ensureMenuHandler(id)).not.toBeNull();
-    expect(store.doc.get().commands[0]!.handler).toBe("itemClick");
-    expect(store.doc.get().code).toContain("  itemClick(e as MenuClickEvent) {");
-    // Renaming the item leaves the method alone.
-    store.setMenuProp(id, "name", "quit");
-    expect(store.doc.get().commands[0]!.handler).toBe("itemClick");
+    const id = store.addCommand(null, 0)!;
+    store.setCommandProp(id, "name", "item");
+    // View Code wires the command's Run to a new method and writes it, typed.
+    expect(store.ensureCommandHandler(id)).not.toBeNull();
+    expect(store.doc.get().commands[0]!.handler).toBe("itemRun");
+    expect(store.doc.get().code).toContain("  itemRun(e as CommandRunEvent) {");
+    expect(store.doc.get().code).toContain('import "gui/commands" for CommandRunEvent');
+    // Renaming the command leaves the method alone.
+    store.setCommandProp(id, "name", "quit");
+    expect(store.doc.get().commands[0]!.handler).toBe("itemRun");
     expect(store.doc.get().code).not.toContain("quit");
     store.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     const button = store.doc.get().controls[0]!.id;
     expect(store.renameObject(button, "quit")).toMatch(/command/);
     // Found the next time, not written again.
-    expect(store.ensureMenuHandler(id)).not.toBeNull();
-    expect(store.doc.get().code.match(/itemClick/g)).toHaveLength(1);
+    expect(store.ensureCommandHandler(id)).not.toBeNull();
+    expect(store.doc.get().code.match(/itemRun/g)).toHaveLength(1);
+  });
+
+  test("Events for a command: ensureHandler(name, Run) wires and writes the same stub", () => {
+    const store = createWrenchStore(blankForm());
+    const id = store.addCommand(null, 0)!;
+    store.setCommandProp(id, "name", "save");
+    expect(store.eventObjects.get().find((o) => o.name === "save")).toMatchObject({
+      events: ["Run"],
+      samples: { Run: "CommandRunEvent" },
+    });
+    expect(store.ensureHandler("save", "Run")).not.toBeNull();
+    expect(store.doc.get().commands[0]!.handler).toBe("saveRun");
+    expect(store.doc.get().code).toContain("saveRun(e as CommandRunEvent)");
+  });
+
+  test("deleting a command drops it from the toolbar, title list and popups in one step", () => {
+    const store = createWrenchStore(blankForm());
+    const a = store.addCommand(null, 0)!;
+    store.setCommandProp(a, "name", "open");
+    const b = store.addCommand(null, 1)!;
+    store.setCommandProp(b, "name", "save");
+    const popup = store.addPopup()!;
+    store.setPopupItems(popup, ["open", "separator", "save"]);
+    expect(store.setToolbar({ entries: ["open", "save"], labels: "icons" })).toBe(true);
+    expect(store.setTitleCommands(["save", "separator", "open"])).toBe(true);
+    const before = store.history.timeline().steps.length;
+    expect(store.deleteCommands([a])).toBe(true);
+    expect(store.history.timeline().steps).toHaveLength(before + 1);
+    expect(store.toolbar.get().entries).toEqual(["save"]);
+    expect(store.titleCommands.get()).toEqual(["save", "separator"]);
+    expect(store.popups.get()[0]!.items).toEqual(["separator", "save"]);
+    store.history.undo();
+    expect(store.toolbar.get().entries).toEqual(["open", "save"]);
+    expect(store.popups.get()[0]!.items).toEqual(["open", "separator", "save"]);
+  });
+
+  test("renaming a command or popup follows into the toolbar, title list and popups", () => {
+    const store = createWrenchStore(blankForm());
+    const a = store.addCommand(null, 0)!;
+    store.setCommandProp(a, "name", "open");
+    const popup = store.addPopup()!;
+    store.setPopupItems(popup, ["open"]);
+    store.setToolbar({ entries: ["open"], labels: "icons" });
+    store.setTitleCommands(["open"]);
+    expect(store.setCommandProp(a, "name", "openFile")).toBeNull();
+    expect(store.toolbar.get().entries).toEqual(["openFile"]);
+    expect(store.titleCommands.get()).toEqual(["openFile"]);
+    expect(store.popups.get()[0]!.items).toEqual(["openFile"]);
+    expect(store.renamePopup(popup, "context")).toBeNull();
+    expect(store.popups.get()[0]!.name).toBe("context");
+    // A control cannot take a popup's name, nor a popup a command's.
+    expect(store.renamePopup(popup, "openFile")).toMatch(/command/);
+    expect(store.history.timeline().steps.at(-1)!.label).toBe("Rename popup → context");
+  });
+
+  test("toolbar, title list and popup edits are single named steps; unchanged is no step", () => {
+    const store = createWrenchStore(blankForm());
+    const a = store.addCommand(null, 0)!;
+    store.setCommandProp(a, "name", "go");
+    const base = store.history.timeline().steps.length;
+    expect(store.setToolbar({ entries: ["go"], labels: "icons-and-text" })).toBe(true);
+    expect(store.setToolbar({ entries: ["go"], labels: "icons-and-text" })).toBe(false);
+    expect(store.setTitleCommands(["go"])).toBe(true);
+    expect(store.setTitleCommands(["go"])).toBe(false);
+    const popup = store.addPopup()!;
+    expect(store.setPopupItems(popup, ["go"])).toBe(true);
+    expect(store.setPopupItems(popup, ["go"])).toBe(false);
+    expect(store.deletePopup(popup)).toBe(true);
+    expect(
+      store.history
+        .timeline()
+        .steps.slice(base)
+        .map((s) => s.label),
+    ).toEqual(["Toolbar", "Title List", "Add Popup popup", "Edit Popup popup", "Delete popup"]);
+    expect(store.popups.get()).toEqual([]);
+    store.history.undo();
+    expect(store.popups.get()).toHaveLength(1);
+    // A read-only copy edits none of it.
+    store.readOnly.set(true);
+    expect(store.setToolbar({ entries: [], labels: "icons" })).toBe(false);
+    expect(store.setTitleCommands([])).toBe(false);
+    expect(store.addPopup()).toBeNull();
   });
 });
 

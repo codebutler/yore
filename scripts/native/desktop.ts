@@ -1285,6 +1285,10 @@ export async function startNativeDesktop(options: {
         async readText() {
           return renderer.window.readClipboardText();
         },
+        // A Paste command keeps formatting, as the paste key does.
+        async readHtml() {
+          return renderer.window.readClipboardHtml();
+        },
         async writeText(text) {
           return renderer.window.writeClipboardText(text);
         },

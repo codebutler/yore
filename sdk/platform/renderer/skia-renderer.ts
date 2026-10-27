@@ -1015,6 +1015,7 @@ export class SkiaTree {
   #pictureOrigin = { left: 0, top: 0 };
   #pictureMisses = 0;
   #pictureStale = true;
+  #bulkPictureHold: { since: number; frames: number } | null = null;
   #paintRevision = 0;
   #layoutRevision = 0;
 
@@ -1062,12 +1063,30 @@ export class SkiaTree {
   #pictureExtents: Map<WidgetId, PaintExtent> | null = null;
   #pictureIndex: PaintExtentIndex | null = null;
   #pictureSceneNodes: Map<WidgetId, Pick<SceneNode, "state" | "children">> | null = null;
+  /** Parents whose last presented picture had a large child list. Detached
+   *  nodes can remain retained, so the changed-ID count alone misses a clear. */
+  readonly #pictureLargeChildren = new Set<WidgetId>();
   #layoutDamageIds: Set<WidgetId> | null = null;
   #pictureFullLayoutRevision = 0;
   #pictureSnapshotGeneration = 0;
   /** Only atlas variants sampled by this window can invalidate its raster. */
   #pictureAtlasVersions = new Map<string, number>();
   #pictureAtlasCheckedRevision = 0;
+
+  #rememberLargeChildren(changed?: ReadonlySet<WidgetId> | null): void {
+    if (changed === undefined || changed === null) {
+      this.#pictureLargeChildren.clear();
+      this.scene.walk((node) => {
+        if (node.children.length > 128) this.#pictureLargeChildren.add(node.id);
+      });
+      return;
+    }
+    for (const id of changed) {
+      if (this.scene.has(id) && this.scene.get(id).children.length > 128)
+        this.#pictureLargeChildren.add(id);
+      else this.#pictureLargeChildren.delete(id);
+    }
+  }
 
   /** Index a completed picture in the next task, off its recording frame.
    * A patch that beats this task takes the safe full-record fallback. */
@@ -1423,6 +1442,50 @@ export class SkiaTree {
       this.#drawCachedPicture(canvas);
       return;
     }
+    const previousScene = (this.#pictureInputs as { scene?: number } | null)?.scene;
+    const sceneChanges =
+      previousScene === undefined ? undefined : this.scene.changesSince(previousScene);
+    // A truncated change log is the largest kind of backlog, not an empty one.
+    const bulkChange =
+      sceneChanges !== undefined &&
+      (sceneChanges === null ||
+        sceneChanges.size > 128 ||
+        [...sceneChanges].some(
+          (id) =>
+            this.#pictureLargeChildren.has(id) ||
+            (this.scene.has(id) && this.scene.get(id).children.length > 128),
+        ));
+    const pendingBulkLayout =
+      bulkChange && this.layout instanceof ThreadedSceneLayout && !this.layout.current;
+    if (pendingBulkLayout) {
+      const canHold =
+        this.cachedPicture &&
+        !this.#pictureStale &&
+        !this.motionActive &&
+        !this.painter.animating &&
+        this.windowMirrors.size === 0 &&
+        pictureCachingEnabled();
+      const now = performance.now();
+      if (canHold) {
+        const hold = (this.#bulkPictureHold ??= { since: now, frames: 0 });
+        if (hold.frames < 8 && now - hold.since < 250) {
+          // Show the last complete picture for at most a few frames while the
+          // worker places new children. A continuously changing window must
+          // eventually present the new scene even if no reply wins a frame.
+          hold.frames++;
+          this.#drawCachedPicture(canvas);
+          return;
+        }
+        noteDamageDebug(this.scene.rootId, "bulk picture hold expired", {
+          frames: hold.frames,
+          ms: Math.round(now - hold.since),
+        });
+      }
+      this.#bulkPictureHold = null;
+      // The hold expired (or this window paints directly): complete the
+      // pending layout before recording, never expose half-restored children.
+      this.exactLayout(() => this.flush());
+    } else this.#bulkPictureHold = null;
     // A threaded window whose first layout has not landed draws nothing yet.
     if (!this.layout.has(this.scene.rootId)) return;
     const rect = this.layout.get(this.scene.rootId).rect;
@@ -1636,6 +1699,7 @@ export class SkiaTree {
           this.#pictureAtlasCheckedRevision = maskCache.atlasRevision;
           if (sceneChange) {
             this.#pictureInputs = plainClone(inputs);
+            this.#rememberLargeChildren(sceneChanges);
             this.#pictureNodes = sceneChange.nodes;
             this.#pictureExtents = sceneChange.extents;
             this.#rememberPictureChrome();
@@ -1652,6 +1716,7 @@ export class SkiaTree {
     }
     if (reuse && sceneChange) {
       this.#pictureInputs = plainClone(inputs);
+      this.#rememberLargeChildren(sceneChanges);
       this.#pictureNodes = sceneChange.nodes;
       this.#pictureExtents = sceneChange.extents;
       this.#rememberPictureChrome();
@@ -1704,7 +1769,28 @@ export class SkiaTree {
         target.scale(scale, scale);
         target.translate(-origin.left, -origin.top);
         const drawnVariants = new Set<string>();
-        maskCache.collectAtlasVariants(drawnVariants, () => paint(target, undefined, true));
+        // A large structural edit invalidates the picture, but its thousands
+        // of offscreen children cannot affect pixels in this backing. Cull
+        // the re-recording against the backing's bounds using the new layout.
+        // The old picture's child index cannot be used: it predates inserts.
+        const cull: PaintCull | undefined = bulkChange
+          ? {
+              rect: {
+                left: origin.left,
+                top: origin.top,
+                right: origin.left + width / scale,
+                bottom: origin.top + height / scale,
+                width: width / scale,
+                height: height / scale,
+              },
+              extent: (id) => this.#paintExtent(id),
+            }
+          : undefined;
+        if (cull)
+          noteDamageDebug(this.scene.rootId, "bulk record cull", {
+            changed: sceneChanges?.size ?? "truncated",
+          });
+        maskCache.collectAtlasVariants(drawnVariants, () => paint(target, cull, true));
         this.cachedPicture = backing.makeImageSnapshot();
         this.#pictureContext = context;
         this.#pictureStale = false;
@@ -1712,6 +1798,7 @@ export class SkiaTree {
         this.#pictureScale = scale;
         this.#rememberPictureChrome();
         this.#pictureInputs = plainClone(inputs);
+        this.#rememberLargeChildren();
         this.#pictureAtlasVersions = new Map(
           [...drawnVariants].map((variant) => [variant, maskCache.atlasVersion(variant)]),
         );
@@ -2125,7 +2212,7 @@ export class SkiaTree {
     this.painter.drawMask = (id, canvas, rect, color) => this.masks.draw(id, canvas, rect, color);
     this.painter.scrollMetrics = (id) => {
       const offset = this.scrollPosition(id);
-      return { ...this.scrollMetrics(id), scrollLeft: offset.left, scrollTop: offset.top };
+      return { ...this.#paintScrollMetrics(id), scrollLeft: offset.left, scrollTop: offset.top };
     };
     this.painter.terminal = (id) => (this.isTerminal(id) ? this.terminal(id) : null);
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
@@ -3018,6 +3105,15 @@ export class SkiaTree {
    *  container's whole subtree; the painter asks every frame (#2026). */
   readonly #scrollMetrics = new Map<WidgetId, { key: string; metrics: ScrollerBox }>();
 
+  #paintScrollMetrics(id: WidgetId): ScrollerBox {
+    if (this.layout instanceof ThreadedSceneLayout && !this.layout.current) {
+      // Paint still shows the prior layout while its worker answer is pending.
+      // Commands and scroll input need current bounds and may settle instead.
+      return this.#scrollMetrics.get(id)?.metrics ?? Object.freeze(this.#measureScroll(id, true));
+    }
+    return this.scrollMetrics(id);
+  }
+
   scrollMetrics(id: WidgetId): ScrollerBox {
     let offsets = "";
     for (const [scroller, offset] of this.scrollOffsets)
@@ -3031,7 +3127,7 @@ export class SkiaTree {
     return metrics;
   }
 
-  #measureScroll(id: WidgetId): ScrollerBox {
+  #measureScroll(id: WidgetId, skipPending = false): ScrollerBox {
     const item = this.layout.get(id),
       offset = this.scrollOffsets.get(id);
     // The client box: content scrolls beside the bars, never under them.
@@ -3053,6 +3149,9 @@ export class SkiaTree {
     // Project each descendant once. An axis stops at its own nested scroll
     // container, but the other axis may still need to visit its children.
     const visit = (childId: WidgetId, x: boolean, y: boolean) => {
+      // Paint may use the prior shown layout while the worker places newly
+      // attached children; command reads instead demand their current boxes.
+      if (skipPending && !this.layout.has(childId)) return;
       const child = this.layout.get(childId);
       if (child.layout.hidden) return;
       // Transforms can extend scrollable overflow but cannot shrink its

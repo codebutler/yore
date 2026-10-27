@@ -313,7 +313,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
         this.#waiting = request;
       } else this.#post(request);
     }
-    if (this.#exact > 0 && !this.current) this.#settle("exact read");
+    if (this.#exact > 0 && !this.current) this.#settle("exact read", caller());
     this.stats.mainMs += performance.now() - started;
   }
 
@@ -661,7 +661,7 @@ export function sceneSnapshot(scene: RetainedScene): RenderSnapshot {
  *  the threaded path does not yet serve from the shown layout. */
 function caller(): string {
   if (!layoutThreadTracing()) return "";
-  const frames = new Error().stack?.split("\n").slice(3, 7) ?? [];
+  const frames = new Error().stack?.split("\n").slice(3, 22) ?? [];
   return ` from ${frames.map((frame) => frame.trim().replace(/^at /, "")).join(" < ")}`;
 }
 

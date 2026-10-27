@@ -1,0 +1,21 @@
+blog/2026-10-27-the-queue-behind-the-keystroke.md
+  s_af948f00a71d49::t_f0d7a8cf79b886 1-27
+blog/assets/the-queue-behind-the-keystroke/queue-time.svg
+  s_af948f00a71d49::t_f0d7a8cf79b886 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b944f9b028bcf0b31391c13f32b05520765e0ee3",
+  "prompts": {},
+  "sessions": {
+    "s_af948f00a71d49": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b68-5043-7cf2-89c1-d8247b41cae8",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

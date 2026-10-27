@@ -1032,8 +1032,9 @@ export class Window extends WindowBody {
   }
 
   /** The frame's key handler: the app's (`onKey`), then — when nothing in
-   *  the window has the focus — the commands, for a key the content did not
-   *  hear as a root stroke (a command that ran from it consumed the key). */
+   *  the window has the focus — the commands. Only the fallback path reaches
+   *  this first: normally the content hears the key as a root stroke and a
+   *  command on the chord runs before `onKey` (and consumes the key). */
   #frameKeys(handler: WindowKeyHandler | null): WindowKeyHandler | null {
     if (!this.#commandKeys) return handler;
     return (info) => {
@@ -1845,8 +1846,9 @@ export class Window extends WindowBody {
   #keyHandler: WindowKeyHandler | null = null;
 
   /**
-   * Hears every key pressed while the window is active, before its content
-   * does; `consume()` takes the key. null removes the handler. A view's
+   * Hears every key pressed while the window is active that its content and
+   * the window's commands did not take (a command's chord runs first, focused
+   * or not); `consume()` takes the key. null removes the handler. A view's
    * `cx.bindKeys` keymap is usually what you want; this is the raw hook.
    *
    * @example

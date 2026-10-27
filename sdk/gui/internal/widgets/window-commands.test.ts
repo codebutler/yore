@@ -366,3 +366,52 @@ test("with nothing inside focused, the window's frame runs the commands", () => 
   void renderer;
   environment.dispose?.();
 });
+
+test("a command and Window.onKey on one chord: the command runs once, onKey never hears it", () => {
+  // Focused: the command runs while the key bubbles.
+  const focused = setup();
+  let runs = 0;
+  const heard: string[] = [];
+  focused.win.addCommand(new Command("go", "Go").shortcut("mod+p").onRun(() => void runs++));
+  focused.win.onKey((key) => {
+    heard.push(key.key);
+  });
+  press(focused.renderer, focused.button.id, "p", { ctrl: true });
+  expect(runs).toBe(1);
+  expect(heard).toEqual([]);
+  focused.mounted.dispose();
+
+  // Nothing focused: the content hears the key as a root stroke first.
+  const { keyboard, environment } = brokerEnvironment();
+  const win = new Window({ frame: { name: "window-commands-collision" } });
+  win.child(new Button("Go"));
+  let unfocusedRuns = 0;
+  const unfocusedHeard: string[] = [];
+  win.addCommand(new Command("go", "Go").shortcut("mod+p").onRun(() => void unfocusedRuns++));
+  win.onKey((key) => {
+    unfocusedHeard.push(key.key);
+  });
+  environment.mount(win);
+  win.setVisibility(true);
+  windowSystem(win).selectInputLead(true);
+  keyboard.dispatch({
+    kind: "down",
+    key: "p",
+    code: "KeyP",
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: true,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault() {},
+    stopPropagation() {},
+    consume() {},
+  });
+  expect(unfocusedRuns).toBe(1);
+  expect(unfocusedHeard).toEqual([]);
+  environment.dispose?.();
+});

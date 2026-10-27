@@ -210,7 +210,10 @@ text). An app command on a chord an editor uses itself (⌘F, ⌘B, ⌘/…) tak
 that chord FROM the editor: a focused text widget keeps only the standard
 editing chords (⌘C/X/V/A/Z, ⇧⌘Z) for itself (`claimEditingKeys`), so any other
 chord the window binds runs the window's command first. Pick a chord the
-focused editors do not use, or make the command the editor's own.
+focused editors do not use, or make the command the editor's own. A window's
+commands answer a key before `Window.onKey` and before unlabeled `cx.bindKeys`
+bindings, whether or not anything is focused, so a command and a raw key
+binding must not share a chord.
 
 **System commands are the window system's.** The window system registers its
 commands (`window.*`, `edit.*`, `toolbar.*`, `doc.*`) with

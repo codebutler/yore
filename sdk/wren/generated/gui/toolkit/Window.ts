@@ -561,7 +561,7 @@ export const Window = defineClass("Window", {
     ),
     Key: event(
       { e: t.value(WindowKeySample) },
-      "Hears every key pressed while the window is active, before its content does; `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.",
+      "Hears every key pressed while the window is active that its content and the window's commands did not take (a command's chord runs first, focused or not); `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.",
     ),
     GeometryChange: event(
       { e: t.value(WindowFrameRect) },

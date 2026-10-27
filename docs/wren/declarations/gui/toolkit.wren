@@ -3242,8 +3242,9 @@ class Window is Widget {
   // it (false): another window was clicked, or it was minimized or closed.
   onActiveChange(fn as Fn(WindowActiveChangeEvent))
 
-  // Hears every key pressed while the window is active, before its content
-  // does; `consume()` takes the key. null removes the handler. A view's
+  // Hears every key pressed while the window is active that its content and
+  // the window's commands did not take (a command's chord runs first, focused
+  // or not); `consume()` takes the key. null removes the handler. A view's
   // `cx.bindKeys` keymap is usually what you want; this is the raw hook.
   onKey(fn as Fn(WindowKeySample))
 

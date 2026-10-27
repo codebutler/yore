@@ -74,7 +74,9 @@ export class WindowFrameNode extends Widget {
     return this.#content;
   }
 
-  /** The handler that hears the window's keys before its content (null: none). */
+  /** The window's key handler (null: none). The content hears a key first, as a
+   *  stroke, so a window command on the chord runs before this handler; the
+   *  handler hears only a key no command or focused widget took. */
   setKeyHandler(handler: WindowKeyHandler | null): void {
     this.setWindowKeyHandler(handler);
   }

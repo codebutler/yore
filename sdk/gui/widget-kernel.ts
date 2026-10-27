@@ -1659,7 +1659,8 @@ export class WidgetNode {
 
   #windowKeyHandler: WindowKeyHandler | null = null;
 
-  /** The handler that hears this window root's keys before its content. */
+  /** The handler for this window root's keys. The content hears a key first
+   *  (commands run from it), so this hears only a key nothing there took. */
   protected setWindowKeyHandler(handler: WindowKeyHandler | null): this {
     this.#windowKeyHandler = handler;
     return this;

@@ -1,12 +1,16 @@
 // In a SW-controlled desktop, call run() through agent-browser eval. Measures
 // clipboard capture, including the full-source payload, without loading Page.
-export async function run(strategy = "worker") {
+export async function run(strategy = "worker", renderer = "dom") {
   const { writeRichClipboard } = await import("/sdk/platform/renderer/dom/rich-text-clipboard.ts");
   const { buildRichTextProjection } =
     await import("/sdk/platform/renderer/dom/rich-text-projection.ts");
   const { richRenderedText } = await import("/sdk/platform/renderer/rich-rendered-text.ts");
   const { isRichEmbed } = await import("/sdk/platform/renderer/rich-text-embeds.ts");
   const { prepareCopiedRichText } = await import("/sdk/platform/clipboard.ts");
+  const { admitRichHtmlTree } = await import("/sdk/platform/renderer/rich-text-html.ts");
+  const { wordProcessorPolicy } = await import("/sdk/platform/renderer/rich-text-policy.ts");
+  const { prepareRichClipboardPayload, richClipboardShouldOffload } =
+    await import("/sdk/platform/renderer/rich-clipboard-payload.ts");
   const ns = "http://www.w3.org/1999/xhtml";
   const editor = document.createElement("div");
   const wrapper = document.createElement("div");
@@ -56,9 +60,32 @@ export async function run(strategy = "worker") {
       throw error;
     });
   };
+  const writeSkia = (owner, _editor, cut) => {
+    const write = async (fragment, signal) => {
+      const payload =
+        strategy === "legacy" || !richClipboardShouldOffload(fragment.offsetText.length)
+          ? {
+              text: richRenderedText(fragment.root, isRichEmbed),
+              html: admitRichHtmlTree(
+                fragment.root,
+                wordProcessorPolicy(() => true),
+              ).html,
+            }
+          : await prepareRichClipboardPayload(fragment.root, "skia", signal);
+      const { text, html } = prepareCopiedRichText(payload.text, payload.html);
+      written = {
+        getType: async (type) => new Blob([type === "text/plain" ? text : html], { type }),
+      };
+    };
+    return cut ? owner.cutInput(write) : owner.copyInput(write);
+  };
   try {
     for (const length of [1024, 1_048_576, 10_485_760]) {
-      const source = `${"x".repeat(length - 3)}END`;
+      const unit = "lorem & ipsum dolor sit amet  ";
+      const source =
+        renderer === "skia"
+          ? `${unit.repeat(Math.ceil(length / unit.length)).slice(0, length - 3)}END`
+          : `${"x".repeat(length - 3)}END`;
       const root = {
         nodeType: 11,
         namespace: null,
@@ -81,6 +108,14 @@ export async function run(strategy = "worker") {
           },
         ],
       };
+      const expectedText = renderer === "skia" ? richRenderedText(root, isRichEmbed) : source;
+      const expectedHtml =
+        renderer === "skia"
+          ? admitRichHtmlTree(
+              root,
+              wordProcessorPolicy(() => true),
+            ).html
+          : `<p>${source}</p>`;
       const fragment = { root, offsetText: source, revision: 1 };
       let deleted = false;
       const owner = {
@@ -116,19 +151,23 @@ export async function run(strategy = "worker") {
         requestAnimationFrame(frame);
         await new Promise((resolve) => requestAnimationFrame(resolve));
         const started = performance.now();
-        await (strategy === "legacy" ? writeLegacy : writeRichClipboard)(owner, editor, cut);
+        await (
+          renderer === "skia" ? writeSkia : strategy === "legacy" ? writeLegacy : writeRichClipboard
+        )(owner, editor, cut);
         const wallMs = performance.now() - started;
         const ended = performance.now();
         await new Promise((resolve) => requestAnimationFrame(resolve));
         active = false;
         await new Promise((resolve) => setTimeout(resolve, 0));
         observer.disconnect();
-        const activeTasks = tasks.filter((task) => task.start >= started && task.start <= ended);
+        const activeTasks = tasks.filter(
+          (task) => task.start < ended && task.start + task.duration > started,
+        );
         const [text, html] = await Promise.all([
           written.getType("text/plain").then((blob) => blob.text()),
           written.getType("text/html").then((blob) => blob.text()),
         ]);
-        if (text !== source || html !== `<p>${source}</p>`)
+        if (text !== expectedText || html !== expectedHtml)
           throw new Error(`clipboard bytes differ for ${length} ${cut ? "cut" : "copy"}`);
         if (cut !== deleted) throw new Error("cut committed before publication");
         results.push({
@@ -158,6 +197,7 @@ export async function run(strategy = "worker") {
   }
   return {
     strategy,
+    renderer,
     results,
     environment: {
       cores: navigator.hardwareConcurrency,

@@ -1,0 +1,113 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 43,410-412,932-941,955-957,981,983-984,986,1155-1239
+  s_ca1b4167c58db2::t_a33b545a187ba6 1240
+sdk/system/dialog/internal/file-picker.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 436,443-453
+sdk/gui/internal/list-typeahead.test.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-13
+sdk/gui/internal/widgets/repeater.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 17,61-74,116-129,143-146,151-152,162-163,166-335,343,393-399,413-423,432-438,447-458,470,472-478
+shell/file-manager/folder-view.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 485-489,522-525
+blog/2026-10-26-the-rows-that-were-not-there.md
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-29
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 10,35-92
+  s_ca1b4167c58db2::t_5ebb3e676936fe 93
+sdk/gui/widget-kernel.test.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 75-98
+sdk/gui/internal/widgets/sidebar.test.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-75
+sdk/gui/internal/widgets/column-browser.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 11,91,138,296,308-338,358,377-392,407,424-425,435,444,466-468
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 8,74,107,149
+sdk/gui/internal/widgets/column-browser.test.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 4,66-106
+  s_ca1b4167c58db2::t_f6e61b54a72ef8 107
+sdk/gui/internal/widgets/dock-layout.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 6,99-112,546,576,618,874,880
+blog/2026-10-26-where-the-skia-hop-went.md
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-118
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 56-169
+sdk/gui/internal/widgets/icon-grid.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 4,12,99-100,107-108,111-112,116-117,121-133,140-141,194-203,218,256-264,268-271,279,283,303,305-307,310-318,322-446,477-506,512,567-637,640-664,668,676-680,682-687,692,724,733,743-745,774,781,862-865
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_ca1b4167c58db2::t_5ecd135a716cc0 935-957
+sdk/gui/internal/widgets/repeater.test.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 43-98
+sdk/platform/renderer/skia-display-list.test.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-178
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 91-94,96-100,144-145,149-151,187,189-191,452,457-464
+docs/wren/SIGNATURES.md
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1671,1679,2128-2133
+  s_ca1b4167c58db2::t_739bfe09d81892 2134-2135
+sdk/platform/renderer/skia-api.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 214-216,256,302-315
+  s_ca1b4167c58db2::t_4d7407b2db6f90 316
+docs/wren/declarations/gui/lists.wren
+  s_ca1b4167c58db2::t_5ecd135a716cc0 463-466,490-493,1586-1594
+  s_ca1b4167c58db2::t_00e204be8cd89e 1595-1599
+sdk/gui/widget-kernel.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 2433-2439
+sdk/system/documents/internal/document-dialog.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 216,220-233
+sdk/wren/generated/gui/lists/index.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 44,100,118,162
+sdk/wren/generated/gui/lists/IconGrid.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 11,116-120,164-167
+docs/collection-windowing.md
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-11
+sdk/gui/internal/widgets/document-tabs.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 37,200
+sdk/gui/internal/widgets/tool-palette.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 51,285-289
+blog/2026-10-26-video-without-a-dom-window.md
+  s_ca1b4167c58db2::t_5ecd135a716cc0 106-119
+sdk/gui/internal/list-typeahead.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-27
+sdk/platform/renderer/widget-huge-input-exemptions.ts
+  s_ca1b4167c58db2::t_08c9499b350e69 13
+  s_ca1b4167c58db2::t_5ecd135a716cc0 8
+sdk/gui/internal/shadow-tree.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 150-160,209,215-216
+sdk/platform/renderer/widget-huge-input.test.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 9,11,13,365-431,433-457,460-520,523-528,530,532,534-541
+  s_ca1b4167c58db2::t_cb5d766f26ba05 459
+sdk/wren/generated/gui/lists/IconGridTileNeededEvent.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-23
+sdk/wren/generated/gui/lists/host.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 344,363-367
+sdk/gui/internal/widgets/segmented.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 16,145,191,235
+sdk/gui/internal/widgets/borrowed-content-box.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-15
+sdk/gui/internal/widgets/structural-input-limit-error.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-15
+sdk/gui/internal/widgets/property-grid.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 78,82,392,396-402,439-442,607,713,734,758-762,768,771-841,865-874,903,1085-1089,1098,1132,1710,1716
+sdk/gui/internal/widgets/sidebar.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 6,8,78-79,94,98-102,104-108,115,117-149,234-239,241-243,245
+sdk/gui/internal/widgets/structural-input-limit-error.test.ts
+  s_ca1b4167c58db2::t_5ecd135a716cc0 1-38
+apps/help/sdk-index.json
+  s_ca1b4167c58db2::t_65cdfbfe0c9722 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "422b70d32f2d5b810515b98bac016c0370b7e049",
+  "prompts": {},
+  "sessions": {
+    "s_ca1b4167c58db2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a0f-0a63-7193-b2a6-2da84001e92e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

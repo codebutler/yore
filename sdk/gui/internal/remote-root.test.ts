@@ -531,18 +531,37 @@ test("the worker's window mirrors main's frame state", async () => {
 test("a widget edited while detached paints its snapshot state when it comes back", async () => {
   const h = harness({ name: "detached" });
   const button = new Button("before");
+  let presses = 0;
+  widgetKernel(button).onPressEvent(() => void presses++);
   h.remote.child(button);
   await h.settle();
   const shadow = h.shadowOf(button.id);
   h.remote.remove(button);
   await h.settle();
   expect(h.real.childNodes.length).toBe(0);
+  // The mounted root normally rejects detached ids before the shadow's
+  // capture handler. Call that handler path directly to exercise its own
+  // attachment check, including a stale event already in dispatch.
+  const relayed = () => h.log.filter((entry) => entry === "worker<-events").length;
+  const before = relayed();
+  h.real._dispatch(press(shadow.id), "capture");
+  await h.settle();
+  expect(relayed()).toBe(before);
+  expect(presses).toBe(0);
+  h.real._dispatch(press(999_999 as WidgetId), "capture");
+  await h.settle();
+  expect(relayed()).toBe(before);
+  expect(presses).toBe(0);
   // No root while detached: the write changes only the retained state.
   button.text("after");
   h.remote.child(button);
   await h.settle();
   expect(h.shadowOf(button.id)).toBe(shadow);
   expect(shadow.state.content.text).toBe("after");
+  h.emit(press(shadow.id));
+  await h.settle();
+  expect(relayed()).toBe(before + 1);
+  expect(presses).toBe(1);
   h.dispose();
 });
 

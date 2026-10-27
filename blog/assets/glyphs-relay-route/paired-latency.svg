@@ -12,5 +12,5 @@
   <g fill="#2563eb"><rect x="198" y="104" width="497.9" height="15"/><rect x="198" y="155" width="613.1" height="15"/><rect x="198" y="228" width="549" height="15"/><rect x="198" y="279" width="618.8" height="15"/></g>
   <g font-family="system-ui,sans-serif" font-size="12" fill="#1e293b"><text x="765" y="98">62.50</text><text x="701" y="117">55.32</text><text x="872" y="149">74.40</text><text x="816" y="168">68.12</text><text x="755" y="222">61.24</text><text x="752" y="241">61.00</text><text x="874" y="273">74.63</text><text x="824" y="292">68.75</text></g>
   <rect x="33" y="318" width="13" height="13" fill="#9ca3af"/><text x="54" y="329" font-family="system-ui,sans-serif" font-size="12" fill="#334155">Before</text>
-  <rect x="124" y="318" width="13" height="13" fill="#2563eb"/><text x="145" y="329" font-family="system-ui,sans-serif" font-size="12" fill="#334155">Direct route lookup</text>
+  <rect x="124" y="318" width="13" height="13" fill="#2563eb"/><text x="145" y="329" font-family="system-ui,sans-serif" font-size="12" fill="#334155">Direct route lookup</text><text x="360" y="329" font-family="system-ui,sans-serif" font-size="12" fill="#64748b">Separate runs; differences are observational.</text>
 </svg>

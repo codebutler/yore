@@ -1447,9 +1447,22 @@ this control keeps **two 2,477-tile windows visible** and alternates their
 activation. The paired added numbers compare the worker and main control
 under that same load; they must not be silently substituted for the earlier
 single-window +14.83 / +20.14 ms result. The direct lookup removes a recursive
-walk of the mirrored tree from each worker event's route construction. It
-improves both backends, especially SwiftShader, but falls far short of the
-≤1.5 / ≤4 ms budget. Glyphs remains opt-in.
+walk of the mirrored tree from each worker event's route construction. The
+separate before/after runs show a lower p95 on both backends; SwiftShader's
+paired median also fell, while Metal's +0.24 ms median change is within
+noise. They do **not** establish that the lookup caused those click changes.
+Glyphs remains opt-in, far above the ≤1.5 / ≤4 ms budget.
+
+To time the lookup itself, we ran both algorithms inside each route call on
+the final #2044 head, alternating no browser session or renderer. On Glyphs'
+2,477 initial visibility callbacks, the old DFS visited 6,411,928 nodes and
+took 106.50 ms in total (0.035 ms median, 0.075 ms p95 per event). The mapped
+lookup took 0.57 ms total (both per-event quantiles below the clock's
+reported resolution). On five tile `press` routes, the DFS took 0.010 ms
+median and p95, and the map lookup measured 0–0.005 ms. The lookup change
+has a directly measured benefit for the initial visibility storm. Its
+per-click saving is too small to explain a 7 ms median movement; that
+movement can be run-to-run variation from the dense two-window renderer.
 
 The remaining wait is not worker computation. In a 10-pair Metal trace before
 the lookup change, median input → relay was 50.18 ms, relay → post 7.51 ms,

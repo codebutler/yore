@@ -14,8 +14,17 @@
 // the titlebar does not drag; a press on the titlebar is reported as a value
 // (`onTitlebarPress`) so a designer can select the form, as Visual Studio's
 // does. The client stays fully interactive.
+//
+// The title is drawn as a real window of the look draws it, chevron included:
+// a window's title opens its Command Palette, and the picture shows that it
+// would. A window's toolbar is not in the palette but in a slot between the
+// titlebar and the client, so the preview draws the slot too, with the same
+// builder (`WindowToolbar`, inert) and only while it has something to show —
+// the rule a real window follows. A press on it is `onToolbarPress`.
 
-import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { effect, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { Command } from "../../commands.ts";
+import type { ToolbarLabels } from "../../toolbar-item.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget, type PressSample } from "./widget.ts";
 import { Box } from "./box.ts";
@@ -34,12 +43,34 @@ import {
 import { WindowTitleChevron } from "../window-frame/title-chevron.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { WindowToolbar } from "./window-toolbar.ts";
 
 /** The frame a window wears. `sizable` is the ordinary resizable window;
  *  `fixed` cannot be resized or maximized; `dialog` also has no minimize or
  *  roll-up; `tool` is a compact utility frame with only close and roll-up;
  *  `none` has no titlebar at all. */
 export type WindowFrameBorder = "sizable" | "fixed" | "dialog" | "tool" | "none";
+
+/** What a toolbar entry is: a command's button, or one of the strip's gaps. */
+export type WindowFrameToolbarEntryKind = "command" | "separator" | "space" | "flexible-space";
+
+/** One thing on a previewed toolbar. */
+export interface WindowFrameToolbarEntry {
+  /** A command's text (its tooltip, and its caption in the icons-and-text style). */
+  readonly label: string;
+  /** A command's glyph, or null for none. */
+  readonly icon: string | null;
+  /** A command's button, or a separator or space. */
+  readonly kind: WindowFrameToolbarEntryKind;
+}
+
+/** A toolbar to draw in the frame: its entries in order and how its buttons look. */
+export interface WindowFrameToolbar {
+  /** The strip's entries, left to right. */
+  readonly entries: readonly WindowFrameToolbarEntry[];
+  /** Icons alone, or icons with their text. */
+  readonly labels: ToolbarLabels;
+}
 
 /** A closed description of a window's chrome. Buttons default to shown and
  *  are then limited by the border (a `dialog` never shows maximize). */
@@ -55,10 +86,9 @@ export interface WindowFrameLook {
   readonly maximize?: boolean;
   /** The roll-up button at the titlebar's right. */
   readonly collapse?: boolean;
-  /** A press on the title is reported by `onTitlePress` (where the real
-   *  window opens its Command Palette). Every titled frame but a dialog's
-   *  shows the palette's chevron, on the active window. */
-  readonly titleMenu?: boolean;
+  /** The window's toolbar, drawn between the titlebar and the client while
+   *  it has an entry (a real window draws none for an empty one). */
+  readonly toolbar?: WindowFrameToolbar;
   /** Document title casing and icon. */
   readonly document?: boolean;
   readonly documentIcon?: string;
@@ -126,7 +156,6 @@ function frameOptions(look: WindowFrameLook): WindowFrameOptions {
     name: look.title,
     label: look.title,
     noActivate: true,
-    ...(look.titleMenu ? { titleMenu: true } : {}),
     ...(look.document ? { document: true, documentIcon: look.documentIcon } : {}),
     ...windowFrameFlags(look),
   };
@@ -180,11 +209,19 @@ export class WindowFramePreview extends Box {
   readonly #client: Box;
   readonly #edge: Box;
   #insets: WindowFrameInsets = windowFrameInsets({});
+  /** The metrics the `onInsetsChange` listeners last heard. */
+  #told: WindowFrameInsets = windowFrameInsets({});
   #chrome: WindowChrome = { titlebar: null, resizeHandle: null };
   #label: WindowTitleLabel | null = null;
   #structure = "";
   #onTitlebarPress: ((sample: PressSample) => void) | null = null;
-  #onTitlePress: ((sample: PressSample) => void) | null = null;
+  #onToolbarPress: ((sample: PressSample) => void) | null = null;
+  /** The toolbar to draw (null: none), the slot that holds it and its strip. */
+  #toolbar: WindowFrameToolbar | null = null;
+  #toolbarKey = "null";
+  #slot: Box | null = null;
+  #strip: WindowToolbar | null = null;
+  #slotHeight = 0;
   readonly #onInsets: ((insets: WindowFrameInsets) => void)[] = [];
 
   /** A frame around `client`. */
@@ -203,7 +240,12 @@ export class WindowFramePreview extends Box {
 
   /** The chrome to draw. A title-only change retitles in place. */
   look(look: WindowFrameLook): this {
-    this.#rebuild(look);
+    // The picture's own state is not what a bound look follows.
+    untrack(() => {
+      this.#rebuild(look);
+      this.#drawToolbar(look.toolbar ?? null);
+      this.#place();
+    });
     return this;
   }
 
@@ -225,7 +267,7 @@ export class WindowFramePreview extends Box {
 
   /** The frame's metrics for the current look (see `windowFrameInsets`). */
   getInsets(): WindowFrameInsets {
-    return this.#insets;
+    return this.#insetsNow();
   }
 
   /** The frame's metrics changed with its look (an artboard hosting the
@@ -241,12 +283,10 @@ export class WindowFramePreview extends Box {
     return this;
   }
 
-  /** A press on the title itself while the look has a `titleMenu` — where a
-   *  real window opens its titlebar menu. The sample's bounds are the
-   *  title's, so a designer can anchor its own picture of that menu under
-   *  it. `onTitlebarPress` still hears the same press. */
-  onTitlePress(handler: (sample: PressSample) => void): this {
-    this.#onTitlePress = handler;
+  /** A press on the toolbar strip (its buttons included — they do not act):
+   *  where a designer opens its toolbar's customizer. */
+  onToolbarPress(handler: (sample: PressSample) => void): this {
+    this.#onToolbarPress = handler;
     return this;
   }
 
@@ -254,7 +294,6 @@ export class WindowFramePreview extends Box {
     const structure = JSON.stringify({
       ...windowFrameFlags(look),
       active: look.active !== false,
-      titleMenu: look.titleMenu === true,
       document: look.document === true,
       documentIcon: look.document ? look.documentIcon : undefined,
     });
@@ -276,27 +315,119 @@ export class WindowFramePreview extends Box {
         if (CONTROL_KINDS.has(part.kind)) part.noPointer();
         if (look.active === false && part.kind === "window-title")
           widgetKernel(part).paint(FRAME_INACTIVE_PAINT);
-        // The chevron shows on an active window (nothing hovers a picture).
+        // The chevron shows on an active window (nothing hovers a picture):
+        // every window's title opens its palette.
         if (part instanceof WindowTitleChevron) part.shown(look.active !== false);
-        if (look.titleMenu && part.kind === "window-title")
-          part.cursor("pointer").onClick((sample) => this.#onTitlePress?.(sample));
       }
       if (look.active === false) widgetKernel(titlebar).paint(FRAME_INACTIVE_PAINT);
       titlebar.onClick((sample) => this.#onTitlebarPress?.(sample));
     }
     resizeHandle?.noPointer();
     this.opacity(look.active === false ? FRAME_INACTIVE_OPACITY : 1);
-    this.replaceChildren(
-      [titlebar, this.#client, resizeHandle].filter((part): part is NonNullable<typeof part> =>
-        Boolean(part),
-      ),
-    );
+    this.#place();
     previous.titlebar?.dispose();
     previous.resizeHandle?.dispose();
-    const insets = windowFrameInsets(look);
-    const before = this.#insets;
-    this.#insets = insets;
-    if (JSON.stringify(before) !== JSON.stringify(insets))
-      for (const handler of this.#onInsets) handler(insets);
+    this.#reportInsets(windowFrameInsets(look));
+  }
+
+  /** The metrics of the frame: the chrome's, and the toolbar strip below the
+   *  titlebar when it is drawn (its height is what layout gave it). */
+  #insetsNow(): WindowFrameInsets {
+    const strip = this.#slot && this.#slotShown() ? this.#slotHeight : 0;
+    return { ...this.#insets, top: this.#insets.top + strip };
+  }
+
+  /** Takes `base` as the chrome's metrics and tells the listeners when the
+   *  frame's metrics (with the strip) are no longer what they were last told. */
+  #reportInsets(base: WindowFrameInsets): void {
+    this.#insets = base;
+    const now = this.#insetsNow();
+    if (JSON.stringify(this.#told) === JSON.stringify(now)) return;
+    this.#told = now;
+    for (const handler of this.#onInsets) handler(now);
+  }
+
+  #slotShown(): boolean {
+    const toolbar = this.#toolbar;
+    return !!toolbar && toolbar.entries.some((entry) => entry.kind === "command");
+  }
+
+  /** The strip's wrapper, made when the first toolbar comes: it holds the
+   *  drawn toolbar and hears a press on it. */
+  #toolbarSlot(): Box {
+    if (this.#slot) return this.#slot;
+    const slot = new Box()
+      .flexNone()
+      .onClick((sample) => this.#onToolbarPress?.(sample))
+      .onResize((sample) => {
+        if (sample.id !== slot.id) return;
+        this.#slotHeight = Math.round(sample.height);
+        this.#reportInsets(this.#insets);
+      });
+    // Out of the frame while the toolbar is empty, the slot is still ours.
+    this.own(() => {
+      if (slot.lifecycle !== "disposed") slot.dispose();
+    });
+    this.#slot = slot;
+    return slot;
+  }
+
+  /** Draws `toolbar` in the slot: a fresh strip when it differs from the
+   *  one shown (a designer's edit is rare, and the strip is a picture). */
+  #drawToolbar(toolbar: WindowFrameToolbar | null): void {
+    const key = JSON.stringify(toolbar);
+    if (key === this.#toolbarKey) return;
+    this.#toolbarKey = key;
+    this.#toolbar = toolbar;
+    const shown = this.#slotShown();
+    if (!shown && !this.#slot) return;
+    const slot = this.#toolbarSlot();
+    const old = this.#strip;
+    this.#strip = null;
+    if (shown && toolbar) {
+      // Each entry is a command of its own that does nothing: the strip is
+      // a picture, made by the builder a real window uses.
+      const commands = new Map<string, Command>();
+      const entries: string[] = [];
+      toolbar.entries.forEach((entry, index) => {
+        if (entry.kind !== "command") {
+          entries.push(entry.kind);
+          return;
+        }
+        const id = `preview:${index}`;
+        commands.set(id, new Command(id, entry.label).icon(entry.icon));
+        entries.push(id);
+      });
+      const strip = new WindowToolbar(
+        {
+          entries: () => entries,
+          labels: () => toolbar.labels,
+          command: (id) => commands.get(id) ?? null,
+          item: () => null,
+        },
+        { inert: true },
+      );
+      this.#strip = strip;
+      slot.append(strip);
+    }
+    if (old) {
+      slot.remove(old);
+      old.dispose();
+    }
+  }
+
+  /** The frame's parts in order: titlebar, toolbar strip (while it shows
+   *  anything), client, resize grip. Only a change of them replaces children. */
+  #place(): void {
+    const { titlebar, resizeHandle } = this.#chrome;
+    const wanted: Widget[] = [];
+    if (titlebar) wanted.push(titlebar);
+    if (this.#slotShown()) wanted.push(this.#toolbarSlot());
+    wanted.push(this.#client);
+    if (resizeHandle) wanted.push(resizeHandle);
+    const now = this.childNodes;
+    if (wanted.length === now.length && wanted.every((part, i) => part === now[i])) return;
+    this.replaceChildren(wanted);
+    this.#reportInsets(this.#insets);
   }
 }

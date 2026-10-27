@@ -2,7 +2,10 @@
 // window around a ToolbarCustomizer, its Done button the dialog's only one.
 // toolkit-app.ts installs `toolbarCustomizeHost` as the desktop's host.
 
-import type { ToolbarCustomizer } from "../../../gui/internal/widgets/toolbar-customizer.ts";
+import type {
+  ToolbarCustomizer,
+  ToolbarCustomizerModel,
+} from "../../../gui/internal/widgets/toolbar-customizer.ts";
 import type { ToolbarCustomizeHost } from "../../../gui/internal/toolbar-customize-host.ts";
 import { Window } from "../../../gui/toolkit.ts";
 import type { Dispose } from "../../../std/signal.ts";
@@ -38,19 +41,24 @@ function windowOf(widget: ToolbarCustomizer): Window | null {
   return null;
 }
 
-/** The sheets open now, one per window. */
-const open = new WeakMap<Window, Promise<ToolbarCustomizeSheet | null>>();
+/** The sheets open now, one per window's own toolbar or per model. */
+const open = new WeakMap<object, Promise<ToolbarCustomizeSheet | null>>();
 
 /**
- * Opens the Customize Toolbar sheet on `owner` (the open one when there is
- * one); null when the window is gone.
+ * Opens the Customize Toolbar sheet on `owner` for its own toolbar, or —
+ * given a `model` — for a toolbar the caller keeps (a designer's form):
+ * the open sheet when there is one; null when the window is gone.
  *
  * Enter in the well appends the selected item. The dialog's own Enter (Done)
  * sits on the key stack and would take it first, so while the well has the
  * focus a handler of our own is pushed above it, as the Rename prompt does.
  */
-export function openToolbarCustomizeSheet(owner: Window): Promise<ToolbarCustomizeSheet | null> {
-  const existing = open.get(owner);
+export function openToolbarCustomizeSheet(
+  owner: Window,
+  model?: ToolbarCustomizerModel,
+): Promise<ToolbarCustomizeSheet | null> {
+  const key = model ?? owner;
+  const existing = open.get(key);
   if (existing) return existing;
   const opening = (async (): Promise<ToolbarCustomizeSheet | null> => {
     const [{ customDialog }, { ToolbarCustomizer }] = await Promise.all([
@@ -58,7 +66,7 @@ export function openToolbarCustomizeSheet(owner: Window): Promise<ToolbarCustomi
       import("../../../gui/internal/widgets/toolbar-customizer.ts"),
     ]);
     if (owner.lifecycle !== "mounted") return null;
-    const customizer = new ToolbarCustomizer(owner).w(PREFERRED_WIDTH);
+    const customizer = new ToolbarCustomizer(model ?? owner).w(PREFERRED_WIDTH);
     // A sheet is no wider than its window: once the sheet is laid out, the
     // frame's own chrome is measured (once — a frame that has not yet
     // followed a narrower body must not count twice) and the customizer
@@ -101,13 +109,13 @@ export function openToolbarCustomizeSheet(owner: Window): Promise<ToolbarCustomi
       stopWatching();
       offKeys?.();
       offKeys = null;
-      open.delete(owner);
+      open.delete(key);
     });
     return { customizer, closed };
   })();
-  open.set(owner, opening);
+  open.set(key, opening);
   void opening.then((sheet) => {
-    if (!sheet) open.delete(owner);
+    if (!sheet) open.delete(key);
   });
   return opening;
 }

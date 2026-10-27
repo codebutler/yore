@@ -163,7 +163,7 @@ record WindowFrameLook {
   minimize as Bool or Null
   maximize as Bool or Null
   collapse as Bool or Null
-  titleMenu as Bool or Null
+  toolbar as WindowFrameToolbar or Null
   document as Bool or Null
   documentIcon as String or Null
 }
@@ -176,9 +176,20 @@ record WindowFrameStyle {
   minimize as Bool or Null
   maximize as Bool or Null
   collapse as Bool or Null
-  titleMenu as Bool or Null
+  toolbar as WindowFrameToolbar or Null
   document as Bool or Null
   documentIcon as String or Null
+}
+
+record WindowFrameToolbar {
+  entries as List(of WindowFrameToolbarEntry)
+  labels as "icons" or "icons-and-text"
+}
+
+record WindowFrameToolbarEntry {
+  label as String
+  icon as String or Null
+  kind as "command" or "separator" or "space" or "flexible-space"
 }
 
 // The widgets an editor or designer is built from: `PropertyGrid`,
@@ -634,11 +645,9 @@ class WindowFramePreview is Box {
   // A press on the titlebar (its buttons included — they do not act).
   onTitlebarPress(fn as Fn(PressSample))
 
-  // A press on the title itself while the look has a `titleMenu` — where a
-  // real window opens its titlebar menu. The sample's bounds are the title's,
-  // so a designer can anchor its own picture of that menu under it.
-  // `onTitlebarPress` still hears the same press.
-  onTitlePress(fn as Fn(PressSample))
+  // A press on the toolbar strip (its buttons included — they do not act):
+  // where a designer opens its toolbar's customizer.
+  onToolbarPress(fn as Fn(PressSample))
 }
 
 // The frame flags a look stands for — pass them to a window's mount so the

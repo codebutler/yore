@@ -32,6 +32,14 @@ export interface WindowToolbarSource {
   menu?(x: number, y: number): void;
 }
 
+/** How a slot is drawn. */
+export interface WindowToolbarOptions {
+  /** A picture of the strip: nothing in it takes the pointer or the focus,
+   *  and it has no right-click menu. A designer's preview draws its form's
+   *  toolbar this way, with the same builder a real window uses. */
+  readonly inert?: boolean;
+}
+
 /** The toolbar slot of a window frame. */
 export class WindowToolbar extends Box {
   readonly #source: WindowToolbarSource;
@@ -45,11 +53,12 @@ export class WindowToolbar extends Box {
   /** The items' content widgets the shown toolbar holds. */
   #contents = new Set<Widget>();
 
-  constructor(source: WindowToolbarSource) {
+  constructor(source: WindowToolbarSource, options: WindowToolbarOptions = {}) {
     super();
     this.#source = source;
     this.flow("column").flexNone().minW(0);
-    if (source.menu) {
+    if (options.inert) this.inert();
+    if (source.menu && !options.inert) {
       this.onRightClick((sample) => {
         source.menu?.(sample.x, sample.y);
         return { type: "consume" };

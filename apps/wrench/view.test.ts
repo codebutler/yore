@@ -1230,6 +1230,7 @@ test("every former titlebar row is a command", () => {
     "wrench.add-module",
     "wrench.add-test",
     "wrench.commands-editor",
+    "wrench.form-toolbar",
     "wrench.project-preferences",
     "wrench.make-app",
     "wrench.options",
@@ -1309,6 +1310,19 @@ test("every former titlebar row is a command", () => {
   s.view.dispose();
 });
 
+test("Form Toolbar… is there once the form has commands, and a running program greys it", () => {
+  const s = setup();
+  const command = s.view.root.command("wrench.form-toolbar")!;
+  expect(command.getLabel()).toBe("Form Toolbar…");
+  expect(command.isEnabled()).toBe(s.store.commands.get().length > 0);
+  s.store.addCommand(null, 0);
+  expect(command.isEnabled()).toBe(true);
+  s.runState.set("running");
+  expect(command.isEnabled()).toBe(false);
+  s.runState.set("idle");
+  s.view.dispose();
+});
+
 test("the title list matches", () => {
   const s = setup();
   expect(s.view.root.getTitleCommands()).toEqual([
@@ -1323,6 +1337,7 @@ test("the title list matches", () => {
     "wrench.add-module",
     "wrench.add-test",
     "wrench.commands-editor",
+    "wrench.form-toolbar",
     "wrench.project-preferences",
     "wrench.make-app",
     "separator",

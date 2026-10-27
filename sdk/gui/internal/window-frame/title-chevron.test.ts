@@ -55,13 +55,10 @@ const hooks = { publishState() {} };
 
 test("every app window's title is pressable with a chevron; a dialog's is plain", () => {
   const plain = buildApplicationWindow(new Box(), { name: "plain" }, hooks);
-  const withMenu = buildApplicationWindow(new Box(), { name: "peer", titleMenu: true }, hooks);
   const dialog = buildApplicationWindow(new Box(), { name: "Alert", dialog: "alert" }, hooks);
-  for (const frame of [plain, withMenu]) {
-    expect(icons(frame.snapshot())).toContain("chevron-down");
-    expect(texts(frame.snapshot())).not.toContain("▾");
-    expect(titleIsClickable(frame.snapshot())).toEqual([true]);
-  }
+  expect(icons(plain.snapshot())).toContain("chevron-down");
+  expect(texts(plain.snapshot())).not.toContain("▾");
+  expect(titleIsClickable(plain.snapshot())).toEqual([true]);
   expect(icons(dialog.snapshot())).not.toContain("chevron-down");
   expect(titleIsClickable(dialog.snapshot())).toEqual([false]);
 });

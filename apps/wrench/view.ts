@@ -204,6 +204,7 @@ import { navDebug } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../sdk/wren/code-outline-view.ts";
 import { MAIN_WINDOW, parseTabId, type ProjectStore, type ProjectTab } from "./project-store.ts";
 import { editorWindowTearOff } from "../../sdk/system/windows/toolkit-app.ts";
+import { customizeToolbar } from "../../sdk/system/windows/toolbar.ts";
 import type { RunOutput, RunPause, RunState, WatchValue } from "../../sdk/wren/runtime/runtime.ts";
 import type {
   WrenDebugAction,
@@ -220,6 +221,7 @@ import {
 } from "./debug-model.ts";
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
 import { buildCommandsEditor } from "./commands-editor.ts";
+import { formToolbarModel, previewToolbar } from "./form-toolbar.ts";
 import { commandTree, type CommandNode } from "../../sdk/wren/runtime/command-model.ts";
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
@@ -512,22 +514,6 @@ const RUN_MODE_LABELS = {
   wallpaper: "Wallpaper",
   saver: "Screensaver",
 } as const;
-
-/** The designer's picture of a form's titlebar menu: every item as the run
- *  will show it (checks, shortcuts, submenus), plus the ones the run hides
- *  or greys — marked, and still clickable, because a pick here opens the
- *  item's handler rather than running it. */
-function designMenuRows(nodes: readonly CommandNode[], open: (id: string) => void): Menu[] {
-  return nodes.map(({ item, children }): Menu => {
-    const notes = [item.enabled ? "" : "disabled"].filter(Boolean);
-    const label = notes.length ? `${item.text}  (${notes.join(", ")})` : item.text;
-    if (children.length) return new Menu(label).replaceItems(designMenuRows(children, open));
-    return new Menu(label)
-      .checked(!!item.checked)
-      .shortcutHint(item.shortcut || null)
-      .onClick(() => open(item.id));
-  });
-}
 
 function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** The control types the project can use (F15): the Toolbox, the
@@ -2051,9 +2037,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // MinButton / MaxButton — as the WinForms designer draws it. Width/Height
     // stay the client area; the frame is drawn around it. A press on its
     // titlebar selects the form.
-    // A form with menu items shows the titlebar menu's chevron; pressing the
-    // title opens a picture of that menu, and picking an item opens its
-    // Click handler (as double-clicking a control does).
+    // The title is drawn as a real window of this look draws it (its palette
+    // chevron included), and the form's toolbar is drawn in its slot, from the
+    // form's default arrangement. A press on the strip opens the Customize
+    // sheet over the form's model, as Form Toolbar… does.
     if (!isSurface)
       stage
         .windowFrame()
@@ -2069,10 +2056,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               : info.app.kind === "wallpaper" && info.startup === formId;
             return {
               ...formFrameLook(doc.form),
-              // The picture's title reports a press while the form has
-              // commands (Task 6 draws the toolbar slot instead).
-              ...(doc.commands.length > 0 ? { titleMenu: true } : {}),
-              ...(wallpaper ? { border: "none" as const, titleMenu: false } : {}),
+              toolbar: previewToolbar(doc),
+              ...(wallpaper ? { border: "none" as const } : {}),
               ...(documentConfig?.form === formId
                 ? {
                     document: true,
@@ -2085,20 +2070,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindClientSize(formSize)
         .bindColorScheme(designScheme)
         .onTitlebarPress(() => form.selectObject(""))
-        .onTitlePress((sample) =>
-          openMenu(
-            {
-              x: sample.left,
-              y: sample.bottom,
-              menu: new Menu().replaceItems(
-                designMenuRows(commandTree(form.doc.get().commands), (id) =>
-                  showCommandHandler(formId, id),
-                ),
-              ),
-            },
-            environment(),
-          ),
-        );
+        .onToolbarPress(() => customizeFormToolbar(form));
 
     // The framed form on Brush's sunken client area, a grid cell in from its
     // top-left so the frame never touches the bevel. The right/bottom/corner
@@ -3801,6 +3773,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
   /** A command's Run handler (its Handler method — wired to a new one when it
    *  has none), written when missing, shown in its form's Code tab. */
+  /** The Customize Toolbar sheet over a form's toolbar: the form's commands to
+   *  place, the form's arrangement, and `setToolbar` for each edit (one
+   *  History step). One sheet at a time. */
+  let toolbarSheet: Promise<void> | null = null;
+  function customizeFormToolbar(target: WrenchStore): void {
+    if (locked.get()) {
+      opts.onRejected("The program is running. End it to edit the form.");
+      return;
+    }
+    if (toolbarSheet) return;
+    toolbarSheet = customizeToolbar(window, formToolbarModel(target, opts.onRejected)).finally(
+      () => {
+        toolbarSheet = null;
+      },
+    );
+  }
+
   function showCommandHandler(formId: string, id: string): void {
     const caret = project.storeOf(formId)?.ensureCommandHandler(id);
     if (caret) openCode(formId)?.reveal(caret);
@@ -5092,6 +5081,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     icon: "menu",
     run: () => void dock.show("commands").activatePanel("commands"),
   });
+  // The toolbar a form's window opens with, arranged in the same Customize
+  // sheet a window opens for its own: also a press on the form's toolbar strip.
+  declare("form-toolbar", "Form Toolbar…", "Project", {
+    icon: "tool-case",
+    enabled: computed(
+      () =>
+        designable.get() &&
+        !locked.get() &&
+        project.hasForms.get() &&
+        store.commands.get().length > 0,
+    ),
+    run: () => customizeFormToolbar(store),
+  });
   declare("project-preferences", "Project Preferences", "Project", {
     icon: "settings-cog",
     enabled: designable,
@@ -5317,6 +5319,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     "wrench.add-module",
     "wrench.add-test",
     "wrench.commands-editor",
+    "wrench.form-toolbar",
     "wrench.project-preferences",
     "wrench.make-app",
     "separator",

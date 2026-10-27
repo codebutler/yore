@@ -10,11 +10,14 @@ import {
 import { buildApplicationWindow as buildFrame } from "../window-frame/application-window.ts";
 import { WindowTitleChevron } from "../window-frame/title-chevron.ts";
 import { Box } from "./box.ts";
+import { WindowToolbar } from "./window-toolbar.ts";
+import { ToolbarSeparator } from "./toolbar-separator.ts";
 import {
   makeWindowFramePreview,
   windowFrameFlags,
   windowFrameInsets,
   type WindowFrameLook,
+  type WindowFrameToolbar,
 } from "./window-frame-preview.ts";
 
 function setup(initial: WindowFrameLook = { title: "Form1" }) {
@@ -249,4 +252,134 @@ test("the chrome is inert: buttons and grip take no pointer, the titlebar report
   // A press inside the client is the client's, not the titlebar's.
   press(frame.childNodes[1].id);
   expect(presses).toEqual([1]);
+});
+
+// ── The toolbar slot and the title ────────────────────────────────────────
+
+const TOOLBAR: WindowFrameToolbar = {
+  entries: [
+    { label: "Open", icon: "folder", kind: "command" },
+    { label: "", icon: null, kind: "separator" },
+    { label: "Save", icon: "save", kind: "command" },
+    { label: "", icon: null, kind: "flexible-space" },
+  ],
+  labels: "icons",
+};
+
+const slotOf = (frame: WidgetNode): WidgetNode | undefined =>
+  frame.childNodes.find((child) => child.childNodes[0] instanceof WindowToolbar);
+
+test("a look with toolbar entries draws the inert slot between the titlebar and the client", () => {
+  const { frame, look, client } = setup();
+  look.set({ title: "Form1", toolbar: TOOLBAR });
+  const [titlebar, slot, host] = frame.childNodes;
+  expect(titlebar.kind).toBe("window-titlebar");
+  expect(slot.childNodes[0]).toBeInstanceOf(WindowToolbar);
+  expect(host.childNodes[0]).toBe(client);
+  const strip = slot.childNodes[0] as WindowToolbar;
+  // The real slot's builder: a button per command, the gaps as themselves.
+  const parts = strip.bar()!.childNodes.map((node) => node.kind);
+  expect(parts.filter((kind) => kind === "button")).toHaveLength(2);
+  expect(strip.bar()!.childNodes.some((node) => node instanceof ToolbarSeparator)).toBe(true);
+  // Nothing in the strip takes the pointer or the focus.
+  expect(strip.state.semantics.inert).toBe(true);
+  // The client and the titlebar survive the toolbar coming and going.
+  look.set({ title: "Form1" });
+  expect(frame.childNodes[0]).toBe(titlebar);
+  expect(frame.childNodes[1].childNodes[0]).toBe(client);
+});
+
+test("a look with no toolbar commands draws no strip, the rule a real window follows", () => {
+  const { frame, look } = setup();
+  expect(slotOf(frame)).toBeUndefined();
+  look.set({ title: "Form1", toolbar: { entries: [], labels: "icons" } });
+  expect(slotOf(frame)).toBeUndefined();
+  look.set({
+    title: "Form1",
+    toolbar: {
+      entries: [{ label: "", icon: null, kind: "separator" }],
+      labels: "icons-and-text",
+    },
+  });
+  expect(slotOf(frame)).toBeUndefined();
+  look.set({ title: "Form1", toolbar: TOOLBAR });
+  expect(slotOf(frame)).toBeDefined();
+});
+
+test("a toolbar edit updates the strip in place; labels change the buttons' style", () => {
+  const { frame, look } = setup({ title: "Form1", toolbar: TOOLBAR });
+  const slot = slotOf(frame)!;
+  const buttons = () => (slot.childNodes[0] as WindowToolbar).bar()!.childNodes;
+  expect(buttons()).toHaveLength(4);
+  look.set({
+    title: "Form1",
+    toolbar: { entries: TOOLBAR.entries.slice(0, 1), labels: "icons-and-text" },
+  });
+  expect(slotOf(frame)).toBe(slot);
+  expect(buttons()).toHaveLength(1);
+});
+
+test("a press on the strip is reported", () => {
+  const { frame, renderer } = setup({ title: "Form1", toolbar: TOOLBAR });
+  const presses: number[] = [];
+  frame.onToolbarPress((sample) => presses.push(sample.clickCount));
+  const titlebarPresses: number[] = [];
+  frame.onTitlebarPress((sample) => titlebarPresses.push(sample.clickCount));
+  renderer.emit({
+    type: "press",
+    id: slotOf(frame)!.id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(presses).toEqual([1]);
+  expect(titlebarPresses).toEqual([]);
+});
+
+test("the strip's height is part of the frame's metrics once it is laid out", () => {
+  const { frame, renderer } = setup();
+  const reported: number[] = [];
+  frame.onInsetsChange((insets) => reported.push(insets.top));
+  const base = frame.getInsets().top;
+  const look = frame;
+  look.look({ title: "Form1", toolbar: TOOLBAR });
+  renderer.emit({ type: "resize", id: slotOf(frame)!.id, width: 480, height: 30 });
+  expect(frame.getInsets().top).toBe(base + 30);
+  expect(reported.at(-1)).toBe(base + 30);
+  look.look({ title: "Form1" });
+  expect(frame.getInsets().top).toBe(base);
+});
+
+test("every window's title shows the palette chevron, as a real window of the look does", () => {
+  const looks: WindowFrameLook[] = [
+    { title: "A" },
+    { title: "B", border: "fixed" },
+    { title: "C", border: "dialog" },
+    { title: "D", border: "tool" },
+    { title: "E", document: true, documentIcon: "px-note" },
+  ];
+  for (const look of looks) {
+    const { frame } = setup(look);
+    const chevron = find(frame, "icon") as WidgetNode | undefined;
+    const chevrons: WindowTitleChevron[] = [];
+    const walk = (node: WidgetNode) => {
+      if (node instanceof WindowTitleChevron) chevrons.push(node);
+      node.childNodes.forEach(walk);
+    };
+    walk(frame);
+    expect(chevron).toBeDefined();
+    expect(chevrons).toHaveLength(1);
+    expect(chevrons[0].snapshot().state.paint.visibility).toBe("visible");
+  }
+  const { frame } = setup({ title: "Quiet", active: false });
+  const quiet: WindowTitleChevron[] = [];
+  const walk = (node: WidgetNode) => {
+    if (node instanceof WindowTitleChevron) quiet.push(node);
+    node.childNodes.forEach(walk);
+  };
+  walk(frame);
+  expect(quiet[0].snapshot().state.paint.visibility).toBe("hidden");
 });

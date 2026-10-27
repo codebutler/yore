@@ -4689,7 +4689,7 @@ A picture of an application window's frame around one client widget, for a desig
 - `getInsets()` → `gui/tools.WindowFramePreview.getInsets` — `getInsets() as WindowFrameInsets`. The frame's metrics for the current look (see `windowFrameInsets`).
 - `onInsetsChange(_)` → `gui/tools.WindowFramePreview.onInsetsChange` — `onInsetsChange(fn as Fn(WindowFrameInsets))`. The frame's metrics changed with its look (an artboard hosting the picture follows them itself).
 - `onTitlebarPress(_)` → `gui/tools.WindowFramePreview.onTitlebarPress` — `onTitlebarPress(fn as Fn(PressSample))`. A press on the titlebar (its buttons included — they do not act).
-- `onTitlePress(_)` → `gui/tools.WindowFramePreview.onTitlePress` — `onTitlePress(fn as Fn(PressSample))`. A press on the title itself while the look has a `titleMenu` — where a real window opens its titlebar menu. The sample's bounds are the title's, so a designer can anchor its own picture of that menu under it. `onTitlebarPress` still hears the same press.
+- `onToolbarPress(_)` → `gui/tools.WindowFramePreview.onToolbarPress` — `onToolbarPress(fn as Fn(PressSample))`. A press on the toolbar strip (its buttons included — they do not act): where a designer opens its toolbar's customizer.
 
 ## WindowFrameFlags (value, import "gui/tools")
 

@@ -16,6 +16,7 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { ThreadedSceneLayout } from "./threaded-scene-layout.ts";
 import { endLayoutThreads } from "./skia-layout-thread.ts";
+import { hitDebugEnabled } from "./skia-hit-debug.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -36,7 +37,12 @@ let release: Array<() => void> = [];
 beforeAll(() => {
   endLayoutThreads();
   release = [
-    bindTestStorage(new Map([["yore.skia.layoutThread", "always"]])),
+    bindTestStorage(
+      new Map([
+        ["yore.skia.layoutThread", "always"],
+        ["yore.skia.hitDebug", "1"],
+      ]),
+    ),
     bindModuleWorkerFactory((url) => new Worker(url, { type: "module" })),
   ];
 });
@@ -250,6 +256,81 @@ test("threaded empty damage reuses the picture while compositing opacity", async
     activate(host, false);
     await host.draw();
     expect(paints).toBe(0);
+    host.compare();
+  } finally {
+    host.dispose();
+  }
+}, 60_000);
+
+test("a stationary pointer skips distant changes and finds content moved underneath", async () => {
+  const near = new Box()
+    .absolute()
+    .left(10)
+    .top(10)
+    .w(40)
+    .h(40)
+    .background(Color.rgb(210, 30, 50));
+  const far = new Box()
+    .absolute()
+    .left(130)
+    .top(10)
+    .w(40)
+    .h(40)
+    .background(Color.rgb(30, 70, 220));
+  const root = new Window({
+    frame: { name: "Pointer", width: 220, height: 160 },
+  }).child(new Box().relative().w(190).h(80).children([near, far]));
+  const host = fixture(root);
+  try {
+    await host.draw();
+    const box = host.tree.layout.get(near.id).rect;
+    const x = box.left + 20,
+      y = box.top + 20;
+    host.renderer.pointer(host.tree, { type: "move", x, y, pointerId: 91 });
+    await host.draw();
+    expect(host.tree.presentationPath[0]).toBe(near.id);
+    expect(hitDebugEnabled()).toBe(true);
+    const hits = (
+      globalThis as {
+        yoreSkiaHits: {
+          reset(): void;
+          dump(): { walked: number; spatialReused: number };
+        };
+      }
+    ).yoreSkiaHits;
+    hits.reset();
+    const scene = host.tree.scene.revision;
+    const revision = host.tree.hitRevision;
+    far.background(Color.rgb(40, 130, 200)).flush();
+    host.tree.flush();
+    expect(host.tree.hitUnchangedOutsideChanges(scene, revision, x, y)).toBe(true);
+    await host.draw();
+    const distantPaintHits = hits.dump();
+    expect(distantPaintHits.walked).toBe(0);
+    expect(distantPaintHits.spatialReused).toBeGreaterThan(0);
+    expect(host.tree.presentationPath[0]).toBe(near.id);
+
+    hits.reset();
+    const beforeDistantChild = host.tree.hitRevision;
+    const beforeDistantScene = host.tree.scene.revision;
+    far.child(new Box().w(10).h(10)).flush();
+    host.tree.flush();
+    for (let i = 0; i < 200 && host.tree.hitRevision === beforeDistantChild; i++)
+      await Bun.sleep(5);
+    expect(host.tree.hitRevision).toBeGreaterThan(beforeDistantChild);
+    expect(host.tree.hitUnchangedOutsideChanges(beforeDistantScene, beforeDistantChild, x, y)).toBe(
+      true,
+    );
+    await host.draw();
+    expect(hits.dump().walked).toBe(0);
+
+    const beforeMove = host.tree.hitRevision;
+    far.left(10).flush();
+    host.tree.flush();
+    for (let i = 0; i < 200 && host.tree.hitRevision === beforeMove; i++) await Bun.sleep(5);
+    expect(host.tree.hitRevision).toBeGreaterThan(beforeMove);
+    await host.draw();
+    expect(host.tree.presentationPath[0]).toBe(far.id);
     host.compare();
   } finally {
     host.dispose();

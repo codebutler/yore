@@ -130,6 +130,7 @@ import {
   ESCALATE_FLUSH_MS,
   ESCALATE_NODES,
   ThreadedSceneLayout,
+  hitDiffers,
   layoutThreadMode,
   type LayoutThreadMode,
 } from "./threaded-scene-layout.ts";
@@ -1068,6 +1069,7 @@ export class SkiaTree {
   readonly #pictureLargeChildren = new Set<WidgetId>();
   #layoutDamageIds: Set<WidgetId> | null = null;
   #pictureFullLayoutRevision = 0;
+  #pictureHitRevision = 0;
   #pictureSnapshotGeneration = 0;
   /** Only atlas variants sampled by this window can invalidate its raster. */
   #pictureAtlasVersions = new Map<string, number>();
@@ -1160,6 +1162,85 @@ export class SkiaTree {
       if (this.layout.has(node.id)) nodes.set(node.id, this.layout.get(node.id));
     });
     return nodes;
+  }
+
+  /** A retained point hit survives changes whose old and new hit extents
+   * both miss the point. Use the picture snapshot only when it describes the
+   * scene and hit geometry in which the hit was found. Unknown extents and large
+   * changes take the ordinary walk. */
+  hitUnchangedOutsideChanges(
+    sceneRevision: number,
+    hitRevision: number,
+    x: number,
+    y: number,
+  ): boolean {
+    const picture = this.#pictureInputs as { scene?: number } | null;
+    const beforeScene = this.#pictureSceneNodes;
+    const beforeLayout = this.#pictureNodes;
+    const beforeExtents = this.#pictureExtents;
+    const layoutChanged = this.#layoutDamageIds;
+    if (
+      !this.cachedPicture ||
+      this.#pictureStale ||
+      picture?.scene !== sceneRevision ||
+      this.#pictureHitRevision !== hitRevision
+    )
+      return false;
+    if (!beforeScene || !beforeLayout || !beforeExtents || layoutChanged === null) return false;
+    if (!(this.layout instanceof ThreadedSceneLayout)) return false;
+    if (this.layout.fullDamageRevision !== this.#pictureFullLayoutRevision) return false;
+    const sceneChanged = this.scene.changesSince(sceneRevision);
+    if (!sceneChanged || sceneChanged.size + layoutChanged.size > 128) return false;
+    const outside = (extent: PaintExtent | undefined): boolean =>
+      extent !== null &&
+      (extent === undefined ||
+        x < extent.left ||
+        x >= extent.right ||
+        y < extent.top ||
+        y >= extent.bottom);
+    let visited = 0;
+    const currentExtent = (id: WidgetId): PaintExtent | undefined => {
+      if (++visited > 128) return null;
+      if (!this.scene.has(id) || !this.layout.has(id)) return undefined;
+      let extent = ownPaintExtent(this.scene, this.layout, id);
+      if (extent === null || extent === undefined) return extent;
+      for (const child of this.scene.get(id).children) {
+        const childExtent = currentExtent(child);
+        if (childExtent === null) return null;
+        if (childExtent) extent = unionRects(extent, childExtent);
+      }
+      return extent;
+    };
+    const outsideOldAndNew = (id: WidgetId): boolean => {
+      if (!outside(beforeExtents.get(id))) return false;
+      return outside(currentExtent(id));
+    };
+    for (const id of sceneChanged) {
+      const was = beforeScene.get(id);
+      const now = this.scene.has(id) ? this.scene.get(id) : null;
+      if (!was || !now) {
+        if (!outsideOldAndNew(id)) return false;
+        continue;
+      }
+      if (
+        was.state.semantics.inert !== now.state.semantics.inert ||
+        was.state.control.enabled !== now.state.control.enabled ||
+        was.state.layout.zIndex !== now.state.layout.zIndex
+      )
+        if (!outsideOldAndNew(id)) return false;
+      if (!plainEqual(was.children, now.children)) {
+        // A reordered child may become topmost even without moving. A newly
+        // attached child may protrude beyond the parent's own box.
+        for (const child of new Set([...was.children, ...now.children]))
+          if (!outsideOldAndNew(child)) return false;
+      }
+    }
+    for (const id of layoutChanged) {
+      const was = beforeLayout.get(id);
+      const now = this.layout.has(id) ? this.layout.get(id) : null;
+      if ((!was || !now || hitDiffers(was, now)) && !outsideOldAndNew(id)) return false;
+    }
+    return true;
   }
 
   /** A scene batch may restyle, move or remove only some nodes. The old and
@@ -1653,6 +1734,7 @@ export class SkiaTree {
       // Keep the bounded last completed image as a recovery fallback, but do
       // not allocate/snapshot on every frame of a game, worker canvas or spin.
       this.#pictureInputs = plainClone(inputs);
+      this.#pictureHitRevision = this.hitRevision;
       this.#pictureStale = true;
       this.#damaged.clear();
       noteWindowPicture(this.scene.rootId, "direct");
@@ -1699,6 +1781,7 @@ export class SkiaTree {
           this.#pictureAtlasCheckedRevision = maskCache.atlasRevision;
           if (sceneChange) {
             this.#pictureInputs = plainClone(inputs);
+            this.#pictureHitRevision = this.hitRevision;
             this.#rememberLargeChildren(sceneChanges);
             this.#pictureNodes = sceneChange.nodes;
             this.#pictureExtents = sceneChange.extents;
@@ -1716,6 +1799,7 @@ export class SkiaTree {
     }
     if (reuse && sceneChange) {
       this.#pictureInputs = plainClone(inputs);
+      this.#pictureHitRevision = this.hitRevision;
       this.#rememberLargeChildren(sceneChanges);
       this.#pictureNodes = sceneChange.nodes;
       this.#pictureExtents = sceneChange.extents;
@@ -1798,6 +1882,7 @@ export class SkiaTree {
         this.#pictureScale = scale;
         this.#rememberPictureChrome();
         this.#pictureInputs = plainClone(inputs);
+        this.#pictureHitRevision = this.hitRevision;
         this.#rememberLargeChildren();
         this.#pictureAtlasVersions = new Map(
           [...drawnVariants].map((variant) => [variant, maskCache.atlasVersion(variant)]),
@@ -4471,15 +4556,17 @@ export class SkiaWidgetRenderer
     const hitRevision = tree.hitRevision;
     const layoutObject = tree.layout;
     const prior = this.#pointHitCache.get(tree);
-    if (
-      prior &&
-      prior.x === x &&
-      prior.y === y &&
-      prior.scene === sceneRevision &&
-      prior.layout === hitRevision &&
-      prior.layoutObject === layoutObject
-    ) {
-      noteHitReuse();
+    const samePoint =
+      prior && prior.x === x && prior.y === y && prior.layoutObject === layoutObject;
+    const sameRevision = samePoint && prior.scene === sceneRevision && prior.layout === hitRevision;
+    const spatialReuse =
+      samePoint &&
+      !sameRevision &&
+      tree.hitUnchangedOutsideChanges(prior.scene, prior.layout, x, y);
+    if (sameRevision || spatialReuse) {
+      prior.scene = sceneRevision;
+      prior.layout = hitRevision;
+      noteHitReuse(spatialReuse);
       return presentation ? prior.presentation : prior.input;
     }
     const timed = hitDebugEnabled();

@@ -167,15 +167,17 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
       .group("View")
       .shortcut("-", "mod+-")
       .onRun(h.onZoomOut),
-    new Command("viewer.find", "Find")
+    new Command("viewer.find", "Find…")
       .icon("search")
-      .group("View")
+      .group("Edit")
       .shortcut("mod+f")
       .onRun(h.onFind),
     new Command("viewer.open", "Open PDF…").group("File").onRun(h.onOpen),
   ];
   for (const command of commands) window.addCommand(command);
-  window.titleCommands(["viewer.open"]);
+  // No title rows of its own: Open PDF… is the document's Open (doc.open),
+  // so it is reached through search and All Commands.
+  window.titleCommands([]);
 
   // The page field with its "of N", and the zoom list, are widgets, so they
   // are toolbar items.

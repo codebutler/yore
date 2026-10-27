@@ -85,7 +85,9 @@ test("the PDF window declares its commands, a title list and the old toolbar as 
   const win = build().root;
   const ids = win.commands().map((c) => c.id);
   for (const id of IDS) expect(ids).toContain(id);
-  expect(win.getTitleCommands()).toEqual(["viewer.open"]);
+  expect(win.getTitleCommands()).toEqual([]);
+  // Viewer never had a titlebar menu, and still has none.
+  expect(win.getMenu()).toBeNull();
   expect(win.toolbarEntries()).toEqual([
     "viewer.sidebar",
     "separator",
@@ -124,7 +126,7 @@ test("labels, icons, groups and chords", () => {
     ["viewer.last-page", "Last Page", "arrow-bar-down", "Go", ["end", "shift+end"]],
     ["viewer.zoom-in", "Zoom In", "plus", "View", ["+", "=", "mod++", "mod+="]],
     ["viewer.zoom-out", "Zoom Out", "minus", "View", ["-", "mod+-"]],
-    ["viewer.find", "Find", "search", "View", ["mod+f"]],
+    ["viewer.find", "Find…", "search", "Edit", ["mod+f"]],
     ["viewer.open", "Open PDF…", null, "File", []],
   ];
   for (const [id, label, icon, group, chords] of spec) {
@@ -205,7 +207,4 @@ test("the window handler and the hand-built toolbar are gone", () => {
   expect(engine).not.toContain("window.onKey");
   const view = readFileSync(new URL("./view.ts", import.meta.url), "utf8");
   expect(view).not.toContain("new Toolbar(");
-  const index = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
-  expect(index).not.toContain("titleMenu");
-  expect(index).not.toContain("extraMenuItems");
 });

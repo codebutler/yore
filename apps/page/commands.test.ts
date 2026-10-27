@@ -105,6 +105,9 @@ test("Page declares its commands, a title list and the default toolbar", () => {
   expect(win.command("page.link")?.getGroup()).toBe("Insert");
   expect(win.command("page.print")?.getIcon()).toBe("printer");
   expect(win.command("page.share")?.getIcon()).toBe("handshake");
+  // Find reads as every editor's Find (find.find): "Find…", in Edit.
+  const find = win.command("page.find")!;
+  expect([find.getLabel(), find.getGroup(), find.getIcon()]).toEqual(["Find…", "Edit", "search"]);
   view.dispose();
 });
 

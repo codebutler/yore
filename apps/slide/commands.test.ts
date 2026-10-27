@@ -230,3 +230,16 @@ test("a joining peer's window has the same commands, cannot start a share, and h
   expect(win.getTitleCommands()).toContain("slide.card");
   expect(win.command("slide.play")).toBeDefined();
 });
+
+test("while a card's text is edited, Ctrl/Cmd+D stays with the text", () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const view = buildSlideView(recordingWindow(renderer), opts(calls));
+  view.setEditingText(true);
+  expect(view.root.command("slide.duplicate-card")?.isEnabled()).toBe(false);
+  press(renderer, view.stageHost.id, "d");
+  expect(calls).toEqual([]);
+  view.setEditingText(false);
+  press(renderer, view.stageHost.id, "d");
+  expect(calls).toEqual(["duplicate-card"]);
+});

@@ -87,6 +87,9 @@ export interface SlideViewHandle {
    *  visible, inert, and dimmed. Play, Present, navigation and the background
    *  view toggle stay available. */
   setAuthoringEnabled(enabled: boolean): void;
+  /** Whether a card's text is being edited in place: Duplicate Card is off
+   *  then, so Ctrl/Cmd+D stays with the text (as the author keys did). */
+  setEditingText(editing: boolean): void;
 }
 
 function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
@@ -101,6 +104,7 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
   const sizeReadout = signal<string | null>(null);
   const bannerText = signal<string | null>(null);
   const authoringEnabled = signal(true);
+  const editingText = signal(false);
   const sharing = signal(false);
 
   // ── Commands ──────────────────────────────────────────────────────────────
@@ -125,7 +129,7 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
   const duplicateCard = new Command("slide.duplicate-card", "Duplicate Card")
     .group("Card")
     .shortcut("mod+d")
-    .bindEnabled(authoringEnabled)
+    .bindEnabled(computed(() => authoringEnabled.get() && !editingText.get()))
     .onRun(() => opts.onDuplicateCard());
   const deleteCard = new Command("slide.delete-card", "Delete Card")
     .icon("trash")
@@ -351,6 +355,7 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
     clearShareStatus: () => shareStatus.clear(),
     setBanner: (text) => bannerText.set(text),
     setAuthoringEnabled: (enabled) => authoringEnabled.set(enabled),
+    setEditingText: (editing) => editingText.set(editing),
   };
 }
 

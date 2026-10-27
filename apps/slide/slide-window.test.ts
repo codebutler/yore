@@ -154,6 +154,7 @@ function entryFor(stack: SlideStack, author: SlideDesignView): SlideEntry {
     setLayerChip() {},
     setSizeReadout() {},
     setAuthoringEnabled() {},
+    setEditingText() {},
     setBanner() {},
     stageHost: {},
   } as unknown as SlideViewHandle;
@@ -218,6 +219,24 @@ test("a new card commits the open text edit onto the card that was being typed",
   expect(stack.cards[0].objects[0].content).toBe("Hello!");
   expect(stack.current).toBe(1);
   expect(stack.cards[1].objects).toEqual([]);
+});
+
+test("the view hears when a card's text is being edited, and when it stops", async () => {
+  const entry = entryFor(deck(), null as unknown as SlideDesignView);
+  const author = authorDouble(() => entry.stack!);
+  const editing: boolean[] = [];
+  entry.view = {
+    ...entry.view,
+    author: author.author,
+    setEditingText: (on: boolean) => void editing.push(on),
+  } as SlideViewHandle;
+  const driver = createSlideDriver(chainHost(), entry);
+  await driver.ready;
+  entry.stack = deck();
+  author.beginEdit();
+  expect(editing.at(-1)).toBe(true);
+  entry.endText?.();
+  expect(editing.at(-1)).toBe(false);
 });
 
 test("duplicating a card commits the open text edit onto the source card", async () => {

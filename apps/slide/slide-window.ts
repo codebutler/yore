@@ -306,6 +306,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   function sync(): void {
     editTick.set(++editVersion);
+    entry.view.setEditingText(editingId !== null);
     const stack = entry.stack;
     if (!stack) return;
     // The player is only visible while Play is on; feeding it during

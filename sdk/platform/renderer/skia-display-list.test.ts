@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
+import { VideoPlayer } from "../../gui/internal/widgets/video-player.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
@@ -172,6 +173,96 @@ test("a display list the whole budget cannot hold is drawn once and not kept", (
     expect(windowPictures.size).toBe(0);
   } finally {
     mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+// A video (or any canvas the painter samples) is read at paint time; it is no
+// presentation input, so a replayed list would show one frame forever. The
+// VideoPlayer gate case (widget-huge-input.test.ts) caught exactly that after
+// #2017: such a root paints directly, and goes back to a list once it samples
+// nothing.
+test("a root that samples a live surface paints directly, and records again once it stops", () => {
+  const surface = kit.MakeSurface(320, 200)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const video = new VideoPlayer().w(320).h(200);
+  const root = new Box().w(320).h(200).child(video);
+  let samples = 0;
+  let source: string | undefined;
+  const frame = kit.MakeImage(
+    {
+      width: 2,
+      height: 2,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    },
+    new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255]),
+    8,
+  )!;
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    clock: { now: () => 0 },
+    videoMedia: {
+      available: () => true,
+      create: () => ({
+        sync(content) {
+          source = content.mediaSource;
+        },
+        command() {},
+        image() {
+          if (!source) return null;
+          samples++;
+          return frame;
+        },
+        presented() {},
+        dispose() {},
+      }),
+    },
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: 320,
+        viewportHeight: 200,
+        containingWidth: 320,
+        containingHeight: 200,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  const draw = () => {
+    mounted.flush();
+    tree.flush();
+    renderer.draw(tree);
+  };
+  try {
+    video.source("clip.mp4");
+    draw();
+    draw();
+    draw();
+    // Every frame samples the video; nothing is retained for this root.
+    expect(samples).toBe(3);
+    expect(windowPictures.size).toBe(0);
+    // The surface goes away: the next paint samples nothing, and the one
+    // after it is a display list again.
+    video.source(null);
+    draw();
+    expect(samples).toBe(3);
+    draw();
+    expect(windowPictures.size).toBe(1);
+  } finally {
+    mounted.dispose();
+    frame.delete();
     text.dispose();
     surface.dispose();
   }

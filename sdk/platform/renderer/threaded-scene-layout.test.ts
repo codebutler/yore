@@ -11,6 +11,7 @@ import { Text } from "../../gui/internal/widgets/text.ts";
 import { percent } from "../../gui/internal/widgets/widget.ts";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
 import { singleFaceFontAssets } from "../font-assets.ts";
+import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -324,5 +325,49 @@ test("a worker that dies asks the host to flush, and that flush lays out here", 
     expect(layout.current).toBe(true);
   } finally {
     layout.dispose();
+  }
+}, 60_000);
+
+test("a retained child moved out of a released owner into a hidden subtree lays out finite in a worker", async () => {
+  // The kernel's batches, as they come (#2014): `a` leaves the tree with its
+  // child, then the child moves into a hidden subtree, then back out.
+  const child = new Box().w(40).h(20).child(new Text("abc"));
+  const a = new Box().w(100).h(100).child(child);
+  const b = new Box().w(100).h(100);
+  const hidden = new Box().hidden(true).child(b);
+  const root = new Box().w(400).h(400).flexRow().children([a, hidden]);
+  const renderer = new RecordingRenderer();
+  const mounted = root.mount(renderer, "test");
+  const scene = new RetainedScene(root.snapshot());
+  const { layout, next } = threaded(scene);
+  const step = async () => {
+    root.flush();
+    for (const patches of renderer.batches.splice(0)) scene.apply(patches);
+    const landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    const fresh = new SceneLayout();
+    try {
+      fresh.flush(scene, environment());
+      expect(same(scene, layout, fresh)).toBe(0);
+    } finally {
+      fresh.dispose();
+    }
+  };
+  try {
+    await step();
+    root.remove(a);
+    await step();
+    b.child(child);
+    await step();
+    expect(layout.get(child.id).rect).toMatchObject({ width: 0, height: 0 });
+    root.child(child);
+    await step();
+    expect(layout.get(child.id).rect).toMatchObject({ width: 40, height: 20 });
+    // Every layout was the worker's: none fell back to the main thread.
+    expect(layout.stats.settles).toBe(0);
+  } finally {
+    layout.dispose();
+    mounted.unmount();
   }
 }, 60_000);

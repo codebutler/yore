@@ -55,11 +55,23 @@ export function screenlessEnvironment(width = 320, reducedMotion = true) {
 }
 
 const NOWHERE = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+/** Nothing scrolls on a screen with no layout. */
+const NO_SCROLL = {
+  overflowX: "visible",
+  overflowY: "visible",
+  scrollLeft: 0,
+  scrollTop: 0,
+  clientWidth: 0,
+  clientHeight: 0,
+  scrollWidth: 0,
+  scrollHeight: 0,
+} as const;
 
-/** `renderer`, answering a measurement nothing was queued for (its
- *  `commandResults`) as a screen with no layout would: an empty box at the
- *  origin. A popover or quick-open opened in a sandbox places itself by
- *  measuring; with no answer it would fail where the desktop's would open. */
+/** `renderer`, answering a layout query nothing was queued for (its
+ *  `commandResults`) as a screen with no layout would: a measurement is an
+ *  empty box at the origin, and nothing scrolls. A popover or quick open
+ *  places itself by measuring, and a program's `focus()` reveals the control
+ *  through both; with no answer they would fail where the desktop's work. */
 export function answeringMeasures<T>(renderer: RecordingRenderer<T>): RecordingRenderer<T> {
   const command = renderer.command.bind(renderer);
   renderer.command = (tree, request) => {
@@ -67,6 +79,7 @@ export function answeringMeasures<T>(renderer: RecordingRenderer<T>): RecordingR
     if (result.type !== "none") return result;
     if (request.type === "measure" || request.type === "measure-layout")
       return { type: "rect", rect: NOWHERE };
+    if (request.type === "scroll-metrics") return { type: "scroll-metrics", metrics: NO_SCROLL };
     return result;
   };
   return renderer;

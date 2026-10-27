@@ -1,0 +1,76 @@
+sdk/wren/generated/gui/commands/Command.ts
+  s_6832e8f142d46c::t_39b9ab7f86d478 66-73,191-201
+docs/wren/declarations/gui/commands.wren
+  s_6832e8f142d46c::t_39b9ab7f86d478 77-84,183-188
+  s_6832e8f142d46c::t_ff71e5020fc5ea 189
+apps/wrench/make-usercontrol.ts
+  s_6832e8f142d46c::t_75b4303b29d923 177-181
+apps/wrench/language-provider.ts
+  s_6832e8f142d46c::t_75b4303b29d923 25-29,673,736-737,743-745,750-759
+  s_6832e8f142d46c::t_c4a1ad4a013924 24,30-34
+  s_6832e8f142d46c::t_bddbfadb9e70ec 760-762
+sdk/wren/runtime/prelude.ts
+  s_6832e8f142d46c::t_f5464ac70a771e 239-241,266-267,293-299,372,450-451,1095,1107,1115-1116,1123-1124,1133-1134,1787,1799,1836,1839-1841
+  s_6832e8f142d46c::t_b5d576a0acc12b 5-6,8,13,28,31,36
+  s_6832e8f142d46c::t_8fdc180bc7dfc8 24,72,1236
+apps/wrench/refactor.test.ts
+  s_6832e8f142d46c::t_946e493c723f2e 108,116,118,126-127
+  s_6832e8f142d46c::t_8166f5fba7a961 132-151
+apps/wrench/store.ts
+  s_6832e8f142d46c::t_18221bc31dcfc7 142,144,149,152,155-159,263-264,269,296,484,488-489,530-532,536-541,543-547,550-570,782,795,1014-1016,1021,1754
+  s_6832e8f142d46c::t_693dd15beda17e 1755,2029-2030,2033,2035-2037,2042-2043,2045,2047,2049-2050,2059,2063-2065,2072-2075,2081,2089,2096,2101-2104,2107-2157
+  s_6832e8f142d46c::t_c4a1ad4a013924 865
+apps/wrench/store.test.ts
+  s_6832e8f142d46c::t_777fa30c8ff1a4 893,914
+  s_6832e8f142d46c::t_946e493c723f2e 787,789-797,799,801,805,818,822,824-833,839-892,894-913,915-922
+sdk/gui/commands.ts
+  s_6832e8f142d46c::t_39b9ab7f86d478 32,91,267-287
+  s_6832e8f142d46c::t_e228c976b1e3b8 288
+sdk/wren/generated/gui/commands/host.ts
+  s_6832e8f142d46c::t_39b9ab7f86d478 86-89
+apps/wrench/view.ts
+  s_6832e8f142d46c::t_ed9dd8d08da10b 1522,1531,1539,1568,1598,1637,3768
+sdk/gui/commands.test.ts
+  s_6832e8f142d46c::t_39b9ab7f86d478 26-34
+apps/wrench/command-language.test.ts
+  s_6832e8f142d46c::t_1773272547ab44 67
+  s_6832e8f142d46c::t_c4a1ad4a013924 43-46,72-77
+  s_6832e8f142d46c::t_23bd894a282e9e 1-42,47-60,63-65,68-71,78-122,129-131
+  s_6832e8f142d46c::t_1fb997f6632a9e 61-62,66,123-128
+docs/wren/SIGNATURES.md
+  s_6832e8f142d46c::t_39b9ab7f86d478 143-144,174-175
+sdk/wren/runtime/prelude.test.ts
+  s_6832e8f142d46c::t_6ceb22e5849059 147
+  s_6832e8f142d46c::t_7573c86d9d8ed3 11,20-21,163-187
+  s_6832e8f142d46c::t_d324de8ae889d8 188-189
+apps/wrench/project-store.ts
+  s_6832e8f142d46c::t_ed9dd8d08da10b 155,1148-1164
+apps/wrench/menu-editor.ts
+  s_6832e8f142d46c::t_ed9dd8d08da10b 94,124,130,139,143,148,163,200,211,215,224
+apps/wrench/refactor.ts
+  s_6832e8f142d46c::t_c4a1ad4a013924 12
+  s_6832e8f142d46c::t_03870c70eed095 3-4
+  s_6832e8f142d46c::t_4edd6fae711dbb 310-311,313-314
+  s_6832e8f142d46c::t_32af8434e5d553 36
+sdk/wren/runtime/controls/registry.ts
+  s_6832e8f142d46c::t_75b4303b29d923 9,25,28-29
+  s_6832e8f142d46c::t_32bdd29c1a0692 30
+apps/wrench/collab-sync.test.ts
+  s_6832e8f142d46c::t_35955db29c8e60 535-536,538-539,541-542,563-565,579-580,593-594,606
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b4e75592bf9dd0b0e5413ae3820940cb5672fd5f",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

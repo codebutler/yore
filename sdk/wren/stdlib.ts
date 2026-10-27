@@ -133,10 +133,10 @@ type VmRefLike = {
  *    the network are refused, by module path: `system/` and `net/`. `std/`,
  *    `gui/` and `lib/` stay, because a program under test builds its UI and
  *    drawing in code and the program host already stands in for what a
- *    window owns (its windows are flags on a recording renderer, its
- *    presenter takes every window the program shows). The few `gui/`
- *    members that reach the page without going through that renderer are
- *    refused by name (`DESKTOP_REFUSED_MEMBERS`).
+ *    window owns (its windows are flags on a recording renderer, and its
+ *    UI environment's window host takes every window the program shows).
+ *    The few `gui/` members that reach the page without going through that
+ *    renderer are refused by name (`DESKTOP_REFUSED_MEMBERS`).
  *
  *  A module answered in the VM's own thread (`@wren-thread vm`: gui/drawing,
  *  std/color, std/font) has no host binding and so is not affected.

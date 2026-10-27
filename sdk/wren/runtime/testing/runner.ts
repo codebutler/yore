@@ -920,7 +920,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   function testScope(fakes: Fakes, budgetMs: number, output: TestOutput, label: string): TestScope {
     // The program's lifetime is the test's: ending the scope ends a program
     // still booting too (its start rejects), so nothing it put in place —
-    // its VM, its timer host, its window presenter — outlives the test.
+    // its VM, its timer host, its UI environment — outlives the test.
     const lifetime = new AbortController();
     // A terminal project's Main.run() runs attached to the fakes' terminal
     // (TestRun.terminal); it shows no form, so TestRun.start() refuses it.

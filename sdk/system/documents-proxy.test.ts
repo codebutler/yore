@@ -181,15 +181,16 @@ test("dropping a draft into Documents promotes it", async () => {
 });
 
 test("the path menu lists the folders up to /Home", () => {
-  const revealed: string[] = [];
-  const menu = documentPathMenu("/Home/Documents/Text/notes.txt", (path) => revealed.push(path));
-  expect(menu.items().map((item) => item.getText())).toEqual(["Text", "Documents", "Home"]);
-  // Each row opens its folder in Filer with the item under it selected.
+  const opened: string[] = [];
+  const menu = documentPathMenu("/Home/Documents/My Text/notes.txt", (url) => opened.push(url));
+  expect(menu.items().map((item) => item.getText())).toEqual(["My Text", "Documents", "Home"]);
+  // Each row opens through its file: URL (Filer's): the nearest shows the
+  // file selected in its folder, the others open their folder.
   for (const item of menu.items()) item.click();
-  expect(revealed).toEqual([
-    "/Home/Documents/Text/notes.txt",
-    "/Home/Documents/Text",
-    "/Home/Documents",
+  expect(opened).toEqual([
+    "file:///Home/Documents/My%20Text/notes.txt",
+    "file:///Home/Documents",
+    "file:///Home",
   ]);
   // A file outside /Home walks to the root.
   expect(

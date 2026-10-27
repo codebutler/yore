@@ -654,34 +654,36 @@ function errorText(error: unknown): string {
 /**
  * The path menu of a document window's title icon: the file's folders from
  * the nearest out to `/Home` (to the root for a file outside it). Choosing
- * one opens it in Filer with the item under it selected — the file itself
- * in the nearest folder.
+ * one opens it through its `file:` URL (`dispatchUrl`, which Filer claims):
+ * the nearest shows the file selected in it, the others open as folders.
  */
-export function documentPathMenu(
-  path: string,
-  reveal: (item: string) => void = revealInFiler,
-): Menu {
+export function documentPathMenu(path: string, open: (url: string) => void = openFileUrl): Menu {
   const rows: Menu[] = [];
   let item = path;
   while (item !== "/" && item !== "/Home") {
     const folder = dirname(item);
-    const shown = item;
+    // A file's URL shows it selected in its folder; a folder's opens it.
+    const url = fileUrlOf(item === path ? path : folder);
     rows.push(
       new Menu(folder === "/" ? "Yore Computer" : basename(folder))
         .icon(folder === "/" ? "computer" : folder === "/Home" ? "home" : "folder")
-        .onClick(() => reveal(shown)),
+        .onClick(() => open(url)),
     );
     item = folder;
   }
   return new Menu().replaceItems(rows);
 }
 
-function revealInFiler(item: string): void {
+/** The `file:` URL of a VFS path (`/Home/a b.txt` → `file:///Home/a%20b.txt`). */
+function fileUrlOf(path: string): string {
+  return "file://" + path.split("/").map(encodeURIComponent).join("/");
+}
+
+function openFileUrl(url: string): void {
   void (async () => {
-    const { loadAppModule } = await import("./apps.ts");
-    const filer = await loadAppModule("filer");
-    await filer.reveal?.(item);
-  })().catch((error) => console.warn("[document] reveal in Filer failed:", error));
+    const { dispatchUrl } = await import("./urls.ts");
+    if (!(await dispatchUrl(url))) console.warn("[document] nothing opens", url);
+  })().catch((error) => console.warn("[document] opening the path menu's folder failed:", error));
 }
 
 // Every document window is a session on its file (sdk/system/files.ts

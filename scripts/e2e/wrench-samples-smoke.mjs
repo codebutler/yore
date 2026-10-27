@@ -133,7 +133,25 @@ async function openSample(file) {
     : shipped
       ? "/apps/wrench/samples/"
       : "/test-fixtures/wrench/legacy-samples/";
-  const text = await (await fetch(`${base}${file}`)).text();
+  let text = await (await fetch(`${base}${file}`)).text();
+  // A fixture from before Run Targets (#1634) has none, and F5 runs nothing
+  // then: give it the starter's one window target over its startup object.
+  const pm = await import("/sdk/wren/runtime/project-model.ts");
+  const project = pm.parseProject(text);
+  if (project.project.app.entries.length === 0) {
+    const [starter] = pm.formAppProject().project.app.entries;
+    text = pm.serializeProject({
+      ...project,
+      project: {
+        ...project.project,
+        defaultTarget: starter.id,
+        app: {
+          ...project.project.app,
+          entries: [{ ...starter, startup: project.project.startup }],
+        },
+      },
+    });
+  }
   const legacyLibraries = {
     "address-book.wrench": {
       "/Home/Library/Wrench/Libraries/Contacts.wrench": "contacts-library.wrench",
@@ -279,14 +297,14 @@ class Form1 is Form {
     input1.value = "from code"
   }
   // Code set the value above: this runs only for the user's typing.
-  typed(e as TextControlInputEvent(of Input)) { label2.text = "changed: " + e.value }
+  typed(e as TextControlInputEvent(of Input)) { text2.text = "changed: " + e.value }
   keyDown(e as KeySample(of Input)) {
     if (e.key == "x") e.preventDefault()
   }
   formKeyDown(e as KeySample) {
     if (e.ctrl && e.key == "s") {
       e.preventDefault()
-      label1.text = "saved " + input1.value
+      text1.text = "saved " + input1.value
     }
   }
   clicked(e as PressSample(of Button)) {
@@ -309,7 +327,7 @@ class Form1 is Form {
     "keyDown",
   );
   doc = fm.setHandler(types, doc, ["b1"], "Click", "clicked");
-  const text = pm.serializeProject(pm.replaceForm(pm.blankProject(), "f_1", doc));
+  const text = pm.serializeProject(pm.replaceForm(pm.formAppProject(), "f_1", doc));
   await vfs.write("/Home/Documents/Wrench/smoke-keys.wrench", {
     type: "wrench",
     creator: "wrench",

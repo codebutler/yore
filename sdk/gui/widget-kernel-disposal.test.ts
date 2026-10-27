@@ -1,7 +1,15 @@
 import { expect, spyOn, test } from "bun:test";
 import { KeyedChildren, RecordingRenderer, WidgetNode } from "./widget-kernel.ts";
 
-function filterTime(count: number): number {
+function filterOperations(count: number): {
+  count: number;
+  elapsedMs: number;
+  reads: number;
+  writes: number;
+  indexOfs: number;
+  splices: number;
+  slices: number;
+} {
   const values = Array.from({ length: count }, (_, index) => index);
   const keyed = new KeyedChildren<number, number>();
   const host = new WidgetNode("column");
@@ -15,39 +23,62 @@ function filterTime(count: number): number {
     ),
   );
   const mount = host.mount(new RecordingRenderer(), "scale");
-  const started = performance.now();
-  keyed.reconcile(
-    values.slice(0, 100),
-    (value) => value,
-    () => {
-      throw new Error("surviving row recreated");
+  const siblings = host.childNodes;
+  const operations = { reads: 0, writes: 0, indexOfs: 0, splices: 0, slices: 0 };
+  const observed = new Proxy(siblings, {
+    get(target, key, receiver) {
+      if (typeof key === "string") {
+        if (/^(0|[1-9]\d*)$/.test(key)) {
+          operations.reads++;
+          // Fail promptly if a regression starts scanning the whole list per row.
+          if (operations.reads > count * 3) throw new Error("repeated parent child scans");
+        } else if (key === "indexOf") operations.indexOfs++;
+        else if (key === "splice") operations.splices++;
+        else if (key === "slice") operations.slices++;
+      }
+      return Reflect.get(target, key, receiver);
     },
-  );
-  const elapsed = performance.now() - started;
-  expect(host.childNodes).toHaveLength(100);
-  mount.dispose();
-  return elapsed;
+    set(target, key, value, receiver) {
+      if (typeof key === "string" && /^(0|[1-9]\d*)$/.test(key)) operations.writes++;
+      return Reflect.set(target, key, value, receiver);
+    },
+  });
+  (host as { childNodes: WidgetNode[] }).childNodes = observed;
+  let elapsedMs: number;
+  try {
+    const started = performance.now();
+    keyed.reconcile(
+      values.slice(0, 100),
+      (value) => value,
+      () => {
+        throw new Error("surviving row recreated");
+      },
+    );
+    elapsedMs = performance.now() - started;
+    expect(host.childNodes).toHaveLength(100);
+  } finally {
+    (host as { childNodes: WidgetNode[] }).childNodes = siblings;
+    mount.dispose();
+  }
+  return { count, elapsedMs, ...operations };
 }
 
-test("keyed disposal of sibling subtrees scales with the number of widgets", () => {
-  // Warm the kernel and compare medians to keep one GC pause from deciding the
-  // result. Repeated parent indexOf/splice/child-list copies grow near 4x here.
-  filterTime(2000);
-  const small: number[] = [];
-  const large: number[] = [];
-  for (let run = 0; run < 5; run++) {
-    small.push(filterTime(4000));
-    large.push(filterTime(8000));
-  }
-  small.sort((a, b) => a - b);
-  large.sort((a, b) => a - b);
-  const ratio = large[2] / small[2];
+test("keyed disposal compacts the parent once regardless of sibling count", () => {
+  const small = filterOperations(4000);
+  const large = filterOperations(8000);
   console.info("[kernel-dispose-scale]", {
-    fourThousandMs: +small[2].toFixed(1),
-    eightThousandMs: +large[2].toFixed(1),
-    ratio: +ratio.toFixed(2),
+    fourThousandMs: +small.elapsedMs.toFixed(1),
+    eightThousandMs: +large.elapsedMs.toFixed(1),
+    fourThousandReads: small.reads,
+    eightThousandReads: large.reads,
   });
-  expect(ratio).toBeLessThan(2.3);
+  for (const result of [small, large]) {
+    expect(result.reads).toBeLessThanOrEqual(result.count + 100);
+    expect(result.writes).toBe(100);
+    expect(result.indexOfs).toBe(0);
+    expect(result.splices).toBe(0);
+    expect(result.slices).toBe(1);
+  }
 }, 60_000);
 
 test("release cancellation scans the ordered queue once at flush", () => {

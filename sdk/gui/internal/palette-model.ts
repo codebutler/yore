@@ -6,12 +6,18 @@
 // told apart by command id: a document window's Undo and Redo (`edit.undo`,
 // `edit.redo`) and the document system's `doc.*` commands, the
 // app's own `titleCommands`, the `toolbar.*` commands, and the `window.*`
-// commands — then All Commands when the sections leave any command out
-// (`edit.*`, and anything the app did not place). A command's submenu, All
+// commands — then All Commands when the sections leave a command out that
+// they do not reach (a child of a placed command is reached through it; the
+// `edit.*` commands are always a search away). A command's submenu, All
 // Commands and a command's `Menu` submenu (its rows are `menu` rows) are
 // lists pushed on top, each with a back row. Typing searches every command,
 // a child as "Parent ▸ Child", disabled ones kept (they show dimmed); a
 // `Menu` submenu is searched only once it is pushed.
+//
+// A window may hold a submenu's children as commands of their own too, so
+// their keys run them (a Wren form's File ▸ Open): such a child is still
+// listed only under its parent — once in search ("File ▸ Open"), never as a
+// top-level row of All Commands.
 
 import { fuzzyFilter } from "../../std/fuzzy.ts";
 import type { Command } from "../commands.ts";
@@ -62,6 +68,23 @@ function listed(window: PaletteWindow): Command[] {
   return window.commands().filter((c) => c.id !== COMMAND_PALETTE_ID && c.getLabel() !== "");
 }
 
+/** Every command under `command`, into `out`. */
+function collect(command: Command, out: Set<Command>): void {
+  for (const child of command.getChildren()) {
+    if (out.has(child)) continue;
+    out.add(child);
+    collect(child, out);
+  }
+}
+
+/** The listed commands that are no other listed command's child: the ones
+ *  the palette shows at the top of a list (the rest are under them). */
+function topLevel(commands: readonly Command[]): Command[] {
+  const below = new Set<Command>();
+  for (const command of commands) collect(command, below);
+  return commands.filter((c) => !below.has(c));
+}
+
 const commandRow = (command: Command): PaletteRow => ({ kind: "command", command });
 
 /** Whether picking the row opens a list rather than running something. */
@@ -106,12 +129,16 @@ export function curatedList(window: PaletteWindow): PaletteList {
   const commands = listed(window);
   const placed = new Set<Command>();
   const section = (rows: PaletteRow[]): PaletteRow[] => {
-    for (const row of rows) if (row.kind === "command") placed.add(row.command);
+    for (const row of rows)
+      if (row.kind === "command") {
+        placed.add(row.command);
+        collect(row.command, placed);
+      }
     const kept = tidy(rows);
     return kept.length ? [...kept, { kind: "separator" }] : [];
   };
-  const byPrefix = (prefix: string) =>
-    commands.filter((c) => c.id.startsWith(prefix)).map(commandRow);
+  const top = topLevel(commands);
+  const byPrefix = (prefix: string) => top.filter((c) => c.id.startsWith(prefix)).map(commandRow);
 
   const app: PaletteRow[] = [];
   for (const entry of window.getTitleCommands()) {
@@ -134,16 +161,18 @@ export function curatedList(window: PaletteWindow): PaletteList {
     ...section(byPrefix("window.")),
   ];
   // The Edit commands alone do not earn the row: typing always reaches them.
-  if (commands.some((c) => !placed.has(c) && !c.id.startsWith("edit.")))
+  // Neither does a child of a placed command: its parent's submenu has it.
+  if (top.some((c) => !placed.has(c) && !c.id.startsWith("edit.")))
     rows.push({ kind: "all-commands" });
   return { title: null, rows: tidy(rows) };
 }
 
 /** Every command the window has, under a header per group (in the order the
- *  groups first appear; no group is "Other"), after a back row. */
+ *  groups first appear; no group is "Other"), after a back row. A submenu is
+ *  one row that opens its children, never its children flattened beside it. */
 export function allCommandsList(window: PaletteWindow): PaletteList {
   const groups = new Map<string, Command[]>();
-  for (const command of listed(window)) {
+  for (const command of topLevel(listed(window))) {
     const group = command.getGroup();
     const members = groups.get(group);
     if (members) members.push(command);
@@ -197,7 +226,7 @@ export function searchRows(
 ): PaletteHit[] {
   const candidates: Candidate[] = [];
   if (scope === "everything") {
-    for (const command of listed(window)) commandCandidates(command, [], candidates);
+    for (const command of topLevel(listed(window))) commandCandidates(command, [], candidates);
   } else {
     for (const row of scope.rows) {
       if (row.kind === "command") commandCandidates(row.command, [], candidates);

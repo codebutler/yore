@@ -221,11 +221,14 @@ plain window. The curated empty view is, in order: **Document** (`edit.undo`/
 `edit.redo` + the `doc.*` commands, document windows only), **the app's title
 list**, **Toolbar**, **Window**, then **All Commands
 ▸** when those leave out a command other than an `edit.*` one (those are
-always a search away, so Calc shows no All Commands row). The curated view
+always a search away, so Calc shows no All Commands row; a child of a listed
+submenu is reached through it). The curated view
 chooses no row: Enter does nothing until the user types (which chooses the
 best match) or arrows, so an accidental Enter never runs Undo. Typing searches
 every command ("Parent ▸ Child"), disabled ones dimmed and inert, toggles
-checked. Submenus, All
+checked. A submenu child the window also holds as a command of its own (so
+its key runs it — a Wren form's File ▸ Open) is still listed once, under its
+parent, and All Commands shows a submenu as one row that opens. Submenus, All
 Commands and a command's `Menu` submenu push a list with a back row (→/Enter open, ←/
 Backspace on an empty field go back, Escape closes). Picking closes the
 palette, gives the focus back, then runs the command. Other searches are

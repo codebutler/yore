@@ -218,3 +218,53 @@ test("a Menu submenu is a pushed list of menu rows, searched only once pushed", 
   // …which it reaches once the list is pushed.
   expect(searchRows("new", list, win).map((hit) => hit.label)).toEqual(["New Card"]);
 });
+
+test("a submenu's children that are window commands too are listed once, under it", () => {
+  // A Wren form adds every child command to its window, so their keys run
+  // them (Address Book's File ▸ Open, File ▸ Print Directory).
+  const open = cmd("fileOpen", "Open…", "File");
+  const print = cmd("filePrint", "Print Directory", "File");
+  const file = cmd("file", "File", "File").submenu([open, print]);
+  const commands = [...windowCommands(), file, open, print];
+  const win = windowOf(commands, ["file"]);
+  // Search finds each child once, by its path.
+  expect(searchRows("open", "everything", win).map((hit) => hit.label)).toEqual(["File ▸ Open…"]);
+  expect(searchRows("print directory", "everything", win).map((hit) => hit.label)).toEqual([
+    "File ▸ Print Directory",
+  ]);
+  // The title list reaches the children through File: no All Commands row.
+  expect(shapes(curatedList(win))).toEqual([
+    "command:file",
+    "separator",
+    "command:window.minimize",
+    "command:window.close",
+  ]);
+  // Unplaced, the submenu earns the row, and All Commands lists it as one
+  // row that opens its children.
+  const unplaced = windowOf(commands);
+  expect(shapes(curatedList(unplaced)).at(-1)).toBe("all-commands");
+  expect(shapes(allCommandsList(unplaced))).toEqual([
+    "back",
+    "header:Window",
+    "command:window.minimize",
+    "command:window.close",
+    "header:File",
+    "command:file",
+  ]);
+  expect(shapes(submenuList(file))).toEqual(["back", "command:fileOpen", "command:filePrint"]);
+});
+
+test("a child placed on its own in the title list is still its own row", () => {
+  const open = cmd("fileOpen", "Open…", "File");
+  const file = cmd("file", "File", "File").submenu([open]);
+  const win = windowOf([...windowCommands(), file, open], ["fileOpen"]);
+  // File itself is unplaced, so All Commands shows (and holds File).
+  expect(shapes(curatedList(win))).toEqual([
+    "command:fileOpen",
+    "separator",
+    "command:window.minimize",
+    "command:window.close",
+    "separator",
+    "all-commands",
+  ]);
+});

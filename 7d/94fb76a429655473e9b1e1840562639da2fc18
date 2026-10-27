@@ -1,0 +1,43 @@
+.claude/rules/gui-apps.md
+  s_6832e8f142d46c::t_5fac2f3eac4a56 354-358
+sdk/wren/generated/gui/toolkit/Menu.ts
+  s_6832e8f142d46c::t_5fac2f3eac4a56 15-16,82,214
+sdk/wren/runtime/run-commands.ts
+  s_6832e8f142d46c::t_d7e33151dc7d54 18
+sdk/gui/internal/command-shortcut.test.ts
+  s_6832e8f142d46c::t_d7e33151dc7d54 1-22
+sdk/wren/runtime/command-model.ts
+  s_6832e8f142d46c::t_d7e33151dc7d54 33
+docs/wren/SIGNATURES.md
+  s_6832e8f142d46c::t_5fac2f3eac4a56 3729,3756-3757,3794-3795
+sdk/gui/internal/menu-tree.test.ts
+  s_6832e8f142d46c::t_d7e33151dc7d54 1-2,18,36,62,67-68
+sdk/gui/internal/menu-tree.ts
+  s_6832e8f142d46c::t_8b802df414308c 30,37,40,276,515
+sdk/gui/internal/command-shortcut.ts
+  s_6832e8f142d46c::t_9d9a59e42e087a 1-77
+scripts/check-titlebar-menus.test.ts
+  s_6832e8f142d46c::t_dead723eab6ef5 71-100
+docs/wren/declarations/gui/toolkit.wren
+  s_6832e8f142d46c::t_5fac2f3eac4a56 3206-3208,3301,3306,3430,3435
+CLAUDE.md
+  s_6832e8f142d46c::t_6f540f5a6b5e31 155
+scripts/check-titlebar-menus.mjs
+  s_6832e8f142d46c::t_65b76745523c2f 13-26,32-33,37,53-58,64-83,87-89,95-96,104-110,116-117,119,122-125,129,132-141,144-149,162-163,172-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d94fb76a429655473e9b1e1840562639da2fc18",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

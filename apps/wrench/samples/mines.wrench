@@ -41,7 +41,7 @@ forms:
         props:
           heightSizing: fill
           widthSizing: fill
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent
@@ -131,7 +131,7 @@ forms:
         props:
           heightSizing: fill
           widthSizing: fill
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent

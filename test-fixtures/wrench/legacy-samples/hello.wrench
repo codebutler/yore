@@ -51,7 +51,7 @@ forms:
           Click: helloButtonClick
         props:
           text: Say Hello
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "system/dialog" for Dialog

@@ -66,7 +66,7 @@ forms:
         tabIndex: 3
         props:
           text: "Loading…"
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "net/http" for Http

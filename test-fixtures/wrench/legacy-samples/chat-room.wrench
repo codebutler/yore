@@ -101,7 +101,7 @@ forms:
         tabIndex: 6
         props:
           text: ""
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "net/chat" for Chat, ChatRoom, ChatLine, ChatMember, ChatRoomMembersChangeEvent, ChatTopic

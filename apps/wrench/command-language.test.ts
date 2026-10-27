@@ -1,7 +1,6 @@
 // A form's commands and popups in the Wren language service: each command is a
 // `Command` getter with a Run slot typed CommandRunEvent, each popup a `Menu`
-// getter. (Apart from language-provider.test.ts, whose shipped fixtures are
-// still on the retired `menus:` key until the samples are converted.)
+// getter. (language-provider.test.ts runs the same over every shipped sample.)
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";

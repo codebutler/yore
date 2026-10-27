@@ -169,7 +169,7 @@ forms:
         props:
           text: LEVEL 1
           verticalAlignment: middle
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/toolkit" for KeySample, PressSample, Button

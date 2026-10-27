@@ -64,7 +64,7 @@ forms:
         tabIndex: 4
         props:
           text: Click a star.
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
 

@@ -73,7 +73,7 @@ forms:
         tabIndex: 4
         props:
           text: ""
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog
@@ -229,7 +229,7 @@ forms:
         props:
           text: Cancel
           cancel: true
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog

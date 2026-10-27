@@ -99,7 +99,7 @@ forms:
         name: left
         type: Num
         formula: "todos.value.where {|t| !t.done.value }.count"
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
 

@@ -75,7 +75,7 @@ forms:
           text: Choose Connect to explore the text internet.
           anchor: bottom left
           widthSizing: fill
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/engines" for TerminalSurfaceSize, TerminalSurfaceReady, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent
@@ -326,7 +326,7 @@ forms:
         of: Favorite
         props:
           initial: "[{\"name\":\"Telehack\",\"host\":\"telehack.com\",\"port\":23,\"description\":\"Explore a simulated early internet; try help, games, or starwars.\"},{\"name\":\"Star Wars\",\"host\":\"towel.blinkenlights.nl\",\"port\":23,\"description\":\"Sit back and watch Star Wars animated in ASCII.\"},{\"name\":\"NetHack\",\"host\":\"nethack.alt.org\",\"port\":23,\"description\":\"Explore a dungeon, or watch other adventurers play.\"},{\"name\":\"Aardwolf\",\"host\":\"aardwolf.org\",\"port\":4000,\"description\":\"A colorful fantasy MUD with quests and a large world.\"},{\"name\":\"Discworld\",\"host\":\"discworld.starturtle.net\",\"port\":4242,\"description\":\"Wander Ankh-Morpork and the Discworld.\"},{\"name\":\"FICS Chess\",\"host\":\"freechess.org\",\"port\":5000,\"description\":\"Play or observe chess; enter guest to look around.\"},{\"name\":\"BatMUD\",\"host\":\"bat.org\",\"port\":23,\"description\":\"A sprawling multiplayer fantasy world, online since 1990.\"},{\"name\":\"Alter Aeon\",\"host\":\"alteraeon.com\",\"port\":3000,\"description\":\"A text RPG with six classes and a guided introduction.\"},{\"name\":\"MTrek\",\"host\":\"mtrek.com\",\"port\":1701,\"description\":\"Command a starship in a real-time Star Trek battle game.\"},{\"name\":\"Dock Sud BBS\",\"host\":\"bbs.docksud.com.ar\",\"port\":23,\"description\":\"An Argentine bulletin board with messages and door games.\"}]"
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/lists" for ListView, ListViewChangeEvent, ListViewItemDoubleClickEvent

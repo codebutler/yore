@@ -116,7 +116,7 @@ forms:
         tabIndex: 7
         props:
           text: Rate the food and the service.
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "/Home/Library/Wrench/Controls/Review Controls.wrench" for Rating, Scale, Card

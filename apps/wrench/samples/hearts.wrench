@@ -73,7 +73,7 @@ forms:
           Click: muteClick
         props:
           text: Mute
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent

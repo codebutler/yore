@@ -23,7 +23,7 @@ modules:
       import "std/timers" for Timers, Timer
       import "system/dialog" for Dialog
       import "system/identity" for Identity
-      import "gui/toolkit" for Menu, MenuClickEvent
+      import "gui/commands" for Command
 
       // Identical model in the form and code examples. Task fields are cells;
       // Store supplies persistence and undo, and shares the same records on demand.
@@ -33,14 +33,25 @@ modules:
         _today as Signal(of String)
         _share as Signal(of Share or Null)
         _timer as Timer
+        _edits as Signal(of Num)
 
         construct new() {
           _store = Store.new(Task).persist("/Home/Documents/Tasks.json")
           _storeCell = Signal.new(_store)
           _today = Signal.new(day(Date.now()))
           _share = Signal.new(null)
+          _edits = Signal.new(0)
           _timer = Timers.every(60000) { _today.set(day(Date.now())) }
+          watch_()
         }
+        // Undo and Redo follow the store's history: it is not a Signal, so each
+        // step it takes bumps one the commands' enabled state reads.
+        watch_() {
+          if (_unwatch != null) _unwatch.call()
+          _unwatch = _store.history.subscribe { _edits.set(_edits.value + 1) }
+        }
+        canUndo { _edits.value >= 0 && store.history.canUndo && editable }
+        canRedo { _edits.value >= 0 && store.history.canRedo && editable }
         store { _storeCell.value }
         today { _today }
         sharing { _share }
@@ -116,6 +127,7 @@ modules:
           _store.dispose()
           _store = Store.new(Task)
           _storeCell.set(_store)
+          watch_()
           var link = Share.join(invite.trim())
           _share.set(link)
           _store.share(link, "tasks")
@@ -126,20 +138,23 @@ modules:
           _share.value.leave()
           _store = Store.new(Task).persist("/Home/Documents/Tasks.json")
           _storeCell.set(_store)
+          watch_()
           _share.set(null)
         }
         dispose() {
+          if (_unwatch != null) _unwatch.call()
           _store.dispose()
           if (_share.value != null) _share.value.leave()
           _timer.cancel()
         }
-        menu {
-          return Menu.new()
-            .add(Menu.new("Undo").shortcut("Ctrl+Z").bindEnabled(Signal.computed { editable && _store.history.canUndo }).onClick {|e as MenuClickEvent| undo() })
-            .add(Menu.new("Redo").shortcut("Ctrl+Shift+Z").bindEnabled(Signal.computed { editable && _store.history.canRedo }).onClick {|e as MenuClickEvent| redo() })
-            .add(Menu.new("Share Tasks…").onClick {|e as MenuClickEvent| host() })
-            .add(Menu.new("Leave Sharing").bindEnabled(Signal.computed { _share.value != null }).onClick {|e as MenuClickEvent| leave() })
-            .add(Menu.new("Join Tasks…").bindEnabled(Signal.computed { _share.value == null }).onClick {|e as MenuClickEvent| join() })
+        commands {
+          return [
+            Command.new("tasks.undo", "Undo").icon("undo").shortcut("Ctrl+Z").bindEnabled(Signal.computed { canUndo }).onRun {|e| undo() },
+            Command.new("tasks.redo", "Redo").icon("redo").shortcut("Ctrl+Shift+Z").bindEnabled(Signal.computed { canRedo }).onRun {|e| redo() },
+            Command.new("tasks.host", "Share Tasks…").group("Share").onRun {|e| host() },
+            Command.new("tasks.leave", "Leave Sharing").group("Share").bindEnabled(Signal.computed { _share.value != null }).onRun {|e| leave() },
+            Command.new("tasks.join", "Join Tasks…").group("Share").bindEnabled(Signal.computed { _share.value == null }).onRun {|e| join() }
+          ]
         }
       }
   - id: m_main
@@ -155,7 +170,7 @@ modules:
       class Main {
         static run() {
           var model = TaskModel.new()
-          var win = Form.new({"frame": {"name": "tasks", "noResize": true, "noMaximize": true, "titleMenu": true}}).title("Tasks").setBodySize(560, 380)
+          var win = Form.new({"frame": {"name": "tasks", "noResize": true, "noMaximize": true}}).title("Tasks").setBodySize(560, 380)
           win.background = Color.window
           var body = Box.new().relative().w(560).h(380).foreground(Color.foreground)
           var entry = Input.new().absolute().move(16, 16, 388, 28)
@@ -186,7 +201,8 @@ modules:
           clear.enabled = Signal.computed { model.editable && model.canClear }
           clear.onClick {|e as PressSample(of Button)| model.clear() }
           var hint = Text.new("Undo and Share are in the title menu.").absolute().move(16, 342, 402, 28).verticalAlignment("middle")
-          win.menu = model.menu
+          for (command in model.commands) win.addCommand(command)
+          win.titleCommands(["tasks.undo", "tasks.redo", "separator", "tasks.host", "tasks.leave", "tasks.join"])
           win.onUnload {|e as FormUnloadEvent| model.dispose() }
           body.children([entry, recurring, list, status, clear, hint])
           win.children([body]).show()

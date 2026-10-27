@@ -442,7 +442,7 @@ forms:
           Click: copyButtonClick
         props:
           text: "&Copy Summary"
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
 

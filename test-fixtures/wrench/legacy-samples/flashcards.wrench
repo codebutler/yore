@@ -138,15 +138,19 @@ forms:
         tabIndex: 8
         props:
           text: ""
-    menus:
-      - id: mn_print
+    commands:
+      - id: m_print
         name: printCards
         text: "Print…"
-        handler: printCardsClick
+        icon: printer
+        handler: printCardsRun
+    titleCommands:
+      - printCards
     code: |
       import "gui/document" for DocumentChange
       import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for PressSample, TextControlInputEvent, Input, MenuClickEvent, Button
+      import "gui/commands" for CommandRunEvent
+      import "gui/toolkit" for PressSample, TextControlInputEvent, Input, Button
       import "gui/lists" for ListViewChangeEvent, ListView
       import "gui/content" for Slide, SlidePlayLink, SlidePlayNavigation, SlidePlayStopEvent
 
@@ -256,7 +260,7 @@ forms:
           player.stopPresentation()
         }
 
-        printCardsClick(e as MenuClickEvent) {
+        printCardsRun(e as CommandRunEvent) {
           player.printCards(Deck.stack(document.value))
         }
       }

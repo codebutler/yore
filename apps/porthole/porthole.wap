@@ -24,7 +24,7 @@ forms:
       name: Porthole
       text: Porthole
       width: 860
-      height: 430
+      height: 398
       handlers:
         Load: formLoad
         Unload: formUnload
@@ -35,108 +35,11 @@ forms:
         x: 0
         y: 0
         width: 860
-        height: 430
+        height: 398
         props:
           flow: column
           widthSizing: fill
           heightSizing: fill
-      - id: c_toolbar
-        type: Toolbar
-        name: toolStrip
-        parent: c_root
-        width: 860
-        height: 32
-        props:
-          widthSizing: fill
-      - id: c_connect
-        type: Button
-        name: connectButton
-        parent: c_toolbar
-        width: 28
-        height: 26
-        handlers:
-          Click: connectClick
-        props:
-          look: tool
-          iconName: plus
-          text: ''
-          tooltip: Connect to desktop
-      - id: c_firstSeparator
-        type: ToolbarSeparator
-        name: firstSeparator
-        parent: c_toolbar
-        width: 1
-        height: 20
-      - id: c_control
-        type: Button
-        name: controlButton
-        parent: c_toolbar
-        width: 28
-        height: 26
-        handlers:
-          Click: controlClick
-        props:
-          look: tool
-          iconName: cursor-minimal
-          text: ''
-          tooltip: Request control
-          enabled: false
-      - id: c_key
-        type: Button
-        name: keyButton
-        parent: c_toolbar
-        width: 28
-        height: 26
-        handlers:
-          Click: keyClick
-        props:
-          look: tool
-          iconName: text-box
-          text: ''
-          tooltip: Send key or shortcut
-          enabled: false
-      - id: c_secondSeparator
-        type: ToolbarSeparator
-        name: secondSeparator
-        parent: c_toolbar
-        width: 1
-        height: 20
-      - id: c_display
-        type: Button
-        name: displayButton
-        parent: c_toolbar
-        width: 28
-        height: 26
-        handlers:
-          Click: displayClick
-        props:
-          look: tool
-          iconName: expand
-          text: ''
-          tooltip: Show remote desktop at actual size
-          enabled: false
-      - id: c_toolbarSpacer
-        type: Spacer
-        name: toolbarSpacer
-        parent: c_toolbar
-        width: 8
-        height: 26
-        props:
-          widthSizing: fill
-      - id: c_disconnect
-        type: Button
-        name: disconnectButton
-        parent: c_toolbar
-        width: 28
-        height: 26
-        handlers:
-          Click: disconnectClick
-        props:
-          look: tool
-          iconName: logout
-          text: ''
-          tooltip: Disconnect
-          enabled: false
       - id: c_dock
         type: DockLayout
         name: dock
@@ -222,8 +125,49 @@ forms:
           iconName: sidebar
           text: ''
           tooltip: Panels
-    menus: []
+    commands:
+      - id: m_connect
+        name: connect
+        text: Connect to desktop
+        icon: plus
+        handler: connectRun
+      - id: m_control
+        name: control
+        text: Request control
+        icon: cursor-minimal
+        toggle: true
+        enabled: false
+        handler: controlRun
+      - id: m_key
+        name: sendKey
+        text: Send key or shortcut
+        icon: text-box
+        enabled: false
+        handler: sendKeyRun
+      - id: m_display
+        name: remoteDisplay
+        text: Show remote desktop at actual size
+        icon: expand
+        enabled: false
+        handler: remoteDisplayRun
+      - id: m_disconnect
+        name: disconnect
+        text: Disconnect
+        icon: logout
+        enabled: false
+        handler: disconnectRun
+    toolbar:
+      entries:
+        - connect
+        - separator
+        - control
+        - sendKey
+        - separator
+        - remoteDisplay
+        - flexible-space
+        - disconnect
     code: |
+      import "gui/commands" for CommandRunEvent
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopViewer
       import "system/program" for Program
@@ -276,20 +220,20 @@ forms:
           for (key in _viewers.keys) _viewers[key].dispose()
         }
 
-        connectClick(e) { addHost_() }
-        controlClick(e) {
+        connectRun(e as CommandRunEvent) { addHost_() }
+        controlRun(e as CommandRunEvent) {
           var viewer = activeViewer_()
           if (viewer != null) viewer.requestOrReleaseControl()
         }
-        keyClick(e) {
+        sendKeyRun(e as CommandRunEvent) {
           var viewer = activeViewer_()
           if (viewer != null) viewer.sendKey()
         }
-        displayClick(e) {
+        remoteDisplayRun(e as CommandRunEvent) {
           var viewer = activeViewer_()
           if (viewer != null) viewer.toggleDisplay()
         }
-        disconnectClick(e) {
+        disconnectRun(e as CommandRunEvent) {
           var viewer = activeViewer_()
           if (viewer != null) viewer.disconnect()
         }
@@ -330,9 +274,6 @@ forms:
           viewer.onChange {|event|
             if (_active == key) refresh_()
           }
-          viewer.onControlLost {|event|
-            if (_active == key) controlButton.focus()
-          }
           var title = _names[key] == null ? "Key %(key[0..7])…" : _names[key]
           _tabs.add({"id": key, "title": title, "icon": "monitor", "closable": true})
           documents.tabs(_tabs)
@@ -362,14 +303,14 @@ forms:
           var frame = viewer != null && viewer.hasFrame
           var controlling = viewer != null && viewer.controlling
           var fitting = viewer == null || viewer.fitting
-          controlButton.enabled(frame).selected(controlling)
-            .tooltip(controlling ? "Release control" : "Request control")
-            .ariaLabel(controlling ? "Release control" : "Request control")
-          keyButton.enabled(controlling)
-          displayButton.enabled(frame).icon(fitting ? "expand" : "monitor")
-            .tooltip(fitting ? "Show remote desktop at actual size" : "Fit remote desktop to window")
-            .ariaLabel(fitting ? "Show remote desktop at actual size" : "Fit remote desktop to window")
-          disconnectButton.enabled(viewer != null)
+          control.enabled = frame
+          control.checked = controlling
+          control.label = controlling ? "Release control" : "Request control"
+          sendKey.enabled = controlling
+          remoteDisplay.enabled = frame
+          remoteDisplay.icon = fitting ? "expand" : "monitor"
+          remoteDisplay.label = fitting ? "Show remote desktop at actual size" : "Fit remote desktop to window"
+          disconnect.enabled = viewer != null
           statusText.text = viewer == null ? _globalStatus : _statuses[_active]
         }
       }
@@ -423,7 +364,7 @@ forms:
         props:
           text: Connect
           default: true
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "gui/toolkit" for Button, PressSample

@@ -40,7 +40,7 @@ forms:
         props:
           heightSizing: fill
           widthSizing: fill
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/pictures" for Canvas, CanvasPaintEvent
@@ -154,7 +154,7 @@ forms:
         props:
           text: SCORE 0
           verticalAlignment: middle
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/pictures" for Canvas, CanvasPaintEvent

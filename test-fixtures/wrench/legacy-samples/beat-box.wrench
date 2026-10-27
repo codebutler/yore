@@ -81,7 +81,7 @@ forms:
         tabIndex: 4
         props:
           text: ""
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for Button, Text, PressSample

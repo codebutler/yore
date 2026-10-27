@@ -13,7 +13,7 @@ project:
   app:
     closeToTray: true
     verbs:
-      - name: add
+      - name: addTask
         description: Create a task with an optional YYYY-MM-DD due date.
         args:
           - name: title
@@ -77,68 +77,13 @@ forms:
         mobile:
           width: 390
           height: 784
-      - id: c_toolbar
-        type: Toolbar
-        name: toolStrip
-        parent: c_body
-        width: 420
-        height: 34
-        tabIndex: 1
-        props:
-          widthSizing: fill
-      - id: c_addbutton
-        type: Button
-        name: addButton
-        parent: c_toolbar
-        width: 28
-        height: 26
-        tabIndex: 2
-        handlers:
-          Click: addClick
-        props:
-          text: ''
-          iconName: plus
-          look: tool
-      - id: c_removebutton
-        type: Button
-        name: removeButton
-        parent: c_toolbar
-        width: 28
-        height: 26
-        tabIndex: 3
-        handlers:
-          Click: removeClick
-        props:
-          text: ''
-          iconName: minus
-          look: tool
-      - id: c_clear
-        type: Button
-        name: clearButton
-        parent: c_toolbar
-        width: 88
-        height: 26
-        tabIndex: 4
-        handlers:
-          Click: clearClick
-        props:
-          text: Clear Done
-          look: tool
-      - id: c_toolbarspacer
-        type: Spacer
-        name: toolbarSpacer
-        parent: c_toolbar
-        width: 8
-        height: 26
-        props:
-          widthSizing: fill
       - id: c_filters
         type: Segmented
         name: filterTabs
-        parent: c_toolbar
+        parent: c_body
         width: 206
         height: 20
-        tabIndex: 5
+        tabIndex: 1
         handlers:
           Change: filterChanged
         props:
@@ -154,7 +99,7 @@ forms:
         parent: c_body
         width: 420
         height: 389
-        tabIndex: 6
+        tabIndex: 2
         handlers:
           Change: selectionChanged
           ItemDoubleClick: taskDoubleClick
@@ -167,7 +112,7 @@ forms:
         parent: c_body
         width: 420
         height: 26
-        tabIndex: 7
+        tabIndex: 3
         props:
           widthSizing: fill
       - id: c_status
@@ -176,7 +121,7 @@ forms:
         parent: c_footer
         width: 220
         height: 20
-        tabIndex: 8
+        tabIndex: 4
         props:
           text: No tasks
           widthSizing: fill
@@ -186,12 +131,34 @@ forms:
         parent: c_footer
         width: 72
         height: 20
-        tabIndex: 9
+        tabIndex: 5
         props:
           text: ''
+    commands:
+      - id: m_add
+        name: addTask
+        text: Add Task
+        icon: plus
+        handler: addTaskRun
+      - id: m_remove
+        name: removeTask
+        text: Remove Task
+        icon: minus
+        enabled: false
+        handler: removeTaskRun
+      - id: m_clear
+        name: clearDone
+        text: Clear Done
+        handler: clearDoneRun
+    toolbar:
+      entries:
+        - addTask
+        - removeTask
+        - clearDone
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
-      import "gui/toolkit" for Button, Checkbox, PressSample
+      import "gui/commands" for CommandRunEvent
+      import "gui/toolkit" for Checkbox
       import "gui/bars" for SegmentedChangeEvent
       import "gui/lists" for ListViewChangeEvent, ListViewItemDoubleClickEvent
       import "std/color" for Color
@@ -204,10 +171,6 @@ forms:
           _store = TaskStore.shared
           _filter = "all"
           _lastToday = TaskDates.today
-          addButton.ariaLabel("Add task")
-          addButton.tooltip("Add task")
-          removeButton.ariaLabel("Remove selected task")
-          removeButton.tooltip("Remove selected task")
           this.background = Color.window
           filterTabs.variant("pill-xs").value("All")
           _store.start()
@@ -230,11 +193,11 @@ forms:
           _store.stop()
         }
 
-        addClick(e as PressSample(of Button)) {
+        addTaskRun(e as CommandRunEvent) {
           var answer = Forms.AddTask.showDialog()
           if (answer != null) _store.create(answer["title"], answer["due"])
         }
-        removeClick(e as PressSample(of Button)) {
+        removeTaskRun(e as CommandRunEvent) {
           if (taskList.value != null) _store.delete(taskList.value)
         }
         selectionChanged(e as ListViewChangeEvent) { updateActions_() }
@@ -244,7 +207,7 @@ forms:
             e.value == "Upcoming" ? "upcoming" : "done"
           refresh_()
         }
-        clearClick(e as PressSample(of Button)) { _store.clearCompleted() }
+        clearDoneRun(e as CommandRunEvent) { _store.clearCompleted() }
 
         refresh_() {
           var all = _store.all()
@@ -294,7 +257,7 @@ forms:
           summary.text = due == 0 ? "" : "%(due) due"
           summary.visible = due > 0
           status.text = active == 0 ? "No tasks" : active == 1 ? "1 task left" : "%(active) tasks left"
-          clearButton.visible = done > 0
+          clearDone.enabled = done > 0
           Tray.update("tasks", {"attention": due > 0,
             "label": due > 0 ? "Tasks — %(due) due" : active > 0 ? "Tasks — %(active) to do" : "Tasks"})
           Awareness.setTasksDueToday(due)
@@ -303,7 +266,7 @@ forms:
         updateActions_() {
           var task = _store.get(taskList.value)
           var selected = task != null && taskList.indexOfKey(taskList.value) >= 0
-          removeButton.enabled = selected
+          removeTask.enabled = selected
         }
 
         edit_(id) {

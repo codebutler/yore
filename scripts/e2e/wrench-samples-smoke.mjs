@@ -676,7 +676,7 @@ evaluate(() => {
 await start("address-book.wrench");
 async function titleMenuItem(label) {
   // The title opens the window's Command Palette; typing the row's label
-  // finds it (the form's File ▸ rows are searchable leaves), Enter runs it.
+  // finds it (the form's File ▸ commands are searchable as "File ▸ Print …"), Enter runs it.
   ab("click", '.yore-window[label="Address Book"] .yore-title');
   await sleep(300);
   ab("keyboard", "type", label);

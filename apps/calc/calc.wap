@@ -400,7 +400,7 @@ forms:
           group: keys
           heightSizing: fill
           widthSizing: fill
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for Button, KeySample, PressSample, Style, Toolkit

@@ -27,16 +27,9 @@ import {
   type AnyControlInstance,
   type ControlRegistry,
 } from "./controls/registry.ts";
-import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
-import {
-  flowOfControl,
-  parentMap,
-  slotOf,
-  stateLooksOf,
-  type ControlSpec,
-  type FormDoc,
-} from "./form-model.ts";
+import { flowOfControl, parentMap, slotOf, stateLooksOf, type FormDoc } from "./form-model.ts";
+
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
 import { anchoredRect, effectiveAnchors, modesOf, realizedModes } from "./layout.ts";
 import { formAsText, type PrintWhat } from "./print-model.ts";
@@ -75,13 +68,12 @@ export function surfaceImageParts(
   // Each control in its container's box, in that container's frame.
   const parents = parentMap(doc.controls);
   const boxes = new Map<string, Widget>();
-  const built: { spec: ControlSpec; instance: AnyControlInstance }[] = [];
   const layers = new Map<string, Widget>();
   doc.controls.forEach((control, z) => {
     const kind = types.type(control.type);
     const instance = kind.build("design", control.props);
     instance.setStates(stateLooksOf(control));
-    built.push({ spec: control, instance });
+
     instances.set(control.id, instance);
     form.own(() => instance.dispose());
     const parent = parents.get(control.id) ?? null;
@@ -98,8 +90,6 @@ export function surfaceImageParts(
     if (own) layers.set(control.id, kind.ownFlow ? box : applyFlow(box, own));
     boxes.set(control.id, box);
   });
-  // A Label's access key shows underlined, as on the running form.
-  pointLabels(types, built);
   for (const control of doc.controls) {
     const parent = parents.get(control.id) ?? null;
     const container = parent === null ? undefined : doc.controls.find((c) => c.id === parent);

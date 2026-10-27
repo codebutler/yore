@@ -54,6 +54,17 @@ export const ButtonDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "cancelButton",
+      label: "Cancel",
+      description:
+        "Makes the button its window's cancel button: Escape presses it when nothing else took the key. One per window; the first one wins.",
+      kind: "boolean",
+      exclusive: "form",
+      setter: "cancelButton",
+      reader: "isCancelButton",
+      default: false,
+    },
+    {
       key: "rounded",
       label: "Corner Radius",
       description: "Rounds the widget's corners, by a radius in pixels.",
@@ -62,6 +73,17 @@ export const ButtonDesign: DesignerControl = {
       reader: "getRounded",
       default: 0,
       derived: true,
+    },
+    {
+      key: "defaultButton",
+      label: "Default",
+      description:
+        "Makes the button its window's default button: Enter presses it when nothing else took the key (a button or a multi-line field with the focus keeps its own Enter). One per window; the first one wins.",
+      kind: "boolean",
+      exclusive: "form",
+      setter: "defaultButton",
+      reader: "isDefaultButton",
+      default: false,
     },
     {
       key: "draggable",

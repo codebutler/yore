@@ -569,6 +569,7 @@ export interface WidgetRoot {
   editing(id: WidgetId, request: EditingRequest): EditingPresentation;
   selectInputLead(selected: boolean): void;
   pressAccessKey(key: string): boolean;
+  pressWindowAction(action: "default" | "cancel"): boolean;
   /** True when cancellation can run a focus or editor callback. */
   cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): boolean;
   admitSubtrees(nodes: readonly WidgetNode[]): void;
@@ -1763,6 +1764,15 @@ export class WidgetNode {
   pressAccessKey(key: string): boolean {
     if (!live(this) || !this._root) return false;
     return this._root.pressAccessKey(key);
+  }
+
+  /** Presses the widget's window's default button ("default", Enter's) or
+   *  cancel button ("cancel", Escape's), as the key does when nothing else
+   *  takes it — for a host that held the key while its own handler
+   *  decided. True when there was one to press. */
+  pressWindowAction(action: "default" | "cancel"): boolean {
+    if (!live(this) || !this._root) return false;
+    return this._root.pressWindowAction(action);
   }
 
   /** Where the widget is on the screen and how big, in pixels (it must be on screen). */
@@ -4347,6 +4357,58 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return true;
   };
 
+  /** Press the first eligible button in this root (a window) that declares
+   *  `windowAction: action`. False when there is none. */
+  pressWindowAction = (action: "default" | "cancel"): boolean => {
+    const visit = (node: WidgetNode): WidgetNode | null => {
+      const state = widgetKernel(node).state;
+      if (
+        node.kind === "button" &&
+        state.control.windowAction === action &&
+        this.#eligible(node) &&
+        state.semantics.disabled !== true &&
+        state.semantics.hidden !== true
+      )
+        return node;
+      for (const child of node.childNodes) {
+        const found = visit(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    const target = visit(this.node);
+    if (!target) return false;
+    target.activate();
+    return true;
+  };
+
+  /** Enter or Escape that nothing handled: the window's default or cancel
+   *  button. Enter on a focused button is that button's, and in a
+   *  multi-line field it is a new line; Escape that armed a Tab escape from
+   *  an editor is the editor's. */
+  #windowActionDefault(
+    focused: WidgetId | null,
+    input: KeyInput,
+    response: WidgetEventResponse,
+    shortcutConsumed: boolean,
+  ): KeyRoutingResult | null {
+    if (input.kind !== "down" || input.repeat || input.composing) return null;
+    if (input.ctrl || input.meta || input.alt || input.shift) return null;
+    if (response.type === "prevent-default" || response.type === "consume" || shortcutConsumed)
+      return null;
+    let action: "default" | "cancel";
+    if (input.key === "Enter") {
+      if (input.inMultilineText) return null;
+      if (focused !== null && ["button", "link"].includes(this.#find(focused)?.kind ?? ""))
+        return null;
+      action = "default";
+    } else if (input.key === "Escape") {
+      if (this.#tabEscapeArmed !== null) return null;
+      action = "cancel";
+    } else return null;
+    return this.pressWindowAction(action) ? this.#keyResult(true, "suppress", response) : null;
+  }
+
   /** Alt+letter (or digit) that nothing handled: the window's access key. */
   #accessKeyDefault(
     input: KeyInput,
@@ -4390,6 +4452,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         tabDbg("arm", { key: input.key, focused: id, armed });
       this.#tabEscapeArmed = armed;
     }
+    const windowAction = this.#windowActionDefault(id, input, response, shortcutConsumed);
+    if (windowAction) return windowAction;
     if (input.key === "Tab") {
       tabDbg("broker", {
         phase: input.kind,
@@ -4627,6 +4691,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (!this.#windowRootInputAvailable()) return this.#keyResult();
     const accessKey = this.#accessKeyDefault(input, response, false);
     if (accessKey) return accessKey;
+    const windowAction = this.#windowActionDefault(null, input, response, false);
+    if (windowAction) return windowAction;
     if (response.type !== "consume" && response.type !== "prevent-default") {
       const unfocused = this.renderer.unfocusedKeyDefault?.(this.#tree, {
         kind: input.kind,

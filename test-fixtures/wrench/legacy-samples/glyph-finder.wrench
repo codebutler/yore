@@ -82,6 +82,7 @@ forms:
         _shown as List(of String)
 
         formLoad(e as FormLoadEvent) {
+          findLabel.labelFor(query)
           var reply = Http.fetch("img/icons/manifest.json")
           if (!reply.ok) {
             status.text = "No catalogue (HTTP %(reply.status))."

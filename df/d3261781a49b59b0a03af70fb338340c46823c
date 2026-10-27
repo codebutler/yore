@@ -1,0 +1,217 @@
+apps/amp/index.ts
+  s_e1bf340060c888::t_a23b5aac832263 67,169-192,194,196-197,710-711,863-885,887
+apps/calc/calc-wrap.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 3-8,11-18,110-192
+docs/wren/declarations/gui/palette.wren
+  s_e1bf340060c888::t_a23b5aac832263 76-79
+sdk/gui/internal/remote-root.ts
+  s_e1bf340060c888::t_a23b5aac832263 570-572,599
+sdk/gui/internal/widgets/quick-open.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 26-39
+docs/wren/declarations/gui/toolkit.wren
+  s_e1bf340060c888::t_a23b5aac832263 123,191
+sdk/lib/milkdrop/internal/frame-loop.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-45
+sdk/lib/milkdrop/preset-pack.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-114
+sdk/gui/internal/widgets/slide.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 137-149
+sdk/platform/native/webgl/gl-calls.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-26
+sdk/platform/native/webgl/worker-webgl.ts
+  s_e1bf340060c888::t_a23b5aac832263 8,16,18-20
+sdk/platform/vendors/projectm-worker-host.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-285
+docs/native-webgl.md
+  s_e1bf340060c888::t_a23b5aac832263 100-124,127-128
+sdk/lib/milkdrop/internal/frame-loop.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-62
+sdk/platform/native/webgl/webgl1.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 952,967-984,1129-1443
+  s_e1bf340060c888::t_14c2e2d6448fd8 1444
+sdk/platform/renderer/skia-picture-cache.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 9,22-161
+  s_e1bf340060c888::t_7afe9a50fa057f 162
+sdk/lib/milkdrop/preset-pack.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-63
+sdk/lib/milkdrop/internal/read-body.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-55
+apps/usage/commands.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 55,61
+sdk/platform/native/webgl/webgl1.ts
+  s_e1bf340060c888::t_a23b5aac832263 192-200,582-585,605-607,631-632,634-673,836-838,840,1022-1023,1139-1140,1163,1195-1207,1217-1241,1288-1289,1361-1362,1398-1403,1410-1435,1663-1664,2235-2243,2250-2251,2255-2262,2266-2267,2271-2282,2381-2386,2673-2685,2691-2692,2696-2698,2706-2707,2711-2713,2717-2723,2725-2731,2733-2739,2741-2747,2749-2755,2757-2763,2765-2771,2773-2779,2788-2789,2793-2798,2805-2806,2808-2809,2815-2816,2818-2819,2825-2826,2828-2829,3045-3046,3130-3177,3286,3289-3295,3362-3363,3365-3385,3526-3556,3583-3585,3590-3593,3597,3700-3798
+scripts/native/milkdrop-gpu.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-68
+sdk/gui/internal/widgets/slide.ts
+  s_e1bf340060c888::t_a23b5aac832263 262
+sdk/lib/milkdrop/protocol.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-14
+sdk/lib/milkdrop/internal/milkdrop-worker.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-202
+sdk/gui/internal/widgets/surface.ts
+  s_e1bf340060c888::t_a23b5aac832263 11,19-26,51,54
+sdk/lib/milkdrop.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-353
+sdk/platform/browser-webgl-worker.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-55
+sdk/platform/native/webgl/projectm-coverage.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-58
+sdk/gui/internal/edit-commands.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 419-445
+sdk/platform/renderer/skia-renderer.ts
+  s_e1bf340060c888::t_a23b5aac832263 455-477,508,514,1020,1068-1070,1078-1092,1447-1490,1704,1721,1774-1795,1803,2217,3110-3118,3132,3154-3156,3575-3578,3787-3795,4009-4010,4040-4124,5027-5028,5033-5035,5037-5038,5072-5078,8329-8333,9278-9282
+sdk/lib/milkdrop.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-308
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_e1bf340060c888::t_a23b5aac832263 316,664
+sdk/std/fuzzy.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 18-25,39-46
+  s_e1bf340060c888::t_d581ee0e3889e1 47
+sdk/gui/widget-kernel.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 64,68-69,1114-1147
+  s_e1bf340060c888::t_3fdf75e9b44ca6 1148
+sdk/lib/milkdrop/internal/read-body.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-52
+sdk/wren/generated/designer/Button.ts
+  s_e1bf340060c888::t_a23b5aac832263 183-191
+  s_e1bf340060c888::t_ce04afd6e1b2d4 182
+apps/filer/view.ts
+  s_e1bf340060c888::t_a23b5aac832263 176-183,237
+apps/executor/hub-view.ts
+  s_e1bf340060c888::t_a23b5aac832263 249,252
+sdk/gui/internal/widgets/rich-text-editor.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 337-346,392-401,483-495,500
+sdk/lib/milkdrop/internal/gunzip.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-32
+sdk/lib/milkdrop/protocol.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-74
+sdk/wren/generated/gui/toolkit/host.ts
+  s_e1bf340060c888::t_a23b5aac832263 2554,2560
+sdk/gui/internal/widgets/data-table.ts
+  s_e1bf340060c888::t_a23b5aac832263 227
+sdk/platform/renderer/skia-worker-canvas.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 488-741
+blog/2026-10-26-real-milkdrop-in-amp.md
+  s_e1bf340060c888::t_a23b5aac832263 1-183
+sdk/platform/native/webgl/worker-webgl.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-21
+sdk/std/fuzzy.ts
+  s_e1bf340060c888::t_a23b5aac832263 5-8,27-50,61-64,112
+docs/superpowers/plans/2026-10-25-amp-milkdrop.md
+  s_e1bf340060c888::t_a23b5aac832263 1-351
+scripts/native/fixtures/milkdrop-gpu-worker.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-156
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_e1bf340060c888::t_a23b5aac832263 154-160,186
+sdk/platform/native/webgl/gl-calls.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-29
+sdk/system/windows/internal/toolbar-customize-sheet.ts
+  s_e1bf340060c888::t_a23b5aac832263 117-118,120,122
+  s_e1bf340060c888::t_f2839044482a12 119,121
+sdk/wren/generated/gui/palette/QuickOpenItem.ts
+  s_e1bf340060c888::t_a23b5aac832263 16,28-29
+sdk/gui/widget-kernel.ts
+  s_e1bf340060c888::t_a23b5aac832263 563-564,574-575,681,1419-1420,1454-1457,1487-1494,1501-1502,1508-1509,1513-1531,1546,2498-2504,4106,4114,4127,4140,4181
+apps/amp/milkdrop-playlist.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-319
+blog/2026-10-27-the-shadow-that-copied-every-tile.md
+  s_e1bf340060c888::t_a23b5aac832263 8,41-59
+docs/wren/SIGNATURES.md
+  s_e1bf340060c888::t_a23b5aac832263 2368
+package.json
+  s_e1bf340060c888::t_a23b5aac832263 25
+sdk/gui/internal/widgets/surface.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 113-131
+apps/filer/commands.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 67,102-106
+  s_e1bf340060c888::t_99457ebaf379ff 107
+sdk/lib/webgl.ts
+  s_e1bf340060c888::t_a23b5aac832263 40,44,50-69,73,75
+apps/calc/calc.wap
+  s_e1bf340060c888::t_a23b5aac832263 84-85,194-195,286-287,378-379,470-471,557,586-587,687-690
+sdk/platform/renderer/skia-threaded-layout.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 8,71,160-231
+apps/mail/commands.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 3,139-153
+  s_e1bf340060c888::t_9fe2f44e90014f 154-156
+apps/amp/store.ts
+  s_e1bf340060c888::t_a23b5aac832263 16,30,44-47,61-65,68-72,112-115,135-137,183-197
+sdk/lib/milkdrop/internal/gunzip.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-32
+docs/superpowers/specs/2026-10-25-amp-milkdrop-design.md
+  s_e1bf340060c888::t_a23b5aac832263 1-195
+sdk/wren/generated/gui/toolkit/Surface.ts
+  s_e1bf340060c888::t_a23b5aac832263 23
+apps/amp/amp-window.ts
+  s_e1bf340060c888::t_a23b5aac832263 14-15,18-20,23-40,54-62,73-87,108-117,128-141,159-161,348-355,358,369-412,416-418,422-430,432,450,452-456,501-506,508-513,515,517,521-529,535-974,992-995,1002,1004
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_e1bf340060c888::t_a23b5aac832263 693
+apps/burst/burst-window.ts
+  s_e1bf340060c888::t_a23b5aac832263 236,1218
+apps/usage/view.ts
+  s_e1bf340060c888::t_a23b5aac832263 129
+apps/amp/milkdrop-playlist.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-402
+blog/feed.xml
+  s_e1bf340060c888::t_a23b5aac832263 20,285-304
+  s_e1bf340060c888::t_c28ea143719fcc 305
+apps/amp/help.md
+  s_e1bf340060c888::t_a23b5aac832263 33-34,38-80
+sdk/platform/browser-webgl-worker.ts
+  s_e1bf340060c888::t_a23b5aac832263 1,8,12-18,33-34
+sdk/platform/vendors/projectm-worker-host.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-321
+sdk/gui/internal/widgets/quick-open.ts
+  s_e1bf340060c888::t_a23b5aac832263 19,40-42,107-118,121-123
+  s_e1bf340060c888::t_8807d0f4459355 124
+sdk/wren/generated/gui/palette/PaletteSearch.ts
+  s_e1bf340060c888::t_a23b5aac832263 31,62
+sdk/wren/generated/gui/toolkit/Overlay.ts
+  s_e1bf340060c888::t_a23b5aac832263 26
+sdk/gui/internal/widgets/button.ts
+  s_e1bf340060c888::t_a23b5aac832263 109
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 105-126
+apps/slide/slide-window.ts
+  s_e1bf340060c888::t_a23b5aac832263 1214-1218
+sdk/platform/webgl-worker.ts
+  s_e1bf340060c888::t_a23b5aac832263 9,17,24,29,32
+sdk/wren/generated/gui/toolkit/Toolkit.ts
+  s_e1bf340060c888::t_a23b5aac832263 87,112
+sdk/platform/renderer/worker-surface-contract.ts
+  s_e1bf340060c888::t_a23b5aac832263 60-66
+apps/amp/amp-window.test.ts
+  s_e1bf340060c888::t_a23b5aac832263 1-14,16-25,28,39-1033
+apps/help/sdk-index.json
+  s_e1bf340060c888::t_bae2c0eb5375b6 1
+vendor/projectm/COPYING
+  s_e1bf340060c888::t_4a4ebdb6fffe8e 1-483
+vendor/projectm/PRESETS-LICENSE.md
+  s_e1bf340060c888::t_d1a8c1610f00a2 1-14
+vendor/projectm/SOURCE.md
+  s_e1bf340060c888::t_b115ab6a0385a5 1-155
+vendor/projectm/build-presets.mjs
+  s_e1bf340060c888::t_aef45bfa2d09e6 1-153
+vendor/projectm/build.sh
+  s_e1bf340060c888::t_cb2f02ba30110d 1-285
+vendor/projectm/projectm.mjs
+  s_e1bf340060c888::t_18c50c4ce7cedd 1-3
+vendor/projectm/shim.c
+  s_e1bf340060c888::t_d33573db64ddd5 1-142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfd3261781a49b59b0a03af70fb338340c46823c",
+  "prompts": {},
+  "sessions": {
+    "s_e1bf340060c888": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ef4-73c4-7b82-bb51-8eb16a6cb286",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

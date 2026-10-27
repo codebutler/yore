@@ -1,0 +1,47 @@
+sdk/platform/renderer/dom/rich-text-projection.ts
+  s_cf97d94310459e::t_b37a8568e9f10f 38-48,63,80,82-99,101-103,122-131,156-157,159-164,203
+  s_cf97d94310459e::t_c48cc537337020 68-76,79
+  s_cf97d94310459e::t_be7079aa501372 18,20-22,56-61,64-67,77-78,81,100,104-116,118-119
+  s_cf97d94310459e::t_07cbdc5e1f06f6 117
+  s_cf97d94310459e::t_9a91f902b827b1 17,19
+  s_cf97d94310459e::t_d0b4f85fe3108f 120-121
+docs/repros/dom-rich-long-paragraph.mjs
+  s_cf97d94310459e::t_b185e8531b09ca 15,17,61-62,71-72,79-81
+  s_cf97d94310459e::t_82591e868a41ed 82-83
+blog/2026-10-26-a-paragraph-the-browser-could-not-finish.md
+  s_cf97d94310459e::t_ba8ed35354e009 29,45-52,61-76
+sdk/platform/renderer/rich-paragraph-capacity.ts
+  s_cf97d94310459e::t_15da50c515eea6 12
+  s_cf97d94310459e::t_3836bc49b20491 1-4,7-8
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_cf97d94310459e::t_3836bc49b20491 18,27,86
+sdk/platform/renderer/rich-paragraph-capacity.test.ts
+  s_cf97d94310459e::t_9a91f902b827b1 11
+  s_cf97d94310459e::t_a280c3f084f59b 2,9-10,19-21
+  s_cf97d94310459e::t_be7079aa501372 4-6,12
+  s_cf97d94310459e::t_c48cc537337020 13-18
+sdk/platform/renderer/dom/rich-text-clipboard.ts
+  s_cf97d94310459e::t_697dfefc4fca7f 5-6,71-75
+docs/repros/dom-rich-capacity-check.mjs
+  s_cf97d94310459e::t_be7079aa501372 11,63-64,75-77,81-82
+  s_cf97d94310459e::t_271778be58c262 62,68-69,88,102-104,112-114,117,126-127,132-133
+  s_cf97d94310459e::t_0c362bbf518a26 1-10,12,14-27,36-44,49-52,61,134-164,169,174-180,189
+  s_cf97d94310459e::t_7726fe5c446e56 89-101
+  s_cf97d94310459e::t_82591e868a41ed 13,28-35,45-48,53-60,65-67,70-74,78-80,83-87,105-111,115-116,118-125,128-131,165-168,170-173,181-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "73837203a91329270a82581b29093eecc9fdfe97",
+  "prompts": {},
+  "sessions": {
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

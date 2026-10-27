@@ -344,6 +344,7 @@ test("the titlebar menu lists the Window commands, then later groups", async () 
 });
 
 test("no Toolbar commands without a declared toolbar, in the palette or the titlebar menu", async () => {
+  const release = bindTestStorage(new Map());
   const host = fixture(true);
   try {
     const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
@@ -356,12 +357,37 @@ test("no Toolbar commands without a declared toolbar, in the palette or the titl
         .items()
         .map((row) => row.getText()),
     ).not.toContain("Hide Toolbar");
-    // Declaring one (even an empty one) brings them.
+    // Declaring one brings Customize Toolbar…; an empty one has nothing to
+    // hide or show, so Hide/Show Toolbar waits until it holds something.
     win.toolbar([], { id: "main" });
-    expect(win.command("toolbar.show")).not.toBeNull();
+    expect(win.command("toolbar.show")).toBeNull();
+    expect(win.command("toolbar.customize")).not.toBeNull();
+    const rows = (menu: ReturnType<typeof windowFrameMenu>) =>
+      menu!.items().map((row) => (row.isSeparator() ? "—" : row.getText()));
+    expect(rows(windowFrameMenu(win, ["Window", "Toolbar"]))).not.toContain("Hide Toolbar");
+    expect(rows(windowToolbarMenu(win))).toEqual(["Customize Toolbar…"]);
+    // Only spacers is no more to show.
+    win.setToolbarEntries(["separator", "flexible-space"]);
+    expect(win.command("toolbar.show")).toBeNull();
+    // Once it holds a command, Hide Toolbar comes, ahead of Customize.
+    win.setToolbarEntries(["bold"]);
+    expect(win.command("toolbar.show")?.getLabel()).toBe("Hide Toolbar");
+    expect(rows(windowToolbarMenu(win))).toEqual(["Hide Toolbar", "Customize Toolbar…"]);
+    expect(rows(windowFrameMenu(win, ["Window", "Toolbar"])).slice(-2)).toEqual([
+      "Hide Toolbar",
+      "Customize Toolbar…",
+    ]);
+    // Hidden, it still holds something: Show Toolbar stays.
+    win.command("toolbar.show")!.run();
+    expect(win.command("toolbar.show")?.getLabel()).toBe("Show Toolbar");
+    win.setToolbarHidden(false);
+    // Emptied again, the row goes.
+    win.setToolbarEntries([]);
+    expect(win.command("toolbar.show")).toBeNull();
     expect(win.command("toolbar.customize")).not.toBeNull();
   } finally {
     host.dispose();
+    release();
   }
 });
 

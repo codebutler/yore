@@ -227,7 +227,7 @@ export const DockLayout = defineClass("DockLayout", {
     viewMenuItems: method(
       {},
       t.list(t.handle(Menu)),
-      'Ready-made "View" items, made fresh: one checkable item per registered panel (checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Reset Layout — for an app\'s own View menu to include as it opens.',
+      "Ready-made \"View\" items, made fresh: the rows of the panels' View commands (one per closable panel, checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Reset Layout — for an app's own View menu to include as it opens.",
     ),
     viewMenu: method(
       {},

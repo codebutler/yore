@@ -582,7 +582,8 @@ test("Panels▾ lists every panel, checked while it is open", () => {
   expect(labels(rows())).toEqual(
     expect.arrayContaining(["Project", "Toolbox", "Outline", "Properties", "Menu Editor"]),
   );
-  expect(properties().getIndicator()).toBe("check");
+  // The row is the panel's View command's: a check mark while it is open.
+  expect(s.view.dock.isPanelVisible("properties")).toBe(true);
   expect(properties().isChecked()).toBe(true);
   properties().click();
   expect(s.view.dock.isPanelVisible("properties")).toBe(false);

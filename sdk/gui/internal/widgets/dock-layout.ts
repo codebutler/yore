@@ -1,6 +1,7 @@
 // Retained DockLayout widget (Wrench roadmap I6; auto-hide and named modes,
 // I11 D1; floating tool windows, I11 D2).
 
+import { Command } from "../../commands.ts";
 import { Menu, menuOpening, menuRows } from "../menu-tree.ts";
 import { Style } from "../style.ts";
 import {
@@ -398,6 +399,20 @@ export class DockLayout extends Box {
     panelRowsOf = (dock, panel) => dock.#panelMenuRows(panel);
   }
   #viewMenu: Menu | null = null;
+  /** Each closable panel's View command (`view.panel.<id>`) and the scope
+   *  its checked binding lives in. */
+  readonly #panelCommands = new Map<
+    string,
+    { readonly command: Command; readonly dispose: Dispose }
+  >();
+  /** Reset Layout, as a command. */
+  readonly #resetCommand = new Command("view.reset-layout", "Reset Layout")
+    .group("View")
+    .onRun(() => void this.reset());
+  /** The window the layout put its commands on, and the ones it put there
+   *  (an id another layout in that window already has is skipped). */
+  #commandWindow: Window | null = null;
+  readonly #addedCommands = new Set<Command>();
   readonly #options: DockLayoutOptions;
   readonly #panels = new Map<string, PanelEntry>();
   #startupLayoutText = "";
@@ -515,6 +530,11 @@ export class DockLayout extends Box {
     // Floats open once the layout is in a window (they need an owner).
     this.afterMount(() => this.#syncFloats(this.value()));
     this.own(() => {
+      this.#withdrawCommands();
+      for (const { dispose } of this.#panelCommands.values()) dispose();
+      this.#panelCommands.clear();
+    });
+    this.own(() => {
       for (const shell of this.#floats.values()) this.#closeFloat(shell);
       for (const entry of this.#panels.values()) {
         entry.host.dispose();
@@ -548,6 +568,7 @@ export class DockLayout extends Box {
     });
     this.#populated.set(true);
     this.#reconcile();
+    this.#syncPanelCommand(spec.id);
     return this;
   }
 
@@ -572,6 +593,7 @@ export class DockLayout extends Box {
     if (!entry) throw new Error(`no dock panel "${spec.id}"`);
     entry.spec = { ...entry.spec, ...spec };
     this.#reconcile();
+    this.#syncPanelCommand(spec.id);
     return this;
   }
 
@@ -801,23 +823,90 @@ export class DockLayout extends Box {
     return this.#openPanel.get();
   }
 
-  /** Ready-made "View" items, made fresh: one checkable item per registered
-   *  panel (checked while it is docked, tabbed, floating or auto-hidden;
-   *  choosing it toggles the panel), then Reset Layout — for an app's own
-   *  View menu to include as it opens. */
+  /** Ready-made "View" items, made fresh: the rows of the panels' View
+   *  commands (one per closable panel, checked while it is docked, tabbed,
+   *  floating or auto-hidden; choosing it toggles the panel), then Reset
+   *  Layout — for an app's own View menu to include as it opens. */
   viewMenuItems(): Menu[] {
-    const value = this.value();
-    return [
-      ...[...this.#panels.values()].map(({ spec }) =>
-        new Menu(spec.title)
-          .icon(spec.icon ?? null)
-          .indicator("check")
-          .checked(isPanelOpen(value, spec.id))
-          .onClick(() => this.toggle(spec.id)),
-      ),
-      new Menu().separator(),
-      new Menu("Reset Layout").onClick(() => this.reset()),
-    ];
+    const rows = [...this.#panels.keys()].flatMap((id) => {
+      const entry = this.#panelCommands.get(id);
+      return entry ? [entry.command.menuItem()] : [];
+    });
+    return [...rows, new Menu().separator(), this.#resetCommand.menuItem()];
+  }
+
+  // ── Commands on the window ────────────────────────────────────────────────
+  // Each closable panel is a View command in the layout's window
+  // (`view.panel.<id>`: its title and glyph, checked while open, toggling
+  // it), with Reset Layout (`view.reset-layout`), so the title palette finds
+  // them and an app can bind their keys. They go on the window when the
+  // layout is mounted in it, as the view's own commands: a hot rebuild takes
+  // them off with the view's content generation and the new layout puts its
+  // own back.
+
+  /** Makes, updates or drops panel `id`'s View command. */
+  #syncPanelCommand(id: string): void {
+    const spec = this.#panels.get(id)?.spec;
+    const existing = this.#panelCommands.get(id);
+    if (!spec || spec.closable === false) {
+      if (!existing) return;
+      this.#panelCommands.delete(id);
+      this.#withdraw(existing.command);
+      existing.dispose();
+      return;
+    }
+    const entry =
+      existing ??
+      root((dispose) => {
+        const command = new Command(`view.panel.${id}`, spec.title)
+          .group("View")
+          .bindChecked(computed(() => this.isPanelVisible(id)))
+          .onRun(() => void this.toggle(id));
+        return { command, dispose };
+      });
+    this.#panelCommands.set(id, entry);
+    entry.command.label(spec.title).icon(spec.icon ?? null);
+    this.#offerCommands();
+  }
+
+  /** Puts the layout's commands on the window it is mounted in, skipping
+   *  ids the window already has; Reset Layout stays after the panels. */
+  #offerCommands(): void {
+    if (this.lifecycle !== "mounted") return;
+    const win = this.#ownerWindow();
+    if (win !== this.#commandWindow) {
+      this.#withdrawCommands();
+      this.#commandWindow = win;
+    }
+    if (!win) return;
+    const has = (command: Command) => untrack(() => win.command(command.id)) !== null;
+    const missing = [...this.#panelCommands.values()]
+      .map(({ command }) => command)
+      .filter((command) => !has(command));
+    if (missing.length && this.#addedCommands.has(this.#resetCommand))
+      this.#withdraw(this.#resetCommand);
+    for (const command of [...missing, this.#resetCommand]) {
+      if (has(command)) continue;
+      win.addCommand(command);
+      this.#addedCommands.add(command);
+    }
+  }
+
+  /** Takes one of the layout's commands off its window, if it put it there. */
+  #withdraw(command: Command): void {
+    const win = this.#commandWindow;
+    if (!this.#addedCommands.delete(command) || !win) return;
+    if (untrack(() => win.command(command.id)) === command) win.removeCommand(command.id);
+  }
+
+  #withdrawCommands(): void {
+    // Deleting the entry being visited is safe while iterating a Set.
+    for (const command of this.#addedCommands) this.#withdraw(command);
+  }
+
+  override _publishLifecycle(): void {
+    super._publishLifecycle();
+    this.#offerCommands();
   }
 
   /** The View items as one menu (the Panels▾ button's), rebuilt as it opens. */

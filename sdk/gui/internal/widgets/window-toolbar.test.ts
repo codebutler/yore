@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { Command } from "../../commands.ts";
+import { signal } from "../../../std/signal.ts";
 import { ToolbarItem } from "../../toolbar-item.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
@@ -122,6 +123,24 @@ test("empty or hidden draws no strip; commands still run by key", () => {
   press(renderer, field.id, "b");
   expect(runs).toEqual(["bold"]);
   win.setToolbarHidden(false);
+  expect(slotOf(win)).not.toBeNull();
+  mounted.dispose();
+});
+
+test("bindToolbarVisible hides the slot", () => {
+  const renderer = new RecordingRenderer();
+  const { win, field, runs } = notes();
+  const mounted = win.mount(renderer, "desktop");
+  win.toolbar(["bold"], { id: "main" });
+  expect(slotOf(win)).not.toBeNull();
+  const visible = signal(false);
+  win.bindToolbarVisible(visible);
+  expect(slotOf(win)).toBeNull();
+  // The user's own choice is untouched, and the commands keep their chords.
+  expect(win.toolbarHidden()).toBe(false);
+  press(renderer, field.id, "b");
+  expect(runs).toEqual(["bold"]);
+  visible.set(true);
   expect(slotOf(win)).not.toBeNull();
   mounted.dispose();
 });

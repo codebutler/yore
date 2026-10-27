@@ -63,6 +63,7 @@ import type {
   TypingLevel,
 } from "./types.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { trackFocusOrder, windowCommandSet } from "../../gui/internal/window-targets.ts";
 
 /** Find All References' key in every Wren editor. */
 export const FIND_REFERENCES_CHORD = "shift+f12";
@@ -448,8 +449,7 @@ const windowCodes = new WeakMap<Window, WindowCode>();
 /** The window's `code.*` commands, made and added on first use — and added
  *  again when a view's hot rebuild took them off with its generation. */
 function windowCode(win: Window): WindowCode {
-  let code = windowCodes.get(win);
-  if (!code) {
+  return windowCommandSet(windowCodes, win, () => {
     const targets = signal<readonly CodeTarget[]>([]);
     const projectSymbols = signal<(() => void) | null>(null);
     // Owned by the window's lifetime, not a view's: they read desktop-wide
@@ -464,12 +464,8 @@ function windowCode(win: Window): WindowCode {
         ),
       );
     });
-    code = { targets, projectSymbols, commands };
-    windowCodes.set(win, code);
-  }
-  for (const command of code.commands)
-    if (!untrack(() => win.command(command.id))) win.addCommand(command);
-  return code;
+    return { targets, projectSymbols, commands };
+  });
 }
 
 /** How long the caret rests before its symbol's occurrences are marked. */
@@ -944,17 +940,8 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         () => windowCodes.get(opts.window)?.projectSymbols.get() ?? null,
       );
   if (!readOnly && opts.windowCommands !== false) {
-    const code = windowCode(opts.window);
     // Wired editors queue behind those that have had the focus.
-    code.targets.set([...untrack(() => code.targets.get()), target]);
-    editor.onFocusChange((focused) => {
-      if (!focused) return;
-      const rest = untrack(() => code.targets.get()).filter((t) => t !== target);
-      code.targets.set([target, ...rest]);
-    });
-    editor.own(() =>
-      code.targets.set(untrack(() => code.targets.get()).filter((t) => t !== target)),
-    );
+    trackFocusOrder(windowCode(opts.window).targets, target, editor);
   }
   function commandMenuItems(): Menu[] {
     if (!commands) return [];

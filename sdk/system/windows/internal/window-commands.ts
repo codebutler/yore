@@ -14,6 +14,7 @@ import { Menu, type Window } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { COMMAND_PALETTE_ID } from "../../../gui/internal/palette-model.ts";
 import { toolbarCustomizeHost } from "../../../gui/internal/toolbar-customize-host.ts";
+import { TOOLBAR_SPACERS } from "../../../gui/internal/toolbar-arrangement.ts";
 import type { DesktopInfo } from "../../desktops.ts";
 
 /** The group the Window commands are filed under. */
@@ -192,67 +193,73 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
 }
 
 /**
- * Gives `win` the Toolbar commands — Show/Hide Toolbar and Customize
- * Toolbar… — while it declares a toolbar (`Window.toolbar`); a window
- * without one has no toolbar to show or customize, so neither the palette
- * nor the titlebar's right-click menu offers them. Customize Toolbar… shows
- * a hidden toolbar and opens the sheet (the desktop's Customize Toolbar
- * host, and a warning when none is installed). The returned disposer stops
- * watching and removes them.
+ * Gives `win` the Toolbar commands while it declares a toolbar
+ * (`Window.toolbar`): Customize Toolbar…, and — while the arrangement holds
+ * something to show — Show/Hide Toolbar. A window without a toolbar has none
+ * to show or customize, and an empty one none to hide, so neither the
+ * palette nor the titlebar's right-click menu offers those rows then.
+ * Customize Toolbar… shows a hidden toolbar and opens the sheet (the
+ * desktop's Customize Toolbar host, and a warning when none is installed).
+ * The returned disposer stops watching and removes them.
  */
 export function addToolbarCommands(win: Window): Dispose {
   const system = frameSystem(win);
-  let added: Command[] = [];
-  let stops: Dispose[] = [];
-  const remove = () => {
-    for (const stopOne of stops.splice(0)) stopOne();
-    for (const command of added)
-      if (win.command(command.id) === command) win.removeCommand(command.id);
-    added = [];
+  let made: { show: Command; customize: Command; stop: Dispose } | null = null;
+  const make = () => {
+    const show = new Command("toolbar.show", "Hide Toolbar")
+      .icon("eye-off")
+      .group(TOOLBAR_COMMAND_GROUP)
+      .onRun(() => void win.setToolbarHidden(!win.toolbarHidden()));
+    const customize = new Command("toolbar.customize", "Customize Toolbar…")
+      .icon("tool-case")
+      .group(TOOLBAR_COMMAND_GROUP)
+      .onRun(() => {
+        win.setToolbarHidden(null);
+        const host = toolbarCustomizeHost();
+        if (!host) {
+          console.warn(
+            "[toolbar] Customize Toolbar has no sheet: no Customize Toolbar host is installed (setToolbarCustomizeHost)",
+          );
+          return;
+        }
+        host
+          .open(win)
+          .catch((error) => console.warn("[toolbar] the Customize Toolbar sheet failed", error));
+      });
+    // Its label follows the window's toolbar; its own root, since the watch
+    // below re-runs as the declaration and the arrangement change.
+    const stop = root((dispose) => {
+      effect(() => {
+        const hidden = win.toolbarHidden();
+        show.label(hidden ? "Show Toolbar" : "Hide Toolbar").icon(hidden ? "eye" : "eye-off");
+      });
+      return dispose;
+    });
+    return { show, customize, stop };
+  };
+  /** Puts exactly `wanted` on the window, in that order (Show before Customize). */
+  const place = (wanted: readonly Command[]) => {
+    if (!made) return;
+    const present = [made.show, made.customize].filter((c) => win.command(c.id) === c);
+    if (present.length === wanted.length && present.every((c, i) => c === wanted[i])) return;
+    for (const command of present) win.removeCommand(command.id);
+    for (const command of wanted) system.addCommand(command);
   };
   const stop = effect(() => {
     const declared = system.toolbarDefaults() !== null;
+    // Hide/Show needs something to hide: a command or an item, not just
+    // separators and spaces (the strip draws nothing for those).
+    const holds = declared && win.toolbarEntries().some((entry) => !TOOLBAR_SPACERS.has(entry));
     untrack(() => {
-      if (!declared) return remove();
-      if (added.length) return;
-      const show = new Command("toolbar.show", "Hide Toolbar")
-        .icon("eye-off")
-        .group(TOOLBAR_COMMAND_GROUP)
-        .onRun(() => void win.setToolbarHidden(!win.toolbarHidden()));
-      const customize = new Command("toolbar.customize", "Customize Toolbar…")
-        .icon("tool-case")
-        .group(TOOLBAR_COMMAND_GROUP)
-        .onRun(() => {
-          win.setToolbarHidden(null);
-          const host = toolbarCustomizeHost();
-          if (!host) {
-            console.warn(
-              "[toolbar] Customize Toolbar has no sheet: no Customize Toolbar host is installed (setToolbarCustomizeHost)",
-            );
-            return;
-          }
-          host
-            .open(win)
-            .catch((error) => console.warn("[toolbar] the Customize Toolbar sheet failed", error));
-        });
-      added = [show, customize];
-      // Its label follows the window's toolbar; its own root, since the
-      // watch above re-runs as the declaration changes.
-      stops = [
-        root((dispose) => {
-          effect(() => {
-            const hidden = win.toolbarHidden();
-            show.label(hidden ? "Show Toolbar" : "Hide Toolbar").icon(hidden ? "eye" : "eye-off");
-          });
-          return dispose;
-        }),
-      ];
-      for (const command of added) system.addCommand(command);
+      if (!declared && !made) return;
+      made ??= make();
+      place(!declared ? [] : holds ? [made.show, made.customize] : [made.customize]);
     });
   });
   return () => {
     stop();
-    remove();
+    place([]);
+    made?.stop();
   };
 }
 

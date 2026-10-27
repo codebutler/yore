@@ -2953,6 +2953,15 @@ class Window is Widget {
   // shown).
   setToolbarHidden(hidden as Bool) as Window
 
+  // Shows (true, the default) or hides (false) the toolbar for the app's own
+  // reasons — a full-window mode, say — without touching the user's Hide
+  // Toolbar choice. Its commands keep their keys while it is hidden.
+  toolbarVisible(visible as Bool) as Window
+
+  // `toolbarVisible()` that follows a signal: the toolbar shows while it
+  // reads true.
+  bindToolbarVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Window
+
   // Adds a search to the window's Command Palette: a query that starts with
   // its prefix searches its items instead of the commands, and a pick reports
   // the item's id. A search whose prefix is empty takes every plain query,

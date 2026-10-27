@@ -44,5 +44,8 @@ export function clearWindowAnimationState(win: Window): void {
   const state = states.get(win);
   if (!state) return;
   state.hideTimer?.();
+  // Through the setter, so the frame stops treating itself as tiled: a
+  // window closed while tiled and shown again is no tile's.
+  if (state.snapRegion !== null) state.snapRegion = null;
   states.delete(win);
 }

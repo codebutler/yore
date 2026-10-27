@@ -299,6 +299,24 @@ export const Window = defineClass("Window", {
       "Hides (true) or shows (false) the toolbar and saves it (null: back to shown).",
       { fluent: true },
     ),
+    toolbarVisible: method(
+      { visible: t.bool },
+      t.void,
+      "Shows (true, the default) or hides (false) the toolbar for the app's own reasons — a full-window mode, say — without touching the user's Hide Toolbar choice. Its commands keep their keys while it is hidden.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\n// Playing a slideshow: the strip goes, its keys stay.\nvar win = Window.new().title("Slides").toolbarVisible(false)\n```',
+      },
+    ),
+    bindToolbarVisible: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "`toolbarVisible()` that follows a signal: the toolbar shows while it reads true.",
+      {
+        wren: "Signal.bind_(this, signal) {|v| this.toolbarVisible(v) }\nreturn this",
+        fluent: true,
+      },
+    ),
     addPaletteSearch: method(
       { search: t.handle(PaletteSearch) },
       t.void,
@@ -574,4 +592,5 @@ export const Window = defineClass("Window", {
       "The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away.",
     ),
   },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

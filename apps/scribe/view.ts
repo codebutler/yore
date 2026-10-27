@@ -69,6 +69,7 @@ import type { HelpRef } from "../../sdk/wren/language/types.ts";
 import {
   bookmarkCommands,
   findMenuItems,
+  registerFindCommands,
   foldCommands,
 } from "../../sdk/gui/code-editor-commands.ts";
 import { foldRegions, outline, separatorLines } from "../../sdk/wren/outline.ts";
@@ -407,6 +408,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   });
   // An edit or an undo re-asks a shown list, so its rows keep their lines.
   editor.onChange(() => references.programChanged());
+  registerFindCommands(cx.window, editor);
   const code = wireCodeLanguage(editor, {
     service: language,
     unit: SCRIPT_UNIT,
@@ -445,7 +447,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       new Menu().separator(),
       ...foldCommands(editor).map(commandItem),
       new Menu().separator(),
-      ...findMenuItems(() => editor),
+      ...findMenuItems(cx.window),
     ],
   });
 

@@ -2004,6 +2004,9 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       setToolbarHidden: (a, _c) => {
         o.setToolbarHidden(nul(a.hidden));
       },
+      toolbarVisible: (a, _c) => {
+        o.toolbarVisible(a.visible);
+      },
       addPaletteSearch: (a, _c) => {
         o.addPaletteSearch(wrapPaletteSearch.unwrap(a.search));
       },

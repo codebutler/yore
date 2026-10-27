@@ -848,10 +848,10 @@ class DockLayout is Box {
   // The auto-hidden panel currently slid out, or null.
   slidOut() as String or Null
 
-  // Ready-made "View" items, made fresh: one checkable item per registered
-  // panel (checked while it is docked, tabbed, floating or auto-hidden;
-  // choosing it toggles the panel), then Reset Layout — for an app's own View
-  // menu to include as it opens.
+  // Ready-made "View" items, made fresh: the rows of the panels' View
+  // commands (one per closable panel, checked while it is docked, tabbed,
+  // floating or auto-hidden; choosing it toggles the panel), then Reset
+  // Layout — for an app's own View menu to include as it opens.
   viewMenuItems() as List(of Menu)
 
   // The View items as one menu (the Panels▾ button's), rebuilt as it opens.

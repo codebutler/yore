@@ -143,7 +143,7 @@ export function create() {
         "View",
         () => getWindowInstance(win, scribeWindowInstanceKey)?.view.viewMenuItems() ?? [],
       ).icon("sidebar"),
-      ...findMenuItems(() => getWindowInstance(win, scribeWindowInstanceKey)?.view.editor),
+      ...findMenuItems(win),
       new Menu().separator(),
       new Menu("Save as Droplet").onClick(async () => {
         const entry = getWindowInstance(win, scribeWindowInstanceKey);

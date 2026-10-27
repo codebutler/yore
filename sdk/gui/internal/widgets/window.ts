@@ -126,6 +126,7 @@ interface GenerationMark {
   readonly commandKeys: boolean;
   readonly searches: readonly PaletteSearch[];
   readonly toolbarItems: readonly ToolbarItem[];
+  readonly toolbarVisible: boolean;
 }
 
 /** How `Window.openCommandPalette` opens the palette. */
@@ -1268,6 +1269,33 @@ export class Window extends WindowBody {
     return this.#saveToolbar({ hidden });
   }
 
+  /** Whether the app shows the toolbar (`toolbarVisible`), apart from the
+   *  user's own Hide Toolbar. */
+  readonly #toolbarVisible = signal(true);
+
+  /**
+   * Shows (true, the default) or hides (false) the toolbar for the app's
+   * own reasons — a full-window mode, say — without touching the user's Hide
+   * Toolbar choice. Its commands keep their keys while it is hidden.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * // Playing a slideshow: the strip goes, its keys stay.
+   * var win = Window.new().title("Slides").toolbarVisible(false)
+   * ```
+   */
+  toolbarVisible(visible: boolean): this {
+    this.#toolbarVisible.set(visible);
+    return this;
+  }
+
+  /** `toolbarVisible()` that follows a signal: the toolbar shows while it
+   *  reads true. */
+  bindToolbarVisible(visible: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.toolbarVisible(visible.get())));
+  }
+
   #toolbarKey(): string | null {
     const decl = untrack(() => this.#toolbarDecl.get());
     return decl ? arrangementKey(this.#app, decl.id) : null;
@@ -1298,9 +1326,11 @@ export class Window extends WindowBody {
   }
 
   /** Whether the window wants its strip: the toolbar shows a command or an
-   *  item, the user has not hidden it, and the window has commands. */
+   *  item, neither the app nor the user has hidden it, and the window has
+   *  commands. */
   #toolbarWanted(): boolean {
-    if (this.toolbarHidden() || this.#commands.get().length === 0) return false;
+    if (!this.#toolbarVisible.get() || this.toolbarHidden()) return false;
+    if (this.#commands.get().length === 0) return false;
     return this.toolbarEntries().some((entry) => !TOOLBAR_SPACERS.has(entry));
   }
 
@@ -1953,12 +1983,16 @@ export class Window extends WindowBody {
       commandKeys: this.#commandKeys,
       searches: this.#paletteSearches,
       toolbarItems: untrack(() => this.#toolbarItems.get()),
+      toolbarVisible: untrack(() => this.#toolbarVisible.get()),
     };
     return mark;
   }
 
   override _contentGenerationDisposed(mark: unknown): void {
-    const { handler, commands, commandKeys, searches, toolbarItems } = mark as GenerationMark;
+    const { handler, commands, commandKeys, searches, toolbarItems, toolbarVisible } =
+      mark as GenerationMark;
+    // A view that hid the toolbar (a full-window mode) leaves it as it found it.
+    this.#toolbarVisible.set(toolbarVisible);
     // The palette lists the view's commands and searches: it goes with them.
     this.#closePalette();
     this.#paletteSearches = searches;

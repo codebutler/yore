@@ -559,6 +559,69 @@ test("viewMenuItems lists panels with checkmarks, then Reset Layout", () => {
   expect(dock.isPanelVisible("props")).toBe(true);
 });
 
+test("a dock panel is a View command that toggles it", () => {
+  const env = recordingEnvironment();
+  const parts = fixture();
+  const { dock } = parts;
+  dock.panel({ id: "history", title: "History", icon: "clock" });
+  dock.panel({ id: "pinned", title: "Pinned", closable: false });
+  const win = new Window({ frame: { name: "owner" } }).child(dock);
+  env.environment.mount(win);
+  const history = win.command("view.panel.history")!;
+  expect(history.getGroup()).toBe("View");
+  expect(history.getLabel()).toBe("History");
+  expect(history.getIcon()).toBe("clock");
+  expect(history.isChecked()).toBe(dock.isPanelVisible("history"));
+  dock.close("history");
+  expect(history.isChecked()).toBe(false);
+  dock.show("history");
+  expect(history.isChecked()).toBe(true);
+  history.run();
+  expect(dock.isPanelVisible("history")).toBe(false);
+  expect(history.isChecked()).toBe(false);
+  history.run();
+  expect(dock.isPanelVisible("history")).toBe(true);
+  expect(win.command("view.panel.props")?.isChecked()).toBe(true);
+  // A panel without a close button is no command.
+  expect(win.command("view.panel.pinned")).toBeNull();
+  const reset = win.command("view.reset-layout")!;
+  expect(reset.getLabel()).toBe("Reset Layout");
+  expect(reset.getGroup()).toBe("View");
+  dock.close("props");
+  reset.run();
+  expect(dock.isPanelVisible("props")).toBe(true);
+  // The View menu is the commands' rows.
+  expect(dock.viewMenuItems().map((item) => (item.isSeparator() ? "-" : item.getText()))).toEqual([
+    "Properties",
+    "Layers",
+    "History",
+    "-",
+    "Reset Layout",
+  ]);
+  // A panel declared once the layout is in its window is a command too, and
+  // a title change follows.
+  dock.panel({ id: "output", title: "Output" });
+  expect(win.command("view.panel.output")?.getLabel()).toBe("Output");
+  dock.configurePanel({ id: "output", title: "Console", icon: "terminal" });
+  expect(win.command("view.panel.output")?.getLabel()).toBe("Console");
+  expect(win.command("view.panel.output")?.getIcon()).toBe("terminal");
+  // A second layout in the same window skips the ids already there.
+  const second = new DockLayout().panel({ id: "history", title: "Other History" });
+  second.panel({ id: "notes", title: "Notes" });
+  win.child(second);
+  expect(win.command("view.panel.history")).toBe(history);
+  expect(win.command("view.panel.notes")?.getLabel()).toBe("Notes");
+  expect(win.command("view.reset-layout")).toBe(reset);
+  expect(second.viewMenuItems().map((item) => item.getText())).toContain("Other History");
+  // A layout that goes takes its commands with it.
+  second.dispose();
+  expect(win.command("view.panel.notes")).toBeNull();
+  expect(win.command("view.panel.history")).toBe(history);
+  dock.dispose();
+  expect(win.command("view.panel.history")).toBeNull();
+  expect(win.command("view.reset-layout")).toBeNull();
+});
+
 test("the arrangement persists under yore-dock.<key> and survives a remount", () => {
   const values = store();
   const first = fixture({ persistKey: "t.dock" });

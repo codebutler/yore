@@ -106,8 +106,20 @@ test("labels, icons, groups and chords", () => {
   const win = build().root;
   const spec: Array<[string, string, string | null, string, string[]]> = [
     ["viewer.sidebar", "Show Panel", "list-box-sharp", "View", []],
-    ["viewer.previous-page", "Previous Page", "chevron-up", "Go", ["arrowleft", "pageup", "shift+arrowleft", "shift+pageup"]],
-    ["viewer.next-page", "Next Page", "chevron-down", "Go", ["arrowright", "pagedown", "shift+arrowright", "shift+pagedown"]],
+    [
+      "viewer.previous-page",
+      "Previous Page",
+      "chevron-up",
+      "Go",
+      ["arrowleft", "pageup", "shift+arrowleft", "shift+pageup"],
+    ],
+    [
+      "viewer.next-page",
+      "Next Page",
+      "chevron-down",
+      "Go",
+      ["arrowright", "pagedown", "shift+arrowright", "shift+pagedown"],
+    ],
     ["viewer.first-page", "First Page", "arrow-bar-up", "Go", ["home", "shift+home"]],
     ["viewer.last-page", "Last Page", "arrow-bar-down", "Go", ["end", "shift+end"]],
     ["viewer.zoom-in", "Zoom In", "plus", "View", ["+", "=", "mod++", "mod+="]],

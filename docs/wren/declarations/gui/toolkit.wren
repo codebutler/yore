@@ -134,15 +134,6 @@ record PopoverOptions {
   trigger as Widget or Null
 }
 
-record QuickOpenItem {
-  id as String
-  label as String
-  detail as String or Null
-  keywords as String or Null
-  icon as String or Null
-  shortcut as String or Null
-}
-
 record QuickOpenMode {
   prefix as String
   items as List(of QuickOpenItem)

@@ -151,6 +151,13 @@ export class RichTextEditor extends Widget {
   async #performEdit(operation: EditOperation): Promise<void> {
     if (this.lifecycle !== "mounted") return;
     const selection = this.selection() ?? untrack(() => this.#editSelection.get());
+    const before = operation === "cut" || operation === "paste" ? this.plainText() : null;
+    const selectionStillCurrent = () => {
+      if (this.lifecycle !== "mounted" || !this.#editable || this.plainText() !== before)
+        return false;
+      const current = this.selection();
+      return current?.from === selection?.from && current?.to === selection?.to;
+    };
     try {
       switch (operation) {
         case "undo":
@@ -167,14 +174,14 @@ export class RichTextEditor extends Widget {
         case "cut":
           if (selection && selection.to > selection.from && this.#editable) {
             const text = this.selectedText();
-            if ((await writeEditClipboard(text)) && this.lifecycle === "mounted")
+            if ((await writeEditClipboard(text)) && selectionStillCurrent())
               this.replaceRange({ from: selection.from, to: selection.to }, "");
           }
           break;
         case "paste": {
           if (!selection || !this.#editable) break;
           const text = await readEditClipboard();
-          if (text !== null && this.lifecycle === "mounted")
+          if (text !== null && selectionStillCurrent())
             await this.pasteText({ from: selection.from, to: selection.to }, text);
           break;
         }

@@ -13,6 +13,7 @@ export const QuickOpenItem = defineValue("QuickOpenItem", {
     id: t.string,
     label: t.string,
     detail: t.optional(t.string),
+    keywords: t.optional(t.string),
     icon: t.optional(t.string),
     shortcut: t.optional(t.string),
     checked: t.optional(t.bool),
@@ -24,6 +25,8 @@ export const QuickOpenItem = defineValue("QuickOpenItem", {
     id: "The row's id: `onPick` reports it.",
     label: "What the query matches, and the row's text.",
     detail: "Dim text after it (a symbol's class and file).",
+    keywords:
+      "More text the query matches, never shown or marked (a preset's folder path). A match here ranks below a like match in the label.",
     icon: "A glyph before it (the symbol's kind).",
     shortcut: "The key that runs it too, at the row's end (a command's \"F5\").",
     checked: "A checkmark at the row's end: a toggle that is on.",

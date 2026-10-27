@@ -226,6 +226,7 @@ export function createBurstDriver(
         scheduleSave(entry);
       },
       max: UNDO_LIMIT,
+      enabled: () => !entry.readOnly,
     });
     setWindowHistory(entry.win, entry.history);
     setTool(entry, "select");
@@ -1184,6 +1185,7 @@ function enterSymbolEdit(entry: BurstEntry, instance: BurstObj): void {
       renderAll(entry);
     },
     max: UNDO_LIMIT,
+    enabled: () => !entry.readOnly,
   });
   // The History panel's steps start at the symbol, not at the document.
   entry.history.clear(`Symbol “${symbol.name}”`);

@@ -121,7 +121,7 @@ export function addEditCommands(win: Window): Dispose {
       const command = new Command(editCommandId(operation), label)
         .icon(icon)
         .group(EDIT_COMMAND_GROUP)
-        .shortcut(standardChord(operation))
+        .shortcut(standardChord(operation), ...(operation === "redo" ? ["mod+shift+z"] : []))
         .onRun(() => {
           const taker = untrack(() => takers.get().get(operation));
           if (taker) runEditOperation(taker, operation);

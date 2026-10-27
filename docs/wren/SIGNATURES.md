@@ -2360,6 +2360,7 @@ One row of a quick-open palette.
 - `id` — `id as String`. The row's id: `onPick` reports it.
 - `label` — `label as String`. What the query matches, and the row's text.
 - `detail` — `detail as String or Null`. Dim text after it (a symbol's class and file).
+- `keywords` — `keywords as String or Null`. More text the query matches, never shown or marked (a preset's folder path). A match here ranks below a like match in the label.
 - `icon` — `icon as String or Null`. A glyph before it (the symbol's kind).
 - `shortcut` — `shortcut as String or Null`. The key that runs it too, at the row's end (a command's "F5").
 - `checked` — `checked as Bool or Null`. A checkmark at the row's end: a toggle that is on.

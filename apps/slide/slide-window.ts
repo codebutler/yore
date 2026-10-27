@@ -1239,7 +1239,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       },
       equals: (a: string, b: string) => stripSlideNav(a) === stripSlideNav(b),
       max: UNDO_MAX,
-      enabled: () => !entry.shareMod?.isSharing(entry),
+      enabled: () =>
+        authorEditable &&
+        !entry.playState &&
+        !presentationActive &&
+        !entry.shareMod?.isSharing(entry),
     });
     entry.history.sync();
     entry.goto = (index) => gotoCard(index);

@@ -163,3 +163,16 @@ export function structureShortcut(key: {
   const axis = key.shift ? "col" : "row";
   return STRUCTURE_COMMANDS.find((c) => c.code === key.code && c.axis === axis) ?? null;
 }
+
+/** Whether a stroke `structureShortcut` matched while typing is really the
+ *  chord rather than a character. On Windows AltGr arrives as Ctrl+Alt, so a
+ *  German AltGr+ß (a backslash on Minus) or a French AltGr on Equal/Minus (`}` `]`)
+ *  carries the same code and modifiers as a structure chord: in a text field
+ *  it must type. ⌘ never types a character, and a stroke that produces one of
+ *  the chord's own characters is the chord. */
+export function structureStrokeIsChord(key: {
+  readonly key: string;
+  readonly meta: boolean;
+}): boolean {
+  return key.meta || ["=", "+", "-", "_"].includes(key.key);
+}

@@ -203,6 +203,18 @@ test("a structure chord does nothing while a text field in the sheet has the foc
     expect(response).toMatchObject({ type: "consume" });
   }
   expect(calls).toEqual([]);
+  // A Windows AltGr character (Ctrl+Alt) on the chord's key types: German
+  // AltGr+ß gives a backslash on Minus, French AltGr gives "}" on Equal.
+  for (const stroke of [
+    { key: "\\", code: "Minus" },
+    { key: "}", code: "Equal" },
+  ]) {
+    for (const id of [view.formula.id, view.sheet.id]) {
+      const response = keyStroke(renderer, id, stroke, true);
+      expect({ stroke, response }).not.toMatchObject({ response: { type: "consume" } });
+    }
+  }
+  expect(calls).toEqual([]);
   // With the grid itself focused the chord still runs.
   keyStroke(renderer, view.sheet.id, { key: "=", code: "Equal" });
   expect(calls).toEqual(["insert:row"]);

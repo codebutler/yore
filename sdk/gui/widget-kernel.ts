@@ -1435,7 +1435,10 @@ export class WidgetNode {
       oldParent.#queueChildren(oldRoot !== newRoot);
     }
 
-    const existing = this.childNodes.indexOf(child);
+    // A node arriving from another parent cannot already be in this list.
+    // Avoid scanning a growing sibling list for every new child in a bulk
+    // replacement (a restored Glyphs grid has thousands of them).
+    const existing = oldParent === this ? this.childNodes.indexOf(child) : -1;
     if (existing >= 0) this.childNodes.splice(existing, 1);
     const at = Math.max(0, Math.min(index, this.childNodes.length));
     this.childNodes.splice(at, 0, child);

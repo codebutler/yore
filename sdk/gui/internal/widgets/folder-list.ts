@@ -1,10 +1,11 @@
 // FolderList — the folders from the root down to the open one, then the
 // folders inside it, indented, for the user to open. It reads folders
-// through the FileSource seam; double-clicking a row opens that folder.
+// through the files of the host it is shown in (its environment's host
+// services); double-clicking a row opens that folder.
 
 import { signal } from "../../../std/signal.ts";
 import { dirRows, normalizePath, type DirRow } from "../file-rows.ts";
-import { listFolder } from "../file-source.ts";
+import type { FileHost } from "../host-services.ts";
 import { Icon } from "./icon.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
 import { Widget, foregroundColor } from "./widget.ts";
@@ -39,6 +40,7 @@ export class FolderList extends Widget {
   #folder: string;
   #listed: readonly DirRow[] = [];
   #generation = 0;
+  #hooked = false;
   #change: ((folder: string) => void)[] = [];
 
   /** Makes a list that opens that folder. */
@@ -98,10 +100,25 @@ export class FolderList extends Widget {
     return this;
   }
 
+  /** Reads the open folder: now when it is on a host, else when it joins
+   *  one. A host with no files lists nothing. */
   #read(): void {
     const at = ++this.#generation;
+    const services = this.hostServices;
+    if (services) this.#readWith(services.files, at);
+    else if (!this.#hooked) {
+      this.#hooked = true;
+      this.whenHostServices((joined) => {
+        this.#hooked = false;
+        this.#readWith(joined.files, this.#generation);
+      });
+    }
+  }
+
+  #readWith(files: FileHost | undefined, at: number): void {
     const folder = this.#folder;
-    void listFolder(folder).then((entries) => {
+    const listed = files ? files.listFolder(folder).catch(() => []) : Promise.resolve([]);
+    void listed.then((entries) => {
       if (at !== this.#generation || this.lifecycle === "disposed") return;
       this.#listed = dirRows(folder, entries);
       this.#rows.set(

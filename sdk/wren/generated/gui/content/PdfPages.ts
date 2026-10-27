@@ -49,9 +49,12 @@ export const PdfPages = defineClass("PdfPages", {
     }),
   },
   methods: {
-    open: method({ bytes: t.bytes }, t.void, "Opens a document: a `.pdf` file's bytes.", {
-      fluent: true,
-    }),
+    open: method(
+      { bytes: t.bytes },
+      t.void,
+      "Opens a document: a `.pdf` file's bytes. A view not on a host yet (an app opens a file while it builds its window) opens it when it joins one.",
+      { fluent: true },
+    ),
     close: method({}, t.void, "Closes the document.", { fluent: true }),
     hasDocument: method({}, t.bool, "Whether a document is open (from `open` until `close`)."),
     empty: method(

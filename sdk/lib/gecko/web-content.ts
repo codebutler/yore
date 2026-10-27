@@ -1,5 +1,5 @@
 // A WebView's page shown by Gecko (#1832): the web-content session the desktop
-// registers for renderers with no web content of their own (Skia). One Gecko
+// offers for renderers with no web content of their own (Skia). One Gecko
 // session per WebView, started on its first page; the sandbox rules are
 // web-content-policy.ts.
 //

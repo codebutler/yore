@@ -11,12 +11,17 @@ import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import {
   attachHostServices,
   memoryWidgetState,
+  type FileHost,
+  type SessionHost,
   type UiHostServices,
   type WindowHost,
   type WindowShowRequest,
 } from "./internal/host-services.ts";
 import type { Window } from "./internal/widgets/window.ts";
 import type { Menu } from "./internal/menu-tree.ts";
+import type { FileEntry } from "./internal/file-rows.ts";
+import type { EngineSessionFactory, WebContentSessionFactory } from "./internal/engine-sessions.ts";
+import type { PdfEngine } from "../platform/pdf.ts";
 
 /** A window host that keeps what it is asked to show, and shows nothing. */
 export function recordingWindowHost() {
@@ -29,6 +34,34 @@ export function recordingWindowHost() {
     titleMenu: (window, menu) => void menus.set(window, menu),
   };
   return { host, presented, menus };
+}
+
+export interface TestSessionHostOptions {
+  /** Engine session factories by identity. */
+  readonly engines?: Readonly<Record<string, EngineSessionFactory>>;
+  readonly webContent?: WebContentSessionFactory;
+  readonly pdf?: PdfEngine;
+}
+
+/** A session host offering exactly the given engines; everything else none. */
+export function testSessionHost(options: TestSessionHostOptions = {}): SessionHost {
+  return {
+    engine: (kind) => options.engines?.[kind] ?? null,
+    webContent: () => options.webContent ?? null,
+    pdf: () => options.pdf ?? null,
+  };
+}
+
+/** A file host over a fixed tree of folders (path → entries) and file URLs
+ *  (path → URL); a path in neither lists nothing and has no URL. */
+export function testFileHost(
+  folders: Readonly<Record<string, readonly FileEntry[]>> = {},
+  urls: Readonly<Record<string, string>> = {},
+): FileHost {
+  return {
+    listFolder: async (path) => folders[path] ?? [],
+    fileUrl: async (path) => urls[path] ?? null,
+  };
 }
 
 export interface RecordingEnvironmentOptions {

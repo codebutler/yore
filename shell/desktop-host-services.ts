@@ -1,20 +1,18 @@
 // The desktop's host services (sdk/gui/internal/host-services.ts): what its
 // UI environment gives widgets — windows, floating dock panels, files,
-// engine and PDF sessions, and a place to keep their state. Each member looks
-// up what the desktop has installed when it is CALLED, never when the set is
-// attached: the engines (shell/engines.ts), the PDF engine
-// (shell/bootstrap-pdf.ts) and the file system register after the desktop
+// engine and PDF sessions, and a place to keep their state. The desktop's
+// engines are its own (shell/engines.ts). Every other member looks up what
+// the host has bound when it is CALLED, never when the set is attached: the
+// file system (sdk/system/files.ts), the PDF engine (shell/bootstrap-pdf.ts,
+// or the native host's) and the window system bind after the desktop
 // environment is built.
 
 import type { UiHostServices } from "../sdk/gui/internal/host-services.ts";
 import { windowPresenter } from "../sdk/gui/internal/window-presenter.ts";
 import { dockFloatHost } from "../sdk/gui/internal/dock-float-host.ts";
-import { fileUrl, listFolder } from "../sdk/gui/internal/file-source.ts";
-import {
-  engineSessionFactory,
-  webContentSessionFactory,
-} from "../sdk/gui/internal/engine-sessions.ts";
+import { list, readURL } from "../sdk/system/files.ts";
 import { pdfEngine, type PdfEngine } from "../sdk/platform/pdf.ts";
+import { DESKTOP_ENGINES, DESKTOP_WEB_CONTENT } from "./engines.ts";
 import { storageHost } from "../sdk/platform/storage-host.ts";
 
 function presenter() {
@@ -48,13 +46,16 @@ export function desktopHostServices(): UiHostServices {
       open: (request) => floatHost().open(request),
       close: (win) => floatHost().close(win),
     },
+    // The bound file system; a reader treats a rejection (none bound, a file
+    // that is gone) as nothing.
     files: {
-      fileUrl: (path) => fileUrl(path),
-      listFolder: (path) => listFolder(path),
+      fileUrl: async (path) => (await readURL(path)) ?? null,
+      listFolder: async (path) =>
+        (await list(path)).map((entry) => ({ name: entry.name ?? "", type: entry.type })),
     },
     sessions: {
-      engine: (kind) => engineSessionFactory(kind) ?? null,
-      webContent: () => webContentSessionFactory(),
+      engine: (kind) => DESKTOP_ENGINES.get(kind) ?? null,
+      webContent: () => DESKTOP_WEB_CONTENT,
       pdf: () => boundPdfEngine(),
     },
     // The page's local storage, under the keys the widgets have always used.

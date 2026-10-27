@@ -8,10 +8,9 @@ import { describe, expect, test } from "bun:test";
 import { GENERATED_BINDINGS } from "../generated/host.ts";
 import { startProgramHost } from "./testing/program-host.ts";
 import { setWindowPresenter } from "../../gui/internal/window-presenter.ts";
-import {
-  provideEngineSession,
-  provideWebContentSession,
-} from "../../gui/internal/engine-sessions.ts";
+import { recordingEnvironment } from "../../gui/test-environment.ts";
+import type { SessionHost } from "../../gui/internal/host-services.ts";
+import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import { previewBoundValues } from "./design-preview.ts";
 import { addControl, blankForm, setBind, setCode, type FormDoc } from "./form-model.ts";
 import { blankProject, parseProject, replaceForm, type ProjectDoc } from "./project-model.ts";
@@ -480,18 +479,36 @@ class Data { static greeting { Files.readText("/Home/Documents/in.txt") } }
 });
 
 // A control's own methods run on the form's real (unmounted-on-a-desktop)
-// widgets: a widget that starts a desktop session may do so only in a UI
-// environment, and a preview's recording mount has none (the toolkit's rule).
+// widgets: a widget that starts a session asks the host services of the
+// environment it is mounted in, and a preview's recording mount has none. A
+// desktop is installed here whose sessions record every ask: the preview
+// never reaches them.
 describe("previewBoundValues and widgets that start desktop sessions", () => {
-  test("a formula calling EngineSurface.load starts no session", async () => {
-    const starts: unknown[] = [];
-    const stop = provideEngineSession("preview-test", {
-      label: "Test",
-      async start(_canvas, load) {
-        starts.push(load);
-        throw new Error("a preview must not start an engine");
+  /** Install a desktop environment whose session host records what it is asked. */
+  function spiedDesktop() {
+    const asked: string[] = [];
+    const ask = (what: string) => {
+      asked.push(what);
+      return null;
+    };
+    const sessions: SessionHost = {
+      engine: (kind) => ask(`engine ${kind}`),
+      webContent: () => ask("webContent"),
+      pdf: () => ask("pdf"),
+    };
+    const host = recordingEnvironment(320, true, { host: { sessions } });
+    const uninstall = installDesktopEnvironment(host.environment);
+    return {
+      asked,
+      dispose() {
+        uninstall();
+        host.environment.dispose();
       },
-    });
+    };
+  }
+
+  test("a formula calling EngineSurface.load starts no session", async () => {
+    const desktop = spiedDesktop();
     try {
       let doc = addControl(form(), "EngineSurface", {
         rect: { x: 10, y: 100, width: 100, height: 80 },
@@ -504,21 +521,14 @@ describe("previewBoundValues and widgets that start desktop sessions", () => {
       const out = await previewBoundValues(project(doc), "Form1", {});
       expect(out.error).toBeUndefined();
       expect(out.values.get("c_label")).toEqual({ text: "preview-test" });
-      expect(starts).toEqual([]);
+      expect(desktop.asked).toEqual([]);
     } finally {
-      stop();
+      desktop.dispose();
     }
   });
 
   test("a WebView bound page starts no engine", async () => {
-    let started = 0;
-    const stop = provideWebContentSession({
-      label: "Test",
-      async start() {
-        started++;
-        throw new Error("a preview must not start a web engine");
-      },
-    });
+    const desktop = spiedDesktop();
     try {
       let doc = addControl(form(), "WebView", {
         rect: { x: 10, y: 100, width: 100, height: 80 },
@@ -532,9 +542,9 @@ describe("previewBoundValues and widgets that start desktop sessions", () => {
       const out = await previewBoundValues(project(doc), "Form1", {});
       expect(out.error).toBeUndefined();
       expect(out.values.get("c_label")).toEqual({ text: "set" });
-      expect(started).toBe(0);
+      expect(desktop.asked).toEqual([]);
     } finally {
-      stop();
+      desktop.dispose();
     }
   });
 });

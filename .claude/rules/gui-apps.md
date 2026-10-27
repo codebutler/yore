@@ -1178,9 +1178,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `reload`/`back`/`forward`/`park`/`unpark` and value events; the program
   supplies no engine plumbing — DOOM's arguments and WADs ride `load`'s `doom`
   policy, and Gecko's disc, sockets and prompts are desktop services the shell
-  installs (`shell/engines.ts` registers each engine's session through
-  `sdk/gui/internal/engine-sessions.ts`; Gecko's are `sdk/lib/gecko/
-  controller.ts`). Every engine draws on an ordinary Canvas, so it runs on
+  supplies (the surface asks its environment's `sessions` host service —
+  `sdk/gui/internal/host-services.ts` — for its engine; the desktop's are
+  `shell/engines.ts`, Gecko's services `sdk/lib/gecko/controller.ts`). Every engine draws on an ordinary Canvas, so it runs on
   every renderer — Surf's Gecko mode, Doom, ClassiCube, Tux Racer). The
   engine widgets are Wren's `gui/engines` module.
   **Unification-pass primitives (audit #420):** `ListDetail` (a `SplitView`-based master/detail

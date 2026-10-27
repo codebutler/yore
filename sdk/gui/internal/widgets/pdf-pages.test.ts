@@ -5,20 +5,45 @@ import { afterEach, expect, test } from "bun:test";
 import { effect } from "../../../std/signal.ts";
 import {
   PdfOpenError,
-  bindPdfEngine,
   type PdfDocument,
   type PdfDocumentId,
+  type PdfEngine,
   type PdfOpenOptions,
 } from "../../../platform/pdf.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { PdfPages, type PdfFindResults, type PdfLoadError } from "./pdf-pages.ts";
 
-let release: (() => void) | null = null;
+/** The PDF engine the hosted environments offer (none until a test sets one). */
+let current: PdfEngine | null = null;
+const environments: ReturnType<typeof recordingEnvironment>[] = [];
 afterEach(() => {
-  release?.();
-  release = null;
+  current = null;
+  for (const host of environments.splice(0)) host.environment.dispose();
 });
+
+/** An environment whose host offers `current` as its PDF engine. */
+function pdfHost() {
+  const host = recordingEnvironment(320, true, {
+    host: {
+      sessions: {
+        engine: () => null,
+        webContent: () => null,
+        pdf: () => current,
+      },
+    },
+  });
+  environments.push(host);
+  return host;
+}
+
+/** A PdfPages mounted in an environment that offers the test's engine. */
+function hostedPdf(): PdfPages {
+  const pdf = new PdfPages();
+  const host = pdfHost();
+  pdf.mount(host.renderer, "pdf", host.environment);
+  return pdf;
+}
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -39,7 +64,7 @@ function fakeDocument(texts: string[]): PdfDocument & { closed: boolean } {
  *  until one matches "secret" when `locked`. */
 function engine(document: PdfDocument, locked = false) {
   const opened: Uint8Array[] = [];
-  release = bindPdfEngine({
+  current = {
     async open(bytes: Uint8Array, options: PdfOpenOptions) {
       opened.push(bytes);
       if (bytes.length === 0) throw new PdfOpenError("invalid", "Invalid PDF structure.");
@@ -54,7 +79,7 @@ function engine(document: PdfDocument, locked = false) {
       }
       return document;
     },
-  });
+  };
   return opened;
 }
 
@@ -63,7 +88,7 @@ test("a document reports itself before the page in view, and a find given early 
   engine(document);
   const events: string[] = [];
   let found: PdfFindResults | null = null;
-  const pdf = new PdfPages()
+  const pdf = hostedPdf()
     .onLoad((doc) => events.push(`load ${doc.pages} ${doc.outline[0]!.title}`))
     .onPageChange((page) => events.push(`page ${page}`))
     .onFindResults((results) => {
@@ -94,7 +119,7 @@ test("a password is asked for, retried, and a refusal is a load error", async ()
   const asked: boolean[] = [];
   const errors: PdfLoadError[] = [];
   let loaded = 0;
-  const pdf = new PdfPages()
+  const pdf = hostedPdf()
     .onPasswordRequest((request) => asked.push(request.retry))
     .onLoadError((error) => errors.push(error))
     .onLoad(() => loaded++);
@@ -121,7 +146,7 @@ test("closing or reopening while a password is asked gives the load up quietly",
   engine(fakeDocument(["x"]), true);
   const errors: PdfLoadError[] = [];
   let asked = 0;
-  const pdf = new PdfPages()
+  const pdf = hostedPdf()
     .onPasswordRequest(() => asked++)
     .onLoadError((error) => errors.push(error));
   pdf.open(new Uint8Array([1]));
@@ -141,7 +166,9 @@ test("closing or reopening while a password is asked gives the load up quietly",
 test("an unreadable file is an invalid load error with the engine's message", async () => {
   engine(fakeDocument([]));
   const errors: PdfLoadError[] = [];
-  new PdfPages().onLoadError((error) => errors.push(error)).open(new Uint8Array());
+  hostedPdf()
+    .onLoadError((error) => errors.push(error))
+    .open(new Uint8Array());
   await settle();
   expect(errors).toEqual([{ reason: "invalid", message: "Invalid PDF structure." }]);
 });
@@ -162,7 +189,7 @@ test("zoom and fit are reported and read back without a document", () => {
 test("page dimensions and preview are available without exposing the document", async () => {
   const document = fakeDocument(["a", "b"]);
   engine(document);
-  const pdf = new PdfPages();
+  const pdf = hostedPdf();
   const observed: (readonly { width: number; height: number }[] | null)[] = [];
   const stop = effect(() => observed.push(pdf.pageSizes()));
   pdf.open(new Uint8Array([1]));
@@ -186,8 +213,37 @@ test("page dimensions and preview are available without exposing the document", 
   stop();
 });
 
-test("with no engine bound, opening says so", () => {
-  expect(() => new PdfPages().open(new Uint8Array([1]))).toThrow(/No PDF engine is bound/);
+test("where its host offers no PDF engine, opening reports a load error", async () => {
+  const errors: PdfLoadError[] = [];
+  const pdf = hostedPdf().onLoadError((error) => errors.push(error));
+  pdf.open(new Uint8Array([1]));
+  const sandbox = new PdfPages().onLoadError((error) => errors.push(error));
+  const host = recordingEnvironment();
+  environments.push(host);
+  sandbox.mount(host.renderer, "sandbox", host.environment);
+  sandbox.open(new Uint8Array([1]));
+  await settle();
+  expect(errors).toEqual([
+    { reason: "invalid", message: "This desktop has no PDF engine." },
+    { reason: "invalid", message: "This desktop has no PDF engine." },
+  ]);
+});
+
+test("a document opened before the view is mounted opens once it is hosted", async () => {
+  const opened = engine(fakeDocument(["a", "b"]));
+  const loads: number[] = [];
+  const pdf = new PdfPages().onLoad((doc) => loads.push(doc.pages));
+  pdf.open(new Uint8Array([1]));
+  pdf.open(new Uint8Array([2]));
+  expect(pdf.hasDocument()).toBe(true);
+  await settle();
+  expect(opened).toHaveLength(0);
+  const host = pdfHost();
+  pdf.mount(host.renderer, "pdf", host.environment);
+  await settle();
+  await settle();
+  expect(opened.map((bytes) => bytes[0])).toEqual([2]); // only the latest
+  expect(loads).toEqual([2]);
 });
 
 test("a surface mounted with no UI environment never reaches the engine, and reports a load error", async () => {
@@ -200,8 +256,7 @@ test("a surface mounted with no UI environment never reaches the engine, and rep
   expect(opened).toHaveLength(0);
   expect(errors).toEqual([{ reason: "invalid", message: "A PDF needs a desktop to open in." }]);
   // In a UI environment it opens.
-  const hosted = new PdfPages();
-  hosted.mount(new RecordingRenderer(), "recording", recordingEnvironment().environment);
+  const hosted = hostedPdf();
   hosted.open(new Uint8Array([1]));
   await settle();
   expect(opened).toHaveLength(1);

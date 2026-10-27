@@ -174,9 +174,9 @@ const DESKTOP_OWN: ReadonlySet<string> = new Set(["system/program:Program"]);
  *    over the user's desktop: `Surface.open`, `Popover.openOverlay`,
  *    `Listbox.openOverlay`, `Toolkit.openPopover`, `Toolkit.openListbox`,
  *    `Toolkit.openQuickOpen`.
- *  - `FileList` and `FolderList` list folders through the file system the
- *    desktop installed for its own windows (`gui/internal/file-source.ts`),
- *    not the test's `Files` fake, so they would read the user's real files.
+ *  - `FileList` and `FolderList` list folders through the files of the host
+ *    they are shown on (`gui/internal/host-services.ts`), not the test's
+ *    `Files` fake.
  *
  *  Checked and left alone, because they act through the widget's mounted
  *  renderer (a recording one here, or "not mounted"): `Widget.print`,

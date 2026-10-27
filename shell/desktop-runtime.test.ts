@@ -23,11 +23,7 @@ import { openLink } from "../sdk/platform/link-opener.ts";
 import { faultFromError } from "../sdk/platform/lifecycle.ts";
 import { hostServicesOf, type UiHostServices } from "../sdk/gui/internal/host-services.ts";
 import { bindTestStorage } from "../sdk/platform/storage-test-fixture.ts";
-import {
-  provideEngineSession,
-  type EngineSessionFactory,
-} from "../sdk/gui/internal/engine-sessions.ts";
-import { setFileSource } from "../sdk/gui/internal/file-source.ts";
+import { bindFileSystem, type FileSystemHost } from "../sdk/system/files/internal/files-binding.ts";
 import { Window } from "../sdk/gui/toolkit.ts";
 
 async function fixture(hostServices?: UiHostServices | null) {
@@ -239,22 +235,25 @@ test("the desktop attaches its host services to an environment that has none", a
     expect(values.get("yore-dock.burst")).toBe("saved");
     services.widgetState!.write("yore-dock.burst", null);
     expect(values.has("yore-dock.burst")).toBe(false);
-    // Delegates look up what is installed when they are called, not when
-    // they were attached: an engine registered later is found.
-    expect(services.sessions!.engine("test-engine")).toBeNull();
-    const factory = { start: async () => ({}) } as unknown as EngineSessionFactory;
-    const unregister = provideEngineSession("test-engine", factory);
-    try {
-      expect(services.sessions!.engine("test-engine")).toBe(factory);
-    } finally {
-      unregister();
-    }
+    // The desktop's own engines; nothing else.
+    expect(services.sessions!.engine("doom")?.label).toBe("DOOM");
+    expect(services.sessions!.engine("classicube")?.label).toBe("ClassiCube");
+    expect(services.sessions!.engine("tuxracer")?.label).toBe("Tux Racer");
+    expect(services.sessions!.engine("gecko")?.label).toBe("Gecko");
+    expect(services.sessions!.engine("nonesuch")).toBeNull();
+    expect(services.sessions!.webContent()?.label).toBe("Gecko");
     expect(services.sessions!.pdf()).toBeNull();
-    setFileSource({ list: async () => [], url: async (path) => `blob:${path}` });
+    // Files are the file system bound when they are asked (none: rejected).
+    await expect(services.files!.fileUrl("/Home/a.png")).rejects.toThrow("not bound");
+    const unbind = bindFileSystem({
+      list: async () => [{ name: "a.png", type: "image" }],
+      readURL: async (path: string) => `blob:${path}`,
+    } as unknown as FileSystemHost);
     try {
       expect(await services.files!.fileUrl("/Home/a.png")).toBe("blob:/Home/a.png");
+      expect(await services.files!.listFolder("/Home")).toEqual([{ name: "a.png", type: "image" }]);
     } finally {
-      setFileSource(null);
+      unbind();
     }
   } finally {
     await owner.dispose();

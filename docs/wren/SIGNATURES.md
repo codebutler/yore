@@ -387,7 +387,7 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 - `zoom=(_)` (Wren) — `zoom=(value as Num)`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
 - `page` (Wren) — `page as Num`. Scrolls smoothly to a page (0 is the first).
 - `page=(_)` (Wren) — `page=(value as Num)`. Scrolls smoothly to a page (0 is the first).
-- `open(_)` → `gui/content.PdfPages.open` — `open(bytes as Bytes)`. Opens a document: a `.pdf` file's bytes.
+- `open(_)` → `gui/content.PdfPages.open` — `open(bytes as Bytes)`. Opens a document: a `.pdf` file's bytes. A view not on a host yet (an app opens a file while it builds its window) opens it when it joins one.
 - `close()` → `gui/content.PdfPages.close` — `close()`. Closes the document.
 - `hasDocument()` → `gui/content.PdfPages.hasDocument` — `hasDocument() as Bool`. Whether a document is open (from `open` until `close`).
 - `empty(_)` → `gui/content.PdfPages.empty` — `empty(text as String)`. The note shown while it has no document ("" shows none).
@@ -1638,7 +1638,7 @@ The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists t
 - `value()` → `gui/lists.FileList.value` — `value()`. Selects the file with that name (null: none; a name not listed selects none).
 - `value(_)` → `gui/lists.FileList.value` — `value(name as String)`. Selects the file with that name (null: none; a name not listed selects none).
 - `getValue()` → `gui/lists.FileList.getValue` — `getValue() as String or Null`. The selected file's name, or null.
-- `reload()` → `gui/lists.FileList.reload` — `reload()`. Reads the folder again (files added or removed since show up).
+- `reload()` → `gui/lists.FileList.reload` — `reload()`. Reads the folder again (files added or removed since show up). A list not on a host yet reads it when it joins one; a host with no files lists nothing.
 - `onChange(_)` → `gui/lists.FileList.onChange` — `onChange(fn as Fn(FileListChangeEvent))`. The user picked a file: its name (null when the pick cleared it).
 - `onItemDoubleClick(_)` → `gui/lists.FileList.onItemDoubleClick` — `onItemDoubleClick(fn as Fn(FileListItemDoubleClickEvent))`. The user double-clicked a file: its name.
 - `onLoad(_)` → `gui/lists.FileList.onLoad` — `onLoad(fn as Fn(FileListLoadEvent))`. The folder was read: the names of the files now listed.
@@ -2324,8 +2324,8 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a
 - `static new(_,_)` (Wren) — `new(source as String, alt as String)`. Makes an image from an address, with the text that describes it.
 - `source` (Wren) — `source as String or Null`. Sets the picture's address (null: none).
 - `source=(_)` (Wren) — `source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Sets the picture's address (null: none).
-- `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none).
-- `file=(_)` (Wren) — `file=(value as String)`. Shows a picture file (a `/Home/…` path; null: none).
+- `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
+- `file=(_)` (Wren) — `file=(value as String)`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
 - `lazy` (Wren) — `lazy as Bool`. Loads the picture only once it is near the view (or, given false, at once).
 - `lazy=(_)` (Wren) — `lazy=(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
 - `fit` (Wren) — `fit as "contain" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
@@ -2333,8 +2333,8 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a
 - `source()` → `gui/pictures.Image.source` — `source()`. Sets the picture's address (null: none).
 - `source(_)` → `gui/pictures.Image.source` — `source(value as String)`. Sets the picture's address (null: none).
 - `getSource()` → `gui/pictures.Image.getSource` — `getSource() as String or Null`. The picture's address (null: none).
-- `file()` → `gui/pictures.Image.file` — `file()`. Shows a picture file (a `/Home/…` path; null: none).
-- `file(_)` → `gui/pictures.Image.file` — `file(path as String)`. Shows a picture file (a `/Home/…` path; null: none).
+- `file()` → `gui/pictures.Image.file` — `file()`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
+- `file(_)` → `gui/pictures.Image.file` — `file(path as String)`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
 - `getFile()` → `gui/pictures.Image.getFile` — `getFile() as String or Null`. The picture file shown, or null.
 - `lazy()` → `gui/pictures.Image.lazy` — `lazy()`. Loads the picture only once it is near the view (or, given false, at once).
 - `lazy(_)` → `gui/pictures.Image.lazy` — `lazy(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).

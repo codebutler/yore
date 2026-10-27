@@ -26,9 +26,11 @@ export const Image = defineClass("Image", {
       wren: { get: "return this.getSource()", set: "this.source(value)" },
       bind: "bindSource",
     }),
-    file: prop(t.optional(t.string), "Shows a picture file (a `/Home/…` path; null: none).", {
-      wren: { get: "return this.getFile()", set: "this.file(value)" },
-    }),
+    file: prop(
+      t.optional(t.string),
+      "Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.",
+      { wren: { get: "return this.getFile()", set: "this.file(value)" } },
+    ),
     lazy: prop(
       t.bool,
       "Loads the picture only once it is near the view (or, given false, at once).",
@@ -51,7 +53,7 @@ export const Image = defineClass("Image", {
     file: method(
       { path: t.optional(t.string) },
       t.void,
-      "Shows a picture file (a `/Home/…` path; null: none).",
+      "Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.",
       { fluent: true, nowait: true },
     ),
     getFile: method({}, t.optional(t.string), "The picture file shown, or null."),

@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import type { RenderCommand, RenderResult } from "../../../platform/renderer/types.ts";
-import {
-  provideEngineSession,
-  type EngineSession,
-  type EngineSessionEvents,
-  type EngineSessionStage,
+import type {
+  EngineSession,
+  EngineSessionEvents,
+  EngineSessionFactory,
+  EngineSessionStage,
 } from "../engine-sessions.ts";
 import type { EngineSurfaceLoad } from "../../../platform/renderer/engine-surface-contract.ts";
 import { admitSkiaSnapshots } from "../../../platform/renderer/skia-capability-admission.ts";
@@ -28,8 +28,21 @@ class MeasuringRenderer extends RecordingRenderer {
   }
 }
 
-/** A UI environment to mount in: a session starts only for a hosted surface. */
-const hosted = () => recordingEnvironment().environment;
+/** The engines the hosted environments offer, looked up when a surface asks. */
+const registered = new Map<string, EngineSessionFactory>();
+
+/** A UI environment to mount in: a session starts only for a surface whose
+ *  environment's host offers that engine. */
+const hosted = () =>
+  recordingEnvironment(320, true, {
+    host: {
+      sessions: {
+        engine: (kind) => registered.get(kind) ?? null,
+        webContent: () => null,
+        pdf: () => null,
+      },
+    },
+  }).environment;
 
 const settle = async () => {
   for (let i = 0; i < 4; i += 1) await Promise.resolve();
@@ -64,7 +77,7 @@ function fakeEngine(kind: string, options: { ownsStatus?: boolean; sync?: boolea
     park: (parked) => void engine.calls.push(["park", parked]),
     ownsStatus: options.ownsStatus,
   };
-  engine.stop = provideEngineSession(kind, {
+  const factory: EngineSessionFactory = {
     label: "Test",
     start(canvas, load, events, _signal, stage) {
       engine.starts.push({ canvas, load });
@@ -75,7 +88,9 @@ function fakeEngine(kind: string, options: { ownsStatus?: boolean; sync?: boolea
         engine.finish = (error) => (error ? reject(error) : resolve(session));
       });
     },
-  });
+  };
+  registered.set(kind, factory);
+  engine.stop = () => void registered.delete(kind);
   return engine;
 }
 
@@ -305,6 +320,32 @@ test("a surface mounted with no UI environment never starts a session, and says 
     surface.load({ url: "test://x" });
     expect(engine.starts).toHaveLength(0);
     expect(statuses).toEqual(["Error: an engine needs a desktop to run in"]);
+  } finally {
+    engine.stop();
+  }
+});
+
+test("a surface whose host offers no sessions, or not its engine, starts nothing and says so", () => {
+  const engine = fakeEngine("test-elsewhere");
+  try {
+    const statuses: string[] = [];
+    const none = new EngineSurface("test-elsewhere").onStatus((message) => statuses.push(message));
+    none.mount(new MeasuringRenderer(), "app", recordingEnvironment().environment);
+    none.load({ url: "test://x" });
+    const other = new EngineSurface("test-elsewhere").onStatus((message) => statuses.push(message));
+    other.mount(
+      new MeasuringRenderer(),
+      "app",
+      recordingEnvironment(320, true, {
+        host: { sessions: { engine: () => null, webContent: () => null, pdf: () => null } },
+      }).environment,
+    );
+    other.load({ url: "test://x" });
+    expect(engine.starts).toHaveLength(0);
+    expect(statuses).toEqual([
+      'Error: no engine named "test-elsewhere"',
+      'Error: no engine named "test-elsewhere"',
+    ]);
   } finally {
     engine.stop();
   }

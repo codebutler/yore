@@ -144,6 +144,12 @@ export class Icon extends Widget {
     return this.content({ icon: undefined, glyph: this.#glyph });
   }
 
+  /** Changes the picture's shadow without replacing its artwork or badges. */
+  pictureShadow(value: Color | null): this {
+    this.#glyph = { ...this.#rich(), shadow: value ? colorPaint(value) : undefined };
+    return this.content({ icon: undefined, glyph: this.#glyph });
+  }
+
   /** Shows or hides the syncing badge. */
   syncing(value: boolean): this {
     this.#glyph = { ...this.#rich(), isSyncing: value };

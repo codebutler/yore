@@ -72,12 +72,12 @@ const post = (message: Unsequenced<WorkerMessage>): number => {
       : { ...message, seq: next };
   // A failed structured clone (for example a show() returning a view) is
   // retried by the caller without that result. Only sent messages get a seq.
-  scope.postMessage(full as WorkerMessage);
-  seq = next;
   if (full.kind === "patches" && currentInputRound) {
     const ring = patchRings.get(full.window);
     if (ring) writePatchRing(ring, full as Extract<WorkerMessage, { kind: "patches" }>);
   }
+  scope.postMessage(full as WorkerMessage);
+  seq = next;
   return next;
 };
 const dbg = (...values: unknown[]): void => {
@@ -427,7 +427,7 @@ function handleMessage(message: MainMessage): void {
         traceEnabled && message.trace
           ? { round: message.seq, ...message.trace, workerAt: started }
           : null;
-      currentInputRound = message.inputRound === true;
+      currentInputRound = message.inputRound === true && message.fastPatch !== false;
       try {
         if (remote)
           for (const { event, route } of message.events)

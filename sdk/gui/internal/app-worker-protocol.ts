@@ -214,6 +214,7 @@ export type MainMessage =
       readonly window: WindowRef;
       readonly events: readonly RelayedEvent[];
       readonly inputRound?: boolean;
+      readonly fastPatch?: boolean;
       readonly trace?: Pick<InputRoundTrace, "relayAt" | "postedAt">;
     }
   /** A key the window led, as the Window's own `onKey` hears it. */

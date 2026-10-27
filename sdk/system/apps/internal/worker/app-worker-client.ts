@@ -319,9 +319,16 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     if (message.kind !== "events") lastRelayed?.flushPendingEvents();
     const next = ++seq;
     if (!worker) return next;
-    const full = { ...message, seq: next } as MainMessage;
+    const ordinary =
+      (globalThis as { __workerPatchPumpArm?: "normal" | "candidate" }).__workerPatchPumpArm ===
+      "normal";
+    const full = {
+      ...message,
+      seq: next,
+      ...(message.kind === "events" ? { fastPatch: !ordinary } : {}),
+    } as MainMessage;
     worker.postMessage(full);
-    if (full.kind === "events" && full.inputRound) pumpPatchRing(full.window, next);
+    if (full.kind === "events" && full.inputRound && !ordinary) pumpPatchRing(full.window, next);
     stats.messagesOut++;
     stats.kindsOut[full.kind] = (stats.kindsOut[full.kind] ?? 0) + 1;
     if (debug) {

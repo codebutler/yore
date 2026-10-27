@@ -36,14 +36,24 @@ test("a patch slot delivers one value and becomes reusable", () => {
 test("values JSON would change stay on the structured-clone fallback", () => {
   const { ring } = createPatchRing();
   const unsafe = [
-    { ...patch(1), batch: [{ type: "semantics", id: 2, changes: { selected: undefined } }] },
     { ...patch(1), batch: [{ type: "content", id: 2, changes: { bytes: new Uint8Array(2) } }] },
     { ...patch(1), batch: [{ type: "layout", id: 2, changes: { left: -0 } }] },
+    { ...patch(1), batch: [{ type: "semantics", id: 2, changes: { $appWorkerUndefined: 1 } }] },
   ];
   for (const message of unsafe) {
     expect(writePatchRing(ring, message as PatchMessage)).toBe(false);
     expect(readPatchRing(ring)).toBeNull();
   }
+});
+
+test("undefined properties survive the shared slot", () => {
+  const { ring } = createPatchRing();
+  const message = {
+    ...patch(1),
+    batch: [{ type: "semantics", id: 2, changes: { selected: undefined } }],
+  } as PatchMessage;
+  expect(writePatchRing(ring, message)).toBe(true);
+  expect(readPatchRing(ring)).toEqual(message);
 });
 
 test("an oversized batch leaves the slot free for a later small input", () => {

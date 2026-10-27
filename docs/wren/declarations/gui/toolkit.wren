@@ -120,7 +120,7 @@ record OverlayOptions {
   dismissOnEscape as Bool or Null
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
-  layer as "desktop" or Null
+  layer as "desktop" or "presentation" or Null
 }
 
 record PopoverOptions {
@@ -132,6 +132,15 @@ record PopoverOptions {
   matchWidth as Bool or Null
   band as "desktop" or "sticky" or "windowBase" or "alwaysOnTop" or "dockGuide" or "modal" or "taskbar" or "dialog" or "menu" or Null
   trigger as Widget or Null
+}
+
+record QuickOpenItem {
+  id as String
+  label as String
+  detail as String or Null
+  keywords as String or Null
+  icon as String or Null
+  shortcut as String or Null
 }
 
 record QuickOpenMode {
@@ -188,7 +197,7 @@ record SplitViewOptions {
 record SurfaceOptions {
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
-  layer as "desktop" or Null
+  layer as "desktop" or "presentation" or Null
 }
 
 record TabOption {

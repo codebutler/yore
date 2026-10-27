@@ -1,0 +1,35 @@
+scripts/e2e/retained-viewer.mjs
+  s_6832e8f142d46c::t_2759d9384ff56d 67-68
+apps/viewer/view.ts
+  s_6832e8f142d46c::t_97b6fc2737f362 8-9,56-57,129-180,204-206,210-211,213-229,408
+  s_6832e8f142d46c::t_2759d9384ff56d 207-209
+  s_6832e8f142d46c::t_c9b730dbe3ea8c 212
+apps/viewer/engine.ts
+  s_6832e8f142d46c::t_86aad274bb7496 44-45,306-307
+apps/viewer/obj-view.ts
+  s_6832e8f142d46c::t_86aad274bb7496 27-29
+sdk/gui/shortcuts.test.ts
+  s_6832e8f142d46c::t_78a7b41c8cab8d 99-106
+apps/viewer/index.ts
+  s_6832e8f142d46c::t_86aad274bb7496 70-71
+sdk/gui/shortcuts.ts
+  s_6832e8f142d46c::t_126163f7fd0e13 39-43,46
+apps/viewer/commands.test.ts
+  s_6832e8f142d46c::t_776e7aa4b3d8eb 1-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e989e33ac2e8a068891d210dd788d71d0fb54975",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

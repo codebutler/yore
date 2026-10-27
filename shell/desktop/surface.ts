@@ -2,7 +2,6 @@ import { notify } from "../../sdk/system/notify.ts";
 import { publishDesktopObstacle } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
-import { desktopPictureProp } from "../../sdk/system/appearance/internal/desktop-picture.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
 // common toolkit. File/native input remains in the renderer's typed contracts.
 import {
@@ -72,17 +71,6 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       else view.root.noOutline();
     }
   }
-  // Over a desktop picture each name sits on the desktop's own colour, as
-  // Windows 95 drew icon labels over wallpaper, so it stays readable on any
-  // photo; over the blueprint the names need no backing.
-  function paintLabels() {
-    const backed = desktopPictureProp.get() !== null;
-    for (const { label } of views.values())
-      label
-        .background(backed ? Color.button.withOpacity(0.85) : transparentColor())
-        .padX(backed ? 3 : 0);
-  }
-  root.own(desktopPictureProp.on(() => !disposed && paintLabels()));
   function select(id: string) {
     selected = new Set([id]);
     paintSelection();
@@ -229,14 +217,20 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     views.clear();
     for (const model of nextModels) {
       models.set(model.id, model);
+      // Solid theme backing keeps icons legible over pictures and live wallpapers;
+      // it blends into the button-coloured blueprint otherwise.
       const glyph = new Icon(model.glyph || "px-file", {
         box: 32,
         icon: 28,
         overlay: 14,
         isAlias: model.isAlias,
         isShared: model.isShared,
-      });
-      const label = new IconGridLabel(model.name).maxW(88).textAlign("center");
+      }).background(Color.button);
+      const label = new IconGridLabel(model.name)
+        .maxW(88)
+        .textAlign("center")
+        .background(Color.button)
+        .padX(3);
       const tile = new Box("desktop-icon")
         .absolute()
         .right(model.position.x)
@@ -344,7 +338,6 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       });
     }
     paintSelection();
-    paintLabels();
   }
   function setInset(area: DesktopArea) {
     if (disposed) return;

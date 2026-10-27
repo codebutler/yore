@@ -862,6 +862,15 @@ describe("extensions", () => {
     expect(h.gl.getError()).toBe(h.gl.OUT_OF_MEMORY);
     expect(h.gl.getError()).toBe(h.gl.NO_ERROR);
   });
+
+  test("context loss during an extension request reaches getError", () => {
+    const h = harness({ version: 2 });
+    h.handlers.set("glRequestExtensionANGLE", () => void h.glErrors.push(GL_CONTEXT_LOST));
+    expect(h.gl.getExtension("EXT_color_buffer_float")).toBeNull();
+    expect(h.gl.getError()).toBe(h.gl.CONTEXT_LOST_WEBGL);
+    expect(h.gl.isContextLost()).toBe(true);
+    expect(h.gl.getError()).toBe(h.gl.NO_ERROR);
+  });
   test("the supported list, identity, case-insensitivity and one GL request", () => {
     const h = harness();
     const { gl } = h;

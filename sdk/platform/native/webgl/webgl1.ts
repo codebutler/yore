@@ -1640,12 +1640,22 @@ class NativeWebGLRenderingContext {
     const glName = table.get(canonical);
     if (glName && !this.#enabledExtensions.has(glName)) {
       // Preserve errors from the program before checking this request's result.
-      for (let error = this.#gl.glGetError(); error !== C.NO_ERROR; error = this.#gl.glGetError())
+      for (let error = this.#gl.glGetError(); error !== C.NO_ERROR; error = this.#gl.glGetError()) {
+        if (error === GL_CONTEXT_LOST) {
+          this.#markLost();
+          return null;
+        }
         this.#glErrors.push(error);
+      }
       this.#gl.glRequestExtensionANGLE(cString(glName));
       let refused = false;
-      for (let error = this.#gl.glGetError(); error !== C.NO_ERROR; error = this.#gl.glGetError())
+      for (let error = this.#gl.glGetError(); error !== C.NO_ERROR; error = this.#gl.glGetError()) {
+        if (error === GL_CONTEXT_LOST) {
+          this.#markLost();
+          return null;
+        }
         refused = true;
+      }
       if (refused) {
         this.#availableExtensions.delete(canonical);
         return null;

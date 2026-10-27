@@ -16,6 +16,12 @@ import { RetainedScene } from "./retained-scene.ts";
 import { themePalette } from "../theme-palette.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
+import { bindWorkerHost } from "../worker-host.ts";
+import { nativeWorkerHost } from "../native/worker-host.ts";
+import { bindAudioMedia, createAudioMedia } from "../media.ts";
+import { UiEnvironment } from "../ui-environment.ts";
+import { UiKeyboard } from "../ui-keyboard.ts";
+import { ManualUiScheduler } from "../ui-scheduler.ts";
 import { HUGE_INPUT_EXEMPTIONS } from "./widget-huge-input-exemptions.ts";
 import type { RenderSnapshot, WidgetId } from "./types.ts";
 
@@ -47,6 +53,29 @@ const CHAR_CAP = 32_768,
 // control during construction (345 insertions, 193 live nodes). All caps
 // reject 1,000 realized rows.
 const nodeCap = (name: string) => (name === "Sheet" ? 960 : name === "DockLayout" ? 384 : NODE_CAP);
+async function waitFor(label: string, ready: () => boolean, timeoutMs = 15_000) {
+  const deadline = performance.now() + timeoutMs;
+  while (!ready()) {
+    if (performance.now() >= deadline) throw new Error(`${label} timed out after ${timeoutMs} ms`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+async function withinDeadline<T>(task: Promise<T>, label: string, timeoutMs = 10_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      task,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`${label} timed out after ${timeoutMs} ms`)),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 const originalBuilder = kit.ParagraphBuilder.MakeFromFontCollection;
 const originalInsert = WidgetNode.prototype.insert;
 let activeCleanup: (() => Promise<void>) | undefined;
@@ -84,10 +113,7 @@ const metrics = {
 };
 // Match the actual missing capability, never arbitrary renderer failures.
 const hostFailures: Record<string, RegExp> = {
-  AudioPlayer: /This Skia host has no audio media \(SkiaTarget\.audioMedia\)/,
   VideoPlayer: /media-player.*requires media-player-surface/,
-  RichTextEditor: /Rich editing requires an awaited UI environment/,
-  TerminalSurface: /Desktop workers are not bound/,
 };
 function exemption(name: string, label: string, budget: string) {
   return HUGE_INPUT_EXEMPTIONS.find(
@@ -116,6 +142,8 @@ async function fill(widget: Toolkit.Widget, value: string) {
     widget.document(Toolkit.styledDocument([{ kind: "paragraph", text: Toolkit.run(value) }]));
   else if (widget instanceof Toolkit.RichTextEditor)
     widget.setHtml(`<pre>${value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</pre>`);
+  else if (widget instanceof Toolkit.AudioPlayer || widget instanceof Toolkit.VideoPlayer)
+    widget.source(value);
   else if (widget instanceof Toolkit.Console) {
     widget.appendEntries({ kind: "stdout", text: value });
     // The transcript timer starts on mount; wait and assert there below.
@@ -203,48 +231,104 @@ async function run(
     };
     return builder;
   };
-  // Leave worker measurements pending: this gate measures the render thread.
-  // Protocol, replies and retirement have their own skia-measure-thread tests.
+  // Other widgets keep their worker stub: this gate measures the render
+  // thread. Rich editing needs a real worker before it can present a document;
+  // terminal output likewise needs its desktop worker scope below.
   const unbind = bindModuleWorkerFactory(
-    () =>
-      ({
-        postMessage() {},
-        terminate() {},
-        onmessage: null,
-        onerror: null,
-        onmessageerror: null,
-      }) as unknown as Worker,
+    name === "RichTextEditor"
+      ? (url) => new Worker(url, { type: "module" })
+      : () =>
+          ({
+            postMessage() {},
+            terminate() {},
+            onmessage: null,
+            onerror: null,
+            onmessageerror: null,
+          }) as unknown as Worker,
   );
+  const releaseWorkers = name === "TerminalSurface" ? bindWorkerHost(nativeWorkerHost) : undefined;
+  let audioSource: string | null = null;
+  const releaseAudio =
+    name === "AudioPlayer"
+      ? bindAudioMedia((source) => {
+          audioSource = source;
+          return {
+            currentTime: 0,
+            duration: 0,
+            play: async () => {},
+            pause() {},
+            seek() {},
+            setVolume() {},
+            setPlaybackRate() {},
+            dispose() {},
+          };
+        })
+      : undefined;
   const text = new SkiaText(
     kit,
-    { ui: face, mono: face, code: face, prose: face, workbench: face },
+    {
+      faces: { gate: face },
+      stacks: {
+        ui: ["gate"],
+        mono: ["gate"],
+        code: ["gate"],
+        prose: ["gate"],
+        workbench: ["gate"],
+      },
+      documentFamilies: { "Times New Roman": ["gate"], Arial: ["gate"] },
+    },
     { missingGlyphs: () => {} },
   );
   let rootToDispose: Toolkit.Widget | undefined;
   let mounted: ReturnType<Toolkit.Widget["mount"]> | undefined;
   let scene: RetainedScene | undefined;
   let layout: SceneLayout | undefined;
+  let environment: UiEnvironment | undefined;
+  let keyboard: UiKeyboard | undefined;
+  let scheduler: ManualUiScheduler | undefined;
   let cleaned = false;
   const cleanup = async () => {
     if (cleaned) return;
     cleaned = true;
     activeCleanup = undefined;
     retiring = true;
-    try {
-      mounted?.dispose();
-      rootToDispose?.dispose();
-      for (const node of inserted) node.dispose();
-      layout?.dispose();
-      scene?.dispose();
-      await text.layoutsSettled();
-      text.dispose();
-    } finally {
+    const errors: unknown[] = [];
+    const attempt = (dispose: () => void) => {
       try {
-        unbind();
-      } finally {
-        restorePatches();
+        dispose();
+      } catch (error) {
+        errors.push(error);
       }
-    }
+    };
+    const attemptAsync = async (dispose: () => Promise<unknown> | undefined) => {
+      try {
+        await dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    };
+    attempt(() => mounted?.dispose());
+    attempt(() => environment?.dispose());
+    attempt(() => rootToDispose?.dispose());
+    for (const node of inserted) attempt(() => node.dispose());
+    attempt(() => layout?.dispose());
+    attempt(() => scene?.dispose());
+    await attemptAsync(() => withinDeadline(text.layoutsSettled(), "text layout retirement"));
+    attempt(() => text.dispose());
+    attempt(() => keyboard?.dispose());
+    attempt(() => scheduler?.dispose());
+    attempt(() => releaseAudio?.());
+    await attemptAsync(() =>
+      releaseWorkers ? withinDeadline(releaseWorkers(), "terminal worker retirement") : undefined,
+    );
+    await attemptAsync(() =>
+      environment
+        ? withinDeadline(environment.retirement.settled(), "rich editing retirement")
+        : undefined,
+    );
+    attempt(unbind);
+    attempt(restorePatches);
+    if (errors.length) throw new AggregateError(errors, `${name}/${label} cleanup failed`);
   };
   activeCleanup = cleanup;
   let started = performance.now();
@@ -287,7 +371,7 @@ async function run(
     if (cleaned) return;
     try {
       const renderer = new SkiaWidgetRenderer();
-      mounted = root.mount(renderer, {
+      const target = {
         kit,
         surface,
         text,
@@ -295,8 +379,72 @@ async function run(
         palette: themePalette("light"),
         reducedMotion: true,
         clock: { now: () => 0 },
+        audioMedia: name === "AudioPlayer" ? createAudioMedia : undefined,
+        editingHost:
+          name === "RichTextEditor"
+            ? {
+                keyboardPlatform: "other" as const,
+                readClipboard: () => null,
+                writeClipboard: () => true,
+                textInput: () => {},
+              }
+            : undefined,
         environment: { metrics, typography: { family: "ui", size: 14 } },
-      });
+      };
+      if (widget instanceof Toolkit.RichTextEditor) {
+        keyboard = new UiKeyboard();
+        scheduler = new ManualUiScheduler();
+        environment = new UiEnvironment(
+          {
+            geometry: {
+              read: () => ({ width: 320, height: 200, scale: 1 }),
+              subscribe: () => () => {},
+            },
+            preferences: {
+              read: () => ({
+                palette: themePalette("light"),
+                colorScheme: "light",
+                reducedMotion: true,
+              }),
+              subscribe: () => () => {},
+            },
+            keyboard,
+            scheduler,
+            assets: { read: async () => new Uint8Array() },
+            fonts: { ready: async () => {} },
+            links: { open: () => {} },
+          },
+          (node, owner, options) => node.mount(renderer, target, owner, options),
+        );
+        mounted = environment.mount(root);
+      } else mounted = root.mount(renderer, target);
+      if (widget instanceof Toolkit.RichTextEditor) {
+        renderer.draw(renderer.tree(root.id));
+        try {
+          await withinDeadline(widget.checkpointHtml(), "rich editing checkpoint");
+        } catch (error) {
+          report("rich preparation (paint blocked)", error, renderer.tree(root.id).scene.size);
+          return;
+        }
+        mounted.flush();
+      }
+      if (widget instanceof Toolkit.TerminalSurface) {
+        // text() is merely an inherited label. Feed the terminal's real VT
+        // worker and require a final marker in its visible grid before paint.
+        const port = renderer.tree(root.id).terminal(widget.id);
+        renderer.draw(renderer.tree(root.id));
+        await waitFor("terminal initial grid", () => port.session.grid !== null);
+        const marker = `YORE_GATE_END_${label}`;
+        widget.write(new TextEncoder().encode(`${value}\r\n${marker}`));
+        await waitFor("terminal final hostile-input grid", () =>
+          (port.session.grid?.lines ?? []).some((line) =>
+            line
+              .map((cell) => cell.text)
+              .join("")
+              .includes(marker),
+          ),
+        );
+      }
       if (widget instanceof Toolkit.Console) {
         // The transcript batch starts only after mount. Never certify an
         // empty Console whose hostile entry is still queued.
@@ -319,6 +467,10 @@ async function run(
             for (const id of scrollIds(root.snapshot())) tree.scrollTo(id, 160, 160);
           }
           expect(renderer.draw(tree)).toBe(true);
+          // An audio transport has no picture; its source is intentionally
+          // passed through unshaped. The native draw still realizes the host.
+          if (phase === "first" && widget instanceof Toolkit.AudioPlayer)
+            expect(audioSource).toBe(value);
         } catch (error) {
           failure = error;
         }

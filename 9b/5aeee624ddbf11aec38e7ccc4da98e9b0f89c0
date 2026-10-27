@@ -1,0 +1,29 @@
+sdk/platform/native/webgl/webgl1.test.ts
+  s_792f68ff31f765::t_398a319509d180 855-860,862-864
+  s_792f68ff31f765::t_f4b1035b0ee48d 861
+  s_792f68ff31f765::t_0e9e6b788cd5e3 3,36-39,57,60-61,838-854
+  s_792f68ff31f765::t_629e8620034e67 25-32,56
+  s_792f68ff31f765::t_b97091ea8ff295 58-59
+  s_792f68ff31f765::t_b2bba2d0017eab 480-481
+sdk/platform/native/webgl/webgl1.ts
+  s_792f68ff31f765::t_298783e174f6ff 114,527,879,881-882,1282,1363,1447,1490-1494,1616,1642-1645,1654
+  s_792f68ff31f765::t_b97091ea8ff295 1488
+  s_792f68ff31f765::t_b2bba2d0017eab 1284,1489,1641,1653
+  s_792f68ff31f765::t_f4b1035b0ee48d 1283,1646-1652
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b5aeee624ddbf11aec38e7ccc4da98e9b0f89c0",
+  "prompts": {},
+  "sessions": {
+    "s_792f68ff31f765": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-1e2e-77d2-a06d-7302f27b9fc3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

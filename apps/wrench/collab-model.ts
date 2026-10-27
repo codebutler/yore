@@ -426,7 +426,9 @@ interface Ref {
 }
 
 /** Entries as stored: a command's name becomes `id:<id>` (the lowest id when
- *  a clash briefly gives two commands one name); anything else stays. */
+ *  a clash briefly gives two commands one name; a non-host peer writing a
+ *  list in that window maps both entries to it, until the host's repair);
+ *  anything else stays. */
 function encodeRefs(names: readonly string[], commands: readonly CommandSpec[]): string[] {
   const byName = new Map<string, string>();
   for (const c of [...commands].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)))
@@ -598,7 +600,10 @@ export function writeOrigin(prev: ProjectDoc | null, next: ProjectDoc): string {
       was !== undefined &&
       (was.form !== f.doc.form ||
         was.controls !== f.doc.controls ||
-        was.commands !== f.doc.commands)
+        was.commands !== f.doc.commands ||
+        was.titleCommands !== f.doc.titleCommands ||
+        was.toolbar !== f.doc.toolbar ||
+        was.popups !== f.doc.popups)
     );
   });
   if (structural) return ORIGIN_EDIT;

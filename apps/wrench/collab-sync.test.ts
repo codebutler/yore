@@ -765,6 +765,90 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
     expect(menu(form(host), "file").enabled).toBe(true);
     converged(host, peer);
   });
+
+  /** Save and Open, with a toolbar, title list and popup naming both. */
+  function referenced(host: WrenchStore) {
+    for (const text of ["Save", "Open"])
+      host.setCommandProp(host.addCommand(null, 9)!, "text", text);
+    host.setToolbar({ entries: ["save", "open"], labels: "icons" });
+    host.setTitleCommands(["save", "open"]);
+    const popup = host.addPopup()!;
+    host.setPopupItems(popup, ["save", "open"]);
+    return popup;
+  }
+
+  test("a toolbar, title list or popup edit is this peer's undo step, and redoes", () => {
+    const { host, peer } = session();
+    const popup = referenced(form(host));
+    const there = form(peer);
+    const read = (s: WrenchStore) => s.doc.get();
+    there.setToolbar({ entries: ["open"], labels: "icons-and-text" });
+    expect(there.history.canUndo()).toBe(true);
+    expect(there.history.undo()).toBe(true);
+    for (const s of [form(host), there]) {
+      expect(read(s).toolbar).toEqual({ entries: ["save", "open"], labels: "icons" });
+    }
+    expect(there.history.redo()).toBe(true);
+    expect(read(form(host)).toolbar).toEqual({ entries: ["open"], labels: "icons-and-text" });
+
+    there.setTitleCommands(["open"]);
+    expect(there.history.undo()).toBe(true);
+    expect(read(form(host)).titleCommands).toEqual(["save", "open"]);
+    expect(there.history.redo()).toBe(true);
+    expect(read(form(host)).titleCommands).toEqual(["open"]);
+
+    there.setPopupItems(popup, ["open"]);
+    expect(there.history.undo()).toBe(true);
+    expect(read(form(host)).popups[0]!.items).toEqual(["save", "open"]);
+    expect(there.history.redo()).toBe(true);
+    expect(read(form(host)).popups[0]!.items).toEqual(["open"]);
+
+    const added = there.addPopup()!;
+    expect(there.history.undo()).toBe(true);
+    expect(read(form(host)).popups.some((p) => p.id === added)).toBe(false);
+    converged(host, peer);
+  });
+
+  test("undoing a delete brings the command back into its toolbar, title list and popup", () => {
+    const { host, peer } = session();
+    referenced(form(host));
+    const there = form(peer);
+    there.deleteCommands([menu(there, "save").id]);
+    expect(form(host).doc.get().toolbar.entries).toEqual(["open"]);
+    expect(there.history.undo()).toBe(true);
+    for (const s of [form(host), there]) {
+      const d = s.doc.get();
+      expect(d.commands.map((m) => m.name)).toEqual(["save", "open"]);
+      expect(d.toolbar.entries).toEqual(["save", "open"]);
+      expect(d.titleCommands).toEqual(["save", "open"]);
+      expect(d.popups[0]!.items).toEqual(["save", "open"]);
+    }
+    converged(host, peer);
+  });
+
+  test("undoing a rename restores the old name in every reference", () => {
+    const { host, peer } = session();
+    referenced(form(host));
+    const there = form(peer);
+    there.setCommandProp(menu(there, "save").id, "name", "store");
+    expect(form(host).doc.get().toolbar.entries).toEqual(["store", "open"]);
+    expect(there.history.undo()).toBe(true);
+    for (const s of [form(host), there]) {
+      const d = s.doc.get();
+      expect(d.toolbar.entries).toEqual(["save", "open"]);
+      expect(d.titleCommands).toEqual(["save", "open"]);
+      expect(d.popups[0]!.items).toEqual(["save", "open"]);
+    }
+    converged(host, peer);
+  });
+
+  test("the stored id references never reach the saved YAML", () => {
+    const { host, peer } = session();
+    referenced(form(host));
+    // (Records carry an `id:` key; a stored reference would read `id:cm_…` as a list item.)
+    for (const p of [host, peer]) expect(p.serialize()).not.toMatch(/id:(cm|pp)_/);
+    expect(host.serialize()).toContain("titleCommands");
+  });
 });
 
 describe("Records in the shared document (F16 § 3, decision 12)", () => {

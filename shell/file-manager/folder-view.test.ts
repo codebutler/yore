@@ -45,6 +45,7 @@ test("Filer sync listeners follow the visible icon window and clean up", async (
     const initial = syncStatusSubscriberCount() - baseline;
     expect(initial).toBeGreaterThan(0);
     expect(initial).toBeLessThan(40);
+    expect(initial).toBe(grid.childNodes[0]!.childNodes.length);
     const firstPath = entries[0]!.path;
     const firstTile = grid.visibleTileWidget(firstPath)!.childNodes[0]!;
     setTransfers([
@@ -71,13 +72,16 @@ test("Filer sync listeners follow the visible icon window and clean up", async (
         width: 320,
         height: 32_000,
       });
-      expect(syncStatusSubscriberCount() - baseline).toBeLessThan(45);
+      const listeners = syncStatusSubscriberCount() - baseline;
+      expect(listeners).toBe(grid.childNodes[0]!.childNodes.length);
+      expect(listeners).toBeLessThan(45);
     }
     expect(firstTile.lifecycle).toBe("disposed");
     renderer.emit({ type: "scroll", id: grid.id, left: 0, top: 0, width: 320, height: 32_000 });
     const returned = grid.visibleTileWidget(firstPath)!.childNodes[0]!;
     expect(returned).not.toBe(firstTile);
     expect(returned.childNodes[0]!.state.content.glyph).toMatchObject({ isSyncing: true });
+    expect(syncStatusSubscriberCount() - baseline).toBe(grid.childNodes[0]!.childNodes.length);
   } finally {
     setTransfers([]);
     mounted.dispose();

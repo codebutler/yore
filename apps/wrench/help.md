@@ -362,10 +362,11 @@ its corner opens a menu.
   Shift+F5, is in the titlebar menu) and **Project Preferences**. Beside them a
   small line says what the program is doing: nothing in design,
   **Running**, or **Paused at Form1:12** — click that to go to the line.
-  While a program runs, the debugger's **Break**, **Step Into** (F8),
-  **Step Over** (Shift+F8) and **Step Out** (Ctrl+Shift+F8) follow, and
-  **Apply Code Changes** while code edits have not reached the running
-  program yet. **Make App** follows; the Project panel's **Add** menu holds
+  The debugger's **Break**, **Step Into** (F8), **Step Over** (Shift+F8)
+  and **Step Out** (Ctrl+Shift+F8) follow, dimmed when they do nothing
+  (Step Into and Step Over in design start the program stopped at its
+  first line), then **Apply Code Changes**, available while code edits
+  have not reached the running program yet. **Make App** follows; the Project panel's **Add** menu holds
   Form, Module, UserControl, Record and Resource.
 - **The search field** at the right end of the main toolbar goes anywhere:
   click it or start typing to search the project's symbols (the same list
@@ -385,6 +386,7 @@ its corner opens a menu.
   Find is Ctrl/⌘+F (or the right-click menu).
 - A toolbar too narrow for its buttons moves the last ones into a **»**
   menu. On the main toolbar the search field shrinks first and stays put.
+  Right-click the main toolbar to hide it or customize what it holds.
 
 ## Code
 

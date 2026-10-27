@@ -76,7 +76,13 @@ const FORBIDDEN_DEFAULT =
   /^(?:(?:edit|doc|window|toolbar)\.|.*\.(?:print|print-setup|options|preferences|help|settings)$)/;
 
 /** Default-arrangement entries that are allowed anyway, with the reason. */
-const ALLOWED_DEFAULTS: Array<{ file: string; id: string; why: string }> = [];
+const ALLOWED_DEFAULTS: Array<{ file: string; id: string; why: string }> = [
+  {
+    file: "wrench/view.ts",
+    id: "wrench.project-preferences",
+    why: "project settings, a domain command",
+  },
+];
 
 /** Whole directories the rule does not apply to. */
 const EXEMPT_APPS: Record<string, string> = {

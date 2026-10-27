@@ -47,6 +47,7 @@ import {
   StatusBar,
   Toolbar,
   ToolPalette,
+  ToolbarItem,
   ToolbarSeparator,
   Tree,
   closePanel,
@@ -606,9 +607,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("print", () => opts.onPrint());
   // In break mode Start is Continue (VB6's F5).
   const paused = computed(() => opts.pause.get() !== null);
-  // A program runs, or a test is stopped under Debug Test: the debugger's
-  // toolbar buttons show.
-  const debugging = computed(() => running.get() || paused.get());
   const hasRunTargets = computed(() => project.project.get().project.app.entries.length > 0);
   const runTarget = signal("");
   const runTargetEntries = computed(() => [
@@ -4866,12 +4864,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .minW(0)
     .minH(0);
 
-  // ── The main toolbar: only what applies to the whole project, whatever
-  // tab is in front — Run (Start, End and what the program is doing),
-  // Project Preferences, the debugger while a program runs, Make App and search
-  // on the right. Panels▾ ends the status bar, as in every dock app.
-  // Undo/Redo/History, Print, Options and Help live in the titlebar
-  // document menu (and their keys); each tab carries its own commands. ─────
+  // ── The main toolbar (the window's toolbar slot): only what applies to
+  // the whole project, whatever tab is in front — Run (Start, End and what
+  // the program is doing), Project Preferences, the debugger (enabled while
+  // a program runs), Make App and search on the right. Panels▾ ends the
+  // status bar, as in every dock app. Undo/Redo/History, Print, Options and
+  // Help are the title list's (and their keys); each tab carries its own
+  // commands. ─────
   // What the program is doing: nothing in design, "Running", or where it
   // stopped — a click there shows that line.
   const runStateText = computed(() => {
@@ -4920,19 +4919,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     openSearch(value);
   });
   search.onEnter(() => openSearch(searchText.get()));
-  const toolbar = new Toolbar()
-    .flexNone()
-    .ariaLabel("Standard")
-    .children([
-      // Start is Continue in break mode (VB6's F5).
-      commandButton("play", "Start", "run")
-        .bindTooltip(computed(() => (paused.get() ? "Continue" : "Start")))
-        .bindEnabled(computed(() => paused.get() || (hasRunTargets.get() && !running.get()))),
-      // End is one click; Restart lives in the titlebar menu and Shift+F5.
-      // End also ends a test under Debug Test (stopped or not).
-      commandButton("stop", "End", "end").bindEnabled(
-        computed(() => running.get() || opts.tests.debugging.get()),
-      ),
+  // The run target for Start (F5), and the main toolbar's items beside its
+  // commands; the arrangement is declared with the commands below.
+  window.addToolbarItem(
+    new ToolbarItem("wrench.run-target", "Run Target").icon("target").content(
       new Select()
         .bindEntries(runTargetEntries)
         .bindValue(runTarget)
@@ -4942,36 +4932,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .tooltip("Run target for Start (F5)")
         .w(150)
         .flexNone(),
-      new Button()
-        .look("tool")
-        .icon("settings-cog")
-        .tooltip("Project Preferences")
-        .ariaLabel("Project Preferences")
-        .onClick(() => project.openPreferences()),
-      runState,
-      // The debugger's buttons exist only while a program runs, or a test is
-      // stopped under Debug Test.
-      new ToolbarSeparator().bindVisible(debugging),
-      commandButton("pause", "Break", "debug-break")
-        .bindVisible(debugging)
-        .bindEnabled(computed(() => !paused.get())),
-      commandButton("arrow-bar-down", "Step Into", "debug-step-into")
-        .bindVisible(debugging)
-        .bindEnabled(computed(() => paused.get())),
-      commandButton("forward", "Step Over", "debug-step-over")
-        .bindVisible(debugging)
-        .bindEnabled(computed(() => paused.get())),
-      commandButton("arrow-bar-up", "Step Out", "debug-step-out")
-        .bindVisible(debugging)
-        .bindEnabled(computed(() => paused.get())),
-      commandButton("zap", "Apply Code Changes", "apply-code").bindVisible(codePending),
-      new ToolbarSeparator(),
-      commandButton("archive", "Make App", "make-app").bindEnabled(
-        computed(() => hasRunTargets.get() && !(running.get() || opts.isPeer)),
-      ),
-      new Spacer(),
-      search,
-    ]);
+    ),
+  );
+  window.addToolbarItem(
+    new ToolbarItem("wrench.run-state", "Run State").icon("info-box").content(runState),
+  );
+  // Pinned trailing: after the arrangement's flexible space it keeps its
+  // place at the end, shrinking towards minW before buttons overflow.
+  window.addToolbarItem(new ToolbarItem("wrench.search", "Search").icon("search").content(search));
 
   // ── Menus: the Format submenu (right-click + document menu), the Order
   // and Edit rows, and the designer's right-click menu. Built on open, so
@@ -5282,9 +5250,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       }
       return rows;
     });
+  // No group of their own: under their group in All Commands they would
+  // repeat it, and the title list is where they belong.
   for (const name of ["Edit", "Code", "Debug", "Format", "View"])
     window.addCommand(
-      new Command(`wrench.menu-${name.toLowerCase()}`, name).group(name).submenu(groupMenu(name)),
+      new Command(`wrench.menu-${name.toLowerCase()}`, name).submenu(groupMenu(name)),
     );
 
   // The palette's curated list: what the titlebar menu showed at its top,
@@ -5316,6 +5286,29 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     "wrench.share",
     "wrench.help",
   ]);
+  // The main toolbar's default: the old Standard toolbar, in order. The
+  // debugger's buttons stay (dimmed) outside a run instead of coming and
+  // going.
+  window.toolbar(
+    [
+      "wrench.run",
+      "wrench.end",
+      "wrench.run-target",
+      "wrench.project-preferences",
+      "wrench.run-state",
+      "separator",
+      "wrench.debug-break",
+      "wrench.debug-step-into",
+      "wrench.debug-step-over",
+      "wrench.debug-step-out",
+      "wrench.apply-code",
+      "separator",
+      "wrench.make-app",
+      "flexible-space",
+      "wrench.search",
+    ],
+    { id: "main" },
+  );
 
   /** The designer's clipboard rows, on the form it is right-clicked on: its
    *  own commands (not on the window), so they act on the designer whatever
@@ -5450,7 +5443,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindText(computed(() => bannerText.get() ?? ""))
     .bindHidden(computed(() => bannerText.get() === null));
   window.flexCol().fill().background(bgWindow()).foreground(fg());
-  const root = window.children([toolbar, banner, dock, statusbar]);
+  const root = window.children([banner, dock, statusbar]);
   function showCodeAt(unit: string, line: number): void {
     openCode(unit)?.reveal({ line, col: 1 });
   }

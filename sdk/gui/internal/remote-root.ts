@@ -62,6 +62,16 @@ const REMOTE_FRAME_COMMANDS: ReadonlySet<WindowFrameCommand["type"]> = new Set([
   "set-carried",
 ]);
 
+const PATCH_AREAS = [
+  "children",
+  "layout",
+  "paint",
+  "content",
+  "control",
+  "semantics",
+  "interactions",
+] as const;
+
 /** What the root posts with; the runtime stamps `seq` and sends. */
 export type RemotePost = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]) => number;
 
@@ -109,6 +119,8 @@ export class RemoteRoot implements WidgetRoot {
   #coalesced = new Map<string, RenderPatch>();
   #ordered: RenderPatch[] = [];
   #knownGenerations = new Map<WidgetId, number>();
+  // Only the last flush's snapshots: a matching follow-up state patch is
+  // redundant. Any later divergence queues before the next flush clears it.
   #snapshotStates = new Map<WidgetId, RenderSnapshot["state"]>();
   #scheduled = false;
   #flushing = false;
@@ -329,9 +341,13 @@ export class RemoteRoot implements WidgetRoot {
     if (this.#stopped || this.#frameOnly.has(patch.id)) return;
     if (patch.type === "dispose") {
       this.#knownGenerations.delete(patch.id);
+      this.#snapshotStates.delete(patch.id);
       this.#childrenSources.delete(patch.id);
-      for (const key of this.#coalesced.keys())
-        if (key.startsWith(`${patch.id}:`)) this.#coalesced.delete(key);
+      // The patch vocabulary is fixed: remove this node's coalesced entries
+      // directly instead of scanning the entire map for every disposed tile.
+      for (const area of PATCH_AREAS) this.#coalesced.delete(`${patch.id}:${area}`);
+      // A preceding release remains ordered. Main treats it as a no-op, and
+      // dropping it here would require a per-dispose scan of #ordered.
       this.#ordered.push(patch);
     } else if (patch.type === "children") {
       this.#coalesced.set(`${patch.id}:children`, patch);
@@ -348,6 +364,9 @@ export class RemoteRoot implements WidgetRoot {
           if (Object.is(previous, value)) return true;
           if (typeof previous !== "object" || typeof value !== "object") return false;
           try {
+            // WidgetState areas contain plain value data. Serialization may
+            // miss an equality when key order differs, but must not hide a
+            // real change; non-plain objects do not belong in this protocol.
             return JSON.stringify(previous) === JSON.stringify(value);
           } catch {
             return false;

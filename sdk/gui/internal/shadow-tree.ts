@@ -277,19 +277,29 @@ export class ShadowTree {
         if (node && node !== this.window) retired.push(node);
       }
     }
-    const retiredSet = new Set(retired);
-    const retiredRoots = retired.filter((node) => {
-      for (let parent = node.parent; parent; parent = parent.parent)
-        if (retiredSet.has(parent)) return false;
-      return true;
-    });
+    const outermost = (nodes: readonly WidgetNode[]): WidgetNode[] => {
+      const set = new Set(nodes);
+      return nodes.filter((node) => {
+        for (let parent = node.parent; parent; parent = parent.parent)
+          if (set.has(parent)) return false;
+        return true;
+      });
+    };
+    // Detach the old roots before a large sibling list is reconciled, but do
+    // not dispose them yet: a later children patch may move one of their
+    // descendants to a surviving parent in this same batch.
+    detachForDisposal(outermost(retired));
+    const detachedAt = performance.now();
+    for (const patch of batch)
+      if (patch.type !== "dispose" && patch.type !== "dispose-many")
+        this.#applyPatch(patch, controlRevision);
+    const reconciledAt = performance.now();
+    const retiredRoots = outermost(retired.filter((node) => this.#byMain.has(node.id)));
     detachForDisposal(retiredRoots);
     for (const node of retiredRoots) {
       const id = this.#byMain.get(node.id);
       if (id !== undefined) this.#disposeId(id);
     }
-    const retiredAt = performance.now();
-    for (const patch of batch) this.#applyPatch(patch, controlRevision);
     const patched = performance.now();
     this.window.flush();
     const ms = performance.now() - started;
@@ -304,8 +314,9 @@ export class ShadowTree {
       patches: batch.length,
       retiredRoots: retiredRoots.length,
       allocateMs: +(allocated - started).toFixed(2),
-      retireMs: +(retiredAt - allocated).toFixed(2),
-      patchMs: +(patched - retiredAt).toFixed(2),
+      detachMs: +(detachedAt - allocated).toFixed(2),
+      reconcileMs: +(reconciledAt - detachedAt).toFixed(2),
+      retireMs: +(patched - reconciledAt).toFixed(2),
       flushMs: +(ms - (patched - started)).toFixed(2),
     });
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main apply", seq, batch.length, `${ms.toFixed(2)}ms`);

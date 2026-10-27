@@ -20,6 +20,8 @@ The first protocol change let a `children` patch name an unchanged attached chil
 
 Disposals became one `Float64Array` of IDs, transferred with the message instead of thousands of cloned patch objects. On the shadow, the first attempt still applied every disposal separately. A short probe showed that the `a` batch was smaller but its apply time remained near 50 ms. The costly part was not the typed list; it was retiring siblings one at a time. The shadow now finds the outermost retired roots, detaches them with the kernel's existing bulk membership operation, then forgets and disposes each subtree once. This keeps the parent child list from being scanned and spliced repeatedly.
 
+That first retirement pass had an ordering bug. It forgot a retiring row before the batch moved one of its children to another row. The shadow then had no node left to reparent. Review caught the case with a small same-batch move-and-dispose test. The pass now detaches old roots early to keep sibling removal cheap, applies all structural moves, and only then forgets and disposes the roots still retiring. The event and presentation acknowledgments remain at the end of the completed batch.
+
 The clear direction exposed a different redundancy. Bringing tiles back needs real snapshots for newly created widgets, but the worker then sent hundreds of state patches repeating values already in those snapshots. A one-flush snapshot-state cache removes only patches whose values match what was just sent. A later change to the same field still crosses. In a traced clear, the follow-up batch fell from 888 operations to 28.
 
 ## Where the long task went

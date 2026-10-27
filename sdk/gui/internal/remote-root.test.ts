@@ -229,6 +229,7 @@ test("bulk removal sends retained ids and one typed disposal list", async () => 
     await h.settle();
     const kept = rows.slice(80);
     const shadows = kept.map((row) => h.shadowOf(row.id));
+    const removedShadows = rows.slice(0, 80).map((row) => h.shadowOf(row.id));
     detachForDisposal(rows.slice(0, 80));
     for (const row of rows.slice(0, 80)) row.dispose();
     await h.settle();
@@ -245,6 +246,81 @@ test("bulk removal sends retained ids and one typed disposal list", async () => 
     expect(
       h.shadowOf(container.id).childNodes.map((row) => row.childNodes[0]?.state.content.text),
     ).toEqual(kept.map((row) => row.childNodes[0]?.state.content.text));
+    for (const row of removedShadows) expect(row.lifecycle).toBe("disposed");
+  } finally {
+    h.dispose();
+  }
+});
+
+test("a moved child survives disposal of its former parent in the same batch", async () => {
+  const h = harness();
+  try {
+    const oldRow = new WidgetNode("row");
+    const newRow = new WidgetNode("row");
+    const child = new Text("moved");
+    oldRow.append(child);
+    h.remote.append(oldRow).append(newRow);
+    await h.settle();
+    const shadowChild = h.shadowOf(child.id);
+    newRow.append(child);
+    detachForDisposal([oldRow]);
+    oldRow.dispose();
+    await h.settle();
+    expect(h.shadowOf(newRow.id).childNodes).toEqual([shadowChild]);
+    expect(shadowChild.lifecycle).toBe("mounted");
+    expect(shadowChild.state.content.text).toBe("moved");
+  } finally {
+    h.dispose();
+  }
+});
+
+test("remove and reattach in one batch keeps identity and detached edits", async () => {
+  const h = harness();
+  try {
+    const row = new WidgetNode("row");
+    const label = new Text("before");
+    row.append(label);
+    h.remote.append(row);
+    await h.settle();
+    const shadowLabel = h.shadowOf(label.id);
+    row.remove(label);
+    label.text("after");
+    row.append(label);
+    await h.settle();
+    expect(h.shadowOf(label.id)).toBe(shadowLabel);
+    expect(shadowLabel.state.content.text).toBe("after");
+  } finally {
+    h.dispose();
+  }
+});
+
+test("an edit and revert after a snapshot flush is still applied in order", async () => {
+  const h = harness();
+  try {
+    const label = new Text("start");
+    h.remote.append(label);
+    h.root.flush();
+    label.text("other");
+    h.root.flush();
+    await h.settle();
+    expect(h.shadowOf(label.id).state.content.text).toBe("other");
+    h.remote.remove(label);
+    label.text("detached");
+    h.remote.append(label);
+    h.root.flush();
+    label.text("temporary");
+    label.text("detached");
+    h.root.flush();
+    await h.settle();
+    expect(h.shadowOf(label.id).state.content.text).toBe("detached");
+    expect(
+      h.batches
+        .flat()
+        .some(
+          (patch) =>
+            patch.type === "content" && patch.id === label.id && patch.changes.text === "detached",
+        ),
+    ).toBe(true);
   } finally {
     h.dispose();
   }

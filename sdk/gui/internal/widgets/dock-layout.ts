@@ -84,9 +84,11 @@ import { Text } from "./text.ts";
 import { Surface } from "./surface.ts";
 import { Button } from "./button.ts";
 import { Window } from "./window.ts";
+import { DesignSurface } from "./design-surface.ts";
 import {
   type MotionFrame,
-  type Widget,
+  Widget,
+  widgetDesignMode,
   accentColor,
   buttonColor,
   foregroundColor,
@@ -873,7 +875,9 @@ export class DockLayout extends Box {
    *  ids the window already has; Reset Layout stays after the panels. */
   #offerCommands(): void {
     if (this.lifecycle !== "mounted") return;
-    const win = this.#ownerWindow();
+    // Design-time content (a layout a designer is presenting) is a picture
+    // of a program's layout: its panels are not the designer's window's.
+    const win = this.#isDesignContent() ? null : this.#ownerWindow();
     if (win !== this.#commandWindow) {
       this.#withdrawCommands();
       this.#commandWindow = win;
@@ -890,6 +894,23 @@ export class DockLayout extends Box {
       win.addCommand(command);
       this.#addedCommands.add(command);
     }
+  }
+
+  /** Whether the layout is design-time content: presented by a designer
+   *  (design mode, on it or a widget around it) or hosted on a
+   *  DesignSurface, inside its window. */
+  #isDesignContent(): boolean {
+    if (widgetDesignMode(this)) return true;
+    for (let node = this.parent; node && !(node instanceof Window); node = node.parent) {
+      if (node instanceof DesignSurface) return true;
+      if (node instanceof Widget && widgetDesignMode(node)) return true;
+    }
+    return false;
+  }
+
+  protected override designModeChanged(value: boolean): void {
+    super.designModeChanged(value);
+    this.#offerCommands();
   }
 
   /** Takes one of the layout's commands off its window, if it put it there. */

@@ -37,6 +37,8 @@ import { Menu, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 import { windowSystem } from "./window.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { makeDesignSurface } from "./design-surface.ts";
+import { setWidgetDesignMode } from "./widget.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -644,6 +646,51 @@ test("a hot rebuild's new layout puts its own panel commands back", () => {
   b.close("props");
   expect(props.isChecked()).toBe(false);
   expect(win.command("view.reset-layout")).not.toBeNull();
+});
+
+test("a layout a designer presents adds no commands to the designer's window", () => {
+  const env = recordingEnvironment();
+  const win = new Window({ frame: { name: "ide" } });
+  env.environment.mount(win);
+  // Hosted by a DesignSurface item (Wrench's form designer).
+  const hosted = fixture().dock;
+  const surface = makeDesignSurface();
+  surface
+    .bindSurfaceSize(signal({ width: 400, height: 300 }))
+    .onItemNeeded((item) => surface.itemContent(item.id, hosted))
+    .bindDesignItems(signal([{ id: "dock", x: 0, y: 0, width: 300, height: 200 }]));
+  win.child(surface);
+  expect(hosted.lifecycle).toBe("mounted");
+  expect(hosted.viewMenuItems().length).toBeGreaterThan(0);
+  expect(win.command("view.panel.props")).toBeNull();
+  expect(win.command("view.reset-layout")).toBeNull();
+  // Presented in design mode, then running: only the running one is the window's.
+  const designed = fixture().dock;
+  setWidgetDesignMode(designed, true);
+  win.child(designed);
+  expect(win.command("view.panel.props")).toBeNull();
+  setWidgetDesignMode(designed, false);
+  expect(win.command("view.panel.props")).not.toBeNull();
+  setWidgetDesignMode(designed, true);
+  expect(win.command("view.panel.props")).toBeNull();
+  expect(win.command("view.reset-layout")).toBeNull();
+});
+
+test("a Panels▾ row is a check mark only while its panel is open", () => {
+  const { dock } = fixture();
+  const row = dock.viewMenuItems().find((item) => item.getText() === "Layers")!;
+  // A command row: no checkbox indicator, a check mark while open.
+  expect(row.getIndicator()).toBeNull();
+  expect(row.isChecked()).toBe(true);
+  dock.close("layers");
+  expect(row.isChecked()).toBe(false);
+  dock.show("layers");
+  expect(row.isChecked()).toBe(true);
+  // Reset Layout is no toggle.
+  const reset = dock.viewMenuItems().at(-1)!;
+  expect(reset.getText()).toBe("Reset Layout");
+  expect(reset.getIndicator()).toBeNull();
+  expect(reset.isChecked()).toBe(false);
 });
 
 test("the arrangement persists under yore-dock.<key> and survives a remount", () => {

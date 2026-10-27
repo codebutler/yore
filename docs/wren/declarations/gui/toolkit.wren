@@ -2225,14 +2225,16 @@ class Button is Widget {
   // the renderer draws a caret after the label, in right padding this
   // reserves. Pair with `.menu(…)`. An icon-only menu button needs no call
   // (its corner caret is automatic), and a menubar item (File, Help) stays
-  // without one. `dropdown(false)` takes it back off.
+  // without one. `dropdown(false)` takes it back off, restoring the right
+  // padding the button had before.
   dropdown() as Button
 
   // A LABELED menu button that picks a value ("Run: Form1", a configuration):
   // the renderer draws a caret after the label, in right padding this
   // reserves. Pair with `.menu(…)`. An icon-only menu button needs no call
   // (its corner caret is automatic), and a menubar item (File, Help) stays
-  // without one. `dropdown(false)` takes it back off.
+  // without one. `dropdown(false)` takes it back off, restoring the right
+  // padding the button had before.
   dropdown(on as Bool) as Button
 
   // An icon menu button whose glyph already says "menu" (a ⋯) draws no corner

@@ -3,7 +3,10 @@ import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
-import { resolveWidgetStyle } from "../../../platform/renderer/widget-defaults.ts";
+import {
+  MENU_CARET_TRAILING,
+  resolveWidgetStyle,
+} from "../../../platform/renderer/widget-defaults.ts";
 
 const bounds = { left: 10, top: 20, right: 40, bottom: 50, width: 30, height: 30 };
 const modifiers = { shift: true, alt: false, ctrl: true, meta: false };
@@ -151,4 +154,21 @@ test("a pressed icon tool button keeps an accent wash over its clear face", () =
   expect(on.paint.background).toEqual({ token: "accent", opacity: 0.22 });
   const off = resolveWidgetStyle(toggle.state.layout, toggle.state.paint, { kind: "button" });
   expect(off.paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
+});
+
+test("dropdown(false) gives back the button's own right padding", () => {
+  const padded = new Button("Run: Form1").look("tool").padR(7);
+  padded.dropdown();
+  expect(padded.state.paint.menuCaret).toBe("trailing");
+  expect(padded.state.layout.paddingRight).toBe(MENU_CARET_TRAILING.padRight);
+  // Turning it on twice keeps the first padding to give back.
+  padded.dropdown();
+  padded.dropdown(false);
+  expect(padded.state.paint.menuCaret).toBeUndefined();
+  expect(padded.state.layout.paddingRight).toBe(7);
+  // A button with no right padding of its own goes back to none.
+  const plain = new Button("Pick").dropdown().dropdown(false);
+  expect(plain.state.layout.paddingRight).toBeUndefined();
+  // dropdown(false) on a button that never had the caret leaves its padding.
+  expect(new Button("x").padR(5).dropdown(false).state.layout.paddingRight).toBe(5);
 });

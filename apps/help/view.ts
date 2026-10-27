@@ -30,13 +30,12 @@ import {
   Box,
   CodeEditor,
   Segmented,
-  Spacer,
   Icon,
   TabbedPane,
   MarkdownView,
   markdownDocument,
-  Toolbar,
-  NavGroup,
+  Command,
+  ToolbarItem,
   Tree,
   SplitView,
   SearchField,
@@ -277,58 +276,102 @@ function helpView(
     canForward.set(helpHistory.canForward());
   }
 
-  cx.action("back", () => {
+  function goBack(): void {
     const next = helpHistory.goBack();
     if (next == null) return;
     syncSelection(next);
     updateNav();
     void renderContent(next);
-  });
-  cx.action("forward", () => {
+  }
+  function goForward(): void {
     const next = helpHistory.goForward();
     if (next == null) return;
     syncSelection(next);
     updateNav();
     void renderContent(next);
-  });
-  cx.action("home", () => select("welcome"));
+  }
 
-  // ── Toolbar ─────────────────────────────────────────────────────────
-  // ToolButton (<yore-tool-button>) self-classes `.yore-toolbar-btn` on connect —
-  // the shared base-sheet rule already supplies the hover/press wash AND the
-  // [disabled] opacity/cursor/pointer-events treatment, so no inline style
-  // overrides are needed here.
-  const navGroup = new NavGroup({ gap: 2, home: { tooltip: "Home" } })
-    .bindBackEnabled(canBack)
-    .bindForwardEnabled(canForward)
-    .onBack(() => cx.dispatch("back"))
-    .onForward(() => cx.dispatch("forward"))
-    .onHome(() => cx.dispatch("home"));
+  // ── Commands and the toolbar slot ───────────────────────────────────
+  // Back, Forward and Home replace the NavGroup. Alt+arrow is not used: Alt
+  // chords pass through text fields, and the Index and Search fields are
+  // SearchFields, where Alt+Left/Right move by word on macOS. Same choice as
+  // Surf and Filer.
+  const win = cx.window;
+  win.addCommand(
+    new Command("help.back", "Back")
+      .icon("arrow-left")
+      .group("Navigate")
+      .shortcut("mod+[")
+      .bindEnabled(canBack)
+      .onRun(goBack),
+  );
+  win.addCommand(
+    new Command("help.forward", "Forward")
+      .icon("arrow-right")
+      .group("Navigate")
+      .shortcut("mod+]")
+      .bindEnabled(canForward)
+      .onRun(goForward),
+  );
+  win.addCommand(
+    new Command("help.home", "Home")
+      .icon("home")
+      .group("Navigate")
+      .shortcut("mod+shift+h")
+      .onRun(() => select("welcome")),
+  );
+  /** The reader's own choice (a deep link changes it without storing it). */
+  const chooseLanguage = (lang: ReferenceLanguage) => {
+    language.set(lang);
+    setAppValue("help", "referenceLanguage", lang);
+  };
+  const languages: Array<[ReferenceLanguage, string, string]> = [
+    ["ts", "help.language-typescript", "TypeScript"],
+    ["wren", "help.language-wren", "Wren"],
+  ];
+  for (const [lang, id, label] of languages)
+    win.addCommand(
+      new Command(id, label)
+        .group("Reference")
+        .tooltip("Show the API Reference in " + label)
+        .indicator("radio")
+        .bindChecked(computed(() => language.get() === lang))
+        .onRun(() => chooseLanguage(lang)),
+    );
+  win.titleCommands([]);
+
   const languageSwitch = new Segmented<ReferenceLanguage>([
     { value: "ts", label: "TypeScript" },
     { value: "wren", label: "Wren" },
   ])
     .bindValue(language)
-    .onChange((value) => language.set(value))
-    .onChange((lang) => setAppValue("help", "referenceLanguage", lang))
+    .onChange(chooseLanguage)
     .flexNone()
     .tooltip("The language the API Reference is shown in");
-  const toolbar = new Toolbar()
-    .gap(2)
-    .child(navGroup)
-    .child(
-      new Text()
-        .mL(10)
-        .size(13)
-        .foreground(fg(0.7))
-        .clip()
-        .nowrap()
-        .ellipsis()
-        .minW(0)
-        .bindText(locatorText),
-    )
-    .child(new Spacer())
-    .child(languageSwitch);
+  win.addToolbarItem(
+    new ToolbarItem("help.locator", "Location")
+      .icon("book-open")
+      .content(
+        new Text()
+          .mL(10)
+          .size(13)
+          .foreground(fg(0.7))
+          .clip()
+          .nowrap()
+          .ellipsis()
+          .minW(0)
+          .bindText(locatorText),
+      ),
+  );
+  win.addToolbarItem(
+    new ToolbarItem("help.language", "Reference language")
+      .icon("languages")
+      .content(languageSwitch),
+  );
+  win.toolbar(
+    ["help.back", "help.forward", "help.home", "help.locator", "flexible-space", "help.language"],
+    { id: "main" },
+  );
 
   // A switch re-labels the Reference's classes (`LocalDate` is Wren's
   // `Date`) and shows the open page in the new language.
@@ -473,7 +516,7 @@ function helpView(
   });
 
   cx.window.fill().minH(0);
-  const root = cx.window.child(toolbar.flexNone()).child(split);
+  const root = cx.window.child(split);
 
   let loaded = false;
   async function load(): Promise<void> {

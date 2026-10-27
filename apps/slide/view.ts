@@ -152,12 +152,15 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
     .group("File")
     .shortcut("mod+p")
     .onRun(() => opts.onPrint());
-  const shareCommand = new Command("slide.share", "YoreLink…")
-    .icon("handshake")
-    .group("Share")
-    .enabled(opts.canShare)
-    .onRun(() => opts.onShare());
-  effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  // A joining peer's window has no YoreLink command: it leaves by closing.
+  const shareCommand = opts.canShare
+    ? new Command("slide.share", "YoreLink…")
+        .icon("handshake")
+        .group("Share")
+        .onRun(() => opts.onShare())
+    : null;
+  if (shareCommand)
+    effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
   for (const command of [
     editBackground,
     newCard,
@@ -168,11 +171,15 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
     playCommand,
     presentCommand,
     printCommand,
-    shareCommand,
+    ...(shareCommand ? [shareCommand] : []),
   ])
     window.addCommand(command);
   // The rows the titlebar menu appended, in the order it showed them.
-  window.titleCommands(["slide.print", "slide.card", "separator", "slide.share"]);
+  window.titleCommands(
+    shareCommand
+      ? ["slide.print", "slide.card", "separator", "slide.share"]
+      : ["slide.print", "slide.card"],
+  );
 
   // Read-only / shared-session banner. Null hides it. Same narration as Text.
   const banner = new Box()

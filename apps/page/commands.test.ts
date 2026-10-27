@@ -167,15 +167,13 @@ test("the YoreLink command follows whether the document is shared", () => {
   view.dispose();
 });
 
-test("a joining peer's window has the same commands, cannot start a share, and has no doc.*", () => {
+test("a joining peer's window has the same commands but no YoreLink one, and no doc.*", () => {
   const calls: string[] = [];
   const view = build(new RecordingRenderer(), opts(calls, { canShare: false }));
   const win = view.root;
-  const share = win.command("page.share");
-  expect(share).toBeDefined();
-  expect(share?.isEnabled()).toBe(false);
+  expect(win.command("page.share")).toBeNull();
   expect(win.commands().some((c) => c.id.startsWith("doc."))).toBe(false);
-  expect(win.getTitleCommands()).toEqual(["page.print", "separator", "page.share"]);
+  expect(win.getTitleCommands()).toEqual(["page.print"]);
   expect(win.command("page.print")).toBeDefined();
   view.dispose();
 });

@@ -138,15 +138,19 @@ function sheetView(window: Window, opts: SheetViewOpts): Omit<SheetViewHandle, "
         .onRun(() => opts.onClipart()),
     ),
   ];
-  const shareCommand = new Command("sheet.share", "YoreLink…")
-    .icon("handshake")
-    .group("Share")
-    .enabled(opts.canShare)
-    .onRun(() => opts.onShare());
-  effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
-  for (const command of [...commands, shareCommand]) window.addCommand(command);
+  // A joining peer's window has no YoreLink command: it leaves by closing.
+  const shareCommand = opts.canShare
+    ? new Command("sheet.share", "YoreLink…")
+        .icon("handshake")
+        .group("Share")
+        .onRun(() => opts.onShare())
+    : null;
+  if (shareCommand)
+    effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  for (const command of [...commands, ...(shareCommand ? [shareCommand] : [])])
+    window.addCommand(command);
   // The one row the titlebar menu appended.
-  window.titleCommands(["sheet.share"]);
+  window.titleCommands(shareCommand ? ["sheet.share"] : []);
 
   // Cell-ref readout — the classic `.sheet-cellref` face. Flex centers the
   // line box; a fixed height alone leaves the glyphs sitting on the top edge.

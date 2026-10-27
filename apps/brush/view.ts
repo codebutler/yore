@@ -96,15 +96,19 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     .shortcut("delete", "backspace")
     .bindEnabled(computed(() => !readOnly.get()))
     .onRun(() => opts.onClear());
-  const shareCommand = new Command("brush.share", "YoreLink…")
-    .icon("handshake")
-    .group("Share")
-    .enabled(opts.canShare)
-    .onRun(() => opts.onShare());
-  effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
-  for (const command of [...toolCommands, clearCommand, shareCommand]) window.addCommand(command);
+  // A joining peer's window has no YoreLink command: it leaves by closing.
+  const shareCommand = opts.canShare
+    ? new Command("brush.share", "YoreLink…")
+        .icon("handshake")
+        .group("Share")
+        .onRun(() => opts.onShare())
+    : null;
+  if (shareCommand)
+    effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  for (const command of [...toolCommands, clearCommand, ...(shareCommand ? [shareCommand] : [])])
+    window.addCommand(command);
   // The one row the titlebar menu appended.
-  window.titleCommands(["brush.share"]);
+  window.titleCommands(shareCommand ? ["brush.share"] : []);
   // A fresh Brush draws no toolbar strip: its commands are in the title
   // palette. Show Toolbar or Customize Toolbar… adds one.
   window.toolbar([], { id: "main" });

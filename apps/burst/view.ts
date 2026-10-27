@@ -211,24 +211,27 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .shortcut("delete", "backspace")
     .bindEnabled(editableNow)
     .onRun(() => opts.onDelete());
-  const shareCommand = new Command("burst.share", "YoreLink…")
-    .icon("handshake")
-    .group("Share")
-    .enabled(opts.canShare)
-    .onRun(() => opts.onShare());
-  effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  // A joining peer's window has no YoreLink command: it leaves by closing.
+  const shareCommand = opts.canShare
+    ? new Command("burst.share", "YoreLink…")
+        .icon("handshake")
+        .group("Share")
+        .onRun(() => opts.onShare())
+    : null;
+  if (shareCommand)
+    effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
   for (const command of [
     ...toolCommands,
     placeCommand,
     snapCommand,
     ...arrangeCommands,
     deleteCommand,
-    shareCommand,
+    ...(shareCommand ? [shareCommand] : []),
   ])
     window.addCommand(command);
   // The one row the titlebar menu appended (its View rows are the dock's
   // `view.panel.*` commands, reached through search and All Commands).
-  window.titleCommands(["burst.share"]);
+  window.titleCommands(shareCommand ? ["burst.share"] : []);
   // A fresh Burst draws no toolbar strip: its tools live in the Tools panel and
   // its commands in the title palette. Show Toolbar or Customize Toolbar… adds one.
   window.toolbar([], { id: "main" });

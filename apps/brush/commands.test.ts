@@ -179,12 +179,12 @@ test("Clear Canvas is off while the window is read-only", () => {
   view.dispose();
 });
 
-test("a joining peer's window has the same commands, cannot start a share, and has no doc.*", () => {
+test("a joining peer's window has the same commands but no YoreLink one, and no doc.*", () => {
   const view = buildBrushView(recordingWindow(), opts([], { canShare: false }));
   const win = view.root;
-  expect(win.command("brush.share")?.isEnabled()).toBe(false);
+  expect(win.command("brush.share")).toBeNull();
   expect(win.commands().some((c) => c.id.startsWith("doc."))).toBe(false);
-  expect(win.getTitleCommands()).toEqual(["brush.share"]);
+  expect(win.getTitleCommands()).toEqual([]);
   expect(win.command("brush.tool-pencil")).toBeDefined();
   view.dispose();
 });

@@ -197,12 +197,23 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .group("Speech")
     .onRun(() => opts.onSpeakToggle());
   effect(() => void speakCommand.label(speaking.get() ? "Stop Speaking" : "Speak"));
-  const shareCommand = new Command("text.yorelink", "YoreLink…")
-    .group("Share")
-    .enabled(!!opts.onShare)
-    .onRun(() => opts.onShare?.());
-  effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
-  for (const command of [previewCommand, wordWrapCommand, voiceCommand, speakCommand, shareCommand])
+  // A joining peer's window has no YoreLink command: it leaves by closing.
+  const onShare = opts.onShare;
+  const shareCommand = onShare
+    ? new Command("text.share", "YoreLink…")
+        .icon("handshake")
+        .group("Share")
+        .onRun(() => onShare())
+    : null;
+  if (shareCommand)
+    effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  for (const command of [
+    previewCommand,
+    wordWrapCommand,
+    voiceCommand,
+    speakCommand,
+    ...(shareCommand ? [shareCommand] : []),
+  ])
     window.addCommand(command);
   // The rows the titlebar menu appended, in the order it showed them.
   window.titleCommands([
@@ -210,8 +221,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     "separator",
     "text.speak",
     "text.voice",
-    "separator",
-    "text.yorelink",
+    ...(shareCommand ? ["separator", "text.share"] : []),
   ]);
   // No buttons by default: the user may add any command with Customize
   // Toolbar…. The eye stays in the statusbar, as Text's own content, while

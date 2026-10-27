@@ -222,12 +222,12 @@ test("the YoreLink command follows whether the stack is shared", () => {
   expect(share.getLabel()).toBe("YoreLink…");
 });
 
-test("a joining peer's window has the same commands, cannot start a share, and has no doc.*", () => {
+test("a joining peer's window has the same commands but no YoreLink one, and no doc.*", () => {
   const view = buildSlideView(recordingWindow(), opts([], { canShare: false }));
   const win = view.root;
-  expect(win.command("slide.share")?.isEnabled()).toBe(false);
+  expect(win.command("slide.share")).toBeNull();
   expect(win.commands().some((c) => c.id.startsWith("doc."))).toBe(false);
-  expect(win.getTitleCommands()).toContain("slide.card");
+  expect(win.getTitleCommands()).toEqual(["slide.print", "slide.card"]);
   expect(win.command("slide.play")).toBeDefined();
 });
 

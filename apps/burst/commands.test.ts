@@ -120,7 +120,9 @@ test("a guest window has no titlebar menu; its View rows are the dock's panel co
   for (const panel of ["tools", "props", "layers", "history"])
     expect(ids).toContain(`view.panel.${panel}`);
   expect(ids).toContain("view.reset-layout");
-  expect(win.command("burst.share")?.isEnabled()).toBe(false);
+  // A peer leaves by closing: no YoreLink command, nor a row for it.
+  expect(win.command("burst.share")).toBeNull();
+  expect(win.getTitleCommands()).toEqual([]);
   expect(ids.some((id) => id.startsWith("doc."))).toBe(false);
   expect(win.command("burst.tool-rect")).toBeDefined();
 });

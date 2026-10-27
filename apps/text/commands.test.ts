@@ -50,7 +50,7 @@ test("Text declares its commands, a title list and an empty default toolbar", ()
     "text.speak",
     "text.voice",
     "separator",
-    "text.yorelink",
+    "text.share",
   ]);
   // An empty toolbar by default (Customize Toolbar… adds to it): a fresh
   // profile's Text window looks as it did.
@@ -129,8 +129,9 @@ test("the statusbar's eye is the Preview command's button, shown for a previewab
 
 test("the YoreLink row follows whether the document is shared", () => {
   const view = buildTextView(recordingWindow(new RecordingRenderer()), opts([]));
-  const share = view.root.command("text.yorelink")!;
+  const share = view.root.command("text.share")!;
   expect(share.getLabel()).toBe("YoreLink…");
+  expect([share.getGroup(), share.getIcon()]).toEqual(["Share", "handshake"]);
   // Sharing has begun, before any status has arrived.
   view.setSharing(true);
   expect(share.getLabel()).toBe("Stop YoreLink");
@@ -139,12 +140,18 @@ test("the YoreLink row follows whether the document is shared", () => {
   view.dispose();
 });
 
-test("a joining peer's window cannot start a share", () => {
+test("a joining peer's window has no YoreLink command, nor a row for it", () => {
   const view = buildTextView(
     recordingWindow(new RecordingRenderer()),
     opts([], { onShare: undefined }),
   );
-  expect(view.root.command("text.yorelink")?.isEnabled()).toBe(false);
+  expect(view.root.command("text.share")).toBeNull();
+  expect(view.root.getTitleCommands()).toEqual([
+    "text.word-wrap",
+    "separator",
+    "text.speak",
+    "text.voice",
+  ]);
   view.dispose();
 });
 

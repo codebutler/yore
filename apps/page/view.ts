@@ -205,12 +205,15 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .group("File")
     .shortcut("mod+p")
     .onRun(() => opts.onPrint());
-  const shareCommand = new Command("page.share", "YoreLink…")
-    .icon("handshake")
-    .group("Share")
-    .enabled(opts.canShare)
-    .onRun(() => opts.onShare());
-  effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  // A joining peer's window has no YoreLink command: it leaves by closing.
+  const shareCommand = opts.canShare
+    ? new Command("page.share", "YoreLink…")
+        .icon("handshake")
+        .group("Share")
+        .onRun(() => opts.onShare())
+    : null;
+  if (shareCommand)
+    effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
   for (const command of [
     ...formatCommands,
     linkCommand,
@@ -219,11 +222,13 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     findCommand,
     replaceCommand,
     printCommand,
-    shareCommand,
+    ...(shareCommand ? [shareCommand] : []),
   ])
     cx.window.addCommand(command);
   // The rows the titlebar menu appended, in the order it showed them.
-  cx.window.titleCommands(["page.print", "separator", "page.share"]);
+  cx.window.titleCommands(
+    shareCommand ? ["page.print", "separator", "page.share"] : ["page.print"],
+  );
 
   const blockSel = new Select(BLOCK_OPTS).value("P").onChange((v) => opts.onBlockStyle(v));
   const fontSel = new Select(FONT_OPTS)

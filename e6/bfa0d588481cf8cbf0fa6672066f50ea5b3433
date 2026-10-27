@@ -1,0 +1,77 @@
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_3c6761b139c59b 178-179,282-283
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_b2f97e23d6835d 787
+  s_bc36baa8c3f452::t_b501286e0edf71 236-238,485,487-488,722-735,737,743-752,757,768-771,789-791,798-799,812,838,887-888,916,918-919,940-941
+  s_bc36baa8c3f452::t_e0a1667cee3d98 126,184,232,788
+  s_bc36baa8c3f452::t_4fc2253cf6f85d 759-767
+  s_bc36baa8c3f452::t_7b76b0fe6de89d 209,753-756,758
+  s_bc36baa8c3f452::t_4ddb74b5bab061 742
+  s_bc36baa8c3f452::t_a7150b9190c732 772
+  s_bc36baa8c3f452::t_634fd4b21e0f5f 22,38,46-51,235,239-240,247-262
+  s_bc36baa8c3f452::t_80fea9f232de6f 773-786
+  s_bc36baa8c3f452::t_23085f2bb7f920 736
+  s_bc36baa8c3f452::t_1c01799808c870 738-741
+sdk/system/apps/internal/worker/frame-patch-mailbox.ts
+  s_bc36baa8c3f452::t_d22065d0caecb1 20-21,108,125,129-132,134-136,138-140
+  s_bc36baa8c3f452::t_8e1aa00f505f42 78,95-96,99-102,107,124,133,137,148,172-180,182
+  s_bc36baa8c3f452::t_55abfdbbf5223b 109,126
+  s_bc36baa8c3f452::t_2fbad35fe67625 1-3,17-19,23-24,34,37,77,81,90,92-94,103-106,110-111,119-123,127,143-147,149-156,189-190
+  s_bc36baa8c3f452::t_c13ecf43ed34f4 6,22,38
+  s_bc36baa8c3f452::t_83b21c13aee9c3 14-15,82,97-98,170
+  s_bc36baa8c3f452::t_3eb322a407a30b 112-118
+  s_bc36baa8c3f452::t_822094462075e3 187-188
+  s_bc36baa8c3f452::t_455665a8968937 4-5,7-13,16,25-28,33,35-36,39-76,79-80,83-89,91,128,141-142,157-169,171,181,183-186,191
+  s_bc36baa8c3f452::t_1c01799808c870 29-32
+sdk/platform/window-work.ts
+  s_bc36baa8c3f452::t_d8805db8b888c6 71
+  s_bc36baa8c3f452::t_a5ca61898f67be 7,58-70
+sdk/platform/renderer/skia-composition.test.ts
+  s_bc36baa8c3f452::t_0d360232180f98 4,17-18,22
+  s_bc36baa8c3f452::t_eb6a33b58ae924 43-46
+  s_bc36baa8c3f452::t_daa33346c0155a 51
+  s_bc36baa8c3f452::t_a1be0644028d4f 52,55-63,71-72,82-83
+  s_bc36baa8c3f452::t_f12d7b1a874a3b 69
+  s_bc36baa8c3f452::t_031f5c59fba7ae 7-8,19-21,23-42,47-50,53-54,64-68,70,73-81,84-92
+  s_bc36baa8c3f452::t_950e06d3ae81a4 93
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_6974248374869b 52-53,56-58,71-72,90,92-98,100,108,110,413-414,485,498,508,511-520
+  s_bc36baa8c3f452::t_83a812c2c05bf1 54-55,74,80,88,107,111-114,117-127,136,486-487,500,509-510,521
+  s_bc36baa8c3f452::t_9f49f238f5e978 73,410-412
+  s_bc36baa8c3f452::t_a7150b9190c732 75-79,81-87,101-106,128-135
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_031ce0f46505d1 417-435
+  s_bc36baa8c3f452::t_a13bb49671fb5f 616
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_373be1e78e90bd 41
+  s_bc36baa8c3f452::t_7edab6ba709198 847-849,851-857,864-865,867-868
+  s_bc36baa8c3f452::t_15c58b8d397ab1 850,858-863,866
+sdk/system/apps/internal/worker/frame-patch-mailbox.test.ts
+  s_bc36baa8c3f452::t_a7150b9190c732 34-43,97-103,111-114
+  s_bc36baa8c3f452::t_82e9e1d2a329fa 1-33,44-64,76-96,104-110,115-119
+  s_bc36baa8c3f452::t_e1f129c9185eb9 65-75
+sdk/platform/window-work.test.ts
+  s_bc36baa8c3f452::t_0e75dc00992f38 4,7,31-48
+  s_bc36baa8c3f452::t_d8805db8b888c6 49-50
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_1c01799808c870 4422-4423
+  s_bc36baa8c3f452::t_171d28c8d997ed 4420-4421
+  s_bc36baa8c3f452::t_e4d5607e6b3e6f 152,4403-4419,4424-4434
+  s_bc36baa8c3f452::t_091d5881537390 4338-4342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6bfa0d588481cf8cbf0fa6672066f50ea5b3433",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -56,19 +56,26 @@ clicks. On SwiftShader, 200 pairs per arm changed **+5.11 / +52.52 ms** to
 **+4.71 / +52.61 ms**. Those were **semantic-update** measurements. Review
 caught that the 12 ms presentation hold still waited for the port
 acknowledgment, so the earlier selected-value gain did not establish when
-the changed pixels reached Skia. The worker now labels its final input
-flush; main releases the hold after applying that batch. A gap on the port
-buffers later messages, a stale slot is retired, and worker close drops its
-slot. The next paired probe also measures the first completed Skia frame
-containing the update and runs a priority-only arm to isolate the effect of
-`scheduler.postTask`.
+the changed pixels reached Skia. The worker now publishes the last patch
+sequence at the end of the input handler; main releases the hold once it has
+applied through that sequence, even if the final flush is empty. A gap on the
+port buffers later messages, a stale slot is retired, and worker close drops
+its slot.
+
+A second Metal probe measured the **first completed Skia frame** containing
+each update, with 100 paired clicks in each of three interleaved arms. The
+slot's paired worker-minus-main median/p95 was **+2.62 / +40.81 ms**, versus
+**+3.23 / +37.41 ms** with priority-only polling and **+2.94 / +53.23 ms**
+with the ordinary port. The slot moved the selected semantic value much
+sooner (+0.63 / +6.86 ms), but its p95 pixels were slower than the
+priority-only control. Glyphs therefore stays opt-in, and this candidate is
+only a partial transport improvement.
 
 The remaining tail is no longer a single transport bottleneck. Metal's
-ordinary message often waited about 30–35 ms to reach main; the slot brought
-its batch median below 2 ms. Its slowest slot clicks still waited more than
-30 ms. SwiftShader's ordinary message often arrived almost immediately, but
-both arms retained 50–60 ms tail waits when the main thread was busy. The
-ordered fallback keeps the feature safe; a later change must make that
-available patch visible without letting a busy frame or main-owned typing
-wait behind worker work. The full method, host loads and stage ranges are in
+ordinary message waited 5.20 / 66.19 ms median/p95 after flush; the slot
+reduced that to 1.01 / 1.87 ms, while update-to-present took 35.27 / 70.36 ms
+for slot clicks. SwiftShader's earlier semantic-only probe showed no material
+p95 gain. The ordered fallback keeps the feature safe; a later change must
+make the available patch visible without letting a busy frame or main-owned
+typing wait behind worker work. The full method, host loads and stage ranges are in
 [the design's §19](../docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md).

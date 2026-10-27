@@ -1878,9 +1878,13 @@ will be reused. Main checks the
 slot with a bounded, user-blocking task poll during that input round. A global
 worker-message sequence admits the slot only when every earlier message has
 arrived; future port messages are buffered until their predecessors arrive,
-and the ordinary port remains the ordered fallback. The poll stops at the
-matching patch, its acknowledgment, or 50 ms. An applied input patch releases
-that window's presentation hold before the port acknowledgment; the 12 ms
+and the ordinary port remains the ordered fallback. The poll stops when that
+round is complete, its acknowledgment arrives, or 50 ms passes. The worker
+publishes a completion
+watermark naming the last patch sequence after the handler's explicit flush.
+Main releases that window's presentation hold once it has applied through that
+patch, even if the explicit flush was empty because an earlier handler flush
+sent the selection. The 12 ms
 deadline still bounds a late worker. Main-owned typing, wheel, hover and button
 paths are unchanged. Cross-origin isolation gates the slot; at most 32
 windows per app worker can allocate one 256 KiB slot.
@@ -1893,7 +1897,7 @@ contains a `dispose-many` transfer, so skipping transferred batches produced
 **zero** slot wins after #2058. Encoding that one disposal type before the
 port transfer restored the fast path.
 
-The final probe used Chrome 156, an Apple M1 Pro (10 cores), dpr 1, a visible
+The first probe used Chrome 156, an Apple M1 Pro (10 cores), dpr 1, a visible
 1280×577 Skia desktop, and adjacent ABBA worker/main clicks on two 640×540
 Glyphs windows. Five warm pairs preceded each browser session. The temporary
 `glyphs-main-control` entry ran the same app on main; the ordinary and slot
@@ -1938,9 +1942,56 @@ within 0.01 ms of receipt in the traced slow clicks.
 An interleaved 25/25-pair busy-host diagnostic also tried
 `Atomics.waitAsync` in place of the bounded task poll. It worsened paired
 added p50/p95 from +2.24/+8.11 ms to +4.88/+56.02 ms, with the tail again
-in flush→receipt; it was discarded. The quiet-host runs show a strong Metal
-gain and no material SwiftShader gain. Neither backend reaches the existing
-≤1.5 ms median / ≤4 ms p95 budget, so Glyphs remains worker opt-in. The
-remaining question is how to avoid main scheduling/presentation stalls once
-the early patch is available, without moving main-owned visuals behind the
-worker or repainting all 2,477 tiles in a worker as the §16 prototype did.
+in flush→receipt; it was discarded. These runs show a Metal **semantic** gain
+and no material SwiftShader semantic p95 gain. They do not establish a
+presented-frame gain.
+
+### Presented-frame check on the reviewed implementation
+
+The second probe includes the review fixes and the completion watermark.
+It measured the first completed Skia frame containing each selection, not
+merely the changed semantic value. Chrome 156, Apple M1 Pro (10 cores),
+ANGLE Metal, dpr 1, visible 1280×577 Skia desktop, and two 640×540 Glyphs
+windows were used. Normal port, user-blocking `scheduler.postTask` poll
+without a slot, and slot arms were interleaved in each batch. Each arm had
+100 adjacent worker/main pairs across five 60-pair batches. Worker/main
+click order was balanced within each arm. The probe waited for each
+presented frame before issuing the next click; no frame was missing. The
+one-minute `uptime` load sampled during the five batches stayed within
+7.78–8.35, 8.74–8.89, 8.75–9.08, 7.57–7.71, and 7.61–9.83, respectively.
+All paired added values below are nearest-rank percentiles of each
+worker-minus-adjacent-main sample. The
+[`f6bbcb765` experiment](https://github.com/codebutler/pc/commit/f6bbcb765)
+contains the exact three-arm switch, main-control entry and probe. Its
+[`paired samples`](https://github.com/codebutler/pc/blob/f6bbcb765/measurements/2026-10-27-worker-patch-present-metal.json)
+include the per-click stage vectors and each batch's sampled load range.
+
+| Arm | Added click→present p50 / p95 | Added click→semantic p50 / p95 | Worker flush→receipt p50 / p95 | Worker update→present p50 / p95 | Slot wins |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Normal port | +2.94 / +53.23 ms | +5.88 / +70.32 ms | 5.20 / 66.19 ms | 21.65 / 38.89 ms | 0/100 |
+| Priority only | +3.23 / +37.41 ms | +7.02 / +35.09 ms | 5.32 / 34.08 ms | 20.76 / 39.32 ms | 0/100 |
+| Shared slot | +2.62 / +40.81 ms | +0.63 / +6.86 ms | 1.01 / 1.87 ms | 35.27 / 70.36 ms | 100/100 |
+
+The slot eliminated almost all transport wait in this run and released its
+presentation hold at 22.50 / 27.82 ms click p50/p95; the normal port released
+at 28.29 / 91.45 ms. Yet the slot did **not** improve presented-frame p95
+over priority-only polling: 40.81 versus 37.41 ms. The worker's frame
+layout/paint p95 in the slot arm was 22.75 / 30.52 ms; the corresponding
+normal arm was 4.29 / 29.71 ms. The per-click measurement includes main
+contention and frame phase and does not isolate a cause for that difference.
+The first batch had 16 main long tasks and a 225 ms heartbeat gap; later
+batches had 1, 1, 2 and 0 long tasks with 111–135 ms worst gaps. This is
+evidence for a semantic transport gain, not a reliable screen-latency win.
+The earlier semantic-only numbers in the preceding table used a different
+probe revision and must not be compared as presented-frame baselines.
+
+A SwiftShader presented-frame run started below 10 load, but software GL
+raised host load above 15 during the first batch and the browser evaluation
+did not finish. A smaller 30-pair attempt started at 8.27 load, rose above
+12, and also did not return from the browser daemon. Both are excluded. The
+first probe's SwiftShader numbers
+remain semantic-only. Neither measured Metal arm meets the existing
+≤1.5 ms median / ≤4 ms p95 **presented** budget, so Glyphs stays worker
+opt-in. The remaining #2046 question is how to make an available patch
+visible in the current frame without moving main-owned visuals behind worker
+work or repainting all 2,477 tiles in a worker as the §16 prototype did.

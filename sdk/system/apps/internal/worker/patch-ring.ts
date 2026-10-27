@@ -3,7 +3,7 @@
 // ordering and compatibility fallback.
 import type { WorkerMessage } from "../../../../gui/internal/app-worker-protocol.ts";
 
-const HEADER_BYTES = 12;
+const HEADER_BYTES = 20;
 const SLOT_BYTES = 256 * 1024;
 const EMPTY = 0;
 const READY = 1;
@@ -25,7 +25,7 @@ export function createPatchRing(): { buffer: SharedArrayBuffer; ring: PatchRing 
 }
 
 export function attachPatchRing(buffer: SharedArrayBuffer): PatchRing {
-  return { state: new Int32Array(buffer, 0, 3), bytes: new Uint8Array(buffer, HEADER_BYTES) };
+  return { state: new Int32Array(buffer, 0, 5), bytes: new Uint8Array(buffer, HEADER_BYTES) };
 }
 
 function jsonSafe(value: unknown, seen: Set<object>, depth: number): boolean {
@@ -155,6 +155,21 @@ export function clearPatchRingThrough(ring: PatchRing, seq: number): void {
   if (Atomics.load(ring.state, 0) !== READY || Atomics.load(ring.state, 2) > seq) return;
   if (Atomics.compareExchange(ring.state, 0, READY, READING) !== READY) return;
   Atomics.store(ring.state, 0, Atomics.load(ring.state, 2) <= seq ? EMPTY : READY);
+}
+
+/** The last patch sequence after an input handler's explicit flush. Commands
+ * after that patch do not keep its old picture on screen. Publish the patch
+ * sequence first, then its round as the release marker. */
+export function completePatchRound(ring: PatchRing, round: number, lastSeq: number): void {
+  if (patchRingClosed(ring)) return;
+  Atomics.store(ring.state, 4, lastSeq);
+  Atomics.store(ring.state, 3, round);
+}
+
+export function completedPatchRound(ring: PatchRing): { round: number; lastSeq: number } | null {
+  if (patchRingClosed(ring)) return null;
+  const round = Atomics.load(ring.state, 3);
+  return round > 0 ? { round, lastSeq: Atomics.load(ring.state, 4) } : null;
 }
 
 export function closePatchRing(ring: PatchRing): void {

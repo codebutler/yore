@@ -14,9 +14,8 @@
 
 import { computed, effect, root, signal, untrack, type Dispose } from "../../std/signal.ts";
 import { Command } from "../commands.ts";
-import { standardChord } from "../shortcuts.ts";
 import type { WidgetNode } from "../widget-kernel.ts";
-import { EDIT_OPERATIONS, claimsEditingKeys } from "./edit-operations.ts";
+import { EDIT_OPERATIONS, claimsEditingKeys, editChords } from "./edit-operations.ts";
 import { inputRoutingScopeFor } from "./input-routing-scope.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Widget, runEditOperation, type EditOperation } from "./widgets/widget.ts";
@@ -118,10 +117,11 @@ export function addEditCommands(win: Window): Dispose {
     const takers = computed(takersNow);
     for (const operation of EDIT_OPERATIONS) {
       const { label, icon } = EDIT_COMMANDS[operation];
+      const chords = editChords(operation);
       const command = new Command(editCommandId(operation), label)
         .icon(icon)
         .group(EDIT_COMMAND_GROUP)
-        .shortcut(standardChord(operation))
+        .shortcut(chords[0], ...chords.slice(1))
         .onRun(() => {
           const taker = untrack(() => takers.get().get(operation));
           if (taker) runEditOperation(taker, operation);

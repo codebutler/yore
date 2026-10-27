@@ -47,12 +47,20 @@ export function textEditsChanged(node: object): void {
   if (revision) revision.set(untrack(() => revision.get()) + 1);
 }
 
+/** Every chord that runs an editing operation, the platform's own first (it is
+ *  the hint). Redo answers both ⇧⌘Z and Ctrl+Y on every platform. */
+export function editChords(operation: EditOperation): string[] {
+  const own = standardChord(operation);
+  if (operation !== "redo") return [own];
+  return [own, ...["mod+shift+z", "mod+y"].filter((chord) => chord !== own)];
+}
+
 /** Whether a key press is one of the standard editing chords (⌘C, ⌘Z,
  *  ⇧⌘Z…) — the keys a text field or editor answers itself. Shift must match:
  *  ⇧⌘C is no Copy. */
 export function isEditingChord(sample: ChordSample): boolean {
-  // Sessions take ⇧⌘Z as Redo on every platform, Ctrl+Y included.
-  const chords = [...EDIT_OPERATIONS.map((operation) => standardChord(operation)), "mod+shift+z"];
+  // Sessions take ⇧⌘Z and Ctrl+Y as Redo on every platform.
+  const chords = EDIT_OPERATIONS.flatMap((operation) => editChords(operation));
   return chords.some((chord) => {
     const parsed = parseChord(chord);
     return parsed.shift === sample.shift && chordMatches(parsed, sample);

@@ -12,6 +12,7 @@ import { themePalette } from "../../platform/theme-palette.ts";
 import type { TextSelection } from "../../platform/renderer/types.ts";
 import { bindClipboardHost } from "../../platform/clipboard.ts";
 import { Command } from "../commands.ts";
+import { standardChord } from "../shortcuts.ts";
 import { addEditCommands } from "./edit-commands.ts";
 import { inputRoutingScopeFor } from "./input-routing-scope.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
@@ -93,6 +94,37 @@ test("every operation is a command in group Edit with the standard chord", () =>
     ]);
     expect(edit.every((command) => command.getGroup() === "Edit")).toBe(true);
     expect(win.command("edit.copy")!.getShortcut()).toBe("mod+c");
+  } finally {
+    dispose();
+  }
+});
+
+test("redo runs on both Ctrl+Shift+Z and Ctrl+Y, whatever the platform", () => {
+  const button = new Button("Go");
+  const log: string[] = [];
+  const { host, win, enabled, dispose } = setup(button);
+  try {
+    win.editOperations(["redo"]).onEditCommand((operation) => void log.push(operation));
+    expect(enabled("redo")).toBe(true);
+    const chords = win.command("edit.redo")!.getShortcuts();
+    expect(chords).toContain("mod+shift+z");
+    expect(chords).toContain("mod+y");
+    expect(chords[0]).toBe(standardChord("redo"));
+    const press = (key: string, shift: boolean) =>
+      host.renderer.emit({
+        type: "key",
+        id: button.id,
+        kind: "down",
+        key,
+        code: `Key${key.toUpperCase()}`,
+        modifiers: { shift, ctrl: true, meta: false, alt: false },
+        repeat: false,
+        composing: false,
+      });
+    press("y", false);
+    expect(log).toEqual(["redo"]);
+    press("z", true);
+    expect(log).toEqual(["redo", "redo"]);
   } finally {
     dispose();
   }

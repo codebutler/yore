@@ -52,13 +52,13 @@ test("Usage declares Rescan, an empty title list and the old toolbar as default"
   done();
 });
 
-test("Rescan is available only while no scan is running", () => {
+test("Rescan keeps its reload chords claimed while a scan is running", () => {
   const { win, done } = build();
   const rescan = win.command("usage.rescan")!;
   scanning.set(false);
   expect(rescan.isEnabled()).toBe(true);
   scanning.set(true);
-  expect(rescan.isEnabled()).toBe(false);
+  expect(rescan.isEnabled()).toBe(true);
   scanning.set(false);
   done();
 });

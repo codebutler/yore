@@ -201,7 +201,6 @@ export class RichTextEditor extends Widget {
               html = "";
             } else html = verdict.insertHtml;
           } else if (!clipboard) break;
-          if (!selectionStillCurrent()) break;
           const result = this.#result({
             type: "paste-text",
             range: { from: selection.from, to: selection.to },

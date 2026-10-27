@@ -246,10 +246,10 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
   const openSelected = new Command("executor.open-selected", "Open")
     .icon("folder")
     .group("Executor")
-    .bindEnabled(computed(() => selected.get() !== null))
+    .bindEnabled(computed(() => current.get() === "apps" && selected.get() !== null))
     .onRun(() => {
       const app = selected.get();
-      if (app) openOrGet(app);
+      if (current.get() === "apps" && app) openOrGet(app);
     });
   effect(() => {
     const app = selected.get();

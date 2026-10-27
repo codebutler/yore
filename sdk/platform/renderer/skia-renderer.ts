@@ -8326,6 +8326,11 @@ export class SkiaWidgetRenderer
     return null;
   }
 
+  /** Whether a rich editor owns the clipboard chord currently being delivered. */
+  hasFocusedRichText(): boolean {
+    return this.#focusedRichText() !== null;
+  }
+
   #focusedTerminal() {
     for (const tree of this.#trees.values())
       if (

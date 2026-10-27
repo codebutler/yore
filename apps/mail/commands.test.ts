@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
-import { Input, Window } from "../../sdk/gui/toolkit.ts";
+import { DataTable, Input, Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { buildMailView } from "./view.ts";
 
@@ -133,6 +133,24 @@ test("Backspace (the Mac delete key) deletes too, and stays text in a field", ()
   press(renderer, input.id, "Backspace", {}, true);
   expect(calls).toEqual([]);
   press(renderer, view.root.id, "Backspace");
+  expect(calls).toEqual(["delete"]);
+  view.dispose();
+});
+
+test("Delete reaches Mail while the message table has focus", () => {
+  const calls: string[] = [];
+  const { renderer, view } = build(calls);
+  view.setSelected("a");
+  const findTable = (node: typeof view.root): DataTable | null => {
+    if (node instanceof DataTable) return node;
+    for (const child of node.childNodes) {
+      const found = findTable(child as typeof view.root);
+      if (found) return found;
+    }
+    return null;
+  };
+  const table = findTable(view.root)!;
+  press(renderer, table.id, "Delete");
   expect(calls).toEqual(["delete"]);
   view.dispose();
 });

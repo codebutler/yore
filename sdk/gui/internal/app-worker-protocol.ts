@@ -282,6 +282,7 @@ export type MainMessage =
       /** One bounded optional fast path per worker; the port still owns order. */
       readonly framePatchMailbox?: SharedArrayBuffer;
     }
+  | { readonly seq: number; readonly kind: "frame-mailbox"; readonly buffer: SharedArrayBuffer }
   /** The immutable widget events main dispatched in one task, each ONCE per
    *  kernel dispatch with the route main captured (root → target); the worker
    *  propagates each (§ 2.2), then flushes once. A task's events travel

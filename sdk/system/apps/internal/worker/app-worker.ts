@@ -97,18 +97,28 @@ const post = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]): nu
           ...(currentInputRound !== null ? { inputRound: currentInputRound } : {}),
         }
       : { ...message, seq: next };
-  const encoded =
+  const fastSource =
     currentInputRound !== null &&
     framePatchMailbox &&
     currentFastMessages !== null &&
     FAST_MESSAGE_KINDS.has(full.kind) &&
     "window" in full &&
     full.window === currentFastWindow
-      ? encodeFrameMessage(full as WorkerMessage)
+      ? full.kind === "patches"
+        ? {
+            ...full,
+            batch: full.batch.map((patch) =>
+              patch.type === "dispose-many" ? { ...patch, ids: patch.ids.slice() } : patch,
+            ),
+          }
+        : full
       : null;
   scope.postMessage(full as WorkerMessage, transfer);
   seq = next;
   if (currentInputRound !== null && framePatchMailbox && currentFastMessages !== null) {
+    // The normal port gets the patch first. Only transferred disposal arrays
+    // needed a copy before the post detached their buffers.
+    const encoded = fastSource ? encodeFrameMessage(fastSource as WorkerMessage) : null;
     if (encoded) currentFastMessages.push({ seq: next, kind: full.kind, bytes: encoded });
     else currentFastMessages = null; // a nonvisual or unsafe message intervened
   }
@@ -441,6 +451,9 @@ function handleMessage(message: MainMessage): void {
       void handleInit(message).catch((error: unknown) => {
         post({ kind: "reply", to: message.seq, error: String((error as Error)?.stack ?? error) });
       });
+      return;
+    case "frame-mailbox":
+      framePatchMailbox = attachFramePatchMailbox(message.buffer);
       return;
     case "rpc": {
       const started = wallMs();

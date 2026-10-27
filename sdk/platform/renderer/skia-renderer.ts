@@ -150,6 +150,7 @@ import {
 import { windowPictures } from "./skia-picture-budget.ts";
 import {
   drainHeldWindowPatch,
+  setFramePatchDrainCapable,
   onWindowPresentationResumed,
   windowPresentationHeld,
   windowWorkDeferred,
@@ -3611,6 +3612,7 @@ export class SkiaWidgetRenderer
 {
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
+  readonly #framePatchCosts = new Map<WidgetId, number>();
   /** Canvases released with `preserve` and not adopted yet; closed after a
    *  microtask unless another root takes them (a full-screen overlay, a
    *  floated panel). */
@@ -3802,6 +3804,7 @@ export class SkiaWidgetRenderer
         skiaPaintDegradation(id, tree.scene.get(id).kind, "text-shadow", error.message),
       ]);
     this.#trees.set(admittedRoot.id, tree);
+    setFramePatchDrainCapable(admittedRoot.id, true);
     this.#presentationResumes.set(
       tree,
       onWindowPresentationResumed(admittedRoot.id, () => {
@@ -4316,6 +4319,7 @@ export class SkiaWidgetRenderer
     trees: readonly SkiaTree[],
     effects?: SkiaWindowEffects,
   ): boolean {
+    const frameStarted = performance.now();
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
     installPictureDebug();
@@ -4413,24 +4417,85 @@ export class SkiaWidgetRenderer
           );
         } else for (const tree of trees) if (tree.visible) paint(tree, canvas);
       };
+      const composeStarted = performance.now();
       compose();
+      const firstComposeMs = performance.now() - composeStarted;
       // The worker can finish while we compose other windows. A completed
       // patch in its shared mailbox can still make this same frame. Repaint
-      // once, before the surface flush/present, only if an ordered patch won.
-      let drained = false;
+      // only its region, before flush/present, if an ordered patch fits the
+      // remaining shared frame budget. Otherwise the port path presents it.
+      const drained: SkiaTree[] = [];
+      const regional = !effects || effects.canRepaintRegion;
       for (const tree of trees)
-        if (current(tree) && tree.visible && drainHeldWindowPatch(tree.scene.rootId))
-          drained = true;
-      if (drained) {
+        if (current(tree) && tree.visible) {
+          const estimate =
+            this.#framePatchCosts.get(tree.scene.rootId) ??
+            (regional ? Math.max(2, firstComposeMs * 0.4) : firstComposeMs + 3);
+          if (performance.now() - frameStarted + estimate + 0.8 > 16.7) continue;
+          if (drainHeldWindowPatch(tree.scene.rootId)) drained.push(tree);
+        }
+      if (drained.length) {
+        const patchStarted = performance.now();
         for (const tree of trees) if (!current(tree)) return changed(tree, "frame-end patch");
-        presented.clear();
-        for (const tree of this.#trees.values()) tree.presentedCanvases.clear();
-        for (const tree of trees) {
+        for (const tree of drained) {
+          tree.presentedCanvases.clear();
           tree.flush();
           this.#preparePointerPresentation(tree);
           if (!current(tree)) return changed(tree, "frame-end observation");
         }
-        compose();
+        if (regional) {
+          const background = new kit.Paint();
+          try {
+            background.setColor(kit.Color(...palette.background.rgb, palette.background.opacity));
+            background.setBlendMode(kit.BlendMode.Src);
+            for (const changedTree of drained) {
+              const rect = changedTree.rect(changedTree.scene.rootId);
+              const region = {
+                left: changedTree.left + rect.left - 40,
+                top: changedTree.top + rect.top - 40,
+                right: changedTree.left + rect.right + 40,
+                bottom: changedTree.top + rect.bottom + 40,
+              };
+              canvas.save();
+              try {
+                canvas.clipRect(
+                  kit.LTRBRect(
+                    region.left * scale,
+                    region.top * scale,
+                    region.right * scale,
+                    region.bottom * scale,
+                  ),
+                  kit.ClipOp.Intersect,
+                  false,
+                );
+                canvas.drawPaint(background);
+                for (const tree of trees) {
+                  if (!tree.visible) continue;
+                  const bounds = tree.rect(tree.scene.rootId);
+                  const left = tree.left + bounds.left - 40;
+                  const top = tree.top + bounds.top - 40;
+                  if (
+                    left < region.right &&
+                    top < region.bottom &&
+                    tree.left + bounds.right + 40 > region.left &&
+                    tree.top + bounds.bottom + 40 > region.top
+                  )
+                    paint(tree, canvas);
+                }
+              } finally {
+                canvas.restore();
+              }
+            }
+          } finally {
+            background.delete();
+          }
+        } else compose();
+        const observed = (performance.now() - patchStarted) / drained.length;
+        for (const tree of drained)
+          this.#framePatchCosts.set(
+            tree.scene.rootId,
+            Math.max(observed, this.#framePatchCosts.get(tree.scene.rootId) ?? 0),
+          );
       }
       surface.flush();
     } finally {
@@ -9313,6 +9378,8 @@ export class SkiaWidgetRenderer
     // Drag leave callbacks can retire this root again or mount a replacement.
     // Publish retirement before invoking them, then clean up this exact tree.
     tree.stopped = true;
+    setFramePatchDrainCapable(tree.scene.rootId, false);
+    this.#framePatchCosts.delete(tree.scene.rootId);
     this.#presentationResumes.get(tree)?.();
     this.#presentationResumes.delete(tree);
     if (this.#observing !== null) frameDebugUnmount(tree.scene.rootId, this.#observing);

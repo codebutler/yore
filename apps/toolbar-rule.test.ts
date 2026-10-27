@@ -83,6 +83,11 @@ const ALLOWED_DEFAULTS: Array<{ file: string; id: string; why: string }> = [
     id: "wrench.project-preferences",
     why: "project settings, a domain command",
   },
+  {
+    file: "machines/view.ts",
+    id: "machines.settings",
+    why: "per-machine hardware settings",
+  },
 ];
 
 /** Whole directories the rule does not apply to. */

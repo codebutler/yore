@@ -31,8 +31,9 @@ import {
   Input,
   TextArea,
   StatusBar,
-  Toolbar,
   Badge,
+  Command,
+  ToolbarItem,
   Sidebar,
   SplitView,
   type SidebarGroup,
@@ -515,28 +516,39 @@ function beaconView(
     refresh();
   }
 
-  cx.action("refresh", () => {
-    void refreshAll();
-    void refreshRssFeeds();
-  });
-  cx.action("compose", () => openComposer());
-  cx.action("follow", () => void promptFollow());
-  cx.action("mark-all-read", () => void markFeedRead(selectedFeed.get()));
-  cx.action("share-feed", () => void shareMyFeed());
+  // ---- commands -------------------------------------------------------
+  const commands = [
+    new Command("beacon.refresh", "Refresh")
+      .icon("reload")
+      .group("Feed")
+      .tooltip("Refresh — catch up from online feeds")
+      .onRun(() => {
+        void refreshAll();
+        void refreshRssFeeds();
+      }),
+    new Command("beacon.compose", "New Post")
+      .icon("edit")
+      .group("Feed")
+      .tooltip("New post to your feed")
+      .onRun(() => openComposer()),
+    new Command("beacon.follow", "Follow…")
+      .icon("plus")
+      .group("Feed")
+      .tooltip("Follow a feed by pubkey, link, or RSS URL")
+      .onRun(() => void promptFollow()),
+    new Command("beacon.mark-all-read", "Mark All Read")
+      .icon("check")
+      .group("Feed")
+      .onRun(() => void markFeedRead(selectedFeed.get())),
+    new Command("beacon.share-feed", "Copy Feed Link")
+      .icon("link")
+      .group("Share")
+      .onRun(() => void shareMyFeed()),
+  ];
+  for (const command of commands) cx.window.addCommand(command);
+  cx.window.titleCommands(["beacon.share-feed"]);
 
   // ---- toolbar --------------------------------------------------------
-  // ToolButton (<yore-tool-button>) self-classes as `.yore-toolbar-btn` on
-  // connect — the SAME shared base-sheet rule plain `yore-toolbar > button`
-  // children pick up (base.css joins both selectors) — so this paints
-  // identically to the classic app without any inline overrides.
-  const tbBtn = (icon: string, tip: string, action: string) =>
-    new Button()
-      .look("tool")
-      .tooltip(tip)
-      .child(new Icon(icon))
-      .onClick(() => {
-        cx.dispatch(action);
-      });
   const searchInput = new Input()
     .grow()
     .minW(0)
@@ -550,23 +562,33 @@ function beaconView(
     .spellcheck(false)
     .placeholder("Search posts…");
   searchInput.onInput((v) => searchQuery.set(v));
-  const toolbar = new Toolbar()
-    .child(tbBtn("reload", "Refresh — catch up from online feeds", "refresh"))
-    .child(tbBtn("edit", "New post to your feed", "compose"))
-    .child(tbBtn("plus", "Follow a feed by pubkey, link, or RSS URL", "follow"))
-    .child(
-      new Box()
-        .grow()
-        .minW(0)
-        .flexRow()
-        .items("center")
-        .gap(6)
-        .padX(8)
-        .child(new Icon("search").w(14).h(14).opacity(0.55).flexNone())
-        .child(searchInput),
-    )
-    .child(tbBtn("check", "Mark all read", "mark-all-read"))
-    .child(tbBtn("link", "Copy a link to your feed", "share-feed"));
+  // The search field is a toolbar item beside the commands.
+  cx.window.addToolbarItem(
+    new ToolbarItem("beacon.search", "Search")
+      .icon("search")
+      .content(
+        new Box()
+          .grow()
+          .minW(0)
+          .flexRow()
+          .items("center")
+          .gap(6)
+          .padX(8)
+          .child(new Icon("search").w(14).h(14).opacity(0.55).flexNone())
+          .child(searchInput),
+      ),
+  );
+  cx.window.toolbar(
+    [
+      "beacon.refresh",
+      "beacon.compose",
+      "beacon.follow",
+      "beacon.search",
+      "beacon.mark-all-read",
+      "beacon.share-feed",
+    ],
+    { id: "main" },
+  );
 
   // ---- sidebar --------------------------------------------------------
   // Per-item context menu: mark read / unsubscribe (subscriptions only).
@@ -1048,10 +1070,7 @@ function beaconView(
 
   const root = cx.window;
   root.fill();
-  root
-    .child(toolbar.flexNone())
-    .child(mainSplit)
-    .child(new StatusBar().selectable().child(new Text().bindText(statusText)));
+  root.child(mainSplit).child(new StatusBar().selectable().child(new Text().bindText(statusText)));
 
   let cleaned = false;
   function cleanup(): void {

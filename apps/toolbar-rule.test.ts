@@ -103,11 +103,6 @@ const ALLOWED: Array<{ file: string; tooltip: string; why: string }> = [
     why: "statusbar affordance that copies your own address, not an Edit ▸ Copy",
   },
   {
-    file: "beacon/view.ts",
-    tooltip: "Copy a link to your feed",
-    why: "the Share Feed command; its result happens to go to the clipboard",
-  },
-  {
     file: "settings-yorenet/server-view.ts",
     tooltip: "History",
     why: "a per-row button in the Live KV table showing that key's stored values",

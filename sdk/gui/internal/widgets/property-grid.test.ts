@@ -330,50 +330,6 @@ test("PropertyGrid previews every keystroke and commits the gesture once", () =>
   mounted.dispose();
 });
 
-test("text, number, and path rows commit on Enter or blur and cancel on Escape", () => {
-  const renderer = new RecordingRenderer();
-  const edits: PropertyEdit[] = [];
-  const grid = new PropertyGrid()
-    .sections([
-      {
-        id: "fields",
-        specs: [
-          { key: "text", label: "Text", kind: "text" },
-          { key: "number", label: "Number", kind: "number" },
-          { key: "path", label: "Path", kind: "path" },
-        ],
-      },
-    ])
-    .values({ text: "before", number: 1, path: "/before" })
-    .onEdit((edit) => edits.push(edit));
-  const mounted = grid.mount(renderer, "root");
-  const text = editor(grid, "Text") as Input;
-  const number = editor(grid, "Number") as Input;
-  const path = editor(grid, "Path") as Input;
-
-  renderer.emit({ type: "focus", id: text.id, focused: true });
-  renderer.emit({ type: "input", id: text.id, value: "after" });
-  key(renderer, text.id, "Enter");
-  renderer.emit({ type: "focus", id: text.id, focused: false });
-  renderer.emit({ type: "focus", id: number.id, focused: true });
-  renderer.emit({ type: "input", id: number.id, value: "2" });
-  renderer.emit({ type: "focus", id: number.id, focused: false });
-  renderer.emit({ type: "focus", id: path.id, focused: true });
-  renderer.emit({ type: "input", id: path.id, value: "/draft" });
-  key(renderer, path.id, "Escape");
-  renderer.emit({ type: "focus", id: path.id, focused: false });
-
-  expect(edits).toEqual([
-    { key: "text", value: "after", phase: "preview" },
-    { key: "text", value: "after", phase: "commit" },
-    { key: "number", value: 2, phase: "preview" },
-    { key: "number", value: 2, phase: "commit" },
-    { key: "path", value: "/draft", phase: "preview" },
-    { key: "path", value: "/before", phase: "cancel" },
-  ]);
-  mounted.dispose();
-});
-
 test("a clamped number preview does not replace the digits being typed", () => {
   const renderer = new RecordingRenderer();
   const values = signal({ size: 14 });

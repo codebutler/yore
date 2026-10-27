@@ -185,8 +185,6 @@ export type {
 // Shared with the Tree's selection trace (sdk/gui/internal/widgets/tree.ts).
 const SELECT_DEBUG = "yore.tree.selectDebug";
 const PATCH_DEBUG = "yore.gui.patchDebug";
-// `localStorage["yore.gui.textCommitDebug"]="1"` traces shared edit settlement.
-const TEXT_COMMIT_DEBUG = "yore.gui.textCommitDebug";
 // Reload after enabling: localStorage["yore.kernel.disposeDebug"] = "1".
 const DISPOSE_DEBUG = readPersistentValue("yore.kernel.disposeDebug") === "1";
 const DETACH_FOR_DISPOSAL = Symbol("widget.detachForDisposal");
@@ -5698,19 +5696,14 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           baseline: widgetKernel(target).state.control.value ?? "",
           edited: false,
         });
-        flagLog(TEXT_COMMIT_DEBUG, "gui-text-commit", "focus", target.id);
       } else {
         const state = this.#textCommits.get(target);
-        flagLog(TEXT_COMMIT_DEBUG, "gui-text-commit", "blur", target.id, state?.edited ?? false);
         this.#commitText(target);
         if (state && this.#textCommits.get(target) === state) this.#textCommits.delete(target);
       }
     } else if (event.type === "input") {
       const state = this.#textCommits.get(target);
-      if (state) {
-        state.edited = true;
-        flagLog(TEXT_COMMIT_DEBUG, "gui-text-commit", "input", target.id);
-      }
+      if (state) state.edited = true;
     } else if (
       event.type === "key" &&
       event.kind === "down" &&
@@ -5721,7 +5714,6 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       if (event.key === "Escape") {
         const state = this.#textCommits.get(target);
         if (state) state.edited = false;
-        flagLog(TEXT_COMMIT_DEBUG, "gui-text-commit", "cancel", target.id);
       } else if (event.key === "Enter" && target.kind === "text-field") {
         this.#commitText(target);
       }
@@ -5735,7 +5727,6 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (value === state.baseline) return;
     state.baseline = value;
     state.edited = false;
-    flagLog(TEXT_COMMIT_DEBUG, "gui-text-commit", "commit", target.id);
     this.#dispatch({ type: "change", id: target.id, value, checked: null }, false);
     // A callback can synchronously normalize the committed value.
     if (this.#textCommits.get(target) === state)

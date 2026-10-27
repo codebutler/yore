@@ -76,6 +76,15 @@ test("Surf declares its commands, a title list and the old toolbar as the defaul
     "surf.activity",
   ]);
   expect(win.toolbarItems().map((i) => i.id)).toEqual(["surf.address", "surf.activity"]);
+  // Each item has a glyph of its own in Customize Toolbar's well.
+  expect(win.toolbarItems().map((i) => i.getIcon())).toEqual(["link", "globe"]);
+  // The throbber sits in the slot like any item: no tinted, ruled tile.
+  const { paint } = win.toolbarItems()[1].getContent()!.state;
+  expect([paint.background, paint.borderLeft, paint.borderBottom]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });
 
 test("labels, icons, groups and chords", () => {
@@ -141,13 +150,17 @@ test("mod+n opens a window once, mod+w closes the front tab once", () => {
 });
 
 test("Alt+Arrow is left to the address field, so the caret still moves by word", () => {
-  const renderer = new RecordingRenderer();
-  const view = build(renderer);
-  const back = view.root.command("surf.back")!;
-  let runs = 0;
-  back.onRun(() => void runs++);
-  press(renderer, view.root.id, "ArrowLeft", { alt: true }, true);
-  expect(runs).toBe(0);
+  // No command claims an Alt+Arrow chord: Alt chords reach the window even
+  // from a text field, so one would take the field's word-by-word caret keys.
+  const win = build().root;
+  const altArrows = win
+    .commands()
+    .flatMap((command) => command.getShortcuts())
+    .filter((chord) => /alt\+arrow/i.test(chord));
+  expect(altArrows).toEqual([]);
+  // Back and Forward are ⌘[ and ⌘] instead.
+  expect(win.command("surf.back")!.getShortcuts()).toEqual(["mod+["]);
+  expect(win.command("surf.forward")!.getShortcuts()).toEqual(["mod+]"]);
 });
 
 test("the titlebar menu is gone from the app and the view", () => {

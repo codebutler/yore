@@ -547,21 +547,19 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   ]);
 
   const loading = computed(() => focused.get()?.view.loading.get() ?? false);
+  // A toolbar item like the others: no tile of its own (the tint and the
+  // left/bottom rules were for sitting beside the old toolbar row).
   const throbber = new Throbber("globe")
     .flexNone()
-    .padX(10)
+    .padX(6)
     .foreground(accent(0.85))
-    .background(accent(0.1))
-    .borderLeft(accent(0.4))
-    .borderBottom(accent(0.3))
-    .boxBorder()
     .bindLoading(loading);
   throbber.own(effect(() => throbber.tooltip(loading.get() ? "Loading…" : "Idle")));
 
   // The URL box and the throbber are widgets, so they are toolbar items.
   cx.window.addToolbarItem(
     new ToolbarItem("surf.address", "Address")
-      .icon("globe")
+      .icon("link")
       .content(new Box().grow().flexRow().items("stretch").m(0).child(urlInput)),
   );
   cx.window.addToolbarItem(

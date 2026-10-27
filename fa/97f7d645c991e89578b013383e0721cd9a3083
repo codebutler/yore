@@ -1,0 +1,22 @@
+sdk/platform/renderer/scene-layout-incremental.test.ts
+  s_b651f3ce5be8bc::t_958ef67efb8110 91,114,117-118
+  s_b651f3ce5be8bc::t_f1c4368577c4fb 115-116,119-120
+sdk/platform/renderer/scene-layout.ts
+  s_b651f3ce5be8bc::t_392c9931eeb4a3 822-825,877-880,1390-1399,1446-1448,1453,2591-2594,2596
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa97f7d645c991e89578b013383e0721cd9a3083",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

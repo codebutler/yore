@@ -318,12 +318,10 @@ function setDetachedRoot(node: WidgetNode, root: WidgetRoot | null): void {
   for (const child of node.childNodes) setDetachedRoot(child, root);
 }
 
-/** Compare two attached nodes in document order without visiting their subtrees. */
-function compareWidgetOrder(
-  left: WidgetNode,
-  right: WidgetNode,
-  childPositions: Map<WidgetNode, Map<WidgetNode, number>>,
-): number {
+/** Compare two attached nodes in document order without visiting their subtrees.
+ * Null means an attachment changed during comparison; the caller walks the
+ * current tree rather than failing a check projection. */
+function compareWidgetOrder(left: WidgetNode, right: WidgetNode): number | null {
   if (left === right) return 0;
   const path = (node: WidgetNode): WidgetNode[] => {
     const ancestors: WidgetNode[] = [];
@@ -335,19 +333,15 @@ function compareWidgetOrder(
   const b = path(right);
   let index = 0;
   while (index < a.length && index < b.length && a[index] === b[index]) index++;
-  if (index === 0) throw new Error("check members do not share a root");
+  if (index === 0) return null;
   if (index === a.length) return -1;
   if (index === b.length) return 1;
   const parent = a[index - 1]!;
-  let positions = childPositions.get(parent);
-  if (!positions) {
-    positions = new Map(parent.childNodes.map((child, at) => [child, at]));
-    childPositions.set(parent, positions);
-  }
-  const leftAt = positions.get(a[index]!);
-  const rightAt = positions.get(b[index]!);
-  if (leftAt === undefined || rightAt === undefined)
-    throw new Error("check member is absent from its parent");
+  // Most refreshes change one member. Scanning for these two children avoids
+  // allocating a map of every ordinary sibling in a wide list.
+  const leftAt = parent.childNodes.indexOf(a[index]!);
+  const rightAt = parent.childNodes.indexOf(b[index]!);
+  if (leftAt < 0 || rightAt < 0) return null;
   return leftAt - rightAt;
 }
 
@@ -2425,6 +2419,20 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     for (const child of node.childNodes) this.unindexSubtree(child);
   }
 
+  #rebuildCheckOrder(): void {
+    this.#orderedCheckNodes = [];
+    this.#checkNodes.clear();
+    const visit = (node: WidgetNode): void => {
+      if (node.kind === "checkbox" || node.kind === "radio") {
+        this.#orderedCheckNodes.push(node);
+        this.#checkNodes.set(node.id, node);
+      }
+      for (const child of node.childNodes) visit(child);
+    };
+    visit(this.node);
+    this.#checkOrderDirty.clear();
+  }
+
   #refreshCheckOrder(): void {
     if (this.#checkOrderDirty.size === 0) return;
     // Unchanged members remain ordered. Remove only the affected identities,
@@ -2439,14 +2447,29 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       const node = this.#checkNodes.get(id);
       if (node) changed.push(node);
     }
-    const positions = new Map<WidgetNode, Map<WidgetNode, number>>();
-    const compare = (a: WidgetNode, b: WidgetNode) => compareWidgetOrder(a, b, positions);
+    let invalid = false;
+    const compare = (a: WidgetNode, b: WidgetNode): number => {
+      const order = compareWidgetOrder(a, b);
+      if (order === null) {
+        invalid = true;
+        return 0;
+      }
+      return order;
+    };
     changed.sort(compare);
+    if (invalid) {
+      this.#rebuildCheckOrder();
+      return;
+    }
     const ordered: WidgetNode[] = [];
     let kept = 0;
     for (const node of changed) {
       while (kept < retained.length && compare(retained[kept]!, node) < 0)
         ordered.push(retained[kept++]!);
+      if (invalid) {
+        this.#rebuildCheckOrder();
+        return;
+      }
       ordered.push(node);
     }
     while (kept < retained.length) ordered.push(retained[kept++]!);
@@ -3463,12 +3486,16 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (!this.#checkMembershipDirty) return;
     this.#checkMembershipDirty = false;
     const hasChecks = this.#checkNodes.size > 0;
+    if (!hasChecks) {
+      this.#orderedCheckNodes = [];
+      this.#checkOrderDirty.clear();
+    }
     if (!this.#hasChecks && !hasChecks) return;
     if (this.#membershipDebug)
       console.info("[kernel-membership] checks", this.node.id, this.#checkNodes.size);
     this.#checkAuthoredGeneration++;
     this.#checkController.revise(this.#checkContract);
-    this.#hasChecks = hasChecks;
+    this.#hasChecks = this.#checkNodes.size > 0;
   }
 
   checkEligibilityChanged<A extends PatchArea>(

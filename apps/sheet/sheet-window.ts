@@ -6,6 +6,7 @@ import {
   Menu,
   Sheet,
   type Input,
+  type KeyStrokeSample,
   type SheetImageAction,
   type SheetPosition,
   type SheetSelection,
@@ -570,20 +571,12 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   // An Alt chord reaches the window even from a text field, so a press made
   // while typing (a cell editor, the formula bar) is consumed and does
   // nothing: it must not insert or delete rows under the text being edited.
-  const structureStroke = (key: {
-    kind: string;
-    inText: boolean;
-    code: string;
-    ctrl: boolean;
-    meta: boolean;
-    alt: boolean;
-    shift: boolean;
-  }): { type: "consume" } | undefined => {
+  const structureStroke = (key: KeyStrokeSample) => {
     if (key.kind !== "down") return;
     const structure = structureShortcut(key);
     if (!structure) return;
     if (!key.inText) entry.win.command(structure.id)?.run();
-    return { type: "consume" };
+    return { type: "consume" } as const;
   };
   sheet.onKeyStroke(structureStroke);
   formula.onKeyStroke(structureStroke);

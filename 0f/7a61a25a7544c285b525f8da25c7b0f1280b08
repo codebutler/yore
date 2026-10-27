@@ -1,0 +1,23 @@
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_81c43f92a138ee 248-249
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_914e365a07b3e2 501,509,516-522,532,539,545-551
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_81c43f92a138ee 117,229,710
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0f7a61a25a7544c285b525f8da25c7b0f1280b08",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

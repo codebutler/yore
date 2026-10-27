@@ -343,6 +343,20 @@ test("an atlas sprite added by another window leaves this retained picture cache
     expect(firstTree.masks.cache.atlas(secondAsset, 24, 24, 1)).toBe(atlas);
     renderer.draw(firstTree);
     expect(firstPaints).toBe(0);
+
+    // Several snapshots of a sprite this picture uses must re-record it, then
+    // settle back to reuse. They are asynchronous resource changes, not an
+    // animated window that should enter direct-paint mode indefinitely.
+    const cache = firstTree.masks.cache;
+    const variant = cache.atlasVariant(firstAsset, 24, 24, 1);
+    for (let i = 0; i < 3; i++) {
+      cache.atlasVersions.set(variant, cache.atlasVersion(variant) + 1);
+      cache.atlasRevision++;
+      renderer.draw(firstTree);
+    }
+    const afterSnapshots = firstPaints;
+    renderer.draw(firstTree);
+    expect(firstPaints).toBe(afterSnapshots);
   } finally {
     mountedA.dispose();
     mountedB.dispose();

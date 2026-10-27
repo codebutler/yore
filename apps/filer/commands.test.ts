@@ -92,14 +92,13 @@ test("navigation commands call the tab's history and follow what it allows", () 
   expect(calls).toEqual(["back", "up"]);
 });
 
-test("Find toggles the find bar and is checked while it shows", () => {
+test("Find opens the find bar and leaves an open one open", () => {
   const { win, view } = build([]);
   const find = win.command("filer.find")!;
-  expect(find.isChecked()).toBe(false);
   find.run();
-  expect([view.findVisible.get(), find.isChecked()]).toEqual([true, true]);
+  expect(view.findVisible.get()).toBe(true);
   find.run();
-  expect(view.findVisible.get()).toBe(false);
+  expect(view.findVisible.get()).toBe(true);
 });
 
 test("view commands are radios that follow and set the view mode", () => {

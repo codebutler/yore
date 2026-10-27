@@ -166,8 +166,12 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .icon("search")
     .group("Edit")
     .shortcut("mod+f")
-    .bindChecked(findVisible)
-    .onRun(() => findVisible.set(!findVisible.get()));
+    // Find opens the bar, or focuses it when it is already open (Escape in
+    // the field closes it), so ⌘F never closes a search in progress.
+    .onRun(() => {
+      if (findVisible.get()) findField.focus();
+      else findVisible.set(true);
+    });
   window.addCommand(findCommand);
 
   const newTab = new Command("filer.new-tab", "New Tab")
@@ -244,7 +248,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .onInput((value) => findQuery.set(value))
     .grow();
   // The find band is a standard yore-toolbar strip too (padding/border/tint
-  // from the widget), toggled by findVisible.
+  // from the widget), shown while findVisible.
   const findBar = new Toolbar()
     .bindVisible(findVisible)
     .child(findField)

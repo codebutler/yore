@@ -136,6 +136,7 @@ import {
 import { layoutThreadDebug } from "./skia-layout-thread-debug.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
+import { hitDebugEnabled, noteHitReuse, noteHitWalk } from "./skia-hit-debug.ts";
 import {
   noteWindowPicture,
   forgetWindowPicture,
@@ -968,6 +969,13 @@ export class SkiaTree {
   #pictureStale = true;
   #paintRevision = 0;
   #layoutRevision = 0;
+
+  /** Any shown layout change that can alter a retained point hit. */
+  get hitRevision(): number {
+    return this.layout instanceof ThreadedSceneLayout
+      ? this.layout.hitRevision
+      : this.#layoutRevision;
+  }
 
   releasePicture(): void {
     if (this.#pictureSnapshotTimer !== null) clearTimeout(this.#pictureSnapshotTimer);
@@ -3090,6 +3098,28 @@ export class SkiaWidgetRenderer
 {
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
+  readonly #pointHitCache = new WeakMap<
+    SkiaTree,
+    {
+      x: number;
+      y: number;
+      scene: number;
+      layout: number;
+      layoutObject: SkiaTree["layout"];
+      input: WidgetId | null;
+      presentation: WidgetId | null;
+    }
+  >();
+  readonly #preparedPath = new WeakMap<
+    SkiaTree,
+    {
+      observation: SkiaTree["pointerPresentation"];
+      scene: number;
+      layout: number;
+      layoutObject: SkiaTree["layout"];
+      path: readonly WidgetId[];
+    }
+  >();
   readonly #presentationResumes = new Map<SkiaTree, () => void>();
   readonly #videos = new SkiaVideos();
   readonly #degradations: SkiaDegradationReporter;
@@ -3850,12 +3880,38 @@ export class SkiaWidgetRenderer
    */
   #pointHit(tree: SkiaTree, x: number, y: number, presentation: boolean): WidgetId | null {
     if (!tree.visible || !tree.scene.has(tree.scene.rootId)) return null;
-    let found: WidgetId | null = null;
-    const visit = (id: WidgetId, point: { x: number; y: number }, blocked: boolean) => {
+    const sceneRevision = tree.scene.revision;
+    const hitRevision = tree.hitRevision;
+    const layoutObject = tree.layout;
+    const prior = this.#pointHitCache.get(tree);
+    if (
+      prior &&
+      prior.x === x &&
+      prior.y === y &&
+      prior.scene === sceneRevision &&
+      prior.layout === hitRevision &&
+      prior.layoutObject === layoutObject
+    ) {
+      noteHitReuse();
+      return presentation ? prior.presentation : prior.input;
+    }
+    const timed = hitDebugEnabled();
+    const started = timed ? performance.now() : 0;
+    let visited = 0;
+    let inputHit: WidgetId | null = null;
+    let presentationHit: WidgetId | null = null;
+    const visit = (
+      id: WidgetId,
+      point: { x: number; y: number },
+      blocked: boolean,
+      inputBlocked: boolean,
+    ) => {
+      if (timed) visited++;
       // Not laid out yet (a threaded window): not drawn, so not hit.
-      if (!tree.layout.has(id) || !this.#admits(tree, id, presentation)) return;
+      if (!tree.layout.has(id) || !this.#admits(tree, id, true)) return;
       const node = tree.scene.get(id);
       const item = tree.layout.get(id);
+      const cannotInput = inputBlocked || node.state.control.enabled === false;
       // CSS pointer-events is inherited, but a descendant may opt back in.
       // A full-screen pass-through Surface with a small interactive Canvas
       // must not intercept input outside that Canvas.
@@ -3883,7 +3939,10 @@ export class SkiaWidgetRenderer
       }
       // As the hit itself: inside its own border box (a window body: its
       // viewport, untransformed).
-      if (!pointerBlocked && (frameBody || this.#containsSelf(tree, node, item, point))) found = id;
+      if (!pointerBlocked && (frameBody || this.#containsSelf(tree, node, item, point))) {
+        presentationHit = id;
+        if (!cannotInput) inputHit = id;
+      }
       // As an ancestor: its transform, then its padding box where it clips.
       if (!node.children.length) return;
       const local = inverseTransformPoint(item.transform, point);
@@ -3901,10 +3960,26 @@ export class SkiaWidgetRenderer
         !roundedBoxContains(roundedBox(item.rect, item.paint, "padding"), local)
       )
         return;
-      for (const child of tree.scene.paintChildren(id)) visit(child, local, pointerBlocked);
+      for (const child of tree.scene.paintChildren(id))
+        visit(child, local, pointerBlocked, cannotInput);
     };
-    visit(tree.scene.rootId, { x, y }, false);
-    return found;
+    visit(tree.scene.rootId, { x, y }, false, false);
+    noteHitWalk(visited, timed ? performance.now() - started : 0);
+    if (
+      tree.scene.revision === sceneRevision &&
+      tree.hitRevision === hitRevision &&
+      tree.layout === layoutObject
+    )
+      this.#pointHitCache.set(tree, {
+        x,
+        y,
+        scene: sceneRevision,
+        layout: hitRevision,
+        layoutObject,
+        input: inputHit,
+        presentation: presentationHit,
+      });
+    return presentation ? presentationHit : inputHit;
   }
 
   /** Whether a root has an eligible retained target at a desktop point. The
@@ -4962,10 +5037,29 @@ export class SkiaWidgetRenderer
       tree.flush();
     }
     this.#updateScrollbarHover(tree, observation, path);
+    const sceneRevision = tree.scene.revision;
+    const layoutRevision = tree.hitRevision;
+    const layoutObject = tree.layout;
     if (pathChanged && sample) this.#pointerBoundaries(tree, previousPath, sample);
-    return this.#current(tree)
+    const prepared = this.#current(tree)
       ? tree.presentationPath.filter((id) => attachedSceneNode(tree, id))
       : [];
+    if (
+      this.#current(tree) &&
+      tree.pointerPresentation === observation &&
+      tree.scene.revision === sceneRevision &&
+      tree.hitRevision === layoutRevision &&
+      tree.layout === layoutObject
+    )
+      this.#preparedPath.set(tree, {
+        observation: tree.pointerPresentation,
+        scene: tree.scene.revision,
+        layout: tree.hitRevision,
+        layoutObject: tree.layout,
+        path: prepared,
+      });
+    else this.#preparedPath.delete(tree);
+    return prepared;
   }
 
   #updateScrollbarHover(
@@ -5139,7 +5233,16 @@ export class SkiaWidgetRenderer
   pointerCursor(tree: SkiaTree): PaintState["cursor"] | null {
     if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return null;
     if (tree.hoverLink) return "pointer";
-    const path = this.#preparePointerPresentation(tree);
+    tree.flush();
+    const prepared = this.#preparedPath.get(tree);
+    const path =
+      prepared &&
+      prepared.observation === tree.pointerPresentation &&
+      prepared.scene === tree.scene.revision &&
+      prepared.layout === tree.hitRevision &&
+      prepared.layoutObject === tree.layout
+        ? prepared.path
+        : this.#preparePointerPresentation(tree);
     const observation = tree.pointerPresentation;
     for (const id of path) {
       const node = tree.scene.get(id);

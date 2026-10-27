@@ -79,26 +79,10 @@ export const ALL_COMMANDS = "All Commands";
 const OTHER_GROUP = "Other";
 const PATH_JOIN = " ▸ ";
 
-/** Whether the window has commands of its own: not only the system's Window,
- *  Toolbar and Edit commands and a document window's `doc.*` ones. */
-function hasOwnCommands(commands: readonly Command[]): boolean {
-  return commands.some(
-    (c) =>
-      !c.id.startsWith("window.") &&
-      !c.id.startsWith("toolbar.") &&
-      !c.id.startsWith("edit.") &&
-      !c.id.startsWith("doc."),
-  );
-}
-
 /** The commands a palette may list: labeled, and not the palette itself.
- *  The Toolbar commands mean nothing on a window with no commands of its own
- *  (no toolbar to show), so they are listed only beside such commands. */
+ *  (The Toolbar commands are on a window only while it declares a toolbar.) */
 function listed(window: PaletteWindow): Command[] {
-  const commands = window
-    .commands()
-    .filter((c) => c.id !== COMMAND_PALETTE_ID && c.getLabel() !== "");
-  return hasOwnCommands(commands) ? commands : commands.filter((c) => !c.id.startsWith("toolbar."));
+  return window.commands().filter((c) => c.id !== COMMAND_PALETTE_ID && c.getLabel() !== "");
 }
 
 const commandRow = (command: Command): PaletteRow => ({ kind: "command", command });
@@ -136,9 +120,10 @@ function legacyRow(item: MenuItem): PaletteRow {
 }
 
 /**
- * A window's curated list: Document (a document window's Undo, Redo and `doc.*` commands), the app's title commands, the legacy
- * menu's rows, Toolbar (only when the window has commands of its own),
- * Window, then All Commands when those sections leave a command out.
+ * A window's curated list: Document (a document window's Undo, Redo and
+ * `doc.*` commands), the app's title commands, the legacy menu's rows,
+ * Toolbar, Window, then All Commands when those sections leave out a command
+ * other than an `edit.*` one (typing reaches those).
  */
 export function curatedList(window: PaletteWindow, legacy: readonly MenuItem[] = []): PaletteList {
   const commands = listed(window);
@@ -172,7 +157,9 @@ export function curatedList(window: PaletteWindow, legacy: readonly MenuItem[] =
     ...section(byPrefix("toolbar.")),
     ...section(byPrefix("window.")),
   ];
-  if (commands.some((c) => !placed.has(c))) rows.push({ kind: "all-commands" });
+  // The Edit commands alone do not earn the row: typing always reaches them.
+  if (commands.some((c) => !placed.has(c) && !c.id.startsWith("edit.")))
+    rows.push({ kind: "all-commands" });
   return { title: null, rows: tidy(rows) };
 }
 

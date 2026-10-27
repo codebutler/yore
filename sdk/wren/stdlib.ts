@@ -118,6 +118,18 @@ type VmRefLike = {
   drawing?: DrawingThread | null;
 };
 
+/** `VMHosts.refuseUnfaked`'s rule, by tier and never by service name: a
+ *  generated module under `system/` (the machine's services: appearance,
+ *  prefs, screensaver, packages, identity, mail, ...) or `net/` (rooms, chat,
+ *  sockets, ...) acts on the desktop or the network, so unless an embedder's
+ *  fake replaces it, it is refused. `std/` (pure), `gui/` (the toolkit: widgets
+ *  only act once a renderer mounts them, colours, fonts, drawing) and `lib/`
+ *  (archive, markdown: pure transforms of bytes and text) stay. A new
+ *  `system/` or `net/` module is refused with no list to update. */
+function refusedByTier(module: string): boolean {
+  return module.startsWith("system/") || module.startsWith("net/");
+}
+
 /** The generated classes' host methods for one VM (JSON and binary): every
  *  generated module's adapter, plus the embedder's `hosts`. A host binding
  *  for the same descriptor as a generated one replaces it (a test's stub).
@@ -137,7 +149,16 @@ export async function stdlibBindings(
   const defaults: readonly ServiceBinding[] = GENERATED_BINDINGS.filter(
     (b) => !replaced.has(b.desc),
   );
+  const refused = opts.hosts?.refuseUnfaked
+    ? new Set<object>(defaults.filter((b) => refusedByTier(b.desc.module)).map((b) => b.desc))
+    : null;
   const bindings = bindHost([...defaults, ...own], {
+    ...(refused
+      ? {
+          refuse: (desc: object) =>
+            refused.has(desc) ? "is not available in a design preview" : null,
+        }
+      : {}),
     ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
     ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),

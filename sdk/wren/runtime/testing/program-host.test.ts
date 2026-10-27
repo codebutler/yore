@@ -94,6 +94,10 @@ class Form1 is Form {
     await normal.dispose();
   });
 
+  test("stopBeforeLoad without a startup form throws rather than being ignored", async () => {
+    await expect(startProgramHost(project(), { stopBeforeLoad: true })).rejects.toThrow(/startup/);
+  });
+
   test("a handler that never yields is ended by the watchdog and reported as the interpret's failure", async () => {
     const p = wireByName(
       replaceForm(

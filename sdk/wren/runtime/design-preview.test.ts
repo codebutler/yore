@@ -3,6 +3,8 @@
 // designer paints on its canvas in place of the formula.
 
 import { describe, expect, test } from "bun:test";
+import { GENERATED_BINDINGS } from "../generated/host.ts";
+import { startProgramHost } from "./testing/program-host.ts";
 import { previewBoundValues } from "./design-preview.ts";
 import { addControl, blankForm, setBind, setCode, type FormDoc } from "./form-model.ts";
 import { blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
@@ -143,23 +145,148 @@ Files.writeText("/Home/Documents/preview-probe.txt", "written")
     expect(fakes.files.read("/Home/Documents/preview-probe.txt")).toBe("written");
   });
 
-  test("aborting mid-boot rejects, and a signal already aborted rejects at once", async () => {
+  test("aborting mid-boot rejects and disposes the VM; a signal already aborted rejects at once", async () => {
     const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
+    // The module arms a (fake) timer, then spins: the timer shows the program
+    // is running, and its going shows the host was torn down with the VM.
     const p = project(doc, [
-      { name: "Data", code: 'class Data { static greeting { "hi" } }\nwhile (true) {}\n' },
+      {
+        name: "Data",
+        code: `import "std/timers" for Timers
+class Data { static greeting { "hi" } }
+Timers.after(600000) { System.print("late") }
+while (true) {}
+`,
+      },
     ]);
+    const fakes = createFakes();
     const controller = new AbortController();
-    const pending = previewBoundValues(p, "Form1", { signal: controller.signal, budgetMs: 5000 });
-    setTimeout(() => controller.abort(), 100);
-    await expect(pending).rejects.toThrow();
+    const pending = previewBoundValues(p, "Form1", {
+      signal: controller.signal,
+      budgetMs: 8000,
+      fakes,
+    });
+    const settled = pending.then(
+      () => "resolved",
+      () => "rejected",
+    );
+    const until = performance.now() + 8000;
+    while (fakes.timers.list().length === 0 && performance.now() < until)
+      await new Promise((r) => setTimeout(r, 20));
+    expect(fakes.timers.list().length).toBe(1);
+    controller.abort();
+    expect(await settled).toBe("rejected");
+    // Rejected only after the teardown: the timer went with the host.
+    expect(fakes.timers.list()).toEqual([]);
     const already = new AbortController();
     already.abort();
     await expect(previewBoundValues(p, "Form1", { signal: already.signal })).rejects.toThrow();
-  }, 10000);
+  }, 20000);
 
   test("a form with no bound rows yields no values and no error", async () => {
     const out = await previewBoundValues(project(form()), "Form1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.size).toBe(0);
+  });
+
+  test("a formula can use std/ and gui/ bindings: Color and a toolkit widget", async () => {
+    let doc = setBind(form(), "c_label", "text", { formula: "Pure.colour" });
+    doc = setBind(doc, "c_other", "text", { formula: "Pure.widgetText" });
+    const p = project(doc, [
+      {
+        name: "Pure",
+        code: `import "std/color" for Color
+import "gui/toolkit" for Text
+class Pure {
+  static colour { Color.hex("#336699").toString }
+  static widgetText { Text.new("from a widget").text }
+}
+`,
+      },
+    ]);
+    const out = await previewBoundValues(p, "Form1", {});
+    expect(out.error).toBeUndefined();
+    expect(out.values.get("c_label")?.text).toMatch(/336699/i);
+    expect(out.values.get("c_other")).toEqual({ text: "from a widget" });
+  });
+});
+
+// The sandbox fails closed: a system/ or net/ service no fake replaces never
+// reaches its real adapter. The spy stands where the real adapter is called
+// (the generated binding's impl), on the page thread.
+describe("previewBoundValues refuses services nothing fakes", () => {
+  function spyOnReal(service: string, member: string) {
+    const binding = GENERATED_BINDINGS.find((b) => b.desc.name === service)!;
+    const impl = binding.impl as Record<string, (...a: unknown[]) => unknown>;
+    const original = impl[member]!;
+    const calls: unknown[][] = [];
+    impl[member] = (...a: unknown[]) => {
+      calls.push(a);
+      return undefined;
+    };
+    return { calls, restore: () => void (impl[member] = original) };
+  }
+  function moduleCalling(line: string) {
+    const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
+    return project(doc, [
+      {
+        name: "Data",
+        code: `import "system/appearance" for Appearance
+import "system/screensaver" for Screensaver
+class Data { static greeting { "hi" } }
+${line}
+`,
+      },
+    ]);
+  }
+
+  test("Appearance.setAccent at a module's top level errors naming it; the real adapter is not called", async () => {
+    const spy = spyOnReal("Appearance", "setAccent");
+    try {
+      const out = await previewBoundValues(
+        moduleCalling('Appearance.setAccent("blue")'),
+        "Form1",
+        {},
+      );
+      expect(out.error).toContain("Appearance.setAccent is not available in a design preview");
+      expect(out.values.size).toBe(0);
+      expect(spy.calls).toEqual([]);
+      // The spy is live: without the option the same program reaches it.
+      const host = await startProgramHost(moduleCalling('Appearance.setAccent("blue")'), {
+        startup: { form: "Form1" },
+      });
+      await host.dispose();
+      expect(spy.calls.length).toBe(1);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("Screensaver.lockScreen likewise", async () => {
+    const spy = spyOnReal("Screensaver", "lockScreen");
+    try {
+      const out = await previewBoundValues(moduleCalling("Screensaver.lockScreen()"), "Form1", {});
+      expect(out.error).toContain("Screensaver.lockScreen is not available in a design preview");
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("a service the fakes replace (Files) still works", async () => {
+    const fakes = createFakes();
+    fakes.files.write("/Home/Documents/in.txt", "seeded");
+    const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
+    const p = project(doc, [
+      {
+        name: "Data",
+        code: `import "system/files" for Files
+class Data { static greeting { Files.readText("/Home/Documents/in.txt") } }
+`,
+      },
+    ]);
+    const out = await previewBoundValues(p, "Form1", { fakes });
+    expect(out.error).toBeUndefined();
+    expect(out.values.get("c_label")).toEqual({ text: "seeded" });
   });
 });

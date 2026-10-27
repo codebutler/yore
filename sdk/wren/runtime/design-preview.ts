@@ -7,21 +7,31 @@
 // The boot is a sandbox. It runs on a worker VM under a watchdog, over the
 // desktop-service fakes (testing/fakes.ts), so a module's top level can read
 // and write "files", reach for "the network" or ask for a dialog without
-// touching anything real. It is one-shot: the VM is disposed before this
-// returns, so no timer or component outlives the preview. Load, Show and
-// every event handler never run.
+// touching anything real. It fails closed: a `system/` or `net/` service
+// no fake replaces (Appearance, Prefs, Screensaver, Packages, YoreNet, ...)
+// answers every member with "<Class>.<member> is not available in a design
+// preview" (`refuseUnfaked`, sdk/wren/stdlib.ts has the rule), so a preview
+// can never change the real desktop or raise a permission prompt. It is
+// one-shot: the VM is disposed before this returns, so no timer or component
+// outlives the preview. Load and Show never run, and no handler is called
+// by the preview itself; one a bound formula or a module's top level queued
+// during the boot (a block, a signal's effect) still runs when the boot
+// settles, because the host drains the queue before it returns.
 //
 // Debug: localStorage["yore.wrench.previewDebug"]="1" logs `[wrench-preview]`
 // lines (boot ms, the values read, the error).
 
 import { readLocalStorage } from "../../platform/storage.ts";
+import { Color } from "../../std/color.ts";
 import type { PropValue } from "./controls/types.ts";
 import type { ProjectDoc } from "./project-model.ts";
 import { programErrorText } from "./prelude.ts";
 import { startProgramHost, type ProgramHost } from "./testing/program-host.ts";
 import type { Fakes } from "./testing/fakes.ts";
 
-/** The longest a preview boot may compute without yielding. */
+/** The longest a preview boot may compute without yielding. The watchdog
+ *  times the VM's computing, not its start-up (the worker spawn and the
+ *  stdlib load, worker-client.ts), so a slow cold start does not count. */
 export const PREVIEW_BUDGET_MS = 500;
 
 export interface BoundPreview {
@@ -57,11 +67,8 @@ function dbg(...parts: unknown[]): void {
 function marshal(value: unknown): PropValue | undefined {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
     return value;
-  // A Color (or any value with a text form of its own), as its text.
-  if (value !== null && typeof value === "object" && "toString" in value) {
-    const text = String(value);
-    return text === "[object Object]" ? undefined : text;
-  }
+  // A Color (a colour row's value) as its text; nothing else is carried.
+  if (value instanceof Color) return value.toString();
   return undefined;
 }
 
@@ -122,6 +129,7 @@ export async function previewBoundValues(
       },
       startup: { form: formName },
       stopBeforeLoad: true,
+      refuseUnfaked: true,
     });
     const doc = project.forms.find((f) => f.doc.form.name === formName)?.doc;
     const values = new Map<string, Record<string, PropValue>>();

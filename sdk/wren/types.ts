@@ -344,6 +344,12 @@ export type VMHosts = {
    *  signal that ends what the call starts (a Wrench run's dispatching
    *  form). What it leaves out defaults: no window, the VM's lifetime. */
   readonly caller?: BindContext["caller"];
+  /** Fail closed (stdlib.ts `refusedByTier`): every generated binding of a
+   *  `system/` or `net/` module that no `bindings` entry replaces answers
+   *  each member with an error instead of reaching the real service. A
+   *  sandbox (the design-time preview) sets it so only what its fakes cover
+   *  runs. `std/`, `gui/` and `lib/` bindings are unchanged. */
+  readonly refuseUnfaked?: boolean;
   /** The VM's host bindings, once made: an embedder that hands the VM
    *  objects it did not ask for (Wrench's controls) interns them here. */
   readonly onBindings?: (bindings: HostBindings) => void;

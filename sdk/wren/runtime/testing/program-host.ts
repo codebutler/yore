@@ -402,8 +402,13 @@ export interface ProgramHostOptions extends TestRunOptions {
   /** Boot the `startup` form as far as its bound rows and stop: its
    *  UserControls and tray are made and `bindings_()` has run, but its Load
    *  never does and the form is never shown (design-preview.ts reads the
-   *  bound rows from there). Needs `startup`. */
+   *  bound rows from there). Needs `startup` (it throws without). */
   readonly stopBeforeLoad?: boolean;
+  /** Fail closed: a `system/` or `net/` service the fakes do not replace
+   *  answers every member with an error rather than reaching the real
+   *  service (`VMHosts.refuseUnfaked`). Off by default: the test runner
+   *  and Tests panel keep today's behaviour. */
+  readonly refuseUnfaked?: boolean;
   /** Attach a `Main.run()` startup to the fakes' terminal (a terminal
    *  project under the test runner): its args are the terminal's, what it
    *  writes is the terminal's output, and `Terminal.readLine` waits for a
@@ -542,6 +547,8 @@ export async function startProgramHost(
   p: ProjectDoc,
   opts: ProgramHostOptions = {},
 ): Promise<ProgramHost> {
+  if (opts.stopBeforeLoad && !opts.startup)
+    throw new Error("stopBeforeLoad needs the form to stop at: pass `startup: { form }`.");
   const terminalLines = [...(opts.terminal?.lines ?? [])];
   // runtime.ts's start refuses the same project.
   const circular = selfPlacingUserControl(p);
@@ -1401,6 +1408,7 @@ export async function startProgramHost(
     },
     hosts: {
       bindings: fakes.bindings,
+      ...(opts.refuseUnfaked ? { refuseUnfaked: true } : {}),
       onBindings: (made) => {
         bindings = made;
       },

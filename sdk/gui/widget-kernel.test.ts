@@ -156,6 +156,26 @@ describe("widget kernel", () => {
     secondMount.dispose();
   });
 
+  test("a moved subtree keeps its checks in document order through later authored revisions", () => {
+    const renderer = new RecordingRenderer();
+    const first = new WidgetNode("checkbox");
+    const second = new WidgetNode("radio").control({ group: "choice", checked: true });
+    const third = new WidgetNode("checkbox");
+    const branch = new WidgetNode("column").append(first).append(second);
+    const root = new WidgetNode("column").append(branch).append(third);
+    const mounted = root.mount(renderer, "checks");
+    const ids = () => renderer.checkProjections.at(-1)?.values.map(({ id }) => id);
+    expect(ids()).toEqual([first.id, second.id, third.id]);
+
+    root.append(branch);
+    expect(ids()).toEqual([third.id, first.id, second.id]);
+    second.control({ checked: false });
+    expect(ids()).toEqual([third.id, first.id, second.id]);
+    root.remove(branch);
+    expect(ids()).toEqual([third.id]);
+    mounted.dispose();
+  });
+
   test("incremental check and slider membership matches a full walk across random tree edits", () => {
     // beforeEach enables the kernel's DFS/index equality assertion. Exercise
     // both roots so a transfer must retire the old membership before admission.

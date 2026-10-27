@@ -29,6 +29,14 @@ The first keyed-list implementation still took 3–4 seconds. The host call itse
 
 On the same SwiftShader browser, Today → All fell from **20.9 s to 255 ms of Wren worker time in DOM** and from **24.0 s to 281 ms in Skia**, with 5,000 records in both final runs. A later in-page trace marked pointer-up, worker start, result, and presentation: DOM reached the first visible-row frame at 311 ms (worker result at 301 ms), and Skia painted at 332 ms with the next frame clock tick at 343 ms (worker result at 327 ms). The unchanged Today control triggered no Wren interpret and had a 17 ms worst frame gap in each renderer. Neither renderer reported a page long task in the measured return transition. Clicking a checkbox removed that task and updated the footer to 4,999 remaining.
 
-The packed-key binding is a stop-gap. [Issue #2039](https://github.com/codebutler/pc/issues/2039) tracks cheap marshalling of large Wren string lists so apps can use plain `keys` and retire hand-built frames.
+The packed-key binding was a stop-gap. [Issue #2039](https://github.com/codebutler/pc/issues/2039) tracked cheap marshalling of large Wren string lists so apps could use plain `keys` and retire hand-built frames.
 
 The worker bridge keeps a flag-gated trace (`yore.wren.bridgeDebug`) of each interpret's host calls, posts, wait time, and run time. The larger lesson was to count *every* growing operation in the worker. A windowed renderer cannot save a program that sorts, constructs, and serializes all 5,000 rows before the renderer gets a chance to ask for twenty.
+
+## The frame format moves below the API
+
+The next pass measured an ordinary generated method accepting two 10,000-item `List(of String)` arguments. Its empty-call control took 0.2 ms. Sending the lists took 8.9–9.5 seconds, before the TypeScript method did any work. That made the bespoke `keysPacked` route useful as a diagnosis, but a poor API for the next Wrench app with a large list.
+
+The Wren embedder now walks string-list slots in C, writes lengths and contiguous UTF-8 bytes, and hands that buffer to the existing binary host call. The generated binding chooses this path for top-level string-list parameters; the host decodes the whole text region once. It remains one call across the worker boundary, and the TypeScript API stays `ListView.keys(keys, versions)`. The first generated-module test exposed a scope mistake: `RawHost_` was only visible in `main`, so imported bindings could not name it. Keeping that primitive behind the already imported `Host` fixed the module error.
+
+The same 10,000-item call then took 3–5 ms, with a sub-millisecond empty-call control. Tasks returned to plain `keys` and deleted its byte-frame assembly. With 5,000 tasks, Today → All reached its first visible DOM frame in 141 ms and the Skia frame-clock tick after paint in 140 ms; the packed path had taken 311 ms and 343 ms respectively. An unchanged Today control produced no Wren interpret and a 17 ms worst frame gap in each renderer. The useful boundary was the binding layer: one generic fast path removed both the repeated serialization cost and the app's private wire format.

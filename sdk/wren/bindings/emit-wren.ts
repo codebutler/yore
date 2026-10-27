@@ -19,7 +19,8 @@
 //   - the wire arg is a Map keyed by param name (`{"path": path}`); an
 //     instance member adds `"self": id_`, a setter sends `"value"`;
 //   - a member with a `t.bytes` param or return rides `Host.callBin`: the
-//     JSON header, a newline, then the raw bytes.
+//     JSON header, a newline, then the raw bytes. Top-level string-list
+//     params use the WLS1 binary envelope, assembled by RawHost_ in C.
 //
 // VM members (a `wren` body) and fragments (a descriptor's `wren` members,
 // emitted verbatim) may rely on this storage: a class instance's `_id` (set
@@ -474,16 +475,24 @@ function callBody(call: Call): string[] {
   }
   const names = Object.keys(call.params);
   const bytesParam = names.find((n) => call.params[n]!.type === "bytes");
+  const stringLists = names.filter((n) => {
+    const type = call.params[n]!;
+    return type.type === "list" && type.of?.type === "string";
+  });
   const entries = [
     ...call.lead,
     ...names
-      .filter((n) => n !== bytesParam)
+      .filter((n) => n !== bytesParam && (call.nowait || !stringLists.includes(n)))
       .map((n) => `${wrenString(n)}: ${encode(n, call.params[n]!)}`),
   ];
   const map = `{${entries.join(", ")}}`;
   const lines = names.flatMap((n) => checks(n, call.params[n]!));
   const ret = call.returns;
-  if (bytesParam !== undefined || ret.type === "bytes") {
+  if (stringLists.length && !call.nowait) {
+    const payload = `Host.encodeLists(${wrenString(call.wire)}, JSON_.stringify(${map}), [${stringLists.join(", ")}], [${stringLists.map(wrenString).join(", ")}], ${bytesParam ?? '""'})`;
+    const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
+    lines.push(`return ${ret.type === "bytes" ? raw : decode(`JSON_.parse(${raw})`, ret)}`);
+  } else if (bytesParam !== undefined || ret.type === "bytes") {
     const payload = `JSON_.stringify(${map}) + "\\n"${bytesParam ? ` + ${bytesParam}` : ""}`;
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
     lines.push(`return ${ret.type === "bytes" ? raw : decode(`JSON_.parse(${raw})`, ret)}`);

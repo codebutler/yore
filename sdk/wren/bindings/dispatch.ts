@@ -27,6 +27,8 @@ import {
   type ServiceBinding,
 } from "./define.ts";
 import { eventMethodName, reachable, RESUME } from "./emit-wren.ts";
+import { decodeStringLists } from "./string-lists.ts";
+import { flagLog } from "../../platform/perf-debug.ts";
 import type { Params, WrenType } from "./types.ts";
 
 export type JsonMethod = (json: string) => Promise<string>;
@@ -569,7 +571,35 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       }
     };
     const bytesParam = Object.keys(params).find((k) => params[k]!.type === "bytes");
-    if (bytesParam !== undefined || returns.type === "bytes") {
+    const stringLists = Object.keys(params).filter((k) => {
+      const type = params[k]!;
+      return type.type === "list" && type.of?.type === "string";
+    });
+    if (stringLists.length) {
+      binMethods[wire] = async (bytes) => {
+        const decoded = decodeStringLists(bytes, stringLists.length, bytesParam !== undefined);
+        flagLog(
+          "yore.wren.listFrameDebug",
+          "wren-list-frame",
+          wire,
+          bytes.length,
+          decoded.lists.map((list) => list?.length ?? null),
+        );
+        const raw = { ...decoded.header };
+        stringLists.forEach((name, i) => (raw[name] = decoded.lists[i]));
+        if (bytesParam !== undefined) raw[bytesParam] = decoded.bytes;
+        const result = await run(raw, args(params, raw, wire));
+        if (returns.type === "bytes") return (result as Uint8Array | null) ?? new Uint8Array(0);
+        return reply(result, returns);
+      };
+      // One-way posts still use their existing JSON channel.
+      methods[wire] = (json) =>
+        parkable(async () => {
+          const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
+          const result = await run(raw ?? {}, args(params, raw, wire));
+          return reply(result, returns);
+        });
+    } else if (bytesParam !== undefined || returns.type === "bytes") {
       binMethods[wire] = async (bytes) => {
         const nl = bytes.indexOf(0x0a);
         const header = JSON.parse(td.decode(nl < 0 ? bytes : bytes.subarray(0, nl)));

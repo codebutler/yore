@@ -120,17 +120,11 @@ test("keys publish a large on-request list and refresh visible content for uncha
   );
 });
 
-test("packed keys preserve Unicode and separators", () => {
-  const encoder = new TextEncoder();
-  const frame = (key: string, version: string) =>
-    `${encoder.encode(key).length}:${key}${encoder.encode(version).length}:${version}`;
+test("keys preserve Unicode and separators", () => {
   const list = new ListView<string>().onRowNeeded(({ key, row }) => row.child(new Text(key)));
-  list.keysPacked(encoder.encode(frame("a:\n🎵", "v\n1") + frame("other", "")));
+  list.keys(["a:\n🎵", "other"], ["v\n1", ""]);
   expect(list.keyAt(0)).toBe("a:\n🎵");
   expect(list.keyAt(1)).toBe("other");
-  expect(() => list.keysPacked(encoder.encode("3:a"))).toThrow("bad length");
-  for (const frame of ["0x10:a0:", "1e1:a0:", " 1:a0:", "+1:a0:", "2:a0:"])
-    expect(() => list.keysPacked(encoder.encode(frame))).toThrow("bad length");
 });
 
 test("building a list of a program's rows inside an effect leaves that effect alone", () => {

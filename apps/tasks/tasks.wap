@@ -273,21 +273,16 @@ forms:
             if (include) rows.add(task)
           }
           rows = TaskDates.sortedTasks(rows)
-          var chunks = []
-          var frames = []
+          var keys = []
+          var versions = []
           for (task in rows) {
             var id = "%(task["id"])"
             var version = "%(task["text"])|%(task["due"])|%(task["done"])|%(todayKey)"
-            frames.add("%(id.bytes.count):%(id)%(version.bytes.count):%(version)")
-            // Wren's long List.join copies its growing result repeatedly.
-            if (frames.count == 128) {
-              chunks.add(frames.join(""))
-              frames = []
-            }
+            keys.add(id)
+            versions.add(version)
           }
-          if (frames.count > 0) chunks.add(frames.join(""))
           var selected = taskList.value
-          taskList.keysPacked(chunks.join(""))
+          taskList.keys(keys, versions)
           taskList.value = selected != null && taskList.indexOfKey(selected) >= 0 ? selected : null
           taskList.empty = _filter == "today" ? "Nothing due today. Enjoy the breathing room." :
             _filter == "upcoming" ? "Nothing upcoming. Add a due date to plan ahead." :

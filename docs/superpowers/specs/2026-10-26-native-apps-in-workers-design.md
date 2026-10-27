@@ -1697,3 +1697,108 @@ a damage-tracked worker painter can meet the budget. Next, measure actual
 damage area and paint time for worker and main windows, then test a dedicated
 paint queue and damage-only worker repaint with a main interaction layer.
 Keep Glyphs worker opt-in; do not ship this prototype or turn it on by default.
+
+## 17. Damage and SVG icon accounting on current main (#2046 follow-up)
+
+The worker window does **not** bypass #2026's damage or #1985's picture
+cache. It uses the same `SkiaTree.paintCached()` path as the main Glyphs
+control. A one-tile selection nevertheless often repaints the whole 640×540
+window (345,600 logical px) in **both** modes. The input also changes hover,
+press, active-window state, scene patches, and layout generations. The picture
+inputs reject a bounded repaint when those changes coincide; after three
+misses the window paints directly. In the measured full paints, about 228
+visible icon masks were drawn and paint took 22–26 ms. The masks themselves
+cost about 1.2 ms per paint (roughly 5% of that time, including probe
+overhead). The exact one-tile change is smaller than this frame-wide work.
+
+A diagnostic branch, [`5192a706b`](https://github.com/codebutler/pc/commit/5192a706b)
+on `experiment/worker-window-damage-probe`, preserved the same-page Glyphs
+main control, added source/mask probes, and tried disjoint damage regions with
+a four-region cap. In a steady single window, the changed tile and nearby
+status paint used two or three regions: two or three mask draws, about
+0.1–0.2 ms in masks, and about 0.6–0.9 ms per clipped region. This is a
+**local paint** result. Switching worker and main windows still changed the
+root's inactive opacity and title/hover appearance; treating the opacity as
+a composite property required scanning all 2,477 layout nodes and sometimes
+repainting many regions. That prototype made the paired result worse and was
+not shipped. The current #1985 fallback to direct painting remains correct
+when a damage extent is unbounded or too large.
+
+The strict two-window probe used four 25-pair ABBA batches (100 adjacent
+worker/main pairs, 200 clicks) on visible Chrome 155, Apple M1 Pro, 10 cores,
+dpr 1, Skia/SwiftShader. Every batch began below load 10. The main control
+was in the same page and received the same selected-tile setter probe. These
+are separate browser sessions, so the small difference is descriptive rather
+than a causal A/B estimate; the failed candidate cannot support a budget
+claim.
+
+| Code | Loads before batches | Worker click → update p50 / p95 | Same-run main p50 / p95 | Paired added p50 / p95 | 200-click wall | Main long tasks / longest | Worst heartbeat gap |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Current main `c6529b628` | 8.11, 9.13, 9.49, 8.52 | 110.73 / 119.58 ms | 52.16 / 55.11 ms | **+58.77 / +68.07 ms** | 41.06 s | 552 / 132 ms | 256.4 ms |
+| Bounded-damage diagnostic `5192a706b` | 4.12, 4.16, 5.53, 5.41 | 113.97 / 123.44 ms | 52.20 / 55.83 ms | **+62.59 / +74.08 ms** | 43.32 s | 568 / 196 ms | 408.5 ms |
+
+The same diagnostic's one 25-pair ANGLE Metal pilot was +62.06 / +112.92 ms
+added at p50 / p95 (worker 111.23 / 164.02 ms, same-run main 49.37 /
+56.07 ms). One batch does not establish a comparable p95. Current main's
+separate 100-pair Metal control was +61.24 / +74.63 ms. A steady-window
+partial repaint is worth preserving as an option for a worker-painted cache,
+but its scan and interaction work must be made cheaper before production.
+
+### Icon source and raster lifecycle
+
+The Glyphs catalog's Skia `px-*` **mask** path is keyed by **widget ID**, not
+icon source. Each realized mask calls `SkiaImages.set(id, url)`, reads its
+SVG bytes, decodes/rasterizes the SVG through the browser's `OffscreenCanvas`
+path on this host, and creates a CanvasKit image. Disposal deletes that ID's
+image. `SkiaIcons`, used for other UI icons, already caches artwork by asset;
+this finding concerns the catalog mask path. A warm tile
+click does **zero** SVG reads/parses/rasterizations, but a new realization
+repeats the work even for the same icon URL. The probes counted source reads,
+SVG decode/raster calls, and CanvasKit image creations; CanvasKit's internal
+GPU texture upload is not exposed to this JavaScript probe, so an upload
+count is **unknown**, not zero.
+
+| Skia Glyphs scenario | Worker window | Main window | Per-frame / per-tile observation |
+| --- | ---: | ---: | --- |
+| First visible grid | 230 source reads / SVG decodes / rasters | 229 more after opening main control | One of each per realized mask widget, including repeated names |
+| Warm one-tile click | 0 new | 0 new | Full paint still draws about 228 masks; no SVG parse |
+| Scroll to index 1500, then back | About 300 new sources, then 228 repeats of the original grid | Same pattern | Re-realized IDs miss the per-widget cache |
+| Filter to `arrow`, then clear | +72, then +188 | +111, then +188 | The main run first entered a no-match filter; compare only the clear step |
+| Accent / dark theme / dpr 1→2 | 0 new | 0 new | Existing images are tinted at draw; no source reparse |
+
+DOM Glyphs sets an inline CSS `mask-image` URL on each realized tile, but
+the URL is stable and is **not** a per-tile data URL. Browser resource caching
+shares the SVG between tiles and between worker/main windows: opening the
+second window caused zero new `pixelarticons` network requests; scrolling
+away and back caused zero new requests and zero `IsolatedSVGDocumentHost`
+parses for returned icons. Scrolling farther to previously unseen names
+caused 51 SVG parses, and filtering to `arrow` then clearing caused 59
+parses for newly exposed icons and zero on return. Accent, dark theme, and
+dpr 1→2 caused zero SVG parses. The generic compositor `RasterTask` trace
+does not identify icon rasters, so it cannot prove an icon-raster count or
+GPU-upload count; DOM's resource and parse reuse is established by the
+request and SVG-host counts.
+
+### Cache design and next experiment
+
+Use the browser's resource lifecycle as the model for Skia. **Level 1:**
+parse each icon **name** once per session into a resolution-independent
+`SkPicture` or recorded `SkPath` draw commands. Share it across widget IDs,
+scroll realization, filters, and both window modes. New size, dpr, tint, or
+theme must not parse the SVG again. **Level 2:** when a raster beats direct
+vector drawing, rasterize per `(name, size, dpr)` into a shared small-image
+texture atlas; apply tint with a per-draw color filter or mask color. Theme
+and accent changes then reuse both levels. Bound atlas/raster bytes with
+the #1985 picture-cache budget and LRU, deleting evicted GPU resources.
+Compare cached vector draws against atlas quads for 16–32 px icons before
+choosing the crossover. Keep DOM's stable CSS mask URL and browser cache;
+do not create per-tile data URLs. The source-cache work is tracked in
+[#2051](https://github.com/codebutler/pc/issues/2051).
+
+The next #2046 latency experiment should separate active-window chrome from
+the content picture, use #1974's changed-node delta rather than scanning all
+2,477 layout nodes for a small patch, and retain the main-owned hover/press,
+typing, scroll and caret layer described in § 16. Then measure damage area,
+paint ms, flush → receipt, apply → present, long tasks, and paired click →
+update on both Skia backends. Keep Glyphs worker opt-in until the existing
+≤1.5 / ≤4 ms added budget is repeatably met.

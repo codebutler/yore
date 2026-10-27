@@ -1,0 +1,51 @@
+sdk/platform/renderer/skia-text-raster-worker.ts
+  s_ca1b4167c58db2::t_ac68cfd3db223b 59
+  s_ca1b4167c58db2::t_287516c6184392 1,33-36,45
+sdk/platform/renderer/skia-text-raster.ts
+  s_ca1b4167c58db2::t_ac68cfd3db223b 240,242,251
+  s_ca1b4167c58db2::t_37c326d3d34cd3 1-7,98-100,185-192,223-239,243-244,303-306
+sdk/platform/renderer/skia-text-raster-thread.ts
+  s_ca1b4167c58db2::t_ac68cfd3db223b 1,146,158-164
+blog/2026-10-26-rich-paragraphs-in-the-text-worker.md
+  s_ca1b4167c58db2::t_ee0be95d514c81 121-145
+sdk/platform/renderer/skia-editing-proxy.ts
+  s_ca1b4167c58db2::t_ac68cfd3db223b 52,56,76-81,96-104,119,130-135,163-169,221,232,235-236
+  s_ca1b4167c58db2::t_00588bb5549202 237
+sdk/platform/renderer/skia-rich-surface.ts
+  s_ca1b4167c58db2::t_ee0be95d514c81 321-324
+  s_ca1b4167c58db2::t_ac68cfd3db223b 13
+  s_ca1b4167c58db2::t_488cd4c6b1e878 314-320,325-329
+sdk/platform/renderer/skia-rich-text.ts
+  s_ca1b4167c58db2::t_ac68cfd3db223b 53-56
+  s_ca1b4167c58db2::t_8f321a194e9274 719-720,723-727
+  s_ca1b4167c58db2::t_d941485803fddc 245,692-712
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_ca1b4167c58db2::t_ac68cfd3db223b 12,18,70-72,256-260,283-287,519,527,533,542,559-586
+sdk/platform/renderer/skia-rich-presentation.ts
+  s_ca1b4167c58db2::t_ac68cfd3db223b 3
+  s_ca1b4167c58db2::t_ee0be95d514c81 21
+sdk/platform/renderer/skia-editing-proxy.test.ts
+  s_ca1b4167c58db2::t_808573317a6ea7 6-7,151-211
+sdk/platform/renderer/skia-rich-document.ts
+  s_ca1b4167c58db2::t_cf13bd34d25c29 1-2,183-240,262-264,267,269-272,417-505,507-513,516-517,519-541,589-592,600,680-683,708,953-957
+sdk/platform/renderer/skia-rich-worker.test.ts
+  s_ca1b4167c58db2::t_6f87bbfb0923c5 11-15,76-78,85,278-281,384-387,411-414,420,424-425,473-476,487-490,525-528,542-630
+sdk/platform/renderer/widget-huge-input.test.ts
+  s_ca1b4167c58db2::t_2f88f01344d5e3 208,231,431
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "02c0343b7fbbf3b7d1815bb21982bf0056b7a43e",
+  "prompts": {},
+  "sessions": {
+    "s_ca1b4167c58db2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a0f-0a63-7193-b2a6-2da84001e92e",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

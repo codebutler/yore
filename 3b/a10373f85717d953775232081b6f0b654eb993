@@ -1,0 +1,25 @@
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_c7e7c593ac132b 199-212,224
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_bc36baa8c3f452::t_1086db41f4a761 661-664,726,728-733,785-799
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_e342821806ef59 109-110,170-171,203-204,220-221,236-238,253-268,270-283,287-297,491-508,512-519,669-674
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_d102177a7eebf2 63-68,76-97,381-386,403-412,457-458,473-474
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3ba10373f85717d953775232081b6f0b654eb993",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

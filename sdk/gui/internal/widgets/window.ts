@@ -339,7 +339,8 @@ export interface WindowSystem {
   /** Opens the window's Command Palette, hung under `anchor` when one is
    *  given (the title pill's box). An open palette closes first. */
   openCommandPalette(request?: WindowCommandPaletteRequest): Window;
-  /** Closes the window's Command Palette; false when none was open. */
+  /** Closes the window's Command Palette (or cancels one still opening);
+   *  false when there was neither. */
   closeCommandPalette(): boolean;
   /** The window's open Command Palette, or null. */
   commandPalette(): CommandPalette | null;
@@ -1402,6 +1403,8 @@ export class Window extends WindowBody {
   readonly #titleBlocks = new Set<() => boolean>();
   #palette: CommandPalette | null = null;
   #paletteRequest = 0;
+  /** The request of a palette waiting for its legacy menu, or null. */
+  #pendingPalette: number | null = null;
 
   /**
    * Adds a search to the window's Command Palette: a query that starts with
@@ -1529,7 +1532,20 @@ export class Window extends WindowBody {
     };
     const source = this.#legacySource();
     if (!source) open(NO_LEGACY);
-    else void this.#legacyMenu(source).then(open);
+    else {
+      // Opening waits for the legacy menu: a second title press meanwhile
+      // cancels it (#closePalette), as it would close an open palette.
+      this.#pendingPalette = ticket;
+      void this.#legacyMenu(source)
+        .catch((error: unknown) => {
+          console.warn("[command-palette] the legacy title menu failed:", error);
+          return NO_LEGACY;
+        })
+        .then((legacy) => {
+          if (this.#pendingPalette === ticket) this.#pendingPalette = null;
+          open(legacy);
+        });
+    }
     return this;
   }
 
@@ -1547,11 +1563,15 @@ export class Window extends WindowBody {
     return menu ? readLegacyMenu(menu) : NO_LEGACY;
   }
 
+  /** Closes the palette, or cancels one still opening; false when there
+   *  was neither. */
   #closePalette(): boolean {
+    const pending = this.#pendingPalette === this.#paletteRequest;
+    this.#pendingPalette = null;
     this.#paletteRequest++;
     const palette = this.#palette;
     this.#palette = null;
-    if (!palette) return false;
+    if (!palette) return pending;
     palette.close();
     return true;
   }

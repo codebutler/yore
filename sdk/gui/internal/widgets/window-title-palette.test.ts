@@ -6,6 +6,7 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 import { installDesktopArea } from "../../../platform/desktop-area.ts";
 import { windowFrameNode } from "../window-frame/frame-node.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { Menu } from "../menu-tree.ts";
 import { Window, windowSystem } from "./window.ts";
 
 const box = { left: 0, top: 0, right: 300, bottom: 100, width: 300, height: 100 };
@@ -258,6 +259,31 @@ test("a palette-opening listener that throws or never settles cannot stop the pa
     expect(list.rows.length).toBeGreaterThan(0);
   } finally {
     console.warn = warn;
+    host.environment.dispose();
+  }
+});
+
+test("pressing the title while a legacy menu is still loading cancels the open", async () => {
+  const { host, win, press, pointerDown } = fixture();
+  try {
+    win.setVisibility(true).activate();
+    // A legacy title menu makes opening wait a turn.
+    win.menu(new Menu().replaceItems([new Menu("Legacy row").onClick(() => {})]));
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    pointerDown();
+    press(1);
+    expect(windowSystem(win).commandPalette()).toBeNull();
+    // The second press toggles: the pending open is cancelled, none opens.
+    pointerDown();
+    press(1);
+    await tick();
+    expect(windowSystem(win).commandPalette()).toBeNull();
+    // The next press opens it again.
+    pointerDown();
+    press(1);
+    await tick();
+    expect(windowSystem(win).commandPalette()?.lifecycle).toBe("mounted");
+  } finally {
     host.environment.dispose();
   }
 });

@@ -41,6 +41,17 @@ test("an overlay is the top background image", () => {
   );
 });
 
+test("an authored text shadow composes with faux bold", () => {
+  const shadow = { color: accent(0.5), offsetX: 2, offsetY: 3, blur: 4 };
+  const out = new Map(
+    paintDeclarations({ typography: { family: "ui", weight: "bold", textShadow: shadow } }),
+  );
+  expect(out.get("text-shadow")).toBe(
+    `calc(var(--yore-faux-bold, 1) * 1px) 0 0 currentColor, 2px 3px 4px ${color(shadow.color)}`,
+  );
+  expect(out.get("--yore-authored-text-shadow")).toBe(`2px 3px 4px ${color(shadow.color)}`);
+});
+
 test("an overlay stacks over a gradient", () => {
   const out = new Map(paintDeclarations({ overlay: accent(0.1), linearGradient: GRADIENT }));
   expect(out.get("background-image")).toBe(

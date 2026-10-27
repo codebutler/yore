@@ -12,6 +12,7 @@ import type {
 } from "./skia-api.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import { fauxBold, isBoldWeight } from "../font-assets.ts";
+import { storageHost } from "../storage-host.ts";
 import { wrapSegments, type WrapBand, type WrapLine, type WrapSegment } from "./float-wrap.ts";
 import type {
   StyledTextState,
@@ -1436,6 +1437,8 @@ export class SkiaParagraphText {
     paint: StyledParagraphPaint | null = null,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+    if (style.textShadow)
+      throw new Error("Skia drawPainted cannot draw textShadow with a shader or stroke paint");
     const background = new this.kit.Paint();
     try {
       background.setColor(this.kit.TRANSPARENT);
@@ -2099,8 +2102,29 @@ export class SkiaParagraphText {
   ): Pick<TextStyle, "shadows"> {
     const weightShadows = this.#weightShadows(family, weight, color).shadows ?? [];
     const shadow = style.textShadow;
-    if (!shadow || !style.resolvedTextShadow)
-      return weightShadows.length ? { shadows: weightShadows } : {};
+    if (!shadow) return weightShadows.length ? { shadows: weightShadows } : {};
+    if (!style.resolvedTextShadow)
+      throw new Error("Skia textShadow color was not resolved at paint");
+    if (
+      !Number.isFinite(shadow.offsetX) ||
+      !Number.isFinite(shadow.offsetY) ||
+      !Number.isFinite(shadow.blur) ||
+      shadow.blur < 0
+    )
+      throw new Error("Skia textShadow requires finite offsets and a non-negative blur");
+    // localStorage["yore.skia.textShadowDebug"]="1" traces each authored shadow.
+    try {
+      if (storageHost().local.get("yore.skia.textShadowDebug") === "1")
+        console.info("[skia-text-shadow]", {
+          offsetX: shadow.offsetX,
+          offsetY: shadow.offsetY,
+          blur: shadow.blur,
+          color: Array.from(style.resolvedTextShadow),
+          fauxBold: weightShadows.length > 0,
+        });
+    } catch {
+      // The native host may have no local storage binding during early paint.
+    }
     return {
       shadows: [
         ...weightShadows,

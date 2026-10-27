@@ -490,15 +490,20 @@ function typographyDeclarations(typography: PaintState["typography"]): Declarati
   // Bold in a face with no bold cut is the glyph doubled one pixel to the
   // right (font-assets.ts FAUX_BOLD_ROLES), as Skia draws it. The face says
   // whether it has one through the inherited --yore-faux-bold (1 by default:
-  // VT323), set wherever a font role is. An explicit text shadow wins.
+  // VT323), set wherever a font role is. Keep authored shadows in a custom
+  // property so a bold inline run can compose its copy with the widget shadow.
   const bold = boldTypography(typography);
+  const authoredShadow = textShadow
+    ? `${textShadow.offsetX}px ${textShadow.offsetY}px ${textShadow.blur}px ${color(textShadow.color)}`
+    : undefined;
+  out.push(["--yore-authored-text-shadow", authoredShadow]);
   out.push([
     "text-shadow",
-    textShadow
-      ? `${textShadow.offsetX}px ${textShadow.offsetY}px ${textShadow.blur}px ${color(textShadow.color)}`
-      : bold
-        ? FAUX_BOLD_SHADOW
-        : undefined,
+    bold
+      ? authoredShadow
+        ? `${FAUX_BOLD_SHADOW}, ${authoredShadow}`
+        : FAUX_BOLD_SHADOW
+      : authoredShadow,
   ]);
   out.push(["font-synthesis-weight", bold ? FAUX_BOLD_SYNTHESIS : undefined]);
   out.push([

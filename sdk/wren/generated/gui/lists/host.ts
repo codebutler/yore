@@ -341,6 +341,7 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
         const r = o.tileWidget(a.id);
         return r == null ? null : wrapWidget.wrap(r);
       },
+      revealTile: (a, _c) => o.revealTile(a.id),
       value: (a, _c) => {
         o.value([...a.ids]);
       },
@@ -359,6 +360,11 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
     },
     events: {
       ...base.events,
+      TileNeeded: (fire) => {
+        o.onTileNeeded((p0, p1) => {
+          fire({ e: { id: p0, tile: wrapWidget.wrap(p1) } });
+        });
+      },
       SelectionChange: (fire) => {
         o.onSelectionChange((p0) => {
           fire({ e: { ids: [...p0] } });

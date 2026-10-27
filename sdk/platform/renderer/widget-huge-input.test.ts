@@ -6,13 +6,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import * as Toolkit from "../../gui/toolkit.ts";
-import { RecordingRenderer, WidgetNode } from "../../gui/widget-kernel.ts";
+import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { withTableUpdates } from "../../gui/internal/widgets/table.ts";
+import { StructuralInputLimitError } from "../../gui/internal/widgets/structural-input-limit-error.ts";
 import { DESIGNER_CONTROLS } from "../../wren/generated/designer/index.ts";
-import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { SkiaWidgetRenderer, type SkiaTarget } from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";
-import { SceneLayout } from "./scene-layout.ts";
-import { RetainedScene } from "./retained-scene.ts";
 import { themePalette } from "../theme-palette.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
@@ -110,10 +109,6 @@ const metrics = {
   fontSize: 14,
   characterWidth: 7,
   safeArea: { left: 0, right: 0, top: 0, bottom: 0 },
-};
-// Match the actual missing capability, never arbitrary renderer failures.
-const hostFailures: Record<string, RegExp> = {
-  VideoPlayer: /media-player.*requires media-player-surface/,
 };
 function exemption(name: string, label: string, budget: string) {
   return HUGE_INPUT_EXEMPTIONS.find(
@@ -283,8 +278,6 @@ async function run(
   );
   let rootToDispose: Toolkit.Widget | undefined;
   let mounted: ReturnType<Toolkit.Widget["mount"]> | undefined;
-  let scene: RetainedScene | undefined;
-  let layout: SceneLayout | undefined;
   let environment: UiEnvironment | undefined;
   let keyboard: UiKeyboard | undefined;
   let scheduler: ManualUiScheduler | undefined;
@@ -313,8 +306,6 @@ async function run(
     attempt(() => environment?.dispose());
     attempt(() => rootToDispose?.dispose());
     for (const node of inserted) attempt(() => node.dispose());
-    attempt(() => layout?.dispose());
-    attempt(() => scene?.dispose());
     await attemptAsync(() => withinDeadline(text.layoutsSettled(), "text layout retirement"));
     attempt(() => text.dispose());
     attempt(() => keyboard?.dispose());
@@ -371,146 +362,183 @@ async function run(
     if (populate) populate(widget);
     else await fill(widget, value);
     if (cleaned) return;
-    try {
-      const renderer = new SkiaWidgetRenderer();
-      const target = {
-        kit,
-        surface,
-        text,
-        scale: 1,
-        palette: themePalette("light"),
-        reducedMotion: true,
-        clock: { now: () => 0 },
-        audioMedia: name === "AudioPlayer" ? createAudioMedia : undefined,
-        editingHost:
-          name === "RichTextEditor"
-            ? {
-                keyboardPlatform: "other" as const,
-                readClipboard: () => null,
-                writeClipboard: () => true,
-                textInput: () => {},
-              }
-            : undefined,
-        environment: { metrics, typography: { family: "ui", size: 14 } },
-      };
-      if (widget instanceof Toolkit.RichTextEditor) {
-        keyboard = new UiKeyboard();
-        scheduler = new ManualUiScheduler();
-        environment = new UiEnvironment(
-          {
-            geometry: {
-              read: () => ({ width: 320, height: 200, scale: 1 }),
-              subscribe: () => () => {},
-            },
-            preferences: {
-              read: () => ({
-                palette: themePalette("light"),
-                colorScheme: "light",
-                reducedMotion: true,
-              }),
-              subscribe: () => () => {},
-            },
-            keyboard,
-            scheduler,
-            assets: { read: async () => new Uint8Array() },
-            fonts: { ready: async () => {} },
-            links: { open: () => {} },
+    const renderer = new SkiaWidgetRenderer();
+    let videoPaints = 0;
+    let videoSource: string | undefined;
+    const target: SkiaTarget = {
+      kit,
+      surface,
+      text,
+      scale: 1,
+      palette: themePalette("light"),
+      reducedMotion: true,
+      clock: { now: () => 0 },
+      // The host fixture accepts the exact hostile source and supplies a
+      // decoded frame. Codec/network behavior belongs to the host; the real
+      // CanvasKit painter must still sample and draw the video surface.
+      videoMedia:
+        name === "VideoPlayer"
+          ? {
+              available: () => true,
+              create: () => {
+                const frame = kit.MakeImage(
+                  {
+                    width: 2,
+                    height: 2,
+                    colorType: kit.ColorType.RGBA_8888,
+                    alphaType: kit.AlphaType.Unpremul,
+                    colorSpace: kit.ColorSpace.SRGB,
+                  },
+                  new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255]),
+                  8,
+                )!;
+                return {
+                  sync(content) {
+                    videoSource = content.mediaSource;
+                  },
+                  command() {},
+                  image() {
+                    videoPaints++;
+                    return frame;
+                  },
+                  presented() {},
+                  dispose() {
+                    frame.delete();
+                  },
+                };
+              },
+            }
+          : undefined,
+      audioMedia: name === "AudioPlayer" ? createAudioMedia : undefined,
+      editingHost:
+        name === "RichTextEditor"
+          ? {
+              keyboardPlatform: "other" as const,
+              readClipboard: () => null,
+              writeClipboard: () => true,
+              textInput: () => {},
+            }
+          : undefined,
+      environment: { metrics, typography: { family: "ui", size: 14 } },
+    };
+    if (widget instanceof Toolkit.RichTextEditor) {
+      keyboard = new UiKeyboard();
+      scheduler = new ManualUiScheduler();
+      environment = new UiEnvironment(
+        {
+          geometry: {
+            read: () => ({ width: 320, height: 200, scale: 1 }),
+            subscribe: () => () => {},
           },
-          (node, owner, options) => node.mount(renderer, target, owner, options),
-        );
-        mounted = environment.mount(root);
-      } else mounted = root.mount(renderer, target);
-      if (widget instanceof Toolkit.RichTextEditor) {
-        renderer.draw(renderer.tree(root.id));
-        try {
-          await withinDeadline(widget.checkpointHtml(), "rich editing checkpoint");
-        } catch (error) {
-          report("rich preparation (paint blocked)", error, renderer.tree(root.id).scene.size);
-          return;
-        }
-        if (label === "text") expect(capacityRefusal).toBe(true);
-        mounted.flush();
+          preferences: {
+            read: () => ({
+              palette: themePalette("light"),
+              colorScheme: "light",
+              reducedMotion: true,
+            }),
+            subscribe: () => () => {},
+          },
+          keyboard,
+          scheduler,
+          assets: { read: async () => new Uint8Array() },
+          fonts: { ready: async () => {} },
+          links: { open: () => {} },
+        },
+        (node, owner, options) => node.mount(renderer, target, owner, options),
+      );
+      mounted = environment.mount(root);
+    } else mounted = root.mount(renderer, target);
+    if (widget instanceof Toolkit.RichTextEditor) {
+      renderer.draw(renderer.tree(root.id));
+      try {
+        await withinDeadline(widget.checkpointHtml(), "rich editing checkpoint");
+      } catch (error) {
+        report("rich preparation (paint blocked)", error, renderer.tree(root.id).scene.size);
+        return;
       }
-      if (widget instanceof Toolkit.TerminalSurface) {
-        // text() is merely an inherited label. Feed the terminal's real VT
-        // worker and require a final marker in its visible grid before paint.
-        const port = renderer.tree(root.id).terminal(widget.id);
-        renderer.draw(renderer.tree(root.id));
-        await waitFor("terminal initial grid", () => port.session.grid !== null);
-        const marker = `YORE_GATE_END_${label}`;
-        widget.write(new TextEncoder().encode(`${value}\r\n${marker}`));
-        await waitFor("terminal final hostile-input grid", () =>
-          (port.session.grid?.lines ?? []).some((line) =>
-            line
-              .map((cell) => cell.text)
-              .join("")
-              .includes(marker),
-          ),
-        );
-      }
-      if (widget instanceof Toolkit.Console) {
-        // The transcript batch starts only after mount. Never certify an
-        // empty Console whose hostile entry is still queued.
-        for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setTimeout(resolve, 0));
-        if (cleaned) return;
-        expect(
-          widget.childNodes[0]?.childNodes.some((node) => node.state.content.text === value),
-        ).toBe(true);
-      }
-      const tree = renderer.tree(root.id);
-      for (const phase of ["first", "scroll"]) {
-        let failure: unknown;
-        try {
-          if (phase === "scroll") {
-            started = performance.now();
-            shaped = 0;
-            inserted.clear();
-            // Scroll the actual owner, including composite widgets' nested
-            // scrollers. A root-only scroll would leave Console/ListView idle.
-            for (const id of scrollIds(root.snapshot())) tree.scrollTo(id, 160, 160);
-          }
-          expect(renderer.draw(tree)).toBe(true);
-          // An audio transport has no picture; its source is intentionally
-          // passed through unshaped. The native draw still realizes the host.
-          if (phase === "first" && widget instanceof Toolkit.AudioPlayer)
-            expect(audioSource).toBe(value);
-        } catch (error) {
-          failure = error;
-        }
-        report(phase, failure, tree.scene.size);
-      }
-      expect(countNodes(root.snapshot())).toBeLessThanOrEqual(cap);
-    } catch (error) {
-      if (!(error instanceof Error) || !hostFailures[name]?.test(error.message)) throw error;
-      expect(exemption(name, label, "native-host")).toBeDefined();
-      observed.add(`${name}/${label}/native-host`);
-      mounted?.unmount();
-      mounted = undefined;
-      started = performance.now();
-      shaped = 0;
-      inserted.clear();
-      const renderer = new RecordingRenderer();
-      mounted = root.mount(renderer, "gate");
-      scene = new RetainedScene(root.snapshot());
-      layout = new SceneLayout();
-      const environment = {
-        metrics,
-        typography: { family: "ui" as const, size: 14 },
-        measureText: (value: string, style: Parameters<SkiaText["measure"]>[1], width?: number) =>
-          text.measure(value, style, width),
-      };
-      layout.flush(scene, environment);
-      report("first-layout", undefined, layout.size);
-      started = performance.now();
-      shaped = 0;
-      inserted.clear();
-      renderer.emit({ type: "scroll", id: root.id, left: 0, top: 160, width: 320, height: 1000 });
-      root.flush();
-      for (const batch of renderer.batches) scene.apply(batch);
-      layout.flush(scene, { ...environment, scrollOffset: () => ({ left: 0, top: 160 }) });
-      report("scroll-layout", undefined, layout.size);
+      if (label === "text") expect(capacityRefusal).toBe(true);
+      mounted.flush();
     }
+    if (widget instanceof Toolkit.TerminalSurface) {
+      // text() is merely an inherited label. Feed the terminal's real VT
+      // worker and require a final marker in its visible grid before paint.
+      const port = renderer.tree(root.id).terminal(widget.id);
+      renderer.draw(renderer.tree(root.id));
+      await waitFor("terminal initial grid", () => port.session.grid !== null);
+      const marker = `YORE_GATE_END_${label}`;
+      widget.write(new TextEncoder().encode(`${value}\r\n${marker}`));
+      await waitFor("terminal final hostile-input grid", () =>
+        (port.session.grid?.lines ?? []).some((line) =>
+          line
+            .map((cell) => cell.text)
+            .join("")
+            .includes(marker),
+        ),
+      );
+    }
+    if (widget instanceof Toolkit.Console) {
+      // The transcript batch starts only after mount. Never certify an
+      // empty Console whose hostile entry is still queued.
+      for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setTimeout(resolve, 0));
+      if (cleaned) return;
+      expect(
+        widget.childNodes[0]?.childNodes.some((node) => node.state.content.text === value),
+      ).toBe(true);
+    }
+    const tree = renderer.tree(root.id);
+    for (const phase of ["first", "scroll"]) {
+      let failure: unknown;
+      try {
+        if (phase === "scroll") {
+          started = performance.now();
+          shaped = 0;
+          inserted.clear();
+          // Scroll the actual owner, including composite widgets' nested
+          // scrollers. A root-only scroll would leave Console/ListView idle.
+          for (const id of scrollIds(root.snapshot())) tree.scrollTo(id, 160, 160);
+        }
+        videoPaints = 0;
+        if (name === "VideoPlayer") surface.getCanvas().clear(kit.TRANSPARENT);
+        expect(renderer.draw(tree)).toBe(true);
+        if (name === "VideoPlayer") {
+          expect(videoSource).toBe(value);
+          expect(videoPaints).toBeGreaterThan(0);
+          const painted = surface.makeImageSnapshot();
+          try {
+            expect(
+              Array.from(
+                painted.readPixels(160, 100, {
+                  width: 1,
+                  height: 1,
+                  colorType: kit.ColorType.RGBA_8888,
+                  alphaType: kit.AlphaType.Unpremul,
+                  colorSpace: kit.ColorSpace.SRGB,
+                })!,
+              ),
+            ).toEqual([255, 0, 0, 255]);
+          } finally {
+            painted.delete();
+          }
+        }
+        // An audio transport has no picture; its source is intentionally
+        // passed through unshaped. The native draw still realizes the host.
+        if (phase === "first" && widget instanceof Toolkit.AudioPlayer)
+          expect(audioSource).toBe(value);
+      } catch (error) {
+        failure = error;
+      }
+      report(phase, failure, tree.scene.size);
+    }
+    expect(countNodes(root.snapshot())).toBeLessThanOrEqual(cap);
   } catch (error) {
+    if (error instanceof StructuralInputLimitError) {
+      expect(label).toBe("rows");
+      expect(error.widget).toBe(name);
+      expect(error.count).toBe(labels.length);
+      expect(error.limit).toBeLessThan(labels.length);
+      records.push({ name, label, phase: "input-limit", count: error.count, limit: error.limit });
+      return;
+    }
     // Eager construction may hit the node guard before mounting. The small
     // control still paints, but full-input scroll is blocked by this failure.
     if (mounted) throw error;

@@ -482,6 +482,11 @@ export function createFolderView(opts: {
     }
 
     const tiles = new Map<string, { entry: FolderEntry; tile: FileTile }>();
+    const entriesByPath = new Map(entries.map((entry) => [entry.path, entry]));
+    grid.onTileNeeded((id, tile) => {
+      const entry = entriesByPath.get(id);
+      if (entry) configureGridTile(entry, tile, grid);
+    });
     for (const entry of entries) {
       const tile = grid.fileTile(
         {
@@ -502,7 +507,6 @@ export function createFolderView(opts: {
         }),
       );
       upgradeGlyphSpecWhenDetected(entry, (spec) => tile.spec(spec));
-      configureGridTile(entry, grid.tileWidget(entry.path)!, grid);
       tiles.set(entry.path, { entry, tile });
     }
 
@@ -515,7 +519,10 @@ export function createFolderView(opts: {
       if (!at) return;
       openIconMenu(x, y, menuEntry(at.entry), {
         onOpen: (en) => onOpen(en as FolderEntry),
-        onRename: (onCommit) => void commitFileTileRename(at.tile, onCommit),
+        onRename: (onCommit) => {
+          grid.revealTile(at.entry.path);
+          void commitFileTileRename(at.tile, onCommit);
+        },
         parent: opts.parent ?? null,
       });
     });

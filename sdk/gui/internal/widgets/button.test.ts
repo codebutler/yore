@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
+import { resolveWidgetStyle } from "../../../platform/renderer/widget-defaults.ts";
 
 const bounds = { left: 10, top: 20, right: 40, bottom: 50, width: 30, height: 30 };
 const modifiers = { shift: true, alt: false, ctrl: true, meta: false };
@@ -141,4 +142,13 @@ test("a glyph given after the tool look is taken back with it", () => {
   expect(late.state.paint.background).toBeUndefined();
   expect(late.state.paint.states?.hover).toBeUndefined();
   expect(late.getIconName()).toBe("play");
+});
+
+test("a pressed icon tool button keeps an accent wash over its clear face", () => {
+  const toggle = new Button().look("tool").icon("bold-solid").pressed(true);
+  const context = { kind: "button" as const, selected: true, semanticPressed: true };
+  const on = resolveWidgetStyle(toggle.state.layout, toggle.state.paint, context);
+  expect(on.paint.background).toEqual({ token: "accent", opacity: 0.22 });
+  const off = resolveWidgetStyle(toggle.state.layout, toggle.state.paint, { kind: "button" });
+  expect(off.paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
 });

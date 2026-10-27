@@ -278,7 +278,10 @@ export class Button extends Widget {
     }
   }
 
-  /** The borderless icon face of a tool button that shows a glyph. */
+  /** The borderless icon face of a tool button that shows a glyph. Pressed
+   *  in (a toggle that is on: Bold, Align Left), it keeps an accent wash:
+   *  the recipe's held look sits under this face's transparent background,
+   *  so the face carries its own. */
   #toolIconFace(): void {
     this.p(0)
       .border(transparentColor())
@@ -288,7 +291,8 @@ export class Button extends Widget {
           .background(accentColor(0.12))
           .border(accentColor(0.55))
           .foreground(accentColor()),
-      );
+      )
+      .selectedStyle(new Style().background(accentColor(0.22)));
   }
 
   #label(): Text {

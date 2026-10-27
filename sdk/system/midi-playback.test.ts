@@ -1,42 +1,67 @@
 import { expect, test } from "bun:test";
-import { ManualUiScheduler } from "../platform/ui-scheduler.ts";
+import type { UiEnvironment, UiScheduler } from "../platform/ui-environment.ts";
+import { installDesktopEnvironment } from "./environment/internal/ui-environment.ts";
 import { startPlaybackLoop } from "./midi-playback.ts";
 
-test("MIDI clock reaches track end without a presented frame", () => {
-  const scheduler = new ManualUiScheduler();
-  let position = 0;
-  let ends = 0;
-  const ticks: number[] = [];
-  const loop = startPlaybackLoop({
-    backend: { playing: true, getPositionSec: () => position },
-    midi: { duration: 2 },
-    scheduler,
-    onTick: (pos) => ticks.push(pos),
-    onEnd: () => ends++,
-  });
+function withUnpresentedClock(run: (advance: () => void) => void): void {
+  const timers = new Set<() => void>();
+  const scheduler = {
+    frame: () => () => {}, // A minimized window receives no presentation frame.
+    delay: (_milliseconds: number, callback: () => void) => {
+      timers.add(callback);
+      return () => timers.delete(callback);
+    },
+  } as UiScheduler;
+  const release = installDesktopEnvironment({
+    disposed: false,
+    services: { scheduler },
+  } as UiEnvironment);
+  try {
+    run(() => {
+      const pending = [...timers];
+      timers.clear();
+      for (const callback of pending) callback();
+    });
+  } finally {
+    release();
+  }
+}
 
-  scheduler.advance(100);
-  expect(ticks).toEqual([0]);
-  position = 2.5; // Audio clock advances while the window has no frames.
-  scheduler.advance(100);
-  expect(ends).toBe(1);
-  scheduler.advance(1000);
-  expect(ends).toBe(1);
-  loop.stop();
+test("MIDI clock reaches track end without a presented frame", () => {
+  withUnpresentedClock((advance) => {
+    let position = 0;
+    let ends = 0;
+    const ticks: number[] = [];
+    const loop = startPlaybackLoop({
+      backend: { playing: true, getPositionSec: () => position },
+      midi: { duration: 2 },
+      onTick: (pos) => ticks.push(pos),
+      onEnd: () => ends++,
+    });
+
+    advance();
+    expect(ticks).toEqual([0]);
+    position = 2.5; // Audio clock advances while the window has no frames.
+    advance();
+    expect(ends).toBe(1);
+    advance();
+    expect(ends).toBe(1);
+    loop.stop();
+  });
 });
 
 test("stopping the MIDI clock cancels its pending end check", () => {
-  const scheduler = new ManualUiScheduler();
-  let position = 0;
-  let ends = 0;
-  const loop = startPlaybackLoop({
-    backend: { playing: true, getPositionSec: () => position },
-    midi: { duration: 2 },
-    scheduler,
-    onEnd: () => ends++,
+  withUnpresentedClock((advance) => {
+    let position = 0;
+    let ends = 0;
+    const loop = startPlaybackLoop({
+      backend: { playing: true, getPositionSec: () => position },
+      midi: { duration: 2 },
+      onEnd: () => ends++,
+    });
+    loop.stop();
+    position = 3;
+    advance();
+    expect(ends).toBe(0);
   });
-  loop.stop();
-  position = 3;
-  scheduler.advance(1000);
-  expect(ends).toBe(0);
 });

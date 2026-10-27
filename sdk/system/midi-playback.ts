@@ -22,7 +22,6 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // every Window in the project.
 
 import { readAudioAsset } from "../platform/audio-assets.ts";
-import type { UiScheduler } from "../platform/ui-environment.ts";
 import { ensureMidiParser, parseMidi, type MidiFile } from "../platform/vendors/midi-parser.ts";
 
 export type { MidiFile, MidiNote, MidiTrack } from "../platform/vendors/midi-parser.ts";
@@ -79,14 +78,13 @@ export function startPlaybackLoop({
   midi,
   onTick,
   onEnd,
-  scheduler = desktopEnvironment().services.scheduler,
 }: {
   backend: { playing: boolean; getPositionSec: () => number };
   midi: { duration: number };
   onTick?: (pos: number) => void;
   onEnd?: () => void;
-  scheduler?: Pick<UiScheduler, "delay">;
 }) {
+  const scheduler = desktopEnvironment().services.scheduler;
   let cancelTick: (() => void) | null = null;
   let stopped = false;
   let ended = false;

@@ -21,12 +21,7 @@ import {
   type Type,
 } from "../../sdk/wren/language/types.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
-import {
-  commandObjects,
-  eventObjects,
-  popupObjects,
-  verbMethods,
-} from "../../sdk/wren/runtime/prelude.ts";
+import { eventObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
 import {
   COMMAND_DESCRIPTION,
   MENU_DESCRIPTION,
@@ -735,7 +730,7 @@ export function wrenchLanguageProvider(
           };
         }),
         // A command is a Command, a popup a Menu to open (popupMenu).
-        ...commandObjects(form.doc.commands).map(
+        ...form.doc.commands.map(
           (m): LangMember => ({
             name: m.name,
             kind: "getter",
@@ -748,7 +743,7 @@ export function wrenchLanguageProvider(
             ...own,
           }),
         ),
-        ...popupObjects(form.doc.popups).map(
+        ...form.doc.popups.map(
           (p): LangMember => ({
             name: p.name,
             kind: "getter",

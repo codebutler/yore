@@ -289,16 +289,6 @@ export function formHandlers(doc: FormDoc): BootHandler[] {
   return [...out].map(([method, arity]) => ({ method, arity }));
 }
 
-/** The form's commands (each is an object code can reach). */
-export function commandObjects(commands: readonly CommandSpec[] = []): CommandSpec[] {
-  return [...commands];
-}
-
-/** The form's popup menus (each is an object code can reach). */
-export function popupObjects(popups: readonly PopupSpec[] = []): PopupSpec[] {
-  return [...popups];
-}
-
 /** A Wren string literal. */
 export function wrenString(text: string): string {
   let out = '"';
@@ -1123,8 +1113,8 @@ export function formObjects(form: {
   const under = templateMap(form.controls.map((c) => ({ ...c, type: c.type ?? "" })));
   return [
     ...form.controls.filter((c) => !under.has(c.id)).map((c) => ({ id: c.id, name: c.name })),
-    ...commandObjects(form.commands).map((m) => ({ id: m.id, name: m.name })),
-    ...popupObjects(form.popups).map((p) => ({ id: p.id, name: p.name })),
+    ...(form.commands ?? []).map((m) => ({ id: m.id, name: m.name })),
+    ...(form.popups ?? []).map((p) => ({ id: p.id, name: p.name })),
   ];
 }
 
@@ -1836,7 +1826,7 @@ export function eventObjects(
           ...(extra ? { extra } : {}),
         };
       }),
-    ...commandObjects(doc.commands).map(
+    ...(doc.commands ?? []).map(
       (m): EventObject => ({
         name: m.name,
         events: ["Run"],

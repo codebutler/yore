@@ -190,6 +190,47 @@ export async function run() {
       );
       assert(!payload.html.includes("Showing an excerpt"), "clipboard omits presentation notice");
     }
+    let failedCutDeleted = false;
+    const large = "x".repeat(2_000_000);
+    const largeRoot = {
+      nodeType: 11,
+      namespace: null,
+      attributes: {},
+      childNodes: [
+        {
+          nodeType: 1,
+          tagName: "P",
+          namespace: "http://www.w3.org/1999/xhtml",
+          attributes: {},
+          childNodes: [
+            { nodeType: 3, namespace: null, attributes: {}, childNodes: [], data: large },
+          ],
+        },
+      ],
+    };
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { write: () => Promise.reject(new Error("clipboard refused")) },
+    });
+    try {
+      await writeRichClipboard(
+        {
+          cutInput: async (write) => {
+            await write(
+              { root: largeRoot, offsetText: large, revision: 1 },
+              new AbortController().signal,
+            );
+            failedCutDeleted = true;
+          },
+        },
+        editor,
+        true,
+      );
+      throw new Error("refused cut incorrectly succeeded");
+    } catch (error) {
+      assert(String(error).includes("clipboard refused"), "clipboard refusal reaches cut owner");
+    }
+    assert(!failedCutDeleted, "failed asynchronous clipboard write must not delete selection");
   } finally {
     wrapper.remove();
     if (oldClipboard) Object.defineProperty(navigator, "clipboard", oldClipboard);

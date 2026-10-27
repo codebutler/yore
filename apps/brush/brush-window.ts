@@ -2,7 +2,6 @@
 // cursor canvases plus resize affordances are regular toolkit widgets composed
 // into the view's canvas Box. Artwork uses Painter and copied pixel values.
 
-import type { KeySample } from "../../sdk/platform/input.ts";
 import type { PointerSample } from "../../sdk/gui/toolkit.ts";
 import {
   Artboard,
@@ -20,7 +19,7 @@ import {
   claimCanvasDrawing,
   type CanvasDrawing,
 } from "../../sdk/gui/canvas-surface.ts";
-import { createHistory, historyKeydown, type HistoryLabel } from "../../sdk/lib/history.ts";
+import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 import {
@@ -47,7 +46,6 @@ import {
   SHARE_H,
   MIN_CANVAS_DIM,
   MAX_CANVAS_DIM,
-  TOOL_KEYS,
 } from "./brush-model.ts";
 
 // The semantic window handle as Brush uses it. Document policy state is
@@ -127,7 +125,6 @@ export interface BrushDriver {
   setBg(hex: string): void;
   swapColors(): void;
   clearAll(): void;
-  onKey(k: KeySample): boolean;
   flushSave(): Promise<void>;
   scheduleSave(): void;
   loadInto(): Promise<void>;
@@ -739,22 +736,6 @@ export function createBrushDriver(
     setBg(t);
   }
 
-  function onKey(k: KeySample): boolean {
-    if (k.inText) return false;
-    if (k.meta || k.ctrl) return historyKeydown(entry.history!, k) ? true : false;
-    if (k.alt) return false;
-    const key = k.key.toLowerCase();
-    if (TOOL_KEYS[key]) {
-      setTool(TOOL_KEYS[key]);
-      return true;
-    }
-    if (key === "delete" || key === "backspace") {
-      clearAll();
-      return true;
-    }
-    return false;
-  }
-
   // ── collab canvas prep (share.ts drives status through these) ────────────
   function snapshot(): Promise<string> {
     return Promise.resolve(encodeBrushSurface(currentBase()));
@@ -780,6 +761,7 @@ export function createBrushDriver(
   }
 
   function onShareStart(mod: BrushShareModule): void {
+    view.setSharing(true);
     clearCursors(backingWidth, backingHeight);
     if (cursors.parent !== artwork) artwork.child(cursors);
     mod.startCursorLoop(entry, cursors);
@@ -788,6 +770,7 @@ export function createBrushDriver(
     mod.stopCursorLoop(entry, cursors);
     entry.shareMod = null;
     entry.readOnly = false;
+    view.setSharing(false);
     cursors.setHidden(true);
     try {
       entry.shareInfo?.close();
@@ -831,31 +814,6 @@ export function createBrushDriver(
     else if (p.phase === "cancel") onPointerCancel(p);
   });
   base.onRightClick(() => ({ type: "prevent-default" }));
-  // The semantic Window already owns the active-window key route. Adapt its
-  // narrower key value to Brush's shared history sample without crossing back
-  // to a native event or an opaque DOM handle.
-  entry.win.onKey((k) => {
-    if (
-      onKey({
-        kind: "down",
-        key: k.key,
-        code: "",
-        keyCode: 0,
-        location: 0,
-        repeat: false,
-        shift: k.shift,
-        alt: k.alt,
-        ctrl: k.ctrl,
-        meta: k.meta,
-        inText: k.inText,
-        composing: false,
-        preventDefault: k.preventDefault,
-        consume: k.preventDefault,
-      })
-    )
-      k.consume();
-  });
-
   const ready = (async () => {
     // Mount completion makes both drawing surfaces ready.
     // CanvasDrawing resolves the current mounted backing on every operation,
@@ -892,7 +850,6 @@ export function createBrushDriver(
     setBg,
     swapColors,
     clearAll,
-    onKey,
     flushSave,
     scheduleSave,
     loadInto,

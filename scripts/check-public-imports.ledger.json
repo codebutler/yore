@@ -17,7 +17,6 @@
   "apps/archiver/store.ts -> sdk/system/files/internal/type-detect.ts",
   "apps/atlas/data-source.ts -> sdk/platform/storage.ts",
   "apps/atlas/data-source.ts -> sdk/system/packages/internal/gz.ts",
-  "apps/brush/brush-window.ts -> sdk/platform/input.ts",
   "apps/brush/brush-window.ts -> sdk/system/windows/internal/window-instance.ts",
   "apps/brush/index.ts -> sdk/platform/vendors/pdf-export.ts",
   "apps/brush/index.ts -> sdk/system/windows/internal/window-instance.ts",

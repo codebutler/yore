@@ -53,11 +53,6 @@ export const SIZES: SizeSpec[] = [
   { size: 8, bar: 9, label: "Extra thick" },
 ];
 
-// Single-key tool shortcuts (no modifier), matching the classic onKey switch.
-export const TOOL_KEYS: Record<string, string> = Object.fromEntries(
-  TOOLS.map((t) => [t.shortcut.toLowerCase(), t.id]),
-);
-
 const TOOL_LABELS: Record<string, string> = Object.fromEntries(TOOLS.map((t) => [t.id, t.label]));
 
 export function toolLabel(tool: string): string {

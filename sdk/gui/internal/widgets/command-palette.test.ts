@@ -70,7 +70,13 @@ test("push, back, back at root is a no-op", () => {
     // ← and Backspace on an empty field do nothing at the root either.
     host.keyboard.dispatch(key("ArrowLeft"));
     expect(palette.depth()).toBe(1);
+    // The curated list chooses no row: Enter does nothing until the user arrows.
+    expect(palette.entries().some((entry) => entry.chosen)).toBe(false);
+    host.keyboard.dispatch(key("Enter"));
+    expect(palette.depth()).toBe(1);
+    expect(palette.lifecycle).toBe("mounted");
     // Enter on a row that opens pushes its list, with a back row.
+    host.keyboard.dispatch(key("ArrowDown"));
     host.keyboard.dispatch(key("Enter"));
     expect(palette.depth()).toBe(2);
     expect(labels(palette)).toEqual(["Back", "New Card"]);
@@ -78,6 +84,7 @@ test("push, back, back at root is a no-op", () => {
     host.keyboard.dispatch(key("Backspace"));
     expect(palette.depth()).toBe(1);
     // → also opens; the back row pops.
+    host.keyboard.dispatch(key("ArrowDown"));
     host.keyboard.dispatch(key("ArrowRight"));
     expect(palette.depth()).toBe(2);
     palette.pick(0);
@@ -93,6 +100,33 @@ test("push, back, back at root is a no-op", () => {
   }
 });
 
+test("nothing is chosen in the curated list; a query chooses its best match", () => {
+  const { host, open } = fixture(
+    [cmd("edit.undo", "Undo", "Edit"), cmd("window.close", "Close", "Window")],
+    [],
+  );
+  ran.length = 0;
+  try {
+    const palette = open();
+    expect(palette.entries().some((entry) => entry.chosen)).toBe(false);
+    // An accidental Enter on open runs nothing.
+    host.keyboard.dispatch(key("Enter"));
+    expect(ran).toEqual([]);
+    expect(palette.lifecycle).toBe("mounted");
+    // Typing chooses the best match, and Enter runs it.
+    palette.type("clo");
+    expect(palette.entries()[0]!.chosen).toBe(true);
+    // Clearing the query goes back to no choice.
+    palette.type("");
+    expect(palette.entries().some((entry) => entry.chosen)).toBe(false);
+    palette.type("clo");
+    host.keyboard.dispatch(key("Enter"));
+    expect(ran).toEqual(["window.close"]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
 test("a pushed list, a popped one and a new query start at the top", () => {
   const card = cmd("card", "Card").submenu([cmd("card.new", "New Card")]);
   const { host, open } = fixture([cmd("window.close", "Close", "Window"), card], ["card"]);
@@ -103,6 +137,7 @@ test("a pushed list, a popped one and a new query start at the top", () => {
         (command) => command.type === "scroll-to" && command.top === 0 && command.left === 0,
       ).length;
     let before = scrolledTop();
+    host.keyboard.dispatch(key("ArrowDown"));
     host.keyboard.dispatch(key("Enter"));
     expect(palette.depth()).toBe(2);
     expect(scrolledTop()).toBeGreaterThan(before);
@@ -422,6 +457,7 @@ test("clicking a header or a rule leaves the choice where it was", () => {
     const palette = open();
     expect(labels(palette)).toEqual(["Save", "", "Print", "", "Close"]);
     host.keyboard.dispatch(key("ArrowDown"));
+    host.keyboard.dispatch(key("ArrowDown"));
     expect(palette.entries().findIndex((e) => e.chosen)).toBe(2);
     // A press on the rule's row: the list reports it as its change.
     const list = palette.childNodes[0]!.childNodes[0]!.childNodes[1]!;
@@ -473,6 +509,7 @@ test("a search with no prefix takes the plain query; commands move behind >", ()
     expect(labels(palette)).toEqual(["Close"]);
     // A pushed list keeps the commands in the field, and ← goes back to them.
     palette.type(">");
+    host.keyboard.dispatch(key("ArrowDown"));
     host.keyboard.dispatch(key("Enter"));
     expect(palette.depth()).toBe(2);
     expect(labels(palette)).toEqual(["Back", "New Card"]);

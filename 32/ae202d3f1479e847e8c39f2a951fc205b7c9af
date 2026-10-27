@@ -1,0 +1,34 @@
+docs/wren/declarations/gui/commands.wren
+  s_6832e8f142d46c::t_18817fda60c270 183-186,193-196
+sdk/wren/generated/gui/toolkit/Button.ts
+  s_6832e8f142d46c::t_18817fda60c270 87,89
+sdk/wren/generated/gui/commands/Command.ts
+  s_6832e8f142d46c::t_18817fda60c270 192
+docs/wren/SIGNATURES.md
+  s_6832e8f142d46c::t_18817fda60c270 174-175,3373-3374
+sdk/gui/commands.ts
+  s_6832e8f142d46c::t_18817fda60c270 342
+sdk/gui/internal/widgets/button.ts
+  s_6832e8f142d46c::t_18817fda60c270 430-433
+docs/wren/declarations/gui/toolkit.wren
+  s_6832e8f142d46c::t_18817fda60c270 2228,2231-2236
+  s_6832e8f142d46c::t_91bf238c9deab6 2237
+sdk/wren/generated/gui/toolkit/host.ts
+  s_6832e8f142d46c::t_18817fda60c270 1457-1458
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32ae202d3f1479e847e8c39f2a951fc205b7c9af",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

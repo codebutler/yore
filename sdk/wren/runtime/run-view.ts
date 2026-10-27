@@ -60,7 +60,6 @@ import {
 } from "./layout.ts";
 import { applyFlow, flowHost, gridSpan, placedHost } from "./flow-host.ts";
 
-
 export interface RunControl {
   /** The control as it was when Run began (or as code made it with new());
    *  `name`/`type`/`id` never change. A control made at run time has no

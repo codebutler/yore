@@ -8,6 +8,10 @@ import { RecordingRenderer } from "../widget-kernel.ts";
 import { Box } from "./widgets/box.ts";
 import { Button } from "./widgets/button.ts";
 import { Input } from "./widgets/input.ts";
+import { Link } from "./widgets/link.ts";
+import { CodeEditor } from "./widgets/code-editor.ts";
+import { RichTextEditor } from "./widgets/rich-text-editor.ts";
+import { recordingEnvironment } from "../test-environment.ts";
 
 function renderer() {
   return new RecordingRenderer({
@@ -92,6 +96,36 @@ test("a focused button keeps its own Enter; a multi-line field types a new line"
   inputs.key(key("Enter", { inText: true, inMultilineText: true }));
   expect(clicks).toEqual(["other"]);
   mounted.dispose();
+});
+
+test("Enter on a focused Link opens it instead of pressing Default", () => {
+  const { environment, renderer, links } = recordingEnvironment();
+  const clicks: string[] = [];
+  const link = new Link("yore:help", "Help");
+  const ok = new Button("OK").defaultButton(true).onClick(() => void clicks.push("ok"));
+  environment.mount(new Box().children([link, ok]));
+  const inputs = renderer.mounts[0]!.inputs;
+  inputs.observeFocus({ id: link.id, focused: true });
+  inputs.key(key("Enter"));
+  expect(links).toEqual(["yore:help"]);
+  expect(clicks).toEqual([]);
+  environment.dispose();
+});
+
+test("CodeEditor and RichTextEditor keep Enter and Shift+Enter", () => {
+  for (const editor of [new CodeEditor(), new RichTextEditor()]) {
+    const clicks: string[] = [];
+    const ok = new Button("OK").defaultButton(true).onClick(() => void clicks.push("ok"));
+    const root = new Box().children([editor, ok]);
+    const r = renderer();
+    const mounted = root.mount(r, "form");
+    const inputs = r.mounts[0]!.inputs;
+    inputs.observeFocus({ id: editor.id, focused: true });
+    inputs.key(key("Enter", { inText: true, inMultilineText: true }));
+    inputs.key(key("Enter", { inText: true, inMultilineText: true, shift: true }));
+    expect(clicks).toEqual([]);
+    mounted.dispose();
+  }
 });
 
 test("a chord, a repeat or a disabled default button presses nothing", () => {

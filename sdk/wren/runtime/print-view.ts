@@ -28,13 +28,7 @@ import {
   type ControlRegistry,
 } from "./controls/registry.ts";
 import { formFrameLook } from "./form-chrome.ts";
-import {
-  flowOfControl,
-  parentMap,
-  slotOf,
-  stateLooksOf,
-  type FormDoc,
-} from "./form-model.ts";
+import { flowOfControl, parentMap, slotOf, stateLooksOf, type FormDoc } from "./form-model.ts";
 
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
 import { anchoredRect, effectiveAnchors, modesOf, realizedModes } from "./layout.ts";

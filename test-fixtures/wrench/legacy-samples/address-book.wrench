@@ -437,6 +437,9 @@ forms:
         // edited contact back (close() alone is Cancel: null).
         formLoad(e as FormLoadEvent) {
           var arg = e.arg
+          nameLabel.labelFor(nameText)
+          phoneLabel.labelFor(phoneText)
+          emailLabel.labelFor(emailText)
           this.title = arg["title"]
           nameText.value = arg["contact"]["name"]
           phoneText.value = arg["contact"]["phone"]

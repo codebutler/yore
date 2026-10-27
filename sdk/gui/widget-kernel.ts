@@ -569,6 +569,7 @@ export interface WidgetRoot {
   editing(id: WidgetId, request: EditingRequest): EditingPresentation;
   selectInputLead(selected: boolean): void;
   pressAccessKey(key: string): boolean;
+  pressWindowAction(action: "default" | "cancel"): boolean;
   /** True when cancellation can run a focus or editor callback. */
   cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): boolean;
   admitSubtrees(nodes: readonly WidgetNode[]): void;
@@ -4398,7 +4399,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     let action: "default" | "cancel";
     if (input.key === "Enter") {
       if (input.inMultilineText) return null;
-      if (focused !== null && this.#find(focused)?.kind === "button") return null;
+      if (focused !== null && ["button", "link"].includes(this.#find(focused)?.kind ?? ""))
+        return null;
       action = "default";
     } else if (input.key === "Escape") {
       if (this.#tabEscapeArmed !== null) return null;

@@ -2891,7 +2891,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     fire(f, null, type, formSample(f, type, { e: sample }, extra));
   }
 
-
   /** Every key stroke in a run window, after the focused control's host
    *  reported which control it came up through. A KeyDown with a handler may
    *  be HELD (run-bridge's holdKey): consumed now, and its default applied

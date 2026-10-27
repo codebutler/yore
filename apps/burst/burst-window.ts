@@ -72,7 +72,7 @@ import {
   type WindowKeySample,
 } from "../../sdk/gui/toolkit.ts";
 import { measureImage } from "../../sdk/platform/canvas.ts";
-import { createHistory, historyKeydown, type HistoryLabel } from "../../sdk/lib/history.ts";
+import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, readBlob, writeById, isWritablePath } from "../../sdk/system/files.ts";
 import { promptDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
@@ -180,6 +180,13 @@ export interface BurstDriver {
   toggleSnap(): void;
   placeImage(): void;
   exitSymbolEdit(): void;
+  deleteSelection(): void;
+  groupSelection(): void;
+  ungroupSelection(): void;
+  reorderSelection(where: "up" | "down" | "front" | "back"): void;
+  selectAll(): void;
+  undo(): void;
+  redo(): void;
   /** An Artboard handle drag proposing a new document size. */
   resizeDoc(change: {
     width: number;
@@ -249,6 +256,27 @@ export function createBurstDriver(
     },
     exitSymbolEdit() {
       exitSymbolEdit(entry);
+    },
+    deleteSelection() {
+      if (!entry.readOnly) deleteSelection(entry);
+    },
+    groupSelection() {
+      if (!entry.readOnly) groupSelection(entry);
+    },
+    ungroupSelection() {
+      if (!entry.readOnly) ungroupSelection(entry);
+    },
+    reorderSelection(where) {
+      if (!entry.readOnly) reorderSelection(entry, where);
+    },
+    selectAll() {
+      if (!entry.readOnly) selectAll(entry);
+    },
+    undo() {
+      if (!entry.readOnly) entry.history?.undo();
+    },
+    redo() {
+      if (!entry.readOnly) entry.history?.redo();
     },
     resizeDoc({ width, height, phase }) {
       // The outline previews; the status bar reads the proposal out (Brush's
@@ -398,6 +426,8 @@ function renderAll(entry: BurstEntry): void {
 function renderCanvasOnly(entry: BurstEntry): void {
   entry.view.setDocSize(entry.doc.width, entry.doc.height);
   entry.view.setDocResizable(!entry.readOnly);
+  entry.view.setEditable(!entry.readOnly);
+  entry.view.setHistoryState(!!entry.history?.canUndo(), !!entry.history?.canRedo());
   const surface = createVectorSurface();
   renderDoc(surface, entry.doc);
   if (entry.pen) {
@@ -1239,6 +1269,19 @@ function ungroupSelection(entry: BurstEntry): void {
   scheduleSave(entry);
 }
 
+function selectAll(entry: BurstEntry): void {
+  const ids: BurstId[] = [];
+  for (const layer of entry.doc.layers) {
+    if (!layer.visible || layer.locked) continue;
+    for (const o of layer.objects) ids.push(o.id);
+  }
+  setSelection(entry, ids);
+}
+
+// What stays a key. Tools, Delete, Group and the arrange set are `burst.*`
+// commands, and Select All, Undo and Redo are the canvas's edit operations
+// (view.ts); arrow nudges, the pen's Enter/Escape and Escape (leave a symbol,
+// deselect) have no command.
 function onKey(entry: BurstEntry, e: WindowKeySample): boolean {
   if (e.inText) return false;
   if (entry.symbolEdit && e.key === "Escape") {
@@ -1246,34 +1289,7 @@ function onKey(entry: BurstEntry, e: WindowKeySample): boolean {
     return true;
   }
   if (entry.readOnly) return false;
-  if (e.meta || e.ctrl) {
-    if (historyKeydown(entry.history!, e)) return true;
-    const k = e.key.toLowerCase();
-    if (k === "]") {
-      reorderSelection(entry, e.shift ? "front" : "up");
-      return true;
-    }
-    if (k === "[") {
-      reorderSelection(entry, e.shift ? "back" : "down");
-      return true;
-    }
-    if (k === "a") {
-      const ids: BurstId[] = [];
-      for (const layer of entry.doc.layers) {
-        if (!layer.visible || layer.locked) continue;
-        for (const o of layer.objects) ids.push(o.id);
-      }
-      setSelection(entry, ids);
-      return true;
-    }
-    if (k === "g") {
-      if (e.shift) ungroupSelection(entry);
-      else groupSelection(entry);
-      return true;
-    }
-    return false;
-  }
-  if (e.alt) return false;
+  if (e.meta || e.ctrl || e.alt) return false;
   if (e.key.startsWith("Arrow") && entry.selectedIds.size) {
     const step = e.shift ? 10 : 1;
     const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
@@ -1292,45 +1308,9 @@ function onKey(entry: BurstEntry, e: WindowKeySample): boolean {
       return true;
     }
   }
-  switch (e.key) {
-    case "Delete":
-    case "Backspace":
-      deleteSelection(entry);
-      return true;
-    case "Escape":
-      if (entry.selectedIds.size) {
-        selectObject(entry, null);
-        return true;
-      }
-      return false;
-    case "v":
-    case "V":
-      setTool(entry, "select");
-      return true;
-    case "r":
-    case "R":
-      setTool(entry, "rect");
-      return true;
-    case "o":
-    case "O":
-      setTool(entry, "ellipse");
-      return true;
-    case "l":
-    case "L":
-      setTool(entry, "line");
-      return true;
-    case "p":
-    case "P":
-      setTool(entry, "pen");
-      return true;
-    case "a":
-    case "A":
-      setTool(entry, "subselect");
-      return true;
-    case "t":
-    case "T":
-      setTool(entry, "text");
-      return true;
+  if (e.key === "Escape" && entry.selectedIds.size) {
+    selectObject(entry, null);
+    return true;
   }
   return false;
 }

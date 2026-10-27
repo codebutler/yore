@@ -32,16 +32,18 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   type ArtboardResize,
+  type EditOperation,
   type ShareStatusInfo,
   type ToolPaletteItem,
   type Widget,
   type Window,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 
 // Tool ids match the classic data-tool values / setTool names. Icons are bare
 // px- names, the same sprites the classic template used. The shortcuts are
-// bound in burst-window.ts's onKey; the palette only shows them.
+// the `burst.tool-<id>` commands' plain-letter chords; the palette only shows them.
 const TOOLS: ToolPaletteItem[] = [
   { id: "select", icon: "cursor", label: "Select", shortcut: "V" },
   { id: "rect", icon: "square", label: "Rectangle", shortcut: "R" },
@@ -86,6 +88,20 @@ export interface BurstViewOpts {
   onSnapToggle: () => void;
   onPlace: () => void;
   onExitSymbol: () => void;
+  /** Delete the selected objects. */
+  onDelete: () => void;
+  onGroup: () => void;
+  onUngroup: () => void;
+  /** Move the selection in the stacking order. */
+  onReorder: (where: "up" | "down" | "front" | "back") => void;
+  /** Select every object on the visible, unlocked layers. */
+  onSelectAll: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  /** Start or stop YoreLink sharing. */
+  onShare: () => void;
+  /** A joining peer's window cannot start a share of its own. */
+  canShare: boolean;
   onShareStatusClick: () => void;
   /** An Artboard handle drag — preview/commit/cancel of a new document size. */
   onDocResize: (change: ArtboardResize) => void;
@@ -106,6 +122,12 @@ export interface BurstViewHandle {
   layerToolsHost: Box;
   setActiveTool(tool: string): void;
   setSnap(on: boolean): void;
+  /** A read-only (peer) window edits nothing: its editing commands grey out. */
+  setEditable(on: boolean): void;
+  /** What the current history can undo and redo (the canvas's Edit commands). */
+  setHistoryState(canUndo: boolean, canRedo: boolean): void;
+  /** Keep the YoreLink command's label in step with whether the document is shared. */
+  setSharing(on: boolean): void;
   setStatus(text: string): void;
   setCoords(text: string): void;
   /** null clears the banner; a symbol name shows "Editing symbol: <name>". */
@@ -125,6 +147,91 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   const coordsText = signal("");
   const editName = signal("");
   const docSize = signal({ width: 480, height: 320 });
+  const editable = signal(true);
+  const canUndo = signal(false);
+  const canRedo = signal(false);
+  const sharing = signal(false);
+
+  // ── Commands ──────────────────────────────────────────────────────────────
+  // One per tool (a plain letter, so it never fires while typing), Place Image,
+  // Snap, the arrange set and Delete. The Tools panel below stays the picker;
+  // it and the commands drive the same tool. A peer's read-only window greys
+  // the editing ones out. Shifted brackets arrive as "}" and "{" on a US
+  // layout, so each shifted bracket chord has its produced character as well.
+  const editableNow = computed(() => editable.get());
+  const toolCommands = TOOLS.map((tool) => {
+    const command = new Command(`burst.tool-${tool.id}`, tool.label)
+      .icon(tool.icon)
+      .group("Tools")
+      .bindChecked(computed(() => activeTool.get() === tool.id))
+      .bindEnabled(editableNow)
+      .onRun(() => opts.onToolPick(tool.id));
+    return tool.shortcut ? command.shortcut(tool.shortcut.toLowerCase()) : command;
+  });
+  const placeCommand = new Command("burst.place-image", "Place Image…")
+    .icon("image")
+    .group("Insert")
+    .bindEnabled(editableNow)
+    .onRun(() => opts.onPlace());
+  const snapCommand = new Command("burst.snap", "Snap to Pixel Grid")
+    .icon("wrench-align-grid")
+    .group("View")
+    .bindChecked(snap)
+    .onRun(() => opts.onSnapToggle());
+  const arrange = (
+    id: string,
+    label: string,
+    icon: string,
+    chords: [string, ...string[]],
+    run: () => void,
+  ): Command =>
+    new Command(`burst.${id}`, label)
+      .icon(icon)
+      .group("Arrange")
+      .shortcut(...chords)
+      .bindEnabled(editableNow)
+      .onRun(run);
+  const arrangeCommands = [
+    arrange("group", "Group", "box", ["mod+g"], () => opts.onGroup()),
+    arrange("ungroup", "Ungroup", "shapes", ["mod+shift+g"], () => opts.onUngroup()),
+    arrange("bring-forward", "Bring Forward", "arrow-up", ["mod+]"], () => opts.onReorder("up")),
+    arrange("send-backward", "Send Backward", "arrow-down", ["mod+["], () =>
+      opts.onReorder("down"),
+    ),
+    arrange("bring-to-front", "Bring to Front", "arrow-bar-up", ["mod+shift+]", "mod+}"], () =>
+      opts.onReorder("front"),
+    ),
+    arrange("send-to-back", "Send to Back", "arrow-bar-down", ["mod+shift+[", "mod+{"], () =>
+      opts.onReorder("back"),
+    ),
+  ];
+  const deleteCommand = new Command("burst.delete", "Delete")
+    .icon("trash")
+    .group("Arrange")
+    .shortcut("delete", "backspace")
+    .bindEnabled(editableNow)
+    .onRun(() => opts.onDelete());
+  const shareCommand = new Command("burst.share", "YoreLink…")
+    .icon("handshake")
+    .group("Share")
+    .enabled(opts.canShare)
+    .onRun(() => opts.onShare());
+  effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  for (const command of [
+    ...toolCommands,
+    placeCommand,
+    snapCommand,
+    ...arrangeCommands,
+    deleteCommand,
+    shareCommand,
+  ])
+    window.addCommand(command);
+  // The one row the titlebar menu appended (its View rows are the dock's
+  // `view.panel.*` commands, reached through search and All Commands).
+  window.titleCommands(["burst.share"]);
+  // A fresh Burst draws no toolbar strip: its tools live in the Tools panel and
+  // its commands in the title palette. Show Toolbar or Customize Toolbar… adds one.
+  window.toolbar([], { id: "main" });
 
   // ── Tool palette (the Tools panel): the tools, then Place image + Snap ────
   const toolbox = new ToolPalette({ label: "Tools", views: { persistKey: "burst.tools" } })
@@ -169,6 +276,26 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
 
   // ── Center (the artboard) and the dockable panels ─────────────────────────
   const canvas = new VectorCanvas();
+  // Select All, Undo and Redo while the canvas has the focus; the document
+  // window's history answers Undo and Redo elsewhere. Both are the same
+  // history, and an Edit command goes to exactly one of them.
+  canvas
+    .bindEditOperations(
+      computed(() => {
+        const operations: EditOperation[] = [];
+        if (!editable.get()) return operations;
+        operations.push("select-all");
+        if (canUndo.get()) operations.push("undo");
+        if (canRedo.get()) operations.push("redo");
+        return operations;
+      }),
+    )
+    .onEditCommand((operation) => {
+      if (!editable.get()) return;
+      if (operation === "select-all") opts.onSelectAll();
+      else if (operation === "undo") opts.onUndo();
+      else if (operation === "redo") opts.onRedo();
+    });
   const host = () => new Box().flexCol().items("stretch").grow().minH(0);
   const propsHost = host();
   const layersHost = host();
@@ -238,6 +365,12 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     layerToolsHost,
     setActiveTool: (tool) => activeTool.set(tool),
     setSnap: (on) => snap.set(on),
+    setEditable: (on) => editable.set(on),
+    setHistoryState: (undo, redo) => {
+      canUndo.set(undo);
+      canRedo.set(redo);
+    },
+    setSharing: (on) => sharing.set(on),
     setStatus: (text) => statusText.set(text),
     setCoords: (text) => coordsText.set(text),
     setEditBanner: (name) => editName.set(name ? `Editing symbol: ${name}` : ""),

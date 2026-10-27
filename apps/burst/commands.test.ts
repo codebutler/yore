@@ -1,0 +1,240 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { Box, Input, Window } from "../../sdk/gui/toolkit.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { buildBurstView, type BurstViewOpts } from "./view.ts";
+
+function recordingWindow(renderer = new RecordingRenderer()): Window {
+  const root = new Window({ frame: { name: "burst-commands", noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, "burst-commands");
+  root.own(() => mounted.unmount());
+  windowSystem(root).reveal(false);
+  return root;
+}
+
+function opts(calls: string[] = [], over: Partial<BurstViewOpts> = {}): BurstViewOpts {
+  return {
+    onToolPick: (tool) => calls.push(`tool:${tool}`),
+    onSnapToggle: () => calls.push("snap"),
+    onPlace: () => calls.push("place"),
+    onExitSymbol: () => calls.push("exit-symbol"),
+    onDelete: () => calls.push("delete"),
+    onGroup: () => calls.push("group"),
+    onUngroup: () => calls.push("ungroup"),
+    onReorder: (where) => calls.push(`reorder:${where}`),
+    onSelectAll: () => calls.push("select-all"),
+    onUndo: () => calls.push("undo"),
+    onRedo: () => calls.push("redo"),
+    onShare: () => calls.push("share"),
+    canShare: true,
+    onShareStatusClick() {},
+    onDocResize() {},
+    docMin: 16,
+    docMax: 4096,
+    historyPanel: () => new Box(),
+    ...over,
+  };
+}
+
+function press(renderer: RecordingRenderer, id: number, key: string, mods = {}, inText = false) {
+  return renderer.emit({
+    type: "key",
+    id,
+    kind: "down",
+    inText,
+    key,
+    code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
+    modifiers: { shift: false, ctrl: false, meta: false, alt: false, ...mods },
+    repeat: false,
+    composing: false,
+  });
+}
+
+const TOOL_CHORDS: Record<string, string | undefined> = {
+  select: "v",
+  rect: "r",
+  ellipse: "o",
+  line: "l",
+  pen: "p",
+  subselect: "a",
+  text: "t",
+  slice: undefined,
+};
+
+const COMMAND_IDS = [
+  ...Object.keys(TOOL_CHORDS).map((id) => `burst.tool-${id}`),
+  "burst.place-image",
+  "burst.snap",
+  "burst.group",
+  "burst.ungroup",
+  "burst.bring-forward",
+  "burst.send-backward",
+  "burst.bring-to-front",
+  "burst.send-to-back",
+  "burst.delete",
+  "burst.share",
+];
+
+test("Burst declares its commands, a title list and an empty default toolbar", () => {
+  const view = buildBurstView(recordingWindow(), opts());
+  const win = view.root;
+  const ids = win.commands().map((c) => c.id);
+  for (const id of COMMAND_IDS) expect(ids).toContain(id);
+  expect(win.getTitleCommands()).toEqual(["burst.share"]);
+  // A fresh Burst draws no toolbar strip.
+  expect(win.toolbarEntries()).toEqual([]);
+  for (const [tool, chord] of Object.entries(TOOL_CHORDS)) {
+    const command = win.command(`burst.tool-${tool}`)!;
+    expect(command.getGroup()).toBe("Tools");
+    expect(command.getShortcuts()).toEqual(chord ? [chord] : []);
+  }
+  expect(win.command("burst.place-image")?.getLabel()).toBe("Place Image…");
+  expect(win.command("burst.snap")?.getLabel()).toBe("Snap to Pixel Grid");
+  expect(win.command("burst.snap")?.isChecked()).toBe(true);
+  expect(win.command("burst.group")?.getShortcuts()).toEqual(["mod+g"]);
+  expect(win.command("burst.ungroup")?.getShortcuts()).toEqual(["mod+shift+g"]);
+  expect(win.command("burst.bring-forward")?.getShortcuts()).toEqual(["mod+]"]);
+  expect(win.command("burst.send-backward")?.getShortcuts()).toEqual(["mod+["]);
+  expect(win.command("burst.bring-to-front")?.getShortcuts()[0]).toBe("mod+shift+]");
+  expect(win.command("burst.send-to-back")?.getShortcuts()[0]).toBe("mod+shift+[");
+  expect(win.command("burst.delete")?.getShortcuts()).toEqual(["delete", "backspace"]);
+});
+
+test("no titlebar menu is left in Burst's sources", () => {
+  const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+  expect(source).not.toContain("extraMenuItems");
+  expect(source).not.toContain("titleMenu");
+  expect(source).not.toContain("win.menu(");
+  expect(source).not.toContain("viewMenuItems");
+});
+
+test("a guest window has no titlebar menu; its View rows are the dock's panel commands", () => {
+  const view = buildBurstView(recordingWindow(), opts([], { canShare: false }));
+  const win = view.root;
+  expect(win.getMenu()).toBeNull();
+  const ids = win.commands().map((c) => c.id);
+  for (const panel of ["tools", "props", "layers", "history"])
+    expect(ids).toContain(`view.panel.${panel}`);
+  expect(ids).toContain("view.reset-layout");
+  expect(win.command("burst.share")?.isEnabled()).toBe(false);
+  expect(ids.some((id) => id.startsWith("doc."))).toBe(false);
+  expect(win.command("burst.tool-rect")).toBeDefined();
+});
+
+test("the tool toggles follow the tool, and Snap follows the snap setting", () => {
+  const view = buildBurstView(recordingWindow(), opts());
+  const win = view.root;
+  const checked = () =>
+    Object.keys(TOOL_CHORDS).filter((t) => win.command(`burst.tool-${t}`)?.isChecked());
+  expect(checked()).toEqual(["select"]);
+  view.setActiveTool("pen");
+  expect(checked()).toEqual(["pen"]);
+  view.setSnap(false);
+  expect(win.command("burst.snap")?.isChecked()).toBe(false);
+});
+
+test("each letter picks its tool once, but not while typing", () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const input = new Input();
+  const view = buildBurstView(recordingWindow(renderer), opts(calls));
+  view.root.child(input);
+  for (const [tool, key] of Object.entries(TOOL_CHORDS)) {
+    if (!key) continue;
+    calls.length = 0;
+    const response = press(renderer, view.canvas.id, key);
+    expect(calls).toEqual([`tool:${tool}`]);
+    expect(response).toMatchObject({ type: "consume" });
+  }
+  // The same letters typed into the text tool's field are text, not tools.
+  calls.length = 0;
+  for (const key of ["v", "r", "o", "l", "p", "a", "t"]) press(renderer, input.id, key, {}, true);
+  expect(calls).toEqual([]);
+});
+
+test("Group, Ungroup and the arrange chords each run once", () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const view = buildBurstView(recordingWindow(renderer), opts(calls));
+  const id = view.canvas.id;
+  const cases: Array<[string, Record<string, boolean>, string]> = [
+    ["g", { ctrl: true }, "group"],
+    ["g", { ctrl: true, shift: true }, "ungroup"],
+    ["]", { ctrl: true }, "reorder:up"],
+    ["[", { meta: true }, "reorder:down"],
+    ["]", { ctrl: true, shift: true }, "reorder:front"],
+    ["}", { ctrl: true, shift: true }, "reorder:front"],
+    ["[", { meta: true, shift: true }, "reorder:back"],
+    ["{", { meta: true, shift: true }, "reorder:back"],
+  ];
+  for (const [key, mods, expected] of cases) {
+    calls.length = 0;
+    press(renderer, id, key, mods);
+    expect(calls).toEqual([expected]);
+  }
+});
+
+test("Delete and Backspace delete once, but not while typing", () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const input = new Input();
+  const view = buildBurstView(recordingWindow(renderer), opts(calls));
+  view.root.child(input);
+  press(renderer, view.canvas.id, "Delete");
+  expect(calls).toEqual(["delete"]);
+  calls.length = 0;
+  press(renderer, view.canvas.id, "Backspace");
+  expect(calls).toEqual(["delete"]);
+  calls.length = 0;
+  press(renderer, input.id, "Backspace", {}, true);
+  expect(calls).toEqual([]);
+});
+
+test("a read-only window greys the editing commands out and ignores their chords", () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const view = buildBurstView(recordingWindow(renderer), opts(calls));
+  view.setEditable(false);
+  for (const id of COMMAND_IDS.filter((c) => c !== "burst.share" && c !== "burst.snap"))
+    expect(view.root.command(id)?.isEnabled()).toBe(false);
+  press(renderer, view.canvas.id, "r");
+  press(renderer, view.canvas.id, "Delete");
+  press(renderer, view.canvas.id, "g", { ctrl: true });
+  expect(calls).toEqual([]);
+  view.setEditable(true);
+  expect(view.root.command("burst.delete")?.isEnabled()).toBe(true);
+});
+
+test("the canvas declares select-all, undo and redo as edit operations", () => {
+  const calls: string[] = [];
+  const view = buildBurstView(recordingWindow(), opts(calls));
+  expect(view.canvas.getEditOperations()).toEqual(["select-all"]);
+  view.setHistoryState(true, false);
+  expect(view.canvas.getEditOperations()).toEqual(["select-all", "undo"]);
+  view.setHistoryState(true, true);
+  expect(view.canvas.getEditOperations()).toEqual(["select-all", "undo", "redo"]);
+  view.setEditable(false);
+  expect(view.canvas.getEditOperations()).toEqual([]);
+});
+
+test("the keys that stay keys are the only ones left in the key handler", () => {
+  const source = readFileSync(new URL("./burst-window.ts", import.meta.url), "utf8");
+  expect(source).not.toContain("historyKeydown");
+  expect(source).not.toContain('case "Delete"');
+  expect(source).not.toContain('setTool(entry, "rect")');
+  expect(source).toContain("nudgeSelection(entry, dx, dy)");
+});
+
+test("the YoreLink command follows whether the document is shared", () => {
+  const calls: string[] = [];
+  const view = buildBurstView(recordingWindow(), opts(calls));
+  const share = view.root.command("burst.share")!;
+  expect(share.getLabel()).toBe("YoreLink…");
+  share.run();
+  expect(calls).toEqual(["share"]);
+  view.setSharing(true);
+  expect(share.getLabel()).toBe("Stop YoreLink");
+  view.setSharing(false);
+  expect(share.getLabel()).toBe("YoreLink…");
+});

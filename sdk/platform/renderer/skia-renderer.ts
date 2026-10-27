@@ -143,7 +143,11 @@ import {
   pictureCachingEnabled,
 } from "./skia-picture-debug.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
-import { windowWorkDeferred } from "../window-work.ts";
+import {
+  onWindowPresentationResumed,
+  windowPresentationHeld,
+  windowWorkDeferred,
+} from "../window-work.ts";
 import { windowBudget } from "../window-budget.ts";
 import { frameDebug, frameDebugUnmount } from "./skia-frame-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
@@ -999,7 +1003,10 @@ export class SkiaTree {
       this.#pictureMisses = 0;
       this.#pictureInputs = null;
     }
-    if (windowWorkDeferred(this.scene.rootId) && this.cachedPicture) {
+    if (
+      (windowWorkDeferred(this.scene.rootId) || windowPresentationHeld(this.scene.rootId)) &&
+      this.cachedPicture
+    ) {
       this.#drawCachedPicture(canvas);
       return;
     }
@@ -2712,6 +2719,7 @@ export class SkiaWidgetRenderer
 {
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
+  readonly #presentationResumes = new Map<SkiaTree, () => void>();
   readonly #videos = new SkiaVideos();
   readonly #degradations: SkiaDegradationReporter;
   #fileDrag: SkiaFileDrag | null = null;
@@ -2872,6 +2880,12 @@ export class SkiaWidgetRenderer
     tree.painter.vectorTextFailed = (id) =>
       this.#degradations.report([skiaPaintDegradation(id, "vector-canvas", "vector-text")]);
     this.#trees.set(admittedRoot.id, tree);
+    this.#presentationResumes.set(
+      tree,
+      onWindowPresentationResumed(admittedRoot.id, () => {
+        if (!tree.stopped) tree.invalidate();
+      }),
+    );
     try {
       tree.syncImages();
       return tree;
@@ -3274,7 +3288,11 @@ export class SkiaWidgetRenderer
           tree.target.scale !== target.scale
         )
           throw new Error("Composed Skia roots must share a surface, engine, and scale");
-        if (windowWorkDeferred(tree.scene.rootId) && tree.cachedPicture) continue;
+        if (
+          (windowWorkDeferred(tree.scene.rootId) || windowPresentationHeld(tree.scene.rootId)) &&
+          tree.cachedPicture
+        )
+          continue;
         const charge = budget.begin(tree.scene.rootId, "paint");
         try {
           this.#observing = "flush";
@@ -8077,6 +8095,8 @@ export class SkiaWidgetRenderer
     // Drag leave callbacks can retire this root again or mount a replacement.
     // Publish retirement before invoking them, then clean up this exact tree.
     tree.stopped = true;
+    this.#presentationResumes.get(tree)?.();
+    this.#presentationResumes.delete(tree);
     if (this.#observing !== null) frameDebugUnmount(tree.scene.rootId, this.#observing);
     this.#cancelFrameMotion(tree);
     if (this.#externalDrop?.tree === tree) {

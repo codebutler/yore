@@ -24,8 +24,10 @@ import { readLocalStorage } from "../../../../platform/storage.ts";
 import { shortcutPlatform } from "../../../../gui/shortcuts.ts";
 import {
   APP_WORKER_DEBUG,
+  APP_WORKER_TRACE_DEBUG,
   wallMs,
   type FrameMirror,
+  type InputRoundTrace,
   type MainMessage,
   type Unsequenced,
   type WindowRef,
@@ -100,6 +102,10 @@ export interface AppWorkerStats {
    *  ms: the part of a hop spent waiting for main (a frame being drawn, a
    *  long task), as against `apply`. The last `SAMPLE_HISTORY`. */
   readonly queueWaits: number[];
+  /** Flag-gated cross-thread input phases, on one wall clock. */
+  readonly inputTraces: Array<
+    InputRoundTrace & { receivedAt: number; applyStart: number; applyEnd: number }
+  >;
   worstApplyMs: number;
   /** Totals over the app's windows: main `apply` time, split into the
    *  kernel's state application and the renderer's flush behind it. */
@@ -189,6 +195,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const { app, context } = options;
   const budget = options.budgetMs ?? APP_WORKER_BUDGET_MS;
   const debug = readLocalStorage(APP_WORKER_DEBUG) === "1";
+  const traceEnabled = readLocalStorage(APP_WORKER_TRACE_DEBUG) === "1";
   const dbg = (...values: unknown[]): void => {
     if (debug) console.log("[apps-worker]", wallMs().toFixed(1), app, ...values);
   };
@@ -203,6 +210,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     hops: [],
     eventHops: [],
     queueWaits: [],
+    inputTraces: [],
     worstApplyMs: 0,
     applyMs: 0,
     patchMs: 0,
@@ -215,7 +223,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   let seq = 0;
   let death: Error | null = null;
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
-  const sentEvents = new Map<number, number>();
+  const sentEvents = new Map<number, { sent: number; window: WindowRef }>();
   const shadows = new Map<WindowRef, ShadowTree>();
   const shadowsByWindow = new Map<Window, ShadowTree>();
   type WindowUpdate = Extract<
@@ -244,7 +252,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       stats.bytesOut += sizeOf(full);
       dbg("main →", full.kind, next);
     }
-    if (full.kind === "events") sentEvents.set(next, wallMs());
+    if (full.kind === "events" || full.kind === "window-key")
+      sentEvents.set(next, { sent: wallMs(), window: full.window });
     return next;
   };
 
@@ -422,6 +431,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
             window: win,
             ref,
             post: postWithRoster,
+            trace: traceEnabled,
             beforeRelay: (tree) => {
               if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
               lastRelayed = tree;
@@ -534,9 +544,16 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       case "patches": {
         const shadow = shadows.get(message.window);
         if (!shadow) return;
-        sample(stats.queueWaits, wallMs() - message.sent);
+        const receivedAt = wallMs();
+        sample(stats.queueWaits, receivedAt - message.sent);
+        const applyStart = wallMs();
         shadow.apply(message.batch, message.controlRevision, message.seq);
-        sample(stats.hops, wallMs() - message.sent);
+        const applyEnd = wallMs();
+        sample(stats.hops, applyEnd - message.sent);
+        if (traceEnabled && message.trace) {
+          stats.inputTraces.push({ ...message.trace, receivedAt, applyStart, applyEnd });
+          if (stats.inputTraces.length > SAMPLE_HISTORY) stats.inputTraces.shift();
+        }
         if (shadow.stats.worstApplyMs > stats.worstApplyMs)
           stats.worstApplyMs = shadow.stats.worstApplyMs;
         stats.applyMs = 0;
@@ -624,7 +641,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         const sent = sentEvents.get(message.handled);
         if (sent !== undefined) {
           sentEvents.delete(message.handled);
-          sample(stats.eventHops, message.ran[1] - sent);
+          sample(stats.eventHops, message.ran[1] - sent.sent);
+          shadows.get(sent.window)?.workerAck(message.handled);
         }
         return;
       }
@@ -758,6 +776,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         window: win,
         ref,
         post: postWithRoster,
+        trace: traceEnabled,
         beforeRelay: (tree) => {
           if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
           lastRelayed = tree;
@@ -791,6 +810,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       death ??= new Error(`${app}'s worker was terminated`);
       for (const waiting of pending.values()) waiting.reject(death);
       pending.clear();
+      sentEvents.clear();
       if (registry.handles.get(app) === handleObject) registry.handles.delete(app);
       for (const shadow of shadows.values()) shadow.dispose();
       staged.clear();

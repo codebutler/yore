@@ -113,6 +113,8 @@
       });
       const first = timeline.length;
       const start = performance.now();
+      const traceStart =
+        globalThis.yoreAppWorkers?.handles.get("glyphs")?.stats.inputTraces.length ?? 0;
       waitingForSelection = true;
       click((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2);
       const dispatched = performance.now();
@@ -125,9 +127,62 @@
         Object.defineProperty(semantics, "selected", { ...original, value });
       else if (original) Object.defineProperty(semantics, "selected", original);
       else Object.defineProperty(semantics, "selected", { value, writable: true });
+      // Let the answer paint before reading the timeline. The sample's
+      // selected setter ran inside ShadowTree.apply; match that exact batch.
+      await new Promise((resolve) => setTimeout(resolve, 50));
       const events = timeline.slice(first);
       const update = events.find((event) => event.kind === "apply" && event.selected);
       const firstDraw = events.find((event) => event.kind === "draw");
+      const selectedWall = changedAt === null ? null : performance.timeOrigin + changedAt;
+      const trace = globalThis.yoreAppWorkers?.handles
+        .get("glyphs")
+        ?.stats.inputTraces.slice(traceStart)
+        .find(
+          (entry) =>
+            selectedWall !== null &&
+            entry.applyStart <= selectedWall &&
+            selectedWall <= entry.applyEnd,
+        );
+      const present = trace
+        ? events.find(
+            (event) =>
+              event.kind === "draw" && performance.timeOrigin + event.end >= trace.applyEnd,
+          )
+        : null;
+      const phase =
+        trace && present
+          ? {
+              inputToRelay: trace.relayAt - (performance.timeOrigin + start),
+              relayToPost: trace.postedAt - trace.relayAt,
+              postToWorker: trace.workerAt - trace.postedAt,
+              workerToFlush: trace.flushAt - trace.workerAt,
+              flushToReceive: trace.receivedAt - trace.flushAt,
+              receiveToApply: trace.applyStart - trace.receivedAt,
+              applyToSelected: selectedWall - trace.applyStart,
+              selectedToApplyEnd: trace.applyEnd - selectedWall,
+              applyEndToPresent: performance.timeOrigin + present.end - trace.applyEnd,
+              inputToPresent:
+                performance.timeOrigin + present.end - (performance.timeOrigin + start),
+            }
+          : null;
+      if (trace && present) {
+        const marks = {
+          input: performance.timeOrigin + start,
+          relay: trace.relayAt,
+          post: trace.postedAt,
+          worker: trace.workerAt,
+          flush: trace.flushAt,
+          receive: trace.receivedAt,
+          applyStart: trace.applyStart,
+          selected: selectedWall,
+          applyEnd: trace.applyEnd,
+          present: performance.timeOrigin + present.end,
+        };
+        for (const [stage, at] of Object.entries(marks))
+          performance.mark(`yore-app-worker:glyphs:${i}:${stage}`, {
+            startTime: at - performance.timeOrigin,
+          });
+      }
       samples.push({
         clickToUpdate: changedAt === null ? null : changedAt - start,
         dispatchMs: dispatched - start,
@@ -138,8 +193,8 @@
           .reduce((sum, event) => sum + event.end - event.start, 0),
         updateApplyMs: update ? update.end - update.start : null,
         order: events.map((event) => event.kind + (event.selected ? "-selected" : "")),
+        trace: trace ? { round: trace.round, ...phase } : null,
       });
-      await new Promise((resolve) => setTimeout(resolve, 50));
     }
   } finally {
     beating = false;
@@ -155,6 +210,30 @@
       ? +values[Math.min(values.length - 1, Math.floor(p * values.length))].toFixed(2)
       : null;
   };
+  const phaseSummary = {};
+  for (const key of [
+    "inputToRelay",
+    "relayToPost",
+    "postToWorker",
+    "workerToFlush",
+    "flushToReceive",
+    "receiveToApply",
+    "applyToSelected",
+    "selectedToApplyEnd",
+    "applyEndToPresent",
+    "inputToPresent",
+  ]) {
+    const values = samples
+      .map((sample) => sample.trace?.[key])
+      .filter((value) => value != null)
+      .sort((a, b) => a - b);
+    phaseSummary[key] = values.length
+      ? {
+          p50: +values[Math.floor(values.length * 0.5)].toFixed(2),
+          p95: +values[Math.floor(values.length * 0.95)].toFixed(2),
+        }
+      : null;
+  }
   return {
     samples: samples.length,
     mode: globalThis.yoreAppWorkers?.handles.get("glyphs") ? "worker" : "main",
@@ -173,6 +252,8 @@
     updateApplyP95: q("updateApplyMs", 0.95),
     firstDrawP50: q("firstDraw", 0.5),
     firstFive: samples.slice(0, 5),
+    traced: samples.filter((sample) => sample.trace).length,
+    phaseSummary,
     env: {
       cores: navigator.hardwareConcurrency,
       dpr: devicePixelRatio,

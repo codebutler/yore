@@ -17,9 +17,11 @@ import { bindMobileHost } from "../../../../platform/mobile.ts";
 import { setShortcutPlatform } from "../../../../gui/shortcuts.ts";
 import {
   APP_WORKER_DEBUG,
+  APP_WORKER_TRACE_DEBUG,
   wallMs,
   type FrameMirror,
   type InitEnvironment,
+  type InputRoundTrace,
   type MainMessage,
   type Unsequenced,
   type WindowRef,
@@ -57,9 +59,15 @@ const scope = self as unknown as {
 
 let seq = 0;
 let debug = false;
+let traceEnabled = false;
+let currentTrace: Omit<InputRoundTrace, "flushAt"> | null = null;
 const post = (message: Unsequenced<WorkerMessage>): number => {
   const next = ++seq;
-  scope.postMessage({ ...message, seq: next } as WorkerMessage);
+  const full =
+    message.kind === "patches" && currentTrace
+      ? { ...message, seq: next, trace: { ...currentTrace, flushAt: wallMs() } }
+      : { ...message, seq: next };
+  scope.postMessage(full as WorkerMessage);
   return next;
 };
 const dbg = (...values: unknown[]): void => {
@@ -339,6 +347,9 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   debug = message.environment.storage.some(
     ([key, value]) => key === APP_WORKER_DEBUG && value === "1",
   );
+  traceEnabled = message.environment.storage.some(
+    ([key, value]) => key === APP_WORKER_TRACE_DEBUG && value === "1",
+  );
   const context = remoteContext(message.app, message.environment.vfsMethods);
   bindSeams(message.environment, context);
   const started = performance.now();
@@ -399,13 +410,21 @@ function handleMessage(message: MainMessage): void {
       const remote = windows.get(message.window);
       const started = wallMs();
       let response: WidgetEventResponse = { type: "ignored" };
-      if (remote)
-        for (const { event, route } of message.events)
-          response = deliverWorkerInput(
-            () => remote.root.deliverEvent(event, route),
-            (error) => console.warn("[apps-worker] input handler aborted", error),
-          );
-      remote?.root.flush();
+      currentTrace =
+        traceEnabled && message.trace
+          ? { round: message.seq, ...message.trace, workerAt: started }
+          : null;
+      try {
+        if (remote)
+          for (const { event, route } of message.events)
+            response = deliverWorkerInput(
+              () => remote.root.deliverEvent(event, route),
+              (error) => console.warn("[apps-worker] input handler aborted", error),
+            );
+        remote?.root.flush();
+      } finally {
+        currentTrace = null;
+      }
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;
     }

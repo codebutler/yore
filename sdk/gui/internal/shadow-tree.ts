@@ -34,6 +34,8 @@ import { WidgetNode, type Dispose, type WindowKeyInfo } from "../widget-kernel.t
 import { chordMatches } from "../view.ts";
 import { parseChord, type Chord } from "../shortcuts.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
+import { holdWindowPresentation } from "../../platform/window-work.ts";
+import { windowFrameNode } from "./window-frame/frame-node.ts";
 import { answerSyncRectRead } from "./app-worker-sync-read.ts";
 import { windowSystem, type Window } from "./widgets/window.ts";
 import {
@@ -58,6 +60,7 @@ export interface ShadowTreeOptions {
   readonly post: ShadowPost;
   /** Preserve one input order across every window owned by a worker. */
   readonly beforeRelay?: (tree: ShadowTree) => void;
+  readonly trace?: boolean;
 }
 
 /** The kinds whose accepted state main's controllers own (§ 4.5). */
@@ -152,11 +155,27 @@ const afterTask = (() => {
   };
 })();
 
+const PRESENTATION_INPUT_EVENTS = new Set<WidgetEvent["type"]>([
+  "press",
+  "context-press",
+  "key",
+  "input",
+  "text-input",
+  "change",
+  "pointer",
+  "wheel",
+  "drag",
+  "scroll",
+]);
+/** Longer than a normal worker round (~6 ms), shorter than one display frame. */
+export const APP_WORKER_PRESENTATION_HOLD_MS = 12;
+
 export class ShadowTree {
   readonly window: Window;
   readonly ref: WindowRef;
   readonly #post: ShadowPost;
   readonly #beforeRelay?: (tree: ShadowTree) => void;
+  readonly #trace: boolean;
   /** The worker's id → main's node (the content root maps to the real Window). */
   readonly #byWorker = new Map<WidgetId, WidgetNode>();
   /** Main's id → the worker's. */
@@ -172,6 +191,15 @@ export class ShadowTree {
   /** Events relayed in the current task, posted together at its end. */
   #pendingEvents: RelayedEvent[] = [];
   #eventsScheduled = false;
+  #inputFlushScheduled = false;
+  #pendingRelayAt: number | null = null;
+  /** Keep the last complete window picture until the worker's input round
+   * finishes, but never longer than one short frame budget. */
+  #presentationHold: Dispose | null = null;
+  #presentationTimer: ReturnType<typeof setTimeout> | null = null;
+  #presentationTimedOut = false;
+  #unpostedInput = false;
+  readonly #inputRounds = new Set<number>();
   #contentId: WidgetId | null = null;
   #disposed = false;
   readonly #cleanups: Dispose[] = [];
@@ -192,6 +220,7 @@ export class ShadowTree {
     this.ref = options.ref;
     this.#post = options.post;
     this.#beforeRelay = options.beforeRelay;
+    this.#trace = options.trace === true;
     this.#relay("change");
     this.#relay("input");
     this.#installWindowKey();
@@ -207,6 +236,8 @@ export class ShadowTree {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#pendingEvents = [];
+    this.#releasePresentationHold();
+    this.#inputRounds.clear();
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this.#byWorker.clear();
     this.#byMain.clear();
@@ -462,6 +493,12 @@ export class ShadowTree {
     if (workerId === undefined) return;
     const route = this.#routeFor(event.id);
     if (!route) return;
+    const interactive = PRESENTATION_INPUT_EVENTS.has(event.type);
+    if (interactive) {
+      if (this.#trace && this.#pendingRelayAt === null) this.#pendingRelayAt = wallMs();
+      this.#unpostedInput = true;
+      this.#beginPresentationHold();
+    }
     this.#beforeRelay?.(this);
     if (event.type === "change" || event.type === "input") this.#observeControls(false);
     this.stats.events++;
@@ -476,6 +513,13 @@ export class ShadowTree {
         }),
       };
     this.#pendingEvents.push({ event: relayed, route });
+    if (interactive && !this.#inputFlushScheduled) {
+      // Interactive callbacks are few and need the worker message before a
+      // browser frame. Visibility observers still use the task boundary to
+      // coalesce thousands of callbacks from one notification task.
+      this.#inputFlushScheduled = true;
+      queueMicrotask(() => this.#postEvents());
+    }
     if (!this.#eventsScheduled) {
       this.#eventsScheduled = true;
       // A task boundary, not a microtask: the browser runs a microtask
@@ -492,10 +536,48 @@ export class ShadowTree {
    *  order and flushes once. */
   #postEvents(): void {
     this.#eventsScheduled = false;
+    this.#inputFlushScheduled = false;
     if (this.#disposed || !this.#pendingEvents.length) return;
     const events = this.#pendingEvents;
     this.#pendingEvents = [];
-    this.#post({ kind: "events", window: this.ref, events });
+    const input = this.#unpostedInput;
+    this.#unpostedInput = false;
+    const trace =
+      input && this.#trace
+        ? { relayAt: this.#pendingRelayAt ?? wallMs(), postedAt: wallMs() }
+        : undefined;
+    this.#pendingRelayAt = null;
+    const seq = this.#post({ kind: "events", window: this.ref, events, trace });
+    if (input) this.#inputRounds.add(seq);
+  }
+
+  #beginPresentationHold(): void {
+    if (this.#presentationHold || this.#presentationTimedOut) return;
+    this.#presentationHold = holdWindowPresentation(windowFrameNode(this.window).id);
+    this.#presentationTimer = setTimeout(() => {
+      this.#presentationTimedOut = true;
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold timed out", this.ref);
+      this.#releasePresentationHold();
+    }, APP_WORKER_PRESENTATION_HOLD_MS);
+    flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold started", this.ref);
+  }
+
+  #releasePresentationHold(): void {
+    if (this.#presentationTimer) clearTimeout(this.#presentationTimer);
+    this.#presentationTimer = null;
+    const release = this.#presentationHold;
+    this.#presentationHold = null;
+    release?.();
+  }
+
+  /** The worker's ack follows every patch it flushed for this input round. */
+  workerAck(handled: number): void {
+    if (!this.#inputRounds.delete(handled)) return;
+    if (this.#inputRounds.size || this.#unpostedInput) return;
+    this.#presentationTimedOut = false;
+    if (this.#presentationHold)
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold answered", this.ref);
+    this.#releasePresentationHold();
   }
 
   /** Flush this window's pending batch before another window or control posts. */
@@ -552,7 +634,9 @@ export class ShadowTree {
         inLocalControl: key.inLocalControl ?? false,
       };
       if (this.#chords.some((chord) => chordMatches(chord, sample))) key.consume();
-      this.#postAfterEvents({ kind: "window-key", window: this.ref, sample });
+      this.#beginPresentationHold();
+      const seq = this.#postAfterEvents({ kind: "window-key", window: this.ref, sample });
+      this.#inputRounds.add(seq);
     });
     this.#cleanups.push(() => this.window.onKey(null));
   }

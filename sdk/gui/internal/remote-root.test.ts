@@ -12,6 +12,8 @@ import type { MainMessage, WorkerMessage } from "./app-worker-protocol.ts";
 import { RemoteRoot } from "./remote-root.ts";
 import { ShadowTree } from "./shadow-tree.ts";
 import { createSyncRectRead, waitForSyncRectRead } from "./app-worker-sync-read.ts";
+import { windowPresentationHeld } from "../../platform/window-work.ts";
+import { APP_WORKER_PRESENTATION_HOLD_MS } from "./shadow-tree.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
@@ -55,7 +57,7 @@ function shape(snapshot: RenderSnapshot): unknown {
   };
 }
 
-function harness(frame = CALC_FRAME_OPTIONS): Harness {
+function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
   const log: string[] = [];
   const channel = new MessageChannel();
   const renderer = new RecordingRenderer();
@@ -98,6 +100,9 @@ function harness(frame = CALC_FRAME_OPTIONS): Harness {
     inFlight--;
     log.push(`main<-${data.kind}`);
     switch (data.kind) {
+      case "ack":
+        shadow.workerAck(data.handled);
+        break;
       case "patches":
         shadow.apply(data.batch, data.controlRevision, data.seq);
         break;
@@ -119,9 +124,29 @@ function harness(frame = CALC_FRAME_OPTIONS): Harness {
     switch (data.kind) {
       case "events":
         for (const { event, route } of data.events) root.deliverEvent(event, route);
+        root.flush();
+        if (ackEvents) {
+          inFlight++;
+          channel.port2.postMessage({
+            kind: "ack",
+            seq: ++workerSeq,
+            handled: data.seq,
+            ran: [0, 0],
+          } satisfies WorkerMessage);
+        }
         break;
       case "window-key":
         root.deliverWindowKey(data.sample);
+        root.flush();
+        if (ackEvents) {
+          inFlight++;
+          channel.port2.postMessage({
+            kind: "ack",
+            seq: ++workerSeq,
+            handled: data.seq,
+            ran: [0, 0],
+          } satisfies WorkerMessage);
+        }
         break;
       case "control":
         root.applyControl(data.changes, data.revision);
@@ -212,6 +237,32 @@ test("the shadow of Calc's view is the tree a direct mount builds, and a relayed
   const last = h.renderer.batches.at(-1)!;
   expect(last.some((p) => p.type === "content" && p.changes.text === "7")).toBe(true);
   direct.dispose();
+  h.dispose();
+});
+
+test("a worker input holds only its window picture through the worker ack", async () => {
+  const h = harness();
+  mountCalc(h.remote, new Engine());
+  await h.settle();
+  const seven = find(h.remote, (n) => n.kind === "button" && n.state.content.text === "7")!;
+  h.emit(press(h.shadowOf(seven.id).id));
+  expect(windowPresentationHeld(windowFrameNode(h.real).id)).toBe(true);
+  expect(windowPresentationHeld(999_999 as WidgetId)).toBe(false);
+  await h.settle();
+  expect(h.log).toContain("main<-ack");
+  expect(windowPresentationHeld(windowFrameNode(h.real).id)).toBe(false);
+  h.dispose();
+});
+
+test("a worker that never acknowledges releases the presentation hold on time", async () => {
+  const h = harness(CALC_FRAME_OPTIONS, false);
+  mountCalc(h.remote, new Engine());
+  await h.settle();
+  const seven = find(h.remote, (n) => n.kind === "button" && n.state.content.text === "7")!;
+  h.emit(press(h.shadowOf(seven.id).id));
+  expect(windowPresentationHeld(windowFrameNode(h.real).id)).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, APP_WORKER_PRESENTATION_HOLD_MS + 20));
+  expect(windowPresentationHeld(windowFrameNode(h.real).id)).toBe(false);
   h.dispose();
 });
 
@@ -556,8 +607,8 @@ test("events dispatched in one task travel as one message and one flush", async 
     return h.shadowOf(node.id);
   };
   const before = h.log.length;
-  // Three presses in one task (a viewport's visibility entries are hundreds):
-  // one `events` message, one flush carrying the final display.
+  // Three presses in one task travel as one batch; visibility observers can
+  // send hundreds of notifications in a task.
   h.emit(press(digit("1").id));
   h.emit(press(digit("2").id));
   h.emit(press(digit("3").id));
@@ -566,5 +617,26 @@ test("events dispatched in one task travel as one message and one flush", async 
   const since = h.log.slice(before);
   expect(since.filter((line) => line === "worker<-events")).toHaveLength(1);
   expect(since.filter((line) => line === "main<-patches")).toHaveLength(1);
+  h.dispose();
+});
+
+test("visibility notifications still batch at the task boundary", async () => {
+  const h = harness();
+  const child = new Box();
+  let visible = 0;
+  child.observeVisibility(
+    h.remote,
+    0,
+    () => visible++,
+    () => {},
+  );
+  h.remote.child(child);
+  await h.settle();
+  const id = h.shadowOf(child.id).id;
+  const before = h.log.length;
+  for (let i = 0; i < 3; i++) h.emit({ type: "visibility", id, visible: true });
+  await h.settle();
+  expect(visible).toBe(3);
+  expect(h.log.slice(before).filter((line) => line === "worker<-events")).toHaveLength(1);
   h.dispose();
 });

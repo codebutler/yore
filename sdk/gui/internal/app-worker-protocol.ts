@@ -35,6 +35,16 @@ import type { WindowKeyInfo } from "../widget-kernel.ts";
 /** Main's handle for one of the app's windows; the worker never holds the Window. */
 export type WindowRef = number;
 
+/** Optional timing envelope for one interactive input round. All clocks are
+ * `wallMs()` and therefore comparable between the page and its worker. */
+export interface InputRoundTrace {
+  readonly round: number;
+  readonly relayAt: number;
+  readonly postedAt: number;
+  readonly workerAt: number;
+  readonly flushAt: number;
+}
+
 /** One relayed event with the route main captured for it. */
 export interface RelayedEvent {
   readonly event: WidgetEvent;
@@ -95,6 +105,7 @@ export type WorkerMessage =
       readonly controlRevision: number;
       /** When it was posted, on the shared wall clock. */
       readonly sent: number;
+      readonly trace?: InputRoundTrace;
     }
   /** A fire-and-forget renderer command (focus, scroll, clipboard…). */
   | {
@@ -195,6 +206,7 @@ export type MainMessage =
       readonly kind: "events";
       readonly window: WindowRef;
       readonly events: readonly RelayedEvent[];
+      readonly trace?: Pick<InputRoundTrace, "relayAt" | "postedAt">;
     }
   /** A key the window led, as the Window's own `onKey` hears it. */
   | {
@@ -283,3 +295,5 @@ export function wallMs(): number {
 
 /** The persistent flag that turns on the `[apps-worker]` trace, both threads. */
 export const APP_WORKER_DEBUG = "yore.apps.workerDebug";
+/** Adds in-page input stage marks without the per-message console trace. */
+export const APP_WORKER_TRACE_DEBUG = "yore.apps.workerTraceDebug";

@@ -7,6 +7,7 @@ export const manifest = {
   help: "apps/tips/help.md",
   keywords: ["tip", "tips", "tip of the day", "hint", "did you know", "help", "welcome"],
   module: () => import("./index.ts"),
-  // The program runs in its own worker (#1973): main keeps the window.
+  // Worker mode is opt-in until its Skia click p95 consistently meets #2013.
   worker: new URL("./index.ts", import.meta.url).href,
+  workerOptIn: true,
 };

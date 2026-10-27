@@ -813,9 +813,9 @@ explicit. “Main for now” means the app remains registered without
 `manifest.worker`; enabling that flag today would run it against a service or
 window capability the worker process does not proxy. These are concrete
 migration prerequisites, not exceptions silently accepted by the worker.
-Tips runs in a worker by default; Glyphs runs there only with
-`localStorage["yore.apps.workerOptIn.glyphs"]="1"` until its Skia click budget
-passes. Native Calc is only the protocol test harness:
+Tips and Glyphs retain worker entries for opt-in testing with
+`localStorage["yore.apps.workerOptIn.<app-id>"]="1"` until their Skia click
+budgets pass consistently. Native Calc is only the protocol test harness:
 the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 
 | App | Decision and reason |
@@ -1067,7 +1067,8 @@ The protocol and the migration landed as designed, with these findings:
   `workerOptIn` manifest policy requires
   `localStorage["yore.apps.workerOptIn.glyphs"]="1"` to run Glyphs in its
   worker; ordinary launches stay on main. The global `workerApps=0` control
-  still forces main for every app. Tips remains worker by default.
+  still forces main for every app. Tips was initially worker by default;
+  the later quiet-host p95 run below moved it behind the same opt-in gate.
 - **Glyphs measured before the incremental Skia layout change (#2021).** Forty tile clicks and
   twenty page scrolls, worker against main, load 10–18. DOM: click → change
   12.1 / 27.8 ms (p50 / p95) against 11.0 / 13.7; scroll → every in-view
@@ -1198,6 +1199,50 @@ The protocol and the migration landed as designed, with these findings:
   dispatch/worker/apply path must be measured after the first change. The
   exact main/worker Glyphs gate also remains.
   Glyphs therefore stays opt-in; this is not a passing Skia budget.
+- **Bound the first presentation and trace the remaining hop (2026-10-27).**
+  A worker input holds only its window's last complete Skia picture until
+  the worker acknowledges the input round, or for 12 ms if the worker is
+  slow or hung. Other windows keep painting; timeout and disposal release
+  the lease and schedule a fresh frame. Interactive events post at the next
+  microtask while visibility observations retain task batching. The exact
+  Glyphs probe now sees only **1.25 ms p50** of pre-update desktop drawing,
+  against **59.52 ms** in the earlier worker run. The window still looks
+  complete while its patch is in flight.
+
+  With `yore.apps.workerTraceDebug=1`, an in-page trace matched each tile's
+  selected setter to its own input round and marked input, relay, post,
+  worker handler, patch flush, main receipt, apply and next presentation.
+  Twenty Skia clicks at `uptime` load **7.26**, Chrome 155, SwiftShader,
+  10 cores, dpr 1, visible and cross-origin isolated, gave these p50 stages:
+
+  | Input → relay | Relay → post | Post → worker | Worker → flush | Flush → receive | Receive → apply | Apply → selected | Apply end → present |
+  | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | 54.64 ms | 8.96 ms | 0.17 ms | 1.07 ms | 7.24 ms | 0.00 ms | 0.04 ms | 35.05 ms |
+
+  Click → selected was **72.64 / 97.05 ms p50 / p95**, wall 4187 ms,
+  worst heartbeat gap 131 ms, 21 long tasks (longest 104 ms). Posting
+  interactive events synchronously removed the 8.96 ms wait but moved the
+  reply behind more main work: queue wait p50 rose from 7.24 to 17.56 ms,
+  click p50/p95 became 75.32/273.55 ms at load 6.68, with a 307 ms gap
+  and a 270 ms longest task. That scheduling experiment was reverted.
+
+  With tracing **off**, a later quiet-host pair had Glyphs worker
+  **74.59 / 329.28 ms** at load **7.27** against main **58.79 / 77.72 ms**
+  at load **8.52** (p50 / p95, 20 clicks): +15.80 ms median, +251.56 ms
+  p95. Worker wall 5089 ms, 21 long tasks (longest 335 ms), worst gap
+  387 ms; main wall 4275 ms, 21 long tasks (longest 294 ms), worst gap
+  312 ms. A prior warm worker run at load 8.29 had 75.78/88.96 ms,
+  showing how the tail varies even below load 10. The remaining median
+  cost lies in main input dispatch and reply scheduling around its frame;
+  the patch apply begins immediately after receipt. Glyphs stays opt-in.
+
+  Tips also missed its strict p95 in a second quiet-host pair with tracing
+  off: worker **1.76 / 8.04 ms** at load **7.69** versus main
+  **1.12 / 1.77 ms** at load **8.02** (40 clicks), adding 0.64 / 6.27 ms.
+  Both had zero long tasks; worker/main wall 2949/2764 ms and worst frame
+  gap 94/66 ms. Its earlier pair at loads 6.12/7.32 passed by only
+  0.05 ms at p95. Tips now uses the same worker opt-in gate as Glyphs until
+  the ≤1 ms median / ≤3 ms p95 budget is repeatable.
 - **Minimize does not park** — on either thread. Glyphs parks on `onHide`,
   which `toolkitApp` fires for `hide`, not for a minimize; after minimize →
   restore the tiles stay blank in both modes until the grid is scrolled

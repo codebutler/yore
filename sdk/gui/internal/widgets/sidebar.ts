@@ -3,8 +3,10 @@
 import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { Badge } from "./badge.ts";
 import { BorrowedContentBox } from "./borrowed-content-box.ts";
 import { EmptyNote } from "./empty-note.ts";
+import { Icon } from "./icon.ts";
 import { ListView } from "./list-view.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
@@ -18,6 +20,14 @@ export interface SidebarItemSpec {
   readonly label: string | Widget;
   /** A dim count at the row's end. */
   readonly count?: number;
+  /** An accent count badge, built when its row is realized. */
+  readonly badgeCount?: number;
+  /** An online/status dot before the label, built when its row is realized. */
+  readonly leadingDot?: boolean;
+  /** The leading dot's tooltip, if any. */
+  readonly leadingDotTooltip?: string;
+  /** An icon after the label, built when its row is realized. */
+  readonly trailingIcon?: string;
   /** A widget at the row's end, such as a badge. */
   readonly trailing?: Widget;
   /** A placeholder row that cannot be picked. */
@@ -290,12 +300,42 @@ export class Sidebar extends Widget {
     }
 
     if (typeof item.label !== "string") row.child(item.label);
-    else if (item.count === undefined && !item.trailing) row.text(item.label);
+    else if (item.leadingDot) {
+      row.child(
+        new Text()
+          .style("inline")
+          .clip()
+          .ellipsis()
+          .nowrap()
+          .child(
+            new Badge()
+              .dot(6)
+              .inlineFlex()
+              .mR(5)
+              .lineAlign("middle")
+              .background(accentColor())
+              .tooltip(item.leadingDotTooltip ?? ""),
+          )
+          .child(new Text(item.label).style("inline")),
+      );
+    } else if (item.count === undefined && !item.badgeCount && !item.trailing && !item.trailingIcon)
+      row.text(item.label);
     else row.child(new Text(item.label));
     if (item.count !== undefined) {
       row.child(new Text(String(item.count)).opacity(0.55).tabularNums().size(11));
     }
     if (item.trailing) row.child(item.trailing);
+    if (item.badgeCount)
+      row.child(
+        new Badge()
+          .tabularNums()
+          .background(accentColor(0.2))
+          .foreground(accentColor())
+          .padX(6)
+          .size(11)
+          .text(String(item.badgeCount)),
+      );
+    if (item.trailingIcon) row.child(new Icon(item.trailingIcon).w(14).h(14).opacity(0.6));
     return row;
   }
 }

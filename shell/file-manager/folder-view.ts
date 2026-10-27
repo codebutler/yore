@@ -1,5 +1,5 @@
 import { notify } from "../../sdk/system/notify.ts";
-import { commitFileTileRename } from "../../sdk/gui/desktop.ts";
+import { commitFileTileRename, makeFileTile } from "../../sdk/gui/desktop.ts";
 import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 // Shared folder-view component. Both Filer and the file picker mount
 // this to render a directory's contents — icon grid, list table, or
@@ -481,47 +481,58 @@ export function createFolderView(opts: {
       );
     }
 
-    const tiles = new Map<string, { entry: FolderEntry; tile: FileTile }>();
+    const tiles = new Map<string, FileTile>();
     const entriesByPath = new Map(entries.map((entry) => [entry.path, entry]));
     grid.onTileNeeded((id, tile) => {
       const entry = entriesByPath.get(id);
       if (entry) configureGridTile(entry, tile, grid);
     });
-    for (const entry of entries) {
-      const tile = grid.fileTile(
-        {
-          id: entry.path,
-          selected: selectionSet.has(entry.path),
-          selectable: isGridEntrySelectable(entry),
-          dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
-          title: (entry.label || entry.name) as string,
-          isAlias: entry.type === "alias" || entry.type === "shortcut",
-          isShared: entry.type === "folder" && isSharedPath(entry.path),
-          syncing: tileSync(getSyncStatus(entry.path)),
-        },
-        glyphForEntry(entry),
-      );
-      tile.own(
-        subscribeSyncStatus((path, state) => {
-          if (path === entry.path) tile.syncing(tileSync(state));
-        }),
-      );
-      upgradeGlyphSpecWhenDetected(entry, (spec) => tile.spec(spec));
-      tiles.set(entry.path, { entry, tile });
-    }
+    grid.data(
+      entries.map((entry) => ({
+        id: entry.path,
+        selected: selectionSet.has(entry.path),
+        selectable: isGridEntrySelectable(entry),
+        dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
+        title: (entry.label || entry.name) as string,
+        isAlias: entry.type === "alias" || entry.type === "shortcut",
+        isShared: entry.type === "folder" && isSharedPath(entry.path),
+      })),
+      (id, item) => {
+        const entry = entriesByPath.get(id)!;
+        const tile = makeFileTile(item.title, glyphForEntry(entry), {
+          ...item,
+          syncing: tileSync(getSyncStatus(id)),
+        });
+        tiles.set(id, tile);
+        tile.own(() => {
+          if (tiles.get(id) === tile) tiles.delete(id);
+        });
+        tile.own(
+          subscribeSyncStatus((path, state) => {
+            if (path === id) tile.syncing(tileSync(state));
+          }),
+        );
+        upgradeGlyphSpecWhenDetected(entry, (spec) => {
+          if (tile.lifecycle !== "disposed") tile.spec(spec);
+        });
+        return tile;
+      },
+    );
 
     grid.onOpen((path) => {
-      const at = tiles.get(path);
-      if (at) onOpen(at.entry);
+      const entry = entriesByPath.get(path);
+      if (entry) onOpen(entry);
     });
     grid.onTileContextMenu(({ id, x, y }) => {
-      const at = tiles.get(id);
-      if (!at) return;
-      openIconMenu(x, y, menuEntry(at.entry), {
+      const entry = entriesByPath.get(id);
+      if (!entry) return;
+      openIconMenu(x, y, menuEntry(entry), {
         onOpen: (en) => onOpen(en as FolderEntry),
         onRename: (onCommit) => {
-          grid.revealTile(at.entry.path);
-          void commitFileTileRename(at.tile, onCommit);
+          if (grid.revealTile(id)) {
+            const tile = tiles.get(id);
+            if (tile) void commitFileTileRename(tile, onCommit);
+          }
         },
         parent: opts.parent ?? null,
       });
@@ -559,6 +570,7 @@ export function createFolderView(opts: {
 
   function configureGridTile(entry: FolderEntry, tile: Widget, grid: IconGrid): void {
     let draggingPaths: readonly string[] = [];
+    let releaseHold: (() => void) | null = null;
     const priorOpacity = new Map<string, number | undefined>();
     widgetKernel(tile).fileDragSource({
       paths: () => {
@@ -573,8 +585,9 @@ export function createFolderView(opts: {
         ),
       onStart: (paths) => {
         draggingPaths = paths;
+        releaseHold = grid.holdTile(entry.path);
         for (const p of paths) {
-          const widget = grid.tileWidget(p);
+          const widget = grid.visibleTileWidget(p);
           if (!widget) continue;
           priorOpacity.set(p, widgetKernel(widget).state.paint.opacity);
           widget.opacity(0.5);
@@ -582,9 +595,11 @@ export function createFolderView(opts: {
       },
       onEnd: () => {
         for (const path of draggingPaths) {
-          const tile = grid.tileWidget(path);
+          const tile = grid.visibleTileWidget(path);
           if (tile) widgetKernel(tile).paint({ opacity: priorOpacity.get(path) });
         }
+        releaseHold?.();
+        releaseHold = null;
         priorOpacity.clear();
         draggingPaths = [];
       },

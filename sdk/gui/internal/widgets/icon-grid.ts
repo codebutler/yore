@@ -1,6 +1,7 @@
 // Semantic IconGrid widget (#950).
 
 import { Style } from "../style.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
 import { ListTypeAhead } from "../list-typeahead.ts";
 import type { PaintState, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
@@ -138,8 +139,9 @@ class IconGridTile extends Widget {
 
 interface IconGridRecord {
   tile: IconGridTile | null;
-  readonly content: Widget;
+  content: Widget | null;
   readonly opts: IconGridTileOptions;
+  readonly lazy?: boolean;
 }
 
 interface IconGridMarquee {
@@ -197,6 +199,8 @@ export class IconGrid extends Widget {
   #frames: Array<{ frame: Box; record: IconGridRecord }> = [];
   readonly #pendingTiles = new Set<string>();
   readonly #tileNeeded: Array<(id: string, tile: Widget) => void> = [];
+  #itemNeeded: ((id: string, opts: IconGridTileOptions) => Widget) | null = null;
+  readonly #heldTiles = new Set<string>();
   #viewportWidth = 320;
   #viewportHeight = 200;
   #tileRowHeight = 32;
@@ -265,9 +269,12 @@ export class IconGrid extends Widget {
       })
       .onDrag((event) => this.#dragMarquee(event));
     this.own(() => void (this.#marquee = null));
-    this.own(() => this.#releaseFrames());
     this.own(() => {
-      for (const record of this.#ordered) record.content.dispose();
+      this.#heldTiles.clear();
+      this.#releaseFrames();
+    });
+    this.own(() => {
+      for (const record of this.#ordered) record.content?.dispose();
     });
     this.#syncFocusRing();
   }
@@ -319,9 +326,47 @@ export class IconGrid extends Widget {
     return this;
   }
 
+  /** Replaces the grid with keyed data. Only visible items ask `makeContent`
+   * for a widget; that widget is disposed when it leaves the window. Keep
+   * item state in the data, since a later visit makes a fresh widget.
+   * @wren-hidden The worker VM cannot answer a synchronous widget factory. */
+  data<T extends IconGridTileOptions>(
+    items: readonly T[],
+    makeContent: (id: string, opts: T) => Widget,
+  ): this {
+    const started = performance.now();
+    this.clear();
+    this.#itemNeeded = makeContent as (id: string, opts: IconGridTileOptions) => Widget;
+    for (const opts of items) {
+      if (this.#records.has(opts.id)) throw new Error(`duplicate icon grid id: ${opts.id}`);
+      const record: IconGridRecord = { tile: null, content: null, opts, lazy: true };
+      this.#records.set(opts.id, record);
+      this.#ordered.push(record);
+      if (opts.selectable !== false && opts.selected) this.#selection.add(opts.id);
+    }
+    this.#syncFocusRing();
+    if (items.length) this.#count.set(items.length);
+    this.#startVirtual();
+    flagLog(
+      "yore.collections.itemDebug",
+      "collections-items",
+      "IconGrid.data",
+      items.length,
+      "items",
+      Math.round(performance.now() - started),
+      "ms",
+      this.#frames.length,
+      "realized",
+    );
+    return this;
+  }
+
   #ensureTile(record: IconGridRecord): IconGridTile {
     if (record.tile) return record.tile;
-    const { opts, content } = record;
+    const { opts } = record;
+    const content = record.content ?? this.#itemNeeded?.(opts.id, opts);
+    if (!content) throw new Error(`no content for icon grid item: ${opts.id}`);
+    record.content = content;
     const selectable = opts.selectable !== false;
     const tile = new IconGridTile(
       opts.id,
@@ -356,19 +401,28 @@ export class IconGrid extends Widget {
   }
 
   #releaseFrames(): void {
+    const held: Array<{ frame: Box; record: IconGridRecord }> = [];
     for (const { frame, record } of this.#frames) {
       if (frame.lifecycle === "disposed") continue;
+      if (this.#heldTiles.has(record.opts.id)) {
+        held.push({ frame, record });
+        continue;
+      }
       if (record.tile) frame.remove(record.tile);
       frame.dispose();
       this.#dropTile(record);
     }
-    this.#frames = [];
+    this.#frames = held;
   }
 
   #dropTile(record: IconGridRecord): void {
     this.#pendingTiles.delete(record.opts.id);
     record.tile?.dispose();
     record.tile = null;
+    if (record.lazy) {
+      record.content?.dispose();
+      record.content = null;
+    }
   }
 
   #startVirtual(): void {
@@ -414,11 +468,19 @@ export class IconGrid extends Widget {
     for (let index = start; index < end; index++) {
       const record = this.#ordered[index]!;
       const tile = this.#ensureTile(record);
-      const frame = new Box()
-        .absolute()
-        .left(10 + (index % columns) * (this.#tileWidth + 8))
-        .top(10 + Math.floor(index / columns) * this.#tileRowHeight)
-        .w(this.#tileWidth);
+      const held = this.#frames.find(({ record: existing }) => existing === record);
+      const frame =
+        held?.frame ??
+        new Box()
+          .absolute()
+          .left(10 + (index % columns) * (this.#tileWidth + 8))
+          .top(10 + Math.floor(index / columns) * this.#tileRowHeight)
+          .w(this.#tileWidth);
+      if (held) {
+        frame.left(10 + (index % columns) * (this.#tileWidth + 8));
+        frame.top(10 + Math.floor(index / columns) * this.#tileRowHeight);
+        continue;
+      }
       frame.onResize((event) => {
         if (event.id !== frame.id || event.height + 8 <= this.#tileRowHeight) return;
         this.#tileRowHeight = event.height + 8;
@@ -489,6 +551,22 @@ export class IconGrid extends Widget {
       }
     }
     return tile;
+  }
+
+  /** The mounted tile wrapper, if this item is in the current window.
+   * @wren-hidden Internal lifecycle lookup for file dragging. */
+  visibleTileWidget(id: string): Widget | undefined {
+    return this.#frames.find(({ record }) => record.opts.id === id)?.record.tile ?? undefined;
+  }
+
+  /** Keep a drag source mounted while autoscroll moves its row offscreen.
+   * @wren-hidden Internal lifecycle lease for file dragging. */
+  holdTile(id: string): () => void {
+    if (this.visibleTileWidget(id)) this.#heldTiles.add(id);
+    return () => {
+      if (!this.#heldTiles.delete(id)) return;
+      this.#renderWindow();
+    };
   }
 
   /** Runs whenever a tile wrapper is created, including after a virtual row returns. */
@@ -673,14 +751,16 @@ export class IconGrid extends Widget {
   /** Removes every tile. */
   clear(): this {
     this.#finishMarquee();
+    this.#heldTiles.clear();
     this.#releaseFrames();
     for (const record of this.#records.values()) {
       record.tile?.dispose();
-      record.content.dispose();
+      record.content?.dispose();
     }
     this.#records.clear();
     this.#ordered.length = 0;
     this.#pendingTiles.clear();
+    this.#itemNeeded = null;
     this.#spacer?.dispose();
     this.#spacer = null;
     this.#virtual = false;

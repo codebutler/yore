@@ -6,6 +6,7 @@ import { IconGrid } from "./icon-grid.ts";
 import { IconGridLabel } from "./icon-grid-label.ts";
 import { type Widget, accentColor, transparentColor } from "./widget.ts";
 import { colorPaint } from "../../canvas-surface.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -116,6 +117,68 @@ test("virtual icon wrappers retire offscreen while tile content survives", () =>
   mounted.dispose();
   grid.dispose();
   expect(content[700]!.lifecycle).toBe("disposed");
+});
+
+test("data-backed icon grids build only visible content and release it on scroll", () => {
+  const made: Box[] = [];
+  const grid = new IconGrid().w(320).h(200);
+  grid.data(
+    Array.from({ length: 100_000 }, (_, index) => ({ id: String(index), title: `File ${index}` })),
+    () => {
+      const tile = new Box().h(24);
+      made.push(tile);
+      return tile;
+    },
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "on-request-grid");
+  expect(made.length).toBeLessThan(40);
+  const first = made[0]!;
+  const release = grid.holdTile("0");
+  renderer.emit({ type: "scroll", id: grid.id, left: 0, top: 30_000, width: 320, height: 200 });
+  expect(grid.visibleTileWidget("0")).toBeDefined();
+  expect(first.lifecycle).not.toBe("disposed");
+  expect(made.length).toBeLessThan(80);
+  release();
+  expect(grid.visibleTileWidget("0")).toBeUndefined();
+  expect(first.lifecycle).toBe("disposed");
+  expect(grid.revealTile("99999")).toBe(true);
+  expect(grid.visibleTileWidget("99999")).toBeDefined();
+  expect(made.length).toBeLessThan(120);
+  mounted.dispose();
+});
+
+test("a file drag source survives autoscroll and receives its end event", () => {
+  const grid = new IconGrid().w(320).h(200);
+  let ended = 0;
+  grid.onTileNeeded((id, tile) => {
+    if (id !== "0") return;
+    let release: (() => void) | null = null;
+    widgetKernel(tile).fileDragSource({
+      paths: () => [id],
+      onStart: () => {
+        release = grid.holdTile(id);
+      },
+      onEnd: () => {
+        release?.();
+        ended++;
+      },
+    });
+  });
+  grid.data(
+    Array.from({ length: 1000 }, (_, index) => ({ id: String(index) })),
+    () => new Box(),
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "dragged-grid");
+  const source = grid.visibleTileWidget("0")!;
+  expect(renderer.emit({ type: "file-drag-start", id: source.id }).type).toBe("file-drag-start");
+  renderer.emit({ type: "scroll", id: grid.id, left: 0, top: 20_000, width: 320, height: 200 });
+  expect(source.lifecycle).toBe("mounted");
+  renderer.emit({ type: "file-drag-end", id: source.id });
+  expect(ended).toBe(1);
+  expect(source.lifecycle).toBe("disposed");
+  mounted.dispose();
 });
 
 test("virtual icon tiles handle press, context press, and marquee", () => {

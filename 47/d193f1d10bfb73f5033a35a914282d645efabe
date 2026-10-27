@@ -1,0 +1,41 @@
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_af17d80b77daca 217
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_a1098ff34bcef4 183,505-512,528
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_e22d268f0b9943 79-80
+  s_bc36baa8c3f452::t_fea1908f54c46c 430
+sdk/system/apps/internal/worker/patch-ring.ts
+  s_bc36baa8c3f452::t_4c8e0fc1ac338d 29-34,49
+  s_bc36baa8c3f452::t_dc5516204a9e30 12,35,68-72,91-101
+sdk/system/apps/internal/worker/patch-ring.test.ts
+  s_bc36baa8c3f452::t_275ef4ed9279d6 49-56
+  s_bc36baa8c3f452::t_7ef9c1fd33841f 41
+  s_bc36baa8c3f452::t_be841de9c386e6 57-58
+scripts/diagnose-glyphs-budget.js
+  s_bc36baa8c3f452::t_dc96280046151c 179-180,182-183,194-197,218-225
+  s_bc36baa8c3f452::t_bc222118f27d02 238,241-247,249-263,350,352-353
+  s_bc36baa8c3f452::t_525d8a2ed16c70 1-108,117-140,143-171,174,178,181,184-193,198-217,226-237,239-240,248,264-349,351,354
+  s_bc36baa8c3f452::t_217cd4dd238647 109-112,172,175-177
+  s_bc36baa8c3f452::t_6fd5ead1b5792f 113-116,141-142,173
+  s_bc36baa8c3f452::t_12a2954858d9b8 355-400
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_6d07a2601d95f4 331
+  s_bc36baa8c3f452::t_da12e31414f6bd 322-329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47d193f1d10bfb73f5033a35a914282d645efabe",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

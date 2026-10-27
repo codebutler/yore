@@ -1508,33 +1508,51 @@ included 25-pair batch. No click missed its selected update.
 | [`67039bc7f`](https://github.com/codebutler/pc/commit/67039bc7f), main after #2044/#2029, before #2047 | 7.69, 7.34, 8.52, 8.32 | 111.90 / 121.84 ms | 53.10 / 56.63 ms | +59.17 / +69.13 ms | 41.75 s | 534 / 204 ms | 401.5 ms |
 
 The dual-window gap was already +70.49 ms **before** the suspected merges;
-the first group coincided with a lower gap, and the later checkpoints stayed
-near +60 ms. On the pre-#2025/#2036 code, the original single-window probe
-at quiet load measured worker **78.92 ms** and main **61.90 ms** at p50,
-about **+17.02 ms**, close to the earlier three-run +14.83 ms median. Its
-worker and main runs began at loads 9.86 and 5.23; their p95s were 124.13
-and 68.30 ms, so this one sequential pair does not establish a comparable
-p95. Another main run begun above load 10 was excluded. The main change in
-the later probe is the second heavy visible window and focus switch on every
-click. The two methods measure materially different presentation workloads;
-neither comparison supports a regression filing against the six merges.
+later checkpoints were near +60 ms. The difference between checkpoints is
+within their observed spread and does not establish an improvement from any
+merge. On the pre-#2025/#2036 code, the original single-window probe at quiet
+load measured worker **78.92 ms** and main **61.90 ms** at p50, a **+17.02 ms**
+difference between independent runs. The single-window main result is from
+`t2046-pre2036-single-main-quiet.json` and is coincidentally equal, after
+rounding, to the aggregate dual-window main p50; the runs have different
+samples. Worker and main began at loads 9.86
+and 5.23; their p95s were 124.13 and 68.30 ms, so this one sequential pair
+does not establish a comparable p95. Another main run begun above load 10 was
+excluded.
+
+On current main [`4acb55695`](https://github.com/codebutler/pc/commit/4acb55695),
+the same 100-click single-window probe measured worker **61.75 / 65.92 ms**
+and main **51.43 / 53.70 ms** at p50 / p95 (independent differences
+**+10.32 / +12.22 ms**). The runs began at loads 3.86 and 6.74, respectively,
+on visible Chrome 155 Skia/SwiftShader, 10 cores, dpr 1; their 100-click wall
+times were 17.37 / 16.76 s, main long tasks 102 / 101 (longest 200 / 285 ms),
+and worst heartbeat gaps 281.6 / 311.9 ms. These are sequential runs, not
+interleaved A/B pairs. The dual-window probe adds a second heavy visible
+window and switches focus every click, so the two methods measure different
+presentation workloads. The same-probe branch checkpoints provide no evidence
+of a fourfold code regression across the suspected merges; the method and
+session contributions to the historical comparison cannot be separated
+precisely.
 
 To test whether the worker reply could overtake a Skia frame, a prototype
 posted interactive events immediately and deferred a frame for 5 ms when
 any worker presentation hold was live. The prototype is
 [`6b7b27b62`](https://github.com/codebutler/pc/commit/6b7b27b62) on
 `experiment/worker-window-frame-yield`; it is **not** production policy.
-The same dual-window probe ran 100 pairs per backend. The candidate had
-worker tracing enabled; the ordinary baseline did not, so the between-arm
-differences are diagnostic, not a strict causal A/B.
+The same dual-window probe ran 100 pairs per backend. Baseline and candidate
+ran in separate browser sessions, and the candidate had worker tracing enabled
+while the ordinary baseline did not. This frame-yield comparison is diagnostic
+only, not a strict causal A/B.
 
 | GL backend | Ordinary paired added p50 / p95 | Prototype paired added p50 / p95 | Prototype flush → receipt p50 / p95 | Prototype wall / main long tasks / longest / worst gap | Prototype loads |
 | --- | ---: | ---: | ---: | ---: | --- |
 | SwiftShader | +59.17 / +69.13 ms | +7.06 / +58.29 ms | 7.71 / 67.42 ms | 35.54 s / 458 / 200 ms / 346.2 ms | 7.55, 6.24, 5.45, 5.96 |
 | ANGLE Metal (Apple M1 Pro) | +61.24 / +74.63 ms | +7.40 / +54.50 ms | 7.89 / 45.27 ms | 37.32 s / 488 / 219 ms / 514.2 ms | 7.36, 8.98, 9.80, 8.03 |
 
-The median shows that an early draw can occupy the reply's path, but the
-slow tail remains and both backends still miss the ≤1.5 / ≤4 ms budget.
+The lower candidate median is consistent with an early draw occupying the
+reply's path; this diagnostic comparison cannot establish the size of that
+effect. The slow tail remains and both backends still miss the ≤1.5 / ≤4 ms
+budget.
 The prototype also postpones **main-owned** focus, hover, press, typing and
 wheel updates in any window sharing the frame; it violates the exemption
 that the 12 ms worker-window hold preserves. A safe version needs a source-aware

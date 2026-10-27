@@ -1,0 +1,19 @@
+sdk/gui/internal/widgets/text-control.ts
+  s_1598ab19236055::t_58407bde838487 62,79-84,293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6829ad970517534234340ae1ea0e9c0fc2d2398",
+  "prompts": {},
+  "sessions": {
+    "s_1598ab19236055": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-1560-7220-b7db-64f238712bb8",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,70 @@
+blog/2026-10-27-the-list-that-built-five-thousand-checkboxes.md
+  s_ddd40f63f469dd::t_1d8d36e0154947 27
+  s_ddd40f63f469dd::t_082d9818eaa92a 1-26,28-31
+sdk/wren/worker-protocol.ts
+  s_ddd40f63f469dd::t_8cce1401137aba 72-77
+  s_ddd40f63f469dd::t_d51e2cd325c5ff 30-31
+sdk/wren/worker-client.ts
+  s_ddd40f63f469dd::t_44f40c5e2215cf 236
+  s_ddd40f63f469dd::t_5e4c7b0bb6c39b 77,181,499
+  s_ddd40f63f469dd::t_d51e2cd325c5ff 241
+  s_ddd40f63f469dd::t_9e5edb0d3d26e8 230
+  s_ddd40f63f469dd::t_82d64ab23be91e 231-235,237-240
+docs/wren/SIGNATURES.md
+  s_ddd40f63f469dd::t_228eec42ca9241 1706-1707
+  s_ddd40f63f469dd::t_c94722490bcd16 1708
+sdk/gui/internal/widgets/list-view.ts
+  s_ddd40f63f469dd::t_f0ad5d392aee9c 424,428-432,434,439-441
+  s_ddd40f63f469dd::t_04be3f5e098dff 425-427,433,435-438
+  s_ddd40f63f469dd::t_ff89c75b6c23eb 442-478
+sdk/wren/vm-worker.ts
+  s_ddd40f63f469dd::t_d51e2cd325c5ff 22,35-37,39-48,167
+  s_ddd40f63f469dd::t_8cce1401137aba 23-24,138,196,198-199,221
+  s_ddd40f63f469dd::t_44f40c5e2215cf 197
+  s_ddd40f63f469dd::t_b2b58e5601b37c 137,235,237,239
+sdk/wren/generated/gui/lists/host.ts
+  s_ddd40f63f469dd::t_c94722490bcd16 411-413
+  s_ddd40f63f469dd::t_228eec42ca9241 409
+  s_ddd40f63f469dd::t_801205e94bb3a2 408,410
+sdk/gui/internal/widgets/list-view.test.ts
+  s_ddd40f63f469dd::t_04be3f5e098dff 107
+  s_ddd40f63f469dd::t_a051dac8f02df0 99-101,106,108-112,117,121-122
+  s_ddd40f63f469dd::t_7c6e09704f1048 123-133
+  s_ddd40f63f469dd::t_f0e484f039878c 118-120
+  s_ddd40f63f469dd::t_82d64ab23be91e 102-105,113-116
+apps/tasks/tasks.wap
+  s_ddd40f63f469dd::t_03c445fbd46f4e 281
+  s_ddd40f63f469dd::t_a4e6699168b8be 491-492
+  s_ddd40f63f469dd::t_f52376c46864d7 506-513
+  s_ddd40f63f469dd::t_4ff31e6edfefd3 194,215-216,274,304-319,481-490,493-505,514-521
+  s_ddd40f63f469dd::t_49f139e1b733ed 275,282-285,287,289
+  s_ddd40f63f469dd::t_ff89c75b6c23eb 276,279-280
+  s_ddd40f63f469dd::t_6d2672f02641eb 522
+sdk/wren/generated/gui/lists/ListView.ts
+  s_ddd40f63f469dd::t_228eec42ca9241 110,112,115
+  s_ddd40f63f469dd::t_c94722490bcd16 118-126
+  s_ddd40f63f469dd::t_801205e94bb3a2 109,111,113-114,116-117
+apps/tasks/tasks-wrap.test.ts
+  s_ddd40f63f469dd::t_732c826a46471d 91-102,104-111
+  s_ddd40f63f469dd::t_d546515d20cc1e 103
+docs/wren/declarations/gui/lists.wren
+  s_ddd40f63f469dd::t_c94722490bcd16 586-593
+  s_ddd40f63f469dd::t_801205e94bb3a2 572,576-577,585
+  s_ddd40f63f469dd::t_228eec42ca9241 573-575,578-584
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "50940af4862cf682186af53beff387b0714d9fd2",
+  "prompts": {},
+  "sessions": {
+    "s_ddd40f63f469dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b84-d55d-7771-8fb3-ef9ad4a5c77a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

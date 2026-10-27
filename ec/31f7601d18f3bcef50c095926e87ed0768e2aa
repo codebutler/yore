@@ -1,0 +1,68 @@
+sdk/platform/window-work.test.ts
+  s_bc36baa8c3f452::t_70747e0b92e0da 1-26
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_6bddd8477f08ab 420-423
+  s_bc36baa8c3f452::t_fbdbb4dc6b0ae8 20,351
+  s_bc36baa8c3f452::t_15e1326103e14f 24,62-63,66-70,350,352,413-419,424-427
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_ecf90d38de44c5 158-169,172
+  s_bc36baa8c3f452::t_7b91090d786510 637-639
+  s_bc36baa8c3f452::t_68039e7a720577 194,496-497,516-522,539
+  s_bc36baa8c3f452::t_ee4f94bd5991f5 37,196-202,239-240,499-501,543-544,551-555,557-560,562-580
+  s_bc36baa8c3f452::t_b6f6c0575b6122 170-171,561
+  s_bc36baa8c3f452::t_00dbbe5c7442e2 63,178,195,223,498,545-550
+  s_bc36baa8c3f452::t_43b88e22fb9637 38,556
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_727bad668c8757 226,255-256,434,547-549,551-556,644-645,779,813
+  s_ddd40f63f469dd::t_b13e4782625514 27,30,105-108,198,213
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_6628a84d7fee98 15-16,60,103-105,127-136,140-149
+  s_bc36baa8c3f452::t_43b88e22fb9637 249,253,263,265
+  s_bc36baa8c3f452::t_76fdb47899aaf8 243-248,250-252,254-262,264,266-268
+  s_bc36baa8c3f452::t_82e989a00ac9af 610-611,622-642
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_a89adb0f60af10 38-47,108,209,298-299
+sdk/platform/window-work.ts
+  s_bc36baa8c3f452::t_fd561115131001 5-6,23-54
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_8788fbd54aac74 1006-1009
+  s_bc36baa8c3f452::t_24423d0e97210e 146-150,2722,2883-2888,3291-3295,8098-8099
+apps/tips/manifest.ts
+  s_6832e8f142d46c::t_276462d08ace19 10,12
+scripts/diagnose-app-worker-skia-hop.js
+  s_bc36baa8c3f452::t_f07f07427d4182 116-117,130-132,136-185,196,213-236,255-256
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_ddd40f63f469dd::t_a39f0760f9d508 816-818,1070-1071,1202-1245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ec31f7601d18f3bcef50c095926e87ed0768e2aa",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ddd40f63f469dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b84-d55d-7771-8fb3-ef9ad4a5c77a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

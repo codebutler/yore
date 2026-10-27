@@ -159,13 +159,12 @@ cost.
 | typing `r`, longest task | 438 ms | 219 ms | 382 ms | 201 ms |
 | 30 hovers, main-thread flush | 221 ms | 85 ms | 25 ms | 23 ms |
 | launch, main-thread layout | 215 ms | 136 ms | 12 ms | 9.6 ms |
-| worker flush, median / p95 | — | — | 7.7 / 33.3 ms | 0.5 / 10.5 ms |
 
-Cold launch got faster, not slower: the second pass of a cold layout now
-reuses the first pass's styles, so a 4,015-node headless layout dropped from
-162 ms to 57–72 ms (a loaded host, so a range). Glyphs draws the same
-pixels as before. The screenshot diffs against the control differ only in
-the taskbar clock and a blinking caret.
+Cold launch got faster, not slower: Glyphs' launch layout went from 215 ms
+to 136 ms, because the second pass of a cold layout now reuses the first
+pass's styles instead of restyling every node. Glyphs draws the same pixels
+as before. The screenshot diffs against the control differ only in the
+taskbar clock and a blinking caret.
 
 ![Glyphs filtered to "arrow", laid out by the threaded layout](assets/the-filter-that-rebuilt-everything/glyphs-filtered.png)
 

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { RetainedScene } from "./retained-scene.ts";
+import type { WidgetId } from "./types.ts";
 
 test("scene applies real kernel batches and preserves identities during reorder", () => {
   const root = new WidgetNode("column");
@@ -146,5 +147,53 @@ test("a re-sent unchanged child keeps its state and children objects; a changed 
     },
   ]);
   expect(scene.get(a.id).state).toBe(aState);
+  scene.dispose();
+});
+
+test("the change log names what each batch touched, and admits when it no longer reaches", () => {
+  const root = new WidgetNode("column"),
+    a = new WidgetNode("label").content({ text: "A" }),
+    b = new WidgetNode("label").content({ text: "B" }),
+    c = new WidgetNode("label").content({ text: "C" });
+  root.append(a);
+  root.append(b);
+  const scene = new RetainedScene(root.snapshot());
+  const ids = (revision: number) => [...(scene.changesSince(revision) ?? [])].sort();
+  const sorted = (...list: WidgetId[]) => [...list].sort();
+  expect(ids(scene.revision)).toEqual([]);
+  expect(scene.changesSince(scene.revision + 1)).toBeNull();
+  // A state patch touches its node.
+  let from = scene.revision;
+  scene.apply([{ type: "content", id: a.id, changes: { text: "A2" } }]);
+  expect(ids(from)).toEqual([a.id]);
+  // Repeating current values changes nothing: no revision, no entry, and
+  // the node keeps its state object.
+  const state = scene.get(a.id).state;
+  from = scene.revision;
+  scene.apply([{ type: "content", id: a.id, changes: { text: "A2" } }]);
+  expect(scene.revision).toBe(from);
+  expect(scene.get(a.id).state).toBe(state);
+  expect(ids(from)).toEqual([]);
+  // A children patch touches the parent and what came or went, not what
+  // only kept its place.
+  from = scene.revision;
+  scene.apply([{ type: "children", id: root.id, children: [b.snapshot(), c.snapshot()] }]);
+  expect(ids(from)).toEqual(sorted(root.id, a.id, c.id));
+  // Release and dispose touch the node and its old parent.
+  from = scene.revision;
+  scene.apply([{ type: "release", id: c.id, preserve: true }]);
+  expect(ids(from)).toEqual(sorted(root.id, c.id));
+  scene.apply([{ type: "children", id: root.id, children: [b.snapshot(), c.snapshot()] }]);
+  from = scene.revision;
+  scene.apply([{ type: "dispose", id: b.id }]);
+  expect(ids(from)).toEqual(sorted(root.id, b.id));
+  // Batches accumulate.
+  expect(ids(from - 1)).toEqual(sorted(root.id, b.id, c.id));
+  // Past the log's reach a reader is told to look at everything.
+  const early = scene.revision;
+  for (let i = 0; i < 300; i++)
+    scene.apply([{ type: "content", id: c.id, changes: { text: `C${i}` } }]);
+  expect(scene.changesSince(early)).toBeNull();
+  expect(ids(scene.revision - 1)).toEqual([c.id]);
   scene.dispose();
 });

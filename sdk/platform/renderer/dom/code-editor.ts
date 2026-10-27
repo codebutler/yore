@@ -32,7 +32,7 @@ import {
   codeEditorLinePitch,
   codeEditorType,
 } from "../code-editor-presentation.ts";
-import { onCoreMonoFontChange } from "../../font-assets.ts";
+import { onCoreCodeFontChange } from "../../font-assets.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "../editing-contract.ts";
 import type { TextRangeFormat } from "../types.ts";
 import { domFontFamily } from "./dom-fonts.ts";
@@ -211,7 +211,7 @@ export class CodeEditorSurface {
       overflow: "auto",
       color: "rgb(var(--c-fg))",
       background: state.transparentBackground ? "transparent" : "var(--bg-input, var(--bg-window))",
-      fontFamily: domFontFamily("mono"),
+      fontFamily: domFontFamily("code"),
       letterSpacing: "0",
     });
     Object.assign(this.#text.style, {
@@ -243,7 +243,7 @@ export class CodeEditorSurface {
       color: "rgb(var(--c-fg))",
       background: `color-mix(in srgb, var(--bg-input, var(--bg-window)) ${(1 - EDITOR.gutterAccentMix) * 100}%, rgb(var(--c-accent)))`,
       borderRight: `1px solid rgb(var(--c-fg) / ${EDITOR.gutterBorderOpacity})`,
-      fontFamily: domFontFamily("mono"),
+      fontFamily: domFontFamily("code"),
     });
     Object.assign(this.#gutterMarks.style, {
       position: "absolute",
@@ -492,7 +492,7 @@ export class CodeEditorSurface {
     this.#viewport.addEventListener("scroll", () => this.#render(), options);
     document.fonts.addEventListener("loadingdone", () => this.#render(), options);
     this.#applyType();
-    const stopType = onCoreMonoFontChange(() => {
+    const stopType = onCoreCodeFontChange(() => {
       this.#applyType();
       this.#render();
     });
@@ -503,7 +503,7 @@ export class CodeEditorSurface {
     queueMicrotask(() => this.#render());
   }
 
-  /** Set the text in the system monospace face's code type (codeEditorType),
+  /** Set the text in the selected code face's type (codeEditorType),
    *  again whenever that face changes. */
   #applyType(): void {
     const transparent = this.#state.transparentBackground === true;

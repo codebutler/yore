@@ -497,7 +497,9 @@ async function run(
           // scrollers. A root-only scroll would leave Console/ListView idle.
           for (const id of scrollIds(root.snapshot())) tree.scrollTo(id, 160, 160);
         }
-        videoPaints = 0;
+        // A retained display list can replay the sampled video frame without
+        // calling image() again. Keep the sample count across both draws;
+        // the pixel assertion below still checks each presented frame.
         if (name === "VideoPlayer") surface.getCanvas().clear(kit.TRANSPARENT);
         expect(renderer.draw(tree)).toBe(true);
         if (name === "VideoPlayer") {

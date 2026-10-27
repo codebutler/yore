@@ -139,11 +139,13 @@ function keyStroke(
   renderer: RecordingRenderer,
   id: string,
   stroke: { key: string; code: string; shift?: boolean; meta?: boolean },
+  inText = false,
 ) {
   return renderer.emit({
     type: "key",
     id,
     kind: "down",
+    inText,
     key: stroke.key,
     code: stroke.code,
     modifiers: {
@@ -188,5 +190,21 @@ test("a structure chord does nothing on a read-only sheet", async () => {
   view.setEditable(false);
   keyStroke(renderer, view.sheet.id, { key: "=", code: "Equal" });
   expect(calls).toEqual([]);
+  view.dispose();
+});
+
+test("a structure chord does nothing while a text field in the sheet has the focus", async () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const view = await withDriver(renderer, calls);
+  // The formula bar, and the grid's own cell editor (a text field inside it).
+  for (const id of [view.formula.id, view.sheet.id]) {
+    const response = keyStroke(renderer, id, { key: "=", code: "Equal" }, true);
+    expect(response).toMatchObject({ type: "consume" });
+  }
+  expect(calls).toEqual([]);
+  // With the grid itself focused the chord still runs.
+  keyStroke(renderer, view.sheet.id, { key: "=", code: "Equal" });
+  expect(calls).toEqual(["insert:row"]);
   view.dispose();
 });

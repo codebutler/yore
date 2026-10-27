@@ -1183,6 +1183,7 @@ export function createAppRuntime({
       if (
         workerApp &&
         entry.worker &&
+        rec.worker!.handoffEligible &&
         windows.length === 1 &&
         windowSystem(windows[0]!).instanceKey() == null &&
         rec.tray.size === 0
@@ -1245,9 +1246,9 @@ export function createAppRuntime({
         } catch (error) {
           flagLog(APP_WORKER_DEBUG, "apps-worker", "hmr handoff failed", id, String(error));
           if (replacement) await replacement.terminate();
-          // No visible tree changes before the swap. If activation itself
-          // failed, the dev client reloads rather than keeping a partial view.
-          return false;
+          // The original relaunch path below can rebuild a singleton even if
+          // staging failed or activation retired part of the old shadow.
+          assertCurrent();
         }
       }
 
@@ -1402,7 +1403,12 @@ export function createAppRuntime({
       }
 
       const wasVisible = windows.some((win) => !windowSystem(win).frameState().minimized);
-      const frameRect = windows[0]?.frame() ?? null;
+      let frameRect: ReturnType<Window["frame"]> | null = null;
+      try {
+        frameRect = windows[0]?.frame() ?? null;
+      } catch {
+        // A headless renderer may have no frame geometry to restore.
+      }
       const hadAppFootprint = windows.length > 0 || rec.tray.size > 0;
       const wasVisualActive = VISUAL_KINDS.has(entry.kind) && Boolean(rec.instance.isActive?.());
 

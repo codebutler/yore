@@ -1041,9 +1041,12 @@ The runtime stages a replacement worker's window messages while the old
 after the first usable view is built: Glyphs originally resolved before
 `loadGlyphData()` populated its grid, so an early handoff kept the frame but
 still painted four empty samples. The app now awaits its own data in
-`onShow`; the shared runtime has no Glyphs branch. A failed import leaves
-the old worker and window intact until the dev client reloads; a show that
-does not settle within five seconds also takes that recovery path.
+`onShow`; the shared runtime has no Glyphs branch. A failed import or a show
+that does not settle within five seconds falls through to the singleton
+quit-and-relaunch path. The staged worker may adopt only a singleton without
+an `onClose` callback, since that callback belongs to the old worker. After
+the swap the replacement accepts ordinary mounts and receives the frame's
+latest state, including minimize and activation changes made while staged.
 
 A/B against the relaunch fallback at `27e620393` (the Glyphs PR base), Chrome
 155, 10 cores, dpr 1, SwiftShader software GL, host load about 12–20. Each

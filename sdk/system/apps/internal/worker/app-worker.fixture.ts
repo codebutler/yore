@@ -16,6 +16,19 @@ export function create(context: AppFactoryContext) {
       });
       context.windows.show(win);
     },
+    openAnother: async () => {
+      const win = await context.windows.mount({
+        app: context.appId,
+        title: "Another",
+      });
+      context.windows.show(win);
+    },
+    frameState: () => {
+      const win = context.windows.windows()[0];
+      return win
+        ? { minimized: win.isMinimized(), active: win.isActive(), suspended: win.isSuspended() }
+        : null;
+    },
     hide: () => {},
     isVisible: () => false,
     /** With `armLateKill`, the retiring program kills its app by id after a

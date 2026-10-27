@@ -123,6 +123,8 @@ export interface AppWorkerHandle {
   retireForHandoff(win: Window): void;
   /** Apply the staged generation under the same frame, all in one task. */
   activateHandoff(): void;
+  /** Only a singleton frame without an old onClose closure can be adopted. */
+  readonly handoffEligible: boolean;
   readonly alive: boolean;
 }
 
@@ -223,6 +225,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const staged = new Map<WindowRef, { updates: WindowUpdate[] }>();
   const stagedByWindow = new Map<Window, WindowRef>();
   const stagedBeforeClose = new Set<WindowRef>();
+  let handoffWindow: Window | null = options.handoffWindow ?? null;
+  let handoffEligible = true;
   const beforeClose = new Map<WindowRef, () => void>();
   let lastRelayed: ShadowTree | null = null;
   let nextRef = 0;
@@ -380,9 +384,14 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     "windows.mount": async (manifest, flags) => {
       const plain = manifest as WindowManifest;
       const { hadOnClose } = flags as { hadOnClose: boolean };
-      if (options.handoffWindow) {
-        const mounted = options.handoffWindow;
-        if (!plain.singleton || plain.app !== app || !context.windows.windows().includes(mounted))
+      if (handoffWindow) {
+        const mounted = handoffWindow;
+        if (
+          !plain.singleton ||
+          hadOnClose ||
+          plain.app !== app ||
+          !context.windows.windows().includes(mounted)
+        )
           throw new Error(`${app}'s HMR handoff requires its live singleton frame`);
         let ref = stagedByWindow.get(mounted);
         const fresh = ref === undefined;
@@ -394,6 +403,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         postRoster();
         return { ref, mirror: frameMirror(mounted), fresh };
       }
+      if (!plain.singleton || hadOnClose) handoffEligible = false;
       let fresh = false;
       const mounted = await context.windows.mount({
         ...plain,
@@ -574,7 +584,16 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       case "frame":
       case "frame-state":
       case "keymap":
-        if (staged.has(message.window)) staged.get(message.window)!.updates.push(message);
+        if (
+          staged.has(message.window) &&
+          message.kind === "command" &&
+          (message.command.type === "measure" || message.command.type === "measure-layout")
+        ) {
+          // The staged shadow has no mounted nodes to measure yet. Answer
+          // immediately so a synchronous worker read cannot stall the handoff.
+          if (message.sync) answerSyncRectRead(message.sync, { type: "none" });
+          else post({ kind: "result", to: message.seq, result: { type: "none" } });
+        } else if (staged.has(message.window)) staged.get(message.window)!.updates.push(message);
         else applyWindowUpdate(message);
         return;
       case "reply": {
@@ -708,6 +727,9 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     module: { create: () => instance },
     ready,
     stats,
+    get handoffEligible() {
+      return handoffEligible;
+    },
     get alive() {
       return worker !== null;
     },
@@ -723,8 +745,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       postRoster();
     },
     activateHandoff: () => {
-      const win = options.handoffWindow;
-      const ref = win && stagedByWindow.get(win);
+      const win = handoffWindow;
+      const ref = win ? stagedByWindow.get(win) : undefined;
       const stage = ref === undefined ? undefined : staged.get(ref);
       if (!win || ref === undefined || !stage || !stage.updates.some((m) => m.kind === "patches"))
         throw new Error(`${app}'s new worker has no staged window snapshot`);
@@ -744,6 +766,9 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       stagedByWindow.delete(win);
       for (const update of stage.updates) applyWindowUpdate(update);
       if (stagedBeforeClose.delete(ref)) services["windows.onBeforeClose"]?.(ref);
+      // Subsequent mounts are ordinary mounts into the adopted generation.
+      handoffWindow = null;
+      post({ kind: "frame-state", window: ref, mirror: shadow.frameMirror() });
       registry.handles.set(app, handleObject);
       postRoster();
     },

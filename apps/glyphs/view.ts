@@ -85,7 +85,13 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   // Load manifest + dotto emoji map + noun-project attribution (store);
   // everything renders reactively once `data` lands.
-  const ready = loadGlyphData().then((d) => data.set(d));
+  const ready = loadGlyphData()
+    .then((d) => data.set(d))
+    .catch((error: unknown) => {
+      // A missing or malformed corpus leaves an empty browser, but a cold
+      // open and an HMR handoff can still finish mounting the window.
+      console.warn("[glyphs] could not load icon corpus:", error);
+    });
 
   // ── derived (the join/filter logic lives in the store) ──
   const pairs = computed<Pair[]>(() => joinPairs(data.get(), active.get()));
@@ -208,8 +214,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     .justify("start")
     .containLayout();
   // The grid's width, kept from its own resize samples: the keyboard's column
-  // count reads it, so it is right from the first frame wherever the program
-  // runs (a worker answers a measure from the last sample it heard).
+  // count reads it, so it is right from the first frame wherever the program runs.
   let gridWidth = 0;
   grid.onResize((e) => {
     if (e.id === grid.id) gridWidth = e.width;

@@ -1,16 +1,17 @@
 // Calendar main-window view — the toolkit window for the singleton calendar:
-// the toolbar (view Tabs Month/Week/Day/Agenda + a period title + Today/New
-// buttons), a resizable SplitView of the left rail and the active calendar
+// the toolbar slot (view Tabs Month/Week/Day/Agenda + a period title as items,
+// Today/New as commands), a resizable SplitView of the left rail and the active calendar
 // view. All content is composed directly from toolkit widgets.
 // All store/navigation/editor logic lives in index.ts. Zero app CSS.
 
 import {
   Box,
-  Toolbar,
+  Command,
+  ToolbarItem,
+  computed,
   Segmented,
   Checkbox,
   SplitView,
-  Spacer,
   signal,
   accentColor as accent,
   foregroundColor as fg,
@@ -19,7 +20,6 @@ import {
   type Window,
   type Widget,
   Text,
-  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";
@@ -68,19 +68,48 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
     .flexNone()
     .mL(2);
   const title = new Text().style("inline").weight(700).size(16).foreground(fg(0.9)).align("center");
-  const todayBtn = new Button()
-    .look("tool")
-    .icon("calendar-2")
-    .tooltip("Jump to today")
-    .onClick(() => opts.onToday());
-  const newBtn = new Button()
-    .look("tool")
-    .icon("plus")
-    .tooltip("New event")
-    .onClick(() => opts.onNewEvent());
-  const toolbar = new Toolbar();
-  toolbar.child(tabs);
-  toolbar.children([new Spacer(), title, new Spacer(), todayBtn, newBtn]);
+  // ── commands ─────────────────────────────────────────────────────────────
+  const selectView = (name: ViewName) => {
+    viewSig.set(name);
+    opts.onSelectView(name);
+  };
+  window.addCommand(
+    new Command("calendar.today", "Jump to Today")
+      .icon("calendar-2")
+      .group("Calendar")
+      .shortcut("t")
+      .onRun(() => opts.onToday()),
+  );
+  window.addCommand(
+    new Command("calendar.new-event", "New Event…")
+      .icon("plus")
+      .group("Calendar")
+      .shortcut("mod+n")
+      .onRun(() => opts.onNewEvent()),
+  );
+  VIEW_NAMES.forEach((name, index) => {
+    window.addCommand(
+      new Command(`calendar.view-${name}`, `${VIEW_LABELS[name]} View`)
+        .group("View")
+        .shortcut(String(index + 1))
+        .bindChecked(computed(() => viewSig.get() === name))
+        .onRun(() => selectView(name)),
+    );
+  });
+  window.titleCommands([]);
+  window.addToolbarItem(new ToolbarItem("calendar.view", "View").icon("calendar").content(tabs));
+  window.addToolbarItem(new ToolbarItem("calendar.title", "Period").content(title));
+  window.toolbar(
+    [
+      "calendar.view",
+      "flexible-space",
+      "calendar.title",
+      "flexible-space",
+      "calendar.today",
+      "calendar.new-event",
+    ],
+    { id: "main" },
+  );
 
   // ── left rail: mini-month host + category checklist ──────────────────────
   const activeCategories = new Set<string>(CATEGORIES.map((c) => c.key));
@@ -133,7 +162,7 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
   });
 
   const root = window;
-  root.flexCol().fill().background(bgWindow()).foreground(fg()).children([toolbar, split]);
+  root.flexCol().fill().background(bgWindow()).foreground(fg()).child(split);
 
   return {
     root,

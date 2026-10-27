@@ -48,7 +48,7 @@ afterAll(() => {
 function fixture(root: Window) {
   const surface = kit.MakeSurface(320, 240)!;
   const scratch = kit.MakeSurface(320, 240)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
     kit,

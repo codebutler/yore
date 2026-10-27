@@ -5795,7 +5795,8 @@ export interface KeyedChild<T> {
   readonly update?: (value: T) => void;
 }
 
-function detachForDisposal(nodes: readonly WidgetNode[]): void {
+/** Detach sibling removals in one membership pass before disposing their trees. */
+export function detachForDisposal(nodes: readonly WidgetNode[]): void {
   const byParent = new Map<WidgetNode, Set<WidgetNode>>();
   for (const node of nodes) {
     if (!node.parent) continue;

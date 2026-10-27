@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-labelledby="title desc">
+  <title id="title">Glyphs worker filter before and after compact shadow patches</title>
+  <desc id="desc">Median milliseconds across twenty filter and clear pairs. SwiftShader input to grid fell from 261 to 161, and patch apply from 87 to 27. Metal input to grid fell from 276 to 180, and patch apply from 79 to 25.</desc>
+  <rect width="760" height="330" fill="#f6f8fa"/>
+  <text x="28" y="35" font-family="system-ui,sans-serif" font-size="21" font-weight="700" fill="#172642">One letter, fewer waits</text>
+  <text x="28" y="58" font-family="system-ui,sans-serif" font-size="12" fill="#53647d">Glyphs worker filter “a” · median of 20 pairs · 1280×800, DPR 1</text>
+  <g font-family="system-ui,sans-serif" font-size="14" fill="#172642">
+    <text x="28" y="105">SwiftShader · input → grid</text>
+    <text x="28" y="163">SwiftShader · patch apply</text>
+    <text x="28" y="221">ANGLE Metal · input → grid</text>
+    <text x="28" y="279">ANGLE Metal · patch apply</text>
+  </g>
+  <g fill="#b8c6d8"><rect x="275" y="83" width="313" height="15" rx="3"/><rect x="275" y="141" width="104" height="15" rx="3"/><rect x="275" y="199" width="331" height="15" rx="3"/><rect x="275" y="257" width="95" height="15" rx="3"/></g>
+  <g fill="#2c69a9"><rect x="275" y="103" width="193" height="15" rx="3"/><rect x="275" y="161" width="33" height="15" rx="3"/><rect x="275" y="219" width="216" height="15" rx="3"/><rect x="275" y="277" width="30" height="15" rx="3"/></g>
+  <g font-family="system-ui,sans-serif" font-size="12" fill="#172642">
+    <text x="597" y="96">261 ms</text><text x="477" y="116">161 ms</text>
+    <text x="388" y="154">87 ms</text><text x="317" y="174">27 ms</text>
+    <text x="615" y="212">276 ms</text><text x="500" y="232">180 ms</text>
+    <text x="379" y="270">79 ms</text><text x="314" y="290">25 ms</text>
+  </g>
+  <rect x="572" y="283" width="13" height="10" rx="2" fill="#b8c6d8"/><text x="592" y="292" font-family="system-ui,sans-serif" font-size="12" fill="#53647d">before</text>
+  <rect x="651" y="283" width="13" height="10" rx="2" fill="#2c69a9"/><text x="671" y="292" font-family="system-ui,sans-serif" font-size="12" fill="#53647d">after</text>
+</svg>

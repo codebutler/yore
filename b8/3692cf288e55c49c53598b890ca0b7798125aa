@@ -1,0 +1,57 @@
+docs/wren/SIGNATURES.md
+  s_901f5834c3e5b0::t_a210db8d499cca 2314-2315
+shell/desktop/contrast.ts
+  s_901f5834c3e5b0::t_498d48a67848a9 1-25,27-62,64-65
+  s_901f5834c3e5b0::t_44829703dda04d 26,63
+sdk/platform/blob.ts
+  s_901f5834c3e5b0::t_1e0030adc219ac 24-31,55-60
+  s_901f5834c3e5b0::t_9bc6a5b7476240 61
+sdk/wren/generated/gui/pictures/host.ts
+  s_901f5834c3e5b0::t_a210db8d499cca 114-116
+shell/desktop/surface.ts
+  s_901f5834c3e5b0::t_b5c5eecd823986 455
+  s_901f5834c3e5b0::t_f338d71a989401 7-8,37,51-52,60,63,65-68,89-100,103-106,108-110,118,125,135-138,140-145,147-173,175-177,331,338,343,353
+  s_901f5834c3e5b0::t_2d2d7f353e86f4 3-6,214,220,222
+  s_901f5834c3e5b0::t_44829703dda04d 107
+  s_901f5834c3e5b0::t_2780f18defe3bd 53-59,88,101-102,139,215-219,445
+  s_901f5834c3e5b0::t_0a9bea8ca5db9e 61-62,116-117,119-124,126-129,133-134,146,174,330,339
+  s_901f5834c3e5b0::t_840809db6eda94 64
+sdk/platform/browser-image-scaling.ts
+  s_901f5834c3e5b0::t_37cbbf9702926b 4-20
+sdk/wren/generated/gui/pictures/Icon.ts
+  s_901f5834c3e5b0::t_a210db8d499cca 154-159
+docs/wren/declarations/gui/pictures.wren
+  s_901f5834c3e5b0::t_a210db8d499cca 177-182
+sdk/gui/internal/widgets/icon.ts
+  s_901f5834c3e5b0::t_8fbf35a420c802 148
+  s_901f5834c3e5b0::t_c1afef8213bc95 147,149-152
+sdk/platform/native/image-scaling.test.ts
+  s_901f5834c3e5b0::t_a321e4e6852d26 29
+  s_901f5834c3e5b0::t_63484021c8bdf6 4,27-28,55
+shell/desktop/contrast.test.ts
+  s_901f5834c3e5b0::t_44829703dda04d 15,23,33,43,51,61
+  s_901f5834c3e5b0::t_1c40931d8b7ab9 1-14,16-21,24-31,34-42,44-49,52-59,62-64
+  s_901f5834c3e5b0::t_52c4a550a73920 22,32,50,60
+sdk/platform/native/image-scaling.ts
+  s_901f5834c3e5b0::t_22c353a6abde39 8-45
+shell/desktop/surface.test.ts
+  s_901f5834c3e5b0::t_0d3ec00c8f8717 3,69-76,78-97,99-107
+  s_901f5834c3e5b0::t_532cf5bd105e56 77,98
+  s_901f5834c3e5b0::t_2a7fc4a7708446 108-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b83692cf288e55c49c53598b890ca0b7798125aa",
+  "prompts": {},
+  "sessions": {
+    "s_901f5834c3e5b0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b70-0e91-7662-8e94-e696ab6edd59",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

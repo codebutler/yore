@@ -1,4 +1,9 @@
-import { DEFAULT_MONO_FONT, parseMonoFontId, type MonoFontId } from "./mono-font-options.ts";
+import {
+  DEFAULT_CODE_FONT,
+  DEFAULT_MONO_FONT,
+  parseMonoFontId,
+  type MonoFontId,
+} from "./mono-font-options.ts";
 
 export const CORE_FONT_FACES = {
   vt323: { id: "core-vt323", family: "VT323", path: "fonts/gf-22.woff2", probe: "gyp" },
@@ -125,6 +130,7 @@ export const MISSING_GLYPH_FACE = CORE_FONT_FACES.krypton;
 // glyphs retain their face.
 /** Core stacks mirrored by sdk/platform/renderer/dom/styles/fonts.css; hosts load each unique face once. */
 let selectedMonoFont: MonoFontId = DEFAULT_MONO_FONT;
+let selectedCodeFont: MonoFontId = DEFAULT_CODE_FONT;
 
 export const CORE_FONT_ASSETS = {
   ui: [
@@ -136,10 +142,8 @@ export const CORE_FONT_ASSETS = {
   get mono() {
     return [CORE_FONT_FACES[selectedMonoFont], CORE_FONT_FACES.symbols];
   },
-  // One monospace face, as in the DOM renderer: "code" is the programming-text
-  // spelling of "mono" (Page's find bar and Wrench's fields ask for it).
   get code() {
-    return [CORE_FONT_FACES[selectedMonoFont], CORE_FONT_FACES.symbols];
+    return [CORE_FONT_FACES[selectedCodeFont], CORE_FONT_FACES.symbols];
   },
   technical: [CORE_FONT_FACES.technical, CORE_FONT_FACES.vt323],
   // A note pad's hand (Stickies); its Latin subset falls back to the UI
@@ -304,20 +308,20 @@ export function monoFontStack(id: MonoFontId): string {
   );
 }
 
-/** The selected stack for canvas fonts, terminals and document font loads. */
+/** The selected stacks for general monospace text and code text. */
 export let MONO_FONT_STACK = monoFontStack(selectedMonoFont);
+export let CODE_FONT_STACK = monoFontStack(selectedCodeFont);
 
 const monoFontListeners = new Set<(id: MonoFontId) => void>();
+const codeFontListeners = new Set<(id: MonoFontId) => void>();
 
 /** The system monospace face in use. */
 export function coreMonoFont(): MonoFontId {
   return selectedMonoFont;
 }
 
-/** Select the one system monospace face. Before a desktop host starts it
- * only sets what the host loads; afterwards every renderer that cached the
- * face (terminal cells, Skia's role stacks and measurements) hears the change
- * through `onCoreMonoFontChange` and follows it live. */
+/** Select the terminal and general monospace face. Renderers that cached it
+ * hear the change and update in place. */
 export function configureCoreMonoFont(id: MonoFontId): void {
   const next = parseMonoFontId(id);
   if (next === selectedMonoFont) return;
@@ -331,6 +335,24 @@ export function configureCoreMonoFont(id: MonoFontId): void {
 export function onCoreMonoFontChange(listener: (id: MonoFontId) => void): () => void {
   monoFontListeners.add(listener);
   return () => monoFontListeners.delete(listener);
+}
+
+export function coreCodeFont(): MonoFontId {
+  return selectedCodeFont;
+}
+
+export function configureCoreCodeFont(id: MonoFontId): void {
+  const next = parseMonoFontId(id);
+  if (next === selectedCodeFont) return;
+  selectedCodeFont = next;
+  CODE_FONT_STACK = monoFontStack(next);
+  for (const listener of Array.from(codeFontListeners))
+    if (codeFontListeners.has(listener)) listener(next);
+}
+
+export function onCoreCodeFontChange(listener: (id: MonoFontId) => void): () => void {
+  codeFontListeners.add(listener);
+  return () => codeFontListeners.delete(listener);
 }
 
 /** What each system monospace face needs. A pixel face (Spleen, Departure
@@ -389,7 +411,8 @@ export const FAUX_BOLD_ROLES: ReadonlySet<string> = new Set([
 /** Whether bold text in font role `family` is drawn as faux bold (no role
  *  given: the inherited UI face, VT323). */
 export function fauxBold(family: string | undefined): boolean {
-  if (family === "mono" || family === "code") return monoFaceFauxBold();
+  if (family === "mono") return monoFaceFauxBold(selectedMonoFont);
+  if (family === "code") return monoFaceFauxBold(selectedCodeFont);
   return FAUX_BOLD_ROLES.has(family ?? "ui");
 }
 

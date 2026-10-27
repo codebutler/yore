@@ -1570,7 +1570,7 @@ export class SkiaPainter {
             // field centres its line in the box, as a native input does.
             const field = node.kind === "text-field" || node.kind === "text-area";
             const transparent = node.state.content.codeEditor?.transparentBackground === true;
-            // A code editor sets its text in the monospace face's code type.
+            // A code editor uses the selected code face and its type size.
             const code = codeEditorType(transparent);
             const size =
               field && typeof style.typography?.size === "number"
@@ -1593,7 +1593,7 @@ export class SkiaPainter {
               ...(field && style.typography ? style.typography : {}),
               family:
                 node.kind === "code-editor"
-                  ? "mono"
+                  ? "code"
                   : face && this.text.hasFontFamily(face)
                     ? face
                     : "ui",

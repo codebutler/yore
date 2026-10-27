@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { codeEditorLinePitch, codeEditorType } from "./code-editor-presentation.ts";
 
-test("code is set on a pixel face's grid with a whole-pixel line pitch", () => {
-  // Spleen (the default) and Departure Mono are pixel faces.
+test("pixel code faces keep a whole-pixel line pitch", () => {
+  // Spleen and Departure Mono are pixel faces.
   expect(codeEditorType(false, "spleen")).toEqual({
     size: 16,
     lineHeight: { unit: "px", value: 24 },
@@ -12,8 +12,12 @@ test("code is set on a pixel face's grid with a whole-pixel line pitch", () => {
     lineHeight: { unit: "px", value: 20 },
   });
   expect(codeEditorType(false, "departure")).toEqual({
-    size: 11,
-    lineHeight: { unit: "px", value: 16 },
+    size: 13,
+    lineHeight: { unit: "px", value: 19 },
+  });
+  expect(codeEditorType(true, "departure")).toEqual({
+    size: 13,
+    lineHeight: { unit: "px", value: 17 },
   });
   for (const face of ["spleen", "departure"] as const)
     for (const prompt of [false, true])
@@ -23,5 +27,5 @@ test("code is set on a pixel face's grid with a whole-pixel line pitch", () => {
     expect(codeEditorType(false, face)).toEqual({ size: 13, lineHeight: 1.5 });
     expect(codeEditorType(true, face)).toEqual({ size: 12, lineHeight: 1.5 });
   }
-  expect(codeEditorType(false)).toEqual(codeEditorType(false, "spleen"));
+  expect(codeEditorType(false)).toEqual(codeEditorType(false, "departure"));
 });

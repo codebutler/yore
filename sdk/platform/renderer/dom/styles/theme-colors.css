@@ -20,6 +20,9 @@
   --font-mono: 'Spleen 8x16','Noto Sans Symbols',ui-monospace,monospace;
   --mono-faux-bold: 1;
   --mono-font-synthesis: none;
+  --font-code: 'Departure Mono','Noto Sans Symbols',ui-monospace,monospace;
+  --code-faux-bold: 1;
+  --code-font-synthesis: none;
 }
 :root[data-accent="purple"] {
   --c-accent: 90 45 140;
@@ -141,6 +144,21 @@
   --mono-faux-bold: 0;
   --mono-font-synthesis: auto;
 }
+:root[data-code-font="spleen"] {
+  --font-code: 'Spleen 8x16','Noto Sans Symbols',ui-monospace,monospace;
+  --code-faux-bold: 1;
+  --code-font-synthesis: none;
+}
+:root[data-code-font="iosevka"] {
+  --font-code: 'Iosevka Term Slab','Noto Sans Symbols',ui-monospace,monospace;
+  --code-faux-bold: 0;
+  --code-font-synthesis: auto;
+}
+:root[data-code-font="krypton"] {
+  --font-code: 'Monaspace Krypton','Noto Sans Symbols',ui-monospace,monospace;
+  --code-faux-bold: 0;
+  --code-font-synthesis: auto;
+}
 
 @media (prefers-color-scheme: dark) {
   :root {
@@ -164,6 +182,9 @@
     --font-mono: 'Spleen 8x16','Noto Sans Symbols',ui-monospace,monospace;
     --mono-faux-bold: 1;
     --mono-font-synthesis: none;
+    --font-code: 'Departure Mono','Noto Sans Symbols',ui-monospace,monospace;
+    --code-faux-bold: 1;
+    --code-font-synthesis: none;
   }
   :root[data-accent="purple"] {
     --c-accent: 185 145 255;
@@ -284,5 +305,20 @@
     --font-mono: 'Monaspace Krypton','Noto Sans Symbols',ui-monospace,monospace;
     --mono-faux-bold: 0;
     --mono-font-synthesis: auto;
+  }
+  :root[data-code-font="spleen"] {
+    --font-code: 'Spleen 8x16','Noto Sans Symbols',ui-monospace,monospace;
+    --code-faux-bold: 1;
+    --code-font-synthesis: none;
+  }
+  :root[data-code-font="iosevka"] {
+    --font-code: 'Iosevka Term Slab','Noto Sans Symbols',ui-monospace,monospace;
+    --code-faux-bold: 0;
+    --code-font-synthesis: auto;
+  }
+  :root[data-code-font="krypton"] {
+    --font-code: 'Monaspace Krypton','Noto Sans Symbols',ui-monospace,monospace;
+    --code-faux-bold: 0;
+    --code-font-synthesis: auto;
   }
 }

@@ -24,7 +24,13 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Color } from "../../sdk/std/color.ts";
-import { monoFontId, MONO_FONT_OPTIONS, setSystemMonoFont } from "../../sdk/system/typography.ts";
+import {
+  codeFontId,
+  monoFontId,
+  MONO_FONT_OPTIONS,
+  setSystemCodeFont,
+  setSystemMonoFont,
+} from "../../sdk/system/typography.ts";
 import {
   closeEffect,
   openEffect,
@@ -360,6 +366,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const accent = signal(accentId());
   const colorScheme = signal<ColorSchemeChoice>(colorSchemeChoice());
   const monoFont = signal<string>(monoFontId());
+  const codeFont = signal<string>(codeFontId());
 
   function refresh(): void {
     fx.set(FX_ROWS.map((r) => fxEnabled(r.id)));
@@ -369,6 +376,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     accent.set(accentId());
     colorScheme.set(colorSchemeChoice());
     monoFont.set(monoFontId());
+    codeFont.set(codeFontId());
   }
 
   const unsupportedNote = new Text()
@@ -456,7 +464,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .gap(6)
     .child(
       new FormRow(
-        "Monospace",
+        "Terminal",
         new Select(MONO_FONT_OPTIONS)
           .w(180)
           .bindValue(monoFont)
@@ -468,11 +476,26 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
       ),
     )
     .child(
+      new FormRow(
+        "Code editor",
+        new Select(MONO_FONT_OPTIONS)
+          .w(180)
+          .bindValue(codeFont)
+          .onChange((value) => {
+            const choice = MONO_FONT_OPTIONS.find((option) => option.value === value);
+            if (choice) void setSystemCodeFont(choice.value);
+          }),
+        { labelWidth: "auto", gap: 8, labelAlign: "left" },
+      ),
+    )
+    .child(
       new Text()
         .size(14)
         .opacity(0.65)
         .lineHeight(1.3)
-        .text("Used in terminals, code editors, consoles, and code blocks."),
+        .text(
+          "Terminal font also styles general monospace text; code editor font styles code consoles.",
+        ),
     );
 
   const effects = new Frame("Window effects")

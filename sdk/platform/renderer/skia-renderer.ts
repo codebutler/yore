@@ -1083,6 +1083,17 @@ export class SkiaTree {
     const before = this.#pictureNodes;
     const oldExtents = this.#pictureExtents;
     if (!changed || !before || !oldExtents) return null;
+    // A filter can replace thousands of nodes. No bounded repaint can win
+    // there, and indexing every extent adds work to its first paint frame.
+    if (changed.size > 128) return null;
+    let oldDamage: Rect | undefined;
+    for (const id of changed) {
+      const extent = oldExtents.get(id);
+      if (extent === null) return null;
+      if (extent === undefined) continue;
+      oldDamage = oldDamage ? unionRects(oldDamage, extent) : extent;
+      if (oldDamage.width * oldDamage.height > maxArea) return null;
+    }
     const nodes = this.#laidOutNodes();
     const extents = this.#extentMap();
     const affected = new Set(changed);
@@ -1328,6 +1339,9 @@ export class SkiaTree {
       // texture allocation when a caret or low-frequency producer changes.
       this.cachedPicture?.delete();
       this.cachedPicture = null;
+      // Painting may itself finish an image or update editor scroll metrics.
+      // Keep those newly issued invalidations for the following frame.
+      this.#damaged.clear();
       const target = backing.getCanvas();
       target.clear(kit.TRANSPARENT);
       target.save();
@@ -1344,7 +1358,6 @@ export class SkiaTree {
         this.#rememberPictureChrome();
         this.#pictureInputs = plainClone(inputs);
         this.#schedulePictureSnapshot();
-        this.#damaged.clear();
         noteWindowPicture(this.scene.rootId, "recorded");
         completed = true;
       } finally {
@@ -1369,6 +1382,7 @@ export class SkiaTree {
     // Release the shared snapshot before writing, as a full record does.
     this.cachedPicture?.delete();
     this.cachedPicture = null;
+    this.#damaged.clear();
     const target = backing.getCanvas();
     target.save();
     try {
@@ -1383,7 +1397,6 @@ export class SkiaTree {
       target.clear(kit.TRANSPARENT);
       paint(target, { rect: damage, extent: (id) => this.#paintExtent(id) });
       this.cachedPicture = backing.makeImageSnapshot();
-      this.#damaged.clear();
     } finally {
       target.restore();
       if (!this.cachedPicture) this.releasePicture();
@@ -1418,19 +1431,40 @@ export class SkiaTree {
       canvas.translate(-origin.left, -origin.top);
       paint(canvas);
       canvas.restore();
-      const full = scratch.makeImageSnapshot();
-      const ours = this.cachedPicture!.encodeToBytes();
-      const theirs = full.encodeToBytes();
-      full.delete();
-      const exact =
-        !!ours &&
-        !!theirs &&
-        ours.length === theirs.length &&
-        ours.every((b, i) => b === theirs[i]);
+      const pixels = {
+        width: backing.width(),
+        height: backing.height(),
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      };
+      const ours = backing.getCanvas().readPixels(0, 0, pixels);
+      const theirs = canvas.readPixels(0, 0, pixels);
+      let maximum = 0;
+      let left = pixels.width,
+        top = pixels.height,
+        right = 0,
+        bottom = 0;
+      if (ours && theirs && ours.length === theirs.length) {
+        for (let i = 0; i < ours.length; i += 4) {
+          let delta = 0;
+          for (let channel = 0; channel < 4; channel++)
+            delta = Math.max(delta, Math.abs(ours[i + channel]! - theirs[i + channel]!));
+          maximum = Math.max(maximum, delta);
+          if (delta <= 1) continue;
+          const x = (i / 4) % pixels.width,
+            y = Math.floor(i / 4 / pixels.width);
+          left = Math.min(left, x);
+          top = Math.min(top, y);
+          right = Math.max(right, x + 1);
+          bottom = Math.max(bottom, y + 1);
+        }
+      } else maximum = Infinity;
       console.info(
-        `[skia-damage] window #${this.scene.rootId}: ${exact ? "exact" : "DIFFERS from a full paint"} ` +
+        `[skia-damage] window #${this.scene.rootId}: ${maximum <= 1 ? "within 1/channel" : "DIFFERS from a full paint"} ` +
           `after repainting ${Math.round(damage.width)}×${Math.round(damage.height)} at ` +
-          `${Math.round(damage.left)},${Math.round(damage.top)}`,
+          `${Math.round(damage.left)},${Math.round(damage.top)} (max delta ${maximum}` +
+          `${maximum > 1 && Number.isFinite(maximum) ? `, difference bbox ${left},${top}–${right},${bottom}` : ""})`,
       );
     } finally {
       scratch.dispose();
@@ -3228,6 +3262,27 @@ export class SkiaWidgetRenderer
       "inserted-subtree",
       tree.target.videoMedia?.available() === true,
     );
+    // A children patch can attach a previously detached subtree. The scene
+    // change log names its root, but descendants' image, mask and media
+    // leases were released while it was away from this window.
+    const reattached = new Set<WidgetId>();
+    const priorAttachment = new Map<WidgetId, boolean>();
+    const wasAttached = (id: WidgetId): boolean => {
+      const cached = priorAttachment.get(id);
+      if (cached !== undefined) return cached;
+      const parent = tree.scene.has(id) ? tree.scene.get(id).parent : null;
+      const attached = id === tree.scene.rootId || (parent !== null && wasAttached(parent));
+      priorAttachment.set(id, attached);
+      return attached;
+    };
+    const findReattached = (snapshot: RenderSnapshot): void => {
+      if (!wasAttached(snapshot.id)) {
+        reattached.add(snapshot.id);
+        return;
+      }
+      for (const child of snapshot.children) findReattached(child);
+    };
+    for (const snapshot of inserted) findReattached(snapshot);
     patches = patches.map((patch): RenderPatch => {
       if (patch.type === "children")
         return { ...patch, children: patch.children.map(copyWindowFramePaperSnapshot) };
@@ -3423,7 +3478,18 @@ export class SkiaWidgetRenderer
     tree.syncCanvasSurfaces();
     if (!tree.scene.has(tree.scene.rootId)) return;
     if (tree.stopped) return;
-    const changed = tree.scene.changesSince(beforeRevision);
+    const logged = tree.scene.changesSince(beforeRevision);
+    const changed = logged ? new Set(logged) : null;
+    if (changed && reattached.size) {
+      const visited = new Set<WidgetId>();
+      const include = (id: WidgetId): void => {
+        if (!tree.scene.has(id) || visited.has(id)) return;
+        visited.add(id);
+        changed.add(id);
+        for (const child of tree.scene.get(id).children) include(child);
+      };
+      for (const id of reattached) include(id);
+    }
     tree.syncImages(changed);
     if (debug)
       console.info(

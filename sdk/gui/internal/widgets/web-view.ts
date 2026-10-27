@@ -145,6 +145,13 @@ export class WebView extends Widget {
       this.#engine.session?.show(page);
       return;
     }
+    // Only a view in a UI environment starts the desktop's engine; a headless
+    // mount (a design-time preview) must not reach the page-global factory.
+    // A later mount into an environment shows the page (afterMount).
+    if (!this.environment) {
+      this.#showOverlay("This view needs a desktop to show a page.");
+      return;
+    }
     const factory = webContentSessionFactory();
     if (!factory) {
       console.error("[web-view] no web engine is registered for this renderer");

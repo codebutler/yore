@@ -29,6 +29,7 @@ import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { terminalIO } from "../../sdk/wren/runtime/terminal-io.ts";
+import { bootPreview } from "./live-preview.ts";
 import { editableInstalledCopy, snapshotLibraries } from "../../sdk/wren/runtime/libraries.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
@@ -1045,6 +1046,8 @@ export function create() {
         }),
       onOpenLibrary: (p, at) => void openLibrary(p, at),
       projectTitle: title,
+      projectPath: path,
+      previewBoundValues: bootPreview,
       isPeer,
       onMakeApp: () => {
         const entry = entryOf();

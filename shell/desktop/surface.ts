@@ -1,5 +1,11 @@
 import { notify } from "../../sdk/system/notify.ts";
 import { publishDesktopObstacle } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import {
+  desktopPictureProp,
+  pictureFor,
+} from "../../sdk/system/appearance/internal/desktop-picture.ts";
+import { readBlob } from "../../sdk/system/files.ts";
+import { sampleImage, type ImageSample } from "../../sdk/platform/blob.ts";
 import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
@@ -28,6 +34,7 @@ import {
   shouldRepositionUncaughtDesktopDrop,
 } from "./drag.ts";
 import { desktopMarqueeRect, desktopMarqueeSelection } from "./marquee.ts";
+import { lightInkForPicture } from "./contrast.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 export type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 
@@ -41,7 +48,24 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     .noSelect();
   root.own(screensaverActive.on((active) => root.hidden(active)));
   const models = new Map<string, DesktopIconModel>();
-  const views = new Map<string, { root: Box; label: IconGridLabel }>();
+  const views = new Map<
+    string,
+    {
+      root: Box;
+      glyph: Icon;
+      label: IconGridLabel;
+      lightInk: boolean;
+      position: DesktopIconPosition;
+    }
+  >();
+  const lightInkColor = Color.hex("#f5f8ff");
+  const darkShadowColor = Color.hex("#10274b");
+  const ink = (light: boolean) => (light ? lightInkColor : foregroundColor(0.85));
+  const shadow = (light: boolean) => (light ? darkShadowColor : Color.button.withOpacity(0.9));
+  let sampledPicture: { path: string; image: ImageSample } | null = null;
+  let requestedPicturePath: string | null = null;
+  let failedPicturePath: string | null = null;
+  let pictureVersion = 0;
   let selected = new Set<string>();
   let disposed = false;
   let installed = false;
@@ -61,16 +85,96 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
   const slots = new Box().absolute().inset(0).z(1).noPointer();
   root.child(slots);
 
+  function usesLightInk(model: DesktopIconModel, position = model.position): boolean {
+    const appearance = environment.services.preferences.read();
+    const picture = desktopPictureProp.get();
+    if (!picture || failedPicturePath === requestedPicturePath)
+      return appearance.colorScheme === "dark";
+    if (!sampledPicture || sampledPicture.path !== requestedPicturePath) return true;
+    const viewport = environment.services.geometry.read();
+    const area = options.workingArea();
+    return lightInkForPicture(
+      sampledPicture.image,
+      picture.fit,
+      viewport,
+      {
+        left: area.left + area.width - position.x - 88,
+        top: area.top + position.y,
+        width: 88,
+        height: 64,
+      },
+      appearance.palette.button.rgb,
+      appearance.palette.foreground.rgb,
+    );
+  }
+
   function paintSelection() {
     for (const [id, view] of views) {
       const active = selected.has(id);
       widgetKernel(view.root)
         .semantics({ selected: active })
-        .background(active ? accentColor(0.18) : transparentColor());
-      if (active) view.root.outline(accentColor(0.55), 1, 0, "dashed");
+        .background(
+          active
+            ? view.lightInk
+              ? lightInkColor.withOpacity(0.16)
+              : accentColor(0.18)
+            : transparentColor(),
+        );
+      if (active)
+        view.root.outline(
+          view.lightInk ? lightInkColor.withOpacity(0.9) : accentColor(0.7),
+          1,
+          0,
+          "dashed",
+        );
       else view.root.noOutline();
     }
   }
+  function paintContrast() {
+    if (disposed) return;
+    let changed = false;
+    for (const [id, view] of views) {
+      const model = models.get(id);
+      if (!model) continue;
+      const next = usesLightInk(model, view.position);
+      if (next === view.lightInk) continue;
+      view.lightInk = next;
+      view.root.foreground(ink(next));
+      view.glyph.pictureShadow(shadow(next));
+      view.label.textShadow(shadow(next), 1, 1, next ? 1 : 0.6);
+      changed = true;
+    }
+    if (changed) paintSelection();
+  }
+
+  function refreshPicture() {
+    if (disposed) return;
+    const picture = desktopPictureProp.get();
+    const scheme = environment.services.preferences.read().colorScheme;
+    const path = picture ? pictureFor(picture, scheme) : null;
+    if (path === requestedPicturePath) return paintContrast();
+    requestedPicturePath = path;
+    sampledPicture = null;
+    failedPicturePath = null;
+    const version = ++pictureVersion;
+    paintContrast();
+    if (!path) return;
+    void readBlob(path)
+      .then((blob) => sampleImage(blob, 256))
+      .then((image) => {
+        if (disposed || version !== pictureVersion) return;
+        sampledPicture = { path, image };
+        paintContrast();
+      })
+      .catch(() => {
+        if (disposed || version !== pictureVersion) return;
+        failedPicturePath = path;
+        paintContrast();
+      });
+  }
+  root.own(desktopPictureProp.on(refreshPicture));
+  root.own(environment.services.preferences.subscribe(refreshPicture));
+  root.own(environment.services.geometry.subscribe(paintContrast));
   function select(id: string) {
     selected = new Set([id]);
     paintSelection();
@@ -107,9 +211,15 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       const position = placeOnGrid({ x: item.position.x + dx, y: item.position.y + dy }, area);
       if (disposed || models.get(item.model.id) !== item.model) break;
       item.model.onReposition?.(position);
-      if (!disposed && models.get(item.model.id) === item.model)
-        views.get(item.model.id)?.root.right(position.x).top(position.y);
+      if (!disposed && models.get(item.model.id) === item.model) {
+        const view = views.get(item.model.id);
+        if (view) {
+          view.position = position;
+          view.root.right(position.x).top(position.y);
+        }
+      }
     }
+    paintContrast();
   }
   function showDropSlots(point: DesktopIconPosition) {
     const active = activeReposition;
@@ -217,19 +327,20 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     views.clear();
     for (const model of nextModels) {
       models.set(model.id, model);
-      // A small theme-aware shadow separates the artwork from desktop visuals.
+      // Keep symbol and name the same tone over the desktop background.
+      const lightInk = usesLightInk(model);
       const glyph = new Icon(model.glyph || "px-file", {
         box: 32,
         icon: 28,
         overlay: 14,
         isAlias: model.isAlias,
         isShared: model.isShared,
-        shadow: Color.button.withOpacity(0.9),
-      });
+        shadow: shadow(lightInk),
+      }).inheritForeground();
       const label = new IconGridLabel(model.name)
         .maxW(88)
         .textAlign("center")
-        .textShadow(Color.button.withOpacity(0.9), 1, 1, 0.6);
+        .textShadow(shadow(lightInk), 1, 1, lightInk ? 1 : 0.6);
       const tile = new Box("desktop-icon")
         .absolute()
         .right(model.position.x)
@@ -239,7 +350,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
         .items("center")
         .gap(2)
         .p(4)
-        .foreground(foregroundColor(0.85))
+        .foreground(ink(lightInk))
         .uiFont()
         .size(13)
         .letterSpacing(0.03)
@@ -331,7 +442,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
         });
       }
       root.child(tile);
-      views.set(model.id, { root: tile, label });
+      views.set(model.id, { root: tile, glyph, label, lightInk, position: model.position });
       model.onGlyphUpgrade?.((spec) => {
         if (tile.lifecycle !== "disposed") glyph.spec(spec);
       });
@@ -341,6 +452,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
   function setInset(area: DesktopArea) {
     if (disposed) return;
     root.left(area.left).top(area.top).w(area.width).h(area.height);
+    paintContrast();
   }
   function selectedId() {
     return [...selected][0] || null;

@@ -174,6 +174,12 @@ class Icon is Widget {
   // Tints the main symbol in the surrounding text colour.
   inheritForeground(value as Bool) as Icon
 
+  // Changes the picture's shadow without replacing its artwork or badges.
+  pictureShadow() as Icon
+
+  // Changes the picture's shadow without replacing its artwork or badges.
+  pictureShadow(value as Color) as Icon
+
   // Shows or hides the syncing badge.
   syncing(value as Bool) as Icon
 }

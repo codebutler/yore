@@ -1,6 +1,6 @@
 // WebGL 1 over a fake GLES table: marshalling and WebGL semantics, no GPU.
 import { describe, expect, test } from "bun:test";
-import { toArrayBuffer } from "bun:ffi";
+import { ptr, toArrayBuffer } from "bun:ffi";
 import type { DrawingBufferAttributes, NativeDrawingBuffer } from "./drawing-buffer.ts";
 import {
   createNativeWebGL,
@@ -22,10 +22,21 @@ const DEFAULT_FBO = 7;
 const RESTORED_FBO = 9;
 const GL_CONTEXT_LOST = 0x0507;
 
-function harness(options: { attributes?: Partial<DrawingBufferAttributes>; version?: 1 | 2 } = {}) {
+function harness(
+  options: {
+    attributes?: Partial<DrawingBufferAttributes>;
+    version?: 1 | 2;
+    requestable?: string[];
+    enabled?: string[];
+  } = {},
+) {
   const calls: Call[] = [];
   const handlers = new Map<string, Handler>();
   const glErrors: number[] = [];
+  const requestable = new TextEncoder().encode(
+    `${(options.requestable ?? ["GL_ANGLE_instanced_arrays", "GL_EXT_blend_minmax", "GL_OES_element_index_uint", "GL_OES_standard_derivatives", "GL_OES_texture_float", "GL_OES_vertex_array_object", "GL_EXT_color_buffer_float"]).join(" ")}\0`,
+  );
+  const enabled = new TextEncoder().encode(`${(options.enabled ?? []).join(" ")}\0`);
   let nextName = 100;
   const gles = new Proxy(
     {},
@@ -42,6 +53,12 @@ function harness(options: { attributes?: Partial<DrawingBufferAttributes>; versi
           }
           if (name === "glCreateProgram" || name === "glCreateShader") return nextName++;
           if (name === "glGetError") return glErrors.shift() ?? 0;
+          if (name === "glGetString") return ptr(args[0] === 0x93a8 ? requestable : enabled);
+          if (name === "glRequestExtensionANGLE") {
+            const extension = new TextDecoder().decode(args[0] as Uint8Array).slice(0, -1);
+            if (!new TextDecoder().decode(requestable).slice(0, -1).split(" ").includes(extension))
+              glErrors.push(0x502);
+          }
           return 0;
         };
       },
@@ -460,6 +477,8 @@ describe("lost context", () => {
     expect(gl.isContextLost()).toBe(false);
     expect(h.calls.map((call) => call.name)).toEqual([
       "restore",
+      "glGetString",
+      "glGetString",
       "glBindFramebuffer",
       "glViewport",
       "glScissor",
@@ -816,6 +835,42 @@ describe("texture uploads", () => {
 });
 
 describe("extensions", () => {
+  test("filters unavailable extensions without requesting them or queuing a GL error", () => {
+    for (const version of [1, 2] as const) {
+      const h = harness({ version, requestable: [] });
+      const unavailable = version === 1 ? "ANGLE_instanced_arrays" : "EXT_color_buffer_float";
+      expect(h.gl.getSupportedExtensions()).not.toContain(unavailable);
+      expect(h.gl.getExtension(unavailable)).toBeNull();
+      expect(h.named("glRequestExtensionANGLE")).toHaveLength(0);
+      expect(h.gl.getError()).toBe(h.gl.NO_ERROR);
+    }
+  });
+
+  test("an already enabled extension remains available without a request", () => {
+    const h = harness({ version: 2, requestable: [], enabled: ["GL_EXT_color_buffer_float"] });
+    expect(h.gl.getSupportedExtensions()).toContain("EXT_color_buffer_float");
+    expect(h.gl.getExtension("EXT_color_buffer_float")).not.toBeNull();
+    expect(h.named("glRequestExtensionANGLE")).toHaveLength(0);
+  });
+
+  test("a refused request returns null and consumes only its own GL error", () => {
+    const h = harness({ version: 2 });
+    h.glErrors.push(h.gl.OUT_OF_MEMORY);
+    h.handlers.set("glRequestExtensionANGLE", () => void h.glErrors.push(h.gl.INVALID_OPERATION));
+    expect(h.gl.getExtension("EXT_color_buffer_float")).toBeNull();
+    expect(h.gl.getSupportedExtensions()).not.toContain("EXT_color_buffer_float");
+    expect(h.gl.getError()).toBe(h.gl.OUT_OF_MEMORY);
+    expect(h.gl.getError()).toBe(h.gl.NO_ERROR);
+  });
+
+  test("context loss during an extension request reaches getError", () => {
+    const h = harness({ version: 2 });
+    h.handlers.set("glRequestExtensionANGLE", () => void h.glErrors.push(GL_CONTEXT_LOST));
+    expect(h.gl.getExtension("EXT_color_buffer_float")).toBeNull();
+    expect(h.gl.getError()).toBe(h.gl.CONTEXT_LOST_WEBGL);
+    expect(h.gl.isContextLost()).toBe(true);
+    expect(h.gl.getError()).toBe(h.gl.NO_ERROR);
+  });
   test("the supported list, identity, case-insensitivity and one GL request", () => {
     const h = harness();
     const { gl } = h;

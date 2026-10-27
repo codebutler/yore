@@ -111,6 +111,9 @@ export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
       inheritForeground: (a, _c) => {
         o.inheritForeground(opt(a.value));
       },
+      pictureShadow: (a, _c) => {
+        o.pictureShadow(a.value == null ? null : revive(T_Color, a.value));
+      },
       syncing: (a, _c) => {
         o.syncing(a.value);
       },

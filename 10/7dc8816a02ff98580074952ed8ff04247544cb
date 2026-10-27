@@ -1,0 +1,22 @@
+blog/2026-10-27-glyphs-in-a-worker-and-the-message-storm.md
+  s_bc36baa8c3f452::t_8203c0516170c0 189-191
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_8203c0516170c0 869,1138-1145,1195-1197,1199
+  s_bc36baa8c3f452::t_94cf2cd8b0881f 350-353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "107dc8816a02ff98580074952ed8ff04247544cb",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": null
+    }
+  }
+}

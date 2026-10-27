@@ -522,6 +522,12 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
  */
 export interface WidgetRoot {
   readonly environment?: UiEnvironment | undefined;
+  /** Record `node` in the root's id index (#2000): lookups never walk the tree. */
+  indexNode(node: WidgetNode): void;
+  /** Drop `node` from the id index if it is the indexed node for its id. */
+  unindexNode(node: WidgetNode): void;
+  /** Drop `node` and its descendants from the id index. */
+  unindexSubtree(node: WidgetNode): void;
   readonly renderer: { readonly nativeWebContent?: boolean };
   queue(patch: RenderPatch): void;
   queueChildren(parent: WidgetNode): void;

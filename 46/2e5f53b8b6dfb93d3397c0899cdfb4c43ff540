@@ -1,0 +1,39 @@
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_6c19c35766cbf4 71,98-99,451-453,464,477-479,489
+  s_bc36baa8c3f452::t_2e3bf51dd9e49c 41,462-463,465,487-488,490
+blog/2026-10-27-a-patch-before-its-message.md
+  s_bc36baa8c3f452::t_dc013e7d34a8f6 62-72,75-80
+  s_bc36baa8c3f452::t_fab2c3fe77cd01 59-60
+  s_bc36baa8c3f452::t_d89828427745d1 61
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_6b3db08ed0f0ed 47,269-278,297-298,783
+sdk/system/apps/internal/worker/patch-ring.ts
+  s_bc36baa8c3f452::t_9d6e1a3ce72a18 6,28,162-173
+  s_bc36baa8c3f452::t_c1a0c3593da800 160-161
+  s_bc36baa8c3f452::t_105e2842f288c1 174
+sdk/system/apps/internal/worker/patch-ring.test.ts
+  s_bc36baa8c3f452::t_2d234cb1508ea8 7-8,128-138
+  s_bc36baa8c3f452::t_c645f7bfd256e9 139
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_3ce20ac9c27606 1900,1945-1962,1968-1989,1993-1997
+  s_bc36baa8c3f452::t_9d58a3ae10a33f 1881
+  s_bc36baa8c3f452::t_57f10ffd010993 1882-1883
+  s_bc36baa8c3f452::t_e79c05b05cf447 1884-1887
+  s_bc36baa8c3f452::t_538335c4e61c81 1963-1967,1990-1992
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "462e5f53b8b6dfb93d3397c0899cdfb4c43ff540",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

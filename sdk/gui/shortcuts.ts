@@ -72,12 +72,21 @@ const FUNCTION_KEY = /^f([1-9]|1[0-9]|2[0-4])$/;
 /** Whether a key press runs a parsed chord: plain chords yield to text
  *  fields and local controls, except a function key (F1–F24), which neither
  *  types nor navigates (F5 runs a program from inside a code editor). An
- *  Alt chord matches its physical letter too. */
+ *  Alt chord matches its physical letter too, and a digit chord its
+ *  physical digit while Shift or Alt changes the character it types. */
 export function chordMatches(c: Chord, e: ChordSample): boolean {
   // Only the Mac's ⌥: Ctrl+Alt is Windows' AltGr, whose character (AltGr+B
   // types "{" on a Hungarian keyboard) must not become a Ctrl+Alt chord.
-  const physical =
-    e.alt && !e.ctrl && /^[a-z]$/.test(c.key) && e.code === `Key${c.key.toUpperCase()}`;
+  const macAlt = e.alt && !e.ctrl;
+  const letter = macAlt && /^[a-z]$/.test(c.key) && e.code === `Key${c.key.toUpperCase()}`;
+  // Shift+1 types "!" and ⌥1 "¡": the digit is the physical key. Only when
+  // the chord names the Shift held, so Ctrl+Shift+1 never runs Ctrl+1.
+  const digit =
+    /^[0-9]$/.test(c.key) &&
+    e.code === `Digit${c.key}` &&
+    c.shift === e.shift &&
+    (e.shift || macAlt);
+  const physical = letter || digit;
   if (c.key !== e.key.toLowerCase() && !physical) return false;
   // A chord with Ctrl, ⌘ or Alt is meant, even in a text field (⇧⌥F formats
   // the code being typed), and so is a function key.

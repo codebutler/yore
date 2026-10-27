@@ -66,6 +66,29 @@ test("with Alt held a letter chord matches its physical key", async () => {
   ).toBe(false);
 });
 
+test("with Shift or ⌥ held a digit chord matches its physical key", async () => {
+  const { chordMatches, parseChord } = await import("./shortcuts.ts");
+  const press = (key: string, mods: { shift?: boolean; alt?: boolean; ctrl?: boolean }) => ({
+    key,
+    code: "Digit1",
+    ctrl: mods.ctrl ?? false,
+    meta: false,
+    alt: mods.alt ?? false,
+    shift: mods.shift ?? false,
+    inText: false,
+  });
+  // Ctrl+Shift+1 types "!"; ⌥1 types "¡" on a Mac.
+  expect(chordMatches(parseChord("mod+shift+1"), press("!", { ctrl: true, shift: true }))).toBe(
+    true,
+  );
+  expect(chordMatches(parseChord("alt+1"), press("¡", { alt: true }))).toBe(true);
+  // The Shift a chord leaves out is not added by the physical key: Ctrl+Shift+1
+  // is not Ctrl+1.
+  expect(chordMatches(parseChord("mod+1"), press("!", { ctrl: true, shift: true }))).toBe(false);
+  // AltGr (Ctrl+Alt) composes characters: never by the physical key.
+  expect(chordMatches(parseChord("ctrl+alt+1"), press("¹", { ctrl: true, alt: true }))).toBe(false);
+});
+
 test("Ctrl+Alt is AltGr: its character never matches by the physical key", async () => {
   const { chordMatches, parseChord } = await import("./shortcuts.ts");
   const altGr = {

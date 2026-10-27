@@ -353,6 +353,14 @@ export interface WindowSystem {
    * Throws on a duplicate id, as `addCommand` does.
    */
   addCommand(command: Command): Window;
+  /**
+   * Runs the command a key press names, as the window's own keys would, for
+   * a host that held the press back and lets it go later (a program's key
+   * handler that did not prevent it): the window's focused widget keeps its
+   * editing keys, a disabled command leaves the key alone. True when a
+   * command ran.
+   */
+  runCommandKeys(sample: ChordSample): boolean;
   /** Hears the Command Palette about to open, before it reads the window's
    *  commands: state that is read live (a policy's predicate, a history's
    *  counts) is brought up to date here; what a handler returns is awaited
@@ -515,6 +523,7 @@ export class Window extends WindowBody {
           w.#systemCommands.add(command);
           return w;
         },
+        runCommandKeys: (sample) => w.#runFocusedCommandKeys(sample),
         onPaletteOpening: (handler) => {
           w.#paletteOpening.add(handler);
           return () => void w.#paletteOpening.delete(handler);
@@ -1069,6 +1078,15 @@ export class Window extends WindowBody {
       }
     }
     return;
+  }
+
+  /** Runs a command's key as if it came from the window's focused widget
+   *  (or from nothing inside it). */
+  #runFocusedCommandKeys(sample: ChordSample): boolean {
+    const environment = widgetKernel(this).environment;
+    const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
+    const focusId = owner && owner.root === this._root ? owner.id : null;
+    return this.#runCommandKeys(sample, focusId)?.type === "consume";
   }
 
   /** The frame's key handler: the app's (`onKey`), then — when nothing in

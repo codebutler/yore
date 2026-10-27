@@ -78,6 +78,7 @@ import {
   verbsSource,
   formObjects,
   eventSource,
+  storeHistorySource,
   eventTuple,
   preludeForms,
   preludeSource,
@@ -129,7 +130,15 @@ import type { HostBindings } from "../../bindings/dispatch.ts";
 import { wrapMenu, wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../../generated/gui/form/host.ts";
 import { designTypeOf } from "../controls/widget-control.ts";
-import { buildFormCommands, commandMethod, type FormCommands } from "../run-commands.ts";
+import {
+  appendTitleCommands,
+  buildFormCommands,
+  commandMethod,
+  formTray,
+  type FormCommands,
+  type FormTray,
+} from "../run-commands.ts";
+import type { HistoryTimeline } from "../../../gui/internal/history-timeline.ts";
 import type { Menu } from "../../../gui/internal/menu-tree.ts";
 import { wrapCommand } from "../../generated/gui/commands/host.ts";
 import type { Command } from "../../../gui/commands.ts";
@@ -829,17 +838,35 @@ export async function startProgramHost(
   const formCommands = new Map<string, FormCommands>();
   const commandsOf = (formId: string): FormCommands => {
     let made = formCommands.get(formId);
-    if (!made)
-      formCommands.set(
-        formId,
-        (made = buildFormCommands(
-          forms.get(formId)!.doc,
-          // A UserControl (a part) has no window of its own.
-          hostOfPart.has(formId) ? null : hostForm(formId),
-          (command, spec) => runCommand(formId, command, spec),
-        )),
-      );
+    if (made) return made;
+    // A UserControl (a part) has no window of its own.
+    const win = hostOfPart.has(formId) ? null : hostForm(formId);
+    made = buildFormCommands(forms.get(formId)!.doc, win, {
+      run: (command, spec) => runCommand(formId, command, spec),
+    });
+    formCommands.set(formId, made);
+    if (win) appendTitleCommands(win, trayOf(formId).install(win));
     return made;
+  };
+  /** Each form's tray commands (runtime.ts's RunForm.tray). */
+  const trays = new Map<string, FormTray>();
+  const trayOf = (formId: string): FormTray => {
+    let tray = trays.get(formId);
+    if (tray) return tray;
+    const kinds = (forms.get(formId)!.doc.tray ?? []).map((t) => t.kind);
+    tray = formTray(
+      { store: kinds.includes("Store"), share: kinds.includes("Share") },
+      {
+        step: (trayId, op, arg) =>
+          void runs.push(
+            vm.interpret(storeHistorySource(formId, trayId, op, arg), { library: true }),
+          ),
+        showHistory: () => {},
+        showShare: () => {},
+      },
+    );
+    trays.set(formId, tray);
+    return tray;
   };
   /** runtime.ts's runCommand: the command's handler, as its Run event. */
   function runCommand(formId: string, command: Command, spec: CommandSpec): void {
@@ -1347,12 +1374,14 @@ export async function startProgramHost(
       // item, for a test to read (storeHistory).
       "wrench.storeHistory": json((fid: string, id: string, timeline: unknown) => {
         storeHistories.set(`${fid}/${id}`, timeline);
+        trayOf(fid).postHistory(id, timeline as HistoryTimeline);
         return null;
       }),
       // A tray Share's session as the VM posts it (F16 § 7.5): kept per
       // form and tray item, for a test to read (share).
       "wrench.share": json((fid: string, id: string, state: unknown) => {
         shares.set(`${fid}/${id}`, state);
+        trayOf(fid).shareReady();
         return null;
       }),
       // A tray Share with no invite of its own: a test run is never opened
@@ -1392,6 +1421,7 @@ export async function startProgramHost(
             formHosts.delete(id);
             // Loaded again, its commands are the Commands panel's again.
             formCommands.delete(id);
+            trays.get(id)?.unload();
             // Controls code added go with the form.
             for (const c of all.values())
               if (c.formId === id && c.spec.id.startsWith("rt_")) c.formId = null;

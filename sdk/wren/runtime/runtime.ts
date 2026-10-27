@@ -127,10 +127,8 @@ import {
   isWindowDocumentEdited,
   setWindowHistory,
   setWindowRevert,
-  type WindowHistory,
 } from "../../system/windows/internal/window-policy-state.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
-import { historyKeydown } from "../../lib/history.ts";
 import { followById } from "../../system/files/follow.ts";
 import * as browserVfs from "../../system/files.ts";
 import { YoreError } from "../../std/errors.ts";
@@ -147,20 +145,16 @@ import { host as hostSession, join as joinSession } from "../../net/yorelink.ts"
 import { makeShareInfo } from "../../net/yorelink/share.ts";
 import {
   DOCUMENT_SHARE_COMMAND,
-  FORM_HISTORY_COMMAND,
-  FORM_SHARE_COMMAND,
-  addStoreHistoryCommands,
-  addTrayShareCommand,
   appendTitleCommands,
   buildFormCommands,
   commandMethod,
+  formTray,
   type FormCommands,
-  type StoreHistoryCommands,
+  type FormTray,
 } from "./run-commands.ts";
 import { Command } from "../../gui/commands.ts";
 import { wrapCommand } from "../generated/gui/commands/host.ts";
 import { wrapMenu } from "../generated/gui/toolkit/host.ts";
-import { signal, type Signal } from "../../std/signal.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { outputLine } from "./terminal-io.ts";
@@ -649,9 +643,6 @@ interface RunForm {
   pointer: { x: number; y: number } | null;
   /** Its Commands-panel commands on its window, while it is loaded. */
   commands: FormCommands | null;
-  /** A tray Store's Undo / Redo / History on its window, while it is
-   *  loaded (they act on storeHistory once it posts). */
-  storeCommands: StoreHistoryCommands | null;
   /** The file it shows, when it is a document window (G7): a copy of the
    *  app's document form, made for one file. */
   document: OpenDocument | null;
@@ -662,26 +653,15 @@ interface RunForm {
   /** The UserControls on it, while it is loaded (F15): each a run form of
    *  its own, embedded in one of this form's containers (or itself). */
   parts: RunForm[];
-  /** Its first tray Store's history, mirrored from the VM for the window's
-   *  History panel and Ctrl+Z (F16 § 10.5); null until the Store posts. */
-  storeHistory: StoreHistoryMirror | null;
+  /** Its tray's commands (run-commands.ts formTray): its first Store's
+   *  history, mirrored from the VM for the window's History panel and
+   *  Undo / Redo (F16 § 10.5), and its Share's Share…. */
+  readonly tray: FormTray;
+  /** The window its Store's history was given to (setWindowHistory). */
+  historyOn: Window | null;
   /** Its tray Share's session, as the VM last posted it (F16 § 7.5): what
    *  the Share… command's sheet shows. */
   share: TrayShareState | null;
-  /** Whether that session has been posted (Share… is enabled). */
-  readonly shareReady: Signal<boolean>;
-}
-
-/** A tray Store's history as the page holds it (F16 § 10.5): the VM posts
- *  the timeline after every change (wrench.storeHistory); undo, redo and
- *  jumpTo go back into the VM, which answers with the next timeline. */
-interface StoreHistoryMirror {
-  readonly trayId: string;
-  timeline: HistoryTimeline;
-  readonly listeners: Set<() => void>;
-  readonly history: WindowHistory;
-  /** setWindowHistory has been given it (the window existed). */
-  installed: boolean;
 }
 
 /** An entry for a waiting dialog (the prelude's dispatch_): [form, kind,
@@ -767,67 +747,41 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       heldKeys: createHeldKeys<RunControl | null, KeyStrokeSample>(),
       pointer: null,
       commands: null,
-      storeCommands: null,
       document: null,
       inode: null,
       userClose: false,
       parts: [],
-      storeHistory: null,
+      tray: formTray(
+        {
+          store: (doc.tray ?? []).some((t) => t.kind === "Store"),
+          share: (doc.tray ?? []).some((t) => t.kind === "Share"),
+        },
+        {
+          step: (trayId, op, arg) => {
+            if (state !== "running") return;
+            void interpret(storeHistorySource(id, trayId, op, arg), true);
+          },
+          showHistory: () => {
+            if (f.win) showDocumentHistory(f.win);
+          },
+          showShare: () => showTrayShare(f),
+        },
+      ),
+      historyOn: null,
       share: null,
-      shareReady: signal(false),
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
     return f;
   }
-  /** A tray Store posted its history (F16 § 10.5): the first Store of a form
-   *  is the window's history; a second one's posts are not shown (one panel
-   *  per window). */
-  function storeHistoryPost(f: RunForm, trayId: string, timeline: HistoryTimeline): void {
-    let m = f.storeHistory;
-    if (m && m.trayId !== trayId) return;
-    if (!m) {
-      const step = (op: "undo" | "redo" | "jumpTo", arg: number | null = null) => {
-        if (state !== "running") return;
-        void interpret(storeHistorySource(f.id, trayId, op, arg), true);
-      };
-      const mirror: StoreHistoryMirror = {
-        trayId,
-        timeline,
-        listeners: new Set(),
-        installed: false,
-        history: {
-          canUndo: () => mirror.timeline.position > 0,
-          canRedo: () => mirror.timeline.position < mirror.timeline.steps.length,
-          undo: () => step("undo"),
-          redo: () => step("redo"),
-          timeline: () => mirror.timeline,
-          jumpTo: (position) => step("jumpTo", position),
-          subscribe: (listener) => {
-            mirror.listeners.add(listener);
-            return () => void mirror.listeners.delete(listener);
-          },
-        },
-      };
-      m = f.storeHistory = mirror;
-      f.storeCommands?.attach(mirror.history);
-    } else {
-      m.timeline = timeline;
-    }
-    installStoreHistory(f);
-    for (const listener of Array.from(m.listeners)) listener();
-  }
+  /** A tray Store's history (F16 § 10.5) is the window's history, for the
+   *  History panel, once both are there (not a document window's: its
+   *  history is the document's). */
   function installStoreHistory(f: RunForm): void {
-    const m = f.storeHistory;
-    if (!m || m.installed || !f.win || f.document) return;
-    m.installed = true;
-    setWindowHistory(f.win, m.history);
-  }
-  function hasTrayStore(f: RunForm): boolean {
-    return (f.doc.tray ?? []).some((t) => t.kind === "Store");
-  }
-  function hasTrayShare(f: RunForm): boolean {
-    return (f.doc.tray ?? []).some((t) => t.kind === "Share");
+    const history = f.tray.history();
+    if (!history || !f.win || f.document || f.historyOn === f.win) return;
+    f.historyOn = f.win;
+    setWindowHistory(f.win, history);
   }
   /** The invite sheet of each form with a tray Share (makeShareInfo). */
   const trayShareSheets = new Map<RunForm, ReturnType<typeof makeShareInfo>>();
@@ -1513,21 +1467,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function installCommands(f: RunForm): void {
     // A UserControl (a part) has no window: its commands serve its code.
     const win = hostOfPart.has(f.id) ? null : hostForm(f);
-    const made = buildFormCommands(f.doc, win, (command, spec) => runCommand(f, command, spec));
+    const made = buildFormCommands(f.doc, win, {
+      run: (command, spec) => runCommand(f, command, spec),
+      // Kept per project (the IDE) or made app, like the window's place.
+      toolbarId: `${info.placeKey}:${docFormId(f.id)}`,
+    });
     f.commands = made;
     if (!win) return;
-    const system: string[] = [];
-    if (!f.document && hasTrayStore(f)) {
-      f.storeCommands = addStoreHistoryCommands(win, () => {
-        if (f.win) showDocumentHistory(f.win);
-      });
-      if (f.storeHistory) f.storeCommands.attach(f.storeHistory.history);
-      system.push(FORM_HISTORY_COMMAND);
-    }
-    if (hasTrayShare(f)) {
-      addTrayShareCommand(win, f.shareReady, () => showTrayShare(f));
-      system.push(FORM_SHARE_COMMAND);
-    }
+    const system = f.tray.install(win, { document: !!f.document });
     const open = f.document;
     if (open && f.inode && docSpec?.share) {
       // YoreLink… / Stop YoreLink (G7.3): the host's window only; a peer
@@ -1581,6 +1528,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       .onDrop((e) => dragEvent(f, null, "Drop", { e: withHandle(e) }));
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
+    // The form hears every key first (its KeyDown may hold or prevent it),
+    // before the window's command chords: this listener is the host's
+    // first, and a held key's command runs from windowDefault after.
+    host.onKeyStroke((sample) =>
+      f.host === host && f.view?.windowKey(sample) ? { type: "consume" } : undefined,
+    );
     if (doc) {
       attachDocument(host, doc.document);
       host.title(documentTitle(doc.document.path));
@@ -1621,7 +1574,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const view = f.view!;
     const win = hostForm(f);
     view.setFormSize(win.getWidth(), win.getHeight());
-    view.attach(win);
+    view.attach(win, { hostKeys: true });
     await presentToolkitWindow(win, {
       app: info.app,
       title: win.name(),
@@ -1654,8 +1607,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       setWindowRevert(win, f.document.revert);
     }
     // A tray Store's history (F16 § 10.5): the window's history, for the
-    // History panel (its Undo / Redo are the window's edit operations).
+    // History panel (its Undo / Redo are the window's edit operations, or
+    // its own on a sheet, which the window system gives none).
     installStoreHistory(f);
+    f.tray.shown();
     // What code titled it before it showed (the form's Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
@@ -1707,8 +1662,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     view.attach(host, { seeThrough: true });
     f.layer = mountDesktopLayer(host, {
       kind: desktop.kind,
-      // A wallpaper only takes keys when its form explicitly handles them.
-      ...(routeOf(f, null, "KeyDown") || routeOf(f, null, "KeyUp")
+      // A wallpaper only takes keys when its form explicitly handles them,
+      // or has a command with a key.
+      ...(routeOf(f, null, "KeyDown") ||
+      routeOf(f, null, "KeyUp") ||
+      f.doc.commands.some((c) => c.shortcut)
         ? { onKey: (sample: KeyStrokeSample) => onWindowKey(f, sample) }
         : {}),
     });
@@ -1908,8 +1866,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.lastFrame = null;
     f.pointer = null;
     f.commands = null;
-    f.storeCommands = null;
-    f.storeHistory = null;
+    f.tray.unload();
+    f.historyOn = null;
     Object.assign(f.form, f.doc.form);
   }
 
@@ -2476,7 +2434,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // A tray Store's history changed (F16 § 10.5): its timeline, for the
     // form window's History panel.
     "wrench.storeHistory": json((fid: string, trayId: string, timeline: HistoryTimeline) => {
-      storeHistoryPost(formById(fid), trayId, timeline);
+      const f = formById(fid);
+      f.tray.postHistory(trayId, timeline);
+      installStoreHistory(f);
       return null;
     }),
     // A bound row's formula failed (F16 § 8.1): the designer's form and the
@@ -2491,7 +2451,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const f = forms.get(fid);
       if (!f) return null;
       f.share = { id, ...state };
-      f.shareReady.set(true);
+      f.tray.shareReady();
       updateTrayShareSheet(f);
       return null;
     }),
@@ -2988,18 +2948,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return true;
   }
 
-  /** What Wrench does with a key in a run window (the window's commands
-   *  have had their keys): an access key presses its control; Enter presses the Default
-   *  button (unless a Button or a multi-line box has the focus) and Escape the
+  /** What Wrench does with a key in a run window once the form's handlers
+   *  had it and did not prevent it: a command's key runs the command (Undo
+   *  included: a document's history and a tray Store's are the window's);
+   *  an access key presses its control; Enter presses the Default button
+   *  (unless a Button or a multi-line box has the focus) and Escape the
    *  Cancel button. True when it did something (the key goes no further). */
   function windowDefault(f: RunForm, from: RunControl | null, sample: KeyStrokeSample): boolean {
-    if (sample.kind === "down" && !sample.repeat && !activeModalBlocks(f)) {
-      // A document's Undo/Redo keys, outside a text field (its own undo
-      // wins there, as in every editor).
-      if (f.document && !sample.inText)
-        if (historyKeydown(f.document.history, { ...sample, preventDefault: () => {} }))
-          return true;
-    }
+    // A command's key (the form's handlers had it first and did not
+    // prevent it). A desktop visual's commands are on its unshown host.
+    const commandHost = f.win ?? (f.layer ? f.host : null);
+    if (
+      sample.kind === "down" &&
+      commandHost &&
+      !activeModalBlocks(f) &&
+      windowSystem(commandHost).runCommandKeys(sample)
+    )
+      return true;
     // An access key (the toolkit's: a caption's &x): the key was held
     // while the handlers ran, so it is pressed here, not by the window.
     const letter = accessKeyOf(sample);

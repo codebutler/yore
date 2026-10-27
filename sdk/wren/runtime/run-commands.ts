@@ -15,13 +15,25 @@ import { computed, signal, untrack, type ReadSignal } from "../../std/signal.ts"
 import { Command, Menu, type EditOperation, type Window } from "../../gui/toolkit.ts";
 import type { CommandSpec, FormDoc } from "./form-model.ts";
 import { commandChildren } from "./command-model.ts";
+import { parseShortcut } from "../../gui/internal/menu-shortcut.ts";
+import { editChords } from "../../gui/internal/edit-operations.ts";
+import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
+import type { WindowHistory } from "../../system/windows/internal/window-policy-state.ts";
 
 /** A tray Store's History command's id. */
 export const FORM_HISTORY_COMMAND = "form.history";
 /** A tray Share's Share… command's id. */
 export const FORM_SHARE_COMMAND = "form.share";
-/** A shared document's YoreLink… / Stop YoreLink command's id. */
+/** A shared document's YoreLink… / Stop YoreLink command's id. Not the
+ *  `<app>.share` the desktop's apps use: a made app's id is no command
+ *  namespace of its own (its form's commands are bare names), and `doc.*`
+ *  is the document system's, so the run window names it for what it shares. */
 export const DOCUMENT_SHARE_COMMAND = "document.share";
+/** A tray Store's own Undo, on a window the window system gives no `edit.*`
+ *  (a modal form's sheet). */
+export const FORM_UNDO_COMMAND = "form.undo";
+/** A tray Store's own Redo, likewise. */
+export const FORM_REDO_COMMAND = "form.redo";
 
 /** One loaded form's commands. */
 export interface FormCommands {
@@ -44,13 +56,52 @@ const CHORD_KEYS: Readonly<Record<string, string>> = {
   Space: "space",
 };
 
-/** A Commands-panel shortcut ("Ctrl+Shift+S", parseShortcut's spelling) as
- *  a toolkit chord ("mod+shift+s"). Ctrl is Ctrl or ⌘ (`mod`), as it was. */
+/** A Commands-panel shortcut ("Ctrl+Shift+S", parseShortcut's spelling,
+ *  any case: "ctrl+s") as a toolkit chord ("mod+shift+s"). Ctrl is Ctrl or
+ *  ⌘ (`mod`), as it was. Anything parseShortcut refuses is taken as a chord
+ *  already ("mod+s", "meta+k") and kept as written. */
 export function shortcutChord(shortcut: string): string {
-  const parts = shortcut.split("+");
+  let normal: string;
+  try {
+    normal = parseShortcut(shortcut);
+  } catch {
+    return shortcut;
+  }
+  const parts = normal.split("+");
   const key = parts.pop()!;
   const mods = parts.map((m) => (m === "Ctrl" ? "mod" : m.toLowerCase()));
   return [...mods, CHORD_KEYS[key] ?? key.toLowerCase()].join("+");
+}
+
+/** A form's command: its shortcuts, set by the designer or by the form's
+ *  code (`save.shortcut = "Ctrl+S"`), are spelled as the Commands panel
+ *  spells them and read back as chords (`mod+s`). */
+class FormCommand extends Command {
+  override shortcut(chord: string | null, ...more: string[]): this {
+    return super.shortcut(chord === null ? null : shortcutChord(chord), ...more.map(shortcutChord));
+  }
+}
+
+/** What a form's commands are built with. */
+export interface FormCommandOptions {
+  /** Hears every run of a designed command (a palette pick, its key, a
+   *  toolbar button, a popup row), before any block code gave its onRun. */
+  readonly run?: (command: Command, spec: CommandSpec) => void;
+  /** Where the user's arrangement of the toolbar is kept, under the app: a
+   *  project's forms (and a made app's) apart from another's. Defaults to
+   *  the form's name. */
+  readonly toolbarId?: string;
+}
+
+/** The entries with no separator first, last or after another. */
+export function tidySeparators<T>(entries: readonly T[], isSeparator: (entry: T) => boolean): T[] {
+  const out: T[] = [];
+  for (const entry of entries) {
+    if (isSeparator(entry) && (out.length === 0 || isSeparator(out.at(-1)!))) continue;
+    out.push(entry);
+  }
+  while (out.length && isSeparator(out.at(-1)!)) out.pop();
+  return out;
 }
 
 /** The method a run of the command `spec` designed calls on its form, or
@@ -69,29 +120,29 @@ export function commandMethod(
  * text, glyph, group, shortcut, enabled state, tag and — for a toggle — its
  * check. The window's toolbar slot is declared with the form's default
  * arrangement, its title list is the form's, and each popup is a Menu of
- * its commands' rows. `run` hears every run of a designed command (a
- * palette pick, its key, a toolbar button, a popup row), before any block
- * code gave its onRun. A UserControl has no window of its own (`window`
+ * its commands' rows (a name no command has is left out, and the rules
+ * around it tidied). A UserControl has no window of its own (`window`
  * null): its commands are built for its code and popups, on no window.
  */
 export function buildFormCommands(
   doc: FormDoc,
   window: Window | null,
-  run: (command: Command, spec: CommandSpec) => void = () => {},
+  options: FormCommandOptions = {},
 ): FormCommands {
+  const run = options.run ?? (() => {});
   const byId = new Map<string, Command>();
   const byName = new Map<string, Command>();
   const specOf = new Map<Command, CommandSpec>();
   const all: Command[] = [];
   const build = (parent: string | null): Command[] =>
     commandChildren(doc.commands, parent).map((spec) => {
-      const command = new Command(spec.name, spec.text)
+      const command = new FormCommand(spec.name, spec.text)
         .icon(spec.icon)
         .group(spec.group)
         .enabled(spec.enabled)
         .checked(spec.toggle ? spec.checked : null)
         .tag(spec.tag);
-      if (spec.shortcut) command.shortcut(shortcutChord(spec.shortcut));
+      if (spec.shortcut) command.shortcut(spec.shortcut);
       command.onRun(() => run(command, spec));
       byId.set(spec.id, command);
       byName.set(spec.name, command);
@@ -104,19 +155,21 @@ export function buildFormCommands(
   build(null);
   if (window) {
     for (const command of all) window.addCommand(command);
-    window.toolbar(doc.toolbar.entries, { id: doc.form.name, labels: doc.toolbar.labels });
+    window.toolbar(doc.toolbar.entries, {
+      id: options.toolbarId ?? doc.form.name,
+      labels: doc.toolbar.labels,
+    });
     window.titleCommands(doc.titleCommands);
   }
   const popups = new Map<string, Menu>();
   for (const popup of doc.popups) {
-    const rows: Menu[] = [];
-    for (const item of popup.items) {
-      if (item === "separator") rows.push(new Menu().separator());
-      else {
-        const command = byName.get(item);
-        if (command) rows.push(command.menuItem());
-      }
-    }
+    const items = tidySeparators(
+      popup.items.filter((item) => item === "separator" || byName.has(item)),
+      (item) => item === "separator",
+    );
+    const rows = items.map((item) =>
+      item === "separator" ? new Menu().separator() : byName.get(item)!.menuItem(),
+    );
     popups.set(popup.id, new Menu().replaceItems(rows));
   }
   return { byId, popups, specOf };
@@ -135,6 +188,9 @@ export interface StoreHistoryCommands {
   /** The Store's history arrived (or was replaced): Undo, Redo and History
    *  act on it from now on. */
   attach(history: StoreHistory): void;
+  /** The window has no `edit.undo` (the window system gives a sheet none):
+   *  the Store adds its own Undo and Redo on the editing chords. */
+  ensureEditCommands(): void;
 }
 
 /** The part of a window history the tray Store's commands read. */
@@ -183,7 +239,31 @@ export function addStoreHistoryCommands(
       .onRun(() => showHistory()),
   );
   let unsubscribe: () => void = () => {};
+  const own = (id: string, label: string, operation: "undo" | "redo") => {
+    const chords = editChords(operation);
+    return new Command(id, label)
+      .icon(operation)
+      .group("Edit")
+      .shortcut(chords[0]!, ...chords.slice(1))
+      .bindEnabled(
+        computed(() => {
+          changes.get();
+          const h = history.get();
+          return operation === "undo" ? !!h?.canUndo() : !!h?.canRedo();
+        }),
+      )
+      .onRun(() => {
+        const h = untrack(() => history.get());
+        if (operation === "undo" && h?.canUndo()) h.undo();
+        else if (operation === "redo" && h?.canRedo()) h.redo();
+      });
+  };
   return {
+    ensureEditCommands() {
+      if (window.command("edit.undo") || window.command(FORM_UNDO_COMMAND)) return;
+      window.addCommand(own(FORM_UNDO_COMMAND, "Undo", "undo"));
+      window.addCommand(own(FORM_REDO_COMMAND, "Redo", "redo"));
+    },
     attach(next) {
       unsubscribe();
       unsubscribe = next.subscribe?.(bump) ?? (() => {});
@@ -210,4 +290,117 @@ export function addTrayShareCommand(
     .onRun(() => show());
   window.addCommand(command);
   return command;
+}
+
+/** A tray Store's step, sent back to the program (the History panel's and
+ *  Undo / Redo's). */
+export type StoreStep = "undo" | "redo" | "jumpTo";
+
+/** What a form's tray commands need from the run that hosts them. */
+export interface FormTrayHooks {
+  /** Run a Store's undo, redo or jumpTo in the program, which posts the
+   *  next timeline. */
+  step(trayId: string, op: StoreStep, arg: number | null): void;
+  /** Open the History panel on the form's window. */
+  showHistory(): void;
+  /** Show the Share's invite sheet. */
+  showShare(): void;
+}
+
+/** A form's tray commands, across its loads. The Store's history mirror and
+ *  the Share's readiness are the form's; the commands are made on each
+ *  load's window and go with it. */
+export interface FormTray {
+  /** The form loaded on `window`: the Store's commands (not on a document
+   *  window, whose history is the document's) and the Share's. Returns the
+   *  ids, for the title list. */
+  install(window: Window, opts?: { readonly document?: boolean }): string[];
+  /** The window shows: one the window system gave no `edit.*` (a modal
+   *  form's sheet) gets the Store's own Undo and Redo. */
+  shown(): void;
+  /** A Store posted its history (the form's first Store: one History panel
+   *  per window, a second Store's posts are not shown). */
+  postHistory(trayId: string, timeline: HistoryTimeline): void;
+  /** The first Store's history, as the window's (the History panel), or
+   *  null until it posts. */
+  history(): WindowHistory | null;
+  /** The Share posted its session: Share… has a sheet to show. */
+  shareReady(): void;
+  /** The form unloaded: the history starts over when it loads again. */
+  unload(): void;
+}
+
+/** A tray Store's history as the page holds it (F16 § 10.5): the program
+ *  posts the timeline after every change; undo, redo and jumpTo go back to
+ *  it, and it answers with the next timeline. */
+interface StoreMirror {
+  readonly trayId: string;
+  timeline: HistoryTimeline;
+  readonly history: WindowHistory;
+}
+
+/** A form's tray commands for a form whose tray has a Store (`store`) and a
+ *  Share (`share`) — what runtime.ts and the test program host share. */
+export function formTray(
+  tray: { readonly store: boolean; readonly share: boolean },
+  hooks: FormTrayHooks,
+): FormTray {
+  let mirror: StoreMirror | null = null;
+  const listeners = new Set<() => void>();
+  let commands: StoreHistoryCommands | null = null;
+  const ready = signal(false);
+  return {
+    install(window, opts = {}) {
+      const ids: string[] = [];
+      commands = null;
+      if (tray.store && !opts.document) {
+        commands = addStoreHistoryCommands(window, () => hooks.showHistory());
+        if (mirror) commands.attach(mirror.history);
+        ids.push(FORM_HISTORY_COMMAND);
+      }
+      if (tray.share) {
+        addTrayShareCommand(window, ready, () => hooks.showShare());
+        ids.push(FORM_SHARE_COMMAND);
+      }
+      return ids;
+    },
+    shown() {
+      commands?.ensureEditCommands();
+    },
+    postHistory(trayId, timeline) {
+      if (mirror && mirror.trayId !== trayId) return;
+      if (mirror) mirror.timeline = timeline;
+      else {
+        const step = (op: StoreStep, arg: number | null = null) => hooks.step(trayId, op, arg);
+        const made: StoreMirror = {
+          trayId,
+          timeline,
+          history: {
+            canUndo: () => made.timeline.position > 0,
+            canRedo: () => made.timeline.position < made.timeline.steps.length,
+            undo: () => step("undo"),
+            redo: () => step("redo"),
+            timeline: () => made.timeline,
+            jumpTo: (position) => step("jumpTo", position),
+            subscribe: (listener) => {
+              listeners.add(listener);
+              return () => void listeners.delete(listener);
+            },
+          },
+        };
+        mirror = made;
+        commands?.attach(made.history);
+      }
+      for (const listener of Array.from(listeners)) listener();
+    },
+    history: () => mirror?.history ?? null,
+    shareReady() {
+      ready.set(true);
+    },
+    unload() {
+      mirror = null;
+      commands = null;
+      listeners.clear();
+    },
+  };
 }

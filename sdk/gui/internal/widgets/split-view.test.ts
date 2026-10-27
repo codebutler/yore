@@ -355,3 +355,32 @@ test("a ratio split restores its stored share when mounted, and when pane B come
   split.showB(true);
   expect(split.paneA.state.layout.basis).toEqual({ unit: "percent", value: 40 });
 });
+
+test("a ratio split's restored panes take the stored share, mounted as a root or inserted", () => {
+  const values = new Map<string, string>([
+    ["t.both", "0.3000"],
+    ["yore-splitter.t.both.showB", "1"],
+  ]);
+  const make = () => {
+    const split = new SplitView(new Box(), new Box(), {
+      mode: "ratio",
+      defaultRatio: 0.5,
+      persistKey: "t.both",
+      persistShown: true,
+    });
+    split.showB(false);
+    return split;
+  };
+  const asRoot = make();
+  store(values).mount(asRoot);
+  expect(asRoot.isShowB()).toBe(true);
+  expect(asRoot.paneA.state.layout.basis).toEqual({ unit: "percent", value: 30 });
+
+  const host = store(values);
+  const parent = new Box();
+  parent.mount(host.renderer, "parent", host.environment);
+  const inserted = make();
+  parent.child(inserted);
+  expect(inserted.isShowB()).toBe(true);
+  expect(inserted.paneA.state.layout.basis).toEqual({ unit: "percent", value: 30 });
+});

@@ -360,15 +360,27 @@ function runEnvironmentHook(
  *  subtree, including any a hook registers, so the state they set is drawn
  *  from the start. */
 function drainEnvironmentHooks(node: WidgetNode, services: UiHostServices): boolean {
-  let ran = false;
-  for (let pass = 0; ; pass++) {
-    const pending: WidgetNode[] = [];
-    collectEnvironmentHooks(node, pending);
-    if (!pending.length) return ran;
-    if (pass >= 100) throw new Error("whenHostServices hooks kept registering hooks");
-    if (runEnvironmentHooks(pending, services)) ran = true;
+  // The subtree is not attached yet; while its hooks run, a use-time read
+  // inside one (`hostServices`) answers the services it is joining.
+  const outer = draining;
+  draining = { node, services };
+  try {
+    let ran = false;
+    for (let pass = 0; ; pass++) {
+      const pending: WidgetNode[] = [];
+      collectEnvironmentHooks(node, pending);
+      if (!pending.length) return ran;
+      if (pass >= 100) throw new Error("whenHostServices hooks kept registering hooks");
+      if (runEnvironmentHooks(pending, services)) ran = true;
+    }
+  } finally {
+    draining = outer;
   }
 }
+
+/** The root-mount subtree whose hooks are running, and the services it is
+ *  joining (`drainEnvironmentHooks`). */
+let draining: { readonly node: WidgetNode; readonly services: UiHostServices } | null = null;
 
 function setDetachedRoot(node: WidgetNode, root: WidgetRoot | null): void {
   invalidateTooltip(node);
@@ -786,7 +798,10 @@ export class WidgetNode {
    *  Resolve it when a use-time action happens (writing state, floating a
    *  panel); never keep it. */
   protected get hostServices(): UiHostServices | null {
-    return this._root?.hostServices ?? null;
+    if (this._root) return this._root.hostServices ?? null;
+    // Inside a root mount's hooks, before the subtree is attached.
+    const subtree = draining;
+    return subtree?.node.contains(this) ? subtree.services : null;
   }
 
   /**
@@ -798,8 +813,9 @@ export class WidgetNode {
    * shows from the first frame. It never runs again, even if the widget
    * moves to another root.
    *
-   * `fn` must use its argument: on a root mount it runs before the widget is
-   * attached, while `this.hostServices` is still null.
+   * On a root mount it runs before the widget is attached; `this.hostServices`
+   * already answers the services it is joining there, so a use-time read
+   * the hook triggers (an effect it sets off) sees them too.
    *
    * Use-time actions (floating a panel, presenting a window, writing state)
    * are not for this hook: resolve `this.hostServices` when they happen, and

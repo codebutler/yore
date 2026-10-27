@@ -3986,19 +3986,28 @@ describe("whenHostServices", () => {
     acceptedHost.environment.dispose();
   });
 
-  test("on a root mount the hook gets the services while the widget has none yet", () => {
+  test("during a root mount's hooks, the joining subtree's hostServices answer them", () => {
     const { environment, renderer } = recordingEnvironment();
     const root = new WidgetNode("column");
-    let during: unknown = "unset";
+    const child = new WidgetNode("box");
+    root.append(child);
+    const stranger = new WidgetNode("box");
+    let during: unknown[] = [];
     let given: unknown = null;
-    root.whenHostServices((services) => {
-      during = widgetKernel(root).hostServices;
+    child.whenHostServices((services) => {
       given = services;
+      during = [
+        widgetKernel(root).hostServices,
+        widgetKernel(child).hostServices,
+        widgetKernel(stranger).hostServices,
+      ];
     });
     root.mount(renderer, "root", environment);
-    expect(during).toBeNull();
     expect(given).toBe(environment.hostServices);
-    expect(widgetKernel(root).hostServices).toBe(environment.hostServices);
+    expect(during).toEqual([environment.hostServices, environment.hostServices, null]);
+    expect(root.environment).toBe(environment);
+    // Only while the hooks run.
+    expect(widgetKernel(stranger).hostServices).toBeNull();
     environment.dispose();
   });
 

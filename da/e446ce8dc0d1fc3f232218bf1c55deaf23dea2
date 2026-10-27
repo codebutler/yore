@@ -1,0 +1,37 @@
+sdk/gui/internal/widgets/window.ts
+  s_6832e8f142d46c::t_ec6bdf396f434f 119,337-344,498-502,965-967,995-1000
+  s_6832e8f142d46c::t_820dff0eda3cae 978-979,1904-1910,1915-1916
+sdk/system/documents-commands.test.ts
+  s_6832e8f142d46c::t_fca63c7ba695d8 14,262-287
+  s_6832e8f142d46c::t_ddb3eec1e3b7dd 288-292
+sdk/system/documents.ts
+  s_6832e8f142d46c::t_87cf4dc91ab1b6 327-329,346
+sdk/system/windows/internal/window-commands.ts
+  s_6832e8f142d46c::t_87cf4dc91ab1b6 7-9
+  s_6832e8f142d46c::t_519b351c0a084b 196-201,214,216,227-235,239-240
+  s_6832e8f142d46c::t_dadb7274ab2d18 142,173-174,250
+sdk/gui/internal/widgets/window-commands.test.ts
+  s_6832e8f142d46c::t_fca63c7ba695d8 219-237
+sdk/system/windows/internal/window-commands.test.ts
+  s_6832e8f142d46c::t_040a5738fe5c33 346,351,354-360,362,368,383-386,433,448-453
+  s_6832e8f142d46c::t_fca63c7ba695d8 11,287-310
+  s_6832e8f142d46c::t_120a5027a842ec 311-315
+sdk/gui/internal/edit-commands.ts
+  s_6832e8f142d46c::t_87cf4dc91ab1b6 23,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dae446ce8dc0d1fc3f232218bf1c55deaf23dea2",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

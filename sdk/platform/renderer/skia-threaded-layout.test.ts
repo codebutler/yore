@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Color } from "../../std/color.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
@@ -67,7 +68,7 @@ function mountWindow(content: Box = new Box().w(100).h(40)) {
     },
   });
   const tree = renderer.tree(windowSystem(root).frameId());
-  return { renderer, tree, mounted, text, surface };
+  return { renderer, tree, mounted, text, surface, root };
 }
 
 async function firstLayout(tree: SkiaTree): Promise<void> {
@@ -159,24 +160,69 @@ test("a scroll in a threaded window tells visibility observers, though no layout
 
 test("painting newly attached scroll children waits for the layout worker", async () => {
   const scroller = new Box().w(100).h(100).scroll().flexCol();
-  scroller.child(new Box().w(100).h(150).flexNone());
-  const { renderer, tree, mounted, text, surface } = mountWindow(scroller);
+  const first = new Box().w(100).h(150).flexNone();
+  scroller.child(first);
+  const { renderer, tree, mounted, text, surface, root } = mountWindow(scroller);
   try {
     await firstLayout(tree);
+    root.reveal(false);
+    renderer.draw(tree);
+    const previousPicture = tree.cachedPicture;
+    expect(previousPicture).not.toBeNull();
     const before = tree.scrollMetrics(scroller.id).scrollHeight;
-    const added = new Box().w(100).h(150).flexNone();
-    scroller.child(added);
+    const added = Array.from({ length: 129 }, () => new Box().w(100).h(12).flexNone());
+    scroller.replaceChildren([first, ...added]);
+    mounted.flush();
     tree.flush();
     const layout = tree.layout as ThreadedSceneLayout;
     const settles = layout.stats.settles;
-    expect(layout.has(added.id)).toBe(false);
+    expect(layout.has(added[0]!.id)).toBe(false);
     renderer.draw(tree);
     expect(layout.stats.settles).toBe(settles);
-    expect(tree.scrollMetrics(scroller.id).scrollHeight).toBe(before);
-    for (let i = 0; i < 400 && !layout.has(added.id); i++)
+    expect(tree.cachedPicture).toBe(previousPicture);
+    expect(tree.painter.scrollMetrics(scroller.id)?.scrollHeight).toBe(before);
+    for (let i = 0; i < 400 && !layout.has(added[0]!.id); i++)
       await new Promise((resolve) => setTimeout(resolve, 25));
-    expect(layout.has(added.id)).toBe(true);
+    expect(layout.has(added[0]!.id)).toBe(true);
+    renderer.draw(tree);
+    expect(tree.cachedPicture).not.toBe(previousPicture);
     expect(tree.scrollMetrics(scroller.id).scrollHeight).toBeGreaterThan(before);
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);
+
+test("a bulk picture hold expires during continuous scene edits", async () => {
+  const scroller = new Box().w(100).h(100).scroll().flexCol();
+  const first = new Box().w(100).h(12).flexNone();
+  scroller.child(first);
+  const { renderer, tree, mounted, text, surface, root } = mountWindow(scroller);
+  try {
+    await firstLayout(tree);
+    root.reveal(false);
+    renderer.draw(tree);
+    const previousPicture = tree.cachedPicture;
+    expect(previousPicture).not.toBeNull();
+    const added = Array.from({ length: 129 }, () => new Box().w(100).h(12).flexNone());
+    scroller.replaceChildren([first, ...added]);
+    const layout = tree.layout as ThreadedSceneLayout;
+    const settles = layout.stats.settles;
+    for (let frame = 0; frame < 8; frame++) {
+      first.background(Color.rgb(40 + frame, 50, 60));
+      mounted.flush();
+      tree.flush();
+      renderer.draw(tree);
+      expect(tree.cachedPicture).toBe(previousPicture);
+      expect(layout.stats.settles).toBe(settles);
+    }
+    first.background(Color.rgb(44, 50, 60));
+    mounted.flush();
+    tree.flush();
+    renderer.draw(tree);
+    expect(layout.stats.settles).toBeGreaterThan(settles);
+    expect(tree.cachedPicture).not.toBe(previousPicture);
   } finally {
     mounted.unmount();
     text.dispose();

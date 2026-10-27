@@ -49,3 +49,18 @@ of ordinary tile changes.
 The broader lesson was to use a structural lifecycle already maintained by
 the kernel, and to assert it against the slow definition in tests. That made
 the fast path simple without moving check or slider policy into a renderer.
+
+A later profile of the same filter found another cost in teardown. Every tile
+disposal queued a `dispose` patch. To cancel an older `release` for that tile,
+the queue filtered **all** pending ordered patches, once per tile. A synthetic
+5,493-tile collection removing 1,871 tiles spent a median 181.6 ms in keyed
+reconciliation; the CPU profile put most samples in that repeated array
+filter. The queue now marks earlier releases by identity and compacts once at
+flush. The same five-run benchmark fell to 38.6 ms, with the unchanged-key
+control near 1 ms. Glyphs still pays for lifecycle cleanup and rendering, but
+the pending queue no longer grows a quadratic scan inside the input path.
+In a browser CPU profile of Glyphs' `a` keystroke, the keyed reconcile slice
+fell from 26.2 to 7.4 ms, including disposal from 22.8 to 6.0 ms. The page's
+worst frame gap stayed at 717 ms in both sampled runs: the renderer and paint
+still dominate that larger end-to-end stall. The narrower kernel win should not
+be mistaken for a finished desktop freeze fix.

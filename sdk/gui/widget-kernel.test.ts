@@ -1954,6 +1954,38 @@ describe("widget kernel", () => {
     expect(row.lifecycle).toBe("disposed");
   });
 
+  test("a dispose cancels an earlier release for the same node in a queued batch", () => {
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const first = new WidgetNode("column");
+    const second = new WidgetNode("column");
+    const row = new WidgetNode("row");
+    first.append(row);
+    const firstMount = first.mount(firstRenderer, "first");
+    const secondMount = second.mount(secondRenderer, "second");
+
+    second.append(row); // Queue a release from the first root.
+    first.append(row); // Return before either root flushes.
+    row.dispose(); // The first root must discard its now-stale release.
+    firstMount.flush();
+    secondMount.flush();
+
+    const firstPatches = firstRenderer.batches.flat();
+    expect(firstPatches.filter((patch) => patch.id === row.id && patch.type === "release")).toEqual(
+      [],
+    );
+    expect(
+      firstPatches.filter((patch) => patch.id === row.id && patch.type === "dispose"),
+    ).toHaveLength(1);
+    expect(secondRenderer.batches.flat()).toContainEqual({
+      type: "release",
+      id: row.id,
+      preserve: true,
+    });
+    secondMount.dispose();
+    firstMount.dispose();
+  });
+
   test("keyed reconciliation moves identities and disposes removed scopes once", () => {
     const keyed = new KeyedChildren<{ id: string }, string>();
     const disposed: string[] = [];

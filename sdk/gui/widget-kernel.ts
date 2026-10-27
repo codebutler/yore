@@ -2263,6 +2263,12 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #cancelScheduled: Dispose | null = null;
   #coalesced = new Map<string, RenderPatch>();
   #ordered: RenderPatch[] = [];
+  // Release patches retain their order, but a later dispose for the same node
+  // cancels them. Mark those releases by identity and compact once per flush;
+  // filtering the entire ordered queue on every dispose is quadratic when a
+  // keyed collection retires many siblings in one signal update.
+  #orderedReleases = new Map<WidgetId, RenderPatch[]>();
+  #cancelledReleases = new Set<RenderPatch>();
   #inputScope: InputRoutingScope | null = null;
   #buttonOperations = 0;
   #buttonStates = new Map<WidgetId, ButtonBehaviorState>();
@@ -3481,9 +3487,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       for (const key of this.#coalesced.keys()) {
         if (key.startsWith(`${patch.id}:`)) this.#coalesced.delete(key);
       }
-      this.#ordered = this.#ordered.filter(
-        (queued) => queued.id !== patch.id || queued.type === "dispose",
-      );
+      for (const release of this.#orderedReleases.get(patch.id) ?? [])
+        this.#cancelledReleases.add(release);
+      this.#orderedReleases.delete(patch.id);
       this.#ordered.push(patch);
     } else if (
       patch.type === "layout" ||
@@ -3505,6 +3511,11 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       this.#coalesced.set(`${patch.id}:children`, patch);
     } else {
       this.#ordered.push(patch);
+      if (patch.type === "release") {
+        const releases = this.#orderedReleases.get(patch.id) ?? [];
+        releases.push(patch);
+        this.#orderedReleases.set(patch.id, releases);
+      }
     }
     // The active flush owns draining fresh generations. Scheduling here would
     // create an automatic retry after a bounded runaway drain fails.
@@ -3548,7 +3559,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           throw new Error("Widget renderer exceeded 100 reentrant patch generations");
         }
         const coalesced = this.#coalesced;
-        const ordered = this.#ordered;
+        const ordered = this.#cancelledReleases.size
+          ? this.#ordered.filter((patch) => !this.#cancelledReleases.has(patch))
+          : this.#ordered;
         for (const [key, patch] of coalesced) {
           if (patch.type !== "children") continue;
           const parent = this.#childrenSources.get(patch.id);
@@ -3580,6 +3593,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         }
         this.#coalesced = new Map();
         this.#ordered = [];
+        this.#orderedReleases = new Map();
+        this.#cancelledReleases = new Set();
         // The detached batch is handed to the renderer exactly once. If apply
         // throws, it may be partially realized and is deliberately not replayed;
         // independently queued reentrant work remains in the fresh queues.

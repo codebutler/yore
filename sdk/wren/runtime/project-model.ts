@@ -12,7 +12,7 @@
 //     - id: f_1
 //       form: { … }            (form-model's form record, block style)
 //       controls: [ … ]
-//       menus: []
+//       commands: []
 //       code: |
 //         class Form1 is Form {
 //         }
@@ -55,7 +55,7 @@
 // The whole project compiles into ONE Wren module (the VM's C shim has no
 // module loader), so every form and module class name is one module-level
 // name: those are unique across the project, and `projectNames` is what a
-// rename checks against. Controls and menu items belong to their form (M2):
+// rename checks against. Controls, commands and popups belong to their form (M2):
 // each is a getter on the form's run class, unique on that form only.
 
 import type { TypingLevel } from "../language/types.ts";
@@ -1539,12 +1539,12 @@ export function parseProject(text: string): ProjectDoc {
     claim(ids, f.id, "have the id");
     claim(names, f.doc.form.name, "are named");
     for (const c of f.doc.controls) claim(ids, c.id, "have the id");
-    for (const m of f.doc.menus) claim(ids, m.id, "have the id");
-    // Controls and menu items are the form's run class's getters: one name
-    // each on their form (another form may reuse it). A YoreLink merge may
-    // briefly hold two (the host renames one); a file never does.
+    for (const m of [...f.doc.commands, ...f.doc.popups]) claim(ids, m.id, "have the id");
+    // Controls, commands and popups are the form's run class's getters: one
+    // name each on their form (another form may reuse it). A YoreLink merge
+    // may briefly hold two (the host renames one); a file never does.
     const own = new Set<string>();
-    for (const o of [...f.doc.controls, ...f.doc.menus])
+    for (const o of [...f.doc.controls, ...f.doc.commands, ...f.doc.popups])
       if (o.name) claim(own, o.name, `on ${f.doc.form.name} are named`);
   }
   for (const m of modules) {

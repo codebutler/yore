@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { blankForm, setCode, type FormDoc } from "./form-model.ts";
-import { addMenuItem, menuChildren, setMenuProp } from "./menu-model.ts";
+import { addCommand, commandChildren, setCommandProp } from "./command-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
 import { buildFormMenus } from "./run-menus.ts";
 import { menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
@@ -11,33 +11,31 @@ import { wireByName } from "./test-wiring.ts";
  *  wires them, as the Events panel would. */
 const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
-/** File (New, -, Open, Recent ▸ One, Two), View (Status Bar ✓). */
+/** File (New, Open, Recent ▸ One, Two), View (Status Bar ✓). */
 function menus(): FormDoc {
   let doc = blankForm();
-  const add = (parent: string | null, text: string, id: string, separator = false) => {
-    doc = addMenuItem(doc, {
+  const add = (parent: string | null, text: string, id: string) => {
+    doc = addCommand(doc, {
       parent,
-      index: menuChildren(doc.menus, parent).length,
+      index: commandChildren(doc.commands, parent).length,
       text,
       id,
-      separator,
     }).doc;
   };
   add(null, "File", "m_file");
   add("m_file", "New", "m_new");
-  add("m_file", "", "m_sep", true);
   add("m_file", "Open", "m_open");
   add("m_file", "Recent", "m_recent");
   add("m_recent", "One", "m_one");
   add("m_recent", "Two", "m_two");
   add(null, "View", "m_view");
   add("m_view", "Status Bar", "m_status");
-  doc = setMenuProp(doc, "m_status", "checked", true);
-  doc = setMenuProp(doc, "m_open", "shortcut", "Ctrl+O");
-  doc = setMenuProp(doc, "m_one", "handler", "Recent_Click");
-  doc = setMenuProp(doc, "m_two", "handler", "Recent_Click");
-  doc = setMenuProp(doc, "m_one", "tag", "/Home/one.txt");
-  doc = setMenuProp(doc, "m_two", "tag", "/Home/two.txt");
+  doc = setCommandProp(doc, "m_status", "checked", true);
+  doc = setCommandProp(doc, "m_open", "shortcut", "Ctrl+O");
+  doc = setCommandProp(doc, "m_one", "handler", "Recent_Click");
+  doc = setCommandProp(doc, "m_two", "handler", "Recent_Click");
+  doc = setCommandProp(doc, "m_one", "tag", "/Home/one.txt");
+  doc = setCommandProp(doc, "m_two", "tag", "/Home/two.txt");
   return doc;
 }
 
@@ -82,12 +80,7 @@ describe("a form's menus as Menus", () => {
     const { root, byId, specOf } = buildFormMenus(menus());
     expect(root.items().map((m) => m.getText())).toEqual(["File", "View"]);
     const file = byId.get("m_file")!;
-    expect(file.items().map((m) => (m.isSeparator() ? "-" : m.getText()))).toEqual([
-      "New",
-      "-",
-      "Open",
-      "Recent",
-    ]);
+    expect(file.items().map((m) => m.getText())).toEqual(["New", "Open", "Recent"]);
     expect(byId.get("m_open")!.getShortcut()).toBe("Ctrl+O");
     expect(byId.get("m_status")!.isChecked()).toBe(true);
     expect(byId.get("m_one")!.getTag()).toBe("/Home/one.txt");

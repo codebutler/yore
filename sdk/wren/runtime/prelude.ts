@@ -69,7 +69,7 @@
 // behind the caller. It returns when the dialog unloads — with what it
 // passed to close(result), or null when the user closed its window.
 
-import type { FormDoc, MenuItemSpec, RaisedEvent } from "./form-model.ts";
+import type { FormDoc, CommandSpec, RaisedEvent } from "./form-model.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
 import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
 import {
@@ -230,13 +230,13 @@ export function formDataTables(controls: readonly PreludeControl[]): BootDataTab
 }
 
 /** A form as the prelude needs it: its id, class name, controls, and its
- *  titlebar menu (flat; separators are skipped). */
+ *  commands (flat). */
 export interface PreludeForm {
   readonly id: string;
   readonly name: string;
   readonly controls: readonly PreludeControl[];
   /** Absent: none (test fixtures). */
-  readonly menus?: readonly MenuItemSpec[];
+  readonly menus?: readonly CommandSpec[];
   /** The handlers its base class raises (formHandlers); absent: none. */
   readonly handlers?: readonly BootHandler[];
   /** A UserControl's own face (F15.3); absent for a form. */
@@ -261,7 +261,7 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
       id: f.id,
       name: f.doc.form.name,
       controls: f.doc.controls,
-      menus: f.doc.menus,
+      menus: f.doc.commands,
       handlers: formHandlers(f.doc),
       ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
       ...(f.doc.form.userControl
@@ -286,9 +286,9 @@ export function formHandlers(doc: FormDoc): BootHandler[] {
   return [...out].map(([method, arity]) => ({ method, arity }));
 }
 
-/** The named menu items (a separator is no object). */
-export function menuObjects(menus: readonly MenuItemSpec[] = []): MenuItemSpec[] {
-  return menus.filter((m) => !m.separator);
+/** The form's commands (each is an object code can reach). */
+export function menuObjects(menus: readonly CommandSpec[] = []): CommandSpec[] {
+  return [...menus];
 }
 
 /** A Wren string literal. */
@@ -1104,7 +1104,7 @@ export function formObjects(form: {
     readonly type?: string;
     readonly parent?: string;
   }[];
-  readonly menus?: readonly MenuItemSpec[];
+  readonly menus?: readonly CommandSpec[];
 }): { id: string; name: string }[] {
   // A Repeater's template controls exist once per row (F16 § 6.1): they are
   // not members of the form, so `doneBox` is never ambiguous.
@@ -1120,7 +1120,7 @@ export function formObjects(form: {
  *  place, so the boot and the Edit-and-Continue re-emit cannot drift. */
 export function bootFormParts(doc: {
   readonly controls: readonly PreludeControl[];
-  readonly menus?: readonly MenuItemSpec[];
+  readonly menus?: readonly CommandSpec[];
   readonly tray?: readonly TrayItemSpec[];
 }): Pick<BootForm, "objects" | "tray" | "bindings" | "repeaters" | "tables"> {
   const bindings = formBindings(doc.controls);
@@ -1785,7 +1785,7 @@ export function eventObjects(
     readonly controls: readonly (PreludeControl & {
       readonly handlers?: Readonly<Record<string, string>>;
     })[];
-    readonly menus?: readonly MenuItemSpec[];
+    readonly menus?: readonly CommandSpec[];
     readonly tray?: readonly TrayItemSpec[];
   },
 ): EventObject[] {

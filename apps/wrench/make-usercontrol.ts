@@ -139,7 +139,7 @@ export function planMakeUserControl(
   const wiredElsewhere = (name: string) =>
     kept.some((c) => Object.values(c.handlers ?? {}).includes(name)) ||
     Object.values(doc.form.handlers ?? {}).includes(name) ||
-    doc.menus.some((x) => x.handler === name);
+    doc.commands.some((x) => x.handler === name);
   // The handlers move, and so does every member only they use (a helper
   // they call), however deep: what moves is closed over its own calls.
   const movingNames = new Set(
@@ -164,7 +164,7 @@ export function planMakeUserControl(
     const sharers = [
       ...kept.filter((c) => Object.values(c.handlers ?? {}).includes(m.name)).map((c) => c.name),
       ...(Object.values(doc.form.handlers ?? {}).includes(m.name) ? [doc.form.name] : []),
-      ...doc.menus.filter((x) => x.handler === m.name).map((x) => x.name),
+      ...doc.commands.filter((x) => x.handler === m.name).map((x) => x.name),
     ];
     if (sharers.length)
       reasons.push(`${m.name} also handles ${sharers.join(", ")}, which stay on ${doc.form.name}.`);
@@ -174,7 +174,7 @@ export function planMakeUserControl(
       .filter((m) => !movingNames.has(baseName(m.name)))
       .map((m) => baseName(m.name)),
   );
-  const keptNames = new Set([...kept.map((c) => c.name), ...doc.menus.map((x) => x.name)]);
+  const keptNames = new Set([...kept.map((c) => c.name), ...doc.commands.map((x) => x.name)]);
   for (const m of methods) {
     const outside = new Set<string>();
     for (let i = 0; i < tokens.length; i++) {

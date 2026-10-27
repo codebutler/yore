@@ -1146,7 +1146,7 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     formatEnabled: (id) => now().formatEnabled(id),
     nudge: (key) => now().nudge(key),
     menus: read((x) => x.menus),
-    addMenu: (parent, index, separator) => now().addMenu(parent, index, separator),
+    addMenu: (parent, index) => now().addMenu(parent, index),
     deleteMenus: (ids) => now().deleteMenus(ids),
     moveMenu: (id, parent, index) => now().moveMenu(id, parent, index),
     stepMenu: (id, step) => now().stepMenu(id, step),

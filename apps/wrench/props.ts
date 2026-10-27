@@ -396,7 +396,7 @@ export function handlerChoices(doc: FormDoc): string[] {
   for (const method of Object.values(doc.form.handlers ?? {})) names.add(method);
   for (const c of doc.controls)
     for (const method of Object.values(c.handlers ?? {})) names.add(method);
-  for (const m of doc.menus) if (m.handler) names.add(m.handler);
+  for (const m of doc.commands) if (m.handler) names.add(m.handler);
   for (const t of doc.tray ?? [])
     for (const method of Object.values(t.handlers ?? {})) names.add(method);
   return [...names].sort((a, b) => a.localeCompare(b));

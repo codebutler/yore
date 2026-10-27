@@ -2338,7 +2338,7 @@ export async function startProgramHost(
     async menu(name) {
       // A designed item by its name; a code-made one by its text, in the
       // last popup or a loaded form's menus.
-      const found = p.forms.flatMap((f) => f.doc.menus.map((m) => ({ f, m })));
+      const found = p.forms.flatMap((f) => f.doc.commands.map((m) => ({ f, m })));
       const hit = found.find(({ m }) => m.name === name);
       const last = popups.at(-1);
       let formId: string;

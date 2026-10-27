@@ -37,7 +37,7 @@
 // one deterministically, every peer agrees). Code is character-merged text.
 //
 // Controls, the form's spec and menu items are stored as their FILE records
-// (form-model's controlRecord / formSpecRecord / menuRecord), which hold only
+// (form-model's controlRecord / formSpecRecord / commandRecord), which hold only
 // what differs from the defaults: a value set back to its default deletes its
 // key, and an absent key reads as the default. One trade-off follows: a
 // control whose Text is still its name has no Text key, so renaming it writes
@@ -66,11 +66,11 @@ import {
   controlRecord,
   formCodeMembers,
   formSpecRecord,
-  menuRecord,
+  commandRecord,
   parseFormRecord,
   type ControlSpec,
   type FormDoc,
-  type MenuItemSpec,
+  type CommandSpec,
 } from "../../sdk/wren/runtime/form-model.ts";
 import {
   PROJECT_VERSION,
@@ -352,8 +352,8 @@ function newForm(forms: Y.Map<Field>, id: string): Field {
 }
 
 /** A menu item as it is stored: its file record (parent included). */
-function menuFields(m: MenuItemSpec): object {
-  return menuRecord(m);
+function menuFields(m: CommandSpec): object {
+  return commandRecord(m);
 }
 
 function writeForm(
@@ -385,10 +385,10 @@ function writeForm(
         next.controls.map((c) => c.id),
       );
   }
-  if (!prev || prev.menus !== next.menus) {
+  if (!prev || prev.commands !== next.commands) {
     const { menus, menuOrder } = t;
-    const before = new Map((prev?.menus ?? []).map((m) => [m.id, m]));
-    for (const m of next.menus) {
+    const before = new Map((prev?.commands ?? []).map((m) => [m.id, m]));
+    for (const m of next.commands) {
       const was = before.get(m.id);
       let my = menus.get(m.id);
       if (!my) {
@@ -399,10 +399,10 @@ function writeForm(
       before.delete(m.id);
     }
     for (const gone of before.keys()) menus.delete(gone);
-    if (!prev || !sameIds(prev.menus, next.menus))
+    if (!prev || !sameIds(prev.commands, next.commands))
       writeOrder(
         menuOrder,
-        next.menus.map((m) => m.id),
+        next.commands.map((m) => m.id),
       );
   }
   if (!prev || prev.tray !== next.tray) {
@@ -438,7 +438,9 @@ export function writeOrigin(prev: ProjectDoc | null, next: ProjectDoc): string {
     const was = before.get(f.id);
     return (
       was !== undefined &&
-      (was.form !== f.doc.form || was.controls !== f.doc.controls || was.menus !== f.doc.menus)
+      (was.form !== f.doc.form ||
+        was.controls !== f.doc.controls ||
+        was.commands !== f.doc.commands)
     );
   });
   if (structural) return ORIGIN_EDIT;
@@ -598,7 +600,7 @@ function readForm(ydoc: Y.Doc, id: string, userControl = false): FormDoc | null 
       form: unflatten(t.spec),
       controls: ids.map((cid) => readControl(cid, t.controls.get(cid)!)),
       ...(trayIds.length ? { tray: trayIds.map((tid) => readControl(tid, t.tray.get(tid)!)) } : {}),
-      menus: menuIds.map((mid) => readControl(mid, menus.get(mid)!)),
+      commands: menuIds.map((mid) => readControl(mid, menus.get(mid)!)),
       code: t.code.toString(),
     },
     `forms[${id}].`,
@@ -827,7 +829,7 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
     settle(
       [
         ...f.doc.controls.map((c) => ({ id: c.id, name: c.name })),
-        ...f.doc.menus.filter((m) => !m.separator).map((m) => ({ id: m.id, name: m.name })),
+        ...f.doc.commands.map((m) => ({ id: m.id, name: m.name })),
       ],
       (name) => !members.has(name),
     );
@@ -841,14 +843,14 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
         const name = renamed.get(c.id);
         return name ? { ...c, name, props: renameText(c, name) } : c;
       });
-      const menus = f.doc.menus.map((m) => {
+      const commands = f.doc.commands.map((m) => {
         const name = renamed.get(m.id);
         return name ? { ...m, name } : m;
       });
       const changed =
         formName !== undefined ||
         controls.some((c, i) => c !== f.doc.controls[i]) ||
-        menus.some((m, i) => m !== f.doc.menus[i]);
+        commands.some((m, i) => m !== f.doc.commands[i]);
       if (!changed) return f;
       return {
         id: f.id,
@@ -856,7 +858,7 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
           ...f.doc,
           form: formName ? { ...f.doc.form, name: formName } : f.doc.form,
           controls,
-          menus,
+          commands,
           code: formName ? renameFormClass(f.doc.code, f.doc.form.name, formName) : f.doc.code,
         },
       };

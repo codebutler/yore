@@ -29,11 +29,11 @@ import {
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import {
-  menuChildren,
-  menuTree,
-  type MenuNode,
-  type MenuPropKey,
-} from "../../sdk/wren/runtime/menu-model.ts";
+  commandChildren,
+  commandTree,
+  type CommandNode,
+  type CommandPropKey,
+} from "../../sdk/wren/runtime/command-model.ts";
 import type { WrenchStore } from "./store.ts";
 
 export interface MenuEditorOptions {
@@ -45,8 +45,6 @@ export interface MenuEditorOptions {
   /** Read-only (a Run, a peer with no host). */
   readonly locked: { get(): boolean };
 }
-
-const SEPARATOR_LABEL = "────────";
 
 const SECTIONS: readonly PropertySection[] = [
   {
@@ -71,13 +69,6 @@ const SECTIONS: readonly PropertySection[] = [
         label: "Enabled",
         kind: "boolean",
         description: "A disabled item is greyed and its shortcut does nothing.",
-      },
-      {
-        key: "visible",
-        label: "Visible",
-        kind: "boolean",
-        description:
-          "A hidden item is left out of the titlebar menu. popup still shows a hidden item's own items, so a hidden top-level item makes a handy popup menu.",
       },
       {
         key: "shortcut",
@@ -107,43 +98,36 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
     return id ? (menus.get().find((m) => m.id === id) ?? null) : null;
   });
 
-  const toNode = (node: MenuNode): TreeNode => {
+  const toNode = (node: CommandNode): TreeNode => {
     const m = node.item;
     return {
       id: m.id,
-      label: m.separator ? SEPARATOR_LABEL : m.text || "(no text)",
-      ...(m.separator ? { renamable: false, holds: false } : {}),
-      ...(m.visible ? {} : { muted: true }),
+      label: m.text || "(no text)",
       ...(node.children.length ? { children: node.children.map(toNode) } : {}),
     };
   };
-  const nodes = computed(() => menuTree(menus.get()).map(toNode));
-  const parents = computed(() =>
-    menus
-      .get()
-      .filter((m) => !m.separator)
-      .map((m) => m.id),
-  );
+  const nodes = computed(() => commandTree(menus.get()).map(toNode));
+  const parents = computed(() => menus.get().map((m) => m.id));
 
   function focusAfter(id: string | null): void {
     if (id) selected.set(id);
   }
-  /** A new item (or separator) just after the selected one, or last. */
-  function add(separator: boolean): void {
+  /** A new item just after the selected one, or last. */
+  function add(): void {
     const at = current.get();
     const place = at
       ? {
           parent: at.parent ?? null,
-          index: menuChildren(menus.get(), at.parent ?? null).indexOf(at) + 1,
+          index: commandChildren(menus.get(), at.parent ?? null).indexOf(at) + 1,
         }
-      : { parent: null, index: menuChildren(menus.get(), null).length };
-    focusAfter(store.addMenu(place.parent, place.index, separator));
+      : { parent: null, index: commandChildren(menus.get(), null).length };
+    focusAfter(store.addMenu(place.parent, place.index));
   }
   /** A new item at the end of the selected item's submenu. */
   function addChild(): void {
     const at = current.get();
-    if (!at || at.separator) return;
-    focusAfter(store.addMenu(at.id, menuChildren(menus.get(), at.id).length));
+    if (!at) return;
+    focusAfter(store.addMenu(at.id, commandChildren(menus.get(), at.id).length));
   }
 
   const tree = new Tree()
@@ -155,7 +139,6 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       const message = store.setMenuProp(id, "text", text);
       if (message) opts.onRejected(message);
     })
-    // Anything goes anywhere except into a separator (it holds nothing).
     .sortable()
     .onReorder((move) => void store.moveMenu(move.id, move.parent, move.index))
     .onKeys(({ key, preventDefault }) => {
@@ -174,13 +157,9 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
         detail.x,
         detail.y,
         new Menu().replaceItems([
-          ...(item.separator
-            ? []
-            : [
-                new Menu("View Code").icon("script").onClick(() => opts.viewCode(item.id)),
-                new Menu("Add Submenu Item").icon("plus").onClick(addChild),
-                new Menu().separator(),
-              ]),
+          new Menu("View Code").icon("script").onClick(() => opts.viewCode(item.id)),
+          new Menu("Add Submenu Item").icon("plus").onClick(addChild),
+          new Menu().separator(),
           new Menu("Delete").icon("trash").onClick(() => store.deleteMenus([item.id])),
         ]),
         opts.environment(),
@@ -198,13 +177,12 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
   const values = computed<PropertyValues>(() => {
     const m = current.get();
     const none: PropertyValues = {};
-    if (!m || m.separator) return none;
+    if (!m) return none;
     const record: PropertyValues = {
       text: m.text,
       name: m.name,
       checked: m.checked,
       enabled: m.enabled,
-      visible: m.visible,
       shortcut: m.shortcut ?? "",
       handler: m.handler ?? "",
       tag: m.tag,
@@ -212,14 +190,14 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
     return record;
   });
   const grid = new PropertyGrid({ persistKey: "wrench.menu-editor" })
-    .bindSections(computed(() => (current.get() && !current.get()!.separator ? SECTIONS : [])))
+    .bindSections(computed(() => (current.get() ? SECTIONS : [])))
     .bindValues(values)
     .onEdit((edit) => {
       const id = current.get()?.id;
       // Text fields preview every keystroke; the model changes on commit.
       if (!id || edit.phase !== "commit") return;
       const value = typeof edit.value === "boolean" ? edit.value : String(edit.value ?? "");
-      const message = store.setMenuProp(id, edit.key as MenuPropKey, value);
+      const message = store.setMenuProp(id, edit.key as CommandPropKey, value);
       if (message) opts.onRejected(message);
     });
 
@@ -240,8 +218,7 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
     .flexNone()
     .ariaLabel("Menu Editor")
     .children([
-      tool("plus", "Add Item", () => add(false)),
-      tool("minus", "Add Separator", () => add(true)),
+      tool("plus", "Add Item", () => add()),
       tool("trash", "Delete", () => {
         const at = current.get();
         if (at) store.deleteMenus([at.id]);
@@ -260,8 +237,8 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       new ToolbarSeparator(),
       tool("script", "View Code", () => {
         const at = current.get();
-        if (at && !at.separator) opts.viewCode(at.id);
-      }).bindEnabled(computed(() => !(!current.get() || current.get()!.separator))),
+        if (at) opts.viewCode(at.id);
+      }).bindEnabled(computed(() => current.get() !== null)),
     ]);
 
   const split = new SplitView(tree, grid, {

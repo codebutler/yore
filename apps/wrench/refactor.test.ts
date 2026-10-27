@@ -116,7 +116,7 @@ describe("the designer's renames go through the engine", () => {
     // A menu item used by code: its uses follow its Name; its handler is a
     // method whose name stays.
     const id = card.addMenu(null, 0)!;
-    const item = card.doc.get().menus.find((m) => m.id === id)!.name;
+    const item = card.doc.get().commands.find((m) => m.id === id)!.name;
     card.setCode(
       codeOf("f_card").replace(
         "cancelButtonClick(e as PressSample(of Button)) { close() }",
@@ -126,7 +126,7 @@ describe("the designer's renames go through the engine", () => {
     expect(card.setMenuProp(id, "handler", "picked")).toBeNull();
     expect(card.setMenuProp(id, "name", "fileOpen")).toBeNull();
     expect(codeOf("f_card")).toContain("picked(e) { fileOpen.checked = true }");
-    expect(card.doc.get().menus.find((m) => m.id === id)!.handler).toBe("picked");
+    expect(card.doc.get().commands.find((m) => m.id === id)!.handler).toBe("picked");
   });
 
   test("renaming a form renames Forms.X everywhere; a module, its uses in the forms", () => {

@@ -220,7 +220,7 @@ import {
 } from "./debug-model.ts";
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
 import { buildMenuEditor } from "./menu-editor.ts";
-import { menuTree, type MenuNode } from "../../sdk/wren/runtime/menu-model.ts";
+import { commandTree, type CommandNode } from "../../sdk/wren/runtime/command-model.ts";
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
 import { tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
@@ -515,10 +515,9 @@ const RUN_MODE_LABELS = {
  *  will show it (checks, shortcuts, submenus), plus the ones the run hides
  *  or greys — marked, and still clickable, because a pick here opens the
  *  item's handler rather than running it. */
-function designMenuRows(nodes: readonly MenuNode[], open: (id: string) => void): Menu[] {
+function designMenuRows(nodes: readonly CommandNode[], open: (id: string) => void): Menu[] {
   return nodes.map(({ item, children }): Menu => {
-    if (item.separator) return new Menu().separator();
-    const notes = [item.visible ? "" : "hidden", item.enabled ? "" : "disabled"].filter(Boolean);
+    const notes = [item.enabled ? "" : "disabled"].filter(Boolean);
     const label = notes.length ? `${item.text}  (${notes.join(", ")})` : item.text;
     if (children.length) return new Menu(label).replaceItems(designMenuRows(children, open));
     return new Menu(label)
@@ -1469,11 +1468,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // `ids` in stack order and its `index` among the rest, which is exactly
   // `placeInStack`. Rename, reorder and the per-row lock/eye all go through
   // store methods that are one undo step each.
-  const menuNode = ({ item, children }: MenuNode): TreeNode => ({
+  const menuNode = ({ item, children }: CommandNode): TreeNode => ({
     id: item.id,
-    label: item.separator ? "────" : item.name,
-    renamable: !item.separator,
-    muted: !item.visible,
+    label: item.name,
+    renamable: true,
     // Menu rows are the Menu Editor's to arrange, not the Outline's.
     fixed: true,
     holds: false,
@@ -1530,7 +1528,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 renamable: false,
                 fixed: true,
                 holds: false,
-                children: menuTree(store.menus.get()).map(menuNode),
+                children: commandTree(store.menus.get()).map(menuNode),
               },
             ]
           : []),
@@ -1602,7 +1600,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           detail.x,
           detail.y,
           new Menu().replaceItems([
-            ...(item && !item.separator
+            ...(item
               ? [
                   new Menu("View Code")
                     .icon("script")
@@ -2036,7 +2034,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 )
               : info.app.kind === "wallpaper" && info.startup === formId;
             return {
-              ...formFrameLook(doc.form, doc.menus.length > 0),
+              ...formFrameLook(doc.form, doc.commands.length > 0),
               ...(wallpaper ? { border: "none" as const, titleMenu: false } : {}),
               ...(documentConfig?.form === formId
                 ? {
@@ -2056,7 +2054,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               x: sample.left,
               y: sample.bottom,
               menu: new Menu().replaceItems(
-                designMenuRows(menuTree(form.doc.get().menus), (id) => showMenuHandler(formId, id)),
+                designMenuRows(commandTree(form.doc.get().commands), (id) =>
+                  showMenuHandler(formId, id),
+                ),
               ),
             },
             environment(),

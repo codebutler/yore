@@ -33,7 +33,7 @@ import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
 import type { Position, RenamePlan, SymbolInfo, TextEdit } from "../../sdk/wren/language/types.ts";
 import { userControlEventClass } from "../../sdk/wren/runtime/controls/user-control.ts";
 import { editorEdits } from "../../sdk/wren/language/edits.ts";
-import { menuById } from "../../sdk/wren/runtime/menu-model.ts";
+import { commandById } from "../../sdk/wren/runtime/command-model.ts";
 import { parseFormulaUnit } from "./formula-units.ts";
 import { trayItemById } from "../../sdk/wren/runtime/form-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
@@ -307,7 +307,7 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
           name,
         );
       const control = doc.controls.find((c) => c.id === objectId);
-      const menu = control ? null : menuById(doc, objectId);
+      const menu = control ? null : commandById(doc, objectId);
       // A tray item is a member of the form like a control (F16 § 4).
       const tray = control || menu ? undefined : trayItemById(doc, objectId);
       const old = control?.name ?? menu?.name ?? tray?.name;

@@ -543,7 +543,10 @@ class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
         controls: [
           { ...project.forms[0]!.doc.controls[1]!, id: "c_inner", name: "inner", x: 0, y: 0 },
         ],
-        menus: [],
+        commands: [],
+        titleCommands: [],
+        toolbar: { entries: [], labels: "icons" },
+        popups: [],
         code: loads("Pair"),
       },
     };

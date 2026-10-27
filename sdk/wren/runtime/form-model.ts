@@ -12,14 +12,14 @@
 //   controls:
 //     - id: c_1                (then type, name, x, y, width, height, tabIndex,
 //       …                       locked?, hidden?, parent?, handlers?, props)
-//   menus: []
+//   commands: []              (then titleCommands, toolbar, popups when set)
 //   code: |
 //     class Form1 is Form {
 //     }
 //
 // The file holds only what differs from the defaults: a form's switches
 // (resizable, backColor…) and Text when it is the name, a control's props
-// that differ from its descriptor's design defaults, a menu item's switches.
+// that differ from its descriptor's design defaults, a command's switches.
 // Identity, type, name, geometry and Tab order are always written. The
 // parser fills the rest from the same defaults, and the in-memory document
 // is always FULL — only formRecord (the file, the YoreLink Y.Doc) is sparse.
@@ -238,44 +238,79 @@ export interface BindSpec {
   readonly twoWay?: true;
 }
 
-/** One item of the form's titlebar menu (F6). The menu is a flat list, like
- *  the controls: an item names the item whose submenu it is in with
- *  `parent` (absent = the top level), and siblings keep the list's order.
- *  A flat list is also what the file and the shared YoreLink document hold,
- *  so two peers editing different items never touch the same value. A
- *  separator is an item with `separator: true` and no name or text; it is
- *  not an object code can reach, and it holds no items. `id` is stable
- *  identity (the editor's selection, undo); `name` is the code-facing
- *  identifier, unique on its form like a control's (`fileOpen`). */
-export interface MenuItemSpec {
+/** One command of a form (Plan 4). Commands are a flat list, like the
+ *  controls: a command names the command whose submenu it is in with
+ *  `parent` (absent = the top level), and siblings keep the list's order. A
+ *  command with children is a submenu command. A flat list is also what the
+ *  file and the shared YoreLink document hold, so two peers editing
+ *  different commands never touch the same value. `id` is stable identity
+ *  (the editor's selection, undo); `name` is the code-facing identifier,
+ *  unique on its form like a control's (`fileOpen`), and what the form's
+ *  toolbar, title list and popups refer to it by. */
+export interface CommandSpec {
   readonly id: string;
-  /** The item whose submenu this item is in; absent = the top level. */
+  /** The command whose submenu this command is in; absent = the top level. */
   readonly parent?: string;
-  /** "" for a separator. */
   readonly name: string;
-  /** What the menu shows. */
+  /** What the palette, toolbar and menus show. */
   readonly text: string;
+  /** A `px-` glyph name, or null for none. */
+  readonly icon: string | null;
+  /** The palette's group heading ("" = none). */
+  readonly group: string;
+  /** "Ctrl+S", "F5", "Ctrl+Shift+Z" (command-model's parseShortcut); null = none. */
+  readonly shortcut: string | null;
+  /** Whether the command is a toggle (its `checked` state is shown). */
+  readonly toggle: boolean;
   readonly checked: boolean;
   readonly enabled: boolean;
-  /** Hidden items are left out of the titlebar menu; `popup` still shows
-   *  a hidden item's own items. */
-  readonly visible: boolean;
-  /** "Ctrl+S", "F5", "Ctrl+Shift+Z" (menu-model's parseShortcut); null = none. */
-  readonly shortcut: string | null;
-  /** The method on the form that handles this item's Click; it gets an
-   *  event whose `source` is the item, so several items can share one.
-   *  null = none: choosing the item runs nothing. */
+  /** The method on the form that handles this command's run; it gets a
+   *  CommandRunEvent whose `command` is the command, so several commands
+   *  can share one (the convention is `<name>Run`). null = none: running
+   *  the command does nothing. */
   readonly handler: string | null;
   /** Free text for code (a recent file's path, say). */
   readonly tag: string;
-  readonly separator: boolean;
+}
+
+/** What a toolbar entry may be besides a command's name. */
+export const TOOLBAR_FILLERS: readonly string[] = ["separator", "space", "flexible-space"];
+
+/** A command cannot take these names: toolbar entries and title lists use
+ *  them for rules and gaps. */
+export const RESERVED_COMMAND_NAMES: ReadonlySet<string> = new Set(["separator", "space"]);
+
+/** A form's toolbar arrangement: the entries are command names,
+ *  `"separator"`, `"space"` or `"flexible-space"`. */
+export interface FormToolbarSpec {
+  readonly entries: readonly string[];
+  readonly labels: "icons" | "icons-and-text";
+}
+
+/** A designed popup menu: its items are command names or `"separator"`. */
+export interface PopupSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly items: readonly string[];
+}
+
+export const DEFAULT_FORM_TOOLBAR: FormToolbarSpec = { entries: [], labels: "icons" };
+
+export function isDefaultToolbar(t: FormToolbarSpec): boolean {
+  return t.labels === "icons" && t.entries.length === 0;
 }
 
 export interface FormDoc {
   readonly form: FormSpec;
   readonly controls: readonly ControlSpec[];
-  /** The titlebar menu's items (F6), flat; siblings in list order. */
-  readonly menus: readonly MenuItemSpec[];
+  /** The form's commands, flat; siblings in list order. */
+  readonly commands: readonly CommandSpec[];
+  /** The form's curated title list: command names and `"separator"`. */
+  readonly titleCommands: readonly string[];
+  /** The form's default toolbar. */
+  readonly toolbar: FormToolbarSpec;
+  /** The form's designed popup menus. */
+  readonly popups: readonly PopupSpec[];
   /** The form's component tray (F16 § 4): the Signals, Computeds and Timers
    *  it owns, made when it loads and reached from its code by name. Absent:
    *  none (the file leaves the key out). */
@@ -314,7 +349,10 @@ export function blankForm(): FormDoc {
       allowDrop: false,
     },
     controls: [],
-    menus: [],
+    commands: [],
+    titleCommands: [],
+    toolbar: DEFAULT_FORM_TOOLBAR,
+    popups: [],
     code: defaultCode("Form1"),
   };
 }
@@ -328,19 +366,19 @@ export function formCodeMembers(doc: Pick<FormDoc, "form" | "code">): Set<string
   return new Set(cls?.members.map((m) => m.name.replace(/=$/, "")) ?? []);
 }
 
-/** Why `name` has the wrong shape for a control or menu item, or null. */
+/** Why `name` has the wrong shape for a control or command, or null. */
 export function controlNameShape(name: string): string | null {
   if (!CONTROL_NAME_RE.test(name) || name.endsWith("_"))
-    return "Control and menu item names start with a lowercase letter and use only letters, digits, and underscores (not ending in one).";
+    return "Control and command names start with a lowercase letter and use only letters, digits, and underscores (not ending in one).";
   if (WREN_KEYWORDS.has(name)) return `${name} is a word Wren reserves.`;
   if (FORM_MEMBER_NAMES.has(name))
     return `${name} is already a member of every form (this.${name}), so code could not reach a control by that name.`;
   return null;
 }
 
-/** A readable reason `name` cannot name a control or menu item on the form,
+/** A readable reason `name` cannot name a control, command or popup on the form,
  *  or null when it is fine. Names belong to their form: another form may
- *  have a `button1` of its own. `selfId` is the control or item being
+ *  have a `button1` of its own. `selfId` is the control, command or popup being
  *  renamed (it may keep its own name). `members`: the form code's members,
  *  when the caller already has them. */
 export function validateControlName(
@@ -353,8 +391,10 @@ export function validateControlName(
   if (shape) return shape;
   if (doc.controls.some((c) => c.name === name && c.id !== selfId))
     return `There is already a control named ${name} on ${doc.form.name}.`;
-  if (doc.menus.some((m) => !m.separator && m.name === name && m.id !== selfId))
-    return `There is already a menu item named ${name} on ${doc.form.name}.`;
+  if (doc.commands.some((c) => c.name === name && c.id !== selfId))
+    return `There is already a command named ${name} on ${doc.form.name}.`;
+  if (doc.popups.some((p) => p.name === name && p.id !== selfId))
+    return `There is already a popup named ${name} on ${doc.form.name}.`;
   if ((doc.tray ?? []).some((t) => t.name === name && t.id !== selfId))
     return `There is already a component named ${name} in ${doc.form.name}'s tray.`;
   if (members.has(name)) return `${doc.form.name}'s code already declares a member named ${name}.`;
@@ -369,7 +409,7 @@ export function nameStem(type: string): string {
 }
 
 /** `button1`, `button2`, … — the first ordinal for the type's stem the form
- *  can take (another type sharing the stem, a menu item or a member of the
+ *  can take (another type sharing the stem, a command or a member of the
  *  form's code already using a name skips it). */
 export function nextName(type: string, doc: FormDoc): string {
   const stem = nameStem(type);
@@ -441,8 +481,8 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
 
 /** Names the rest of a project already uses → what uses each ("the form
  *  Detail", "the module Store"). A project compiles into ONE Wren module, so
- *  form and module class names are unique across it. (Controls and menu
- *  items belong to their form and are checked there.) */
+ *  form and module class names are unique across it. (Controls and commands
+ *  belong to their form and are checked there.) */
 export type ProjectNames = ReadonlyMap<string, string>;
 
 /** A readable reason `name` cannot name a form or module class, or null.
@@ -493,7 +533,7 @@ export function trayItemById(doc: FormDoc, id: string): TrayItemSpec | undefined
 }
 
 /** `signal1`, `timer2`, … — the first ordinal for the kind's stem the form
- *  can take (a control, menu item or code member already using it skips). */
+ *  can take (a control, command or code member already using it skips). */
 export function nextTrayName(kind: string, doc: FormDoc): string {
   const stem = kind[0]!.toLowerCase() + kind.slice(1);
   const members = formCodeMembers(doc);
@@ -580,7 +620,7 @@ export function removeTrayItems(doc: FormDoc, ids: readonly string[]): FormDoc {
 
 // ── Shared handlers ───────────────────────────────────────────────────────
 
-/** A method name a control's event, or a menu item's Handler, can be handed
+/** A method name a control's event, or a command's handler, can be handed
  *  to (a Wren identifier). */
 export const HANDLER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -1622,29 +1662,44 @@ export function formRecord(doc: FormDoc): YamlRecord {
     form: formSpecRecord(doc.form),
     controls: doc.controls.map((c) => controlRecord(c, isFlowed(doc, c.id))),
     ...(doc.tray?.length ? { tray: doc.tray.map(trayItemRecord) } : {}),
-    menus: doc.menus.map(menuRecord),
+    commands: doc.commands.map(commandRecord),
+    ...(doc.titleCommands.length ? { titleCommands: [...doc.titleCommands] } : {}),
+    ...(isDefaultToolbar(doc.toolbar) ? {} : { toolbar: toolbarRecord(doc.toolbar) }),
+    ...(doc.popups.length ? { popups: doc.popups.map(popupRecord) } : {}),
     code: doc.code,
   };
 }
 
-/** One menu item in stable key order; the switches only when they differ
- *  from a new item's (unchecked, enabled, visible), optional fields only
- *  when set. */
-export function menuRecord(m: MenuItemSpec): YamlRecord {
-  const parent = m.parent ? { parent: m.parent } : {};
-  if (m.separator) return { id: m.id, ...parent, separator: true };
+/** One command in stable key order; the fields only when they differ from
+ *  a new command's (no icon or group, no shortcut, not a toggle, unchecked,
+ *  enabled, no handler, no tag). */
+export function commandRecord(c: CommandSpec): YamlRecord {
   return {
-    id: m.id,
-    ...parent,
-    name: m.name,
-    text: m.text,
-    ...(m.checked ? { checked: true } : {}),
-    ...(m.enabled ? {} : { enabled: false }),
-    ...(m.visible ? {} : { visible: false }),
-    ...(m.shortcut ? { shortcut: m.shortcut } : {}),
-    ...(m.handler ? { handler: m.handler } : {}),
-    ...(m.tag ? { tag: m.tag } : {}),
+    id: c.id,
+    ...(c.parent ? { parent: c.parent } : {}),
+    name: c.name,
+    text: c.text,
+    ...(c.icon ? { icon: c.icon } : {}),
+    ...(c.group ? { group: c.group } : {}),
+    ...(c.shortcut ? { shortcut: c.shortcut } : {}),
+    ...(c.toggle ? { toggle: true } : {}),
+    ...(c.checked ? { checked: true } : {}),
+    ...(c.enabled ? {} : { enabled: false }),
+    ...(c.handler ? { handler: c.handler } : {}),
+    ...(c.tag ? { tag: c.tag } : {}),
   };
+}
+
+/** The toolbar as a record: the labels only when they are not the default. */
+export function toolbarRecord(t: FormToolbarSpec): YamlRecord {
+  return {
+    entries: [...t.entries],
+    ...(t.labels === "icons" ? {} : { labels: t.labels }),
+  };
+}
+
+export function popupRecord(p: PopupSpec): YamlRecord {
+  return { id: p.id, name: p.name, items: [...p.items] };
 }
 
 /** One form's record as YAML text (the project file's canonical form): what
@@ -1784,27 +1839,15 @@ function parseBinds(raw: unknown, what: string): { binds?: Record<string, BindSp
   return Object.keys(binds).length ? { binds } : {};
 }
 
-function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
+function parseCommand(raw: unknown, at: string): CommandSpec {
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
   const id = str(raw.id, `${at}.id`);
   const parent = typeof raw.parent === "string" ? { parent: raw.parent } : {};
-  if (raw.separator === true)
-    return {
-      id,
-      ...parent,
-      name: "",
-      text: "",
-      checked: false,
-      enabled: true,
-      visible: true,
-      shortcut: null,
-      handler: null,
-      tag: "",
-      separator: true,
-    };
   const name = str(raw.name, `${at}.name`);
   const shape = controlNameShape(name);
   if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
+  if (RESERVED_COMMAND_NAMES.has(name))
+    throw new FormParseError(`${at}.name "${name}" is a word toolbars and title lists reserve.`);
   const text = (value: unknown, what: string) => (value == null ? "" : str(value, what));
   const handler = text(raw.handler, `${at}.handler`);
   if (handler && !HANDLER_RE.test(handler))
@@ -1814,27 +1857,55 @@ function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
     ...parent,
     name,
     text: text(raw.text, `${at}.text`),
+    icon: text(raw.icon, `${at}.icon`) || null,
+    group: text(raw.group, `${at}.group`),
+    shortcut: text(raw.shortcut, `${at}.shortcut`) || null,
+    toggle: raw.toggle === true,
     checked: raw.checked === true,
     enabled: raw.enabled !== false,
-    visible: raw.visible !== false,
-    shortcut: text(raw.shortcut, `${at}.shortcut`) || null,
     handler: handler || null,
     tag: text(raw.tag, `${at}.tag`),
-    separator: false,
   };
 }
 
-/** Each menu item's parent id, or null (the top level): a parent that is
- *  missing, a separator, the item itself, or part of a cycle is the top
- *  level — as a control's container is (parentMap). */
-export function menuParents(menus: readonly MenuItemSpec[]): Map<string, string | null> {
-  const byId = new Map(menus.map((m) => [m.id, m]));
+function stringList(raw: unknown, at: string): string[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw new FormParseError(`${at} must be an array.`);
+  return raw.map((entry, i) => str(entry, `${at}[${i}]`));
+}
+
+function parseToolbar(raw: unknown, at: string): FormToolbarSpec {
+  if (raw === undefined || raw === null) return DEFAULT_FORM_TOOLBAR;
+  if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
+  const labels = raw.labels ?? "icons";
+  if (labels !== "icons" && labels !== "icons-and-text")
+    throw new FormParseError(`${at}.labels must be "icons" or "icons-and-text".`);
+  return { entries: stringList(raw.entries, `${at}.entries`), labels };
+}
+
+function parsePopup(raw: unknown, at: string): PopupSpec {
+  if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
+  const name = str(raw.name, `${at}.name`);
+  const shape = controlNameShape(name);
+  if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
+  return {
+    id: str(raw.id, `${at}.id`),
+    name,
+    items: stringList(raw.items, `${at}.items`),
+  };
+}
+
+/** Each command's parent id, or null (the top level): a parent that is
+ *  missing, the command itself, or part of a cycle is the top level — as a
+ *  control's container is (parentMap). */
+export function commandParents(commands: readonly CommandSpec[]): Map<string, string | null> {
+  const byId = new Map(commands.map((c) => [c.id, c]));
   const parent = new Map<string, string | null>();
-  for (const m of menus) {
+  for (const m of commands) {
     const up = m.parent === undefined ? undefined : byId.get(m.parent);
-    parent.set(m.id, up && up.id !== m.id && !up.separator ? up.id : null);
+    parent.set(m.id, up && up.id !== m.id ? up.id : null);
   }
-  for (const m of menus) {
+  for (const m of commands) {
     const seen = new Set<string>([m.id]);
     for (let at = parent.get(m.id) ?? null; at !== null; at = parent.get(at) ?? null) {
       if (seen.has(at)) {
@@ -1847,7 +1918,7 @@ export function menuParents(menus: readonly MenuItemSpec[]): Map<string, string 
   return parent;
 }
 
-/** One form's fields (`form`, `controls`, `menus`, `code`) off one entry of
+/** One form's fields (`form`, `controls`, `commands`, `code`, …) off one entry of
  *  a project's `forms`. `at` prefixes the error paths ("forms[1].") so a
  *  project error says which form. A missing optional field takes its
  *  blank-form default. `userControl`: it is a UserControl's surface (its
@@ -1912,17 +1983,30 @@ export function parseFormRecord(
     const { slot: _slot, ...rest } = placed;
     return slot === null ? rest : { ...rest, slot };
   });
-  const rawMenus = raw.menus ?? [];
-  if (!Array.isArray(rawMenus)) throw new FormParseError(`${at}menus must be an array.`);
-  const parsedMenus = rawMenus.map((m, i) => parseMenuItem(m, `${at}menus[${i}]`));
-  // A parent that is gone, a separator, or makes a cycle is dropped: the
-  // item moves to the top level (a peer deleted the submenu it was put in).
-  const menuUp = menuParents(parsedMenus);
-  const menus = parsedMenus.map((m) => {
-    if (m.parent === undefined || menuUp.get(m.id) === m.parent) return m;
+  if (raw.menus !== undefined)
+    throw new FormParseError(
+      `${at}menus: is no longer a form key. A form's menu is now commands: (with toolbar:, titleCommands: and popups:).`,
+    );
+  const rawCommands = raw.commands ?? [];
+  if (!Array.isArray(rawCommands)) throw new FormParseError(`${at}commands must be an array.`);
+  const parsedCommands = rawCommands.map((m, i) => parseCommand(m, `${at}commands[${i}]`));
+  // A parent that is gone, or makes a cycle, is dropped: the command moves
+  // to the top level (a peer deleted the submenu it was put in).
+  const commandUp = commandParents(parsedCommands);
+  const commands = parsedCommands.map((m) => {
+    if (m.parent === undefined || commandUp.get(m.id) === m.parent) return m;
     const { parent: _dropped, ...rest } = m;
     return rest;
   });
+  const rawPopups = raw.popups ?? [];
+  if (!Array.isArray(rawPopups)) throw new FormParseError(`${at}popups must be an array.`);
+  const popups = rawPopups.map((p, i) => parsePopup(p, `${at}popups[${i}]`));
+  const titleCommands = stringList(raw.titleCommands, `${at}titleCommands`);
+  const toolbar = parseToolbar(raw.toolbar, `${at}toolbar`);
+  for (const entry of [...commands, ...popups]) {
+    if (ids.has(entry.id)) throw new FormParseError(`Duplicate id "${entry.id}".`);
+    ids.add(entry.id);
+  }
   // The component tray (F16 § 4): ids and names share the controls'.
   const rawTray = raw.tray ?? [];
   if (!Array.isArray(rawTray)) throw new FormParseError(`${at}tray must be an array.`);
@@ -1936,7 +2020,16 @@ export function parseFormRecord(
       throw new FormParseError(`Two things on ${form.name} are named "${t.name}".`);
   }
   const code = raw.code === undefined ? defaultCode(form.name) : str(raw.code, "code");
-  return { form, controls, ...(tray.length ? { tray } : {}), menus, code };
+  return {
+    form,
+    controls,
+    ...(tray.length ? { tray } : {}),
+    commands,
+    titleCommands,
+    toolbar,
+    popups,
+    code,
+  };
 }
 
 // ── Presentation helpers (pure) ───────────────────────────────────────────
@@ -1989,6 +2082,24 @@ function sameControl(a: ControlSpec, b: ControlSpec): boolean {
   );
 }
 
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** `next`'s items, each the previous list's object when its content did not
+ *  change; the previous list itself when nothing did. */
+function shareList<T extends { readonly id: string }>(
+  prev: readonly T[],
+  next: readonly T[],
+): readonly T[] {
+  const before = new Map(prev.map((x) => [x.id, x]));
+  const list = next.map((x) => {
+    const was = before.get(x.id);
+    return was && JSON.stringify(was) === JSON.stringify(x) ? was : x;
+  });
+  return list.length === prev.length && list.every((x, i) => x === prev[i]) ? prev : list;
+}
+
 export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {
   const form = sameRecord(prev.form, next.form) ? prev.form : next.form;
   const before = new Map(prev.controls.map((c) => [c.id, c]));
@@ -2000,15 +2111,16 @@ export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {
     list.length === prev.controls.length && list.every((c, i) => c === prev.controls[i])
       ? prev.controls
       : list;
-  const menusBefore = new Map(prev.menus.map((m) => [m.id, m]));
-  const menuList = next.menus.map((m) => {
-    const was = menusBefore.get(m.id);
-    return was && sameRecord(was, m) ? was : m;
-  });
-  const menus =
-    menuList.length === prev.menus.length && menuList.every((m, i) => m === prev.menus[i])
-      ? prev.menus
-      : menuList;
+  const commands = shareList(prev.commands, next.commands);
+  const popups = shareList(prev.popups, next.popups);
+  const titleCommands = sameList(prev.titleCommands, next.titleCommands)
+    ? prev.titleCommands
+    : next.titleCommands;
+  const toolbar =
+    prev.toolbar.labels === next.toolbar.labels &&
+    sameList(prev.toolbar.entries, next.toolbar.entries)
+      ? prev.toolbar
+      : next.toolbar;
   const trayBefore = new Map((prev.tray ?? []).map((t) => [t.id, t]));
   const trayList = (next.tray ?? []).map((t) => {
     const was = trayBefore.get(t.id);
@@ -2021,10 +2133,22 @@ export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {
   if (
     form === prev.form &&
     controls === prev.controls &&
-    menus === prev.menus &&
+    commands === prev.commands &&
+    titleCommands === prev.titleCommands &&
+    toolbar === prev.toolbar &&
+    popups === prev.popups &&
     tray === prev.tray &&
     next.code === prev.code
   )
     return prev;
-  return { ...next, form, controls, menus, ...(tray?.length ? { tray } : {}) };
+  return {
+    ...next,
+    form,
+    controls,
+    commands,
+    titleCommands,
+    toolbar,
+    popups,
+    ...(tray?.length ? { tray } : {}),
+  };
 }

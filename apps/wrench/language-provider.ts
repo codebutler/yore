@@ -725,7 +725,7 @@ export function wrenchLanguageProvider(
             ...own,
           };
         }),
-        ...menuObjects(form.doc.menus).map(
+        ...menuObjects(form.doc.commands).map(
           (m): LangMember => ({
             name: m.name,
             kind: "getter",

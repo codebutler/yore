@@ -792,28 +792,28 @@ describe("named history steps", () => {
     store.setMenuProp(open, "text", "Open");
     store.setMenuProp(open, "shortcut", "ctrl+o");
     store.setMenuProp(open, "checked", true);
-    const sep = store.addMenu(file, 1, true)!;
-    store.stepMenu(sep, "up");
-    store.deleteMenus([sep]);
+    const save = store.addMenu(file, 1)!;
+    store.stepMenu(save, "up");
+    store.deleteMenus([save]);
     expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
-      "Add menu item newItem",
-      "newItem Text → File",
-      "Add menu item fileNewItem",
-      "fileNewItem Text → Open",
+      "Add command newCommand",
+      "newCommand Text → File",
+      "Add command fileNewCommand",
+      "fileNewCommand Text → Open",
       "fileOpen Shortcut → Ctrl+O",
       "fileOpen Checked → true",
-      "Add separator",
-      "Move up separator",
-      "Delete separator",
+      "Add command fileNewCommand",
+      "Move up fileNewCommand",
+      "Delete fileNewCommand",
     ]);
-    expect(store.doc.get().menus.map((m) => m.name)).toEqual(["file", "fileOpen"]);
+    expect(store.doc.get().commands.map((m) => m.name)).toEqual(["file", "fileOpen"]);
     store.history.undo(); // the delete
-    expect(store.doc.get().menus.map((m) => m.separator)).toEqual([false, true, false]);
+    expect(store.doc.get().commands.map((m) => m.id)).toEqual([file, save, open]);
     store.history.undo(); // the move up
-    expect(store.doc.get().menus.map((m) => m.separator)).toEqual([false, false, true]);
+    expect(store.doc.get().commands.map((m) => m.id)).toEqual([file, open, save]);
     store.history.redo();
     store.history.redo();
-    expect(store.doc.get().menus).toHaveLength(2);
+    expect(store.doc.get().commands).toHaveLength(2);
     // A refused value is a message, not a step.
     expect(store.setMenuProp(open, "shortcut", "Q")).toMatch(/Ctrl or Alt/);
     expect(store.history.timeline().steps).toHaveLength(9);
@@ -825,15 +825,15 @@ describe("named history steps", () => {
     store.setMenuProp(id, "name", "item");
     // View Code wires the item's Click to a new method and writes it, typed.
     expect(store.ensureMenuHandler(id)).not.toBeNull();
-    expect(store.doc.get().menus[0]!.handler).toBe("itemClick");
+    expect(store.doc.get().commands[0]!.handler).toBe("itemClick");
     expect(store.doc.get().code).toContain("  itemClick(e as MenuClickEvent) {");
     // Renaming the item leaves the method alone.
     store.setMenuProp(id, "name", "quit");
-    expect(store.doc.get().menus[0]!.handler).toBe("itemClick");
+    expect(store.doc.get().commands[0]!.handler).toBe("itemClick");
     expect(store.doc.get().code).not.toContain("quit");
     store.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     const button = store.doc.get().controls[0]!.id;
-    expect(store.renameObject(button, "quit")).toMatch(/menu item/);
+    expect(store.renameObject(button, "quit")).toMatch(/command/);
     // Found the next time, not written again.
     expect(store.ensureMenuHandler(id)).not.toBeNull();
     expect(store.doc.get().code.match(/itemClick/g)).toHaveLength(1);

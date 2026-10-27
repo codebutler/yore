@@ -529,7 +529,7 @@ describe("Wrench collaboration — the model", () => {
 });
 
 describe("Wrench collaboration — menus (F6)", () => {
-  const menu = (s: WrenchStore, name: string) => s.doc.get().menus.find((m) => m.name === name)!;
+  const menu = (s: WrenchStore, name: string) => s.doc.get().commands.find((m) => m.name === name)!;
   /** File ▸ New, Open; View. */
   function fileMenu(s: WrenchStore) {
     const file = s.addMenu(null, 0)!;
@@ -549,7 +549,7 @@ describe("Wrench collaboration — menus (F6)", () => {
     expect(
       form(peer)
         .doc.get()
-        .menus.map((m) => m.name),
+        .commands.map((m) => m.name),
     ).toEqual(["file", "fileNew", "fileOpen", "view"]);
     expect(menu(form(peer), "fileOpen").parent).toBe(menu(form(peer), "file").id);
     converged(host, peer);
@@ -565,7 +565,7 @@ describe("Wrench collaboration — menus (F6)", () => {
     form(peer).setMenuProp(menu(form(peer), "fileOpen").id, "text", "Open…");
     net.online();
     for (const s of [form(host), form(peer)]) {
-      const kids = s.doc.get().menus.filter((m) => m.parent === file);
+      const kids = s.doc.get().commands.filter((m) => m.parent === file);
       expect(kids.map((m) => m.text)).toEqual(["Open…", "New"]);
       expect(menu(s, "view").checked).toBe(true);
     }
@@ -580,9 +580,9 @@ describe("Wrench collaboration — menus (F6)", () => {
     const added = form(peer).addMenu(file, 0)!;
     net.online();
     for (const s of [form(host), form(peer)]) {
-      const item = s.doc.get().menus.find((m) => m.id === added)!;
+      const item = s.doc.get().commands.find((m) => m.id === added)!;
       expect(item.parent).toBeUndefined();
-      expect(s.doc.get().menus.some((m) => m.id === file)).toBe(false);
+      expect(s.doc.get().commands.some((m) => m.id === file)).toBe(false);
     }
     converged(host, peer);
   });
@@ -595,7 +595,7 @@ describe("Wrench collaboration — menus (F6)", () => {
     net.online();
     const names = form(host)
       .doc.get()
-      .menus.map((m) => m.name);
+      .commands.map((m) => m.name);
     expect(new Set(names).size).toBe(2);
     converged(host, peer);
   });

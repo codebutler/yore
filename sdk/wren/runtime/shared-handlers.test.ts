@@ -11,7 +11,7 @@ import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { addControl, blankForm, setCode, setHandler, setProp, type FormDoc } from "./form-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
-import { addMenuItem, setMenuProp } from "./menu-model.ts";
+import { addCommand, setCommandProp } from "./command-model.ts";
 import { preludeForms, preludeSource } from "./prelude.ts";
 import { startTestRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
@@ -315,10 +315,10 @@ class Form1 is Form {
   Shared_Click(e) { System.print(["shared", e.source.text]) }
 }
 `);
-    doc = addMenuItem(doc, { parent: null, index: 0, text: "File", id: "m_file" }).doc;
-    doc = addMenuItem(doc, { parent: "m_file", index: 0, text: "Open", id: "m_open" }).doc;
-    doc = addMenuItem(doc, { parent: "m_file", index: 1, text: "Close", id: "m_close" }).doc;
-    doc = setMenuProp(doc, "m_close", "handler", "Shared_Click");
+    doc = addCommand(doc, { parent: null, index: 0, text: "File", id: "m_file" }).doc;
+    doc = addCommand(doc, { parent: "m_file", index: 0, text: "Open", id: "m_open" }).doc;
+    doc = addCommand(doc, { parent: "m_file", index: 1, text: "Close", id: "m_close" }).doc;
+    doc = setCommandProp(doc, "m_close", "handler", "Shared_Click");
     const source = preludeSource(preludeForms(replaceForm(blankProject(), "f_1", doc).forms));
     expect(source).not.toMatch(/^class (Event|DragEvent)\b/m);
     const sample = await run(doc);

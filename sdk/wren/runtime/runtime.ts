@@ -270,7 +270,7 @@ import {
   type ControlSpec,
   type FormDoc,
   type FormSpec,
-  type MenuItemSpec,
+  type CommandSpec,
 } from "./form-model.ts";
 import { isMobile } from "../../system/environment.ts";
 import {
@@ -1534,8 +1534,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // A Repeater's template controls are built per row (repeaterRows).
     f.view = buildRunView(formControls(f), withoutTemplates(f.doc));
     f.menus = buildFormMenus(f.doc);
-    for (const [item, spec] of f.menus.specOf)
-      if (!spec.separator) item.onClick(() => clickMenu(f, item, spec));
+    for (const [item, spec] of f.menus.specOf) item.onClick(() => clickMenu(f, item, spec));
     wireEvents(f);
   }
 
@@ -1554,7 +1553,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // window's is the document menu, with the form's menus in it.
         ...(doc && f.inode
           ? { document: true, ...(docSpec?.icon ? { documentIcon: `px-${docSpec.icon}` } : {}) }
-          : f.doc.menus.length || hasTrayStore(f) || hasTrayShare(f)
+          : f.doc.commands.length || hasTrayStore(f) || hasTrayShare(f)
             ? { titleMenu: true }
             : {}),
         // Mounted hidden, so a placed form never flashes at the cascade.
@@ -1649,7 +1648,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // What code titled it before it showed (the form's Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
-    if (!f.document && (hasTrayStore(f) || hasTrayShare(f) || (f.doc.menus.length && f.menus))) {
+    if (!f.document && (hasTrayStore(f) || hasTrayShare(f) || (f.doc.commands.length && f.menus))) {
       // The form's own menus, with a tray Store's Undo / Redo / History
       // rows and a tray Share's Share… in front of them (a document
       // window's menu has the same).
@@ -2272,7 +2271,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** A designed menu item was picked (or its shortcut pressed) on form `f`:
    *  its named handler, if the form's code has one, runs as the item's
    *  event. Blocks code gave the item's onClick run through the bindings. */
-  function clickMenu(f: RunForm, item: Menu, spec: MenuItemSpec): void {
+  function clickMenu(f: RunForm, item: Menu, spec: CommandSpec): void {
     if (state !== "running") return;
     const method = menuMethod(spec, f.handlers);
     dbg("menu", f.form.name, spec.name, method ?? "(no handler)");

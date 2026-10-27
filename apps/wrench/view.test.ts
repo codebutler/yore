@@ -583,7 +583,7 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   expect(s.store.doc.get().controls[0]?.name).toBe("button1");
   expect((name as Input).getValue()).toBe("button1");
   expect(s.calls).toEqual([
-    "rejected:Control and menu item names start with a lowercase letter and use only letters, digits, and underscores (not ending in one).",
+    "rejected:Control and command names start with a lowercase letter and use only letters, digits, and underscores (not ending in one).",
   ]);
   s.view.dispose();
 });

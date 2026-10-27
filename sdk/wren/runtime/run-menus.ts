@@ -7,8 +7,8 @@
 // wires each designed item's Click to its named handler.
 
 import { Menu } from "../../gui/toolkit.ts";
-import type { FormDoc, MenuItemSpec } from "./form-model.ts";
-import { menuChildren } from "./menu-model.ts";
+import type { FormDoc, CommandSpec } from "./form-model.ts";
+import { commandChildren } from "./command-model.ts";
 
 /** One loaded form's menus. */
 export interface FormMenus {
@@ -17,28 +17,25 @@ export interface FormMenus {
   /** Each designed item, by its designer id. */
   readonly byId: ReadonlyMap<string, Menu>;
   /** The Menu Editor's item each Menu was built from. */
-  readonly specOf: ReadonlyMap<Menu, MenuItemSpec>;
+  readonly specOf: ReadonlyMap<Menu, CommandSpec>;
 }
 
 /** The form's Menu Editor items as Menus, placed as the editor placed them. */
 export function buildFormMenus(doc: FormDoc): FormMenus {
   const root = new Menu();
   const byId = new Map<string, Menu>();
-  const specOf = new Map<Menu, MenuItemSpec>();
+  const specOf = new Map<Menu, CommandSpec>();
   const walk = (parent: string | null, into: Menu) => {
-    for (const spec of menuChildren(doc.menus, parent)) {
-      const item = spec.separator
-        ? new Menu().separator()
-        : new Menu(spec.text)
-            .checked(spec.checked)
-            .enabled(spec.enabled)
-            .visible(spec.visible)
-            .shortcut(spec.shortcut)
-            .tag(spec.tag);
+    for (const spec of commandChildren(doc.commands, parent)) {
+      const item = new Menu(spec.text)
+        .checked(spec.checked)
+        .enabled(spec.enabled)
+        .shortcut(spec.shortcut)
+        .tag(spec.tag);
       into.add(item);
       byId.set(spec.id, item);
       specOf.set(item, spec);
-      if (!spec.separator) walk(spec.id, item);
+      walk(spec.id, item);
     }
   };
   walk(null, root);
@@ -47,9 +44,9 @@ export function buildFormMenus(doc: FormDoc): FormMenus {
 
 /** The method a click on the item `spec` designed runs on its form, or null. */
 export function menuMethod(
-  spec: MenuItemSpec,
+  spec: CommandSpec,
   handlers: ReadonlyMap<string, number>,
 ): string | null {
-  if (spec.separator || !spec.handler) return null;
+  if (!spec.handler) return null;
   return handlers.has(spec.handler) ? spec.handler : null;
 }

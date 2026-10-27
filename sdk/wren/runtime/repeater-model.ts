@@ -126,7 +126,10 @@ export function rowDoc(
       handlers: {},
     },
     controls,
-    menus: [],
+    commands: [],
+    titleCommands: [],
+    toolbar: { entries: [], labels: "icons" },
+    popups: [],
     code: "",
   };
 }

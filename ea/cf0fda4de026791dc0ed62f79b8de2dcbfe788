@@ -1,0 +1,21 @@
+measurements/2026-10-27-worker-patch-main-vs-priority.json
+  s_bc36baa8c3f452::t_1b030a3239c878 1
+measurements/2026-10-27-worker-patch-main-vs-priority.md
+  s_bc36baa8c3f452::t_1ab68fc312bf17 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eacf0fda4de026791dc0ed62f79b8de2dcbfe788",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

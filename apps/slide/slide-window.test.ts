@@ -23,8 +23,14 @@ afterFilesTest(async () => {
   await rm(fixtureDirectory, { recursive: true, force: true });
 });
 import { expect, test } from "bun:test";
-import { signal } from "../../sdk/std/signal.ts";
-import type { ArtboardResize, DesignChange, Slide, SlideTextEdit } from "../../sdk/gui/toolkit.ts";
+import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import type {
+  ArtboardResize,
+  DesignChange,
+  EditOperation,
+  Slide,
+  SlideTextEdit,
+} from "../../sdk/gui/toolkit.ts";
 import { slideObjectSurfaceId } from "./slide-adapter.ts";
 import {
   createSlideDriver,
@@ -71,6 +77,10 @@ function chainHost(): Slide {
 }
 
 function authorDouble(stack: () => SlideStack) {
+  const edit: {
+    operations: ReadSignal<readonly EditOperation[]> | null;
+    run: ((operation: EditOperation) => void) | null;
+  } = { operations: null, run: null };
   const selection = signal<string[]>([]);
   let activate: ((id: string) => void) | null = null;
   let textEdited: ((layer: "card" | "background", edit: SlideTextEdit) => void) | null = null;
@@ -107,9 +117,17 @@ function authorDouble(stack: () => SlideStack) {
     },
     onPaintChange() {},
     onStackResize() {},
+    answerEditCommands(
+      operations: ReadSignal<readonly EditOperation[]>,
+      run: (operation: EditOperation) => void,
+    ) {
+      edit.operations = operations;
+      edit.run = run;
+    },
   };
   return {
     author: author as unknown as SlideDesignView,
+    edit,
     beginEdit() {
       const current = stack();
       const card = current.cards[current.current];
@@ -263,6 +281,31 @@ test("undo keeps the selection when the object is still there", async () => {
   expect(author.author.selection.get()).toEqual([kept]);
 });
 
+test("the author surface answers Undo and Redo through the one history", async () => {
+  const entry = entryFor(deck(), null as unknown as SlideDesignView);
+  const author = authorDouble(() => entry.stack!);
+  entry.view = { ...entry.view, author: author.author } as SlideViewHandle;
+  const driver = createSlideDriver(chainHost(), entry);
+  await driver.ready;
+  entry.stack = deck();
+  entry.history!.sync();
+  const { operations, run } = author.edit;
+  expect(operations!.get()).toEqual([]);
+  entry.stack.cards[0].objects[0].x = 30;
+  entry.history!.commit();
+  expect(operations!.get()).toEqual(["undo"]);
+  run!("undo");
+  expect(entry.stack.cards[0].objects[0].x).toBe(1);
+  expect(operations!.get()).toEqual(["redo"]);
+  run!("redo");
+  expect(entry.stack.cards[0].objects[0].x).toBe(30);
+  // A read-only peer offers nothing and a stray command does nothing.
+  driver.setAuthorEditable(false);
+  expect(operations!.get()).toEqual([]);
+  run!("undo");
+  expect(entry.stack.cards[0].objects[0].x).toBe(30);
+});
+
 function recordingAuthor() {
   const selection = signal<string[]>([]);
   let onChange: ((change: DesignChange) => void) | null = null;
@@ -301,6 +344,7 @@ function recordingAuthor() {
     onStackResize(fn: (change: ArtboardResize) => void) {
       onResize = fn;
     },
+    answerEditCommands() {},
   };
   return {
     author: author as unknown as SlideDesignView,

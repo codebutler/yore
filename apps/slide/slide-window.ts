@@ -4,7 +4,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // never reaches through the widget for a DOM node.  The renderer turns the
 // value document into the visible card surface and reports semantic events.
 
-import { formatShortcut, standardShortcut } from "../../sdk/gui/shortcuts.ts";
+import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   Menu,
   Box,
@@ -20,6 +20,7 @@ import {
   computed,
   foregroundColor as fg,
   type DesignChange,
+  type EditOperation,
   nudgeDesignItems,
   Text,
 } from "../../sdk/gui/toolkit.ts";
@@ -260,6 +261,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   // no verified host; authoring turns on only from setAuthorEditable(true).
   let authorEditable = !entry.isPeer;
   entry.view.setAuthoringEnabled(authorEditable);
+  // Undo and Redo reach the author surface as standard editing commands. What
+  // the surface offers depends on state that is not a signal (the session
+  // gate, Play, Present), so sync() and the history tell it to ask again.
+  let editVersion = 0;
+  const editTick = signal(0);
   let paintTool = "pencil";
   // The brush keeps the Color itself, so a theme colour is resolved when each
   // stroke starts and follows the accent and mode.
@@ -299,6 +305,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
 
   function sync(): void {
+    editTick.set(++editVersion);
     const stack = entry.stack;
     if (!stack) return;
     // The player is only visible while Play is on; feeding it during
@@ -558,25 +565,6 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         return;
       const command = slideAuthorKeyCommand(event);
       if (!command) return;
-      if (command.type === "undo" || command.type === "redo") {
-        const done = command.type === "undo" ? entry.history?.undo() : entry.history?.redo();
-        if (!done) return;
-        event.preventDefault();
-        event.consume();
-        return;
-      }
-      if (command.type === "print") {
-        print();
-        event.preventDefault();
-        event.consume();
-        return;
-      }
-      if (command.type === "duplicate-card") {
-        duplicateCard();
-        event.preventDefault();
-        event.consume();
-        return;
-      }
       const layer = entry.editLayer === "bg" ? "background" : "card";
       const target = layerOf(entry, layer);
       // Selection holds DesignSurface keys (layer, index, id), not model ids.
@@ -741,38 +729,33 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     endPainting();
   }
   function newCard(): void {
-    if (!entry.stack || !authorEditable) return;
+    if (!entry.stack || !authorEditable || entry.playState || presentationActive) return;
     commitBeforeCardChange();
     addCardAfter(entry.stack, entry.stack.current);
     labelNext("New Card");
     gotoCard(entry.stack.current);
   }
   function newBackground(): void {
-    if (!entry.stack || !authorEditable) return;
+    if (!entry.stack || !authorEditable || entry.playState || presentationActive) return;
     commitBeforeCardChange();
     addBackgroundAfter(entry.stack, entry.stack.current);
     labelNext("New Background");
     gotoCard(entry.stack.current);
   }
   function duplicateCard(): void {
-    if (!entry.stack || !authorEditable) return;
+    if (!entry.stack || !authorEditable || entry.playState || presentationActive) return;
     commitBeforeCardChange();
     modelDuplicateCard(entry.stack, entry.stack.current);
     labelNext("Duplicate Card");
     gotoCard(entry.stack.current);
   }
+  // The Card commands as menu rows. The view owns the commands (their state
+  // follows the session gate and Play); the context menu only lists them.
   function cardMenuItems(): Menu[] {
-    const editable = !!entry.stack && authorEditable && !entry.playState && !presentationActive;
-    return [
-      new Menu("New Card").enabled(editable).onClick(() => newCard()),
-      new Menu("Duplicate Card")
-        .shortcutHint(formatShortcut("mod+d"))
-        .enabled(editable)
-        .onClick(() => duplicateCard()),
-      new Menu("Delete Card")
-        .enabled(editable && (entry.stack?.cards.length ?? 0) > 1)
-        .onClick(() => void deleteCard()),
-    ];
+    return ["slide.new-card", "slide.duplicate-card", "slide.delete-card"].flatMap((id) => {
+      const command = entry.view.root.command(id);
+      return command ? [command.menuItem()] : [];
+    });
   }
   // The card's right-click menu: undo/redo and the card commands, which are
   // not toolbar buttons (gui-apps.md's toolbar rule).
@@ -801,7 +784,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     );
   });
   function deleteCard(): void {
-    if (!entry.stack || !authorEditable) return;
+    if (!entry.stack || !authorEditable || entry.playState || presentationActive) return;
     if (entry.stack.cards.length <= 1) return;
     void confirmDialog(`Delete card ${entry.stack.current + 1}?`, { parent: entry.win }).then(
       (ok) => {
@@ -1242,6 +1225,29 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       enabled: () => !entry.shareMod?.isSharing(entry),
     });
     entry.history.sync();
+    // Undo and Redo: the author surface answers the standard commands while
+    // it has the focus, and the document window's own history answers them
+    // elsewhere. Both are this history, and the command goes to exactly one.
+    const canEditHistory = () =>
+      !!entry.stack && authorEditable && !entry.playState && !presentationActive;
+    entry.history.subscribe(() => editTick.set(++editVersion));
+    author.answerEditCommands(
+      computed(() => {
+        editTick.get();
+        const history = entry.history;
+        const operations: EditOperation[] = [];
+        if (history && canEditHistory()) {
+          if (history.canUndo()) operations.push("undo");
+          if (history.canRedo()) operations.push("redo");
+        }
+        return operations;
+      }),
+      (operation) => {
+        if (!canEditHistory()) return;
+        if (operation === "undo") entry.history?.undo();
+        else if (operation === "redo") entry.history?.redo();
+      },
+    );
     entry.goto = (index) => gotoCard(index);
     entry.endPaint = endPainting;
     // Commit onto the stack that is current when this runs. Collab calls it

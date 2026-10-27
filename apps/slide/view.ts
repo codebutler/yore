@@ -1,5 +1,7 @@
-// Slide body view — the toolkit window for ONE stack window: the authoring
-// toolbar (background toggle + card ops + play/present), the play bar (shown
+// Slide body view — the toolkit window for ONE stack window: the window's
+// commands (Card, Show, File, Share) with their title list, the toolbar slot
+// (background toggle + card ops + play/present, hidden while a windowed Play
+// run is live), the play bar (shown
 // while a windowed Play run is live), the left tool palette (the authoring
 // tools, plus the paint sub-tools, colour and size while Paint is active), the
 // card stage host, and the yore-statusbar (prev/next nav, a
@@ -11,8 +13,6 @@
 
 import {
   Box as ToolbarBox,
-  Toolbar,
-  ToolbarSeparator,
   Button,
   Slider,
   StatusBar,
@@ -28,9 +28,10 @@ import {
   type ShareStatusInfo,
   type Window,
   Slide,
-  Style,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { Command } from "../../sdk/gui/commands.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import { buildSlideDesignView, type SlideDesignView } from "./slide-design-view.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
 import { TOOLS, PAINT_TOOLS } from "./slide-model.ts";
@@ -41,7 +42,13 @@ export interface SlideViewOpts {
   onBgToggle: () => void;
   onNewCard: () => void;
   onNewBg: () => void;
+  onDuplicateCard: () => void;
   onDeleteCard: () => void;
+  onPrint: () => void;
+  /** Starts or stops sharing the stack. */
+  onShare: () => void;
+  /** Whether this window may start a share (a joining peer's cannot). */
+  canShare: boolean;
   onPlay: () => void;
   onPresent: () => void;
   onPlayStop: () => void;
@@ -64,6 +71,8 @@ export interface SlideViewHandle {
   setPaintActive(active: boolean): void;
   setPlayActive(active: boolean): void;
   setBgActive(active: boolean): void;
+  /** Whether the stack is being shared (the YoreLink command's label). */
+  setSharing(on: boolean): void;
   setCardLabel(text: string): void;
   setLayerChip(text: string): void;
   /** The proposed stack size while a resize handle drags; null hides it. */
@@ -78,7 +87,7 @@ export interface SlideViewHandle {
   setAuthoringEnabled(enabled: boolean): void;
 }
 
-export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
+function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
   const activeTool = signal("pointer");
   const activePaintTool = signal("pencil");
   const paintActive = signal(false);
@@ -88,8 +97,75 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const layerChip = signal("");
   const sizeReadout = signal<string | null>(null);
   const bannerText = signal<string | null>(null);
-  const authoringButtons: Button[] = [];
   const authoringEnabled = signal(true);
+  const sharing = signal(false);
+
+  // ── Commands ──────────────────────────────────────────────────────────────
+  // Every former toolbar button and titlebar row is a command. The Card
+  // commands follow the authoring gate (a read-only peer, a Play run); Play,
+  // Present, Print and the background view stay available.
+  const editBackground = new Command("slide.edit-background", "Edit Background")
+    .icon("section-copy")
+    .group("Card")
+    .bindChecked(bgActive)
+    .onRun(() => opts.onBgToggle());
+  const newCard = new Command("slide.new-card", "New Card")
+    .icon("plus")
+    .group("Card")
+    .bindEnabled(authoringEnabled)
+    .onRun(() => opts.onNewCard());
+  const newBackground = new Command("slide.new-background", "New Background")
+    .icon("section-plus")
+    .group("Card")
+    .bindEnabled(authoringEnabled)
+    .onRun(() => opts.onNewBg());
+  const duplicateCard = new Command("slide.duplicate-card", "Duplicate Card")
+    .group("Card")
+    .shortcut("mod+d")
+    .bindEnabled(authoringEnabled)
+    .onRun(() => opts.onDuplicateCard());
+  const deleteCard = new Command("slide.delete-card", "Delete Card")
+    .icon("trash")
+    .group("Card")
+    .bindEnabled(authoringEnabled)
+    .onRun(() => opts.onDeleteCard());
+  const cardCommand = new Command("slide.card", "Card")
+    .group("Card")
+    .submenu([newCard, duplicateCard, deleteCard]);
+  const playCommand = new Command("slide.play", "Play")
+    .icon("play")
+    .group("Show")
+    .onRun(() => opts.onPlay());
+  const presentCommand = new Command("slide.present", "Present")
+    .icon("expand")
+    .group("Show")
+    .onRun(() => opts.onPresent());
+  const printCommand = new Command("slide.print", "Print…")
+    .icon("printer")
+    .group("File")
+    .shortcut("mod+p")
+    .onRun(() => opts.onPrint());
+  const shareCommand = new Command("slide.share", "YoreLink…")
+    .icon("handshake")
+    .group("Share")
+    .enabled(opts.canShare)
+    .onRun(() => opts.onShare());
+  effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  for (const command of [
+    editBackground,
+    newCard,
+    newBackground,
+    duplicateCard,
+    deleteCard,
+    cardCommand,
+    playCommand,
+    presentCommand,
+    printCommand,
+    shareCommand,
+  ])
+    window.addCommand(command);
+  // The rows the titlebar menu appended, in the order it showed them.
+  window.titleCommands(["slide.print", "slide.card", "separator", "slide.share"]);
 
   // Read-only / shared-session banner. Null hides it. Same narration as Text.
   const banner = new Box()
@@ -145,39 +221,22 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   palette.own(effect(() => palette.groupValue("paint", activePaintTool.get())));
   palette.own(effect(() => palette.groupVisible("paint", paintActive.get())));
 
-  const actionButton = (glyph: string, tip: string, fn: () => void) =>
-    new Button().look("tool").icon(glyph).tooltip(tip).onClick(fn);
-  const authoringAction = (glyph: string, tip: string, fn: () => void) => {
-    const button = actionButton(glyph, tip, fn);
-    authoringButtons.push(button);
-    return button;
-  };
-
-  const bgToggleBtn = new Button()
-    .look("tool")
-    .icon("section-copy")
-    .tooltip("Edit Background")
-    .bindSelected(bgActive)
-    .selectedStyle(new Style().background(accentColor(0.25)))
-    .onClick(() => opts.onBgToggle());
-
-  // Visibility is driven via `display` (not `bindHidden`): the `hidden`
-  // attribute's UA `display:none` is overridden by these widgets' explicit
-  // inline/CSS `display:flex`, so we toggle display directly.
-  const toolbar = new Toolbar().child(bgToggleBtn);
-  toolbar.child(new ToolbarSeparator());
-  toolbar
-    .child(authoringAction("plus", "New Card", () => opts.onNewCard()))
-    .child(authoringAction("section-plus", "New Background", () => opts.onNewBg()))
-    // Duplicate Card is not a toolbar button (gui-apps.md's toolbar rule):
-    // it lives in the card's right-click menu, the titlebar menu's Card
-    // submenu and on Ctrl/⌘+D, like Undo/Redo/History.
-    .child(authoringAction("trash", "Delete Card", () => opts.onDeleteCard()));
-  toolbar.child(new ToolbarSeparator());
-  toolbar
-    .child(actionButton("play", "Play", () => opts.onPlay()))
-    .child(actionButton("expand", "Present (Fullscreen)", () => opts.onPresent()))
-    .bindVisible(computed(() => !playActive.get()));
+  // The slot: the former top toolbar, in its order. Play hides it, as it hid
+  // the toolbar (the play bar takes its place).
+  window.toolbar(
+    [
+      "slide.edit-background",
+      "separator",
+      "slide.new-card",
+      "slide.new-background",
+      "slide.delete-card",
+      "separator",
+      "slide.play",
+      "slide.present",
+    ],
+    { id: "main" },
+  );
+  window.bindToolbarVisible(computed(() => !playActive.get()));
 
   // ── Play bar (visible only during a windowed Play run) ────────────────────
   const playBar = new Box()
@@ -266,7 +325,6 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .foreground(foregroundColor())
     .children([
       banner,
-      toolbar,
       playBar,
       new Box().flexRow().items("stretch").grow().minH(0).children([palette, stage]),
       statusbar,
@@ -281,15 +339,17 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     setPaintActive: (active) => paintActive.set(active),
     setPlayActive: (active) => playActive.set(active),
     setBgActive: (active) => bgActive.set(active),
+    setSharing: (on) => sharing.set(on),
     setCardLabel: (text) => cardLabel.set(text),
     setLayerChip: (text) => layerChip.set(text),
     setSizeReadout: (text) => sizeReadout.set(text),
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
     setBanner: (text) => bannerText.set(text),
-    setAuthoringEnabled: (enabled) => {
-      for (const button of authoringButtons) button.enabled(enabled);
-      authoringEnabled.set(enabled);
-    },
+    setAuthoringEnabled: (enabled) => authoringEnabled.set(enabled),
   };
+}
+
+export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
+  return mountView(window, (cx) => slideView(cx.window, opts));
 }

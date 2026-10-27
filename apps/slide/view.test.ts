@@ -23,7 +23,11 @@ function opts(): SlideViewOpts {
     onBgToggle() {},
     onNewCard() {},
     onNewBg() {},
+    onDuplicateCard() {},
     onDeleteCard() {},
+    onPrint() {},
+    onShare() {},
+    canShare: true,
     onPlay() {},
     onPresent() {},
     onPlayStop() {},
@@ -35,6 +39,13 @@ function opts(): SlideViewOpts {
     onShareStatusClick() {},
   };
 }
+
+const CARD_IDS = [
+  "slide.new-card",
+  "slide.new-background",
+  "slide.duplicate-card",
+  "slide.delete-card",
+];
 
 function palette(nodes: WidgetNode[]): WidgetNode | undefined {
   return nodes.find(
@@ -59,8 +70,7 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   expect(banner?.state.layout.hidden).toBe(true);
   expect(palette(nodes)?.state.semantics.inert).not.toBe(true);
   expect(byTip(nodes, "Text")?.state.control.enabled).not.toBe(false);
-  expect(byTip(nodes, "New Card")?.state.control.enabled).not.toBe(false);
-  expect(byTip(nodes, "Play")?.state.control.enabled).not.toBe(false);
+  for (const id of CARD_IDS) expect(view.root.command(id)?.isEnabled()).toBe(true);
   expect(byTip(nodes, "Previous Card")?.state.control.enabled).not.toBe(false);
 
   view.setBanner("Connecting to host…");
@@ -69,21 +79,16 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   const shown = nodes.find((node) => node.state.content.text === "Connecting to host…");
   expect(shown?.state.layout.hidden).toBe(false);
   // The ToolPalette (tools, Insert Clipart, paint options) goes inert as a
-  // whole; the toolbar's card commands are disabled buttons.
+  // whole; the Card commands are disabled.
   expect(palette(nodes)?.state.semantics.inert).toBe(true);
-  for (const tip of ["New Card", "New Background", "Delete Card"]) {
-    expect(byTip(nodes, tip)?.state.control.enabled).toBe(false);
-  }
+  for (const id of CARD_IDS) expect(view.root.command(id)?.isEnabled()).toBe(false);
   for (const tip of ["Pointer", "Text", "Insert Clipart", "Pencil"]) {
     expect(inertAncestor(byTip(nodes, tip))).toBe(true);
   }
-  for (const tip of [
-    "Play",
-    "Present (Fullscreen)",
-    "Edit Background",
-    "Previous Card",
-    "Next Card",
-  ]) {
+  for (const id of ["slide.play", "slide.present", "slide.edit-background", "slide.print"]) {
+    expect(view.root.command(id)?.isEnabled()).toBe(true);
+  }
+  for (const tip of ["Previous Card", "Next Card"]) {
     expect(byTip(nodes, tip)?.state.control.enabled).not.toBe(false);
   }
 
@@ -93,5 +98,5 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   expect(nodes.find((node) => node.state.content.text === "Connecting to host…")).toBeUndefined();
   expect(palette(nodes)?.state.semantics.inert).toBe(false);
   expect(byTip(nodes, "Text")?.state.control.enabled).not.toBe(false);
-  expect(byTip(nodes, "New Card")?.state.control.enabled).not.toBe(false);
+  for (const id of CARD_IDS) expect(view.root.command(id)?.isEnabled()).toBe(true);
 });

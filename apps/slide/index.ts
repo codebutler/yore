@@ -9,8 +9,6 @@
 // and consume only semantic Slide events. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
-import { Menu } from "../../sdk/gui/toolkit.ts";
-import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   stat as vfsStat,
   write as vfsWrite,
@@ -166,20 +164,6 @@ export function create() {
     folderIcon: "px-card",
     draftBody,
     open: (p: string) => show(p),
-    extraMenuItems: (win: SlideWin) => {
-      const entry = getWindowInstance(win, slideWindowInstanceKey);
-      return [
-        new Menu().separator(),
-        new Menu("Print…")
-          .shortcutHint(standardShortcut("print"))
-          .onClick(() => entry?.driver?.print()),
-        new Menu("Card").replaceItems(entry?.driver?.cardMenuItems() ?? []),
-        new Menu().separator(),
-        new Menu(entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {
-          if (entry) void onShareClick(entry);
-        }),
-      ];
-    },
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.
@@ -191,14 +175,24 @@ export function create() {
 
   // The view's callbacks resolve the entry lazily off a holder (the driver
   // doesn't exist when the view is built), then dispatch to the driver.
-  function slideViewOpts(getEntry: () => SlideEntry | undefined): SlideViewOpts {
+  function slideViewOpts(
+    getEntry: () => SlideEntry | undefined,
+    { canShare }: { canShare: boolean },
+  ): SlideViewOpts {
     return {
       onToolPick: (t) => getEntry()?.driver?.setTool(t),
       onClipart: () => getEntry()?.driver?.insertClipart(),
       onBgToggle: () => getEntry()?.driver?.toggleLayer(),
       onNewCard: () => getEntry()?.driver?.newCard(),
       onNewBg: () => getEntry()?.driver?.newBackground(),
+      onDuplicateCard: () => getEntry()?.driver?.duplicateCard(),
       onDeleteCard: () => getEntry()?.driver?.deleteCard(),
+      onPrint: () => getEntry()?.driver?.print(),
+      onShare: () => {
+        const entry = getEntry();
+        if (entry) void onShareClick(entry);
+      },
+      canShare,
       onPlay: () => getEntry()?.driver?.startPlay(),
       onPresent: () => getEntry()?.driver?.startPresentation(),
       onPlayStop: () => getEntry()?.playState?.stop(),
@@ -217,12 +211,14 @@ export function create() {
     entry.shareMod = mod as unknown as SlideShareModule;
     if (mod.isSharing(asShareEntry(entry))) {
       await mod.stopSharing(asShareEntry(entry));
+      entry.view.setSharing(false);
       return;
     }
     const link = await mod.startHost(asShareEntry(entry), {
       onStatus: (s) => onShareStatus(entry, s),
       onStop: () => onShareStopped(entry),
     });
+    entry.view.setSharing(mod.isSharing(asShareEntry(entry)));
     if (link) {
       entry.shareInfo = makeShareInfo({
         app: "slide",
@@ -238,6 +234,7 @@ export function create() {
   // Forward the WHOLE status payload to the chip + info dialog — never
   // destructure-and-rebuild (drops hostDocName/participants).
   function onShareStatus(entry: SlideEntry, s: SlideShareStatus): void {
+    if (entry.shareMod) entry.view.setSharing(entry.shareMod.isSharing(entry));
     entry.view.setShareStatus(s as Parameters<SlideViewHandle["setShareStatus"]>[0]);
     entry.shareInfo?.update(s);
     if (s.role !== "peer") return;
@@ -251,6 +248,7 @@ export function create() {
   function onShareStopped(entry: SlideEntry): void {
     entry.shareInfo?.close();
     entry.shareInfo = null;
+    entry.view.setSharing(false);
     entry.view.clearShareStatus();
     entry.view.setBanner(null);
     if (!entry.isPeer) entry.driver?.setAuthorEditable(true);
@@ -274,7 +272,7 @@ export function create() {
       (window) =>
         buildSlideView(
           window,
-          slideViewOpts(() => entryRef),
+          slideViewOpts(() => entryRef, { canShare: false }),
         ),
     );
     const view = value as SlideViewHandle;
@@ -402,7 +400,7 @@ export function create() {
       (window) =>
         buildSlideView(
           window,
-          slideViewOpts(() => entryRef),
+          slideViewOpts(() => entryRef, { canShare: true }),
         ),
     );
     const mountedWin = win;

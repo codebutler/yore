@@ -107,7 +107,10 @@
       const traces = globalThis.yoreAppWorkers.handles.get("glyphs")?.stats.inputTraces;
       const traceStart = traces?.length ?? 0;
       const inputAt = performance.now();
-      const eventTimings = click((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2);
+      const eventTimings = click(
+        (bounds.left + bounds.right) / 2,
+        (bounds.top + bounds.bottom) / 2,
+      );
       const dispatchEnd = performance.now();
       const changedAt = await Promise.race([
         answer,
@@ -120,12 +123,14 @@
       const selectedWall = changedAt === null ? null : performance.timeOrigin + changedAt;
       const trace =
         mode === "worker"
-          ? traces?.slice(traceStart).find(
-              (entry) =>
-                selectedWall !== null &&
-                entry.applyStart <= selectedWall &&
-                selectedWall <= entry.applyEnd,
-            )
+          ? traces
+              ?.slice(traceStart)
+              .find(
+                (entry) =>
+                  selectedWall !== null &&
+                  entry.applyStart <= selectedWall &&
+                  selectedWall <= entry.applyEnd,
+              )
           : null;
       samples.push({
         index: i,
@@ -181,14 +186,65 @@
     samples: samples.length,
     misses: samples.filter((sample) => sample.clickToUpdate === null).length,
     wallMs: +(performance.now() - started).toFixed(1),
-    longestTaskMs: q(longTasks.map((task) => task.end - task.start), 1) ?? 0,
+    longestTaskMs:
+      q(
+        longTasks.map((task) => task.end - task.start),
+        1,
+      ) ?? 0,
     longTasks: longTasks.length,
     worstHeartbeatGapMs: +worstGap.toFixed(1),
-    worker: { p50: q(worker.map((sample) => sample.clickToUpdate), 0.5), p95: q(worker.map((sample) => sample.clickToUpdate), 0.95) },
-    main: { p50: q(main.map((sample) => sample.clickToUpdate), 0.5), p95: q(main.map((sample) => sample.clickToUpdate), 0.95) },
+    worker: {
+      p50: q(
+        worker.map((sample) => sample.clickToUpdate),
+        0.5,
+      ),
+      p95: q(
+        worker.map((sample) => sample.clickToUpdate),
+        0.95,
+      ),
+    },
+    main: {
+      p50: q(
+        main.map((sample) => sample.clickToUpdate),
+        0.5,
+      ),
+      p95: q(
+        main.map((sample) => sample.clickToUpdate),
+        0.95,
+      ),
+    },
     added: { p50: q(paired, 0.5), p95: q(paired, 0.95) },
     phases: Object.fromEntries(
-      ["dispatchMs", "inputToRelay", "relayToPost", "postToWorker", "workerToFlush", "flushToReceive", "receiveToApply", "applyToSelected"].map((key) => [key, { workerP50: q(worker.map((sample) => sample[key]), 0.5), workerP95: q(worker.map((sample) => sample[key]), 0.95), mainP50: q(main.map((sample) => sample[key]), 0.5), mainP95: q(main.map((sample) => sample[key]), 0.95) }]),
+      [
+        "dispatchMs",
+        "inputToRelay",
+        "relayToPost",
+        "postToWorker",
+        "workerToFlush",
+        "flushToReceive",
+        "receiveToApply",
+        "applyToSelected",
+      ].map((key) => [
+        key,
+        {
+          workerP50: q(
+            worker.map((sample) => sample[key]),
+            0.5,
+          ),
+          workerP95: q(
+            worker.map((sample) => sample[key]),
+            0.95,
+          ),
+          mainP50: q(
+            main.map((sample) => sample[key]),
+            0.5,
+          ),
+          mainP95: q(
+            main.map((sample) => sample[key]),
+            0.95,
+          ),
+        },
+      ]),
     ),
     env: {
       chrome: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0],

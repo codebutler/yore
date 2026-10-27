@@ -134,6 +134,7 @@ import {
   type LayoutThreadMode,
 } from "./threaded-scene-layout.ts";
 import { layoutThreadDebug } from "./skia-layout-thread-debug.ts";
+import type { LayoutPictureMessage } from "./skia-layout-thread.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
 import {
@@ -421,6 +422,14 @@ export class SkiaTree {
   /** Laid out here, or — for an expensive window — by a layout worker whose
    *  last completed layout this shows (#1974). */
   layout: SceneLayout | ThreadedSceneLayout = new SceneLayout();
+  /** Diagnostic picture painted by the layout worker (#2046). */
+  workerPicture: {
+    image: Image;
+    seq: number;
+    origin: { readonly left: number; readonly top: number };
+    scale: number;
+    paintMs: number;
+  } | null = null;
   /** The layout-thread setting, read at this tree's first flush. */
   #layoutThreadMode: LayoutThreadMode | null = null;
   /** A focused widget that had no layout yet: its text input's caret is
@@ -1183,6 +1192,17 @@ export class SkiaTree {
   /** Reuse only a complete presentation. Animated paints continue sampling
    * their clock; asynchronous producers invalidate this tree alone. */
   paintCached(canvas: SkiaCanvas): void {
+    if (this.workerPicture && this.layout instanceof ThreadedSceneLayout) {
+      canvas.save();
+      try {
+        canvas.translate(this.workerPicture.origin.left, this.workerPicture.origin.top);
+        canvas.scale(1 / this.workerPicture.scale, 1 / this.workerPicture.scale);
+        canvas.drawImage(this.workerPicture.image, 0, 0);
+      } finally {
+        canvas.restore();
+      }
+      return;
+    }
     const paint = (canvas: SkiaCanvas, cull?: PaintCull) =>
       this.painter.paint(
         canvas,
@@ -2161,6 +2181,7 @@ export class SkiaTree {
       this.target.text,
       {
         laidOut: () => this.#threadedLaidOut(),
+        picture: (message) => this.acceptWorkerPicture(message),
         relayout: () => {
           this.#flushedInputs = null;
           queueMicrotask(() => {
@@ -2178,6 +2199,41 @@ export class SkiaTree {
       console.info(
         `[skia-layoutThread] window #${this.scene.rootId} (${this.scene.size} nodes) escalates: ${reason}`,
       );
+  }
+
+  acceptWorkerPicture(message: LayoutPictureMessage): void {
+    if (this.stopped || message.seq <= (this.workerPicture?.seq ?? 0)) {
+      message.bitmap.close();
+      return;
+    }
+    let image: Image | null = null;
+    try {
+      const browserKit = this.target.kit as typeof this.target.kit & {
+        MakeImageFromCanvasImageSource?(bitmap: ImageBitmap): Image | null;
+      };
+      image = browserKit.MakeImageFromCanvasImageSource?.(message.bitmap) ?? null;
+    } finally {
+      message.bitmap.close();
+    }
+    if (!image) return;
+    this.workerPicture?.image.delete();
+    this.workerPicture = {
+      image,
+      seq: message.seq,
+      origin: message.origin,
+      scale: message.scale,
+      paintMs: message.paintMs,
+    };
+    if (message.seq <= 3 || message.assetsFailed > 0)
+      console.info("[skia-workerPicture]", {
+        window: message.window,
+        seq: message.seq,
+        masks: message.masks,
+        assetsFailed: message.assetsFailed,
+        firstAssetError: message.firstAssetError,
+        paintMs: message.paintMs,
+      });
+    this.invalidate();
   }
 
   #escalation(): LayoutThreadMode {
@@ -8560,6 +8616,8 @@ export class SkiaWidgetRenderer
     tree.masks.dispose();
     forgetWindowPicture(tree.scene.rootId);
     tree.releasePicture();
+    tree.workerPicture?.image.delete();
+    tree.workerPicture = null;
     tree.painter.dispose();
     tree.imageSources.clear();
     tree.imageJobs.clear();

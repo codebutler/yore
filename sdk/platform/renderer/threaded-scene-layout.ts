@@ -29,6 +29,7 @@ import {
   layoutThreadTrace,
   layoutThreadTracing,
   type LayoutDeltaMessage,
+  type LayoutPictureMessage,
   type LayoutRequestValues,
   type LayoutThreadWindow,
 } from "./skia-layout-thread.ts";
@@ -62,6 +63,16 @@ export function layoutThreadMode(): LayoutThreadMode {
   return value === "auto" || value === "always" || value === "off"
     ? value
     : DEFAULT_LAYOUT_THREAD_MODE;
+}
+
+function workerPictureScale(): number | null {
+  try {
+    return storageHost().local.get("yore.skia.workerPicture") === "1"
+      ? ((globalThis as { devicePixelRatio?: number }).devicePixelRatio ?? 1)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 const NO_INTERACTION = (context: WidgetPaintContext | undefined) =>
@@ -103,6 +114,7 @@ export interface ThreadedLayoutHost {
   /** The shown layout can no longer be brought current by a delta (the
    *  worker died): flush again, whatever the host last flushed with. */
   relayout(): void;
+  picture?(message: LayoutPictureMessage): void;
 }
 
 let observeStats: ((layout: ThreadedSceneLayout, stats: ThreadedLayoutStats) => void) | null = null;
@@ -171,6 +183,10 @@ export class ThreadedSceneLayout implements LaidOutScene {
     const snapshot = sceneSnapshot(scene);
     this.#thread = attachLayoutThread(scene.rootId, snapshot, text.fontAssets, text.fontRevision, {
       delta: (message) => this.#delta(message),
+      picture: (message) => {
+        if (this.#disposed || !this.#host.picture) message.bitmap.close();
+        else this.#host.picture(message);
+      },
       failed: (reason) => this.#failed(reason),
     });
     this.#stopObserving = scene.onApplied((patches) => this.#thread?.patches(patches));
@@ -391,6 +407,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       this.#geometryRevision++;
     }
     const presentation = environment.presentationValues?.();
+    const pictureScale = workerPictureScale();
     return {
       metrics: environment.metrics,
       typography: environment.typography,
@@ -413,6 +430,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
         palette: {} as LayoutRequestValues["motion"]["palette"],
         mode: "light",
       },
+      ...(pictureScale === null ? {} : { picture: { scale: pictureScale } }),
     };
   }
 

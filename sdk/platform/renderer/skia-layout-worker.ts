@@ -11,7 +11,10 @@
 // answer is the difference from the layout this window's previous answer
 // carried, so a hover sends a handful of nodes.
 import { loadDrawingKit } from "../drawing/canvaskit-surface.ts";
+import { offscreenSurfaces } from "../drawing/canvaskit-surface.ts";
 import { SkiaText } from "./skia-text.ts";
+import { SkiaPainter } from "./skia-painter.ts";
+import { SkiaImages } from "./skia-images.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
@@ -35,11 +38,30 @@ interface WindowLayout {
   previousViewports: Map<WidgetId, Rect>;
   previousGeneration: number;
   fontRevision: number;
+  picture: WindowPicture | null;
+  pictureSeq: number;
+  lastValues: LayoutRequestValues | null;
+}
+
+interface WindowPicture {
+  canvas: OffscreenCanvas;
+  surface: NonNullable<ReturnType<ReturnType<typeof offscreenSurfaces>>>;
+  painter: SkiaPainter;
+  images: SkiaImages;
+  masks: SkiaImages;
+  imageSources: Map<WidgetId, string>;
+  maskSources: Map<WidgetId, string>;
+  width: number;
+  height: number;
+  palette: LayoutRequestValues["motion"]["palette"];
+  mode: LayoutRequestValues["motion"]["mode"];
+  reduced: boolean;
+  scale: number;
 }
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<LayoutToWorker>) => void) | null;
-  postMessage(message: LayoutFromWorker): void;
+  postMessage(message: LayoutFromWorker, transfer?: Transferable[]): void;
 };
 const windows = new Map<WidgetId, WindowLayout>();
 let text: SkiaText | null = null;
@@ -107,7 +129,7 @@ async function handle(data: LayoutToWorker): Promise<void> {
       return;
     }
     case "mount": {
-      windows.get(data.window)?.layout.dispose();
+      disposeWindow(windows.get(data.window));
       windows.set(data.window, {
         scene: new RetainedScene(data.snapshot),
         layout: new SceneLayout(),
@@ -116,6 +138,9 @@ async function handle(data: LayoutToWorker): Promise<void> {
         previousViewports: new Map(),
         previousGeneration: -1,
         fontRevision,
+        picture: null,
+        pictureSeq: 0,
+        lastValues: null,
       });
       return;
     }
@@ -130,10 +155,15 @@ async function handle(data: LayoutToWorker): Promise<void> {
           continue;
         entry.scene.apply([patch]);
       }
+      if (entry.lastValues?.picture && entry.layout.has(entry.scene.rootId))
+        await paintWindow(data.window, entry, text!, {
+          seq: ++entry.pictureSeq,
+          values: entry.lastValues,
+        });
       return;
     }
     case "dispose": {
-      windows.get(data.window)?.layout.dispose();
+      disposeWindow(windows.get(data.window));
       windows.delete(data.window);
       return;
     }
@@ -144,10 +174,213 @@ async function handle(data: LayoutToWorker): Promise<void> {
       const measure = text;
       const entry = windows.get(data.window);
       if (!entry || !measure) return;
+      entry.lastValues = data.values;
       scope.postMessage(layOut(data.window, entry, measure, data));
+      if (data.values.picture)
+        await paintWindow(data.window, entry, measure, {
+          seq: ++entry.pictureSeq,
+          values: data.values,
+        });
       return;
     }
   }
+}
+
+function disposeWindow(entry: WindowLayout | undefined): void {
+  entry?.layout.dispose();
+  const picture = entry?.picture;
+  picture?.surface?.dispose();
+  picture?.images.dispose();
+  picture?.masks.dispose();
+  picture?.painter.dispose();
+}
+
+async function readPictureAsset(source: string, signal: AbortSignal): Promise<Uint8Array> {
+  const response = await fetch(new URL(source, self.location.origin + "/"), { signal });
+  if (!response.ok) throw new Error(`Worker picture asset ${response.status}: ${source}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+async function rasterizePictureSvg(bytes: Uint8Array): Promise<{
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}> {
+  // Diagnostic Glyphs prototype: its icon catalog consists almost entirely
+  // of simple filled SVG paths. CanvasKit's browser build lacks SkSVG, and
+  // createImageBitmap(SVG) is unsupported in a Chrome worker.
+  const source = new TextDecoder().decode(bytes);
+  const width = Number(/\bwidth="(\d+)"/.exec(source)?.[1] ?? 24);
+  const height = Number(/\bheight="(\d+)"/.exec(source)?.[1] ?? 24);
+  if (width < 1 || height < 1 || width > 256 || height > 256)
+    throw new Error("Unsupported worker picture SVG dimensions");
+  const surface = kit!.MakeSurface(width, height);
+  if (!surface) throw new Error("Worker SVG surface unavailable");
+  try {
+    const canvas = surface.getCanvas();
+    canvas.clear(kit!.TRANSPARENT);
+    const paint = new kit!.Paint();
+    paint.setColor(kit!.Color(0, 0, 0, 1));
+    try {
+      for (const match of source.matchAll(/<path\b[^>]*\bd="([^"]+)"[^>]*>/g)) {
+        const path = kit!.Path.MakeFromSVGString(match[1]!);
+        if (!path) throw new Error("Unsupported worker picture SVG path");
+        try {
+          canvas.drawPath(path, paint);
+        } finally {
+          path.delete();
+        }
+      }
+    } finally {
+      paint.delete();
+    }
+    const data = canvas.readPixels(0, 0, {
+      width,
+      height,
+      alphaType: kit!.AlphaType.Unpremul,
+      colorType: kit!.ColorType.RGBA_8888,
+      colorSpace: kit!.ColorSpace.SRGB,
+    });
+    if (!data) throw new Error("Worker SVG pixels unavailable");
+    return { width, height, data: new Uint8ClampedArray(data) };
+  } finally {
+    surface.dispose();
+  }
+}
+
+async function paintWindow(
+  window: WidgetId,
+  entry: WindowLayout,
+  measure: SkiaText,
+  request: { readonly seq: number; readonly values: LayoutRequestValues },
+): Promise<void> {
+  const started = performance.now();
+  const root = entry.layout.get(entry.scene.rootId).rect;
+  const scale = request.values.picture!.scale;
+  const width = Math.max(
+    1,
+    Math.ceil((root.right + 16) * scale) - Math.floor((root.left - 16) * scale),
+  );
+  const height = Math.max(
+    1,
+    Math.ceil((root.bottom + 16) * scale) - Math.floor((root.top - 16) * scale),
+  );
+  const origin = {
+    left: Math.floor((root.left - 16) * scale) / scale,
+    top: Math.floor((root.top - 16) * scale) / scale,
+  };
+  let picture = entry.picture;
+  if (!picture || picture.width !== width || picture.height !== height) {
+    if (picture) {
+      picture.surface?.dispose();
+      picture.images.dispose();
+      picture.masks.dispose();
+      picture.painter.dispose();
+    }
+    const canvas = new OffscreenCanvas(width, height);
+    const surface = offscreenSurfaces(kit!, canvas)(width, height);
+    if (!surface) throw new Error("Worker picture surface unavailable");
+    const images = new SkiaImages(kit!, readPictureAsset, undefined, rasterizePictureSvg);
+    const masks = new SkiaImages(kit!, readPictureAsset, undefined, rasterizePictureSvg);
+    picture = {
+      canvas,
+      surface,
+      images,
+      masks,
+      painter: null as unknown as SkiaPainter,
+      imageSources: new Map(),
+      maskSources: new Map(),
+      width,
+      height,
+      palette: request.values.motion.palette,
+      mode: request.values.motion.mode,
+      reduced: request.values.motion.reduced,
+      scale,
+    };
+    const state = picture;
+    state.painter = new SkiaPainter(
+      kit!,
+      measure,
+      () => state.palette,
+      images,
+      () => state.mode,
+      () => performance.now(),
+      () => state.reduced,
+      () => state.scale,
+      undefined,
+      readPictureAsset,
+    );
+    state.painter.maskImage = (id) => masks.get(id);
+    entry.picture = state;
+  }
+  picture.palette = request.values.motion.palette;
+  picture.mode = request.values.motion.mode;
+  picture.reduced = request.values.motion.reduced;
+  const jobs: Promise<unknown>[] = [];
+  const seenImages = new Set<WidgetId>();
+  const seenMasks = new Set<WidgetId>();
+  entry.scene.walk((node) => {
+    const image = node.kind === "image" ? node.state.content.imageSource : undefined;
+    if (image) {
+      seenImages.add(node.id);
+      if (picture!.imageSources.get(node.id) !== image) {
+        picture!.imageSources.set(node.id, image);
+        jobs.push(picture!.images.set(node.id, image));
+      }
+    }
+    const mask = node.state.paint.maskImage;
+    if (mask) {
+      seenMasks.add(node.id);
+      if (picture!.maskSources.get(node.id) !== mask) {
+        picture!.maskSources.set(node.id, mask);
+        jobs.push(picture!.masks.set(node.id, mask));
+      }
+    }
+  });
+  for (const id of picture.imageSources.keys())
+    if (!seenImages.has(id)) {
+      picture.imageSources.delete(id);
+      picture.images.delete(id);
+    }
+  for (const id of picture.maskSources.keys())
+    if (!seenMasks.has(id)) {
+      picture.maskSources.delete(id);
+      picture.masks.delete(id);
+    }
+  const results = await Promise.all(jobs);
+  const assetsFailed = results.filter(
+    (result) => (result as { state?: string }).state === "error",
+  ).length;
+  const firstAssetError = results.find(
+    (result) => (result as { state?: string }).state === "error",
+  ) as { error?: unknown } | undefined;
+  const target = picture.surface.getCanvas();
+  target.clear(kit!.TRANSPARENT);
+  target.save();
+  try {
+    target.scale(scale, scale);
+    target.translate(-origin.left, -origin.top);
+    picture.painter.paint(target, entry.scene, entry.layout);
+  } finally {
+    target.restore();
+  }
+  picture.surface.flush();
+  const bitmap = picture.canvas.transferToImageBitmap();
+  scope.postMessage(
+    {
+      type: "picture",
+      window,
+      seq: request.seq,
+      bitmap,
+      origin,
+      scale,
+      paintMs: performance.now() - started,
+      masks: picture.masks.nativeImages,
+      assetsFailed,
+      ...(firstAssetError ? { firstAssetError: String(firstAssetError.error) } : {}),
+    },
+    [bitmap],
+  );
 }
 
 function layOut(

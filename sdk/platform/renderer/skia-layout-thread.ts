@@ -42,6 +42,21 @@ export interface LayoutRequestValues {
   /** Widget motion runs in the worker (SkiaWidgetMotion is pure); `now` is
    *  the main thread's animation clock at the request. */
   readonly motion: LayoutMotionValues;
+  /** Diagnostic worker-window painting experiment (#2046). */
+  readonly picture?: { readonly scale: number };
+}
+
+export interface LayoutPictureMessage {
+  readonly type: "picture";
+  readonly window: WidgetId;
+  readonly seq: number;
+  readonly bitmap: ImageBitmap;
+  readonly origin: { readonly left: number; readonly top: number };
+  readonly scale: number;
+  readonly paintMs: number;
+  readonly masks: number;
+  readonly assetsFailed: number;
+  readonly firstAssetError?: string;
 }
 
 export interface LayoutMotionValues {
@@ -96,11 +111,13 @@ export type LayoutFromWorker =
   | { readonly type: "loaded" }
   | { readonly type: "ready"; readonly kitMs: number; readonly fontsMs: number }
   | LayoutDeltaMessage
+  | LayoutPictureMessage
   | { readonly type: "error"; readonly window?: WidgetId; readonly error: string };
 
 /** What a window's threaded layout hears back. */
 export interface LayoutThreadClient {
   delta(message: LayoutDeltaMessage): void;
+  picture?(message: LayoutPictureMessage): void;
   /** The worker died or refused this window: lay out on the main thread. */
   failed(reason: string): void;
 }
@@ -194,6 +211,10 @@ class LayoutWorker {
       case "laid-out":
         this.inFlight = Math.max(0, this.inFlight - 1);
         this.windows.get(data.window)?.delta(data);
+        return;
+      case "picture":
+        if (this.windows.get(data.window)?.picture) this.windows.get(data.window)!.picture!(data);
+        else data.bitmap.close();
         return;
       case "error":
         if (data.window !== undefined) {

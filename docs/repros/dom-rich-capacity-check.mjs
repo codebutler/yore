@@ -86,6 +86,23 @@ export async function run() {
       "unbroken-run cap is exact",
     );
   }
+  for (const words of [
+    "漢字".repeat(2_500),
+    "日本語の文章です".repeat(625),
+    "ภาษาไทยไม่มีช่องว่าง".repeat(300),
+  ]) {
+    const boundary = parseRichHtml(`<p>${words}</p>`, policy).root;
+    const projected = await buildRichTextProjection(document, boundary, {
+      yieldTask: async () => {},
+    });
+    const element = document.createElement("div");
+    projected.install(element);
+    assert(element.querySelector("p").textContent === words, "space-free script stays visible");
+    assert(
+      element.querySelector("p").hasAttribute("data-yore-rich-capacity") === false,
+      "space-free script has no capacity notice",
+    );
+  }
   const splitRun = parseRichHtml(
     `<p><span>${"x".repeat(3_000)}</span><em>${"x".repeat(1_096)}</em></p>`,
     policy,

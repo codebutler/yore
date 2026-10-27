@@ -21,6 +21,35 @@ export const DOM_RICH_PARAGRAPH_CAPACITY = 131_072;
  * work, while a 4K line completed without a frame-clock stall in the control. */
 export const DOM_RICH_UNBROKEN_CAPACITY = 4_096;
 
+// Chromium wraps ideographs and these scripts without spaces. Counting them
+// as one unbroken run would hide ordinary CJK and Thai paragraphs after 256
+// units. Keep this conservative: the browser still owns the actual line wrap.
+const lineBreakOpportunity =
+  /[\s\p{Ideographic}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+/** Carry the UTF-16 run across inline text nodes, yielding while scanning.
+ * Once the limit is reached the caller can skip the rest of the paragraph. */
+export async function measureRichUnbrokenRun(
+  data: string,
+  initialRun: number,
+  yieldIfNeeded: () => Promise<void>,
+): Promise<{ run: number; longRun: boolean }> {
+  let run = initialRun;
+  let lastYield = 0;
+  for (let index = 0; index < data.length; ) {
+    const codePoint = data.codePointAt(index)!;
+    const width = codePoint > 0xffff ? 2 : 1;
+    run = lineBreakOpportunity.test(String.fromCodePoint(codePoint)) ? 0 : run + width;
+    index += width;
+    if (richParagraphOverCapacity(run, DOM_RICH_UNBROKEN_CAPACITY)) return { run, longRun: true };
+    if (index - lastYield >= 256) {
+      await yieldIfNeeded();
+      lastYield = index;
+    }
+  }
+  return { run, longRun: false };
+}
+
 /** Prepare the worker's admitted tree without parsing HTML or modifying the
  * mounted host. The caller installs the fragment only if its owner/revision is
  * still current. Cancellation preserves its original reason. Large trees yield
@@ -108,14 +137,9 @@ export async function buildRichTextProjection(
       // Once either budget has been exceeded, later text needs only its
       // length and source node. A 10 MB paragraph never gets a 10 MB scan.
       if (!paragraph.longRun && paragraph.length < DOM_RICH_PARAGRAPH_CAPACITY) {
-        for (let index = 0; index < data.length; index++) {
-          paragraph.run = /\s/u.test(data[index]) ? 0 : paragraph.run + 1;
-          if (richParagraphOverCapacity(paragraph.run, DOM_RICH_UNBROKEN_CAPACITY)) {
-            paragraph.longRun = true;
-            break;
-          }
-          if ((index & 255) === 255) await yieldIfNeeded();
-        }
+        const measured = await measureRichUnbrokenRun(data, paragraph.run, yieldIfNeeded);
+        paragraph.run = measured.run;
+        paragraph.longRun = measured.longRun;
       }
     } else if (child.nodeType === 1 && (child.tagName === "BR" || child.tagName === "WBR")) {
       frame.paragraph.run = 0;

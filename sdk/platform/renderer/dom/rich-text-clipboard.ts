@@ -4,6 +4,17 @@ import { buildRichTextProjection } from "./rich-text-projection.ts";
 import { richTextColorAttribute } from "../rich-text-color-value.ts";
 import { richRenderedText } from "../rich-rendered-text.ts";
 import { isRichEmbed } from "../rich-text-embeds.ts";
+import type { RichTextTreeNode } from "../rich-text-contract.ts";
+
+/** Read clipboard bytes only after the bounded clone is detached and expanded. */
+export function buildRichClipboardPayload(
+  root: RichTextTreeNode,
+  projection: { expandDetachedSource(): void },
+  clone: Pick<HTMLElement, "innerHTML">,
+): { text: string; html: string } {
+  projection.expandDetachedSource();
+  return { text: richRenderedText(root, isRichEmbed), html: clone.innerHTML };
+}
 
 /** Start the OS request during the gesture; supply its bytes after ordered
  * worker capture. The owner awaits publication before admitting cut deletion. */
@@ -71,8 +82,7 @@ export function writeRichClipboard(
     // Resolve colours while the bounded clone is mounted, then restore the
     // full source only after detaching it. Never ask browser layout to shape a
     // ten-megabyte clipboard selection. Cut waits for this full payload.
-    projection.expandDetachedSource();
-    resolve({ text: richRenderedText(fragment.root, isRichEmbed), html: clone.innerHTML });
+    resolve(buildRichClipboardPayload(fragment.root, projection, clone));
     await publication;
   };
   const operation = cut ? owner.cutInput(write) : owner.copyInput(write);

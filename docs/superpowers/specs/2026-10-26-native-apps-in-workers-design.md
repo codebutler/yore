@@ -1824,11 +1824,9 @@ when compositing the cached window, damages the old and new extents for
 hover/focus/press and changed scene/layout IDs, and indexes painted extents
 spatially so each clipped region visits only nearby children. The threaded
 layout sends a changed-node set; full replacements and scroll fall back to a
-full record. An eight-region and half-window-area limit also falls back to a
+full record. A region-count and half-window-area limit also falls back to a
 full record. This keeps filtering and other large changes bounded in work.
-The picture snapshot is prepared in a microtask before the next input task,
-avoiding a timer that had often left the first subsequent patch without an
-extent snapshot.
+The picture snapshot is prepared in a deferred task off the recording frame.
 
 #2054's shared icon atlas landed while this candidate was being measured.
 An atlas update changed mask pixels outside a partial repaint: with the
@@ -1866,3 +1864,55 @@ message scheduling, but is not a new budget run. Further work should measure
 how often an arrived patch misses the current presentation frame and whether
 the relay batch or frame scheduling can be shortened without weakening the
 12 ms presentation deadline or the main-owned typing/scroll/hover path.
+
+## 19. Passive cold-click trace and small damage batches (#2046)
+
+The earlier diagnostic's first ~50 paired clicks showed 84–93 ms median
+patch-flush→main-receipt waits. That probe called `measureLayout()` for each
+target. The exact read forced a full 5,493-node layout recovery on roughly
+half its clicks, so its cold wait is not a normal Glyphs interaction. A new
+probe uses fixed positions in the visible first row and only observes the
+selected semantic value, app-worker stamps, window-budget frames, the frame
+clock, and the main task timeline. It does not request layout. The first
+synthetic click activates the window without changing selection and is
+excluded from each cold latency percentile.
+The temporary main-window alias and passive probe are preserved at
+[`921d52bee`](https://github.com/codebutler/pc/commit/921d52bee) on
+`experiment/glyphs-passive-cold-probe`.
+
+On current main, the first 50 worker clicks had flush→receipt **1.56 / 2.81
+ms** (p50 / p95, 49 valid), with no 84–93 ms wait. The main task timeline
+instead showed 31–41 ms Skia frame tasks, including 28–36 ms window-paint
+slices; the frame clock had gaps around 50 ms. Worker handler→flush was
+1.33 / 1.84 ms. The renderer's damage log identified the cold trigger:
+several small icon-mask completions invalidate 6–12 separate tile rects;
+the clicked tile adds another. The old eight-region cap rejected the batch
+even when its combined area was under 10,000 px² against a 192,192 px²
+half-window limit, recording the entire 640×540 window instead. Increasing
+the cap to 24 preserves the area bound and keeps those masks on the partial
+repaint path. In a trace of the candidate, a partial repaint's paint body
+was about 0.5–1.8 ms; full records owned the slow frame slices. A
+high-priority picture-snapshot task was tried separately and discarded after
+it did not lower cold paint p95.
+
+Chrome 156, Apple M1 Pro, ANGLE Metal, dpr 1, visible 1280×577 Skia
+desktop. The old and candidate cold runs used separate fresh browser
+sessions, so their comparison is directional; one-minute host load stayed
+below 10 in both. The paired rows use 100 adjacent ABBA worker/main pairs
+after a 50-pair warmup, with a main-thread Glyphs control in the same
+session. Values are milliseconds, p50 / p95. `click→present` ends at the
+first completed Skia frame containing the changed window picture.
+
+| Measure | Main, 1m load 7.65–8.15 | 24-region candidate, 1m load 8.58–8.85 |
+| --- | ---: | ---: |
+| First 50: flush→receipt | 1.56 / 2.81 | 1.20 / 1.86 |
+| First 50: window paint | 4.99 / 34.07 | 4.84 / 8.00 |
+| First 50: click→present | 33.48 / 64.96 | 32.86 / 40.21 |
+| First 50: paint slices over 20 ms | 13 / 49 | 1 / 49 |
+| Warm 100 pairs: added semantic update | +4.50 / +6.25 | +5.09 / +7.17 |
+| Warm 100 pairs: added click→present | +8.35 / +10.81 | +9.79 / +13.10 |
+
+The warm paired rows are separate runs at different loads (baseline 6.06–8.22,
+candidate 8.27–9.03), so they do not establish a steady-state change. Both
+miss the ≤1.5 / ≤4 ms added click→present budget. Glyphs stays worker
+opt-in; the change only removes a reproducible cold full-record trigger.

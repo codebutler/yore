@@ -58,8 +58,8 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
       .foreground(Color.rgb(20, 40, 200))
       .background(Color.rgb(240, 240, 250))
       .mask(`tile-${i}.png`);
-    if (i % 5 === 0) tile.outline(Color.rgb(200, 0, 0), 2, 2);
-    if (i % 7 === 0) tile.shadow(Color.rgb(0, 0, 0), 2, 3, 6, 1);
+    if (i >= 12 && i % 5 === 0) tile.outline(Color.rgb(200, 0, 0), 2, 2);
+    if (i >= 12 && i % 7 === 0) tile.shadow(Color.rgb(0, 0, 0), 2, 3, 6, 1);
     return tile;
   });
   const grid = new Box().flexRow().wrap().h(150).scrollY().children(tiles);
@@ -144,6 +144,21 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     let partial = 0;
     // Arriving removes each one from `pending`: iterate a copy.
     const paths = Array.from(pending.keys());
+    // Several distinct visible masks can settle together. A small count cap
+    // used to turn this into a full-window record even though their combined
+    // painted area is tiny.
+    const batch = paths.splice(0, 12);
+    for (const path of batch) {
+      pending.get(path)!();
+      pending.delete(path);
+    }
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    culls.length = 0;
+    const batchRepainted = pixels();
+    expect(culls.some((cull) => cull !== undefined)).toBe(true);
+    partial += batch.length;
+    tree.invalidate();
+    expect(maximumPixelDelta(batchRepainted, pixels())).toBe(0);
     for (const path of paths) {
       culls.length = 0;
       await arrive(path);

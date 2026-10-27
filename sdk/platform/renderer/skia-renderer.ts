@@ -214,8 +214,10 @@ function addBoundedDamage(regions: Rect[], next: Rect, maxArea: number): boolean
     i = 0;
   }
   regions.push(merged);
+  // A cold icon grid can finish a dozen separate masks in one frame. Each is
+  // tiny; retain the area bound while letting that batch repaint in place.
   return (
-    regions.length <= 8 &&
+    regions.length <= 24 &&
     regions.reduce((area, region) => area + region.width * region.height, 0) <= maxArea
   );
 }

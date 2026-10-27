@@ -199,3 +199,21 @@ test("the options getter supplies the file and libraries to each preview", async
   expect(seen?.file).toBe("/p.wrench");
   expect(seen?.libraries).toBe(libraries);
 });
+
+test("stale() is set by a request, kept by cancel(), and cleared when a result lands", async () => {
+  const s = setup();
+  expect(s.preview.stale()).toBe(false);
+  s.preview.request();
+  expect(s.preview.stale()).toBe(true);
+  s.timers.fire();
+  s.preview.cancel();
+  expect(s.preview.stale()).toBe(true);
+  s.calls[0]!.resolve({ values: values("dropped") });
+  await flush();
+  expect(s.preview.stale()).toBe(true);
+  s.preview.request();
+  s.timers.fire();
+  s.calls[1]!.resolve({ values: new Map(), error: "boom" });
+  await flush();
+  expect(s.preview.stale()).toBe(false);
+});

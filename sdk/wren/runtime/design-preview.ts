@@ -21,8 +21,8 @@
 // Debug: localStorage["yore.wrench.previewDebug"]="1" logs `[wrench-preview]`
 // lines (boot ms, the values read, the error).
 
-import { readLocalStorage } from "../../platform/storage.ts";
 import { Color } from "../../std/color.ts";
+import { dbg } from "./design-preview-debug.ts";
 import type { PropValue } from "./controls/types.ts";
 import type { ProjectDoc } from "./project-model.ts";
 import { programErrorText } from "./prelude.ts";
@@ -56,11 +56,6 @@ export interface BoundPreviewOptions {
   /** The desktop services the boot sees (default: fresh fakes). A seam for
    *  tests that look at what the module did to them. */
   readonly fakes?: Fakes;
-}
-
-function dbg(...parts: unknown[]): void {
-  if (readLocalStorage("yore.wrench.previewDebug") === "1")
-    console.debug("[wrench-preview]", ...parts);
 }
 
 /** A value as a PropValue, or null for one a preview does not carry. */

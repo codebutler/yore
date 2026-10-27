@@ -139,6 +139,7 @@ import { controlPreview, paintControlPreview } from "../../sdk/wren/runtime/cont
 import {
   projectResource,
   serializeProject,
+  type ProjectDoc,
   testById,
   userControlsPlacing,
   validateModuleName,
@@ -218,6 +219,7 @@ import {
   type ProjectStore,
   type ProjectTab,
 } from "./project-store.ts";
+import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
 import { createLivePreview, type LivePreviewOptions } from "./live-preview.ts";
 import { editorWindowTearOff } from "../../sdk/system/windows/toolkit-app.ts";
 import type { RunOutput, RunPause, RunState, WatchValue } from "../../sdk/wren/runtime/runtime.ts";
@@ -365,6 +367,8 @@ export interface WrenchViewOpts {
   previewBoundValues: NonNullable<LivePreviewOptions["preview"]>;
   /** The project file's path, for resolving its libraries in a preview. */
   projectPath?: ReadSignal<string>;
+  /** The preview's debounce timer (default: setTimeout); a seam for tests. */
+  previewTimers?: LivePreviewOptions["timers"];
   /** Make App (the sheet lives in index.ts). */
   onMakeApp: () => void;
   /** Remove a form or module (index.ts asks first). */
@@ -1856,6 +1860,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Popups ride the window's own environment (the owner the menu belongs to).
   const environment = () => environmentOf(window);
   const designers = new Map<string, DesignSurface<WrenchDesignItem>>();
+  // A preview error goes to the Output console like a UserControl preview's,
+  // but without raising the panel (a half-typed project errors at every other
+  // keystroke). Shared by every designer of this view: one line per distinct
+  // message, not one per form. (A Console only appends, so a new message adds
+  // a line rather than replacing the last.)
+  let lastPreviewError: string | null = null;
+  function reportPreviewError(message: string): void {
+    if (message === lastPreviewError) return;
+    lastPreviewError = message;
+    output.appendEntries({ kind: "error", text: `Design preview: ${message}` });
+  }
   function buildDesigner(formId: string, form: WrenchStore): Box {
     const resizing = signal<DesignSize | null>(null);
     // ── The live preview (headless; sdk/wren/runtime/design-preview.ts): the
@@ -1885,24 +1900,45 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             : {}),
         };
       },
-      onValues: (values) => previewed.set(values),
-      // Where the UserControl preview's errors go, but without raising the
-      // panel: a half-typed project is an error at every other keystroke.
-      onError: (message) =>
-        output.appendEntries({ kind: "error", text: `Design preview: ${message}` }),
+      onValues: (values) => {
+        lastPreviewError = null;
+        previewed.set(values);
+      },
+      onError: reportPreviewError,
       preview: opts.previewBoundValues,
+      ...(opts.previewTimers ? { timers: opts.previewTimers } : {}),
     });
-    const previewWanted = computed(
-      () => previewable && project.activeTab.get() === designTabId(formId) && !running.get(),
+    // A form with nothing bound has nothing to read: it never boots.
+    const hasBinds = computed(() =>
+      form.doc.get().controls.some((c) => c.binds !== undefined && Object.keys(c.binds).length > 0),
     );
+    const previewWanted = computed(
+      () =>
+        previewable &&
+        hasBinds.get() &&
+        project.activeTab.get() === designTabId(formId) &&
+        !running.get(),
+    );
+    let askedDoc: ProjectDoc | null = null;
+    let askedLibraries: ResolvedLibraries | null = null;
     effect(() => {
       // Any change to the project (the document, a module's or the form's
       // code) or to its libraries asks again; leaving the tab, or a Run
-      // starting, stops asking until it is back.
-      project.project.get();
-      libraries.get();
+      // starting, stops asking until it is back, and coming back asks only
+      // if the project changed meanwhile or an answer is still owed.
+      const doc = project.project.get();
+      const resolved = libraries.get();
       const wanted = previewWanted.get();
-      untrack(() => (wanted ? livePreview.request() : livePreview.cancel()));
+      untrack(() => {
+        if (!wanted) {
+          livePreview.cancel();
+          return;
+        }
+        if (doc === askedDoc && resolved === askedLibraries && !livePreview.stale()) return;
+        askedDoc = doc;
+        askedLibraries = resolved;
+        livePreview.request();
+      });
     });
     /** A control's props as the design surface paints them (F16 § 5.5): a
      *  bound row the preview read shows that value; before it lands (or when

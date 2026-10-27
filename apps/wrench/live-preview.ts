@@ -18,8 +18,8 @@
 // without a worker (live-preview.test.ts). Debug: the same
 // `localStorage["yore.wrench.previewDebug"]="1"` as the preview, `[wrench-preview]`.
 
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import type { BoundPreview, BoundPreviewOptions } from "../../sdk/wren/runtime/design-preview.ts";
+import { dbg } from "../../sdk/wren/runtime/design-preview-debug.ts";
 import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 
 /** How long the project must sit still before it is previewed. */
@@ -59,15 +59,14 @@ export interface LivePreview {
    *  good values stay. Used while the preview is not wanted (a Run is live,
    *  no Design tab is in front); `request()` starts it again. */
   cancel(): void;
+  /** True from a `request()` until a preview for it has landed (as values or
+   *  as an error). A `cancel()` leaves it set, so a caller that stopped asking
+   *  can tell on return whether it still owes an answer. */
+  stale(): boolean;
   /** The last good values (empty before the first preview). */
   values(): PreviewValues;
   /** Stop for good: nothing more is booted or reported. */
   dispose(): void;
-}
-
-function dbg(...parts: unknown[]): void {
-  if (readLocalStorage("yore.wrench.previewDebug") === "1")
-    console.debug("[wrench-preview]", ...parts);
 }
 
 /** The real preview, loaded when first wanted: the program host behind it
@@ -95,6 +94,7 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
   let generation = 0;
   let reported: string | null = null;
   let disposed = false;
+  let dirty = false;
 
   function stopTimer(): void {
     if (timer !== null) timers.clear(timer);
@@ -124,6 +124,7 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
           return;
         }
         controller = null;
+        dirty = false;
         if (result.error !== undefined) {
           dbg("kept last good values:", result.error);
           if (result.error !== reported) {
@@ -141,6 +142,7 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
         // An aborted boot (superseded, cancelled, disposed) is no failure.
         if (disposed || mine !== generation || mineController.signal.aborted) return;
         controller = null;
+        dirty = false;
         const message = error instanceof Error ? error.message : String(error);
         dbg("failed:", message);
         if (message !== reported) {
@@ -155,6 +157,7 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
     request() {
       if (disposed) return;
       dbg("request");
+      dirty = true;
       stopTimer();
       timer = timers.set(boot, debounceMs);
     },
@@ -162,6 +165,7 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
       stopTimer();
       abortFlight();
     },
+    stale: () => dirty,
     values: () => good,
     dispose() {
       disposed = true;

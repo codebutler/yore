@@ -51,7 +51,30 @@ function hiddenIn(node: WidgetNode, root: WidgetNode): boolean {
 
 type PreviewFn = Parameters<typeof buildWrenchView>[2]["previewBoundValues"];
 
-function setup(previewBoundValues: PreviewFn = async () => ({ values: new Map() })) {
+/** A manual debounce clock: `fire()` runs the pending timers. */
+function manualClock() {
+  let next = 1;
+  const pending = new Map<number, () => void>();
+  return {
+    set: (fn: () => void, _ms: number): unknown => {
+      const id = next++;
+      pending.set(id, fn);
+      return id;
+    },
+    clear: (id: unknown) => void pending.delete(id as number),
+    count: () => pending.size,
+    fire() {
+      const fns = [...pending.values()];
+      pending.clear();
+      for (const fn of fns) fn();
+    },
+  };
+}
+
+function setup(
+  previewBoundValues: PreviewFn = async () => ({ values: new Map() }),
+  previewTimers: ReturnType<typeof manualClock> = manualClock(),
+) {
   const values = new Map<string, string>();
   releaseStorage();
   releaseStorage = bindTestStorage(values);
@@ -87,6 +110,7 @@ function setup(previewBoundValues: PreviewFn = async () => ({ values: new Map() 
       calls.push(`debug-test:${filter.file}:${(filter.path ?? []).join("/")}`),
     tests,
     previewBoundValues,
+    previewTimers,
     library: signal(null),
     watchLibraries: () => ({ resolved: signal(null), dispose: () => {} }),
     watchControlPacks: () => ({ packs: signal([]), dispose: () => {} }),
@@ -188,6 +212,7 @@ function setup(previewBoundValues: PreviewFn = async () => ({ values: new Map() 
     pause,
     installed,
     tests,
+    clock: previewTimers,
   };
 }
 
@@ -1174,7 +1199,16 @@ test("a test row's output: its own lines as printed, the program's marked", () =
 
 // ── The designer paints bound rows' live values (the headless preview) ───────
 
-const afterDebounce = () => new Promise((resolve) => setTimeout(resolve, 380));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Place one control of `type` on the open form and bind `key` to `formula`. */
+function bindOne(s: ReturnType<typeof setup>, type: string, key: string, formula: string) {
+  const added = s.store.addControlBelow(type);
+  if ("error" in added) throw new Error(added.error);
+  s.store.selectOnly(added.id);
+  expect(s.store.bindFormula(key, formula, false)).toBeNull();
+  return added.id;
+}
 
 test("a bound Text row shows its formula until the preview lands, then its previewed value", async () => {
   const requests: string[] = [];
@@ -1183,16 +1217,12 @@ test("a bound Text row shows its formula until the preview lands, then its previ
     requests.push(form);
     return answer;
   });
-  s.store.armCreate("Text");
-  s.pointer("down", 20, 30);
-  s.pointer("up", 20, 30);
-  const control = s.store.doc.get().controls[0]!;
-  s.store.selectOnly(control.id);
-  expect(s.store.bindFormula("text", "Data.greeting", false)).toBeNull();
-  answer = { values: new Map([[control.id, { text: "hi there" }]]) };
+  const id = bindOne(s, "Text", "text", "Data.greeting");
+  answer = { values: new Map([[id, { text: "hi there" }]]) };
   // Before the preview: the formula, as today.
   expect(texts(s.wrappers()[0]!)).toContain("= Data.greeting");
-  await afterDebounce();
+  s.clock.fire();
+  await settle();
   expect(requests).toEqual(["Form1"]);
   expect(texts(s.wrappers()[0]!)).toContain("hi there");
   expect(texts(s.wrappers()[0]!)).not.toContain("= Data.greeting");
@@ -1204,52 +1234,160 @@ test("a bound Text row shows its formula until the preview lands, then its previ
 });
 
 test("a bound boolean row paints the previewed value", async () => {
-  // The preview names the control by the id it finds in the project it is given.
   const s = setup(async (project) => ({
     values: new Map([[project.forms[0]!.doc.controls[0]!.id, { checked: true }]]),
   }));
-  s.store.armCreate("Checkbox");
-  s.pointer("down", 20, 30);
-  s.pointer("up", 20, 30);
-  s.store.selectOnly(s.store.doc.get().controls[0]!.id);
-  expect(s.store.bindFormula("checked", "S.on", false)).toBeNull();
+  bindOne(s, "Checkbox", "checked", "S.on");
   const checked = () =>
     descendants(s.wrappers()[0]!).some((n) => n.state.semantics.checked === true);
   expect(checked()).toBe(false);
-  await afterDebounce();
+  s.clock.fire();
+  await settle();
   expect(checked()).toBe(true);
   s.view.dispose();
 });
 
-test("no preview boots while the program runs, and one follows when it ends", async () => {
-  const requests: number[] = [];
-  const s = setup(async () => {
-    requests.push(Date.now());
+test("a form with no bound rows never boots a preview", async () => {
+  const calls: string[] = [];
+  const s = setup(async (_p, form) => {
+    calls.push(form);
     return { values: new Map() };
   });
-  s.runState.set("running");
-  s.store.armCreate("Text");
-  s.pointer("down", 20, 30);
-  s.pointer("up", 20, 30);
-  await afterDebounce();
-  expect(requests).toHaveLength(0);
-  s.runState.set("ended");
-  await afterDebounce();
-  expect(requests).toHaveLength(1);
+  s.store.addControlBelow("Text");
+  s.store.addControlBelow("Button");
+  expect(s.clock.count()).toBe(0);
+  s.clock.fire();
+  await settle();
+  expect(calls).toEqual([]);
+  // Binding a row is what makes it worth asking.
+  bindOne(s, "Text", "text", "Data.greeting");
+  s.clock.fire();
+  await settle();
+  expect(calls).toEqual(["Form1"]);
   s.view.dispose();
 });
 
-test("a preview error is one Output line per distinct message", async () => {
+test("no preview boots while the program runs, and one follows when it ends", async () => {
+  const calls: number[] = [];
+  const s = setup(async () => {
+    calls.push(1);
+    return { values: new Map() };
+  });
+  bindOne(s, "Text", "text", "Data.greeting");
+  s.runState.set("running");
+  s.clock.fire();
+  await settle();
+  expect(calls).toHaveLength(0);
+  s.runState.set("ended");
+  s.clock.fire();
+  await settle();
+  expect(calls).toHaveLength(1);
+  s.view.dispose();
+});
+
+test("leaving the Design tab aborts the preview in flight; coming back asks only if something changed", async () => {
+  const flights: { form: string; signal: AbortSignal | undefined }[] = [];
+  const s = setup(
+    (_project, form, opts) =>
+      new Promise<BoundPreview>(() => {
+        flights.push({ form, signal: opts?.signal });
+      }),
+  );
+  bindOne(s, "Text", "text", "Data.greeting");
+  s.clock.fire();
+  expect(flights).toHaveLength(1);
+  expect(flights[0]!.signal!.aborted).toBe(false);
+  const other = s.project.addForm();
+  s.project.openDesign(other);
+  expect(flights[0]!.signal!.aborted).toBe(true);
+  // Back with nothing changed, but the answer was never delivered: ask again.
+  s.project.openDesign("f_1");
+  s.clock.fire();
+  expect(flights).toHaveLength(2);
+  s.view.dispose();
+});
+
+test("coming back to a Design tab whose preview landed boots nothing", async () => {
+  const calls: string[] = [];
+  const s = setup(async (_p, form) => {
+    calls.push(form);
+    return { values: new Map() };
+  });
+  const other = s.project.addForm();
+  s.project.openDesign("f_1");
+  bindOne(s, "Text", "text", "Data.greeting");
+  s.clock.fire();
+  await settle();
+  expect(calls).toEqual(["Form1"]);
+  s.project.openDesign(other);
+  s.project.openDesign("f_1");
+  s.clock.fire();
+  await settle();
+  expect(calls).toEqual(["Form1"]);
+  // Changed while away: it asks again.
+  s.project.openDesign(other);
+  s.store.addControlBelow("Button");
+  s.project.openDesign("f_1");
+  s.clock.fire();
+  await settle();
+  expect(calls).toEqual(["Form1", "Form1"]);
+  s.view.dispose();
+});
+
+test("disposing the view aborts a preview in flight", async () => {
+  let signal: AbortSignal | undefined;
+  const s = setup(
+    (_p, _f, opts) =>
+      new Promise<BoundPreview>(() => {
+        signal = opts?.signal;
+      }),
+  );
+  bindOne(s, "Text", "text", "Data.greeting");
+  s.clock.fire();
+  expect(signal?.aborted).toBe(false);
+  s.view.dispose();
+  expect(signal?.aborted).toBe(true);
+});
+
+test("two forms keep their own previewed values", async () => {
+  const s = setup(async (project, form) => {
+    const doc = project.forms.find((f) => f.doc.form.name === form)!.doc;
+    return { values: new Map([[doc.controls[0]!.id, { text: `from ${form}` }]]) };
+  });
+  bindOne(s, "Text", "text", "Data.greeting");
+  const other = s.project.addForm();
+  s.project.openDesign(other);
+  const second = s.project.storeOf(other)!;
+  const added = second.addControlBelow("Text");
+  if ("error" in added) throw new Error(added.error);
+  second.selectOnly(added.id);
+  expect(second.bindFormula("text", "Data.other", false)).toBeNull();
+  s.clock.fire();
+  await settle();
+  expect(texts(s.wrappers()[0]!)).toContain("from Form2");
+  s.project.openDesign("f_1");
+  s.clock.fire();
+  await settle();
+  expect(texts(s.wrappers()[0]!)).toContain("from Form1");
+  expect(texts(s.wrappers()[0]!)).not.toContain("from Form2");
+  s.view.dispose();
+});
+
+test("a preview error is one Output line per distinct message, across forms", async () => {
   const s = setup(async () => ({ values: new Map(), error: "Data is not defined" }));
   s.view.dock.show("output").activatePanel("output");
-  s.store.armCreate("Text");
-  s.pointer("down", 20, 30);
-  s.pointer("up", 20, 30);
-  await afterDebounce();
-  s.store.armCreate("Text");
-  s.pointer("down", 120, 130);
-  s.pointer("up", 120, 130);
-  await afterDebounce();
+  bindOne(s, "Text", "text", "Data.greeting");
+  s.clock.fire();
+  await settle();
+  const other = s.project.addForm();
+  s.project.openDesign(other);
+  const second = s.project.storeOf(other)!;
+  const added = second.addControlBelow("Text");
+  if ("error" in added) throw new Error(added.error);
+  second.selectOnly(added.id);
+  expect(second.bindFormula("text", "Data.other", false)).toBeNull();
+  s.clock.fire();
+  await settle();
   const lines = texts(s.view.root).filter((t) => t.includes("Data is not defined"));
   expect(lines).toHaveLength(1);
   s.view.dispose();

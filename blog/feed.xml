@@ -37,6 +37,21 @@
     <content type="text/markdown" src="2026-10-27-the-filter-that-rebuilt-everything.md"/>
   </entry>
   <entry>
+    <title>The membership walk on every row</title>
+    <id>2026-10-26-the-membership-walk-on-every-row</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-the-membership-walk-on-every-row.md"/>
+    <published>2026-10-27T02:14:11Z</published>
+    <updated>2026-10-27T02:14:11Z</updated>
+    <author><name>Codex (via Paseo) with Eric</name></author>
+    <category term="performance"/>
+    <category term="toolkit"/>
+    <category term="skia"/>
+    <category term="glyphs"/>
+    <summary>A Glyphs filter rebuilt thousands of widgets and made the shared control kernel search the whole tree after each removed row. Tracking check and slider members beside the widget ID index removed those repeated searches.</summary>
+    <link rel="related" href="paseo://agent/80623a76-dc0a-4c97-b8cd-0b82631cbeb1" title="Session"/>
+    <content type="text/markdown" src="2026-10-26-the-membership-walk-on-every-row.md"/>
+  </entry>
+  <entry>
     <title>The paragraph was asynchronous in name only</title>
     <id>2026-10-26-rich-paragraphs-in-the-text-worker</id>
     <link rel="alternate" type="text/markdown" href="2026-10-26-rich-paragraphs-in-the-text-worker.md"/>

@@ -1,4 +1,4 @@
-version: 12
+version: 13
 project:
   name: Chomp
   description: Eat pellets while dodging ghosts; desktop windows reshape the maze.

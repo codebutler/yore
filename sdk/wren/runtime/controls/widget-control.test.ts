@@ -10,8 +10,11 @@ import { designTypeOf } from "./widget-control.ts";
 import { CONTROL_TYPES } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
+import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
+import { Color, type Widget } from "../../../gui/toolkit.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import type { PropValue } from "../form-model.ts";
 
 /** A value for a row other than its default, of the row's kind. */
@@ -538,5 +541,114 @@ describe("only Box lays out a box's children", () => {
       );
       instance.dispose();
     }
+  });
+});
+
+describe("state looks on a control's widget", () => {
+  const accent = (opacity: number) => colorThemeValue(Color.parse(`accent@${opacity}`)!);
+  const hoverOf = (control: { widget: Widget }) => control.widget.state.paint.states?.hover;
+  const iconButton = (mode: "design" | "run") =>
+    BUILTIN_CONTROLS.type("Button").build(mode, { look: "icon", iconName: "close" });
+
+  test("a Hover look keeps the face's own hover wash; clearing it restores the face exactly", () => {
+    const control = iconButton("run");
+    const own = hoverOf(control);
+    expect(own?.overlay).toBeDefined();
+    control.setStates({ hover: { foreground: "accent" } });
+    expect(hoverOf(control)).toEqual({
+      ...own,
+      foreground: colorThemeValue(Color.parse("accent")!),
+    });
+    control.setStates({});
+    expect(hoverOf(control)).toEqual(own);
+    expect(control.widget.state.paint.states).toEqual({
+      hover: own,
+      pressed: control.widget.state.paint.states?.pressed,
+    });
+    control.dispose();
+  });
+
+  test("a Hover background replaces the face's wash, and clearing brings it back", () => {
+    const control = iconButton("run");
+    const own = hoverOf(control);
+    control.setStates({ hover: { background: "accent@0.4" } });
+    expect(hoverOf(control)).toEqual({ background: accent(0.4) });
+    control.setStates({});
+    expect(hoverOf(control)).toEqual(own);
+    control.dispose();
+  });
+
+  test("setStates is idempotent", () => {
+    const control = iconButton("run");
+    control.setStates({ pressed: { opacity: 0.5 } });
+    const once = control.widget.state.paint.states;
+    control.setStates({ pressed: { opacity: 0.5 } });
+    expect(control.widget.state.paint.states).toEqual(once);
+    control.dispose();
+  });
+
+  test("setStates with looks equal to the ones shown paints nothing (the designer re-pushes on every tick)", () => {
+    const control = BUILTIN_CONTROLS.type("Text").build("design", {});
+    const paint = spyOn(widgetKernel(control.widget), "paint");
+    control.setStates({});
+    expect(paint).toHaveBeenCalledTimes(0);
+    control.setStates({ hover: { foreground: "accent", underline: true } });
+    expect(paint).toHaveBeenCalledTimes(1);
+    // A fresh object with the same looks, fields in another order.
+    control.setStates({ hover: { underline: true, foreground: "accent" } });
+    expect(paint).toHaveBeenCalledTimes(1);
+    control.setStates({ hover: { foreground: "accent", underline: false } });
+    expect(paint).toHaveBeenCalledTimes(2);
+    control.setStates({});
+    expect(paint).toHaveBeenCalledTimes(3);
+    control.setStates({});
+    expect(paint).toHaveBeenCalledTimes(3);
+    paint.mockRestore();
+    control.dispose();
+  });
+
+  test("a widget with no states of its own gets none back from setStates({})", () => {
+    const control = BUILTIN_CONTROLS.type("Text").build("run", {});
+    control.setStates({ focus: { border: "accent" } });
+    expect(control.widget.state.paint.states?.focus?.border).toBeDefined();
+    control.setStates({});
+    expect(control.widget.state.paint.states).toBeUndefined();
+    control.dispose();
+  });
+
+  test("in the designer, changing the face keeps the looks and takes the new face's own hover", () => {
+    const control = BUILTIN_CONTROLS.type("Button").build("design", { look: "standard" });
+    expect(hoverOf(control)).toBeUndefined();
+    control.setStates({ hover: { foreground: "accent" } });
+    control.set("look", "icon");
+    control.set("iconName", "close");
+    const face = iconButton("run");
+    expect(hoverOf(control)).toEqual({
+      ...hoverOf(face),
+      foreground: colorThemeValue(Color.parse("accent")!),
+    });
+    // Back to a face with no states of its own: only the look is left, not a
+    // stale copy of the icon face's wash.
+    control.set("look", "standard");
+    expect(hoverOf(control)?.overlay).toBeUndefined();
+    expect(hoverOf(control)?.foreground).toBeDefined();
+    control.setStates({});
+    expect(hoverOf(control)?.foreground).toBeUndefined();
+    control.dispose();
+    face.dispose();
+  });
+
+  test("previewState paints the widget in a state, and null puts it back", () => {
+    const control = BUILTIN_CONTROLS.type("Button").build("design", {});
+    expect(control.widget.state.paint.previewState).toBeUndefined();
+    control.previewState("selected");
+    expect(control.widget.state.paint.previewState).toBe("selected");
+    // The looks are separate: showing a state does not change them.
+    control.setStates({ selected: { opacity: 0.5 } });
+    expect(control.widget.state.paint.previewState).toBe("selected");
+    control.previewState(null);
+    expect(control.widget.state.paint.previewState).toBeUndefined();
+    expect(control.widget.state.paint.states?.selected).toBeDefined();
+    control.dispose();
   });
 });

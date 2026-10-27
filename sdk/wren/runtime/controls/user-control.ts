@@ -21,6 +21,7 @@ import {
 import { surfaceImageParts } from "../print-view.ts";
 import { paintControlPreview } from "../control-preview.ts";
 import { codeProperties } from "./code-properties.ts";
+import { stateStyles } from "./state-styles.ts";
 import {
   builtinControlType,
   effectiveDefaults,
@@ -163,8 +164,12 @@ export function surfaceInstance(
   slot?: (name: string) => Widget | null,
 ): AnyControlInstance {
   const values: Record<string, PropValue> = { ...props };
+  // Its Box is the control's whole surface: looks go on it like any widget's.
+  const states = stateStyles(widget, String(props.name ?? "?"));
   return {
     widget,
+    setStates: states.set,
+    previewState: states.preview,
     ...(slot ? { slot } : {}),
     set(prop, value) {
       values[prop] = value;

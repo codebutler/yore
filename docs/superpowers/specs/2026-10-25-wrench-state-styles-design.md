@@ -125,8 +125,10 @@ Font row and are deleted; bold goes in the Font value.
   Hover / Pressed / Selected / Focused, after the normal rows. A section
   exists only once the control has that state look; the control's
   right-click menu (and the Properties row context menu) gets
-  **Add State Look ▸ Hover / Pressed / Selected / Focused** and, on a
-  section's header tools, Remove. Each section lists only the
+  **State Looks ▸ Hover / Pressed / Selected / Focused** (checkable rows:
+  checking adds the look, unchecking removes it), and a state row's context
+  menu offers Remove. *(Planning; my call: no header button, because the
+  grid disposes a section's tool widgets when it rebuilds.)* Each section lists only the
   state-capable rows: Background, Foreground, Border, Opacity, Weight,
   Underline, Shadow, Cursor — the `PaintRefinementState` fields that `Style`
   exposes. Defaults (`bindDefaults`) are the control's Normal values, so an
@@ -159,8 +161,9 @@ Keys are `hover`, `pressed`, `selected`, `focus`; fields are the
 state-capable row keys above. Colours go through `colorYaml` /
 `colorFromYaml` (token, hex, or `{light, dark}`), never frozen. A
 `parseStates` in `sdk/wren/runtime/form-model.ts` validates keys and
-field types and rejects unknown ones; serialization writes only non-empty
-states, keys sorted. `PROJECT_VERSION` (`sdk/wren/runtime/project-model.ts:95`) goes 12 → 13; older files are
+field types and rejects unknown ones; serialization writes every look the
+control has — an empty one as `{}`, since a look exists once added, before
+any field is set — in state order, fields sorted. `PROJECT_VERSION` (`sdk/wren/runtime/project-model.ts:95`) goes 12 → 13; older files are
 refused as today. Every shipped sample and `.wap` is re-saved at 13.
 
 Collab (`apps/wrench/collab-model.ts` `flatten`): flatten each field to its

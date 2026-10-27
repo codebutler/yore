@@ -1906,6 +1906,13 @@ The 12 quiet-host batches, their loads and paired samples are preserved at
 | ANGLE Metal | 100 | 6.90, 6.47, 5.43, 4.84 | +39.44 / +55.87 ms | **+4.19 / +10.28 ms** | 100/100 | 44.37 s across 400 clicks, 97 tasks (max 80 ms), 162 ms |
 | SwiftShader | 200 | 6.90, 7.77, 8.20, 8.58, 6.25, 6.11, 7.28, 8.08 | +5.11 / +52.52 ms | +4.71 / +52.61 ms | 198/200 | 66.77 s across 800 clicks, 148 tasks (max 77 ms), 966.5 ms |
 
+The per-click observer found a ≥50 ms main task overlapping 24 ordinary
+versus 63 slot click intervals on Metal, and 81 versus 69 on SwiftShader.
+Intervals can share a task, and the observer does not assign its cause; the
+Metal asymmetry may mean earlier patches move paint into the measured click
+interval. It is a reason to keep the heavy app opt-in while examining
+presentation, even though the selected-value update arrives sooner.
+
 On Metal, ordinary flush→receipt p50 was 29.04–35.06 ms across the four
 batches; the slot reduced it to 0.99–1.76 ms (p95 1.84–7.06 ms). The two
 slowest slot clicks still waited 31.62–35.33 ms there, including one without an

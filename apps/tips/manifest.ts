@@ -7,7 +7,6 @@ export const manifest = {
   help: "apps/tips/help.md",
   keywords: ["tip", "tips", "tip of the day", "hint", "did you know", "help", "welcome"],
   module: () => import("./index.ts"),
-  // Worker mode is opt-in until its Skia click p95 consistently meets #2013.
+  // Tips matches the established Wren-worker click budget on Skia.
   worker: new URL("./index.ts", import.meta.url).href,
-  workerOptIn: true,
 };

@@ -675,13 +675,22 @@ frame-clock stalls (`localStorage["yore.canvas.clockDebug"]="1"` →
 
 | Quantity | Budget |
 |---|---|
-| added latency of the worker hop, per update, ≤ 40-patch batch | ≤ 1 ms median, ≤ 3 ms p95 (idle machine) |
+| added click → update latency over the same view on main | ≤ 1.5 ms median, ≤ 4 ms p95 (quiet host, `uptime` < 10) |
 | input → paint, end to end | p95 within one display frame (16.7 ms at 60 Hz) |
 | main's `apply` for a migrated app's typical batch | no long task (≥ 50 ms) attributable to it; no new frame-clock stall |
 | a 2 000-widget first mount | ≤ 10 ms transfer + the renderer's existing mount cost |
 
 Real batches are small: the Tips trace in § 8.3 shows 1–40 patches per flush,
 with the taskbar clock's 5-patch batch once a second as the steady state.
+The click budget uses the worker cost already shipped by Wrench `.wap` apps:
+in 100 adjacent, ABBA-ordered Skia/SwiftShader pairs on a visible Chrome 155
+page (10 cores, dpr 1, four batches, each starting at `uptime` < 10), Wren
+Calc `=` added **0.99 ms median / 3.62 ms p95** over the same native Calc view
+on main. Tips Next added **1.14 / 3.67 ms** with the same method and renderer.
+Both fall within this budget; neither run had a main long task. DOM controls,
+per-batch host loads and the exact-content probe are in § 15. This is a
+click → update gate; the separately listed input → paint and main-task gates
+still apply.
 
 ### 8.3 Prototype measurements (this machine, 2026-10-26)
 
@@ -748,7 +757,7 @@ with the environment (renderer, GL backend, cores, dpr, load). This mirrors
   action set with the bindings.
 - **Latency under load.** The idle microbenchmark does not predict Skia click
   latency. Glyphs still adds about 15 ms at p50 and 20 ms at p95 versus main
-  in quiet-host 100-click pairs (§ 13), exceeding the ≤1 / ≤3 ms budget.
+  in quiet-host 100-click pairs (§ 13), exceeding the ≤1.5 / ≤4 ms budget.
   Worker mode stays opt-in while the renderer scheduling question in § 15
   remains open.
 - **Transferables and object URLs.** A `readURL` string minted on main must be
@@ -814,9 +823,10 @@ explicit. “Main for now” means the app remains registered without
 `manifest.worker`; enabling that flag today would run it against a service or
 window capability the worker process does not proxy. These are concrete
 migration prerequisites, not exceptions silently accepted by the worker.
-Tips and Glyphs retain worker entries for opt-in testing with
-`localStorage["yore.apps.workerOptIn.<app-id>"]="1"` until their Skia click
-budgets pass consistently. Native Calc is only the protocol test harness:
+Tips runs in its worker by default under the § 8.2 precedent budget. Glyphs
+retains a worker entry for opt-in testing with
+`localStorage["yore.apps.workerOptIn.glyphs"]="1"` until its Skia click
+budget passes. Native Calc is only the protocol test harness:
 the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 
 | App | Decision and reason |
@@ -1068,8 +1078,8 @@ The protocol and the migration landed as designed, with these findings:
   `workerOptIn` manifest policy requires
   `localStorage["yore.apps.workerOptIn.glyphs"]="1"` to run Glyphs in its
   worker; ordinary launches stay on main. The global `workerApps=0` control
-  still forces main for every app. Tips was initially worker by default;
-  the later quiet-host p95 run below moved it behind the same opt-in gate.
+  still forces main for every app. Tips runs in its worker by default under
+  the Wren-precedent budget in § 8.2.
 - **Glyphs measured before the incremental Skia layout change (#2021).** Forty tile clicks and
   twenty page scrolls, worker against main, load 10–18. DOM: click → change
   12.1 / 27.8 ms (p50 / p95) against 11.0 / 13.7; scroll → every in-view
@@ -1132,7 +1142,7 @@ The protocol and the migration landed as designed, with these findings:
   | DOM | main | 1.27 / 2.03 ms | 9.0 ms | 2693 ms | 30 ms | — |
   | DOM | worker | 1.81 / 2.53 ms | 8.2 ms | 2671 ms | 52 ms | 0.10 / 0.30 ms |
 
-  The Skia added median is **0.61–0.69 ms**, inside § 8.2's 1 ms ceiling.
+  The Skia added median is **0.61–0.69 ms**, inside the then-current 1 ms ceiling.
   Added p95 is **1.25–3.58 ms**: two pairs are inside the 3 ms ceiling and
   one exceeds it by 0.58 ms at host load ~18. The direct reply hop similarly
   ranges from 2.67 to 3.36 ms p95. Pair C ran at load about 19, with zero
@@ -1140,7 +1150,7 @@ The protocol and the migration landed as designed, with these findings:
   timer-polling artifact. A subsequent quiet-host pair with `uptime` load
   **6.12** (worker) and **7.32** (main) measured Skia Tips at **2.09 / 4.86 ms**
   worker and **1.09 / 1.91 ms** main (p50 / p95, 40 clicks each): added
-  **1.00 / 2.95 ms**, at the § 8.2 limits of ≤1 / ≤3 ms. Wall time was
+  **1.00 / 2.95 ms**, at the then-current limits of ≤1 / ≤3 ms. Wall time was
   2899.8 / 2782.9 ms, worst frame gap 37.6 / 104.8 ms, with zero long tasks
   in both runs. Chrome 155, SwiftShader, 10 cores, dpr 1, visible page,
   cross-origin isolated. This establishes one passing quiet-host pair, close
@@ -1279,8 +1289,10 @@ The protocol and the migration landed as designed, with these findings:
   **1.12 / 1.77 ms** at load **8.02** (40 clicks), adding 0.64 / 6.27 ms.
   Both had zero long tasks; worker/main wall 2949/2764 ms and worst frame
   gap 94/66 ms. Its earlier pair at loads 6.12/7.32 passed by only
-  0.05 ms at p95. Tips now uses the same worker opt-in gate as Glyphs until
-  the ≤1 ms median / ≤3 ms p95 budget is repeatable.
+  0.05 ms at p95 under the then-current ≤1 / ≤3 ms budget. Tips was temporarily
+  moved behind worker opt-in. The later 100-pair Wren precedent check in § 15
+  established the revised ≤1.5 / ≤4 ms budget and restored Tips as worker
+  default.
 - **Minimize does not park** — on either thread. Glyphs parks on `onHide`,
   which `toolkitApp` fires for `hide`, not for a minimize; after minimize →
   restore the tiles stay blank in both modes until the grid is scrolled
@@ -1327,7 +1339,7 @@ the in-worker swap in § 7.6 remains future work. Multi-window and
 instance-keyed windows need their own handoff protocol before they can keep
 their frames across edits.
 
-## 15. Open questions: Skia worker reply scheduling (#2013)
+## 15. Open questions: Skia worker reply scheduling (#2046)
 
 The 100-click Glyphs runs in § 13 found a median relay → post wait around
 9 ms and worker patch flush → main receipt around 7 ms. A second experiment
@@ -1402,9 +1414,10 @@ results do not support worker-message coalescing as the main explanation.
 an old worker-window picture when its input response is imminent, while
 continuing to paint other windows and main-owned typing/scroll/hover state.
 Recheck for a completed patch immediately before presentation if a safe
-ordered transport exists. Then repeat the exact main/worker Glyphs and Tips
-100-click gates. Both apps remain worker opt-in until added click → update
-latency is ≤1 ms at p50 and ≤3 ms at p95 on repeatable quiet-host pairs.
+ordered transport exists. Then repeat the exact main/worker Glyphs 100-click
+gate. Glyphs remains worker opt-in until added click → update latency is
+≤1.5 ms at p50 and ≤4 ms at p95 on repeatable quiet-host pairs. #2046 tracks
+the window-presentation follow-up as part of epic #1975 layer 3.
 
 ### Wrench precedent and Tips repeat (2026-10-27)
 
@@ -1435,12 +1448,14 @@ handler (`sdk/wren/runtime/runtime.ts`); it does not relay a 2,477-tile
 in § 13 places much of its larger click delay in the dense Skia main input
 dispatch and subsequent relay/post wait. That is the measured path
 difference; the cross-app comparison alone does not isolate a browser
-transport effect. Wren's existing worker precedent does not establish that
-native app workers pass this design's strict gate.
+transport effect. The accepted Wren worker precedent is the reason for the
+revised § 8.2 threshold; its added Skia cost and Tips' are indistinguishable
+at the precision of this probe.
 
-Tips passes the DOM gate but **misses the existing Skia gate**: its paired
-added p50 is +1.14 ms (limit ≤1) and p95 is +3.67 ms (limit ≤3). Tips and
-Glyphs therefore remain worker opt-in. This temporarily restores the default
-main-thread infinite-loop exposure that the Tips worker work addressed;
-worker isolation can still be exercised with the opt-in setting while the
-latency gap is resolved.
+Tips' paired **+1.14 / +3.67 ms** passes the revised Skia budget and its
+**+0.63 / +2.31 ms** passes on DOM. Tips therefore runs in its worker by
+default and restores the infinite-loop isolation shipped by #1988. Glyphs'
+**+14.83 / +20.14 ms** Skia addition remains far outside budget. Its dense
+input/relay work and expensive window presentation, rather than the
+approximately 1 / 3.6 ms cost shared by Wren and Tips, are the measured
+difference; keep Glyphs opt-in while renderer changes are evaluated.

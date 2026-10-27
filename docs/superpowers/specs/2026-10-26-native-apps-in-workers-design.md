@@ -1768,8 +1768,14 @@ count is **unknown**, not zero.
 
 DOM Glyphs sets an inline CSS `mask-image` URL on each realized tile, but
 the URL is stable and is **not** a per-tile data URL. Browser resource caching
-shares the SVG between tiles and between worker/main windows: opening the
-second window caused zero new `pixelarticons` network requests; scrolling
+shares the SVG between tiles and between worker/main windows. In a fresh DOM
+session, opening worker Glyphs caused 216 unique `img/icons/pixelarticons`
+network requests; the trace recorded 239 SVG-document-host creations,
+including desktop SVGs outside that icon path. Opening the main Glyphs
+control then caused **zero** more icon requests and **zero** SVG-host
+creations. The trace recorded 75 generic compositor `RasterTask` events
+for the worker opening and 35 for the main opening; those are not per-icon
+raster counts. Scrolling
 away and back caused zero new requests and zero `IsolatedSVGDocumentHost`
 parses for returned icons. Scrolling farther to previously unseen names
 caused 51 SVG parses, and filtering to `arrow` then clearing caused 59

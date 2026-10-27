@@ -195,7 +195,8 @@ import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
 import { nextPointerPress } from "./pointer-press.ts";
 
-/** Keep a changed tile and distant status text in separate damage regions. */
+/** Keep nearby changes together without repainting a whole window for many
+ * scattered small invalidations. Each region is a separate root traversal. */
 function addBoundedDamage(regions: Rect[], next: Rect, maxArea: number): boolean {
   let merged = next;
   for (let i = 0; i < regions.length; ) {
@@ -214,10 +215,36 @@ function addBoundedDamage(regions: Rect[], next: Rect, maxArea: number): boolean
     i = 0;
   }
   regions.push(merged);
-  return (
-    regions.length <= 8 &&
-    regions.reduce((area, region) => area + region.width * region.height, 0) <= maxArea
-  );
+  // A small window can record its whole picture faster than walking it a
+  // dozen times. On ANGLE Metal four coalesced regions had lower median paint
+  // cost than a full record in both a 35-node window and Glyphs (design §19).
+  if (regions.length > 4) {
+    let bestI = 0;
+    let bestJ = 1;
+    let best = unionRects(regions[0]!, regions[1]!);
+    let bestAdded =
+      best.width * best.height -
+      regions[0]!.width * regions[0]!.height -
+      regions[1]!.width * regions[1]!.height;
+    for (let i = 0; i < regions.length; i++)
+      for (let j = i + 1; j < regions.length; j++) {
+        const union = unionRects(regions[i]!, regions[j]!);
+        const added =
+          union.width * union.height -
+          regions[i]!.width * regions[i]!.height -
+          regions[j]!.width * regions[j]!.height;
+        if (added < bestAdded) {
+          bestI = i;
+          bestJ = j;
+          best = union;
+          bestAdded = added;
+        }
+      }
+    regions.splice(bestJ, 1);
+    regions.splice(bestI, 1);
+    return addBoundedDamage(regions, best, maxArea);
+  }
+  return regions.reduce((area, region) => area + region.width * region.height, 0) <= maxArea;
 }
 
 /** Theme colours as they print (ink on paper). */

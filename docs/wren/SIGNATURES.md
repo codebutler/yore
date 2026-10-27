@@ -3622,8 +3622,6 @@ The semantic application window: the program-facing content root, plus the typed
 - `title=(_)` (Wren) — `title=(value as String or Null)`. Sets the title in the window's titlebar (null: its name).
 - `pageSetup` (Wren) — `pageSetup as PageSetup`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `pageSetup=(_)` (Wren) — `pageSetup=(value as PageSetup)`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
-- `menu` (Wren) — `menu as Menu or Null`. Gives the window a titlebar menu: its items show in the title's Command Palette, and their shortcuts pick them while the window has the focus; null takes it away. The menu is live: bind its items' state, or fill it from `onOpen`.
-- `menu=(_)` (Wren) — `menu=(value as Menu or Null)`. Gives the window a titlebar menu: its items show in the title's Command Palette, and their shortcuts pick them while the window has the focus; null takes it away. The menu is live: bind its items' state, or fill it from `onOpen`.
 - `titleCommands` (Wren) — `titleCommands as List(of String)`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `titleCommands=(_)` (Wren) — `titleCommands=(value as List(of String))`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `document` → `gui/toolkit.Window.document` — `document as Document or Null (read-only)`. The document the window shows, or null when it shows none.
@@ -3637,9 +3635,6 @@ The semantic application window: the program-facing content root, plus the typed
 - `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu as Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu as Menu, x as Num)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu as Menu, x as Num, y as Num)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
-- `menu()` → `gui/toolkit.Window.menu` — `menu()`. Gives the window a titlebar menu: its items show in the title's Command Palette, and their shortcuts pick them while the window has the focus; null takes it away. The menu is live: bind its items' state, or fill it from `onOpen`.
-- `menu(_)` → `gui/toolkit.Window.menu` — `menu(menu as Menu)`. Gives the window a titlebar menu: its items show in the title's Command Palette, and their shortcuts pick them while the window has the focus; null takes it away. The menu is live: bind its items' state, or fill it from `onOpen`.
-- `getMenu()` → `gui/toolkit.Window.getMenu` — `getMenu() as Menu or Null`. The window's titlebar menu, or null.
 - `addCommand(_)` → `gui/toolkit.Window.addCommand` — `addCommand(command as Command)`. Adds a command to the window: its key chords run it (again on every repeat of a held key) while the window has the focus, and the title palette and menus can list it. A plain key yields to a text field or a control that uses the key itself, like a slider's arrows. When two commands share a chord, the first enabled one added wins. Throws when the window already has a command with the same id. Commands added while a view is built leave with that view's content generation (the window system's own commands stay).
 - `removeCommand(_)` → `gui/toolkit.Window.removeCommand` — `removeCommand(id as String)`. Takes the command with this id off the window, and its keys with it.
 - `commands()` → `gui/toolkit.Window.commands` — `commands() as List(of Command)`. The window's commands in the order they were added.
@@ -3731,7 +3726,7 @@ A search the Command Palette offers besides its commands: a query that starts wi
 
 ## Menu (class, import "gui/toolkit")
 
-A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it (or presses its shortcut). Build one in code and pop it up with a window's `popupMenu(menu)`.
+A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it. Build one in code and pop it up with a window's `popupMenu(menu)`.
 
 - `static new()` (Wren) — `new()`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
 - `static new(_)` (Wren) — `new(text as String)`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
@@ -3742,8 +3737,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `checked=(_)` (Wren) — `checked=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or clears the item's check mark.
 - `indicator` (Wren) — `indicator as "check" or "radio" or Null`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `indicator=(_)` (Wren) — `indicator=(value as "check" or "radio" or Null)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `enabled` (Wren) — `enabled as Bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
-- `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `enabled` (Wren) — `enabled as Bool`. Lets the item be picked, or greys it out.
+- `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the item be picked, or greys it out.
 - `visible` (Wren) — `visible as Bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
 - `visible=(_)` (Wren) — `visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
 - `icon` (Wren) — `icon as String or Null`. Sets the glyph before the item's text (an icon name, "save"); null for none.
@@ -3758,10 +3753,10 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `header=(_)` (Wren) — `header=(value as Bool)`. Makes the item a caption heading the items under it (not pickable).
 - `inCommandPalette` (Wren) — `inCommandPalette as Bool`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
 - `inCommandPalette=(_)` (Wren) — `inCommandPalette=(value as Bool)`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
-- `shortcut` (Wren) — `shortcut as String or Null`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
-- `shortcut=(_)` (Wren) — `shortcut=(value as String or Null)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
-- `shortcutHint` (Wren) — `shortcutHint as String or Null`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
-- `shortcutHint=(_)` (Wren) — `shortcutHint=(value as String or Null)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
+- `shortcut` (Wren) — `shortcut as String or Null`. Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.
+- `shortcut=(_)` (Wren) — `shortcut=(value as String or Null)`. Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.
+- `shortcutHint` (Wren) — `shortcutHint as String or Null`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. Unlike `shortcut()`, the text is shown as given.
+- `shortcutHint=(_)` (Wren) — `shortcutHint=(value as String or Null)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. Unlike `shortcut()`, the text is shown as given.
 - `tag` (Wren) — `tag as Any`. Keeps any value with the item (a file's path on a Recent item).
 - `tag=(_)` (Wren) — `tag=(value as Any)`. Keeps any value with the item (a file's path on a Recent item).
 - `separator` (Wren) — `separator as Bool`. Makes the item a separator line (it has no text, check mark or items).
@@ -3775,7 +3770,7 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `indicator()` → `gui/toolkit.Menu.indicator` — `indicator()`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value as "check" or "radio")`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() as "check" or "radio" or Null`. How the item shows its state, or null.
-- `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value as Bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value as Bool)`. Lets the item be picked, or greys it out.
 - `isEnabled()` → `gui/toolkit.Menu.isEnabled` — `isEnabled() as Bool`. Whether the item can be picked.
 - `bindEnabled(_)` (Wren) — `bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `enabled()` that follows a signal.
 - `visible(_)` → `gui/toolkit.Menu.visible` — `visible(value as Bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
@@ -3798,11 +3793,11 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `isHeader()` → `gui/toolkit.Menu.isHeader` — `isHeader() as Bool`. Whether the item is a caption.
 - `inCommandPalette(_)` → `gui/toolkit.Menu.inCommandPalette` — `inCommandPalette(on as Bool)`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
 - `isInCommandPalette()` → `gui/toolkit.Menu.isInCommandPalette` — `isInCommandPalette() as Bool`. Whether the item is listed in a command palette.
-- `shortcut()` → `gui/toolkit.Menu.shortcut` — `shortcut()`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
-- `shortcut(_)` → `gui/toolkit.Menu.shortcut` — `shortcut(value as String)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `shortcut()` → `gui/toolkit.Menu.shortcut` — `shortcut()`. Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.
+- `shortcut(_)` → `gui/toolkit.Menu.shortcut` — `shortcut(value as String)`. Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.
 - `getShortcut()` → `gui/toolkit.Menu.getShortcut` — `getShortcut() as String or Null`. The item's shortcut ("Ctrl+S"), or null.
-- `shortcutHint()` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint()`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
-- `shortcutHint(_)` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint(hint as String)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
+- `shortcutHint()` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint()`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. Unlike `shortcut()`, the text is shown as given.
+- `shortcutHint(_)` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint(hint as String)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. Unlike `shortcut()`, the text is shown as given.
 - `getShortcutHint()` → `gui/toolkit.Menu.getShortcutHint` — `getShortcutHint() as String or Null`. The item's shortcut hint, or null.
 - `tag(_)` → `gui/toolkit.Menu.tag` — `tag(value as Any)`. Keeps any value with the item (a file's path on a Recent item).
 - `getTag()` → `gui/toolkit.Menu.getTag` — `getTag() as Any`. The value kept with the item.
@@ -3817,7 +3812,7 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `replaceItems(_)` → `gui/toolkit.Menu.replaceItems` — `replaceItems(items as List(of Menu))`. Makes `items` this item's submenu, in order (taking each from wherever it was) — what an `onOpen` that rebuilds its menu calls.
 - `click()` → `gui/toolkit.Menu.click` — `click()`. Picks the item from code: its Click handlers run.
 - `onOpen(_)` → `gui/toolkit.Menu.onOpen` — `onOpen(fn as Fn(MenuOpenEvent))`. The item's submenu is about to show (or the menu, when it is the one a button or `popupMenu` opens): fill or update it now. A change made here — or at any time while the menu is open — shows at once.
-- `onClick(_)` → `gui/toolkit.Menu.onClick` — `onClick(fn as Fn(MenuClickEvent))`. The item was picked, or its shortcut pressed.
+- `onClick(_)` → `gui/toolkit.Menu.onClick` — `onClick(fn as Fn(MenuClickEvent))`. The item was picked.
 
 ## Text (class is Widget, import "gui/toolkit")
 

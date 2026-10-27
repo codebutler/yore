@@ -4,7 +4,7 @@
 // pieces (quick-open.ts) and shows the lists palette-model.ts lays out:
 //
 // - with nothing typed, the window's curated list;
-// - a submenu, All Commands or a legacy submenu as a list pushed on top, with
+// - a submenu, All Commands or a command's Menu submenu as a list pushed on top, with
 //   a back row; → or Enter opens one, ← or Backspace on an empty field goes
 //   back (a no-op at the root), Escape closes;
 // - typing searches every command at the root, and only the list on top once
@@ -30,14 +30,12 @@ import type { MenuItem } from "../menu-engine.ts";
 import { sourceRows } from "../menu-tree.ts";
 import {
   ALL_COMMANDS,
-  NO_LEGACY,
   allCommandsList,
   curatedList,
-  legacySubmenuList,
+  menuSubmenuList,
   rowOpens,
   searchRows,
   submenuList,
-  type LegacyMenu,
   type PaletteList,
   type PaletteRow,
   type PaletteWindow,
@@ -73,8 +71,6 @@ export interface CommandPaletteOptions {
   readonly window: PaletteWindow;
   /** Where it hangs. */
   readonly at: CommandPalettePlacement;
-  /** The window's legacy titlebar menu, read (the bridge). */
-  readonly legacy?: LegacyMenu;
   /** The searches a typed prefix reaches. */
   readonly searches?: readonly PaletteSearch[];
   /** The field's text on open. */
@@ -121,7 +117,6 @@ export class CommandPalette extends Popover {
   }
 
   readonly #options: CommandPaletteOptions;
-  readonly #legacy: LegacyMenu;
   readonly #searches: readonly PaletteSearch[];
   // The search a plain query reaches (its prefix is empty), if any.
   readonly #plain: PaletteSearch | undefined;
@@ -137,7 +132,7 @@ export class CommandPalette extends Popover {
   #endScope: () => void = () => {};
   // Closed: nothing is picked any more, whatever still holds the palette.
   #closed = false;
-  // Bumped by every push and pop, so a legacy submenu still loading when
+  // Bumped by every push and pop, so a Menu submenu still loading when
   // the user moved on is not pushed.
   #request = 0;
 
@@ -157,7 +152,6 @@ export class CommandPalette extends Popover {
       ...(options.trigger ? { trigger: options.trigger } : {}),
     });
     this.#options = options;
-    this.#legacy = options.legacy ?? NO_LEGACY;
     this.#searches = options.searches ?? [];
     this.#plain = this.#searches.find((search) => search.getPrefix() === "");
     // With no query the palette opens on the commands.
@@ -165,7 +159,7 @@ export class CommandPalette extends Popover {
     root((dispose) => {
       this.#endScope = dispose;
       this.#shown = computed(() => this.#compute());
-      this.#stack.set([curatedList(options.window, this.#legacy.rows)]);
+      this.#stack.set([curatedList(options.window)]);
       this.#query.set(query);
       this.#chooseFirst();
 
@@ -393,11 +387,11 @@ export class CommandPalette extends Popover {
     run();
   }
 
-  #pushLegacy(title: string, source: NonNullable<MenuItem["items"]>): void {
+  #pushMenu(title: string, source: NonNullable<MenuItem["items"]>): void {
     const request = ++this.#request;
     void sourceRows(source).then((rows) => {
       if (request === this.#request && this.lifecycle === "mounted")
-        this.push(legacySubmenuList(title, rows));
+        this.push(menuSubmenuList(title, rows));
     });
   }
 
@@ -423,12 +417,12 @@ export class CommandPalette extends Popover {
     }
     if (commands.trim() === "") return top.rows.map((row) => this.#row(row));
     const scope = stack.length > 1 ? top : "everything";
-    return searchRows(commands, scope, this.#options.window, this.#legacy.leaves)
+    return searchRows(commands, scope, this.#options.window)
       .slice(0, QUICK_OPEN_MAX_ROWS)
       .map((hit) => ({
         ...(hit.row.kind === "command"
           ? this.#command(hit.row.command, hit.label, true)
-          : this.#legacyRow(hit.row.row, hit.label)),
+          : this.#menuRow(hit.row.row, hit.label)),
         marks: hit.marks,
       }));
   }
@@ -437,8 +431,8 @@ export class CommandPalette extends Popover {
     switch (row.kind) {
       case "command":
         return this.#command(row.command, row.command.getLabel(), false);
-      case "legacy":
-        return this.#legacyRow(row.row, row.row.label ?? "");
+      case "menu":
+        return this.#menuRow(row.row, row.row.label ?? "");
       case "header":
         return { entry: { ...FLAT, kind: "header", label: row.text }, marks: [], pick: null };
       case "separator":
@@ -470,7 +464,7 @@ export class CommandPalette extends Popover {
       : command.getChildren().length
         ? () => void this.push(submenuList(command))
         : submenu
-          ? () => this.#pushLegacy(command.getLabel(), submenu)
+          ? () => this.#pushMenu(command.getLabel(), submenu)
           : () => this.#finish(() => void command.run());
     return {
       entry: {
@@ -489,20 +483,20 @@ export class CommandPalette extends Popover {
     };
   }
 
-  /** A legacy titlebar menu row's row. */
-  #legacyRow(item: MenuItem, label: string): Shown {
+  /** A `Menu` submenu row's row. */
+  #menuRow(item: MenuItem, label: string): Shown {
     const run = item.action ?? item.run;
     const items = item.items;
     const pick = item.disabled
       ? null
       : items !== undefined
-        ? () => this.#pushLegacy(item.label ?? "", items)
+        ? () => this.#pushMenu(item.label ?? "", items)
         : run
           ? () => this.#finish(run)
           : null;
     return {
       entry: {
-        kind: "legacy",
+        kind: "menu",
         label,
         ...(item.iconName ? { icon: item.iconName } : {}),
         ...(item.shortcut ? { shortcut: item.shortcut } : {}),

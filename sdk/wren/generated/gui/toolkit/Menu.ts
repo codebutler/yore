@@ -12,7 +12,7 @@ export const Menu = defineClass("Menu", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Menu",
   description:
-    "A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it (or presses its shortcut). Build one in code and pop it up with a window's `popupMenu(menu)`.",
+    "A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it. Build one in code and pop it up with a window's `popupMenu(menu)`.",
   docs: '```wren\nimport "gui/toolkit" for Menu\nvar edit = Menu.new("Edit")\nvar copy = Menu.new("Copy").shortcut("Ctrl+C").onClick {|e| System.print("copied") }\nedit.add(copy).add(Menu.new().separator()).add(Menu.new("Select All"))\nSystem.print(edit.items().count) //> 3\nSystem.print(copy.shortcut) //> Ctrl+C\n```',
   constructors: {
     new: ctor(
@@ -39,7 +39,7 @@ export const Menu = defineClass("Menu", {
         docs: '```wren\nimport "gui/toolkit" for Menu\nvar dark = Menu.new("Dark").indicator("radio").checked(true)\nSystem.print(dark.indicator) //> radio\n```',
       },
     ),
-    enabled: prop(t.bool, "Lets the item be picked, or greys it out (its shortcut does nothing).", {
+    enabled: prop(t.bool, "Lets the item be picked, or greys it out.", {
       wren: { get: "return this.isEnabled()", set: "this.enabled(value)" },
       bind: "bindEnabled",
     }),
@@ -79,7 +79,7 @@ export const Menu = defineClass("Menu", {
     ),
     shortcut: prop(
       t.optional(t.string),
-      'Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window\'s text boxes need the rest).',
+      'Sets the key shown at the item\'s right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window\'s text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.',
       {
         wren: { get: "return this.getShortcut()", set: "this.shortcut(value)" },
         docs: '```wren\nimport "gui/toolkit" for Menu\nSystem.print(Menu.new("Save").shortcut("ctrl+s").shortcut) //> Ctrl+S\n```',
@@ -87,7 +87,7 @@ export const Menu = defineClass("Menu", {
     ),
     shortcutHint: prop(
       t.optional(t.string),
-      'Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window\'s keymap), not by the item. `shortcut()` binds one.',
+      'Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window\'s keymap), not by the item. Unlike `shortcut()`, the text is shown as given.',
       { wren: { get: "return this.getShortcutHint()", set: "this.shortcutHint(value)" } },
     ),
     tag: prop(t.any, "Keeps any value with the item (a file's path on a Recent item).", {
@@ -140,12 +140,10 @@ export const Menu = defineClass("Menu", {
       t.optional(t.enum(["check", "radio"])),
       "How the item shows its state, or null.",
     ),
-    enabled: method(
-      { value: t.bool },
-      t.void,
-      "Lets the item be picked, or greys it out (its shortcut does nothing).",
-      { fluent: true, nowait: true },
-    ),
+    enabled: method({ value: t.bool }, t.void, "Lets the item be picked, or greys it out.", {
+      fluent: true,
+      nowait: true,
+    }),
     isEnabled: method({}, t.bool, "Whether the item can be picked."),
     bindEnabled: method(
       { signal: t.follows(t.bool) },
@@ -221,7 +219,7 @@ export const Menu = defineClass("Menu", {
     shortcut: method(
       { value: t.optional(t.string) },
       t.void,
-      'Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window\'s text boxes need the rest).',
+      'Sets the key shown at the item\'s right: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window\'s text boxes need the rest). The menu shows the key; a `Command` with the same shortcut is what runs it.',
       {
         fluent: true,
         nowait: true,
@@ -232,7 +230,7 @@ export const Menu = defineClass("Menu", {
     shortcutHint: method(
       { hint: t.optional(t.string) },
       t.void,
-      'Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window\'s keymap), not by the item. `shortcut()` binds one.',
+      'Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window\'s keymap), not by the item. Unlike `shortcut()`, the text is shown as given.',
       { fluent: true, nowait: true },
     ),
     getShortcutHint: method({}, t.optional(t.string), "The item's shortcut hint, or null."),
@@ -282,7 +280,7 @@ export const Menu = defineClass("Menu", {
         docs: '```wren\nimport "gui/toolkit" for Menu\nvar recent = Menu.new("Recent")\nrecent.onOpen {|e|\n  recent.clear()\n  recent.add(Menu.new("notes.txt"))\n}\n```',
       },
     ),
-    Click: event({ e: t.value(MenuClickEvent) }, "The item was picked, or its shortcut pressed."),
+    Click: event({ e: t.value(MenuClickEvent) }, "The item was picked."),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

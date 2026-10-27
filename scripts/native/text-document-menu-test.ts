@@ -2,7 +2,7 @@
 // Command Palette's curated list with nothing typed, live submenus
 // expanded. Command rows read as menu rows (label, action, check, submenu),
 // so a test finds "Open…" or "Export ▸ Markdown" wherever the palette lists
-// it — a `doc.*` command, or a legacy row (an app's `extraMenuItems`).
+// it — a `doc.*` command, or one of the app's own title commands.
 import { sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
 import type { MenuItem } from "../../sdk/gui/internal/menu-engine.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
@@ -29,8 +29,7 @@ export async function titleMenuItems(win: Window): Promise<MenuItem[]> {
   const list = await windowSystem(win).paletteList();
   const rows: MenuItem[] = [];
   for (const row of list.rows) {
-    if (row.kind === "legacy") rows.push(row.row);
-    else if (row.kind === "command") rows.push(commandItem(row.command));
+    if (row.kind === "command") rows.push(commandItem(row.command));
   }
   const expand = async (items: MenuItem[]): Promise<MenuItem[]> =>
     Promise.all(

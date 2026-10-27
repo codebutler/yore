@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test";
 import { Command } from "../../../gui/commands.ts";
-import { Menu, Window } from "../../../gui/toolkit.ts";
+import { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { WindowFrameTitleEdit } from "../../../platform/renderer/window-frame-contract.ts";
-import { installAuxiliaryTitleMenu, installDocumentRename } from "../../documents.ts";
-import { setTitleMenu } from "../../windows/internal/browser-window-mounts.ts";
+import { installDocumentRename } from "../../documents.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
 
 const box = { left: 0, top: 0, right: 300, bottom: 100, width: 300, height: 100 };
@@ -80,57 +79,6 @@ test("double-click closes the palette and starts the rename", async () => {
     expect(windowSystem(win).commandPalette()).toBeNull();
     await tick();
     expect(edits.map((edit) => edit.initial)).toEqual(["notes.txt"]);
-  } finally {
-    host.environment.dispose();
-  }
-});
-
-test("a legacy setTitleMenu menu shows in the palette, not as a drop-down", async () => {
-  const { host, win, press } = fixture();
-  try {
-    const menu = new Menu().replaceItems([new Menu("Print…").onClick(() => {})]);
-    win.menu(menu);
-    setTitleMenu(win, menu);
-    // setTitleMenu loads the document system before it records the menu.
-    for (let i = 0; i < 5; i++) await tick();
-    const mounts = host.renderer.mounts.length;
-    press(1);
-    await tick();
-    const palette = windowSystem(win).commandPalette()!;
-    expect(palette.entries().map((entry) => entry.label)).toEqual(["Print…", "", "Close"]);
-    // The palette is the only thing that opened: no menu dropped down.
-    expect(host.renderer.mounts.length).toBe(mounts + 1);
-  } finally {
-    host.environment.dispose();
-  }
-});
-
-test("an auxiliary title menu's blocked option keeps the title from opening the palette", async () => {
-  const { host, win, press } = fixture();
-  try {
-    let modal = true;
-    const uninstall = installAuxiliaryTitleMenu(win, new Menu().replaceItems([new Menu("Run")]), {
-      // A Wren program's modal form elsewhere holds this window.
-      blocked: () => modal,
-    });
-    press(1);
-    await tick();
-    expect(windowSystem(win).commandPalette()).toBeNull();
-    modal = false;
-    press(1);
-    await tick();
-    expect(
-      windowSystem(win)
-        .commandPalette()
-        ?.entries()
-        .map((entry) => entry.label),
-    ).toEqual(["Run", "", "Close"]);
-    // Uninstalled, the block goes with the menu.
-    windowSystem(win).closeCommandPalette();
-    modal = true;
-    uninstall();
-    press(1);
-    expect(windowSystem(win).commandPalette()).not.toBeNull();
   } finally {
     host.environment.dispose();
   }

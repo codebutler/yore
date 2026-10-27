@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseShortcut, strokeShortcut } from "./menu-shortcut.ts";
+import { parseShortcut } from "./menu-shortcut.ts";
 
 describe("shortcuts", () => {
   test("normalized", () => {
@@ -18,17 +18,5 @@ describe("shortcuts", () => {
     expect(() => parseShortcut("Ctrl+A+B")).toThrow(/two keys/);
     expect(() => parseShortcut("Ctrl+Banana")).toThrow(/not a key/);
     expect(() => parseShortcut("F25")).toThrow(/not a key/);
-  });
-
-  test("a stroke as a shortcut", () => {
-    const stroke = { key: "s", code: "KeyS", ctrl: true, meta: false, alt: false, shift: false };
-    expect(strokeShortcut(stroke)).toBe("Ctrl+S");
-    expect(strokeShortcut({ ...stroke, ctrl: false, meta: true })).toBe("Ctrl+S");
-    // Alt+Shift characters still come from the physical key.
-    expect(strokeShortcut({ ...stroke, key: "Í", alt: true, shift: true })).toBe(
-      "Ctrl+Alt+Shift+S",
-    );
-    expect(strokeShortcut({ ...stroke, key: "F5", code: "F5", ctrl: false })).toBe("F5");
-    expect(strokeShortcut({ ...stroke, key: "Shift", code: "ShiftLeft" })).toBeNull();
   });
 });

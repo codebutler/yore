@@ -65,7 +65,7 @@ import {
   setWindowCloseAction,
 } from "./windows/internal/window-policy-state.ts";
 import { authorizeDocumentClose } from "./documents/internal/document-close-lifecycle.ts";
-import { bindLegacyTitleMenu, windowSystem } from "../gui/internal/widgets/window.ts";
+import { windowSystem } from "../gui/internal/widgets/window.ts";
 import {
   consumeRestoredDocumentEdited,
   createDraft as createPolicyDraft,
@@ -427,54 +427,11 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
   return dispose;
 }
 
-/** The document menu as it is now: the commands' rows, then the app's own.
- *  Built from the same commands the Command Palette lists; kept for the
- *  native tests until the titlebar Menu hooks are deleted. */
-export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promise<Menu> {
-  const set = createDocumentCommands(win, documentCfg);
-  await set.refresh();
-  const members = set.members();
-  // In the order asked for, not the commands': the menu puts Export first.
-  const rows = (...ids: string[]) =>
-    ids.flatMap((id) => members.filter((c) => c.id === `doc.${id}`).map((c) => c.menuItem()));
-  const separator = () => new Menu().separator();
-  const history = getWindowHistory(win);
-  const edit = history
-    ? [win.command("edit.undo"), win.command("edit.redo")].flatMap((c) => (c ? [c.menuItem()] : []))
-    : [];
-  const { path } = set.facts();
-  const draft = isDraftPath(documentCfg, path);
-  const items: Menu[] = [
-    ...rows("new", "open", "recents"),
-    separator(),
-    ...(history ? [...edit, ...rows("history"), separator()] : []),
-    ...rows(draft ? "save" : "move", "export", "duplicate", "revert", "name-version"),
-  ];
-  // Optional per-app extension: extraMenuItems(win) → extra items appended
-  // after the built-in set. Field is omitted by most apps; skipping it
-  // produces the same menu as before.
-  if (typeof documentCfg.extraMenuItems === "function") {
-    for (const item of documentCfg.extraMenuItems(win)) items.push(item);
-  }
-  return new Menu().replaceItems(items);
-}
-
-/** What the Command Palette's bridge lists of a document window's titlebar
- *  menu: only the app's `extraMenuItems` rows — the standard rows are `doc.*`
- *  commands now — or null when it has none. Goes when `extraMenuItems` does. */
-export async function documentLegacyMenu(
-  win: DocWin,
-  documentCfg: DocumentCfg,
-): Promise<Menu | null> {
-  const extras = documentCfg.extraMenuItems?.(win) ?? [];
-  return extras.length ? new Menu().replaceItems(extras) : null;
-}
-
 /** Install the complete document-window behavior from the semantic frame
  * handle. Native title-label mechanics remain private to this DOM owner. */
 // The DocumentCfg in force for each installed document window. The chrome
 // installs once per frame, but the dev loop's hot rebuild swaps the app
-// module — and its cfg: `open`, the exporter, and `extraMenuItems` close over
+// module — and its cfg: `open` and the exporter close over
 // the NEW module's instance state (Text's per-module window-instance key, its
 // share/speak closures). Every installed callback therefore reads the current
 // cfg through this map, and a second `installDocumentWindow` for the same
@@ -538,9 +495,6 @@ export function installDocumentWindow(
     },
     get exporter() {
       return current().exporter;
-    },
-    get extraMenuItems() {
-      return current().extraMenuItems;
     },
   };
   windowCfgs.set(win, live);
@@ -720,38 +674,6 @@ export function noteDocumentParticipants(win: DocWin, people: SessionParticipant
   void documentSessions.get(win)?.then((session) => session?.addParticipants(people));
 }
 
-/** Title-bar menu for a window that is not a document (Surf, a Wren form's
- *  menu bar): its rows show in the title's Command Palette, through the
- *  bridge below. Pressing the title opens the palette, never this menu as a
- *  drop-down. Goes with the legacy title-menu hooks. */
-const auxiliaryMenus = new WeakMap<DocWin, Menu>();
-
-// The Command Palette's bridge to the titlebar menus not yet made of
-// commands: a document window's `extraMenuItems` (its standard rows are
-// `doc.*` commands), or an auxiliary title menu. A window with neither falls
-// back to its `Window.menu()`. Goes when those hooks are deleted.
-bindLegacyTitleMenu((win) => {
-  const cfg = documentCfgs.get(win);
-  if (cfg) return documentLegacyMenu(win, cfg);
-  return auxiliaryMenus.get(win) ?? null;
-});
-
-/** Records `menu` as the window's legacy title menu, for the Command
- *  Palette; the returned function forgets it. While `opts.blocked` answers
- *  true (a modal holds the window), a press on the title does nothing. */
-export function installAuxiliaryTitleMenu(
-  win: DocWin,
-  menu: Menu,
-  opts: { readonly blocked?: () => boolean } = {},
-): () => void {
-  auxiliaryMenus.set(win, menu);
-  const unblock = opts.blocked ? windowSystem(win).blockTitlePress(opts.blocked) : () => {};
-  return () => {
-    unblock();
-    if (auxiliaryMenus.get(win) === menu) auxiliaryMenus.delete(win);
-  };
-}
-
 // Older versions surfaced in the Revert-to submenu. The full history
 // lives in the Filer "Version History" dialog; the menu shows the most
 // recent handful.
@@ -768,8 +690,8 @@ interface VersionRow {
   label?: string | null;
 }
 
-/** Show the History panel for a document window — the titlebar menu's
- *  "History" item, and what an app's toolbar History button calls. Loads
+/** Show the History panel for a document window — what the History
+ *  command (`doc.history`) runs. Loads
  *  sdk/system/documents/internal/document-history.ts on first use. */
 export function showDocumentHistory(win: DocWin): void {
   void import("./documents/internal/document-history.ts").then((m) => m.openDocumentHistory(win));
@@ -1110,7 +1032,7 @@ function recentsKey(documentCfg: DocumentCfg) {
   return `yore.document.recents:${documentCfg.appLabel}`;
 }
 /** The app's recently opened documents that still exist, newest first —
- *  what a Recents list (the titlebar menu's, Wrench's New Project dialog)
+ *  what a Recents list (`doc.recents`, Wrench's New Project dialog)
  *  may offer to open. Drafts never appear. A path that has moved or gone is
  *  left out but stays stored, so one on an unmounted volume returns with it. */
 export async function presentRecents(documentCfg: DocumentCfg): Promise<string[]> {

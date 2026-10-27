@@ -1,25 +1,18 @@
 // A document window's rows are `doc.*` commands: New, Open…, Recents, Save…,
 // Move…, Duplicate, Export, History, Revert to and Name This Version…, in the
 // File group; the window's history is the fallback target of Undo and Redo;
-// and the Command Palette's bridge hands over only the app's `extraMenuItems`.
+// and the Command Palette's Document section lists them.
 
 import { afterEach, expect, test } from "bun:test";
-import { Command } from "../gui/commands.ts";
 import { addEditCommands } from "../gui/internal/edit-commands.ts";
 import { curatedList } from "../gui/internal/palette-model.ts";
-import { readLegacyMenu } from "../gui/internal/palette-model.ts";
 import { menuOpening } from "../gui/internal/menu-tree.ts";
-import { Menu, Window } from "../gui/toolkit.ts";
+import { Window } from "../gui/toolkit.ts";
 import { windowSystem } from "../gui/internal/window-system.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 import { recordingEnvironment } from "../gui/test-environment.ts";
 import { bindStorageHost, type StorageHost } from "../platform/storage-host.ts";
-import {
-  documentLegacyMenu,
-  documentMenu,
-  installDocumentCommands,
-  type DocumentCfg,
-} from "./documents.ts";
+import { installDocumentCommands, type DocumentCfg } from "./documents.ts";
 import type { AppVfs } from "./files/internal/vfs-instance.ts";
 import {
   setWindowHistory,
@@ -323,55 +316,17 @@ test("with no field focused, Undo and Redo run the window's history", async () =
   }
 });
 
-test("the palette's Document section is the doc commands, then only extras as legacy", async () => {
-  const extra = () => [new Menu("Print…")];
-  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt", {
-    extraMenuItems: extra,
-  });
+test("the palette's Document section is the doc commands, each once", async () => {
+  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt");
   try {
     setWindowHistory(win, history());
     installDocumentCommands(win, cfg);
     await tick();
-    const bridge = await documentLegacyMenu(win, cfg);
-    expect(bridge?.items().map((item) => item.getText())).toEqual(["Print…"]);
-    const legacy = await readLegacyMenu(bridge!);
-    const list = curatedList(win, legacy.rows);
+    const list = curatedList(win);
     const commands = list.rows.flatMap((row) => (row.kind === "command" ? [row.command.id] : []));
     expect(commands.filter((id) => id.startsWith("doc."))).toEqual(docIds(win));
-    // The legacy section holds only the app's own row: each document row once.
-    const labels = list.rows.flatMap((row) => (row.kind === "legacy" ? [row.row.label] : []));
-    expect(labels).toEqual(["Print…"]);
-    // No extras, nothing to bridge.
-    expect(await documentLegacyMenu(win, { ...cfg, extraMenuItems: undefined })).toBeNull();
-  } finally {
-    dispose();
-  }
-});
-
-test("documentMenu is built from the commands", async () => {
-  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt");
-  try {
-    setWindowHistory(win, history());
-    setWindowRevert(win, { apply: () => {} });
-    const menu = await documentMenu(win, cfg);
-    const texts = menu
-      .items()
-      .filter((item) => !item.isSeparator())
-      .map((item) => item.getText());
-    expect(texts).toEqual([
-      "New",
-      "Open…",
-      "Recents",
-      "Undo",
-      "Redo",
-      "History",
-      "Move…",
-      "Export",
-      "Duplicate",
-      "Revert to",
-      "Name This Version…",
-    ]);
-    expect(win.commands().some((c) => c instanceof Command && c.id.startsWith("doc."))).toBe(false);
+    // Commands only: a document window has no menu rows of its own.
+    expect(list.rows.every((row) => row.kind !== "menu")).toBe(true);
   } finally {
     dispose();
   }

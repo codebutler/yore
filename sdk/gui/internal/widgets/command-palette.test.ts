@@ -5,7 +5,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { Menu } from "../menu-tree.ts";
-import { readLegacyMenu, submenuList, type PaletteWindow } from "../palette-model.ts";
+import { submenuList, type PaletteWindow } from "../palette-model.ts";
 import { PaletteSearch } from "../palette-search.ts";
 import { openCommandPalette, type CommandPalette } from "./command-palette.ts";
 import type { ListView } from "./list-view.ts";
@@ -39,7 +39,6 @@ function fixture(commands: readonly Command[], title: readonly string[] = []) {
   const window: PaletteWindow = { commands: () => commands, getTitleCommands: () => title };
   const open = (
     extra: {
-      legacy?: Awaited<ReturnType<typeof readLegacyMenu>>;
       searches?: readonly PaletteSearch[];
       query?: string;
     } = {},
@@ -224,23 +223,18 @@ test("picking a disabled row does nothing", () => {
   }
 });
 
-test("checked toggles show checked", async () => {
+test("checked toggles show checked", () => {
   const wrap = cmd("wrap", "Word Wrap").checked(true);
   const ruler = cmd("ruler", "Ruler").checked(false);
-  const legacy = await readLegacyMenu(
-    new Menu().replaceItems([new Menu("Spelling").indicator("check").checked(true)]),
-  );
   const { host, open } = fixture(
     [wrap, ruler, cmd("window.close", "Close", "Window")],
     ["wrap", "ruler"],
   );
   try {
-    const palette = open({ legacy });
+    const palette = open();
     expect(palette.entries().map((e) => [e.label, e.checked])).toEqual([
       ["Word Wrap", true],
       ["Ruler", false],
-      ["", false],
-      ["Spelling", true],
       ["", false],
       ["Close", false],
     ]);
@@ -252,7 +246,7 @@ test("checked toggles show checked", async () => {
   }
 });
 
-test("a radio command shows a radio dot, not a check mark", async () => {
+test("a radio command shows a radio dot, not a check mark", () => {
   const level = signal("strict");
   const levels = (["standard", "strict"] as const).map((value) =>
     cmd(value, value === "strict" ? "Strict" : "Standard")
@@ -260,12 +254,9 @@ test("a radio command shows a radio dot, not a check mark", async () => {
       .bindChecked(computed(() => level.get() === value)),
   );
   const wrap = cmd("wrap", "Word Wrap").checked(true);
-  const legacy = await readLegacyMenu(
-    new Menu().replaceItems([new Menu("Dark").indicator("radio").checked(true)]),
-  );
   const { host, open } = fixture([...levels, wrap], ["standard", "strict", "wrap"]);
   try {
-    const palette = open({ legacy });
+    const palette = open();
     const shown = palette
       .entries()
       .filter((e) => e.label)
@@ -274,7 +265,6 @@ test("a radio command shows a radio dot, not a check mark", async () => {
       ["Standard", false, "radio"],
       ["Strict", true, "radio"],
       ["Word Wrap", true, "check"],
-      ["Dark", true, "radio"],
     ]);
     // The rows draw the dot for the chosen choice and the check for the toggle.
     const icons: string[] = [];
@@ -286,14 +276,49 @@ test("a radio command shows a radio dot, not a check mark", async () => {
       for (const child of node.children) walk(child as typeof node);
     };
     walk(widgetKernel(palette).snapshot());
-    expect(icons.filter((name) => name === "radio-on").length).toBe(2);
+    expect(icons.filter((name) => name === "radio-on").length).toBe(1);
     expect(icons.filter((name) => name === "check").length).toBe(1);
   } finally {
     host.environment.dispose();
   }
 });
 
-test("a window opens its palette with its legacy menu and searches", async () => {
+test("a command's Menu submenu pushes its rows, checks and radios shown", async () => {
+  const log: string[] = [];
+  const view = cmd("view", "View").submenu(
+    new Menu().replaceItems([
+      new Menu("Spelling").indicator("check").checked(true),
+      new Menu("Dark").indicator("radio").checked(true),
+      new Menu().separator(),
+      new Menu("Zoom In").onClick(() => void log.push("zoom")),
+    ]),
+  );
+  const { host, open } = fixture([view, cmd("window.close", "Close", "Window")], ["view"]);
+  try {
+    const palette = open();
+    expect(labels(palette)).toEqual(["View", "", "Close"]);
+    palette.pick(0);
+    // A Menu's rows are read as it opens.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(palette.depth()).toBe(2);
+    expect(
+      palette.entries().map((e) => [e.kind, e.label, e.checked, e.indicator ?? "check"]),
+    ).toEqual([
+      ["back", "Back", false, "check"],
+      ["menu", "Spelling", true, "check"],
+      ["menu", "Dark", true, "radio"],
+      ["separator", "", false, "check"],
+      ["menu", "Zoom In", false, "check"],
+    ]);
+    palette.pick(4);
+    expect(log).toEqual(["zoom"]);
+    expect(palette.lifecycle).toBe("disposed");
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a window opens its palette with its commands and searches", async () => {
   const { Window, windowSystem } = await import("./window.ts");
   const { PaletteSearch } = await import("../palette-search.ts");
   const { Button } = await import("./button.ts");
@@ -304,7 +329,8 @@ test("a window opens its palette with its legacy menu and searches", async () =>
     win.child(button);
     const log: string[] = [];
     win
-      .menu(new Menu().replaceItems([new Menu("Print…").onClick(() => void log.push("print"))]))
+      .addCommand(new Command("app.print", "Print…").onRun(() => void log.push("print")))
+      .titleCommands(["app.print"])
       .addCommand(
         new Command("window.close", "Close")
           .group("Window")
@@ -326,8 +352,7 @@ test("a window opens its palette with its legacy menu and searches", async () =>
     // The renderer reports the button focused.
     host.renderer.mounts[0]!.inputs.observeFocus({ id: button.id, focused: true });
     win.openCommandPalette();
-    // The legacy menu is read before the palette opens.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // It opens at once: nothing is read first.
     const palette = windowSystem(win).commandPalette()!;
     expect(palette).not.toBeNull();
     expect(labels(palette)).toEqual(["Print…", "", "Close"]);

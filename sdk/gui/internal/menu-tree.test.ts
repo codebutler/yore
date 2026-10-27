@@ -4,7 +4,7 @@
 import { describe, expect, test, spyOn } from "bun:test";
 import { Color } from "../../std/color.ts";
 import { root, signal } from "../../std/signal.ts";
-import { Menu, menuForShortcut, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
+import { Menu, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
 import type { MenuItem } from "./menu-engine.ts";
 
 /** File (New, -, Open, Recent ▸ One, Two), View (Status Bar ✓). */
@@ -31,14 +31,6 @@ function menus() {
 
 const submenu = (row: MenuItem) => menuRows(row.items as Menu);
 const labels = (rows: MenuItem[]) => rows.map((r) => (r.separator ? "-" : r.label));
-const stroke = (key: string, ctrl = false) => ({
-  key,
-  code: /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key,
-  ctrl,
-  meta: false,
-  alt: false,
-  shift: false,
-});
 
 describe("Menu", () => {
   test("rows: checks, shortcuts, submenus; hidden items and stray separators go", () => {
@@ -78,17 +70,6 @@ describe("Menu", () => {
     expect(() => m.sep.text("x")).toThrow(/separator/);
     expect(() => m.sep.add(new Menu("x"))).toThrow(/separator/);
     expect(m.one.getTag()).toBe("/Home/one.txt");
-  });
-
-  test("a shortcut picks only a reachable item", () => {
-    const m = menus();
-    expect(menuForShortcut(m.root, stroke("o", true))).toBe(m.open);
-    expect(menuForShortcut(m.root, stroke("o"))).toBeNull();
-    m.file.enabled(false);
-    expect(menuForShortcut(m.root, stroke("o", true))).toBeNull();
-    m.file.enabled(true);
-    m.open.visible(false);
-    expect(menuForShortcut(m.root, stroke("o", true))).toBeNull();
   });
 
   test("an item moves between submenus; nothing goes inside itself", () => {

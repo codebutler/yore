@@ -51,15 +51,9 @@ import type { FileDragSource } from "../../../platform/renderer/file-transfer-co
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
 import { openMenu } from "../menu-engine.ts";
-import { menuForShortcut, type Menu } from "../menu-tree.ts";
+import type { Menu } from "../menu-tree.ts";
 import type { Bounds } from "../floating-layer.ts";
-import {
-  curatedList,
-  NO_LEGACY,
-  readLegacyMenu,
-  type LegacyMenu,
-  type PaletteList,
-} from "../palette-model.ts";
+import { curatedList, type PaletteList } from "../palette-model.ts";
 import {
   openCommandPalette as openPaletteOverlay,
   type CommandPalette,
@@ -147,22 +141,6 @@ export interface WindowCommandPaletteRequest {
   readonly query?: string;
   /** The box the palette hangs under, centred; null: the window's content top. */
   readonly anchor?: Bounds | null;
-}
-
-// The bridge to a window's legacy titlebar menu (the rows a document window's
-// `extraMenuItems`, an auxiliary title menu or `Window.menu()` gives), shown
-// as a section of the Command Palette until those hooks are deleted. The
-// document system binds it; a window it gives nothing for shows `getMenu()`.
-type LegacyTitleMenu = (window: Window) => Menu | Promise<Menu | null> | null;
-let legacyTitleMenu: LegacyTitleMenu | null = null;
-
-/** Binds the window system's legacy titlebar menu for the Command Palette
- *  (the transitional bridge); the returned disposer unbinds it. */
-export function bindLegacyTitleMenu(provider: LegacyTitleMenu): Dispose {
-  legacyTitleMenu = provider;
-  return () => {
-    if (legacyTitleMenu === provider) legacyTitleMenu = null;
-  };
 }
 
 /** A key pressed while the window is active (`Window.onKey`). */
@@ -386,8 +364,8 @@ export interface WindowSystem {
    * drag of the icon is under way.
    */
   refreshTitleIconExport(): void;
-  /** The curated list the window's Command Palette opens on, its legacy
-   *  title menu read (what the title shows with nothing typed). */
+  /** The curated list the window's Command Palette opens on (what the
+   *  title shows with nothing typed). */
   paletteList(): Promise<PaletteList>;
   /** `frameState()` as a reactive read (null while the frame is not mounted):
    *  an effect that calls it runs again when the state changes. */
@@ -542,7 +520,7 @@ export class Window extends WindowBody {
             new Promise<void>((resolve) => (timer = setTimeout(resolve, PALETTE_OPENING_WAIT_MS))),
           ]);
           clearTimeout(timer);
-          return curatedList(w, (await w.#legacyMenu()).rows);
+          return curatedList(w);
         },
         watchFrameState: () => {
           w.#frameStateTick.get();
@@ -950,45 +928,6 @@ export class Window extends WindowBody {
     }
     openMenu({ x: at.x, y: at.y, items: menu }, environment);
     return this;
-  }
-
-  #menu: Menu | null = null;
-  #menuKeys = false;
-
-  /**
-   * Gives the window a titlebar menu: its items show in the title's Command
-   * Palette, and their shortcuts pick them while the window has the focus;
-   * null takes it away. The menu is live: bind its items' state, or fill it
-   * from `onOpen`.
-   *
-   * @example
-   * ```wren
-   * import "gui/toolkit" for Menu, Window
-   * var file = Menu.new()
-   * file.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })
-   * var win = Window.new().title("Notes").menu(file)
-   * System.print(win.getMenu().items().count) //> 1
-   * ```
-   */
-  menu(menu: Menu | null): this {
-    this.#menu = menu;
-    if (menu && !this.#menuKeys) {
-      this.#menuKeys = true;
-      this.onKeyStroke((sample) => {
-        if (sample.kind !== "down" || sample.repeat || !this.#menu) return;
-        const item = menuForShortcut(this.#menu, sample);
-        if (!item) return;
-        item.click();
-        return { type: "consume" };
-      });
-    }
-    if (this.#frame.lifecycle === "mounted") windowPresenter()?.titleMenu?.(this, menu);
-    return this;
-  }
-
-  /** The window's titlebar menu, or null. */
-  getMenu(): Menu | null {
-    return this.#menu;
   }
 
   readonly #commands = signal<readonly Command[]>([]);
@@ -1450,9 +1389,6 @@ export class Window extends WindowBody {
   #titlePill: WindowTitle | null = null;
   readonly #titleBlocks = new Set<() => boolean>();
   #palette: CommandPalette | null = null;
-  #paletteRequest = 0;
-  /** The request of a palette waiting for its legacy menu, or null. */
-  #pendingPalette: number | null = null;
 
   /**
    * Adds a search to the window's Command Palette: a query that starts with
@@ -1543,83 +1479,45 @@ export class Window extends WindowBody {
   #openPalette(request: WindowCommandPaletteRequest): this {
     this.#closePalette();
     void this.#notifyPaletteOpening();
-    const ticket = ++this.#paletteRequest;
     const environment = this.requireEnvironment();
-    const open = (legacy: LegacyMenu) => {
-      if (ticket !== this.#paletteRequest || this.#frame.lifecycle !== "mounted") return;
-      const content = this.measure();
-      const anchor = request.anchor ?? null;
-      const palette = openPaletteOverlay(
-        {
-          window: this,
-          at: anchor
-            ? { center: (anchor.left + anchor.right) / 2, top: anchor.bottom + 2 }
-            : { center: (content.left + content.right) / 2, top: content.top + 4 },
-          width: quickOpenWidth(content),
-          legacy,
-          searches: this.#paletteSearches,
-          ...(request.query !== undefined ? { query: request.query } : {}),
-          // A press on the title toggles it: the title's handler closes it.
-          ...(this.#titlePill ? { trigger: this.#titlePill } : {}),
-        },
-        environment,
-      );
-      this.#palette = palette;
-      // A window that goes away (closed, hidden, minimized, off its desktop)
-      // takes its palette with it: nothing may run on a window nobody sees.
-      const stopWatch = root((dispose) => {
-        effect(() => {
-          if (this.#suspended.get()) untrack(() => this.#closePalette());
-        });
-        return dispose;
+    if (this.#frame.lifecycle !== "mounted") return this;
+    const content = this.measure();
+    const anchor = request.anchor ?? null;
+    const palette = openPaletteOverlay(
+      {
+        window: this,
+        at: anchor
+          ? { center: (anchor.left + anchor.right) / 2, top: anchor.bottom + 2 }
+          : { center: (content.left + content.right) / 2, top: content.top + 4 },
+        width: quickOpenWidth(content),
+        searches: this.#paletteSearches,
+        ...(request.query !== undefined ? { query: request.query } : {}),
+        // A press on the title toggles it: the title's handler closes it.
+        ...(this.#titlePill ? { trigger: this.#titlePill } : {}),
+      },
+      environment,
+    );
+    this.#palette = palette;
+    // A window that goes away (closed, hidden, minimized, off its desktop)
+    // takes its palette with it: nothing may run on a window nobody sees.
+    const stopWatch = root((dispose) => {
+      effect(() => {
+        if (this.#suspended.get()) untrack(() => this.#closePalette());
       });
-      palette.onDismiss(() => {
-        stopWatch();
-        if (this.#palette === palette) this.#palette = null;
-      });
-    };
-    const source = this.#legacySource();
-    if (!source) open(NO_LEGACY);
-    else {
-      // Opening waits for the legacy menu: a second title press meanwhile
-      // cancels it (#closePalette), as it would close an open palette.
-      this.#pendingPalette = ticket;
-      void this.#legacyMenu(source)
-        .catch((error: unknown) => {
-          console.warn("[command-palette] the legacy title menu failed:", error);
-          return NO_LEGACY;
-        })
-        .then((legacy) => {
-          if (this.#pendingPalette === ticket) this.#pendingPalette = null;
-          open(legacy);
-        });
-    }
+      return dispose;
+    });
+    palette.onDismiss(() => {
+      stopWatch();
+      if (this.#palette === palette) this.#palette = null;
+    });
     return this;
   }
 
-  // The legacy titlebar menu the bridge gives for this window, else its
-  // `Window.menu()`.
-  #legacySource(): Menu | Promise<Menu | null> | null {
-    return legacyTitleMenu?.(this) ?? this.#menu;
-  }
-
-  // Read once: the bridge builds a document menu on every call.
-  async #legacyMenu(
-    source: Menu | Promise<Menu | null> | null = this.#legacySource(),
-  ): Promise<LegacyMenu> {
-    const menu = await source;
-    return menu ? readLegacyMenu(menu) : NO_LEGACY;
-  }
-
-  /** Closes the palette, or cancels one still opening; false when there
-   *  was neither. */
+  /** Closes the palette; false when none was open. */
   #closePalette(): boolean {
-    const pending = this.#pendingPalette === this.#paletteRequest;
-    this.#pendingPalette = null;
-    this.#paletteRequest++;
     const palette = this.#palette;
     this.#palette = null;
-    if (!palette) return pending;
+    if (!palette) return false;
     palette.close();
     return true;
   }
@@ -1677,7 +1575,6 @@ export class Window extends WindowBody {
       sheet: how.sheet,
       center: how.center && !this.#pendingPosition,
       closeRequest: this.#closeRequest,
-      menu: this.#menu,
     });
     return this;
   }

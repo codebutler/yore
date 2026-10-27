@@ -1561,10 +1561,6 @@ export async function startProgramHost(
       window.setVisibility(true);
       windows.push({ window, request, renderer, closed: false });
     },
-    titleMenu(window, menu) {
-      if (windows.some((w) => w.window === window)) return;
-      livePresenter(pagePresenter)?.titleMenu?.(window, menu);
-    },
   };
   const unsetPresenter = setWindowPresenter(presenter);
   /** Undo everything the host put in place: its timers, its presenter, its

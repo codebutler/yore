@@ -115,7 +115,6 @@ test("no titlebar menu is left in Burst's sources", () => {
 test("a guest window has no titlebar menu; its View rows are the dock's panel commands", () => {
   const view = buildBurstView(recordingWindow(), opts([], { canShare: false }));
   const win = view.root;
-  expect(win.getMenu()).toBeNull();
   const ids = win.commands().map((c) => c.id);
   for (const panel of ["tools", "props", "layers", "history"])
     expect(ids).toContain(`view.panel.${panel}`);

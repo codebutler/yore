@@ -524,13 +524,13 @@ describe("a document form", () => {
     exports: [],
   };
 
-  test("its palette: the form's commands and title list, no legacy menu", () => {
+  test("its palette: the form's commands and title list, no menu rows", () => {
     const cfg = documentCfgFor(SPEC, "droplet:Jotter", { open: async () => true });
     expect("extraMenuItems" in cfg).toBe(false);
     const win = new Window({ frame: { name: "doc", document: true } });
     buildFormCommands(commands(), win);
     const list = curatedList(win);
-    expect(list.rows.some((r) => r.kind === "legacy")).toBe(false);
+    expect(list.rows.some((r) => r.kind === "menu")).toBe(false);
     const ids = list.rows.flatMap((r) => (r.kind === "command" ? [r.command.id] : []));
     expect(ids).toEqual(["statusBar", "recent"]);
     expect(win.toolbarEntries()).toEqual(["create", "separator", "open"]);

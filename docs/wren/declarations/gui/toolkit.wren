@@ -2816,18 +2816,6 @@ class Window is Widget {
   // win over it.
   pageSetup=(value as PageSetup)
 
-  // Gives the window a titlebar menu: its items show in the title's Command
-  // Palette, and their shortcuts pick them while the window has the focus;
-  // null takes it away. The menu is live: bind its items' state, or fill it
-  // from `onOpen`.
-  menu as Menu or Null
-
-  // Gives the window a titlebar menu: its items show in the title's Command
-  // Palette, and their shortcuts pick them while the window has the focus;
-  // null takes it away. The menu is live: bind its items' state, or fill it
-  // from `onOpen`.
-  menu=(value as Menu or Null)
-
   // Sets the commands the title palette lists, in order: command ids, and
   // "separator" for a rule between groups. An id the window has no command
   // for is skipped when the palette is drawn.
@@ -2882,21 +2870,6 @@ class Window is Widget {
   // from its content's corner), else where the pointer is. It returns at
   // once; a pick runs the item's Click handlers. The window must be showing.
   popupMenu(menu as Menu, x as Num, y as Num) as Window
-
-  // Gives the window a titlebar menu: its items show in the title's Command
-  // Palette, and their shortcuts pick them while the window has the focus;
-  // null takes it away. The menu is live: bind its items' state, or fill it
-  // from `onOpen`.
-  menu() as Window
-
-  // Gives the window a titlebar menu: its items show in the title's Command
-  // Palette, and their shortcuts pick them while the window has the focus;
-  // null takes it away. The menu is live: bind its items' state, or fill it
-  // from `onOpen`.
-  menu(menu as Menu) as Window
-
-  // The window's titlebar menu, or null.
-  getMenu() as Menu or Null
 
   // Adds a command to the window: its key chords run it (again on every
   // repeat of a held key) while the window has the focus, and the title
@@ -3231,9 +3204,8 @@ class PaletteSearch {
 }
 
 // A menu item — and, through its items, a menu: text, a check mark, a
-// shortcut, a submenu. Click handlers run when the user picks it (or presses
-// its shortcut). Build one in code and pop it up with a window's
-// `popupMenu(menu)`.
+// shortcut, a submenu. Click handlers run when the user picks it. Build one
+// in code and pop it up with a window's `popupMenu(menu)`.
 class Menu {
   // A new item showing `text`. `Menu.new()` makes one to use as a separator
   // or a menu that is only its items.
@@ -3266,10 +3238,10 @@ class Menu {
   // radio dot; null (the default) draws a check mark only while checked.
   indicator=(value as "check" or "radio" or Null)
 
-  // Lets the item be picked, or greys it out (its shortcut does nothing).
+  // Lets the item be picked, or greys it out.
   enabled as Bool
 
-  // Lets the item be picked, or greys it out (its shortcut does nothing).
+  // Lets the item be picked, or greys it out.
   enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Puts the item in its menu, or leaves it out. A hidden menu can still pop
@@ -3324,24 +3296,28 @@ class Menu {
   // it out (true by default; a Recent Files submenu is data, not commands).
   inCommandPalette=(value as Bool)
 
-  // Sets the key that picks the item while its window has the focus:
-  // "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24
-  // needs Ctrl or Alt (the window's text boxes need the rest).
+  // Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N";
+  // null for none. A key other than F1–F24 needs Ctrl or Alt (the window's
+  // text boxes need the rest). The menu shows the key; a `Command` with the
+  // same shortcut is what runs it.
   shortcut as String or Null
 
-  // Sets the key that picks the item while its window has the focus:
-  // "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24
-  // needs Ctrl or Alt (the window's text boxes need the rest).
+  // Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N";
+  // null for none. A key other than F1–F24 needs Ctrl or Alt (the window's
+  // text boxes need the rest). The menu shows the key; a `Command` with the
+  // same shortcut is what runs it.
   shortcut=(value as String or Null)
 
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. `shortcut()` binds one.
+  // window's keymap), not by the item. Unlike `shortcut()`, the text is shown
+  // as given.
   shortcutHint as String or Null
 
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. `shortcut()` binds one.
+  // window's keymap), not by the item. Unlike `shortcut()`, the text is shown
+  // as given.
   shortcutHint=(value as String or Null)
 
   // Keeps any value with the item (a file's path on a Recent item).
@@ -3386,7 +3362,7 @@ class Menu {
   // How the item shows its state, or null.
   getIndicator() as "check" or "radio" or Null
 
-  // Lets the item be picked, or greys it out (its shortcut does nothing).
+  // Lets the item be picked, or greys it out.
   enabled(value as Bool) as Menu
 
   // Whether the item can be picked.
@@ -3463,14 +3439,16 @@ class Menu {
   // Whether the item is listed in a command palette.
   isInCommandPalette() as Bool
 
-  // Sets the key that picks the item while its window has the focus:
-  // "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24
-  // needs Ctrl or Alt (the window's text boxes need the rest).
+  // Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N";
+  // null for none. A key other than F1–F24 needs Ctrl or Alt (the window's
+  // text boxes need the rest). The menu shows the key; a `Command` with the
+  // same shortcut is what runs it.
   shortcut() as Menu
 
-  // Sets the key that picks the item while its window has the focus:
-  // "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24
-  // needs Ctrl or Alt (the window's text boxes need the rest).
+  // Sets the key shown at the item's right: "Ctrl+S", "F5", "Alt+Shift+N";
+  // null for none. A key other than F1–F24 needs Ctrl or Alt (the window's
+  // text boxes need the rest). The menu shows the key; a `Command` with the
+  // same shortcut is what runs it.
   shortcut(value as String) as Menu
 
   // The item's shortcut ("Ctrl+S"), or null.
@@ -3478,12 +3456,14 @@ class Menu {
 
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. `shortcut()` binds one.
+  // window's keymap), not by the item. Unlike `shortcut()`, the text is shown
+  // as given.
   shortcutHint() as Menu
 
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. `shortcut()` binds one.
+  // window's keymap), not by the item. Unlike `shortcut()`, the text is shown
+  // as given.
   shortcutHint(hint as String) as Menu
 
   // The item's shortcut hint, or null.
@@ -3533,7 +3513,7 @@ class Menu {
   // or at any time while the menu is open — shows at once.
   onOpen(fn as Fn(MenuOpenEvent))
 
-  // The item was picked, or its shortcut pressed.
+  // The item was picked.
   onClick(fn as Fn(MenuClickEvent))
 }
 

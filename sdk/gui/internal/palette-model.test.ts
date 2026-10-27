@@ -4,7 +4,7 @@ import { Menu, menuRows } from "./menu-tree.ts";
 import {
   allCommandsList,
   curatedList,
-  readLegacyMenu,
+  menuSubmenuList,
   searchRows,
   submenuList,
   type PaletteList,
@@ -27,8 +27,8 @@ function shape(row: PaletteRow): string {
       return `command:${row.command.id}`;
     case "header":
       return `header:${row.text}`;
-    case "legacy":
-      return `legacy:${row.row.label ?? ""}`;
+    case "menu":
+      return `menu:${row.row.label ?? ""}`;
     default:
       return row.kind;
   }
@@ -194,34 +194,27 @@ test("search flattens submenus and keeps disabled rows", () => {
   expect(searchRows("new", submenuList(card), win).map((hit) => hit.label)).toEqual(["New Card"]);
 });
 
-test("legacy menu rows appear as a section", async () => {
-  const log: string[] = [];
-  const recents = new Menu("Recents").inCommandPalette(false);
-  recents.onOpen(() => recents.replaceItems([new Menu("a.txt").onClick(() => {})]));
-  const menu = new Menu().replaceItems([
-    new Menu("Print…").onClick(() => void log.push("print")),
+test("a Menu submenu is a pushed list of menu rows, searched only once pushed", () => {
+  const card = new Menu().replaceItems([
+    new Menu("New Card").onClick(() => {}),
     new Menu().separator(),
-    new Menu("Card").replaceItems([new Menu("New Card").onClick(() => void log.push("new"))]),
-    recents,
+    new Menu("Delete Card").onClick(() => {}),
   ]);
-  const legacy = await readLegacyMenu(menu);
-  const commands = [...windowCommands(), cmd("doc.save", "Save…")];
-  const list = curatedList(windowOf(commands, []), legacy.rows);
-  expect(shapes(list)).toEqual([
-    "command:doc.save",
-    "separator",
-    "legacy:Print…",
-    "separator",
-    "legacy:Card",
-    "legacy:Recents",
+  const command = cmd("slide.card", "Card").submenu(card);
+  const commands = [...windowCommands(), command];
+  const win = windowOf(commands, ["slide.card"]);
+  // The curated list holds commands only: the window has no menu of its own.
+  expect(shapes(curatedList(win))).toEqual([
+    "command:slide.card",
     "separator",
     "command:window.minimize",
     "command:window.close",
   ]);
-  // Search reaches legacy rows, submenus flattened; rows out of the palette stay out.
-  const hits = searchRows("new", "everything", windowOf(commands), legacy.leaves);
-  expect(hits.map((hit) => hit.label)).toEqual(["Card ▸ New Card"]);
-  expect(searchRows("a.txt", "everything", windowOf(commands), legacy.leaves)).toEqual([]);
-  // The legacy rows are the menu's own.
-  expect(menuRows(menu)[0]!.label).toBe("Print…");
+  const list = menuSubmenuList("Card", menuRows(card));
+  expect(list.title).toBe("Card");
+  expect(shapes(list)).toEqual(["back", "menu:New Card", "separator", "menu:Delete Card"]);
+  // Search from the root sees the command, not the Menu's rows…
+  expect(searchRows("new card", "everything", win)).toEqual([]);
+  // …which it reaches once the list is pushed.
+  expect(searchRows("new", list, win).map((hit) => hit.label)).toEqual(["New Card"]);
 });

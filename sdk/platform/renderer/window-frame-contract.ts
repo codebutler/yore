@@ -153,10 +153,6 @@ export interface WindowFrameOptions {
 
   readonly document?: boolean;
   readonly documentIcon?: string;
-  /** Changes nothing any more: every app window's title opens its Command
-   *  Palette, which lists a legacy title menu's rows. Goes with the legacy
-   *  title-menu hooks. */
-  readonly titleMenu?: boolean;
   readonly paper?: boolean;
   readonly mobile?: boolean;
 

@@ -86,8 +86,6 @@ test("the PDF window declares its commands, a title list and the old toolbar as 
   const ids = win.commands().map((c) => c.id);
   for (const id of IDS) expect(ids).toContain(id);
   expect(win.getTitleCommands()).toEqual([]);
-  // Viewer never had a titlebar menu, and still has none.
-  expect(win.getMenu()).toBeNull();
   expect(win.toolbarEntries()).toEqual([
     "viewer.sidebar",
     "separator",

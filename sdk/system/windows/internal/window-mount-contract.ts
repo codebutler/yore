@@ -38,7 +38,6 @@ export interface WindowManifest {
   exactInitialSize?: boolean;
   minWidth?: number | "content";
   minHeight?: number | "content";
-  titleMenu?: boolean;
   contentWidth?: number | null;
   contentHeight?: number | null;
   width?: number | null;

@@ -1957,13 +1957,6 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       popupMenu: (a, _c) => {
         o.popupMenu(wrapMenu.unwrap(a.menu), opt(a.x), opt(a.y));
       },
-      menu: (a, _c) => {
-        o.menu(a.menu == null ? null : wrapMenu.unwrap(a.menu));
-      },
-      getMenu: (_a, _c) => {
-        const r = o.getMenu();
-        return r == null ? null : wrapMenu.wrap(r);
-      },
       addCommand: (a, _c) => {
         o.addCommand(wrapCommand.unwrap(a.command));
       },

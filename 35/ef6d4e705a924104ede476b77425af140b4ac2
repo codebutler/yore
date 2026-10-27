@@ -94,6 +94,7 @@ sdk/platform/window-work.ts
 sdk/system/apps/internal/worker/app-worker.ts
   s_bc36baa8c3f452::t_15e1326103e14f 24,62-63,66-70,350,352,413-419,424-427
   s_bc36baa8c3f452::t_fbdbb4dc6b0ae8 20,351
+  s_bc36baa8c3f452::t_6bddd8477f08ab 420-423
 sdk/gui/internal/app-worker-protocol.ts
   s_bc36baa8c3f452::t_a89adb0f60af10 38-47,108,209,298-299
 sdk/platform/window-work.test.ts
@@ -113,6 +114,7 @@ sdk/gui/internal/shadow-tree.ts
   s_bc36baa8c3f452::t_68039e7a720577 194,497-498,517-523,540
   s_bc36baa8c3f452::t_7b91090d786510 638-640
   s_bc36baa8c3f452::t_b6f6c0575b6122 170-171,562
+  s_bc36baa8c3f452::t_1d117a552695eb 503
 ---
 {
   "schema_version": "authorship/3.0.0",

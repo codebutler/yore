@@ -1,0 +1,26 @@
+sdk/platform/renderer/skia-display-list.test.ts
+  s_621d659b617682::t_361e6041f6768c 193,216-218,221
+  s_621d659b617682::t_47920e03dc1619 244
+  s_621d659b617682::t_84b30f3db38845 180-192,194-215,219-220,222-243,245-265
+  s_621d659b617682::t_b532e75cf75c61 13,266-269
+sdk/platform/renderer/skia-renderer.ts
+  s_621d659b617682::t_cff011e456a9eb 947,1408-1409,1411
+  s_621d659b617682::t_45d82dcfeec6d7 948,1206,1208,1220,1230,1410
+  s_621d659b617682::t_95ef2c67404280 942-946,1201-1202,1231-1239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45e26e0d64efa263b7a731e62f79f72b21c7deed",
+  "prompts": {},
+  "sessions": {
+    "s_621d659b617682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85de6f3d-9c9c-468e-a4a3-34e0ef00779e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

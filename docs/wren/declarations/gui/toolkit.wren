@@ -497,14 +497,18 @@ class Widget is WidgetNode {
   // All) this widget performs now. Every app window has those commands: each
   // goes to the focused widget, or the nearest widget around it, that
   // declares it, and runs its `onEditCommand` handlers; with none it is
-  // greyed out. Text fields and editors declare their own.
+  // greyed out. Text fields and editors declare their own. Declaring them
+  // only routes the commands; it does not make the widget focusable. A leaf
+  // surface with no native focus (a drawing) also calls `takeFocusOnPress`.
   editOperations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")
 
   // Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
   // All) this widget performs now. Every app window has those commands: each
   // goes to the focused widget, or the nearest widget around it, that
   // declares it, and runs its `onEditCommand` handlers; with none it is
-  // greyed out. Text fields and editors declare their own.
+  // greyed out. Text fields and editors declare their own. Declaring them
+  // only routes the commands; it does not make the widget focusable. A leaf
+  // surface with no native focus (a drawing) also calls `takeFocusOnPress`.
   editOperations=(value as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all") or Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")))
 
   // Sets how the children line up across the row or column: "start",
@@ -745,11 +749,21 @@ class Widget is WidgetNode {
   // still reaches it.
   keepFocusOnPress() as Widget
 
+  // Makes the widget a focus stop that takes the focus when pressed (a
+  // primary press on it or on anything inside it that has no focus of its
+  // own). For a leaf editing surface drawn on a canvas, which nothing native
+  // focuses: once it has the focus, the Edit commands it declares with
+  // `editOperations` and its keys reach it. A container that only answers
+  // Edit commands for what is focused inside it does not call this.
+  takeFocusOnPress() as Widget
+
   // Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
   // All) this widget performs now. Every app window has those commands: each
   // goes to the focused widget, or the nearest widget around it, that
   // declares it, and runs its `onEditCommand` handlers; with none it is
-  // greyed out. Text fields and editors declare their own.
+  // greyed out. Text fields and editors declare their own. Declaring them
+  // only routes the commands; it does not make the widget focusable. A leaf
+  // surface with no native focus (a drawing) also calls `takeFocusOnPress`.
   editOperations(operations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) as Widget
 
   // The standard editing commands this widget performs now (a reactive read).

@@ -554,7 +554,6 @@ export class Widget extends WidgetNode {
     { readonly list: readonly EditOperation[] } | { readonly source: () => EditOperation[] }
   > | null = null;
   readonly #editHandlers: Array<(operation: EditOperation) => void> = [];
-  #editFocus = false;
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
     from: Color.accent.withOpacity(0.1),
     to: Color.accent.withOpacity(0.4),
@@ -770,12 +769,27 @@ export class Widget extends WidgetNode {
     return this.control({ pressFocus: "keep" });
   }
 
+  /** Makes the widget a focus stop that takes the focus when pressed (a
+   *  primary press on it or on anything inside it that has no focus of its
+   *  own). For a leaf editing surface drawn on a canvas, which nothing native
+   *  focuses: once it has the focus, the Edit commands it declares with
+   *  `editOperations` and its keys reach it. A container that only answers
+   *  Edit commands for what is focused inside it does not call this. */
+  takeFocusOnPress(): this {
+    this.control({ focusStop: true, pressFocus: "take" });
+    if (widgetKernel(this).state.semantics.focusable === undefined)
+      this.semantics({ focusable: true });
+    return this;
+  }
+
   /**
    * Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
    * All) this widget performs now. Every app window has those commands: each
    * goes to the focused widget, or the nearest widget around it, that
    * declares it, and runs its `onEditCommand` handlers; with none it is
-   * greyed out. Text fields and editors declare their own.
+   * greyed out. Text fields and editors declare their own. Declaring them
+   * only routes the commands; it does not make the widget focusable. A leaf
+   * surface with no native focus (a drawing) also calls `takeFocusOnPress`.
    *
    * @example
    * ```wren
@@ -793,7 +807,6 @@ export class Widget extends WidgetNode {
    * ```
    */
   editOperations(operations: readonly EditOperation[]): this {
-    if (operations.length > 0) this.#takeEditFocus();
     const current = this.#editOperations;
     if (!current) {
       this.#editOperations = signal({ list: operations.slice() });
@@ -807,25 +820,6 @@ export class Widget extends WidgetNode {
     )
       current.set({ list: operations.slice() });
     return this;
-  }
-
-  /** A widget that performs editing commands is a focus stop that takes the
-   *  focus when pressed, so the Edit commands and its keys reach it (a drawing
-   *  has no native peer to take it). It stays one once it has declared any
-   *  operation: a list that is momentarily empty (nothing to undo yet) must
-   *  not move the widget in and out of the Tab order. Whatever the widget set
-   *  for itself (a focus stop, a `keep` press, focusability) is left alone. */
-  #takeEditFocus(): void {
-    // The window's own fallback (a document's history) is its frame, not a
-    // focus stop: neither the frame nor the content root a program composes
-    // (`Window`, kind "window-body") joins the Tab order or takes presses.
-    if (this.#editFocus || this.kind === "application-window" || this.kind === "window-body")
-      return;
-    this.#editFocus = true;
-    const { control, semantics } = widgetKernel(this).state;
-    if (control.focusStop !== true) this.control({ focusStop: true });
-    if (control.pressFocus === undefined) this.control({ pressFocus: "take" });
-    if (semantics.focusable === undefined) this.semantics({ focusable: true });
   }
 
   /** The standard editing commands this widget performs now (a reactive read). */

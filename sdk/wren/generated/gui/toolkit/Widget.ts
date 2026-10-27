@@ -59,7 +59,7 @@ export const Widget = defineClass("Widget", {
     }),
     editOperations: prop(
       t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])),
-      "Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own.",
+      "Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.",
       {
         wren: { get: "return this.getEditOperations()", set: "this.editOperations(value)" },
         bind: "bindEditOperations",
@@ -290,10 +290,16 @@ export const Widget = defineClass("Widget", {
       "Leaves the focus where it is when the widget is pressed: a toolbar button that acts on the focused editor does not take the focus from it. Tab still reaches it.",
       { fluent: true },
     ),
+    takeFocusOnPress: method(
+      {},
+      t.void,
+      "Makes the widget a focus stop that takes the focus when pressed (a primary press on it or on anything inside it that has no focus of its own). For a leaf editing surface drawn on a canvas, which nothing native focuses: once it has the focus, the Edit commands it declares with `editOperations` and its keys reach it. A container that only answers Edit commands for what is focused inside it does not call this.",
+      { fluent: true },
+    ),
     editOperations: method(
       { operations: t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])) },
       t.void,
-      "Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own.",
+      "Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.",
       {
         fluent: true,
         nowait: true,

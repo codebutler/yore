@@ -133,6 +133,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       keepFocusOnPress: (_a, _c) => {
         o.keepFocusOnPress();
       },
+      takeFocusOnPress: (_a, _c) => {
+        o.takeFocusOnPress();
+      },
       editOperations: (a, _c) => {
         o.editOperations([...a.operations]);
       },

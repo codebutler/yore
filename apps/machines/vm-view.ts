@@ -188,14 +188,14 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     window.addCommand(
       new Command(id, label)
         .icon(icon)
-        .group("Machine")
+        .group("Machines")
         .tooltip(tip)
         .onRun(() => run()),
     );
   window.addCommand(
     new Command("machines.vm-debug-console", "Debug Console")
       .icon("terminal")
-      .group("Machine")
+      .group("Machines")
       .tooltip("Debug Console")
       .bindEnabled(hasMonitor)
       .bindChecked(monitorOpen)

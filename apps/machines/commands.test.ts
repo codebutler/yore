@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
-import { Window } from "../../sdk/gui/toolkit.ts";
+import { Box, Command, Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { buildMachinesView, type VmRow } from "./view.ts";
 import { buildVmView } from "./vm-view.ts";
@@ -79,6 +79,7 @@ test("the manager declares six commands, the Images title list and an icons-and-
       [],
     ]);
   }
+  for (const [id] of spec) expect([id, win.command(id)!.getGroup()]).toEqual([id, "Machines"]);
   expect(win.getTitleCommands()).toEqual(["machines.images"]);
   expect(win.toolbarEntries()).toEqual(spec.map(([id]) => id));
   expect(win.toolbarLabels()).toBe("icons-and-text");
@@ -125,6 +126,9 @@ test("the VM window slot has the pause, reset, power and Debug Console commands"
       win.command(`machines.vm-${n}`)!.getIcon(),
     ),
   ).toEqual(icons);
+  // One group name across the manager and the VM window.
+  for (const command of win.commands().filter((c) => c.id.startsWith("machines.")))
+    expect([command.id, command.getGroup()]).toEqual([command.id, "Machines"]);
   for (const n of ["pause", "reset", "power-off"]) win.command(`machines.vm-${n}`)!.run();
   expect(calls).toEqual(["pause", "reset", "power-off"]);
   view.dispose();
@@ -144,30 +148,60 @@ test("the Debug Console toggle is enabled from the monitor, not hidden, and chec
   view.dispose();
 });
 
-test("a key the focused guest screen consumes runs no command", () => {
-  const calls: string[] = [];
-  const { win, view, renderer } = vmWindow(calls);
-  // The VM window's commands carry no chord at all: every key belongs to the guest.
+function key(
+  renderer: RecordingRenderer,
+  id: number,
+  name: string,
+  mods: Partial<Record<"ctrl" | "shift", boolean>> = {},
+) {
+  renderer.emit({
+    type: "key",
+    id,
+    kind: "down",
+    inText: false,
+    key: name,
+    code: name.length === 1 ? `Key${name.toUpperCase()}` : name,
+    modifiers: { shift: false, ctrl: false, meta: false, alt: false, ...mods },
+    repeat: false,
+    composing: false,
+  });
+}
+
+test("the VM window's commands carry no chord: every key belongs to the guest", () => {
+  const { win, view } = vmWindow([]);
   for (const command of win.commands().filter((c) => c.id.startsWith("machines.")))
     expect([command.id, command.getShortcuts()]).toEqual([command.id, []]);
-  for (const [key, mods] of [
+  view.dispose();
+});
+
+test("a key the focused guest screen consumes reaches no window command", () => {
+  const calls: string[] = [];
+  const { win, view, renderer } = vmWindow(calls);
+  // A guest display in the screen host that takes the keys the guest maps, as
+  // a backend's surface does.
+  const guest = new Box().onKeyStroke(() => ({ type: "consume" }));
+  view.screenHost.child(guest);
+  // Chords that WOULD run if a consumed key reached the window's keymap.
+  const commands = ["p", "Delete", "F5"].map((chord) =>
+    new Command(`test.${chord}`, chord)
+      .shortcut(chord.toLowerCase())
+      .onRun(() => calls.push(chord)),
+  );
+  commands.push(
+    new Command("test.mod-r", "Reset").shortcut("mod+r").onRun(() => calls.push("mod+r")),
+  );
+  for (const command of commands) win.addCommand(command);
+  const presses: Array<[string, Partial<Record<"ctrl" | "shift", boolean>>]> = [
     ["p", {}],
-    ["r", { ctrl: true }],
     ["Delete", {}],
     ["F5", {}],
-    ["Escape", {}],
-  ] as const)
-    renderer.emit({
-      type: "key",
-      id: view.screenHost.id,
-      kind: "down",
-      inText: false,
-      key,
-      code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
-      modifiers: { shift: false, ctrl: false, meta: false, alt: false, ...mods },
-      repeat: false,
-      composing: false,
-    });
+    ["r", { ctrl: true }],
+  ];
+  for (const [name, mods] of presses) key(renderer, guest.id, name, mods);
   expect(calls).toEqual([]);
+  // The control: the same keys outside the guest screen do run them, so the
+  // chords are live and only the guest's consume kept them away.
+  for (const [name, mods] of presses) key(renderer, win.id, name, mods);
+  expect(calls).toEqual(["p", "Delete", "F5", "mod+r"]);
   view.dispose();
 });

@@ -46,7 +46,7 @@ forms:
           Click: startButtonClick
         props:
           text: "&Start"
-          default: true
+          defaultButton: true
       - id: c_resetbutton
         type: Button
         name: resetButton
@@ -59,7 +59,7 @@ forms:
           Click: resetButtonClick
         props:
           text: "&Reset"
-          cancel: true
+          cancelButton: true
     tray:
       - id: t_tenths
         kind: Signal

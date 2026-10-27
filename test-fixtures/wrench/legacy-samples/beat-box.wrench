@@ -46,7 +46,7 @@ forms:
           Click: playButtonClick
         props:
           text: "&Play"
-          default: true
+          defaultButton: true
       - id: c_slower
         type: Button
         name: slowerButton

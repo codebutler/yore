@@ -4,6 +4,8 @@
 // one selected row, keyboard navigation, and virtualization for long lists.
 
 import { Style } from "../style.ts";
+import { run } from "../../styled-text.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -112,7 +114,6 @@ class ItemRow<K extends ListKey> extends Widget {
   #leading: WidgetNode | null = null;
   #detail: Text | null = null;
   #shortcut: Text | null = null;
-  #runs = false;
   #muted = false;
 
   constructor(item: ListViewItem<K>) {
@@ -133,18 +134,14 @@ class ItemRow<K extends ListKey> extends Widget {
       effect(() => {
         const next = this.#item.get();
         if (next.marks?.length) {
-          this.#runs = true;
-          this.#label.text("");
-          this.#label.replaceChildren(
-            labelRuns(next.label, next.marks).map((run) =>
-              run.marked
-                ? new Text(run.text).style("inline").weight("bold").foreground(accentColor())
-                : new Text(run.text).style("inline"),
+          // localStorage["yore.list.markedLabelDebug"]="1" traces fuzzy label updates.
+          flagLog("yore.list.markedLabelDebug", "list-marked-label", next.label, next.marks);
+          this.#label.text(
+            labelRuns(next.label, next.marks).map((part) =>
+              part.marked ? run(part.text).bold().color(accentColor()) : part.text,
             ),
           );
         } else {
-          if (this.#runs) this.#label.replaceChildren([]);
-          this.#runs = false;
           this.#label.text(next.label);
         }
         this.#replaceDetail(next.detail ?? null);

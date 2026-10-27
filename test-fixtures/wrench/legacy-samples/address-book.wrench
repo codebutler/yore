@@ -403,7 +403,7 @@ forms:
           Click: okButtonClick
         props:
           text: OK
-          default: true
+          defaultButton: true
       - id: card_c_cancel
         type: Button
         name: cancelButton
@@ -416,7 +416,7 @@ forms:
           Click: cancelButtonClick
         props:
           text: Cancel
-          cancel: true
+          cancelButton: true
       - id: c_notesText
         type: TextArea
         name: notesText
@@ -438,6 +438,9 @@ forms:
         // edited contact back (close() alone is Cancel: null).
         formLoad(e as FormLoadEvent) {
           var arg = e.arg
+          nameLabel.labelFor(nameText)
+          phoneLabel.labelFor(phoneText)
+          emailLabel.labelFor(emailText)
           this.title = arg["title"]
           nameText.value = arg["contact"]["name"]
           phoneText.value = arg["contact"]["phone"]

@@ -64,6 +64,7 @@ import {
 import type { Track } from "./amp-model.ts";
 import { createAmpStore } from "./store.ts";
 import { createAmpDriver } from "./amp-window.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { routeClusterKey } from "./milkdrop-playlist.ts";
 import { buildControlsView, buildPlaylistView, buildSequencerView, buildVizView } from "./view.ts";
 import type { PanelId } from "./store.ts";
@@ -131,6 +132,10 @@ function openEntryFromVfs(entry: FileEntry): AmpOpenEntry {
 
 export function create() {
   const store = createAmpStore();
+  let lastClockSecond = -1;
+  const clockDebug = (...parts: unknown[]): void => {
+    if (storage.get("yore.amp.clockDebug") === "1") console.debug("[amp-clock]", ...parts);
+  };
 
   // Window handles (opaque).
   let leadWin: Window | null = null;
@@ -351,6 +356,10 @@ export function create() {
 
   function updateTimeReadout(curSec: number): void {
     const dur = audioEl ? audioEl.duration || 0 : midi ? midi.duration : 0;
+    if (Math.floor(curSec) !== lastClockSecond) {
+      lastClockSecond = Math.floor(curSec);
+      clockDebug("readout", audioEl ? "media" : "midi", { curSec, dur });
+    }
     if (store.showRemaining.get() && dur > 0) {
       store.timeCur.set("-" + formatTime(Math.max(0, dur - curSec)));
     } else {
@@ -542,6 +551,10 @@ export function create() {
   }
 
   function handleTrackEnd(): void {
+    clockDebug("track end", {
+      item: store.currentItem.get()?.file,
+      position: backend?.getPositionSec(),
+    });
     if (store.repeatMode.get() === "one") {
       playerStop();
       void playerPlay();
@@ -573,18 +586,23 @@ export function create() {
     if (progressLoop) return;
     const activeBackend = backend;
     if (!activeBackend || !midi) return;
+    clockDebug("progress start", { source: "backend audio position", duration: midi.duration });
     progressLoop = startPlaybackLoop({
       backend: activeBackend,
       midi,
+      onClock: (cur: number) => {
+        if (!driver.seekIsScrubbing()) updateTimeReadout(cur);
+      },
       onTick: (cur: number) => {
-        if (!driver.seekIsScrubbing()) {
-          driver.seekSetValue(secondsToMs(cur));
-          updateTimeReadout(cur);
-        }
+        if (!driver.seekIsScrubbing()) driver.seekSetValue(secondsToMs(cur));
         const lat = activeBackend.getLatencySec ? activeBackend.getLatencySec() : 0;
         driver.seqTick(Math.max(0, cur - lat));
       },
       onEnd: () => {
+        clockDebug("progress end", {
+          position: activeBackend.getPositionSec(),
+          duration: midi?.duration,
+        });
         progressLoop = null;
         handleTrackEnd();
       },
@@ -864,7 +882,11 @@ export function create() {
     // MilkDrop: a worker on its own clock does not stop by itself
     // (.claude/rules/workers.md). The handler reports changes only, so seed it.
     driver.setVizSuspended(vizWin.isSuspended());
-    vizWin.onSuspendedChange((suspended) => driver.setVizSuspended(suspended));
+    vizWin.onSuspendedChange((suspended) => {
+      clockDebug("viz suspended", suspended);
+      driver.setVizSuspended(suspended);
+    });
+    leadWin.onSuspendedChange((suspended) => clockDebug("player suspended", suspended));
     // The cluster's keys all reach its lead (the window system routes a
     // group's keys to the group lead; the other members' onKey never runs),
     // so Amp remembers which of its windows the user pressed last. MilkDrop's
@@ -983,12 +1005,14 @@ export function create() {
     ensureTrayIcon();
     if (!leadWin) return;
     showWindowGroup(leadWin);
+    clockDebug("cluster shown");
     syncPanelStates();
     refreshTrayPlayingState();
   }
 
   function hide(): void {
     if (leadWin) hideWindowGroup(leadWin);
+    clockDebug("cluster hidden");
     refreshTrayPlayingState();
   }
 
@@ -1155,7 +1179,10 @@ export function create() {
       updateTimeReadout(media.currentTime);
     });
     media.onEnded(() => {
-      if (!closed && audioEl === media) handleTrackEnd();
+      if (!closed && audioEl === media) {
+        clockDebug("media ended", { position: media.currentTime, duration: media.duration });
+        handleTrackEnd();
+      }
     });
     media.onError((error) => {
       if (!closed && audioEl === media) audioFailed(error);

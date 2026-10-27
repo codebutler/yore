@@ -757,6 +757,10 @@ export class RemoteRoot implements WidgetRoot {
     return false;
   }
 
+  pressWindowAction(): boolean {
+    return false;
+  }
+
   cancelInput(): boolean {
     return false;
   }

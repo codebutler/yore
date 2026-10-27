@@ -90,7 +90,7 @@ forms:
           Click: sendButtonClick
         props:
           text: "&Send"
-          default: true
+          defaultButton: true
       - id: c_status
         type: Text
         name: status

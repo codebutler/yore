@@ -1178,6 +1178,12 @@ export interface ControlState {
    *  of its own (an editing surface drawn on a canvas): shared policy
    *  requests its focus on a primary press. */
   readonly pressFocus?: "focus" | "keep" | "take";
+  /** A button its window presses for a key nothing else took: "default"
+   *  for Enter (unless a button or a multi-line field has the focus),
+   *  "cancel" for Escape. Shared policy finds the first eligible one in the
+   *  window, after the focused control, the window's shortcuts and access
+   *  keys have had the key. */
+  readonly windowAction?: "default" | "cancel";
 }
 
 export interface SemanticsState {

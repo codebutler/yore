@@ -68,6 +68,12 @@ class WidgetNode {
   // answered it.
   pressAccessKey(key as String) as Bool
 
+  // Presses the widget's window's default button ("default", Enter's) or
+  // cancel button ("cancel", Escape's), as the key does when nothing else
+  // takes it — for a host that held the key while its own handler decided.
+  // True when there was one to press.
+  pressWindowAction(action as "default" or "cancel") as Bool
+
   // Where the widget is on the screen and how big, in pixels (it must be on
   // screen).
   measure() as Rect

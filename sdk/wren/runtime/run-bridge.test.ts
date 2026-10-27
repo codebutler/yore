@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   accessKeyOf,
-  canActivateControl,
   buttonName,
   buttonNames,
+  canActivateControl,
   errorReports,
   genericKeyDefault,
   uncompiledLibrary,

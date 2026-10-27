@@ -359,7 +359,7 @@ forms:
           Click: connectClick
         props:
           text: Connect
-          default: true
+          defaultButton: true
     commands: []
     code: |
       import "gui/form" for Form

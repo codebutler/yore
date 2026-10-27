@@ -172,7 +172,9 @@ forms:
           _filter = "all"
           _lastToday = TaskDates.today
           this.background = Color.window
-          filterTabs.variant("pill-xs").value("All")
+          // Inset like the status bar's text: the tabs no longer sit in a
+          // toolbar row, whose padding used to hold them off the edge.
+          filterTabs.variant("pill-xs").value("All").marginX(10).marginY(6)
           _store.start()
           _store.onChange { refresh_() }
           Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})

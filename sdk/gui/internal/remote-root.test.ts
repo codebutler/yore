@@ -764,6 +764,22 @@ test("events dispatched in one task travel as one message and one flush", async 
   h.dispose();
 });
 
+test("worker-owned presses post in dispatch order before the next task", async () => {
+  const h = harness();
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  const before = h.lastMainSeq();
+  const mainId = h.shadowOf(tile.id).id;
+  h.emit(press(mainId));
+  expect(h.lastMainSeq()).toBe(before + 1);
+  h.emit(press(mainId));
+  expect(h.lastMainSeq()).toBe(before + 2);
+  await h.settle();
+  expect(h.log.filter((entry) => entry === "worker<-events")).toHaveLength(2);
+  h.dispose();
+});
+
 test("visibility notifications still batch at the task boundary", async () => {
   const h = harness();
   const child = new Box();

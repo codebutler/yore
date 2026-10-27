@@ -196,6 +196,13 @@ export type MainMessage =
       readonly entry: string;
       readonly environment: InitEnvironment;
     }
+  /** Optional early patch slot for a window's interactive input rounds. */
+  | {
+      readonly seq: number;
+      readonly kind: "patch-ring";
+      readonly window: WindowRef;
+      readonly buffer: SharedArrayBuffer;
+    }
   /** The immutable widget events main dispatched in one task, each ONCE per
    *  kernel dispatch with the route main captured (root → target); the worker
    *  propagates each (§ 2.2), then flushes once. A task's events travel
@@ -206,6 +213,7 @@ export type MainMessage =
       readonly kind: "events";
       readonly window: WindowRef;
       readonly events: readonly RelayedEvent[];
+      readonly inputRound?: boolean;
       readonly trace?: Pick<InputRoundTrace, "relayAt" | "postedAt">;
     }
   /** A key the window led, as the Window's own `onKey` hears it. */

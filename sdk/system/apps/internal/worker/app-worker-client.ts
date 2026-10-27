@@ -41,9 +41,17 @@ import { messageDialog } from "../../../dialog.ts";
 import { ResponsivenessPrompt } from "../../../windows/internal/responsiveness-prompt.ts";
 import type { AppFactoryContext, AppInstance, AppModule } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
+import {
+  closePatchRing,
+  createPatchRing,
+  patchRingClosed,
+  readPatchRing,
+  type PatchRing,
+} from "./patch-ring.ts";
 
 /** The watchdog's budget: a `pong` later than this is a stall (§ 7.5). */
 export const APP_WORKER_BUDGET_MS = 5000;
+const MAX_PATCH_RINGS_PER_WORKER = 32;
 
 /** How many latency samples each history keeps (a bounded instrument). */
 export const SAMPLE_HISTORY = 512;
@@ -106,6 +114,8 @@ export interface AppWorkerStats {
   readonly inputTraces: Array<
     InputRoundTrace & { receivedAt: number; applyStart: number; applyEnd: number }
   >;
+  patchRingWins: number;
+  patchPumpPolls: number;
   worstApplyMs: number;
   /** Totals over the app's windows: main `apply` time, split into the
    *  kernel's state application and the renderer's flush behind it. */
@@ -165,6 +175,8 @@ const registry: Registry = {
         hopMaxMs: s.hops.length ? Math.max(...s.hops) : null,
         queueWaitMedianMs: quantile(s.queueWaits, 0.5),
         queueWaitP95Ms: quantile(s.queueWaits, 0.95),
+        patchRingWins: s.patchRingWins,
+        patchPumpPolls: s.patchPumpPolls,
         eventHopMedianMs: quantile(s.eventHops, 0.5),
         eventHopP95Ms: quantile(s.eventHops, 0.95),
         worstApplyMs: s.worstApplyMs,
@@ -211,6 +223,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     eventHops: [],
     queueWaits: [],
     inputTraces: [],
+    patchRingWins: 0,
+    patchPumpPolls: 0,
     worstApplyMs: 0,
     applyMs: 0,
     patchMs: 0,
@@ -225,6 +239,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   const sentEvents = new Map<number, { sent: number; window: WindowRef }>();
   const shadows = new Map<WindowRef, ShadowTree>();
+  const patchRings = new Map<WindowRef, PatchRing>();
+  const patchPumps = new Map<WindowRef, { inputSeq: number; deadline: number }>();
   const shadowsByWindow = new Map<Window, ShadowTree>();
   type WindowUpdate = Extract<
     WorkerMessage,
@@ -239,6 +255,65 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   let lastRelayed: ShadowTree | null = null;
   let nextRef = 0;
   let retired = false;
+  let deliveredWorkerSeq = 0;
+
+  const stopPatchPump = (ref: WindowRef): void => {
+    patchPumps.delete(ref);
+  };
+  const deliverRingPatch = (ref: WindowRef): boolean => {
+    const ring = patchRings.get(ref);
+    if (!ring) return false;
+    const message = readPatchRing(ring, deliveredWorkerSeq + 1);
+    if (message?.kind !== "patches" || message.window !== ref) return false;
+    if (!deliver(message)) return false;
+    stats.patchRingWins++;
+    return true;
+  };
+  const pumpPatchRing = (ref: WindowRef, inputSeq: number): void => {
+    const ring = patchRings.get(ref);
+    if (!ring) return;
+    const state = { inputSeq, deadline: performance.now() + 50 };
+    patchPumps.set(ref, state);
+    const poll = (): void => {
+      if (patchPumps.get(ref) !== state || retired || patchRingClosed(ring)) return;
+      stats.patchPumpPolls++;
+      if (deliverRingPatch(ref)) return;
+      if (performance.now() >= state.deadline) {
+        stopPatchPump(ref);
+        return;
+      }
+      const taskScheduler = (
+        globalThis as {
+          scheduler?: {
+            postTask(
+              callback: () => void,
+              options: { priority: "user-blocking"; delay: number },
+            ): Promise<void>;
+          };
+        }
+      ).scheduler;
+      if (taskScheduler)
+        void taskScheduler.postTask(poll, { priority: "user-blocking", delay: 1 }).catch(() => {});
+      else setTimeout(poll, 1);
+    };
+    poll();
+  };
+  const attachPatchRing = (win: Window, ref: WindowRef): void => {
+    if (
+      typeof SharedArrayBuffer === "undefined" ||
+      !globalThis.crossOriginIsolated ||
+      patchRings.size >= MAX_PATCH_RINGS_PER_WORKER
+    )
+      return;
+    const { buffer, ring } = createPatchRing();
+    patchRings.set(ref, ring);
+    post({ kind: "patch-ring", window: ref, buffer });
+    win.own(() => {
+      stopPatchPump(ref);
+      closePatchRing(ring);
+      if (patchRings.get(ref) === ring) patchRings.delete(ref);
+    });
+  };
 
   const post = (message: Unsequenced<MainMessage>): number => {
     if (message.kind !== "events") lastRelayed?.flushPendingEvents();
@@ -246,6 +321,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     if (!worker) return next;
     const full = { ...message, seq: next } as MainMessage;
     worker.postMessage(full);
+    if (full.kind === "events" && full.inputRound) pumpPatchRing(full.window, next);
     stats.messagesOut++;
     stats.kindsOut[full.kind] = (stats.kindsOut[full.kind] ?? 0) + 1;
     if (debug) {
@@ -439,6 +515,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
           });
           shadows.set(ref, shadow);
           shadowsByWindow.set(win, shadow);
+          attachPatchRing(win, ref);
           win.own(() => {
             shadows.delete(ref);
             shadowsByWindow.delete(win);
@@ -665,6 +742,23 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     }
   };
 
+  const deliver = (message: WorkerMessage): boolean => {
+    // The worker port is FIFO. A ring batch may overtake it only when every
+    // preceding worker message has already been delivered on that port.
+    if (message.seq <= deliveredWorkerSeq) return false;
+    if (message.seq !== deliveredWorkerSeq + 1) {
+      dbg("worker message gap; waiting for the ordered port", message.seq, deliveredWorkerSeq);
+      return false;
+    }
+    deliveredWorkerSeq = message.seq;
+    handle(message);
+    if (message.kind === "patches") stopPatchPump(message.window);
+    if (message.kind === "ack")
+      for (const [ref, state] of patchPumps)
+        if (message.handled >= state.inputSeq) stopPatchPump(ref);
+    return true;
+  };
+
   const die = (error: Error): void => {
     if (!worker) return;
     death = error;
@@ -674,6 +768,9 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     stopProbe();
     for (const waiting of pending.values()) waiting.reject(error);
     pending.clear();
+    patchPumps.clear();
+    for (const ring of patchRings.values()) closePatchRing(ring);
+    patchRings.clear();
     failed?.(error);
     void terminateWorker(dying);
     if (registry.handles.get(app) === handleObject) registry.handles.delete(app);
@@ -683,7 +780,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     options.onDeath(error);
   };
 
-  worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => handle(data);
+  worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => deliver(data);
   worker.onerror = (event) => {
     die(new Error(`${app}'s worker errored: ${event.message}`));
   };
@@ -784,6 +881,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       });
       shadows.set(ref, shadow);
       shadowsByWindow.set(win, shadow);
+      attachPatchRing(win, ref);
       win.own(() => {
         shadows.delete(ref);
         shadowsByWindow.delete(win);
@@ -810,6 +908,9 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       death ??= new Error(`${app}'s worker was terminated`);
       for (const waiting of pending.values()) waiting.reject(death);
       pending.clear();
+      patchPumps.clear();
+      for (const ring of patchRings.values()) closePatchRing(ring);
+      patchRings.clear();
       sentEvents.clear();
       if (registry.handles.get(app) === handleObject) registry.handles.delete(app);
       for (const shadow of shadows.values()) shadow.dispose();

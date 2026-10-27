@@ -36,6 +36,7 @@ import {
 } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
 import type { Dispose } from "../../../../gui/widget-kernel.ts";
+import { attachPatchRing, writePatchRing, type PatchRing } from "./patch-ring.ts";
 import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
 import { bindAppRuntime } from "../../../apps.ts";
 import { markBusUnavailable } from "../../../bus.ts";
@@ -60,14 +61,23 @@ const scope = self as unknown as {
 let seq = 0;
 let debug = false;
 let traceEnabled = false;
+let currentInputRound = false;
+const patchRings = new Map<WindowRef, PatchRing>();
 let currentTrace: Omit<InputRoundTrace, "flushAt"> | null = null;
 const post = (message: Unsequenced<WorkerMessage>): number => {
-  const next = ++seq;
+  const next = seq + 1;
   const full =
     message.kind === "patches" && currentTrace
       ? { ...message, seq: next, trace: { ...currentTrace, flushAt: wallMs() } }
       : { ...message, seq: next };
+  // A failed structured clone (for example a show() returning a view) is
+  // retried by the caller without that result. Only sent messages get a seq.
   scope.postMessage(full as WorkerMessage);
+  seq = next;
+  if (full.kind === "patches" && currentInputRound) {
+    const ring = patchRings.get(full.window);
+    if (ring) writePatchRing(ring, full as Extract<WorkerMessage, { kind: "patches" }>);
+  }
   return next;
 };
 const dbg = (...values: unknown[]): void => {
@@ -366,6 +376,9 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
 
 function handleMessage(message: MainMessage): void {
   switch (message.kind) {
+    case "patch-ring":
+      patchRings.set(message.window, attachPatchRing(message.buffer));
+      return;
     case "ping":
       post({ kind: "pong", to: message.seq });
       return;
@@ -414,6 +427,7 @@ function handleMessage(message: MainMessage): void {
         traceEnabled && message.trace
           ? { round: message.seq, ...message.trace, workerAt: started }
           : null;
+      currentInputRound = message.inputRound === true;
       try {
         if (remote)
           for (const { event, route } of message.events)
@@ -424,6 +438,7 @@ function handleMessage(message: MainMessage): void {
         remote?.root.flush();
       } finally {
         currentTrace = null;
+        currentInputRound = false;
       }
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;

@@ -180,7 +180,6 @@ export class ShadowTree {
   /** Events relayed in the current task, posted together at its end. */
   #pendingEvents: RelayedEvent[] = [];
   #eventsScheduled = false;
-  #inputFlushScheduled = false;
   #pendingRelayAt: number | null = null;
   /** Keep the last complete window picture until the worker's input round
    * finishes, but never longer than one short frame budget. */
@@ -502,14 +501,8 @@ export class ShadowTree {
         }),
       };
     this.#pendingEvents.push({ event: relayed, route });
-    if (interactive && !this.#inputFlushScheduled) {
-      // Interactive callbacks are few and need the worker message before a
-      // browser frame. Visibility observers still use the task boundary to
-      // coalesce thousands of callbacks from one notification task.
-      this.#inputFlushScheduled = true;
-      queueMicrotask(() => this.#postEvents());
-    }
-    if (!this.#eventsScheduled) {
+    if (interactive) this.#postEvents();
+    if (!interactive && !this.#eventsScheduled) {
       this.#eventsScheduled = true;
       // A task boundary, not a microtask: the browser runs a microtask
       // checkpoint after EVERY callback, so one task's 469 intersection
@@ -525,7 +518,6 @@ export class ShadowTree {
    *  order and flushes once. */
   #postEvents(): void {
     this.#eventsScheduled = false;
-    this.#inputFlushScheduled = false;
     if (this.#disposed || !this.#pendingEvents.length) return;
     const events = this.#pendingEvents;
     this.#pendingEvents = [];
@@ -536,7 +528,7 @@ export class ShadowTree {
         ? { relayAt: this.#pendingRelayAt ?? wallMs(), postedAt: wallMs() }
         : undefined;
     this.#pendingRelayAt = null;
-    const seq = this.#post({ kind: "events", window: this.ref, events, trace });
+    const seq = this.#post({ kind: "events", window: this.ref, events, inputRound: input, trace });
     if (input) this.#latestInputRound = seq;
   }
 

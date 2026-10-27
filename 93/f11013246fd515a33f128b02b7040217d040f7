@@ -1,0 +1,21 @@
+sdk/platform/native/webgl/webgl1.ts
+  s_792f68ff31f765::t_c12ea6605cc90b 1643-1647,1649,1652-1656,1658
+sdk/platform/native/webgl/webgl1.test.ts
+  s_792f68ff31f765::t_e2bc1223acb07d 865-873
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93f11013246fd515a33f128b02b7040217d040f7",
+  "prompts": {},
+  "sessions": {
+    "s_792f68ff31f765": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-1e2e-77d2-a06d-7302f27b9fc3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

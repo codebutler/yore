@@ -159,6 +159,20 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     partial += batch.length;
     tree.invalidate();
     expect(maximumPixelDelta(batchRepainted, pixels())).toBe(0);
+    // Shadows and outlines can make neighbouring tile extents meet. Verify
+    // that coalescing such a batch still paints exactly the full reference.
+    const decorated = ["tile-14.png", "tile-15.png", "tile-20.png", "tile-21.png"];
+    for (const path of decorated) {
+      expect(paths.includes(path)).toBe(true);
+      pending.get(path)!();
+      pending.delete(path);
+      paths.splice(paths.indexOf(path), 1);
+    }
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    culls.length = 0;
+    const decoratedRepainted = pixels();
+    tree.invalidate();
+    expect(maximumPixelDelta(decoratedRepainted, pixels())).toBe(0);
     for (const path of paths) {
       culls.length = 0;
       await arrive(path);
@@ -174,8 +188,9 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
         maximum: 0,
       });
     }
-    // Every tile repainted in part; the rotated one could not be bounded.
-    expect(partial).toBe(24);
+    // The two batches and remaining individual masks all preserve pixels;
+    // the first batch and eight plain individual masks stay on partial paint.
+    expect(partial).toBe(20);
     rotated.hidden();
     mounted.flush();
     tree.invalidate();

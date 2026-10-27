@@ -16,6 +16,7 @@ if (import.meta.main && process.argv[2] === "child") {
   const screenshot = process.argv[4];
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.yorenet.autoConnect", "0");
   // Cyber sounds on: the window-open cue below must play, not fault.
   storage.local.set("yore.fx.cyber", "1");
   storage.local.set("yore.fx.cyberSounds", "1");

@@ -47,7 +47,7 @@ gpu(
         tree.scene.walk((node) => {
           if (node.state.content.text !== text && node.state.semantics.label !== text) return;
           const rect = tree.visualRect(node.id);
-          if (rect.width && rect.height)
+          if (!point && rect.width && rect.height)
             point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
         });
         if (point) return point;
@@ -86,26 +86,35 @@ gpu(
       const win = opened as InstanceType<typeof Window>;
       await Bun.sleep(150);
       await draw();
-      const tree = desktop.renderer.host.renderer.tree(win.frameId());
-      let dropPoint: { x: number; y: number } | null = null;
-      let area = 0;
-      tree.scene.walk((node) => {
-        if (!node.state.interactions.fileDropTarget) return;
-        const rect = tree.visualRect(node.id);
-        if (rect.width * rect.height > area) {
-          area = rect.width * rect.height;
-          dropPoint = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-        }
-      });
-      expect(dropPoint).not.toBeNull();
-      const point = dropPoint! as { x: number; y: number };
+      const dropPoint = () => {
+        const tree = desktop.renderer.host.renderer.tree(win.frameId());
+        let point: { x: number; y: number } | null = null;
+        let area = 0;
+        tree.scene.walk((node) => {
+          if (!node.state.interactions.fileDropTarget) return;
+          const rect = tree.visualRect(node.id);
+          if (rect.width * rect.height > area) {
+            area = rect.width * rect.height;
+            point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          }
+        });
+        if (!point) throw new Error("Missing Filer drop target");
+        return point;
+      };
+      const point = dropPoint();
       const receive = desktop.renderer.host.renderer.acceptExternalFileDrop(point.x, point.y);
       expect(receive).not.toBeNull();
       const bytes = new TextEncoder().encode("Filer bytes\n");
       expect(receive!([{ name: "journey", mime: "text/plain", bytes }])).toBe(true);
       await waitFor(async () => !!(await files.stat(folder + "/journey")));
       const id = (await files.stat(folder + "/journey"))!.id!;
-      const receiveFolder = desktop.renderer.host.renderer.acceptExternalFileDrop(point.x, point.y);
+      await draw();
+      const folderPoint = dropPoint();
+      const receiveFolder = desktop.renderer.host.renderer.acceptExternalFileDrop(
+        folderPoint.x,
+        folderPoint.y,
+      );
+      expect(receiveFolder).not.toBeNull();
       expect(
         receiveFolder!([
           {

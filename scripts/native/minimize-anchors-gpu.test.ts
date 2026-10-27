@@ -16,6 +16,7 @@ if (import.meta.main && process.argv[2] === "child") {
   const screenshot = process.argv[4];
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.yorenet.autoConnect", "0");
   storage.dispose();
   const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Anchors" });
   const settle = async (frames = 10) => {
@@ -38,9 +39,12 @@ if (import.meta.main && process.argv[2] === "child") {
     // Desktop obstacles are the same published widgets on every renderer.
     const { getObstacleRects, punchObstacle } =
       await import("../../sdk/system/wallpaper/internal/desktop-obstacles.ts");
+    for (let i = 0; i < 200 && !appWindows("calc").length; i++) await Bun.sleep(25);
     const calcWindow = appWindows("calc")[0]!;
+    assert.ok(calcWindow, "Calc window did not open");
     assert.equal(getObstacleRects(["taskbar"]).length, 1);
     assert.ok(getObstacleRects(["icon"]).length > 0);
+    for (let i = 0; i < 200 && !getObstacleRects(["window"]).length; i++) await Bun.sleep(25);
     const obstacle = getObstacleRects(["window"]).find((r) => r.frame === calcWindow.frameId());
     assert.ok(obstacle);
     const before = calcWindow.rect();

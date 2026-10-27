@@ -5,6 +5,7 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { SkiaTextRaster, type RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextTiles } from "./skia-text-tiles.ts";
 import { SkiaText } from "./skia-text.ts";
+import { DRAW_CACHE_CODE_UNITS } from "./skia-paragraph.ts";
 import { singleFaceFontAssets } from "../font-assets.ts";
 import type { SkiaApi } from "./skia-api.ts";
 const kit = await init({
@@ -104,6 +105,26 @@ test("visible tiles match direct paragraph pixels without relayout on scrolling"
     f.raster.dispose();
   }
   expect(f.live()).toBe(0);
+});
+
+test("a long paragraph tile paints its resolved text shadow", () => {
+  const shadowed = {
+    ...input,
+    text: "shadow ".repeat(9500),
+    style: {
+      ...input.style,
+      nowrap: true,
+      textShadow: { color: { token: "accent", opacity: 1 }, offsetX: 2, offsetY: 2, blur: 0 },
+      resolvedTextShadow: kit.RED,
+    },
+  } satisfies RasterParagraphInput;
+  expect(shadowed.text.length).toBeGreaterThan(DRAW_CACHE_CODE_UNITS);
+  const f = fixture();
+  try {
+    expect(f.raster.raster(shadowed, tile).pixels).toEqual(direct(shadowed, 0, tile.height));
+  } finally {
+    f.raster.dispose();
+  }
 });
 
 test("styled retained paragraphs preserve colors and reuse the layout for selection", () => {

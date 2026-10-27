@@ -12,6 +12,7 @@ if (import.meta.main && process.argv[2] === "child") {
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
+  storage.local.set("yore.yorenet.autoConnect", "0");
   storage.dispose();
   const desktop = await startNativeDesktop({
     library: library!,
@@ -63,6 +64,7 @@ if (import.meta.main && process.argv[2] === "child") {
   }
   try {
     await openApp("calc");
+    for (let i = 0; i < 200 && !appWindows("calc").length; i++) await Bun.sleep(25);
     const win = appWindows("calc")[0]!;
     assert.ok(win);
     await Bun.sleep(650);

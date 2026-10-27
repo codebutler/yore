@@ -46,6 +46,7 @@ export async function startPageJourney(
      *  journey then leaves it in place when it is disposed. */
     readonly profile?: string;
     readonly trace?: (record: NativeTrace) => void;
+    readonly disableNetworkAutoConnect?: boolean;
   } = {},
 ) {
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
@@ -54,6 +55,7 @@ export async function startPageJourney(
   const storage = createNativeStorage(profile);
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore.welcome.disabled", "1");
+  if (options.disableNetworkAutoConnect) storage.local.set("yore.yorenet.autoConnect", "0");
   storage.dispose();
   const desktop = await startNativeDesktop({
     library,

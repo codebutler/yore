@@ -36,6 +36,7 @@ import { toolButtonMenuRow, Button } from "./button.ts";
 import { Menu, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 import { windowSystem } from "./window.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -620,6 +621,29 @@ test("a dock panel is a View command that toggles it", () => {
   dock.dispose();
   expect(win.command("view.panel.history")).toBeNull();
   expect(win.command("view.reset-layout")).toBeNull();
+});
+
+test("a hot rebuild's new layout puts its own panel commands back", () => {
+  const env = recordingEnvironment();
+  const win = new Window({ frame: { name: "owner" } });
+  env.environment.mount(win);
+  // The dev loop's rebuild: the old generation goes, then the new view is built.
+  const first = widgetKernel(win).beginContentGeneration();
+  const a = fixture().dock;
+  win.child(a);
+  const old = win.command("view.panel.props")!;
+  first();
+  expect(a.lifecycle).toBe("disposed");
+  expect(win.command("view.panel.props")).toBeNull();
+  widgetKernel(win).beginContentGeneration();
+  const b = fixture().dock;
+  win.child(b);
+  const props = win.command("view.panel.props")!;
+  expect(props).not.toBe(old);
+  expect(props.isChecked()).toBe(true);
+  b.close("props");
+  expect(props.isChecked()).toBe(false);
+  expect(win.command("view.reset-layout")).not.toBeNull();
 });
 
 test("the arrangement persists under yore-dock.<key> and survives a remount", () => {

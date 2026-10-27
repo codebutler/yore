@@ -39,27 +39,27 @@ function boundPdfEngine(): PdfEngine | null {
 
 /** The desktop's services, each a delegate to what is installed at call time. */
 export function desktopHostServices(): UiHostServices {
-  return Object.freeze({
-    windows: Object.freeze({
+  const services: UiHostServices = {
+    windows: {
       present: (win, request) => presenter().present(win, request),
       titleMenu: (win, menu) => windowPresenter()?.titleMenu?.(win, menu),
-    }),
-    dockFloat: Object.freeze({
+    },
+    dockFloat: {
       open: (request) => floatHost().open(request),
       close: (win) => floatHost().close(win),
-    }),
-    files: Object.freeze({
+    },
+    files: {
       fileUrl: (path) => fileUrl(path),
       listFolder: (path) => listFolder(path),
-    }),
-    sessions: Object.freeze({
+    },
+    sessions: {
       engine: (kind) => engineSessionFactory(kind) ?? null,
       webContent: () => webContentSessionFactory(),
       pdf: () => boundPdfEngine(),
-    }),
+    },
     // The page's local storage, under the keys the widgets have always used.
     // Storage that is gone (or full) keeps nothing, as before.
-    widgetState: Object.freeze({
+    widgetState: {
       read: (key) => {
         try {
           return storageHost().local.get(key);
@@ -75,6 +75,7 @@ export function desktopHostServices(): UiHostServices {
           // Widget state is best-effort when storage is unavailable or full.
         }
       },
-    }),
-  } satisfies UiHostServices);
+    },
+  };
+  return services;
 }

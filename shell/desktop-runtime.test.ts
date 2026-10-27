@@ -28,7 +28,7 @@ import {
   type EngineSessionFactory,
 } from "../sdk/gui/internal/engine-sessions.ts";
 import { setFileSource } from "../sdk/gui/internal/file-source.ts";
-import { Window } from "../sdk/gui/internal/widgets/window.ts";
+import { Window } from "../sdk/gui/toolkit.ts";
 
 async function fixture(hostServices?: UiHostServices | null) {
   const directory = await mkdtemp(join(tmpdir(), "yore-desktop-owner-"));

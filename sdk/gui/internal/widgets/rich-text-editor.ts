@@ -173,9 +173,19 @@ export class RichTextEditor extends Widget {
           break;
         case "paste": {
           if (!selection || !this.#editable) break;
-          const text = await readEditClipboard();
-          if (text !== null && this.lifecycle === "mounted")
-            await this.pasteText({ from: selection.from, to: selection.to }, text);
+          const clipboard = await readEditClipboard();
+          if (this.lifecycle !== "mounted") break;
+          // The same verdict the paste key gets; the clipboard here is text.
+          const verdict = this.#pasteHandler?.({
+            text: clipboard ?? "",
+            html: "",
+            shift: false,
+            command: true,
+          });
+          if (verdict === "cancel") break;
+          const text =
+            typeof verdict === "object" && "insertText" in verdict ? verdict.insertText : clipboard;
+          if (text !== null) await this.pasteText({ from: selection.from, to: selection.to }, text);
           break;
         }
       }
@@ -518,6 +528,10 @@ export class RichTextEditor extends Widget {
 
   #editable = true;
 
+  /** The program's paste policy (`onPaste`): the Paste command asks it too, so
+   *  a menu row, the palette and the paste key share one rule. */
+  #pasteHandler: ((sample: RichTextPasteSample) => RichTextPasteVerdict | void) | null = null;
+
   /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
     this.#editable = editable;
@@ -569,6 +583,7 @@ export class RichTextEditor extends Widget {
   }
 
   onPaste(handler: (sample: RichTextPasteSample) => RichTextPasteVerdict | void): this {
+    this.#pasteHandler = handler;
     return this.onRichTextPasteEvent((event) => ({
       type: "rich-text-paste",
       verdict: handler(event.sample) ?? "default",

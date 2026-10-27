@@ -40,6 +40,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { pageContextMenu } from "./context-menu.ts";
+import { plainPasteVerdict } from "./paste-policy.ts";
 import type { PageViewHandle } from "./view.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 import { isWindowDocumentEdited } from "../../sdk/system/windows/internal/window-policy-state.ts";
@@ -510,7 +511,6 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   function applyWritability(): void {
     const writable = isWritablePath(entry.path!);
     entry.writable = writable;
-    surface.setEditable(writable);
     view.setEditable(writable);
     view.setBanner(writable ? null : "Read only — this file lives on another machine.");
   }
@@ -572,6 +572,10 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
 
   surface.onPaste((sample) => {
     if (entry.writable === false) return "default";
+    const plain = plainPasteVerdict(sample, (message) =>
+      notify(message, { title: "Page", timeout: 4000 }),
+    );
+    if (plain) return plain;
     if (sample.shift) {
       // Plain-text paste. `insertText` goes through execCommand, so it fires
       // `input` and the handler above does the save/status/dirty work.
@@ -715,7 +719,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
         loaded = true;
       }
     } else {
-      surface.setEditable(false);
+      view.setEditable(false);
       await surface.checkpointHtml();
       if (!active()) throw retiredError;
     }

@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { Box, Window } from "../../sdk/gui/toolkit.ts";
 import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { pageContextMenu } from "./context-menu.ts";
+import { createPageDriver, type PageEntry } from "./driver.ts";
 import { buildPageView, type PageViewOpts } from "./view.ts";
 
 function setup(calls: string[] = []) {
@@ -140,12 +142,124 @@ test("a read-only page greys out the commands that change it, and so their rows"
     const items = pageContextMenu(win, { onLink: false }).items();
     expect(items[8]!.isEnabled()).toBe(true);
     view.setEditable(false);
+    // One setter: the editor and the commands follow the same answer.
+    expect(view.editor.isEditable()).toBe(false);
     expect([8, 9, 10].map((i) => items[i]!.isEnabled())).toEqual([false, false, false]);
     items[8]!.click();
     expect(calls).toEqual([]);
     view.setEditable(true);
+    expect(view.editor.isEditable()).toBe(true);
     expect(items[8]!.isEnabled()).toBe(true);
   } finally {
     done();
+  }
+});
+
+test("a connected peer's editor and its format commands share one editability", () => {
+  const { win, view, done } = setup();
+  try {
+    // A joining peer starts read-only, then becomes editable once connected
+    // (index.ts's share-status path calls the same setter both times).
+    view.setEditable(false);
+    expect(view.editor.isEditable()).toBe(false);
+    for (const id of ["page.bold", "page.link", "page.fancy-text", "page.clipart"])
+      expect([id, win.command(id)!.isEnabled()]).toEqual([id, false]);
+    view.setEditable(true);
+    expect(view.editor.isEditable()).toBe(true);
+    for (const id of ["page.bold", "page.link", "page.fancy-text", "page.clipart"])
+      expect([id, win.command(id)!.isEnabled()]).toEqual([id, true]);
+  } finally {
+    done();
+  }
+});
+
+test("editability has one owner: nothing sets the editor's editable state behind the view", () => {
+  for (const file of ["./index.ts", "./driver.ts"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    expect(source).not.toMatch(/surface\??\.setEditable\(/);
+  }
+  const share = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+  expect(share).toContain("entry.view.setEditable(editable)");
+});
+
+test("a right-click in the page, through the driver, focuses the editor first", () => {
+  const host = recordingEnvironment(800);
+  const win = new Window({ frame: { name: "page-driver-context" } });
+  const view = buildPageView(win, {
+    onCmd: () => {},
+    onBlockStyle: () => {},
+    onFontFamily: () => {},
+    onFontSize: () => {},
+    onLink: () => {},
+    onFancyText: () => {},
+    onClipart: () => {},
+    onFind: () => {},
+    onReplace: () => {},
+    onPrint: () => {},
+    onShare: () => {},
+    canShare: true,
+    onColor: () => {},
+    onColorOpen: () => {},
+    onShareStatusClick: () => {},
+  });
+  host.environment.mount(win);
+  win.setVisibility(true).activate();
+  const remove = addEditCommands(win);
+  try {
+    const entry = {
+      win,
+      view,
+      driver: null,
+      id: "page-1",
+      path: "/Home/Documents/Page/x.page",
+      surface: null,
+      history: null,
+      saveTimer: null,
+      writable: true,
+      isPeer: false,
+      shareMod: null,
+      shareInfo: null,
+      unfollow: null,
+      collabRead: () => "",
+      collabCheckpoint: async () => "",
+      collabCheckpointDocument: async () => ({ html: "", treeBody: "" }),
+      collabWrite: async () => {},
+    } as unknown as PageEntry;
+    const driver = createPageDriver(entry);
+    // The load that follows needs a real renderer; the menu does not.
+    driver.ready.catch(() => {});
+    const commands = host.renderer.commands.length;
+    host.renderer.commandResults.push({
+      type: "rect",
+      rect: { left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 },
+    });
+    host.renderer.emit({
+      type: "rich-text-context-menu",
+      id: view.editor.id,
+      sample: {
+        clientX: 5,
+        clientY: 5,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+        selection: { from: 0, to: 0, direction: "forward" },
+        selectedText: "",
+        link: null,
+        embed: null,
+        editable: true,
+      },
+    });
+    const sent = host.renderer.commands.slice(commands);
+    // The editor was asked for the focus, so it is the Edit commands' target.
+    expect(
+      sent.some(
+        (c) =>
+          c.type === "rich-text" &&
+          "id" in c &&
+          c.id === view.editor.id &&
+          c.action.type === "focus",
+      ),
+    ).toBe(true);
+  } finally {
+    remove();
+    host.environment.dispose();
   }
 });

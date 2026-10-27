@@ -142,16 +142,15 @@ export interface PageViewHandle {
   setActiveCmds(active: ReadonlySet<string>): void;
   /** Whether the document is being shared (the YoreLink command's label). */
   setSharing(on: boolean): void;
-  /** Whether the document may be edited: read-only disables the commands
-   *  that change it (Bold, Insert Link…), so every menu and button that
-   *  shows them follows. */
+  /** Whether the document may be edited. The one place editability is set: it
+   *  makes the editor read-only and disables the commands that change the page
+   *  (Bold, Insert Link…), so every menu and button that shows them follows. */
   setEditable(on: boolean): void;
   /** Reflect the caret's current block style in the block Select. */
   setBlockStyle(value: string): void;
   setStatus(status: PageStatus): void;
-  /** null hides the read-only banner; a string shows it. (A read-only file's
-   *  editor is set non-editable by the driver, so execCommand from the
-   *  toolbar no-ops — the banner is the cue, no per-control disable needed.) */
+  /** null hides the read-only banner; a string shows it. (The banner is the
+   *  cue; the commands that change the page are disabled by `setEditable`.) */
   setBanner(text: string | null): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
@@ -351,7 +350,10 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     mountFloat: (popover) => floatLayer.child(popover),
     setActiveCmds: (active) => activeCmds.set(active),
     setSharing: (on) => sharing.set(on),
-    setEditable: (on) => editable.set(on),
+    setEditable: (on) => {
+      editor.setEditable(on);
+      editable.set(on);
+    },
     setBlockStyle: (value) => blockSel.value(value),
     setStatus: (status) => {
       statusWords.text(status.words + (status.words === 1 ? " word" : " words"));

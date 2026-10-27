@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
+import { bindClipboardHost } from "../../../platform/clipboard.ts";
 import { RichTextEditor } from "./rich-text-editor.ts";
+import { runEditOperation } from "./widget.ts";
 
 test("RichTextEditor retains only its closed capability profile", () => {
   const editor = new RichTextEditor("word-processor");
@@ -296,4 +298,67 @@ test("editability can be configured before the editor is mounted", () => {
   expect(editor.state.control.readOnly).toBe(true);
   editor.setEditable(true);
   expect(editor.state.control.readOnly).toBe(false);
+});
+
+// The Paste command (a menu row, the palette) asks the program's paste policy
+// (`onPaste`) the same question the paste key does, with the clipboard's text.
+async function pasteCommand(
+  clipboardText: string | null,
+  policy: Parameters<RichTextEditor["onPaste"]>[0] | null,
+) {
+  const unbind = bindClipboardHost({
+    readText: async () => clipboardText,
+    writeText: async () => true,
+    readImage: async () => null,
+    writeImage: async () => false,
+  });
+  try {
+    const renderer = new RecordingRenderer();
+    const editor = new RichTextEditor("word-processor");
+    if (policy) editor.onPaste(policy);
+    editor.mount(renderer, "page");
+    // The edit selection the renderer last reported, then the live one.
+    renderer.emit({
+      type: "rich-text-selection",
+      id: editor.id,
+      selection: { from: 2, to: 4, direction: "forward" },
+    } as never);
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+    });
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string-task", value: Promise.resolve("receipt") },
+    });
+    runEditOperation(editor, "paste");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return renderer.commands.flatMap((command) =>
+      command.type === "rich-text" && command.action.type === "paste-text"
+        ? [command.action.text]
+        : [],
+    );
+  } finally {
+    unbind();
+  }
+}
+
+test("Paste as a command pastes the clipboard text when the program has no policy", async () => {
+  expect(await pasteCommand("hello", null)).toEqual(["hello"]);
+});
+
+test("Paste as a command asks the paste policy, which can replace or refuse the text", async () => {
+  const seen: unknown[] = [];
+  expect(
+    await pasteCommand("link", (sample) => {
+      seen.push(sample);
+      return { insertText: "yore://converted" };
+    }),
+  ).toEqual(["yore://converted"]);
+  expect(seen).toEqual([{ text: "link", html: "", shift: false, command: true }]);
+  expect(await pasteCommand("x", () => "cancel")).toEqual([]);
+  // An empty clipboard still reaches the policy, which can explain itself.
+  const empty: unknown[] = [];
+  expect(await pasteCommand(null, (sample) => void empty.push(sample.text))).toEqual([]);
+  expect(empty).toEqual([""]);
 });

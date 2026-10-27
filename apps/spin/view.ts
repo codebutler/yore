@@ -75,6 +75,8 @@ import {
   movePath,
   publishToLive,
   surfPathFor,
+  surfTargetPage,
+  newItemDir,
   buildRequestContext,
   coerceValue,
   renderPreviewSource,
@@ -478,7 +480,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     new Command("spin.open-in-surf", "Open in Surf")
       .icon("external-link")
       .group("Site")
-      .onRun(() => void viewInSurf()),
+      .onRun(() => void viewInSurf(surfTargetPage(treeSel, pages, currentPath))),
   );
   win.titleCommands([]);
   win.toolbar(
@@ -670,16 +672,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     activeEditor()?.focus();
   }
 
-  // The folder new items land in: an explicitly selected folder, else the
-  // open page's folder, else the site root.
-  function targetDir(): string {
-    if (selectedFolder) return selectedFolder;
-    if (currentPath) {
-      const slash = currentPath.lastIndexOf("/");
-      return slash > 0 ? currentPath.slice(0, slash) : SITE_ROOT;
-    }
-    return SITE_ROOT;
-  }
+  const targetDir = () => newItemDir(selectedFolder, currentPath);
 
   async function newFolder(dir = SITE_ROOT): Promise<void> {
     const name = await promptDialog("Folder name", {

@@ -313,6 +313,10 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
     )
     .onEditCommand(runEdit);
   canvas.onRightClick((event) => {
+    // takeFocusOnPress covers the primary button only: a right-click focuses
+    // the roll itself, so the Edit rows act on the notes, not on a field the
+    // user was last typing in.
+    canvas.focus();
     openContextMenu(event.x, event.y, grooveContextMenu(cx.window), environmentOf(canvas));
   });
   const navigation = new Toolbar()

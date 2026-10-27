@@ -222,7 +222,7 @@ export function create() {
     if (role !== "peer") return;
     if (hostDocName && entry.win) entry.win.title(hostDocName);
     const editable = state === "connected";
-    entry.surface?.setEditable(editable);
+    entry.view.setEditable(editable);
     entry.view.setBanner(
       state === "connected"
         ? null

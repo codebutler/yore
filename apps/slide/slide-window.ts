@@ -760,6 +760,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   // which are not toolbar buttons (gui-apps.md's toolbar rule).
   author.surface.onContextMenu((sample) => {
     if (!entry.stack || entry.playState || presentationActive || editingId) return;
+    // A right-click focuses the card surface so Undo/Redo act on the document,
+    // not on an inspector field the user was last in.
+    author.surface.focus();
     openMenu(
       { x: sample.x, y: sample.y, menu: slideContextMenu(entry.view.root) },
       desktopEnvironment(),

@@ -531,6 +531,9 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     scheduleSave();
   });
   sheet.onRightClick((sample) => {
+    // A right-click focuses the grid so Undo/Redo act on the document, not on
+    // the formula field the user was last in.
+    sheet.focus();
     openContextMenu(sample.x, sample.y, contextMenu(), environmentOf(sheet));
   });
   // The chord belongs to the window's command (Alt changes the key on a

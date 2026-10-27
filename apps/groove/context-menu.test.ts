@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { Window } from "../../sdk/gui/toolkit.ts";
+import { windowFrameNode } from "../../sdk/gui/internal/window-frame/frame-node.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
@@ -8,6 +10,10 @@ import { blankSong } from "./midi-file.ts";
 import { createEditor } from "./model.ts";
 import { createTransport } from "./transport.ts";
 import { buildGrooveView } from "./view.ts";
+
+function descendants(root: WidgetNode): WidgetNode[] {
+  return [root, ...root.childNodes.flatMap(descendants)];
+}
 
 function setup() {
   const host = recordingEnvironment(800);
@@ -23,9 +29,42 @@ function setup() {
   host.environment.mount(win);
   win.setVisibility(true).activate();
   const remove = addEditCommands(win);
-  host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: view.canvas.id, focused: true });
+  const inputs = () => host.renderer.mounts.at(-1)!.inputs;
+  // The user was last typing in a text field (the tempo box).
+  const typingElsewhere = () => {
+    const kinds = [...new Set(descendants(windowFrameNode(win)).map((n) => n.kind))];
+    const field = descendants(windowFrameNode(win)).find((node) => node.kind === "text-field");
+    if (!field) throw new Error(kinds.join(","));
+    expect(field).toBeDefined();
+    inputs().observeFocus({ id: field!.id, focused: true });
+  };
+  // A real right-click on the piano roll: the handler asks for focus, the host
+  // grants it, and the menu opens on the window's own environment.
+  const rightClick = () => {
+    const commands = host.renderer.commands.length;
+    host.renderer.commandResults.push({
+      type: "rect",
+      rect: { left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 },
+    });
+    host.renderer.emit({
+      type: "context-press",
+      id: view.canvas.id,
+      clientX: 5,
+      clientY: 5,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    // The handler sent the focus command for the roll; the host answers as a
+    // browser does, by reporting that the roll now has the focus.
+    const sent = host.renderer.commands
+      .slice(commands)
+      .filter((c) => c.type === "vector-canvas" && c.action.type === "focus");
+    expect(sent.map((c) => ("id" in c ? c.id : null))).toContain(view.canvas.id);
+    inputs().observeFocus({ id: view.canvas.id, focused: true });
+  };
   return {
     editor,
+    typingElsewhere,
+    rightClick,
     win,
     done: () => {
       remove();
@@ -63,8 +102,9 @@ test("the piano roll's context menu rows are the window's commands, in order", (
 });
 
 test("a row's enabled state follows its command, and choosing it runs the command once", () => {
-  const { editor, win, done } = setup();
+  const { editor, win, rightClick, done } = setup();
   try {
+    rightClick();
     editor.add(0, 60);
     const notes = () => editor.active.get()!.notes.length;
     const rows = () => grooveContextMenu(win).items();
@@ -91,11 +131,15 @@ test("a row's enabled state follows its command, and choosing it runs the comman
   }
 });
 
-test("Copy then Paste from the menu act on the piano roll's notes", () => {
-  const { editor, win, done } = setup();
+test("a right-click on the roll makes it the edit target, even after typing in a field", () => {
+  const { editor, win, typingElsewhere, rightClick, done } = setup();
   try {
     editor.add(0, 60);
     editor.selection.set(editor.active.get()!.notes.map((n) => n.id));
+    typingElsewhere();
+    // Typing in the field: Copy and Paste have no notes to act on.
+    expect(win.command("edit.copy")!.isEnabled()).toBe(false);
+    rightClick();
     const rows = grooveContextMenu(win).items();
     rows[ROWS.indexOf("edit.copy")]!.click();
     rows[ROWS.indexOf("edit.paste")]!.click();

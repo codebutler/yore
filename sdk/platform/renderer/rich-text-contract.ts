@@ -114,6 +114,10 @@ export interface RichTextPasteSample {
   readonly html: string;
   /** Whether Shift was held (paste as plain text). */
   readonly shift: boolean;
+  /** True when Paste ran as a command (a menu row, the palette) and the
+   *  clipboard was read as text: the HTML is empty then. A verdict of
+   *  `insertHtml` cannot apply to it; `insertText` and `cancel` do. */
+  readonly command?: true;
 }
 
 export type RichTextPasteVerdict =

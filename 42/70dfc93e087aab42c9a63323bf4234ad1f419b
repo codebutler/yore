@@ -1,0 +1,23 @@
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_4f61d2d1c14472 73
+sdk/system/apps/internal/worker/patch-ring.ts
+  s_bc36baa8c3f452::t_c84e14ce454365 13,38-39,52-53,73-77,103-104
+sdk/system/apps/internal/worker/patch-ring.test.ts
+  s_bc36baa8c3f452::t_a122c8220b0367 59-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4270dfc93e087aab42c9a63323bf4234ad1f419b",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

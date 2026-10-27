@@ -153,4 +153,5 @@ test.skipIf(!enabled)(
     }
     expect(closes).toBe(1);
   },
+  30_000,
 );

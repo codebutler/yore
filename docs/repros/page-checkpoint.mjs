@@ -7,6 +7,15 @@ export async function probePageCheckpoint() {
   const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
   const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
   const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
+  const { decodeRichTextDocument, richTextDocumentPolicy } =
+    await import("../../sdk/gui/rich-text-codec.ts");
+  const savedHtml = async (id) => {
+    const decoded = decodeRichTextDocument(
+      (await files.readById(id)).body,
+      richTextDocumentPolicy(() => false),
+    );
+    return decoded.source === "tree-v1" ? decoded.html : null;
+  };
   const path = "/Home/Documents/Page checkpoint verification";
   const original = "<P>Original &amp; exact</P>";
   const record = await files.write(path, { type: "page", creator: "page", body: original });
@@ -17,11 +26,11 @@ export async function probePageCheckpoint() {
     .find((value) => value?.id === record.id && !value.win.isClosed());
   let e = entry();
   const editor = e.surface;
-  const checkpoint = editor.checkpointHtml.bind(editor);
+  const checkpoint = editor.checkpointTree.bind(editor);
   let release;
   const held = new Promise((resolve) => { release = resolve; });
   let count = 0;
-  editor.checkpointHtml = () => {
+  editor.checkpointTree = () => {
     const captured = checkpoint();
     return ++count === 1 ? held.then(() => captured) : captured;
   };
@@ -34,15 +43,15 @@ export async function probePageCheckpoint() {
     const heldBytes = (await files.readById(record.id)).body === original;
     release();
     await Promise.all([first, second]);
-    const ordered = (await files.readById(record.id)).body === "<p>Second אבג 👩🏽‍💻</p>";
+    const ordered = (await savedHtml(record.id)) === "<p>Second אבג 👩🏽‍💻</p>";
     const failure = { kind: "checkpoint failed" };
-    editor.checkpointHtml = () => Promise.reject(failure);
+    editor.checkpointTree = () => Promise.reject(failure);
     await editor.receiveHtml("<p>Retry</p>");
     const caught = await e.driver.flushSave().catch((error) => error);
-    const unchangedOnFailure = (await files.readById(record.id)).body === "<p>Second אבג 👩🏽‍💻</p>";
+    const unchangedOnFailure = (await savedHtml(record.id)) === "<p>Second אבג 👩🏽‍💻</p>";
     let releaseClose;
     const closeHold = new Promise((resolve) => { releaseClose = resolve; });
-    editor.checkpointHtml = () => { const captured = checkpoint(); return closeHold.then(() => captured); };
+    editor.checkpointTree = () => { const captured = checkpoint(); return closeHold.then(() => captured); };
     let closed = false;
     const closing = windows.closeWindow(e.win).then((value) => { closed = true; return value; });
     await files.readById(record.id);
@@ -54,10 +63,10 @@ export async function probePageCheckpoint() {
     return { heldBytes, ordered, exactFailure: caught === failure, unchangedOnFailure,
       closeWaited, closed: closedResult,
       reopened: e.surface.getHtml() === "<p>Retry</p>",
-      persisted: (await files.readById(record.id)).body === "<p>Retry</p>",
+      persisted: (await savedHtml(record.id)) === "<p>Retry</p>",
     };
   } finally {
-    editor.checkpointHtml = checkpoint;
+    editor.checkpointTree = checkpoint;
     release();
     await Promise.allSettled([first, second]);
   }

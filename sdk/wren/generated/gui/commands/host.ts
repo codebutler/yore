@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { handleClass, nul, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/commands.ts";
 import * as D from "./index.ts";
 import { wrapButton } from "../toolkit/host.ts";
@@ -84,8 +84,8 @@ export const membersCommand = (o: M.Command): ClassImpl<typeof D.Command> => {
         return r.map((x) => wrapCommand.wrap(x));
       },
       run: (_a, _c) => o.run(),
-      menuItem: (_a, _c) => {
-        const r = o.menuItem();
+      menuItem: (a, _c) => {
+        const r = o.menuItem(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
         return wrapMenu.wrap(r);
       },
       toolButton: (a, _c) => {

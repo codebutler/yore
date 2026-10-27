@@ -182,9 +182,9 @@ export const Command = defineClass("Command", {
     ),
     run: method({}, t.bool, "Runs the command; false when it is disabled or nothing handles it."),
     menuItem: method(
-      {},
+      { options: t.optional(t.record({ label: t.optional(t.string) }, "CommandMenuItemOptions")) },
       t.handle(Menu),
-      "A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens.",
+      "A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens. `options.label` words the row for what it acts on and stays while the rest follows the command.",
     ),
     toolButton: method(
       { look: t.optional(t.enum(["tool", "iconLabel"])) },

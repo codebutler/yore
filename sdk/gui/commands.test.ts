@@ -84,6 +84,25 @@ describe("Command", () => {
     expect(log).toEqual(["ran"]);
   });
 
+  test("menuItem({ label }) keeps its own text while the rest follows the command", async () => {
+    const log: string[] = [];
+    const command = new Command("page.link", "Insert Link…").icon("link");
+    command.onRun(() => void log.push("ran"));
+    const root = new Menu().add(command.menuItem({ label: "Edit Link…" }));
+    const row = async () => (await sourceRows(root))[0]!;
+    expect(await row()).toMatchObject({ label: "Edit Link…", iconName: "link" });
+    // A change to the command (editability flipping, a relabel) no longer
+    // resets the row's wording to the command's label.
+    command.enabled(false);
+    expect(await row()).toMatchObject({ label: "Edit Link…", disabled: true });
+    command.label("Insert Hyperlink…");
+    command.enabled(true);
+    expect(await row()).toMatchObject({ label: "Edit Link…" });
+    expect((await row()).disabled).toBeFalsy();
+    (await row()).action?.();
+    expect(log).toEqual(["ran"]);
+  });
+
   test("a radio command's menu row draws a radio dot on or off", async () => {
     const strict = new Command("strict", "Strict").indicator("radio").checked(true);
     const wrap = new Command("wrap", "Word Wrap").checked(true);

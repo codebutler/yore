@@ -30,10 +30,8 @@ export function pageContextMenu(window: Window, opts: PageContextMenuOpts): Menu
       if (id === "separator") return [new Menu().separator()];
       const command = window.command(id);
       if (!command) return [];
-      const row = command.menuItem();
       // The same command, named for the link it will edit.
-      if (id === "page.link" && opts.onLink) row.text("Edit Link…");
-      return [row];
+      return [command.menuItem(id === "page.link" && opts.onLink ? { label: "Edit Link…" } : {})];
     }),
   );
 }

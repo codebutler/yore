@@ -28,16 +28,14 @@ export function sheetContextMenu(window: Window, opts: SheetContextMenuOpts): Me
   for (const { id, axis, kind } of STRUCTURE_COMMANDS) {
     const command = window.command(id);
     if (!command) continue;
-    const row = command.menuItem();
     // The command's row, worded for the selection it will act on.
-    row.text(
+    const label =
       kind === "insert"
         ? axis === "row"
           ? `Insert ${plural(opts.rows, "row")} above`
           : `Insert ${plural(opts.cols, "column")} left`
-        : `Delete ${plural(axis === "row" ? opts.rows : opts.cols, axis === "row" ? "row" : "column")}`,
-    );
-    rows.push(row);
+        : `Delete ${plural(axis === "row" ? opts.rows : opts.cols, axis === "row" ? "row" : "column")}`;
+    rows.push(command.menuItem({ label }));
   }
   rows.push(
     new Menu().separator(),

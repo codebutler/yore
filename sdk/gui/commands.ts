@@ -61,6 +61,12 @@ function follow(row: Menu, stops: Dispose[], sync: (row: Menu) => void): void {
   );
 }
 
+/** How a command's menu row differs from the command itself. */
+export interface CommandMenuItemOptions {
+  /** The row's text in place of the command's label, for a context menu that names the object it acts on ("Edit Link…", "Insert 2 rows above"). */
+  readonly label?: string;
+}
+
 /** What a command's run handler is told. */
 export interface CommandRunEvent {
   /** The command that ran. */
@@ -275,15 +281,25 @@ export class Command {
   /**
    * A menu row that follows the command (its label, glyph, hint, enabled and
    * checked state) and runs it. Child commands become the row's submenu; a
-   * `Menu` submenu is filled each time the row opens.
+   * `Menu` submenu is filled each time the row opens. `options.label` words
+   * the row for what it acts on and stays while the rest follows the command.
+   *
+   * @example
+   * ```ts
+   * import { Command } from "../../sdk/gui/commands.ts";
+   * const link = new Command("page.link", "Insert Link…");
+   * const row = link.menuItem({ label: "Edit Link…" });
+   * console.log(row.getText()); // "Edit Link…"
+   * ```
    */
-  menuItem(): Menu {
-    const item = new Menu(this.getLabel());
+  menuItem(options: CommandMenuItemOptions = {}): Menu {
+    const fixedLabel = options.label;
+    const item = new Menu(fixedLabel ?? this.getLabel());
     const stops: Dispose[] = [];
     releasedRows.register(item, stops);
     item.onClick(() => void this.run());
     follow(item, stops, (row) => {
-      row.text(this.#label.get());
+      row.text(fixedLabel ?? this.#label.get());
       row.icon(this.#icon.get());
       row.shortcutHint(this.shortcutHint());
       row.enabled(this.#enabled.get());

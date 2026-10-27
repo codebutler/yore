@@ -3,6 +3,10 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record CommandMenuItemOptions {
+  label as String or Null
+}
+
 // One command an app declares once and shows on any surface.
 class Command {
   // Makes a command named `id` that shows `label`.
@@ -173,8 +177,15 @@ class Command {
 
   // A menu row that follows the command (its label, glyph, hint, enabled and
   // checked state) and runs it. Child commands become the row's submenu; a
-  // `Menu` submenu is filled each time the row opens.
+  // `Menu` submenu is filled each time the row opens. `options.label` words
+  // the row for what it acts on and stays while the rest follows the command.
   menuItem() as Menu
+
+  // A menu row that follows the command (its label, glyph, hint, enabled and
+  // checked state) and runs it. Child commands become the row's submenu; a
+  // `Menu` submenu is filled each time the row opens. `options.label` words
+  // the row for what it acts on and stays while the rest follows the command.
+  menuItem(options as CommandMenuItemOptions) as Menu
 
   // A toolbar button that follows the command: in the "tool" look (the
   // default) its glyph, or its label as text when it has none; in the

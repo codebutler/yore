@@ -12,6 +12,7 @@
 // the semantic Window and everything inside it — is mirrored to main; a patch
 // for a frame-only node is dropped.
 
+import type { UiHostServices } from "./host-services.ts";
 import type {
   RenderCommand,
   RenderPatch,
@@ -83,6 +84,10 @@ export interface RemoteRootOptions {
   readonly measure: (
     command: Extract<RenderCommand, { type: "measure" | "measure-layout" }>,
   ) => RenderResult;
+  /** What the worker's host supplies its widgets (widget state over the
+   *  worker's mirrored storage); a remote root has no UI environment to
+   *  carry them. Absent: none. */
+  readonly hostServices?: UiHostServices;
 }
 
 const stopsPropagation = (response: WidgetEventResponse): boolean =>
@@ -106,6 +111,7 @@ function stronger(
 
 export class RemoteRoot implements WidgetRoot {
   readonly environment = undefined;
+  readonly hostServices: UiHostServices | undefined;
   readonly renderer = Object.freeze({});
   readonly window: WindowRef;
   readonly #post: RemotePost;
@@ -137,6 +143,7 @@ export class RemoteRoot implements WidgetRoot {
     this.#post = options.post;
     this.#measure = options.measure;
     this.#mirror = options.mirror;
+    this.hostServices = options.hostServices;
     this.#content = content;
     this.#frame = windowFrameNode(content);
     const markFrameOnly = (node: WidgetNode): void => {

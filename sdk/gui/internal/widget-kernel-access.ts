@@ -20,6 +20,7 @@ import type {
   WidgetRenderer,
 } from "../../platform/renderer/types.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { UiHostServices } from "./host-services.ts";
 import type {
   Dispose,
   MountedWidgetTree,
@@ -44,8 +45,11 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   readonly state: RenderSnapshot["state"];
   readonly environment: UiEnvironment | null;
   requireEnvironment(): UiEnvironment;
-  /** Run `fn` once when the widget first has an environment (now, if it has one). */
-  whenEnvironment(fn: (environment: UiEnvironment) => void): void;
+  /** The host services of the root the widget is in now; null while detached. */
+  readonly hostServices: UiHostServices | null;
+  /** Run `fn` once with the host services of the first root the widget joins
+   *  that has them (now, if it is in one). */
+  whenHostServices(fn: (services: UiHostServices) => void): void;
   snapshot(): RenderSnapshot;
   layout(changes: Partial<LayoutState>): N;
   sizing(value: WidgetSizing): N;

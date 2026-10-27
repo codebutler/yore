@@ -793,7 +793,7 @@ export class Widget extends WidgetNode {
    * ```
    */
   editOperations(operations: readonly EditOperation[]): this {
-    this.#takeEditFocus(operations.length > 0);
+    if (operations.length > 0) this.#takeEditFocus();
     const current = this.#editOperations;
     if (!current) {
       this.#editOperations = signal({ list: operations.slice() });
@@ -811,19 +811,18 @@ export class Widget extends WidgetNode {
 
   /** A widget that performs editing commands is a focus stop that takes the
    *  focus when pressed, so the Edit commands and its keys reach it (a drawing
-   *  has no native peer to take it). Withdrawn when it declares none again. */
-  #takeEditFocus(declares: boolean): void {
+   *  has no native peer to take it). It stays one once it has declared any
+   *  operation: a list that is momentarily empty (nothing to undo yet) must
+   *  not move the widget in and out of the Tab order. Whatever the widget set
+   *  for itself (a focus stop, a `keep` press, focusability) is left alone. */
+  #takeEditFocus(): void {
     // The window's own fallback is its frame, not a focus stop.
-    if (declares === this.#editFocus || this.kind === "application-window") return;
-    this.#editFocus = declares;
-    if (declares) {
-      this.control({ focusStop: true, pressFocus: "take" });
-      this.semantics({ focusable: true });
-    } else {
-      this.control({ focusStop: false });
-      this.control({ pressFocus: undefined });
-      this.semantics({ focusable: undefined });
-    }
+    if (this.#editFocus || this.kind === "application-window") return;
+    this.#editFocus = true;
+    const { control, semantics } = widgetKernel(this).state;
+    if (control.focusStop !== true) this.control({ focusStop: true });
+    if (control.pressFocus === undefined) this.control({ pressFocus: "take" });
+    if (semantics.focusable === undefined) this.semantics({ focusable: true });
   }
 
   /** The standard editing commands this widget performs now (a reactive read). */

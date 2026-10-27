@@ -3799,10 +3799,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   /** The focus a pointer press on a control requests, unless the control
    *  declares `pressFocus: "keep"` (a toolbar button acting on the focused
    *  editor): then the focus stays where it is. */
-  #requestPressFocus(id: WidgetId): void {
+  #requestPressFocus(id: WidgetId, preventScroll?: boolean): void {
     const target = this.#find(id);
     if (target && widgetKernel(target).state.control.pressFocus === "keep") return;
-    this.#requestFocus(id, false);
+    this.#requestFocus(id, false, preventScroll);
   }
 
   #isPrimaryPress(event: WidgetEvent): boolean {
@@ -3816,16 +3816,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
    *  pressed one that declares `pressFocus: "take"` (an editing surface such
    *  as a drawing, which the browser would not focus by itself), so the Edit
    *  commands and its keys reach it. A control with a focus of its own between
-   *  them (a button, a field, another stop) keeps the press. */
+   *  them (a button, a check, a field, any other stop) keeps the press. */
   #focusPressedSurface(pressed: WidgetNode): void {
     for (let node: WidgetNode | null = pressed; node && node._root === this; node = node.parent) {
       const { control } = widgetKernel(node).state;
       if (control.pressFocus === "take") {
-        this.#requestPressFocus(node.id);
+        // Without scrolling: a surface larger than its view (an artboard)
+        // must not move under the pointer between the press and its gesture.
+        this.#requestPressFocus(node.id, true);
         return;
       }
-      if (control.focusStop === true || control.pressFocus === "keep" || node.kind === "button")
-        return;
+      if (control.pressFocus === "keep" || node.kind === "button" || declaresTabStop(node)) return;
     }
   }
 

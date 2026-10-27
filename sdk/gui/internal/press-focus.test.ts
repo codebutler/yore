@@ -7,6 +7,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
 import { Box } from "./widgets/box.ts";
 import { Button } from "./widgets/button.ts";
+import { Input } from "./widgets/input.ts";
 import { VectorCanvas } from "./widgets/vector-canvas.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 
@@ -101,10 +102,23 @@ test("a widget that declares editing operations is a focus stop that takes the p
     "take",
     true,
   ]);
-  // Declaring none again withdraws it.
+  // A list that is momentarily empty (nothing to undo yet) leaves it a stop,
+  // so the widget does not move in and out of the Tab order.
   surface.editOperations([]);
-  expect(widgetKernel(surface).state.control.pressFocus).toBeUndefined();
-  expect(widgetKernel(surface).state.control.focusStop).toBe(false);
+  expect(widgetKernel(surface).state.control.pressFocus).toBe("take");
+  expect(widgetKernel(surface).state.control.focusStop).toBe(true);
+});
+
+test("declaring editing operations leaves what the widget set for itself alone", () => {
+  const keeper = new Box().keepFocusOnPress().editOperations(["copy"]);
+  expect(widgetKernel(keeper).state.control.pressFocus).toBe("keep");
+  const own = new Box().focusStop().semantics({ focusable: false } as never);
+  own.editOperations(["copy"]);
+  expect(widgetKernel(own).state.semantics.focusable).toBe(false);
+  // Declaring none never takes a stop away.
+  const stop = new Box().focusStop();
+  stop.editOperations(["copy"]).editOperations([]);
+  expect(widgetKernel(stop).state.control.focusStop).toBe(true);
 });
 
 test("a primary press on an editing surface, or inside it, requests its focus", () => {
@@ -123,6 +137,8 @@ test("a primary press on an editing surface, or inside it, requests its focus", 
     } as never);
   press(inner.id);
   expect(renderer.focusRequests.map((request) => request.id)).toEqual([surface.id]);
+  // Taking the focus must not scroll the surface under the pointer.
+  expect(renderer.focusRequests[0].preventScroll).toBe(true);
   // A secondary press does not move the focus.
   renderer.focusRequests.length = 0;
   press(surface.id, 2);
@@ -155,5 +171,41 @@ test("a button inside an editing surface keeps its own press", () => {
     ...sample(true),
   } as never);
   expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+test("a field or another focus stop inside an editing surface keeps its own press", () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const stop = new Box().focusStop();
+  const plain = new Box().child(stop);
+  const surface = new Box().editOperations(["copy"]).child(field).child(plain);
+  const mounted = surface.mount(renderer, "edit-surface-stops");
+  const down = (id: number) =>
+    renderer.mounts[0].inputs.event({
+      type: "pointer",
+      id,
+      phase: "down",
+      ...sample(true),
+    } as never);
+  down(field.id);
+  down(stop.id);
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+test("a plain button inside an editing surface keeps its own press", () => {
+  const renderer = new RecordingRenderer();
+  const button = new Button("Go");
+  const surface = new Box().editOperations(["copy"]).child(button);
+  const mounted = surface.mount(renderer, "edit-surface-plain-button");
+  renderer.mounts[0].inputs.event({
+    type: "pointer",
+    id: button.id,
+    phase: "down",
+    ...sample(true),
+  } as never);
+  // The surface asks for nothing; the button's own policy decides its focus.
+  expect(renderer.focusRequests.some((request) => request.id === surface.id)).toBe(false);
   mounted.dispose();
 });

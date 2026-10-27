@@ -1,0 +1,39 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_89cfe66db03d5c 144,146,168-176,198-222,1017,1029-1030,1050-1058,1060,1063-1064,1067,1069,1078-1084,1138,1142-1148,1151-1251,1253-1297,1306-1308,1312,1316-1318,1323,1379,1387,1444,1455-1478,1480-1487,1489-1516,1526-1542,1555-1563,1565,1567,1577-1579,1591-1593,1639,1647-1649,1666,1669,1678-1701,1714,1717,1734,1767,1877-1880,1882,1885,1887,2495-2499,2529,2531,3586,5008,8725-8727,8804
+sdk/platform/renderer/threaded-scene-layout.test.ts
+  s_bc36baa8c3f452::t_db0ad32147a8d0 173-174,197,205,224,242
+sdk/platform/renderer/paint-extent-index.test.ts
+  s_bc36baa8c3f452::t_bb640a8884a1f6 1-85
+sdk/platform/renderer/paint-extent-index.ts
+  s_bc36baa8c3f452::t_1a0b6f24e6aac3 1-123
+sdk/platform/renderer/paint-extent.ts
+  s_bc36baa8c3f452::t_bb7fc293cd364f 24-25,118-134
+sdk/platform/renderer/skia-damage-change.test.ts
+  s_bc36baa8c3f452::t_990c2e24b17bf0 1-49
+sdk/platform/renderer/skia-damage-change.ts
+  s_bc36baa8c3f452::t_a3331a5a37f1fc 1-27
+sdk/platform/renderer/skia-damage-repaint.test.ts
+  s_bc36baa8c3f452::t_a0f1ddf838ab28 526-617
+sdk/platform/renderer/skia-painter.ts
+  s_bc36baa8c3f452::t_81c26acfe98364 932-934,965-966,1768
+sdk/platform/renderer/skia-picture-debug.ts
+  s_bc36baa8c3f452::t_ada26f29e211d2 10,20,45-50
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_bc36baa8c3f452::t_86a1cd6cce1f01 149-150,220-227,408,464,498-500,553-554
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "614825be2b774c5f9b8cce0a81131f7f7aeab3cf",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

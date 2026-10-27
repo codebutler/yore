@@ -24,7 +24,8 @@ export const browserClipboard: ClipboardHost = {
         if (!html && item.types.includes("text/html"))
           html = await (await item.getType("text/html")).text();
       }
-      return text === null ? null : { text, html };
+      // An HTML-only item (no text/plain) still pastes.
+      return text === null && !html ? null : { text: text ?? "", html };
     } catch {
       return null;
     }

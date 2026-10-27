@@ -1,0 +1,100 @@
+sdk/gui/internal/widgets/document-layout-persist.test.ts
+  s_b728a7805eb190::t_f6b4f74b29fcd4 1,4-9,49,51-53,301-325
+sdk/gui/internal/widgets/property-grid.ts
+  s_b728a7805eb190::t_b321de5322fcca 52,454-464,1048
+sdk/wren/generated/gui/toolkit/host.ts
+  s_b728a7805eb190::t_a4155734659726 2420-2421
+sdk/gui/internal/widgets/split-view.ts
+  s_b728a7805eb190::t_0885a921b1c429 232
+  s_b728a7805eb190::t_425fc1a5a94d91 4,93-95,137,139,141-143,161,209,224-226,229-231,234,236-237,241-264,268,283-286,288-293,304-305,350-351,353,355
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_b728a7805eb190::t_45f69467f572c7 601,610-611,614
+  s_b728a7805eb190::t_a9c0b0e63cfa72 586-600,602-609,612-613,615-634
+  s_b728a7805eb190::t_643dce7b417a32 10-11,60-62,65,69-78,573,578,639,651,766,1041,1175,1363,1416,1677
+  s_b728a7805eb190::t_f9c80a38dbdc08 635
+sdk/gui/internal/table-grid-model.test.ts
+  s_b728a7805eb190::t_e6fd9686133ddf 2,43,45-82,84-90
+sdk/gui/internal/widgets/tool-palette.ts
+  s_b728a7805eb190::t_327278243b9ed2 34,218,221-226,482
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_b728a7805eb190::t_0885a921b1c429 165-167,339-340
+  s_b728a7805eb190::t_c00bea693f3684 39,168-173,184-186,190,321-329,334-338,652,720-724
+  s_b728a7805eb190::t_4fbc57e5feefcd 725-726
+docs/wren/declarations/gui/toolkit.wren
+  s_b728a7805eb190::t_a4155734659726 3682-3684,3690-3692
+  s_b728a7805eb190::t_0885a921b1c429 262-264
+apps/wrench/tests-view.ts
+  s_b728a7805eb190::t_70b1f94be73609 395-396,408-409
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_b728a7805eb190::t_7a53284b2355b4 13,318-349
+  s_b728a7805eb190::t_db16690a966e4a 350-352
+sdk/gui/internal/widgets/color-picker.test.ts
+  s_b728a7805eb190::t_3361d976aec652 7,57-68,611
+  s_b728a7805eb190::t_949e27b1bcc12c 2-6,42-44,47-48,51-56,69-71,82-84,147,158,263,276,285,593-595,600-610,612-615
+  s_b728a7805eb190::t_0885a921b1c429 236,596-599
+docs/wren/declarations/gui/tools.wren
+  s_b728a7805eb190::t_a4155734659726 1329-1331
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_b728a7805eb190::t_0885a921b1c429 674-675
+  s_b728a7805eb190::t_c6684da923ef6c 6,676-714
+sdk/gui/internal/widgets/tool-palette.test.ts
+  s_b728a7805eb190::t_89f3a6d037e410 2-3,341-343,345-348,351,368-370,373-374,479-481,485-492
+  s_b728a7805eb190::t_0885a921b1c429 365-367,482-484
+  s_b728a7805eb190::t_6bfd00451cbcb6 493
+sdk/wren/generated/gui/tools/DocumentLayout.ts
+  s_b728a7805eb190::t_a4155734659726 144
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_b728a7805eb190::t_3556c40cd0d5f1 24
+  s_b728a7805eb190::t_4de9463344ce09 7-8,12,14-23,25-31
+sdk/gui/internal/widgets/split-view.test.ts
+  s_b728a7805eb190::t_3771c102e0764f 3-4,54,56-65,68-70,114-116,118-121,125,133,147,149,161,168,186,195,198-199,204,206,208-210,214,217,223,226,234,239-245,249-319,321,357
+  s_b728a7805eb190::t_b251492c5c4bf4 332,341-356
+sdk/wren/generated/gui/toolkit/Toolkit.ts
+  s_b728a7805eb190::t_0885a921b1c429 28
+sdk/gui/internal/widgets/document-layout.ts
+  s_b728a7805eb190::t_49510b76d93ab5 31,309-310,354-358
+  s_b728a7805eb190::t_ad31ce71d351c1 654-656,1426-1427,1447
+sdk/gui/internal/widgets/data-table.test.ts
+  s_b728a7805eb190::t_0885a921b1c429 693-694
+  s_b728a7805eb190::t_e6fd9686133ddf 7-8,690-692,695-726
+  s_b728a7805eb190::t_4ad081ca601dd1 727
+docs/wren/SIGNATURES.md
+  s_b728a7805eb190::t_a4155734659726 3905-3906,4867
+  s_b728a7805eb190::t_0885a921b1c429 2831
+sdk/gui/internal/host-services.ts
+  s_b728a7805eb190::t_052b0f855e9d09 15,84-94
+  s_b728a7805eb190::t_b251492c5c4bf4 97-99
+  s_b728a7805eb190::t_a1a4f7f6df8af3 95-96
+sdk/wren/generated/gui/toolkit/SplitView.ts
+  s_b728a7805eb190::t_a4155734659726 102
+sdk/gui/internal/table-grid-model.ts
+  s_b728a7805eb190::t_f8ada8d94b49c7 11,66,68,75,77,91-96,111-119,202-205,217-219,233
+sdk/gui/internal/widgets/data-table.ts
+  s_b728a7805eb190::t_0885a921b1c429 271
+  s_b728a7805eb190::t_f8ada8d94b49c7 21,266-270
+sdk/gui/internal/widgets/dock-layout.ts
+  s_b728a7805eb190::t_d89aa30821807a 942-948,952
+  s_b728a7805eb190::t_bd7b7144839a96 7,214-216,457-458,489,638,893-894,904,908-938,956,983,992
+  s_b728a7805eb190::t_3943933e9040ea 542-545
+  s_b728a7805eb190::t_5817f1ccc0e177 459-463,483,939-941,949-951,953-955,1177-1180
+  s_b728a7805eb190::t_a9c0b0e63cfa72 490-492
+  s_b728a7805eb190::t_4629626229324d 957
+apps/wrench/view.ts
+  s_b728a7805eb190::t_fe0fbea2e9781e 5488-5492
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7067f16c7f9d7ae73206318ebd9c5937030607ba",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

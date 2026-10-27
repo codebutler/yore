@@ -58,7 +58,7 @@ test("Flash declares its commands, the title list and the movie toolbar as defau
     ["flash.open", "Open Movie…", "folder", ["mod+o"]],
     ["flash.open-recent", "Open Recent", null, []],
     ["flash.catalog", "Back to Catalog", "arrow-left", []],
-    ["flash.rewind", "Rewind", "rewind", []],
+    ["flash.rewind", "Rewind", "prev", []],
     ["flash.play", "Play", "play", []],
     ["flash.pause", "Pause", "pause", []],
     ["flash.about", "About Flash", "info-box", []],

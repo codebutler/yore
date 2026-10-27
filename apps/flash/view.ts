@@ -154,13 +154,13 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
     player.stop();
     store.back();
   };
-  // The movie commands work once a movie has started; Back to Catalog while
-  // one is loaded. The driver flips these from the player's state.
   const recentsMenu = new Menu();
   const command = (id: string, label: string, icon: string | null, group: string) => {
     const c = new Command("flash." + id, label).group(group);
     return icon ? c.icon(icon) : c;
   };
+  // The movie commands work once a movie has started; Back to Catalog while
+  // one is loaded. The driver flips these from the player's state.
   const commands: FlashCommands = {
     open: command("open", "Open Movie…", "folder", "File").shortcut("mod+o"),
     openRecent: command("open-recent", "Open Recent", null, "File")
@@ -169,7 +169,7 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
     catalog: command("catalog", "Back to Catalog", "arrow-left", "File")
       .enabled(false)
       .onRun(backToCatalog),
-    rewind: command("rewind", "Rewind", "rewind", "Movie").enabled(false),
+    rewind: command("rewind", "Rewind", "prev", "Movie").enabled(false),
     play: command("play", "Play", "play", "Movie").enabled(false),
     pause: command("pause", "Pause", "pause", "Movie").enabled(false),
     about: command("about", "About Flash", "info-box", "Help"),
@@ -251,5 +251,5 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
   };
 }
 export function buildFlashView(window: Window): FlashView {
-  return mountView(window, (cx) => flashView(cx));
+  return mountView(window, flashView);
 }

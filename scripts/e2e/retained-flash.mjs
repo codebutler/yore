@@ -70,12 +70,12 @@ try {
     stage: await window.locator(".fl-stage").boundingBox(),
     toolbar: await window.locator(".fl-toolbar").boundingBox(),
     search: await search.boundingBox(),
-    openButton: await window.getByRole("button", { name: "Open from Files…" }).boundingBox(),
+    openButton: await window.getByRole("button", { name: /^Open Movie…/ }).boundingBox(),
     firstTile: await tiles.first().boundingBox(),
   };
   await window.screenshot({ path: shot, animations: "disabled" });
 
-  await window.getByRole("button", { name: "Open from Files…" }).click();
+  await window.getByRole("button", { name: /^Open Movie…/ }).click();
   const picker = page.locator(".yore-dialog-resizable");
   await picker.waitFor({ timeout: 20_000 });
   await picker.getByRole("button", { name: "Cancel", exact: true }).click();

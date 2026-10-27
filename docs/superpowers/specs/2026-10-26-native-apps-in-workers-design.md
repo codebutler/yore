@@ -1866,3 +1866,62 @@ message scheduling, but is not a new budget run. Further work should measure
 how often an arrived patch misses the current presentation frame and whether
 the relay batch or frame scheduling can be shortened without weakening the
 12 ms presentation deadline or the main-owned typing/scroll/hover path.
+
+## 19. Input-round patch slot after bounded damage (#2046)
+
+The follow-up routes a worker-owned press or key to its worker immediately.
+For the resulting patch batch, the worker writes an optional per-window
+`SharedArrayBuffer` slot before posting the original message. Main checks the
+slot with a bounded, user-blocking task poll during that input round. A global
+worker-message sequence admits the slot only when every earlier message has
+arrived; the ordinary port remains the ordered fallback and its duplicate is
+ignored. The poll stops at the patch, its acknowledgment, or 50 ms. The
+existing 12 ms presentation deadline and main-owned typing, wheel, hover and
+button paths are unchanged. Cross-origin isolation gates the slot; at most 32
+windows per app worker can allocate one 256 KiB slot.
+
+The slot codec preserves explicit `undefined` properties and #2058's
+transferred `Float64Array` disposal IDs. It rejects values it cannot encode
+exactly, including other typed buffers, cycles and oversized batches; those
+continue on the port. This mattered in Glyphs: each selection patch now
+contains a `dispose-many` transfer, so skipping transferred batches produced
+**zero** slot wins after #2058. Encoding that one disposal type before the
+port transfer restored the fast path.
+
+The final probe used Chrome 156, an Apple M1 Pro (10 cores), dpr 1, a visible
+1280×577 Skia desktop, and adjacent ABBA worker/main clicks on two 640×540
+Glyphs windows. Five warm pairs preceded each browser session. The temporary
+`glyphs-main-control` entry ran the same app on main; the ordinary and slot
+arms alternated within one session. Every measured batch started with the
+one-minute `uptime` load below 10. Nearest-rank p50/p95 below are the paired
+worker-minus-main click→selected-semantic-update samples, not a subtraction
+of separate percentiles.
+The temporary control app, per-click stage probe and A/B switches are on
+[`experiment/worker-patch-pump-ab` at `9dba69d28`](https://github.com/codebutler/pc/commit/9dba69d28).
+The 12 quiet-host batches, their loads and paired samples are preserved at
+[`32b98ec6c`](https://github.com/codebutler/pc/blob/32b98ec6c/measurements/2026-10-27-worker-patch-pump.json).
+
+| Backend | Pairs per arm | Loads before batches | Ordinary added p50 / p95 | Slot added p50 / p95 | Slot wins | Combined wall, main long tasks, worst heartbeat |
+| --- | ---: | --- | ---: | ---: | ---: | --- |
+| ANGLE Metal | 100 | 6.90, 6.47, 5.43, 4.84 | +39.44 / +55.87 ms | **+4.19 / +10.28 ms** | 100/100 | 44.37 s across 400 clicks, 97 tasks (max 80 ms), 162 ms |
+| SwiftShader | 200 | 6.90, 7.77, 8.20, 8.58, 6.25, 6.11, 7.28, 8.08 | +5.11 / +52.52 ms | +4.71 / +52.61 ms | 198/200 | 66.77 s across 800 clicks, 148 tasks (max 77 ms), 966.5 ms |
+
+On Metal, ordinary flush→receipt p50 was 29.04–35.06 ms across the four
+batches; the slot reduced it to 0.99–1.76 ms (p95 1.84–7.06 ms). The two
+slowest slot clicks still waited 31.62–35.33 ms there, including one without an
+observed ≥50 ms main long task. SwiftShader's ordinary flush→receipt p50 was
+already −0.02–0.33 ms in its eight batches; the extra poll made the slot
+path 1.46–1.95 ms at p50. Its p95 paired tail was effectively unchanged in
+two separate 100-pair halves. The longest SwiftShader slot clicks waited
+53–61 ms from flush to receipt alongside main long tasks. Patch apply began
+within 0.01 ms of receipt in the traced slow clicks.
+
+An interleaved 25/25-pair busy-host diagnostic also tried
+`Atomics.waitAsync` in place of the bounded task poll. It worsened paired
+added p50/p95 from +2.24/+8.11 ms to +4.88/+56.02 ms, with the tail again
+in flush→receipt; it was discarded. The quiet-host runs show a strong Metal
+gain and no material SwiftShader gain. Neither backend reaches the existing
+≤1.5 ms median / ≤4 ms p95 budget, so Glyphs remains worker opt-in. The
+remaining question is how to avoid main scheduling/presentation stalls once
+the early patch is available, without moving main-owned visuals behind the
+worker or repainting all 2,477 tiles in a worker as the §16 prototype did.

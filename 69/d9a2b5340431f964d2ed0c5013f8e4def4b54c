@@ -1,0 +1,29 @@
+apps/groove/commands.test.ts
+  s_6832e8f142d46c::t_23160d9778222c 236-238
+  s_6832e8f142d46c::t_7952bc3fc46336 3,213-235,239-245
+  s_6832e8f142d46c::t_67a7a7344cdf2f 246-251
+apps/groove/view.ts
+  s_6832e8f142d46c::t_28392f47152510 277-280,283-298,300,304,310,445-446
+apps/burst/commands.test.ts
+  s_6832e8f142d46c::t_5c8e364d6f9320 224-234
+  s_6832e8f142d46c::t_6d15d4e2a120d8 7,235,241,249-256,260-262
+apps/burst/view.ts
+  s_6832e8f142d46c::t_6d15d4e2a120d8 283,358-367
+  s_6832e8f142d46c::t_a81159c910f569 368
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "69d9a2b5340431f964d2ed0c5013f8e4def4b54c",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

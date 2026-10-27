@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
-import { Window } from "../../sdk/gui/toolkit.ts";
+import { Window, type Widget } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { windowFrameNode } from "../../sdk/gui/internal/window-frame/frame-node.ts";
-import { WindowToolbar } from "../../sdk/gui/internal/widgets/window-toolbar.ts";
 import { buildSlideView, type SlideViewOpts } from "./view.ts";
 
 function recordingWindow(renderer = new RecordingRenderer()): Window {
@@ -54,12 +53,13 @@ const IDS = [
   "slide.share",
 ];
 
-/** The toolbar slot drawn in the window's frame, or null while none is. */
-function slotOf(win: Window): WindowToolbar | null {
-  const slot = windowFrameNode(win).childNodes.find((child) => child instanceof WindowToolbar) as
-    | WindowToolbar
-    | undefined;
-  return slot && !slot.isHidden() ? slot : null;
+/** Whether the window's frame draws a toolbar slot now (the slot is the frame's
+ *  `WindowToolbar` child; there is no public accessor for it). */
+function slotShown(win: Window): boolean {
+  return windowFrameNode(win).childNodes.some(
+    (child) =>
+      child.constructor.name === "WindowToolbar" && !(child as unknown as Widget).isHidden(),
+  );
 }
 
 function press(renderer: RecordingRenderer, id: number, key: string, shift = false) {
@@ -126,13 +126,13 @@ test("the titlebar menu rows are gone from the document config", () => {
 test("play hides the slot and stop restores it", () => {
   const view = buildSlideView(recordingWindow(), opts());
   const win = view.root;
-  expect(slotOf(win)).not.toBeNull();
+  expect(slotShown(win)).toBe(true);
   view.setPlayActive(true);
-  expect(slotOf(win)).toBeNull();
+  expect(slotShown(win)).toBe(false);
   // Hiding is not the user's choice, and the commands still have their chords.
   expect(win.toolbarHidden()).toBe(false);
   view.setPlayActive(false);
-  expect(slotOf(win)).not.toBeNull();
+  expect(slotShown(win)).toBe(true);
 });
 
 test("the authoring gate disables the Card commands, not Play or Print", () => {

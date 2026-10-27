@@ -111,6 +111,7 @@ const GLES = {
   glGetShaderInfoLog: [[U, I, P, P], V],
   glGetShaderPrecisionFormat: [[U, U, P, P], V],
   glGetShaderiv: [[U, U, P], V],
+  glGetString: [[U], P],
   glGetTexParameteriv: [[U, U, P], V],
   glGetUniformLocation: [[U, P], I],
   glGetUniformfv: [[U, I, P], V],
@@ -523,6 +524,7 @@ const C = WEBGL_CONSTANTS;
 
 /** GLES / extension enums WebGL 1 does not name on the context. */
 const GL_CONTEXT_LOST = 0x0507;
+const GL_REQUESTABLE_EXTENSIONS_ANGLE = 0x93a8;
 const GL_INFO_LOG_LENGTH = 0x8b84;
 const GL_ACTIVE_UNIFORM_MAX_LENGTH = 0x8b87;
 const GL_ACTIVE_ATTRIBUTE_MAX_LENGTH = 0x8b8a;
@@ -874,7 +876,10 @@ const UNIFORM_TYPES: ReadonlyMap<number, readonly [number, "float" | "int" | "bo
 
 const ENCODER = new TextEncoder();
 const DECODER = new TextDecoder();
+const CString: new (address: number) => string = runtimeFFI.CString;
 const cString = (value: string) => ENCODER.encode(`${value}\0`);
+const extensionNames = (address: number): Set<string> =>
+  new Set(address ? String(new CString(address)).split(/\s+/).filter(Boolean) : []);
 const glBool = (value: boolean | number) => (value ? 1 : 0);
 
 // ---------------------------------------------------------------------------
@@ -1274,6 +1279,9 @@ class NativeWebGLRenderingContext {
   #lostErrorPending = false;
   /** Errors synthesized in JavaScript, reported before GL's own. */
   #errors: number[] = [];
+  #glErrors: number[] = [];
+  #availableExtensions = new Map<string, string | null>();
+  #enabledExtensions = new Set<string>();
   #restoreHandler: (() => void) | null = null;
 
   // Bindings mirrored in JavaScript.
@@ -1352,6 +1360,7 @@ class NativeWebGLRenderingContext {
     gl.#lost = false;
     gl.#lostErrorPending = false;
     gl.#errors = [];
+    gl.#glErrors = [];
     gl.#framebuffer = null;
     gl.#readFramebuffer = null;
     gl.#unpackBuffer = null;
@@ -1435,7 +1444,7 @@ class NativeWebGLRenderingContext {
   }
 
   #extensionTable(): ReadonlyMap<string, string | null> {
-    return this.#version === 2 ? WEBGL2_EXTENSIONS : EXTENSIONS;
+    return this.#availableExtensions;
   }
 
   #capability(cap: number): boolean {
@@ -1476,6 +1485,13 @@ class NativeWebGLRenderingContext {
 
   /** GL state WebGL defines that a surfaceless ANGLE context does not have. */
   #initialize(): void {
+    const enabled = extensionNames(this.#gl.glGetString(0x1f03 /* GL_EXTENSIONS */));
+    this.#enabledExtensions = enabled;
+    const requestable = extensionNames(this.#gl.glGetString(GL_REQUESTABLE_EXTENSIONS_ANGLE));
+    const table = this.#version === 2 ? WEBGL2_EXTENSIONS : EXTENSIONS;
+    this.#availableExtensions = new Map(
+      [...table].filter(([, name]) => !name || enabled.has(name) || requestable.has(name)),
+    );
     const { width, height } = this.#buffer;
     this.#gl.glBindFramebuffer(C.FRAMEBUFFER, this.#buffer.defaultFramebuffer());
     this.#gl.glViewport(0, 0, width, height);
@@ -1597,7 +1613,7 @@ class NativeWebGLRenderingContext {
     }
     const queued = this.#errors.shift();
     if (queued !== undefined) return queued;
-    const error = this.#gl.glGetError();
+    const error = this.#glErrors.shift() ?? this.#gl.glGetError();
     if (error === GL_CONTEXT_LOST) {
       this.#markLost();
       this.#lostErrorPending = false;
@@ -1622,7 +1638,30 @@ class NativeWebGLRenderingContext {
     const enabled = this.#extensions.get(canonical);
     if (enabled) return enabled;
     const glName = table.get(canonical);
-    if (glName) this.#gl.glRequestExtensionANGLE(cString(glName));
+    if (glName && !this.#enabledExtensions.has(glName)) {
+      // Preserve errors from the program before checking this request's result.
+      for (let error = this.#gl.glGetError(); error !== C.NO_ERROR; error = this.#gl.glGetError()) {
+        if (error === GL_CONTEXT_LOST) {
+          this.#markLost();
+          return null;
+        }
+        this.#glErrors.push(error);
+      }
+      this.#gl.glRequestExtensionANGLE(cString(glName));
+      let refused = false;
+      for (let error = this.#gl.glGetError(); error !== C.NO_ERROR; error = this.#gl.glGetError()) {
+        if (error === GL_CONTEXT_LOST) {
+          this.#markLost();
+          return null;
+        }
+        refused = true;
+      }
+      if (refused) {
+        this.#availableExtensions.delete(canonical);
+        return null;
+      }
+      this.#enabledExtensions.add(glName);
+    }
     const extension = this.#createExtension(canonical);
     this.#extensions.set(canonical, extension);
     return extension;

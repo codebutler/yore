@@ -118,6 +118,105 @@ type VmRefLike = {
   drawing?: DrawingThread | null;
 };
 
+/** `VMHosts.refuseUnfaked`'s rule, deny by default and by tier, never by
+ *  service name: under it a generated binding that no `hosts.bindings` entry
+ *  replaces is refused unless its Wren module is under `std/` (pure: time,
+ *  timers, number formats; no effect outside the calling program) or it is
+ *  in `ALLOWED_UNFAKED`. Everything else acts on the desktop or the network
+ *  (`system/`, `net/`) or opens things on it: windows, popovers, printing,
+ *  shares (`gui/`), and markdown/archive (`lib/`) are refused too, harmless
+ *  as the last two are. A module answered in the VM's own thread
+ *  (`@wren-thread vm`: gui/drawing, std/color, std/font) has no host binding
+ *  and so is not affected. A new module is refused with no list to update.
+ *
+ *  Handle classes need no rule of their own: an instance of a refused
+ *  module's class can only come from one of its (refused) constructors or
+ *  service functions, or be the embedder's own object (a form's controls,
+ *  unmounted in a preview), so their members run only on those. */
+function refusedUnfaked(desc: { readonly module: string; readonly name: string }): boolean {
+  if (desc.module.startsWith("std/")) return false;
+  return !ALLOWED_UNFAKED.has(`${desc.module}:${desc.name}`);
+}
+
+/** The refuse rule's exceptions: `<module>:<Class>` of generated bindings the
+ *  form boot provably needs, each justified. */
+const ALLOWED_UNFAKED: ReadonlySet<string> = new Set<string>([]);
+
+/** Pure helpers a partial fake may keep from the real implementation under
+ *  `refuseUnfaked` (`<Class>.<member>`): string/number computation only, no
+ *  I/O, no storage, no prompts, no network. Vetted one by one against their
+ *  TypeScript; a member of a replacing binding that is the real function and
+ *  is not listed here is refused. */
+const PURE_HELPERS: ReadonlySet<string> = new Set([
+  // system/mail: text and id helpers (newMsgId only draws a random id)
+  "Mail.newMsgId",
+  "Mail.forwardBody",
+  "Mail.forwardSubject",
+  "Mail.fromText",
+  "Mail.isMailPubkey",
+  "Mail.relTime",
+  "Mail.replyBody",
+  "Mail.replySubject",
+  "Mail.shortPub",
+  // system/nostr: encoders, parsers and the built-in default lists (constants)
+  "Nostr.defaultRelays",
+  "Nostr.defaultBlossomServers",
+  "Nostr.encodeNpub",
+  "Nostr.decodeNpubOrHex",
+  "Nostr.parseNostrUri",
+  "Nostr.normalizeRelayUrl",
+  "Nostr.parseNip05",
+  "Nostr.mediaProxyUrl",
+  // net/chat, system/sharing: pure string/path predicates
+  "Chat.slugifyRoomName",
+  "Sharing.isReserved",
+]);
+
+const REFUSAL = "is not available in a design preview";
+const NO_STAND_IN = "has no stand-in in a design preview";
+const IMPL_GROUPS = new Set(["props", "statics", "methods", "staticProps", "constructors"]);
+
+/** `refuseUnfaked` for a binding that replaces a generated one. A fake that
+ *  starts from the real implementation (`stub(X, { ...real, … })`) leaves
+ *  every member it did not write answering with the REAL function: a
+ *  settings write, a fetch, a store seed. Each member that is still the very
+ *  function the generated binding has (and is no vetted pure helper) is
+ *  swapped for a refusal; the members the fake wrote itself are the fake. */
+function refuseSharedMembers(
+  own: ServiceBinding,
+  generated: readonly ServiceBinding[],
+): ServiceBinding {
+  const desc = own.desc;
+  if (desc.module.startsWith("std/")) return own;
+  const real = generated.find((b) => b.desc === desc)?.impl as object | undefined;
+  // A binding whose impl IS the generated one shares every member with it:
+  // all of them are refused (bar the pure helpers), not none.
+  if (!real) return own;
+  const walk = (impl: object, twin: object | undefined, path: string): object => {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(impl)) {
+      const at = path ? `${path}.${key}` : key;
+      const other = (twin as Record<string, unknown> | undefined)?.[key];
+      if (typeof value === "function") {
+        const member = at
+          .split(".")
+          .filter((part) => !IMPL_GROUPS.has(part))
+          .join(".");
+        out[key] =
+          value === other && !PURE_HELPERS.has(`${desc.name}.${member}`)
+            ? () => {
+                throw new Error(`${desc.name}.${member} ${REFUSAL}`);
+              }
+            : value;
+      } else if (value && typeof value === "object" && !Array.isArray(value)) {
+        out[key] = walk(value, other as object | undefined, at);
+      } else out[key] = value;
+    }
+    return out;
+  };
+  return { desc, impl: walk(own.impl as object, real, "") } as ServiceBinding;
+}
+
 /** The generated classes' host methods for one VM (JSON and binary): every
  *  generated module's adapter, plus the embedder's `hosts`. A host binding
  *  for the same descriptor as a generated one replaces it (a test's stub).
@@ -131,13 +230,30 @@ export async function stdlibBindings(
   } = {},
 ): Promise<HostBindings> {
   const vmRef = opts.vmRef;
-  const own = opts.hosts?.bindings ?? [];
-  const replaced = new Set(own.map((b) => b.desc));
   const { GENERATED_BINDINGS } = await import("./generated/host.ts");
+  const given = opts.hosts?.bindings ?? [];
+  const own = opts.hosts?.refuseUnfaked
+    ? given.map((b) => refuseSharedMembers(b, GENERATED_BINDINGS))
+    : given;
+  const replaced = new Set(own.map((b) => b.desc));
   const defaults: readonly ServiceBinding[] = GENERATED_BINDINGS.filter(
     (b) => !replaced.has(b.desc),
   );
+  const refused = opts.hosts?.refuseUnfaked
+    ? new Set<object>(defaults.filter((b) => refusedUnfaked(b.desc)).map((b) => b.desc))
+    : null;
+  // A fake that leaves a host member out would answer it with nothing (the
+  // VM reads that as "Invalid JSON"): say it has no stand-in instead.
+  const faked = opts.hosts?.refuseUnfaked
+    ? new Set<object>(own.filter((b) => !b.desc.module.startsWith("std/")).map((b) => b.desc))
+    : null;
   const bindings = bindHost([...defaults, ...own], {
+    ...(refused
+      ? {
+          refuse: (desc: object) => (refused.has(desc) ? REFUSAL : null),
+        }
+      : {}),
+    ...(faked ? { refuseOmitted: (desc: object) => (faked.has(desc) ? NO_STAND_IN : null) } : {}),
     ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
     ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),

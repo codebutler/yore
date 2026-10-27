@@ -2311,6 +2311,8 @@ A desktop icon. A name alone makes a small symbol tinted in the text colour; a s
 - `spec(_)` → `gui/pictures.Icon.spec` — `spec(value as String or GlyphComposite)`. Shows an icon, image or composite picture (null: none).
 - `inheritForeground()` → `gui/pictures.Icon.inheritForeground` — `inheritForeground()`. Tints the main symbol in the surrounding text colour.
 - `inheritForeground(_)` → `gui/pictures.Icon.inheritForeground` — `inheritForeground(value as Bool)`. Tints the main symbol in the surrounding text colour.
+- `pictureShadow()` → `gui/pictures.Icon.pictureShadow` — `pictureShadow()`. Changes the picture's shadow without replacing its artwork or badges.
+- `pictureShadow(_)` → `gui/pictures.Icon.pictureShadow` — `pictureShadow(value as Color)`. Changes the picture's shadow without replacing its artwork or badges.
 - `syncing(_)` → `gui/pictures.Icon.syncing` — `syncing(value as Bool)`. Shows or hides the syncing badge.
 
 ## Image (class is Widget, import "gui/pictures")

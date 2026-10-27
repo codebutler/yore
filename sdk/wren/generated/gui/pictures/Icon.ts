@@ -151,6 +151,12 @@ export const Icon = defineClass("Icon", {
       "Tints the main symbol in the surrounding text colour.",
       { fluent: true },
     ),
+    pictureShadow: method(
+      { value: t.optional(t.value(Color)) },
+      t.void,
+      "Changes the picture's shadow without replacing its artwork or badges.",
+      { fluent: true },
+    ),
     syncing: method({ value: t.bool }, t.void, "Shows or hides the syncing badge.", {
       fluent: true,
     }),

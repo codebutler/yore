@@ -5,6 +5,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 import { signal } from "../../../std/signal.ts";
 import type { Dispose } from "../../../platform/lifecycle.ts";
 import type { WindowFrameAuthoredGeometry } from "../../../platform/renderer/window-frame-contract.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 export interface WindowAnimationState {
   hideTimer: Dispose | null;
@@ -30,6 +31,8 @@ export function windowAnimationState(win: Window): WindowAnimationState {
       },
       set snapRegion(value) {
         region.set(value);
+        // The window keeps a tiled frame when its toolbar comes or goes.
+        windowSystem(win).setTiled(value !== null);
       },
     };
     states.set(win, state);

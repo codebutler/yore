@@ -515,6 +515,27 @@ test("rolling a window up and down keeps its size and its strip", () => {
   dispose();
 });
 
+test("a tiled window keeps its frame when the user hides or shows the strip", () => {
+  const { win, body, dispose } = skiaWindow();
+  win.toolbar(["bold"], { id: "main" });
+  // Snapped to the left half: the window system sizes the frame to the tile.
+  win.setGeometry({ left: 0, top: 0, width: 200, height: 300 });
+  windowSystem(win).setTiled(true);
+  const content = body().height;
+  win.setToolbarHidden(true);
+  expect(win.frame().height).toBe(300);
+  expect(body().height).toBeGreaterThan(content);
+  win.setToolbarHidden(false);
+  expect(win.frame().height).toBe(300);
+  expect(body().height).toBe(content);
+  // Untiled, the user's change keeps the content's size again.
+  windowSystem(win).setTiled(false);
+  win.setToolbarHidden(true);
+  expect(body().height).toBe(content);
+  expect(win.frame().height).toBeLessThan(300);
+  dispose();
+});
+
 test("a right-click on the strip is the window system's toolbar menu", () => {
   const renderer = new RecordingRenderer();
   const { win } = notes();

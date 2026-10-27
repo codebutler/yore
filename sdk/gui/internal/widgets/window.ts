@@ -327,6 +327,12 @@ export interface WindowSystem {
   } | null;
   /** Whether the window can roll up to its titlebar (it has a collapse button). */
   canCollapse(): boolean;
+  /**
+   * Says whether the window is tiled to a region of the desktop (snapped
+   * left, a quarter…). A tiled window, like a maximized one, keeps its frame
+   * when its toolbar comes or goes: the content takes the difference.
+   */
+  setTiled(tiled: boolean): Window;
   /** Opens the window's Command Palette, hung under `anchor` when one is
    *  given (the title pill's box). An open palette closes first. */
   openCommandPalette(request?: WindowCommandPaletteRequest): Window;
@@ -492,6 +498,10 @@ export class Window extends WindowBody {
           return decl ? { entries: decl.defaults, labels: decl.labels } : null;
         },
         canCollapse: () => windowCanCollapse(w.#frameOptions),
+        setTiled: (tiled) => {
+          w.#tiled = tiled;
+          return w;
+        },
         openCommandPalette: (request = {}) => w.#openPalette(request),
         closeCommandPalette: () => w.#closePalette(),
         commandPalette: () => w.#palette,
@@ -1362,7 +1372,10 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle !== "mounted" || this.#frame._root === null) return null;
     try {
       const state = this.frameState();
-      if (state.maximized || state.collapsed || this.#frameOptions.mobile) return null;
+      // Maximized, tiled or rolled up, the frame's size is the desktop's
+      // (or the titlebar's): it stays, and the content takes the difference.
+      if (state.maximized || this.#tiled || state.collapsed || this.#frameOptions.mobile)
+        return null;
       if (typeof this.authoredGeometry().height !== "number") return null;
       // No box to measure (a DOM window held display:none while minimized):
       // the content takes the difference.
@@ -1373,6 +1386,8 @@ export class Window extends WindowBody {
     }
   }
 
+  /** Whether the window is tiled to a region of the desktop (`setTiled`). */
+  #tiled = false;
   #paletteSearches: readonly PaletteSearch[] = [];
   #titlePill: WindowTitle | null = null;
   readonly #titleBlocks = new Set<() => boolean>();

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-state.ts";
 
 test("transient window policy lives on the semantic Window and resets with it", () => {
@@ -16,5 +17,20 @@ test("transient window policy lives on the semantic Window and resets with it", 
   expect(cancelled).toBe(1);
   expect(windowAnimationState(win)).toMatchObject({ animating: false, snapRegion: null });
   clearWindowAnimationState(win);
+  win.dispose();
+});
+
+test("tiling a window tells its frame, so a toolbar change keeps the tile", () => {
+  const win = new Window();
+  const told: boolean[] = [];
+  const system = windowSystem(win);
+  const setTiled = system.setTiled;
+  system.setTiled = (tiled) => {
+    told.push(tiled);
+    return setTiled(tiled);
+  };
+  windowAnimationState(win).snapRegion = "left";
+  windowAnimationState(win).snapRegion = null;
+  expect(told).toEqual([true, false]);
   win.dispose();
 });

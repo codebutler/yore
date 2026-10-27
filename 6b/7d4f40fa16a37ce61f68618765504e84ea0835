@@ -1,0 +1,57 @@
+sdk/wren/runtime/testing/spied-desktop.ts
+  s_b728a7805eb190::t_65e5991e91880d 1-62
+sdk/wren/runtime/testing/sandbox.ts
+  s_b728a7805eb190::t_5f8e6179903f85 1-55,60-64,69
+  s_b728a7805eb190::t_bc5682eb1637b2 56-59
+  s_b728a7805eb190::t_cd0724bc499a22 65-68
+sdk/gui/test-environment.ts
+  s_b728a7805eb190::t_abc94c4f2faf46 5,75,81-82
+sdk/wren/types.ts
+  s_b728a7805eb190::t_23b63b25383bbe 355-357
+sdk/gui/internal/sandbox-environment.ts
+  s_b728a7805eb190::t_3972cc711583ec 57-74,105,114
+  s_b728a7805eb190::t_fd7a3036ffad8b 1-56,75-104,106-113,115-128
+sdk/wren/stdlib.ts
+  s_b728a7805eb190::t_cd0724bc499a22 178
+  s_b728a7805eb190::t_f80ccd59189492 135-138,168-171,173-177
+  s_b728a7805eb190::t_a2e8b3c755dff0 139,302
+sdk/wren/runtime/testing/runner.test.ts
+  s_b728a7805eb190::t_e28cadd8d088e8 3363,3375,3378
+  s_b728a7805eb190::t_d8032a4b2e469c 26,3289-3362,3364-3374,3376-3377,3379-3411
+  s_b728a7805eb190::t_80d62ebd8a1548 3412
+sdk/wren/runtime/design-preview.test.ts
+  s_b728a7805eb190::t_194d91cebb49fb 18,341-351
+  s_b728a7805eb190::t_24bb2a6576ad1c 352-354
+sdk/wren/runtime/testing/program-host.ts
+  s_b728a7805eb190::t_cd0724bc499a22 615-617
+  s_b728a7805eb190::t_23b63b25383bbe 403-404
+  s_b728a7805eb190::t_d6efd31b03c447 142,584-614,632
+sdk/wren/runtime/testing/fakes.ts
+  s_b728a7805eb190::t_35c156530a1cb6 130-132,574
+sdk/wren/runtime/testing/runner.ts
+  s_b728a7805eb190::t_9094c4f5ee127f 81,314-316,522-524,558-560,627-629,922,939,1076,1088-1090
+sdk/wren/runtime/testing/program-host.test.ts
+  s_b728a7805eb190::t_636903f9628618 244-247,253,274
+  s_b728a7805eb190::t_9cce724e717eae 11-12,241-243,248-252,254-269,273,275-293
+  s_b728a7805eb190::t_cd0724bc499a22 270-272
+  s_b728a7805eb190::t_c25d3c1ca61826 294-296
+sdk/wren/stdlib.test.ts
+  s_b728a7805eb190::t_b728445264f95a 323,328-333,363
+  s_b728a7805eb190::t_a2e8b3c755dff0 12,365
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b7d4f40fa16a37ce61f68618765504e84ea0835",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

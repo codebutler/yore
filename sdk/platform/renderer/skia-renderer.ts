@@ -1411,6 +1411,21 @@ export class SkiaTree {
       this.#drawCachedPicture(canvas);
       return;
     }
+    const previousScene = (this.#pictureInputs as { scene?: number } | null)?.scene;
+    const bulkChange =
+      previousScene !== undefined && (this.scene.changesSince(previousScene)?.size ?? 0) > 128;
+    if (
+      bulkChange &&
+      this.cachedPicture &&
+      this.layout instanceof ThreadedSceneLayout &&
+      !this.layout.current
+    ) {
+      // New children have no shown layout yet. Present the last complete
+      // picture while the worker places them; a paint-time geometry read must
+      // not settle the entire scene synchronously.
+      this.#drawCachedPicture(canvas);
+      return;
+    }
     // A threaded window whose first layout has not landed draws nothing yet.
     if (!this.layout.has(this.scene.rootId)) return;
     const rect = this.layout.get(this.scene.rootId).rect;
@@ -1692,7 +1707,28 @@ export class SkiaTree {
         target.scale(scale, scale);
         target.translate(-origin.left, -origin.top);
         const drawnVariants = new Set<string>();
-        maskCache.collectAtlasVariants(drawnVariants, () => paint(target, undefined, true));
+        // A large structural edit invalidates the picture, but its thousands
+        // of offscreen children cannot affect pixels in this backing. Cull
+        // the re-recording against the backing's bounds using the new layout.
+        // The old picture's child index cannot be used: it predates inserts.
+        const cull: PaintCull | undefined = bulkChange
+          ? {
+              rect: {
+                left: origin.left,
+                top: origin.top,
+                right: origin.left + width / scale,
+                bottom: origin.top + height / scale,
+                width: width / scale,
+                height: height / scale,
+              },
+              extent: (id) => this.#paintExtent(id),
+            }
+          : undefined;
+        if (cull)
+          noteDamageDebug(this.scene.rootId, "bulk record cull", {
+            changed: this.scene.changesSince(previousScene!)?.size,
+          });
+        maskCache.collectAtlasVariants(drawnVariants, () => paint(target, cull, true));
         this.cachedPicture = backing.makeImageSnapshot();
         this.#pictureContext = context;
         this.#pictureStale = false;
@@ -3013,6 +3049,13 @@ export class SkiaTree {
     const key = `${this.#layoutRevision}/${this.scene.revision}/${offsets}`;
     const cached = this.#scrollMetrics.get(id);
     if (cached?.key === key) return cached.metrics;
+    // A worker layout may still show the previous generation after a bulk
+    // scene edit. Its scroll bounds are the ones the current picture shows;
+    // walking newly attached children would force a whole-scene synchronous
+    // fallback from the painter. The worker's answer bumps layoutRevision
+    // and refreshes these bounds before the new children are presented.
+    if (cached && this.layout instanceof ThreadedSceneLayout && !this.layout.current)
+      return cached.metrics;
     const metrics = Object.freeze(this.#measureScroll(id));
     if (this.#scrollMetrics.size > 256) this.#scrollMetrics.clear();
     this.#scrollMetrics.set(id, { key, metrics });
@@ -3041,6 +3084,9 @@ export class SkiaTree {
     // Project each descendant once. An axis stops at its own nested scroll
     // container, but the other axis may still need to visit its children.
     const visit = (childId: WidgetId, x: boolean, y: boolean) => {
+      // The scene can already contain children for an in-flight threaded
+      // layout. They are not paintable until that layout lands either.
+      if (!this.layout.has(childId)) return;
       const child = this.layout.get(childId);
       if (child.layout.hidden) return;
       // Transforms can extend scrollable overflow but cannot shrink its

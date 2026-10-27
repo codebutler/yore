@@ -156,3 +156,30 @@ test("a scroll in a threaded window tells visibility observers, though no layout
     surface.delete();
   }
 }, 60_000);
+
+test("painting newly attached scroll children waits for the layout worker", async () => {
+  const scroller = new Box().w(100).h(100).scroll().flexCol();
+  scroller.child(new Box().w(100).h(150).flexNone());
+  const { renderer, tree, mounted, text, surface } = mountWindow(scroller);
+  try {
+    await firstLayout(tree);
+    const before = tree.scrollMetrics(scroller.id).scrollHeight;
+    const added = new Box().w(100).h(150).flexNone();
+    scroller.child(added);
+    tree.flush();
+    const layout = tree.layout as ThreadedSceneLayout;
+    const settles = layout.stats.settles;
+    expect(layout.has(added.id)).toBe(false);
+    renderer.draw(tree);
+    expect(layout.stats.settles).toBe(settles);
+    expect(tree.scrollMetrics(scroller.id).scrollHeight).toBe(before);
+    for (let i = 0; i < 400 && !layout.has(added.id); i++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(layout.has(added.id)).toBe(true);
+    expect(tree.scrollMetrics(scroller.id).scrollHeight).toBeGreaterThan(before);
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);

@@ -670,7 +670,7 @@ export class WidgetNode {
   #fileDragSource: FileDragSource | null = null;
   /** While `replaceChildren` runs: its child-list and membership updates,
    *  done once at the end instead of once per insert and removal. */
-  #childBatch: { queued: boolean; membership: boolean } | null = null;
+  #childBatch: { queued: boolean; membership: boolean; admitted: Set<WidgetNode> } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
   #fileDropRevision = 0;
   #fileDragExport: FileDragSnapshot | FileDragRefusal | null = null;
@@ -1400,7 +1400,8 @@ export class WidgetNode {
     const oldRoot = child._root ?? child._detachedRoot;
     const newRoot = this._root;
     const destinationAttachmentGeneration = this._attachmentGeneration;
-    newRoot?.admitSubtrees([child]);
+    if (!this.#childBatch?.admitted.has(child) || (oldParent !== null && oldParent !== this))
+      newRoot?.admitSubtrees([child]);
     if (oldParent && oldParent !== this) {
       const oldAttachmentGeneration = child._attachmentGeneration;
       // Temporary migration boundary: legacy native controls preserve focus and
@@ -1464,26 +1465,29 @@ export class WidgetNode {
     if (!live(this)) return this;
     const keep = new Set(children);
     if (keep.size !== children.length) throw new Error("duplicate widget child");
+    // The list it already has: nothing moves, so nothing is queued or newly
+    // admitted (a Tree re-rendering its rows for a selection change).
+    if (
+      children.length === this.childNodes.length &&
+      children.every((child, index) => child === this.childNodes[index])
+    )
+      return this;
+    const incoming = children.filter((child) => child.parent !== this);
     if (this._root?.hasSnapshotAdmission()) {
       for (const child of children) {
         if (!live(child)) return this;
         if (child === this || child.contains(this)) throw new Error("widget cycle");
       }
       // Reject the complete proposed list before removing any accepted child.
-      this._root.admitSubtrees(children);
+      // Children already attached here were admitted on their first attach.
+      if (incoming.length) this._root.admitSubtrees(incoming);
     }
-    // The list it already has: nothing moves, so nothing is queued (a Tree
-    // re-rendering its rows for a selection change re-realized every row).
-    if (
-      children.length === this.childNodes.length &&
-      children.every((child, index) => child === this.childNodes[index])
-    )
-      return this;
     // One child-list patch and one membership pass for the whole list: per
     // insert, each walked the window's tree, which made an N-row rebuild
     // (a code outline on every keystroke) quadratic.
     const outer = this.#childBatch;
-    const batch = outer ?? { queued: false, membership: false };
+    const batch = outer ?? { queued: false, membership: false, admitted: new Set<WidgetNode>() };
+    for (const child of incoming) batch.admitted.add(child);
     this.#childBatch = batch;
     try {
       for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);

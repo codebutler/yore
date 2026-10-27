@@ -1,7 +1,7 @@
 // Wrench's side of the Wren language service (sdk/wren/language/) — pure,
 // bun-tested. What a Wrench project adds to the language: its forms' and
 // modules' code, the run-time object model (every control type, the Event
-// family), every control and menu item as the
+// family), every control, command and popup as the
 // member of its form it is at run time (M2: a getter on the form's run
 // class — `names` inside Book's code, `Forms.Book.names` anywhere else),
 // `Forms.<Name>` for each form, a form's handler names before they are
@@ -151,8 +151,9 @@ export function parseControlRef(ref: string): { formId: string; controlId: strin
   return m ? { formId: m[1]!, controlId: m[2]! } : null;
 }
 
-/** M2's naming rules for a rename the language service plans: a control or
- *  menu item is unique on its form (validateControlName); a form's or
+/** M2's naming rules for a rename the language service plans: a control,
+ *  command or popup is unique on its form, and a command or popup takes no
+ *  reserved toolbar word (validateControlName); a form's or
  *  module's class is a capitalized name unique in the project. `name` null
  *  asks whether the symbol can be renamed at all. */
 export function wrenchRenameRule(

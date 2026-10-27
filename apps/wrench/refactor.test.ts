@@ -129,6 +129,40 @@ describe("the designer's renames go through the engine", () => {
     expect(card.doc.get().commands.find((m) => m.id === id)!.handler).toBe("picked");
   });
 
+  test("a command or popup named in code is refused a reserved toolbar word; nothing changes", () => {
+    const { project, codeOf, service } = workspace(addressBook);
+    const card = project.storeOf("f_card")!;
+    const id = card.addCommand(null, 0)!;
+    const item = card.doc.get().commands.find((m) => m.id === id)!.name;
+    const popup = card.addPopup()!;
+    const menu = card.doc.get().popups.find((p) => p.id === popup)!.name;
+    card.setCode(
+      codeOf("f_card").replace(
+        "cancelButtonClick(e as PressSample(of Button)) { close() }",
+        `cancelButtonClick(e as PressSample(of Button)) { close() }\n  picked(e) { ${item}.checked = true }\n  menuOpen(e) { ${menu}.items() }`,
+      ),
+    );
+    const code = codeOf("f_card");
+    const reason = (name: string) =>
+      `${name} is a word toolbars and title lists use for rules and gaps.`;
+    for (const word of ["space", "separator"]) {
+      // The (Name) row / Outline F2 path…
+      expect(card.setCommandProp(id, "name", word)).toBe(reason(word));
+      expect(card.renamePopup(popup, word)).toBe(reason(word));
+      // …and a Code tab's F2 on a use: the plan is refused before any edit.
+      const at = code.indexOf(`${item}.checked`);
+      const line = code.slice(0, at).split("\n").length;
+      const col = at - code.lastIndexOf("\n", at - 1);
+      const plan = service.rename("f_card", { line, col }, word);
+      expect(plan.ok ? null : plan.error).toBe(reason(word));
+      expect(codeOf("f_card")).toBe(code);
+      expect(card.doc.get().commands.find((m) => m.id === id)!.name).toBe(item);
+      expect(card.doc.get().popups.find((p) => p.id === popup)!.name).toBe(menu);
+    }
+    // A control may still be called `space`: toolbars name commands only.
+    expect(card.renameObject("c_name", "space")).toBeNull();
+  });
+
   test("a popup's name goes through the engine: code follows, the popup's items stay", () => {
     const { project, codeOf } = workspace(addressBook);
     const card = project.storeOf("f_card")!;

@@ -23,6 +23,7 @@ import {
   DEFAULT_FORM_TOOLBAR,
   HANDLER_RE,
   RESERVED_COMMAND_NAMES,
+  reservedNameReason,
   commandParents,
   validateControlName,
   type CommandSpec,
@@ -185,8 +186,7 @@ export function suggestedCommandName(text: string, parentName: string | null): s
  *  Checked against the form's controls, its other commands and popups, and
  *  its code's members (names belong to the form). */
 export function validateCommandName(doc: FormDoc, id: string | null, name: string): string | null {
-  if (RESERVED_COMMAND_NAMES.has(name))
-    return `${name} is a word toolbars and title lists use for rules and gaps.`;
+  if (RESERVED_COMMAND_NAMES.has(name)) return reservedNameReason(name);
   return validateControlName(doc, name, id);
 }
 

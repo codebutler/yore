@@ -280,6 +280,11 @@ export const TOOLBAR_FILLERS: readonly string[] = ["separator", "space", "flexib
  *  them for rules and gaps. */
 export const RESERVED_COMMAND_NAMES: ReadonlySet<string> = new Set(["separator", "space"]);
 
+/** Why a command or popup cannot be named `name`, a reserved word. */
+export function reservedNameReason(name: string): string {
+  return `${name} is a word toolbars and title lists use for rules and gaps.`;
+}
+
 /** A form's toolbar arrangement: the entries are command names,
  *  `"separator"`, `"space"` or `"flexible-space"`. */
 export interface FormToolbarSpec {
@@ -379,8 +384,10 @@ export function controlNameShape(name: string): string | null {
 /** A readable reason `name` cannot name a control, command or popup on the form,
  *  or null when it is fine. Names belong to their form: another form may
  *  have a `button1` of its own. `selfId` is the control, command or popup being
- *  renamed (it may keep its own name). `members`: the form code's members,
- *  when the caller already has them. */
+ *  renamed (it may keep its own name); a command or popup may not take a
+ *  word toolbars and title lists reserve (`RESERVED_COMMAND_NAMES`), so every
+ *  rename path — the model's and the rename engine's — refuses it alike.
+ *  `members`: the form code's members, when the caller already has them. */
 export function validateControlName(
   doc: FormDoc,
   name: string,
@@ -389,6 +396,12 @@ export function validateControlName(
 ): string | null {
   const shape = controlNameShape(name);
   if (shape) return shape;
+  if (
+    RESERVED_COMMAND_NAMES.has(name) &&
+    selfId !== null &&
+    (doc.commands.some((c) => c.id === selfId) || doc.popups.some((p) => p.id === selfId))
+  )
+    return reservedNameReason(name);
   if (doc.controls.some((c) => c.name === name && c.id !== selfId))
     return `There is already a control named ${name} on ${doc.form.name}.`;
   if (doc.commands.some((c) => c.name === name && c.id !== selfId))

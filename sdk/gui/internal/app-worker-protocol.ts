@@ -35,6 +35,12 @@ import type { WindowKeyInfo } from "../widget-kernel.ts";
 /** Main's handle for one of the app's windows; the worker never holds the Window. */
 export type WindowRef = number;
 
+/** One relayed event with the route main captured for it. */
+export interface RelayedEvent {
+  readonly event: WidgetEvent;
+  readonly route: readonly RouteEntry[];
+}
+
 /** One node on an event's route, root first: the worker's id and the
  *  attachment generation main mirrored for it (§ 3). */
 export interface RouteEntry {
@@ -177,14 +183,16 @@ export type MainMessage =
       readonly entry: string;
       readonly environment: InitEnvironment;
     }
-  /** An immutable widget event, posted ONCE per kernel dispatch with the
-   *  route main captured (root → target); the worker propagates it (§ 2.2). */
+  /** The immutable widget events main dispatched in one task, each ONCE per
+   *  kernel dispatch with the route main captured (root → target); the worker
+   *  propagates each (§ 2.2), then flushes once. A task's events travel
+   *  together: a viewport's hundreds of visibility entries would otherwise be
+   *  as many flushes, patch batches and acks. */
   | {
       readonly seq: number;
-      readonly kind: "event";
+      readonly kind: "events";
       readonly window: WindowRef;
-      readonly event: WidgetEvent;
-      readonly route: readonly RouteEntry[];
+      readonly events: readonly RelayedEvent[];
     }
   /** A key the window led, as the Window's own `onKey` hears it. */
   | {

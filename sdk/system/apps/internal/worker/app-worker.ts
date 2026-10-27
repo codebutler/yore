@@ -381,11 +381,13 @@ function handleMessage(message: MainMessage): void {
       else waiting.resolve(message.result);
       return;
     }
-    case "event": {
+    case "events": {
       const remote = windows.get(message.window);
       const started = wallMs();
       let response: WidgetEventResponse = { type: "ignored" };
-      if (remote) response = remote.root.deliverEvent(message.event, message.route);
+      if (remote)
+        for (const { event, route } of message.events)
+          response = remote.root.deliverEvent(event, route);
       remote?.root.flush();
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;
@@ -430,6 +432,8 @@ function handleMessage(message: MainMessage): void {
       for (const remote of windows.values()) remote.root.acked(message.handled);
       return;
     case "result":
+      for (const remote of windows.values())
+        if (remote.root.applyResult(message.to, message.result)) return;
       return;
   }
 }

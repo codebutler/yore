@@ -204,6 +204,13 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     .alignContent("start")
     .justify("start")
     .containLayout();
+  // The grid's width, kept from its own resize samples: the keyboard's column
+  // count reads it, so it is right from the first frame wherever the program
+  // runs (a worker answers a measure from the last sample it heard).
+  let gridWidth = 0;
+  grid.onResize((e) => {
+    if (e.id === grid.id) gridWidth = e.width;
+  });
   scrollPane.child(grid);
   scrollPane.child(
     new EmptyState(undefined, { variant: "padded-overlay" })
@@ -294,10 +301,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   function navGrid(step: "left" | "right" | "up" | "down" | "home" | "end"): void {
     const list = visible.get();
     if (!list.length) return;
-    const cols = Math.max(
-      1,
-      Math.floor((grid.measure().width + TILE_GAP) / (TILE_SIZE + TILE_GAP)),
-    );
+    const cols = Math.max(1, Math.floor((gridWidth + TILE_GAP) / (TILE_SIZE + TILE_GAP)));
     const sel = activeSelection.get();
     let idx = sel ? list.findIndex((p) => p.set.id === sel.setId && p.file === sel.file) : -1;
     if (idx < 0) {

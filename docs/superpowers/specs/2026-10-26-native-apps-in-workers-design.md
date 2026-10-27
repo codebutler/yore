@@ -284,8 +284,11 @@ type MainMessage =
   // An immutable widget event, posted ONCE per kernel dispatch with the route
   // main captured (root → target) and each node's attachment generation; the
   // worker propagates it along its own tree (§ 2.2, § 3).
-  | { seq: number; kind: "event"; window: WindowRef; event: WidgetEvent;
-      route: readonly { id: WidgetId; generation: number }[]; serial?: number }
+  | { seq: number; kind: "events"; window: WindowRef;
+      events: readonly { event: WidgetEvent;
+        route: readonly { id: WidgetId; generation: number }[] }[] }
+  // One task's events travel together (§ 13): the worker delivers each in
+  // order and flushes once.
   // Accepted control state, from main's controllers, before any event it
   // caused (§ 4.5): a checkbox toggled by its native peer, its radio peers.
   | { seq: number; kind: "control"; window: WindowRef; revision: number;
@@ -955,6 +958,59 @@ The protocol and the migration landed as designed, with these findings:
   had matched (2.0 against 2.1). Skia is therefore still outside § 8.2 by
   ~2 ms at the median, frame-bound: the press schedules a frame and the
   reply, 0.3 ms behind, waits it out when the frame runs first.
+- **One task's relayed events travel as one message (Glyphs, #2013).** The
+  second app has 2,477 tiles, each with a visibility observer. Relaying
+  every event as its own message made opening the window ~5,000 messages
+  (2,484 `event`, each answered by a one-patch batch and an ack) and a hop
+  of 939 ms median. The `event` message is now `events`: main collects the
+  events it dispatches in one task and posts them together; the worker
+  delivers each along its tree in order and flushes once. The batch
+  boundary is a message port's task, not a microtask: the browser runs a
+  microtask checkpoint after every callback, so a microtask flush ran
+  between one observer's callback and the next and batched nothing. After:
+  18 messages to open, 4 of them `events`. The instrument counts messages
+  by kind each way (`kindsIn` / `kindsOut` in `yoreAppWorkers.dump()`),
+  which is what made the storm's shape legible.
+- **Reads are mirrored where a target needs them.** `measure` /
+  `measure-layout` answer from a mirror of the rects main has reported for
+  that widget: an unknown one answers the zero rect and posts a read, main
+  answers with a `result` and declares a resize observation on the widget
+  so later sizes keep arriving. Glyphs' keyboard navigation no longer
+  measures at all: the grid keeps its width from its own resize samples,
+  which is right from the first frame on either thread.
+- **Glyphs measured before the incremental Skia layout change (#2021).** Forty tile clicks and
+  twenty page scrolls, worker against main, load 10–18. DOM: click → change
+  12.1 / 27.8 ms (p50 / p95) against 11.0 / 13.7; scroll → every in-view
+  tile hydrated 519 / 930 against 622 / 970; hop 1.5 ms median. The p95
+  is a reply landing behind a 156-tile hydration apply (up to 133 ms on
+  main, the same work main does in the control's observer callbacks). Skia:
+  click → change 216 / 236 against 100 / 116; hop 49 ms median with 41 ms
+  of it queue wait. A Glyphs click on Skia pays the 2,477-node relayout
+  inside the apply (≈ 98 ms) on either thread; in the worker the press has
+  also scheduled a 40 ms frame the reply waits out, and the apply then
+  relays out again. Both are the levers named above (press frame, synchronous
+  full relayout), not the protocol, and both grow with the scene. These
+  numbers describe the pre-#2021 renderer; they are not the current Skia
+  baseline.
+- **Recheck on `46db54618` (#2021), after rebasing.** Chrome 155, 10 cores,
+  dpr 1, software GL, host load 16–34; 20 clicks and five page scrolls in
+  each mode. DOM click → change (p50 / p95): main 12.3 / 18.2 ms, worker
+  23.6 / 31.1 ms; scroll → hydrated: main 475 / 687 ms, worker 710 / 1387 ms.
+  Skia click → change: main 79.3 / 88.1 ms, worker 118.1 / 253.9 ms; scroll:
+  main 329 / 551 ms, worker 737 / 876 ms. Worker hop p50 was 2.6 ms on DOM
+  (2.1 ms queue wait) and 43.7 ms on Skia (37.1 ms queue wait). The longest
+  observed main tasks were 95 / 161 ms for DOM main / worker and 209 / 77 ms
+  for Skia main / worker. Worst 16 ms timer-heartbeat gaps were 530 / 700 ms
+  on DOM and 784 / 618 ms on Skia; the gaps above the longest tasks show host
+  scheduling noise, so this one pair cannot establish a stable DOM median
+  penalty. The Skia worker is still far outside § 8.2. #2021 changed the
+  layout path, so the earlier full-relayout attribution cannot simply be
+  carried forward; the current instrument still records 37.1 ms median
+  queue wait and a 55 ms worst shadow apply.
+- **Minimize does not park** — on either thread. Glyphs parks on `onHide`,
+  which `toolkitApp` fires for `hide`, not for a minimize; after minimize →
+  restore the tiles stay blank in both modes until the grid is scrolled
+  (the observers do not re-fire). Pre-existing, outside this epic.
 - **Not in this cut:** the dialog, menu, tray, bus and audio proxies (§ 6),
   `catalog.list()` and `lifecycle.onSuspend` mirrors, `files.watch`, held
   defaults (§ 5.3's "held" rows — every hook is declared or async in Tips),

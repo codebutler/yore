@@ -83,6 +83,9 @@ export interface AppWorkerStats {
   messagesOut: number;
   bytesIn: number;
   bytesOut: number;
+  /** Messages by kind, each way: which traffic dominates when a count is high. */
+  readonly kindsIn: Record<string, number>;
+  readonly kindsOut: Record<string, number>;
   /** Worker flush → main applied, per patches message, in ms; the last
    *  `SAMPLE_HISTORY` only. */
   readonly hops: number[];
@@ -137,6 +140,8 @@ const registry: Registry = {
         messagesOut: s.messagesOut,
         bytesIn: s.bytesIn,
         bytesOut: s.bytesOut,
+        kindsIn: { ...s.kindsIn },
+        kindsOut: { ...s.kindsOut },
         hops: s.hops.length,
         hopMedianMs: quantile(s.hops, 0.5),
         hopP95Ms: quantile(s.hops, 0.95),
@@ -182,6 +187,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     messagesOut: 0,
     bytesIn: 0,
     bytesOut: 0,
+    kindsIn: {},
+    kindsOut: {},
     hops: [],
     eventHops: [],
     queueWaits: [],
@@ -209,11 +216,12 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     const full = { ...message, seq: next } as MainMessage;
     worker.postMessage(full);
     stats.messagesOut++;
+    stats.kindsOut[full.kind] = (stats.kindsOut[full.kind] ?? 0) + 1;
     if (debug) {
       stats.bytesOut += sizeOf(full);
       dbg("main →", full.kind, next);
     }
-    if (full.kind === "event") sentEvents.set(next, wallMs());
+    if (full.kind === "events") sentEvents.set(next, wallMs());
     return next;
   };
 
@@ -441,6 +449,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
 
   const handle = (message: WorkerMessage): void => {
     stats.messagesIn++;
+    stats.kindsIn[message.kind] = (stats.kindsIn[message.kind] ?? 0) + 1;
     if (debug) {
       stats.bytesIn += sizeOf(message);
       dbg("← worker", message.kind, message.seq);
@@ -465,7 +474,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         return;
       }
       case "command":
-        shadows.get(message.window)?.applyCommand(message.command);
+        shadows.get(message.window)?.applyCommand(message.command, message.seq);
         return;
       case "frame":
         shadows.get(message.window)?.applyFrameCommand(message.command);

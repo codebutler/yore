@@ -10,4 +10,6 @@ export const manifest = {
   keywords: ["icons", "glyphs", "character map", "symbols", "emoji", "pictograms"],
   help: "apps/glyphs/help.md",
   module: () => import("./index.ts"),
+  // The program runs in its own worker (#2013): main keeps the window.
+  worker: new URL("./index.ts", import.meta.url).href,
 };

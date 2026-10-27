@@ -13,6 +13,7 @@
 // for a frame-only node is dropped.
 
 import type {
+  Rect,
   RenderCommand,
   RenderPatch,
   RenderResult,
@@ -106,6 +107,11 @@ export class RemoteRoot implements WidgetRoot {
   #stopped = false;
   #detach: Dispose | null = null;
   #readyWaiters = new Map<number, Array<() => void>>();
+  /** The measure mirror (§ 4.4): each widget's last known rect, from main's
+   *  answer to a read and from every `resize` event after it. */
+  readonly #rects = new Map<WidgetId, Rect>();
+  /** Reads posted to main whose answer is still due, by their seq. */
+  readonly #reads = new Map<number, { id: WidgetId; kind: "measure" | "measure-layout" }>();
   #lastSeq = 0;
   /** The highest patches `seq` main has applied: readiness asked after it
    *  settles at once instead of waiting for an ack that never comes. */
@@ -175,6 +181,8 @@ export class RemoteRoot implements WidgetRoot {
     this.#coalesced.clear();
     this.#ordered = [];
     this.#childrenSources.clear();
+    this.#rects.clear();
+    this.#reads.clear();
     for (const waiters of this.#readyWaiters.values()) for (const resolve of waiters) resolve();
     this.#readyWaiters.clear();
     this.#detach?.();
@@ -211,6 +219,15 @@ export class RemoteRoot implements WidgetRoot {
     }
   }
 
+  /** Main answered a read posted as `to`: the mirror takes it. */
+  applyResult(to: number, result: RenderResult): boolean {
+    const read = this.#reads.get(to);
+    if (!read) return false;
+    this.#reads.delete(to);
+    if (result.type === "rect") this.#rects.set(read.id, result.rect);
+    return true;
+  }
+
   /** Main applied the batch posted as `seq`: readiness waiters settle. */
   acked(seq: number): void {
     if (seq > this.#lastAcked) this.#lastAcked = seq;
@@ -233,6 +250,19 @@ export class RemoteRoot implements WidgetRoot {
    *  does. Rejected when the route no longer describes the tree (§ 3). */
   deliverEvent(event: WidgetEvent, route: readonly RouteEntry[]): WidgetEventResponse {
     if (this.#stopped || route.length === 0) return { type: "ignored" };
+    if (event.type === "resize") {
+      const known = this.#rects.get(event.id);
+      const left = known?.left ?? 0;
+      const top = known?.top ?? 0;
+      this.#rects.set(event.id, {
+        left,
+        top,
+        right: left + event.width,
+        bottom: top + event.height,
+        width: event.width,
+        height: event.height,
+      });
+    }
     const path: WidgetNode[] = [];
     const target = this.#find(event.id);
     if (!target || target.lifecycle !== "mounted") return { type: "ignored" };
@@ -425,14 +455,20 @@ export class RemoteRoot implements WidgetRoot {
       return { type: "none" };
     }
     if (this.#frameOnly.has(command.id)) return { type: "none" };
-    if (
-      command.type === "measure" ||
-      command.type === "measure-layout" ||
-      command.type === "scroll-metrics" ||
-      command.type === "read-text-selection"
-    ) {
-      // A read is answered from the mirror once a migrated app proves the
-      // need (§ 4.4); none of the first targets measures.
+    if (command.type === "measure" || command.type === "measure-layout") {
+      // Answered from the mirror (§ 4.4): as fresh as the last answer or
+      // `resize` event. A first read has no sample yet: it answers an empty
+      // rect, posts the read, and main declares `resize` on the shadow so
+      // every later read is current (an app that needs the first one right
+      // keeps its own `onResize`, as Glyphs does).
+      const known = this.#rects.get(command.id);
+      const seq = this.#post({ kind: "command", window: this.window, command });
+      this.#reads.set(seq, { id: command.id, kind: command.type });
+      if (known) return { type: "rect", rect: known };
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "read before any sample", command.type, command.id);
+      return { type: "rect", rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } };
+    }
+    if (command.type === "scroll-metrics" || command.type === "read-text-selection") {
       flagLog(APP_WORKER_DEBUG, "apps-worker", "unanswered read", command.type, command.id);
       return { type: "none" };
     }

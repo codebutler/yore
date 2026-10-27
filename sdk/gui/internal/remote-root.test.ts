@@ -94,7 +94,7 @@ function harness(frame = CALC_FRAME_OPTIONS): Harness {
         shadow.apply(data.batch, data.controlRevision, data.seq);
         break;
       case "command":
-        shadow.applyCommand(data.command);
+        shadow.applyCommand(data.command, data.seq);
         break;
       case "frame":
         shadow.applyFrameCommand(data.command);
@@ -109,8 +109,8 @@ function harness(frame = CALC_FRAME_OPTIONS): Harness {
     inFlight--;
     log.push(`worker<-${data.kind}`);
     switch (data.kind) {
-      case "event":
-        root.deliverEvent(data.event, data.route);
+      case "events":
+        for (const { event, route } of data.events) root.deliverEvent(event, route);
         break;
       case "window-key":
         root.deliverWindowKey(data.sample);
@@ -123,6 +123,9 @@ function harness(frame = CALC_FRAME_OPTIONS): Harness {
         break;
       case "ack":
         root.acked(data.handled);
+        break;
+      case "result":
+        root.applyResult(data.to, data.result);
         break;
     }
   };
@@ -199,7 +202,7 @@ test("the shadow of Calc's view is the tree a direct mount builds, and a relayed
   expect(engine.display.get()).toBe("7");
   const display = find(h.remote, (n) => n.kind === "text" && n.state.content.text === "7")!;
   expect(h.shadowOf(display.id).state.content.text).toBe("7");
-  expect(h.log.filter((line) => line === "worker<-event")).toHaveLength(1);
+  expect(h.log.filter((line) => line === "worker<-events")).toHaveLength(1);
   // The patch reached the renderer: the last recorded batch carries the text.
   const last = h.renderer.batches.at(-1)!;
   expect(last.some((p) => p.type === "content" && p.changes.text === "7")).toBe(true);
@@ -406,5 +409,59 @@ test("readiness asked after the last batch was acknowledged settles at once", as
     new Promise((resolve) => setTimeout(() => resolve("timeout"), 300)),
   ]);
   expect(outcome).toBe("ready");
+  h.dispose();
+});
+
+test("a measure is answered from the mirror: empty first, then main's answer, then each resize", async () => {
+  const h = harness({ name: "measure" });
+  const grid = new Box();
+  h.remote.child(grid);
+  await h.settle();
+  // Nothing known yet: an empty rect, and the read goes to main.
+  expect(grid.measure().width).toBe(0);
+  h.renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 10, top: 20, right: 310, bottom: 220, width: 300, height: 200 },
+  });
+  await h.settle();
+  expect(grid.measure()).toEqual({
+    left: 10,
+    top: 20,
+    right: 310,
+    bottom: 220,
+    width: 300,
+    height: 200,
+  });
+  // Main declared `resize` on the shadow; the next size change is relayed
+  // and the mirror follows it.
+  const shadowGrid = h.shadowOf(grid.id);
+  expect(shadowGrid.state.interactions.resize).toBe(true);
+  h.emit({ type: "resize", id: shadowGrid.id, width: 480, height: 200 });
+  await h.settle();
+  expect(grid.measure().width).toBe(480);
+  expect(grid.measure().left).toBe(10);
+  h.dispose();
+});
+
+test("events dispatched in one task travel as one message and one flush", async () => {
+  const h = harness();
+  const engine = new Engine();
+  mountCalc(h.remote, engine);
+  await h.settle();
+  const digit = (text: string) => {
+    const node = find(h.remote, (n) => n.kind === "button" && n.state.content.text === text)!;
+    return h.shadowOf(node.id);
+  };
+  const before = h.log.length;
+  // Three presses in one task (a viewport's visibility entries are hundreds):
+  // one `events` message, one flush carrying the final display.
+  h.emit(press(digit("1").id));
+  h.emit(press(digit("2").id));
+  h.emit(press(digit("3").id));
+  await h.settle();
+  expect(engine.display.get()).toBe("123");
+  const since = h.log.slice(before);
+  expect(since.filter((line) => line === "worker<-events")).toHaveLength(1);
+  expect(since.filter((line) => line === "main<-patches")).toHaveLength(1);
   h.dispose();
 });

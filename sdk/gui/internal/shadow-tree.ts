@@ -20,6 +20,7 @@ import type {
   ControlState,
   InteractionState,
   RenderCommand,
+  RenderResult,
   RenderSnapshot,
   SemanticsState,
   WidgetEvent,
@@ -39,6 +40,7 @@ import {
   wallMs,
   type FrameMirror,
   type MainMessage,
+  type RelayedEvent,
   type RemoteFrameCommand,
   type RouteEntry,
   type Unsequenced,
@@ -128,6 +130,25 @@ interface SentControl {
   value?: string;
 }
 
+/** Runs `fn` in a task of its own right after the current one: a message
+ *  port's task, which (unlike a timer) is not clamped and (unlike a microtask)
+ *  waits for every callback the current task still has to run. */
+const afterTask = (() => {
+  let channel: MessageChannel | null = null;
+  const queue: Array<() => void> = [];
+  return (fn: () => void): void => {
+    queue.push(fn);
+    if (queue.length > 1) return;
+    if (!channel) {
+      channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        for (const run of queue.splice(0)) run();
+      };
+    }
+    channel.port2.postMessage(null);
+  };
+})();
+
 export class ShadowTree {
   readonly window: Window;
   readonly ref: WindowRef;
@@ -144,6 +165,9 @@ export class ShadowTree {
   readonly #accepted = new Map<WidgetId, number>();
   #controlRevision = 0;
   #chords: Chord[] = [];
+  /** Events relayed in the current task, posted together at its end. */
+  #pendingEvents: RelayedEvent[] = [];
+  #eventsScheduled = false;
   #contentId: WidgetId | null = null;
   #disposed = false;
   readonly #cleanups: Dispose[] = [];
@@ -177,6 +201,7 @@ export class ShadowTree {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#pendingEvents = [];
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this.#byWorker.clear();
     this.#byMain.clear();
@@ -444,10 +469,27 @@ export class ShadowTree {
           return mapped === undefined ? [] : [mapped];
         }),
       };
-    this.#post({ kind: "event", window: this.ref, event: relayed, route });
+    this.#pendingEvents.push({ event: relayed, route });
+    if (!this.#eventsScheduled) {
+      this.#eventsScheduled = true;
+      // A task boundary, not a microtask: the browser runs a microtask
+      // checkpoint after EVERY callback, so one task's 469 intersection
+      // observers (Glyphs' tiles) would each flush their own message.
+      afterTask(() => this.#postEvents());
+    }
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main relay", event.type, workerId);
     // Async with default (§ 5.1): main's own policy decides the default.
     return undefined;
+  }
+
+  /** The task's relayed events, as one message: the worker delivers them in
+   *  order and flushes once. */
+  #postEvents(): void {
+    this.#eventsScheduled = false;
+    if (this.#disposed || !this.#pendingEvents.length) return;
+    const events = this.#pendingEvents;
+    this.#pendingEvents = [];
+    this.#post({ kind: "events", window: this.ref, events });
   }
 
   /** Post every control whose accepted state differs from what the worker
@@ -557,12 +599,30 @@ export class ShadowTree {
     }
   }
 
-  /** A renderer command the worker's node sent. */
-  applyCommand(command: RenderCommand): void {
+  /** A renderer command the worker's node sent; a read is answered as a
+   *  `result` for `seq`, and the shadow starts reporting the widget's size so
+   *  the worker's mirror stays current (§ 4.4). */
+  applyCommand(command: RenderCommand, seq: number): void {
     if (this.#disposed) return;
     const node = this.#byWorker.get(command.id);
     if (!node) return;
     switch (command.type) {
+      case "measure":
+      case "measure-layout": {
+        let result: RenderResult = { type: "none" };
+        try {
+          const rect = command.type === "measure" ? node.measure() : node.measureLayout();
+          result = { type: "rect", rect };
+        } catch (error) {
+          flagLog(APP_WORKER_DEBUG, "apps-worker", "read failed", command.type, String(error));
+        }
+        if (!widgetKernel(node).state.interactions.resize) {
+          widgetKernel(node).interactions({ resize: true });
+          this.#relay("resize");
+        }
+        this.#post({ kind: "result", to: seq, result });
+        break;
+      }
       case "focus":
         node.focus(command.preventScroll);
         break;

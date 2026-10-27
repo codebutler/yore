@@ -1,0 +1,26 @@
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_07c00d5728a11f 1827,1829,1867-1878,1882-1918
+  s_bc36baa8c3f452::t_8a63305b5f7423 1879-1881
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_bb81ea30759b0e 220
+  s_bc36baa8c3f452::t_774a6ffc799db9 217-218
+sdk/platform/renderer/skia-damage-repaint.test.ts
+  s_bc36baa8c3f452::t_9ee84d99d11db8 147-161
+  s_bc36baa8c3f452::t_b2d70ecf30cd52 61-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "627dc5b6b86277df31d0222e4c59f761107ed92c",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

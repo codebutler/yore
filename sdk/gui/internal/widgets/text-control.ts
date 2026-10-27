@@ -183,6 +183,7 @@ export class TextControl extends Widget {
    * @wren-design
    */
   value(value: string): this {
+    if (value !== this.getValue()) this._root?.textProgramValue(this.id, value);
     this.control({ value });
     textEditsChanged(this);
     return this;
@@ -305,7 +306,9 @@ export class TextControl extends Widget {
    * DOM's) does not keep it in its own undo history.
    */
   editValue(value: string, start: number, end = start): this {
-    this.value(value).setSelectionRange(start, end);
+    this.control({ value });
+    textEditsChanged(this);
+    this.setSelectionRange(start, end);
     this._root?.textUserEdit(this.id);
     for (const handler of this.#inputHandlers) handler(value);
     return this;

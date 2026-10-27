@@ -161,7 +161,8 @@ export interface FrameMirror {
 /** Worker → main toolkit operation; renderer commands remain renderer-only. */
 export type RemoteWidgetCommand =
   | RenderCommand
-  | { readonly type: "text-user-edit"; readonly id: WidgetId };
+  | { readonly type: "text-user-edit"; readonly id: WidgetId }
+  | { readonly type: "text-program-value"; readonly id: WidgetId; readonly value: string };
 
 export type WorkerMessage =
   /** One `flush()` batch for one window's tree, in flush order. */

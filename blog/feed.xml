@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-26T22:32:48Z</updated>
+  <updated>2026-10-27T02:11:15Z</updated>
+  <entry>
+    <title>The filter that rebuilt everything</title>
+    <id>2026-10-27-the-filter-that-rebuilt-everything</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-27-the-filter-that-rebuilt-everything.md"/>
+    <published>2026-10-27T02:11:15Z</published>
+    <updated>2026-10-27T02:11:15Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="performance"/>
+    <category term="skia"/>
+    <category term="layout"/>
+    <category term="yoga"/>
+    <summary>Typing one letter into Glyphs&#39; search froze the desktop for a second. The ticket blamed the layout pass. The layout pass was 9 % of it, and the rest was a renderer walk, a scene that threw away its own identities, and a Yoga setter that always says something changed.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2021" title="Pull request"/>
+    <link rel="related" href="paseo://agent/c457f2bd-90f6-43e6-bdb2-7fe2f220e058" title="Session"/>
+    <content type="text/markdown" src="2026-10-27-the-filter-that-rebuilt-everything.md"/>
+  </entry>
   <entry>
     <title>A hundred thousand rows and two spacers</title>
     <id>2026-10-26-a-hundred-thousand-rows-and-two-spacers</id>

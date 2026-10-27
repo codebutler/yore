@@ -361,10 +361,12 @@ export class ThreadedSceneLayout implements LaidOutScene {
     const scrollExtents: [WidgetId, { width: number; height: number }][] = [];
     const imageSizes: [WidgetId, { width: number; height: number }][] = [];
     const scroll = new Map<WidgetId, { left: number; top: number }>();
-    this.#scene.walk((node) => {
-      const id = node.id;
-      const context = environment.interaction?.(id);
-      if (!NO_INTERACTION(context)) interaction.push([id, context!]);
+    const ask = (id: WidgetId, interacts: boolean, measured: boolean) => {
+      if (interacts) {
+        const context = environment.interaction?.(id);
+        if (!NO_INTERACTION(context)) interaction.push([id, context!]);
+      }
+      if (!measured) return;
       const extent = environment.scrollExtent?.(id);
       if (extent) scrollExtents.push([id, extent]);
       const image = environment.imageSize?.(id);
@@ -372,7 +374,17 @@ export class ThreadedSceneLayout implements LaidOutScene {
       const offset = environment.scrollOffset?.(id);
       if (offset && (offset.left !== 0 || offset.top !== 0))
         scroll.set(id, { left: offset.left, top: offset.top });
-    });
+    };
+    const changes = environment.changes;
+    if (changes) {
+      // Only the nodes the environment says may answer: no walk of the scene
+      // per flush (#2014). Sorted, so one set of answers is one request.
+      const attached = (id: WidgetId) => this.#attached(id);
+      const byId = (a: WidgetId, b: WidgetId) => a - b;
+      for (const id of [...changes.unrested].filter(attached).sort(byId)) ask(id, true, false);
+      for (const id of [...changes.measuredOutside].filter(attached).sort(byId))
+        ask(id, false, true);
+    } else this.#scene.walk((node) => ask(node.id, true, true));
     if (!plainEqual([...scroll], [...this.#scroll])) {
       this.#scroll = scroll;
       this.#placed.clear();

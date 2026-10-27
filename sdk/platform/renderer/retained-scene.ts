@@ -34,12 +34,62 @@ function copyState(state: WidgetState): WidgetState {
   };
 }
 
+/** Whether a snapshot's state holds the values a node already has. Content
+ *  can carry large payloads (pixels, documents): each value must be the same
+ *  one. The other states are small plain values, compared structurally. */
+function sameState(current: WidgetState, next: WidgetState): boolean {
+  if (
+    !plainEqual(current.layout, next.layout) ||
+    !plainEqual(current.paint, next.paint) ||
+    !plainEqual(current.control, next.control) ||
+    !plainEqual(current.semantics, next.semantics) ||
+    !plainEqual(current.interactions, next.interactions)
+  )
+    return false;
+  // An `undefined` value counts as absent, as plainEqual has it.
+  const a = current.content as Readonly<Record<string, unknown>>,
+    b = next.content as Readonly<Record<string, unknown>>;
+  let count = 0;
+  for (const key in b) {
+    if (b[key] === undefined) continue;
+    count++;
+    // The scene keeps its own copy of a paper appearance (copyState).
+    if (key === "windowPaper" ? !plainEqual(a[key], b[key]) : !Object.is(a[key], b[key]))
+      return false;
+  }
+  for (const key in a) if (a[key] !== undefined) count--;
+  return count === 0;
+}
+
+/** A node whose child list changed, and every child that came or went. A
+ *  child that only kept its place is not touched by the change. */
+function touchedChildren(
+  touched: Set<WidgetId>,
+  id: WidgetId,
+  before: readonly WidgetId[],
+  after: readonly WidgetId[],
+): void {
+  touched.add(id);
+  const kept = new Set(after);
+  for (const child of before) if (!kept.delete(child)) touched.add(child);
+  for (const child of kept) touched.add(child);
+}
+
+function sameIds(a: readonly WidgetId[], b: readonly RenderSnapshot[]): boolean {
+  return a.length === b.length && b.every((child, index) => a[index] === child.id);
+}
+
 /** Owned semantic scene shared by layout, paint, and input. No native handles. */
 export class RetainedScene {
   readonly #nodes = new Map<WidgetId, MutableNode>();
   #disposed = false;
   #revision = 0;
   #structureRevision = 0;
+  /** What each changing batch touched, by the revision it made (#2014). */
+  readonly #log: { readonly revision: number; readonly ids: readonly WidgetId[] }[] = [];
+  #logged = 0;
+  /** What the batch being applied touched so far. */
+  #touched: Set<WidgetId> | null = null;
   readonly #appliedListeners = new Set<(patches: readonly RenderPatch[]) => void>();
   readonly rootId: WidgetId;
 
@@ -62,6 +112,23 @@ export class RetainedScene {
    *  (children, release, dispose): what a layout's box tree mirrors. */
   get structureRevision(): number {
     return this.#structureRevision;
+  }
+
+  /**
+   * Every node a batch since `revision` touched: its state or child list
+   * changed, it was added, moved, released or disposed, or a child of it
+   * was. Null when the log no longer reaches back that far. A layout reads
+   * it to visit only what changed rather than walk the whole scene (#2014).
+   */
+  changesSince(revision: number): ReadonlySet<WidgetId> | null {
+    this.#assertLive();
+    if (revision === this.#revision) return new Set();
+    const first = this.#log[0];
+    if (revision > this.#revision || !first || first.revision > revision + 1) return null;
+    const changed = new Set<WidgetId>();
+    for (const entry of this.#log)
+      if (entry.revision > revision) for (const id of entry.ids) changed.add(id);
+    return changed;
   }
 
   get(id: WidgetId): SceneNode {
@@ -116,6 +183,7 @@ export class RetainedScene {
 
   #detach(node: MutableNode): void {
     if (node.parent !== null) {
+      this.#touched?.add(node.parent).add(node.id);
       const parent = this.#nodes.get(node.parent);
       if (parent) parent.children = parent.children.filter((id) => id !== node.id);
       node.parent = null;
@@ -124,6 +192,9 @@ export class RetainedScene {
 
   #realize(snapshot: RenderSnapshot, parent: WidgetId | null): MutableNode {
     let node = this.#nodes.get(snapshot.id);
+    const touched = this.#touched;
+    if (!node) touched?.add(snapshot.id);
+    const previousChildren = node?.children ?? [];
     if (!node) {
       node = {
         id: snapshot.id,
@@ -135,7 +206,13 @@ export class RetainedScene {
       this.#nodes.set(node.id, node);
     } else {
       this.#detach(node);
-      node.state = copyState(snapshot.state);
+      // A children patch re-sends every child it keeps, unchanged or not.
+      // Keeping the state object of an unchanged one keeps everything that
+      // remembers it by identity — a layout's styles above all (#2014).
+      if (!sameState(node.state, snapshot.state)) {
+        node.state = copyState(snapshot.state);
+        touched?.add(node.id);
+      }
       for (const id of node.children) {
         const child = this.#nodes.get(id);
         if (child?.parent === node.id) child.parent = null;
@@ -143,7 +220,10 @@ export class RetainedScene {
     }
     node.parent = parent;
     for (const child of snapshot.children) this.#realize(child, node.id);
-    node.children = snapshot.children.map((child) => child.id);
+    if (!sameIds(previousChildren, snapshot.children)) {
+      node.children = snapshot.children.map((child) => child.id);
+      if (touched) touchedChildren(touched, node.id, previousChildren, node.children);
+    }
     return node;
   }
 
@@ -174,6 +254,7 @@ export class RetainedScene {
 
   #apply(patches: readonly RenderPatch[]): void {
     let changed = false;
+    const touched = (this.#touched = new Set<WidgetId>());
     // A batch that throws part-way still advances the revision for what it
     // already changed: cached layout must not outlive that state.
     try {
@@ -202,6 +283,7 @@ export class RetainedScene {
           this.#validate(patch.children, ancestors);
           changed = true;
           this.#structureRevision++;
+          const previousChildren = node.children;
           // Detach first, without destroying nodes: later patches in this same
           // batch may move one to a different owner.
           for (const id of node.children) {
@@ -210,6 +292,7 @@ export class RetainedScene {
           }
           for (const child of patch.children) this.#realize(child, node.id);
           node.children = patch.children.map((child) => child.id);
+          touchedChildren(touched, node.id, previousChildren, node.children);
         } else {
           const changes =
             patch.type === "content" && patch.changes.windowPaper !== undefined
@@ -223,19 +306,39 @@ export class RetainedScene {
           // Content can carry large payloads (pixels, documents): it counts as
           // a change unless every value is the same one. The other states are
           // small plain values, compared structurally.
-          if (patch.type !== "content") changed ||= !plainEqual(current, next);
+          let differs: boolean;
+          if (patch.type !== "content") differs = !plainEqual(current, next);
           else {
             const before = new Map(Object.entries(current));
-            changed ||= Object.entries(changes).some(
+            differs = Object.entries(changes).some(
               ([key, value]) => !Object.is(value, before.get(key)),
             );
           }
-          node.state = { ...node.state, [patch.type]: next };
+          // A patch that repeats current values keeps the state object, as
+          // everything that remembers it by identity can.
+          if (differs) {
+            changed = true;
+            touched.add(node.id);
+            node.state = { ...node.state, [patch.type]: next };
+          }
         }
       }
     } finally {
-      if (changed) this.#revision++;
+      this.#touched = null;
+      if (changed) {
+        this.#revision++;
+        this.#record(touched);
+      }
     }
+  }
+
+  /** Keeps what the last batches touched, up to a bound: a reader further
+   *  behind than that is told to look at everything. */
+  #record(touched: ReadonlySet<WidgetId>): void {
+    this.#log.push({ revision: this.#revision, ids: [...touched] });
+    this.#logged += touched.size;
+    while (this.#log.length > 1 && (this.#log.length > 256 || this.#logged > 100_000))
+      this.#logged -= this.#log.shift()!.ids.length;
   }
 
   /** Only attached nodes participate in layout/paint/input; detached nodes are retained. */

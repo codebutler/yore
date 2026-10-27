@@ -117,6 +117,10 @@ export type WorkerMessage =
       /** When it was posted, on the shared wall clock. */
       readonly sent: number;
       readonly trace?: InputRoundTrace;
+      /** Main input whose complete patch batch this flush applies. */
+      readonly inputRound?: number;
+      /** The explicit flush at the end of that input handler. */
+      readonly finalInputPatch?: boolean;
     }
   /** A fire-and-forget renderer command (focus, scroll, clipboard…). */
   | {
@@ -233,6 +237,7 @@ export type MainMessage =
       readonly kind: "window-key";
       readonly window: WindowRef;
       readonly sample: WindowKeyInfo;
+      readonly inputRound?: boolean;
     }
   /** Accepted control state, from main's controllers, before any event it
    *  caused (§ 4.5). */

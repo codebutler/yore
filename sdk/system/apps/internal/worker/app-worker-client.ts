@@ -42,12 +42,14 @@ import { ResponsivenessPrompt } from "../../../windows/internal/responsiveness-p
 import type { AppFactoryContext, AppInstance, AppModule } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import {
+  clearPatchRingThrough,
   closePatchRing,
   createPatchRing,
   patchRingClosed,
   readPatchRing,
   type PatchRing,
 } from "./patch-ring.ts";
+import { WorkerMessageOrder } from "./worker-message-order.ts";
 
 /** The watchdog's budget: a `pong` later than this is a stall (§ 7.5). */
 export const APP_WORKER_BUDGET_MS = 5000;
@@ -255,7 +257,10 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   let lastRelayed: ShadowTree | null = null;
   let nextRef = 0;
   let retired = false;
-  let deliveredWorkerSeq = 0;
+  const order = new WorkerMessageOrder(
+    (message) => processDelivered(message),
+    (expected) => die(new Error(`${app}'s worker left message ${expected} missing for 5 s`)),
+  );
 
   const stopPatchPump = (ref: WindowRef): void => {
     patchPumps.delete(ref);
@@ -263,9 +268,10 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const deliverRingPatch = (ref: WindowRef): boolean => {
     const ring = patchRings.get(ref);
     if (!ring) return false;
-    const message = readPatchRing(ring, deliveredWorkerSeq + 1);
+    const message = readPatchRing(ring, order.nextSeq);
     if (message?.kind !== "patches" || message.window !== ref) return false;
-    if (!deliver(message)) return false;
+    if (!order.early(message)) return false;
+    drainOrdered();
     stats.patchRingWins++;
     return true;
   };
@@ -321,7 +327,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     if (!worker) return next;
     const full = { ...message, seq: next } as MainMessage;
     worker.postMessage(full);
-    if (full.kind === "events" && full.inputRound) pumpPatchRing(full.window, next);
+    if ((full.kind === "events" || full.kind === "window-key") && full.inputRound)
+      pumpPatchRing(full.window, next);
     stats.messagesOut++;
     stats.kindsOut[full.kind] = (stats.kindsOut[full.kind] ?? 0) + 1;
     if (debug) {
@@ -625,6 +632,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         sample(stats.queueWaits, receivedAt - message.sent);
         const applyStart = wallMs();
         shadow.apply(message.batch, message.controlRevision, message.seq);
+        if (message.finalInputPatch && message.inputRound !== undefined)
+          shadow.workerPatchApplied(message.inputRound);
         const applyEnd = wallMs();
         sample(stats.hops, applyEnd - message.sent);
         if (traceEnabled && message.trace) {
@@ -742,21 +751,53 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     }
   };
 
-  const deliver = (message: WorkerMessage): boolean => {
-    // The worker port is FIFO. A ring batch may overtake it only when every
-    // preceding worker message has already been delivered on that port.
-    if (message.seq <= deliveredWorkerSeq) return false;
-    if (message.seq !== deliveredWorkerSeq + 1) {
-      dbg("worker message gap; waiting for the ordered port", message.seq, deliveredWorkerSeq);
-      return false;
-    }
-    deliveredWorkerSeq = message.seq;
+  const processDelivered = (message: WorkerMessage): void => {
     handle(message);
-    if (message.kind === "patches") stopPatchPump(message.window);
+    if (message.kind === "patches") {
+      const ring = patchRings.get(message.window);
+      if (ring) clearPatchRingThrough(ring, message.seq);
+      const pending = patchPumps.get(message.window);
+      if (
+        pending &&
+        message.finalInputPatch &&
+        message.inputRound !== undefined &&
+        message.inputRound >= pending.inputSeq
+      )
+        stopPatchPump(message.window);
+    }
     if (message.kind === "ack")
       for (const [ref, state] of patchPumps)
         if (message.handled >= state.inputSeq) stopPatchPump(ref);
-    return true;
+  };
+
+  const drainOrdered = (): void => {
+    // A port message can be buffered while a slot holds its predecessor.
+    // Process only contiguous sequences; the port remains authoritative.
+    while (true) {
+      let advanced = false;
+      for (const ref of patchPumps.keys()) {
+        const ring = patchRings.get(ref);
+        const message = ring && readPatchRing(ring, order.nextSeq);
+        if (message?.kind !== "patches" || message.window !== ref) continue;
+        if (!order.early(message)) continue;
+        stats.patchRingWins++;
+        advanced = true;
+        break;
+      }
+      if (!advanced) break;
+    }
+  };
+
+  const deliverPort = (message: WorkerMessage): void => {
+    if (message.seq <= order.lastSeq) {
+      if (message.kind === "patches") {
+        const ring = patchRings.get(message.window);
+        if (ring) clearPatchRingThrough(ring, message.seq);
+      }
+      return;
+    }
+    order.port(message);
+    drainOrdered();
   };
 
   const die = (error: Error): void => {
@@ -769,6 +810,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     for (const waiting of pending.values()) waiting.reject(error);
     pending.clear();
     patchPumps.clear();
+    order.clear();
     for (const ring of patchRings.values()) closePatchRing(ring);
     patchRings.clear();
     failed?.(error);
@@ -780,7 +822,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     options.onDeath(error);
   };
 
-  worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => deliver(data);
+  worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => deliverPort(data);
   worker.onerror = (event) => {
     die(new Error(`${app}'s worker errored: ${event.message}`));
   };
@@ -909,6 +951,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       for (const waiting of pending.values()) waiting.reject(death);
       pending.clear();
       patchPumps.clear();
+      order.clear();
       for (const ring of patchRings.values()) closePatchRing(ring);
       patchRings.clear();
       sentEvents.clear();

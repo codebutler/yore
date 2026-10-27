@@ -2,9 +2,12 @@ import { expect, test } from "bun:test";
 import type { WorkerMessage } from "../../../../gui/internal/app-worker-protocol.ts";
 import {
   attachPatchRing,
+  clearPatchRingThrough,
   closePatchRing,
   createPatchRing,
   patchRingClosed,
+  preparePatchRing,
+  publishPatchRing,
   readPatchRing,
   writePatchRing,
 } from "./patch-ring.ts";
@@ -23,8 +26,8 @@ test("a patch slot delivers one value and becomes reusable", () => {
   const { buffer, ring } = createPatchRing();
   const reader = attachPatchRing(buffer);
   expect(writePatchRing(ring, patch(1))).toBe(true);
-  expect(writePatchRing(ring, patch(2))).toBe(false);
-  expect(readPatchRing(reader)).toEqual(patch(1));
+  expect(writePatchRing(ring, patch(2))).toBe(true);
+  expect(readPatchRing(reader)).toEqual(patch(2));
   expect(readPatchRing(reader)).toBeNull();
   expect(writePatchRing(ring, patch(2))).toBe(true);
   expect(readPatchRing(reader)).toEqual(patch(2));
@@ -67,6 +70,30 @@ test("a transferred disposal list has an independent typed copy in the shared sl
   expect(read.batch[0]).toEqual({ type: "dispose-many", ids: Float64Array.from([2, 5, 9]) });
 });
 
+test("a failed port send leaves no slot and a retry may reuse its sequence", () => {
+  const { ring } = createPatchRing();
+  const failed = preparePatchRing(patch(1));
+  expect(failed).not.toBeNull();
+  // The caller's postMessage throws here, before publication.
+  expect(readPatchRing(ring)).toBeNull();
+  const retry = patch(1);
+  expect(writePatchRing(ring, retry)).toBe(true);
+  expect(readPatchRing(ring, 1)).toEqual(retry);
+});
+
+test("a prepared slot survives the port detaching its disposal buffer", () => {
+  const { ring } = createPatchRing();
+  const ids = Float64Array.from([2, 5, 9]);
+  const message = { ...patch(1), batch: [{ type: "dispose-many", ids }] } as PatchMessage;
+  const encoded = preparePatchRing(message)!;
+  structuredClone(message, { transfer: [ids.buffer] });
+  expect(publishPatchRing(ring, encoded, 1)).toBe(true);
+  expect(readPatchRing(ring, 1)).toEqual({
+    ...message,
+    batch: [{ type: "dispose-many", ids: Float64Array.from([2, 5, 9]) }],
+  });
+});
+
 test("an oversized batch leaves the slot free for a later small input", () => {
   const { ring } = createPatchRing();
   const large = {
@@ -82,7 +109,17 @@ test("an early patch waits for preceding worker-port messages", () => {
   const { ring } = createPatchRing();
   expect(writePatchRing(ring, patch(3))).toBe(true);
   expect(readPatchRing(ring, 2)).toBeNull();
-  // The structured-clone copy remains on the ordered worker port.
+  expect(readPatchRing(ring, 3)).toEqual(patch(3));
   expect(writePatchRing(ring, patch(4))).toBe(true);
   expect(readPatchRing(ring, 4)).toEqual(patch(4));
+});
+
+test("a port copy clears only its own or older slot", () => {
+  const { ring } = createPatchRing();
+  expect(writePatchRing(ring, patch(4))).toBe(true);
+  clearPatchRingThrough(ring, 3);
+  expect(readPatchRing(ring, 4)).toEqual(patch(4));
+  expect(writePatchRing(ring, patch(5))).toBe(true);
+  clearPatchRingThrough(ring, 5);
+  expect(readPatchRing(ring)).toBeNull();
 });

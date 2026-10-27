@@ -1871,13 +1871,18 @@ the relay batch or frame scheduling can be shortened without weakening the
 
 The follow-up routes a worker-owned press or key to its worker immediately.
 For the resulting patch batch, the worker writes an optional per-window
-`SharedArrayBuffer` slot before posting the original message. Main checks the
+`SharedArrayBuffer` slot immediately after posting the original message. The
+worker prepares an independent copy before the post, but publishes it only
+after `postMessage` succeeds, so a failed clone cannot expose a sequence that
+will be reused. Main checks the
 slot with a bounded, user-blocking task poll during that input round. A global
 worker-message sequence admits the slot only when every earlier message has
-arrived; the ordinary port remains the ordered fallback and its duplicate is
-ignored. The poll stops at the patch, its acknowledgment, or 50 ms. The
-existing 12 ms presentation deadline and main-owned typing, wheel, hover and
-button paths are unchanged. Cross-origin isolation gates the slot; at most 32
+arrived; future port messages are buffered until their predecessors arrive,
+and the ordinary port remains the ordered fallback. The poll stops at the
+matching patch, its acknowledgment, or 50 ms. An applied input patch releases
+that window's presentation hold before the port acknowledgment; the 12 ms
+deadline still bounds a late worker. Main-owned typing, wheel, hover and button
+paths are unchanged. Cross-origin isolation gates the slot; at most 32
 windows per app worker can allocate one 256 KiB slot.
 
 The slot codec preserves explicit `undefined` properties and #2058's
@@ -1895,7 +1900,10 @@ Glyphs windows. Five warm pairs preceded each browser session. The temporary
 arms alternated within one session. Every measured batch started with the
 one-minute `uptime` load below 10. Nearest-rank p50/p95 below are the paired
 worker-minus-main click→selected-semantic-update samples, not a subtraction
-of separate percentiles.
+of separate percentiles. This was an experiment-branch semantic-update probe
+before the presentation-hold release; it does not establish a click→presented
+frame improvement. A follow-up presented-frame probe on the reviewed branch
+with the hold release and a priority-only control is required.
 The temporary control app, per-click stage probe and A/B switches are on
 [`experiment/worker-patch-pump-ab` at `9dba69d28`](https://github.com/codebutler/pc/commit/9dba69d28).
 The 12 quiet-host batches, their loads and paired samples are preserved at

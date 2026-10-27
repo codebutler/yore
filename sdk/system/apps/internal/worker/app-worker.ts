@@ -36,7 +36,13 @@ import {
 } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
 import type { Dispose } from "../../../../gui/widget-kernel.ts";
-import { attachPatchRing, writePatchRing, type PatchRing } from "./patch-ring.ts";
+import {
+  attachPatchRing,
+  patchRingClosed,
+  preparePatchRing,
+  publishPatchRing,
+  type PatchRing,
+} from "./patch-ring.ts";
 import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
 import { bindAppRuntime } from "../../../apps.ts";
 import { markBusUnavailable } from "../../../bus.ts";
@@ -61,25 +67,31 @@ const scope = self as unknown as {
 let seq = 0;
 let debug = false;
 let traceEnabled = false;
-let currentInputRound = false;
+let currentInputRound: { seq: number; window: WindowRef } | null = null;
 const patchRings = new Map<WindowRef, PatchRing>();
 let currentTrace: Omit<InputRoundTrace, "flushAt"> | null = null;
 const post = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]): number => {
   const next = seq + 1;
-  const full =
+  const traced =
     message.kind === "patches" && currentTrace
       ? { ...message, seq: next, trace: { ...currentTrace, flushAt: wallMs() } }
       : { ...message, seq: next };
-  if (full.kind === "patches" && currentInputRound) {
-    const ring = patchRings.get(full.window);
-    if (ring) writePatchRing(ring, full as Extract<WorkerMessage, { kind: "patches" }>);
-  }
-  // The shared slot is published before the port wakes main. The strict
-  // serializer only accepts cloneable values; the port stays the ordered
-  // fallback. A failed structured clone (for example a show() returning a
-  // view) is retried by its caller. Only sent messages get a seq.
+  const full =
+    traced.kind === "patches" && currentInputRound?.window === traced.window
+      ? { ...traced, inputRound: currentInputRound.seq }
+      : traced;
+  const ringWindow = full.kind === "patches" ? full.window : null;
+  const ring = ringWindow !== null && currentInputRound ? patchRings.get(ringWindow) : null;
+  if (ring && patchRingClosed(ring) && ringWindow !== null) patchRings.delete(ringWindow);
+  const encoded =
+    ring && !patchRingClosed(ring)
+      ? preparePatchRing(full as Extract<WorkerMessage, { kind: "patches" }>)
+      : null;
+  // Enqueue the authoritative port copy first. A failed structured clone
+  // must never make an uncommitted sequence visible through the slot.
   scope.postMessage(full as WorkerMessage, transfer);
   seq = next;
+  if (ring && encoded) publishPatchRing(ring, encoded, next);
   return next;
 };
 const dbg = (...values: unknown[]): void => {
@@ -171,6 +183,7 @@ function remoteWindowContext(appId: string): AppWindowContext {
       if (windowKeymap(win).length) declare(windowKeymap(win));
       win.own(() => {
         windows.delete(reply.ref);
+        patchRings.delete(reply.ref);
         root.dispose();
       });
       await setup?.(win);
@@ -429,7 +442,7 @@ function handleMessage(message: MainMessage): void {
         traceEnabled && message.trace
           ? { round: message.seq, ...message.trace, workerAt: started }
           : null;
-      currentInputRound = message.inputRound === true;
+      currentInputRound = message.inputRound ? { seq: message.seq, window: message.window } : null;
       try {
         if (remote)
           for (const { event, route } of message.events)
@@ -437,10 +450,10 @@ function handleMessage(message: MainMessage): void {
               () => remote.root.deliverEvent(event, route),
               (error) => console.warn("[apps-worker] input handler aborted", error),
             );
-        remote?.root.flush();
+        remote?.root.flush(true);
       } finally {
         currentTrace = null;
-        currentInputRound = false;
+        currentInputRound = null;
       }
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;
@@ -449,12 +462,17 @@ function handleMessage(message: MainMessage): void {
       const remote = windows.get(message.window);
       const started = wallMs();
       let response: WidgetEventResponse = { type: "ignored" };
-      if (remote)
-        response = deliverWorkerInput(
-          () => remote.root.deliverWindowKey(message.sample),
-          (error) => console.warn("[apps-worker] window key handler aborted", error),
-        );
-      remote?.root.flush();
+      currentInputRound = message.inputRound ? { seq: message.seq, window: message.window } : null;
+      try {
+        if (remote)
+          response = deliverWorkerInput(
+            () => remote.root.deliverWindowKey(message.sample),
+            (error) => console.warn("[apps-worker] window key handler aborted", error),
+          );
+        remote?.root.flush(true);
+      } finally {
+        currentInputRound = null;
+      }
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;
     }
@@ -476,6 +494,7 @@ function handleMessage(message: MainMessage): void {
       frontmost = message.frontmost;
       return;
     case "window-close": {
+      patchRings.delete(message.window);
       const remote = windows.get(message.window);
       void remote?.onClose?.(remote.window);
       return;

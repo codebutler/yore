@@ -394,7 +394,7 @@ export class RemoteRoot implements WidgetRoot {
     });
   }
 
-  flush(): void {
+  flush(finalInputPatch = false): void {
     if (this.#stopped || this.#flushing) return;
     if (!this.#coalesced.size && !this.#ordered.length) return;
     this.#flushing = true;
@@ -497,6 +497,7 @@ export class RemoteRoot implements WidgetRoot {
           batch,
           controlRevision: this.#controlRevision,
           sent: wallMs(),
+          ...(finalInputPatch ? { finalInputPatch: true } : {}),
         },
         batch.flatMap((patch) =>
           patch.type === "dispose-many" ? [patch.ids.buffer as ArrayBuffer] : [],

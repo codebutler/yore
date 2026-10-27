@@ -3,7 +3,7 @@
 // ordering and compatibility fallback.
 import type { WorkerMessage } from "../../../../gui/internal/app-worker-protocol.ts";
 
-const HEADER_BYTES = 8;
+const HEADER_BYTES = 12;
 const SLOT_BYTES = 256 * 1024;
 const EMPTY = 0;
 const READY = 1;
@@ -11,6 +11,8 @@ const READING = 2;
 const CLOSED = 3;
 const UNDEFINED_TAG = "$appWorkerUndefined";
 const FLOAT64_TAG = "$appWorkerFloat64Array";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 
 export interface PatchRing {
   readonly state: Int32Array;
@@ -23,7 +25,7 @@ export function createPatchRing(): { buffer: SharedArrayBuffer; ring: PatchRing 
 }
 
 export function attachPatchRing(buffer: SharedArrayBuffer): PatchRing {
-  return { state: new Int32Array(buffer, 0, 2), bytes: new Uint8Array(buffer, HEADER_BYTES) };
+  return { state: new Int32Array(buffer, 0, 3), bytes: new Uint8Array(buffer, HEADER_BYTES) };
 }
 
 function jsonSafe(value: unknown, seen: Set<object>, depth: number): boolean {
@@ -62,14 +64,14 @@ function jsonSafe(value: unknown, seen: Set<object>, depth: number): boolean {
   }
 }
 
-export function writePatchRing(
-  ring: PatchRing,
+/** Encode before a transferable port send detaches its typed arrays. */
+export function preparePatchRing(
   message: Extract<WorkerMessage, { kind: "patches" }>,
-): boolean {
+): Uint8Array | null {
   let encoded: Uint8Array;
   try {
-    if (!jsonSafe(message, new Set(), 0)) return false;
-    encoded = new TextEncoder().encode(
+    if (!jsonSafe(message, new Set(), 0)) return null;
+    encoded = encoder.encode(
       JSON.stringify(message, (_key, value: unknown) => {
         if (value === undefined) return { [UNDEFINED_TAG]: 1 };
         if (value instanceof Float64Array) return { [FLOAT64_TAG]: Array.from(value) };
@@ -77,19 +79,44 @@ export function writePatchRing(
       }),
     );
   } catch {
-    return false;
+    return null;
   }
-  if (encoded.byteLength > ring.bytes.byteLength) return false;
-  if (Atomics.compareExchange(ring.state, 0, EMPTY, READING) !== EMPTY) return false;
+  return encoded.byteLength <= SLOT_BYTES ? encoded : null;
+}
+
+/** Publish only after postMessage succeeds, so a failed clone cannot leave a
+ * stale sequence visible to main. Main's port task can still be pending. */
+export function publishPatchRing(ring: PatchRing, encoded: Uint8Array, seq: number): boolean {
+  if (patchRingClosed(ring) || encoded.byteLength > ring.bytes.byteLength) return false;
+  // A previous round still has its port copy. Replacing its fast copy is
+  // safe: the port remains authoritative and a stale READY slot must not
+  // disable all subsequent rounds.
+  const previous = Atomics.load(ring.state, 0);
+  if (previous !== EMPTY && previous !== READY) return false;
+  if (Atomics.compareExchange(ring.state, 0, previous, READING) !== previous) return false;
   ring.bytes.set(encoded);
   Atomics.store(ring.state, 1, encoded.byteLength);
+  Atomics.store(ring.state, 2, seq);
   Atomics.store(ring.state, 0, READY);
   Atomics.notify(ring.state, 0);
   return true;
 }
 
+export function writePatchRing(
+  ring: PatchRing,
+  message: Extract<WorkerMessage, { kind: "patches" }>,
+): boolean {
+  const encoded = preparePatchRing(message);
+  return encoded !== null && publishPatchRing(ring, encoded, message.seq);
+}
+
 export function readPatchRing(ring: PatchRing, expectedSeq?: number): WorkerMessage | null {
+  if (expectedSeq !== undefined && Atomics.load(ring.state, 2) !== expectedSeq) return null;
   if (Atomics.compareExchange(ring.state, 0, READY, READING) !== READY) return null;
+  if (expectedSeq !== undefined && Atomics.load(ring.state, 2) !== expectedSeq) {
+    Atomics.store(ring.state, 0, READY);
+    return null;
+  }
   const length = Atomics.load(ring.state, 1);
   const encoded = ring.bytes.slice(0, length);
   Atomics.store(ring.state, 0, EMPTY);
@@ -106,7 +133,7 @@ export function readPatchRing(ring: PatchRing, expectedSeq?: number): WorkerMess
       }
       return value;
     };
-    const message: unknown = restore(JSON.parse(new TextDecoder().decode(encoded)));
+    const message: unknown = restore(JSON.parse(decoder.decode(encoded)));
     if (
       message &&
       typeof message === "object" &&
@@ -121,6 +148,13 @@ export function readPatchRing(ring: PatchRing, expectedSeq?: number): WorkerMess
     // The structured-clone copy on the worker port remains authoritative.
   }
   return null;
+}
+
+/** Retire a fast copy already delivered (or superseded) on the ordered port. */
+export function clearPatchRingThrough(ring: PatchRing, seq: number): void {
+  if (Atomics.load(ring.state, 0) !== READY || Atomics.load(ring.state, 2) > seq) return;
+  if (Atomics.compareExchange(ring.state, 0, READY, READING) !== READY) return;
+  Atomics.store(ring.state, 0, Atomics.load(ring.state, 2) <= seq ? EMPTY : READY);
 }
 
 export function closePatchRing(ring: PatchRing): void {

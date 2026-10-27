@@ -40,6 +40,7 @@ interface Harness {
   dispose(): void;
   readonly log: string[];
   readonly batches: WorkerPatch[][];
+  readonly patchMessages: WorkerMessage[];
 }
 
 function find(node: WidgetNode, test: (node: WidgetNode) => boolean): WidgetNode | null {
@@ -63,6 +64,7 @@ function shape(snapshot: RenderSnapshot): unknown {
 function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
   const log: string[] = [];
   const batches: WorkerPatch[][] = [];
+  const patchMessages: WorkerMessage[] = [];
   const channel = new MessageChannel();
   const renderer = new RecordingRenderer();
   const real = new Window({ frame });
@@ -92,6 +94,7 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
     },
     post: (message) => {
       const seq = ++workerSeq;
+      if (message.kind === "patches") patchMessages.push({ ...message, seq });
       inFlight++;
       channel.port2.postMessage({ ...message, seq });
       return seq;
@@ -183,6 +186,7 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
     root,
     log,
     batches,
+    patchMessages,
     settle,
     shadowOf: (workerId) => {
       const worker = find(remote, (node) => node.id === workerId);
@@ -370,6 +374,57 @@ test("a worker input holds only its window picture through the worker ack", asyn
   h.dispose();
 });
 
+test("an applied input patch releases presentation before the worker ack", async () => {
+  const h = harness(CALC_FRAME_OPTIONS, false);
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  h.emit(press(h.shadowOf(tile.id).id));
+  h.shadow.flushPendingEvents();
+  expect(windowPresentationHeld(id)).toBe(true);
+  h.shadow.workerPatchApplied(h.lastMainSeq());
+  expect(windowPresentationHeld(id)).toBe(false);
+  h.dispose();
+});
+
+test("an older input patch cannot release a newer input's hold", async () => {
+  const h = harness(CALC_FRAME_OPTIONS, false);
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  const target = h.shadowOf(tile.id).id;
+  h.emit(press(target));
+  h.shadow.flushPendingEvents();
+  const first = h.lastMainSeq();
+  h.emit(press(target));
+  h.shadow.flushPendingEvents();
+  const second = h.lastMainSeq();
+  expect(second).toBeGreaterThan(first);
+  h.shadow.workerPatchApplied(first);
+  expect(windowPresentationHeld(id)).toBe(true);
+  h.shadow.workerPatchApplied(second);
+  expect(windowPresentationHeld(id)).toBe(false);
+  h.dispose();
+});
+
+test("only the explicit end-of-input flush labels its patch as final", async () => {
+  const h = harness();
+  h.remote.child(new Box());
+  h.root.flush();
+  expect(h.patchMessages.at(-1)?.kind).toBe("patches");
+  expect(
+    h.patchMessages.at(-1)?.kind === "patches" && h.patchMessages.at(-1)?.finalInputPatch,
+  ).toBe(undefined);
+  h.remote.child(new Box());
+  h.root.flush(true);
+  expect(
+    h.patchMessages.at(-1)?.kind === "patches" && h.patchMessages.at(-1)?.finalInputPatch,
+  ).toBe(true);
+  h.dispose();
+});
+
 test("main-owned typing, wheel and button state never acquire a picture hold", async () => {
   const h = harness();
   const field = new SearchField({ placeholder: "Find" });
@@ -428,14 +483,19 @@ test("disposing a shadow mid-hold releases its picture exactly once", async () =
   const id = windowFrameNode(h.real).id;
   let resumed = 0;
   const stop = onWindowPresentationResumed(id, () => resumed++);
-  h.emit(press(h.shadowOf(tile.id).id));
-  expect(windowPresentationHeld(id)).toBe(true);
-  h.shadow.dispose();
-  h.shadow.dispose();
-  expect(windowPresentationHeld(id)).toBe(false);
-  expect(resumed).toBe(1);
-  stop();
-  h.dispose();
+  jest.useFakeTimers();
+  try {
+    h.emit(press(h.shadowOf(tile.id).id));
+    expect(windowPresentationHeld(id)).toBe(true);
+    h.shadow.dispose();
+    h.shadow.dispose();
+    expect(windowPresentationHeld(id)).toBe(false);
+    expect(resumed).toBe(1);
+  } finally {
+    jest.useRealTimers();
+    stop();
+    h.dispose();
+  }
 });
 
 test("two worker shadows hold their own window pictures independently", async () => {
@@ -473,6 +533,8 @@ test("window-key presentation hold ends on its worker ack", async () => {
     inText: false,
   });
   expect(windowPresentationHeld(id)).toBe(true);
+  h.shadow.workerPatchApplied(h.lastMainSeq());
+  expect(windowPresentationHeld(id)).toBe(false);
   await h.settle();
   expect(windowPresentationHeld(id)).toBe(false);
   h.dispose();
@@ -492,6 +554,7 @@ test("a timeout latches until a later input ack covers the pending watermark", a
     expect(windowPresentationHeld(id)).toBe(true);
     jest.advanceTimersByTime(APP_WORKER_PRESENTATION_HOLD_MS);
     expect(windowPresentationHeld(id)).toBe(false);
+    h.shadow.workerPatchApplied(h.lastMainSeq());
     h.emit(press(target));
     h.shadow.flushPendingEvents();
     expect(windowPresentationHeld(id)).toBe(false);

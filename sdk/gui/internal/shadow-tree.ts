@@ -625,6 +625,12 @@ export class ShadowTree {
     this.#releasePresentationHold();
   }
 
+  /** The input's pixels may be presented once its patch batch has applied. */
+  workerPatchApplied(round: number): void {
+    if (round < this.#latestInputRound || this.#unpostedInput) return;
+    this.#releasePresentationHold();
+  }
+
   /** Flush this window's pending batch before another window or control posts. */
   flushPendingEvents(): void {
     this.#postEvents();
@@ -680,7 +686,13 @@ export class ShadowTree {
       };
       if (this.#chords.some((chord) => chordMatches(chord, sample))) key.consume();
       if (!key.inText && !key.inLocalControl) this.#beginPresentationHold();
-      const seq = this.#postAfterEvents({ kind: "window-key", window: this.ref, sample });
+      const inputRound = !key.inText && !key.inLocalControl;
+      const seq = this.#postAfterEvents({
+        kind: "window-key",
+        window: this.ref,
+        sample,
+        inputRound,
+      });
       if (!key.inText && !key.inLocalControl) this.#latestInputRound = seq;
     });
     this.#cleanups.push(() => this.window.onKey(null));

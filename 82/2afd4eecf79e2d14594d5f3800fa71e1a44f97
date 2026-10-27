@@ -1,0 +1,25 @@
+sdk/gui/internal/edit-commands.test.ts
+  s_6832e8f142d46c::t_0ea2542a62bc10 15,102-127
+  s_6832e8f142d46c::t_f7a9d3fde9d827 128-132
+sdk/gui/internal/edit-commands.ts
+  s_6832e8f142d46c::t_0ea2542a62bc10 120,124
+  s_6832e8f142d46c::t_85530b9596094d 18
+sdk/gui/internal/edit-operations.ts
+  s_6832e8f142d46c::t_85530b9596094d 50-57,62-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "822afd4eecf79e2d14594d5f3800fa71e1a44f97",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

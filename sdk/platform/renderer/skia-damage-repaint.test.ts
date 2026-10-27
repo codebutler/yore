@@ -76,7 +76,7 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     .children([label, grid, new Box().flexRow().child(rotated)]);
   const root = new Window({ frame: { name: "Damage", width: 320, height: 260 } }).child(content);
   const surface = kit.MakeSurface(400, 320)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const pending = new Map<string, () => void>();
   const mounted = root.mount(renderer, {
@@ -191,7 +191,7 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
 
 test("resources return with a subtree moved between windows", () => {
   const surface = kit.MakeSurface(400, 300)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const holderA = new Box();
   const holderB = new Box();
@@ -284,7 +284,7 @@ test("an atlas sprite added by another window leaves this retained picture cache
     new Box().w(24).h(24).mask(secondAsset),
   );
   const surface = kit.MakeSurface(400, 300)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const target = {
     kit,
@@ -327,9 +327,11 @@ test("an atlas sprite added by another window leaves this retained picture cache
     await Bun.sleep(5);
     renderer.draw(firstTree);
     let firstPaints = 0;
+    const firstPaintModes: boolean[] = [];
     const original = firstTree.painter.paint.bind(firstTree.painter);
     firstTree.painter.paint = (...args) => {
       firstPaints++;
+      firstPaintModes.push(args[6] === true);
       return original(...args);
     };
     renderer.draw(firstTree);
@@ -357,6 +359,14 @@ test("an atlas sprite added by another window leaves this retained picture cache
     const afterSnapshots = firstPaints;
     renderer.draw(firstTree);
     expect(firstPaints).toBe(afterSnapshots);
+
+    // Resource arrivals must not disable the normal direct-paint fallback for
+    // a window whose non-atlas inputs really keep changing every frame.
+    for (const theme of ["dark", "light", "dark"] as const) {
+      target.palette = themePalette(theme);
+      renderer.draw(firstTree);
+    }
+    expect(firstPaintModes.slice(-3)).toEqual([true, true, false]);
   } finally {
     mountedA.dispose();
     mountedB.dispose();
@@ -370,7 +380,7 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
     const width = 400 * scale;
     const height = 300 * scale;
     const surface = kit.MakeSurface(width, height)!;
-    const text = new SkiaText(kit, { ui: face, mono: face });
+    const text = new SkiaText(kit, { ui: face, mono: face, code: face });
     const renderer = new SkiaWidgetRenderer();
     let arrive!: () => void;
     const tile = new Box()
@@ -463,7 +473,7 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
 
 test("editor paint invalidations survive recording and repainting", async () => {
   const surface = kit.MakeSurface(400, 300)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const editor = new CodeEditor()
     .doc(Array.from({ length: 15 }, (_, i) => `line ${i}`).join("\n"))
@@ -553,7 +563,7 @@ test("editor paint invalidations survive recording and repainting", async () => 
 
 test("damage raised during a full or partial paint reaches the next frame", async () => {
   const surface = kit.MakeSurface(400, 300)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const tile = new Box()
     .w(25)
@@ -625,7 +635,7 @@ test("a cached window composites active opacity like a direct full paint", async
   );
   const surface = kit.MakeSurface(240, 180)!;
   const scratch = kit.MakeSurface(240, 180)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const palette = themePalette("light");
   const mounted = root.mount(renderer, {

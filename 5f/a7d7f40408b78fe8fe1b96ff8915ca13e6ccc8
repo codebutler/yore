@@ -1,0 +1,38 @@
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_bc36baa8c3f452::t_0de55572dd2ce3 509,511-520
+  s_bc36baa8c3f452::t_1facc241702de5 510
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_1facc241702de5 505
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_f74cfb6f42124a 1058
+  s_bc36baa8c3f452::t_0de55572dd2ce3 1056-1057,1059-1060
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_bc36baa8c3f452::t_1facc241702de5 372,733,742-743
+  s_bc36baa8c3f452::t_0de55572dd2ce3 371,373-378,672,734-741,744-746
+  s_bc36baa8c3f452::t_e5f8124931028b 22
+shell/app-table.ts
+  s_bc36baa8c3f452::t_689a1639717a8c 121-127
+scripts/diagnose-glyphs-paired-premeasured.js
+  s_bc36baa8c3f452::t_3dcf670d9193b9 1-319
+sdk/platform/window-work.ts
+  s_bc36baa8c3f452::t_f74cfb6f42124a 32-34
+  s_bc36baa8c3f452::t_772a62a30a5ab3 30-31
+apps/glyphs/probe-main.ts
+  s_bc36baa8c3f452::t_d6f29f998f5b12 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5fa7d7f40408b78fe8fe1b96ff8915ca13e6ccc8",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

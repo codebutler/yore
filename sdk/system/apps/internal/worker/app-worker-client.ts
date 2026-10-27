@@ -51,6 +51,7 @@ import {
   createFramePatchMailbox,
   framePatchReady,
   takeFramePatch,
+  takeWindowFramePatch,
 } from "./frame-patch-mailbox.ts";
 import { OrderedWorkerMessages } from "./ordered-worker-messages.ts";
 
@@ -78,6 +79,8 @@ export interface AppWorkerOptions {
   readonly label?: string;
   /** The entry module's URL (the manifest's `worker`). */
   readonly entry: string;
+  /** This app benefits from same-frame Skia patch publication. */
+  readonly frameMailbox?: boolean;
   readonly context: AppFactoryContext;
   /** Whether the process generation that spawned this worker is still the
    *  app's: a retired worker (its record swept, its onQuit still running)
@@ -129,6 +132,7 @@ export interface AppWorkerStats {
   notResponding: boolean;
   alive: boolean;
   frameMailboxWins: number;
+  frameMailboxEnabled: boolean;
 }
 
 export interface AppWorkerHandle {
@@ -236,6 +240,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     notResponding: false,
     alive: true,
     frameMailboxWins: 0,
+    frameMailboxEnabled: false,
   };
   let worker: Worker | null = createModuleWorker(new URL("./app-worker.ts", import.meta.url));
   let frameMailbox: ReturnType<typeof createFramePatchMailbox> | null = null;
@@ -247,10 +252,9 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const shadowsByWindow = new Map<Window, ShadowTree>();
   const frameDrainOwners = new Map<WindowRef, () => void>();
   let drainFramePatch: (ref: WindowRef) => boolean = () => false;
-  let enableFrameMailbox: () => void = () => {};
+  let enableFrameMailbox: () => boolean = () => false;
   const ownFrameDrain = (ref: WindowRef, win: Window): void => {
-    if (!canDrainHeldWindowPatch(windowFrameNode(win).id)) return;
-    enableFrameMailbox();
+    if (!canDrainHeldWindowPatch(windowFrameNode(win).id) || !enableFrameMailbox()) return;
     frameDrainOwners.get(ref)?.();
     const release = ownFrameEndPatchDrain(windowFrameNode(win).id, () => drainFramePatch(ref));
     frameDrainOwners.set(ref, release);
@@ -304,15 +308,18 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     return next;
   };
   enableFrameMailbox = () => {
+    if (frameMailbox) return true;
     if (
-      frameMailbox ||
+      !options.frameMailbox ||
       typeof SharedArrayBuffer === "undefined" ||
       !globalThis.crossOriginIsolated ||
       readLocalStorage("yore.apps.frameMailbox") === "0"
     )
-      return;
+      return false;
     frameMailbox = createFramePatchMailbox();
+    stats.frameMailboxEnabled = true;
     post({ kind: "frame-mailbox", buffer: frameMailbox.buffer });
+    return true;
   };
 
   const rpc = <T>(method: string, args: readonly unknown[] = []): Promise<T> =>
@@ -771,26 +778,10 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
           expected,
         }),
       );
-    if (ready.seq < expected) {
-      takeFramePatch(mailbox, expected); // stale port copy; free the slot
-      return false;
-    }
-    if (ready.seq !== expected || ready.window !== ref) return false;
-    const messages = takeFramePatch(mailbox, expected);
-    if (
-      !messages ||
-      messages.at(-1)?.seq !== ready.lastSeq ||
-      !messages.some((message) => message.kind === "patches") ||
-      messages.some(
-        (message) =>
-          !("window" in message) ||
-          message.window !== ref ||
-          (message.kind === "patches" && message.inputRound !== ready.round),
-      )
-    )
-      return false;
-    for (const message of messages) if (!deliver(message)) return false;
-    if (!shadow.workerPatchPresented(ready.round)) return false;
+    const bundle = takeWindowFramePatch(mailbox, expected, ref);
+    if (!bundle) return false;
+    for (const message of bundle.messages) if (!deliver(message)) return false;
+    if (!shadow.workerPatchPresented(bundle.round)) return false;
     stats.frameMailboxWins++;
     return true;
   };

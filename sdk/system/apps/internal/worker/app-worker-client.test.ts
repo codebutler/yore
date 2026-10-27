@@ -7,6 +7,13 @@ import { expect, test } from "bun:test";
 import type { WidgetEvent, WidgetId } from "../../../../platform/renderer/types.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
+import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
+import {
+  ownFrameEndPatchDrain,
+  drainHeldWindowPatch,
+  holdWindowPresentation,
+  setFramePatchDrainCapable,
+} from "../../../../platform/window-work.ts";
 import type { AppFactoryContext, AppWindowContext } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import { spawnAppWorker, type AppWorkerHandle } from "./app-worker-client.ts";
@@ -44,7 +51,7 @@ interface Desktop {
   readonly log: string[];
 }
 
-function fakeDesktop(app: string): Desktop {
+function fakeDesktop(app: string, frameDrainCapable = false): Desktop {
   const renderer = new RecordingRenderer();
   const windows: Window[] = [];
   const writes: unknown[][] = [];
@@ -69,6 +76,11 @@ function fakeDesktop(app: string): Desktop {
         frame: { name: manifest.title, noResize: manifest.noResize, utility: manifest.utility },
       });
       win.mount(renderer, `desktop:${windows.length}`);
+      if (frameDrainCapable) {
+        const frameId = windowFrameNode(win).id;
+        setFramePatchDrainCapable(frameId, true);
+        win.own(() => setFramePatchDrainCapable(frameId, false));
+      }
       windowSystem(win).reveal(false);
       windows.push(win);
       win.own(() => windows.splice(windows.indexOf(win), 1));
@@ -337,5 +349,62 @@ test("a failing entry rejects the handshake", async () => {
     expect(outcome).toStartWith("failed:");
   } finally {
     await handle.terminate();
+  }
+}, 60_000);
+
+test("mailbox drain ownership ends on close, worker death, and HMR retirement", async () => {
+  const originalIsolation = Object.getOwnPropertyDescriptor(globalThis, "crossOriginIsolated");
+  Object.defineProperty(globalThis, "crossOriginIsolated", { configurable: true, value: true });
+  try {
+    for (const ending of ["close", "death", "handoff"] as const) {
+      const desktop = fakeDesktop(`fixture-mailbox-${ending}`, true);
+      const deaths: Error[] = [];
+      const handle = spawnAppWorker({
+        app: `fixture-mailbox-${ending}`,
+        entry: FIXTURE_ENTRY,
+        frameMailbox: true,
+        context: desktop.context,
+        current: () => true,
+        apps: {
+          quitApp: async () => {},
+          killApp: () => {},
+          openApp: async () => {},
+          isAppWindowVisible: () => false,
+        },
+        onDeath: (error) => void deaths.push(error),
+      });
+      try {
+        const instance = handle.module.create!(desktop.context) as unknown as Record<
+          string,
+          (...args: unknown[]) => Promise<unknown>
+        >;
+        await instance.show!();
+        const win = desktop.windows[0]!;
+        const id = windowFrameNode(win).id;
+        expect(handle.stats.frameMailboxEnabled).toBe(true);
+        expect(() => ownFrameEndPatchDrain(id, () => false)).toThrow(
+          "Window patch drain already has an owner",
+        );
+        if (ending === "close") win.dispose();
+        else if (ending === "handoff") handle.retireForHandoff(win);
+        else {
+          await instance.crash!();
+          await until(() => !handle.alive);
+          expect(deaths.length).toBe(1);
+        }
+        const release = ownFrameEndPatchDrain(id, () => false);
+        release();
+        const held = holdWindowPresentation(id, performance.now() + 100);
+        expect(drainHeldWindowPatch(id)).toBe(false);
+        held();
+      } finally {
+        await handle.terminate();
+        for (const win of desktop.windows.slice()) win.dispose();
+      }
+    }
+  } finally {
+    if (originalIsolation)
+      Object.defineProperty(globalThis, "crossOriginIsolated", originalIsolation);
+    else Reflect.deleteProperty(globalThis, "crossOriginIsolated");
   }
 }, 60_000);

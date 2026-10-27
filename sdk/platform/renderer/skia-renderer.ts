@@ -1021,6 +1021,15 @@ export class SkiaTree {
   /** A completed window raster, owned by this mounted lifetime. */
   cachedPicture: Image | null = null;
   #pictureInputs: unknown = null;
+  #preparedFrameDamage: {
+    scene: number;
+    previous: number;
+    result: {
+      damage: Rect[] | null;
+      nodes: Map<WidgetId, LaidOutNode>;
+      extents: Map<WidgetId, PaintExtent>;
+    };
+  } | null = null;
   /** A non-window root's last complete paint as a display list: the draw
    *  commands, replayed natively while nothing it depends on changes. Such a
    *  root (the desktop's icons, the taskbar, a popup surface) may paint
@@ -1058,6 +1067,7 @@ export class SkiaTree {
   }
 
   releasePicture(): void {
+    this.#preparedFrameDamage = null;
     this.#pictureSnapshotGeneration++;
     windowPictures.forget(this);
     this.#displayList?.delete();
@@ -1391,6 +1401,101 @@ export class SkiaTree {
     return damage;
   }
 
+  /** A small worker patch can be recomposited in its actual paint extents.
+   *  Use the same changed-node calculation that updates the retained picture;
+   *  cache it so painting does not walk or mutate the index a second time. */
+  framePatchDamage(): Rect[] | null {
+    const previous = this.#pictureInputs as Record<string, unknown> | null;
+    if (
+      !previous ||
+      !this.cachedPicture ||
+      this.#pictureStale ||
+      this.motionActive ||
+      this.painter.animating ||
+      this.windowMirrors.size ||
+      previous.paint !== this.#paintRevision ||
+      previous.fonts !== this.target.text.fontRevision ||
+      previous.images !== this.images.revision ||
+      !plainEqual(previous.palette, this.target.palette) ||
+      previous.colorScheme !== this.target.colorScheme ||
+      previous.reducedMotion !== this.target.reducedMotion ||
+      previous.scale !== this.target.scale ||
+      this.masks.cache.atlasRevision !== this.#pictureAtlasCheckedRevision ||
+      typeof previous.scene !== "number"
+    )
+      return null;
+    const priorExtents = this.#pictureExtents;
+    const priorInteraction = new Map<WidgetId, PaintExtent | undefined>();
+    const asId = (value: unknown): WidgetId | null =>
+      typeof value === "number" ? (value as WidgetId) : null;
+    for (const id of [
+      asId(previous.hover),
+      asId((previous.hoverLink as { id?: unknown } | null)?.id),
+      asId((previous.scrollbarHover as { id?: unknown } | null)?.id),
+      asId(previous.focus),
+    ])
+      if (id !== null) priorInteraction.set(id, priorExtents?.get(id));
+    const root = this.layout.get(this.scene.rootId).rect;
+    const maxArea = (root.width * root.height) / 2;
+    const result = this.#sceneDamage(previous.scene, maxArea);
+    if (!result || result.damage === null) return null;
+    this.#preparedFrameDamage = {
+      scene: this.scene.revision,
+      previous: previous.scene,
+      result,
+    };
+    const damage = result.damage.slice();
+    const fail = (): null => {
+      result.damage = null;
+      return null;
+    };
+    const addInteraction = (value: unknown): boolean => {
+      const id = asId(value);
+      if (id === null) return true;
+      for (const extent of [priorInteraction.get(id), result.extents.get(id)]) {
+        if (extent === null) return false;
+        if (extent && !addBoundedDamage(damage, extent, maxArea)) return false;
+      }
+      return true;
+    };
+    if (
+      !plainEqual(previous.hover, this.hover) &&
+      (!addInteraction(previous.hover) || !addInteraction(this.hover))
+    )
+      return fail();
+    if (
+      !plainEqual(previous.hoverLink, this.hoverLink) &&
+      (!addInteraction((previous.hoverLink as { id?: unknown } | null)?.id) ||
+        !addInteraction(this.hoverLink?.id))
+    )
+      return fail();
+    if (
+      !plainEqual(previous.scrollbarHover, this.scrollbarHover) &&
+      (!addInteraction((previous.scrollbarHover as { id?: unknown } | null)?.id) ||
+        !addInteraction(this.scrollbarHover?.id))
+    )
+      return fail();
+    if (
+      previous.focus !== this.focus ||
+      previous.focusVisible !== this.focusVisible ||
+      previous.editingFocused !==
+        (this.focus === null ? false : (this.inputs.editingFocused?.(this.focus) ?? this.active)) ||
+      previous.active !== this.active
+    ) {
+      if (!addInteraction(previous.focus) || !addInteraction(this.focus)) return fail();
+      if (
+        previous.active !== this.active &&
+        this.scene.get(this.scene.rootId).state.content.windowPaper
+      )
+        return fail();
+    }
+    const nodeDamage = this.#damageRects(maxArea);
+    if (nodeDamage === null) return fail();
+    for (const rect of nodeDamage) if (!addBoundedDamage(damage, rect, maxArea)) return fail();
+    result.damage = damage;
+    return damage.length > 0 && damage.length <= 4 ? damage : null;
+  }
+
   /** Geometry used by the frame's not-responding overlay must follow a
    *  partially updated raster just as it follows a full recording. */
   #rememberPictureChrome(): void {
@@ -1472,6 +1577,17 @@ export class SkiaTree {
     ) {
       this.#drawCachedPicture(canvas);
       return;
+    }
+    const preparedFrame = this.#preparedFrameDamage;
+    if (
+      preparedFrame &&
+      (preparedFrame.scene !== this.scene.revision ||
+        preparedFrame.previous !== (this.#pictureInputs as { scene?: number } | null)?.scene)
+    ) {
+      // Another update arrived before the prepared region was presented.
+      // Its old extent index was advanced; rebuild it from a full picture.
+      this.#preparedFrameDamage = null;
+      this.releasePicture();
     }
     const previousScene = (this.#pictureInputs as { scene?: number } | null)?.scene;
     const sceneChanges =
@@ -1610,7 +1726,12 @@ export class SkiaTree {
         previous.focus,
       ])
         if (id != null) priorInteractions.set(id, this.#pictureExtents?.get(id));
-      sceneChange = this.#sceneDamage(previous.scene, (width * height) / (scale * scale * 2));
+      const prepared = this.#preparedFrameDamage;
+      sceneChange =
+        prepared?.scene === this.scene.revision && prepared.previous === previous.scene
+          ? prepared.result
+          : this.#sceneDamage(previous.scene, (width * height) / (scale * scale * 2));
+      this.#preparedFrameDamage = null;
       if (sceneChange && sceneChange.damage !== null) {
         const maxArea = (width * height) / (scale * scale * 2);
         const regions = sceneChange.damage;
@@ -3613,6 +3734,7 @@ export class SkiaWidgetRenderer
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
   readonly #framePatchCosts = new Map<WidgetId, number>();
+  #surfaceFlushCost = 1;
   /** Canvases released with `preserve` and not adopted yet; closed after a
    *  microtask unless another root takes them (a full-screen overlay, a
    *  floated panel). */
@@ -4431,17 +4553,20 @@ export class SkiaWidgetRenderer
           const estimate =
             this.#framePatchCosts.get(tree.scene.rootId) ??
             (regional ? Math.max(2, firstComposeMs * 0.4) : firstComposeMs + 3);
-          if (performance.now() - frameStarted + estimate + 0.8 > 16.7) continue;
+          if (performance.now() - frameStarted + estimate + this.#surfaceFlushCost > 16.7) continue;
           if (drainHeldWindowPatch(tree.scene.rootId)) drained.push(tree);
         }
       if (drained.length) {
         const patchStarted = performance.now();
         for (const tree of trees) if (!current(tree)) return changed(tree, "frame-end patch");
+        const damage = new Map<SkiaTree, Rect[] | null>();
         for (const tree of drained) {
           tree.presentedCanvases.clear();
           tree.flush();
           this.#preparePointerPresentation(tree);
           if (!current(tree)) return changed(tree, "frame-end observation");
+          const regions = tree.framePatchDamage();
+          damage.set(tree, regions);
         }
         if (regional) {
           const background = new kit.Paint();
@@ -4449,41 +4574,45 @@ export class SkiaWidgetRenderer
             background.setColor(kit.Color(...palette.background.rgb, palette.background.opacity));
             background.setBlendMode(kit.BlendMode.Src);
             for (const changedTree of drained) {
-              const rect = changedTree.rect(changedTree.scene.rootId);
-              const region = {
-                left: changedTree.left + rect.left - 40,
-                top: changedTree.top + rect.top - 40,
-                right: changedTree.left + rect.right + 40,
-                bottom: changedTree.top + rect.bottom + 40,
-              };
-              canvas.save();
-              try {
-                canvas.clipRect(
-                  kit.LTRBRect(
-                    region.left * scale,
-                    region.top * scale,
-                    region.right * scale,
-                    region.bottom * scale,
-                  ),
-                  kit.ClipOp.Intersect,
-                  false,
-                );
-                canvas.drawPaint(background);
-                for (const tree of trees) {
-                  if (!tree.visible) continue;
-                  const bounds = tree.rect(tree.scene.rootId);
-                  const left = tree.left + bounds.left - 40;
-                  const top = tree.top + bounds.top - 40;
-                  if (
-                    left < region.right &&
-                    top < region.bottom &&
-                    tree.left + bounds.right + 40 > region.left &&
-                    tree.top + bounds.bottom + 40 > region.top
-                  )
-                    paint(tree, canvas);
+              const bounded = damage.get(changedTree);
+              const localRegions = bounded ?? [changedTree.rect(changedTree.scene.rootId)];
+              for (const rect of localRegions) {
+                const margin = bounded ? 4 : 40;
+                const region = {
+                  left: changedTree.left + rect.left - margin,
+                  top: changedTree.top + rect.top - margin,
+                  right: changedTree.left + rect.right + margin,
+                  bottom: changedTree.top + rect.bottom + margin,
+                };
+                canvas.save();
+                try {
+                  canvas.clipRect(
+                    kit.LTRBRect(
+                      region.left * scale,
+                      region.top * scale,
+                      region.right * scale,
+                      region.bottom * scale,
+                    ),
+                    kit.ClipOp.Intersect,
+                    false,
+                  );
+                  canvas.drawPaint(background);
+                  for (const tree of trees) {
+                    if (!tree.visible) continue;
+                    const bounds = tree.rect(tree.scene.rootId);
+                    const left = tree.left + bounds.left - 40;
+                    const top = tree.top + bounds.top - 40;
+                    if (
+                      left < region.right &&
+                      top < region.bottom &&
+                      tree.left + bounds.right + 40 > region.left &&
+                      tree.top + bounds.bottom + 40 > region.top
+                    )
+                      paint(tree, canvas);
+                  }
+                } finally {
+                  canvas.restore();
                 }
-              } finally {
-                canvas.restore();
               }
             }
           } finally {
@@ -4497,7 +4626,12 @@ export class SkiaWidgetRenderer
             Math.max(observed, this.#framePatchCosts.get(tree.scene.rootId) ?? 0),
           );
       }
+      const flushStarted = performance.now();
       surface.flush();
+      this.#surfaceFlushCost = Math.max(
+        0.5,
+        this.#surfaceFlushCost * 0.75 + (performance.now() - flushStarted) * 0.25,
+      );
     } finally {
       this.#presented = null;
       budget.end(shared);

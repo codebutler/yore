@@ -281,8 +281,6 @@ export type MainMessage =
       readonly app: string;
       readonly entry: string;
       readonly environment: InitEnvironment;
-      /** One bounded optional fast path per worker; the port still owns order. */
-      readonly framePatchMailbox?: SharedArrayBuffer;
     }
   | { readonly seq: number; readonly kind: "frame-mailbox"; readonly buffer: SharedArrayBuffer }
   /** The immutable widget events main dispatched in one task, each ONCE per

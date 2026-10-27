@@ -71,7 +71,9 @@ test("a completed held-window patch is repainted before the same surface present
     expect(pixel()[0]).toBeGreaterThan(240);
     expect(pixel()[2]).toBeLessThan(40);
     const release = holdWindowPresentation(frameId, performance.now() + 100);
+    let calls = 0;
     const stop = ownFrameEndPatchDrain(frameId, () => {
+      if (++calls === 1) return false; // worker publishes during first composition
       box.background(Color.rgb(0, 0, 255));
       win.flush();
       release();
@@ -79,6 +81,7 @@ test("a completed held-window patch is repainted before the same surface present
     });
     try {
       renderer.drawSurface(target, [tree]);
+      expect(calls).toBe(2);
       expect(pixel()[0]).toBeLessThan(40);
       expect(pixel()[2]).toBeGreaterThan(240);
     } finally {
@@ -87,6 +90,86 @@ test("a completed held-window patch is repainted before the same surface present
     }
   } finally {
     mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("a clipped mailbox repaint matches a full composition with an overlapping root", () => {
+  const surface = kit.MakeSurface(180, 100)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      metrics: {
+        viewportWidth: 180,
+        viewportHeight: 100,
+        containingWidth: 180,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui" as const, size: 14 },
+    },
+  };
+  const lower = new Box()
+    .w(100)
+    .h(80)
+    .background(Color.rgb(255, 0, 0));
+  const upper = new Box()
+    .w(80)
+    .h(60)
+    .background(Color.rgb(0, 0, 255));
+  const lowerMount = lower.mount(renderer, target);
+  const upperMount = upper.mount(renderer, { ...target, left: 60, top: 20 });
+  const trees = [renderer.tree(lower.id), renderer.tree(upper.id)];
+  const pixels = () => {
+    const shot = surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        shot.readPixels(0, 0, {
+          width: 180,
+          height: 100,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      );
+    } finally {
+      shot.delete();
+    }
+  };
+  try {
+    renderer.drawSurface(target, trees);
+    let drains = 0;
+    const release = holdWindowPresentation(lower.id, performance.now() + 100);
+    const stop = ownFrameEndPatchDrain(lower.id, () => {
+      drains++;
+      if (drains === 1) return false;
+      lower.background(Color.rgb(0, 255, 0));
+      lower.flush();
+      release();
+      return true;
+    });
+    try {
+      renderer.drawSurface(target, trees);
+      expect(drains).toBe(2);
+      const clipped = pixels();
+      renderer.drawSurface(target, trees);
+      expect(clipped).toEqual(pixels());
+    } finally {
+      stop();
+      release();
+    }
+  } finally {
+    upperMount.dispose();
+    lowerMount.dispose();
     text.dispose();
     surface.dispose();
   }

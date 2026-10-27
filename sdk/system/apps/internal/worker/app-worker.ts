@@ -420,8 +420,6 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   frameMailboxDebug = message.environment.storage.some(
     ([key, value]) => key === "yore.apps.frameMailboxDebug" && value === "1",
   );
-  if (message.framePatchMailbox)
-    framePatchMailbox = attachFramePatchMailbox(message.framePatchMailbox);
   debug = message.environment.storage.some(
     ([key, value]) => key === APP_WORKER_DEBUG && value === "1",
   );

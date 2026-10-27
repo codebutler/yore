@@ -7,6 +7,7 @@ import {
   framePatchReady,
   publishFramePatch,
   takeFramePatch,
+  takeWindowFramePatch,
 } from "./frame-patch-mailbox.ts";
 import type { WorkerMessage } from "../../../../gui/internal/app-worker-protocol.ts";
 
@@ -48,11 +49,13 @@ test("a slot for another window or a future sequence remains ready until port ca
   const encoded = encodeFramePatchBundle([encodeFrameMessage(message(2))!])!;
   expect(publishFramePatch(mailbox, 2, 2, 3, 2, encoded)).toBe(true);
   expect(framePatchReady(mailbox)?.window).toBe(2);
-  expect(takeFramePatch(mailbox, order.expected)).toBeNull();
+  expect(takeWindowFramePatch(mailbox, order.expected, 1)).toBeNull();
   expect(framePatchReady(mailbox)?.seq).toBe(2);
   order.deliver(message(1), () => {});
+  expect(takeWindowFramePatch(mailbox, order.expected, 1)).toBeNull();
+  expect(framePatchReady(mailbox)?.seq).toBe(2);
   order.deliver(message(2), () => {});
-  expect(takeFramePatch(mailbox, order.expected)).toBeNull();
+  expect(takeWindowFramePatch(mailbox, order.expected, 1)).toBeNull();
   expect(framePatchReady(mailbox)).toBeNull();
 });
 

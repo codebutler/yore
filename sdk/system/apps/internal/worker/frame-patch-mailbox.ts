@@ -186,6 +186,35 @@ export function takeFramePatch(
   return null;
 }
 
+/** A renderer may only consume the next bundle for its own held window. */
+export function takeWindowFramePatch(
+  mailbox: FramePatchMailbox,
+  expectedSeq: number,
+  windowRef: number,
+): { round: number; messages: WorkerMessage[] } | null {
+  const ready = framePatchReady(mailbox);
+  if (!ready) return null;
+  if (ready.seq < expectedSeq) {
+    takeFramePatch(mailbox, expectedSeq); // free a copy already delivered by port
+    return null;
+  }
+  if (ready.seq !== expectedSeq || ready.window !== windowRef) return null;
+  const messages = takeFramePatch(mailbox, expectedSeq);
+  if (
+    !messages ||
+    messages.at(-1)?.seq !== ready.lastSeq ||
+    !messages.some((message) => message.kind === "patches") ||
+    messages.some(
+      (message) =>
+        !("window" in message) ||
+        message.window !== windowRef ||
+        (message.kind === "patches" && message.inputRound !== ready.round),
+    )
+  )
+    return null;
+  return { round: ready.round, messages };
+}
+
 export function closeFramePatchMailbox(mailbox: FramePatchMailbox): void {
   Atomics.store(mailbox.state, STATE, CLOSED);
 }

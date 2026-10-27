@@ -8,7 +8,11 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaTextRaster, type RasterParagraphInput } from "./skia-text-raster.ts";
 import type { TextRasterRequest } from "./skia-text-raster-thread.ts";
 import type { SkiaApi } from "./skia-api.ts";
-import { awaitEditingGeometry, EditingCapacity } from "./skia-editing-proxy.ts";
+import {
+  awaitEditingGeometry,
+  EditingCapacity,
+  EditingSelectionOverflow,
+} from "./skia-editing-proxy.ts";
 import { prepareSkiaRichProfile } from "./skia-rich-profile.ts";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
@@ -69,13 +73,16 @@ function harness() {
                       raster.query(inputs.get(data.layoutId)!, call.method, call.args),
                     )
                   : raster.raster(data.input, data.tile, data.selection);
-            worker.onmessage?.({ data: structuredClone({ id: data.id, result }) });
+            worker.onmessage?.({
+              data: structuredClone({ id: data.id, result }),
+            });
           } catch (error) {
             worker.onmessage?.({
               data: {
                 id: data.id,
                 error: String(error),
                 capacity: error instanceof EditingCapacity,
+                selection: error instanceof EditingSelectionOverflow,
               },
             });
           }
@@ -268,7 +275,10 @@ test("rich tile replacement keeps painted text and disposal releases both leases
   const value = (revision: number, letter: string) => ({
     revision,
     root: h.root(`<p>${letter.repeat(100000)}</p>`),
-    selection: { anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 0 } },
+    selection: {
+      anchor: { path: [0, 0], offset: 0 },
+      focus: { path: [0, 0], offset: 0 },
+    },
   });
   const old = new AbortController(),
     next = new AbortController();
@@ -371,7 +381,10 @@ test("failed rich shaping retries three times then shows an excerpt; cancellatio
     {
       root: h.root(html),
       revision: 1,
-      selection: { anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 100000 } },
+      selection: {
+        anchor: { path: [0, 0], offset: 0 },
+        focus: { path: [0, 0], offset: 100000 },
+      },
     },
     controller.signal,
   );
@@ -395,16 +408,21 @@ test("capacity selection settles with an excerpt, navigation escapes, and export
       {
         revision: 1,
         root: h.root("<p>unused</p>"),
-        selection: { anchor: { path: [0, 0], offset: 0 }, focus: { path: [1, 0], offset: 3 } },
+        selection: {
+          anchor: { path: [0, 0], offset: 0 },
+          focus: { path: [1, 0], offset: 3 },
+        },
       },
       new AbortController().signal,
     );
     install();
     expect(performance.now() - started).toBeLessThan(2000);
-    expect(h.shaped.some((value) => value.includes("exceeds display capacity"))).toBe(true);
+    expect(h.shaped.some((value) => value.includes("Selection too complex to display"))).toBe(true);
     const queries = h.counts.queries;
     await Bun.sleep(60);
     expect(h.counts.queries).toBe(queries);
+    expect(layout.height).toBeLessThan(500);
+    expect(layout.treeCaret({ path: [1, 0], offset: 4 }).top).toBeLessThan(500);
     expect(() => layout.assertExportable()).toThrow("paragraph 1");
     let point = { path: [0, 0], offset: 0 },
       affinity: -1 | 1 = 1;
@@ -452,7 +470,10 @@ test("persistent selection failure settles and the next presentation still insta
       {
         revision: 1,
         root: h.root("<p>unused</p>"),
-        selection: { anchor: { path: [0, 0], offset: 0 }, focus: { path: [1, 0], offset: 3 } },
+        selection: {
+          anchor: { path: [0, 0], offset: 0 },
+          focus: { path: [1, 0], offset: 3 },
+        },
       },
       new AbortController().signal,
     );
@@ -463,7 +484,10 @@ test("persistent selection failure settles and the next presentation still insta
       {
         revision: 2,
         root: h.root("<p>Next input</p>"),
-        selection: { anchor: { path: [0, 0], offset: 1 }, focus: { path: [0, 0], offset: 1 } },
+        selection: {
+          anchor: { path: [0, 0], offset: 1 },
+          focus: { path: [0, 0], offset: 1 },
+        },
       },
       new AbortController().signal,
     );
@@ -498,7 +522,10 @@ test("background geometry is ready on the first paint and unchanged paragraphs s
   try {
     expect(h.counts.measures).toBe(count);
     expect(() =>
-      second.drawBackground(kit, surface.getCanvas(), 0, 0, { top: 0, bottom: 200 }),
+      second.drawBackground(kit, surface.getCanvas(), 0, 0, {
+        top: 0,
+        bottom: 200,
+      }),
     ).not.toThrow();
     expect(
       await awaitEditingGeometry(() => second.treeCaret({ path: [0, 0, 0], offset: 99999 })),
@@ -509,6 +536,95 @@ test("background geometry is ready on the first paint and unchanged paragraphs s
     surface.dispose();
     second.dispose();
     cache.dispose();
+    h.dispose();
+  }
+});
+
+for (const spans of [520, 1000, 1500])
+  test(`rich background batch retains all ${spans} answers through first paint`, async () => {
+    const h = harness();
+    const html = `<p>${"abcd ".repeat(3500)}${'<span style="background-color:#ff0">ab</span> cd '.repeat(spans)}</p><p>Other</p>`;
+    const layout = await h.prepare(html);
+    const surface = kit.MakeSurface(320, 200)!;
+    try {
+      expect(h.counts.measures).toBe(1);
+      expect(h.counts.maxBatch).toBe(spans);
+      expect(() => layout.assertExportable()).not.toThrow();
+      expect(() =>
+        layout.drawBackground(kit, surface.getCanvas(), 0, 0, {
+          top: 0,
+          bottom: 200,
+        }),
+      ).not.toThrow();
+      expect(h.shaped.some((value) => value.includes("unavailable"))).toBe(false);
+    } finally {
+      surface.dispose();
+      layout.dispose();
+      h.dispose();
+    }
+  });
+
+test("1500 find matches prefetch in bounded batches and a failed prefetch never rejects the layout", async () => {
+  const h = harness();
+  const selections = Array.from({ length: 1500 }, (_, i) => ({
+    anchor: { path: [0, 0], offset: i * 20 },
+    focus: { path: [0, 0], offset: i * 20 + 3 },
+  }));
+  try {
+    for (const fail of [false, true]) {
+      const layout = await h.prepare(`<p>${"the quick brown fox ".repeat(5000)}</p><p>Other</p>`);
+      h.failRanges = fail;
+      try {
+        const rects = await layout.prepareRanges(selections, new AbortController().signal);
+        expect(rects).toHaveLength(1500);
+        if (!fail) {
+          expect(rects.every((boxes) => boxes.length > 0)).toBe(true);
+          expect(h.counts.maxBatch).toBe(256);
+          expect(() => layout.assertExportable()).not.toThrow();
+        }
+        expect(
+          await awaitEditingGeometry(() => layout.treeCaret({ path: [1, 0], offset: 3 })),
+        ).toBeDefined();
+      } finally {
+        layout.dispose();
+      }
+    }
+  } finally {
+    h.dispose();
+  }
+});
+
+test("late selection fallback recomposes a numbered list and its following paragraph", async () => {
+  const h = harness();
+  const layout = await h.prepare(`<ol><li>${"abc אבג ".repeat(5000)}</li></ol><p>Other</p>`);
+  try {
+    expect(layout.height).toBeGreaterThan(10000);
+    await awaitEditingGeometry(() =>
+      layout.treeRanges({
+        anchor: { path: [0, 0, 0], offset: 0 },
+        focus: { path: [1, 0], offset: 3 },
+      }),
+    );
+    const caret = await awaitEditingGeometry(() => layout.treeCaret({ path: [1, 0], offset: 3 }));
+    expect(caret.top).toBeLessThan(500);
+    expect(layout.height).toBeLessThan(500);
+  } finally {
+    layout.dispose();
+    h.dispose();
+  }
+});
+
+test("failed background geometry degrades without rejecting the document", async () => {
+  const h = harness();
+  h.failRanges = true;
+  const layout = await h.prepare(
+    `<p><span style="background-color:#ff0">${"abcd ".repeat(4000)}</span></p><p>Other</p>`,
+  );
+  try {
+    expect(h.shaped.some((value) => value.includes("temporarily unavailable"))).toBe(true);
+    expect(layout.treeCaret({ path: [1, 0], offset: 3 }).height).toBeGreaterThan(0);
+  } finally {
+    layout.dispose();
     h.dispose();
   }
 });

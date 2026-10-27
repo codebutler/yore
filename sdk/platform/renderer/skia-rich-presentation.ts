@@ -1,6 +1,6 @@
 import type { SkiaRichDocument } from "./skia-rich-document.ts";
 import type { RichTextTreePresentation } from "./rich-text-contract.ts";
-import { awaitEditingGeometry } from "./skia-editing-proxy.ts";
+import { awaitRichEditingGeometry as awaitEditingGeometry } from "./skia-editing-proxy.ts";
 
 type Layout = Pick<
   SkiaRichDocument,
@@ -18,7 +18,7 @@ type Layout = Pick<
   | "objects"
   | "dispose"
 > &
-  Partial<Pick<SkiaRichDocument, "paintReady" | "assertExportable">>;
+  Partial<Pick<SkiaRichDocument, "paintReady" | "assertExportable" | "prepareRanges">>;
 
 export interface SkiaRichView {
   readonly revision: number;

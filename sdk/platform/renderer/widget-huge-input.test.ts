@@ -205,6 +205,7 @@ async function run(
   populate?: (widget: Toolkit.Widget) => void,
 ) {
   let shaped = 0,
+    capacityRefusal = false,
     retiring = false;
   const inserted = new Set<WidgetNode>();
   const cap = nodeCap(name);
@@ -227,6 +228,7 @@ async function run(
       }
       shaped += text.length;
       if (shaped > CHAR_CAP) throw new BudgetExceeded("shaped", shaped);
+      if (text.includes("Paragraph too large to display")) capacityRefusal = true;
       add(text);
     };
     return builder;
@@ -426,6 +428,7 @@ async function run(
           report("rich preparation (paint blocked)", error, renderer.tree(root.id).scene.size);
           return;
         }
+        if (label === "text") expect(capacityRefusal).toBe(true);
         mounted.flush();
       }
       if (widget instanceof Toolkit.TerminalSurface) {

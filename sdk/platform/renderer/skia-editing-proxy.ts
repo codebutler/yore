@@ -49,10 +49,11 @@ export class EditingGeometryPending {
 export class EditingUnavailable extends Error {}
 /** A deterministic limit; another attempt with the same input cannot succeed. */
 export class EditingCapacity extends EditingUnavailable {}
+export class EditingSelectionOverflow extends EditingCapacity {}
 export async function awaitEditingGeometry<T>(
   read: () => T,
   signal?: AbortSignal,
-  maxWaits = 8,
+  maxWaits = Infinity,
 ): Promise<T> {
   let waits = 0;
   const deadline = performance.now() + 3000;
@@ -72,10 +73,12 @@ export async function awaitEditingGeometry<T>(
           else resolve();
         };
         const abort = () => finish(signal!.reason);
-        const timer = setTimeout(
-          () => finish(new EditingUnavailable("Editor geometry timed out")),
-          Math.max(0, deadline - performance.now()),
-        );
+        const timer = Number.isFinite(maxWaits)
+          ? setTimeout(
+              () => finish(new EditingUnavailable("Editor geometry timed out")),
+              Math.max(0, deadline - performance.now()),
+            )
+          : undefined;
         if (signal?.aborted) {
           abort();
           return;
@@ -88,6 +91,15 @@ export async function awaitEditingGeometry<T>(
       });
     }
   }
+}
+
+/** Bounded waits belong to rich paragraph fallback, not the plain editor. */
+export function awaitRichEditingGeometry<T>(
+  read: () => T,
+  signal?: AbortSignal,
+  maxWaits = 8,
+): Promise<T> {
+  return awaitEditingGeometry(read, signal, maxWaits);
 }
 
 /** One microtask batches frame geometry. Rich callers bound transient failures
@@ -104,6 +116,7 @@ export function editingProxy(
     call: EditingQueryCall;
     value?: EditingQueryResult;
     pending?: EditingGeometryPending;
+    unread: boolean;
     resolve(): void;
   };
   const cache = new Map<string, Entry>(),
@@ -114,6 +127,12 @@ export function editingProxy(
   const failures = new Map<string, number>();
   let unavailable: EditingUnavailable | undefined;
   const timers = new Map<ReturnType<typeof setTimeout>, () => void>();
+  const trim = (includeUnread = false) => {
+    for (const [key, entry] of cache) {
+      if (cache.size <= 512) break;
+      if (!entry.pending && (includeUnread || !entry.unread)) cache.delete(key);
+    }
+  };
   const flush = async () => {
     scheduled = false;
     const batch = [...queued];
@@ -141,6 +160,13 @@ export function editingProxy(
         entry.pending = undefined;
         entry.resolve();
       });
+      // Awaiting consumers run in this task's promise jobs. Abandoned paint
+      // prefetches lose their pin next task, so they cannot accumulate forever.
+      const cleanup = setTimeout(() => {
+        timers.delete(cleanup);
+        trim(true);
+      }, 0);
+      timers.set(cleanup, () => {});
     } catch (error) {
       let attempts = 0;
       for (const [key] of batch) {
@@ -192,7 +218,7 @@ export function editingProxy(
           waiters.add(resolve);
         }),
       );
-      entry = { call: { method, args }, pending, resolve };
+      entry = { call: { method, args }, pending, resolve, unread: true };
       cache.set(key, entry);
       queued.set(key, entry);
       if (!scheduled) {
@@ -201,14 +227,14 @@ export function editingProxy(
           void flush();
         });
       }
-      while (cache.size > 512) {
-        const oldest = cache.keys().next().value!;
-        cache.delete(oldest);
-      }
     }
     if (entry.pending) throw entry.pending;
+    entry.unread = false;
     cache.delete(key);
     cache.set(key, entry);
+    // A batch owns its pending/unconsumed answers until each caller reads it.
+    // Evicting those answers would make a >512-call batch re-query forever.
+    trim();
     return entry.value as ReturnType<EditingShape[K]>;
   };
   const shape: EditingShape = {

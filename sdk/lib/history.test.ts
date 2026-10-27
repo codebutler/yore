@@ -521,6 +521,22 @@ test("subscribe() hears steps, moves, clears and enabled flips", () => {
   expect(heard).toBe(5);
 });
 
+test("refresh() tells subscribers about an enabled flip, once", () => {
+  let on = true;
+  const h = createHistory({ snapshot: () => "a", restore: () => {}, enabled: () => on });
+  let heard = 0;
+  h.subscribe(() => heard++);
+  h.refresh(); // nothing flipped yet
+  on = false;
+  h.refresh();
+  expect(heard).toBe(1);
+  h.refresh();
+  expect(heard).toBe(1);
+  on = true;
+  h.refresh();
+  expect(heard).toBe(2);
+});
+
 test("editorHistory adapts an editor's own named stack", () => {
   // A fake editor: two applied events, one undone.
   let undoSide = [

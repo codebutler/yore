@@ -358,8 +358,16 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.view.setPaintActive(tool === "paint");
     entry.view.setPlayActive(!!entry.playState);
     entry.view.setBgActive(entry.editLayer === "bg");
-    entry.view.setAuthoringEnabled(authorEditable && !entry.playState);
+    applyAuthoringGate();
     updateStatusLabel();
+  }
+
+  // The Card commands and the palette follow the session gate, Play and the
+  // fullscreen Present. The history is off during Play and Present too, so
+  // the document window is told to read its Undo and Redo again.
+  function applyAuthoringGate(): void {
+    entry.view.setAuthoringEnabled(authorEditable && !entry.playState && !presentationActive);
+    entry.history?.refresh();
   }
 
   function setAuthorEditable(editable: boolean): void {
@@ -378,6 +386,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const stack = entry.stack;
     if (!stack) return;
     entry.view.setCardLabel(`Card ${stack.current + 1} of ${stack.cards.length}`);
+    entry.view.setCardCount(stack.cards.length);
     entry.view.setLayerChip(entry.editLayer === "bg" ? "Background" : "");
     entry.updateStatusLabel = updateStatusLabel;
   }
@@ -1166,6 +1175,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (presentationActive || !entry.stack) return;
     const stack = entry.stack;
     presentationActive = true;
+    applyAuthoringGate();
     host.startPresentation(mapSlideDocument(stack), stack.current);
     presentationScriptsPromise = import("./script.ts").then(({ createScriptSession }) => {
       const session = createScriptSession({
@@ -1194,6 +1204,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function stopPresentation(): void {
     if (!presentationActive) return;
     presentationActive = false;
+    applyAuthoringGate();
     presentationScripts?.dispose();
     presentationScripts = null;
     presentationScriptsPromise = null;
@@ -1222,7 +1233,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       },
       equals: (a: string, b: string) => stripSlideNav(a) === stripSlideNav(b),
       max: UNDO_MAX,
-      enabled: () => !entry.shareMod?.isSharing(entry),
+      // Off while sharing (a whole-document restore would clobber peers) and
+      // during Play and Present, where Undo must not rewrite the hidden deck.
+      enabled: () => !entry.shareMod?.isSharing(entry) && !entry.playState && !presentationActive,
     });
     entry.history.sync();
     // Undo and Redo: the author surface answers the standard commands while

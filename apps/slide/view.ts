@@ -74,6 +74,8 @@ export interface SlideViewHandle {
   /** Whether the stack is being shared (the YoreLink command's label). */
   setSharing(on: boolean): void;
   setCardLabel(text: string): void;
+  /** How many cards the stack has; the last card cannot be deleted. */
+  setCardCount(count: number): void;
   setLayerChip(text: string): void;
   /** The proposed stack size while a resize handle drags; null hides it. */
   setSizeReadout(text: string | null): void;
@@ -94,6 +96,7 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
   const playActive = signal(false);
   const bgActive = signal(false);
   const cardLabel = signal("Card 1 of 1");
+  const cardCount = signal(1);
   const layerChip = signal("");
   const sizeReadout = signal<string | null>(null);
   const bannerText = signal<string | null>(null);
@@ -127,7 +130,7 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
   const deleteCard = new Command("slide.delete-card", "Delete Card")
     .icon("trash")
     .group("Card")
-    .bindEnabled(authoringEnabled)
+    .bindEnabled(computed(() => authoringEnabled.get() && cardCount.get() > 1))
     .onRun(() => opts.onDeleteCard());
   const cardCommand = new Command("slide.card", "Card")
     .group("Card")
@@ -341,6 +344,7 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
     setBgActive: (active) => bgActive.set(active),
     setSharing: (on) => sharing.set(on),
     setCardLabel: (text) => cardLabel.set(text),
+    setCardCount: (count) => cardCount.set(count),
     setLayerChip: (text) => layerChip.set(text),
     setSizeReadout: (text) => sizeReadout.set(text),
     setShareStatus: (info) => shareStatus.show(info),

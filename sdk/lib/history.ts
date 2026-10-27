@@ -308,6 +308,12 @@ export function createHistory<S>(
       pendingLabel = label;
     },
 
+    // Tell subscribers to read this history again when `enabled()` has
+    // changed since they last did (Slide's Play and Present turn it off).
+    refresh() {
+      noticeEnabled();
+    },
+
     // Adopt the current state as the commit() baseline without recording.
     // Call after load and any time the model is replaced wholesale.
     sync() {

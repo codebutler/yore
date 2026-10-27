@@ -152,6 +152,20 @@ test("the authoring gate disables the Card commands, not Play or Print", () => {
   expect(win.command("slide.new-card")?.isEnabled()).toBe(true);
 });
 
+test("Delete Card is off on a one-card stack and on while the gate is closed", () => {
+  const view = buildSlideView(recordingWindow(), opts());
+  const command = view.root.command("slide.delete-card")!;
+  // A fresh view has one card.
+  expect(command.isEnabled()).toBe(false);
+  view.setCardCount(2);
+  expect(command.isEnabled()).toBe(true);
+  view.setAuthoringEnabled(false);
+  expect(command.isEnabled()).toBe(false);
+  view.setAuthoringEnabled(true);
+  view.setCardCount(1);
+  expect(command.isEnabled()).toBe(false);
+});
+
 test("Edit Background is a toggle checked from the background view", () => {
   const view = buildSlideView(recordingWindow(), opts());
   const command = view.root.command("slide.edit-background")!;
@@ -163,6 +177,7 @@ test("Edit Background is a toggle checked from the background view", () => {
 test("each command dispatches to the app", () => {
   const calls: string[] = [];
   const view = buildSlideView(recordingWindow(), opts(calls));
+  view.setCardCount(2);
   for (const id of IDS.filter((id) => id !== "slide.card")) view.root.command(id)?.run();
   expect(calls).toEqual([
     "bg",

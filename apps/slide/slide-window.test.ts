@@ -59,6 +59,8 @@ function chainHost(): Slide {
     "onPlayNavigation",
     "onPlayStop",
     "onHistory",
+    "startPresentation",
+    "stopPresentation",
     "document",
     "activeCard",
     "layer",
@@ -148,6 +150,7 @@ function entryFor(stack: SlideStack, author: SlideDesignView): SlideEntry {
     setPlayActive() {},
     setBgActive() {},
     setCardLabel() {},
+    setCardCount() {},
     setLayerChip() {},
     setSizeReadout() {},
     setAuthoringEnabled() {},
@@ -236,6 +239,37 @@ test("play commits the open text edit before the author surface is hidden", asyn
   entry.playState?.stop();
   expect(entry.playState).toBeNull();
   expect(entry.stack!.cards[0].objects[0].content).toBe("Hello!");
+});
+
+test("Play and Present turn the history off so Undo cannot rewrite the hidden deck", async () => {
+  const { entry, driver } = await editingDriver();
+  const gate: boolean[] = [];
+  entry.view.setAuthoringEnabled = (enabled: boolean) => void gate.push(enabled);
+  entry.endText?.();
+  entry.stack!.cards[0].objects[0].x = 30;
+  entry.history!.commit();
+  expect(entry.history!.canUndo()).toBe(true);
+  let notified = 0;
+  entry.history!.subscribe(() => void notified++);
+
+  driver.startPlay();
+  expect(entry.history!.canUndo()).toBe(false);
+  expect(entry.history!.undo()).toBe(false);
+  expect(notified).toBeGreaterThan(0);
+  entry.playState?.stop();
+  expect(entry.history!.canUndo()).toBe(true);
+
+  notified = 0;
+  gate.length = 0;
+  driver.startPresentation();
+  expect(entry.history!.canUndo()).toBe(false);
+  expect(entry.history!.undo()).toBe(false);
+  expect(notified).toBeGreaterThan(0);
+  // The Card commands are off under the fullscreen Present.
+  expect(gate.at(-1)).toBe(false);
+  driver.stopPresentation();
+  expect(entry.history!.canUndo()).toBe(true);
+  expect(gate.at(-1)).toBe(true);
 });
 
 test("a collab replace keeps the remote card after the local edit is finished", async () => {

@@ -379,6 +379,7 @@ export function buildCommandsEditor(
       ...(command?.icon ? { icon: command.icon } : {}),
       muted: rule || !command,
       renamable: false,
+      holds: false,
     };
   };
   const listNode = (id: string, label: string, icon: string, list: ListRef): TreeNode => ({
@@ -428,13 +429,8 @@ export function buildCommandsEditor(
   }
   /** A new command at `index` among `parent`'s, filed under `group`. */
   function addCommand(parent: string | null, index: number, group: string): void {
-    const id = store.addCommand(parent, index);
-    if (!id) return;
-    if (parent === null && group) {
-      const message = store.setCommandProp(id, "group", group);
-      if (message) opts.onRejected(message);
-    }
-    pick(id);
+    const id = store.addCommand(parent, index, parent === null && group ? group : undefined);
+    if (id) pick(id);
   }
   function add(): void {
     const row = current.get();
@@ -539,12 +535,14 @@ export function buildCommandsEditor(
       if (intoList) return addRef(intoList, index, item.name);
       if (parent.startsWith("g:")) {
         const group = parent.slice(2);
-        // Filing under a group changes the command's own Group, then places it.
-        if (item.group !== group) {
-          const message = store.setCommandProp(id, "group", group);
-          if (message) return opts.onRejected(message);
-        }
-        store.moveCommand(id, null, topIndexInGroup(group, index, id));
+        // Filing under a group changes the command's own Group as it is placed:
+        // one step, so one Undo puts back both.
+        store.moveCommand(
+          id,
+          null,
+          topIndexInGroup(group, index, id),
+          item.group !== group ? group : undefined,
+        );
         return;
       }
       if (byId(parent)) store.moveCommand(id, parent, index);
@@ -666,13 +664,12 @@ export function buildCommandsEditor(
       else collapsed.add(id);
     })
     .onRename((id, text) => {
-      const row = current.get();
-      const message =
-        row?.kind === "command" && row.item.id === id
-          ? store.setCommandProp(id, "text", text)
-          : row?.kind === "list" && row.list.kind === "popup" && listId(row.list) === id
-            ? store.renamePopup(row.list.id, text)
-            : null;
+      const popup = parseList(id);
+      const message = byId(id)
+        ? store.setCommandProp(id, "text", text)
+        : popup?.kind === "popup"
+          ? store.renamePopup(popup.id, text)
+          : null;
       if (message) opts.onRejected(message);
     })
     .sortable({ topLevel: false })

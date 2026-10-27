@@ -27,12 +27,26 @@ function setup() {
   const viewed: string[] = [];
   const locked = signal(false);
   const editor = buildCommandsEditor(store, {
-    viewCode: (id) => viewed.push(id),
+    // As the view does: the handler is written (and wired) before it is shown.
+    viewCode: (id) => {
+      viewed.push(id);
+      store.ensureCommandHandler(id);
+    },
     onRejected: (message) => rejected.push(message),
     environment: () => recordingEnvironment().environment,
     locked,
   });
   return { store, editor, rejected, viewed, locked };
+}
+
+/** An editor over `store` that ignores rejections and View Code. */
+function setup2(store: WrenchStore): CommandsEditor {
+  return buildCommandsEditor(store, {
+    viewCode: () => {},
+    onRejected: () => {},
+    environment: () => recordingEnvironment().environment,
+    locked: signal(false),
+  });
 }
 
 /** A command with the given text (and so the name its text suggests). */
@@ -46,71 +60,24 @@ function add(store: WrenchStore, text: string, group = ""): string {
 const labels = (editor: CommandsEditor) =>
   editor.tree.childNodes.map((row) => row.state.semantics.label);
 
-test("adding a command shows it under its group", () => {
-  const { store, editor } = setup();
-  editor.command("add-command").run();
-  const first = store.commands.get()[0]!;
-  // It is the selection, and a command with no group sits under "(No group)".
-  expect(labels(editor)).toEqual(expect.arrayContaining(["(No group)", first.text]));
-  store.setCommandProp(first.id, "group", "File");
-  expect(labels(editor)).toContain("File");
-  expect(labels(editor)).not.toContain("(No group)");
-  // A command added with the selected one is filed with it.
-  editor.select(first.id);
-  editor.command("add-command").run();
-  expect(store.commands.get()).toHaveLength(2);
-  expect(store.commands.get()[1]!.group).toBe("File");
-  const steps = store.history.timeline().steps.map((s) => s.label);
-  expect(steps.some((label) => label.startsWith("Add Command"))).toBe(true);
-});
-
-test("a submenu command is added inside the selected command", () => {
-  const { store, editor } = setup();
-  const file = add(store, "File");
-  expect(editor.command("add-submenu").isEnabled()).toBe(false);
-  editor.select(file);
-  expect(editor.command("add-submenu").isEnabled()).toBe(true);
-  editor.command("add-submenu").run();
-  expect(store.commands.get()[1]!.parent).toBe(file);
-});
-
-test("dragging a command onto a popup adds a reference", () => {
-  const { store, editor, rejected } = setup();
-  const save = add(store, "Save");
-  const popup = store.addPopup()!;
-  editor.drop({ id: save, parent: `p:${popup}`, index: 0 });
-  expect(store.popups.get()[0]!.items).toEqual(["save"]);
-  expect(store.history.timeline().steps.at(-1)!.label).toBe("Edit Popup popup");
-  // The command stays where it was; the same one twice is refused.
-  expect(store.commands.get()).toHaveLength(1);
-  editor.drop({ id: save, parent: `p:${popup}`, index: 1 });
-  expect(store.popups.get()[0]!.items).toEqual(["save"]);
-  expect(rejected.at(-1)).toMatch(/already in that popup/);
-});
-
-test("dragging a command into the title list adds it", () => {
-  const { store, editor } = setup();
-  const open = add(store, "Open");
-  const save = add(store, "Save");
+/** The editor in a recording renderer, with a pointer that drags one row
+ *  onto another (rows are 20px tall from y=0, in their listed order). */
+function dragging(editor: CommandsEditor) {
   const renderer = new RecordingRenderer();
   const mounted = new WidgetNode("column").append(editor.root).mount(renderer, "window");
   const rect = (top: number, height: number) => ({
     type: "rect" as const,
     rect: { left: 0, top, right: 200, bottom: top + height, width: 200, height },
   });
-  const row = (label: string) =>
-    editor.tree.childNodes.find((r) => r.state.semantics.label === label)!;
-  const rows = editor.tree.childNodes.map((r) => r.state.semantics.label);
-  // Rows: (No group), Open, Save, Title List, Toolbar, Popup Menus.
-  expect(rows).toEqual(["(No group)", "Open", "Save", "Title List", "Toolbar", "Popup Menus"]);
-  const drag = (from: string, phase: "start" | "move" | "end", y: number, hits: number) => {
+  const rows = () => editor.tree.childNodes.map((r) => r.state.semantics.label ?? "");
+  const emit = (label: string, phase: "start" | "move" | "end", y: number, hits: number) => {
     if (phase !== "start") {
       renderer.commandResults.push(rect(0, 400));
       for (let i = 0; i < hits; i++) renderer.commandResults.push(rect(i * 20, 20));
     }
     renderer.emit({
       type: "drag",
-      id: row(from).id,
+      id: editor.tree.childNodes.find((r) => r.state.semantics.label === label)!.id,
       phase,
       pointerId: 1,
       pointerType: "mouse",
@@ -126,15 +93,97 @@ test("dragging a command into the title list adds it", () => {
       modifiers: { ctrl: false, meta: false, alt: false, shift: false },
     });
   };
-  // Open (row 1) onto the lower half of Title List (row 3, y 60–80): its first child.
-  drag("Open", "start", 30, 0);
-  drag("Open", "end", 75, 4);
+  /** Drag the row `from` onto the upper or lower half of the row `onto`. */
+  const drag = (from: string, onto: string, half: "upper" | "lower") => {
+    const at = rows().indexOf(onto);
+    const y = at * 20 + (half === "upper" ? 5 : 15);
+    emit(from, "start", 30, 0);
+    emit(from, "end", y, at + 1);
+  };
+  return { rows, drag, dispose: () => mounted.dispose() };
+}
+
+test("adding a command shows it under its group", () => {
+  const { store, editor } = setup();
+  editor.command("add-command").run();
+  const first = store.commands.get()[0]!;
+  // It is the selection, and a command with no group sits under "(No group)".
+  expect(labels(editor)).toEqual(expect.arrayContaining(["(No group)", first.text]));
+  store.setCommandProp(first.id, "group", "File");
+  expect(labels(editor)).toContain("File");
+  expect(labels(editor)).not.toContain("(No group)");
+  // A command added with the selected one is filed with it.
+  editor.select(first.id);
+  const before = store.history.timeline().steps.length;
+  editor.command("add-command").run();
+  expect(store.commands.get()).toHaveLength(2);
+  expect(store.commands.get()[1]!.group).toBe("File");
+  // The add and its group are one step: one Undo takes the command away.
+  const steps = store.history.timeline().steps;
+  expect(steps).toHaveLength(before + 1);
+  expect(steps.at(-1)!.label).toMatch(/^Add Command/);
+  store.history.undo();
+  expect(store.commands.get()).toHaveLength(1);
+});
+
+test("a submenu command is added inside the selected command", () => {
+  const { store, editor } = setup();
+  const file = add(store, "File");
+  expect(editor.command("add-submenu").isEnabled()).toBe(false);
+  editor.select(file);
+  expect(editor.command("add-submenu").isEnabled()).toBe(true);
+  editor.command("add-submenu").run();
+  expect(store.commands.get()[1]!.parent).toBe(file);
+});
+
+test("dragging a command onto a popup adds a reference", () => {
+  const { store, editor, rejected } = setup();
+  add(store, "Save");
+  const popup = store.addPopup()!;
+  const pointer = dragging(editor);
+  expect(pointer.rows()).toEqual([
+    "(No group)",
+    "Save",
+    "Title List",
+    "Toolbar",
+    "Popup Menus",
+    "popup",
+  ]);
+  // Onto the lower half of the (empty, open) popup: its first row.
+  pointer.drag("Save", "popup", "lower");
+  expect(store.popups.get()[0]!.items).toEqual(["save"]);
+  expect(store.history.timeline().steps.at(-1)!.label).toBe("Edit Popup popup");
+  // The command stays where it was, and the popup now has a row.
+  expect(store.commands.get()).toHaveLength(1);
+  expect(pointer.rows().filter((label) => label === "Save")).toHaveLength(2);
+  // The same one twice is refused with a reason.
+  editor.drop({ id: store.commands.get()[0]!.id, parent: `p:${popup}`, index: 1 });
+  expect(store.popups.get()[0]!.items).toEqual(["save"]);
+  expect(rejected.at(-1)).toMatch(/already in that popup/);
+  pointer.dispose();
+});
+
+test("dragging a command into the title list adds it", () => {
+  const { store, editor } = setup();
+  const open = add(store, "Open");
+  const save = add(store, "Save");
+  const pointer = dragging(editor);
+  expect(pointer.rows()).toEqual([
+    "(No group)",
+    "Open",
+    "Save",
+    "Title List",
+    "Toolbar",
+    "Popup Menus",
+  ]);
+  // Open onto the lower half of Title List (an empty open branch): its first row.
+  pointer.drag("Open", "Title List", "lower");
   expect(store.titleCommands.get()).toEqual(["open"]);
   expect(store.history.timeline().steps.at(-1)!.label).toBe("Title List");
   // The command is still a command; the list now has a row.
   expect(store.commands.get().map((c) => c.id)).toEqual([open, save]);
-  expect(editor.tree.childNodes.map((r) => r.state.semantics.label)).toContain("Open");
-  mounted.dispose();
+  expect(pointer.rows().filter((label) => label === "Open")).toHaveLength(2);
+  pointer.dispose();
 });
 
 test("a title list reorders by dropping its own rows, and a row dragged out is removed", () => {
@@ -154,14 +203,40 @@ test("a title list reorders by dropping its own rows, and a row dragged out is r
   expect(store.titleCommands.get()).toEqual(["separator", "open"]);
 });
 
-test("dropping a command onto a group files it there, in order", () => {
+test("dragging a command into another group files it there as ONE undoable step", () => {
   const { store, editor } = setup();
   const a = add(store, "Open", "File");
   const b = add(store, "Close", "File");
   const c = add(store, "Undo", "Edit");
-  editor.drop({ id: c, parent: "g:File", index: 1 });
+  const pointer = dragging(editor);
+  expect(pointer.rows().slice(0, 5)).toEqual(["File", "Open", "Close", "Edit", "Undo"]);
+  const steps = () => store.history.timeline().steps;
+  const before = steps().length;
+  // Undo onto the upper half of Close: between Open and Close.
+  pointer.drag("Undo", "Close", "upper");
   expect(store.commands.get().find((x) => x.id === c)!.group).toBe("File");
   expect(store.commands.get().map((x) => x.id)).toEqual([a, c, b]);
+  expect(steps()).toHaveLength(before + 1);
+  expect(steps().at(-1)!.label).toBe("Move undo");
+  // One Undo puts back both the place and the group.
+  store.history.undo();
+  expect(store.commands.get().find((x) => x.id === c)!.group).toBe("Edit");
+  expect(store.commands.get().map((x) => x.id)).toEqual([a, b, c]);
+  pointer.dispose();
+});
+
+test("dragging a command within its group reorders it in one step", () => {
+  const store = createWrenchStore(blankForm());
+  const editor = setup2(store);
+  const a = add(store, "Open", "File");
+  const b = add(store, "Close", "File");
+  const pointer = dragging(editor);
+  const before = store.history.timeline().steps.length;
+  pointer.drag("Open", "Close", "lower");
+  expect(store.commands.get().map((x) => x.id)).toEqual([b, a]);
+  expect(store.commands.get().every((x) => x.group === "File")).toBe(true);
+  expect(store.history.timeline().steps).toHaveLength(before + 1);
+  pointer.dispose();
 });
 
 test("a command dropped inside its own submenu is refused", () => {
@@ -211,6 +286,9 @@ test("View Code asks for the command's handler", () => {
   expect(editor.command("view-code").isEnabled()).toBe(true);
   editor.command("view-code").run();
   expect(viewed).toEqual([save]);
+  // The handler was written and wired (the view's showCommandHandler does this).
+  expect(store.commands.get()[0]!.handler).toBe("saveRun");
+  expect(store.doc.get().code).toContain("saveRun(e as CommandRunEvent)");
 });
 
 test("the toolbar buttons move, indent and outdent the selected command", () => {

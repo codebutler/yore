@@ -543,14 +543,16 @@ export interface WrenchStore {
   /** The form's commands, top-level first (a command's submenu follows it). */
   readonly commands: ReadSignal<readonly CommandSpec[]>;
   /** Add a command at `index` among `parent`'s children (null = the top
-   *  level). Returns the new command's id, or null when the form is
-   *  read-only. */
-  addCommand(parent: string | null, index: number): string | null;
+   *  level), filed under `group` when one is given — all one step. Returns
+   *  the new command's id, or null when the form is read-only. */
+  addCommand(parent: string | null, index: number, group?: string): string | null;
   /** Delete commands with their submenus; the toolbar, title list and popups
    *  forget them in the same step. */
   deleteCommands(ids: readonly string[]): boolean;
-  /** Move a command (and its submenu) to `index` among `parent`'s children. */
-  moveCommand(id: string, parent: string | null, index: number): boolean;
+  /** Move a command (and its submenu) to `index` among `parent`'s children,
+   *  filed under `group` when one is given — all one step, so one Undo
+   *  restores both the place and the group. */
+  moveCommand(id: string, parent: string | null, index: number, group?: string): boolean;
   /** Move Up / Move Down / Indent / Outdent. */
   stepCommand(id: string, step: CommandStep): boolean;
   canStepCommand(id: string, step: CommandStep): boolean;
@@ -2047,10 +2049,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     },
 
     commands: computed(() => doc.get().commands),
-    addCommand(parent, index) {
+    addCommand(parent, index, group) {
       if (running.get()) return null;
       const added = addCommand(doc.get(), { parent, index });
-      return recordCommands(added.doc, `Add Command ${added.item.name}`) ? added.item.id : null;
+      const filed = group ? setCommandProp(added.doc, added.item.id, "group", group) : added.doc;
+      return recordCommands(filed, `Add Command ${added.item.name}`) ? added.item.id : null;
     },
     deleteCommands(ids) {
       const names = ids.map(commandName).filter(Boolean);
@@ -2059,8 +2062,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         names.length === 1 ? `Delete ${names[0]}` : `Delete ${names.length} commands`,
       );
     },
-    moveCommand(id, parent, index) {
-      return recordCommands(moveCommand(doc.get(), id, parent, index), `Move ${commandName(id)}`);
+    moveCommand(id, parent, index, group) {
+      const filed = group === undefined ? doc.get() : setCommandProp(doc.get(), id, "group", group);
+      return recordCommands(moveCommand(filed, id, parent, index), `Move ${commandName(id)}`);
     },
     stepCommand(id, step) {
       const verb = { up: "Move up", down: "Move down", indent: "Indent", outdent: "Outdent" }[step];

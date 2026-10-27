@@ -1,0 +1,121 @@
+sdk/wren/runtime/controls/widget-control.ts
+  s_e1bf340060c888::t_bc9435607dba06 100-101
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_e1bf340060c888::t_bc9435607dba06 5894-5896
+test-fixtures/wrench/legacy-samples/note-to-self.wrench
+  s_e1bf340060c888::t_bc9435607dba06 68
+sdk/platform/renderer/scene-layout.test.ts
+  s_e1bf340060c888::t_bc9435607dba06 91-107
+sdk/gui/widget-kernel.ts
+  s_e1bf340060c888::t_bc9435607dba06 574,1783-1791,4411-4462,4506-4507,4745-4746
+test-fixtures/wrench/legacy-samples/glyph-finder.wrench
+  s_e1bf340060c888::t_bc9435607dba06 85
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_e1bf340060c888::t_bc9435607dba06 72-75
+sdk/wren/generated/gui/toolkit/host.ts
+  s_e1bf340060c888::t_bc9435607dba06 1460-1467
+sdk/wren/runtime/run-bridge.test.ts
+  s_e1bf340060c888::t_dd9a8f52827f18 6
+sdk/gui/internal/remote-root.ts
+  s_e1bf340060c888::t_bc9435607dba06 760-763
+sdk/system/midi-playback.test.ts
+  s_e1bf340060c888::t_bc9435607dba06 1-90
+sdk/system/midi-playback.ts
+  s_e1bf340060c888::t_bc9435607dba06 17-18,70-72,80,86,90-91,95,100-101,107-108,116-123,125-126,130-131
+test-fixtures/wrench/legacy-samples/beat-box.wrench
+  s_e1bf340060c888::t_bc9435607dba06 49
+sdk/wren/runtime/print-view.ts
+  s_e1bf340060c888::t_bc9435607dba06 31-32,76
+apps/porthole/porthole.wap
+  s_e1bf340060c888::t_bc9435607dba06 362
+sdk/wren/generated/gui/toolkit/Button.ts
+  s_e1bf340060c888::t_bc9435607dba06 29-41,69-86
+sdk/wren/generated/designer/Button.ts
+  s_e1bf340060c888::t_bc9435607dba06 56-66,77-87
+apps/telnet/telnet.wap
+  s_e1bf340060c888::t_bc9435607dba06 234
+sdk/wren/generated/gui/widget-kernel/WidgetNode.ts
+  s_e1bf340060c888::t_bc9435607dba06 91-95
+test-fixtures/wrench/legacy-samples/address-book.wrench
+  s_e1bf340060c888::t_bc9435607dba06 406,419,441-443
+blog/2026-10-27-amp-clock-after-minimize.md
+  s_e1bf340060c888::t_bc9435607dba06 1-26
+apps/wrench/help.md
+  s_e1bf340060c888::t_bc9435607dba06 232-235,238-240
+apps/wrench/samples/20q.wrench
+  s_e1bf340060c888::t_bc9435607dba06 80
+sdk/gui/internal/widgets/color-picker.ts
+  s_e1bf340060c888::t_bc9435607dba06 38
+blog/feed.xml
+  s_e1bf340060c888::t_bc9435607dba06 8-22
+docs/wren/SIGNATURES.md
+  s_e1bf340060c888::t_bc9435607dba06 3551-3554,3560-3563,5817
+sdk/gui/internal/window-actions.test.ts
+  s_e1bf340060c888::t_bc9435607dba06 1-147
+test-fixtures/wrench/legacy-samples/chat-room.wrench
+  s_e1bf340060c888::t_bc9435607dba06 93
+test-fixtures/wrench/legacy-samples/countdown.wrench
+  s_e1bf340060c888::t_bc9435607dba06 48
+docs/wren/declarations/gui/widget-kernel.wren
+  s_e1bf340060c888::t_bc9435607dba06 71-76
+apps/amp/index.ts
+  s_e1bf340060c888::t_bc9435607dba06 67,135-138,359-362,554-557,589,593-595,597,602-605,885-889,1008,1015,1182-1185
+sdk/gui/internal/widgets/list-view.test.ts
+  s_e1bf340060c888::t_bc9435607dba06 24-40
+sdk/platform/renderer/scene-layout.ts
+  s_e1bf340060c888::t_bc9435607dba06 933
+sdk/platform/renderer/skia-inline-paragraph-layout.test.ts
+  s_e1bf340060c888::t_bc9435607dba06 111-152
+test-fixtures/wrench/legacy-samples/hashtag-wall.wrench
+  s_e1bf340060c888::t_bc9435607dba06 58
+apps/wrench/samples.test.ts
+  s_e1bf340060c888::t_bc9435607dba06 255-256
+sdk/gui/internal/widgets/button.ts
+  s_e1bf340060c888::t_bc9435607dba06 350-392
+sdk/gui/internal/widgets/status-toggle.ts
+  s_e1bf340060c888::t_bc9435607dba06 44
+sdk/wren/generated/gui/widget-kernel/host.ts
+  s_e1bf340060c888::t_bc9435607dba06 55
+sdk/wren/runtime/runtime.ts
+  s_e1bf340060c888::t_bc9435607dba06 39-41,1591-1593,2912,2949,2952-2955
+  s_e1bf340060c888::t_d8400172722691 1627,2887-2897,2924,2929-2932
+test-fixtures/wrench/legacy-samples/signature.wrench
+  s_e1bf340060c888::t_bc9435607dba06 95
+test-fixtures/wrench/legacy-samples/stopwatch.wrench
+  s_e1bf340060c888::t_bc9435607dba06 49,62
+sdk/gui/internal/widgets/list-view.ts
+  s_e1bf340060c888::t_bc9435607dba06 7-8,137-141
+docs/wren/declarations/gui/toolkit.wren
+  s_e1bf340060c888::t_bc9435607dba06 2262-2279,2308-2321
+  s_e1bf340060c888::t_609bac5c26643d 2322
+test-fixtures/wrench/legacy-samples/telnet.wrench
+  s_e1bf340060c888::t_bc9435607dba06 308,321
+test-fixtures/wrench/address-book.wrench
+  s_e1bf340060c888::t_bc9435607dba06 41,218,231,247-250
+apps/tasks/tasks.wap
+  s_e1bf340060c888::t_bc9435607dba06 366
+sdk/wren/runtime/run-view.ts
+  s_e1bf340060c888::t_bc9435607dba06 130,625
+test-fixtures/wrench/phone-book.wrench
+  s_e1bf340060c888::t_bc9435607dba06 47
+sdk/platform/renderer/types.ts
+  s_e1bf340060c888::t_bc9435607dba06 1181-1186
+apps/help/sdk-index.json
+  s_e1bf340060c888::t_507c71d37fd5c4 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b00516467e4da74731fc6dd23e8aaa2ee50a83fe",
+  "prompts": {},
+  "sessions": {
+    "s_e1bf340060c888": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ef4-73c4-7b82-bb51-8eb16a6cb286",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

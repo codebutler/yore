@@ -1,0 +1,25 @@
+sdk/platform/renderer/widget-huge-input.test.ts
+  s_9a661291056276::t_11a9e110ff7b27 497-499
+sdk/platform/renderer/dom/faux-bold.test.ts
+  s_9a661291056276::t_ce2c6dfc80a6c3 11,44,47
+sdk/platform/renderer/dom/dom-fonts.test.ts
+  s_9a661291056276::t_ce2c6dfc80a6c3 13-15
+sdk/platform/renderer/skia-editor-controls.test.ts
+  s_9a661291056276::t_ce2c6dfc80a6c3 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "083eaadeb48c07b761c1beba587fdc03ded425a8",
+  "prompts": {},
+  "sessions": {
+    "s_9a661291056276": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b6a-2ebb-7fd2-ba8e-057906634889",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

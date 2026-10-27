@@ -5,7 +5,9 @@
 
 import { expect, test } from "bun:test";
 import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
+import { Box } from "./widgets/box.ts";
 import { Button } from "./widgets/button.ts";
+import { VectorCanvas } from "./widgets/vector-canvas.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 
 const sample = (down: boolean) => ({
@@ -85,4 +87,73 @@ test("a keep-focus check box toggles without taking the focus", () => {
     expect(renderer.focusRequests.map((request) => request.id)).toEqual(keep ? [] : [checkbox.id]);
     mounted.dispose();
   }
+});
+
+// An editing surface (a widget that declares editOperations) is a focus stop
+// that takes the focus when pressed: nothing native does it for a drawing.
+test("a widget that declares editing operations is a focus stop that takes the press focus", () => {
+  const surface = new Box();
+  expect(widgetKernel(surface).state.control.pressFocus).toBeUndefined();
+  surface.editOperations(["copy"]);
+  const { control, semantics } = widgetKernel(surface).state;
+  expect([control.focusStop, control.pressFocus, semantics.focusable]).toEqual([
+    true,
+    "take",
+    true,
+  ]);
+  // Declaring none again withdraws it.
+  surface.editOperations([]);
+  expect(widgetKernel(surface).state.control.pressFocus).toBeUndefined();
+  expect(widgetKernel(surface).state.control.focusStop).toBe(false);
+});
+
+test("a primary press on an editing surface, or inside it, requests its focus", () => {
+  const renderer = new RecordingRenderer();
+  const inner = new Box();
+  const surface = new Box().editOperations(["copy"]).child(inner);
+  const mounted = surface.mount(renderer, "edit-surface");
+  const inputs = renderer.mounts[0].inputs;
+  const press = (id: number, button = 0) =>
+    inputs.event({
+      type: "pointer",
+      id,
+      phase: "down",
+      ...sample(true),
+      button,
+    } as never);
+  press(inner.id);
+  expect(renderer.focusRequests.map((request) => request.id)).toEqual([surface.id]);
+  // A secondary press does not move the focus.
+  renderer.focusRequests.length = 0;
+  press(surface.id, 2);
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+test("a press on a canvas that declares editing operations requests its focus", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new VectorCanvas().editOperations(["select-all"]);
+  const mounted = canvas.mount(renderer, "edit-canvas");
+  renderer.mounts[0].inputs.event({
+    type: "vector-canvas-pointer",
+    id: canvas.id,
+    sample: { phase: "down", x: 1, y: 1, pointerId: 1, pointerType: "mouse", button: 0 },
+  } as never);
+  expect(renderer.focusRequests.map((request) => request.id)).toEqual([canvas.id]);
+  mounted.dispose();
+});
+
+test("a button inside an editing surface keeps its own press", () => {
+  const renderer = new RecordingRenderer();
+  const button = new Button("Go").keepFocusOnPress();
+  const surface = new Box().editOperations(["copy"]).child(button);
+  const mounted = surface.mount(renderer, "edit-surface-button");
+  renderer.mounts[0].inputs.event({
+    type: "pointer",
+    id: button.id,
+    phase: "down",
+    ...sample(true),
+  } as never);
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
 });

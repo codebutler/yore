@@ -39,12 +39,14 @@ function press(
   key: string,
   mods: Partial<{ ctrl: boolean; meta: boolean; shift: boolean }> = {},
   inText = false,
+  inLocalControl = false,
 ) {
   return renderer.emit({
     type: "key",
     id,
     kind: "down",
     inText,
+    inLocalControl,
     key,
     code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
     modifiers: { shift: false, ctrl: false, meta: false, alt: false, ...mods },
@@ -90,7 +92,20 @@ test("labels, icons, groups and chords", () => {
   ]);
   expect(win.command("groove.stop")!.getLabel()).toBe("Stop and Rewind");
   expect(win.command("groove.stop")!.getIcon()).toBe("stop");
-  expect(win.command("groove.library")!.getLabel()).toBe("Music Library…");
+  // The slot and the controls row keep their old text buttons.
+  const spec: Array<[string, string, string | null]> = [
+    ["groove.library", "Library…", null],
+    ["groove.tool-select", "Select", null],
+    ["groove.tool-draw", "Draw", null],
+    ["groove.octave-down", "Oct −", null],
+    ["groove.octave-up", "Oct +", null],
+  ];
+  for (const [id, label, icon] of spec) {
+    const command = win.command(id)!;
+    expect([command.getLabel(), command.getIcon()]).toEqual([label, icon]);
+  }
+  expect(play.toolButton().getTooltip()).toBe("Play / pause (Space)");
+  expect(win.command("groove.library")!.getTooltip()).toBe("Open a MIDI from your music library");
   expect(win.command("groove.delete")!.getShortcuts()).toEqual(["delete", "backspace"]);
 });
 
@@ -107,8 +122,7 @@ test("the tool commands follow and set the piano roll's tool", () => {
   const select = win.command("groove.tool-select")!;
   const draw = win.command("groove.tool-draw")!;
   const state = () => [select.isChecked(), draw.isChecked()];
-  const first = state();
-  expect(first[0] !== first[1]).toBe(true);
+  expect(state()).toEqual([true, false]);
   draw.run();
   expect(state()).toEqual([false, true]);
   select.run();
@@ -138,6 +152,9 @@ test("Space toggles playback once, but not while a text field has focus", () => 
   // The tempo field (or any input) is a text field: typing a space is its own.
   press(renderer, view.canvas.id, " ", {}, true);
   expect(calls).toEqual([]);
+  // A focused control that uses the key itself (the Select, a button) keeps it.
+  press(renderer, view.canvas.id, " ", {}, false, true);
+  expect(calls).toEqual([]);
 });
 
 test("Delete removes the selected notes once and is left alone with none", () => {
@@ -151,6 +168,17 @@ test("Delete removes the selected notes once and is left alone with none", () =>
   press(renderer, view.canvas.id, "Delete");
   expect(count()).toBe(0);
   expect(view.root.command("groove.delete")!.isEnabled()).toBe(false);
+});
+
+test("pressing the piano roll gives it the focus, so the edit keys reach it", () => {
+  const renderer = new RecordingRenderer();
+  const { view } = build(recordingWindow(renderer));
+  renderer.emit({
+    type: "vector-canvas-pointer",
+    id: view.canvas.id,
+    sample: { phase: "down", x: 1, y: 1, pointerId: 1, pointerType: "mouse", button: 0 },
+  } as never);
+  expect(renderer.focusRequests.map((request) => request.id)).toContain(view.canvas.id);
 });
 
 test("with the piano roll focused, Copy and Paste run once and Undo uses the history", () => {

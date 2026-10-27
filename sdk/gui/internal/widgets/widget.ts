@@ -554,6 +554,7 @@ export class Widget extends WidgetNode {
     { readonly list: readonly EditOperation[] } | { readonly source: () => EditOperation[] }
   > | null = null;
   readonly #editHandlers: Array<(operation: EditOperation) => void> = [];
+  #editFocus = false;
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
     from: Color.accent.withOpacity(0.1),
     to: Color.accent.withOpacity(0.4),
@@ -792,6 +793,7 @@ export class Widget extends WidgetNode {
    * ```
    */
   editOperations(operations: readonly EditOperation[]): this {
+    this.#takeEditFocus(operations.length > 0);
     const current = this.#editOperations;
     if (!current) {
       this.#editOperations = signal({ list: operations.slice() });
@@ -805,6 +807,23 @@ export class Widget extends WidgetNode {
     )
       current.set({ list: operations.slice() });
     return this;
+  }
+
+  /** A widget that performs editing commands is a focus stop that takes the
+   *  focus when pressed, so the Edit commands and its keys reach it (a drawing
+   *  has no native peer to take it). Withdrawn when it declares none again. */
+  #takeEditFocus(declares: boolean): void {
+    // The window's own fallback is its frame, not a focus stop.
+    if (declares === this.#editFocus || this.kind === "application-window") return;
+    this.#editFocus = declares;
+    if (declares) {
+      this.control({ focusStop: true, pressFocus: "take" });
+      this.semantics({ focusable: true });
+    } else {
+      this.control({ focusStop: false });
+      this.control({ pressFocus: undefined });
+      this.semantics({ focusable: undefined });
+    }
   }
 
   /** The standard editing commands this widget performs now (a reactive read). */

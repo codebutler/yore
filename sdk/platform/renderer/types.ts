@@ -1154,8 +1154,10 @@ export interface ControlState {
    *  that acts on the focused editor). Shared button, check and slider policy
    *  then requests no press focus, and a renderer whose native peer takes
    *  focus on press (a DOM `<button>`) prevents that default. Keyboard focus
-   *  (Tab) is unchanged. */
-  readonly pressFocus?: "keep";
+   *  (Tab) is unchanged. "take" makes a focus stop of a widget that has no
+   *  native press focus of its own (an editing surface drawn on a canvas):
+   *  shared policy requests its focus on a primary press. */
+  readonly pressFocus?: "keep" | "take";
 }
 
 export interface SemanticsState {

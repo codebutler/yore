@@ -84,8 +84,7 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
     .bindValue(computed(() => String(e.active.get()?.program ?? 0)))
     .onChange((value) => e.instrument(Number(value)));
   // ── Commands ──────────────────────────────────────────────────────────────
-  const libraryCommand = new Command("groove.library", "Music Library…")
-    .icon("music")
+  const libraryCommand = new Command("groove.library", "Library…")
     .group("File")
     .tooltip("Open a MIDI from your music library")
     .onRun(() => options.library());
@@ -105,24 +104,20 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
       e.cursor.set(0);
       e.page.set(0);
     });
-  const selectToolCommand = new Command("groove.tool-select", "Select Tool")
-    .icon("cursor-minimal")
+  const selectToolCommand = new Command("groove.tool-select", "Select")
     .group("Tool")
     .indicator("radio")
     .bindChecked(computed(() => roll.tool.get() === "select"))
     .onRun(() => roll.tool.set("select"));
-  const drawToolCommand = new Command("groove.tool-draw", "Draw Tool")
-    .icon("pencil")
+  const drawToolCommand = new Command("groove.tool-draw", "Draw")
     .group("Tool")
     .indicator("radio")
     .bindChecked(computed(() => roll.tool.get() === "draw"))
     .onRun(() => roll.tool.set("draw"));
-  const octaveDownCommand = new Command("groove.octave-down", "Lower Octave")
-    .icon("arrow-down")
+  const octaveDownCommand = new Command("groove.octave-down", "Oct −")
     .group("View")
     .onRun(() => e.topPitch.set(Math.max(35, e.topPitch.get() - 12)));
-  const octaveUpCommand = new Command("groove.octave-up", "Higher Octave")
-    .icon("arrow-up")
+  const octaveUpCommand = new Command("groove.octave-up", "Oct +")
     .group("View")
     .onRun(() => e.topPitch.set(Math.min(127, e.topPitch.get() + 12)));
   const deleteCommand = new Command("groove.delete", "Delete Notes")

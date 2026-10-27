@@ -3805,6 +3805,30 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     this.#requestFocus(id, false);
   }
 
+  #isPrimaryPress(event: WidgetEvent): boolean {
+    if (event.type === "pointer") return event.phase === "down" && event.button === 0;
+    if (event.type === "vector-canvas-pointer")
+      return event.sample.phase === "down" && event.sample.button === 0;
+    return false;
+  }
+
+  /** A primary press takes the focus for the nearest widget around the
+   *  pressed one that declares `pressFocus: "take"` (an editing surface such
+   *  as a drawing, which the browser would not focus by itself), so the Edit
+   *  commands and its keys reach it. A control with a focus of its own between
+   *  them (a button, a field, another stop) keeps the press. */
+  #focusPressedSurface(pressed: WidgetNode): void {
+    for (let node: WidgetNode | null = pressed; node && node._root === this; node = node.parent) {
+      const { control } = widgetKernel(node).state;
+      if (control.pressFocus === "take") {
+        this.#requestPressFocus(node.id);
+        return;
+      }
+      if (control.focusStop === true || control.pressFocus === "keep" || node.kind === "button")
+        return;
+    }
+  }
+
   ownsFocus = (id: WidgetId): boolean => {
     const target = this.#find(id);
     return Boolean(target && target._root === this && target.lifecycle === "mounted");
@@ -5010,6 +5034,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       tabDbg("disarm", { reason: "pointer-down", focused: this.#tabEscapeArmed });
       this.#tabEscapeArmed = null;
     }
+    if (updateFromRenderer && this.#isPrimaryPress(event)) this.#focusPressedSurface(target);
     if (
       updateFromRenderer &&
       target.kind === "slider" &&

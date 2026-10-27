@@ -1954,6 +1954,38 @@ describe("widget kernel", () => {
     expect(row.lifecycle).toBe("disposed");
   });
 
+  test("a dispose cancels an earlier release for the same node in a queued batch", () => {
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const first = new WidgetNode("column");
+    const second = new WidgetNode("column");
+    const row = new WidgetNode("row");
+    first.append(row);
+    const firstMount = first.mount(firstRenderer, "first");
+    const secondMount = second.mount(secondRenderer, "second");
+
+    second.append(row); // Queue a release from the first root.
+    first.append(row); // Return before either root flushes.
+    row.dispose(); // The first root must discard its now-stale release.
+    firstMount.flush();
+    secondMount.flush();
+
+    const firstPatches = firstRenderer.batches.flat();
+    expect(firstPatches.filter((patch) => patch.id === row.id && patch.type === "release")).toEqual(
+      [],
+    );
+    expect(
+      firstPatches.filter((patch) => patch.id === row.id && patch.type === "dispose"),
+    ).toHaveLength(1);
+    expect(secondRenderer.batches.flat()).toContainEqual({
+      type: "release",
+      id: row.id,
+      preserve: true,
+    });
+    secondMount.dispose();
+    firstMount.dispose();
+  });
+
   test("keyed reconciliation moves identities and disposes removed scopes once", () => {
     const keyed = new KeyedChildren<{ id: string }, string>();
     const disposed: string[] = [];
@@ -1974,6 +2006,33 @@ describe("widget kernel", () => {
     expect(() => keyed.reconcile([b, b], (value) => value.id, make)).toThrow(
       "duplicate widget key",
     );
+  });
+
+  test("keyed sibling disposal keeps scope and widget cleanup order with one parent patch", () => {
+    const renderer = new RecordingRenderer();
+    const parent = new WidgetNode("column");
+    const keyed = new KeyedChildren<string, string>();
+    const calls: string[] = [];
+    const make = (value: string) => ({
+      node: new WidgetNode("row").own(() => calls.push(`widget:${value}`)),
+      dispose: () => calls.push(`scope:${value}`),
+    });
+    const rows = keyed.reconcile(["a", "b", "c"], (value) => value, make);
+    parent.replaceChildren(rows);
+    const mount = parent.mount(renderer, "siblings");
+
+    keyed.reconcile(["b"], (value) => value, make);
+    expect(parent.childNodes).toEqual([rows[1]]);
+    expect(calls).toEqual(["scope:a", "widget:a", "scope:c", "widget:c"]);
+    mount.flush();
+    expect(
+      renderer.batches
+        .flat()
+        .filter((patch) => patch.type === "children" && patch.id === parent.id),
+    ).toHaveLength(1);
+    expect(rows[0].lifecycle).toBe("disposed");
+    expect(rows[2].lifecycle).toBe("disposed");
+    mount.dispose();
   });
 
   test("keyed reconciliation updates widget records when values change under a stable key", () => {

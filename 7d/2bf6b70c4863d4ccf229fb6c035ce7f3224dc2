@@ -1,0 +1,27 @@
+sdk/gui/widget-kernel.ts
+  s_a7350821f7cd63::t_3594a0b29fc443 1398-1400,2236-2241,2358-2364,2368-2376,2613-2614,3157-3160,3172,3390-3392,3394-3395
+  s_a7350821f7cd63::t_9f5aa424cf5f76 2387-2405,3152,3389
+  s_a7350821f7cd63::t_2a0078d8eee500 3173-3174
+blog/2026-10-26-the-membership-walk-on-every-row.md
+  s_a7350821f7cd63::t_b402862277b86b 1-43,47-51
+  s_a7350821f7cd63::t_01e28dd90b19ee 44-46
+sdk/gui/widget-kernel.test.ts
+  s_a7350821f7cd63::t_ec055f3275dd21 75-90,92-97,113,119-143
+  s_a7350821f7cd63::t_abe6f5a75aecbf 91,98-112,114-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d2bf6b70c4863d4ccf229fb6c035ce7f3224dc2",
+  "prompts": {},
+  "sessions": {
+    "s_a7350821f7cd63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b1d-d5ea-77d1-8e1b-50e4cf2350db",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

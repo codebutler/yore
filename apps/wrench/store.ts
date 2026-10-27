@@ -297,11 +297,19 @@ export interface ModelRename {
 const TOOLBAR_RULES: readonly string[] = ["separator", "space", "flexible-space"];
 
 /** Throws a readable reason when a name in a toolbar, title list or popup is
- *  neither one of `rules` nor a command of the form. */
-function requireCommandNames(doc: FormDoc, names: readonly string[], rules: readonly string[]) {
+ *  neither one of `rules` nor a command of the form. A name the list already
+ *  holds (`had`) is kept even when no command has it — a hand-edited file may
+ *  name one — so the list can still be edited; only a new unknown name is
+ *  refused. */
+function requireCommandNames(
+  doc: FormDoc,
+  names: readonly string[],
+  rules: readonly string[],
+  had: readonly string[],
+) {
   const known = new Set(doc.commands.map((c) => c.name));
   for (const name of names)
-    if (!rules.includes(name) && !known.has(name))
+    if (!rules.includes(name) && !known.has(name) && !had.includes(name))
       throw new Error(`There is no command named "${name}" on this form.`);
 }
 
@@ -2135,7 +2143,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     titleCommands: computed(() => doc.get().titleCommands),
     setTitleCommands(names) {
       const current = doc.get();
-      requireCommandNames(current, names, ["separator"]);
+      requireCommandNames(current, names, ["separator"], current.titleCommands);
       const same =
         current.titleCommands.length === names.length &&
         current.titleCommands.every((n, i) => n === names[i]);
@@ -2144,7 +2152,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     },
     toolbar: computed(() => doc.get().toolbar),
     setToolbar(spec) {
-      requireCommandNames(doc.get(), spec.entries, TOOLBAR_RULES);
+      requireCommandNames(doc.get(), spec.entries, TOOLBAR_RULES, doc.get().toolbar.entries);
       return recordCommands(setToolbarIn(doc.get(), spec), "Toolbar");
     },
     popups: computed(() => doc.get().popups),
@@ -2156,7 +2164,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     setPopupItems(id, items) {
       const popup = popupById(doc.get(), id);
       if (!popup) return false;
-      requireCommandNames(doc.get(), items, ["separator"]);
+      requireCommandNames(doc.get(), items, ["separator"], popup.items);
       return recordCommands(setPopupItemsIn(doc.get(), id, items), `Edit Popup ${popup.name}`);
     },
     renamePopup(id, name) {

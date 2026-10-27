@@ -101,6 +101,23 @@ test("a refused edit says why and changes nothing", () => {
   model.dispose();
 });
 
+test("a toolbar naming a missing command (a hand-edited file) can still be edited", () => {
+  const form = blankForm();
+  const store = createWrenchStore({ ...form, toolbar: { entries: ["ghost"], labels: "icons" } });
+  const open = add(store, "Open");
+  const said: string[] = [];
+  const model = formToolbarModel(store, (message) => said.push(message));
+  model.onChange({ entries: ["ghost", "separator", open] });
+  expect(said).toEqual([]);
+  expect(store.toolbar.get().entries).toEqual(["ghost", "separator", open]);
+  // The unknown name may go, but a new one is still refused.
+  model.onChange({ entries: [open] });
+  expect(store.toolbar.get().entries).toEqual([open]);
+  model.onChange({ entries: [open, "ghost"] });
+  expect(said).toEqual(['There is no command named "ghost" on this form.']);
+  model.dispose();
+});
+
 test("a read-only form or a running program refuses the edit with a message", () => {
   const store = createWrenchStore(blankForm());
   const open = add(store, "Open");

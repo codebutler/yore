@@ -1,0 +1,113 @@
+blog/2026-10-26-tips-moves-into-a-worker.md
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-151
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 860-946
+sdk/gui/widget-kernel.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1,22,36-57,99-227,1956,3474-3494
+sdk/platform/renderer/skia-layout-thread.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 209-213,310-315
+  s_8e3a4c3b309d8c::t_8286b8d7929845 316-317
+sdk/platform/renderer/skia-threaded-layout.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 16,28-29,40,44,48,119-152
+  s_8e3a4c3b309d8c::t_ceaead2a0cccca 153-158
+sdk/system/apps/internal/app-registry-types.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 161-165
+sdk/platform/renderer/skia-capability-admission.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 67,119-120,122-124,169,171
+apps/tips/manifest.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 10-11
+sdk/gui/view.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 21,119-125,186
+sdk/gui/internal/remote-root.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-525
+sdk/platform/renderer/dom/browser-video-surface.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-151
+sdk/platform/renderer/skia-video.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-252
+sdk/platform/renderer/threaded-scene-layout.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 18,28-30,37-40
+sdk/system/apps/internal/worker/app-worker.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-449
+sdk/system/apps/internal/worker/app-worker-runtime.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-118
+blog/2026-10-26-the-tree-search-hidden-in-every-event.md
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-94
+blog/2026-10-26-video-without-a-dom-window.md
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-108
+vite.config.mts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 44-47
+sdk/platform/renderer/skia-video.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-71
+sdk/gui/internal/app-worker-protocol.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-275
+sdk/gui/internal/widget-kernel-access.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 77-84
+sdk/platform/renderer/scene-layout-incremental.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-488
+sdk/system/bus.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 46-56,64,77,107
+sdk/platform/renderer/dom/browser-video-surface.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-182
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1,321
+sdk/gui/internal/remote-root.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-410
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-48
+sdk/gui/widget-kernel.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 23,297,299-302,312,314,325,515-567,586,625-626,1905,1931,1944-1955,1996-2006,2011,2018-2021,2224,2226-2228,2318-2325,2341-2356,4582-4593,4595-4606,5402,5473-5491
+  s_8e3a4c3b309d8c::t_4364921cfc68b7 5492
+sdk/platform/renderer/dom/media-element-player.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-101
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 79,566
+sdk/platform/renderer/skia-visibility.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 77-137
+sdk/gui/internal/shadow-tree.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-577
+sdk/system/apps/internal/app-runtime.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 3-7,298-299,318,690-718,785-787,983-990,1070-1075,1168-1171,1181-1185,1285
+sdk/platform/renderer/scene-layout.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 125-130,242-247,254-270,282-287,294-304,331-336,339-340,377-378,388-409,444-445,448-469,471-478,480-557,559-561,563-651,1002,1055-1074,1077-1079,1094,1106-1112,1120-1141,1147-1150,1171,1178,1182-1183,1198-1210,1236-1252,1254,1454-1455,1462-1463,1465-1466,1922-1979,1997-1998,2000,2119-2257
+sdk/platform/renderer/retained-scene.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 42,61-65,184,192,204
+sdk/platform/renderer/yoga-layout.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 493-500
+sdk/platform/renderer/dom/media-element-player.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-103
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-602
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1,1754,2649-2651,2653,5310
+blog/feed.xml
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 8-52,83-98
+sdk/gui/internal/window-keymap.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-35
+sdk/platform/renderer/skia-painter.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1225,1237-1240,1269
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 147,207-212,379,436-440,446-447,451,531,562-570
+  s_8e3a4c3b309d8c::t_c83184adef69d4 571-572
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1-341
+sdk/platform/renderer/skia-renderer.ts
+  s_8e3a4c3b309d8c::t_a34190780d0c2f 1,127,254,1193,1278,1357,1361-1367,1410,1725,1954-1956,1961-1972,1975,1995-1997,2012-2038,2374-2382,2554,2681,2696,2709,2726-2730,3160-3161,3687-3689,7948
+apps/help/sdk-index.json
+  s_8e3a4c3b309d8c::t_f3edec43d418c5 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b3eac4c559c0805b9879515dcb525e950951963",
+  "prompts": {},
+  "sessions": {
+    "s_8e3a4c3b309d8c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e242-7082-b90a-e2cceab50744",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

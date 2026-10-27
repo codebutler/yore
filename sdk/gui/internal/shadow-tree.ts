@@ -155,18 +155,7 @@ const afterTask = (() => {
   };
 })();
 
-const PRESENTATION_INPUT_EVENTS = new Set<WidgetEvent["type"]>([
-  "press",
-  "context-press",
-  "key",
-  "input",
-  "text-input",
-  "change",
-  "pointer",
-  "wheel",
-  "drag",
-  "scroll",
-]);
+const PRESENTATION_INPUT_EVENTS = new Set<WidgetEvent["type"]>(["press", "key"]);
 /** Longer than a normal worker round (~6 ms), shorter than one display frame. */
 export const APP_WORKER_PRESENTATION_HOLD_MS = 12;
 
@@ -199,7 +188,8 @@ export class ShadowTree {
   #presentationTimer: ReturnType<typeof setTimeout> | null = null;
   #presentationTimedOut = false;
   #unpostedInput = false;
-  readonly #inputRounds = new Set<number>();
+  #latestInputRound = 0;
+  #acknowledgedInputRound = 0;
   #contentId: WidgetId | null = null;
   #disposed = false;
   readonly #cleanups: Dispose[] = [];
@@ -237,7 +227,8 @@ export class ShadowTree {
     this.#disposed = true;
     this.#pendingEvents = [];
     this.#releasePresentationHold();
-    this.#inputRounds.clear();
+    this.#latestInputRound = 0;
+    this.#acknowledgedInputRound = 0;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this.#byWorker.clear();
     this.#byMain.clear();
@@ -493,7 +484,14 @@ export class ShadowTree {
     if (workerId === undefined) return;
     const route = this.#routeFor(event.id);
     if (!route) return;
-    const interactive = PRESENTATION_INPUT_EVENTS.has(event.type);
+    const node = this.#byWorker.get(workerId);
+    // Main owns text entry, controls, buttons, hover, wheel and scroll paint.
+    // Only a worker-owned press/key response can safely reuse the old picture.
+    const interactive =
+      PRESENTATION_INPUT_EVENTS.has(event.type) &&
+      node !== undefined &&
+      !CONTROL_KINDS.has(node.kind) &&
+      node.kind !== "button";
     if (interactive) {
       if (this.#trace && this.#pendingRelayAt === null) this.#pendingRelayAt = wallMs();
       this.#unpostedInput = true;
@@ -548,12 +546,13 @@ export class ShadowTree {
         : undefined;
     this.#pendingRelayAt = null;
     const seq = this.#post({ kind: "events", window: this.ref, events, trace });
-    if (input) this.#inputRounds.add(seq);
+    if (input) this.#latestInputRound = seq;
   }
 
   #beginPresentationHold(): void {
     if (this.#presentationHold || this.#presentationTimedOut) return;
-    this.#presentationHold = holdWindowPresentation(windowFrameNode(this.window).id);
+    const expiresAt = performance.now() + APP_WORKER_PRESENTATION_HOLD_MS;
+    this.#presentationHold = holdWindowPresentation(windowFrameNode(this.window).id, expiresAt);
     this.#presentationTimer = setTimeout(() => {
       this.#presentationTimedOut = true;
       flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold timed out", this.ref);
@@ -572,8 +571,9 @@ export class ShadowTree {
 
   /** The worker's ack follows every patch it flushed for this input round. */
   workerAck(handled: number): void {
-    if (!this.#inputRounds.delete(handled)) return;
-    if (this.#inputRounds.size || this.#unpostedInput) return;
+    if (handled <= this.#acknowledgedInputRound) return;
+    this.#acknowledgedInputRound = handled;
+    if (handled < this.#latestInputRound || this.#unpostedInput) return;
     this.#presentationTimedOut = false;
     if (this.#presentationHold)
       flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold answered", this.ref);
@@ -634,9 +634,9 @@ export class ShadowTree {
         inLocalControl: key.inLocalControl ?? false,
       };
       if (this.#chords.some((chord) => chordMatches(chord, sample))) key.consume();
-      this.#beginPresentationHold();
+      if (!key.inText && !key.inLocalControl) this.#beginPresentationHold();
       const seq = this.#postAfterEvents({ kind: "window-key", window: this.ref, sample });
-      this.#inputRounds.add(seq);
+      if (!key.inText && !key.inLocalControl) this.#latestInputRound = seq;
     });
     this.#cleanups.push(() => this.window.onKey(null));
   }

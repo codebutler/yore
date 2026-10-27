@@ -3,7 +3,7 @@
 // the other. Both ends run in this process so the test can read both trees;
 // the app-worker runtime's test runs the same protocol across a Bun Worker.
 
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 import { Engine } from "../../../apps/calc/engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "../../../apps/calc/view.ts";
 import type { RenderSnapshot, WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
@@ -12,12 +12,13 @@ import type { MainMessage, WorkerMessage } from "./app-worker-protocol.ts";
 import { RemoteRoot } from "./remote-root.ts";
 import { ShadowTree } from "./shadow-tree.ts";
 import { createSyncRectRead, waitForSyncRectRead } from "./app-worker-sync-read.ts";
-import { windowPresentationHeld } from "../../platform/window-work.ts";
+import { onWindowPresentationResumed, windowPresentationHeld } from "../../platform/window-work.ts";
 import { APP_WORKER_PRESENTATION_HOLD_MS } from "./shadow-tree.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
 import { Box } from "./widgets/box.ts";
+import { SearchField } from "./widgets/search-field.ts";
 import { SplitView } from "./widgets/split-view.ts";
 import { Text } from "./widgets/text.ts";
 import { Window, windowSystem } from "./widgets/window.ts";
@@ -35,6 +36,7 @@ interface Harness {
   /** The shadow node for the worker's widget. */
   shadowOf(workerId: WidgetId): WidgetNode;
   emit(event: WidgetEvent): void;
+  lastMainSeq(): number;
   dispose(): void;
   readonly log: string[];
 }
@@ -190,6 +192,7 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
       return current;
     },
     emit: (event) => void renderer.emit(event),
+    lastMainSeq: () => mainSeq,
     dispose: () => {
       root.dispose();
       real.dispose();
@@ -242,10 +245,10 @@ test("the shadow of Calc's view is the tree a direct mount builds, and a relayed
 
 test("a worker input holds only its window picture through the worker ack", async () => {
   const h = harness();
-  mountCalc(h.remote, new Engine());
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
   await h.settle();
-  const seven = find(h.remote, (n) => n.kind === "button" && n.state.content.text === "7")!;
-  h.emit(press(h.shadowOf(seven.id).id));
+  h.emit(press(h.shadowOf(tile.id).id));
   expect(windowPresentationHeld(windowFrameNode(h.real).id)).toBe(true);
   expect(windowPresentationHeld(999_999 as WidgetId)).toBe(false);
   await h.settle();
@@ -254,16 +257,138 @@ test("a worker input holds only its window picture through the worker ack", asyn
   h.dispose();
 });
 
-test("a worker that never acknowledges releases the presentation hold on time", async () => {
-  const h = harness(CALC_FRAME_OPTIONS, false);
-  mountCalc(h.remote, new Engine());
+test("main-owned typing, wheel and button state never acquire a picture hold", async () => {
+  const h = harness();
+  const field = new SearchField({ placeholder: "Find" });
+  const scroller = new Box().onWheel(() => {});
+  const button = new Button("Next").onClick(() => {});
+  h.remote.child(field).child(scroller).child(button);
   await h.settle();
-  const seven = find(h.remote, (n) => n.kind === "button" && n.state.content.text === "7")!;
-  h.emit(press(h.shadowOf(seven.id).id));
-  expect(windowPresentationHeld(windowFrameNode(h.real).id)).toBe(true);
-  await new Promise((resolve) => setTimeout(resolve, APP_WORKER_PRESENTATION_HOLD_MS + 20));
-  expect(windowPresentationHeld(windowFrameNode(h.real).id)).toBe(false);
+  const id = windowFrameNode(h.real).id;
+  h.emit({
+    type: "key",
+    id: h.shadowOf(field.id).id,
+    kind: "down",
+    key: "a",
+    code: "KeyA",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(windowPresentationHeld(id)).toBe(false);
+  h.emit({
+    type: "wheel",
+    id: h.shadowOf(scroller.id).id,
+    deltaX: 0,
+    deltaY: 120,
+    unit: "pixel",
+    clientX: 4,
+    clientY: 4,
+    bounds: { left: 0, top: 0, right: 18, bottom: 18, width: 18, height: 18 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(windowPresentationHeld(id)).toBe(false);
+  h.emit(press(h.shadowOf(button.id).id));
+  expect(windowPresentationHeld(id)).toBe(false);
   h.dispose();
+});
+
+test("a worker that never acknowledges cannot hold a picture past its deadline", async () => {
+  const h = harness(CALC_FRAME_OPTIONS, false);
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  h.emit(press(h.shadowOf(tile.id).id));
+  expect(windowPresentationHeld(id)).toBe(true);
+  expect(windowPresentationHeld(id, performance.now() + APP_WORKER_PRESENTATION_HOLD_MS)).toBe(
+    false,
+  );
+  h.dispose();
+});
+
+test("disposing a shadow mid-hold releases its picture exactly once", async () => {
+  const h = harness();
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  let resumed = 0;
+  const stop = onWindowPresentationResumed(id, () => resumed++);
+  h.emit(press(h.shadowOf(tile.id).id));
+  expect(windowPresentationHeld(id)).toBe(true);
+  h.shadow.dispose();
+  h.shadow.dispose();
+  expect(windowPresentationHeld(id)).toBe(false);
+  expect(resumed).toBe(1);
+  stop();
+  h.dispose();
+});
+
+test("two worker shadows hold their own window pictures independently", async () => {
+  const first = harness();
+  const second = harness();
+  const tileA = new Box().onClick(() => {});
+  const tileB = new Box().onClick(() => {});
+  first.remote.child(tileA);
+  second.remote.child(tileB);
+  await Promise.all([first.settle(), second.settle()]);
+  const firstId = windowFrameNode(first.real).id;
+  const secondId = windowFrameNode(second.real).id;
+  first.emit(press(first.shadowOf(tileA.id).id));
+  second.emit(press(second.shadowOf(tileB.id).id));
+  expect(windowPresentationHeld(firstId)).toBe(true);
+  expect(windowPresentationHeld(secondId)).toBe(true);
+  first.shadow.dispose();
+  expect(windowPresentationHeld(firstId)).toBe(false);
+  expect(windowPresentationHeld(secondId)).toBe(true);
+  first.dispose();
+  second.dispose();
+});
+
+test("window-key presentation hold ends on its worker ack", async () => {
+  const h = harness();
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  windowFrameNode(h.real)._windowKeyHandler()?.({
+    key: "x",
+    code: "KeyX",
+    ctrl: false,
+    meta: false,
+    alt: false,
+    shift: false,
+    inText: false,
+  });
+  expect(windowPresentationHeld(id)).toBe(true);
+  await h.settle();
+  expect(windowPresentationHeld(id)).toBe(false);
+  h.dispose();
+});
+
+test("a timeout latches until a later input ack covers the pending watermark", async () => {
+  const h = harness(CALC_FRAME_OPTIONS, false);
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  const target = h.shadowOf(tile.id).id;
+  jest.useFakeTimers();
+  try {
+    h.emit(press(target));
+    h.shadow.flushPendingEvents();
+    expect(windowPresentationHeld(id)).toBe(true);
+    jest.advanceTimersByTime(APP_WORKER_PRESENTATION_HOLD_MS);
+    expect(windowPresentationHeld(id)).toBe(false);
+    h.emit(press(target));
+    h.shadow.flushPendingEvents();
+    expect(windowPresentationHeld(id)).toBe(false);
+    h.shadow.workerAck(h.lastMainSeq());
+    h.emit(press(target));
+    expect(windowPresentationHeld(id)).toBe(true);
+  } finally {
+    jest.useRealTimers();
+    h.dispose();
+  }
 });
 
 test("a declared chord is consumed on main and dispatched by the worker", async () => {

@@ -32,15 +32,23 @@
   let waitingForSelection = false;
   const longTasks = [];
   const observer = new PerformanceObserver((list) => {
-    for (const entry of list.getEntries()) longTasks.push(entry.duration);
+    for (const entry of list.getEntries())
+      longTasks.push({
+        start: entry.startTime,
+        end: entry.startTime + entry.duration,
+        duration: entry.duration,
+      });
   });
   observer.observe({ entryTypes: ["longtask"] });
   let lastBeat = performance.now();
   let worstGap = 0;
+  const heartbeatGaps = [];
   let beating = true;
   const heartbeat = () => {
     const now = performance.now();
-    worstGap = Math.max(worstGap, now - lastBeat);
+    const gap = now - lastBeat;
+    worstGap = Math.max(worstGap, gap);
+    if (gap > 32) heartbeatGaps.push({ start: lastBeat, end: now, duration: gap });
     lastBeat = now;
     if (beating) setTimeout(heartbeat, 16);
   };
@@ -90,7 +98,8 @@
   const samples = [];
   const wallStart = performance.now();
   try {
-    for (let i = 0; i < 20; i++) {
+    const clickCount = globalThis.__glyphsProbeClicks ?? 100;
+    for (let i = 0; i < clickCount; i++) {
       const tile = grid.childNodes[(i * 7) % 24];
       const bounds = tile.measureLayout();
       const semantics = widgetKernel(tile).state.semantics;
@@ -184,6 +193,9 @@
           });
       }
       samples.push({
+        index: i,
+        inputAt: start,
+        selectedAt: changedAt,
         clickToUpdate: changedAt === null ? null : changedAt - start,
         dispatchMs: dispatched - start,
         dispatchToApplyMs: update ? update.start - dispatched : null,
@@ -198,7 +210,13 @@
     }
   } finally {
     beating = false;
-    longTasks.push(...observer.takeRecords().map((entry) => entry.duration));
+    longTasks.push(
+      ...observer.takeRecords().map((entry) => ({
+        start: entry.startTime,
+        end: entry.startTime + entry.duration,
+        duration: entry.duration,
+      })),
+    );
     observer.disconnect();
     SkiaWidgetRenderer.prototype.drawSurface = draw;
     ShadowTree.prototype.apply = apply;
@@ -206,9 +224,7 @@
   const q = (key, p) => {
     const values = samples.map((sample) => sample[key]).filter((value) => value != null);
     values.sort((a, b) => a - b);
-    return values.length
-      ? +values[Math.min(values.length - 1, Math.floor(p * values.length))].toFixed(2)
-      : null;
+    return values.length ? +values[Math.max(0, Math.ceil(p * values.length) - 1)].toFixed(2) : null;
   };
   const phaseSummary = {};
   for (const key of [
@@ -229,11 +245,32 @@
       .sort((a, b) => a - b);
     phaseSummary[key] = values.length
       ? {
-          p50: +values[Math.floor(values.length * 0.5)].toFixed(2),
-          p95: +values[Math.floor(values.length * 0.95)].toFixed(2),
+          p50: +values[Math.max(0, Math.ceil(values.length * 0.5) - 1)].toFixed(2),
+          p95: +values[Math.max(0, Math.ceil(values.length * 0.95) - 1)].toFixed(2),
         }
       : null;
   }
+  const slowest = samples
+    .slice()
+    .filter((sample) => sample.clickToUpdate !== null)
+    .sort((a, b) => b.clickToUpdate - a.clickToUpdate)
+    .slice(0, 3)
+    .map((sample) => ({
+      ...sample,
+      overlappingLongTasks: longTasks.filter(
+        (task) => task.start < sample.selectedAt && task.end > sample.inputAt,
+      ),
+      overlappingHeartbeatGaps: heartbeatGaps.filter(
+        (gap) => gap.start < sample.selectedAt && gap.end > sample.inputAt,
+      ),
+    }));
+  const sampleLongTasks = samples.map((sample) => ({
+    index: sample.index,
+    clickToUpdate: sample.clickToUpdate,
+    overlaps: longTasks.filter(
+      (task) => task.start < sample.selectedAt && task.end > sample.inputAt,
+    ).length,
+  }));
   return {
     samples: samples.length,
     mode: globalThis.yoreAppWorkers?.handles.get("glyphs") ? "worker" : "main",
@@ -241,9 +278,12 @@
     wallMs: +(performance.now() - wallStart).toFixed(1),
     worstHeartbeatGapMs: +worstGap.toFixed(1),
     longTasks: longTasks.length,
-    longestTaskMs: longTasks.length ? +Math.max(...longTasks).toFixed(1) : 0,
+    longestTaskMs: longTasks.length
+      ? +Math.max(...longTasks.map((task) => task.duration)).toFixed(1)
+      : 0,
     clickP50: q("clickToUpdate", 0.5),
     clickP95: q("clickToUpdate", 0.95),
+    clickMax: +Math.max(...samples.map((sample) => sample.clickToUpdate ?? 0)).toFixed(2),
     dispatchP50: q("dispatchMs", 0.5),
     dispatchToApplyP50: q("dispatchToApplyMs", 0.5),
     preUpdateDrawP50: q("preUpdateDrawMs", 0.5),
@@ -252,6 +292,8 @@
     updateApplyP95: q("updateApplyMs", 0.95),
     firstDrawP50: q("firstDraw", 0.5),
     firstFive: samples.slice(0, 5),
+    slowest,
+    sampleLongTasks,
     traced: samples.filter((sample) => sample.trace).length,
     phaseSummary,
     env: {

@@ -1200,10 +1200,13 @@ The protocol and the migration landed as designed, with these findings:
   exact main/worker Glyphs gate also remains.
   Glyphs therefore stays opt-in; this is not a passing Skia budget.
 - **Bound the first presentation and trace the remaining hop (2026-10-27).**
-  A worker input holds only its window's last complete Skia picture until
-  the worker acknowledges the input round, or for 12 ms if the worker is
-  slow or hung. Other windows keep painting; timeout and disposal release
-  the lease and schedule a fresh frame. Interactive events post at the next
+  A worker-owned press or non-control key holds only its window's last
+  complete Skia picture until the worker acknowledges the input round, or
+  for 12 ms if the worker is slow or hung. The renderer checks the absolute
+  lease expiry at paint time, even if the timer callback runs late. Other
+  windows keep painting; timeout and disposal release the lease and schedule
+  a fresh frame. Main-owned text entry, controls, buttons, hover, wheel and
+  scrolling paint without the hold. Interactive events post at the next
   microtask while visibility observations retain task batching. The exact
   Glyphs probe now sees only **1.25 ms p50** of pre-update desktop drawing,
   against **59.52 ms** in the earlier worker run. The window still looks
@@ -1219,22 +1222,56 @@ The protocol and the migration landed as designed, with these findings:
   | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
   | 54.64 ms | 8.96 ms | 0.17 ms | 1.07 ms | 7.24 ms | 0.00 ms | 0.04 ms | 35.05 ms |
 
-  Click → selected was **72.64 / 97.05 ms p50 / p95**, wall 4187 ms,
+  Click → selected was **72.64 ms p50 / 97.05 ms maximum** over 20 clicks,
+  wall 4187 ms,
   worst heartbeat gap 131 ms, 21 long tasks (longest 104 ms). Posting
   interactive events synchronously removed the 8.96 ms wait but moved the
   reply behind more main work: queue wait p50 rose from 7.24 to 17.56 ms,
-  click p50/p95 became 75.32/273.55 ms at load 6.68, with a 307 ms gap
+  click p50/maximum became 75.32/273.55 ms at load 6.68, with a 307 ms gap
   and a 270 ms longest task. That scheduling experiment was reverted.
 
-  With tracing **off**, a later quiet-host pair had Glyphs worker
-  **74.59 / 329.28 ms** at load **7.27** against main **58.79 / 77.72 ms**
-  at load **8.52** (p50 / p95, 20 clicks): +15.80 ms median, +251.56 ms
-  p95. Worker wall 5089 ms, 21 long tasks (longest 335 ms), worst gap
-  387 ms; main wall 4275 ms, 21 long tasks (longest 294 ms), worst gap
-  312 ms. A prior warm worker run at load 8.29 had 75.78/88.96 ms,
-  showing how the tail varies even below load 10. The remaining median
-  cost lies in main input dispatch and reply scheduling around its frame;
-  the patch apply begins immediately after receipt. Glyphs stays opt-in.
+  The earlier 20-click "p95" was actually the sample maximum under the
+  probe's former quantile calculation; its **+251.56 ms** difference must
+  not be interpreted as a p95 comparison. The probe now uses nearest-rank
+  quantiles and records the slowest clicks' cross-thread stages, overlapping
+  long tasks and main-thread heartbeat gaps. With tracing off, three
+  interleaved worker/main pairs of **100 clicks each** gave the following
+  results. The `uptime` load was below 10 before every run; the environment
+  was Chrome 155, SwiftShader Skia, 10 cores, dpr 1, visible and isolated.
+
+  | Pair | Mode | Load | Click → selected p50 / p95 / max | Long tasks / longest | Worst heartbeat gap |
+  | ---: | --- | ---: | ---: | ---: | ---: |
+  | 1 | worker | 7.76 | 73.59 / 80.12 / 211.45 ms | 102 / 278 ms | 306 ms |
+  | 1 | main | 9.35 | 57.66 / 59.98 / 71.16 ms | 101 / 295 ms | 343 ms |
+  | 2 | worker | 7.95 | 73.02 / 107.75 / 383.76 ms | 103 / 265 ms | 401 ms |
+  | 2 | main | 8.40 | 58.19 / 60.28 / 71.05 ms | 102 / 296 ms | 401 ms |
+  | 3 | worker | 6.34 | 75.57 / 80.38 / 335.12 ms | 102 / 275 ms | 518 ms |
+  | 3 | main | 9.33 | 61.89 / 67.12 / 72.75 ms | 102 / 337 ms | 333 ms |
+
+  The median of paired p50 additions is **14.83 ms**; the median of paired
+  p95 additions is **20.14 ms**. The median p95 across runs is 80.38 ms
+  worker versus 60.28 ms main. Every sample overlaps a main long task
+  because input dispatch itself occupies roughly 60–80 ms, so overlap alone
+  does not attribute the slow tail. The slowest clicks occur near app open.
+  Two wait roughly 90–96 ms from relay to post and 47–49 ms from post to
+  worker during startup work. Three others wait **87–317 ms from worker
+  patch flush to main receipt**, alongside main heartbeat gaps of roughly
+  200–518 ms. Their worker handler and flush take only 1–3 ms; apply begins
+  immediately on receipt. One such wait has no long JavaScript task after
+  dispatch, so the heartbeat gap points to browser/main scheduling without
+  proving a specific cause. Main-mode runs also have 294–337 ms longest
+  tasks, but update the selection during dispatch instead of waiting for
+  a later message task. No measured tail is dominated by patch apply or
+  a layout-worker round trip. The p95 gap remains above budget; Glyphs
+  stays opt-in.
+
+  Main-owned input was checked separately after the exemption. Ten real
+  keyboard keystrokes gave median input → matching painted text of **39.62
+  ms worker / 32.24 ms main**. Ten coordinate-correct wheel events gave
+  median wheel → painted scroll of **91.96 ms worker / 101.81 ms main**;
+  offsets changed and neither mode held presentation for any input or draw.
+  These probes ran at host loads around 10–14, so they establish that the
+  hold does not freeze these effects, not a strict latency budget.
 
   Tips also missed its strict p95 in a second quiet-host pair with tracing
   off: worker **1.76 / 8.04 ms** at load **7.69** versus main

@@ -8,7 +8,7 @@ import { Box, type ToolPalette, Window, Button } from "../../sdk/gui/toolkit.ts"
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import type { CodeHistory } from "./code-view.ts";
 import { formAppProject } from "../../sdk/wren/runtime/project-model.ts";
-import { createProjectStore } from "./project-store.ts";
+import { codeTabId, createProjectStore } from "./project-store.ts";
 import type { BoundPreview } from "../../sdk/wren/runtime/design-preview.ts";
 import { buildWrenchView } from "./view.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -1390,5 +1390,26 @@ test("a preview error is one Output line per distinct message, across forms", as
   await settle();
   const lines = texts(s.view.root).filter((t) => t.includes("Data is not defined"));
   expect(lines).toHaveLength(1);
+  s.view.dispose();
+});
+
+test("a Design | Code split keeps previewing while the Code tab has the focus", async () => {
+  const calls: string[] = [];
+  const s = setup(async (_p, form) => {
+    calls.push(form);
+    return { values: new Map() };
+  });
+  bindOne(s, "Text", "text", "Data.greeting");
+  s.clock.fire();
+  await settle();
+  expect(calls).toEqual(["Form1"]);
+  // Code beside Design, the focus in Code: the Design tab is still shown.
+  s.project.openCode("f_1");
+  s.view.tabs.splitTab(codeTabId("f_1"), "right");
+  expect(s.project.activeTab.get()).toBe(codeTabId("f_1"));
+  s.store.addControlBelow("Button");
+  s.clock.fire();
+  await settle();
+  expect(calls).toEqual(["Form1", "Form1"]);
   s.view.dispose();
 });

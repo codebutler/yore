@@ -220,7 +220,7 @@ import {
   type ProjectTab,
 } from "./project-store.ts";
 import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
-import { createLivePreview, type LivePreviewOptions } from "./live-preview.ts";
+import { createLivePreview, samePreview, type LivePreviewOptions } from "./live-preview.ts";
 import { editorWindowTearOff } from "../../sdk/system/windows/toolkit-app.ts";
 import type { RunOutput, RunPause, RunState, WatchValue } from "../../sdk/wren/runtime/runtime.ts";
 import type {
@@ -633,6 +633,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("copy", () => void store.copy());
   cx.action("paste", () => void store.paste());
   cx.action("duplicate", () => void store.duplicate());
+  /** Whether a tab is the shown one of some group in some window: a Design |
+   *  Code split keeps the Design tab shown while the Code tab has the focus
+   *  (`project.activeTab` is the focused group's only). Reads the layouts'
+   *  groups, so a computed over it follows splits and tab switches; the
+   *  window in front is a dependency so a new window's layout is picked up. */
+  const layoutsChanged = signal(0);
+  const tabShown = (id: string): boolean => {
+    layoutsChanged.get();
+    project.frontWindow.get();
+    project.activeTab.get();
+    for (const layout of layouts.values())
+      for (const group of layout.groups()) if (group.active === id) return true;
+    return false;
+  };
   cx.action("wrap-horizontal", () => void store.wrapSelection("row"));
   cx.action("wrap-vertical", () => void store.wrapSelection("column"));
   cx.action("bring-front", () => void store.bringToFront());
@@ -1902,7 +1916,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       },
       onValues: (values) => {
         lastPreviewError = null;
-        previewed.set(values);
+        // The same values again repaint nothing: leave the canvas alone.
+        if (!samePreview(previewed.get(), values)) previewed.set(values);
       },
       onError: reportPreviewError,
       preview: opts.previewBoundValues,
@@ -1913,11 +1928,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       form.doc.get().controls.some((c) => c.binds !== undefined && Object.keys(c.binds).length > 0),
     );
     const previewWanted = computed(
-      () =>
-        previewable &&
-        hasBinds.get() &&
-        project.activeTab.get() === designTabId(formId) &&
-        !running.get(),
+      () => previewable && hasBinds.get() && tabShown(designTabId(formId)) && !running.get(),
     );
     let askedDoc: ProjectDoc | null = null;
     let askedLibraries: ResolvedLibraries | null = null;
@@ -4359,6 +4370,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .onActivate(() => project.focusWindow(win));
     layout.onPaneNeeded((id) => layout.paneContent(id, buildPane(id)));
     layouts.set(win, layout);
+    layoutsChanged.set(untrack(() => layoutsChanged.get()) + 1);
     return layout;
   }
   /** Fill an editor window: the document grid, Wrench's keys, and a press

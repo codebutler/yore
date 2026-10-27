@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { BoundPreview } from "../../sdk/wren/runtime/design-preview.ts";
 import { formAppProject, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
-import { createLivePreview, type LivePreviewOptions } from "./live-preview.ts";
+import { createLivePreview, samePreview, type LivePreviewOptions } from "./live-preview.ts";
 
 type Values = BoundPreview["values"];
 const values = (text: string): Values => new Map([["c1", { text }]]);
@@ -228,4 +228,28 @@ test("a result that lands while a newer request waits in its debounce leaves sta
   expect(s.preview.stale()).toBe(true);
   s.preview.cancel();
   expect(s.preview.stale()).toBe(true);
+});
+
+test("a rejection that lands while a newer request waits leaves stale() set; one with none waiting clears it", async () => {
+  const s = setup();
+  s.preview.request();
+  s.timers.fire();
+  s.preview.request();
+  s.calls[0]!.reject(new Error("worker spawn failed"));
+  await flush();
+  expect(s.errors).toEqual(["worker spawn failed"]);
+  expect(s.preview.stale()).toBe(true);
+  // The waiting request boots; its own rejection settles it.
+  s.timers.fire();
+  s.calls[1]!.reject(new Error("worker spawn failed again"));
+  await flush();
+  expect(s.preview.stale()).toBe(false);
+});
+
+test("samePreview compares values structurally, not by identity", () => {
+  expect(samePreview(values("a"), values("a"))).toBe(true);
+  expect(samePreview(values("a"), values("b"))).toBe(false);
+  expect(samePreview(values("a"), new Map())).toBe(false);
+  expect(samePreview(values("a"), new Map([["c1", { text: "a", checked: true }]]))).toBe(false);
+  expect(samePreview(values("a"), new Map([["c2", { text: "a" }]]))).toBe(false);
 });

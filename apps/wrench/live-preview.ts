@@ -178,3 +178,17 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
     },
   };
 }
+
+/** Whether two previews read the same values (structurally: a boot returns
+ *  new maps every time, so identity says nothing). */
+export function samePreview(a: PreviewValues, b: PreviewValues): boolean {
+  if (a.size !== b.size) return false;
+  for (const [id, rowsA] of a) {
+    const rowsB = b.get(id);
+    if (!rowsB) return false;
+    const keys = Object.keys(rowsA);
+    if (keys.length !== Object.keys(rowsB).length) return false;
+    for (const key of keys) if (rowsA[key] !== rowsB[key]) return false;
+  }
+  return true;
+}

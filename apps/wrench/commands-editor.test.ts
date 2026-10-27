@@ -225,6 +225,19 @@ test("dragging a command into another group files it there as ONE undoable step"
   pointer.dispose();
 });
 
+test("a move that only files a command in a group is named for that", () => {
+  const { store } = setup();
+  const a = add(store, "Open", "File");
+  add(store, "Undo", "Edit");
+  expect(store.moveCommand(a, null, 0, "Edit")).toBe(true);
+  expect(store.commands.get().find((x) => x.id === a)!.group).toBe("Edit");
+  expect(store.history.timeline().steps.at(-1)!.label).toBe("open Group → Edit");
+  // Neither moved nor regrouped: no step.
+  const before = store.history.timeline().steps.length;
+  expect(store.moveCommand(a, null, 0, "Edit")).toBe(false);
+  expect(store.history.timeline().steps).toHaveLength(before);
+});
+
 test("dragging a command within its group reorders it in one step", () => {
   const store = createWrenchStore(blankForm());
   const editor = setup2(store);

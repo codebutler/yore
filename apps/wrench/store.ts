@@ -2064,7 +2064,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     },
     moveCommand(id, parent, index, group) {
       const filed = group === undefined ? doc.get() : setCommandProp(doc.get(), id, "group", group);
-      return recordCommands(moveCommand(filed, id, parent, index), `Move ${commandName(id)}`);
+      const moved = moveCommand(filed, id, parent, index);
+      // Named by what changed: a drop that only files it in a group is that.
+      const name = commandName(id);
+      const label = moved !== filed ? `Move ${name}` : `${name} Group → ${group ?? ""}`;
+      return recordCommands(moved, label);
     },
     stepCommand(id, step) {
       const verb = { up: "Move up", down: "Move down", indent: "Indent", outdent: "Outdent" }[step];

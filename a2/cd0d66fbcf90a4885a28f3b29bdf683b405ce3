@@ -1,0 +1,49 @@
+sdk/gui/widget-kernel.ts
+  s_3fd2ac504e8d8b::t_34b520b4951f9d 5726-5727
+sdk/gui/internal/remote-root.test.ts
+  s_3fd2ac504e8d8b::t_c4aa59df2cf3c3 10-11,42,65,111,185
+  s_3fd2ac504e8d8b::t_57c06a293f620c 220-241,244,248-252
+  s_3fd2ac504e8d8b::t_7cf5417e9f6f41 242-243
+  s_3fd2ac504e8d8b::t_31a881d4554875 245-247
+sdk/gui/internal/app-worker-protocol.ts
+  s_3fd2ac504e8d8b::t_34b520b4951f9d 67-69,73-82
+sdk/gui/internal/shadow-tree.ts
+  s_3fd2ac504e8d8b::t_a1f1c3f43bbeb6 265,291,302-310
+  s_3fd2ac504e8d8b::t_e0316ce4b5d195 280-290
+  s_3fd2ac504e8d8b::t_dce1b056c4f951 266-279,337,345-347,351-354,356,386-390
+  s_3fd2ac504e8d8b::t_805fba54e11f2a 33-38
+  s_3fd2ac504e8d8b::t_f5eef9601e7cd8 391-392
+sdk/gui/internal/remote-root.ts
+  s_3fd2ac504e8d8b::t_34b520b4951f9d 111,188,331,404,408-409,418,427-428,431-440
+  s_3fd2ac504e8d8b::t_5802dffb0db01f 442-443,489
+  s_3fd2ac504e8d8b::t_642c5fa2c1c147 344
+  s_3fd2ac504e8d8b::t_d8d03f0e8677c6 444-473,486-487
+  s_3fd2ac504e8d8b::t_805fba54e11f2a 429-430
+  s_3fd2ac504e8d8b::t_d262ac682c8f40 34
+  s_3fd2ac504e8d8b::t_c30113d9173fd2 19,112,189,342-343,345-357,387,410-417
+  s_3fd2ac504e8d8b::t_a1f1c3f43bbeb6 66,474-484
+  s_3fd2ac504e8d8b::t_dce1b056c4f951 407,422
+  s_3fd2ac504e8d8b::t_24a1ade6cf9518 488
+blog/assets/worker-shadow-patches/filter-latency.svg
+  s_3fd2ac504e8d8b::t_ac851206f54be9 1-23
+blog/2026-10-27-the-shadow-that-copied-every-tile.md
+  s_3fd2ac504e8d8b::t_ac851206f54be9 1-38
+sdk/system/apps/internal/worker/app-worker.ts
+  s_3fd2ac504e8d8b::t_a1f1c3f43bbeb6 54,64,70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2cd0d66fbcf90a4885a28f3b29bdf683b405ce3",
+  "prompts": {},
+  "sessions": {
+    "s_3fd2ac504e8d8b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17e07-9266-7941-a960-349236cf6782",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

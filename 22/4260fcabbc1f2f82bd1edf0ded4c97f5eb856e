@@ -1,0 +1,26 @@
+sdk/gui/internal/widgets/window.ts
+  s_6832e8f142d46c::t_b08f2f1fccfe41 330-335,501-504,1375-1378,1389-1390
+sdk/system/windows/internal/window-state.ts
+  s_6832e8f142d46c::t_b08f2f1fccfe41 8,34-35
+sdk/gui/internal/widgets/window-toolbar.test.ts
+  s_6832e8f142d46c::t_a8b738541eadaf 518-538
+sdk/system/windows/internal/window-state.test.ts
+  s_6832e8f142d46c::t_3135ee4a44532e 3,22-34
+  s_6832e8f142d46c::t_8be46c89cd8e43 35-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "224260fcabbc1f2f82bd1edf0ded4c97f5eb856e",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

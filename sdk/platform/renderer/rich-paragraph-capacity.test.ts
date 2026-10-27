@@ -7,7 +7,7 @@ import {
 import { TEXT_RASTER_NATIVE_UNIT_LIMIT } from "./skia-text-raster.ts";
 
 test("rich capacity applies each renderer's measured budget to one shared excerpt", () => {
-  const skiaCapacity = TEXT_RASTER_NATIVE_UNIT_LIMIT - 65_536;
+  const skiaCapacity = TEXT_RASTER_NATIVE_UNIT_LIMIT;
   expect(DOM_RICH_PARAGRAPH_CAPACITY).toBe(131_072);
   expect(DOM_RICH_UNBROKEN_CAPACITY).toBe(4_096);
   expect(

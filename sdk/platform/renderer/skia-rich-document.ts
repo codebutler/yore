@@ -1,7 +1,7 @@
 import { skiaRichParagraphPlan, type RichParagraphPlacement } from "./skia-rich-plan.ts";
 import type { RichStyleFlow } from "./rich-style-flow.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
-import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
+import { SkiaRichParagraph, type SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
 import { richTextStep } from "./rich-text-words.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
@@ -276,6 +276,7 @@ export class SkiaRichDocument {
        * released); `shaped` then holds the new one. */
       reshape: (index: number, bands: readonly WrapBand[]) => Promise<SkiaRichParagraph>,
     ) => Promise<RichArrangement>,
+    cache?: SkiaRichParagraphCache,
   ): Promise<SkiaRichDocument> {
     if (signal.aborted) throw signal.reason;
     if (!Number.isFinite(width) || width < 0) throw new RangeError("Invalid rich document width");
@@ -333,7 +334,7 @@ export class SkiaRichDocument {
     let paints: readonly RichBoxPaint[] = [];
     try {
       for (const plan of captured) {
-        const paragraph = await SkiaRichParagraph.prepare(
+        const paragraph = await (cache ?? SkiaRichParagraph).prepare(
           text,
           plan.source,
           plan.style,
@@ -360,7 +361,7 @@ export class SkiaRichDocument {
       if (arrange) {
         const reshape = async (index: number, bands: readonly WrapBand[]) => {
           const { plan, paragraph: old } = shaped[index];
-          const paragraph = await SkiaRichParagraph.prepare(
+          const paragraph = await (cache ?? SkiaRichParagraph).prepare(
             text,
             plan.source,
             plan.style,
@@ -457,6 +458,15 @@ export class SkiaRichDocument {
       );
       throw error;
     }
+  }
+
+  assertExportable(): void {
+    this.#check();
+    const index = this.blocks.findIndex(({ paragraph }) => paragraph.unavailable);
+    if (index >= 0)
+      throw new Error(
+        `Cannot export: paragraph ${index + 1} is displayed as an excerpt. The full source is preserved; reduce the paragraph or export its source instead.`,
+      );
   }
 
   #check(): void {

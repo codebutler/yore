@@ -20,7 +20,7 @@ import {
   type RichParagraphPlan,
   type RichShapedParagraph,
 } from "./skia-rich-document.ts";
-import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
+import { SkiaRichParagraph, type SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
 import { skiaRichParagraphPlan, skiaRichTypography } from "./skia-rich-plan.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { StyledParagraphPaint } from "./skia-paragraph.ts";
@@ -306,6 +306,7 @@ export async function prepareSkiaRichProfile(
     read(path: string, signal: AbortSignal): Promise<string>;
   },
   look: RichTextProfileLook = RICH_TEXT_PROFILE_LOOKS["word-processor"],
+  cache?: SkiaRichParagraphCache,
 ): Promise<SkiaRichDocument> {
   if (signal.aborted) throw signal.reason;
   if (!Number.isFinite(width) || width < 0)
@@ -749,6 +750,7 @@ export async function prepareSkiaRichProfile(
                 signal,
                 plan.whitespace,
                 plan.hardBreaks,
+                cache,
               ),
             );
           }
@@ -1077,7 +1079,7 @@ export async function prepareSkiaRichProfile(
         const { style, missingFamilies } = skiaRichTypography(computed, fonts);
         missingFamilies.forEach((name) => missing.add(name));
         const label = marker.kind === "text" ? marker.text : "x";
-        const shape = await SkiaRichParagraph.prepare(
+        const shape = await (cache ?? SkiaRichParagraph).prepare(
           text,
           label,
           {
@@ -1195,5 +1197,6 @@ export async function prepareSkiaRichProfile(
     source,
     [...missing],
     arrange,
+    cache,
   );
 }

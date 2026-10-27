@@ -4,6 +4,7 @@ import {
   EditingGeometryPending,
   awaitEditingGeometry,
   EditingUnavailable,
+  EditingCapacity,
 } from "./skia-editing-proxy.ts";
 
 test("geometry waits preserve cancellation during a read and bounded retry failure", async () => {
@@ -115,4 +116,33 @@ test("geometry LRU bounds retained answers during sustained pointer movement", a
   expect(shape.hit(599, 0)).toBe(600);
   expect(await awaitEditingGeometry(() => shape.hit(0, 0))).toBe(601);
   shape.dispose();
+});
+
+test("rich geometry capacity never retries and an unresponsive query has bounded attempts", async () => {
+  for (const permanent of [true, false]) {
+    let queries = 0;
+    const shape = editingProxy(
+      { width: 100, height: 20 },
+      () => {
+        queries++;
+        if (permanent) return Promise.reject(new EditingCapacity("capacity"));
+        return new Promise(() => {});
+      },
+      () => {},
+      () => {},
+      () => true,
+      3,
+    );
+    try {
+      await expect(awaitEditingGeometry(() => shape.ranges(0, 100))).rejects.toBeInstanceOf(
+        EditingUnavailable,
+      );
+      const count = queries;
+      await Bun.sleep(60);
+      expect(queries).toBe(count);
+      expect(queries).toBe(permanent ? 1 : 3);
+    } finally {
+      shape.dispose();
+    }
+  }
 });

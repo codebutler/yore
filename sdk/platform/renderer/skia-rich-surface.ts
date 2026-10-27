@@ -1,3 +1,4 @@
+import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 import type {
@@ -8,7 +9,11 @@ import type {
 import type { SkiaRichDocument } from "./skia-rich-document.ts";
 import { SkiaRichPresentation, type SkiaRichView } from "./skia-rich-presentation.ts";
 import type { Rect } from "./types.ts";
-import { awaitEditingGeometry, EditingGeometryPending } from "./skia-editing-proxy.ts";
+import {
+  awaitEditingGeometry,
+  EditingGeometryPending,
+  EditingUnavailable,
+} from "./skia-editing-proxy.ts";
 
 interface NavigationPlacement {
   readonly revision: number;
@@ -38,6 +43,8 @@ export class SkiaRichSurface {
   #stickyX: number | null = null;
   readonly #lifetime = new AbortController();
   readonly #geometryWaits = new Set<Promise<void>>();
+  readonly #expiredGeometry = new WeakSet<Promise<void>>();
+  #staleSince: number | null = null;
   #painted: ReturnType<SkiaRichPresentation["lease"]> = null;
 
   /** Paint keeps its last content while exact geometry fills the worker cache. */
@@ -45,13 +52,29 @@ export class SkiaRichSurface {
     try {
       return read();
     } catch (error) {
+      if (error instanceof EditingUnavailable) return fallback;
       if (!(error instanceof EditingGeometryPending)) throw error;
-      if (!this.#geometryWaits.has(error.ready)) {
+      if (!this.#geometryWaits.has(error.ready) && !this.#expiredGeometry.has(error.ready)) {
         this.#geometryWaits.add(error.ready);
-        void error.ready.then(() => {
-          this.#geometryWaits.delete(error.ready);
-          if (!this.#disposed) this.invalidate();
-        });
+        let settled = false;
+        void error.ready.then(
+          () => {
+            settled = true;
+          },
+          () => {},
+        );
+        void awaitEditingGeometry(
+          () => {
+            if (!settled) throw error;
+          },
+          this.#lifetime.signal,
+          1,
+        )
+          .then(() => {
+            if (!this.#disposed) this.invalidate();
+          })
+          .catch(() => this.#expiredGeometry.add(error.ready))
+          .finally(() => this.#geometryWaits.delete(error.ready));
       }
       return fallback;
     }
@@ -444,10 +467,17 @@ export class SkiaRichSurface {
     const lease = this.#presentation.lease();
     if (!lease) return null;
     const { layout } = lease.view;
+    try {
+      layout.assertExportable?.();
+    } catch (error) {
+      lease.release();
+      throw error;
+    }
     return {
       width: layout.width,
       height: layout.height,
       draw: (canvas, x, y, visible) => {
+        layout.assertExportable?.();
         layout.drawBackground(this.kit, canvas, x, y, visible);
         layout.draw(canvas, x, y, visible, this.kit);
       },
@@ -493,10 +523,22 @@ export class SkiaRichSurface {
         if (!view.layout.paintReady(visible) && this.#painted) {
           paint.setColor(background);
           canvas.drawRect(this.kit.LTRBRect(box.left, box.top, box.right, box.bottom), paint);
+          textMeasureTrace("rich-stale-view", {
+            revision: view.revision,
+            painted: this.#painted.view.revision,
+            ms: performance.now() - (this.#staleSince ??= performance.now()),
+          });
           view = this.#painted.view;
         }
       }
       if (view === this.#presentation.view && (view.layout.paintReady?.(visible) ?? true)) {
+        if (this.#staleSince !== null) {
+          textMeasureTrace("rich-stale-ended", {
+            revision: view.revision,
+            ms: performance.now() - this.#staleSince,
+          });
+          this.#staleSince = null;
+        }
         if (this.#painted?.view !== view) {
           this.#painted?.release();
           this.#painted = this.#presentation.lease();

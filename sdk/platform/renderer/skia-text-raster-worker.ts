@@ -1,3 +1,4 @@
+import { EditingCapacity } from "./skia-editing-proxy.ts";
 import { loadDrawingKit } from "../drawing/canvaskit-surface.ts";
 import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextRaster } from "./skia-text-raster.ts";
@@ -47,6 +48,11 @@ scope.onmessage = ({ data }) => {
       scope.postMessage({ id: data.id, result: { ...result, pixels } }, [pixels.buffer]);
     })
     .catch((error: unknown) => {
-      if (data.type !== "drop") scope.postMessage({ id: data.id, error: String(error) });
+      if (data.type !== "drop")
+        scope.postMessage({
+          id: data.id,
+          error: String(error),
+          capacity: error instanceof EditingCapacity,
+        });
     });
 };

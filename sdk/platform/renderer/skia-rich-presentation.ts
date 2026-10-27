@@ -18,7 +18,7 @@ type Layout = Pick<
   | "objects"
   | "dispose"
 > &
-  Partial<Pick<SkiaRichDocument, "paintReady">>;
+  Partial<Pick<SkiaRichDocument, "paintReady" | "assertExportable">>;
 
 export interface SkiaRichView {
   readonly revision: number;

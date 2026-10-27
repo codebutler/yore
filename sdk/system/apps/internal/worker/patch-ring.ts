@@ -10,6 +10,7 @@ const READY = 1;
 const READING = 2;
 const CLOSED = 3;
 const UNDEFINED_TAG = "$appWorkerUndefined";
+const FLOAT64_TAG = "$appWorkerFloat64Array";
 
 export interface PatchRing {
   readonly state: Int32Array;
@@ -34,6 +35,8 @@ function jsonSafe(value: unknown, seen: Set<object>, depth: number): boolean {
   )
     return true;
   if (typeof value === "number") return Number.isFinite(value) && !Object.is(value, -0);
+  if (value instanceof Float64Array)
+    return value.every((entry) => Number.isFinite(entry) && !Object.is(entry, -0));
   if (typeof value !== "object" || depth > 64 || seen.has(value)) return false;
   seen.add(value);
   try {
@@ -46,7 +49,8 @@ function jsonSafe(value: unknown, seen: Set<object>, depth: number): boolean {
     if (prototype !== Object.prototype && prototype !== null) return false;
     const keys = Object.keys(value);
     if (Reflect.ownKeys(value).length !== keys.length) return false;
-    if (keys.includes(UNDEFINED_TAG) || keys.includes("__proto__")) return false;
+    if (keys.includes(UNDEFINED_TAG) || keys.includes(FLOAT64_TAG) || keys.includes("__proto__"))
+      return false;
     for (const key of keys) {
       const property = Object.getOwnPropertyDescriptor(value, key);
       if (!property || !Object.hasOwn(property, "value")) return false;
@@ -66,9 +70,11 @@ export function writePatchRing(
   try {
     if (!jsonSafe(message, new Set(), 0)) return false;
     encoded = new TextEncoder().encode(
-      JSON.stringify(message, (_key, value: unknown) =>
-        value === undefined ? { [UNDEFINED_TAG]: 1 } : value,
-      ),
+      JSON.stringify(message, (_key, value: unknown) => {
+        if (value === undefined) return { [UNDEFINED_TAG]: 1 };
+        if (value instanceof Float64Array) return { [FLOAT64_TAG]: Array.from(value) };
+        return value;
+      }),
     );
   } catch {
     return false;
@@ -94,6 +100,8 @@ export function readPatchRing(ring: PatchRing, expectedSeq?: number): WorkerMess
       } else if (value && typeof value === "object") {
         const record = value as Record<string, unknown>;
         if (Object.keys(record).length === 1 && record[UNDEFINED_TAG] === 1) return undefined;
+        if (Object.keys(record).length === 1 && Array.isArray(record[FLOAT64_TAG]))
+          return Float64Array.from(record[FLOAT64_TAG]);
         for (const key of Object.keys(record)) record[key] = restore(record[key]);
       }
       return value;

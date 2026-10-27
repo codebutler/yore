@@ -1,0 +1,27 @@
+sdk/platform/renderer/skia-masks.ts
+  s_bc36baa8c3f452::t_9c2e0e25bbb7af 719-721,772
+sdk/platform/renderer/skia-icons.ts
+  s_bc36baa8c3f452::t_a4faceb9e6332d 27-28,177
+sdk/platform/renderer/skia-masks.test.ts
+  s_bc36baa8c3f452::t_b07ec2b42e78b1 137-163
+sdk/platform/renderer/skia-painter.ts
+  s_bc36baa8c3f452::t_3708c206ebb07f 185-186,1314,1959-1978
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_8aea86bd9752fe 2051-2052
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "419d59ca0ea7caa982df5ca0c238421f168564bf",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,192 @@
+sdk/gui/widget-kernel.ts
+  s_1598ab19236055::t_7b9705edc027cb 186-187,5628,5631,5637-5640,5648-5654,5665
+  s_1598ab19236055::t_4baae4b0cf9eda 572-573,576,1773-1781,2342,4365-4416,4460-4461,4699-4700,5491-5498,5513-5514,5562-5564,5604-5627,5629-5630,5632-5636,5641-5647,5655-5664,5666-5670
+  s_bc36baa8c3f452::t_123fdf2c995f1f 5671
+test-fixtures/wrench/legacy-samples/address-book.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 405,418,440-442
+test-fixtures/wrench/legacy-samples/signature.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 95
+test-fixtures/wrench/legacy-samples/countdown.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 48
+scripts/native/matrix-wallpaper-gpu.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 16
+test-fixtures/wrench/phone-book.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 47
+sdk/wren/generated/designer/Button.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 56-66,77-87
+scripts/native/filer-workflows-gpu.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 50,89-104,111-117
+blog/feed.xml
+  s_1598ab19236055::t_4baae4b0cf9eda 8-23
+apps/wrench/samples/20q.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 80
+apps/wrench/view.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 219-239,534,541-542,554,563,577-582
+sdk/gui/internal/widgets/status-toggle.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 44
+sdk/platform/renderer/types.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 1167-1172,1257-1258
+test-fixtures/wrench/legacy-samples/stopwatch.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 49,62
+scripts/native/task-previews-gpu.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 15,67
+sdk/gui/internal/window-actions.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 1-147
+sdk/platform/renderer/skia-painter.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 66,177-187,1352-1353,1356-1359,1628-1631,1681-1690,1697-1702,1705-1706,1711-1719,1721-1741,1747-1748,1755-1793
+test-fixtures/wrench/legacy-samples/chat-room.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 93
+docs/wren/SIGNATURES.md
+  s_1598ab19236055::t_4baae4b0cf9eda 3399-3402,3408-3411,3489,4431,5652
+sdk/platform/renderer/dom/style-declarations.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 44-61
+scripts/native/cam-fake-gpu.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 156
+sdk/gui/internal/widgets/property-grid.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 1301-1302,1341-1342
+sdk/wren/generated/gui/widget-kernel/host.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 55
+scripts/native/boot-policy-gpu.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 19
+scripts/native/minimize-anchors-gpu.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 19,42,44,47
+apps/porthole/porthole.wap
+  s_1598ab19236055::t_4baae4b0cf9eda 421
+sdk/wren/generated/gui/toolkit/TextControlCommitEvent.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 18
+test-fixtures/wrench/legacy-samples/note-to-self.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 68
+sdk/platform/renderer/skia-text-raster.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 18,31
+sdk/platform/renderer/skia-renderer.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 183,2075-2094,3770-3773
+sdk/gui/internal/shadow-tree.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 51,87,761,797-798
+  s_1598ab19236055::t_17517336461147 799
+sdk/platform/renderer/skia-editor.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 22-23,288
+sdk/gui/internal/widgets/text-control.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 9,194,202,211,238,240-241
+  s_1598ab19236055::t_f2412e168485aa 8
+docs/repros/page-checkpoint.mjs
+  s_1598ab19236055::t_4baae4b0cf9eda 10-18,29,33,46,48,51,54,66,69
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 393-541
+sdk/gui/internal/widgets/color-picker.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 38
+sdk/platform/renderer/dom/dom-styled-text.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 55-58
+sdk/wren/generated/gui/widget-kernel/WidgetNode.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 91-95
+docs/repros/page-owner-retirement.mjs
+  s_1598ab19236055::t_4baae4b0cf9eda 12-13,26-29,31
+test-fixtures/wrench/legacy-samples/beat-box.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 49
+sdk/platform/renderer/skia-capability-admission.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 245-247,257,262,268,278,286
+test-fixtures/wrench/legacy-samples/hashtag-wall.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 58
+scripts/native/external-file-drop-gpu.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 28-43,220,248,252,257
+test-fixtures/wrench/address-book.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 41,218,231,247-250
+scripts/native/shared-filesystem-gpu.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 68-72,121
+scripts/native/page-journey.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 49,58
+sdk/gui/internal/widgets/button.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 345-387
+sdk/platform/renderer/dom/style-declarations.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 493-494,496-499,502-506
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 1435-1442
+sdk/platform/renderer/skia-text.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 25,310
+apps/wrench/help.md
+  s_1598ab19236055::t_4baae4b0cf9eda 232-235,238-240
+docs/repros/page-persistence.mjs
+  s_1598ab19236055::t_4baae4b0cf9eda 14-15,37,45
+docs/repros/page-shared-production.mjs
+  s_1598ab19236055::t_4baae4b0cf9eda 34-35,39-42,45
+sdk/wren/runtime/run-view.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 120,614
+sdk/gui/internal/app-worker-protocol.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 108-112,131
+sdk/platform/renderer/skia-text-raster.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 8,110-127
+  s_1598ab19236055::t_c46b7efab54bda 128-129
+sdk/platform/renderer/skia-text-field-layout.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 15,24-25,38,41,97-116,140-164
+  s_1598ab19236055::t_cf0c5e6fb0362d 165
+sdk/wren/runtime/print-view.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 31-32,76
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 157
+sdk/gui/internal/remote-root.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 21,410-464
+  s_1598ab19236055::t_71588d9aba56c9 465-467
+apps/tasks/tasks.wap
+  s_1598ab19236055::t_4baae4b0cf9eda 400
+scripts/native/arkanoid-obstacle-gpu.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 15-18,20,29-46,54
+apps/telnet/telnet.wap
+  s_1598ab19236055::t_4baae4b0cf9eda 234
+docs/wren/declarations/gui/widget-kernel.wren
+  s_1598ab19236055::t_4baae4b0cf9eda 71-76
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 3985-3986,5857-5859
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 72-75
+apps/wrench/samples.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 256-257
+sdk/platform/renderer/skia-paragraph.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 15,33-54,1114,1184,1192,1464-1465,2129-2151
+sdk/wren/runtime/controls/widget-control.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 100-101
+sdk/wren/generated/gui/toolkit/Button.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 29-41,69-86
+blog/2026-10-27-eleven-failures-behind-one-switch.md
+  s_1598ab19236055::t_4baae4b0cf9eda 1-21
+docs/wren/declarations/gui/toolkit.wren
+  s_1598ab19236055::t_4baae4b0cf9eda 2211-2228,2257-2271,2495-2496,4768-4769
+sdk/gui/internal/widgets/input.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 7,15,33,38,40-47,50-60,85,88-94,96-101,103-106,122-123
+  s_1598ab19236055::t_50183d1f58de24 64,69,71-72,75-81
+sdk/wren/runtime/runtime.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 39-41,1618-1620,1678,1681,2921-2931,2940,2952,2957-2960,2975,2978-2981
+test-fixtures/wrench/legacy-samples/glyph-finder.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 85
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 136-142,322,509,511-512,523-571,610,962
+test-fixtures/wrench/legacy-samples/telnet.wrench
+  s_1598ab19236055::t_4baae4b0cf9eda 308,321
+sdk/gui/internal/remote-root.ts
+  s_1598ab19236055::t_4baae4b0cf9eda 547-552,575,577
+  s_1598ab19236055::t_f8659aeddc3a6e 576,578
+apps/help/sdk-index.json
+  s_1598ab19236055::t_5dd537b0bfb843 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5eb4248d939bbffb20e770c8c633b5e733ee5991",
+  "prompts": {},
+  "sessions": {
+    "s_1598ab19236055": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-1560-7220-b7db-64f238712bb8",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

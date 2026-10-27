@@ -829,6 +829,16 @@ export class Widget extends WidgetNode {
     return "list" in declared ? declared.list.slice() : declared.source().slice();
   }
 
+  /** Names the keys (`KeyboardEvent.key` values) this widget's key handler
+   *  acts on itself while it, or something inside it, has the focus. A
+   *  widget with a key handler otherwise claims every key, and a plain-key
+   *  command (Viewer's `+`) then steps aside for it; naming its keys lets the
+   *  others through. An empty list claims none. */
+  protected localKeys(keys: readonly string[]): this {
+    widgetKernel(this).interactions({ localKeys: keys });
+    return this;
+  }
+
   /** Derives the editing operations from the widget's own state (a text
    *  widget's selection and history): `source` runs only when an Edit
    *  command asks, inside its reactive read, so the signals it reads keep

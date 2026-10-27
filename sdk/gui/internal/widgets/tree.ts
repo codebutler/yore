@@ -390,6 +390,25 @@ class TreeRow extends Box {
   }
 }
 
+/** The keys a focused tree acts on itself: the roving keys, F2 (rename),
+ *  and Enter (open) — Space (toggle) instead in a multi-select tree, which
+ *  leaves Enter to the app. Every other plain key reaches the window's
+ *  commands (Viewer's `+` and `-`). */
+function treeKeys(multi: boolean): readonly string[] {
+  return [
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+    "F2",
+    multi ? " " : "Enter",
+  ];
+}
+
 /**
  * A tree of rows: branches open and close, one row (or, with
  * `multiSelect`, several) is selected, and the keyboard walks the visible
@@ -502,6 +521,7 @@ export class Tree extends Widget {
         if (this.#multi && this.#navigateMulti(event)) return { type: "consume" };
         return this.#navigate(event) ? { type: "consume" } : undefined;
       })
+      .localKeys(treeKeys(false))
       .onFocusEvent((event) => {
         if (event.id !== this.id) return;
         this.#focused = event.focused;
@@ -603,6 +623,7 @@ export class Tree extends Widget {
    *  alone. */
   multiSelect(): this {
     this.#multi = true;
+    this.localKeys(treeKeys(true));
     // The focus row carries the ring; the tree's own would double it.
     this.semantics({ multiselectable: true }).focusStyle(
       new Style().outline(transparentColor(), 1, -1),

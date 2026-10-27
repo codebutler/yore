@@ -1,12 +1,16 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { mountView } from "../../gui/view.ts";
+import { ListView } from "../../gui/internal/widgets/list-view.ts";
 import { ToolPalette } from "../../gui/internal/widgets/tool-palette.ts";
+import { Tree } from "../../gui/internal/widgets/tree.ts";
 import type { Widget } from "../../gui/internal/widgets/widget.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { themePalette } from "../theme-palette.ts";
 
 const kit = await init({
@@ -77,4 +81,101 @@ test("a focused tool-palette cell keeps its own keys but lets a plain command ch
     text.dispose();
     surface.dispose();
   }
+});
+
+const uiFont = new Uint8Array(
+  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+);
+
+/** Mounts `content` in a Skia window with plain `+`, Delete and ArrowDown
+ *  commands, focuses `focus`, presses `keys` and returns what ran. */
+function pressInSkia(
+  content: Widget,
+  focus: () => Widget,
+  keys: readonly string[],
+): string[] {
+  const surface = kit.MakeSurface(200, 160)!;
+  const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Window({
+    frame: { name: "list-keys", noTitlebar: true, noResize: true, width: 200, height: 160 },
+  });
+  root.child(content);
+  const invoked: string[] = [];
+  root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 200,
+        viewportHeight: 160,
+        containingWidth: 200,
+        containingHeight: 160,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const view = mountView(root, (cx) => {
+    cx.action("zoom-in", () => invoked.push("+"));
+    cx.action("delete", () => invoked.push("delete"));
+    cx.action("down", () => invoked.push("down"));
+    cx.bindKeys({ "+": "zoom-in", delete: "delete", arrowdown: "down" });
+    return { root };
+  });
+  try {
+    windowSystem(root).selectInputLead(true);
+    windowSystem(root).reveal(false);
+    focus().focus();
+    const tree = renderer.tree(windowSystem(root).frameId());
+    for (const key of keys) renderer.key(tree, key);
+    return invoked;
+  } finally {
+    view.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+}
+
+test("a focused tree keeps its roving keys but lets a plain command chord through", () => {
+  const tree = new Tree()
+    .nodes([
+      { id: "a", label: "A" },
+      { id: "b", label: "B" },
+    ])
+    .value("a");
+  expect(pressInSkia(tree, () => tree, ["+", "Delete", "ArrowDown"])).toEqual(["+", "delete"]);
+});
+
+test("a focused list keeps its roving keys but lets a plain command chord through", () => {
+  const list = new ListView<string>([
+    { id: "a", label: "A" },
+    { id: "b", label: "B" },
+  ]);
+  expect(pressInSkia(list, () => list, ["+", "ArrowDown"])).toEqual(["+"]);
+});
+
+test("a list whose rows are not choices claims no keys", () => {
+  const list = new ListView<string>([{ id: "a", label: "A" }]).picking(false);
+  expect(pressInSkia(list, () => list, ["+", "ArrowDown"])).toEqual(["+", "down"]);
+});
+
+test("a key a tree's onKeys handler takes does not also run the window's command", () => {
+  const removed: string[] = [];
+  const tree = new Tree()
+    .nodes([{ id: "a", label: "A" }])
+    .value("a")
+    .onKeys(({ key, preventDefault }) => {
+      if (key === "Delete") {
+        preventDefault();
+        removed.push("a");
+      }
+    });
+  expect(pressInSkia(tree, () => tree, ["Delete", "+"])).toEqual(["+"]);
+  expect(removed).toEqual(["a"]);
 });

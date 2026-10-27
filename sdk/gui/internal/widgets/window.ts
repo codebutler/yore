@@ -1022,7 +1022,10 @@ export class Window extends WindowBody {
       this.#commandKeys = true;
       // A held key repeats its command, as it did through Window.onKey.
       this.onKeyEvent((event) => {
-        if (event.kind !== "down") return;
+        // With nothing inside focused the window's content hears the key as
+        // its own stroke (a form's KeyDown); the frame's key handler below
+        // runs the commands after the app's `onKey`, as before.
+        if (event.kind !== "down" || event.id === this.id) return;
         return this.#runCommandKeys(
           {
             key: event.key,

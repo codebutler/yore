@@ -1,0 +1,28 @@
+blog/2026-10-26-the-membership-walk-on-every-row.md
+  s_a7350821f7cd63::t_f80740b3091d84 52-83
+sdk/gui/widget-kernel.test.ts
+  s_a7350821f7cd63::t_cc4f4cb49269a0 159-178
+sdk/gui/widget-kernel.ts
+  s_a7350821f7cd63::t_57dbb23b4fde7a 2270-2272,2372,2378,2398-2399,2412,2467,2473,2993-2999
+  s_a7350821f7cd63::t_c267f292d2de95 2432-2433,2470
+  s_a7350821f7cd63::t_d6b16eba137e69 2435
+  s_a7350821f7cd63::t_6596efc46a54c9 321-353,2428-2431,2434,2436-2451,2453-2455
+  s_a7350821f7cd63::t_3cb39b03420177 2452
+  s_a7350821f7cd63::t_56d2dce428c2a2 2456
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3bfa73b2e92bb9ab346fc843f021697ec19bc3ca",
+  "prompts": {},
+  "sessions": {
+    "s_a7350821f7cd63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b1d-d5ea-77d1-8e1b-50e4cf2350db",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

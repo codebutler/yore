@@ -438,7 +438,12 @@ describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
     const early = tray();
     early.made.postHistory("t_items", timeline(1));
     const w1 = new Window({ frame: { name: "w1" } });
-    expect(early.made.install(w1)).toEqual(["form.history", "form.share"]);
+    expect(early.made.install(w1)).toEqual([
+      "edit.undo",
+      "edit.redo",
+      "form.history",
+      "form.share",
+    ]);
     expect(w1.getEditOperations()).toEqual(["undo"]);
     expect(w1.command("form.history")!.isEnabled()).toBe(true);
     runEditOperation(w1, "undo");
@@ -485,8 +490,21 @@ describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
   test("a sheet (no edit.* from the window system) gets the Store's own Undo and Redo", () => {
     const { made, steps } = tray();
     const sheet = new Window({ frame: { name: "sheet" } });
-    made.install(sheet);
+    appendTitleCommands(sheet, made.install(sheet));
+    expect(sheet.getTitleCommands()).toEqual([
+      "edit.undo",
+      "edit.redo",
+      "form.history",
+      "form.share",
+    ]);
     made.shown();
+    // Its title list leads with the Store's own Undo and Redo instead.
+    expect(sheet.getTitleCommands()).toEqual([
+      "form.undo",
+      "form.redo",
+      "form.history",
+      "form.share",
+    ]);
     const undo = sheet.command("form.undo")!;
     expect(undo.getLabel()).toBe("Undo");
     expect(undo.getShortcuts()).toEqual(["mod+z"]);
@@ -738,7 +756,8 @@ class Form1 is Form {
     expect(run.vm.errors()).toEqual([]);
     const win = run.formWindow();
     expect(win.command("form.history")).not.toBeNull();
-    expect(win.getTitleCommands()).toEqual(["form.history"]);
+    // Undo and Redo lead the title list, before History (as the menu had them).
+    expect(win.getTitleCommands()).toEqual(["edit.undo", "edit.redo", "form.history"]);
     expect(windowSystem(win).toolbarDefaults()).toEqual({ entries: [], labels: "icons" });
     expect(win.getEditOperations()).toEqual([]);
     await run.vm.interpret("Forms.Form1.people.remove(Forms.Form1.people.items.value[0])", {

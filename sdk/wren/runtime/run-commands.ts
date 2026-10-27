@@ -189,8 +189,9 @@ export interface StoreHistoryCommands {
    *  act on it from now on. */
   attach(history: StoreHistory): void;
   /** The window has no `edit.undo` (the window system gives a sheet none):
-   *  the Store adds its own Undo and Redo on the editing chords. */
-  ensureEditCommands(): void;
+   *  the Store adds its own Undo and Redo on the editing chords. True when
+   *  it added them. */
+  ensureEditCommands(): boolean;
 }
 
 /** The part of a window history the tray Store's commands read. */
@@ -260,9 +261,10 @@ export function addStoreHistoryCommands(
   };
   return {
     ensureEditCommands() {
-      if (window.command("edit.undo") || window.command(FORM_UNDO_COMMAND)) return;
+      if (window.command("edit.undo") || window.command(FORM_UNDO_COMMAND)) return false;
       window.addCommand(own(FORM_UNDO_COMMAND, "Undo", "undo"));
       window.addCommand(own(FORM_REDO_COMMAND, "Redo", "redo"));
+      return true;
     },
     attach(next) {
       unsubscribe();
@@ -328,10 +330,13 @@ export interface FormTrayHooks {
 export interface FormTray {
   /** The form loaded on `window`: the Store's commands (not on a document
    *  window, whose history is the document's) and the Share's. Returns the
-   *  ids, for the title list. */
+   *  ids, for the title list: a Store's Undo and Redo lead (`edit.undo`,
+   *  `edit.redo`, or the Store's own on a sheet once it shows), then
+   *  History, then Share…. */
   install(window: Window, opts?: { readonly document?: boolean }): string[];
   /** The window shows: one the window system gave no `edit.*` (a modal
-   *  form's sheet) gets the Store's own Undo and Redo. */
+   *  form's sheet) gets the Store's own Undo and Redo, in its title list
+   *  where `edit.undo` and `edit.redo` stood. */
   shown(): void;
   /** A Store posted its history (the form's first Store: one History panel
    *  per window, a second Store's posts are not shown). */
@@ -363,15 +368,17 @@ export function formTray(
   let mirror: StoreMirror | null = null;
   const listeners = new Set<() => void>();
   let commands: StoreHistoryCommands | null = null;
+  let installed: Window | null = null;
   const ready = signal(false);
   return {
     install(window, opts = {}) {
       const ids: string[] = [];
       commands = null;
+      installed = window;
       if (tray.store && !opts.document) {
         commands = addStoreHistoryCommands(window, () => hooks.showHistory());
         if (mirror) commands.attach(mirror.history);
-        ids.push(FORM_HISTORY_COMMAND);
+        ids.push("edit.undo", "edit.redo", FORM_HISTORY_COMMAND);
       }
       if (tray.share) {
         addTrayShareCommand(window, ready, () => hooks.showShare());
@@ -380,7 +387,12 @@ export function formTray(
       return ids;
     },
     shown() {
-      commands?.ensureEditCommands();
+      if (!commands?.ensureEditCommands() || !installed) return;
+      const own: Record<string, string> = {
+        "edit.undo": FORM_UNDO_COMMAND,
+        "edit.redo": FORM_REDO_COMMAND,
+      };
+      installed.titleCommands(installed.getTitleCommands().map((id) => own[id] ?? id));
     },
     postHistory(trayId, timeline) {
       if (mirror && mirror.trayId !== trayId) return;
@@ -415,6 +427,7 @@ export function formTray(
     unload() {
       mirror = null;
       commands = null;
+      installed = null;
       listeners.clear();
     },
   };

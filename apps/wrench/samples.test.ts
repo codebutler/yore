@@ -906,7 +906,14 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
   });
   try {
     const win = sample.formWindow();
-    expect(win.getTitleCommands()).toEqual(["file", "view", "separator", "form.history"]);
+    expect(win.getTitleCommands()).toEqual([
+      "file",
+      "view",
+      "separator",
+      "edit.undo",
+      "edit.redo",
+      "form.history",
+    ]);
     expect(
       win
         .command("file")!

@@ -1600,3 +1600,95 @@ default and restores the infinite-loop isolation shipped by #1988. Glyphs'
 input/relay work and expensive window presentation, rather than the
 approximately 1 / 3.6 ms cost shared by Wren and Tips, are the measured
 difference; keep Glyphs opt-in while renderer changes are evaluated.
+
+## 16. Worker-painted Skia window picture (#2046 proposal)
+
+Move a window's **base picture** off the desktop thread. The app worker may
+own CanvasKit and paint its own retained window, but the smaller first step is
+to extend the shared layout worker: it already holds a per-window
+`RetainedScene`, `SceneLayout`, CanvasKit, font bytes, and ordered patch batches
+(#1974). After layout of a patch generation, a worker-side `SkiaPainter` could
+record that window into an `OffscreenCanvas` and transfer a completed
+`ImageBitmap`. Main would import and composite the latest accepted image at the
+window's origin, instead of walking its 2,477 Glyphs tiles during the desktop
+draw. #1962 already transfers worker canvas frames and retains at most one
+undrawn bitmap; this needs a separate **window-picture** protocol with a window
+ID and scene/layout/paint generation. Main's `SkiaTree` remains authoritative
+for input, semantics, and layout reads. The app worker remains the owner of
+program state; a painter worker only realizes its patches.
+
+Main must continue hit-testing against its current `RetainedScene` and last
+committed layout, route pointer/key events to the program worker, and manage
+focus, capture, caret, and accessibility. A picture response may replace only
+the base generation it answers; an older bitmap is closed, and a pending
+response does not hold an unrelated window. Keep the current bounded 12 ms
+worker-patch presentation lease. If a paint response misses its own deadline,
+show the last complete image and schedule the next frame; on worker failure,
+unsupported paint content, or resize, fall back to main painting until a new
+complete picture is ready. Compositing must not wait for a worker message.
+
+**Main-owned interaction layer.** Hover, press, focus ring, caret, typing,
+wheel scroll, and window chrome can change before any app reply. They must be
+composed immediately above the worker base, with their own damage and without
+entering its presentation hold. This requires separating those paint inputs
+from `SkiaPainter`'s base pass: the current painter mixes interaction, editors,
+scrollbars, and content in one walk, so merely moving today's `paintCached()`
+call would freeze those visuals. A Glyphs prototype can cover a tile's hover
+and press in a clipped main overlay and draw the selected state in the worker
+picture; the general path also needs a main-owned editing overlay and a scroll
+strategy that transforms an existing content layer at once, then repaints
+exposed strips or falls back to main. Main keeps input hit-testing synchronized
+with the layout generation used for the picture.
+
+The worker owns base-layer damage and can reuse the #2026 extent/cull algorithm
+within its backing. Main owns overlay damage and should never ask the worker
+to repaint the whole window for a caret blink or hover. The #1985 picture cache
+budget and eviction still apply: charge imported window images at their pixel
+cost, include scale, geometry, palette, font, decoded-image and scene/layout
+generations in validity, close superseded bitmaps/Skia images, and retain at
+most one last complete picture per window. Resource handling is substantial:
+Glyphs uses decoded masks/images and icon fetches that currently live in
+main's `SkiaImages`/`SkiaPainter`; the worker must receive or load equivalent
+assets, and reject a picture until all required resources are present.
+Editors, terminals, live canvases, video, and window mirrors need explicit
+eligibility or a main-paint fallback; no shared renderer policy may branch on
+the Glyphs app name. #1962 supplies the transferable-frame pattern, #1974
+supplies scene/layout replication, #2026 supplies damage logic, and #1985
+supplies cache accounting. None yet splits Skia paint into base and immediate
+interaction layers or paints a whole window in a worker.
+
+### Phase-two diagnostic result (2026-10-27)
+
+A flag-gated prototype (`yore.skia.workerPicture=1`) made the shared layout
+worker paint its replicated window after layout and patch batches, transfer an
+`ImageBitmap`, and made main composite that bitmap in place of its normal
+window paint. A temporary main Glyphs alias supplied a same-page control.
+The prototype is preserved as
+[`6301fff60`](https://github.com/codebutler/pc/commit/6301fff60) on
+`experiment/worker-window-picture-2046`; it is not production code. Its worker
+SVG path rasterizer covers the visible Glyphs
+icons, but not every SVG feature or every `SkiaPainter` resource. The picture
+also lacks the separate main-owned interaction layer required above. The
+visual comparison showed the same visible icon grid and selection state in
+the worker and main windows; it did not establish general rendering parity.
+
+Each backend used four 25-pair ABBA batches (100 worker/main pairs, 200 clicks)
+on visible Chrome 155 Skia, Apple M1 Pro, 10 cores, dpr 1. `uptime` was below
+10 before each batch. No selected update was missed. The ordinary rows are
+older, separate-session controls from § 15, included for context rather than
+as a causal A/B against this prototype.
+
+| GL backend | Prototype loads | Worker click → update p50 / p95 | Same-run main p50 / p95 | Paired added p50 / p95 | Ordinary added p50 / p95 (separate session) | 200-click wall | Main long tasks / longest | Worst heartbeat gap |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SwiftShader | 8.94, 8.49, 6.93, 8.04 | 130.90 / 244.25 ms | 53.13 / 63.55 ms | **+78.04 / +189.63 ms** | +59.17 / +69.13 ms | 55.68 s | 331 / 487 ms | 747.7 ms |
+| ANGLE Metal | 8.14, 8.15, 7.59, 6.64 | 84.21 / 127.26 ms | 55.41 / 63.83 ms | **+25.73 / +70.73 ms** | +61.24 / +74.63 ms | 29.85 s | 206 / 504 ms | 597.9 ms |
+
+The full-paint-in-layout-worker variant does **not** converge on the
+≤1.5 / ≤4 ms added budget. Metal's median is lower than the older ordinary
+run, but its same-run addition remains 17 times the median limit, and neither
+p95 is close. The prototype serializes paint with layout and patch handling,
+repaints the entire window, and imports a new image on main. Those are
+candidate contributors to the measured cost, not individually timed causes.
+Further work needs a dedicated paint queue, damage-only worker repaint, and
+the main interaction layer before another budget run. Keep Glyphs worker
+opt-in; do not ship this prototype or turn it on by default.

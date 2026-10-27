@@ -140,6 +140,7 @@ import { buildFormMenus, menuMethod, type FormMenus } from "../run-menus.ts";
 import { menuRows, type Menu } from "../../../gui/internal/menu-tree.ts";
 import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
 import { runSandbox } from "./sandbox.ts";
+import { answeringMeasures } from "../../../gui/internal/sandbox-environment.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
 import type { RefuseUnfaked } from "../../types.ts";
@@ -551,6 +552,10 @@ export async function startProgramHost(
 ): Promise<ProgramHost> {
   if (opts.stopBeforeLoad && !opts.startup)
     throw new Error("stopBeforeLoad needs the form to stop at: pass `startup: { form }`.");
+  // Refused before anything is in place (the UI environment below included).
+  if (opts.stepInto && opts.debug)
+    throw new Error("program host: stepInto and debug are exclusive");
+  if (opts.startup) formOf(opts.startup.form);
   const terminalLines = [...(opts.terminal?.lines ?? [])];
   // runtime.ts's start refuses the same project.
   const circular = selfPlacingUserControl(p);
@@ -616,8 +621,11 @@ export async function startProgramHost(
     windows.push({ ...shown, closed: false }),
   ).environment;
   // Each form's controls live on a recording renderer (a window with no
-  // screen), placed in their containers, so focus and the rest work.
-  const renderer = new RecordingRenderer<string>();
+  // screen), placed in their containers, so focus and the rest work. Like
+  // the sandbox's own renderers, it answers a measurement nothing was queued
+  // for with an empty box at the origin: a control's getWidth() and a
+  // code-built window's read 0 alike, never an error.
+  const renderer = answeringMeasures(new RecordingRenderer<string>());
   const trees = new Map<string, (typeof renderer.mounts)[number]>();
   const formRoots = new Map<string, Box>();
   /** One run form's controls (a designer form, or a copy its class made:
@@ -827,7 +835,12 @@ export async function startProgramHost(
       return [f.id, table] as const;
     }),
   );
-  for (const f of p.forms) buildForm(f);
+  try {
+    for (const f of p.forms) buildForm(f);
+  } catch (e) {
+    sandbox.dispose();
+    throw e;
+  }
   let madeSerial = 0;
   function routeOf(formId: string, controlId: string | null, event: string): EventRoute | null {
     const table = handlers.get(formId)!;
@@ -1116,7 +1129,6 @@ export async function startProgramHost(
     };
 
   const stepInto = opts.stepInto;
-  if (stepInto && opts.debug) throw new Error("program host: stepInto and debug are exclusive");
   const debugging = opts.debug;
   /** An interpret's options under Debug Test: every interpret runs under the
    *  debugger (glue stops only in the program's own lines), and a library

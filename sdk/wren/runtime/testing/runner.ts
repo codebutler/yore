@@ -643,7 +643,6 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       vm.debugger?.setBreakpoints(breakpoints.get(file.id) ?? []);
       debugVM = { vm, file: file.id };
     }
-    opts.onVM?.(vm, file);
     let wake: ((outcome: Outcome) => void) | null = null;
     interruptCurrent = () => wake?.({ kind: "stopped" });
 
@@ -744,6 +743,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     }
 
     try {
+      // Inside the try: a throwing onVM still ends the VM and its sandbox.
+      opts.onVM?.(vm, file);
       const source = projectSource(runnable).source;
       timedOut = false;
       const project = await guarded(source, true);

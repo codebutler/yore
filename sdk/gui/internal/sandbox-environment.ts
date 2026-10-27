@@ -60,7 +60,7 @@ const NOWHERE = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
  *  `commandResults`) as a screen with no layout would: an empty box at the
  *  origin. A popover or quick-open opened in a sandbox places itself by
  *  measuring; with no answer it would fail where the desktop's would open. */
-function measuring(renderer: RecordingRenderer): RecordingRenderer {
+export function answeringMeasures<T>(renderer: RecordingRenderer<T>): RecordingRenderer<T> {
   const command = renderer.command.bind(renderer);
   renderer.command = (tree, request) => {
     const result = command(tree, request);
@@ -102,7 +102,7 @@ export interface SandboxEnvironmentOptions {
 export function createSandboxEnvironment(options: SandboxEnvironmentOptions = {}) {
   const made = screenlessEnvironment();
   const { environment } = made;
-  measuring(made.renderer);
+  answeringMeasures(made.renderer);
   /** Every window shown, in order. */
   const windows: SandboxWindow[] = [];
   /** Each shown window's titlebar menu, as last set. */
@@ -111,7 +111,7 @@ export function createSandboxEnvironment(options: SandboxEnvironmentOptions = {}
     windows: {
       present(window, request) {
         if (environment.disposed) throw new Error("the sandbox has ended: there is no window host");
-        const renderer = measuring(new RecordingRenderer());
+        const renderer = answeringMeasures(new RecordingRenderer());
         environment.ownMount(window, widgetKernel(window).mount(renderer, "window", environment));
         // Shown, as the window system shows it (a hidden window takes no input).
         window.setVisibility(true);

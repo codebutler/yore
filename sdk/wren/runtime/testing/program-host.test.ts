@@ -274,6 +274,8 @@ class Form1 is Form {
       const control = widgetKernel(host.widget("go"));
       expect(control.hostServices?.files).toBeDefined();
       expect(control.hostServices?.dockFloat).toBeUndefined();
+      // Measured as a code-built window's widgets are: an empty box, no error.
+      expect(host.widget("go").measure().width).toBe(0);
       expect(await host.fire("Form", "Click")).toBe(0);
       const [shown] = host.windows;
       expect(shown?.request.title).toBe("Mine");
@@ -292,6 +294,18 @@ class Form1 is Form {
     } finally {
       desktop.dispose();
     }
+  });
+
+  test("a start refused for its options or an unknown startup form puts nothing in place", async () => {
+    await expect(startProgramHost(project(), { startup: { form: "Nope" } })).rejects.toThrow(
+      "no form Nope",
+    );
+    await expect(
+      startProgramHost(project(), {
+        stepInto: true,
+        debug: { breakpoints: () => new Map(), onPause: () => {} },
+      }),
+    ).rejects.toThrow("stepInto and debug are exclusive");
   });
 
   test("hosts that end out of order each end cleanly", async () => {

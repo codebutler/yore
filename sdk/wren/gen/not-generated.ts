@@ -51,6 +51,26 @@ export const AFTER_RELEASE: readonly NotGenerated[] = [
  */
 export const TS_ONLY: readonly NotGenerated[] = [
   {
+    entry: "IconGrid.data",
+    reason:
+      "The renderer needs a widget synchronously as an item enters view; a Wren worker cannot answer a widget factory during that render. Wren uses the existing tile methods.",
+  },
+  {
+    entry: "IconGrid.visibleTileWidget",
+    reason:
+      "This is a synchronous lookup for a native file drag; Wren programs use tileWidget and revealTile.",
+  },
+  {
+    entry: "IconGrid.holdTile",
+    reason:
+      "A native file drag must retain its source until the browser reports drop; Wren programs do not own that host lifecycle.",
+  },
+  {
+    entry: "Repeater.data",
+    reason:
+      "The renderer needs a row widget synchronously as it enters view; a Wren worker cannot answer a widget factory during that render. Wren uses the existing child methods.",
+  },
+  {
     entry: "GlyphComposite.pixels",
     reason:
       "An icon given as raw pixels is for programs that produce pixels themselves (an emulator's guest windows); a Wren program names its glyph.",

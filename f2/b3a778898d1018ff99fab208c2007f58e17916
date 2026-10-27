@@ -1,0 +1,40 @@
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_bc36baa8c3f452::t_7eca1f73efe4d0 148,214-217,397,459,467,472,553,595-611
+  s_bc36baa8c3f452::t_015ad530763f14 612-614
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_ecb7bcf7e7ab93 3103,3109-3111,3883,3893,3898-3905,3908,3911,3939-3942,3960-3961,3963,3965,3971-3974
+  s_bc36baa8c3f452::t_efd1be023a492f 5039-5042,5045,5053
+  s_bc36baa8c3f452::t_09f82c39635df1 973-974,978-979,3884-3888,3966-3969
+  s_bc36baa8c3f452::t_83905d521927d8 975-977,3108,3119,3889-3890,3970,5050,5234-5235
+  s_bc36baa8c3f452::t_82499490248f02 139,3891-3892,3894-3897,3906,3964
+  s_bc36baa8c3f452::t_90f5e27ee22f2d 5032-5033
+  s_bc36baa8c3f452::t_f49347ff1d5b44 5034,5043-5044
+  s_bc36baa8c3f452::t_e2a0726960c567 3101-3102,3104-3107,3112
+  s_bc36baa8c3f452::t_c7afece199ef1a 3113-3118,3120-3122,5036,5046-5049,5051-5052,5054,5228-5233,5236-5237
+blog/2026-10-27-the-pointer-walk-before-the-paint.md
+  s_bc36baa8c3f452::t_ce38480c264da1 1-27
+blog/assets/the-pointer-walk-before-the-paint/click-medians.svg
+  s_bc36baa8c3f452::t_ce38480c264da1 1-37
+sdk/platform/renderer/threaded-scene-layout.test.ts
+  s_bc36baa8c3f452::t_cb775fc0573a15 129-156
+sdk/platform/renderer/skia-pointer.test.ts
+  s_bc36baa8c3f452::t_2d63fdb16bd7ff 114-134
+sdk/platform/renderer/skia-hit-debug.ts
+  s_bc36baa8c3f452::t_b02ec1765febb7 1-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2b3a778898d1018ff99fab208c2007f58e17916",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -25,6 +25,7 @@ import {
   Select,
 } from "../../../gui/toolkit.ts";
 import * as Toolkit from "../../../gui/toolkit.ts";
+import { storage } from "../../../system/prefs/app-state.ts";
 import { literalCaption } from "../../../gui/internal/mnemonic.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { Font } from "../../../std/font.ts";
@@ -175,6 +176,17 @@ const PLACEMENT: readonly WrenchRow[] = [
         'How the control\'s height is decided: "fixed" (its Height), "hug" (its content\'s height) or "fill" (its container\'s space).',
     },
     default: "fixed",
+  },
+  {
+    spec: {
+      key: "colSpan",
+      label: "Column Span",
+      kind: "number",
+      min: 1,
+      description:
+        "How many columns of its grid Box the control spans. Only a control in a Box laid out as a grid has it.",
+    },
+    default: 1,
   },
   {
     spec: {
@@ -437,6 +449,26 @@ const GENERATED_CLASSES = new Map<string, unknown>(
   ),
 );
 
+/** The stored values already reported as refused: a designer replays every
+ *  row on each edit, and one bad value would warn each time. A cache of what
+ *  was said, not state any control reads. */
+const REFUSED = new Set<string>();
+
+/** A stored value a setter refused (a hand-edited file, an older save, or a
+ *  setter bug) is reported once; `yore.wrench.propsDebug` adds the error's
+ *  stack on every replay. */
+function warnRefused(type: string, key: string, value: PropValue, error: unknown): void {
+  const said = `${type}.${key}=${JSON.stringify(value)}`;
+  const message = error instanceof Error ? error.message : String(error);
+  if (!REFUSED.has(said)) {
+    if (REFUSED.size >= 256) REFUSED.clear();
+    REFUSED.add(said);
+    console.warn(`[wrench-props] ${type} ${key} = ${JSON.stringify(value)} refused: ${message}`);
+  }
+  if (storage.get("yore.wrench.propsDebug") === "1")
+    console.debug("[wrench-props]", `${said} refused:`, error);
+}
+
 /** A control type for one widget's designer metadata. */
 export function widgetControlType(design: DesignerControl): ControlType {
   const Cls = WIDGETS[design.widget];
@@ -493,8 +525,36 @@ export function widgetControlType(design: DesignerControl): ControlType {
   const defaultProps = (name: string): Record<string, PropValue> => {
     const out: Record<string, PropValue> = {};
     for (const r of own) if (r.default !== undefined) out[r.spec.key] = r.default;
-    for (const row of design.rows) out[row.key] = designDefault(row.default, name);
+    for (const row of design.rows)
+      if (!row.derived) out[row.key] = designDefault(row.default, name);
     return out;
+  };
+  const derivedRows = design.rows.filter((row) => row.derived);
+  /** Each derived row's value, keyed by the other rows it was read from. */
+  const derivedCache = new Map<string, Record<string, PropValue>>();
+  /** What every row reads on a control holding `props`: a derived row's
+   *  default is its reader's answer on a widget built from the OTHER rows
+   *  (a Button's look and glyph decide its padding), so it is probed. */
+  const propDefaults = (
+    props: Readonly<Record<string, PropValue>>,
+    name: string,
+  ): Record<string, PropValue> => {
+    const out = defaultProps(name);
+    if (!derivedRows.length) return out;
+    const others: Record<string, PropValue> = {};
+    for (const key of Object.keys(props).sort())
+      if (!derivedRows.some((row) => row.key === key)) others[key] = props[key]!;
+    const cacheKey = JSON.stringify(others);
+    let found = derivedCache.get(cacheKey);
+    if (!found) {
+      found = {};
+      const probe = build("design", others);
+      for (const row of derivedRows) found[row.key] = probe.get(row.key);
+      probe.dispose();
+      if (derivedCache.size >= 256) derivedCache.clear();
+      derivedCache.set(cacheKey, found);
+    }
+    return { ...out, ...found };
   };
   /** The control over `widget`, applying `props` (stored values). */
   const control = (
@@ -569,10 +629,23 @@ export function widgetControlType(design: DesignerControl): ControlType {
     // what the widget reads back, so it is always put.
     const unchanged = (key: string, value: PropValue) => {
       const row = rows.get(key);
-      if (!row || key in values || (mode === "design" && RUN_ONLY.has(key))) return false;
+      // A derived row's value was set on purpose (even one equal to what the
+      // widget reads now): a later look or glyph must not take it back.
+      if (!row || row.derived || key in values || (mode === "design" && RUN_ONLY.has(key)))
+        return false;
       return !(widget instanceof Text && key === "text") && read(row) === value;
     };
-    for (const [key, value] of Object.entries(props)) if (!unchanged(key, value)) put(key, value);
+    // A stored value its setter refuses (a hand-edited file, an older save, a
+    // mobile override) leaves that row at the widget's own value; the rest of
+    // the control, and so the form, still builds.
+    for (const [key, value] of Object.entries(props)) {
+      if (unchanged(key, value)) continue;
+      try {
+        put(key, value);
+      } catch (error) {
+        warnRefused(design.widget, key, value, error);
+      }
+    }
     if (mode === "design") designOutline(widget);
     const handle = wrapWidget.wrap(widget);
     return {
@@ -709,6 +782,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
     ...(keyedVia ? { slotList: keyedVia.list } : {}),
     ...(design.widget === REPEATER_TYPE ? { repeats: true as const } : {}),
     defaultProps,
+    propDefaults,
     build,
     adopt,
     sampleOf: (event) => design.events.find((e) => e.name === event)?.sample ?? null,

@@ -57,7 +57,7 @@ import {
   type ControlModes,
   type FlowProps,
 } from "./layout.ts";
-import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
+import { applyFlow, flowHost, gridSpan, placedHost } from "./flow-host.ts";
 import { pointLabels } from "./label-targets.ts";
 
 export interface RunControl {
@@ -165,7 +165,8 @@ function liveAnchors(control: RunControl) {
 /** A flowing Box's flow props as the running control has them now. */
 function liveFlowProps(control: RunControl): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
-  for (const key of ["gap", "padding", "justify", "items"]) out[key] = control.instance.get(key);
+  for (const key of ["gridColumns", "gridRowSizes", "gap", "padding", "justify", "items"])
+    out[key] = control.instance.get(key);
   return out;
 }
 
@@ -352,8 +353,10 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     const flow = parentFlow(spec.id);
     const host = instance.widget.z(z);
     zs.set(spec.id, z);
-    if (flow) flowHost(host, control.rect, liveModes(control));
-    else placedHost(host, control.rect, liveModes(control));
+    if (flow) {
+      flowHost(host, control.rect, liveModes(control));
+      if (flow.direction === "grid") gridSpan(host, instance.get("colSpan"));
+    } else placedHost(host, control.rect, liveModes(control));
     const own = flows.get(spec.id);
     if (own) {
       // A Row or Box is the flow box its controls go in; a Toolbar
@@ -572,6 +575,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       if (!control || !layer || !direction) return;
       const flow = flowOf(direction, {
         gridColumns: control.instance.get("gridColumns"),
+        gridRowSizes: control.instance.get("gridRowSizes"),
         gap: control.instance.get("gap"),
         padding: control.instance.get("padding"),
         justify: control.instance.get("justify"),

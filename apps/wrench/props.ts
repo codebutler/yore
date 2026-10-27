@@ -22,6 +22,7 @@ import { COLOR_TEXT_HINT, colorText } from "../../sdk/wren/runtime/controls/appe
 import { FONT_FAMILIES } from "../../sdk/std/font/families.ts";
 import {
   builtinControlType,
+  effectiveDefaults,
   type ControlRegistry,
   type PropSpec,
   type PropValue,
@@ -36,6 +37,7 @@ import {
   USER_CONTROL_MIN,
   userControlIcon,
   type FormPropKey,
+  removeProp,
   setProp,
   setMobileOverride,
   withMobileOverrides,
@@ -46,8 +48,10 @@ import {
   type FormDoc,
   type ProjectNames,
   controlById,
+  derivedDefault,
   exclusivePeers,
   isFlowed,
+  isInGrid,
   renameTrayItem,
   setTrayField,
   setTrayHandler,
@@ -65,6 +69,7 @@ import {
   modesOf,
   parseAnchor,
   anchorValue,
+  parseFrTracks,
 } from "../../sdk/wren/runtime/layout.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { FORM_EVENTS, USER_CONTROL_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
@@ -359,6 +364,9 @@ function placementSpecs(
   specs: readonly PropSpec[],
 ): readonly PropSpec[] {
   const flowed = controls.filter((c) => isFlowed(doc, c.id));
+  // Column Span is the grid's: only a control every one of whose parents is a grid has it.
+  if (!controls.every((c) => isInGrid(doc, c.id)))
+    specs = specs.filter((spec) => spec.key !== "colSpan");
   if (flowed.length === controls.length) {
     const byRow = "The Row or Box it is in places it.";
     return specs.map((spec) =>
@@ -537,7 +545,7 @@ export function applyTrayEdit(
 ): FormDoc {
   const spec = traySpecsFor(doc, item, recordNames).find((p) => p.key === key);
   if (!spec) return doc;
-  const next = coerce(spec, value, phase !== "preview");
+  let next = coerce(spec, value, phase !== "preview");
   const event = eventOfKey(key);
   if (event !== null) {
     if (next === NEW_HANDLER) throw new PropertyEditError("Name the new handler first.");
@@ -571,7 +579,7 @@ export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string 
   const types = [...new Set(controls.map((c) => c.type))].sort();
   // Where each sits decides the placement rows (and which are read-only).
   const placement = controls
-    .map((c) => (isFlowed(doc, c.id) ? "f" : "p"))
+    .map((c) => (isInGrid(doc, c.id) ? "g" : isFlowed(doc, c.id) ? "f" : "p"))
     .sort()
     .join("");
   return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${placement}|${choices}${mobile ? `|${mobile}` : ""}`;
@@ -735,7 +743,8 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
     case "group":
       return typeof control.props.group === "string" ? control.props.group : "";
     default:
-      return control.props[key] ?? null;
+      // A derived row nobody set reads what the control's other rows give it.
+      return control.props[key] ?? derivedDefault(control, key) ?? null;
   }
 }
 
@@ -849,7 +858,8 @@ export function defaultsFor(
     ...plain,
     width: kind.defaultSize.width,
     height: kind.defaultSize.height,
-    props: kind.defaultProps(control.name),
+    // Each derived row's default follows this control's other rows.
+    props: effectiveDefaults(kind, control.props, control.name),
   };
   for (const spec of specs)
     if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(doc, fresh, spec.key));
@@ -859,8 +869,35 @@ export function defaultsFor(
   return out;
 }
 
+/** What to put back into a LIVE widget for the derived rows that were stored
+ *  (`previous` holds the keys) and are not any more: an unset text row is
+ *  empty (the widget's own value shows through), another reads what the
+ *  control's other rows give it. */
+export function unsetDerivedValues(
+  types: ControlRegistry,
+  control: ControlSpec,
+  previous: ReadonlySet<string>,
+): Record<string, PropValue> {
+  const out: Record<string, PropValue> = {};
+  if (!types.has(control.type)) return out;
+  const kind = types.type(control.type);
+  const defaults = effectiveDefaults(kind, control.props, control.name);
+  for (const row of kind.design.rows) {
+    if (!row.derived || !previous.has(row.key) || row.key in control.props) continue;
+    out[row.key] =
+      row.kind === "text" || row.kind === "multiline" ? "" : (defaults[row.key] ?? null);
+  }
+  return out;
+}
+
 export class PropertyEditError extends Error {
   override readonly name = "PropertyEditError";
+}
+
+/** `n` to the nearest multiple of `step`, without the float noise (1.05, not 1.0500000000000003). */
+function roundToStep(n: number, step: number): number {
+  const places = (String(step).split(".")[1] ?? "").length;
+  return Number((Math.round(n / step) * step).toFixed(places));
 }
 
 function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
@@ -868,7 +905,9 @@ function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
     case "number": {
       const n = Number(value);
       if (!Number.isFinite(n)) throw new PropertyEditError(`${spec.label} must be a number.`);
-      let out = Math.round(n);
+      // A row with a step takes fractions to that step (Line Height, 0.05);
+      // any other is whole.
+      let out = spec.step === undefined ? Math.round(n) : roundToStep(n, spec.step);
       // A commit lands inside the range. A preview of a not-yet-finished
       // number (the "1" in "12") must not be rewritten to the floor, or the
       // grid echoes that floor back into the focused field.
@@ -957,8 +996,20 @@ export function applyPropertyEdit(
   if (!spec) return doc;
   if (spec.kind === "readonly")
     throw new PropertyEditError(`${spec.label} is read-only here. ${spec.description}`);
-  const next = coerce(spec, value, phase !== "preview");
+  let next = coerce(spec, value, phase !== "preview");
   const controls = selectedControls(doc, ids);
+  // A grid's Row Sizes are shares: text the Box would refuse is never stored
+  // (a half-typed preview is just not applied).
+  if (key === "gridRowSizes" && controls.length && typeof next === "string") {
+    try {
+      parseFrTracks(next);
+      // Stored single-spaced, as the Box keeps it ("1  2 " is "1 2").
+      if (phase !== "preview") next = next.trim().split(/\s+/).join(" ");
+    } catch (error) {
+      if (phase === "preview") return doc;
+      throw new PropertyEditError((error as Error).message);
+    }
+  }
   const event = eventOfKey(key);
   if (event !== null && next === NEW_HANDLER)
     throw new PropertyEditError("Name the new handler first.");
@@ -1029,13 +1080,21 @@ export function applyPropertyEdit(
         out = setProp(out, control.id, "font", text);
         break;
       }
-      default:
-        out = setProp(out, control.id, key, next);
+      default: {
+        // A derived row left empty (text) or at what the control's other rows
+        // give it is unset, not stored: it keeps following them (and does not
+        // show as changed).
+        const derived = derivedDefault(controlById(out, control.id) ?? control, key);
+        out =
+          derived !== undefined && (next === derived || (spec.kind === "text" && next === ""))
+            ? removeProp(out, control.id, key)
+            : setProp(out, control.id, key, next);
         // An exclusive boolean (Button Default/Cancel per form, RadioButton
         // Value per container): setting it clears it on the rest of its set.
         if (spec.exclusive && next === true)
           for (const other of exclusivePeers(out, control, spec.exclusive))
             out = setProp(out, other.id, key, false);
+      }
     }
   }
   // resizeControl / setFormProp clamp on their own. A preview that would

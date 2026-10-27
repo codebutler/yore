@@ -57,6 +57,7 @@ export const DesignSurface = defineClass("DesignSurface", {
                 {
                   direction: t.enum(["row", "column", "grid"]),
                   columns: t.optional(t.num),
+                  rowSizes: t.optional(t.string),
                   gap: t.num,
                   padding: t.num,
                   justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -74,6 +75,7 @@ export const DesignSurface = defineClass("DesignSurface", {
                 "DesignSizing",
               ),
             ),
+            span: t.optional(t.num),
             x: t.num,
             y: t.num,
             width: t.num,
@@ -172,6 +174,7 @@ export const DesignSurface = defineClass("DesignSurface", {
                   {
                     direction: t.enum(["row", "column", "grid"]),
                     columns: t.optional(t.num),
+                    rowSizes: t.optional(t.string),
                     gap: t.num,
                     padding: t.num,
                     justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -189,6 +192,7 @@ export const DesignSurface = defineClass("DesignSurface", {
                   "DesignSizing",
                 ),
               ),
+              span: t.optional(t.num),
               x: t.num,
               y: t.num,
               width: t.num,
@@ -225,6 +229,7 @@ export const DesignSurface = defineClass("DesignSurface", {
                     {
                       direction: t.enum(["row", "column", "grid"]),
                       columns: t.optional(t.num),
+                      rowSizes: t.optional(t.string),
                       gap: t.num,
                       padding: t.num,
                       justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -242,6 +247,7 @@ export const DesignSurface = defineClass("DesignSurface", {
                     "DesignSizing",
                   ),
                 ),
+                span: t.optional(t.num),
                 x: t.num,
                 y: t.num,
                 width: t.num,
@@ -272,6 +278,7 @@ export const DesignSurface = defineClass("DesignSurface", {
             {
               direction: t.enum(["row", "column", "grid"]),
               columns: t.optional(t.num),
+              rowSizes: t.optional(t.string),
               gap: t.num,
               padding: t.num,
               justify: t.enum(["start", "center", "end", "between", "around"]),

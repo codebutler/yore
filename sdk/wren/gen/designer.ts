@@ -16,7 +16,10 @@ import type {
   DesignerControl,
 } from "../bindings/designer.ts";
 
-type Row = Omit<DesignRow, "default"> & { readonly defaultTag?: string };
+type Row = Omit<DesignRow, "default" | "derived"> & { readonly defaultTag?: string };
+
+/** The `@wren-default` word that marks a derived row (see `DesignRow.derived`). */
+export const DERIVED_DEFAULT = "auto";
 
 const title = (name: string) => name[0]!.toUpperCase() + name.slice(1);
 const words = (value: string) =>
@@ -239,7 +242,8 @@ export async function probeDesigner(
         continue;
       }
       const withDefaults: DesignRow[] = rows.map(({ defaultTag, ...row }) => {
-        if (defaultTag !== undefined) return { ...row, default: literal(defaultTag) };
+        if (defaultTag !== undefined && defaultTag !== DERIVED_DEFAULT)
+          return { ...row, default: literal(defaultTag) };
         const read = widget[row.reader];
         let value: DesignValue = null;
         if (typeof read === "function") {
@@ -249,7 +253,11 @@ export async function probeDesigner(
             problems.push(`${where}: reading ${row.reader}() failed: ${String(error)}`);
           }
         } else problems.push(`${where}: ${row.reader} is not a reader.`);
-        return { ...row, default: value };
+        return {
+          ...row,
+          default: value,
+          ...(defaultTag === DERIVED_DEFAULT ? { derived: true as const } : {}),
+        };
       });
       widget.dispose?.();
       const events = lineage(c, classes)

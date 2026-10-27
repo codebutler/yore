@@ -42,6 +42,14 @@ text into that detached clone, and only then serializes. The ten-megabyte
 source and the following paragraph survive exactly, with no capacity notice
 in the output.
 
+The real keyboard path exposed one more cost: Page counted its status by
+rendering the entire document text after every input, then did the same for
+its awareness update. Page now keeps word and character counts through plain
+in-word typing and deletion, and reads a bounded awareness excerpt from the
+editing owner's text. Other edits still use the full count for correctness.
+In the 10 MB browser check, typing and Backspace updated the source without
+calling Page's full rendered-text path; awareness stayed within its 12 KB cap.
+
 On the same HeadlessChrome 155 / ten-core / SwiftShader run, selecting the end
 fell from 797 ms to 26 ms. Six insertions went from 707–759 ms each to
 29–46 ms each. Their long tasks disappeared; the trace's layout total at the

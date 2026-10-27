@@ -106,7 +106,7 @@ const same = (a: unknown, b: unknown): boolean =>
  * run.onClick {|e| System.print("run") }
  * ```
  *
- * @wren-control icon=wrench-button size=100x30 min=20x20 rows=text,look:Look,iconName:Icon,verticalAlignment event=Click
+ * @wren-control icon=wrench-button size=100x30 min=20x20 rows=text,look:Look,iconName:Icon,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding event=Click
  * @wren-category Common
  */
 export class Button extends Widget {
@@ -177,7 +177,7 @@ export class Button extends Widget {
       super.text("");
       this.semantics({ accessKey: undefined });
       if (this.#look === "iconLabel") this.#label().text(content);
-      if (name) this.tooltip(name).ariaLabel(name);
+      if (name) this.tooltip(name).semantics({ label: name });
       return this;
     }
     super.text(content);

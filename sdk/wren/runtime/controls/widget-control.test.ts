@@ -4,7 +4,7 @@
 // program made is recognized as its type. The generated designer metadata
 // (sdk/wren/generated/designer/) is the one source; nothing is hand-listed.
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./registry.ts";
 import { designTypeOf } from "./widget-control.ts";
 import { CONTROL_TYPES } from "./registry.ts";
@@ -73,11 +73,15 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
         // A fresh control per row: a range's min would clamp its value.
         const instance = kind.build("run", kind.defaultProps("x1"));
         const current = instance.get(spec.key);
-        const next = another(
-          spec.kind,
-          current,
-          "options" in spec ? spec.options.map((o) => o.value) : undefined,
-        );
+        // Row Sizes takes shares, not any text.
+        const next =
+          spec.key === "gridRowSizes"
+            ? "1 2"
+            : another(
+                spec.kind,
+                current,
+                "options" in spec ? spec.options.map((o) => o.value) : undefined,
+              );
         if (next === undefined) skipped.push(`${kind.type}.${spec.key}`);
         else {
           instance.set(spec.key, next);
@@ -189,6 +193,226 @@ describe("every public widget has designer metadata", () => {
   });
 });
 
+describe("effective-value rows", () => {
+  test("a stored padX: 0 is applied, not skipped as unchanged (a Button reads 12)", () => {
+    const kind = BUILTIN_CONTROLS.type("Button");
+    const control = kind.build("run", { ...kind.defaultProps("button1"), padX: 0 });
+    expect(control.widget.state.layout.paddingLeft).toBe(0);
+    expect(control.widget.state.layout.paddingRight).toBe(0);
+    expect(control.get("padX")).toBe(0);
+    expect(control.get("padY")).toBe(3);
+    control.dispose();
+  });
+
+  test("Corner Radius is a row on Box, Button and Text; padding rows on Button and Text only", () => {
+    const rows = (type: string) => BUILTIN_CONTROLS.type(type).props.map((p) => p.key);
+    for (const type of ["Box", "Button", "Text"]) expect(rows(type)).toContain("rounded");
+    for (const type of ["Button", "Text"]) {
+      expect(rows(type)).toContain("padX");
+      expect(rows(type)).toContain("padY");
+    }
+    expect(rows("Box")).not.toContain("padX");
+    expect(rows("Input")).not.toContain("rounded");
+  });
+});
+
+describe("Text's Line Height and No Wrap rows", () => {
+  const kind = BUILTIN_CONTROLS.type("Text");
+
+  test("Text has both rows; no other control does", () => {
+    const has = (type: string, key: string) =>
+      BUILTIN_CONTROLS.type(type).props.some((p) => p.key === key);
+    for (const key of ["lineHeight", "nowrap"]) {
+      expect(has("Text", key)).toBe(true);
+      for (const type of ["Box", "Button", "Input", "Checkbox"]) expect(has(type, key)).toBe(false);
+    }
+  });
+
+  test("a new Text reads Line Height 1.2 (what a form's label is given) and wraps", () => {
+    const control = kind.build("run", kind.defaultProps("label1"));
+    expect(kind.defaultProps("label1")).toMatchObject({ lineHeight: 1.2, nowrap: false });
+    expect(control.get("lineHeight")).toBe(1.2);
+    expect(control.get("nowrap")).toBe(false);
+    expect(control.widget.getLineHeight()).toBe(1.2);
+    control.dispose();
+  });
+
+  test("stored values reach the widget; turning No Wrap off puts back the wrapping", () => {
+    const control = kind.build("run", {
+      ...kind.defaultProps("label1"),
+      text: "a\nb",
+      lineHeight: 1.05,
+      nowrap: true,
+    });
+    expect(control.widget.getLineHeight()).toBe(1.05);
+    expect(control.widget.isNowrap()).toBe(true);
+    // Its typed line breaks and spaces stay, without wrapping.
+    expect(control.widget.getText()).toBe("a\nb");
+    expect(control.widget.state.paint.typography).toMatchObject({ pre: true, preWrap: false });
+    control.set("nowrap", false);
+    expect(control.widget.isNowrap()).toBe(false);
+    expect(control.widget.state.paint.typography?.preWrap).toBe(true);
+    expect(control.widget.state.paint.typography?.pre).toBeFalsy();
+    control.set("lineHeight", 0);
+    expect(control.widget.getLineHeight()).toBe(0);
+    expect(control.widget.state.paint.typography?.lineHeight).toBe("normal");
+    control.dispose();
+  });
+});
+
+describe("Accessible Name", () => {
+  const label = (type: string, props: Record<string, string | number | boolean | null>) => {
+    const kind = BUILTIN_CONTROLS.type(type);
+    const control = kind.build("run", props);
+    const out = control.widget.state.semantics.label;
+    control.dispose();
+    return out;
+  };
+
+  test("every control has a derived Accessible Name row; a new one stores none", () => {
+    for (const kind of CONTROL_TYPES) {
+      const row = kind.design.rows.find((r) => r.key === "ariaLabel");
+      expect([kind.type, row?.label, row?.derived]).toEqual([kind.type, "Accessible Name", true]);
+      expect("ariaLabel" in kind.defaultProps("x1")).toBe(false);
+    }
+  });
+
+  test("a stored name reaches a Button's semantics; clearing it takes it back", () => {
+    const kind = BUILTIN_CONTROLS.type("Button");
+    const control = kind.build("run", { ...kind.defaultProps("button1"), ariaLabel: "Divide" });
+    expect(control.widget.state.semantics.label).toBe("Divide");
+    expect(control.widget.getAriaLabel()).toBe("Divide");
+    control.set("ariaLabel", "");
+    expect(control.widget.state.semantics.label).toBeUndefined();
+    expect(control.widget.getAriaLabel()).toBe("");
+    control.dispose();
+  });
+
+  test("an icon Button's explicit name beats its caption, in either key order", () => {
+    const icon = { look: "icon", iconName: "close" };
+    expect(label("Button", { ...icon, text: "Save" })).toBe("Save");
+    expect(label("Button", { ...icon, text: "Save", ariaLabel: "Divide" })).toBe("Divide");
+    expect(label("Button", { ...icon, ariaLabel: "Divide", text: "Save" })).toBe("Divide");
+    // An empty explicit name falls back to the caption.
+    expect(label("Button", { ...icon, ariaLabel: "", text: "Save" })).toBe("Save");
+    expect(label("Button", { ...icon, text: "Save", ariaLabel: "" })).toBe("Save");
+  });
+
+  test("setting the caption later keeps an explicit name", () => {
+    const kind = BUILTIN_CONTROLS.type("Button");
+    const control = kind.build("run", { look: "icon", iconName: "close", ariaLabel: "Divide" });
+    control.set("text", "Save");
+    expect(control.widget.getAriaLabel()).toBe("Divide");
+    control.set("ariaLabel", "");
+    expect(control.widget.getAriaLabel()).toBe("Save");
+    control.dispose();
+  });
+
+  test("a titled Frame's explicit name beats its title, in either key order", () => {
+    expect(label("Frame", { title: "Box" })).toBe("Box");
+    expect(label("Frame", { title: "Box", ariaLabel: "Region" })).toBe("Region");
+    expect(label("Frame", { ariaLabel: "Region", title: "Box" })).toBe("Region");
+    expect(label("Frame", { ariaLabel: "", title: "Box" })).toBe("Box");
+    expect(label("Frame", { title: "Box", ariaLabel: "" })).toBe("Box");
+  });
+
+  test("the default shown is the name the widget gives itself", () => {
+    const button = BUILTIN_CONTROLS.type("Button");
+    const icon = { look: "icon", iconName: "close", text: "Save" };
+    expect(button.propDefaults!(icon, "b1").ariaLabel).toBe("Save");
+    expect(button.propDefaults!({ text: "Save" }, "b1").ariaLabel).toBe("");
+    expect(BUILTIN_CONTROLS.type("Frame").propDefaults!({ title: "Box" }, "f1").ariaLabel).toBe(
+      "Box",
+    );
+    expect(BUILTIN_CONTROLS.type("ToolPalette").propDefaults!({}, "t1").ariaLabel).toBe("Tools");
+    expect(label("ToolPalette", {})).toBe("Tools");
+    expect(label("ToolPalette", { ariaLabel: "Toolbox" })).toBe("Toolbox");
+    expect(label("ToolPalette", { ariaLabel: "" })).toBe("Tools");
+  });
+});
+
+// Padding and corner radius are DERIVED rows (`@wren-default auto`): their
+// default is what the widget reads given its other rows, not one static value.
+describe("derived rows (@wren-default auto)", () => {
+  const kind = BUILTIN_CONTROLS.type("Button");
+  const faces = [
+    { look: "standard" },
+    { look: "ghost" },
+    { look: "tool" },
+    { look: "tool", iconName: "play" },
+    { look: "icon", iconName: "close" },
+    { look: "iconLabel", iconName: "close" },
+  ];
+  const snapshot = (props: Record<string, string | number | boolean | null>) => {
+    const control = kind.build("run", props);
+    const state = control.widget.state;
+    const out = JSON.stringify({ layout: state.layout, radius: state.paint.radius });
+    control.dispose();
+    return out;
+  };
+
+  test("padX, padY, rounded and the accessible name are derived, and a new control stores none of them", () => {
+    const derived = kind.design.rows.filter((r) => r.derived).map((r) => r.key);
+    expect(derived.sort()).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
+    const stored = kind.defaultProps("button1");
+    for (const key of derived) expect(key in stored).toBe(false);
+  });
+
+  test("replaying a new control's defaults changes no look's layout", () => {
+    for (const face of faces)
+      expect([face, snapshot({ ...kind.defaultProps("b"), ...face })]).toEqual([
+        face,
+        snapshot({ text: "b", ...face }),
+      ]);
+  });
+
+  test("a derived default follows the look and glyph (tool + icon has no padding)", () => {
+    const at = (props: Record<string, string>) => kind.propDefaults!(props, "b");
+    expect(at({})).toMatchObject({ padX: 12, padY: 3, rounded: 0 });
+    expect(at({ look: "tool", iconName: "play" })).toMatchObject({ padX: 0, padY: 0 });
+    expect(at({ look: "iconLabel" })).toMatchObject({ padX: 8, padY: 5, rounded: 4 });
+    // The derived rows' own stored values never feed their default.
+    expect(kind.propDefaults!({ look: "tool", iconName: "play", padX: 12 }, "b").padX).toBe(0);
+  });
+
+  test("an explicit value is applied whatever order the rows come in", () => {
+    for (const props of [
+      { padX: 12, look: "tool", iconName: "play" },
+      { look: "tool", iconName: "play", padX: 12 },
+    ]) {
+      const control = kind.build("run", props);
+      expect(control.get("padX")).toBe(12);
+      expect(control.widget.getPadX()).toBe(12);
+      control.dispose();
+    }
+    const zero = kind.build("run", { padX: 0 });
+    expect(zero.get("padX")).toBe(0);
+    zero.dispose();
+  });
+});
+
+describe("a stored value its setter refuses", () => {
+  test("warns once, naming the control, row, value and error, and the control still builds", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const box = BUILTIN_CONTROLS.type("Box");
+      const props = { flow: "grid", gridRowSizes: "no such rows", bordered: true };
+      for (let i = 0; i < 3; i++) {
+        const control = box.build("design", props);
+        expect(control.get("bordered")).toBe(true);
+        control.dispose();
+      }
+      expect(warn).toHaveBeenCalledTimes(1);
+      const text = warn.mock.calls[0]!.map(String).join(" ");
+      expect(text).toContain("Box");
+      expect(text).toContain("gridRowSizes");
+      expect(text).toContain("no such rows");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
 describe("slots (@wren-slot)", () => {
   test("split controls keep their pane layout when designer defaults are replayed", () => {
     for (const type of ["SplitView", "ListDetail"]) {
@@ -282,7 +506,7 @@ describe("slots (@wren-slot)", () => {
 // that hid its items (Porthole's Panels button), as it had a SplitView and
 // a Toolbar before. Such widgets extend Widget, never Box.
 describe("only Box lays out a box's children", () => {
-  const BOX_ROWS = ["flow", "gridColumns", "bordered"];
+  const BOX_ROWS = ["flow", "gridColumns", "gridRowSizes", "bordered"];
 
   test("no control but Box has Box's layout rows", () => {
     const leaking = DESIGNER_CONTROLS.filter((d) => d.widget !== "Box").flatMap((d) =>

@@ -15,6 +15,8 @@ import {
   parseFormRecord,
   type FormDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
+import { addUserControl, blankProject } from "../../sdk/wren/runtime/project-model.ts";
+import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
 import { readYaml } from "../../sdk/wren/runtime/project-yaml.ts";
 import { CONTROL_TYPES } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
@@ -27,6 +29,7 @@ import {
   sectionsFor,
   sectionsSignature,
   specsFor,
+  unsetDerivedValues,
   typeToEditKey,
   traySpecsFor,
   valuesFor,
@@ -158,6 +161,33 @@ describe("specsFor / sections", () => {
     expect(keys).toContain("background");
     expect(keys).not.toContain("textAlign");
     expect(specsFor(BUILTIN_CONTROLS, doc(), ["c_b"]).map((p) => p.key)).toContain("textAlign");
+  });
+
+  test("a child of a grid Box has a Column Span row; a column Box's child does not", () => {
+    let d = addControl(blankForm(), "Box", { rect: { x: 0, y: 0 }, id: "c_box" }).doc;
+    d = addControl(d, "Button", { rect: { x: 0, y: 0 }, id: "c_kid", parent: "c_box" }).doc;
+    d = setProp(d, "c_box", "flow", "column");
+    const column = specsFor(BUILTIN_CONTROLS, d, ["c_kid"]);
+    expect(column.map((p) => p.key)).not.toContain("colSpan");
+    const signature = sectionsSignature(d, ["c_kid"]);
+    d = setProp(d, "c_box", "flow", "grid");
+    const grid = specsFor(BUILTIN_CONTROLS, d, ["c_kid"]);
+    expect(grid.find((p) => p.key === "colSpan")).toMatchObject({
+      label: "Column Span",
+      kind: "number",
+      min: 1,
+    });
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["c_kid"]).values.colSpan).toBe(1);
+    // A parent switching to or from grid rebuilds the rows.
+    expect(sectionsSignature(d, ["c_kid"])).not.toBe(signature);
+    // A placed control never has it, and a whole number is all it takes.
+    expect(specsFor(BUILTIN_CONTROLS, doc(), ["c_a"]).map((p) => p.key)).not.toContain("colSpan");
+    const edited = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_kid"], "colSpan", 2.4);
+    expect(controlById(edited, "c_kid")!.props.colSpan).toBe(2);
+    expect(
+      controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_kid"], "colSpan", 0), "c_kid")!.props
+        .colSpan,
+    ).toBe(1);
   });
 
   test("a multi-selection intersects by key and drops (Name)", () => {
@@ -428,6 +458,110 @@ describe("defaultsFor", () => {
   });
 });
 
+describe("a derived row's default follows the control's other rows", () => {
+  function toolButton(props: Record<string, string | number | boolean | null> = {}): FormDoc {
+    let d = addControl(blankForm(), "Button", { rect: { x: 0, y: 0 }, id: "t1" }).doc;
+    for (const [key, value] of Object.entries({ look: "tool", iconName: "play", ...props }))
+      d = setProp(d, "t1", key, value);
+    return d;
+  }
+
+  test("a tool Button with a glyph shows padding 0, and a stored 0 is not bold", () => {
+    const d = toolButton();
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padX).toBe(0);
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padX).toBe(0);
+    const zero = toolButton({ padX: 0 });
+    expect(valuesFor(BUILTIN_CONTROLS, zero, ["t1"]).values.padX).toBe(
+      defaultsFor(BUILTIN_CONTROLS, zero, ["t1"]).padX,
+    );
+    // A standard Button's default is the face's 12 / 3, and 0 is bold there.
+    const standard = setProp(doc(), "c_a", "padX", 0);
+    expect(defaultsFor(BUILTIN_CONTROLS, standard, ["c_a"])).toMatchObject({ padX: 12, padY: 3 });
+    expect(valuesFor(BUILTIN_CONTROLS, standard, ["c_a"]).values.padX).toBe(0);
+  });
+
+  test("12 on a tool Button with a glyph differs from its default (bold)", () => {
+    const d = toolButton({ padX: 12 });
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padX).toBe(12);
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padX).toBe(0);
+  });
+
+  test("an icon Button's Accessible Name defaults to its caption, and an explicit one is bold", () => {
+    let d = toolButton({ look: "icon", iconName: "close", text: "Save" });
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.ariaLabel).toBe("Save");
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).ariaLabel).toBe("Save");
+    d = setProp(d, "t1", "ariaLabel", "Divide");
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.ariaLabel).toBe("Divide");
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).ariaLabel).toBe("Save");
+  });
+
+  test("clearing a derived row, or typing its default, stores nothing and is not bold", () => {
+    const named = toolButton({
+      look: "icon",
+      iconName: "close",
+      text: "Save",
+      ariaLabel: "Divide",
+    });
+    const cleared = applyPropertyEdit(BUILTIN_CONTROLS, named, ["t1"], "ariaLabel", "");
+    expect("ariaLabel" in controlById(cleared, "t1")!.props).toBe(false);
+    expect(valuesFor(BUILTIN_CONTROLS, cleared, ["t1"]).values.ariaLabel).toBe("Save");
+    expect(defaultsFor(BUILTIN_CONTROLS, cleared, ["t1"]).ariaLabel).toBe("Save");
+    const typed = applyPropertyEdit(BUILTIN_CONTROLS, named, ["t1"], "ariaLabel", "Save");
+    expect("ariaLabel" in controlById(typed, "t1")!.props).toBe(false);
+    // A value that differs from the default is still stored, an explicit 12 included.
+    const wide = applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padX", 12);
+    expect(controlById(wide, "t1")!.props.padX).toBe(12);
+    const back = applyPropertyEdit(BUILTIN_CONTROLS, wide, ["t1"], "padX", 0);
+    expect("padX" in controlById(back, "t1")!.props).toBe(false);
+    // The live widget is told: an unset text row is empty, a number reads the default.
+    expect(
+      unsetDerivedValues(BUILTIN_CONTROLS, controlById(cleared, "t1")!, new Set(["ariaLabel"])),
+    ).toEqual({ ariaLabel: "" });
+    expect(
+      unsetDerivedValues(BUILTIN_CONTROLS, controlById(back, "t1")!, new Set(["padX", "look"])),
+    ).toEqual({ padX: 0 });
+    expect(unsetDerivedValues(BUILTIN_CONTROLS, controlById(back, "t1")!, new Set())).toEqual({});
+  });
+
+  test("editing the look moves the default the grid compares with", () => {
+    const d = toolButton();
+    const label = setProp(d, "t1", "look", "iconLabel");
+    expect(defaultsFor(BUILTIN_CONTROLS, label, ["t1"])).toMatchObject({ padX: 8, padY: 5 });
+    expect(valuesFor(BUILTIN_CONTROLS, label, ["t1"]).values.padY).toBe(5);
+  });
+});
+
+describe("number rows", () => {
+  test("a row with a step takes fractions to that step; one without rounds to integers", () => {
+    let d = applyPropertyEdit(BUILTIN_CONTROLS, doc(), ["c_b"], "lineHeight", "1.05");
+    expect(controlById(d, "c_b")?.props.lineHeight).toBe(1.05);
+    d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_b"], "lineHeight", "1.123");
+    expect(controlById(d, "c_b")?.props.lineHeight).toBe(1.1);
+    d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_b"], "rounded", "7.4");
+    expect(controlById(d, "c_b")?.props.rounded).toBe(7);
+  });
+
+  test("Line Height is a stepped number row on Text, 1.2 by default, and No Wrap a switch", () => {
+    const rows = specsFor(BUILTIN_CONTROLS, doc(), ["c_b"]);
+    expect(rows.find((r) => r.key === "lineHeight")).toMatchObject({
+      label: "Line Height",
+      kind: "number",
+      min: 0,
+      step: 0.05,
+    });
+    expect(rows.find((r) => r.key === "nowrap")).toMatchObject({
+      label: "No Wrap",
+      kind: "boolean",
+    });
+    const defaults = defaultsFor(BUILTIN_CONTROLS, doc(), ["c_b"]);
+    expect(defaults).toMatchObject({ lineHeight: 1.2, nowrap: false });
+    expect(valuesFor(BUILTIN_CONTROLS, doc(), ["c_b"]).values.lineHeight).toBe(1.2);
+    expect(specsFor(BUILTIN_CONTROLS, doc(), ["c_a"]).some((r) => r.key === "lineHeight")).toBe(
+      false,
+    );
+  });
+});
+
 describe("form start position (F7)", () => {
   test("StartUpPosition is Center or Remember position; there is no Left/Top", () => {
     let d = blankForm();
@@ -597,5 +731,28 @@ describe("sizing and alignment rows", () => {
     expect(anchor?.kind).toBe("enum");
     if (anchor?.kind === "enum")
       expect(anchor.options.some((o) => o.value.includes("left right"))).toBe(false);
+  });
+});
+
+describe("a placed UserControl's defaults are its own", () => {
+  test("forwarded rows read as unchanged until set, and a forwarded derived row starts as its control reads", () => {
+    const { project, id } = addUserControl(blankProject());
+    let inner: FormDoc = project.userControls[0]!.doc;
+    inner = setFormProp(inner, "name", "Pad");
+    inner = addControl(inner, "Button", { rect: { x: 0, y: 0 }, id: "c_btn" }).doc;
+    inner = setProp(inner, "c_btn", "look", "tool");
+    inner = setProp(inner, "c_btn", "iconName", "play");
+    inner = setFormProp(inner, "exposed", [
+      { name: "caption", control: "c_btn", prop: "text" },
+      { name: "gap", control: "c_btn", prop: "padX" },
+    ]);
+    const types = projectControls({ ...project, userControls: [{ id, doc: inner }] });
+    const host = addControl(blankForm(), "Pad", { rect: { x: 0, y: 0 }, id: "u1" }).doc;
+    const defaults = defaultsFor(types, host, ["u1"]);
+    const { values } = valuesFor(types, host, ["u1"]);
+    expect(defaults.caption).toBe(values.caption);
+    // The inner tool Button with a glyph reads 0, not Box's null.
+    expect(defaults.gap).toBe(0);
+    expect(values.gap).toBe(0);
   });
 });

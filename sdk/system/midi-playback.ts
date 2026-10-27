@@ -14,15 +14,15 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 //   2. Compute a "skip to first audible note" offset — many MIDIs have
 //      several seconds of CC / program-change setup before any note
 //      actually plays. Without skipping, playback feels broken.
-//   3. End-of-track detection via a requestAnimationFrame poll (NOT
-//      setTimeout — that drifts and fires unreliably when the tab is
-//      backgrounded), for Amp's own progress bar.
+//   3. End-of-track detection from the backend audio position, on a timer
+//      independent of window presentation, for Amp's progress bar.
 //
 // The runtime `Midi` parser from @tonejs/midi is loaded via <script> in
 // index.html. Its shape is local to this integration instead of augmenting
 // every Window in the project.
 
 import { readAudioAsset } from "../platform/audio-assets.ts";
+import type { UiScheduler } from "../platform/ui-environment.ts";
 import { ensureMidiParser, parseMidi, type MidiFile } from "../platform/vendors/midi-parser.ts";
 
 export type { MidiFile, MidiNote, MidiTrack } from "../platform/vendors/midi-parser.ts";
@@ -68,27 +68,26 @@ export async function loadMidiFile(url: URL | RequestInfo) {
   return { midi, buffer, skipToSec: firstNoteSec(midi) };
 }
 
-// Drive a rAF-paced poll loop over a playing backend, firing onTick each
-// frame and onEnd once when the play head reaches the MIDI's duration.
+// Poll the backend's audio-clock position independently of window presentation.
+// A minimized window may receive no frames, but its audio keeps playing.
 // Returns an opaque handle with .stop() — call it from pause/stop/destroy
 // paths so the loop doesn't keep ticking on a backend that's no longer
 // playing.
 //
-// rAF (not setTimeout) is essential: setTimeout drifts, fires sluggishly
-// under load, and pauses in backgrounded tabs — onEnd would miss the end
-// and looping would stall.
 export function startPlaybackLoop({
   backend,
   midi,
   onTick,
   onEnd,
+  scheduler = desktopEnvironment().services.scheduler,
 }: {
   backend: { playing: boolean; getPositionSec: () => number };
   midi: { duration: number };
   onTick?: (pos: number) => void;
   onEnd?: () => void;
+  scheduler?: Pick<UiScheduler, "delay">;
 }) {
-  let cancelFrame: (() => void) | null = null;
+  let cancelTick: (() => void) | null = null;
   let stopped = false;
   let ended = false;
   function tick() {
@@ -96,12 +95,12 @@ export function startPlaybackLoop({
     // Backend stopped externally (pause/stop/seek-then-pause): bail out
     // without firing onEnd — that's reserved for natural track end.
     if (!backend.playing) {
-      cancelFrame = null;
+      cancelTick = null;
       return;
     }
     const pos = backend.getPositionSec();
     if (pos >= midi.duration) {
-      cancelFrame = null;
+      cancelTick = null;
       if (!ended) {
         ended = true;
         onEnd?.();
@@ -109,14 +108,14 @@ export function startPlaybackLoop({
       return;
     }
     onTick?.(pos);
-    cancelFrame = desktopEnvironment().services.scheduler.frame(tick);
+    if (!stopped) cancelTick = scheduler.delay(100, tick);
   }
-  cancelFrame = desktopEnvironment().services.scheduler.frame(tick);
+  cancelTick = scheduler.delay(100, tick);
   return {
     stop() {
       stopped = true;
-      cancelFrame?.();
-      cancelFrame = null;
+      cancelTick?.();
+      cancelTick = null;
     },
   };
 }

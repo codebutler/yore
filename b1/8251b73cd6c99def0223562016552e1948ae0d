@@ -1,0 +1,23 @@
+blog/2026-10-27-the-queue-behind-the-keystroke.md
+  s_af948f00a71d49::t_2ecee1222ae958 34
+sdk/gui/widget-kernel-disposal.test.ts
+  s_af948f00a71d49::t_545e01e84e782b 5,63,72-73,76
+  s_af948f00a71d49::t_fa5f198b9ea9ac 7-8,27-39,41-46,58,60-61,77,80
+  s_af948f00a71d49::t_408b292ecf1506 4,6,9-12,26,47-57,59,62,66-68,70-71,75,78-79,81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b18251b73cd6c99def0223562016552e1948ae0d",
+  "prompts": {},
+  "sessions": {
+    "s_af948f00a71d49": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b68-5043-7cf2-89c1-d8247b41cae8",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

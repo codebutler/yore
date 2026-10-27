@@ -1,4 +1,9 @@
-import { parseMonoFontId, type MonoFontId } from "./mono-font-options.ts";
+import {
+  DEFAULT_CODE_FONT,
+  DEFAULT_MONO_FONT,
+  parseMonoFontId,
+  type MonoFontId,
+} from "./mono-font-options.ts";
 
 export const CORE_FONT_FACES = {
   vt323: { id: "core-vt323", family: "VT323", path: "fonts/gf-22.woff2", probe: "gyp" },
@@ -6,6 +11,20 @@ export const CORE_FONT_FACES = {
     id: "core-monaspace-krypton",
     family: "Monaspace Krypton",
     path: "fonts/MonaspaceKryptonVar.woff2",
+    probe: "{}=>",
+  },
+  // Pixel faces: sharp only at their grid size or a whole multiple of it
+  // (MONO_FACE_TRAITS' terminal size).
+  spleen: {
+    id: "core-spleen",
+    family: "Spleen 8x16",
+    path: "fonts/Spleen-8x16.woff2",
+    probe: "{}=>",
+  },
+  departure: {
+    id: "core-departure-mono",
+    family: "Departure Mono",
+    path: "fonts/DepartureMono-Regular.woff2",
     probe: "{}=>",
   },
   iosevka: {
@@ -110,7 +129,10 @@ export const MISSING_GLYPH_FACE = CORE_FONT_FACES.krypton;
 // fall back on for them. Each comes after the faces before it so existing
 // glyphs retain their face.
 /** Core stacks mirrored by sdk/platform/renderer/dom/styles/fonts.css; hosts load each unique face once. */
-let selectedMonoFont: MonoFontId = "iosevka";
+let selectedMonoFont: MonoFontId = DEFAULT_MONO_FONT;
+let selectedCodeFont: MonoFontId = DEFAULT_CODE_FONT;
+let selectedMonoSize: number | null = null;
+let selectedCodeSize: number | null = null;
 
 export const CORE_FONT_ASSETS = {
   ui: [
@@ -122,10 +144,8 @@ export const CORE_FONT_ASSETS = {
   get mono() {
     return [CORE_FONT_FACES[selectedMonoFont], CORE_FONT_FACES.symbols];
   },
-  // One monospace face, as in the DOM renderer: "code" is the programming-text
-  // spelling of "mono" (Page's find bar and Wrench's fields ask for it).
   get code() {
-    return [CORE_FONT_FACES[selectedMonoFont], CORE_FONT_FACES.symbols];
+    return [CORE_FONT_FACES[selectedCodeFont], CORE_FONT_FACES.symbols];
   },
   technical: [CORE_FONT_FACES.technical, CORE_FONT_FACES.vt323],
   // A note pad's hand (Stickies); its Latin subset falls back to the UI
@@ -290,18 +310,96 @@ export function monoFontStack(id: MonoFontId): string {
   );
 }
 
-/** The selected stack for canvas fonts, terminals and document font loads. */
+/** The selected stacks for general monospace text and code text. */
 export let MONO_FONT_STACK = monoFontStack(selectedMonoFont);
+export let CODE_FONT_STACK = monoFontStack(selectedCodeFont);
 
-/** Configure the one system monospace face before creating a desktop host.
- * A font switch restarts the desktop because terminals cache cell metrics. */
-export function configureCoreMonoFont(id: MonoFontId): void {
-  selectedMonoFont = parseMonoFontId(id);
-  MONO_FONT_STACK = monoFontStack(selectedMonoFont);
+const monoFontListeners = new Set<(id: MonoFontId) => void>();
+const codeFontListeners = new Set<(id: MonoFontId) => void>();
+
+/** The system monospace face in use. */
+export function coreMonoFont(): MonoFontId {
+  return selectedMonoFont;
 }
 
-/** Terminal cell size in CSS px (xterm.js and Ghostty). */
-export const TERMINAL_FONT_SIZE = 17;
+/** Select the terminal and general monospace face. Renderers that cached it
+ * hear the change and update in place. */
+export function configureCoreMonoFont(id: MonoFontId): void {
+  const next = parseMonoFontId(id);
+  if (next === selectedMonoFont) return;
+  selectedMonoFont = next;
+  MONO_FONT_STACK = monoFontStack(selectedMonoFont);
+  for (const listener of Array.from(monoFontListeners))
+    if (monoFontListeners.has(listener)) listener(next);
+}
+
+/** Hear each change of the system monospace face. */
+export function onCoreMonoFontChange(listener: (id: MonoFontId) => void): () => void {
+  monoFontListeners.add(listener);
+  return () => monoFontListeners.delete(listener);
+}
+
+/** Set a terminal size override; the current face's grid size applies until one is chosen. */
+export function configureCoreMonoSize(size: number | null): void {
+  if (size === selectedMonoSize) return;
+  selectedMonoSize = size;
+  for (const listener of Array.from(monoFontListeners))
+    if (monoFontListeners.has(listener)) listener(selectedMonoFont);
+}
+
+export function coreCodeFont(): MonoFontId {
+  return selectedCodeFont;
+}
+
+export function configureCoreCodeFont(id: MonoFontId): void {
+  const next = parseMonoFontId(id);
+  if (next === selectedCodeFont) return;
+  selectedCodeFont = next;
+  CODE_FONT_STACK = monoFontStack(next);
+  for (const listener of Array.from(codeFontListeners))
+    if (codeFontListeners.has(listener)) listener(next);
+}
+
+export function onCoreCodeFontChange(listener: (id: MonoFontId) => void): () => void {
+  codeFontListeners.add(listener);
+  return () => codeFontListeners.delete(listener);
+}
+
+export function configureCoreCodeSize(size: number | null): void {
+  if (size === selectedCodeSize) return;
+  selectedCodeSize = size;
+  for (const listener of Array.from(codeFontListeners))
+    if (codeFontListeners.has(listener)) listener(selectedCodeFont);
+}
+
+export function coreCodeSize(): number | null {
+  return selectedCodeSize;
+}
+
+/** What each system monospace face needs. A pixel face (Spleen, Departure
+ *  Mono) is drawn on a grid: its terminal text size is that grid's size,
+ *  where it is sharp, and its bold is faux bold (it has no bold cut). */
+const MONO_FACE_TRAITS: Readonly<
+  Record<MonoFontId, { readonly terminalSize: number; readonly pixel: boolean }>
+> = {
+  spleen: { terminalSize: 16, pixel: true },
+  departure: { terminalSize: 11, pixel: true },
+  iosevka: { terminalSize: 14, pixel: false },
+  krypton: { terminalSize: 14, pixel: false },
+};
+
+/** Terminal text size in CSS px for a monospace face (the selected one by
+ *  default). */
+export function terminalFontSize(id?: MonoFontId): number {
+  return id === undefined && selectedMonoSize !== null
+    ? selectedMonoSize
+    : MONO_FACE_TRAITS[id ?? selectedMonoFont].terminalSize;
+}
+
+/** Whether a monospace face has no bold cut, so bold in it is faux bold. */
+export function monoFaceFauxBold(id: MonoFontId = selectedMonoFont): boolean {
+  return MONO_FACE_TRAITS[id].pixel;
+}
 
 /** Test/embedding adapter for hosts that intentionally provide one face per role. */
 export function singleFaceFontAssets<Family extends string>(
@@ -318,11 +416,13 @@ export function singleFaceFontAssets<Family extends string>(
 }
 
 /** Font roles whose faces have no bold cut (VT323, Bitcount, Workbench,
- *  Share Tech Mono, Instrument Serif). Bold in them is FAUX BOLD: the glyph
+ *  Share Tech Mono, Instrument Serif; mono and code when the system
+ *  monospace face is a pixel face, see `fauxBold`). Bold in them is FAUX BOLD: the glyph
  *  drawn again one pixel to the right, as bitmap-era UIs did it — a
  *  browser's or Skia's synthesized emboldening is sub-pixel at pixel-font
- *  sizes and barely shows. Both renderers draw it; the other roles (mono,
- *  code, chat, prose, handwriting, classic-mono) have real bold faces. */
+ *  sizes and barely shows. Both renderers draw it; the other roles (chat,
+ *  prose, handwriting, classic-mono, and mono/code in an outline face) have
+ *  real bold faces. */
 export const FAUX_BOLD_ROLES: ReadonlySet<string> = new Set([
   "ui",
   "display",
@@ -334,6 +434,8 @@ export const FAUX_BOLD_ROLES: ReadonlySet<string> = new Set([
 /** Whether bold text in font role `family` is drawn as faux bold (no role
  *  given: the inherited UI face, VT323). */
 export function fauxBold(family: string | undefined): boolean {
+  if (family === "mono") return monoFaceFauxBold(selectedMonoFont);
+  if (family === "code") return monoFaceFauxBold(selectedCodeFont);
   return FAUX_BOLD_ROLES.has(family ?? "ui");
 }
 

@@ -1,8 +1,7 @@
-import { Box } from "./box.ts";
 import type { MenuIndicator } from "./menu-indicator.ts";
-import { accentColor, transparentColor } from "./widget.ts";
+import { Widget, accentColor, transparentColor } from "./widget.ts";
 
-export class MenuRow extends Box {
+export class MenuRow extends Widget {
   private highlighted = false;
   private open = false;
   private hovered = false;
@@ -13,7 +12,7 @@ export class MenuRow extends Box {
     private current: boolean,
     private readonly indicatorKind: "radio" | "check" | undefined,
   ) {
-    super();
+    super("box");
     this.renderState();
   }
 

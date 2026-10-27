@@ -1022,6 +1022,9 @@ export class Window extends WindowBody {
     if (!this.#commandKeys) {
       this.#commandKeys = true;
       // A held key repeats its command, as it did through Window.onKey.
+      // With nothing inside focused, the content hears a key as its own
+      // stroke (rootKey) and the commands run from it too, as they do from a
+      // focused widget's bubbling key: before the app's `onKey`.
       this.onKeyEvent((event) => {
         if (event.kind !== "down") return;
         return this.#runCommandKeys(
@@ -1038,8 +1041,8 @@ export class Window extends WindowBody {
           event.id,
         );
       });
-      // With nothing inside focused the content hears no key: the frame's
-      // key handler runs the commands then.
+      // A key the content did not hear (no focus owner and no root stroke)
+      // reaches the frame's key handler, which runs the commands then.
       this.#frame.setKeyHandler(this.#frameKeys(this.#keyHandler));
     }
   }
@@ -1072,7 +1075,8 @@ export class Window extends WindowBody {
   }
 
   /** The frame's key handler: the app's (`onKey`), then — when nothing in
-   *  the window has the focus, so the content heard no key — the commands. */
+   *  the window has the focus — the commands, for a key the content did not
+   *  hear as a root stroke (a command that ran from it consumed the key). */
   #frameKeys(handler: WindowKeyHandler | null): WindowKeyHandler | null {
     if (!this.#commandKeys) return handler;
     return (info) => {
@@ -1080,7 +1084,8 @@ export class Window extends WindowBody {
       if (response) return response;
       const environment = widgetKernel(this).environment;
       const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
-      if (owner && owner.root === this._root) return;
+      // (A focus route and a widget root are one object for a mounted root.)
+      if (owner && Object.is(owner.root, this._root)) return;
       return this.#runCommandKeys(
         {
           key: info.key,
@@ -1445,7 +1450,8 @@ export class Window extends WindowBody {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for PaletteSearch, Window
+   * import "gui/palette" for PaletteSearch
+   * import "gui/toolkit" for Window
    * var notes = PaletteSearch.new("@", "Go to a note").items([{"id": "a", "label": "Apples"}])
    * var win = Window.new().title("Notes").addPaletteSearch(notes)
    * ```

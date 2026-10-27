@@ -20,14 +20,20 @@ A reader for PDF documents and Wavefront OBJ models.
 - **Zoom in** and **zoom out** with the plus and minus buttons, or pick a
   level from the zoom menu.
 
-## Side panel
+## Panels
 
-The panel toggle opens a sidebar with three tabs:
+Three panels sit beside the pages, tabbed together:
 
-| Tab      | Shows                                    |
+| Panel    | Shows                                    |
 | -------- | ---------------------------------------- |
 | Pages    | Thumbnails of every page                 |
 | Contents | The document's outline, if it has one    |
 | Find     | Search the text and jump between matches |
 
-The **find** button on the toolbar opens the same search.
+Drag a panel by its tab to dock it on another side, beside the others, or
+out of the window into a tool window of its own. The pushpin tucks a panel
+into the window's edge until you point at it; the × closes it. The
+**Panels** button at the end of the status bar reopens a closed panel and
+resets the layout.
+
+The **find** button on the toolbar opens the Find panel.

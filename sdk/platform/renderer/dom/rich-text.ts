@@ -125,6 +125,23 @@ const THEME_COLOR_SENTINEL = "#fe01fd";
 
 const LIVE_COLOR = /var\(|light-dark\(/;
 
+// The excerpt notice lives in generated content, outside the admitted tree's
+// child boundaries. Selection mapping and checkpoints therefore still refer
+// exclusively to the full worker-owned document.
+const CAPACITY_CSS = `
+[data-yore-rich-capacity] {
+  overflow-wrap: anywhere;
+}
+[data-yore-rich-capacity]::after {
+  content: attr(data-yore-rich-capacity);
+  display: block;
+  padding: 6px 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-style: italic;
+  opacity: .8;
+}`;
+
 export type { TextRange, TextSelection, InputSample, CompositionSample };
 
 // ── policy + recognizer ──────────────────────────────────────────────────
@@ -852,8 +869,9 @@ export class RichTextSurface {
     hostNode.appendChild(editor);
     this.editor = editor;
 
-    if (!adoptMicroSheet(host, opts.contentCss))
-      this.disposers.push(adoptElementWhenRooted(host, opts.contentCss));
+    const contentCss = `${opts.contentCss}\n${CAPACITY_CSS}`;
+    if (!adoptMicroSheet(host, contentCss))
+      this.disposers.push(adoptElementWhenRooted(host, contentCss));
 
     // Composition state is tracked HERE, once, for the surface's lifetime —
     // never inside `onComposition`, which only exists if a program subscribes.
@@ -1089,6 +1107,8 @@ export class RichTextSurface {
           }
           for (const element of clone.querySelectorAll(`[${richTextColorAttribute}]`))
             element.removeAttribute(richTextColorAttribute);
+          clone.remove();
+          projection.expandDetachedSource();
           return this.serializeClone(clone);
         } finally {
           clone.remove();

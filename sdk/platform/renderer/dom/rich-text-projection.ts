@@ -1,4 +1,11 @@
 import { applyRichTextColor } from "./rich-text-color.ts";
+import { richTextCapacityDebug } from "./rich-text-debug.ts";
+import { BLOCK_TAGS } from "../../text-offsets.ts";
+import {
+  RICH_PARAGRAPH_EXCERPT,
+  richParagraphCapacityNotice,
+  richParagraphOverCapacity,
+} from "../rich-paragraph-capacity.ts";
 import { resolveRichTreePoint } from "../rich-text-selection.ts";
 import type {
   RichTextTreeNode,
@@ -7,6 +14,41 @@ import type {
 } from "../rich-text-contract.ts";
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
+/** 100K stayed within 11 ms per end insertion. At 250K/500K the synchronous
+ * cost rose to 18/33 ms; at 1M/2M, edits had 61/123–134 ms main-thread tasks. */
+export const DOM_RICH_PARAGRAPH_CAPACITY = 131_072;
+/** An unbroken 131K line also made Chromium spend seconds in deferred raster
+ * work, while a 4K line completed without a frame-clock stall in the control. */
+export const DOM_RICH_UNBROKEN_CAPACITY = 4_096;
+
+// Chromium wraps ideographs and these scripts without spaces. Counting them
+// as one unbroken run would hide ordinary CJK and Thai paragraphs after 256
+// units. Keep this conservative: the browser still owns the actual line wrap.
+const lineBreakOpportunity =
+  /[\s\p{Ideographic}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+/** Carry the UTF-16 run across inline text nodes, yielding while scanning.
+ * Once the limit is reached the caller can skip the rest of the paragraph. */
+export async function measureRichUnbrokenRun(
+  data: string,
+  initialRun: number,
+  yieldIfNeeded: () => Promise<void>,
+): Promise<{ run: number; longRun: boolean }> {
+  let run = initialRun;
+  let lastYield = 0;
+  for (let index = 0; index < data.length; ) {
+    const codePoint = data.codePointAt(index)!;
+    const width = codePoint > 0xffff ? 2 : 1;
+    run = lineBreakOpportunity.test(String.fromCodePoint(codePoint)) ? 0 : run + width;
+    index += width;
+    if (richParagraphOverCapacity(run, DOM_RICH_UNBROKEN_CAPACITY)) return { run, longRun: true };
+    if (index - lastYield >= 256) {
+      await yieldIfNeeded();
+      lastYield = index;
+    }
+  }
+  return { run, longRun: false };
+}
 
 /** Prepare the worker's admitted tree without parsing HTML or modifying the
  * mounted host. The caller installs the fragment only if its owner/revision is
@@ -22,17 +64,107 @@ export async function buildRichTextProjection(
   };
   check();
   if (root.nodeType !== 11) throw new Error("Rich projection requires a fragment root");
+  const pause = options.yieldTask ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  let batch = 0;
+  let started = performance.now();
+  const yieldIfNeeded = async () => {
+    if (++batch >= 256 || performance.now() - started >= 8) {
+      await pause();
+      check();
+      batch = 0;
+      started = performance.now();
+    }
+  };
+  // Measure each inline paragraph from the admitted tree without copying its
+  // text. A paragraph can span many inline nodes; limiting individual text
+  // nodes would still let a single long paragraph reach browser layout.
+  const cappedText = new WeakMap<RichTextTreeNode, { remaining: number }>();
+  const cappedBlocks = new WeakSet<RichTextTreeNode>();
+  const isBlock = (node: RichTextTreeNode) =>
+    node.nodeType === 1 && node.namespace === htmlNamespace && BLOCK_TAGS.has(node.tagName ?? "");
+  type Paragraph = {
+    block: RichTextTreeNode;
+    length: number;
+    run: number;
+    longRun: boolean;
+    textNodes: RichTextTreeNode[];
+  };
+  const closeParagraph = (paragraph: Paragraph) => {
+    if (
+      paragraph.longRun ||
+      richParagraphOverCapacity(paragraph.length, DOM_RICH_PARAGRAPH_CAPACITY)
+    ) {
+      const cap = { remaining: RICH_PARAGRAPH_EXCERPT };
+      for (const node of paragraph.textNodes) cappedText.set(node, cap);
+      cappedBlocks.add(paragraph.block);
+      richTextCapacityDebug("excerpt", {
+        tag: paragraph.block.tagName ?? "fragment",
+        length: paragraph.length,
+      });
+    }
+    paragraph.length = 0;
+    paragraph.run = 0;
+    paragraph.longRun = false;
+    paragraph.textNodes = [];
+  };
+  const first: Paragraph = { block: root, length: 0, run: 0, longRun: false, textNodes: [] };
+  const measuring: {
+    node: RichTextTreeNode;
+    index: number;
+    paragraph: Paragraph;
+    closeOnExit: boolean;
+  }[] = [{ node: root, index: 0, paragraph: first, closeOnExit: true }];
+  while (measuring.length) {
+    check();
+    const frame = measuring[measuring.length - 1];
+    const child = frame.node.childNodes[frame.index++];
+    if (!child) {
+      if (frame.closeOnExit) closeParagraph(frame.paragraph);
+      measuring.pop();
+    } else if (isBlock(child)) {
+      closeParagraph(frame.paragraph);
+      measuring.push({
+        node: child,
+        index: 0,
+        paragraph: { block: child, length: 0, run: 0, longRun: false, textNodes: [] },
+        closeOnExit: true,
+      });
+    } else if (child.nodeType === 3) {
+      const paragraph = frame.paragraph;
+      const data = child.data ?? "";
+      paragraph.length += data.length;
+      paragraph.textNodes.push(child);
+      // Once either budget has been exceeded, later text needs only its
+      // length and source node. A 10 MB paragraph never gets a 10 MB scan.
+      if (!paragraph.longRun && paragraph.length < DOM_RICH_PARAGRAPH_CAPACITY) {
+        const measured = await measureRichUnbrokenRun(data, paragraph.run, yieldIfNeeded);
+        paragraph.run = measured.run;
+        paragraph.longRun = measured.longRun;
+      }
+    } else if (child.nodeType === 1 && (child.tagName === "BR" || child.tagName === "WBR")) {
+      frame.paragraph.run = 0;
+    } else if (child.childNodes.length) {
+      measuring.push({
+        node: child,
+        index: 0,
+        paragraph: frame.paragraph,
+        closeOnExit: false,
+      });
+    }
+    await yieldIfNeeded();
+  }
   const fragment = document.createDocumentFragment();
   const nodes = new WeakMap<RichTextTreeNode, Node>();
   const sources = new WeakMap<Node, RichTextTreeNode>();
   const parents = new WeakMap<RichTextTreeNode, { parent: RichTextTreeNode; index: number }>();
+  const displayedText = new WeakMap<RichTextTreeNode, string>();
+  const cappedNodes: { source: RichTextTreeNode; target: Text }[] = [];
+  const capacityElements: { source: RichTextTreeNode; target: Element }[] = [];
+  let cappedParagraphCount = 0;
   nodes.set(root, fragment);
   const stack: { source: RichTextTreeNode; target: Node; index: number }[] = [
     { source: root, target: fragment, index: 0 },
   ];
-  const pause = options.yieldTask ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-  let batch = 0;
-  let started = performance.now();
   while (stack.length) {
     check();
     const frame = stack[stack.length - 1];
@@ -42,8 +174,23 @@ export async function buildRichTextProjection(
       continue;
     }
     let target: Node;
-    if (source.nodeType === 3) target = document.createTextNode(source.data ?? "");
-    else if (source.nodeType === 8) target = document.createComment(source.data ?? "");
+    if (source.nodeType === 3) {
+      const cap = cappedText.get(source);
+      const data = source.data ?? "";
+      const take = cap ? Math.min(data.length, cap.remaining) : data.length;
+      let shown = cap ? data.slice(0, take) : data;
+      if (cap) {
+        // A UTF-16 excerpt must not end between a surrogate pair, including
+        // a pair split across two adjacent admitted text nodes.
+        if (take === cap.remaining && /[\uD800-\uDBFF]$/u.test(shown)) {
+          shown = shown.slice(0, -1);
+          cap.remaining = 0;
+        } else cap.remaining -= shown.length;
+        displayedText.set(source, shown);
+      }
+      target = document.createTextNode(shown);
+      if (cap) cappedNodes.push({ source, target: target as Text });
+    } else if (source.nodeType === 8) target = document.createComment(source.data ?? "");
     else if (source.nodeType === 1 && source.tagName) {
       const namespace = source.namespace ?? htmlNamespace;
       const tag = namespace === htmlNamespace ? source.tagName.toLowerCase() : source.tagName;
@@ -52,6 +199,14 @@ export async function buildRichTextProjection(
         const attributeNamespace = source.attributeNamespaces?.[name];
         if (attributeNamespace) element.setAttributeNS(attributeNamespace, name, value);
         else element.setAttribute(name, value);
+      }
+      // This projection-only attribute cannot be authored into a notice.
+      if (source.attributes["data-yore-rich-capacity"] !== undefined || cappedBlocks.has(source))
+        capacityElements.push({ source, target: element });
+      element.removeAttribute("data-yore-rich-capacity");
+      if (cappedBlocks.has(source)) {
+        element.setAttribute("data-yore-rich-capacity", richParagraphCapacityNotice());
+        cappedParagraphCount++;
       }
       applyRichTextColor(element);
       target = element;
@@ -69,12 +224,7 @@ export async function buildRichTextProjection(
     sources.set(target, source);
     parents.set(source, { parent: frame.source, index: frame.index - 1 });
     frame.target.appendChild(target);
-    if (++batch >= 256 || performance.now() - started >= 8) {
-      await pause();
-      check();
-      batch = 0;
-      started = performance.now();
-    }
+    await yieldIfNeeded();
   }
   check();
   let installed = false;
@@ -100,7 +250,7 @@ export async function buildRichTextProjection(
     resolveRichTreePoint(root, result);
     if (
       (boundary.nodeType === 3 || boundary.nodeType === 8) &&
-      node.nodeValue !== (boundary.data ?? "")
+      node.nodeValue !== (displayedText.get(boundary) ?? boundary.data ?? "")
     )
       throw new Error("Rich selection text changed outside its owner");
     if (boundary.nodeType !== 3 && boundary.nodeType !== 8) {
@@ -122,9 +272,28 @@ export async function buildRichTextProjection(
       check();
       if (installed) throw new Error("Rich projection is already installed");
       host.replaceChildren(fragment);
+      if (cappedBlocks.has(root))
+        host.setAttribute("data-yore-rich-capacity", richParagraphCapacityNotice());
+      else host.removeAttribute("data-yore-rich-capacity");
       nodes.set(root, host);
       sources.set(host, root);
       installed = true;
+    },
+    /** Standalone export resolves live colours while the bounded projection is
+     * mounted, then restores source text only after its clone is detached. */
+    expandDetachedSource(): void {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      const host = nodes.get(root) as Element;
+      if (host.isConnected) throw new Error("Rich export must detach before restoring source text");
+      richTextCapacityDebug("export", { paragraphs: cappedParagraphCount });
+      for (const { source, target } of cappedNodes) target.data = source.data ?? "";
+      for (const { source, target } of capacityElements) {
+        const original = source.attributes["data-yore-rich-capacity"];
+        if (original === undefined) target.removeAttribute("data-yore-rich-capacity");
+        else target.setAttribute("data-yore-rich-capacity", original);
+      }
+      host.removeAttribute("data-yore-rich-capacity");
     },
     caret(value: RichTextTreePoint): Range {
       check();
@@ -133,7 +302,12 @@ export async function buildRichTextProjection(
       const node = nodes.get(source);
       if (!node) throw new Error("Rich caret has no projected node");
       const range = document.createRange();
-      range.setStart(node, value.offset);
+      range.setStart(
+        node,
+        node.nodeType === 3 && cappedText.has(source)
+          ? Math.min(value.offset, (node as Text).length)
+          : value.offset,
+      );
       range.collapse(true);
       return range;
     },
@@ -148,9 +322,14 @@ export async function buildRichTextProjection(
           node.nodeType === 3 || node.nodeType === 8
             ? (node as CharacterData).length
             : node.childNodes.length;
-        if (!Number.isInteger(value.offset) || value.offset < 0 || value.offset > length)
+        if (
+          !Number.isInteger(value.offset) ||
+          value.offset < 0 ||
+          value.offset >
+            (node.nodeType === 3 && cappedText.has(source) ? source.data!.length : length)
+        )
           throw new Error("Rich selection boundary is invalid");
-        return { node, offset: value.offset };
+        return { node, offset: Math.min(value.offset, length) };
       };
       const anchor = point(value.anchor),
         focus = point(value.focus);

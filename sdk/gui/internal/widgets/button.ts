@@ -6,6 +6,7 @@ import type { StyledContent } from "../../styled-text.ts";
 import type { LayoutState, PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
 import type { MenuHandle, MenuItem } from "../menu-engine.ts";
 import type { Menu } from "../menu-tree.ts";
+import type { Color } from "../../../std/color.ts";
 import type { Bounds } from "../floating-layer.ts";
 import {
   MENU_CARET_TRAILING,
@@ -14,7 +15,8 @@ import {
 import { captionContent } from "../mnemonic.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
-import { Style } from "../style.ts";
+import { Style, styleOf, styleRefinement } from "../style.ts";
+import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
 import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
 
 /** A button's look: its face and how its glyph and caption are laid out. */
@@ -55,6 +57,11 @@ function recipeOfLook(look: ButtonLook): "button" | "ghost-button" | "tool-butto
   if (look === "standard") return "button";
   return look === "tool" ? "tool-button" : "ghost-button";
 }
+
+/** `style` with its background change written as a wash: it paints over the
+ *  button's fill (an author's tint included) rather than replacing it. */
+const washed = (style: Style, color: Color): Style =>
+  styleOf({ ...styleRefinement(style), overlay: colorThemeValue(color) });
 
 const ICON_PX: Record<ButtonLook, number> = {
   standard: 14,
@@ -99,7 +106,7 @@ const same = (a: unknown, b: unknown): boolean =>
  * run.onClick {|e| System.print("run") }
  * ```
  *
- * @wren-control icon=wrench-button size=100x30 min=20x20 rows=text,look:Look,iconName:Icon,verticalAlignment event=Click
+ * @wren-control icon=wrench-button size=100x30 min=20x20 rows=text,look:Look,iconName:Icon,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding event=Click
  * @wren-category Common
  */
 export class Button extends Widget {
@@ -173,7 +180,7 @@ export class Button extends Widget {
       super.text("");
       this.semantics({ accessKey: undefined });
       if (this.#look === "iconLabel") this.#label().text(content);
-      if (name) this.tooltip(name).ariaLabel(name);
+      if (name) this.tooltip(name).semantics({ label: name });
       return this;
     }
     super.text(content);
@@ -255,8 +262,8 @@ export class Button extends Widget {
           .border(transparentColor())
           .rounded(3)
           .paintForeground(foregroundColor(0.9))
-          .hover(new Style().background(foregroundColor(0.08)))
-          .active(new Style().background(accentColor(0.18)));
+          .hover(washed(new Style(), foregroundColor(0.08)))
+          .active(washed(new Style(), accentColor(0.18)));
         return;
       case "iconLabel":
         this.flexCol()
@@ -270,8 +277,8 @@ export class Button extends Widget {
           .paintForeground(foregroundColor(0.9))
           .cursor("pointer")
           .lineHeight(1)
-          .hover(new Style().border(foregroundColor(0.2)).background(foregroundColor(0.06)))
-          .active(new Style().background(accentColor(0.18)).border(accentColor(0.4)));
+          .hover(washed(new Style().border(foregroundColor(0.2)), foregroundColor(0.06)))
+          .active(washed(new Style().border(accentColor(0.4)), accentColor(0.18)));
         return;
       case "tool":
         if (this.#iconName) this.#toolIconFace();
@@ -282,20 +289,15 @@ export class Button extends Widget {
   }
 
   /** The borderless icon face of a tool button that shows a glyph. Pressed
-   *  in (a toggle that is on: Bold, Align Left), it keeps an accent wash:
-   *  the recipe's held look sits under this face's transparent background,
-   *  so the face carries its own. */
+   *  in (a toggle that is on: Bold, Align Left), the recipe's held wash
+   *  paints over its clear fill. */
   #toolIconFace(): void {
     this.p(0)
       .border(transparentColor())
       .paintBackground(transparentColor())
       .hover(
-        new Style()
-          .background(accentColor(0.12))
-          .border(accentColor(0.55))
-          .foreground(accentColor()),
-      )
-      .selectedStyle(new Style().background(accentColor(0.22)));
+        washed(new Style().border(accentColor(0.55)).foreground(accentColor()), accentColor(0.12)),
+      );
   }
 
   #label(): Text {

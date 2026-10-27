@@ -74,6 +74,14 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   onPressEvent: Hook<"press", N>;
   onOutsidePressEvent: Hook<"outside-press", N>;
   onContextPressEvent: Hook<"context-press", N>;
+  /** Hear one event type by name (the shadow of a worker's tree relays every
+   *  type its nodes declare). */
+  onEvent(
+    type: WidgetEvent["type"],
+    handler: WidgetEventHandler,
+    phase?: WidgetEventPhase,
+    options?: { declare?: boolean },
+  ): N;
 }
 
 let access: ((node: WidgetNode) => WidgetKernel) | null = null;

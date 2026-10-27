@@ -8,6 +8,7 @@ import { IconGridOpenEvent } from "./IconGridOpenEvent.ts";
 import { IconGridPoint } from "./IconGridPoint.ts";
 import { IconGridSelectionChangeEvent } from "./IconGridSelectionChangeEvent.ts";
 import { IconGridTileContext } from "./IconGridTileContext.ts";
+import { IconGridTileNeededEvent } from "./IconGridTileNeededEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const IconGrid = defineClass("IconGrid", {
@@ -112,6 +113,11 @@ export const IconGrid = defineClass("IconGrid", {
       t.optional(t.handle(Widget)),
       "The tile (the box around its content) with this id, if there is one.",
     ),
+    revealTile: method(
+      { id: t.string },
+      t.bool,
+      "Brings an item into view before acting on its content (for example, inline rename).",
+    ),
     value: method(
       { ids: t.list(t.string) },
       t.void,
@@ -158,6 +164,10 @@ export const IconGrid = defineClass("IconGrid", {
     ),
   },
   events: {
+    TileNeeded: event(
+      { e: t.value(IconGridTileNeededEvent) },
+      "Runs whenever a tile wrapper is created, including after a virtual row returns.",
+    ),
     SelectionChange: event(
       { e: t.value(IconGridSelectionChangeEvent) },
       "The user changed the selection (click, marquee or keys): the selected ids.",

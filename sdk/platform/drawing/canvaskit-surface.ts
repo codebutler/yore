@@ -217,6 +217,9 @@ function fontKey(name: string): string {
 }
 
 const surfaces = new Map<number, KitSurface | CommandSurface>();
+/** Surfaces whose renderer composites them from snapshots (a browser Skia
+ *  lease): how each sends the renderer the frame it just showed. */
+const publishers = new Map<number, () => void>();
 /** How to read each surface's pixels: its own, or (a surface that streams
  *  its pictures to a renderer) its last picture drawn again in raster. */
 const readers = new Map<number, () => PixelsSpec | null>();
@@ -230,6 +233,9 @@ export async function attachSurface(
   appearance: DrawingAppearance,
   assets: DrawingAssets,
   present: (picture: DrawingPicture) => void,
+  /** Send the renderer the frame the canvas shows (`workerFramePublisher`),
+   *  when it reads the canvas's pixels rather than showing the canvas. */
+  publish: (() => void) | null = null,
 ): Promise<void> {
   if (assets.trace) tracing = assets.trace;
   const attachStarted = performance.now();
@@ -274,6 +280,7 @@ export async function attachSurface(
           }
         },
   );
+  if (publish) publishers.set(id, publish);
   registerSurface(id, surface);
   trace(
     `worker: surface ${id} attached in ${(performance.now() - attachStarted).toFixed(1)} ms (${size.width}x${size.height}@${size.density})`,
@@ -298,7 +305,9 @@ export function drawPicture(
   const surface = surfaces.get(id);
   if (!surface) return false;
   replayPicture(surface.begin(frame), picture);
-  return surface.flush();
+  if (!surface.flush()) return false;
+  publishers.get(id)?.();
+  return true;
 }
 
 /** What a surface shows now (straight RGBA), or null for one not held here. */
@@ -311,6 +320,7 @@ export function detachSurface(id: number): void {
   if (!surface) return;
   surfaces.delete(id);
   readers.delete(id);
+  publishers.delete(id);
   unregisterSurface(id);
   surface.dispose();
 }
@@ -320,7 +330,11 @@ export function detachSurface(id: number): void {
 export function flushSurfaces(): number[] {
   const out: number[] = [];
   const started = tracing ? performance.now() : 0;
-  for (const [id, surface] of surfaces) if (surface.flush()) out.push(id);
+  for (const [id, surface] of surfaces)
+    if (surface.flush()) {
+      publishers.get(id)?.();
+      out.push(id);
+    }
   if (tracing && out.length)
     trace(`worker: flushed ${out.join(",")} in ${(performance.now() - started).toFixed(2)} ms`);
   return out;

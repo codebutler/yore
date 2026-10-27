@@ -19,7 +19,7 @@ export const Tree = defineClass("Tree", {
   module: "gui/lists",
   wire: "gui/lists.Tree",
   description:
-    "A tree of rows: branches open and close, one row (or, with `multiSelect`, several) is selected, and the keyboard walks the visible rows. Rows are `TreeNode` values; the selection and what is open are the program's, shown with `value`/`values` and `expanded`.",
+    "A tree of rows: branches open and close, one row (or, with `multiSelect`, several) is selected, and the keyboard walks the visible rows. Rows are `TreeNode` values; the selection and what is open are the program's, shown with `value`/`values` and `expanded`. Past 400 rows shown, only the rows near the view exist, so a printed long tree shows only them.",
   docs: '```wren\nimport "gui/lists" for Tree\nvar tree = Tree.new()\ntree.nodes([\n  {"id": "docs", "label": "Documents", "children": [\n    {"id": "a", "label": "a.txt"},\n  ]},\n])\ntree.onSelect {|e| System.print(e.id) }\n```',
   extends: Widget,
   constructors: { new: ctor({}, "An empty tree.", { host: true }) },

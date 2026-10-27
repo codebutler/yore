@@ -109,6 +109,17 @@ try {
   if (mode !== "baseline") {
     for (const name of ["root", "nested", "textarea", "frame"])
       check(`${name} has a 16px gutter`, report.metrics[name] === 16, report.metrics[name]);
+    // The fixture sends img-src 'self'. Theme art must come from the engine's
+    // CSP-exempt asset host (codebutler/firefox-wasm#17), not data: URLs the
+    // policy blocks. Anonymous scrollbar parts are not visible to content, so
+    // check the checkbox mark the same sheet draws, then load its URL.
+    const art = guest("getComputedStyle(document.querySelector('#check')).backgroundImage");
+    check("theme art is served from the engine's asset host", art.includes("resource://"), art);
+    guest(
+      `(()=>{const i=new Image();window.artLoad='pending';i.onload=()=>artLoad='load';i.onerror=()=>artLoad='error';i.src=${JSON.stringify(art.replace(/^url\("(.*)"\)$/, "$1"))};return true})()`,
+    );
+    const load = await until(() => ((v) => v !== "pending" && v)(guest("artLoad")));
+    check("theme art loads under the page's img-src 'self'", load === "load", load);
     // Very long pages still need a usable minimum-length thumb. Inspect this
     // screenshot alongside the normal-height fixture; anonymous native parts
     // are not exposed through content DOM geometry APIs.
@@ -187,13 +198,13 @@ try {
     await reset();
     report.phase = "dark-purple theme update";
     command(["set", "media", "dark"]);
-    evaluate("document.documentElement.setAttribute('data-accent','purple');true");
+    evaluate("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('purple'), true))");
     await until(() => metrics().color.includes("185, 145, 255"));
     await pause(500);
     shot("scrollbars-dark-purple");
     check("live dark-purple accent reaches the native page", true, metrics());
     report.phase = "green accent update";
-    evaluate("document.documentElement.setAttribute('data-accent','green');true");
+    evaluate("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('green'), true))");
     await until(() => metrics().color.includes("115, 215, 155"));
     await pause(500);
     shot("scrollbars-dark-green");

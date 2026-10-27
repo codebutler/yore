@@ -17,6 +17,7 @@ import type { Window } from "./internal/widgets/window.ts";
 import { Command } from "./commands.ts";
 import { chordMatches, formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
+import { declareWindowKeymap } from "./internal/window-keymap.ts";
 
 export { formatShortcut } from "./shortcuts.ts";
 
@@ -160,6 +161,7 @@ export function mountView<H extends { root: ViewRoot }>(
         const command = untrack(() => window.command(action));
         if (command) setKeys(command, commandKeys(action));
       }
+      declareWindowKeymap(window, Object.keys(map));
       if (keysBound) return;
       keysBound = true;
       window.onKey((e) => {

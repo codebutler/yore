@@ -12,6 +12,7 @@ export const DesignFlow = defineValue("DesignFlow", {
   fields: {
     direction: t.enum(["row", "column", "grid"]),
     columns: t.optional(t.num),
+    rowSizes: t.optional(t.string),
     gap: t.num,
     padding: t.num,
     justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -21,6 +22,8 @@ export const DesignFlow = defineValue("DesignFlow", {
     direction:
       "Children side by side (`row`), stacked (`column`) or in `columns` equal columns (`grid`).",
     columns: "A grid's column count.",
+    rowSizes:
+      'A grid\'s Row Sizes: whitespace-separated shares ("1 1 2" is three rows, the last twice as tall); absent for rows sized by content.',
     gap: "The space between children, in pixels.",
     padding: "The space inside the container's edge, in pixels.",
     justify: "Where the children sit along the flow.",

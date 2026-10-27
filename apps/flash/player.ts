@@ -1,6 +1,6 @@
 // The Flash app's player: a Canvas running a Flash session (sdk/lib/flash.ts:
 // the Ruffle core in its own worker), one session per movie.
-import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
+import { Widget, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { startFlash, type FlashSession } from "../../sdk/lib/flash.ts";
 
 export interface FlashConsoleState {
@@ -13,7 +13,7 @@ export interface FlashConsoleState {
  * A Flash movie player. Give it a `.swf` file's bytes with `loadMovie`.
  * Catalogs, file picking and navigation are composed by the program.
  */
-export class FlashConsole extends Box {
+export class FlashConsole extends Widget {
   #screen: Canvas | null = null;
   #session: FlashSession | null = null;
   #starting: AbortController | null = null;
@@ -22,7 +22,7 @@ export class FlashConsole extends Box {
 
   /** An empty player. */
   constructor() {
-    super();
+    super("box");
     this.grow().minW(0).minH(0).relative().clip().background(hex("#000000"));
     this.own(() => this.#end());
   }

@@ -25,6 +25,28 @@ export function paddingBoxRect(rect: Rect, paint: PaintState): Rect {
   };
 }
 
+/** The room a scroll container's bars take, between its border and its
+ *  padding: `right` for the vertical bar, `bottom` for the horizontal one. */
+export interface ScrollbarGutter {
+  readonly right: number;
+  readonly bottom: number;
+}
+
+export const NO_SCROLLBAR_GUTTER: ScrollbarGutter = { right: 0, bottom: 0 };
+
+/** The padding box less the scroll bars: what a scroll container shows of
+ *  its content (the DOM's clientWidth/Height). */
+export function clientBoxRect(
+  rect: Rect,
+  paint: PaintState,
+  gutter: ScrollbarGutter = NO_SCROLLBAR_GUTTER,
+): Rect {
+  const box = paddingBoxRect(rect, paint);
+  const right = Math.max(box.left, box.right - gutter.right);
+  const bottom = Math.max(box.top, box.bottom - gutter.bottom);
+  return { ...box, right, bottom, width: right - box.left, height: bottom - box.top };
+}
+
 export interface RoundedBox {
   readonly rect: Rect;
   /** Clockwise from top left, horizontal then vertical radius. */

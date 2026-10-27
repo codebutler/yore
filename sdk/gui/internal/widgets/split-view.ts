@@ -71,10 +71,10 @@ export type SplitViewOpts = SplitViewOptions;
  * System.print(split.showA) //> false
  * ```
  *
- * @wren-control icon=blocks size=320x200 min=60x40 omit=flow,gridColumns
+ * @wren-control icon=blocks size=320x200 min=60x40
  * @wren-category Layout
  */
-export class SplitView extends Box {
+export class SplitView extends Widget {
   /** The first pane (left, or top). */
   readonly paneA: Widget;
   /** The second pane (right, or bottom). */
@@ -101,7 +101,7 @@ export class SplitView extends Box {
    * @wren-slot paneB b Second pane
    */
   constructor(paneA: Widget = new Box(), paneB: Widget = new Box(), opts: SplitViewOptions = {}) {
-    super();
+    super("box");
     this.paneA = paneA;
     this.paneB = paneB;
     this.#mode = opts.mode ?? "px";

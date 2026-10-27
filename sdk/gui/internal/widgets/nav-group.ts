@@ -1,7 +1,7 @@
 // Retained NavGroup widget (#950).
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
-import { Box } from "./box.ts";
+import { Widget } from "./widget.ts";
 import { Icon } from "./icon.ts";
 import { Button } from "./button.ts";
 
@@ -44,7 +44,7 @@ export interface NavGroupOptions {
  * @wren-control icon=arrow-left size=80x24 min=40x18 event=Back
  * @wren-category Bars
  */
-export class NavGroup extends Box {
+export class NavGroup extends Widget {
   /** The Back button. */
   readonly backBtn: Button;
   /** The Forward button. */
@@ -54,7 +54,7 @@ export class NavGroup extends Box {
 
   /** Makes the cluster. */
   constructor(opts: NavGroupOptions = {}) {
-    super();
+    super("box");
     this.flexRow()
       .items("center")
       .gap(opts.gap ?? 4);

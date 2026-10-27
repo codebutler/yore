@@ -18,6 +18,7 @@ import { DocumentLayout } from "./DocumentLayout.ts";
 import { PropertyFormulaRequest } from "./PropertyFormulaRequest.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
 import { PropertyPathRequest } from "./PropertyPathRequest.ts";
+import { PropertyValueRequest } from "./PropertyValueRequest.ts";
 import { ToolPaletteGroupPick } from "./ToolPaletteGroupPick.ts";
 import { ArtboardSize } from "./ArtboardSize.ts";
 import { ArtboardResize } from "./ArtboardResize.ts";
@@ -76,6 +77,7 @@ export {
   PropertyFormulaRequest,
   PropertyEdit,
   PropertyPathRequest,
+  PropertyValueRequest,
   ToolPaletteGroupPick,
   ArtboardSize,
   ArtboardResize,
@@ -119,7 +121,7 @@ export {
   DocumentLayoutPressEvent,
 };
 
-/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, DockLayout, DockLayoutValue, DockTree, DesignSurface, DocumentTabs, DocumentLayout, PropertyFormulaRequest, PropertyEdit, PropertyPathRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, DockAnchor, DockAutoHide, DockFloating, DesignHandleDoubleClick, DesignContextMenu, DesignConnect, DocumentTab, DocumentAdoptRequest, DocumentTearOffRequest, DocumentTabMenuRequest, DocumentLayoutValue, DocumentLayoutGroup, DocTree, DocumentWindowRect, DocumentTearOffRestore, PropertyGridRowContextEvent, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteToolDropEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent, DockLayoutPanelNeededEvent, DesignSurfaceSelectionChangeEvent, DesignSurfaceActivateEvent, DesignSurfaceDismissEvent, DesignSurfaceGestureEvent, DesignSurfacePreviewEvent, DocumentTabsPaneNeededEvent, DocumentTabsCloseEvent, DocumentTabsReorderEvent, DocumentTabsAdoptEvent, DocumentTabsActivateEvent, DocumentLayoutPaneNeededEvent, DocumentLayoutCloseEvent, DocumentLayoutEmptyEvent, DocumentLayoutActivateEvent, DocumentLayoutPressEvent` */
+/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, DockLayout, DockLayoutValue, DockTree, DesignSurface, DocumentTabs, DocumentLayout, PropertyFormulaRequest, PropertyEdit, PropertyPathRequest, PropertyValueRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, DockAnchor, DockAutoHide, DockFloating, DesignHandleDoubleClick, DesignContextMenu, DesignConnect, DocumentTab, DocumentAdoptRequest, DocumentTearOffRequest, DocumentTabMenuRequest, DocumentLayoutValue, DocumentLayoutGroup, DocTree, DocumentWindowRect, DocumentTearOffRestore, PropertyGridRowContextEvent, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteToolDropEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent, DockLayoutPanelNeededEvent, DesignSurfaceSelectionChangeEvent, DesignSurfaceActivateEvent, DesignSurfaceDismissEvent, DesignSurfaceGestureEvent, DesignSurfacePreviewEvent, DocumentTabsPaneNeededEvent, DocumentTabsCloseEvent, DocumentTabsReorderEvent, DocumentTabsAdoptEvent, DocumentTabsActivateEvent, DocumentLayoutPaneNeededEvent, DocumentLayoutCloseEvent, DocumentLayoutEmptyEvent, DocumentLayoutActivateEvent, DocumentLayoutPressEvent` */
 export const MODULE = {
   path: "gui/tools",
   file: "sdk/gui/tools.ts",
@@ -140,6 +142,7 @@ export const MODULE = {
     PropertyFormulaRequest,
     PropertyEdit,
     PropertyPathRequest,
+    PropertyValueRequest,
     ToolPaletteGroupPick,
     ArtboardSize,
     ArtboardResize,

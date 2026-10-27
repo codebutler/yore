@@ -3,14 +3,14 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Throbber = defineClass("Throbber", {
   module: "gui/status",
   wire: "gui/status.Throbber",
   description: "A small activity glyph that says something is loading while it is busy.",
   docs: "",
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor({ icon: t.optional(t.string) }, "Makes a throbber showing the glyph `icon`.", {
       host: true,

@@ -31,6 +31,7 @@ import { FONT_FAMILIES } from "../../../std/font/families.ts";
 
 type TypographyFamily = NonNullable<TypographyState["family"]>;
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
+import { recipeDefaults } from "../../../platform/renderer/widget-defaults.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
@@ -554,6 +555,8 @@ export class Widget extends WidgetNode {
     { readonly list: readonly EditOperation[] } | { readonly source: () => EditOperation[] }
   > | null = null;
   readonly #editHandlers: Array<(operation: EditOperation) => void> = [];
+  /** The whitespace mode `nowrap(true)` replaced with pre, for `nowrap(false)`. */
+  #whitespaceBeforeNowrap: { pre: boolean | undefined; preWrap: boolean } | null = null;
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
     from: Color.accent.withOpacity(0.1),
     to: Color.accent.withOpacity(0.4),
@@ -887,9 +890,36 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.tooltip(value.get())));
   }
 
-  /** Sets the name a screen reader says for the widget. */
+  /** The name given with `ariaLabel`; it beats the one the widget works out from itself. */
+  #explicitName = "";
+  /** The name the widget works out from its own caption, title or kind. */
+  #implicitName: string | undefined;
+
+  /**
+   * Sets the name a screen reader says for the widget, whatever its own text
+   * or title (empty: back to the name the widget works out for itself).
+   *
+   * @wren-design label=Accessible_Name
+   * @wren-default auto
+   */
   ariaLabel(value: string): this {
-    return this.semantics({ label: value });
+    this.#explicitName = value;
+    return super.semantics({ label: value || this.#implicitName });
+  }
+
+  /** The name a screen reader says for the widget: the one given, else its own, or "" when it has none. */
+  getAriaLabel(): string {
+    return this.state.semantics.label ?? "";
+  }
+
+  /**
+   * A widget names itself through `semantics({ label })`: that is its own name,
+   * and a name given with `ariaLabel` is kept over it.
+   */
+  protected override semantics(changes: Partial<SemanticsState>): this {
+    if (!("label" in changes)) return super.semantics(changes);
+    this.#implicitName = changes.label;
+    return super.semantics({ ...changes, label: this.#explicitName || changes.label });
   }
 
   /**
@@ -1330,14 +1360,44 @@ export class Widget extends WidgetNode {
     return this.state.layout.padding?.top ?? this.state.layout.paddingTop ?? 0;
   }
 
-  /** Sets the padding on the left and right, in pixels. */
+  /**
+   * Sets the padding on the left and right, in pixels.
+   *
+   * @wren-default auto
+   */
   padX(value: number): this {
     return this.layout({ paddingLeft: value, paddingRight: value });
   }
 
-  /** Sets the padding on the top and bottom, in pixels. */
+  /** The padding left and right, in pixels (the left side's, where the sides differ). */
+  getPadX(): number {
+    const { layout } = this.state;
+    return (
+      layout.paddingLeft ??
+      layout.padding?.left ??
+      recipeDefaults(this.state.paint.recipe)?.layout.padding?.left ??
+      0
+    );
+  }
+
+  /**
+   * Sets the padding on the top and bottom, in pixels.
+   *
+   * @wren-default auto
+   */
   padY(value: number): this {
     return this.layout({ paddingTop: value, paddingBottom: value });
+  }
+
+  /** The padding above and below, in pixels (the top side's, where the sides differ). */
+  getPadY(): number {
+    const { layout } = this.state;
+    return (
+      layout.paddingTop ??
+      layout.padding?.top ??
+      recipeDefaults(this.state.paint.recipe)?.layout.padding?.top ??
+      0
+    );
   }
 
   /** The padding above the content, in pixels. */
@@ -1488,9 +1548,10 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.gridTracks(tracks.get())));
   }
 
-  /** The grid's row heights (`px(24)`, `fr(1)`…). */
+  /** The grid's row heights (`px(24)`, `fr(1)`…); none puts automatic rows back. */
   gridRows(tracks: readonly Length[]): this {
-    return this.layout({ mode: "grid", rowTracks: [...tracks] });
+    if (tracks.length) return this.layout({ mode: "grid", rowTracks: [...tracks] });
+    return this.state.layout.rowTracks === undefined ? this : this.layout({ rowTracks: undefined });
   }
 
   /** The height of rows the grid makes as it needs them. */
@@ -1585,9 +1646,20 @@ export class Widget extends WidgetNode {
     return this.state.layout.verticalAlignment ?? "top";
   }
 
-  /** Rounds the widget's corners, by a radius in pixels. */
+  /**
+   * Rounds the widget's corners, by a radius in pixels.
+   *
+   * @wren-default auto
+   */
   rounded(value: number): this {
     return this.paint({ radius: value });
+  }
+
+  /** The corner radius in pixels (the top-left corner's, where they differ; the
+   *  widget's own look supplies one where none was set). */
+  getRounded(): number {
+    const radius = this.state.paint.radius ?? recipeDefaults(this.state.paint.recipe)?.paint.radius;
+    return typeof radius === "object" ? radius.topLeft : (radius ?? 0);
   }
 
   /**
@@ -2259,19 +2331,47 @@ export class Widget extends WidgetNode {
     return this.#stateStyle("focusWithin", style);
   }
 
-  /** The height of a line of text: a multiple of the text size, a length, or a CSS value. */
+  /** The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value. */
   lineHeight(value: number | Length | string): this {
     return this.paint({
       typography: {
         ...this.state.paint.typography,
-        lineHeight: value === "normal" || typeof value === "number" ? value : length(value),
+        lineHeight:
+          value === "normal" || value === 0
+            ? "normal"
+            : typeof value === "number"
+              ? value
+              : length(value),
       },
     });
   }
 
-  /** Keeps the widget's text on one line. */
-  nowrap(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, nowrap: true } });
+  /** The line height as a multiple of the text size; 0 for "normal" or a line height that is not a multiple. */
+  getLineHeight(): number {
+    const height = this.state.paint.typography?.lineHeight;
+    return typeof height === "number" ? height : 0;
+  }
+
+  /**
+   * Keeps the widget's text on one line. A widget that keeps its spaces and
+   * line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the
+   * text wraps again, with the whitespace mode it had before.
+   */
+  nowrap(value = true): this {
+    const typography = this.state.paint.typography;
+    if (!value) {
+      const was = this.#whitespaceBeforeNowrap;
+      this.#whitespaceBeforeNowrap = null;
+      return this.paint({ typography: { ...typography, nowrap: false, ...was } });
+    }
+    if (!typography?.preWrap) return this.paint({ typography: { ...typography, nowrap: true } });
+    this.#whitespaceBeforeNowrap ??= { pre: typography.pre, preWrap: true };
+    return this.paint({ typography: { ...typography, nowrap: true, pre: true, preWrap: false } });
+  }
+
+  /** Whether the widget keeps its text on one line. */
+  isNowrap(): boolean {
+    return this.state.paint.typography?.nowrap === true;
   }
 
   /** Explicitly use ordinary whitespace, overriding an inherited pre mode. */
@@ -2949,11 +3049,20 @@ export class Widget extends WidgetNode {
     });
   }
 
-  /** The widget scrolled: where its content is scrolled to, and its size. */
+  /** A scroll in this widget or a descendant changed: its content offset and
+   * size. Scroll events bubble; use `onOwnScroll` for this widget alone. */
   onScroll(handler: (sample: ScrollSample) => void): this {
     return this.onScrollEvent((event) =>
       handler({ left: event.left, top: event.top, width: event.width, height: event.height }),
     );
+  }
+
+  /** This widget's own scroll changed. Descendant scrolls are ignored. */
+  onOwnScroll(handler: (sample: ScrollSample) => void): this {
+    return this.onScrollEvent((event) => {
+      if (event.id !== this.id) return;
+      handler({ left: event.left, top: event.top, width: event.width, height: event.height });
+    });
   }
 
   /** A pointer entered, moved over, pressed, released or left the widget. */
@@ -3335,11 +3444,17 @@ export class Widget extends WidgetNode {
     state: "hover" | "parentHover" | "pressed" | "selected" | "focus" | "focusWithin",
     style: Style,
   ): this {
-    const previous = this.state.paint.states?.[state];
+    const { overlay: wash, ...previous } = this.state.paint.states?.[state] ?? {};
+    const next = styleRefinement(style);
+    // A state that chooses a new fill replaces a wash stored for the old one.
+    const kept =
+      next.background !== undefined && next.overlay === undefined
+        ? previous
+        : { ...previous, ...(wash === undefined ? {} : { overlay: wash }) };
     return this.paint({
       states: {
         ...this.state.paint.states,
-        [state]: { ...previous, ...styleRefinement(style) },
+        [state]: { ...kept, ...next },
       },
     });
   }

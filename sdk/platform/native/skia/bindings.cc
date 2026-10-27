@@ -1304,6 +1304,36 @@ YORE_EXPORT int ys_path_add_rect(uint32_t h, const float *p, size_t n,
     return 1;
   });
 }
+YORE_EXPORT int ys_path_add_verbs(uint32_t h, const uint8_t *verbs,
+                                  size_t verb_bytes, const float *points,
+                                  size_t point_bytes, const float *weights,
+                                  size_t weight_bytes) noexcept {
+  return boundary<int>(-1, [&] {
+    auto &b = get<PathBuilder>(h)->builder;
+    size_t needPoints = 0, needWeights = 0;
+    for (size_t i = 0; i < verb_bytes; i++) {
+      const uint8_t v = verbs[i];
+      require(v <= 5, "invalid path verb");
+      needPoints += v == 0 || v == 1 ? 2 : v == 2 || v == 3 ? 4 : v == 4 ? 6 : 0;
+      if (v == 3) needWeights++;
+    }
+    floats(points, point_bytes, needPoints);
+    if (needWeights) floats(weights, weight_bytes, needWeights);
+    const float *p = points;
+    const float *w = weights;
+    for (size_t i = 0; i < verb_bytes; i++) {
+      switch (verbs[i]) {
+      case 0: b.moveTo(p[0], p[1]); p += 2; break;
+      case 1: b.lineTo(p[0], p[1]); p += 2; break;
+      case 2: b.quadTo(p[0], p[1], p[2], p[3]); p += 4; break;
+      case 3: b.conicTo(p[0], p[1], p[2], p[3], *w++); p += 4; break;
+      case 4: b.cubicTo(p[0], p[1], p[2], p[3], p[4], p[5]); p += 6; break;
+      default: b.close(); break;
+      }
+    }
+    return 1;
+  });
+}
 YORE_EXPORT int ys_path_add_circle(uint32_t h, float x, float y,
                                    float r) noexcept {
   return boundary<int>(-1, [&] {

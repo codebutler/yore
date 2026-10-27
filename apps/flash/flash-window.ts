@@ -1,18 +1,22 @@
 // Flash file loading, recents, dialogs and menu actions. The app view owns
 // catalog navigation; the retained FlashConsole owns only the Ruffle player.
 
-import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
+import {
+  chooseDocument,
+  forgetDocumentRecent,
+  noteDocumentRecent,
+  storedDocumentRecents,
+  type DocumentCfg,
+} from "../../sdk/system/documents.ts";
 import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
 import type { FlashCommands } from "./view.ts";
 import { literalCaption } from "../../sdk/gui/menu.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
 import { readBlob, stat } from "../../sdk/system/files.ts";
 import type { FlashConsole, FlashConsoleState } from "./player.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 const MOVIE_EXTS = ["swf", "spl"];
-const RECENT_KEY = "yore.flash.recent";
-const MAX_RECENT = 8;
 
 export interface FlashSink {
   setStatus(text: string): void;
@@ -25,21 +29,6 @@ export interface FlashDriver {
   backToCatalog(): void;
   isPlaying(): boolean;
   teardown(): void;
-}
-
-function loadRecents(): string[] {
-  try {
-    const value = JSON.parse(readLocalStorage(RECENT_KEY) || "[]");
-    return Array.isArray(value)
-      ? value.filter((path: unknown): path is string => typeof path === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveRecents(paths: string[]): void {
-  writeLocalStorage(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
 }
 
 function isMovieFilename(name: string): boolean {
@@ -58,18 +47,32 @@ export function createFlashDriver(
   // open" — a sheet on that window, not a desktop-wide modal.
   let state: FlashConsoleState = { name: null, started: false };
 
+  // Open Movie… is the desktop's document dialog: movies only, with the
+  // movies opened lately on its Recent tab and in Open Recent.
+  const movies: DocumentCfg = {
+    appLabel: "Flash",
+    fileIcon: "px-zap",
+    canCreate: false,
+    fileAccept: MOVIE_EXTS.map((extension) => `.${extension}`).join(","),
+    startFolder: "/Home",
+    open: async (path) => {
+      const entry = await stat(path);
+      if (entry) await loadMovie(entry);
+    },
+  };
+
   // Open Recent is off with nothing to list.
   function refreshRecents(): void {
-    commands.openRecent.enabled(loadRecents().length > 0);
+    commands.openRecent.enabled(storedDocumentRecents(movies).length > 0);
   }
 
   function clearRecents(): void {
-    saveRecents([]);
+    forgetDocumentRecent(movies);
     refreshRecents();
   }
 
   function rememberRecent(path: string): void {
-    saveRecents([path, ...loadRecents().filter((recent) => recent !== path)]);
+    noteDocumentRecent(movies, path);
     refreshRecents();
   }
 
@@ -104,10 +107,7 @@ export function createFlashDriver(
   }
 
   async function openMoviePicker(): Promise<void> {
-    const path = await openFileDialog({ title: "Open Movie", folder: "/Home", okLabel: "Open" });
-    if (!path) return;
-    const entry = await stat(path);
-    if (entry) await loadMovie(entry);
+    await chooseDocument(movies, { parent: parentWindow });
   }
 
   async function openRecent(path: string): Promise<void> {
@@ -118,7 +118,7 @@ export function createFlashDriver(
       // Continue into the missing-file handling.
     }
     if (!entry) {
-      saveRecents(loadRecents().filter((recent) => recent !== path));
+      forgetDocumentRecent(movies, path);
       refreshRecents();
       alertDialog(`“${path}” is gone — removed from Recent Movies.`, {
         parent: parentWindow,
@@ -150,7 +150,7 @@ export function createFlashDriver(
   // The recents are listed as the submenu opens.
   recentsMenu.onOpen(() => {
     const menu = recentsMenu.clear();
-    const recents = loadRecents();
+    const recents = storedDocumentRecents(movies);
     for (const path of recents)
       menu.add(
         new Menu(literalCaption(path.split("/").pop() ?? path)).onClick(

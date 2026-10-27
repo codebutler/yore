@@ -74,6 +74,7 @@ import {
   type WispStream,
   type WispStreamType,
   type WispClientOptions,
+  type WispPhase,
 } from "./wisp-client.ts";
 
 const DEFAULT_REAP_MS = 15000;
@@ -88,6 +89,8 @@ export interface WanTun {
 export interface WanConfig {
   /** Wisp endpoint, e.g. "wss://wisp.mercurywork.shop/". */
   url: string;
+  /** The relay's name as the user picked it ("Mercury (demo)"). */
+  label?: string;
   /** Wisp protocol version to negotiate (2 → INFO/PROTOEXT handshake). Default 1. */
   wispVersion?: 1 | 2;
   /** Credentials for the v2 password-auth extension (auth providers). */
@@ -113,6 +116,8 @@ export interface WispClientLike {
   open(streamType: WispStreamType, host: string, port: number): WispStream;
   destroy(): void;
   readonly connected: boolean;
+  readonly phase: WispPhase;
+  readonly dialFailed: boolean;
 }
 
 export interface WanDeps {
@@ -125,7 +130,14 @@ export interface WanDeps {
 export interface WanStatus {
   up: boolean;
   endpoint: string;
+  /** The relay's name as the user picked it. */
+  label: string;
   connected: boolean;
+  /** The relay connection: `idle` until a guest first goes off-LAN, then
+   *  `dialing`, `ready`, or `waiting` to redial after a drop. */
+  phase: WispPhase;
+  /** The last dial could not reach the relay (cleared once one succeeds). */
+  dialFailed: boolean;
   tcpFlows: number;
   udpFlows: number;
 }
@@ -161,7 +173,10 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
     wispVersion: cfg.wispVersion,
     auth: cfg.auth,
     reconnectMs: cfg.reconnectMs,
-    onReady: () => cfg.onStatusChange?.(),
+    onPhaseChange: () => cfg.onStatusChange?.(),
+    // The uplink is on by default, so the relay is dialed only when a guest
+    // actually sends something off-LAN — a boot never contacts it otherwise.
+    lazy: true,
   });
 
   const writer = tun.writable.getWriter();
@@ -266,6 +281,9 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
         up,
         endpoint: cfg.url,
         connected: client.connected,
+        label: cfg.label ?? cfg.url,
+        phase: client.phase,
+        dialFailed: client.dialFailed,
         tcpFlows: slirp.tcpConn.size,
         udpFlows: conntrack.size,
       };

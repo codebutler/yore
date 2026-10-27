@@ -1,3 +1,5 @@
+import { beginTextMeasureFrame, textMeasureLayout } from "./skia-text-measure-debug.ts";
+import { SkiaMeasureCache } from "./skia-measure-cache.ts";
 import { wordAround } from "./word-boundary.ts";
 import type {
   SkiaApi as CanvasKit,
@@ -24,6 +26,8 @@ export type ParagraphTypography = TypographyState & {
   readonly fontFamilies?: readonly string[];
   /** Resolved base direction; auto-direction belongs to document style resolution. */
   readonly direction?: "ltr" | "rtl";
+  /** Theme-resolved text shadow supplied by the painting host. */
+  readonly resolvedTextShadow?: InputColor;
 };
 export type ParagraphRangeFormat = TextRangeFormat & {
   readonly fontFamilies?: readonly string[];
@@ -212,6 +216,53 @@ interface IndexRange {
   readonly to: number;
 }
 
+/** What an inline box reads as in `ParagraphSelectionText.words`. */
+const OBJECT = "\uFFFC";
+
+/** A paragraph's text in its index space (`SkiaParagraphText.selectionText`). */
+export interface ParagraphSelectionText {
+  /** How many indexes the paragraph has. */
+  readonly length: number;
+  /** One character per index (an inline box is U+FFFC), for word lookup. */
+  readonly words: string;
+  /** The text of [from, to), as it copies. */
+  slice(from: number, to: number): string;
+}
+
+/** A selected range a paragraph draw fills behind its glyphs. */
+export interface ParagraphSelection {
+  readonly from: number;
+  readonly to: number;
+  readonly color: InputColor;
+}
+
+/** A worker-owned native layout. Draw repeatedly at different clips without
+ * reshaping; disposal and font invalidation release the retained handles. */
+export interface PreparedParagraphPaint {
+  readonly metrics: ParagraphMetrics;
+  draw(canvas: Canvas, x: number, y: number, selection?: ParagraphSelection | null): void;
+  glyphs(clip: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  }): readonly ParagraphPaintGlyph[];
+  dispose(): void;
+}
+
+/** Worker-produced, paragraph-local interaction geometry for visible clusters. */
+export interface ParagraphPaintGlyph {
+  readonly from: number;
+  readonly to: number;
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly leftOffset: number;
+  readonly rightOffset: number;
+  readonly link: number | null;
+}
+
 export interface ParagraphMetrics {
   readonly width: number;
   readonly height: number;
@@ -234,7 +285,7 @@ const MEASURE_CACHE_LIMIT = 4096;
 // handles and retained text/key storage are both bounded; large documents stay
 // transient. Styled paragraphs keep their live range-color/placeholder path.
 const DRAW_CACHE_LIMIT = 256;
-const DRAW_CACHE_CODE_UNITS = 65_536;
+export const DRAW_CACHE_CODE_UNITS = 65_536;
 // Once frames are counted (`beginFrame`), what the current and the previous
 // frame drew is the working set: it is kept past the soft bounds above, so a
 // window that shows more distinct texts than they allow (a spreadsheet's
@@ -287,7 +338,8 @@ export class SkiaParagraphText {
   readonly fonts: NativeFontCollection;
   #disposed = false;
   #paragraphs = 0;
-  readonly #measured = new Map<string, ParagraphMetrics>();
+  readonly #measured = new SkiaMeasureCache<ParagraphMetrics>(MEASURE_CACHE_LIMIT);
+  readonly #preparedPaint = new Set<PreparedParagraphPaint>();
   readonly #drawn = new Map<string, DrawEntry>();
   #drawnCodeUnits = 0;
   readonly #missingGlyphs: MissingGlyphSink;
@@ -311,7 +363,15 @@ export class SkiaParagraphText {
    * none or the collection lacks that face. */
   #unresolved(paragraph: Paragraph, family: string): ReadonlySet<number> | null {
     // Skia lists them in no particular order; report in code point order.
-    const points = [...new Set(paragraph.unresolvedCodepoints())].sort((a, b) => a - b);
+    // Only default-ignorables have no ink to replace. Soft hyphen can
+    // draw at a line break; C0/C1 controls and visible Cf signs retain tofu.
+    const points = [...new Set(paragraph.unresolvedCodepoints())]
+      .filter(
+        (point) =>
+          point === 0xad ||
+          !/^\p{Default_Ignorable_Code_Point}$/u.test(String.fromCodePoint(point)),
+      )
+      .sort((a, b) => a - b);
     if (!points.length) return null;
     for (const codePoint of points) {
       if (this.#reportedMissing.has(codePoint)) continue;
@@ -356,6 +416,7 @@ export class SkiaParagraphText {
   /** A frame starts: what this frame and the previous one draw stays cached. */
   beginFrame(): void {
     this.#frame++;
+    beginTextMeasureFrame();
   }
 
   /** Explicit native handles owned by this service, including transient layouts. */
@@ -493,7 +554,7 @@ export class SkiaParagraphText {
       color,
       fontStyle,
       fontVariations,
-      ...this.#weightShadows(style.fontFamilies ? null : family, style.weight, color as InputColor),
+      ...this.#textShadows(style, style.fontFamilies ? null : family, style.weight, color),
       heightMultiplier: lineHeight,
       halfLeading: true,
       letterSpacing: (typeof style.letterSpacing === "number" ? style.letterSpacing : 0) * size,
@@ -616,7 +677,7 @@ export class SkiaParagraphText {
       this.#paragraphs++;
       // This discovery width does not cap intrinsic metrics: CanvasKit reports
       // max-content beyond it (covered by the 1,040,000px regression probe).
-      paragraph.layout(1e6);
+      textMeasureLayout(() => paragraph!.layout(1e6), content.length, 1e6);
       const missing = this.#unresolved(paragraph, family);
       // Tabs were laid out zero-wide; where each one starts on its unwrapped
       // line says how far it reaches.
@@ -646,30 +707,30 @@ export class SkiaParagraphText {
         fill(again, missing, tabs);
         paragraph = again.build();
         this.#paragraphs++;
-        paragraph.layout(1e6);
+        textMeasureLayout(() => paragraph!.layout(1e6), content.length, 1e6);
       }
       const maxContentWidth = paragraph.getMaxIntrinsicWidth();
       // break-word permits emergency breaks and includes them in min-content.
       // A zero-width layout asks the shaper for its smallest indivisible runs,
       // preserving clusters and styled placeholders without inserting characters.
-      if (emergencyWrap && !singleLine) paragraph.layout(0);
+      if (emergencyWrap && !singleLine)
+        textMeasureLayout(() => paragraph!.layout(0), content.length, 0);
       const minContentWidth = singleLine
         ? maxContentWidth
         : emergencyWrap
           ? paragraph.getLongestLine()
           : paragraph.getMinIntrinsicWidth();
       const unbreakable = Math.abs(minContentWidth - maxContentWidth) < 0.001;
-      paragraph.layout(
-        paintEllipsis
-          ? (inlineWidth ?? maxContentWidth)
-          : editing && singleLine && style.align && style.align !== "left"
-            ? Math.max(inlineWidth ?? 0, maxContentWidth)
-            : singleLine ||
-                inlineWidth === undefined ||
-                (!editing && !emergencyWrap && unbreakable && inlineWidth < minContentWidth)
-              ? maxContentWidth
-              : inlineWidth,
-      );
+      const layoutWidth = paintEllipsis
+        ? (inlineWidth ?? maxContentWidth)
+        : editing && singleLine && style.align && style.align !== "left"
+          ? Math.max(inlineWidth ?? 0, maxContentWidth)
+          : singleLine ||
+              inlineWidth === undefined ||
+              (!editing && !emergencyWrap && unbreakable && inlineWidth < minContentWidth)
+            ? maxContentWidth
+            : inlineWidth;
+      textMeasureLayout(() => paragraph!.layout(layoutWidth), content.length, layoutWidth);
       const longestLine = content.length === 0 ? 0 : paragraph.getLongestLine();
       if (!Number.isFinite(longestLine) || longestLine < 0)
         throw new Error("Paragraph returned an invalid line width");
@@ -917,6 +978,13 @@ export class SkiaParagraphText {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     this.#measured.clear();
     const errors: unknown[] = [];
+    for (const prepared of this.#preparedPaint) {
+      try {
+        prepared.dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
     for (const [key, entry] of this.#drawn)
       try {
         this.#evictDraw(key, entry);
@@ -939,16 +1007,11 @@ export class SkiaParagraphText {
       return this.#measureWrapped(value, style, width!, styled, wrap);
     // Every ParagraphTypography field is a primitive or a plain value, so JSON is a
     // faithful key; differing key order only costs a miss, never a wrong hit.
-    const key = `${canvasText ? "canvas" : "css"}\u0000${width ?? ""}\u0000${value}\u0000${JSON.stringify(style)}${
-      styled ? `\u0000${JSON.stringify(styled.state.ranges)}` : ""
-    }`;
-    const hit = this.#measured.get(key);
-    if (hit) {
-      // Refresh recency: Map iteration order is the eviction order.
-      this.#measured.delete(key);
-      this.#measured.set(key, hit);
-      return hit;
-    }
+    const key = JSON.stringify([canvasText, style, styled?.state.ranges]);
+    const identity = styled?.state.text ?? value;
+    const widthKey = String(width);
+    const hit = this.#measured.get(identity, key, widthKey);
+    if (hit) return hit;
     // Failures throw out of #layout and are never cached, so a style that is
     // rejected stays rejected on every call.
     const metrics = this.#layout(
@@ -962,10 +1025,7 @@ export class SkiaParagraphText {
       null,
       canvasText,
     );
-    if (this.#measured.size >= MEASURE_CACHE_LIMIT)
-      this.#measured.delete(this.#measured.keys().next().value as string);
-    // Frozen: every caller that asks for this key shares the one object.
-    this.#measured.set(key, Object.freeze(metrics));
+    this.#measured.set(identity, key, widthKey, Object.freeze(metrics));
     return metrics;
   }
 
@@ -978,15 +1038,11 @@ export class SkiaParagraphText {
     styled: StyledParagraph | null,
     wrap: readonly WrapBand[],
   ): ParagraphMetrics {
-    const key = `wrap\u0000${JSON.stringify(wrap)}\u0000${width}\u0000${value}\u0000${JSON.stringify(style)}${
-      styled ? `\u0000${JSON.stringify(styled.state.ranges)}` : ""
-    }`;
-    const hit = this.#measured.get(key);
-    if (hit) {
-      this.#measured.delete(key);
-      this.#measured.set(key, hit);
-      return hit;
-    }
+    const key = JSON.stringify([wrap, style, styled?.state.ranges]);
+    const identity = styled?.state.text ?? value;
+    const widthKey = String(width);
+    const hit = this.#measured.get(identity, key, widthKey);
+    if (hit) return hit;
     const natural = this.measure(value, style, undefined, styled);
     const segments = this.#segments(value, style, width, styled, wrap);
     const first = this.measure(value, style, segments[0]?.width ?? width, styled);
@@ -1014,9 +1070,7 @@ export class SkiaParagraphText {
       maxContentWidth: natural.maxContentWidth,
       lines,
     });
-    if (this.#measured.size >= MEASURE_CACHE_LIMIT)
-      this.#measured.delete(this.#measured.keys().next().value as string);
-    this.#measured.set(key, metrics);
+    this.#measured.set(identity, key, widthKey, Object.freeze(metrics));
     return metrics;
   }
 
@@ -1032,6 +1086,7 @@ export class SkiaParagraphText {
     paint: StyledParagraphPaint | null = null,
     wrap: readonly WrapBand[] | null = null,
     canvasText = false,
+    selection: ParagraphSelection | null = null,
   ): ParagraphMetrics {
     if (this.#wraps(style, width, wrap)) {
       // Each run of lines at the width its band leaves, where its band says.
@@ -1048,10 +1103,214 @@ export class SkiaParagraphText {
           paint,
           { from: segment.start, to: segment.end },
           canvasText,
+          selection,
         );
       return this.measure(value, style, width, styled, wrap);
     }
-    return this.#draw(canvas, value, style, x, y, width, color, styled, paint, null, canvasText);
+    return this.#draw(
+      canvas,
+      value,
+      style,
+      x,
+      y,
+      width,
+      color,
+      styled,
+      paint,
+      null,
+      canvasText,
+      selection,
+    );
+  }
+
+  #paintParagraph(
+    canvas: Canvas,
+    paragraph: Paragraph,
+    metrics: ParagraphMetrics,
+    boxes: readonly Piece[],
+    style: TypographyState,
+    width: number,
+    color: InputColor,
+    styled: StyledParagraph | null,
+    paint: StyledParagraphPaint | null,
+    range: IndexRange | null,
+    selection: ParagraphSelection | null,
+    x: number,
+    y: number,
+  ): void {
+    if (style.vertical) {
+      canvas.save();
+      // Local +x (the line) becomes device +y. The line box sits just
+      // left of the translated origin, so the label starts at `x`.
+      canvas.translate(x + metrics.width, y);
+      canvas.rotate(90, 0, 0);
+      canvas.drawParagraph(paragraph, 0, 0);
+      canvas.restore();
+      return;
+    }
+    const offset = this.#alignOffset(style, width, metrics);
+    if (selection) this.#fillSelection(canvas, paragraph, selection, range, x + offset, y);
+    canvas.drawParagraph(paragraph, x + offset, y);
+    if (boxes.length && paint)
+      this.#drawBoxes(canvas, paragraph, boxes, style, color, styled, paint, x + offset, y);
+  }
+
+  preparePaint(
+    value: string,
+    style: TypographyState,
+    width: number,
+    color: InputColor,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+    wrap: readonly WrapBand[] | null = null,
+  ): PreparedParagraphPaint {
+    if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+    const parts: {
+      paragraph: Paragraph;
+      metrics: ParagraphMetrics;
+      boxes: readonly Piece[];
+      left: number;
+      top: number;
+      width: number;
+      range: IndexRange | null;
+    }[] = [];
+    const add = (left: number, top: number, partWidth: number, range: IndexRange | null) => {
+      let boxes: readonly Piece[] = [];
+      return this.#layout(
+        value,
+        style,
+        partWidth,
+        color,
+        (_paragraph, _metrics, pieces) => {
+          boxes = pieces;
+        },
+        style.ellipsis,
+        styled,
+        paint,
+        false,
+        (paragraph, metrics) => {
+          parts.push({ paragraph, metrics, boxes, left, top, width: partWidth, range });
+          return true;
+        },
+        false,
+        range,
+      );
+    };
+    let metrics: ParagraphMetrics;
+    try {
+      if (this.#wraps(style, width, wrap)) {
+        metrics = this.measure(value, style, width, styled, wrap);
+        for (const segment of this.#segments(value, style, width, styled, wrap))
+          add(segment.left, segment.top, segment.width, { from: segment.start, to: segment.end });
+      } else metrics = add(0, 0, width, null);
+    } catch (error) {
+      const errors: unknown[] = [error];
+      for (const part of parts) {
+        try {
+          this.#deleteParagraph(part.paragraph);
+        } catch (failure) {
+          errors.push(failure);
+        }
+      }
+      throwFailures(errors, "Prepared paragraph construction failed");
+      throw error;
+    }
+    let disposed = false;
+    const collapsed = this.#collapse(value, style, styled);
+    const links: { from: number; to: number; link: number | null }[] = [];
+    let position = 0;
+    for (const piece of collapsed.pieces ?? []) {
+      const end = position + pieceLength(piece);
+      links.push({ from: position, to: end, link: piece.range?.link ?? null });
+      position = end;
+    }
+    const prepared: PreparedParagraphPaint = {
+      metrics: Object.freeze(metrics),
+      glyphs: (clip) => {
+        if (disposed) throw new Error("Prepared paragraph paint is disposed");
+        const glyphs: ParagraphPaintGlyph[] = [];
+        for (const part of parts) {
+          const ox = part.left + this.#alignOffset(style, part.width, part.metrics);
+          const oy = part.top;
+          const from = part.range?.from ?? 0;
+          for (const line of part.paragraph.getLineMetrics()) {
+            if (
+              oy + line.baseline + line.descent < clip.top ||
+              oy + line.baseline - line.ascent > clip.top + clip.height
+            )
+              continue;
+            for (let index = line.startIndex; index < line.endIndex; index++) {
+              const boxes = part.paragraph.getRectsForRange(
+                index,
+                index + 1,
+                this.kit.RectHeightStyle.Max,
+                this.kit.RectWidthStyle.Tight,
+              );
+              for (const { rect } of boxes) {
+                const [l, t, r, b] = rect;
+                if (ox + r < clip.left || ox + l > clip.left + clip.width || r <= l) continue;
+                const py = (t + b) / 2;
+                const info = part.paragraph.getClosestGlyphInfoAtCoordinate((l + r) / 2, py);
+                const start = info?.graphemeClusterTextRange.start ?? index;
+                const end = info?.graphemeClusterTextRange.end ?? index + 1;
+                if (start < index) continue;
+                const absolute = from + start;
+                glyphs.push({
+                  from: absolute,
+                  to: from + end,
+                  left: ox + l,
+                  top: oy + t,
+                  right: ox + r,
+                  bottom: oy + b,
+                  leftOffset: from + part.paragraph.getGlyphPositionAtCoordinate(l + 0.01, py).pos,
+                  rightOffset: from + part.paragraph.getGlyphPositionAtCoordinate(r - 0.01, py).pos,
+                  link:
+                    links.find((link) => absolute >= link.from && absolute < link.to)?.link ?? null,
+                });
+                index = Math.max(index, end - 1);
+              }
+            }
+          }
+        }
+        return glyphs;
+      },
+      draw: (canvas, x, y, selection = null) => {
+        if (disposed) throw new Error("Prepared paragraph paint is disposed");
+        for (const part of parts)
+          this.#paintParagraph(
+            canvas,
+            part.paragraph,
+            part.metrics,
+            part.boxes,
+            style,
+            part.width,
+            color,
+            styled,
+            paint,
+            part.range,
+            selection,
+            x + part.left,
+            y + part.top,
+          );
+      },
+      dispose: () => {
+        if (disposed) return;
+        disposed = true;
+        this.#preparedPaint.delete(prepared);
+        const errors: unknown[] = [];
+        for (const part of parts) {
+          try {
+            this.#deleteParagraph(part.paragraph);
+          } catch (error) {
+            errors.push(error);
+          }
+        }
+        parts.length = 0;
+        throwFailures(errors, "Prepared paragraph disposal failed");
+      },
+    };
+    this.#preparedPaint.add(prepared);
+    return prepared;
   }
 
   #draw(
@@ -1066,32 +1325,25 @@ export class SkiaParagraphText {
     paint: StyledParagraphPaint | null,
     range: IndexRange | null,
     canvasText: boolean,
+    selection: ParagraphSelection | null,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
-    const render = (paragraph: Paragraph, metrics: ParagraphMetrics, boxes: readonly Piece[]) => {
-      if (style.vertical) {
-        canvas.save();
-        // Local +x (the line) becomes device +y. The line box sits just
-        // left of the translated origin, so the label starts at `x`.
-        canvas.translate(x + metrics.width, y);
-        canvas.rotate(90, 0, 0);
-        canvas.drawParagraph(paragraph, 0, 0);
-        canvas.restore();
-        return;
-      }
-      const offset =
-        !style.ellipsis &&
-        (style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
-          ? style.align === "right"
-            ? width - metrics.width
-            : style.align === "center"
-              ? (width - metrics.width) / 2
-              : 0
-          : 0;
-      canvas.drawParagraph(paragraph, x + offset, y);
-      if (boxes.length && paint)
-        this.#drawBoxes(canvas, paragraph, boxes, style, color, styled, paint, x + offset, y);
-    };
+    const render = (paragraph: Paragraph, metrics: ParagraphMetrics, boxes: readonly Piece[]) =>
+      this.#paintParagraph(
+        canvas,
+        paragraph,
+        metrics,
+        boxes,
+        style,
+        width,
+        color,
+        styled,
+        paint,
+        range,
+        selection,
+        x,
+        y,
+      );
     // Paint color is baked into a paragraph; location and the current canvas
     // transform/clip are not. Keep all authored typography in the key.
     // A wrap segment (range) is laid out once per draw of its paragraph and
@@ -1511,77 +1763,19 @@ export class SkiaParagraphText {
     y: number,
     wrap: readonly WrapBand[] | null = null,
   ): number | null {
-    if (!this.#wraps(style, width, wrap))
-      return this.#linkAt(value, style, width, styled, x, y, null);
-    const segment = this.#segmentAt(this.#segments(value, style, width, styled, wrap), y);
-    return this.#linkAt(value, style, segment.width, styled, x - segment.left, y - segment.top, {
-      from: segment.start,
-      to: segment.end,
+    return this.#at(value, style, width, styled, x, y, wrap, null, (paragraph, px, py, from) => {
+      const index = this.#glyphUnder(paragraph, px, py, Infinity);
+      if (index === null) return null;
+      // A wrap segment's paragraph starts partway into the pieces.
+      const target = index + from;
+      let at = 0;
+      for (const piece of this.#collapse(value, style, styled).pieces ?? []) {
+        const length = pieceLength(piece);
+        if (target < at + length) return piece.range?.link ?? null;
+        at += length;
+      }
+      return null;
     });
-  }
-
-  #linkAt(
-    value: string,
-    style: TypographyState,
-    width: number,
-    styled: StyledParagraph,
-    x: number,
-    y: number,
-    range: IndexRange | null,
-  ): number | null {
-    let found: number | null = null;
-    this.#layout(
-      value,
-      style,
-      width,
-      this.kit.BLACK,
-      (paragraph, metrics) => {
-        const offset =
-          !style.ellipsis &&
-          (style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
-            ? style.align === "right"
-              ? width - metrics.width
-              : style.align === "center"
-                ? (width - metrics.width) / 2
-                : 0
-            : 0;
-        const px = x - offset;
-        const { pos } = paragraph.getGlyphPositionAtCoordinate(px, y);
-        const pieces = this.#collapse(value, style, styled).pieces ?? [];
-        for (const index of [pos, pos - 1]) {
-          if (index < 0) continue;
-          const [rect] = paragraph.getRectsForRange(
-            index,
-            index + 1,
-            this.kit.RectHeightStyle.Max,
-            this.kit.RectWidthStyle.Tight,
-          );
-          if (!rect) continue;
-          const [l, t, r, b] = rect.rect;
-          if (px < l || px > r || y < t || y > b) continue;
-          // A wrap segment's paragraph starts partway into the pieces.
-          const target = index + (range?.from ?? 0);
-          let at = 0;
-          for (const piece of pieces) {
-            const length = pieceLength(piece);
-            if (target < at + length) {
-              found = piece.range?.link ?? null;
-              break;
-            }
-            at += length;
-          }
-          break;
-        }
-      },
-      style.ellipsis,
-      styled,
-      null,
-      false,
-      undefined,
-      false,
-      range,
-    );
-    return found;
   }
 
   /** The word under (x, y), relative to the paragraph's top-left, laid out
@@ -1596,56 +1790,131 @@ export class SkiaParagraphText {
     y: number,
     wrap: readonly WrapBand[] | null = null,
   ): string {
-    if (!this.#wraps(style, width, wrap))
-      return this.#wordAt(value, style, width, styled, x, y, null);
-    const segment = this.#segmentAt(this.#segments(value, style, width, styled, wrap), y);
-    return this.#wordAt(value, style, segment.width, styled, x - segment.left, y - segment.top, {
-      from: segment.start,
-      to: segment.end,
-    });
+    return this.#at(
+      value,
+      style,
+      width,
+      styled,
+      x,
+      y,
+      wrap,
+      "",
+      (paragraph, px, py, _from, content) => {
+        const index = this.#glyphUnder(paragraph, px, py, content.length);
+        return index === null ? "" : wordAround(content, index);
+      },
+    );
   }
 
-  #wordAt(
+  /** The caret offset nearest (x, y), relative to the paragraph's top-left,
+   *  laid out at width as draw lays it out: an index into the paragraph's
+   *  index space (`selectionText`). A point past a line's end is that end;
+   *  above the first line or below the last, the line's nearest place. */
+  offsetAt(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     x: number,
     y: number,
-    range: IndexRange | null,
-  ): string {
-    let word = "";
-    this.#layout(
+    wrap: readonly WrapBand[] | null = null,
+  ): number {
+    if (style.vertical) return 0;
+    return this.#at(
       value,
       style,
       width,
+      styled,
+      x,
+      y,
+      wrap,
+      0,
+      (paragraph, px, py, from, content) =>
+        from +
+        Math.max(0, Math.min(content.length, paragraph.getGlyphPositionAtCoordinate(px, py).pos)),
+    );
+  }
+
+  /** The paragraph's text in its index space — what `offsetAt` and a
+   *  selection range count: one index per character, and one per inline box
+   *  (an icon or object box copies as nothing, a raised run as its text). */
+  selectionText(
+    value: string,
+    style: TypographyState,
+    styled: StyledParagraph | null,
+  ): ParagraphSelectionText {
+    const { pieces, content } = this.#collapse(value, style, styled);
+    if (!pieces)
+      return {
+        length: content.length,
+        words: content,
+        slice: (from, to) => content.slice(from, to),
+      };
+    const starts: number[] = [];
+    let length = 0;
+    let words = "";
+    for (const piece of pieces) {
+      starts.push(length);
+      length += pieceLength(piece);
+      words += piece.kind === "text" ? piece.text : piece.kind === "tab" ? "\t" : OBJECT;
+    }
+    return {
+      length,
+      words,
+      slice(from, to) {
+        let out = "";
+        pieces.forEach((piece, i) => {
+          const start = starts[i]!;
+          const end = start + pieceLength(piece);
+          if (end <= from || start >= to) return;
+          if (piece.kind === "text") out += piece.text.slice(Math.max(0, from - start), to - start);
+          else if (piece.kind !== "icon" && piece.kind !== "box") out += piece.text;
+        });
+        return out;
+      },
+    };
+  }
+
+  /** Lays the paragraph out at width as draw does — the wrap segment holding
+   *  y, when it sits beside floats — and asks `use` with the point in that
+   *  paragraph's frame (the alignment offset of an overflowing single line
+   *  removed), the segment's first index, and its content. */
+  #at<T>(
+    value: string,
+    style: ParagraphTypography,
+    width: number,
+    styled: StyledParagraph | null,
+    x: number,
+    y: number,
+    wrap: readonly WrapBand[] | null,
+    fallback: T,
+    use: (paragraph: Paragraph, x: number, y: number, from: number, content: string) => T,
+  ): T {
+    let range: IndexRange | null = null;
+    let lineWidth = width;
+    let px = x;
+    let py = y;
+    if (this.#wraps(style, width, wrap)) {
+      const segment = this.#segmentAt(this.#segments(value, style, width, styled, wrap), y);
+      range = { from: segment.start, to: segment.end };
+      lineWidth = segment.width;
+      px -= segment.left;
+      py -= segment.top;
+    }
+    let result = fallback;
+    this.#layout(
+      value,
+      style,
+      lineWidth,
       this.kit.BLACK,
       (paragraph, metrics, _boxes, content) => {
-        const offset =
-          !style.ellipsis &&
-          (style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
-            ? style.align === "right"
-              ? width - metrics.width
-              : style.align === "center"
-                ? (width - metrics.width) / 2
-                : 0
-            : 0;
-        const px = x - offset;
-        const { pos } = paragraph.getGlyphPositionAtCoordinate(px, y);
-        for (const index of [pos, pos - 1]) {
-          if (index < 0 || index >= content.length) continue;
-          const [rect] = paragraph.getRectsForRange(
-            index,
-            index + 1,
-            this.kit.RectHeightStyle.Max,
-            this.kit.RectWidthStyle.Tight,
-          );
-          if (!rect) continue;
-          const [l, t, r, b] = rect.rect;
-          if (px < l || px > r || y < t || y > b) continue;
-          word = wordAround(content, index);
-          break;
-        }
+        result = use(
+          paragraph,
+          px - this.#alignOffset(style, lineWidth, metrics),
+          py,
+          range?.from ?? 0,
+          content,
+        );
       },
       style.ellipsis,
       styled,
@@ -1655,7 +1924,76 @@ export class SkiaParagraphText {
       false,
       range,
     );
-    return word;
+    return result;
+  }
+
+  /** Fills the part of `selection` this paragraph (or wrap segment `range`)
+   *  holds, behind where its glyphs will be drawn at (x, y). */
+  #fillSelection(
+    canvas: Canvas,
+    paragraph: Paragraph,
+    selection: ParagraphSelection,
+    range: IndexRange | null,
+    x: number,
+    y: number,
+  ): void {
+    const from = range?.from ?? 0;
+    const start = Math.max(selection.from, from) - from;
+    const end = Math.min(selection.to, range?.to ?? Infinity) - from;
+    if (end <= start) return;
+    const rects = paragraph.getRectsForRange(
+      start,
+      end,
+      this.kit.RectHeightStyle.Max,
+      this.kit.RectWidthStyle.Tight,
+    );
+    if (!rects.length) return;
+    const fill = new this.kit.Paint();
+    try {
+      fill.setColor(selection.color);
+      for (const { rect } of rects)
+        canvas.drawRect(
+          this.kit.LTRBRect(x + rect[0], y + rect[1], x + rect[2], y + rect[3]),
+          fill,
+        );
+    } finally {
+      fill.delete();
+    }
+  }
+
+  /** How far draw moves an overflowing single line (or a `nowrap` one) for
+   *  its alignment. */
+  #alignOffset(style: TypographyState, width: number, metrics: ParagraphMetrics): number {
+    if (
+      style.ellipsis ||
+      !(style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
+    )
+      return 0;
+    return style.align === "right"
+      ? width - metrics.width
+      : style.align === "center"
+        ? (width - metrics.width) / 2
+        : 0;
+  }
+
+  /** The index of the glyph whose box holds (x, y), below `limit`; null off
+   *  every glyph. */
+  #glyphUnder(paragraph: Paragraph, x: number, y: number, limit: number): number | null {
+    const { pos } = paragraph.getGlyphPositionAtCoordinate(x, y);
+    for (const index of [pos, pos - 1]) {
+      if (index < 0 || index >= limit) continue;
+      const [rect] = paragraph.getRectsForRange(
+        index,
+        index + 1,
+        this.kit.RectHeightStyle.Max,
+        this.kit.RectWidthStyle.Tight,
+      );
+      if (!rect) continue;
+      const [l, t, r, b] = rect.rect;
+      if (x < l || x > r || y < t || y > b) continue;
+      return index;
+    }
+    return null;
   }
 
   #rangeTextStyle(
@@ -1727,7 +2065,7 @@ export class SkiaParagraphText {
             : this.kit.FontWeight.Normal,
       },
       fontVariations: [{ axis: "wght", value: numericWeight(weight) }],
-      shadows: this.#weightShadows(role, weight, color).shadows ?? [],
+      shadows: this.#textShadows(style, role, weight, color).shadows ?? [],
       letterSpacing:
         mono && range.letterSpacing === undefined
           ? 0
@@ -1750,6 +2088,29 @@ export class SkiaParagraphText {
       throw new Error("This Skia host does not draw shifted baselines (sub/superscript)");
     if (!Number.isFinite(value)) throw new Error("Invalid paragraph baseline shift");
     return value;
+  }
+
+  /** Compose the requested shadow with the face's synthetic weight stroke. */
+  #textShadows(
+    style: ParagraphTypography,
+    family: TypographyState["family"] | null,
+    weight: TypographyState["weight"],
+    color: InputColor,
+  ): Pick<TextStyle, "shadows"> {
+    const weightShadows = this.#weightShadows(family, weight, color).shadows ?? [];
+    const shadow = style.textShadow;
+    if (!shadow || !style.resolvedTextShadow)
+      return weightShadows.length ? { shadows: weightShadows } : {};
+    return {
+      shadows: [
+        ...weightShadows,
+        {
+          color: style.resolvedTextShadow,
+          offset: [shadow.offsetX, shadow.offsetY],
+          blurRadius: shadow.blur,
+        },
+      ],
+    };
   }
 
   /** Comic Neue's regular cut paints visibly thinner in Skia than in the DOM.
@@ -1952,6 +2313,13 @@ export class SkiaParagraphText {
     this.#disposed = true;
     this.#measured.clear();
     const errors: unknown[] = [];
+    for (const prepared of this.#preparedPaint) {
+      try {
+        prepared.dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
     for (const [key, entry] of this.#drawn) {
       try {
         this.#evictDraw(key, entry);

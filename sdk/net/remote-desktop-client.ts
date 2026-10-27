@@ -4,7 +4,7 @@
  *
  * @wren-service
  */
-import { Box, Window } from "../gui/toolkit.ts";
+import { Widget, Window } from "../gui/toolkit.ts";
 import { acquireRemoteDesktopDirectory } from "./remote-desktop-directory.ts";
 import { parseRemoteDesktopAddress, type RemoteDesktopAddress } from "./remote-desktop-address.ts";
 import { RemoteDesktopSurface } from "./remote-desktop-surface.ts";
@@ -70,9 +70,9 @@ export class RemoteDesktopDiscovery {
   }
 }
 
-class ViewerPane extends Box {
+class ViewerPane extends Widget {
   constructor(onMount: () => void) {
-    super();
+    super("box");
     this.fill().minW(0).minH(0);
     this.afterMount(onMount);
   }
@@ -101,7 +101,7 @@ export class RemoteDesktopViewer {
   }
 
   /** The retained widget to put in a document pane. */
-  widget(): Box {
+  widget(): Widget {
     return this.#root;
   }
 

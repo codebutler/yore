@@ -12,14 +12,110 @@ import * as M from "../../../../gui/lists.ts";
 import * as D from "./index.ts";
 import type { SelectEntry as S_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
 import type { TreeNode as S_TreeNode } from "../../../../gui/internal/widgets/tree.ts";
-import { membersBox } from "../toolkit/host.ts";
 import { membersText } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
+export const membersColumnBrowser = (o: M.ColumnBrowser): ClassImpl<typeof D.ColumnBrowser> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      columnWidth: (a, _c) => {
+        o.columnWidth(a.px);
+      },
+      columns: (a, _c) => {
+        o.columns(
+          a.value.map((x) =>
+            ((r) => ({
+              ...compact(r),
+              items: r.items.map((x) => ((r) => ({ ...compact(r) }))(x)),
+            }))(x),
+          ),
+        );
+      },
+      getColumns: (_a, _c) => {
+        const r = o.getColumns();
+        return r.map((x) => x);
+      },
+      selectedItems: (a, _c) => {
+        o.selectedItems([...a.ids]);
+      },
+      focusedItem: (a, _c) => {
+        o.focusedItem(nul(a.id));
+      },
+      getFocusedItem: (_a, _c) => {
+        const r = o.getFocusedItem();
+        return nul(r);
+      },
+      handleKey: (a, _c) => o.handleKey(((r) => ({ ...compact(r) }))(a.input)),
+      revealItem: (a, _c) => {
+        o.revealItem(a.id);
+      },
+      itemWidget: (a, _c) => {
+        const r = o.itemWidget(a.id);
+        return r == null ? null : wrapWidget.wrap(r);
+      },
+      columnWidget: (a, _c) => {
+        const r = o.columnWidget(a.id);
+        return r == null ? null : wrapWidget.wrap(r);
+      },
+    },
+    events: {
+      ...base.events,
+      RowNeeded: (fire) => {
+        o.onRowNeeded((p0) => {
+          fire({
+            e: {
+              column: p0.column,
+              item: p0.item,
+              index: p0.index,
+              row: wrapListViewRow.wrap(p0.row),
+            },
+          });
+        });
+      },
+      ItemPress: (fire) => {
+        o.onItemPress((p0) => {
+          fire({
+            e: {
+              column: p0.column,
+              id: p0.id,
+              clickCount: p0.clickCount,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      ColumnPress: (fire) => {
+        o.onColumnPress((p0) => {
+          fire({ e: { column: p0 } });
+        });
+      },
+      ContextMenu: (fire) => {
+        o.onContextMenu((p0) => {
+          fire({ e: { column: nul(p0.column), id: nul(p0.id), x: p0.x, y: p0.y } });
+        });
+      },
+      FocusRequest: (fire) => {
+        o.onFocusRequest((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapColumnBrowser = handleClass(
+  D.ColumnBrowser,
+  M.ColumnBrowser,
+  membersColumnBrowser,
+);
 export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -245,6 +341,7 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
         const r = o.tileWidget(a.id);
         return r == null ? null : wrapWidget.wrap(r);
       },
+      revealTile: (a, _c) => o.revealTile(a.id),
       value: (a, _c) => {
         o.value([...a.ids]);
       },
@@ -263,6 +360,11 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
     },
     events: {
       ...base.events,
+      TileNeeded: (fire) => {
+        o.onTileNeeded((p0, p1) => {
+          fire({ e: { id: p0, tile: wrapWidget.wrap(p1) } });
+        });
+      },
       SelectionChange: (fire) => {
         o.onSelectionChange((p0) => {
           fire({ e: { ids: [...p0] } });
@@ -302,6 +404,9 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
             }))(x),
           ),
         );
+      },
+      keys: (a, _c) => {
+        o.keys([...a.values], opt(a.versions));
       },
       getRows: (_a, _c) => {
         const r = o.getRows();
@@ -408,7 +513,7 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
 };
 export const wrapListView = handleClass(D.ListView, M.ListView, membersListView);
 export const membersListViewRow = (o: M.ListViewRow): ClassImpl<typeof D.ListViewRow> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -431,7 +536,7 @@ export const membersListViewRow = (o: M.ListViewRow): ClassImpl<typeof D.ListVie
 };
 export const wrapListViewRow = handleClass(D.ListViewRow, M.ListViewRow, membersListViewRow);
 export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -660,7 +765,7 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
 };
 export const wrapRepeater = handleClass(D.Repeater, M.Repeater, membersRepeater);
 export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -725,6 +830,9 @@ export const bindings: readonly ServiceBinding[] = [
       );
       return [...r];
     },
+  }),
+  constructorsOf(D.ColumnBrowser, {
+    new: (_a, _c) => wrapColumnBrowser.wrap(new M.ColumnBrowser()),
   }),
   constructorsOf(D.DataTable, { new: (_a, _c) => wrapDataTable.wrap(new M.DataTable()) }),
   constructorsOf(D.FileTile, {}),

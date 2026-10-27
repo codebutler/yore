@@ -1,0 +1,11 @@
+# Large toolkit collections
+
+ColumnBrowser, IconGrid, Repeater, Sidebar, and PropertyGrid keep their item data while creating widgets only for the visible range and a small overscan. Lists of at most 100 items keep their original child layout.
+
+Selection and keyboard navigation use item identities and indexes, including Home, End, PageUp, PageDown, prefix search, and offscreen reveal where those controls support the keys. A row's widget exists only while it is nearby: `ColumnBrowser.itemWidget(id)` can return `null` for an offscreen item. `IconGrid.tileWidget(id)` creates a tile wrapper on demand; in a virtual grid that wrapper can be retired when it scrolls away. Use `onTileNeeded` to configure each wrapper as it appears, and `revealTile(id)` before editing offscreen tile content. Repeater, Sidebar, and PropertyGrid keep caller-created content widgets alive while their virtual row wrappers are detached, then reattach the same content on scroll. Repeater's measured row sizes replace its initial 24 px estimate as each row enters the window; a prefix-sum tree keeps updates fast over a long scroll. IconGrid grows its row estimate when a visible tile needs more height. Group captions in Sidebar and PropertyGrid scroll with their rows; neither control makes captions sticky.
+
+File drag and drop stays on each realized tile or row. A caller that needs to wire a ColumnBrowser row should use `onRowNeeded`, which runs when that row enters the window. For a virtual IconGrid, wire wrapper behavior in `onTileNeeded`; the tile content itself keeps its identity while offscreen.
+
+Printing a generic widget captures its current viewport. To print an entire large collection, use its source data to build a document; scrolling windows are not a pagination API.
+
+Structural controls reject collection-sized input before building children. Segmented, TabbedPane, DocumentTabs, and ToolPalette accept at most 128 choices; DockLayout accepts at most 64 panels and 128 arrangement nodes. Grouped IconGrid tiles are limited to 64. Sidebar and PropertyGrid accept large data collections, including caller-owned label, trailing, tool, and content widgets. The thrown `StructuralInputLimitError` names a structural control, received count, and limit, so an oversized call cannot silently show a partial control.

@@ -3,11 +3,11 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../../gui/toolkit/Box.ts";
 import { RemoteDesktopViewerChangeEvent } from "./RemoteDesktopViewerChangeEvent.ts";
 import { RemoteDesktopViewerCloseEvent } from "./RemoteDesktopViewerCloseEvent.ts";
 import { RemoteDesktopViewerControlLostEvent } from "./RemoteDesktopViewerControlLostEvent.ts";
 import { RemoteDesktopViewerStatusEvent } from "./RemoteDesktopViewerStatusEvent.ts";
+import { Widget } from "../../gui/toolkit/Widget.ts";
 
 export const RemoteDesktopViewer = defineClass("RemoteDesktopViewer", {
   module: "net/remote-desktop-client",
@@ -24,7 +24,7 @@ export const RemoteDesktopViewer = defineClass("RemoteDesktopViewer", {
     fitting: prop(t.bool, "Whether the received image fits the pane.", { readOnly: true }),
   },
   methods: {
-    widget: method({}, t.handle(Box), "The retained widget to put in a document pane."),
+    widget: method({}, t.handle(Widget), "The retained widget to put in a document pane."),
     open: method(
       { address: t.string },
       t.bool,

@@ -10,6 +10,7 @@ import { effect, root } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Badge } from "./badge.ts";
 import { Box } from "./box.ts";
+import { Button } from "./button.ts";
 import { Select } from "./select.ts";
 import { Input } from "./input.ts";
 import { Text } from "./text.ts";
@@ -174,4 +175,28 @@ test("onMouseDown names the button and places the point in the widget", () => {
   expect(seen[0]).toBe("right [right] 25,40");
   expect(seen[1]).toBe("move null");
   mounted.dispose();
+});
+
+test("padX, padY and rounded read the effective value, the recipe's default included", () => {
+  const button = new Button("x");
+  expect(button.getPadX()).toBe(12);
+  expect(button.getPadY()).toBe(3);
+  expect(button.getRounded()).toBe(0);
+  // An explicit zero is an authored value, not "unset".
+  expect(new Button("x").padX(0).getPadX()).toBe(0);
+  expect(new Button("x").padY(0).getPadY()).toBe(0);
+  expect(new Button("x").padX(5).padY(7).getPadX()).toBe(5);
+  expect(new Button("x").padX(5).padY(7).getPadY()).toBe(7);
+  // An all-sides padding counts as authored too.
+  expect(new Button("x").padding(9).getPadX()).toBe(9);
+  expect(new Button("x").padding(9).getPadY()).toBe(9);
+  expect(new Button("x").rounded(4).getRounded()).toBe(4);
+  expect(new Button("x").rounded(0).getRounded()).toBe(0);
+  // No recipe, no authored value: zero.
+  const label = new Text("x");
+  expect(label.getPadX()).toBe(0);
+  expect(label.getPadY()).toBe(0);
+  expect(label.getRounded()).toBe(0);
+  expect(new Box().getRounded()).toBe(0);
+  expect(new Box().rounded(6).getRounded()).toBe(6);
 });

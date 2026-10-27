@@ -176,6 +176,13 @@ export interface SkiaApi {
   TextBaseline: { Alphabetic: SkiaEnum };
   Paint: { new (): SkiaPaint };
   PathBuilder: { new (): SkiaPathBuilder };
+  /** Path verb codes for `SkiaPathBuilder.addVerbsPointsWeights`. */
+  readonly MOVE_VERB: number;
+  readonly LINE_VERB: number;
+  readonly QUAD_VERB: number;
+  readonly CONIC_VERB: number;
+  readonly CUBIC_VERB: number;
+  readonly CLOSE_VERB: number;
   /** Constructor-normalized style values are passed through without inspection. */
   ParagraphStyle: { new (style: SkiaParagraphStyle): object };
   TextStyle: { new (style: SkiaTextStyle): object };
@@ -204,6 +211,9 @@ export interface SkiaApi {
   /** Raster document surface: RGBA_8888, Unpremul, sRGB. GPU frame surfaces
    * are acquired separately by the host and never change document storage. */
   MakeSurface(width: number, height: number): SkiaSurface | null;
+  /** Records draw commands into a `SkiaPicture` a canvas replays natively.
+   *  A host without one (the native FFI, today) paints every root directly. */
+  readonly PictureRecorder?: new () => SkiaPictureRecorder;
   MakeImage(
     info: SkiaImageInfo,
     bytes: number[] | Uint8Array | Uint8ClampedArray,
@@ -224,6 +234,9 @@ export interface SkiaApi {
 }
 
 export interface SkiaCanvas {
+  /** Browser CanvasKit clip queries for worker-backed visible text tiles. */
+  getDeviceClipBounds?(): Int32Array;
+  getTotalMatrix?(): number[];
   quickReject(rect: InputRect): boolean;
   drawPaint(paint: SkiaPaint): void;
   drawArc(oval: InputRect, start: number, sweep: number, center: boolean, paint: SkiaPaint): void;
@@ -240,6 +253,18 @@ export interface SkiaCanvas {
   drawCircle(cx: number, cy: number, radius: number, paint: SkiaPaint): void;
   drawDRRect(outer: InputRRect, inner: InputRRect, paint: SkiaPaint): void;
   drawImage(img: SkiaImage, left: number, top: number, paint?: SkiaPaint | null): void;
+  drawPicture?(picture: SkiaPicture): void;
+  /** Sprite draws from a shared mask atlas. Native hosts without this method
+   *  keep drawing the source picture. */
+  drawAtlas?(
+    atlas: SkiaImage,
+    srcRects: number[],
+    dstXforms: number[],
+    paint: SkiaPaint,
+    blendMode?: SkiaEnum | null,
+    colors?: number[] | null,
+    sampling?: { filter: FilterMode; mipmap: MipmapMode },
+  ): void;
   drawImageRectOptions(
     img: SkiaImage,
     src: InputRect,
@@ -285,6 +310,21 @@ export interface SkiaCanvas {
   translate(dx: number, dy: number): void;
 }
 
+/** A recorded series of draw commands (an SkPicture), not a bitmap. */
+export interface SkiaPicture {
+  /** The command storage, in bytes; large referenced objects (images) are
+   *  not included. */
+  approximateBytesUsed?(): number;
+  delete(): void;
+}
+
+export interface SkiaPictureRecorder {
+  /** The canvas to draw on; `bounds` is the cull rect (what may be drawn). */
+  beginRecording(bounds: InputRect, computeBounds?: boolean): SkiaCanvas;
+  finishRecordingAsPicture(): SkiaPicture;
+  delete(): void;
+}
+
 export interface SkiaSurface {
   dispose(): void;
   flush(): void;
@@ -319,6 +359,13 @@ export interface SkiaPath {
 }
 
 export interface SkiaPathBuilder {
+  /** Many verbs in one call (the kit's `*_VERB` codes): two numbers a
+   *  point, one weight a conic. The verbs should start with a move. */
+  addVerbsPointsWeights(
+    verbs: Uint8Array,
+    points: Float32Array,
+    weights?: Float32Array,
+  ): SkiaPathBuilder;
   conicTo(x1: number, y1: number, x: number, y: number, weight: number): SkiaPathBuilder;
   arcToTangent(x1: number, y1: number, x: number, y: number, radius: number): SkiaPathBuilder;
   addRect(rect: InputRect): SkiaPathBuilder;

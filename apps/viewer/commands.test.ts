@@ -15,7 +15,6 @@ function mount(renderer: RecordingRenderer) {
 function build(renderer = new RecordingRenderer(), calls: string[] = []) {
   const note = (name: string) => () => void calls.push(name);
   const handlers: ViewerViewHandlers = {
-    onToggleSidebar: note("sidebar"),
     onPrev: note("prev"),
     onNext: note("next"),
     onFirst: note("first"),
@@ -26,7 +25,6 @@ function build(renderer = new RecordingRenderer(), calls: string[] = []) {
     onOpen: note("open"),
     onPageCommit: note("page-commit"),
     onZoomChange: note("zoom-change"),
-    onTabChange: () => {},
     onOutlineSelect: () => {},
     onSearchInput: () => {},
     onSearchEnter: () => {},
@@ -57,7 +55,6 @@ function press(
 }
 
 const IDS = [
-  "viewer.sidebar",
   "viewer.previous-page",
   "viewer.next-page",
   "viewer.first-page",
@@ -89,8 +86,6 @@ test("the PDF window declares its commands, a title list and the old toolbar as 
   // Viewer never had a titlebar menu, and still has none.
   expect(win.getMenu()).toBeNull();
   expect(win.toolbarEntries()).toEqual([
-    "viewer.sidebar",
-    "separator",
     "viewer.previous-page",
     "viewer.page",
     "viewer.next-page",
@@ -107,7 +102,6 @@ test("the PDF window declares its commands, a title list and the old toolbar as 
 test("labels, icons, groups and chords", () => {
   const win = build().root;
   const spec: Array<[string, string, string | null, string, string[]]> = [
-    ["viewer.sidebar", "Show Panel", "list-box-sharp", "View", []],
     [
       "viewer.previous-page",
       "Previous Page",
@@ -140,12 +134,15 @@ test("labels, icons, groups and chords", () => {
   }
 });
 
-test("Show Panel is a toggle that follows the sidebar", () => {
+test("the Pages, Contents and Find panels are the dock's View commands", () => {
   const view = build();
-  const command = view.root.command("viewer.sidebar")!;
-  expect(command.isChecked()).toBe(true);
-  view.sidebarShown.set(false);
-  expect(command.isChecked()).toBe(false);
+  const find = view.root.command("view.panel.search")!;
+  expect(find.getLabel()).toBe("Find");
+  expect(find.isChecked()).toBe(true);
+  view.dock.close("search");
+  expect(find.isChecked()).toBe(false);
+  for (const id of ["thumbs", "outline"])
+    expect(view.root.command(`view.panel.${id}`)).toBeTruthy();
 });
 
 test("each converted chord runs its command once", () => {

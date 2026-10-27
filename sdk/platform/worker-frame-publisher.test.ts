@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { postCanvasToWorker } from "./canvas.ts";
 import { registerBrowserWorkerSurface } from "./browser-canvas-worker-transfer.ts";
 import { registerNativeWorkerSurface } from "./native/canvas-worker-transfer.ts";
-import { workerFramePublisher } from "../lib/worker-frame-publisher.ts";
+import { workerFramePublisher } from "./worker-frame-publisher.ts";
 import { WORKER_FRAME_PORTS } from "../std/worker-frame-protocol.ts";
 import { SoftwareCanvas } from "../std/software-canvas2d.ts";
 

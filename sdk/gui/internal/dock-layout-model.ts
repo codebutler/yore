@@ -657,7 +657,8 @@ function tabMates(value: DockLayoutValue, panel: string): string[] {
 
 /** Dock `panel` (currently out of the tree) where it last sat (following a
  *  closed tab-mate's own anchor); failing that where the default layout puts
- *  it; failing that on the right edge. */
+ *  it, or would put it back when the default starts it closed; failing that
+ *  on the right edge. */
 function redock(
   value: DockLayoutValue,
   panel: string,
@@ -673,6 +674,9 @@ function redock(
     ...(mate ? [{ kind: "tab" as const, beside: mate, index: Number.MAX_SAFE_INTEGER }] : []),
     ...chain,
     defaultLayout ? anchorOf(defaultLayout.root, panel) : null,
+    // A panel the default starts closed is out of its tree; its place there
+    // is the anchor the default remembers (Surf's Console, below the page).
+    ...(defaultLayout ? anchorChain(defaultLayout, panel) : []),
   ];
   let root: DockTree | null = null;
   for (const anchor of anchors) {
@@ -1015,6 +1019,28 @@ export function reconcile(
     }
   }
   return next;
+}
+
+/** A one-line account of a serialized arrangement, for a Properties row:
+ *  "2 docked, 1 auto-hidden, 1 closed". The empty text is the default
+ *  arrangement; text that does not parse says so. */
+export function describeDockLayout(text: string): string {
+  if (!text.trim()) return "(Default)";
+  const unreadable = dockLayout(CENTER);
+  const value = parse(text, unreadable);
+  if (value === unreadable) return "(Unreadable)";
+  const parts: string[] = [];
+  const count = (n: number, what: string) => {
+    if (n) parts.push(`${n} ${what}`);
+  };
+  count(panelsIn(value.root).length, "docked");
+  count(
+    SIDES.reduce((n, side) => n + value.autoHide[side].length, 0),
+    "auto-hidden",
+  );
+  count(value.floating.length, "floating");
+  count(value.hidden.length, "closed");
+  return parts.length ? parts.join(", ") : "Center only";
 }
 
 // ── Serialize / parse ───────────────────────────────────────────────────────

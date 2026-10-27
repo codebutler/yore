@@ -41,6 +41,17 @@ export const ListDetailDesign: DesignerControl = {
   ],
   rows: [
     {
+      key: "ariaLabel",
+      label: "Accessible Name",
+      description:
+        "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
+      kind: "text",
+      setter: "ariaLabel",
+      reader: "getAriaLabel",
+      default: "",
+      derived: true,
+    },
+    {
       key: "allowDrop",
       label: "Allow Drop",
       description:
@@ -60,15 +71,6 @@ export const ListDetailDesign: DesignerControl = {
       setter: "background",
       reader: "getBackground",
       default: null,
-    },
-    {
-      key: "bordered",
-      label: "Bordered",
-      description: "Draws a thin border around the box (or, given false, none).",
-      kind: "boolean",
-      setter: "bordered",
-      reader: "isBordered",
-      default: false,
     },
     {
       key: "draggable",

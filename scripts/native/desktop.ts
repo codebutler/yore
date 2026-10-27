@@ -644,6 +644,7 @@ export async function createNativeRenderer(options: {
     const { createAudioMedia } = await import("../../sdk/platform/media.ts");
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
+      pictureContext: native.kit,
       // Window effects draw effect meshes, which need a GPU surface; a
       // headless raster has none, so it offers none.
       ...(headless ? {} : { effects: native.effects }),

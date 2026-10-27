@@ -133,6 +133,13 @@ function key(renderer: RecordingRenderer, id: string, name: string, extra: objec
   } as Extract<WidgetEvent, { type: "key" }>);
 }
 
+function commitText(renderer: RecordingRenderer, id: string, value: string): void {
+  renderer.emit({ type: "focus", id, focused: true });
+  renderer.emit({ type: "input", id, value });
+  key(renderer, id, "Enter", { inText: true });
+  renderer.emit({ type: "focus", id, focused: false });
+}
+
 function pointerDown(renderer: RecordingRenderer, id: string) {
   renderer.emit({
     type: "pointer",
@@ -312,8 +319,7 @@ test("PropertyGrid previews every keystroke and commits the gesture once", () =>
   const type = editor(grid, "Type")!;
   const angle = editor(grid, "Angle")!;
 
-  renderer.emit({ type: "input", id: angle.id, value: "45" });
-  renderer.emit({ type: "change", id: angle.id, value: "45", checked: null });
+  commitText(renderer, angle.id, "45");
   renderer.emit({ type: "change", id: type.id, value: "linear", checked: null });
 
   expect(edits).toEqual([
@@ -456,16 +462,66 @@ test("text, multiline, boolean, readonly and unsettable color rows", () => {
   expect(labels(row(grid, "BackColor")!)).toContain("Theme");
   expect((editor(grid, "BackColor") as ColorPicker).state.paint.opacity).toBe(0.35);
 
-  renderer.emit({ type: "input", id: name.id, value: "Go" });
-  renderer.emit({ type: "change", id: name.id, value: "Go", checked: null });
+  commitText(renderer, name.id, "Go");
   renderer.emit({ type: "change", id: enabled.id, value: "false", checked: null });
-  // A blank number never commits (tabbing through an empty row is not an edit).
-  renderer.emit({ type: "change", id: width.id, value: "", checked: null });
+  // Tabbing through a blank number is not an edit.
+  width.value("");
+  renderer.emit({ type: "focus", id: width.id, focused: true });
+  renderer.emit({ type: "focus", id: width.id, focused: false });
   expect(edits).toEqual([
     { key: "name", value: "Go", phase: "preview" },
     { key: "name", value: "Go", phase: "commit" },
     { key: "enabled", value: false, phase: "commit" },
   ]);
+  mounted.dispose();
+});
+
+test("text-shaped rows commit from shared editing keys and focus without native change", () => {
+  const renderer = new RecordingRenderer();
+  const edits: PropertyEdit[] = [];
+  const grid = new PropertyGrid()
+    .sections([
+      {
+        id: "fields",
+        specs: [
+          { key: "name", label: "Name", kind: "text" },
+          { key: "count", label: "Count", kind: "number" },
+          { key: "file", label: "File", kind: "path" },
+          { key: "notes", label: "Notes", kind: "multiline" },
+        ],
+      },
+    ])
+    .onEdit((edit) => edits.push(edit));
+  const mounted = grid.mount(renderer, "root");
+  const inputs = renderer.mounts[0]!.inputs;
+
+  for (const [label, value, propertyKey, parsed] of [
+    ["Name", "Go", "name", "Go"],
+    ["Count", "12", "count", 12],
+    ["File", "/Home/Go", "file", "/Home/Go"],
+  ] as const) {
+    const field = editor(grid, label)!;
+    renderer.emit({ type: "focus", id: field.id, focused: true });
+    inputs.editing!(field.id, { input: { type: "text", text: value } });
+    key(renderer, field.id, "Enter", { inText: true });
+    expect(edits.at(-1)).toEqual({ key: propertyKey, value: parsed, phase: "commit" });
+    const count = edits.length;
+    renderer.emit({ type: "focus", id: field.id, focused: false });
+    expect(edits).toHaveLength(count);
+  }
+
+  const notes = editor(grid, "Notes")!;
+  renderer.emit({ type: "focus", id: notes.id, focused: true });
+  inputs.editing!(notes.id, { input: { type: "text", text: "First line" } });
+  key(renderer, notes.id, "Enter", { inText: true });
+  expect(edits.at(-1)).toEqual({ key: "notes", value: "First line", phase: "preview" });
+  renderer.emit({ type: "focus", id: notes.id, focused: false });
+  expect(edits.at(-1)).toEqual({ key: "notes", value: "First line", phase: "commit" });
+
+  const unchanged = edits.length;
+  renderer.emit({ type: "focus", id: notes.id, focused: true });
+  renderer.emit({ type: "focus", id: notes.id, focused: false });
+  expect(edits).toHaveLength(unchanged);
   mounted.dispose();
 });
 
@@ -507,8 +563,8 @@ test("Escape in a text editor restores its value, reports cancel and returns to 
     { key: "name", value: "Command1", phase: "cancel" },
   ]);
   expect(renderer.focusRequests.at(-1)?.id).toBe(body(grid).id);
-  // The blur's change event on a restored field is not an edit.
-  renderer.emit({ type: "change", id: name.id, value: "Command1", checked: null });
+  // The blur of a restored field is not an edit.
+  renderer.emit({ type: "focus", id: name.id, focused: false });
   expect(edits).toHaveLength(2);
   mounted.dispose();
 });
@@ -859,8 +915,7 @@ test("a size row edits its number and its mode as two keys", () => {
   const mode = walk(r).find((n) => n instanceof Select) as Select;
   expect(input.getValue()).toBe("120");
   expect(input.state.control.readOnly).not.toBe(true);
-  renderer.emit({ type: "input", id: input.id, value: "150" });
-  renderer.emit({ type: "change", id: input.id, value: "150", checked: null });
+  commitText(renderer, input.id, "150");
   renderer.emit({ type: "change", id: mode.id, value: "fill", checked: null });
   expect(edits).toEqual([
     { key: "width", value: 150, phase: "preview" },

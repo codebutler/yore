@@ -14,6 +14,12 @@ import type {
 } from "../rich-text-contract.ts";
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
+/** 100K stayed within 11 ms per end insertion. At 250K/500K the synchronous
+ * cost rose to 18/33 ms; at 1M/2M, edits had 61/123–134 ms main-thread tasks. */
+export const DOM_RICH_PARAGRAPH_CAPACITY = 131_072;
+/** An unbroken 131K line also made Chromium spend seconds in deferred raster
+ * work, while a 4K line completed without a frame-clock stall in the control. */
+export const DOM_RICH_UNBROKEN_CAPACITY = 4_096;
 
 /** Prepare the worker's admitted tree without parsing HTML or modifying the
  * mounted host. The caller installs the fragment only if its owner/revision is
@@ -29,6 +35,17 @@ export async function buildRichTextProjection(
   };
   check();
   if (root.nodeType !== 11) throw new Error("Rich projection requires a fragment root");
+  const pause = options.yieldTask ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  let batch = 0;
+  let started = performance.now();
+  const yieldIfNeeded = async () => {
+    if (++batch >= 256 || performance.now() - started >= 8) {
+      await pause();
+      check();
+      batch = 0;
+      started = performance.now();
+    }
+  };
   // Measure each inline paragraph from the admitted tree without copying its
   // text. A paragraph can span many inline nodes; limiting individual text
   // nodes would still let a single long paragraph reach browser layout.
@@ -36,32 +53,82 @@ export async function buildRichTextProjection(
   const cappedBlocks = new WeakSet<RichTextTreeNode>();
   const isBlock = (node: RichTextTreeNode) =>
     node.nodeType === 1 && node.namespace === htmlNamespace && BLOCK_TAGS.has(node.tagName ?? "");
-  const measureBlock = (block: RichTextTreeNode): void => {
-    let length = 0;
-    let textNodes: RichTextTreeNode[] = [];
-    const closeParagraph = () => {
-      if (richParagraphOverCapacity(length)) {
-        const cap = { remaining: RICH_PARAGRAPH_EXCERPT };
-        for (const node of textNodes) cappedText.set(node, cap);
-        cappedBlocks.add(block);
-        richTextCapacityDebug("excerpt", { tag: block.tagName ?? "fragment", length });
-      }
-      length = 0;
-      textNodes = [];
-    };
-    const inline = (node: RichTextTreeNode): void => {
-      if (isBlock(node)) {
-        closeParagraph();
-        measureBlock(node);
-      } else if (node.nodeType === 3) {
-        length += node.data?.length ?? 0;
-        textNodes.push(node);
-      } else for (const child of node.childNodes) inline(child);
-    };
-    for (const child of block.childNodes) inline(child);
-    closeParagraph();
+  type Paragraph = {
+    block: RichTextTreeNode;
+    length: number;
+    run: number;
+    longRun: boolean;
+    textNodes: RichTextTreeNode[];
   };
-  measureBlock(root);
+  const closeParagraph = (paragraph: Paragraph) => {
+    if (
+      paragraph.longRun ||
+      richParagraphOverCapacity(paragraph.length, DOM_RICH_PARAGRAPH_CAPACITY)
+    ) {
+      const cap = { remaining: RICH_PARAGRAPH_EXCERPT };
+      for (const node of paragraph.textNodes) cappedText.set(node, cap);
+      cappedBlocks.add(paragraph.block);
+      richTextCapacityDebug("excerpt", {
+        tag: paragraph.block.tagName ?? "fragment",
+        length: paragraph.length,
+      });
+    }
+    paragraph.length = 0;
+    paragraph.run = 0;
+    paragraph.longRun = false;
+    paragraph.textNodes = [];
+  };
+  const first: Paragraph = { block: root, length: 0, run: 0, longRun: false, textNodes: [] };
+  const measuring: {
+    node: RichTextTreeNode;
+    index: number;
+    paragraph: Paragraph;
+    closeOnExit: boolean;
+  }[] = [{ node: root, index: 0, paragraph: first, closeOnExit: true }];
+  while (measuring.length) {
+    check();
+    const frame = measuring[measuring.length - 1];
+    const child = frame.node.childNodes[frame.index++];
+    if (!child) {
+      if (frame.closeOnExit) closeParagraph(frame.paragraph);
+      measuring.pop();
+    } else if (isBlock(child)) {
+      closeParagraph(frame.paragraph);
+      measuring.push({
+        node: child,
+        index: 0,
+        paragraph: { block: child, length: 0, run: 0, longRun: false, textNodes: [] },
+        closeOnExit: true,
+      });
+    } else if (child.nodeType === 3) {
+      const paragraph = frame.paragraph;
+      const data = child.data ?? "";
+      paragraph.length += data.length;
+      paragraph.textNodes.push(child);
+      // Once either budget has been exceeded, later text needs only its
+      // length and source node. A 10 MB paragraph never gets a 10 MB scan.
+      if (!paragraph.longRun && paragraph.length < DOM_RICH_PARAGRAPH_CAPACITY) {
+        for (let index = 0; index < data.length; index++) {
+          paragraph.run = /\s/u.test(data[index]) ? 0 : paragraph.run + 1;
+          if (richParagraphOverCapacity(paragraph.run, DOM_RICH_UNBROKEN_CAPACITY)) {
+            paragraph.longRun = true;
+            break;
+          }
+          if ((index & 255) === 255) await yieldIfNeeded();
+        }
+      }
+    } else if (child.nodeType === 1 && (child.tagName === "BR" || child.tagName === "WBR")) {
+      frame.paragraph.run = 0;
+    } else if (child.childNodes.length) {
+      measuring.push({
+        node: child,
+        index: 0,
+        paragraph: frame.paragraph,
+        closeOnExit: false,
+      });
+    }
+    await yieldIfNeeded();
+  }
   const fragment = document.createDocumentFragment();
   const nodes = new WeakMap<RichTextTreeNode, Node>();
   const sources = new WeakMap<Node, RichTextTreeNode>();
@@ -74,9 +141,6 @@ export async function buildRichTextProjection(
   const stack: { source: RichTextTreeNode; target: Node; index: number }[] = [
     { source: root, target: fragment, index: 0 },
   ];
-  const pause = options.yieldTask ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-  let batch = 0;
-  let started = performance.now();
   while (stack.length) {
     check();
     const frame = stack[stack.length - 1];
@@ -89,9 +153,15 @@ export async function buildRichTextProjection(
     if (source.nodeType === 3) {
       const cap = cappedText.get(source);
       const data = source.data ?? "";
-      const shown = cap ? data.slice(0, Math.min(data.length, cap.remaining)) : data;
+      const take = cap ? Math.min(data.length, cap.remaining) : data.length;
+      let shown = cap ? data.slice(0, take) : data;
       if (cap) {
-        cap.remaining -= shown.length;
+        // A UTF-16 excerpt must not end between a surrogate pair, including
+        // a pair split across two adjacent admitted text nodes.
+        if (take === cap.remaining && /[\uD800-\uDBFF]$/u.test(shown)) {
+          shown = shown.slice(0, -1);
+          cap.remaining = 0;
+        } else cap.remaining -= shown.length;
         displayedText.set(source, shown);
       }
       target = document.createTextNode(shown);
@@ -130,12 +200,7 @@ export async function buildRichTextProjection(
     sources.set(target, source);
     parents.set(source, { parent: frame.source, index: frame.index - 1 });
     frame.target.appendChild(target);
-    if (++batch >= 256 || performance.now() - started >= 8) {
-      await pause();
-      check();
-      batch = 0;
-      started = performance.now();
-    }
+    await yieldIfNeeded();
   }
   check();
   let installed = false;

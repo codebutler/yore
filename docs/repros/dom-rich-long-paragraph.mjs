@@ -12,8 +12,9 @@ async function pageEditor() {
   return entry.surface;
 }
 
-export async function page(length) {
+export async function page(length, settleMs = 0) {
   const editor = await pageEditor();
+  const runStart = performance.now();
   const longTasks = [];
   const gaps = [];
   let previousFrame = 0;
@@ -57,6 +58,8 @@ export async function page(length) {
   };
   try {
     await measure("load", () => editor.receiveHtml(`<p>${"x".repeat(length)}</p>`));
+    // The owner retains the logical source-end offset. The DOM projection
+    // paints its caret at the excerpt boundary if that paragraph is capped.
     await measure("select", async () => {
       editor.select({ from: length, to: length });
       await editor.checkpointHtml();
@@ -65,12 +68,19 @@ export async function page(length) {
       await measure(`insert${i}`, () =>
         editor.pasteText({ from: length + i, to: length + i }, "z"),
       );
+    const settledFrom = performance.now();
+    if (settleMs) await new Promise((resolve) => setTimeout(resolve, settleMs));
     const canvas = document.createElement("canvas");
     const gl = canvas.getContext("webgl");
     const renderer = gl?.getExtension("WEBGL_debug_renderer_info");
     return {
       length,
       operations,
+      deferredLongTasksMs: longTasks
+        .filter((task) => task.start >= settledFrom)
+        .map((task) => Math.round(task.duration)),
+      frameClockStalls:
+        globalThis.yoreFrameClock?.stalls.filter((stall) => stall.at >= runStart) ?? [],
       sourceLength: editor.getHtml().length,
       environment: {
         browser: navigator.userAgent,

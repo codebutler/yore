@@ -1,14 +1,13 @@
-// A rich paragraph keeps its full source in the editing owner. Both renderers
-// bound only its presentation once a single paragraph approaches the native
-// text raster allocation (2,097,152 UTF-16 units, with 65,536 reserved for
-// styled context). The excerpt is deliberately short enough for either host.
-export const RICH_PARAGRAPH_CAPACITY = 2_031_616;
+// A rich paragraph keeps its full source in the editing owner. Each renderer
+// supplies its own capacity: DOM is bounded by browser layout cost, while Skia
+// also refuses paragraphs that exceed its native allocation, line geometry,
+// or repeated-measurement budget. Both use the same excerpt and notice.
 export const RICH_PARAGRAPH_EXCERPT = 256;
 
-export function richParagraphOverCapacity(length: number): boolean {
-  return length >= RICH_PARAGRAPH_CAPACITY;
+export function richParagraphOverCapacity(length: number, capacity: number): boolean {
+  return length >= capacity;
 }
 
 export function richParagraphCapacityNotice(reason = "Paragraph too large to display"): string {
-  return `${reason}. Showing an excerpt; other paragraphs remain editable.`;
+  return `${reason}. Showing an excerpt; hidden positions appear at its edge. Other paragraphs remain editable.`;
 }

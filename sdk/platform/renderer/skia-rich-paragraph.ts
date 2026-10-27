@@ -15,6 +15,7 @@ import {
   EditingUnavailable,
 } from "./skia-editing-proxy.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import { TEXT_RASTER_NATIVE_UNIT_LIMIT } from "./skia-text-raster.ts";
 import {
   RICH_PARAGRAPH_EXCERPT,
   richParagraphCapacityNotice,
@@ -23,6 +24,7 @@ import {
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
 type LineMetrics = ReturnType<Shape["getLineMetrics"]>[number];
+const SKIA_RICH_PARAGRAPH_CAPACITY = TEXT_RASTER_NATIVE_UNIT_LIMIT - 65_536;
 
 /** A run of consecutive lines shaped at one width: the display text
  * [start, end) placed at (left, top) in the paragraph. A paragraph beside a
@@ -81,7 +83,7 @@ export class SkiaRichParagraph {
     if (signal.aborted) throw signal.reason;
     // Reserve room for the styled context in the same worker allocation cap.
     // Refuse only this paragraph; neighbouring blocks remain fully editable.
-    if (richParagraphOverCapacity(source.length))
+    if (richParagraphOverCapacity(source.length, SKIA_RICH_PARAGRAPH_CAPACITY))
       return this.#refused(
         text,
         source,

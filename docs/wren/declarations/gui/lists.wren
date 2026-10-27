@@ -82,6 +82,10 @@ record SidebarItemSpec {
   id as String
   label as String or Widget
   count as Num or Null
+  badgeCount as Num or Null
+  leadingDot as Bool or Null
+  leadingDotTooltip as String or Null
+  trailingIcon as String or Null
   trailing as Widget or Null
   disabled as Bool or Null
   stacked as Bool or Null

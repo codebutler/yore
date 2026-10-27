@@ -83,6 +83,11 @@ export function subscribeSyncStatus(cb: (path: string, state: PathSyncState) => 
   return () => pathSubs.delete(cb);
 }
 
+/** Internal diagnostic for collection lifecycle tests. */
+export function syncStatusSubscriberCount(): number {
+  return pathSubs.size;
+}
+
 export function setEnabled(enabled: boolean) {
   if (snap.enabled === enabled) return;
   snap = { ...snap, enabled };

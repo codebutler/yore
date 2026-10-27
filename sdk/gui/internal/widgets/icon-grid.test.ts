@@ -6,6 +6,7 @@ import { IconGrid } from "./icon-grid.ts";
 import { IconGridLabel } from "./icon-grid-label.ts";
 import { type Widget, accentColor, transparentColor } from "./widget.ts";
 import { colorPaint } from "../../canvas-surface.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -116,6 +117,133 @@ test("virtual icon wrappers retire offscreen while tile content survives", () =>
   mounted.dispose();
   grid.dispose();
   expect(content[700]!.lifecycle).toBe("disposed");
+});
+
+test("data-backed icon grids build only visible content and release it on scroll", () => {
+  const made: Box[] = [];
+  const grid = new IconGrid().w(320).h(200);
+  grid.data(
+    Array.from({ length: 100_000 }, (_, index) => ({ id: String(index), title: `File ${index}` })),
+    () => {
+      const tile = new Box().h(24);
+      made.push(tile);
+      return tile;
+    },
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "on-request-grid");
+  expect(made.length).toBeLessThan(40);
+  const first = made[0]!;
+  const release = grid.holdTile("0");
+  renderer.emit({ type: "scroll", id: grid.id, left: 0, top: 30_000, width: 320, height: 200 });
+  expect(grid.visibleTileWidget("0")).toBeDefined();
+  expect(first.lifecycle).not.toBe("disposed");
+  expect(made.length).toBeLessThan(80);
+  release();
+  expect(grid.visibleTileWidget("0")).toBeUndefined();
+  expect(first.lifecycle).toBe("disposed");
+  expect(grid.revealTile("99999")).toBe(true);
+  expect(grid.visibleTileWidget("99999")).toBeDefined();
+  expect(made.length).toBeLessThan(120);
+  mounted.dispose();
+});
+
+test("data-backed icon grids keep overlapping tiles through 200 one-row scrolls", () => {
+  const made: Box[] = [];
+  const grid = new IconGrid().w(320).h(200);
+  grid.data(
+    Array.from({ length: 100_000 }, (_, index) => ({ id: String(index) })),
+    () => {
+      const content = new Box().h(24);
+      made.push(content);
+      return content;
+    },
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "sustained-grid");
+  renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
+  const firstWindow = made.length;
+  const retained = grid.visibleTileWidget("15")!;
+  const sameRow = grid.holdTile("0");
+  const secondHold = grid.holdTile("0");
+  let maxPerStep = 0;
+  for (let step = 1; step <= 200; step++) {
+    const before = made.length;
+    renderer.emit({
+      type: "scroll",
+      id: grid.id,
+      left: 0,
+      top: step * 32,
+      width: 320,
+      height: 3_200_000,
+    });
+    maxPerStep = Math.max(maxPerStep, made.length - before);
+    if (step === 1) expect(grid.visibleTileWidget("15")).toBe(retained);
+  }
+  expect(maxPerStep).toBeLessThanOrEqual(6);
+  expect(made.length).toBeLessThan(firstWindow + 200 * 6);
+  expect(grid.visibleTileWidget("0")).toBeDefined();
+  sameRow();
+  expect(grid.visibleTileWidget("0")).toBeDefined();
+  secondHold();
+  expect(grid.visibleTileWidget("0")).toBeUndefined();
+  mounted.dispose();
+});
+
+test("a held offscreen tile follows a column change until its final release", () => {
+  const grid = new IconGrid().w(320).h(200);
+  grid.data(
+    Array.from({ length: 1000 }, (_, index) => ({ id: String(index) })),
+    () => new Box().h(24),
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "held-resize-grid");
+  const first = grid.holdTile("10");
+  const second = grid.holdTile("10");
+  renderer.emit({ type: "scroll", id: grid.id, left: 0, top: 3000, width: 320, height: 32_000 });
+  const tile = grid.visibleTileWidget("10")!;
+  expect(tile.lifecycle).toBe("mounted");
+  renderer.emit({ type: "resize", id: grid.id, width: 450, height: 200 });
+  expect(tile.parent?.state.layout.left).toEqual({ unit: "px", value: 186 });
+  expect(tile.parent?.state.layout.top).toEqual({ unit: "px", value: 74 });
+  first();
+  expect(tile.lifecycle).toBe("mounted");
+  second();
+  expect(tile.lifecycle).toBe("disposed");
+  mounted.dispose();
+});
+
+test("a file drag source survives autoscroll and receives its end event", () => {
+  const grid = new IconGrid().w(320).h(200);
+  let ended = 0;
+  grid.onTileNeeded((id, tile) => {
+    if (id !== "0") return;
+    let release: (() => void) | null = null;
+    widgetKernel(tile).fileDragSource({
+      paths: () => [id],
+      onStart: () => {
+        release = grid.holdTile(id);
+      },
+      onEnd: () => {
+        release?.();
+        ended++;
+      },
+    });
+  });
+  grid.data(
+    Array.from({ length: 1000 }, (_, index) => ({ id: String(index) })),
+    () => new Box(),
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "dragged-grid");
+  const source = grid.visibleTileWidget("0")!;
+  expect(renderer.emit({ type: "file-drag-start", id: source.id }).type).toBe("file-drag-start");
+  renderer.emit({ type: "scroll", id: grid.id, left: 0, top: 20_000, width: 320, height: 200 });
+  expect(source.lifecycle).toBe("mounted");
+  renderer.emit({ type: "file-drag-end", id: source.id });
+  expect(ended).toBe(1);
+  expect(source.lifecycle).toBe("disposed");
+  mounted.dispose();
 });
 
 test("virtual icon tiles handle press, context press, and marquee", () => {

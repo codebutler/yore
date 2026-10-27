@@ -1278,6 +1278,7 @@ const LAYOUT_GROUPS: readonly (readonly string[])[] = [
 const PAINT_GROUPS: readonly (readonly string[])[] = [
   [
     "background",
+    "overlay",
     "ruledLines",
     "gridLines",
     "linearGradient",
@@ -1474,6 +1475,7 @@ function insetFill(attachment: Attachment, paint: PaintState): PaintState {
   attachment.insetBackground.update(paint);
   const {
     background: _background,
+    overlay: _overlay,
     linearGradient: _linear,
     radialGradient: _radial,
     repeatingLinearGradient: _repeating,

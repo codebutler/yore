@@ -23,7 +23,7 @@ import type { PagePeerSnapshot } from "./share-binding.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
-import { setDocumentContext } from "../../sdk/system/awareness.ts";
+import { DOC_TEXT_CAP, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { readById, writeById, isWritablePath, readBlob } from "../../sdk/system/files.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../sdk/system/urls.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
@@ -48,6 +48,10 @@ import { isWindowDocumentEdited } from "../../sdk/system/windows/internal/window
 import {
   SAVE_DEBOUNCE_MS,
   countDoc,
+  pageCountDeleted,
+  pageCountInserted,
+  pageCountSnapshot,
+  type PageCountSnapshot,
   dropLabel,
   dropMarkup,
   PICTURE_MAX_BYTES,
@@ -163,6 +167,9 @@ const EMBED_DELETE_LABELS = {
   picture: "Delete Picture",
 } as const;
 
+const STATUS_INCREMENTAL_THRESHOLD = 100_000;
+const AWARENESS_SELECTION_LIMIT = 2_000;
+
 const attrEsc = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -193,10 +200,34 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   const active = () => !retired && !entry.win.isClosed();
 
   // ── persistence + status ────────────────────────────────────────────────
-  function updateStatus(): void {
+  let statusCount: PageCountSnapshot | null = null;
+  function updateStatus(sample?: {
+    readonly inputType: string;
+    readonly data: string | null;
+  }): void {
     // The RENDERED text, exactly as `editor.innerText` was — NOT the offset
     // space (which inserts a newline per block boundary).
-    const { words, chars } = countDoc(surface.plainText());
+    if (!sample) statusCount = null;
+    let counts: { words: number; chars: number };
+    if (sample && statusCount) {
+      const next = surface.getText();
+      const selection = surface.selection();
+      const caret = selection?.from === selection?.to ? (selection?.from ?? null) : null;
+      statusCount =
+        sample.inputType === "insertText"
+          ? pageCountInserted(statusCount, next, sample.data, caret)
+          : pageCountDeleted(statusCount, next, sample.inputType, caret);
+    }
+    if (statusCount) counts = statusCount;
+    else {
+      const rendered = surface.plainText();
+      statusCount =
+        rendered.length >= STATUS_INCREMENTAL_THRESHOLD
+          ? pageCountSnapshot(rendered, surface.getText())
+          : null;
+      counts = statusCount ?? countDoc(rendered);
+    }
+    const { words, chars } = counts;
     view.setStatus({ words, chars, readTime: readTimeLabel(words), path: entry.path || "" });
   }
 
@@ -522,13 +553,21 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     if (awarenessTimer) clearTimeout(awarenessTimer);
     awarenessTimer = setTimeout(() => {
       awarenessTimer = null;
+      const large = surface.length() > DOC_TEXT_CAP;
+      const selection = surface.selection();
+      const largeSelection =
+        !!selection && selection.to - selection.from > AWARENESS_SELECTION_LIMIT;
+      const offsetText = large || largeSelection ? surface.getText() : "";
       setDocumentContext({
         appId: "page",
         path: entry.path,
         title: pathLabel(entry.path) || "Page",
         dirty: isWindowDocumentEdited(entry.win),
-        text: surface.plainText(),
-        selection: surface.selectedText() || null,
+        text: large ? offsetText.slice(0, DOC_TEXT_CAP + 1) : surface.plainText(),
+        selection:
+          selection && largeSelection
+            ? offsetText.slice(selection.from, selection.from + AWARENESS_SELECTION_LIMIT + 1)
+            : surface.selectedText() || null,
       });
     }, 250);
   }
@@ -542,7 +581,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   surface.onInput((sample) => {
     markDocumentEdited(entry.win);
     scheduleSave(pageInputLabel(sample.inputType) ?? undefined);
-    updateStatus();
+    updateStatus(sample);
     refreshActiveState();
     publishAwareness();
   });

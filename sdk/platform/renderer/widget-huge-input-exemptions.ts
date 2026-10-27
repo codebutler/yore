@@ -10,14 +10,4 @@ export interface HugeInputExemption {
   readonly reason: string;
   readonly reviewBy: string;
 }
-export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
-  {
-    widget: "RichTextEditor",
-    cases: ["line", "text"],
-    budget: "shaped",
-    issue: 2001,
-    reason:
-      "Native rich paragraph preparation shapes the entire 100K-character line or 10 MB document before paint.",
-    reviewBy: "2026-11-26",
-  },
-];
+export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [];

@@ -19,6 +19,7 @@ import {
 import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
+import { effect, signal } from "../std/signal.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { bindStorageHost } from "../platform/storage-host.ts";
 import { Box } from "./internal/widgets/box.ts";
@@ -4065,6 +4066,24 @@ describe("whenHostServices", () => {
     expect(children?.type === "children" ? children.children.map((c) => c.id) : []).toEqual([
       first.id,
     ]);
+    environment.dispose();
+  });
+
+  test("a hook run inside a caller's effect does not subscribe that effect", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const read = signal(0);
+    let builds = 0;
+    const stop = effect(() => {
+      builds++;
+      const child = new WidgetNode("box");
+      child.whenHostServices(() => void read.get());
+      root.append(child);
+    });
+    read.set(1);
+    expect(builds).toBe(1);
+    stop();
     environment.dispose();
   });
 

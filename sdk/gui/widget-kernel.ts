@@ -29,6 +29,7 @@ import {
 } from "../platform/window-budget.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { UiHostServices } from "./internal/host-services.ts";
+import { untrack } from "../std/signal.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import { keyDbg, tabDbg } from "../platform/tab-routing-debug.ts";
 import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract.ts";
@@ -338,7 +339,9 @@ function runEnvironmentHooks(pending: readonly WidgetNode[], services: UiHostSer
 }
 
 /** One hook. A hook that throws is reported and skipped: the others still
- *  run, and the mount or insert it runs inside still completes. */
+ *  run, and the mount or insert it runs inside still completes. Untracked:
+ *  an insert may run inside a caller's effect, which must not come to
+ *  depend on what a hook reads. */
 function runEnvironmentHook(
   node: WidgetNode,
   hook: (services: UiHostServices) => void,
@@ -346,7 +349,7 @@ function runEnvironmentHook(
 ): void {
   flagLog(HOST_DEBUG, "gui-host", "whenHostServices", node.kind, node.id, Object.keys(services));
   try {
-    hook(services);
+    untrack(() => hook(services));
   } catch (error) {
     flagLog(HOST_DEBUG, "gui-host", "whenHostServices threw", node.kind, node.id, error);
     console.error("[gui-host] a whenHostServices hook threw", error);

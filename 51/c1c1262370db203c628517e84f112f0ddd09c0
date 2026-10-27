@@ -1,0 +1,42 @@
+scripts/native/task-previews-gpu.test.ts
+  s_b03ca95b95d02d::t_b86a71a2b2d347 15
+docs/repros/page-owner-retirement.mjs
+  s_b03ca95b95d02d::t_f9d578bbe1ecb6 26-29,31
+docs/repros/page-shared-production.mjs
+  s_b03ca95b95d02d::t_f9d578bbe1ecb6 39-42,45
+blog/2026-10-27-eleven-failures-behind-one-switch.md
+  s_b03ca95b95d02d::t_0daab5c776b236 17
+scripts/native/arkanoid-obstacle-gpu.test.ts
+  s_b03ca95b95d02d::t_becccd3584b965 35
+  s_b03ca95b95d02d::t_b253df20a5d47b 43-46
+  s_b03ca95b95d02d::t_f9d578bbe1ecb6 20,29-34,36-42,54-55
+  s_b03ca95b95d02d::t_b86a71a2b2d347 15-18
+docs/repros/page-checkpoint.mjs
+  s_b03ca95b95d02d::t_f9d578bbe1ecb6 12-18
+scripts/native/page-journey.ts
+  s_b03ca95b95d02d::t_b86a71a2b2d347 49,58
+scripts/native/boot-policy-gpu.test.ts
+  s_b03ca95b95d02d::t_b86a71a2b2d347 19
+scripts/native/minimize-anchors-gpu.test.ts
+  s_b03ca95b95d02d::t_d783b94ad08011 19
+scripts/native/matrix-wallpaper-gpu.test.ts
+  s_b03ca95b95d02d::t_b86a71a2b2d347 16
+docs/repros/page-persistence.mjs
+  s_b03ca95b95d02d::t_f9d578bbe1ecb6 37,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51c1c1262370db203c628517e84f112f0ddd09c0",
+  "prompts": {},
+  "sessions": {
+    "s_b03ca95b95d02d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-2090-7d80-8b5e-ce6438f9ed57",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

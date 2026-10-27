@@ -1,0 +1,69 @@
+apps/wrench/view.test.ts
+  s_6832e8f142d46c::t_1cc2c95129c997 585-586
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_6832e8f142d46c::t_c7f7848219ff28 574-575,579-580
+  s_6832e8f142d46c::t_0ed3e19e5f8a1a 562-573,576-578,581-593,601-624
+  s_6832e8f142d46c::t_0f506bd5e4bf62 594-600
+sdk/gui/internal/widgets/dock-layout.ts
+  s_6832e8f142d46c::t_9d533c086b9c9c 903-904
+  s_6832e8f142d46c::t_19f2aa9963eb94 4,402-403,408-415,532-536,571,596,826-829,831-902,905-909
+  s_6832e8f142d46c::t_0f506bd5e4bf62 404-407
+sdk/system/windows/internal/window-commands.test.ts
+  s_6832e8f142d46c::t_3cb9b0a5f7fdd1 360-361,363-386
+  s_6832e8f142d46c::t_a4a7319ad9f0ea 347,390
+docs/wren/declarations/gui/tools.wren
+  s_6832e8f142d46c::t_2caf8618a2acaa 851-854
+docs/wren/SIGNATURES.md
+  s_6832e8f142d46c::t_2caf8618a2acaa 3654-3655,4754
+sdk/wren/generated/gui/tools/DockLayout.ts
+  s_6832e8f142d46c::t_2caf8618a2acaa 230
+apps/scribe/view.ts
+  s_6832e8f142d46c::t_6acba0d313f212 72,411,450
+docs/wren/declarations/gui/toolkit.wren
+  s_6832e8f142d46c::t_2caf8618a2acaa 2956-2963
+  s_6832e8f142d46c::t_ba5f84bb2499d5 2964
+sdk/gui/internal/window-targets.ts
+  s_6832e8f142d46c::t_6ae3bcf3de4993 1-46
+sdk/wren/language/editor.ts
+  s_6832e8f142d46c::t_1e82f1780da103 66
+  s_6832e8f142d46c::t_8b936919e92350 452,467-468,944
+sdk/wren/generated/gui/toolkit/host.ts
+  s_6832e8f142d46c::t_2caf8618a2acaa 2007-2009
+sdk/system/windows/internal/window-state.test.ts
+  s_6832e8f142d46c::t_bce09efa69d1f7 37-53
+sdk/system/windows/internal/window-state.ts
+  s_6832e8f142d46c::t_5c87d2105c2c79 47-49
+apps/scribe/index.ts
+  s_6832e8f142d46c::t_6acba0d313f212 146
+sdk/gui/code-editor-commands.test.ts
+  s_6832e8f142d46c::t_b736b49de5ceb1 1-83
+sdk/gui/code-editor-commands.ts
+  s_6832e8f142d46c::t_75c48cb1740c9c 5-7,9-13,39-89
+sdk/gui/internal/widgets/window-toolbar.test.ts
+  s_6832e8f142d46c::t_c19a9c322c0423 10,130-144
+  s_6832e8f142d46c::t_078fd8d835ec16 145-147
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_6832e8f142d46c::t_13a8dd59870cce 308
+  s_6832e8f142d46c::t_2caf8618a2acaa 302-307,309-319,595
+sdk/system/windows/internal/window-commands.ts
+  s_6832e8f142d46c::t_e8cf0f7a9a6500 17,196-203,207-246,250-252,254-256,261-262
+sdk/gui/internal/widgets/window.ts
+  s_6832e8f142d46c::t_13a8dd59870cce 1284-1285
+  s_6832e8f142d46c::t_e683a64aa62e8f 129,1272-1283,1286-1298,1329-1330,1332-1333,1986,1992-1995
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e588c59a424cbce5675df5e19af60f71f43b1feb",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

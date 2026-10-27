@@ -44,6 +44,7 @@ import type { WindowManifest } from "../../../windows/internal/window-mount-cont
 import {
   clearPatchRingThrough,
   closePatchRing,
+  completedPatchRound,
   createPatchRing,
   patchRingClosed,
   readPatchRing,
@@ -265,6 +266,16 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const stopPatchPump = (ref: WindowRef): void => {
     patchPumps.delete(ref);
   };
+  const finishCompletedRound = (ref: WindowRef): boolean => {
+    const pending = patchPumps.get(ref);
+    const ring = patchRings.get(ref);
+    const complete = ring && completedPatchRound(ring);
+    if (!pending || !complete) return false;
+    if (complete.round < pending.inputSeq || order.lastSeq < complete.lastSeq) return false;
+    shadows.get(ref)?.workerPatchApplied(complete.round);
+    stopPatchPump(ref);
+    return true;
+  };
   const deliverRingPatch = (ref: WindowRef): boolean => {
     const ring = patchRings.get(ref);
     if (!ring) return false;
@@ -283,7 +294,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     const poll = (): void => {
       if (patchPumps.get(ref) !== state || retired || patchRingClosed(ring)) return;
       stats.patchPumpPolls++;
-      if (deliverRingPatch(ref)) return;
+      deliverRingPatch(ref);
+      if (finishCompletedRound(ref) || patchPumps.get(ref) !== state) return;
       if (performance.now() >= state.deadline) {
         stopPatchPump(ref);
         return;
@@ -325,9 +337,21 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     if (message.kind !== "events") lastRelayed?.flushPendingEvents();
     const next = ++seq;
     if (!worker) return next;
-    const full = { ...message, seq: next } as MainMessage;
+    const arm = (globalThis as { __workerPatchPumpArm?: "normal" | "priority" | "slot" })
+      .__workerPatchPumpArm;
+    const full = {
+      ...message,
+      seq: next,
+      ...((message.kind === "events" || message.kind === "window-key") && arm
+        ? { fastPatch: arm === "slot" }
+        : {}),
+    } as MainMessage;
     worker.postMessage(full);
-    if ((full.kind === "events" || full.kind === "window-key") && full.inputRound)
+    if (
+      (full.kind === "events" || full.kind === "window-key") &&
+      full.inputRound &&
+      arm !== "normal"
+    )
       pumpPatchRing(full.window, next);
     stats.messagesOut++;
     stats.kindsOut[full.kind] = (stats.kindsOut[full.kind] ?? 0) + 1;
@@ -768,6 +792,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     if (message.kind === "ack")
       for (const [ref, state] of patchPumps)
         if (message.handled >= state.inputSeq) stopPatchPump(ref);
+    for (const ref of patchPumps.keys()) finishCompletedRound(ref);
   };
 
   const drainOrdered = (): void => {

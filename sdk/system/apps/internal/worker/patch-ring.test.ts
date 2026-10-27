@@ -4,6 +4,8 @@ import {
   attachPatchRing,
   clearPatchRingThrough,
   closePatchRing,
+  completePatchRound,
+  completedPatchRound,
   createPatchRing,
   patchRingClosed,
   preparePatchRing,
@@ -122,4 +124,16 @@ test("a port copy clears only its own or older slot", () => {
   expect(writePatchRing(ring, patch(5))).toBe(true);
   clearPatchRingThrough(ring, 5);
   expect(readPatchRing(ring)).toBeNull();
+});
+
+test("a completed round names the final worker sequence even when its final flush is empty", () => {
+  const { ring: first } = createPatchRing();
+  const { ring: second } = createPatchRing();
+  expect(writePatchRing(first, patch(7))).toBe(true);
+  expect(readPatchRing(first, 7)).toEqual(patch(7));
+  completePatchRound(first, 3, 7);
+  expect(completedPatchRound(first)).toEqual({ round: 3, lastSeq: 7 });
+  expect(completedPatchRound(second)).toBeNull();
+  closePatchRing(first);
+  expect(completedPatchRound(first)).toBeNull();
 });

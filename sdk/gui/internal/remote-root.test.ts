@@ -41,6 +41,7 @@ interface Harness {
   readonly log: string[];
   readonly batches: WorkerPatch[][];
   readonly patchMessages: WorkerMessage[];
+  readonly mainMessages: MainMessage[];
 }
 
 function find(node: WidgetNode, test: (node: WidgetNode) => boolean): WidgetNode | null {
@@ -65,6 +66,7 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
   const log: string[] = [];
   const batches: WorkerPatch[][] = [];
   const patchMessages: WorkerMessage[] = [];
+  const mainMessages: MainMessage[] = [];
   const channel = new MessageChannel();
   const renderer = new RecordingRenderer();
   const real = new Window({ frame });
@@ -78,6 +80,7 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
     ref: 1,
     post: (message) => {
       const seq = ++mainSeq;
+      mainMessages.push({ ...message, seq });
       inFlight++;
       channel.port1.postMessage({ ...message, seq });
       return seq;
@@ -187,6 +190,7 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
     log,
     batches,
     patchMessages,
+    mainMessages,
     settle,
     shadowOf: (workerId) => {
       const worker = find(remote, (node) => node.id === workerId);
@@ -533,6 +537,9 @@ test("window-key presentation hold ends on its worker ack", async () => {
     inText: false,
   });
   expect(windowPresentationHeld(id)).toBe(true);
+  expect(h.mainMessages.findLast((message) => message.kind === "window-key")).toMatchObject({
+    inputRound: true,
+  });
   h.shadow.workerPatchApplied(h.lastMainSeq());
   expect(windowPresentationHeld(id)).toBe(false);
   await h.settle();

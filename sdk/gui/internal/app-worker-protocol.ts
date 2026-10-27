@@ -229,6 +229,7 @@ export type MainMessage =
       readonly window: WindowRef;
       readonly events: readonly RelayedEvent[];
       readonly inputRound?: boolean;
+      readonly fastPatch?: boolean;
       readonly trace?: Pick<InputRoundTrace, "relayAt" | "postedAt">;
     }
   /** A key the window led, as the Window's own `onKey` hears it. */
@@ -238,6 +239,7 @@ export type MainMessage =
       readonly window: WindowRef;
       readonly sample: WindowKeyInfo;
       readonly inputRound?: boolean;
+      readonly fastPatch?: boolean;
     }
   /** Accepted control state, from main's controllers, before any event it
    *  caused (§ 4.5). */

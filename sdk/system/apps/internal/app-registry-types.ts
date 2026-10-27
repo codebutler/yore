@@ -158,6 +158,11 @@ export interface AppManifest {
   description?: string;
   keywords?: string[];
   module: () => Promise<AppModule>;
+  /** The entry module's URL when the app's program runs in its own worker
+   *  (#1973): `create()`, its views and handlers run there, main keeps the
+   *  window, layout, paint and input. The module is imported by URL, so
+   *  `module` stays the main-thread (and dev-loop) entry. */
+  worker?: string;
   opens?: string[];
   openMimes?: string[];
   openExts?: string[];

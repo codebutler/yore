@@ -76,6 +76,7 @@ interface SkiaDesktopEnvironmentCommonOptions {
   readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
   readonly pointerLockHost?: SkiaTarget["pointerLockHost"];
   readonly audioMedia?: SkiaTarget["audioMedia"];
+  readonly videoMedia?: SkiaTarget["videoMedia"];
   readonly kit: CanvasKit;
   /** Stable native GPU owner across transient presentation drawables. */
   readonly pictureContext?: object;
@@ -562,6 +563,7 @@ export async function createSkiaDesktopEnvironment(
     workerSurfaces: options.workerSurfaces,
     pointerLockHost: options.pointerLockHost,
     audioMedia: options.audioMedia,
+    videoMedia: options.videoMedia,
     kit: options.kit,
     pictureContext: options.pictureContext,
     get surface() {

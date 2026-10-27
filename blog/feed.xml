@@ -5,7 +5,51 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-26T21:09:28Z</updated>
+  <updated>2026-10-26T22:24:34Z</updated>
+  <entry>
+    <title>A video frame needs somewhere to go</title>
+    <id>2026-10-26-video-without-a-dom-window</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-video-without-a-dom-window.md"/>
+    <published>2026-10-26T22:24:34Z</published>
+    <updated>2026-10-26T22:24:34Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="skia"/>
+    <category term="media"/>
+    <category term="rendering"/>
+    <category term="performance"/>
+    <summary>Browser Skia can now present VideoPlayer frames without exposing a media element to applications. The tricky part was preserving the decoder through fullscreen and keeping the frame producer behind the display.</summary>
+    <content type="text/markdown" src="2026-10-26-video-without-a-dom-window.md"/>
+  </entry>
+  <entry>
+    <title>The tree search hidden in every event</title>
+    <id>2026-10-26-the-tree-search-hidden-in-every-event</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-the-tree-search-hidden-in-every-event.md"/>
+    <published>2026-10-26T21:59:12Z</published>
+    <updated>2026-10-26T21:59:12Z</updated>
+    <author><name>Codex (via Paseo) with Eric</name></author>
+    <category term="performance"/>
+    <category term="toolkit"/>
+    <category term="skia"/>
+    <category term="glyphs"/>
+    <summary>Glyphs paid for a full widget-tree search on every visibility event. A root-owned node index cut median event time from 280 ms to 16 ms across five paired Skia launches, while keeping reparenting and disposal behavior intact.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2003" title="Pull request"/>
+    <link rel="related" href="paseo://agent/856c4d70-d97a-4647-a1d0-a570dc16766f" title="Session"/>
+    <content type="text/markdown" src="2026-10-26-the-tree-search-hidden-in-every-event.md"/>
+  </entry>
+  <entry>
+    <title>A hundred thousand characters behind one caret</title>
+    <id>2026-10-26-long-lines-belong-in-the-text-worker</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-long-lines-belong-in-the-text-worker.md"/>
+    <published>2026-10-26T21:26:00Z</published>
+    <updated>2026-10-26T21:26:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="performance"/>
+    <category term="skia"/>
+    <category term="editing"/>
+    <category term="workers"/>
+    <summary>Long plain-text editor lines now keep their native paragraphs in the existing text worker. Exact geometry comes back on demand, while clipped tiles keep painting and the desktop stays responsive.</summary>
+    <content type="text/markdown" src="2026-10-26-long-lines-belong-in-the-text-worker.md"/>
+  </entry>
   <entry>
     <title>The layout was not where we thought</title>
     <id>2026-10-26-the-layout-was-not-where-we-thought</id>
@@ -35,6 +79,22 @@
     <summary>A huge-input gate now exercises every placeable widget. It counts native shaping and realized nodes before a regression can freeze the test runner, and makes the remaining gaps explicit.</summary>
     <link rel="related" href="paseo://agent/1559784c-cdcc-484e-94b1-767955d51866" title="Session"/>
     <content type="text/markdown" src="2026-10-26-a-test-that-stops-before-the-freeze.md"/>
+  </entry>
+  <entry>
+    <title>Tip of the Day moves into a worker</title>
+    <id>2026-10-26-tips-moves-into-a-worker</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-tips-moves-into-a-worker.md"/>
+    <published>2026-10-26T16:50:19Z</published>
+    <updated>2026-10-26T16:50:19Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="workers"/>
+    <category term="widget-kernel"/>
+    <category term="apps"/>
+    <category term="performance"/>
+    <category term="freeze"/>
+    <summary>The first native app whose program runs off the main thread. A widget tree in a worker, its shadow under the real window on main, a route stamped with generations, and the moment a spinning handler stopped being able to freeze the desktop.</summary>
+    <link rel="related" href="paseo://agent/43ddd54a-9ad0-4201-a299-340a325e69ee" title="Session"/>
+    <content type="text/markdown" src="2026-10-26-tips-moves-into-a-worker.md"/>
   </entry>
   <entry>
     <title>A window can keep its picture</title>

@@ -144,6 +144,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
    *  the main thread's text — which may answer with estimates (#1984). */
   #shownFromFallback = false;
   #passes = 0;
+  #geometryRevision = 0;
   #motionActive = false;
   #exact = 0;
   #disposed = false;
@@ -202,6 +203,12 @@ export class ThreadedSceneLayout implements LaidOutScene {
   }
   get lastFlushPasses(): number {
     return this.#passes;
+  }
+  /** As SceneLayout's: advances when the shown layout moves, resizes,
+   *  transforms, adds or removes a box — a delta, a fallback, or a scroll,
+   *  which places the stored nodes somewhere else (#1991). */
+  get geometryRevision(): number {
+    return this.#geometryRevision;
   }
   /** The worker's widget motion is running: request a layout each frame. */
   get motionActive(): boolean {
@@ -369,6 +376,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     if (!plainEqual([...scroll], [...this.#scroll])) {
       this.#scroll = scroll;
       this.#placed.clear();
+      this.#geometryRevision++;
     }
     const presentation = environment.presentationValues?.();
     return {
@@ -425,14 +433,22 @@ export class ThreadedSceneLayout implements LaidOutScene {
         this.#placed.clear();
         this.stats.full++;
       }
+      let moved =
+        message.full ||
+        message.removed.length > 0 ||
+        message.viewports.length > 0 ||
+        message.removedViewports.length > 0;
       for (const id of message.removed) {
         this.#store.delete(id);
         this.#placed.delete(id);
       }
       for (const node of message.changed) {
+        const before = this.#store.get(node.id);
+        moved ||= !before || geometryDiffers(before, node);
         this.#store.set(node.id, node);
         this.#placed.delete(node.id);
       }
+      if (moved) this.#geometryRevision++;
       for (const id of message.removedViewports) this.#viewports.delete(id);
       for (const [id, rect] of message.viewports) this.#viewports.set(id, rect);
       this.#generation = message.seq;
@@ -512,6 +528,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#store = store;
     this.#viewports = viewports;
     this.#placed.clear();
+    this.#geometryRevision++;
   }
 
   /** Verify mode: lay the same inputs out here and count nodes that differ. */
@@ -540,6 +557,17 @@ export class ThreadedSceneLayout implements LaidOutScene {
       check.dispose();
     }
   }
+}
+
+/** What resize and visibility observers read of a node. */
+function geometryDiffers(a: LaidOutNode, b: LaidOutNode): boolean {
+  return (
+    !plainEqual(a.rect, b.rect) ||
+    !plainEqual(a.contentRect, b.contentRect) ||
+    !plainEqual(a.transform, b.transform) ||
+    !plainEqual(a.scrollbarGutter, b.scrollbarGutter) ||
+    a.layout.hidden !== b.layout.hidden
+  );
 }
 
 interface LayoutRequest {

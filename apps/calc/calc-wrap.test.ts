@@ -74,3 +74,24 @@ test("Calc's form code only wires behaviour", async () => {
   expect(control("keypad").mobile?.gridRowSizes).toBe("1 1 1 1 1");
   expect(serializeProject(parseProject(source))).toBe(source);
 });
+
+test("Calc's looks: bold operators, 18px keys (28px on mobile), the display's padding", async () => {
+  const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
+  const doc = parseProject(source).forms[0]!.doc;
+  const keys = doc.controls.filter((c) => c.name.startsWith("key") && c.name !== "keypad");
+  expect(keys).toHaveLength(19);
+  const bold = keys
+    .filter((c) => String(c.props.font).endsWith(" bold"))
+    .map((c) => c.name)
+    .sort();
+  // Only the four operators and equals carry bold in their Font.
+  expect(bold).toEqual(["keyAdd", "keyDivide", "keyEquals", "keyMultiply", "keySubtract"]);
+  for (const key of keys) {
+    const weight = bold.includes(key.name) ? " bold" : "";
+    expect(key.props.font).toBe(`default 18px${weight}`);
+    expect(key.mobile?.font).toBe(`default 28px${weight}`);
+  }
+  const display = doc.controls.find((c) => c.name === "resultText")!;
+  expect([display.props.padX, display.props.padY]).toEqual([10, 8]);
+  expect([display.mobile?.padX, display.mobile?.padY]).toEqual([20, 18]);
+});

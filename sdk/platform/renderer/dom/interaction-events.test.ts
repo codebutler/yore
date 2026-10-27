@@ -81,7 +81,10 @@ function setup() {
   );
   const dispatch = (type: string, path: unknown[], relatedTarget: unknown = null) => {
     const event = { composedPath: () => path, relatedTarget } as unknown as Event;
-    for (const listener of documentListeners.get(type) ?? []) listener(event);
+    // The document never hears an event whose path was clipped at the shadow
+    // root; the root's own listeners always do.
+    if (path[path.length - 1] !== shadow)
+      for (const listener of documentListeners.get(type) ?? []) listener(event);
     shadow.hear(type, event);
   };
   return { host, shadow, first, second, tracker, events, changes, dispatch };
@@ -96,10 +99,9 @@ test("a focus move inside a shadow root is heard there and keeps the host's ance
   expect(tracker.observe("window").focusWithin).toBe(true);
   changes.length = 0;
   // The move between the two keys: Chromium ends the path at the shadow root,
-  // so the document never sees it.
-  const clipped = [second, shadow];
+  // so only the root hears it.
   dispatch("focusout", [first, shadow], second);
-  dispatch("focusin", clipped, first);
+  dispatch("focusin", [second, shadow], first);
   expect(tracker.observe("first").focused).toBe(false);
   expect(tracker.observe("first").focusVisible).toBe(false);
   expect(tracker.observe("second").focusVisible).toBe(true);
@@ -118,4 +120,25 @@ test("a focus event heard at the document and at its root counts once", () => {
   // re-read it as "no request" and turn the ring on.
   expect(tracker.observe("first").focusVisible).toBe(false);
   expect(changes).toHaveLength(1);
+});
+
+test("without a listener in the root, a clipped focus move is lost (the bug watchRoot fixes)", () => {
+  const { host, shadow, first, second, tracker, dispatch } = setup();
+  dispatch("focusin", [first, shadow, host]);
+  dispatch("focusout", [first, shadow], second);
+  dispatch("focusin", [second, shadow], first);
+  expect(tracker.observe("first").focusVisible).toBe(true);
+  expect(tracker.observe("second").focusVisible).toBe(false);
+});
+
+test("the stop watchRoot returns ends the root's hearing", () => {
+  const { host, shadow, first, second, tracker, events, dispatch } = setup();
+  const stop = events.watchRoot(shadow);
+  dispatch("focusin", [first, shadow, host]);
+  dispatch("focusin", [second, shadow], first);
+  expect(tracker.observe("second").focusVisible).toBe(true);
+  stop();
+  dispatch("focusin", [first, shadow], second);
+  expect(tracker.observe("second").focusVisible).toBe(true);
+  expect(tracker.observe("first").focusVisible).toBe(false);
 });

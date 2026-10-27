@@ -3,10 +3,14 @@
 // selectors; now it observes the same events the browser would match them
 // from, and resolves the looks with `resolveWidgetStyle` as Skia does.
 //
-// Capture listeners on the document see every event, shadow roots included:
-// `composedPath()` reaches into the open roots window bodies use. Each path
-// is mapped to widgets, innermost first; elements that are no widget are
-// skipped.
+// Capture listeners on the document see most events, shadow roots included:
+// `composedPath()` reaches into the open roots window bodies use. Not all:
+// an event with a `relatedTarget` that sits in the same shadow root is clipped
+// at that root (see `fullPath`), so a focus move between two elements of a
+// window body is invisible to the document. `watchRoot` listens for focus
+// inside each such root as well (hover is recovered by the pointermove
+// re-read below). Each path is mapped to widgets, innermost first; elements
+// that are no widget are skipped.
 
 import { type InteractionTracker } from "../interaction-tracker.ts";
 
@@ -40,8 +44,10 @@ const TEXT_INPUT_TYPES = new Set([
 /** The event's composed path, continued past a shadow root it was clipped
  *  at. Chromium (and the DOM spec) end the path of an event that carries a
  *  `relatedTarget` at the shadow root the target shares with it: a focus move
- *  between two elements of one window body never reaches the document, and
- *  nor does a `pointerover` between two of its widgets. The ancestors still
+ *  between two elements of one window body never reaches the document (the
+ *  same clipping hits a `pointerover` between two of its widgets; hover is
+ *  recovered by the pointermove re-read, only focus gets a listener in the
+ *  root, `watchRoot`). The ancestors still
  *  matter to the tracker (`focusWithin` of the window, hover of its frame),
  *  so the path is walked on through the hosts. */
 function fullPath(event: Event): EventTarget[] {

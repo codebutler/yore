@@ -1446,7 +1446,15 @@ function restyle(attachment: Attachment): void {
     attachment.resolvedLayout = nextLayout;
   }
   const paintChanges = styleChanges(attachment.resolvedPaint, elementPaint, PAINT_GROUPS);
-  if (paintChanges && focusDebug())
+  if (
+    paintChanges &&
+    focusDebug() &&
+    (context.focused ||
+      "outline" in paintChanges.set ||
+      "outline" in paintChanges.removed ||
+      "shadow" in paintChanges.set ||
+      "shadow" in paintChanges.removed)
+  )
     console.debug(
       "[dom-focus] restyle",
       `${attachment.kind}#${attachment.id}`,

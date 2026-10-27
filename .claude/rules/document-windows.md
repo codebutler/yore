@@ -86,9 +86,10 @@ whole job is to install a history whose steps carry names:
 `editorHistory()` over an editor's own stack, via `setWindowHistory`.
 
 - The **History** command (`doc.history`) appears for any history with
-  `timeline()`. Apps with a toolbar add one `clock` button calling
-  `showDocumentHistory(win)`; apps with dock panels host it as a dock panel and
-  register `setDocumentHistoryHost`. Never build a second history UI.
+  `timeline()`; the palette's Document section lists it, and a user may put it
+  on a toolbar with Customize Toolbar… (a default toolbar holds no `doc.*`
+  command). Apps with dock panels host the panel as a dock panel and register
+  `setDocumentHistoryHost`. Never build a second history UI.
 - The floating panel is a D2 tool window owned by the document window: above
   it, hidden while it is minimized/hidden, destroyed with it, moved with it.
 - Restore (panel) and Revert to ▸ (`doc.revert`) are the same path and record ONE

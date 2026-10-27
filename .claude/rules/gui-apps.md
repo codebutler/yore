@@ -196,6 +196,22 @@ tooltip and the key hint. Never declare an action separately for its button,
 its menu row and its key. A labeled `cx.action` is a command; an unlabeled one
 stays a key binding.
 
+**Choosing a command's chord.** Never bind a bare Alt+letter chord (Option on
+a Mac types a character with it — ⌥E is ´ — so the command would steal typed
+text). An app command on a chord an editor uses itself (⌘F, ⌘B, ⌘/…) takes
+that chord FROM the editor: a focused text widget keeps only the standard
+editing chords (⌘C/X/V/A/Z, ⇧⌘Z) for itself (`claimEditingKeys`), so any other
+chord the window binds runs the window's command first. Pick a chord the
+focused editors do not use, or make the command the editor's own.
+
+**System commands are the window system's.** The window system registers its
+commands (`window.*`, `edit.*`, `toolbar.*`, `doc.*`) with
+`windowSystem(win).addCommand`, so no content generation takes them away: a
+view rebuilt in place (the dev loop's hot rebuild) keeps every one, those
+added while the view was live included (a document's History once its history
+arrives, Move to Desktop once the desktops start). An app's `addCommand`
+during its view's build leaves with that view.
+
 **The title opens the Command Palette.** Every window's title (and
 ⌘/Ctrl+Shift+P, the Window command `window.command-palette`) opens it, hung
 under the title; `window.openCommandPalette({ query?, anchor? })` opens it from
@@ -204,8 +220,12 @@ document window keeps its icon; double-click renames a document and rolls up a
 plain window. The curated empty view is, in order: **Document** (`edit.undo`/
 `edit.redo` + the `doc.*` commands, document windows only), **the app's title
 list**, the legacy bridge (below), **Toolbar**, **Window**, then **All Commands
-▸** when those leave a command out. Typing searches every command ("Parent ▸
-Child"), disabled ones dimmed and inert, toggles checked. Submenus, All
+▸** when those leave out a command other than an `edit.*` one (those are
+always a search away, so Calc shows no All Commands row). The curated view
+chooses no row: Enter does nothing until the user types (which chooses the
+best match) or arrows, so an accidental Enter never runs Undo. Typing searches
+every command ("Parent ▸ Child"), disabled ones dimmed and inert, toggles
+checked. Submenus, All
 Commands and a legacy submenu push a list with a back row (→/Enter open, ←/
 Backspace on an empty field go back, Escape closes). Picking closes the
 palette, gives the focus back, then runs the command. Other searches are
@@ -214,7 +234,11 @@ placeholder).items(rows).onPick(…))` — a query starting with the prefix
 searches its items (Wrench's symbols are one). The lists are pure values
 (`sdk/gui/internal/palette-model.ts`); the widget is
 `sdk/gui/internal/widgets/command-palette.ts`. A data submenu (Recents, Revert
-to) is `noPalette: true` so search does not walk it.
+to) is `noPalette: true` so search does not walk it. A command whose
+submenu is a `Menu` is not walked by search either: Wrench's Edit ▸, Code ▸,
+Debug ▸, Format ▸ and View ▸ are such commands, each a `liveMenu` of its
+group's existing commands' `menuItem()`s, so a search finds every command
+once.
 
 **`window.titleCommands(entries)` is where an app's own commands go** — Print…,
 Options…, Help…, YoreLink…, Word Wrap, Card ▸, Start. An entry is a command id
@@ -224,7 +248,9 @@ is no hook for appending rows, so the junk drawer cannot come back.
 **System commands the app does not declare:** `window.*` on every window
 (Minimize, Maximize/Restore, Roll Up, Tile ▸, Move to Desktop ▸, Close — the
 same list the Maximize button's and the titlebar's right-click menus draw);
-`toolbar.show`/`toolbar.customize`; `edit.undo`, `edit.redo`, `edit.cut`,
+`toolbar.show`/`toolbar.customize` on a window that declared a toolbar
+(`window.toolbar`, even an empty one — never otherwise, in the palette or the
+titlebar's right-click menu); `edit.undo`, `edit.redo`, `edit.cut`,
 `edit.copy`, `edit.paste`, `edit.select-all`, routed by focus (the focused
 widget, or its nearest ancestor that declares `editOperations`/
 `bindEditOperations`/`onEditCommand`, performs them; a focused field owns its
@@ -239,7 +265,8 @@ window system draws under the titlebar; an app places no toolbar widget for it.
 `new ToolbarItem(id, label)` widgets registered with
 `window.addToolbarItem(item)`. It is drawn only while it holds an item and the
 user has not hidden it, so an app with nothing to put there (Calc, Brush) has
-no strip. The user customizes it from the strip's or titlebar's right-click
+no strip; Text declares an empty one (`[]`), so a fresh profile has none but
+Customize Toolbar… can fill it. The user customizes it from the strip's or titlebar's right-click
 menu or the palette (Customize Toolbar…): any command can be placed, including
 Undo, Print and Help, and the arrangement, label style and hidden flag are saved
 per app and toolbar id (`window.setToolbarEntries/Labels/Hidden` drive the same

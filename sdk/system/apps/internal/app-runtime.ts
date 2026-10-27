@@ -2,6 +2,8 @@ import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { spawnAppWorker, type AppWorkerHandle } from "./worker/app-worker-client.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
+import { APP_WORKER_DEBUG } from "../../../gui/internal/app-worker-protocol.ts";
 
 /** Set to "0" to run worker apps on the main thread (the measurement control). */
 export const WORKER_APPS_FLAG = "yore.apps.workerApps";
@@ -690,7 +692,9 @@ export function createAppRuntime({
   // The A/B control (§ 8.5): `localStorage["yore.apps.workerApps"]="0"` runs
   // every worker app on main, so the same interaction can be measured both
   // ways on one build.
-  const workerAppsEnabled = () => readLocalStorage(WORKER_APPS_FLAG) !== "0";
+  const workerAppsEnabled = (id: string, entry: AppManifest) =>
+    readLocalStorage(WORKER_APPS_FLAG) !== "0" &&
+    (!entry.workerOptIn || readLocalStorage(`yore.apps.workerOptIn.${id}`) === "1");
 
   // A worker app's module is a stub whose create() returns the proxy
   // instance; the worker itself imports the real entry (#1973 § 7.1). The
@@ -782,7 +786,7 @@ export function createAppRuntime({
       try {
         const module = await raceOperation(
           operation,
-          entry.worker && workerAppsEnabled()
+          entry.worker && workerAppsEnabled(id, entry)
             ? spawnWorkerModule(id, entry.worker, rec)
             : (rec.module ?? developmentModules.get(id) ?? entry.module()),
         );
@@ -1111,7 +1115,11 @@ export function createAppRuntime({
   // giving up on the in-place rebuild (see below).
   const REBUILD_SETTLE_MS = 5000;
 
-  async function replaceAppModuleForDevelopment(id: string, nextModule: AppModule) {
+  async function replaceAppModuleForDevelopment(
+    id: string,
+    nextModule: AppModule,
+    workerEntry?: string,
+  ) {
     assertLive();
     const entry = APPS[id];
     if (!entry) return false;
@@ -1165,10 +1173,84 @@ export function createAppRuntime({
     try {
       const windows = appWindows(id);
       const previous = rec.instance;
-      // A worker app's program is not on this thread: its edit is a fresh
-      // worker from the entry URL (§ 7.6, first cut), into a new frame at the
-      // old one's place.
       const workerApp = rec.worker !== null;
+
+      // A singleton worker app can prepare its replacement while the old
+      // shadow remains visible. The new worker mounts against the cached
+      // semantic frame, but its patches stay staged until show() has built
+      // the view. Swap the two shadows in one task; the frame itself never
+      // moves or loses its minimized/stacking state (§ 7.6).
+      if (
+        workerApp &&
+        entry.worker &&
+        rec.worker!.handoffEligible &&
+        windows.length === 1 &&
+        windowSystem(windows[0]!).instanceKey() == null &&
+        rec.tray.size === 0
+      ) {
+        const frame = windows[0]!;
+        const oldWorker = rec.worker!;
+        let replacement: AppWorkerHandle | null = null;
+        const waitForStage = <T>(promise: Promise<T>, phase: string): Promise<T> =>
+          raceOperation(
+            runtimeOperation,
+            Promise.race([
+              promise,
+              delayOperation(REBUILD_SETTLE_MS).then(() => {
+                throw new Error(`${id}'s replacement worker did not finish ${phase}`);
+              }),
+            ]),
+          );
+        try {
+          replacement = spawnAppWorker({
+            app: id,
+            label: entry.label,
+            entry: workerEntry ?? entry.worker,
+            context: rec.factoryContext,
+            handoffWindow: frame,
+            current: () => recordScopeCurrent(rec) && rec.worker === replacement,
+            apps: { quitApp, killApp, openApp, isAppWindowVisible },
+            onDeath: (error) => {
+              if (processes.get(id) !== rec || rec.worker !== replacement) return;
+              console.error("[registry] replacement app worker died:", id, error);
+              rec.worker = null;
+              discardRecord(id, rec);
+            },
+          });
+          flagLog(APP_WORKER_DEBUG, "apps-worker", "hmr staged", id, workerEntry);
+          await waitForStage(replacement.ready, "create()");
+          assertCurrent();
+          if (rec.worker !== oldWorker) throw new AppRuntimeStaleOperationError(id);
+          const next = replacement.module.create!(rec.factoryContext);
+          await waitForStage(Promise.resolve(next.show?.()), "show()");
+          assertCurrent();
+          if (rec.worker !== oldWorker) throw new AppRuntimeStaleOperationError(id);
+          oldWorker.retireForHandoff(frame);
+          replacement.activateHandoff();
+          rec.worker = replacement;
+          rec.module = replacement.module;
+          rec.instance = next;
+          notifyProcessesChanged();
+          flagLog(APP_WORKER_DEBUG, "apps-worker", "hmr swapped", id);
+          void (async () => {
+            try {
+              await previous.onQuit?.();
+            } catch (error) {
+              console.error(`[hmr] ${id}: old worker onQuit failed:`, error);
+            } finally {
+              await oldWorker.terminate();
+              flagLog(APP_WORKER_DEBUG, "apps-worker", "hmr retired old worker", id);
+            }
+          })();
+          return true;
+        } catch (error) {
+          flagLog(APP_WORKER_DEBUG, "apps-worker", "hmr handoff failed", id, String(error));
+          if (replacement) await replacement.terminate();
+          // The original relaunch path below can rebuild a singleton even if
+          // staging failed or activation retired part of the old shadow.
+          assertCurrent();
+        }
+      }
 
       // Document instance windows (Text, Page, Sheet, Brush — anything mounted
       // with `instanceKey` + `document:`): the window's instanceKey is the file's
@@ -1321,7 +1403,12 @@ export function createAppRuntime({
       }
 
       const wasVisible = windows.some((win) => !windowSystem(win).frameState().minimized);
-      const frameRect = windows[0]?.frame() ?? null;
+      let frameRect: ReturnType<Window["frame"]> | null = null;
+      try {
+        frameRect = windows[0]?.frame() ?? null;
+      } catch {
+        // A headless renderer may have no frame geometry to restore.
+      }
       const hadAppFootprint = windows.length > 0 || rec.tray.size > 0;
       const wasVisualActive = VISUAL_KINDS.has(entry.kind) && Boolean(rec.instance.isActive?.());
 

@@ -163,6 +163,9 @@ export interface AppManifest {
    *  window, layout, paint and input. The module is imported by URL, so
    *  `module` stays the main-thread (and dev-loop) entry. */
   worker?: string;
+  /** Keep this migration on main unless the developer explicitly enables
+   * `yore.apps.workerOptIn.<app-id>`; the global workerApps=0 still wins. */
+  workerOptIn?: boolean;
   opens?: string[];
   openMimes?: string[];
   openExts?: string[];

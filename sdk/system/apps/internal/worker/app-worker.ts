@@ -17,9 +17,11 @@ import { bindMobileHost } from "../../../../platform/mobile.ts";
 import { setShortcutPlatform } from "../../../../gui/shortcuts.ts";
 import {
   APP_WORKER_DEBUG,
+  APP_WORKER_TRACE_DEBUG,
   wallMs,
   type FrameMirror,
   type InitEnvironment,
+  type InputRoundTrace,
   type MainMessage,
   type Unsequenced,
   type WindowRef,
@@ -28,6 +30,10 @@ import {
 import { RemoteRoot } from "../../../../gui/internal/remote-root.ts";
 import { Window } from "../../../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
+import {
+  createSyncRectRead,
+  waitForSyncRectRead,
+} from "../../../../gui/internal/app-worker-sync-read.ts";
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
 import type { Dispose } from "../../../../gui/widget-kernel.ts";
 import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
@@ -42,6 +48,7 @@ import type {
 } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
+import { deliverWorkerInput } from "./app-worker-input.ts";
 
 const scope = self as unknown as {
   postMessage(message: WorkerMessage): void;
@@ -52,9 +59,15 @@ const scope = self as unknown as {
 
 let seq = 0;
 let debug = false;
+let traceEnabled = false;
+let currentTrace: Omit<InputRoundTrace, "flushAt"> | null = null;
 const post = (message: Unsequenced<WorkerMessage>): number => {
   const next = ++seq;
-  scope.postMessage({ ...message, seq: next } as WorkerMessage);
+  const full =
+    message.kind === "patches" && currentTrace
+      ? { ...message, seq: next, trace: { ...currentTrace, flushAt: wallMs() } }
+      : { ...message, seq: next };
+  scope.postMessage(full as WorkerMessage);
   return next;
 };
 const dbg = (...values: unknown[]): void => {
@@ -120,7 +133,16 @@ function remoteWindowContext(appId: string): AppWindowContext {
           titleMenu: manifest.titleMenu,
         },
       });
-      const root = new RemoteRoot(win, { window: reply.ref, post, mirror: reply.mirror });
+      const root = new RemoteRoot(win, {
+        window: reply.ref,
+        post,
+        mirror: reply.mirror,
+        measure: (command) => {
+          const sync = createSyncRectRead();
+          post({ kind: "command", window: reply.ref, command, sync });
+          return waitForSyncRectRead(sync);
+        },
+      });
       const remote: RemoteWindow = {
         ref: reply.ref,
         window: win,
@@ -325,6 +347,9 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   debug = message.environment.storage.some(
     ([key, value]) => key === APP_WORKER_DEBUG && value === "1",
   );
+  traceEnabled = message.environment.storage.some(
+    ([key, value]) => key === APP_WORKER_TRACE_DEBUG && value === "1",
+  );
   const context = remoteContext(message.app, message.environment.vfsMethods);
   bindSeams(message.environment, context);
   const started = performance.now();
@@ -381,12 +406,25 @@ function handleMessage(message: MainMessage): void {
       else waiting.resolve(message.result);
       return;
     }
-    case "event": {
+    case "events": {
       const remote = windows.get(message.window);
       const started = wallMs();
       let response: WidgetEventResponse = { type: "ignored" };
-      if (remote) response = remote.root.deliverEvent(message.event, message.route);
-      remote?.root.flush();
+      currentTrace =
+        traceEnabled && message.trace
+          ? { round: message.seq, ...message.trace, workerAt: started }
+          : null;
+      try {
+        if (remote)
+          for (const { event, route } of message.events)
+            response = deliverWorkerInput(
+              () => remote.root.deliverEvent(event, route),
+              (error) => console.warn("[apps-worker] input handler aborted", error),
+            );
+        remote?.root.flush();
+      } finally {
+        currentTrace = null;
+      }
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;
     }
@@ -394,7 +432,11 @@ function handleMessage(message: MainMessage): void {
       const remote = windows.get(message.window);
       const started = wallMs();
       let response: WidgetEventResponse = { type: "ignored" };
-      if (remote) response = remote.root.deliverWindowKey(message.sample);
+      if (remote)
+        response = deliverWorkerInput(
+          () => remote.root.deliverWindowKey(message.sample),
+          (error) => console.warn("[apps-worker] window key handler aborted", error),
+        );
       remote?.root.flush();
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;

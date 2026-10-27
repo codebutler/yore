@@ -284,8 +284,11 @@ type MainMessage =
   // An immutable widget event, posted ONCE per kernel dispatch with the route
   // main captured (root → target) and each node's attachment generation; the
   // worker propagates it along its own tree (§ 2.2, § 3).
-  | { seq: number; kind: "event"; window: WindowRef; event: WidgetEvent;
-      route: readonly { id: WidgetId; generation: number }[]; serial?: number }
+  | { seq: number; kind: "events"; window: WindowRef;
+      events: readonly { event: WidgetEvent;
+        route: readonly { id: WidgetId; generation: number }[] }[] }
+  // One task's events travel together (§ 13): the worker delivers each in
+  // order and flushes once.
   // Accepted control state, from main's controllers, before any event it
   // caused (§ 4.5): a checkbox toggled by its native peer, its radio peers.
   | { seq: number; kind: "control"; window: WindowRef; revision: number;
@@ -335,18 +338,22 @@ The 17 command sites in `widget-kernel.ts` and the 16 frame-command sites in
 | Kind | Commands | In the worker |
 |---|---|---|
 | fire-and-forget | `focus`, `blur`, `activate`, `scroll-to`, `scroll-to-end`, `scroll-into-view`, `print`, `set-text-selection`, `write-clipboard`, `capture-pointer`, `release-pointer`, every `set-*` frame command, `move-to`, `detach` | posted; `{ type: "none" }` returned at once |
-| reads | `measure`, `measure-layout`, `scroll-metrics`, `read-text-selection`, `read-frame`, `read-authored-geometry` | **answered from the mirror**: the last `onResize` sample for a widget, the last `configure` for the frame, the last `scroll` event for a scroller, the last `code-editor-selection` / `rich-text-selection` for a selection |
+| live geometry reads | `measure`, `measure-layout` | a synchronous worker → main command with one SharedArrayBuffer status word and six doubles; main measures the current shadow and wakes the worker, or answers `none` if the node is gone |
+| other reads | `scroll-metrics`, `read-text-selection`, `read-frame`, `read-authored-geometry` | `read-frame` uses the accepted frame mirror; the others still answer `none` until a migrated app needs them |
 
-This is the one app-visible semantic change of the cut: a measurement read
-in the worker is as fresh as the last event, never a forced synchronous
-layout. `MountedRoot.command()` today flushes and reads the realized tree
-(`widget-kernel.ts:3433`). 29 call sites in 12 apps read `.measure(` /
-`measureLayout(` / `.rect()` (`apps/glyphs/view.ts`, `apps/page/float.ts`,
-`apps/wrench/view.ts`, `apps/amp/*`, the engine hosts). The migration of each
-app audits those: most follow an `onResize` already. A read that needs the
-realized value after a mutation the same turn uses the `whenReady`-shaped
-async form (`sdk/gui` gains `measureAsync()` only if a migrated caller proves
-the need; none of the first targets do).
+`MountedRoot.command()` flushes and reads the realized tree. The worker does
+the same: it flushes its pending patches, then waits on its own thread while
+main measures the current shadow. Main never waits. A first gesture read
+cannot return a fabricated zero rect; moves and scrolls cannot leave stale
+position in a cache; `measure()` does not subscribe the node to `resize` or
+change which handlers run. The wait is bounded at 5 s and an unavailable node
+throws. During delivered input, the worker catches that failure per event,
+warns, acknowledges the batch and keeps the app alive; the gesture aborts.
+During staged `show()`, the failure rejects handoff and takes the relaunch path.
+The exceptional SAB is only a reply cell for this synchronous
+API; patches, events and service calls still use ordered messages. 29 call
+sites in 12 apps read `.measure(` / `measureLayout(` / `.rect()` (`apps/glyphs/view.ts`,
+`apps/page/float.ts`, `apps/wrench/view.ts`, `apps/amp/*`, the engine hosts).
 
 ### 4.5 Accepted control state is main's, and it flows back unconditionally
 
@@ -622,27 +629,34 @@ importers (`docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md`
 § 2.1); `shell/dev-hmr.ts` hands the re-imported module to
 `replaceAppModuleForDevelopment` (`app-runtime.ts:1062`). For a worker app:
 
-- **First cut — respawn.** `replaceAppModuleForDevelopment` takes the entry
-  URL instead of a module namespace, spawns a new worker from
-  `<entry>?yore-hmr-entry=<rev>` (Vite serves to workers), runs the hot path's
-  three steps across the two workers — `release(window)` on the old worker
-  (old `onQuit`, drop its shadow subtree generation), swap `rec.worker`, then
-  `adopt(window)` on the new worker (new generation, `build`, `onShow`) into
-  the **same frame**. The frame rect, z-order and minimized state are main's
-  and never move. The old worker is terminated after its release acks; its
-  epoch is retired first (§ 3), so a patch or a service call it posts after
-  the swap is dropped, and a held default it owed lapses. The
-  cost is a worker spawn: 2 ms median under Bun (§ 8.3), to be measured in the
-  browser; the Wren VM's 26 ms is wasm boot and not comparable.
+- **First cut — two-worker handoff (#2013).** The Vite client passes its
+  versioned entry URL alongside the re-imported module. For a worker app
+  with one live singleton window and no tray footprint, the registry starts
+  a second worker while the old one remains visible. The new worker's
+  `windows.mount` binds to that same semantic frame without calling the
+  mount adapter again; its patches, frame commands and keymap are staged.
+  After its `show()` settles, main retires the old shadow and replays the
+  staged updates under the frame in one task, then publishes `rec.worker`.
+  The old `onQuit` has a bounded receipt and the old worker is terminated
+  afterward. Its late window calls cannot hide or close the adopted frame,
+  and calls by app id are refused by the generation fence (§ 7.3). The
+  frame's rect, stacking and minimized state never move. A staged `measure()`
+  has no mounted shadow to read, so it receives `none`: if `show()` needs that
+  read, handoff fails and takes the existing singleton relaunch path. A
+  replacement that fails before or during activation also takes that path.
+  An `onClose` callback prevents adoption because its closure belongs to the
+  old worker. An app whose view loads data after construction
+  must keep `show()` pending until its first usable tree exists; Glyphs
+  now awaits its icon corpus in `onShow` for that reason.
 - **Later — in-worker swap.** The worker itself re-imports the entry and runs
   `release` / `adopt` on its own node tree, so module-level store state
   survives as it does today. That is the `development` seam's current
   contract (`toolkit-app.ts`, `development.owns/release/adopt`) moved inside
   the worker, and it is the follow-up once the respawn path is proven.
-- The fallback (teardown + relaunch with the frame rect restored) applies to
-  worker apps the same way; the document-window rebuild
-  (`releaseInstanceWindowForDevelopment`) needs the instance-window RPCs first
-  and is out of scope for the first targets.
+- Multi-window, instance-keyed and tray-resident worker apps still take the
+  fallback (teardown + relaunch, or a page reload when their state cannot be
+  replayed). The document-window rebuild
+  (`releaseInstanceWindowForDevelopment`) needs the instance-window RPCs.
 
 ## 8. Measurement plan
 
@@ -661,13 +675,22 @@ frame-clock stalls (`localStorage["yore.canvas.clockDebug"]="1"` →
 
 | Quantity | Budget |
 |---|---|
-| added latency of the worker hop, per update, ≤ 40-patch batch | ≤ 1 ms median, ≤ 3 ms p95 (idle machine) |
+| added click → update latency over the same view on main | ≤ 1.5 ms median, ≤ 4 ms p95 (quiet host, `uptime` < 10) |
 | input → paint, end to end | p95 within one display frame (16.7 ms at 60 Hz) |
 | main's `apply` for a migrated app's typical batch | no long task (≥ 50 ms) attributable to it; no new frame-clock stall |
 | a 2 000-widget first mount | ≤ 10 ms transfer + the renderer's existing mount cost |
 
 Real batches are small: the Tips trace in § 8.3 shows 1–40 patches per flush,
 with the taskbar clock's 5-patch batch once a second as the steady state.
+The click budget uses the worker cost already shipped by Wrench `.wap` apps:
+in 100 adjacent, ABBA-ordered Skia/SwiftShader pairs on a visible Chrome 155
+page (10 cores, dpr 1, four batches, each starting at `uptime` < 10), Wren
+Calc `=` added **0.99 ms median / 3.62 ms p95** over the same native Calc view
+on main. Tips Next added **1.14 / 3.67 ms** with the same method and renderer.
+Both fall within this budget; neither run had a main long task. DOM controls,
+per-batch host loads and the exact-content probe are in § 15. This is a
+click → update gate; the separately listed input → paint and main-task gates
+still apply.
 
 ### 8.3 Prototype measurements (this machine, 2026-10-26)
 
@@ -720,9 +743,10 @@ with the environment (renderer, GL backend, cores, dpr, load). This mirrors
 
 ## 9. Risks
 
-- **Reads become mirrors** (§ 4.4). An app that measures after mutating in
-  the same turn reads the old size. Mitigation: the audit per migrated app;
-  `measureAsync` only if proven needed.
+- **A live geometry read blocks its own worker** (§ 4.4). A main-thread stall
+  can delay it for up to 5 s, but the desktop remains responsive and no
+  fabricated rectangle reaches gesture code. Other unproxied reads still
+  fail by name until a migrated app needs them.
 - **Hold-and-replay on DOM is narrow** (§ 5.2). Apps that `preventDefault`
   field keys cannot migrate on DOM until `editingExecutor` is `shared` there.
   Mitigation: order (§ 10); the decision is explicit and separate.
@@ -731,10 +755,11 @@ with the environment (renderer, GL backend, cores, dpr, load). This mirrors
   plausible early case (hundreds, windowed). Measured per app in the A/B.
 - **Over-consume from a stale keymap** (§ 5.3). Bounded by shipping the
   action set with the bindings.
-- **Latency under load.** The measured hop is tens of microseconds idle and a
-  few milliseconds under a load average of 25. A worker app will feel a loaded
-  machine slightly more than a main one; the budget is per frame, so this is
-  acceptable, and the instrument shows it.
+- **Latency under load.** The idle microbenchmark does not predict Skia click
+  latency. Glyphs still adds about 15 ms at p50 and 20 ms at p95 versus main
+  in quiet-host 100-click pairs (§ 13), exceeding the ≤1.5 / ≤4 ms budget.
+  Worker mode stays opt-in while the renderer scheduling question in § 15
+  remains open.
 - **Transferables and object URLs.** A `readURL` string minted on main must be
   revoked on main; the VFS owns that lifecycle already.
 - **Worker import graph.** `sdk/gui/toolkit.ts` and the app's modules load in
@@ -744,8 +769,9 @@ with the environment (renderer, GL backend, cores, dpr, load). This mirrors
   browser realization imports" check) generalizes into a per-app gate that
   the worker runtime enforces by actually importing the entry in a worker in
   `bun test`.
-- **Two-worker HMR window.** Between release and adopt the window is empty for
-  one spawn; the respawn path is the first cut, the in-worker swap the fix.
+- **Two-worker HMR window.** Staged shadow adoption keeps a singleton's frame
+  and content visible during replacement; the next cut is an in-worker swap
+  that also preserves the app's process state.
 
 ## 10. Migration order, and what stays on main
 
@@ -789,6 +815,73 @@ Order by downstream leverage and by which sync hooks an app uses:
   watchdog;
 - `apps/cam` (camera is a system service) and `apps/butler` until its model
   loader's Cache API use is proxied — both are candidates later, not blockers.
+
+### Registered native-app disposition (2026-10-27)
+
+The list below makes the decision for **every app named in the migration order**
+explicit. “Main for now” means the app remains registered without
+`manifest.worker`; enabling that flag today would run it against a service or
+window capability the worker process does not proxy. These are concrete
+migration prerequisites, not exceptions silently accepted by the worker.
+Tips runs in its worker by default under the § 8.2 precedent budget. Glyphs
+retains a worker entry for opt-in testing with
+`localStorage["yore.apps.workerOptIn.glyphs"]="1"` until its Skia click
+budget passes. Native Calc is only the protocol test harness:
+the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
+
+| App | Decision and reason |
+| --- | --- |
+| Settings: Screensaver | Main for now — its screensaver service and icon/environment settings are read through main-side modules, not worker context proxies. |
+| Settings: Packages | Main for now — package install state and its dialogs have no worker service bridge. |
+| Settings: Security | Main for now — scripting permission state is supplied by `system/scripting.ts`, outside the worker service set. |
+| Settings: Speech | Main for now — speech playback and notification services have no worker proxy. |
+| Settings: Display | Main for now — appearance/typography settings and confirmation dialogs have no worker proxy. |
+| Settings: Sync | Main for now — sync state and invitation dialogs have no worker proxy. |
+| Settings: Network | Main for now — it edits live VNet/proxy configuration and subscribes to the system bus, neither mirrored into workers. |
+| Settings: YoreNet | Main for now — YoreNet, sharing, remote desktop, clipboard, web server and bus state are main-owned and unproxied. |
+| Cards | Main for now — contacts and presence updates arrive over the system bus; the worker has no contacts/presence mirror. |
+| Mail | Main for now — the mail/identity store, tray, dialogs and bus subscriptions have no worker bindings. |
+| Calendar | Main for now — its invitation/mail flow, tray and bus subscriptions need the same unproxied services as Mail. |
+| Beacon | Main for now — Rooms/YoreNet peer state, identity keys and tray ownership are not supplied through worker services. |
+| Usage | Main for now — its scanner dynamically imports the main VFS singleton (`system/files.ts`) rather than the worker's `context.vfs`; its chart also uses the canvas-painter-worker surface. |
+| Help | Main for now — it reads the main VFS, preferences and scripting dictionary directly, without worker-context equivalents. |
+| Omnia | Main for now — its catalog flow calls the main package manager and VFS directly; package operations are not proxied. |
+| Atlas | Main for now — package installation and dialogs are main services without worker proxies. |
+| Viewer | Main for now — PDF/file-follow windows use document/window chrome that needs the instance-window RPCs. |
+| Text | Main for now — document windows and the live Y.Doc collaboration/editor session need instance-window and editing RPCs. |
+| Page | Main for now — document windows and rich-text paste/link policy need the instance-window RPCs and the § 5.1 editing route. |
+| Sheet | Main for now — document windows and the live Y.Doc model binding need instance-window and collaboration RPCs. |
+| Slide | Main for now — document windows, collaboration and audio playback need window, Y.Doc and audio proxies. |
+| Brush | Main for now — document windows, DesignSurface and live Y.Doc binding need window, design and collaboration bridges. |
+| Burst | Main for now — document windows, CodeEditor and live Y.Doc binding need instance-window and editing/collaboration bridges. |
+| Scribe | Main for now — its document/instance windows and scripting runtime have no worker bridge. |
+| Wrench | Main for now — document/editor windows, CodeEditor, collaboration and scripting/compile services need multiple unimplemented worker bridges. Its hosted `.wap` apps already run in their own VM worker. |
+
+The apps explicitly excluded above also have individual reasons:
+
+| App | Main-side reason |
+| --- | --- |
+| Filer | It is shell file-manager policy, including native window and icon chrome. |
+| Terminal | Its `TerminalSurface` is a main-only renderer capability. |
+| DOOM | Its guest engine is already isolated; main owns canvas transfer, input and audio service. |
+| ScummVM | Its guest engine is already isolated; main owns canvas transfer and input. |
+| TIC-80 | Its guest engine is already isolated; main owns its canvas and input bridge. |
+| WASM-4 | Its guest engine is already isolated; main owns its canvas and input bridge. |
+| Flash | Its guest engine is already isolated; main owns its canvas and input bridge. |
+| Retro | Its guest engine is already isolated; main owns its canvas and input bridge. |
+| DOSBox | Its guest engine is already isolated; main owns canvas transfer and input. |
+| Wine | Its guest engine is already isolated; main owns canvas transfer and host calls. |
+| Executor | Its guest engine is already isolated; main owns canvas transfer and input. |
+| Machines | Its emulators are already isolated; main owns canvas transfer and SAB servicing. |
+| Linux | Its guest engine is already isolated; main owns canvas transfer and input. |
+| ClassiCube | Its game engine is already isolated; main owns canvas transfer and pointer lock. |
+| Tux Racer | Its game engine is already isolated; main owns canvas transfer and pointer lock. |
+| Cam | The camera is a main-owned system service without a worker capability. |
+| Butler | Package installation, tray, speech, awareness and its secondary window need main-only services or multi-window handoff. |
+
+Wallpaper and saver manifests use `desktopVisual`'s existing painting worker;
+their main pieces are the obstacle mask and key policy. Wrench-hosted `.wap`
+apps already have VM-worker isolation. Neither group needs a second app worker.
 
 ## 11. The first migration: Tips, with native Calc as the harness
 
@@ -895,11 +988,11 @@ The protocol and the migration landed as designed, with these findings:
   `measure` / `measure-layout` / `scroll-metrics` / `read-text-selection`
   return `none` and trace under the debug flag; `read-frame` answers from
   the frame mirror. No first target measures.
-- **HMR is the relaunch fallback** (§ 7.6's first cut without the two-worker
-  handoff): a worker app's edit quits it and launches a fresh worker from
-  the entry URL into a frame at the old one's place. Verified under `bun run
-  dev` once the Vite plugin's `APP_TABLE` regex was fixed to match the
-  frozen table (it had reached no entry for any app).
+- **HMR began as the relaunch fallback**: a worker app's edit quit it and
+  launched a fresh worker into a new frame at the old one's place. It was
+  verified under `bun run dev` after the Vite plugin's `APP_TABLE` regex was
+  fixed to match the frozen table. The two-worker handoff in § 7.6 now keeps
+  a singleton frame and its old view visible while the new worker prepares.
 - **Not Responding is the typed frame state** #1986 added (`notResponding`
   on `WindowFrameProjectionState`), set on every window of the app by the
   worker watchdog and rendered by the frame ("(Not Responding)" in the
@@ -955,8 +1048,414 @@ The protocol and the migration landed as designed, with these findings:
   had matched (2.0 against 2.1). Skia is therefore still outside § 8.2 by
   ~2 ms at the median, frame-bound: the press schedules a frame and the
   reply, 0.3 ms behind, waits it out when the frame runs first.
+- **One task's relayed events travel as one message (Glyphs, #2013).** The
+  second app has 2,477 tiles, each with a visibility observer. Relaying
+  every event as its own message made opening the window ~5,000 messages
+  (2,484 `event`, each answered by a one-patch batch and an ack) and a hop
+  of 939 ms median. The `event` message is now `events`: main collects the
+  events it dispatches in one task and posts them together; the worker
+  delivers each along its tree in order and flushes once. The batch
+  boundary is a message port's task, not a microtask: the browser runs a
+  microtask checkpoint after every callback, so a microtask flush ran
+  between one observer's callback and the next and batched nothing. After:
+  18 messages to open, 4 of them `events`. The instrument counts messages
+  by kind each way (`kindsIn` / `kindsOut` in `yoreAppWorkers.dump()`),
+  which is what made the storm's shape legible.
+- **A synchronous first measure is accurate.** The first rect mirror returned
+  zero while an asynchronous read went to main. That broke the SplitView
+  sidebar's first drag and keyboard resize: a 159 px pane plus 10 px snapped
+  to its 120 px minimum. Geometry now crosses as a synchronous, bounded
+  worker-only read (§ 4.4), with a live position on every call and no extra
+  resize subscription. The harness covers 159 + 10 = 169 px and the browser
+  reproduced it on Glyphs' real divider. Glyphs' grid still keeps its own
+  width from resize samples for cheap keyboard navigation.
+- **Batched events preserve total order.** Before any `control`, `window-key`,
+  `frame-state`, `frame-event`, `result` or patch ack posts, the shadow flushes
+  events it has queued. The focused widget's `key` therefore reaches the
+  worker before its window's `onKey`, even when a MessagePort callback would
+  otherwise run later. The task-wide observer batching remains.
+- **Glyphs is opt-in while its Skia interaction budget is open.** The generic
+  `workerOptIn` manifest policy requires
+  `localStorage["yore.apps.workerOptIn.glyphs"]="1"` to run Glyphs in its
+  worker; ordinary launches stay on main. The global `workerApps=0` control
+  still forces main for every app. Tips runs in its worker by default under
+  the Wren-precedent budget in § 8.2.
+- **Glyphs measured before the incremental Skia layout change (#2021).** Forty tile clicks and
+  twenty page scrolls, worker against main, load 10–18. DOM: click → change
+  12.1 / 27.8 ms (p50 / p95) against 11.0 / 13.7; scroll → every in-view
+  tile hydrated 519 / 930 against 622 / 970; hop 1.5 ms median. The p95
+  is a reply landing behind a 156-tile hydration apply (up to 133 ms on
+  main, the same work main does in the control's observer callbacks). Skia:
+  click → change 216 / 236 against 100 / 116; hop 49 ms median with 41 ms
+  of it queue wait. A Glyphs click on Skia pays the 2,477-node relayout
+  inside the apply (≈ 98 ms) on either thread; in the worker the press has
+  also scheduled a 40 ms frame the reply waits out, and the apply then
+  relays out again. Both are the levers named above (press frame, synchronous
+  full relayout), not the protocol, and both grow with the scene. These
+  numbers describe the pre-#2021 renderer; they are not the current Skia
+  baseline.
+- **Recheck on `46db54618` (#2021), after rebasing.** Chrome 155, 10 cores,
+  dpr 1, software GL, host load 16–34; 20 clicks and five page scrolls in
+  each mode. DOM click → change (p50 / p95): main 12.3 / 18.2 ms, worker
+  23.6 / 31.1 ms; scroll → hydrated: main 475 / 687 ms, worker 710 / 1387 ms.
+  Skia click → change: main 79.3 / 88.1 ms, worker 118.1 / 253.9 ms; scroll:
+  main 329 / 551 ms, worker 737 / 876 ms. Worker hop p50 was 2.6 ms on DOM
+  (2.1 ms queue wait) and 43.7 ms on Skia (37.1 ms queue wait). The longest
+  observed main tasks were 95 / 161 ms for DOM main / worker and 209 / 77 ms
+  for Skia main / worker. Worst 16 ms timer-heartbeat gaps were 530 / 700 ms
+  on DOM and 784 / 618 ms on Skia; the gaps above the longest tasks show host
+  scheduling noise, so this one pair cannot establish a stable DOM median
+  penalty. The Skia worker is still far outside § 8.2. #2021 changed the
+  layout path, so the earlier full-relayout attribution cannot simply be
+  carried forward; the current instrument still records 37.1 ms median
+  queue wait and a 55 ms worst shadow apply.
+- **Correct the click probe before using it as a budget gate (2026-10-27).**
+  The prior Tips and Glyphs scripts repeatedly awaited `setTimeout(0)` until
+  main's tree changed. Chrome clamps nested timers to several milliseconds:
+  a main-thread update is seen synchronously before the first wait, while a
+  worker update usually pays the polling floor even if its patch arrives in
+  under a millisecond. In the same Skia Tips run, the old poll reported worker
+  click → change at 7.08 ms p50 against main at 1.19 ms; a property-setter
+  probe on the tip's `content.text` recorded the actual mutation at 1.70 ms
+  against 1.09 ms. `scripts/measure-app-worker-tips.js` is that reproducible
+  probe; it changes only the observation, restores the property afterward,
+  and reports the direct protocol hop as well as click → update. A speculative
+  microtask/presentation-hold patch was A/B tested and discarded when the
+  exact probe exposed the measurement bias.
+
+  The 40-click control/worker pairs below used the **unmodified** runtime,
+  Chrome 155, Skia on SwiftShader or DOM, 10 cores, dpr 1, visible page,
+  `dev-server.py`, host load about 12–19. The three Skia pairs bracket the
+  observed variation rather than selecting the favorable one. Every run had
+  zero long tasks; the large frame gaps without long tasks reflect host/page
+  scheduling, so the paint p95 is reported but cannot establish an idle
+  machine frame budget.
+
+  | Renderer/run | Tips on | click → update p50 / p95 | click → paint p95 | wall (40 clicks) | worst frame gap | reply hop p50 / p95 |
+  | --- | --- | ---: | ---: | ---: | ---: | ---: |
+  | Skia A | main | 1.05 / 2.05 ms | 17.9 ms | 2709 ms | 20 ms | — |
+  | Skia A | worker | 1.74 / 5.63 ms | 148.4 ms | 4086 ms | 211 ms | 0.56 / 3.36 ms |
+  | Skia B | main | 1.09 / 2.46 ms | 94.8 ms | 3277 ms | 119 ms | — |
+  | Skia B | worker | 1.70 / 3.71 ms | 81.0 ms | 3261 ms | 156 ms | 0.56 / 2.67 ms |
+  | Skia C, after review fixes | main | 1.25 / 2.82 ms | 183.3 ms | 4115 ms | 261 ms | — |
+  | Skia C, after review fixes | worker | 1.86 / 5.70 ms | 111.9 ms | 3863 ms | 275 ms | 0.59 / 2.83 ms |
+  | DOM | main | 1.27 / 2.03 ms | 9.0 ms | 2693 ms | 30 ms | — |
+  | DOM | worker | 1.81 / 2.53 ms | 8.2 ms | 2671 ms | 52 ms | 0.10 / 0.30 ms |
+
+  The Skia added median is **0.61–0.69 ms**, inside the then-current 1 ms ceiling.
+  Added p95 is **1.25–3.58 ms**: two pairs are inside the 3 ms ceiling and
+  one exceeds it by 0.58 ms at host load ~18. The direct reply hop similarly
+  ranges from 2.67 to 3.36 ms p95. Pair C ran at load about 19, with zero
+  long tasks, and its added p95 was 2.88 ms. Thus the old ~2 ms *median* penalty was a
+  timer-polling artifact. A subsequent quiet-host pair with `uptime` load
+  **6.12** (worker) and **7.32** (main) measured Skia Tips at **2.09 / 4.86 ms**
+  worker and **1.09 / 1.91 ms** main (p50 / p95, 40 clicks each): added
+  **1.00 / 2.95 ms**, at the then-current limits of ≤1 / ≤3 ms. Wall time was
+  2899.8 / 2782.9 ms, worst frame gap 37.6 / 104.8 ms, with zero long tasks
+  in both runs. Chrome 155, SwiftShader, 10 cores, dpr 1, visible page,
+  cross-origin isolated. This establishes one passing quiet-host pair, close
+  enough to the thresholds that future changes should rerun it. Glyphs' older click numbers used the same
+  polling loop and are upper bounds, not exact click latencies; its large
+  scene's `apply` cost remains a separate renderer question.
+- **Attribute the remaining Glyphs Skia wait (2026-10-27).** The exact
+  `scripts/diagnose-app-worker-skia-hop.js` probe records the selected-state
+  setter, Skia `drawSurface`, and `ShadowTree.apply` without changing their
+  scheduling. Adjacent worker/main/worker runs on Chrome 155, SwiftShader,
+  10 cores, dpr 1, visible page, host load about 16–19, gave these 20-click
+  medians:
+
+  | Run | Click → update | Input dispatch | Pre-update draw | Selected apply | Worker patch queue wait | Wall for 20 | Long tasks / longest | Worst 16 ms gap |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Worker A | 141.93 ms | 63.34 ms | 59.52 ms | 6.38 ms | 35.71 ms | — | — | — |
+  | Main control | 39.99 ms | 48.84 ms | 0 ms | — | — | — | — | — |
+  | Worker B | 143.32 ms | 65.01 ms | 60.62 ms | 6.66 ms | 35.84 ms | 4149 ms | 20 / 78 ms | 121 ms |
+  | Main control B | 62.01 ms | 76.45 ms | 0 ms | — | — | 4778 ms | 22 / 316 ms | 721 ms |
+  | Main control C | 60.13 ms | 74.50 ms | 0 ms | — | — | 3462 ms | 20 / 79 ms | 118 ms |
+  | Worker C | 115.36 ms | 65.23 ms | 31.69 ms | 6.39 ms | 0.40 ms | 5016 ms | 24 / 274 ms | 602 ms |
+
+  The added click → update median was 55–102 ms in the adjacent controls;
+  worker C's p95 was 401.88 ms against main C's 61.75 ms. The 721 ms and
+  602 ms gaps show that host/page stalls vary during an A/B. In worker B,
+  the selected patch began 79.24 ms after dispatch;
+  its own apply took 6.66 ms, and the worker event delivery hop was 1.30 ms
+  median. The observed draw-before-apply order on the same clicks attributes
+  the 35.84 ms queue wait to the first, press-invalidated Skia presentation
+  of the 2,477-tile window; the reply arrived while main was drawing. In
+  worker C the queue wait fell to 0.40 ms median, but the first paint still
+  preceded the selected patch and click latency remained 55 ms above main:
+  whether the reply is posted during or just after that paint changes where
+  the wait is counted. Main mode changes selection during dispatch, before
+  any such frame.
+
+  A diagnostic A/B in the same live worker page temporarily returned
+  `false` from `drawSurface` while a Glyphs selection answer was pending;
+  the desktop host then scheduled the next frame. It restored the method
+  after each run and changed no production path. With 20 clicks per run,
+  Chrome 155, SwiftShader, 10 cores and dpr 1:
+
+  | Sequence | Click → update p50 / p95 | Wall | Long tasks / longest | Worst 16 ms gap | Dispatch → selected apply p50 |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | Hold first frame | 72.44 / 77.78 ms | 2794 ms | 20 / 72 ms | 110 ms | 6.32 ms |
+  | Normal | 107.22 / 146.51 ms | 3394 ms | 20 / 70 ms | 119 ms | 42.56 ms |
+  | Hold first frame | 71.93 / 78.19 ms | 2787 ms | 20 / 70 ms | 107 ms | 6.34 ms |
+
+  This isolates at least 35 ms of median delay to the premature presentation.
+  Skipping the entire desktop frame until an answer is an experiment, not a
+  safe fix: a busy worker could postpone unrelated windows. The next renderer
+  change needs a bounded, per-window way to reuse its last picture while the
+  reply is due, or a cheaper first paint. The artificial hold still left
+  roughly 72 ms absolute click latency. The same-page ABA comparison is
+  107.22 → 72.44 → 71.93 ms; no main control was run inside that sequence,
+  so it does not establish an added-over-main figure. The remaining
+  dispatch/worker/apply path must be measured after the first change. The
+  exact main/worker Glyphs gate also remains.
+  Glyphs therefore stays opt-in; this is not a passing Skia budget.
+- **Bound the first presentation and trace the remaining hop (2026-10-27).**
+  A worker-owned press or non-control key holds only its window's last
+  complete Skia picture until the worker acknowledges the input round, or
+  for 12 ms if the worker is slow or hung. The renderer checks the absolute
+  lease expiry at paint time, even if the timer callback runs late. Other
+  windows keep painting; timeout and disposal release the lease and schedule
+  a fresh frame. Main-owned text entry, controls, buttons, hover, wheel and
+  scrolling paint without the hold. Interactive events post at the next
+  microtask while visibility observations retain task batching. The exact
+  Glyphs probe now sees only **1.25 ms p50** of pre-update desktop drawing,
+  against **59.52 ms** in the earlier worker run. The window still looks
+  complete while its patch is in flight.
+
+  With `yore.apps.workerTraceDebug=1`, an in-page trace matched each tile's
+  selected setter to its own input round and marked input, relay, post,
+  worker handler, patch flush, main receipt, apply and next presentation.
+  Twenty Skia clicks at `uptime` load **7.26**, Chrome 155, SwiftShader,
+  10 cores, dpr 1, visible and cross-origin isolated, gave these p50 stages:
+
+  | Input → relay | Relay → post | Post → worker | Worker → flush | Flush → receive | Receive → apply | Apply → selected | Apply end → present |
+  | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | 54.64 ms | 8.96 ms | 0.17 ms | 1.07 ms | 7.24 ms | 0.00 ms | 0.04 ms | 35.05 ms |
+
+  Click → selected was **72.64 ms p50 / 97.05 ms maximum** over 20 clicks,
+  wall 4187 ms,
+  worst heartbeat gap 131 ms, 21 long tasks (longest 104 ms). Posting
+  interactive events synchronously removed the 8.96 ms wait but moved the
+  reply behind more main work: queue wait p50 rose from 7.24 to 17.56 ms,
+  click p50/maximum became 75.32/273.55 ms at load 6.68, with a 307 ms gap
+  and a 270 ms longest task. That scheduling experiment was reverted.
+
+  The earlier 20-click "p95" was actually the sample maximum under the
+  probe's former quantile calculation; its **+251.56 ms** difference must
+  not be interpreted as a p95 comparison. The probe now uses nearest-rank
+  quantiles and records the slowest clicks' cross-thread stages, overlapping
+  long tasks and main-thread heartbeat gaps. With tracing off, three
+  interleaved worker/main pairs of **100 clicks each** gave the following
+  results. The `uptime` load was below 10 before every run; the environment
+  was Chrome 155, SwiftShader Skia, 10 cores, dpr 1, visible and isolated.
+
+  | Pair | Mode | Load | Click → selected p50 / p95 / max | Long tasks / longest | Worst heartbeat gap |
+  | ---: | --- | ---: | ---: | ---: | ---: |
+  | 1 | worker | 7.76 | 73.59 / 80.12 / 211.45 ms | 102 / 278 ms | 306 ms |
+  | 1 | main | 9.35 | 57.66 / 59.98 / 71.16 ms | 101 / 295 ms | 343 ms |
+  | 2 | worker | 7.95 | 73.02 / 107.75 / 383.76 ms | 103 / 265 ms | 401 ms |
+  | 2 | main | 8.40 | 58.19 / 60.28 / 71.05 ms | 102 / 296 ms | 401 ms |
+  | 3 | worker | 6.34 | 75.57 / 80.38 / 335.12 ms | 102 / 275 ms | 518 ms |
+  | 3 | main | 9.33 | 61.89 / 67.12 / 72.75 ms | 102 / 337 ms | 333 ms |
+
+  The median of paired p50 additions is **14.83 ms**; the median of paired
+  p95 additions is **20.14 ms**. The median p95 across runs is 80.38 ms
+  worker versus 60.28 ms main. Every sample overlaps a main long task
+  because input dispatch itself occupies roughly 60–80 ms, so overlap alone
+  does not attribute the slow tail. The slowest clicks occur near app open.
+  Two wait roughly 90–96 ms from relay to post and 47–49 ms from post to
+  worker during startup work. Three others wait **87–317 ms from worker
+  patch flush to main receipt**, alongside main heartbeat gaps of roughly
+  200–518 ms. Their worker handler and flush take only 1–3 ms; apply begins
+  immediately on receipt. One such wait has no long JavaScript task after
+  dispatch, so the heartbeat gap points to browser/main scheduling without
+  proving a specific cause. Main-mode runs also have 294–337 ms longest
+  tasks, but update the selection during dispatch instead of waiting for
+  a later message task. No measured tail is dominated by patch apply or
+  a layout-worker round trip. The p95 gap remains above budget; Glyphs
+  stays opt-in.
+
+  Main-owned input was checked separately after the exemption. Ten real
+  keyboard keystrokes gave median input → matching painted text of **39.62
+  ms worker / 32.24 ms main**. Ten coordinate-correct wheel events gave
+  median wheel → painted scroll of **91.96 ms worker / 101.81 ms main**;
+  offsets changed and neither mode held presentation for any input or draw.
+  These probes ran at host loads around 10–14, so they establish that the
+  hold does not freeze these effects, not a strict latency budget.
+
+  Tips also missed its strict p95 in a second quiet-host pair with tracing
+  off: worker **1.76 / 8.04 ms** at load **7.69** versus main
+  **1.12 / 1.77 ms** at load **8.02** (40 clicks), adding 0.64 / 6.27 ms.
+  Both had zero long tasks; worker/main wall 2949/2764 ms and worst frame
+  gap 94/66 ms. Its earlier pair at loads 6.12/7.32 passed by only
+  0.05 ms at p95 under the then-current ≤1 / ≤3 ms budget. Tips was temporarily
+  moved behind worker opt-in. The later 100-pair Wren precedent check in § 15
+  established the revised ≤1.5 / ≤4 ms budget and restored Tips as worker
+  default.
+- **Minimize does not park** — on either thread. Glyphs parks on `onHide`,
+  which `toolkitApp` fires for `hide`, not for a minimize; after minimize →
+  restore the tiles stay blank in both modes until the grid is scrolled
+  (the observers do not re-fire). Pre-existing, outside this epic.
 - **Not in this cut:** the dialog, menu, tray, bus and audio proxies (§ 6),
   `catalog.list()` and `lifecycle.onSuspend` mirrors, `files.watch`, held
   defaults (§ 5.3's "held" rows — every hook is declared or async in Tips),
   and the per-request `ack` for held events. Each is the next migrated
   app's finding.
+
+## 14. Two-worker HMR handoff (#2013)
+
+The runtime stages a replacement worker's window messages while the old
+`ShadowTree` remains attached to the singleton frame. `show()` must resolve
+after the first usable view is built: Glyphs originally resolved before
+`loadGlyphData()` populated its grid, so an early handoff kept the frame but
+still painted four empty samples. The app now awaits its own data in
+`onShow`; the shared runtime has no Glyphs branch. A failed import or a show
+that does not settle within five seconds falls through to the singleton
+quit-and-relaunch path. The staged worker may adopt only a singleton without
+an `onClose` callback, since that callback belongs to the old worker. After
+the swap the replacement accepts ordinary mounts and receives the frame's
+latest state, including minimize and activation changes made while staged.
+
+A/B against the relaunch fallback at `27e620393` (the Glyphs PR base), Chrome
+155, 10 cores, dpr 1, SwiftShader software GL, host load about 12–20. Each
+run imported a revisioned entry, replaced the running Glyphs worker, and
+sampled every animation frame through the handoff plus 250 ms:
+
+| Renderer | Path | HMR wall time | Samples with no window / empty grid | Longest main task | Worst frame gap | Frame identity |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| DOM | relaunch control | 970 ms | 41 / 4 of 48 | 203 ms | 232 ms | changed |
+| DOM | handoff | 720 ms | 0 / 0 of 34 | 186 ms | 216 ms | same |
+| Skia | relaunch control | 901 ms | 40 / 3 of 47 | 219 ms | 224 ms | changed |
+| Skia | handoff | 627 ms | 0 / 0 of 35 | 119 ms | 248 ms | same |
+
+The worst Skia gap rose despite the shorter wall time and task; on this
+shared host it is not evidence of a renderer improvement. An actual Vite
+source edit also kept the same frame and worker replacement with no empty
+samples across 439 DOM and 508 Skia animation frames, with zero page errors.
+`localStorage["yore.apps.workerDebug"]="1"` logs staging, swap and old-worker
+retirement as `[apps-worker]` entries. The new worker must still respawn;
+the in-worker swap in § 7.6 remains future work. Multi-window and
+instance-keyed windows need their own handoff protocol before they can keep
+their frames across edits.
+
+## 15. Open questions: Skia worker reply scheduling (#2046)
+
+The 100-click Glyphs runs in § 13 found a median relay → post wait around
+9 ms and worker patch flush → main receipt around 7 ms. A second experiment
+tested whether the reply is delayed by the shared worker port. It ran on
+2026-10-27 in visible, cross-origin-isolated Chrome 155 with SwiftShader Skia,
+10 cores and dpr 1. Each transport was compared with the ordinary worker port
+in **100 adjacent A/B pairs**, split into four 50-click batches. The order
+reversed every other pair (`normal, candidate, candidate, normal`). `uptime`
+load was below 10 before every included batch: SAB loads 7.87, 9.32, 8.91,
+9.83; channel loads 9.35, 8.35, 8.73, 9.53. Batches starting above 10 were
+excluded. Each click read the exact selected setter; stage marks and a
+per-sample long-task observer used the same probe as § 13. A single 200-click
+browser evaluation timed out under rising host load and contributed no data.
+
+| 100-pair experiment | Delivery | Click → update p50 / p95 / max | Flush → receipt p50 / p95 | Matched stage samples |
+| --- | --- | ---: | ---: | ---: |
+| SharedArrayBuffer | ordinary worker port | 77.90 / 116.35 / 211.67 ms | 7.50 / 38.14 ms | 100 |
+| SharedArrayBuffer | atomic wakeup + frame/input drain | 78.10 / 116.08 / 122.73 ms | 7.41 / 39.49 ms | 94 |
+| Per-window MessageChannel | ordinary worker port | 75.61 / 131.88 / 396.85 ms | 7.02 / 44.91 ms | 86 |
+| Per-window MessageChannel | dedicated patch port | 74.98 / 132.94 / 277.82 ms | 6.94 / 59.21 ms | 87 |
+
+Within each adjacent pair, candidate minus ordinary click → update was
+**−0.14 / +25.86 ms p50 / p95** for SAB and **−0.40 / +47.64 ms** for the
+dedicated port (nearest-rank quantiles). The dedicated port's flush → receipt
+p95 was **worse**, 59.21 ms against 44.91 ms. The reproducible prototype is
+commit [`3ba10373f`](https://github.com/codebutler/pc/commit/3ba10373f)
+on `experiment/app-worker-transport-prototypes`; it is deliberately separate
+from the production path.
+
+The SAB pairs took 40.15 s overall, with 204 main long tasks (longest 298
+ms) and a worst heartbeat gap of 527 ms. The channel pairs took 38.50 s,
+with 176 long tasks (longest 334 ms) and a worst gap of 451 ms. These are
+whole-batch observations shared by both variants. The unmatched stage marks
+are excluded from stage quantiles, while all 100 clicks per variant remain in
+the click quantiles. Neither transport has a repeatable p50 or p95 gain.
+
+The SAB prototype used a 1 MiB slot per window. The worker wrote a JSON
+copy of each traced patch batch, notified `Atomics.waitAsync`, and still sent
+the original structured-clone message as fallback. Main checked the slot
+after input dispatch, at frame start, and on the atomic wakeup. In the
+interleaved run, the slot won the race for each candidate click but its
+median receipt time stayed around 7 ms. The port prototype sent patch batches
+on a transferred per-window `MessagePort`; it likewise made no material
+difference. Neither prototype shipped: JSON is not a lossless codec for every
+render patch, and splitting patches from commands and acknowledgements over
+two channels requires a cross-channel ordering protocol. Adding that risk
+without a measured benefit would be unjustified.
+
+To locate the main task, a focused 50-click pair marked the entire Skia
+`drawFrame` callback and its presentation call. A draw overlapped the worker
+flush → main receipt interval in **18/25 ordinary-port clicks** and **21/25
+dedicated-port clicks** (39/50 combined). A frame callback overlapped in
+25/25 clicks for each arm. Ordinary-port medians were **7.07 ms flush →
+receipt**, **6.70 ms total frame callback duration**, **5.60 ms inside
+`acquired.present()`**, and **1.29 ms from frame return to receipt**;
+`drawSurface` itself took 1.03 ms. The dedicated port showed 7.13, 6.77,
+5.64, 1.28, and 1.05 ms respectively. These are separate per-click medians;
+the full frame and present durations cannot be added or treated as time
+wholly inside the reply wait. Multiple draws may intersect one reply wait;
+`replyAfterLastDrawMs` measures from the latest overlapping draw end to
+receipt. This pattern supports frame work occupying many reply waits, but
+does not prove the browser's message scheduler is blocked by `present()` on
+every click. These measurements used SwiftShader software GL; real GPU
+presentation, including ANGLE Metal, could have different timing.
+The frame-start SAB check and separate channel did not remove the median wait.
+The larger tails also include frames and heartbeat gaps without an equally
+long JavaScript task; browser-native presentation/scheduling remains a
+candidate, not a proven sole cause. The near-identical port and atomic
+results do not support worker-message coalescing as the main explanation.
+
+**Still open:** determine whether the renderer can avoid or defer presenting
+an old worker-window picture when its input response is imminent, while
+continuing to paint other windows and main-owned typing/scroll/hover state.
+Recheck for a completed patch immediately before presentation if a safe
+ordered transport exists. Then repeat the exact main/worker Glyphs 100-click
+gate. Glyphs remains worker opt-in until added click → update latency is
+≤1.5 ms at p50 and ≤4 ms at p95 on repeatable quiet-host pairs. #2046 tracks
+the window-presentation follow-up as part of epic #1975 layer 3.
+
+### Wrench precedent and Tips repeat (2026-10-27)
+
+Wrench `.wap` Calc's `=` handler runs in the Wren VM worker. We compared it
+with the same native Calc view and `=` interaction on main, then compared Tips
+worker against the same Tips view on main. Each comparison used **100 adjacent
+ABBA-ordered pairs** in four 25-pair batches per renderer, visible Chrome 155,
+10 cores, dpr 1, exact display/tip-content setters, and no missed clicks.
+The temporary main-control aliases and both probe scripts are preserved at
+[`24795e75d`](https://github.com/codebutler/pc/commit/24795e75d) on
+`experiment/app-worker-wren-tips-controls`. Every included batch started
+with `uptime` load below 10.
+
+| Comparison | Renderer | Host loads | Worker click → update p50 / p95 | Main p50 / p95 | Adjacent added p50 / p95 |
+| --- | --- | --- | ---: | ---: | ---: |
+| Wren Calc `=` vs native Calc | Skia | 4.83, 5.00, 5.48, 6.08 | 2.98 / 5.63 ms | 1.96 / 2.39 ms | +0.99 / +3.62 ms |
+| Wren Calc `=` vs native Calc | DOM | 5.76, 6.42, 6.30, 5.96 | 2.10 / 2.58 ms | 1.13 / 1.33 ms | +0.97 / +1.48 ms |
+| Tips worker vs Tips main | Skia | 9.25, 9.25, 9.55, 9.55 | 3.23 / 6.81 ms | 2.39 / 3.20 ms | +1.14 / +3.67 ms |
+| Tips worker vs Tips main | DOM | 6.21, 6.21, 6.51, 6.51 | 2.45 / 3.49 ms | 1.76 / 2.46 ms | +0.63 / +2.31 ms |
+
+The Wren Calc Skia pair took 16.62 s, the DOM pair 15.85 s, and neither had
+a main long task. Tips took 9.61 s on Skia and 9.43 s on DOM, also with zero
+main long tasks. Wren Calc is much quicker than worker Glyphs, but its added
+cost is close to worker Tips: approximately 1 ms at the median and 3.6 ms at
+Skia p95. Its main-owned form fires a routed event into Wren's queued VM
+handler (`sdk/wren/runtime/runtime.ts`); it does not relay a 2,477-tile
+`ShadowTree` or batch visibility callbacks before posting. The Glyphs trace
+in § 13 places much of its larger click delay in the dense Skia main input
+dispatch and subsequent relay/post wait. That is the measured path
+difference; the cross-app comparison alone does not isolate a browser
+transport effect. The accepted Wren worker precedent is the reason for the
+revised § 8.2 threshold; its added Skia cost and Tips' are indistinguishable
+at the precision of this probe.
+
+Tips' paired **+1.14 / +3.67 ms** passes the revised Skia budget and its
+**+0.63 / +2.31 ms** passes on DOM. Tips therefore runs in its worker by
+default and restores the infinite-loop isolation shipped by #1988. Glyphs'
+**+14.83 / +20.14 ms** Skia addition remains far outside budget. Its dense
+input/relay work and expensive window presentation, rather than the
+approximately 1 / 3.6 ms cost shared by Wren and Tips, are the measured
+difference; keep Glyphs opt-in while renderer changes are evaluated.

@@ -25,7 +25,10 @@ export function create(context: AppFactoryContext) {
     },
     (window) => buildGlyphsView(window),
     {
-      onShow: (view) => view.unpark(),
+      onShow: async (view) => {
+        view.unpark();
+        await view.ready;
+      },
       onHide: (view) => view.park(),
       onQuit: (view) => view.dispose(),
     },

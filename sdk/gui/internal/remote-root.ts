@@ -3,8 +3,8 @@
 // when the tree was attached with `attachRemoteRoot`: it coalesces the
 // kernel's patches exactly as `MountedRoot.queue()` does and posts each
 // flush as one `patches` message; renderer commands are posted fire and
-// forget; reads are answered from a mirror main keeps current (the frame's
-// accepted state and rect). It owns no focus, input or control state — those
+// forget; frame reads use an accepted-state mirror and geometry reads make a
+// bounded synchronous request to main's live shadow. It owns no focus, input or control state — those
 // stay with main's `MountedRoot` under the shadow tree (shadow-tree.ts).
 //
 // One RemoteRoot per window. The frame node (and its titlebar) is attached
@@ -67,6 +67,10 @@ export interface RemoteRootOptions {
   readonly window: WindowRef;
   readonly post: RemotePost;
   readonly mirror: FrameMirror;
+  /** A worker-only, synchronous round trip to main for live geometry. */
+  readonly measure: (
+    command: Extract<RenderCommand, { type: "measure" | "measure-layout" }>,
+  ) => RenderResult;
 }
 
 const stopsPropagation = (response: WidgetEventResponse): boolean =>
@@ -93,6 +97,7 @@ export class RemoteRoot implements WidgetRoot {
   readonly renderer = Object.freeze({});
   readonly window: WindowRef;
   readonly #post: RemotePost;
+  readonly #measure: RemoteRootOptions["measure"];
   #content: Window;
   #frame: WidgetNode;
   #frameOnly = new Set<WidgetId>();
@@ -114,6 +119,7 @@ export class RemoteRoot implements WidgetRoot {
   constructor(content: Window, options: RemoteRootOptions) {
     this.window = options.window;
     this.#post = options.post;
+    this.#measure = options.measure;
     this.#mirror = options.mirror;
     this.#content = content;
     this.#frame = windowFrameNode(content);
@@ -425,14 +431,14 @@ export class RemoteRoot implements WidgetRoot {
       return { type: "none" };
     }
     if (this.#frameOnly.has(command.id)) return { type: "none" };
-    if (
-      command.type === "measure" ||
-      command.type === "measure-layout" ||
-      command.type === "scroll-metrics" ||
-      command.type === "read-text-selection"
-    ) {
-      // A read is answered from the mirror once a migrated app proves the
-      // need (§ 4.4); none of the first targets measures.
+    if (command.type === "measure" || command.type === "measure-layout") {
+      // A synchronous renderer read cannot answer from an unknown or stale
+      // mirror: a first drag, window move, or scroll needs the live rect.
+      const result = this.#measure(command);
+      if (result.type === "rect") return result;
+      throw new Error(`app worker ${command.type} could not measure widget ${command.id}`);
+    }
+    if (command.type === "scroll-metrics" || command.type === "read-text-selection") {
       flagLog(APP_WORKER_DEBUG, "apps-worker", "unanswered read", command.type, command.id);
       return { type: "none" };
     }

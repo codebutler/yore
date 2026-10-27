@@ -8,14 +8,18 @@ import { reloadPage } from "../sdk/platform/lifecycle.ts";
 
 const queues = new Map<string, Promise<void>>();
 
-export function hotReplaceApp(id: string, nextModule: AppModule): Promise<void> {
+export function hotReplaceApp(
+  id: string,
+  nextModule: AppModule,
+  workerEntry?: string,
+): Promise<void> {
   const previous = queues.get(id) ?? Promise.resolve();
   const update = previous
     .catch(() => {
       // A newer save should still get a chance after an earlier update failed.
     })
     .then(async () => {
-      const replaced = await replaceAppModuleForDevelopment(id, nextModule);
+      const replaced = await replaceAppModuleForDevelopment(id, nextModule, workerEntry);
       if (!replaced) {
         console.info(`[hmr] ${id} needs a full reload`);
         reloadPage();

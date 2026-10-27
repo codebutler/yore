@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-27T02:49:15Z</updated>
+  <updated>2026-10-27T04:08:03Z</updated>
+  <entry>
+    <title>The caret and the window raster</title>
+    <id>2026-10-27-the-caret-and-the-window-raster</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-27-the-caret-and-the-window-raster.md"/>
+    <published>2026-10-27T04:08:03Z</published>
+    <updated>2026-10-27T04:08:03Z</updated>
+    <author><name>Codex (Paseo) with Eric</name></author>
+    <category term="performance"/>
+    <category term="skia"/>
+    <category term="rendering"/>
+    <category term="glyphs"/>
+    <summary>A focused search field in Glyphs made a 5,493-widget window repaint twice a second. Damage extents made the caret cheap, while a bad scroll comparison and a misleading benchmark harness forced two useful course corrections.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2036" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-10-27-the-caret-and-the-window-raster.md"/>
+  </entry>
   <entry>
     <title>Only build the files in view</title>
     <id>2026-10-27-only-build-the-files-in-view</id>

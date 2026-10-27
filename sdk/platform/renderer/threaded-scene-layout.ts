@@ -463,8 +463,12 @@ export class ThreadedSceneLayout implements LaidOutScene {
       }
       for (const node of message.changed) {
         const before = this.#store.get(node.id);
-        moved ||= !before || geometryDiffers(before, node);
-        hitChanged ||= !before || hitDiffers(before, node);
+        if (!before) moved = hitChanged = true;
+        else if (!moved) {
+          const geometryChanged = geometryDiffers(before, node);
+          moved ||= geometryChanged;
+          if (!hitChanged) hitChanged = hitDiffers(before, node, geometryChanged);
+        }
         this.#store.set(node.id, node);
         this.#placed.delete(node.id);
       }
@@ -593,22 +597,23 @@ function geometryDiffers(a: LaidOutNode, b: LaidOutNode): boolean {
 }
 
 /** Layout changes that can alter the retained hit walk, including clipping. */
-function hitDiffers(a: LaidOutNode, b: LaidOutNode): boolean {
-  const widths = (paint: LaidOutNode["paint"]) => [
-    paint.border?.width,
-    paint.borderLeft?.width,
-    paint.borderTop?.width,
-    paint.borderRight?.width,
-    paint.borderBottom?.width,
-  ];
+export function hitDiffers(
+  a: LaidOutNode,
+  b: LaidOutNode,
+  geometryChanged = geometryDiffers(a, b),
+): boolean {
   return (
-    geometryDiffers(a, b) ||
+    geometryChanged ||
     a.layout.overflowX !== b.layout.overflowX ||
     a.layout.overflowY !== b.layout.overflowY ||
     a.paint.visibility !== b.paint.visibility ||
     a.paint.pointerEvents !== b.paint.pointerEvents ||
     !plainEqual(a.paint.radius, b.paint.radius) ||
-    !plainEqual(widths(a.paint), widths(b.paint))
+    a.paint.border?.width !== b.paint.border?.width ||
+    a.paint.borderLeft?.width !== b.paint.borderLeft?.width ||
+    a.paint.borderTop?.width !== b.paint.borderTop?.width ||
+    a.paint.borderRight?.width !== b.paint.borderRight?.width ||
+    a.paint.borderBottom?.width !== b.paint.borderBottom?.width
   );
 }
 

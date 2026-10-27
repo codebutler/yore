@@ -3880,14 +3880,17 @@ export class SkiaWidgetRenderer
    */
   #pointHit(tree: SkiaTree, x: number, y: number, presentation: boolean): WidgetId | null {
     if (!tree.visible || !tree.scene.has(tree.scene.rootId)) return null;
+    const sceneRevision = tree.scene.revision;
+    const hitRevision = tree.hitRevision;
+    const layoutObject = tree.layout;
     const prior = this.#pointHitCache.get(tree);
     if (
       prior &&
       prior.x === x &&
       prior.y === y &&
-      prior.scene === tree.scene.revision &&
-      prior.layout === tree.hitRevision &&
-      prior.layoutObject === tree.layout
+      prior.scene === sceneRevision &&
+      prior.layout === hitRevision &&
+      prior.layoutObject === layoutObject
     ) {
       noteHitReuse();
       return presentation ? prior.presentation : prior.input;
@@ -3962,15 +3965,20 @@ export class SkiaWidgetRenderer
     };
     visit(tree.scene.rootId, { x, y }, false, false);
     noteHitWalk(visited, timed ? performance.now() - started : 0);
-    this.#pointHitCache.set(tree, {
-      x,
-      y,
-      scene: tree.scene.revision,
-      layout: tree.hitRevision,
-      layoutObject: tree.layout,
-      input: inputHit,
-      presentation: presentationHit,
-    });
+    if (
+      tree.scene.revision === sceneRevision &&
+      tree.hitRevision === hitRevision &&
+      tree.layout === layoutObject
+    )
+      this.#pointHitCache.set(tree, {
+        x,
+        y,
+        scene: sceneRevision,
+        layout: hitRevision,
+        layoutObject,
+        input: inputHit,
+        presentation: presentationHit,
+      });
     return presentation ? presentationHit : inputHit;
   }
 

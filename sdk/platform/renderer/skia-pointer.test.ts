@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { percent } from "../../gui/internal/widgets/widget.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -16,8 +17,11 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 type Pointer = Extract<WidgetEvent, { type: "pointer" }>;
-function fixture() {
-  const root = new Box().flow("column").w(100).h(100),
+function fixture(relativeWidth = false) {
+  const root = new Box()
+      .flow("column")
+      .w(relativeWidth ? percent(100) : 100)
+      .h(100),
     child = new Box().flow("column").w(20).h(20);
   root.child(child);
   const surface = kit.MakeSurface(100, 100)!;
@@ -128,6 +132,37 @@ test("a cached point hit follows later visibility and pointer-event changes", ()
     app.child.pointerEvents("auto").flush();
     expect(app.renderer.pointerHit(app.tree, 5, 5)).toBe(true);
   } finally {
+    app.dispose();
+  }
+});
+
+test("a repeated sync hit reuses its walk and a layout-only resize invalidates it", () => {
+  const app = fixture(true);
+  const layout = app.tree.layout;
+  const originalGet = layout.get.bind(layout);
+  let reads = 0;
+  layout.get = (id) => {
+    reads++;
+    return originalGet(id);
+  };
+  try {
+    const sceneRevision = app.tree.scene.revision;
+    expect(app.renderer.pointerHit(app.tree, 75, 5)).toBe(true);
+    expect(reads).toBeGreaterThan(0);
+    reads = 0;
+    expect(app.renderer.pointerHit(app.tree, 75, 5)).toBe(true);
+    expect(reads).toBe(0);
+
+    Object.assign(app.tree.target.environment.metrics, {
+      containingWidth: 50,
+      viewportWidth: 50,
+    });
+    expect(app.tree.scene.revision).toBe(sceneRevision);
+    expect(app.renderer.pointerHit(app.tree, 75, 5)).toBe(false);
+    expect(app.renderer.pointerHit(app.tree, 25, 5)).toBe(true);
+    expect(app.tree.scene.revision).toBe(sceneRevision);
+  } finally {
+    layout.get = originalGet;
     app.dispose();
   }
 });
@@ -377,6 +412,34 @@ test("pointer cursor follows an authored geometric leaf and retires on owner lea
     expect(app.renderer.pointerCursor(app.tree)).toBeNull();
     app.mounted.dispose();
     expect(app.renderer.pointerCursor(app.tree)).toBeNull();
+  } finally {
+    app.dispose();
+  }
+});
+
+test("the prepared cursor path is reused and retired after a scene change", () => {
+  const app = fixture();
+  try {
+    app.child.cursor("crosshair").flush();
+    app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 41 });
+    const originalFlush = app.tree.flush.bind(app.tree);
+    let flushes = 0;
+    app.tree.flush = () => {
+      flushes++;
+      originalFlush();
+    };
+    try {
+      expect(app.renderer.pointerCursor(app.tree)).toBe("crosshair");
+      expect(flushes).toBe(1); // the prepared path avoids a second observation
+      app.child.cursor("wait").flush();
+      flushes = 0;
+      expect(app.renderer.pointerCursor(app.tree)).toBe("wait");
+      expect(flushes).toBeGreaterThan(1);
+      app.child.hidden(true).flush();
+      expect(app.renderer.pointerCursor(app.tree)).toBeNull();
+    } finally {
+      app.tree.flush = originalFlush;
+    }
   } finally {
     app.dispose();
   }

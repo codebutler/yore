@@ -1,5 +1,5 @@
 // Run in a visible agent-browser page with:
-// bunx agent-browser --session <session> eval "$(cat scripts/measure-app-worker-tips.js)"
+// bunx agent-browser --session <session> eval --stdin < scripts/measure-app-worker-tips.js
 // Reload after setting localStorage["yore.apps.workerApps"] to "0" for the
 // main-thread control, or "1" for the worker. Use ?user=Eric&saver=0&welcome=0
 // and optionally &renderer=skia. Record host load beside each result.
@@ -151,8 +151,14 @@
     return +sorted[Math.min(sorted.length - 1, Math.floor(fraction * sorted.length))].toFixed(2);
   };
   const stats = (key) => ({
-    p50: quantile(valid.map((sample) => sample[key]), 0.5),
-    p95: quantile(valid.map((sample) => sample[key]), 0.95),
+    p50: quantile(
+      valid.map((sample) => sample[key]),
+      0.5,
+    ),
+    p95: quantile(
+      valid.map((sample) => sample[key]),
+      0.95,
+    ),
   });
   const worker = globalThis.yoreAppWorkers?.dump().find((row) => row.app === "tips") ?? null;
   return JSON.stringify({
@@ -183,4 +189,4 @@
       isolated: crossOriginIsolated,
     },
   });
-})()
+})();

@@ -24,15 +24,16 @@ It did, though not where I expected.
 
 ## Five thousand messages
 
-The migration itself was two lines: the manifest's `worker:` entry URL, and
-one change in the view. Glyphs' keyboard navigation measured the grid's
-width to work out how many columns it has; in a worker a measure is
-answered from a mirror of the last layout main reported, so the view now
-keeps the width from its own resize samples instead, which is right from the
-first frame wherever the program runs. (The mirror itself was this step's
-first piece of work: the worker's root answers `measure` from the rects
-main has told it about, posts a read for any it has not, and main answers
-with the rect and starts following that widget's resizes.)
+The migration itself began with the manifest's `worker:` entry URL and one
+change in the view. Glyphs' keyboard navigation had measured the grid's
+width to work out how many columns it has; the view now keeps that width
+from its own resize samples. The first worker measure implementation used a
+rect mirror. Review found that its first read returned zero mid-gesture,
+which snapped a 159 px sidebar to its 120 px minimum when dragged by 10 px.
+The finished path makes a bounded synchronous read of the live main-thread
+shadow. The same drag now lands at 169 px; it does not install a resize
+subscription the widget never asked for. Glyphs stays opt-in while its Skia
+click budget remains open.
 
 Then I opened the window. It painted, and it was correct, and the
 instrument said this:
@@ -163,6 +164,31 @@ pair was not. The incremental layout reduced the Skia control's time, but
 the worker remains outside the interaction budget. The old full-relayout
 explanation is historical now; the queue wait is still measured, and the
 current renderer cost needs its own attribution.
+
+The follow-up used an exact setter probe instead of a nested `setTimeout(0)`
+poll. That timer had made asynchronous updates look several milliseconds
+slower than they were; Tips on Skia measured 1.70 ms worker against 1.09 ms
+main at the median. Glyphs still had a real large-scene cost. In adjacent
+Skia worker/main controls, 20 tile clicks updated in 115–143 ms median in
+the worker versus 40–62 ms on main (Chrome 155, SwiftShader, 10 cores, dpr 1,
+host load about 16–19). A second probe wrapped the renderer's actual
+`drawSurface` and the shadow's actual `apply`: the press caused a full
+2,477-tile presentation before the selected patch applied. That pre-update
+drawing occupied 59–61 ms median in two runs; the selected patch itself
+applied in 6–7 ms, while the worker's event delivery hop was about 1.3 ms.
+The worker patch waited in main's queue for about 36 ms in those runs. That
+is the previously unexplained 37 ms: a reply waiting behind the first Skia
+paint, rather than time spent crossing the worker channel. In a third run
+the reply was posted after that paint, so measured queue wait fell below
+1 ms, but the click still took 55 ms longer than main. I tested the frame
+explanation directly with a temporary probe that withheld the press frame
+until the selected patch arrived: normal 107.22 ms median became 72.44 ms,
+then 71.93 ms on a second withheld run. The probe skipped the whole desktop
+frame and is not a production fix; a slow worker could hold unrelated
+windows. It did prove the first frame is the main lever. A bounded way to
+reuse just the worker window's previous picture, plus further work on the
+remaining roughly 12 ms over main, is the next step. Ordinary Glyphs
+launches stay on main until the strict budget passes.
 
 ## The freeze, again
 

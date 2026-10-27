@@ -641,7 +641,8 @@ importers (`docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md`
   has no mounted shadow to read, so it receives `none`: if `show()` needs that
   read, handoff fails and takes the existing singleton relaunch path. A
   replacement that fails before or during activation also takes that path.
-  An app whose view loads data after construction
+  An `onClose` callback prevents adoption because its closure belongs to the
+  old worker. An app whose view loads data after construction
   must keep `show()` pending until its first usable tree exists; Glyphs
   now awaits its icon corpus in `onShow` for that reason.
 - **Later — in-worker swap.** The worker itself re-imports the entry and runs
@@ -755,8 +756,9 @@ with the environment (renderer, GL backend, cores, dpr, load). This mirrors
   browser realization imports" check) generalizes into a per-app gate that
   the worker runtime enforces by actually importing the entry in a worker in
   `bun test`.
-- **Two-worker HMR window.** Between release and adopt the window is empty for
-  one spawn; the respawn path is the first cut, the in-worker swap the fix.
+- **Two-worker HMR window.** Staged shadow adoption keeps a singleton's frame
+  and content visible during replacement; the next cut is an in-worker swap
+  that also preserves the app's process state.
 
 ## 10. Migration order, and what stays on main
 
@@ -808,7 +810,9 @@ explicit. “Main for now” means the app remains registered without
 `manifest.worker`; enabling that flag today would run it against a service or
 window capability the worker process does not proxy. These are concrete
 migration prerequisites, not exceptions silently accepted by the worker.
-Tips and Glyphs run in workers. Native Calc is only the protocol test harness:
+Tips runs in a worker by default; Glyphs runs there only with
+`localStorage["yore.apps.workerOptIn.glyphs"]="1"` until its Skia click budget
+passes. Native Calc is only the protocol test harness:
 the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 
 | App | Decision and reason |
@@ -1106,7 +1110,7 @@ The protocol and the migration landed as designed, with these findings:
 
   The 40-click control/worker pairs below used the **unmodified** runtime,
   Chrome 155, Skia on SwiftShader or DOM, 10 cores, dpr 1, visible page,
-  `dev-server.py`, host load about 12–18. The two Skia pairs bracket the
+  `dev-server.py`, host load about 12–19. The three Skia pairs bracket the
   observed variation rather than selecting the favorable one. Every run had
   zero long tasks; the large frame gaps without long tasks reflect host/page
   scheduling, so the paint p95 is reported but cannot establish an idle
@@ -1118,18 +1122,72 @@ The protocol and the migration landed as designed, with these findings:
   | Skia A | worker | 1.74 / 5.63 ms | 148.4 ms | 4086 ms | 211 ms | 0.56 / 3.36 ms |
   | Skia B | main | 1.09 / 2.46 ms | 94.8 ms | 3277 ms | 119 ms | — |
   | Skia B | worker | 1.70 / 3.71 ms | 81.0 ms | 3261 ms | 156 ms | 0.56 / 2.67 ms |
+  | Skia C, after review fixes | main | 1.25 / 2.82 ms | 183.3 ms | 4115 ms | 261 ms | — |
+  | Skia C, after review fixes | worker | 1.86 / 5.70 ms | 111.9 ms | 3863 ms | 275 ms | 0.59 / 2.83 ms |
   | DOM | main | 1.27 / 2.03 ms | 9.0 ms | 2693 ms | 30 ms | — |
   | DOM | worker | 1.81 / 2.53 ms | 8.2 ms | 2671 ms | 52 ms | 0.10 / 0.30 ms |
 
   The Skia added median is **0.61–0.69 ms**, inside § 8.2's 1 ms ceiling.
-  Added p95 is **1.25–3.58 ms**: one pair is inside the 3 ms ceiling and
+  Added p95 is **1.25–3.58 ms**: two pairs are inside the 3 ms ceiling and
   one exceeds it by 0.58 ms at host load ~18. The direct reply hop similarly
-  ranges from 2.67 to 3.36 ms p95. Thus the old ~2 ms *median* penalty was a
+  ranges from 2.67 to 3.36 ms p95. Pair C ran at load about 19, with zero
+  long tasks, and its added p95 was 2.88 ms. Thus the old ~2 ms *median* penalty was a
   timer-polling artifact, but the strict **idle-machine p95 criterion is not
   yet established**. It needs the exact probe on a quiet host (and a fix if
   that run still exceeds 3 ms). Glyphs' older click numbers used the same
   polling loop and are upper bounds, not exact click latencies; its large
   scene's `apply` cost remains a separate renderer question.
+- **Attribute the remaining Glyphs Skia wait (2026-10-27).** The exact
+  `scripts/diagnose-app-worker-skia-hop.js` probe records the selected-state
+  setter, Skia `drawSurface`, and `ShadowTree.apply` without changing their
+  scheduling. Adjacent worker/main/worker runs on Chrome 155, SwiftShader,
+  10 cores, dpr 1, visible page, host load about 16–19, gave these 20-click
+  medians:
+
+  | Run | Click → update | Input dispatch | Pre-update draw | Selected apply | Worker patch queue wait | Wall for 20 | Long tasks / longest | Worst 16 ms gap |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Worker A | 141.93 ms | 63.34 ms | 59.52 ms | 6.38 ms | 35.71 ms | — | — | — |
+  | Main control | 39.99 ms | 48.84 ms | 0 ms | — | — | — | — | — |
+  | Worker B | 143.32 ms | 65.01 ms | 60.62 ms | 6.66 ms | 35.84 ms | 4149 ms | 20 / 78 ms | 121 ms |
+  | Main control B | 62.01 ms | 76.45 ms | 0 ms | — | — | 4778 ms | 22 / 316 ms | 721 ms |
+  | Main control C | 60.13 ms | 74.50 ms | 0 ms | — | — | 3462 ms | 20 / 79 ms | 118 ms |
+  | Worker C | 115.36 ms | 65.23 ms | 31.69 ms | 6.39 ms | 0.40 ms | 5016 ms | 24 / 274 ms | 602 ms |
+
+  The added click → update median was 55–102 ms in the adjacent controls;
+  worker C's p95 was 401.88 ms against main C's 61.75 ms. The 721 ms and
+  602 ms gaps show that host/page stalls vary during an A/B. In worker B,
+  the selected patch began 79.24 ms after dispatch;
+  its own apply took 6.66 ms, and the worker event delivery hop was 1.30 ms
+  median. The observed draw-before-apply order on the same clicks attributes
+  the 35.84 ms queue wait to the first, press-invalidated Skia presentation
+  of the 2,477-tile window; the reply arrived while main was drawing. In
+  worker C the queue wait fell to 0.40 ms median, but the first paint still
+  preceded the selected patch and click latency remained 55 ms above main:
+  whether the reply is posted during or just after that paint changes where
+  the wait is counted. Main mode changes selection during dispatch, before
+  any such frame.
+
+  A diagnostic A/B in the same live worker page temporarily returned
+  `false` from `drawSurface` while a Glyphs selection answer was pending;
+  the desktop host then scheduled the next frame. It restored the method
+  after each run and changed no production path. With 20 clicks per run,
+  Chrome 155, SwiftShader, 10 cores and dpr 1:
+
+  | Sequence | Click → update p50 / p95 | Wall | Long tasks / longest | Worst 16 ms gap | Dispatch → selected apply p50 |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | Hold first frame | 72.44 / 77.78 ms | 2794 ms | 20 / 72 ms | 110 ms | 6.32 ms |
+  | Normal | 107.22 / 146.51 ms | 3394 ms | 20 / 70 ms | 119 ms | 42.56 ms |
+  | Hold first frame | 71.93 / 78.19 ms | 2787 ms | 20 / 70 ms | 107 ms | 6.34 ms |
+
+  This isolates at least 35 ms of median delay to the premature presentation.
+  Skipping the entire desktop frame until an answer is an experiment, not a
+  safe fix: a busy worker could postpone unrelated windows. The next renderer
+  change needs a bounded, per-window way to reuse its last picture while the
+  reply is due, or a cheaper first paint. The artificial hold still left
+  about 12 ms above main control C's 60.13 ms median; the remaining
+  dispatch/worker/apply path must be measured after the first change. The
+  exact main/worker gate and Tips' quiet-host p95 also remain.
+  Glyphs therefore stays opt-in; this is not a passing Skia budget.
 - **Minimize does not park** — on either thread. Glyphs parks on `onHide`,
   which `toolkitApp` fires for `hide`, not for a minimize; after minimize →
   restore the tiles stay blank in both modes until the grid is scrolled

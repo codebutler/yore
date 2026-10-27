@@ -1,0 +1,184 @@
+// Run in a visible Skia agent-browser page in both worker and main-control
+// modes. By default this observes the first frame and shadow apply after
+// each tile press without changing scheduling. For a causal A/B, set
+// yore.apps.debugHoldGlyphsFrame=1 before evaluation: the probe temporarily
+// skips presentation until the selection answer, then restores drawSurface.
+// bunx agent-browser --session <name> eval --stdin < scripts/diagnose-app-worker-skia-hop.js
+// Set yore.apps.workerOptIn.glyphs=1 for worker; set yore.apps.workerApps=0
+// and reload for the paired main control. Use ?user=Eric&saver=0&welcome=0&renderer=skia.
+(async () => {
+  const apps = await import("/sdk/system/apps.ts");
+  const { widgetKernel } = await import("/sdk/gui/internal/widget-kernel-access.ts");
+  const { SkiaWidgetRenderer } = await import("/sdk/platform/renderer/skia-renderer.ts");
+  const { ShadowTree } = await import("/sdk/gui/internal/shadow-tree.ts");
+  if (!apps.appWindows("glyphs").length) await apps.openApp("glyphs");
+  const win = apps.appWindows("glyphs")[0];
+  const find = (node, test) => {
+    if (test(node)) return node;
+    for (const child of node.childNodes) {
+      const found = find(child, test);
+      if (found) return found;
+    }
+    return null;
+  };
+  const grid = find(win, (node) => node.childNodes.length > 100);
+  if (!grid) throw new Error("Open Glyphs before this probe");
+  const canvas = document.querySelector("#yore-skia-desktop");
+  if (!canvas) throw new Error("The Skia canvas is not present");
+  const draw = SkiaWidgetRenderer.prototype.drawSurface;
+  const apply = ShadowTree.prototype.apply;
+  const timeline = [];
+  const holdFirstFrame = localStorage.getItem("yore.apps.debugHoldGlyphsFrame") === "1";
+  let waitingForSelection = false;
+  const longTasks = [];
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) longTasks.push(entry.duration);
+  });
+  observer.observe({ entryTypes: ["longtask"] });
+  let lastBeat = performance.now();
+  let worstGap = 0;
+  let beating = true;
+  const heartbeat = () => {
+    const now = performance.now();
+    worstGap = Math.max(worstGap, now - lastBeat);
+    lastBeat = now;
+    if (beating) setTimeout(heartbeat, 16);
+  };
+  setTimeout(heartbeat, 16);
+  SkiaWidgetRenderer.prototype.drawSurface = function (...args) {
+    const start = performance.now();
+    if (holdFirstFrame && waitingForSelection) {
+      timeline.push({ kind: "draw-skipped", start, end: performance.now() });
+      return false;
+    }
+    try {
+      return draw.apply(this, args);
+    } finally {
+      timeline.push({ kind: "draw", start, end: performance.now() });
+    }
+  };
+  ShadowTree.prototype.apply = function (batch, ...args) {
+    const start = performance.now();
+    try {
+      return apply.call(this, batch, ...args);
+    } finally {
+      timeline.push({
+        kind: "apply",
+        start,
+        end: performance.now(),
+        selected: batch.some((patch) => patch.type === "semantics" && "selected" in patch.changes),
+      });
+    }
+  };
+  const click = (x, y) => {
+    for (const type of ["pointermove", "pointerdown", "pointerup"])
+      canvas.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX: x,
+          clientY: y,
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+          button: 0,
+          buttons: type === "pointerup" ? 0 : 1,
+        }),
+      );
+  };
+  const samples = [];
+  const wallStart = performance.now();
+  try {
+    for (let i = 0; i < 20; i++) {
+      const tile = grid.childNodes[(i * 7) % 24];
+      const bounds = tile.measureLayout();
+      const semantics = widgetKernel(tile).state.semantics;
+      const original = Object.getOwnPropertyDescriptor(semantics, "selected");
+      const before = semantics.selected;
+      let value = before;
+      let changed;
+      const answer = new Promise((resolve) => (changed = resolve));
+      Object.defineProperty(semantics, "selected", {
+        configurable: true,
+        enumerable: true,
+        get: () => value,
+        set(next) {
+          value = next;
+          if (next !== before) {
+            waitingForSelection = false;
+            changed(performance.now());
+          }
+        },
+      });
+      const first = timeline.length;
+      const start = performance.now();
+      waitingForSelection = true;
+      click((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2);
+      const dispatched = performance.now();
+      const changedAt = await Promise.race([
+        answer,
+        new Promise((resolve) => setTimeout(() => resolve(null), 1000)),
+      ]);
+      waitingForSelection = false;
+      if (original && "value" in original)
+        Object.defineProperty(semantics, "selected", { ...original, value });
+      else if (original) Object.defineProperty(semantics, "selected", original);
+      else Object.defineProperty(semantics, "selected", { value, writable: true });
+      const events = timeline.slice(first);
+      const update = events.find((event) => event.kind === "apply" && event.selected);
+      const firstDraw = events.find((event) => event.kind === "draw");
+      samples.push({
+        clickToUpdate: changedAt === null ? null : changedAt - start,
+        dispatchMs: dispatched - start,
+        dispatchToApplyMs: update ? update.start - dispatched : null,
+        firstDraw: firstDraw ? firstDraw.start - start : null,
+        preUpdateDrawMs: events
+          .filter((event) => event.kind === "draw" && (!update || event.start < update.start))
+          .reduce((sum, event) => sum + event.end - event.start, 0),
+        updateApplyMs: update ? update.end - update.start : null,
+        order: events.map((event) => event.kind + (event.selected ? "-selected" : "")),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  } finally {
+    beating = false;
+    longTasks.push(...observer.takeRecords().map((entry) => entry.duration));
+    observer.disconnect();
+    SkiaWidgetRenderer.prototype.drawSurface = draw;
+    ShadowTree.prototype.apply = apply;
+  }
+  const q = (key, p) => {
+    const values = samples.map((sample) => sample[key]).filter((value) => value != null);
+    values.sort((a, b) => a - b);
+    return values.length
+      ? +values[Math.min(values.length - 1, Math.floor(p * values.length))].toFixed(2)
+      : null;
+  };
+  return {
+    samples: samples.length,
+    mode: globalThis.yoreAppWorkers?.handles.get("glyphs") ? "worker" : "main",
+    holdFirstFrame,
+    wallMs: +(performance.now() - wallStart).toFixed(1),
+    worstHeartbeatGapMs: +worstGap.toFixed(1),
+    longTasks: longTasks.length,
+    longestTaskMs: longTasks.length ? +Math.max(...longTasks).toFixed(1) : 0,
+    clickP50: q("clickToUpdate", 0.5),
+    clickP95: q("clickToUpdate", 0.95),
+    dispatchP50: q("dispatchMs", 0.5),
+    dispatchToApplyP50: q("dispatchToApplyMs", 0.5),
+    preUpdateDrawP50: q("preUpdateDrawMs", 0.5),
+    preUpdateDrawP95: q("preUpdateDrawMs", 0.95),
+    updateApplyP50: q("updateApplyMs", 0.5),
+    updateApplyP95: q("updateApplyMs", 0.95),
+    firstDrawP50: q("firstDraw", 0.5),
+    firstFive: samples.slice(0, 5),
+    env: {
+      cores: navigator.hardwareConcurrency,
+      dpr: devicePixelRatio,
+      chrome: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0],
+      isolated: crossOriginIsolated,
+    },
+    worker: globalThis.yoreAppWorkers?.dump().find((row) => row.app === "glyphs") ?? null,
+  };
+})();

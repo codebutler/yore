@@ -7,11 +7,11 @@ import type {
   SkiaSurface,
   SkiaSvgDocument,
 } from "./skia-api.ts";
-import { windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
+import { PictureBudget, windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
 import type { Rect, RgbColor, WidgetId } from "./types.ts";
 
 type Mask =
-  | { kind: "vector"; width: number; height: number; picture: SkiaPicture; image: SkiaImage | null }
+  | { kind: "vector"; width: number; height: number; picture: SkiaPicture; image: SkiaImage }
   | { kind: "image"; width: number; height: number; image: SkiaImage };
 
 type ParsedPath = { d: string; opacity: number; evenOdd: boolean };
@@ -53,7 +53,7 @@ function parsePlainSvg(bytes: Uint8Array): ParsedSvg | null {
     const fill = /\bfill=["']([^"']+)["']/.exec(attrs)?.[1];
     if (fill === "none") continue;
     const opacity =
-      Number(/\bopacity=["']([^"']+)["']/.exec(attrs)?.[1] ?? 1) *
+      Number(/(?<![-\w])opacity=["']([^"']+)["']/.exec(attrs)?.[1] ?? 1) *
       Number(/\bfill-opacity=["']([^"']+)["']/.exec(attrs)?.[1] ?? 1);
     if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) return null;
     paths.push({
@@ -73,13 +73,25 @@ interface Entry extends PictureOwner {
   releasePicture(): void;
 }
 
-const ATLAS_SIDE = 512;
+const MAX_ATLAS_SIDE = 512;
+/** Atlas pages have their own small LRU so an unusual series of icon sizes
+ * cannot evict retained window display lists from the shared picture budget. */
+export const iconAtlasPictures = new PictureBudget(8 * 1024 * 1024);
+const IDLE_ICON_BYTES = 2 * 1024 * 1024;
+const IDLE_ICON_COUNT = 512;
+function atlasSide(stride: number): number {
+  let side = 1;
+  while (side < stride * 4 && side < MAX_ATLAS_SIDE) side *= 2;
+  return side;
+}
 class MaskAtlas implements PictureOwner {
   readonly slots = new Map<string, number>();
   readonly columns: number;
   readonly capacity: number;
   readonly strideX: number;
   readonly strideY: number;
+  readonly sideX: number;
+  readonly sideY: number;
   nextSlot = 0;
   surface: SkiaSurface | null = null;
   image: SkiaImage | null = null;
@@ -93,8 +105,10 @@ class MaskAtlas implements PictureOwner {
   ) {
     this.strideX = width + 2;
     this.strideY = height + 2;
-    this.columns = Math.floor(ATLAS_SIDE / this.strideX);
-    this.capacity = this.columns * Math.floor(ATLAS_SIDE / this.strideY);
+    this.sideX = atlasSide(this.strideX);
+    this.sideY = atlasSide(this.strideY);
+    this.columns = Math.floor(this.sideX / this.strideX);
+    this.capacity = this.columns * Math.floor(this.sideY / this.strideY);
   }
   get hasRoom(): boolean {
     return this.nextSlot < this.capacity;
@@ -114,10 +128,10 @@ class MaskAtlas implements PictureOwner {
     if (this.slots.has(entry.source)) return true;
     if (!this.hasRoom) return false;
     if (!this.surface) {
-      if (!windowPictures.reserve(this, ATLAS_SIDE * ATLAS_SIDE * 8)) return false;
-      this.surface = this.kit.MakeSurface(ATLAS_SIDE, ATLAS_SIDE);
+      if (!iconAtlasPictures.reserve(this, this.sideX * this.sideY * 8)) return false;
+      this.surface = this.kit.MakeSurface(this.sideX, this.sideY);
       if (!this.surface) {
-        windowPictures.forget(this);
+        iconAtlasPictures.forget(this);
         return false;
       }
       this.surface.getCanvas().clear(this.kit.TRANSPARENT);
@@ -125,7 +139,7 @@ class MaskAtlas implements PictureOwner {
     const mask = entry.mask;
     if (mask?.kind !== "vector") {
       if (!this.slots.size) {
-        windowPictures.forget(this);
+        iconAtlasPictures.forget(this);
         this.releasePicture();
       }
       return false;
@@ -138,11 +152,12 @@ class MaskAtlas implements PictureOwner {
     this.image?.delete();
     this.image = null;
     const canvas = this.surface.getCanvas();
+    if (!canvas.drawPicture) return false;
     canvas.save();
     try {
       canvas.translate(left, top);
       canvas.scale(this.width / mask.width, this.height / mask.height);
-      canvas.drawPicture?.(mask.picture);
+      canvas.drawPicture(mask.picture);
     } finally {
       canvas.restore();
     }
@@ -152,20 +167,20 @@ class MaskAtlas implements PictureOwner {
     this.lastAddAt = performance.now();
     return true;
   }
-  sprite(source: string): { image: SkiaImage; sourceRect: number[] } | null {
+  sprite(source: string, forceSnapshot = false): { image: SkiaImage; sourceRect: number[] } | null {
     const slot = this.slots.get(source);
     if (slot === undefined || !this.surface) return null;
     // An immutable snapshot after every incoming icon would upload the whole
     // atlas repeatedly during cold open. Keep using the per-source image until
     // the additions have been idle for one short interval.
-    if (this.dirty && performance.now() - this.lastAddAt < 200) return null;
+    if (!forceSnapshot && this.dirty && performance.now() - this.lastAddAt < 200) return null;
     if (!this.image || this.dirty) {
       this.image?.delete();
       this.image = this.surface.makeImageSnapshot();
       this.dirty = false;
     }
     if (!this.image) return null;
-    windowPictures.touch(this);
+    iconAtlasPictures.touch(this);
     const left = (slot % this.columns) * this.strideX + 1;
     const top = Math.floor(slot / this.columns) * this.strideY + 1;
     return {
@@ -192,7 +207,14 @@ function queueVector(run: () => Promise<void>, priority = false): Promise<void> 
 }
 function scheduleVectorFrame(): void {
   vectorFramePending = true;
+  let fired = false;
+  let frameId: number | undefined;
   const frame = () => {
+    if (fired) return;
+    fired = true;
+    clearTimeout(timeout);
+    if (frameId !== undefined && typeof cancelAnimationFrame === "function")
+      cancelAnimationFrame(frameId);
     const start = performance.now();
     let built = 0;
     // Keep source parsing/recording under one frame's idle slice. Resolve
@@ -205,8 +227,9 @@ function scheduleVectorFrame(): void {
     vectorFramePending = false;
     if (vectorJobs.length) scheduleVectorFrame();
   };
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(frame);
-  else setTimeout(frame, 0);
+  // Hidden tabs and stalled frame clocks still make progress in small slices.
+  const timeout = setTimeout(frame, 50);
+  if (typeof requestAnimationFrame === "function") frameId = requestAnimationFrame(frame);
 }
 
 /** Shared per CanvasKit instance and JS realm. Worker and main each own their
@@ -214,9 +237,13 @@ function scheduleVectorFrame(): void {
 class SharedMasks {
   disposed = false;
   readonly entries = new Map<string, Promise<Entry>>();
+  readonly tokens = new Map<string, object>();
   readonly ready = new Map<string, Entry>();
   readonly rebuilding = new Map<string, Promise<void>>();
   readonly owners = new Set<{ restored(source: string): void }>();
+  readonly references = new Map<string, number>();
+  readonly idleIcons = new Map<string, number>();
+  idleBytes = 0;
   readonly atlasEnabled: boolean;
   readonly atlases = new Map<string, MaskAtlas[]>();
   readonly atlasJobs = new Map<string, Promise<void>>();
@@ -227,7 +254,8 @@ class SharedMasks {
     parses: 0,
     vectorBuilds: 0,
     rasterMisses: 0,
-    hits: 0,
+    sourceHits: 0,
+    drawHits: 0,
     evictions: 0,
     vectorBuildMs: 0,
     worstVectorBuildMs: 0,
@@ -260,7 +288,16 @@ class SharedMasks {
             const snapshot = {
               ...this.stats,
               sources: this.entries.size,
+              ownerCount: this.owners.size,
+              activeSources: this.references.size,
+              sourceReferences: [...this.references.values()].reduce(
+                (total, count) => total + count,
+                0,
+              ),
+              idleSources: this.idleIcons.size,
+              idleBytes: this.idleBytes,
               budgetBytes: windowPictures.bytes,
+              atlasBudgetBytes: iconAtlasPictures.bytes,
               atlasEnabled: this.atlasEnabled,
               atlases: [...this.atlases].map(([key, pages]) => ({
                 key,
@@ -287,6 +324,61 @@ class SharedMasks {
     const pages = this.atlases.get(key);
     return pages?.find((page) => page.slots.has(source)) ?? null;
   }
+  retain(source: string): void {
+    this.references.set(source, (this.references.get(source) ?? 0) + 1);
+    const idleSize = this.idleIcons.get(source);
+    if (idleSize !== undefined) {
+      this.idleIcons.delete(source);
+      this.idleBytes -= idleSize;
+    }
+  }
+  release(source: string): void {
+    const count = this.references.get(source);
+    if (count === undefined) return;
+    if (count > 1) this.references.set(source, count - 1);
+    else {
+      this.references.delete(source);
+      this.#collect(source);
+    }
+  }
+  #purge(source: string): void {
+    const idleSize = this.idleIcons.get(source);
+    if (idleSize !== undefined) {
+      this.idleIcons.delete(source);
+      this.idleBytes -= idleSize;
+    }
+    const entry = this.ready.get(source);
+    if (entry) {
+      windowPictures.forget(entry);
+      entry.releasePicture();
+    }
+    this.ready.delete(source);
+    this.entries.delete(source);
+    this.tokens.delete(source);
+  }
+  #collect(source: string): void {
+    if (this.references.has(source)) return;
+    if (!source.startsWith("img/icons/pixelarticons/")) {
+      this.#purge(source);
+      return;
+    }
+    const entry = this.ready.get(source);
+    if (!entry || this.idleIcons.has(source)) return;
+    this.idleIcons.set(source, entry.bytes.byteLength);
+    this.idleBytes += entry.bytes.byteLength;
+    while (this.idleBytes > IDLE_ICON_BYTES || this.idleIcons.size > IDLE_ICON_COUNT) {
+      const oldest = this.idleIcons.keys().next().value;
+      if (oldest === undefined) break;
+      this.#purge(oldest);
+    }
+  }
+  #removePage(key: string, page: MaskAtlas): void {
+    const pages = this.atlases.get(key);
+    if (!pages) return;
+    const index = pages.indexOf(page);
+    if (index >= 0) pages.splice(index, 1);
+    if (!pages.length) this.atlases.delete(key);
+  }
   #page(width: number, height: number, dpr: number): MaskAtlas | null {
     const key = `${width}x${height}@${dpr}`;
     let pages = this.atlases.get(key);
@@ -299,8 +391,12 @@ class SharedMasks {
       page = new MaskAtlas(this.kit, width, height, () => {
         this.stats.atlasEvictions++;
         this.atlasFailures.clear();
+        this.#removePage(key, page!);
       });
-      if (!page.capacity) return null;
+      if (!page.capacity) {
+        if (!pages.length) this.atlases.delete(key);
+        return null;
+      }
       pages.push(page);
     }
     return page;
@@ -310,7 +406,13 @@ class SharedMasks {
     const page = this.#page(width, height, dpr);
     if (!page) return false;
     this.stats.atlasMisses++;
-    return page.add(entry);
+    const added = page.add(entry);
+    if (!added && !page.slots.size) {
+      iconAtlasPictures.forget(page);
+      page.releasePicture();
+      this.#removePage(`${width}x${height}@${dpr}`, page);
+    }
+    return added;
   }
   requestAtlas(entry: Entry, width: number, height: number, dpr: number): Promise<void> {
     if (this.disposed) return Promise.resolve();
@@ -340,9 +442,11 @@ class SharedMasks {
   ): Promise<Entry> {
     const hit = this.entries.get(source);
     if (hit) {
-      this.stats.hits++;
+      this.stats.sourceHits++;
       return hit;
     }
+    const token = {};
+    this.tokens.set(source, token);
     const task = (async () => {
       this.stats.sourceReads++;
       const bytes = await read(source, new AbortController().signal);
@@ -360,7 +464,7 @@ class SharedMasks {
           if (!entry.mask) return;
           if (entry.mask.kind === "vector") {
             entry.mask.picture.delete();
-            entry.mask.image?.delete();
+            entry.mask.image.delete();
           } else entry.mask.image.delete();
           entry.mask = null;
           for (const key of this.atlasFailures)
@@ -368,18 +472,23 @@ class SharedMasks {
           this.stats.evictions++;
         },
       };
+      if (this.disposed || this.tokens.get(source) !== token) return entry;
       if (parsed) await queueVector(() => this.realize(entry, svg, rasterizeSvg));
       else await this.realize(entry, svg, rasterizeSvg);
-      if (this.disposed) {
+      if (this.disposed || this.tokens.get(source) !== token) {
         windowPictures.forget(entry);
         entry.releasePicture();
         return entry;
       }
       this.ready.set(source, entry);
+      this.#collect(source);
       return entry;
     })().catch((error: unknown) => {
-      this.entries.delete(source);
-      this.ready.delete(source);
+      if (this.tokens.get(source) === token) {
+        this.entries.delete(source);
+        this.tokens.delete(source);
+        this.ready.delete(source);
+      }
       throw error;
     });
     this.entries.set(source, task);
@@ -429,16 +538,18 @@ class SharedMasks {
         let image: SkiaImage | null = null;
         if (surface) {
           try {
-            surface.getCanvas().clear(kit.TRANSPARENT);
-            surface.getCanvas().drawPicture?.(picture);
-            image = surface.makeImageSnapshot();
+            const canvas = surface.getCanvas();
+            if (canvas.drawPicture) {
+              canvas.clear(kit.TRANSPARENT);
+              canvas.drawPicture(picture);
+              image = surface.makeImageSnapshot();
+            }
           } finally {
             surface.dispose();
           }
         }
-        const bytes =
-          Math.max(1, picture.approximateBytesUsed?.() ?? 4096) + (image ? width * height * 8 : 0);
-        if (windowPictures.reserve(entry, bytes)) {
+        const bytes = Math.max(1, picture.approximateBytesUsed?.() ?? 4096) + width * height * 8;
+        if (image && windowPictures.reserve(entry, bytes)) {
           entry.mask = { kind: "vector", width, height, picture, image };
           this.stats.vectorBuilds++;
           const elapsed = performance.now() - started;
@@ -507,13 +618,16 @@ class SharedMasks {
       windowPictures.forget(entry);
       entry.releasePicture();
     }
-    for (const pages of this.atlases.values())
-      for (const page of pages) {
-        windowPictures.forget(page);
-        page.releasePicture();
-      }
+    for (const page of [...this.atlases.values()].flat()) {
+      iconAtlasPictures.forget(page);
+      page.releasePicture();
+    }
     this.entries.clear();
+    this.tokens.clear();
     this.ready.clear();
+    this.references.clear();
+    this.idleIcons.clear();
+    this.idleBytes = 0;
     this.atlases.clear();
     this.atlasFailures.clear();
   }
@@ -558,24 +672,40 @@ export class SkiaMasks<TKey = WidgetId> {
     id: TKey,
     source: string,
   ): Promise<{ state: "ready" } | { state: "error"; error: unknown } | { state: "cancelled" }> {
+    if (this.#disposed) return { state: "cancelled" };
+    const previous = this.#sources.get(id);
+    if (previous !== source) {
+      if (previous) this.cache.release(previous);
+      this.cache.retain(source);
+    }
     this.#sources.set(id, source);
     try {
       await this.cache.load(source, this.read, this.svg, this.rasterizeSvg);
-      if (this.#sources.get(id) !== source) return { state: "cancelled" };
+      if (this.#disposed || this.#sources.get(id) !== source) return { state: "cancelled" };
       this.#revision++;
       return { state: "ready" };
     } catch (error) {
+      if (!this.#disposed && this.#sources.get(id) === source) {
+        this.#sources.delete(id);
+        this.cache.release(source);
+      }
       return { state: "error", error };
     }
   }
   delete(id: TKey): void {
-    if (this.#sources.delete(id)) this.#revision++;
+    const source = this.#sources.get(id);
+    if (source !== undefined) {
+      this.#sources.delete(id);
+      this.cache.release(source);
+      this.#revision++;
+    }
   }
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#sources.clear();
     const cache = this.cache;
+    for (const source of this.#sources.values()) cache.release(source);
+    this.#sources.clear();
     cache.owners.delete(this);
     if (!cache.owners.size) cache.dispose();
   }
@@ -587,29 +717,42 @@ export class SkiaMasks<TKey = WidgetId> {
       }
   }
   draw(id: TKey, canvas: SkiaCanvas, rect: Rect, color: RgbColor): void {
+    if (this.#disposed || rect.width <= 0 || rect.height <= 0) return;
     const source = this.#sources.get(id);
     if (!source) return;
-    const entry = this.cache.ready.get(source);
+    const cache = this.cache;
+    const entry = cache.ready.get(source);
     const mask = entry?.mask;
-    if (entry && !mask && !this.cache.rebuilding.has(source)) {
-      const task = this.cache
-        .realize(entry, this.svg, this.rasterizeSvg)
+    if (entry && !mask && !cache.rebuilding.has(source)) {
+      const task = queueVector(async () => {
+        if (cache.ready.get(source) === entry)
+          await cache.realize(entry, this.svg, this.rasterizeSvg);
+      }, true)
         .then(() => {
-          for (const owner of this.cache.owners) owner.restored(source);
+          if (cache.ready.get(source) !== entry) {
+            windowPictures.forget(entry);
+            entry.releasePicture();
+            return;
+          }
+          if (entry.mask) {
+            for (const key of cache.atlasFailures)
+              if (key.startsWith(`${source}|`)) cache.atlasFailures.delete(key);
+            for (const owner of cache.owners) owner.restored(source);
+          }
         })
         .catch((error: unknown) => console.error("[skia-icon-cache] Unable to restore mask", error))
-        .finally(() => this.cache.rebuilding.delete(source));
-      this.cache.rebuilding.set(source, task);
+        .finally(() => cache.rebuilding.delete(source));
+      cache.rebuilding.set(source, task);
     }
-    if (!mask || rect.width <= 0 || rect.height <= 0) return;
+    const dimensions = mask ?? entry?.parsed;
+    if (!entry || !dimensions) return;
     const started = performance.now();
-    this.cache.stats.hits++;
-    windowPictures.touch(entry);
-    const scale = Math.min(rect.width / mask.width, rect.height / mask.height);
-    const left = rect.left + (rect.width - mask.width * scale) / 2;
-    const top = rect.top + (rect.height - mask.height * scale) / 2;
-    const drawWidth = mask.width * scale;
-    const drawHeight = mask.height * scale;
+    if (mask) windowPictures.touch(entry);
+    const scale = Math.min(rect.width / dimensions.width, rect.height / dimensions.height);
+    const left = rect.left + (rect.width - dimensions.width * scale) / 2;
+    const top = rect.top + (rect.height - dimensions.height * scale) / 2;
+    const drawWidth = dimensions.width * scale;
+    const drawHeight = dimensions.height * scale;
     const dpr = this.rasterScale();
     const pixelWidth = Math.max(1, Math.round(drawWidth * dpr));
     const pixelHeight = Math.max(1, Math.round(drawHeight * dpr));
@@ -621,30 +764,21 @@ export class SkiaMasks<TKey = WidgetId> {
     paint.setColorFilter(filter);
     let painted = false;
     try {
-      if (mask.kind === "image") {
-        canvas.drawImageRectOptions(
-          mask.image,
-          this.kit.LTRBRect(0, 0, mask.width, mask.height),
-          this.kit.LTRBRect(left, top, left + mask.width * scale, top + mask.height * scale),
-          this.kit.FilterMode.Linear,
-          this.kit.MipmapMode.None,
-          paint,
-        );
-        painted = true;
-      } else if (
-        this.cache.atlasEnabled &&
+      if (
+        (!mask || mask.kind === "vector") &&
+        cache.atlasEnabled &&
         canvas.drawAtlas &&
         pixelWidth <= 128 &&
         pixelHeight <= 128
       ) {
-        const atlas = this.cache.atlas(source, pixelWidth, pixelHeight, dpr);
-        if (!atlas && this.cache.drawMisses.length < 5)
-          this.cache.drawMisses.push({ source, width: pixelWidth, height: pixelHeight, dpr });
+        const atlas = cache.atlas(source, pixelWidth, pixelHeight, dpr);
+        if (!atlas && cache.drawMisses.length < 5)
+          cache.drawMisses.push({ source, width: pixelWidth, height: pixelHeight, dpr });
         if (atlas) {
           const needsSnapshot = atlas.dirty || !atlas.image;
           const sprite = atlas.sprite(source);
           if (sprite) {
-            if (needsSnapshot) this.cache.stats.atlasSnapshots++;
+            if (needsSnapshot) cache.stats.atlasSnapshots++;
             canvas.drawAtlas(
               sprite.image,
               sprite.sourceRect,
@@ -654,68 +788,34 @@ export class SkiaMasks<TKey = WidgetId> {
               null,
               { filter: this.kit.FilterMode.Linear, mipmap: this.kit.MipmapMode.None },
             );
-            this.cache.stats.atlasHits++;
+            cache.stats.atlasHits++;
             painted = true;
             return;
           }
         }
-        const jobKey = `${source}|${pixelWidth}x${pixelHeight}@${dpr}`;
-        if (!this.cache.atlasFailures.has(jobKey))
-          void this.cache.requestAtlas(entry, pixelWidth, pixelHeight, dpr);
-        if (mask.image) {
-          canvas.drawImageRectOptions(
-            mask.image,
-            this.kit.LTRBRect(0, 0, mask.width, mask.height),
-            this.kit.LTRBRect(left, top, left + drawWidth, top + drawHeight),
-            this.kit.FilterMode.Linear,
-            this.kit.MipmapMode.None,
-            paint,
-          );
-          painted = true;
-        } else {
-          canvas.save();
-          try {
-            canvas.saveLayer(paint);
-            canvas.translate(left, top);
-            canvas.scale(scale, scale);
-            canvas.drawPicture?.(mask.picture);
-            canvas.restore();
-            painted = true;
-          } finally {
-            canvas.restore();
-          }
-        }
-      } else {
-        if (mask.image) {
-          canvas.drawImageRectOptions(
-            mask.image,
-            this.kit.LTRBRect(0, 0, mask.width, mask.height),
-            this.kit.LTRBRect(left, top, left + drawWidth, top + drawHeight),
-            this.kit.FilterMode.Linear,
-            this.kit.MipmapMode.None,
-            paint,
-          );
-          painted = true;
-        } else {
-          canvas.save();
-          try {
-            canvas.saveLayer(paint);
-            canvas.translate(left, top);
-            canvas.scale(scale, scale);
-            canvas.drawPicture?.(mask.picture);
-            canvas.restore();
-            painted = true;
-          } finally {
-            canvas.restore();
-          }
+        if (mask) {
+          const jobKey = `${source}|${pixelWidth}x${pixelHeight}@${dpr}`;
+          if (!cache.atlasFailures.has(jobKey))
+            void cache.requestAtlas(entry, pixelWidth, pixelHeight, dpr);
         }
       }
+      if (!mask) return;
+      canvas.drawImageRectOptions(
+        mask.image,
+        this.kit.LTRBRect(0, 0, mask.width, mask.height),
+        this.kit.LTRBRect(left, top, left + drawWidth, top + drawHeight),
+        this.kit.FilterMode.Linear,
+        this.kit.MipmapMode.None,
+        paint,
+      );
+      painted = true;
     } finally {
       paint.delete();
       filter.delete();
       if (painted) {
-        this.cache.stats.drawCalls++;
-        this.cache.stats.drawMs += performance.now() - started;
+        cache.stats.drawHits++;
+        cache.stats.drawCalls++;
+        cache.stats.drawMs += performance.now() - started;
       }
     }
   }

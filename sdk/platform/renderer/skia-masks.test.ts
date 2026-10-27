@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { SkiaMasks } from "./skia-masks.ts";
+import { iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { SkiaIcons } from "./skia-icons.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
 
@@ -38,7 +38,9 @@ test("Glyphs masks share one source parse and vector across windows and tile lif
     expect((await first.set(1, source)).state).toBe("ready");
     await icons.load(source); // the ordinary named-icon painter uses the same artwork
     expect((await second.set(2, source)).state).toBe("ready"); // second window
+    expect(first.cache.references.get(source)).toBe(3);
     first.delete(1); // scroll away
+    expect(first.cache.references.get(source)).toBe(2);
     expect((await first.set(3, source)).state).toBe("ready"); // scroll back
     first.delete(3); // filter to another set
     expect((await first.set(4, source)).state).toBe("ready"); // clear filter
@@ -49,8 +51,7 @@ test("Glyphs masks share one source parse and vector across windows and tile lif
     expect(first.cache.stats.rasterMisses - before.rasterMisses).toBe(0);
     surface.getCanvas().clear(kit.TRANSPARENT);
     first.draw(4, surface.getCanvas(), rect, color);
-    expect(await waitForAtlas(24, 24, 1)).not.toBeNull();
-    await Bun.sleep(210);
+    expect((await waitForAtlas(24, 24, 1))?.sprite(source, true)).not.toBeNull();
     surface.getCanvas().clear(kit.TRANSPARENT);
     first.draw(4, surface.getCanvas(), rect, color);
     const left = surface.getCanvas().readPixels(2, 12, {
@@ -86,7 +87,7 @@ test("Glyphs masks share one source parse and vector across windows and tile lif
     ).toEqual([70, 50, 30, 255]);
     for (let i = 0; i < 100 && first.cache.atlasJobs.size; i++) await Bun.sleep(5);
     const atlas = first.cache.atlas(source, 24, 24, 1)!;
-    windowPictures.forget(atlas);
+    iconAtlasPictures.forget(atlas);
     atlas.releasePicture();
     expect((await second.set(5, source)).state).toBe("ready");
     first.draw(4, surface.getCanvas(), rect, color);
@@ -123,10 +124,249 @@ test("the atlas uses the painted size and not an authored width hint", async () 
     expect(masks.cache.atlas(source, 22, 22, 1)).not.toBeNull();
     expect(masks.cache.atlas(source, 24, 24, 1)).toBeNull();
     expect(restored).toEqual([]);
-    await Bun.sleep(210);
+    expect(masks.cache.atlas(source, 22, 22, 1)?.sprite(source, true)).not.toBeNull();
     const before = masks.cache.stats.atlasHits;
     masks.draw(source, surface.getCanvas(), small, color);
     expect(masks.cache.stats.atlasHits - before).toBe(1);
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
+test("an evicted source rebuilds in the sliced queue while its atlas sprite remains visible", async () => {
+  const masks = new SkiaMasks(kit, async () => svg);
+  const surface = kit.MakeSurface(24, 24)!;
+  try {
+    expect((await masks.set(1, source)).state).toBe("ready");
+    masks.draw(1, surface.getCanvas(), rect, color);
+    await Promise.all(masks.cache.atlasJobs.values());
+    expect(masks.cache.atlas(source, 24, 24, 1)?.sprite(source, true)).not.toBeNull();
+    const entry = masks.cache.ready.get(source)!;
+    const builds = masks.cache.stats.vectorBuilds;
+    windowPictures.forget(entry);
+    entry.releasePicture();
+    surface.getCanvas().clear(kit.TRANSPARENT);
+    masks.draw(1, surface.getCanvas(), rect, color);
+    expect(masks.cache.stats.vectorBuilds).toBe(builds);
+    expect(masks.cache.rebuilding.has(source)).toBe(true);
+    const pixel = surface.getCanvas().readPixels(2, 12, {
+      width: 1,
+      height: 1,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+    expect(Array.from(pixel)).toEqual([23, 45, 67, 255]);
+    await masks.cache.rebuilding.get(source);
+    expect(masks.cache.stats.vectorBuilds).toBe(builds + 1);
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
+test("small atlas pages charge their actual area and are pruned on eviction", async () => {
+  const masks = new SkiaMasks(kit, async () => svg);
+  const surface = kit.MakeSurface(24, 24)!;
+  try {
+    expect((await masks.set(1, source)).state).toBe("ready");
+    const windowBytes = windowPictures.bytes;
+    masks.draw(1, surface.getCanvas(), rect, color);
+    await Promise.all(masks.cache.atlasJobs.values());
+    const atlas = masks.cache.atlas(source, 24, 24, 1)!;
+    expect(atlas.sideX * atlas.sideY * 8).toBeLessThan(512 * 512 * 8);
+    expect(atlas.sideX).toBe(128);
+    expect(windowPictures.bytes).toBe(windowBytes);
+    expect(iconAtlasPictures.bytes).toBeGreaterThan(0);
+    iconAtlasPictures.forget(atlas);
+    atlas.releasePicture();
+    expect(masks.cache.atlas(source, 24, 24, 1)).toBeNull();
+    expect(masks.cache.atlases.size).toBe(0);
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
+test("arbitrary URL sources are released at their last widget reference", async () => {
+  const encodedSurface = kit.MakeSurface(2, 2)!;
+  const snapshot = encodedSurface.makeImageSnapshot();
+  const png = snapshot.encodeToBytes()!;
+  snapshot.delete();
+  encodedSurface.dispose();
+  let reads = 0;
+  const masks = new SkiaMasks(kit, async () => {
+    reads++;
+    return png;
+  });
+  const cache = masks.cache;
+  try {
+    expect((await masks.set(1, "data:one")).state).toBe("ready");
+    expect(cache.ready.has("data:one")).toBe(true);
+    expect((await masks.set(1, "data:two")).state).toBe("ready");
+    expect(cache.ready.has("data:one")).toBe(false);
+    expect(cache.references.get("data:two")).toBe(1);
+    masks.delete(1);
+    expect(cache.ready.size).toBe(0);
+    expect(cache.entries.size).toBe(0);
+    expect(reads).toBe(2);
+  } finally {
+    masks.dispose();
+  }
+});
+
+test("disposing during a source read cannot install an unowned mask", async () => {
+  let finish!: (bytes: Uint8Array) => void;
+  const read = () => new Promise<Uint8Array>((resolve) => (finish = resolve));
+  const masks = new SkiaMasks(kit, read);
+  const cache = masks.cache;
+  const pending = masks.set(1, "data:late");
+  masks.dispose();
+  finish(svg);
+  expect((await pending).state).toBe("cancelled");
+  expect(cache.ready.size).toBe(0);
+  expect(cache.entries.size).toBe(0);
+});
+
+test("a native facade without drawPicture uses the raster decoder", async () => {
+  const nativeShape = Object.create(kit) as typeof kit;
+  nativeShape.MakeSurface = (width: number, height: number) => {
+    const surface = kit.MakeSurface(width, height);
+    if (!surface) return surface;
+    return new Proxy(surface, {
+      get(target, property) {
+        if (property === "getCanvas")
+          return () =>
+            new Proxy(target.getCanvas(), {
+              get(canvas, method) {
+                return method === "drawPicture" ? undefined : Reflect.get(canvas, method);
+              },
+            });
+        return Reflect.get(target, property);
+      },
+    });
+  };
+  let rasterizations = 0;
+  const masks = new SkiaMasks(
+    nativeShape,
+    async () => svg,
+    undefined,
+    async () => {
+      rasterizations++;
+      const data = new Uint8ClampedArray(24 * 24 * 4);
+      for (let y = 0; y < 24; y++) for (let x = 0; x < 12; x++) data[(y * 24 + x) * 4 + 3] = 255;
+      return { width: 24, height: 24, data };
+    },
+  );
+  const surface = kit.MakeSurface(24, 24)!;
+  try {
+    expect((await masks.set(1, source)).state).toBe("ready");
+    expect(masks.cache.ready.get(source)?.mask?.kind).toBe("image");
+    expect(rasterizations).toBe(1);
+    masks.draw(1, surface.getCanvas(), rect, color);
+    expect(
+      Array.from(
+        surface.getCanvas().readPixels(2, 12, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      ),
+    ).toEqual([23, 45, 67, 255]);
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
+test("vector source raster and atlas pixels match the former raster path under tint changes", async () => {
+  const reference = kit.MakeSurface(24, 24)!;
+  const path = kit.Path.MakeFromSVGString("M0 0h12v24H0z")!;
+  const ink = new kit.Paint();
+  ink.setAntiAlias(true);
+  ink.setColor(kit.BLACK);
+  reference.getCanvas().drawPath(path, ink);
+  path.delete();
+  ink.delete();
+  const snapshot = reference.makeImageSnapshot();
+  const pixels = snapshot.readPixels(0, 0, {
+    width: 24,
+    height: 24,
+    colorType: kit.ColorType.RGBA_8888,
+    alphaType: kit.AlphaType.Unpremul,
+    colorSpace: kit.ColorSpace.SRGB,
+  })!;
+  snapshot.delete();
+  reference.dispose();
+  const vector = new SkiaMasks(kit, async () => svg);
+  const formerRaster = new SkiaMasks(
+    kit,
+    async () => svg,
+    undefined,
+    async () => ({
+      width: 24,
+      height: 24,
+      data: new Uint8ClampedArray(pixels),
+    }),
+  );
+  const vectorSurface = kit.MakeSurface(24, 24)!;
+  const rasterSurface = kit.MakeSurface(24, 24)!;
+  const oldSource = "data:former-raster.svg";
+  try {
+    expect((await vector.set(1, source)).state).toBe("ready");
+    expect((await formerRaster.set(2, oldSource)).state).toBe("ready");
+    vector.draw(1, vectorSurface.getCanvas(), rect, color);
+    await Promise.all(vector.cache.atlasJobs.values());
+    expect(vector.cache.atlas(source, 24, 24, 1)?.sprite(source, true)).not.toBeNull();
+    for (const tint of [
+      color,
+      { rgb: [230, 200, 190] as [number, number, number], opacity: 1 },
+      { rgb: [220, 45, 85] as [number, number, number], opacity: 0.6 },
+    ]) {
+      vectorSurface.getCanvas().clear(kit.TRANSPARENT);
+      rasterSurface.getCanvas().clear(kit.TRANSPARENT);
+      vector.draw(1, vectorSurface.getCanvas(), rect, tint);
+      formerRaster.draw(2, rasterSurface.getCanvas(), rect, tint);
+      const info = {
+        width: 24,
+        height: 24,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      };
+      expect(Array.from(vectorSurface.getCanvas().readPixels(0, 0, info)!)).toEqual(
+        Array.from(rasterSurface.getCanvas().readPixels(0, 0, info)!),
+      );
+    }
+  } finally {
+    vector.dispose();
+    formerRaster.dispose();
+    vectorSurface.dispose();
+    rasterSurface.dispose();
+  }
+});
+
+test("fill-opacity is applied once without also matching the opacity attribute", async () => {
+  const half = new TextEncoder().encode(
+    '<svg viewBox="0 0 24 24"><path fill-opacity="0.5" d="M0 0h24v24H0z"/></svg>',
+  );
+  const masks = new SkiaMasks(kit, async () => half);
+  const surface = kit.MakeSurface(24, 24)!;
+  try {
+    expect((await masks.set(1, "img/icons/pixelarticons/half-opacity.svg")).state).toBe("ready");
+    masks.draw(1, surface.getCanvas(), rect, color);
+    const pixel = surface.getCanvas().readPixels(12, 12, {
+      width: 1,
+      height: 1,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+    expect(pixel[3]).toBeGreaterThanOrEqual(126);
+    expect(pixel[3]).toBeLessThanOrEqual(129);
   } finally {
     masks.dispose();
     surface.dispose();

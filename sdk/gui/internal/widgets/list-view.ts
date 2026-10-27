@@ -421,6 +421,26 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     return this;
   }
 
+  /** Replaces the list by string keys for a program that fills visible rows
+   *  with `onRowNeeded`. A parallel version string changes when the program's
+   *  data for a row changes, so that row is requested again. The two string
+   *  lists cross a scripting bridge in one call instead of one item map per
+   *  row.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Text
+   * import "gui/lists" for ListView
+   * var list = ListView.new().onRowNeeded {|e| e.row.child(Text.new("%(e.key)")) }
+   * list.keys(["ada", "grace"], ["Ada Lovelace", "Grace Hopper"])
+   * ``` */
+  keys(values: readonly string[], versions?: readonly string[]): this {
+    if (versions && versions.length !== values.length)
+      throw new Error("ListView.keys: versions must match keys");
+    this.#items.set(values.map((id, i) => ({ id: id as K, label: versions?.[i] ?? id })));
+    return this;
+  }
+
   /** The rows' items. */
   getRows(): readonly ListViewItem<K>[] {
     return this.#items.get() as readonly ListViewItem<K>[];

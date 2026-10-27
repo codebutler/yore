@@ -491,6 +491,14 @@ class Widget is WidgetNode {
   // Sets the text shown when the pointer rests on the widget.
   tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // Sets the name a screen reader says for the widget, whatever its own text
+  // or title (empty: back to the name the widget works out for itself).
+  ariaLabel as String
+
+  // Sets the name a screen reader says for the widget, whatever its own text
+  // or title (empty: back to the name the widget works out for itself).
+  ariaLabel=(value as String)
+
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
   items as "start" or "center" or "end" or "stretch" or "baseline"
@@ -547,6 +555,18 @@ class Widget is WidgetNode {
   // Sets the padding on all four sides, in pixels (the same as p).
   padding=(value as Num)
 
+  // Sets the padding on the left and right, in pixels.
+  padX as Num
+
+  // Sets the padding on the left and right, in pixels.
+  padX=(value as Num)
+
+  // Sets the padding on the top and bottom, in pixels.
+  padY as Num
+
+  // Sets the padding on the top and bottom, in pixels.
+  padY=(value as Num)
+
   // Where this box's content — its text and inline pieces — sits between its
   // top and bottom edges; `textAlign` is the horizontal half. A row/column
   // box places its children with `items`/`justify` instead.
@@ -556,6 +576,12 @@ class Widget is WidgetNode {
   // top and bottom edges; `textAlign` is the horizontal half. A row/column
   // box places its children with `items`/`justify` instead.
   verticalAlignment=(value as "top" or "middle" or "bottom")
+
+  // Rounds the widget's corners, by a radius in pixels.
+  rounded as Num
+
+  // Rounds the widget's corners, by a radius in pixels.
+  rounded=(value as Num)
 
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
@@ -586,6 +612,24 @@ class Widget is WidgetNode {
   // Marks the widget pressed in (a toggle that is on): it takes its
   // selectedStyle.
   pressed=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
+
+  // The height of a line of text: a multiple of the text size (0 is
+  // "normal"), a length, or a CSS value.
+  lineHeight as String or Num or Length
+
+  // The height of a line of text: a multiple of the text size (0 is
+  // "normal"), a length, or a CSS value.
+  lineHeight=(value as String or Num or Length)
+
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
+  nowrap as Bool
+
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
+  nowrap=(value as Bool)
 
   // Hides the widget (or shows it again, given false). A hidden widget takes
   // no space.
@@ -727,8 +771,13 @@ class Widget is WidgetNode {
   // Follows a signal with the widget's tooltip.
   bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Widget
 
-  // Sets the name a screen reader says for the widget.
+  // Sets the name a screen reader says for the widget, whatever its own text
+  // or title (empty: back to the name the widget works out for itself).
   ariaLabel(value as String) as Widget
+
+  // The name a screen reader says for the widget: the one given, else its
+  // own, or "" when it has none.
+  getAriaLabel() as String
 
   // What the widget is to a screen reader ("list", "link", "grid",
   // "checkbox"…) when its kind does not already say: a Box laid out as a
@@ -1027,8 +1076,16 @@ class Widget is WidgetNode {
   // Sets the padding on the left and right, in pixels.
   padX(value as Num) as Widget
 
+  // The padding left and right, in pixels (the left side's, where the sides
+  // differ).
+  getPadX() as Num
+
   // Sets the padding on the top and bottom, in pixels.
   padY(value as Num) as Widget
+
+  // The padding above and below, in pixels (the top side's, where the sides
+  // differ).
+  getPadY() as Num
 
   // The padding above the content, in pixels.
   padT(value as Num) as Widget
@@ -1100,7 +1157,8 @@ class Widget is WidgetNode {
   // Follows a signal with the grid's column widths.
   bindGridTracks(signal as Signal(of List(of Length)) or Computed(of List(of Length)) or (Fn() as List(of Length))) as Widget
 
-  // The grid's row heights (`px(24)`, `fr(1)`…).
+  // The grid's row heights (`px(24)`, `fr(1)`…); none puts automatic rows
+  // back.
   gridRows(tracks as List(of Length)) as Widget
 
   // The height of rows the grid makes as it needs them.
@@ -1172,6 +1230,10 @@ class Widget is WidgetNode {
 
   // Rounds the widget's corners, by a radius in pixels.
   rounded(value as Num) as Widget
+
+  // The corner radius in pixels (the top-left corner's, where they differ;
+  // the widget's own look supplies one where none was set).
+  getRounded() as Num
 
   // Draws a border in a colour, `width` pixels wide (1 by default), "solid",
   // "dashed" or "dotted".
@@ -1582,12 +1644,26 @@ class Widget is WidgetNode {
   // focus.
   focusWithin(style as Style) as Widget
 
-  // The height of a line of text: a multiple of the text size, a length, or a
-  // CSS value.
+  // The height of a line of text: a multiple of the text size (0 is
+  // "normal"), a length, or a CSS value.
   lineHeight(value as String or Num or Length) as Widget
 
-  // Keeps the widget's text on one line.
+  // The line height as a multiple of the text size; 0 for "normal" or a line
+  // height that is not a multiple.
+  getLineHeight() as Num
+
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
   nowrap() as Widget
+
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
+  nowrap(value as Bool) as Widget
+
+  // Whether the widget keeps its text on one line.
+  isNowrap() as Bool
 
   // Explicitly use ordinary whitespace, overriding an inherited pre mode.
   normalWhitespace() as Widget
@@ -2051,6 +2127,18 @@ class Box is Widget {
   // The number of equal columns a grid box has (1 by default).
   gridColumns=(value as Num)
 
+  // The heights of a grid box's rows, as relative shares: "1 1 2" is three
+  // rows, the last twice as tall. Empty (the default) sizes the rows by their
+  // content. A grid's rows only; kept, and unused, while the flow is
+  // something else.
+  gridRowSizes as String
+
+  // The heights of a grid box's rows, as relative shares: "1 1 2" is three
+  // rows, the last twice as tall. Empty (the default) sizes the rows by their
+  // content. A grid's rows only; kept, and unused, while the flow is
+  // something else.
+  gridRowSizes=(value as String)
+
   // Draws a thin border around the box (or, given false, none).
   bordered as Bool
 
@@ -2065,6 +2153,16 @@ class Box is Widget {
 
   // The number of equal columns a grid box has (1 by default).
   gridColumns(value as Num) as Box
+
+  // The heights of a grid box's rows, as relative shares: "1 1 2" is three
+  // rows, the last twice as tall. Empty (the default) sizes the rows by their
+  // content. A grid's rows only; kept, and unused, while the flow is
+  // something else.
+  gridRowSizes(value as String) as Box
+
+  // The rows a grid box has, as relative shares ("" for rows sized by
+  // content).
+  getGridRowSizes() as String
 
   // The number of columns a grid box has.
   getGridColumns() as Num

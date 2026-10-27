@@ -97,9 +97,10 @@ the builder's call; it must read as "held in" over a tinted background.
 
 Add `@wren-design` rows (in the TypeScript, regenerated — never hand-edited)
 for: corner radius (Box, Button, Text), padding as two rows, Horizontal
-Padding and Vertical Padding (Figma's shape), on Box, Button and Text —
-replacing Box's single all-sides Padding row, since Calc needs `padX` ≠
-`padY` *(builder check; my call)*, line height (Text, Button), no-wrap (Text), accessible name (every
+Padding and Vertical Padding (Figma's shape), on Button and Text, since
+Calc needs `padX` ≠ `padY` *(builder check; my call)* — Box keeps its
+single all-sides Padding row, which every flow consumer carries *(planning;
+my call)*, line height (Text; Button's recipe line height is in px), no-wrap (Text), accessible name (every
 control; the `ariaLabel` setter), grid column span (a "layout in parent"
 row, shown when the parent's flow is `grid`, beside Width/Height sizing),
 and grid row tracks on a grid Box (`gridRows`, fractions). Each row must be
@@ -124,8 +125,10 @@ Font row and are deleted; bold goes in the Font value.
   Hover / Pressed / Selected / Focused, after the normal rows. A section
   exists only once the control has that state look; the control's
   right-click menu (and the Properties row context menu) gets
-  **Add State Look ▸ Hover / Pressed / Selected / Focused** and, on a
-  section's header tools, Remove. Each section lists only the
+  **State Looks ▸ Hover / Pressed / Selected / Focused** (checkable rows:
+  checking adds the look, unchecking removes it), and a state row's context
+  menu offers Remove. *(Planning; my call: no header button, because the
+  grid disposes a section's tool widgets when it rebuilds.)* Each section lists only the
   state-capable rows: Background, Foreground, Border, Opacity, Weight,
   Underline, Shadow, Cursor — the `PaintRefinementState` fields that `Style`
   exposes. Defaults (`bindDefaults`) are the control's Normal values, so an
@@ -158,8 +161,9 @@ Keys are `hover`, `pressed`, `selected`, `focus`; fields are the
 state-capable row keys above. Colours go through `colorYaml` /
 `colorFromYaml` (token, hex, or `{light, dark}`), never frozen. A
 `parseStates` in `sdk/wren/runtime/form-model.ts` validates keys and
-field types and rejects unknown ones; serialization writes only non-empty
-states, keys sorted. `PROJECT_VERSION` (`sdk/wren/runtime/project-model.ts:95`) goes 12 → 13; older files are
+field types and rejects unknown ones; serialization writes every look the
+control has — an empty one as `{}`, since a look exists once added, before
+any field is set — in state order, fields sorted. `PROJECT_VERSION` (`sdk/wren/runtime/project-model.ts:95`) goes 12 → 13; older files are
 refused as today. Every shipped sample and `.wap` is re-saved at 13.
 
 Collab (`apps/wrench/collab-model.ts` `flatten`): flatten each field to its

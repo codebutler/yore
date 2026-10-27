@@ -1,4 +1,4 @@
-version: 12
+version: 13
 project:
   name: Sketchbook
   description: Pencil strokes, shapes and text on one resizable page, with undo, sharing and SVG export.

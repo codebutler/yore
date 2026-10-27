@@ -22,6 +22,17 @@ export const TextDesign: DesignerControl = {
   slots: [],
   rows: [
     {
+      key: "ariaLabel",
+      label: "Accessible Name",
+      description:
+        "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
+      kind: "text",
+      setter: "ariaLabel",
+      reader: "getAriaLabel",
+      default: "",
+      derived: true,
+    },
+    {
       key: "textAlign",
       label: "Alignment",
       description: 'Sets how the text lines up: "left", "center", "right" or "justify".',
@@ -79,6 +90,16 @@ export const TextDesign: DesignerControl = {
       setter: "borderColor",
       reader: "getBorderColor",
       default: null,
+    },
+    {
+      key: "rounded",
+      label: "Corner Radius",
+      description: "Rounds the widget's corners, by a radius in pixels.",
+      kind: "number",
+      setter: "rounded",
+      reader: "getRounded",
+      default: 0,
+      derived: true,
     },
     {
       key: "draggable",
@@ -143,6 +164,38 @@ export const TextDesign: DesignerControl = {
       setter: "foreground",
       reader: "getForeground",
       default: null,
+    },
+    {
+      key: "padX",
+      label: "Horizontal Padding",
+      description: "Sets the padding on the left and right, in pixels.",
+      kind: "number",
+      setter: "padX",
+      reader: "getPadX",
+      default: 0,
+      derived: true,
+    },
+    {
+      key: "lineHeight",
+      label: "Line Height",
+      description:
+        'Sets the height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.',
+      kind: "number",
+      min: 0,
+      step: 0.05,
+      setter: "lineHeight",
+      reader: "getLineHeight",
+      default: 1.2,
+    },
+    {
+      key: "nowrap",
+      label: "No Wrap",
+      description:
+        "Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.",
+      kind: "boolean",
+      setter: "nowrap",
+      reader: "isNowrap",
+      default: false,
     },
     {
       key: "style",
@@ -261,6 +314,16 @@ export const TextDesign: DesignerControl = {
       setter: "verticalAlignment",
       reader: "getVerticalAlignment",
       default: "top",
+    },
+    {
+      key: "padY",
+      label: "Vertical Padding",
+      description: "Sets the padding on the top and bottom, in pixels.",
+      kind: "number",
+      setter: "padY",
+      reader: "getPadY",
+      default: 0,
+      derived: true,
     },
     {
       key: "visible",

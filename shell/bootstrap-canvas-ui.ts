@@ -1,4 +1,5 @@
 import { browserInputContext } from "./bootstrap-input.ts";
+import { installFrameClockDebug } from "../sdk/platform/browser-frame-clock-debug.ts";
 // Canvas mode (`?renderer=skia`): the browser desktop drawn by the Skia
 // renderer into one CanvasKit canvas, composed like the native host
 // (scripts/native/desktop.ts) — the Skia environment, the display reads
@@ -28,6 +29,7 @@ import {
 import { revokeRemoteDesktopControl } from "../sdk/net/remote-desktop-host.ts";
 
 export async function bootstrapCanvasUi() {
+  installFrameClockDebug();
   const cleanups: Array<() => void | Promise<void>> = [];
   const release = (first: readonly unknown[] = []) =>
     runReleases(

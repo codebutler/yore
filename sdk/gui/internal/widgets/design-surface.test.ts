@@ -633,6 +633,62 @@ describe("flow containers", () => {
     s.mounted.dispose();
   });
 
+  test("a grid child's span is its wrapper's column span; a bad one is one column", () => {
+    const s = flowSetup();
+    const grid = { ...row, flow: { ...row.flow, direction: "grid" as const, columns: 3 } };
+    s.items.set([grid, { ...a, span: 2 }, { ...b, span: 0 }]);
+    const layer = s.surface.childNodes[1].childNodes[0].childNodes[1];
+    const [wa, wb] = layer.childNodes;
+    expect(wa.state.layout.columnSpan).toBe(2);
+    expect(wb.state.layout.columnSpan).toBeUndefined();
+    s.mounted.dispose();
+  });
+
+  test("a grid flow's Row Sizes set the flow layer's rows", () => {
+    const s = flowSetup();
+    const grid = { ...row, flow: { ...row.flow, direction: "grid" as const, columns: 2 } };
+    s.items.set([grid, { ...a }, { ...b }]);
+    const layer = () => s.surface.childNodes[1].childNodes[0].childNodes[1];
+    expect(layer().state.layout.rowTracks).toBeUndefined();
+    s.items.set([{ ...grid, flow: { ...grid.flow, rowSizes: "1 1" } }, { ...a }, { ...b }]);
+    expect(layer().state.layout.rowTracks).toEqual([
+      { unit: "fraction", value: 1 },
+      { unit: "fraction", value: 1 },
+    ]);
+    // A value a script hands in that is not shares gives automatic rows, not an error.
+    s.items.set([{ ...grid, flow: { ...grid.flow, rowSizes: "1 x" } }, { ...a }, { ...b }]);
+    expect(layer().state.layout.rowTracks).toBeUndefined();
+    // Back to automatic rows.
+    s.items.set([grid, { ...a }, { ...b }]);
+    expect(layer().state.layout.rowTracks).toBeUndefined();
+    s.mounted.dispose();
+  });
+
+  test("only a grid's children span; a row's or column's do not, and leaving a grid clears it", () => {
+    const s = flowSetup();
+    const grid = { ...row, flow: { ...row.flow, direction: "grid" as const, columns: 3 } };
+    s.items.set([{ ...row }, { ...a, span: 2 }, { ...b, span: 2 }]);
+    let layer = s.surface.childNodes[1].childNodes[0].childNodes[1];
+    expect(layer.childNodes[0].state.layout.columnSpan).toBeUndefined();
+    s.items.set([
+      { ...row, flow: { ...row.flow, direction: "column" as const } },
+      { ...a, span: 2 },
+      { ...b },
+    ]);
+    layer = s.surface.childNodes[1].childNodes[0].childNodes[1];
+    expect(layer.childNodes[0].state.layout.columnSpan).toBeUndefined();
+    // A grid child that leaves for the surface keeps no span.
+    s.items.set([grid, { ...a, span: 2 }, { ...b }]);
+    const view = s.surface.childNodes[1];
+    const wrapper = view.childNodes[0].childNodes[1].childNodes[0];
+    expect(wrapper.state.layout.columnSpan).toBe(2);
+    s.items.set([grid, { ...a, parent: undefined, span: 2 }, { ...b }]);
+    const moved = s.surface.childNodes[1].childNodes.find((n) => n.id === wrapper.id);
+    expect(moved).toBeDefined();
+    expect(moved!.state.layout.columnSpan).toBeUndefined();
+    s.mounted.dispose();
+  });
+
   test("a Hug container's flow box sizes it; a Hug item is measured, not its width", () => {
     const s = flowSetup();
     s.items.set([

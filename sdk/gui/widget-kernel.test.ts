@@ -156,6 +156,57 @@ describe("widget kernel", () => {
     secondMount.dispose();
   });
 
+  test("a moved subtree keeps its checks in document order through later authored revisions", () => {
+    const renderer = new RecordingRenderer();
+    const first = new WidgetNode("checkbox");
+    const second = new WidgetNode("radio").control({ group: "choice", checked: true });
+    const third = new WidgetNode("checkbox");
+    const branch = new WidgetNode("column").append(first).append(second);
+    const root = new WidgetNode("column").append(branch).append(third);
+    const mounted = root.mount(renderer, "checks");
+    const ids = () => renderer.checkProjections.at(-1)?.values.map(({ id }) => id);
+    expect(ids()).toEqual([first.id, second.id, third.id]);
+
+    root.append(branch);
+    expect(ids()).toEqual([third.id, first.id, second.id]);
+    second.control({ checked: false });
+    expect(ids()).toEqual([third.id, first.id, second.id]);
+    root.remove(branch);
+    expect(ids()).toEqual([third.id]);
+    mounted.dispose();
+  });
+
+  test("a late check before retained radios preserves order and the last checked radio wins", () => {
+    const renderer = new RecordingRenderer();
+    const a = new WidgetNode("column");
+    const b = new WidgetNode("column");
+    const rb1 = new WidgetNode("radio").control({ group: "choice", checked: true });
+    const rb2 = new WidgetNode("radio").control({ group: "choice", checked: true });
+    b.append(rb1).append(rb2);
+    const root = new WidgetNode("column").append(a).append(b);
+    const mounted = root.mount(renderer, "checks");
+    const late = new WidgetNode("checkbox");
+    const ids = () => renderer.checkProjections.at(-1)?.values.map(({ id }) => id);
+
+    a.append(late);
+    expect(ids()).toEqual([late.id, rb1.id, rb2.id]);
+    expect(rb1.state.control.checked).toBe(false);
+    expect(rb2.state.control.checked).toBe(true);
+
+    b.replaceChildren([rb2, rb1]);
+    expect(ids()).toEqual([late.id, rb2.id, rb1.id]);
+    // Make both radio values checked while detached, then re-admit them in
+    // the new order. Their last document-order member must win.
+    root.remove(b);
+    rb1.control({ checked: true });
+    rb2.control({ checked: true });
+    root.append(b);
+    expect(ids()).toEqual([late.id, rb2.id, rb1.id]);
+    expect(rb2.state.control.checked).toBe(false);
+    expect(rb1.state.control.checked).toBe(true);
+    mounted.dispose();
+  });
+
   test("incremental check and slider membership matches a full walk across random tree edits", () => {
     // beforeEach enables the kernel's DFS/index equality assertion. Exercise
     // both roots so a transfer must retire the old membership before admission.
@@ -1954,6 +2005,38 @@ describe("widget kernel", () => {
     expect(row.lifecycle).toBe("disposed");
   });
 
+  test("a dispose cancels an earlier release for the same node in a queued batch", () => {
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const first = new WidgetNode("column");
+    const second = new WidgetNode("column");
+    const row = new WidgetNode("row");
+    first.append(row);
+    const firstMount = first.mount(firstRenderer, "first");
+    const secondMount = second.mount(secondRenderer, "second");
+
+    second.append(row); // Queue a release from the first root.
+    first.append(row); // Return before either root flushes.
+    row.dispose(); // The first root must discard its now-stale release.
+    firstMount.flush();
+    secondMount.flush();
+
+    const firstPatches = firstRenderer.batches.flat();
+    expect(firstPatches.filter((patch) => patch.id === row.id && patch.type === "release")).toEqual(
+      [],
+    );
+    expect(
+      firstPatches.filter((patch) => patch.id === row.id && patch.type === "dispose"),
+    ).toHaveLength(1);
+    expect(secondRenderer.batches.flat()).toContainEqual({
+      type: "release",
+      id: row.id,
+      preserve: true,
+    });
+    secondMount.dispose();
+    firstMount.dispose();
+  });
+
   test("keyed reconciliation moves identities and disposes removed scopes once", () => {
     const keyed = new KeyedChildren<{ id: string }, string>();
     const disposed: string[] = [];
@@ -1974,6 +2057,33 @@ describe("widget kernel", () => {
     expect(() => keyed.reconcile([b, b], (value) => value.id, make)).toThrow(
       "duplicate widget key",
     );
+  });
+
+  test("keyed sibling disposal keeps scope and widget cleanup order with one parent patch", () => {
+    const renderer = new RecordingRenderer();
+    const parent = new WidgetNode("column");
+    const keyed = new KeyedChildren<string, string>();
+    const calls: string[] = [];
+    const make = (value: string) => ({
+      node: new WidgetNode("row").own(() => calls.push(`widget:${value}`)),
+      dispose: () => calls.push(`scope:${value}`),
+    });
+    const rows = keyed.reconcile(["a", "b", "c"], (value) => value, make);
+    parent.replaceChildren(rows);
+    const mount = parent.mount(renderer, "siblings");
+
+    keyed.reconcile(["b"], (value) => value, make);
+    expect(parent.childNodes).toEqual([rows[1]]);
+    expect(calls).toEqual(["scope:a", "widget:a", "scope:c", "widget:c"]);
+    mount.flush();
+    expect(
+      renderer.batches
+        .flat()
+        .filter((patch) => patch.type === "children" && patch.id === parent.id),
+    ).toHaveLength(1);
+    expect(rows[0].lifecycle).toBe("disposed");
+    expect(rows[2].lifecycle).toBe("disposed");
+    mount.dispose();
   });
 
   test("keyed reconciliation updates widget records when values change under a stable key", () => {

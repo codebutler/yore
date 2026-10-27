@@ -39,8 +39,16 @@ export interface DesignRow {
   readonly theme?: boolean;
   /** Only one control holds it true: on the whole form, or in its container. */
   readonly exclusive?: "form" | "container";
-  /** The value a new control starts with. */
+  /** The value a new control starts with. For a `derived` row it is what
+   *  the probe read off a standard widget, and only the fallback: the real
+   *  default depends on the control's other rows. */
   readonly default: DesignValue | typeof DESIGN_NAME;
+  /** `@wren-default auto`: the row's default is whatever the reader returns
+   *  on a widget built from the control's OTHER stored rows (a Button's
+   *  `look` and `iconName` change the padding it reads), so a new control
+   *  stores none, a stored value equal to that default is not written, and
+   *  the grid compares against it. */
+  readonly derived?: true;
   /** The widget's fluent setter and its reader. */
   readonly setter: string;
   readonly reader: string;

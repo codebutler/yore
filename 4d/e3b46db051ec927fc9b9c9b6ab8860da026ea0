@@ -1,0 +1,70 @@
+sdk/wren/stdlib.ts
+  s_b728a7805eb190::t_35f9b48d47346b 121-142,148-151,169-188,190-197,200-201,236-240,252,273,300-301,306-308,312,318-327
+  s_b728a7805eb190::t_b91ffc4bc130a7 153-154,156
+  s_b728a7805eb190::t_cc22d5df7db04a 155,328-330
+  s_b728a7805eb190::t_7dd1e8cc3fdd37 160-168,198-199
+  s_5b86f134e3f844::t_4c16d89c7adc95 29,189
+sdk/wren/bindings/dispatch.ts
+  s_b728a7805eb190::t_e05ce766bb1cbf 582
+  s_b728a7805eb190::t_5b2ac943e9933d 578-581,583-585,594
+  s_b728a7805eb190::t_1451f3719a59ce 73-77
+sdk/wren/runtime/testing/stand-ins.ts
+  s_b728a7805eb190::t_c1d5f819024373 66
+  s_b728a7805eb190::t_c6398fcd05a0c8 1-65,67-96
+sdk/wren/runtime/testing/runner.ts
+  s_b728a7805eb190::t_26378dc5528cdd 517
+  s_b728a7805eb190::t_e05ce766bb1cbf 549-550,942-943
+sdk/wren/runtime/testing/program-host.ts
+  s_b728a7805eb190::t_5b2ac943e9933d 149
+  s_b728a7805eb190::t_f19712b142b50b 414-420,1440
+sdk/wren/runtime/testing/fakes.ts
+  s_b728a7805eb190::t_c6398fcd05a0c8 44,254-258,586-587,707,940
+sdk/wren/runtime/testing/runner.test.ts
+  s_b728a7805eb190::t_cf078cc92f0f00 3135-3140,3253,3279,3288
+  s_b728a7805eb190::t_86041443a40fe6 3234-3252,3254-3278,3280-3287,3289-3294
+  s_b728a7805eb190::t_d470ba8da7fcda 2059
+  s_b728a7805eb190::t_cc22d5df7db04a 3200-3203,3304,3306
+  s_b728a7805eb190::t_b2295b3e67a8f7 26,3127-3134,3141-3199,3204-3220,3222-3233,3295-3303,3305,3307-3325
+  s_b728a7805eb190::t_fa3c3fe0222d71 3221
+  s_b728a7805eb190::t_ae377f8bf03eca 3326
+sdk/wren/stdlib.test.ts
+  s_b728a7805eb190::t_37bba1e997039c 12,265,284,297-304,306-312,314-363
+  s_b728a7805eb190::t_cc22d5df7db04a 305,313
+  s_b728a7805eb190::t_57b9015772bf01 364
+sdk/wren/runtime/design-preview.ts
+  s_745b3ddd2e4742::t_7d0adc96a1e701 183
+sdk/wren/types.ts
+  s_745b3ddd2e4742::t_522ac7b598dd10 336-338,350-358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4de3b46db051ec927fc9b9c9b6ab8860da026ea0",
+  "prompts": {},
+  "sessions": {
+    "s_5b86f134e3f844": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17edb-1334-77f2-a667-1d201e526733",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_745b3ddd2e4742": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17eb9-6a81-7001-952d-4a90c065f9e5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

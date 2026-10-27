@@ -693,6 +693,8 @@ export type AnimationState =
 export interface PaintRefinementState {
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
+  /** A colour painted over the fill (after any gradient), in the fill's box. */
+  readonly overlay?: ThemeColor;
   readonly linearGradient?: LinearGradientState;
   readonly border?: BorderState;
   readonly borderTop?: BorderState;
@@ -821,6 +823,8 @@ export interface PaintState {
   };
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
+  /** A colour painted over the fill (after any gradient), in the fill's box. */
+  readonly overlay?: ThemeColor;
   /** Insets of the background/gradient paint bounds; do not affect layout or content. */
   readonly backgroundInset?: Insets;
   readonly linearGradient?: LinearGradientState;

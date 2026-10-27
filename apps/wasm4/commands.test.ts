@@ -92,12 +92,19 @@ test("a key the game maps never reaches the plain-key commands", () => {
   load.enabled(true);
   let runs = 0;
   load.onRun(() => void runs++);
+  // A renderer marks a press "in a local control" when the focused control
+  // claims its key (`interactions.localKeys`; no list claims every key), and
+  // a plain-key command then steps aside.
+  const { interactions } = view.console.state;
   const press = (key: string, code: string) =>
     renderer.emit({
       type: "key",
       id: view.console.id,
       kind: "down",
       inText: false,
+      inLocalControl:
+        interactions.keyboard === true &&
+        (interactions.localKeys === undefined || interactions.localKeys.includes(key)),
       key,
       code,
       modifiers: { shift: false, ctrl: false, meta: false, alt: false },
@@ -107,7 +114,8 @@ test("a key the game maps never reaches the plain-key commands", () => {
   // Numpad4 reports key "4" and is player 3's Left: the game keeps it.
   press("4", "Numpad4");
   expect(runs).toBe(0);
-  // Digit4 maps to nothing in the game, so the command runs once.
+  // Digit4 maps to nothing in the game, so the command runs once, with the
+  // console focused, as main's canvas-scoped 2/4/R keys did.
   press("4", "Digit4");
   expect(runs).toBe(1);
 });

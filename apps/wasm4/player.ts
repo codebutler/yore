@@ -82,6 +82,11 @@ export class Wasm4Console extends Canvas {
       .grow()
       .minW(0)
       .minH(0);
+    // The console claims no plain key for itself: it consumes the keys the
+    // game maps (below), and any other (2, 4, R) goes on to the window's
+    // Save, Load and Restart commands while a game is played. Without the
+    // list, a control with a key handler claims every plain key.
+    this.localKeys([]);
     this.onKeyStroke((event) => {
       const mapped = wasm4Key(event.code);
       if (inputDebug()) console.log("[wasm4-input] key", event.kind, event.key, event.code, mapped);

@@ -222,15 +222,25 @@ class Signal(of T) {
 
   // A widget property following a signal (or a Fn): `label.bindText(s)`.
   // One bind per (widget, property): binding again moves the property to the
-  // new source and stops following the old one, as in TypeScript.
+  // new source and stops following the old one. (TypeScript widgets stack
+  // their binds; a script's bind replaces, and so does Command's in both.)
+  // The entry lives as long as the scope making the bind: when that scope
+  // is disposed the entry goes, so rows built and dropped by each() or a
+  // re-run effect leave nothing behind.
   static bind_(widget, key, source, apply) {
     if (__binds == null) __binds = {}
     var id = "%(widget.id_)/%(key)"
     var earlier = __binds[id]
     if (earlier != null) earlier.call()
-    __binds[id] = effect { apply.call(source is Fn ? source.call() : source.value) }
+    var stop = effect { apply.call(source is Fn ? source.call() : source.value) }
+    __binds[id] = stop
+    onCleanup {
+      if (Object.same(__binds[id], stop)) __binds.remove(id)
+    }
     return widget
   }
+  // The binds held now (a test reads it to see that scopes release theirs).
+  static bindCount_ { __binds == null ? 0 : __binds.count }
 
   // A widget property linked two ways to a cell: `box.linkChecked(todo.done)`.
   // The cell drives the property; the property's own change event writes

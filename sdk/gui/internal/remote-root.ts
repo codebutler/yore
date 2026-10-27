@@ -495,6 +495,7 @@ export class RemoteRoot implements WidgetRoot {
   }
 
   updateCheckMembership(): void {}
+  noteChildOrder(_parent: WidgetNode): void {}
 
   updateSliderMembership(): void {}
 

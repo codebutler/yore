@@ -558,6 +558,8 @@ export interface WidgetRoot {
   unindexNode(node: WidgetNode): void;
   /** Drop `node` and its descendants from the id index. */
   unindexSubtree(node: WidgetNode): void;
+  /** Refresh check order after a sibling list is reordered in one pass. */
+  noteChildOrder(parent: WidgetNode): void;
   readonly renderer: { readonly nativeWebContent?: boolean };
   queue(patch: RenderPatch): void;
   queueChildren(parent: WidgetNode): void;
@@ -1494,7 +1496,25 @@ export class WidgetNode {
     this.#childBatch = batch;
     try {
       for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
-      children.forEach((child, index) => this.insert(child, index));
+      // A bulk replacement commonly keeps most old siblings and appends new
+      // ones. Attach the newcomers, then order the list once; repeatedly
+      // inserting the kept siblings searches and splices the same large list.
+      // A move from another parent still uses insert's cancellation and
+      // generation checks for each child.
+      if (children.every((child) => child.parent === this || child.parent === null)) {
+        for (const child of children)
+          if (child.parent === null) this.insert(child, this.childNodes.length);
+        const present = new Set(this.childNodes);
+        if (
+          this.childNodes.length === children.length &&
+          children.every((child) => child.parent === this && present.has(child))
+        ) {
+          for (let index = 0; index < children.length; index++)
+            this.childNodes[index] = children[index]!;
+          this._root?.noteChildOrder(this);
+          this.#queueChildren();
+        } else children.forEach((child, index) => this.insert(child, index));
+      } else children.forEach((child, index) => this.insert(child, index));
     } finally {
       if (!outer) {
         this.#childBatch = null;
@@ -2453,6 +2473,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (this.#nodesById.get(node.id) !== node) return;
     this.unindexNode(node);
     for (const child of node.childNodes) this.unindexSubtree(child);
+  }
+
+  noteChildOrder(parent: WidgetNode): void {
+    if (this.#checkNodes.size === 0) return;
+    for (const node of this.#checkNodes.values())
+      if (parent.contains(node)) this.#checkOrderDirty.add(node.id);
+    if (this.#checkOrderDirty.size > 0) this.#checkMembershipDirty = true;
   }
 
   #rebuildCheckOrder(): void {

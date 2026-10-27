@@ -322,15 +322,25 @@ export class Command {
    * default) its glyph, or its label as text when it has none; in the
    * "iconLabel" look its glyph over its label. Its tooltip reads
    * "Label (hint)"; it is pressed while checked and disabled while the
-   * command is, and a command with a submenu opens it. Pressing it leaves
+   * command is, and a command with a submenu opens it (a text button of one
+   * draws the labeled-picker caret after its label, `Button.dropdown()`, an
+   * icon button the corner caret). Pressing it leaves
    * the focus where it was, so the command acts on the focused editor.
    */
   toolButton(look: ToolButtonLook = "tool"): Button {
     const button = new Button().look(look).keepFocusOnPress();
+    const submenu = untrack(() => this.#submenu.get());
+    let picker = false;
     button.own(
       effect(() => {
         const icon = this.#icon.get();
         const label = this.#label.get();
+        // A text button that opens a menu is a labeled picker: the caret
+        // follows its label. An icon button keeps the corner caret.
+        if (submenu && !icon !== picker) {
+          picker = !icon;
+          button.dropdown(picker);
+        }
         if (look === "iconLabel") {
           button.iconName(icon ?? "").text(label);
           // An iconLabel caption is also its tooltip: put the command's back.
@@ -348,7 +358,6 @@ export class Command {
     );
     button.own(effect(() => void button.pressed(this.#checked.get() === true)));
     button.own(effect(() => void button.enabled(this.#enabled.get())));
-    const submenu = untrack(() => this.#submenu.get());
     if (submenu instanceof Menu) button.menu(submenu);
     else if (submenu) button.menu(new Menu().replaceItems(submenu.map((c) => c.menuItem())));
     else button.onClick(() => void this.run());

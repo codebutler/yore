@@ -6,6 +6,7 @@ import { Menu, sourceRows } from "./internal/menu-tree.ts";
 import { signal } from "../std/signal.ts";
 import { formatShortcut } from "./shortcuts.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
+import { MENU_CARET_TRAILING } from "../platform/renderer/widget-defaults.ts";
 
 describe("Command", () => {
   test("runs only while enabled", () => {
@@ -133,6 +134,29 @@ describe("Command", () => {
     expect(button.getTooltip()).toBe("Go there (" + formatShortcut("mod+p") + ")");
     command.shortcut(null);
     expect(button.getTooltip()).toBe("Go there");
+  });
+
+  test("a text toolButton with a submenu is a labeled picker, an icon one keeps the corner caret", () => {
+    const kids = [new Command("a", "A"), new Command("b", "B")];
+    const command = new Command("pick", "Filter").submenu(kids);
+    const button = command.toolButton();
+    const state = () => widgetKernel(button).state;
+    expect(state().paint.menuCaret).toBe("trailing");
+    expect(state().layout.paddingRight).toBe(MENU_CARET_TRAILING.padRight);
+    command.icon("filter");
+    expect(state().paint.menuCaret).toBeUndefined();
+    expect(state().layout.paddingRight).toBeUndefined();
+    command.icon(null);
+    expect(state().paint.menuCaret).toBe("trailing");
+    // No submenu, no caret.
+    expect(
+      widgetKernel(new Command("go", "Go").toolButton()).state.paint.menuCaret,
+    ).toBeUndefined();
+    // An icon command with a submenu never gets the trailing caret.
+    expect(
+      widgetKernel(new Command("m", "M").icon("filter").submenu(kids).toolButton()).state.paint
+        .menuCaret,
+    ).toBeUndefined();
   });
 
   test("a toolButton keeps the focus where it is when pressed", () => {

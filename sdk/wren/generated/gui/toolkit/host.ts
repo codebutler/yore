@@ -1454,8 +1454,8 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
         const r = o.getMenu();
         return r == null ? null : wrapMenu.wrap(r);
       },
-      dropdown: (_a, _c) => {
-        o.dropdown();
+      dropdown: (a, _c) => {
+        o.dropdown(opt(a.on));
       },
       noMenuCaret: (_a, _c) => {
         o.noMenuCaret();

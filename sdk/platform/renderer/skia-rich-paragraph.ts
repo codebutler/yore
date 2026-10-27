@@ -1,4 +1,8 @@
-import { RICH_PARAGRAPH_EXCERPT, richParagraphCapacityNotice } from "./rich-paragraph-capacity.ts";
+import {
+  RICH_PARAGRAPH_EXCERPT,
+  richParagraphCapacityNotice,
+  richParagraphOverCapacity,
+} from "./rich-paragraph-capacity.ts";
 import { RichTextWhitespace } from "./rich-text-whitespace.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
@@ -18,8 +22,8 @@ import {
   EditingSelectionOverflow,
   EditingGeometryPending,
 } from "./skia-editing-proxy.ts";
-import { TEXT_RASTER_NATIVE_UNIT_LIMIT } from "./skia-text-raster.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import { TEXT_RASTER_NATIVE_UNIT_LIMIT } from "./skia-text-raster.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
 type LineMetrics = ReturnType<Shape["getLineMetrics"]>[number];
@@ -132,7 +136,7 @@ export class SkiaRichParagraph {
     if (signal.aborted) throw signal.reason;
     // Cheap lower bound; the worker charges the actual serialized style/run context.
     // Refuse only this paragraph; neighbouring blocks remain fully editable.
-    if (source.length >= TEXT_RASTER_NATIVE_UNIT_LIMIT)
+    if (richParagraphOverCapacity(source.length, TEXT_RASTER_NATIVE_UNIT_LIMIT))
       return this.#refused(
         text,
         source,

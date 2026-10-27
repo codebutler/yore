@@ -20,6 +20,20 @@ export function richTextDebug(phase: string, data: Record<string, unknown> = {})
   console.debug("[rich-text/input]", phase, JSON.stringify({ at: performance.now(), ...data }));
 }
 
+/** A persistent trace of paragraph admission in the DOM projection. */
+export function richTextCapacityDebug(phase: string, data: Record<string, unknown> = {}): void {
+  try {
+    if (localStorage.getItem("yore.richText.capacityDebug") !== "1") return;
+    console.debug(
+      "[rich-text-capacity]",
+      phase,
+      JSON.stringify({ at: performance.now(), ...data }),
+    );
+  } catch {
+    // A storage-disabled browser still paints the bounded projection.
+  }
+}
+
 export function richTextActiveElement(doc: Document): string {
   let active: Element | null = doc.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;

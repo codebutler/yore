@@ -523,3 +523,95 @@ test("damage raised during a full or partial paint reaches the next frame", asyn
     surface.dispose();
   }
 });
+
+test("a cached window composites active opacity like a direct full paint", async () => {
+  const root = new Window({ frame: { name: "Opacity", width: 180, height: 120 } }).child(
+    new Box()
+      .w(140)
+      .h(70)
+      .background(Color.rgb(220, 40, 70)),
+  );
+  const surface = kit.MakeSurface(240, 180)!;
+  const scratch = kit.MakeSurface(240, 180)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const palette = themePalette("light");
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette,
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 240,
+        viewportHeight: 180,
+        containingWidth: 240,
+        containingHeight: 180,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(windowSystem(root).frameId());
+  const pixels = (canvas: ReturnType<typeof surface.getCanvas>) =>
+    canvas.readPixels(0, 0, {
+      width: 240,
+      height: 180,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Premul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+  try {
+    root.reveal(false);
+    renderer.draw(tree);
+    await Bun.sleep(0);
+    const state = {
+      visible: true,
+      minimized: false,
+      active: true,
+      closed: false,
+      collapsed: false,
+      maximized: false,
+      attention: false,
+      notResponding: false,
+      offDesktop: false,
+      taskButtonHidden: false,
+      pinned: false,
+      unsaved: false,
+    };
+    for (const active of [false, true, false]) {
+      const projection = renderer.prepareWindowFrameProjection(tree, {
+        id: tree.scene.rootId,
+        revision: tree.frameProjectionIssuedRevision + 1,
+        expectedAcceptedRevision: tree.frameProjectionAcceptedRevision,
+        state: { ...state, active },
+      });
+      projection.commit();
+      projection.publish();
+      renderer.draw(tree);
+      const cached = pixels(surface.getCanvas());
+      const directCanvas = scratch.getCanvas();
+      directCanvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+      directCanvas.save();
+      directCanvas.translate(tree.left, tree.top);
+      tree.painter.paint(
+        directCanvas,
+        tree.scene,
+        tree.layout,
+        tree.pendingSliderProjections,
+        tree.progressStarts,
+      );
+      directCanvas.restore();
+      expect(maximumPixelDelta(cached, pixels(directCanvas))).toBeLessThanOrEqual(1);
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    scratch.dispose();
+    surface.dispose();
+  }
+});

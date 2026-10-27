@@ -141,7 +141,9 @@ import {
   noteWindowPicture,
   forgetWindowPicture,
   installPictureDebug,
+  damageDebugEnabled,
   damageVerifyEnabled,
+  noteDamageDebug,
   pictureCachingEnabled,
 } from "./skia-picture-debug.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
@@ -163,7 +165,15 @@ import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-i
 import { SkiaMasks } from "./skia-masks.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
-import { paintExtents, unionRects, type PaintCull, type PaintExtent } from "./paint-extent.ts";
+import {
+  ownPaintExtent,
+  paintExtents,
+  unionRects,
+  type PaintCull,
+  type PaintExtent,
+} from "./paint-extent.ts";
+import { PaintExtentIndex } from "./paint-extent-index.ts";
+import { unpaintedLayoutMetadataOnly } from "./skia-damage-change.ts";
 import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
 import { printPalette, resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
@@ -184,6 +194,31 @@ import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
 import { nextPointerPress } from "./pointer-press.ts";
+
+/** Keep a changed tile and distant status text in separate damage regions. */
+function addBoundedDamage(regions: Rect[], next: Rect, maxArea: number): boolean {
+  let merged = next;
+  for (let i = 0; i < regions.length; ) {
+    const region = regions[i]!;
+    if (
+      merged.right < region.left ||
+      region.right < merged.left ||
+      merged.bottom < region.top ||
+      region.bottom < merged.top
+    ) {
+      i++;
+      continue;
+    }
+    merged = unionRects(merged, region);
+    regions.splice(i, 1);
+    i = 0;
+  }
+  regions.push(merged);
+  return (
+    regions.length <= 8 &&
+    regions.reduce((area, region) => area + region.width * region.height, 0) <= maxArea
+  );
+}
 
 /** Theme colours as they print (ink on paper). */
 const PRINT_PALETTE = printPalette();
@@ -979,8 +1014,7 @@ export class SkiaTree {
   }
 
   releasePicture(): void {
-    if (this.#pictureSnapshotTimer !== null) clearTimeout(this.#pictureSnapshotTimer);
-    this.#pictureSnapshotTimer = null;
+    this.#pictureSnapshotGeneration++;
     windowPictures.forget(this);
     this.#displayList?.delete();
     this.#displayList = null;
@@ -992,6 +1026,8 @@ export class SkiaTree {
     this.#pictureContext = null;
     this.#pictureNodes = null;
     this.#pictureExtents = null;
+    this.#pictureIndex = null;
+    this.#pictureSceneNodes = null;
   }
 
   invalidate(): void {
@@ -1011,21 +1047,26 @@ export class SkiaTree {
   /** The layout and painted extents represented by the cached window image. */
   #pictureNodes: Map<WidgetId, LaidOutNode> | null = null;
   #pictureExtents: Map<WidgetId, PaintExtent> | null = null;
-  #pictureSnapshotTimer: ReturnType<typeof setTimeout> | null = null;
+  #pictureIndex: PaintExtentIndex | null = null;
+  #pictureSceneNodes: Map<WidgetId, Pick<SceneNode, "state" | "children">> | null = null;
+  #layoutDamageIds: Set<WidgetId> | null = null;
+  #pictureFullLayoutRevision = 0;
+  #pictureSnapshotGeneration = 0;
 
-  /** Index a full picture after its frame has finished. A 5,000-node
-   * window's extent map takes several milliseconds; keeping that work out
-   * of the filter's paint frame leaves the cached image immediately usable.
-   * An intervening scene/layout change makes this snapshot irrelevant. */
+  /** Index the completed picture before the next input or worker-message
+   * task. A timer may run after that task, leaving a new picture without any
+   * extent snapshot and forcing repeated full records. */
   #schedulePictureSnapshot(): void {
-    if (this.#pictureSnapshotTimer !== null) clearTimeout(this.#pictureSnapshotTimer);
+    const generation = ++this.#pictureSnapshotGeneration;
     this.#pictureNodes = null;
     this.#pictureExtents = null;
+    this.#pictureIndex = null;
+    this.#pictureSceneNodes = null;
     const scene = this.scene.revision,
       layout = this.#layoutRevision;
-    this.#pictureSnapshotTimer = setTimeout(() => {
-      this.#pictureSnapshotTimer = null;
+    queueMicrotask(() => {
       if (
+        generation !== this.#pictureSnapshotGeneration ||
         !this.cachedPicture ||
         this.#pictureStale ||
         this.scene.revision !== scene ||
@@ -1034,7 +1075,13 @@ export class SkiaTree {
         return;
       this.#pictureNodes = this.#laidOutNodes();
       this.#pictureExtents = this.#extentMap();
-    }, 0);
+      this.#pictureIndex = new PaintExtentIndex(this.scene, this.#pictureExtents);
+      const sceneNodes = new Map<WidgetId, Pick<SceneNode, "state" | "children">>();
+      this.scene.walk((node) =>
+        sceneNodes.set(node.id, { state: node.state, children: node.children.slice() }),
+      );
+      this.#pictureSceneNodes = sceneNodes;
+    });
   }
 
   /** Repaint one node's painted extent. A root that is not a window keeps
@@ -1088,25 +1135,166 @@ export class SkiaTree {
     previousScene: number,
     maxArea: number,
   ): {
-    damage: Rect | null | undefined;
+    damage: Rect[] | null;
+    nodes: Map<WidgetId, LaidOutNode>;
+    extents: Map<WidgetId, PaintExtent>;
+  } | null {
+    if (!(this.layout instanceof ThreadedSceneLayout))
+      return this.#syncSceneDamage(previousScene, maxArea);
+    const fail = (reason: string): null => {
+      noteDamageDebug(this.scene.rootId, "full repaint", reason);
+      return null;
+    };
+    const sceneChanged = this.scene.changesSince(previousScene);
+    const before = this.#pictureNodes;
+    const oldExtents = this.#pictureExtents;
+    const index = this.#pictureIndex;
+    const beforeScene = this.#pictureSceneNodes;
+    const layoutChanged = this.#layoutDamageIds;
+    if (!sceneChanged || !before || !oldExtents || !index || !beforeScene || layoutChanged === null)
+      return fail(
+        !sceneChanged
+          ? "scene log"
+          : !before || !oldExtents || !index || !beforeScene
+            ? "snapshot"
+            : "layout delta full",
+      );
+    if (
+      this.layout instanceof ThreadedSceneLayout &&
+      this.layout.fullDamageRevision !== this.#pictureFullLayoutRevision
+    )
+      return fail("full layout revision");
+    const affected = new Set([...sceneChanged, ...layoutChanged]);
+    // A filter may replace thousands of tiles. Re-record rather than index
+    // them in the input frame; a normal click changes only a handful of IDs.
+    if (affected.size > 128) return fail(`affected ${affected.size}`);
+    for (const id of sceneChanged)
+      if (this.scene.has(id) && !index.canUpdateChildren(id, this.scene.get(id).children))
+        return fail("large child list changed");
+    const damage: Rect[] = [];
+    const add = (extent: PaintExtent | undefined): boolean =>
+      extent !== null && (extent === undefined || addBoundedDamage(damage, extent, maxArea));
+    const calculated = new Map<WidgetId, PaintExtent | undefined>();
+    let visited = 0;
+    const currentExtent = (id: WidgetId): PaintExtent | undefined => {
+      if (calculated.has(id)) return calculated.get(id);
+      if (++visited > 128 || !this.scene.has(id) || !this.layout.has(id)) return undefined;
+      const old = oldExtents.get(id);
+      const node = this.scene.get(id);
+      const was = before.get(id);
+      const now = this.layout.get(id);
+      // A changed container may move or clip unchanged descendants. Its
+      // extent needs a full index; ordinary tile/status changes avoid this.
+      if (
+        node.children.length > 128 ||
+        (node.children.length > 0 &&
+          was &&
+          (!plainEqual(was.rect, now.rect) ||
+            !plainEqual(was.transform, now.transform) ||
+            was.layout.hidden !== now.layout.hidden ||
+            was.layout.overflowX !== now.layout.overflowX ||
+            was.layout.overflowY !== now.layout.overflowY))
+      )
+        return null;
+      let extent = ownPaintExtent(this.scene, this.layout, id);
+      if (extent === undefined || extent === null) {
+        calculated.set(id, extent);
+        return extent;
+      }
+      if (old === null) return null;
+      if (old) extent = unionRects(extent, old);
+      for (const child of node.children) {
+        const reach =
+          affected.has(child) || !oldExtents.has(child)
+            ? currentExtent(child)
+            : oldExtents.get(child);
+        if (reach === null) return null;
+        if (reach) extent = unionRects(extent, reach);
+      }
+      calculated.set(id, extent);
+      return extent;
+    };
+    const skipUnpaintedMetadata = (id: WidgetId): boolean => {
+      const priorScene = beforeScene.get(id);
+      const currentScene = this.scene.has(id) ? this.scene.get(id) : null;
+      if (!currentScene) return false;
+      if (
+        sceneChanged.has(id) &&
+        (!priorScene ||
+          priorScene.state !== currentScene.state ||
+          !plainEqual(priorScene.children, currentScene.children))
+      )
+        return false;
+      const was = before.get(id);
+      if (!was || !this.layout.has(id)) return false;
+      const now = this.layout.get(id);
+      return unpaintedLayoutMetadataOnly(currentScene.kind, id === this.scene.rootId, was, now);
+    };
+    for (const id of affected) {
+      if (skipUnpaintedMetadata(id)) continue;
+      const oldExtent = oldExtents.get(id);
+      const nextExtent = currentExtent(id);
+      if (!add(oldExtent) || !add(nextExtent)) return fail(`unbounded/area #${id}`);
+    }
+    // Extend ancestor cull bounds monotonically. Removing a child need not
+    // shrink them: an overestimate costs a visit, never misses a pixel.
+    for (const [id, extent] of calculated) {
+      if (!extent) continue;
+      for (
+        let parent = this.scene.get(id).parent;
+        parent !== null && this.scene.has(parent);
+        parent = this.scene.get(parent).parent
+      ) {
+        const prior = calculated.has(parent) ? calculated.get(parent) : oldExtents.get(parent);
+        if (prior === null) return fail(`unbounded ancestor #${parent}`);
+        calculated.set(parent, prior ? unionRects(prior, extent) : extent);
+      }
+    }
+    for (const id of affected) {
+      if (this.scene.has(id) && this.layout.has(id)) before.set(id, this.layout.get(id));
+      else before.delete(id);
+      if (this.scene.has(id)) {
+        const node = this.scene.get(id);
+        beforeScene.set(id, { state: node.state, children: node.children.slice() });
+      } else beforeScene.delete(id);
+    }
+    for (const id of calculated.keys())
+      if (this.scene.has(id) && this.layout.has(id)) before.set(id, this.layout.get(id));
+    for (const [id, extent] of calculated) {
+      if (extent === undefined) oldExtents.delete(id);
+      else oldExtents.set(id, extent);
+    }
+    for (const id of affected) if (!this.scene.has(id)) oldExtents.delete(id);
+    for (const id of sceneChanged)
+      if (this.scene.has(id)) index.updateChildren(id, this.scene.get(id).children);
+    for (const id of affected) if (!this.scene.has(id)) index.forget(id);
+    for (const [id, extent] of calculated)
+      if (this.scene.has(id)) {
+        const parent = this.scene.get(id).parent;
+        if (parent !== null) index.update(id, parent, extent);
+      }
+    this.#extents = {
+      scene: this.scene.revision,
+      layout: this.#layoutRevision,
+      map: oldExtents,
+    };
+    return { damage, nodes: before, extents: oldExtents };
+  }
+
+  /** The synchronous layout has no changed-node delta. Keep the existing
+   * full comparison for smaller windows and explicit layout-thread=off. */
+  #syncSceneDamage(
+    previousScene: number,
+    maxArea: number,
+  ): {
+    damage: Rect[] | null;
     nodes: Map<WidgetId, LaidOutNode>;
     extents: Map<WidgetId, PaintExtent>;
   } | null {
     const changed = this.scene.changesSince(previousScene);
     const before = this.#pictureNodes;
     const oldExtents = this.#pictureExtents;
-    if (!changed || !before || !oldExtents) return null;
-    // A filter can replace thousands of nodes. No bounded repaint can win
-    // there, and indexing every extent adds work to its first paint frame.
-    if (changed.size > 128) return null;
-    let oldDamage: Rect | undefined;
-    for (const id of changed) {
-      const extent = oldExtents.get(id);
-      if (extent === null) return null;
-      if (extent === undefined) continue;
-      oldDamage = oldDamage ? unionRects(oldDamage, extent) : extent;
-      if (oldDamage.width * oldDamage.height > maxArea) return null;
-    }
+    if (!changed || !before || !oldExtents || changed.size > 128) return null;
     const nodes = this.#laidOutNodes();
     const extents = this.#extentMap();
     const affected = new Set(changed);
@@ -1115,28 +1303,24 @@ export class SkiaTree {
       if (was !== now && !plainEqual(was, now)) affected.add(id);
     }
     for (const id of before.keys()) if (!nodes.has(id)) affected.add(id);
-    let damage: Rect | undefined;
-    const add = (extent: PaintExtent | undefined): boolean => {
-      if (extent === null) return false;
-      if (extent !== undefined) damage = damage ? unionRects(damage, extent) : extent;
-      return !damage || damage.width * damage.height <= maxArea;
-    };
+    const damage: Rect[] = [];
+    const add = (extent: PaintExtent | undefined): boolean =>
+      extent !== null && (extent === undefined || addBoundedDamage(damage, extent, maxArea));
     for (const id of affected)
       if (!add(oldExtents.get(id)) || !add(extents.get(id)))
         return { damage: null, nodes, extents };
+    this.#pictureIndex = new PaintExtentIndex(this.scene, extents);
     return { damage, nodes, extents };
   }
 
-  /** Where the damaged nodes paint: a rect, null when one cannot be bounded,
-   *  or undefined when none of them paints any more. */
-  #damageRect(): Rect | null | undefined {
-    let damage: Rect | undefined;
+  /** Where node-local invalidations paint, preserving distant regions. */
+  #damageRects(maxArea: number): Rect[] | null {
+    const damage: Rect[] = [];
     for (const id of this.#damaged) {
       if (!this.scene.has(id)) continue;
       const extent = this.#paintExtent(id);
-      if (extent === undefined) continue;
       if (extent === null) return null;
-      damage = damage ? unionRects(damage, extent) : extent;
+      if (extent !== undefined && !addBoundedDamage(damage, extent, maxArea)) return null;
     }
     return damage;
   }
@@ -1192,7 +1376,7 @@ export class SkiaTree {
   /** Reuse only a complete presentation. Animated paints continue sampling
    * their clock; asynchronous producers invalidate this tree alone. */
   paintCached(canvas: SkiaCanvas): void {
-    const paint = (canvas: SkiaCanvas, cull?: PaintCull) =>
+    const paint = (canvas: SkiaCanvas, cull?: PaintCull, cacheRootOpacity = false) =>
       this.painter.paint(
         canvas,
         this.scene,
@@ -1200,6 +1384,7 @@ export class SkiaTree {
         this.pendingSliderProjections,
         this.progressStarts,
         cull,
+        cacheRootOpacity,
       );
     const { kit, scale } = this.target;
     // Other roots may intentionally paint outside their layout bounds. Window
@@ -1256,7 +1441,7 @@ export class SkiaTree {
     };
     let unchanged = plainEqual(inputs, this.#pictureInputs);
     let sceneChange: {
-      damage: Rect | null | undefined;
+      damage: Rect[] | null;
       nodes: Map<WidgetId, LaidOutNode>;
       extents: Map<WidgetId, PaintExtent>;
     } | null = null;
@@ -1267,10 +1452,68 @@ export class SkiaTree {
       this.cachedPicture &&
       !this.#pictureStale &&
       this.#pictureBacking &&
-      plainEqual({ ...inputs, scene: 0, layout: 0 }, { ...previous, scene: 0, layout: 0 })
+      plainEqual(
+        {
+          ...inputs,
+          scene: 0,
+          layout: 0,
+          hover: null,
+          hoverLink: null,
+          scrollbarHover: null,
+          focus: null,
+          focusVisible: false,
+          active: false,
+        },
+        {
+          ...previous,
+          scene: 0,
+          layout: 0,
+          hover: null,
+          hoverLink: null,
+          scrollbarHover: null,
+          focus: null,
+          focusVisible: false,
+          active: false,
+        },
+      )
     ) {
+      const priorInteractions = new Map<WidgetId, PaintExtent | undefined>();
+      for (const id of [
+        previous.hover,
+        previous.hoverLink?.id,
+        previous.scrollbarHover?.id,
+        previous.focus,
+      ])
+        if (id != null) priorInteractions.set(id, this.#pictureExtents?.get(id));
       sceneChange = this.#sceneDamage(previous.scene, (width * height) / (scale * scale * 2));
-      if (sceneChange && sceneChange.damage !== null) unchanged = true;
+      if (sceneChange && sceneChange.damage !== null) {
+        const maxArea = (width * height) / (scale * scale * 2);
+        const regions = sceneChange.damage;
+        const addInteraction = (id: WidgetId | null | undefined): boolean => {
+          if (id == null) return true;
+          for (const extent of [priorInteractions.get(id), sceneChange?.extents.get(id)]) {
+            if (extent === null) return false;
+            if (extent && !addBoundedDamage(regions, extent, maxArea)) return false;
+          }
+          return true;
+        };
+        let bounded = true;
+        if (previous.hover !== inputs.hover)
+          bounded = addInteraction(previous.hover) && addInteraction(inputs.hover);
+        if (bounded && !plainEqual(previous.hoverLink, inputs.hoverLink))
+          bounded = addInteraction(previous.hoverLink?.id) && addInteraction(inputs.hoverLink?.id);
+        if (bounded && !plainEqual(previous.scrollbarHover, inputs.scrollbarHover))
+          bounded =
+            addInteraction(previous.scrollbarHover?.id) &&
+            addInteraction(inputs.scrollbarHover?.id);
+        if (
+          bounded &&
+          (previous.focus !== inputs.focus || previous.focusVisible !== inputs.focusVisible)
+        )
+          bounded = addInteraction(previous.focus) && addInteraction(inputs.focus);
+        if (!bounded) sceneChange.damage = null;
+        else unchanged = true;
+      }
     }
     this.#pictureMisses = unchanged ? 0 : this.#pictureMisses + 1;
     const direct =
@@ -1280,6 +1523,23 @@ export class SkiaTree {
           this.painter.animating ||
           this.motionActive ||
           this.#pictureMisses >= 3));
+    if (damageDebugEnabled())
+      noteDamageDebug(this.scene.rootId, "paint", {
+        changed: previous
+          ? Object.keys(inputs).filter(
+              (key) =>
+                !plainEqual(
+                  (inputs as Record<string, unknown>)[key],
+                  (previous as Record<string, unknown>)[key],
+                ),
+            )
+          : ["initial"],
+        damage: sceneChange?.damage?.map((rect) => Math.round(rect.width * rect.height)),
+        layoutChanged: this.#layoutDamageIds?.size ?? null,
+        snapshot: this.#pictureIndex !== null,
+        misses: this.#pictureMisses,
+        direct,
+      });
     if (direct) {
       // Keep the bounded last completed image as a recovery fallback, but do
       // not allocate/snapshot on every frame of a game, worker canvas or spin.
@@ -1292,14 +1552,19 @@ export class SkiaTree {
     }
     let reuse = this.cachedPicture !== null && unchanged && !this.#pictureStale;
     if (reuse && (this.#damaged.size || sceneChange)) {
-      const nodes = this.#damageRect();
-      const scene = sceneChange?.damage;
-      const damage =
-        nodes === null ? null : nodes && scene ? unionRects(nodes, scene) : (nodes ?? scene);
+      const maxArea = (width * height) / (scale * scale * 2);
+      const nodes = this.#damageRects(Infinity);
+      const damage = nodes === null || sceneChange?.damage === null ? null : nodes;
+      if (damage && sceneChange?.damage)
+        for (const rect of sceneChange.damage)
+          if (!addBoundedDamage(damage, rect, maxArea)) {
+            reuse = false;
+            break;
+          }
       const backing = this.#pictureBacking;
-      if (damage === undefined) this.#damaged.clear();
+      if (damage?.length === 0) this.#damaged.clear();
       else if (damage === null || !backing) reuse = false;
-      else {
+      else if (reuse) {
         // Only the damaged nodes changed: repaint their extents in the
         // cached raster, skipping every subtree that cannot reach them.
         this.#repaintDamage(backing, damage, origin, scale, paint);
@@ -1309,6 +1574,9 @@ export class SkiaTree {
           this.#pictureExtents = sceneChange.extents;
           this.#rememberPictureChrome();
         }
+        this.#layoutDamageIds = new Set();
+        if (this.layout instanceof ThreadedSceneLayout)
+          this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
         noteWindowPicture(this.scene.rootId, "damaged");
         windowPictures.touch(this);
         this.#drawCachedPicture(canvas);
@@ -1320,6 +1588,9 @@ export class SkiaTree {
       this.#pictureNodes = sceneChange.nodes;
       this.#pictureExtents = sceneChange.extents;
       this.#rememberPictureChrome();
+      this.#layoutDamageIds = new Set();
+      if (this.layout instanceof ThreadedSceneLayout)
+        this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
     }
     if (!reuse) {
       if (
@@ -1365,7 +1636,7 @@ export class SkiaTree {
       try {
         target.scale(scale, scale);
         target.translate(-origin.left, -origin.top);
-        paint(target);
+        paint(target, undefined, true);
         this.cachedPicture = backing.makeImageSnapshot();
         this.#pictureContext = context;
         this.#pictureStale = false;
@@ -1373,6 +1644,9 @@ export class SkiaTree {
         this.#pictureScale = scale;
         this.#rememberPictureChrome();
         this.#pictureInputs = plainClone(inputs);
+        this.#layoutDamageIds = new Set();
+        if (this.layout instanceof ThreadedSceneLayout)
+          this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
         this.#schedulePictureSnapshot();
         noteWindowPicture(this.scene.rootId, "recorded");
         completed = true;
@@ -1389,10 +1663,10 @@ export class SkiaTree {
    *  and paint only what reaches it. Everything outside keeps its pixels. */
   #repaintDamage(
     backing: Surface,
-    damage: Rect,
+    damage: readonly Rect[],
     origin: { readonly left: number; readonly top: number },
     scale: number,
-    paint: (canvas: SkiaCanvas, cull?: PaintCull) => void,
+    paint: (canvas: SkiaCanvas, cull?: PaintCull, cacheRootOpacity?: boolean) => void,
   ): void {
     const { kit } = this.target;
     // Release the shared snapshot before writing, as a full record does.
@@ -1400,21 +1674,33 @@ export class SkiaTree {
     this.cachedPicture = null;
     this.#damaged.clear();
     const target = backing.getCanvas();
-    target.save();
     try {
-      target.scale(scale, scale);
-      target.translate(-origin.left, -origin.top);
-      target.clipRect(
-        kit.LTRBRect(damage.left, damage.top, damage.right, damage.bottom),
-        kit.ClipOp.Intersect,
-        false,
-      );
-      // Clear replaces every pixel inside the clip.
-      target.clear(kit.TRANSPARENT);
-      paint(target, { rect: damage, extent: (id) => this.#paintExtent(id) });
+      for (const rect of damage) {
+        target.save();
+        try {
+          target.scale(scale, scale);
+          target.translate(-origin.left, -origin.top);
+          target.clipRect(
+            kit.LTRBRect(rect.left, rect.top, rect.right, rect.bottom),
+            kit.ClipOp.Intersect,
+            false,
+          );
+          target.clear(kit.TRANSPARENT);
+          paint(
+            target,
+            {
+              rect,
+              extent: (id) => this.#paintExtent(id),
+              children: (id) => this.#pictureIndex?.children(this.scene, id, rect) ?? null,
+            },
+            true,
+          );
+        } finally {
+          target.restore();
+        }
+      }
       this.cachedPicture = backing.makeImageSnapshot();
     } finally {
-      target.restore();
       if (!this.cachedPicture) this.releasePicture();
     }
     if (this.cachedPicture && damageVerifyEnabled())
@@ -1425,10 +1711,10 @@ export class SkiaTree {
    *  and compare it with the partly repainted raster. */
   #verifyDamage(
     backing: Surface,
-    damage: Rect,
+    damage: readonly Rect[],
     origin: { readonly left: number; readonly top: number },
     scale: number,
-    paint: (canvas: SkiaCanvas) => void,
+    paint: (canvas: SkiaCanvas, cull?: PaintCull, cacheRootOpacity?: boolean) => void,
   ): void {
     const { kit } = this.target;
     const scratch = backing.getCanvas().makeSurface({
@@ -1445,7 +1731,7 @@ export class SkiaTree {
       canvas.save();
       canvas.scale(scale, scale);
       canvas.translate(-origin.left, -origin.top);
-      paint(canvas);
+      paint(canvas, undefined, true);
       canvas.restore();
       const pixels = {
         width: backing.width(),
@@ -1478,8 +1764,7 @@ export class SkiaTree {
       } else maximum = Infinity;
       console.info(
         `[skia-damage] window #${this.scene.rootId}: ${maximum <= 1 ? "within 1/channel" : "DIFFERS from a full paint"} ` +
-          `after repainting ${Math.round(damage.width)}×${Math.round(damage.height)} at ` +
-          `${Math.round(damage.left)},${Math.round(damage.top)} (max delta ${maximum}` +
+          `after repainting ${damage.length} rect(s), ${Math.round(damage.reduce((sum, rect) => sum + rect.width * rect.height, 0))} px² (max delta ${maximum}` +
           `${maximum > 1 && Number.isFinite(maximum) ? `, difference bbox ${left},${top}–${right},${bottom}` : ""})`,
       );
     } finally {
@@ -1589,11 +1874,17 @@ export class SkiaTree {
 
   #drawCachedPicture(canvas: SkiaCanvas): void {
     canvas.save();
+    const opacity = this.layout.has(this.scene.rootId)
+      ? (this.layout.get(this.scene.rootId).paint.opacity ?? 1)
+      : 1;
+    const composite = opacity === 1 ? null : new this.target.kit.Paint();
     try {
+      composite?.setAlphaf(opacity);
       canvas.translate(this.#pictureOrigin.left, this.#pictureOrigin.top);
       canvas.scale(1 / this.#pictureScale, 1 / this.#pictureScale);
-      canvas.drawImage(this.cachedPicture!, 0, 0);
+      canvas.drawImage(this.cachedPicture!, 0, 0, composite);
     } finally {
+      composite?.delete();
       canvas.restore();
     }
     if (!this.frameProjectionState?.notResponding) return;
@@ -2201,6 +2492,11 @@ export class SkiaTree {
    *  laying out, then a repaint. */
   #threadedLaidOut(): void {
     if (this.stopped || !this.scene.has(this.scene.rootId)) return;
+    if (this.layout instanceof ThreadedSceneLayout) {
+      const changed = this.layout.lastDelta;
+      if (changed === null || this.#layoutDamageIds === null) this.#layoutDamageIds = null;
+      else for (const id of changed) this.#layoutDamageIds.add(id);
+    }
     if (this.layout.has(this.scene.rootId)) {
       this.expandedFrame = this.layout.get(this.scene.rootId).rect;
       this.#observeLayout();
@@ -2230,9 +2526,9 @@ export class SkiaTree {
         );
       }
     }
-    // The shown layout changed under the window's cached picture (#1985).
+    // The layout revision and changed-node delta describe this repaint.
     this.#layoutRevision++;
-    this.invalidate();
+    this.target.invalidate?.();
   }
 
   readonly #textPaintScopes = new WeakMap<TextMeasureScope, TextMeasureScope>();
@@ -3287,7 +3583,7 @@ export class SkiaWidgetRenderer
     this.#presentationResumes.set(
       tree,
       onWindowPresentationResumed(admittedRoot.id, () => {
-        if (!tree.stopped) tree.invalidate();
+        if (!tree.stopped) tree.target.invalidate?.();
       }),
     );
     try {
@@ -4709,7 +5005,7 @@ export class SkiaWidgetRenderer
         tree.geometryIssuedRevision === revision &&
         this.#trees.get(tree.scene.rootId) === tree
       )
-        tree.invalidate();
+        tree.target.invalidate?.();
     }
   }
 
@@ -8426,10 +8722,9 @@ export class SkiaWidgetRenderer
     const state = Object.freeze({ ...input.state });
     const projectedVisible =
       state.visible && !state.minimized && !state.closed && !state.offDesktop;
-    let hasProgress = false;
-    tree.scene.walk((candidate) => {
-      if (candidate.kind === "progress") hasProgress = true;
-    });
+    const hasProgress = [...tree.progressIds].some(
+      (id) => attachedSceneNode(tree, id)?.kind === "progress",
+    );
     const visibilityStart =
       !tree.visible && projectedVisible && hasProgress
         ? sampleProgressClock(tree.target)
@@ -8506,7 +8801,7 @@ export class SkiaWidgetRenderer
           throw new Error(`Window frame projection cannot publish from ${phase}`);
         phase = "published";
         if (!owns() || tree.frameProjectionAcceptedRevision !== input.revision) return;
-        tree.invalidate();
+        tree.target.invalidate?.();
       },
     };
   }

@@ -164,6 +164,21 @@ test("the YoreLink command follows whether the board is shared", () => {
   view.dispose();
 });
 
+test("Clear Canvas is off while the window is read-only", () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const view = buildBrushView(recordingWindow(renderer), opts(calls));
+  const clear = view.root.command("brush.clear")!;
+  expect(clear.isEnabled()).toBe(true);
+  view.setReadOnly(true);
+  expect(clear.isEnabled()).toBe(false);
+  expect(clear.run()).toBe(false);
+  expect(calls).toEqual([]);
+  view.setReadOnly(false);
+  expect(clear.isEnabled()).toBe(true);
+  view.dispose();
+});
+
 test("a joining peer's window has the same commands, cannot start a share, and has no doc.*", () => {
   const view = buildBrushView(recordingWindow(), opts([], { canShare: false }));
   const win = view.root;

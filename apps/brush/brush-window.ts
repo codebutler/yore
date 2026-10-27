@@ -770,6 +770,7 @@ export function createBrushDriver(
     mod.stopCursorLoop(entry, cursors);
     entry.shareMod = null;
     entry.readOnly = false;
+    view.setReadOnly(false);
     view.setSharing(false);
     cursors.setHidden(true);
     try {
@@ -801,6 +802,7 @@ export function createBrushDriver(
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
     entry.readOnly = state !== "connected";
+    view.setReadOnly(entry.readOnly);
     if (hostDocName && entry.win) entry.win.title(hostDocName);
   }
 

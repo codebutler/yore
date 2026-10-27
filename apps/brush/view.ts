@@ -60,6 +60,8 @@ export interface BrushViewHandle {
   setCoords(text: string): void;
   /** Keep the YoreLink command's label in step with whether the board is shared. */
   setSharing(on: boolean): void;
+  /** A read-only window (a peer without a verified host) cannot draw or clear. */
+  setReadOnly(on: boolean): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
 }
@@ -72,6 +74,7 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   const statusText = signal(toolLabel("pencil"));
   const coordsText = signal("");
   const sharing = signal(false);
+  const readOnly = signal(false);
   const { window } = cx;
 
   // ── Commands ────────────────────────────────────────────────────────────
@@ -91,6 +94,7 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     .icon("trash")
     .group("Image")
     .shortcut("delete", "backspace")
+    .bindEnabled(computed(() => !readOnly.get()))
     .onRun(() => opts.onClear());
   const shareCommand = new Command("brush.share", "YoreLink…")
     .icon("handshake")
@@ -233,6 +237,7 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     setStatus: (text) => statusText.set(text),
     setCoords: (text) => coordsText.set(text),
     setSharing: (on) => sharing.set(on),
+    setReadOnly: (on) => readOnly.set(on),
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };

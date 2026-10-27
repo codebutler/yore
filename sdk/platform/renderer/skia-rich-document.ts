@@ -181,24 +181,31 @@ export class SkiaRichDocument {
   readonly #retired = new Error("Rich document layout is retired");
   #disposed = false;
   readonly #lifetime = new AbortController();
-  #geometryVersions = "";
+  #geometryRevision = 0;
+  #composedRevision = 0;
+  #unwatchParagraphs: (() => void)[] = [];
   #recompose: ((signal: AbortSignal) => Promise<void>) | null = null;
   #reflow: EditingGeometryPending | null = null;
   #reflowError: unknown;
-  #versions(): string {
-    return this.blocks.map(({ paragraph }) => paragraph.geometryRevision).join(",");
+  #watchParagraphs(): void {
+    for (const unwatch of this.#unwatchParagraphs) unwatch();
+    this.#unwatchParagraphs = this.blocks.map(({ paragraph }) =>
+      paragraph.onGeometryReplacement(() => {
+        this.#geometryRevision++;
+      }),
+    );
   }
   #ensureGeometry(): void {
     this.#check();
     if (this.#reflowError) throw this.#reflowError;
     if (this.#reflow) throw this.#reflow;
-    if (this.#versions() === this.#geometryVersions || !this.#recompose) return;
+    if (this.#geometryRevision === this.#composedRevision || !this.#recompose) return;
+    this.#composedRevision = this.#geometryRevision;
     // A reflow may reshape float neighbours. Keep the old paint alive until
     // the new placements commit, including when disposal interrupts the work.
     const retained = this.blocks.map(({ paragraph }) => paragraph.retain());
     const ready = this.#recompose(this.#lifetime.signal)
       .then(() => {
-        this.#geometryVersions = this.#versions();
         textMeasureTrace("rich-reflow", { height: this.height });
       })
       .catch((error: unknown) => {
@@ -268,7 +275,7 @@ export class SkiaRichDocument {
     /** The embedded objects' art boxes, in document order. */
     public objects: readonly RichObjectBox[] = Object.freeze([]),
   ) {
-    this.#geometryVersions = this.#versions();
+    this.#watchParagraphs();
   }
 
   /** Compile an admitted styled tree before allocating shapes. Block placement
@@ -526,6 +533,7 @@ export class SkiaRichDocument {
           document.blocks = next.blocks;
           document.paints = next.paints;
           document.objects = next.objects;
+          document.#watchParagraphs();
         } catch (error) {
           for (let i = 0; i < shaped.length; i++)
             if (shaped[i].paragraph !== original[i].paragraph) {
@@ -955,6 +963,8 @@ export class SkiaRichDocument {
   }
 
   #release(): void {
+    for (const unwatch of this.#unwatchParagraphs) unwatch();
+    this.#unwatchParagraphs = [];
     const errors: unknown[] = [];
     for (const item of this.paints)
       if (item.kind === "text")

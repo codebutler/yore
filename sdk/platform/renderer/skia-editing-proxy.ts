@@ -120,17 +120,23 @@ export function editingProxy(
     resolve(): void;
   };
   const cache = new Map<string, Entry>(),
-    queued = new Map<string, Entry>();
+    queued = new Map<string, Entry>(),
+    consumed = new Map<string, Entry>();
   const waiters = new Set<() => void>();
   let disposed = false,
     scheduled = false;
   const failures = new Map<string, number>();
   let unavailable: EditingUnavailable | undefined;
   const timers = new Map<ReturnType<typeof setTimeout>, () => void>();
-  const trim = (includeUnread = false) => {
-    for (const [key, entry] of cache) {
-      if (cache.size <= 512) break;
-      if (!entry.pending && (includeUnread || !entry.unread)) cache.delete(key);
+  const releasePin = (key: string, entry: Entry) => {
+    entry.unread = false;
+    consumed.delete(key);
+    consumed.set(key, entry);
+    if (consumed.size > 512) {
+      const oldest = consumed.keys().next().value!;
+      const evicted = consumed.get(oldest);
+      consumed.delete(oldest);
+      if (cache.get(oldest) === evicted) cache.delete(oldest);
     }
   };
   const flush = async () => {
@@ -164,7 +170,8 @@ export function editingProxy(
       // prefetches lose their pin next task, so they cannot accumulate forever.
       const cleanup = setTimeout(() => {
         timers.delete(cleanup);
-        trim(true);
+        for (const [key, entry] of batch)
+          if (cache.get(key) === entry && entry.unread) releasePin(key, entry);
       }, 0);
       timers.set(cleanup, () => {});
     } catch (error) {
@@ -184,7 +191,10 @@ export function editingProxy(
               });
       const retry = () => {
         for (const [key, entry] of batch) {
-          if (cache.get(key) === entry) cache.delete(key);
+          if (cache.get(key) === entry) {
+            cache.delete(key);
+            consumed.delete(key);
+          }
           entry.resolve();
         }
       };
@@ -229,12 +239,9 @@ export function editingProxy(
       }
     }
     if (entry.pending) throw entry.pending;
-    entry.unread = false;
-    cache.delete(key);
-    cache.set(key, entry);
+    releasePin(key, entry);
     // A batch owns its pending/unconsumed answers until each caller reads it.
     // Evicting those answers would make a >512-call batch re-query forever.
-    trim();
     return entry.value as ReturnType<EditingShape[K]>;
   };
   const shape: EditingShape = {
@@ -263,6 +270,7 @@ export function editingProxy(
       failures.clear();
       cache.clear();
       queued.clear();
+      consumed.clear();
       retire();
     },
   };

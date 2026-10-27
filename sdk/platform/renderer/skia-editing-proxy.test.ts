@@ -160,7 +160,7 @@ test("plain editor keeps waiting past eight yields while rich waits are bounded"
   await expect(awaitRichEditingGeometry(read)).rejects.toBeInstanceOf(EditingUnavailable);
 });
 
-for (const size of [520, 1000, 1500])
+for (const size of [520, 1000, 1500, 4000])
   test(`geometry batch pins ${size} unread replies then resumes bounded retention`, async () => {
     let batches = 0;
     const shape = editingProxy(

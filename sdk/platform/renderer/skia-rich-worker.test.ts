@@ -18,6 +18,7 @@ import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 import { SkiaRichPresentation } from "./skia-rich-presentation.ts";
 import { SkiaRichParagraph, SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
+import { SkiaRichDocument } from "./skia-rich-document.ts";
 import { SkiaRichSurface } from "./skia-rich-surface.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 
@@ -29,6 +30,47 @@ const fonts = await loadCoreFontAssets(
   async (path) => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
   { documentFamilies: true },
 );
+
+test("repeated geometry reads stay constant-time across many rich blocks", () => {
+  const paragraph = {
+    onGeometryReplacement: () => () => {},
+    offsets: { toDisplay: () => 0 },
+    caret: () => ({ left: 1, top: 0, width: 1, height: 20 }),
+    dispose: () => {},
+  } as unknown as SkiaRichParagraph;
+  const makeDocument = (size: number) =>
+    Reflect.construct(SkiaRichDocument, [
+      320,
+      size * 20,
+      Array.from({ length: size }, (_, i) => ({
+        paragraph,
+        left: 0,
+        top: i * 20,
+        width: 320,
+        height: 20,
+        end: 1,
+        area: null,
+      })),
+    ]) as SkiaRichDocument;
+  const measure = (document: SkiaRichDocument) => {
+    for (let i = 0; i < 20; i++) document.caret({ block: 0, offset: 0 });
+    let sum = 0;
+    const start = performance.now();
+    for (let i = 0; i < 250; i++) sum += document.caret({ block: 0, offset: 0 }).left;
+    expect(sum).toBe(250);
+    return performance.now() - start;
+  };
+  const short = makeDocument(200);
+  const long = makeDocument(20_000);
+  try {
+    const control = measure(short);
+    const manyBlocks = measure(long);
+    expect(manyBlocks).toBeLessThan(control * 20 + 80);
+  } finally {
+    short.dispose();
+    long.dispose();
+  }
+});
 
 function harness() {
   const raster = new SkiaTextRaster(kit, fonts);

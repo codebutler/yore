@@ -44,6 +44,7 @@ export class SkiaRichParagraph {
   #replacement: SkiaRichParagraph | null = null;
   #replacing: EditingGeometryPending | null = null;
   #replacementError: unknown;
+  #replacementListeners: Set<() => void> | null = null;
   #fallback: ((error: EditingUnavailable) => Promise<SkiaRichParagraph>) | null = null;
   #lineCache: (LineMetrics & { readonly segment: Segment })[] | null = null;
   private constructor(
@@ -67,8 +68,9 @@ export class SkiaRichParagraph {
   get offsets(): Pick<RichTextWhitespace, "source" | "text" | "toDisplay" | "toSource"> {
     return this.#replacement?.offsets ?? this.originalOffsets;
   }
-  get geometryRevision(): number {
-    return this.#replacement ? 1 : 0;
+  onGeometryReplacement(listener: () => void): () => void {
+    (this.#replacementListeners ??= new Set()).add(listener);
+    return () => this.#replacementListeners?.delete(listener);
   }
   get unavailable(): boolean {
     return this.refused || !!this.#replacement;
@@ -92,6 +94,7 @@ export class SkiaRichParagraph {
             return;
           }
           this.#replacement = value;
+          for (const listener of this.#replacementListeners ?? []) listener();
           for (const segment of this.segments) segment.shape.dispose();
         },
         (failure: unknown) => {
@@ -620,6 +623,7 @@ export class SkiaRichParagraph {
   }
   dispose(): void {
     if (--this.#references > 0) return;
+    this.#replacementListeners?.clear();
     this.#lifetime.abort(new Error("Rich paragraph retired"));
     if (this.#replacement) {
       this.#replacement.dispose();

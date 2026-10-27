@@ -15,8 +15,53 @@
 import { storageHost } from "../storage-host.ts";
 
 const FLAG = "yore.skia.frameDebug";
+const PHASE_FLAG = "yore.skia.framePhaseDebug";
 
 let on: boolean | undefined;
+let phaseOn: boolean | undefined;
+
+export interface SkiaFramePhases {
+  readonly start: number;
+  readonly end: number;
+  readonly observe: readonly {
+    id: number;
+    ms: number;
+    flushMs: number;
+    progressMs: number;
+    pointerMs: number;
+  }[];
+  readonly roots: readonly { id: number; ms: number }[];
+  readonly beginFrameMs: number;
+  readonly clearMs: number;
+  readonly effectsMs: number;
+  readonly flushMs: number;
+  readonly sharedMs: number;
+}
+
+export function framePhaseEnabled(): boolean {
+  if (phaseOn !== undefined) return phaseOn;
+  try {
+    phaseOn = storageHost().local.get(PHASE_FLAG) === "1";
+  } catch {
+    phaseOn = false;
+  }
+  return phaseOn;
+}
+
+export function recordFramePhases(record: SkiaFramePhases): void {
+  if (!framePhaseEnabled()) return;
+  const state = globalThis as typeof globalThis & {
+    yoreSkiaPhases?: { frames: SkiaFramePhases[]; reset(): void };
+  };
+  const debug = (state.yoreSkiaPhases ??= {
+    frames: [],
+    reset() {
+      this.frames.length = 0;
+    },
+  });
+  debug.frames.push(record);
+  if (debug.frames.length > 500) debug.frames.shift();
+}
 
 function enabled(): boolean {
   if (on !== undefined) return on;

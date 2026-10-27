@@ -153,7 +153,12 @@ import {
   windowWorkDeferred,
 } from "../window-work.ts";
 import { windowBudget } from "../window-budget.ts";
-import { frameDebug, frameDebugUnmount } from "./skia-frame-debug.ts";
+import {
+  frameDebug,
+  frameDebugUnmount,
+  framePhaseEnabled,
+  recordFramePhases,
+} from "./skia-frame-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
 import {
   skiaScrollbarGeometry,
@@ -4286,6 +4291,19 @@ export class SkiaWidgetRenderer
     trees: readonly SkiaTree[],
     effects?: SkiaWindowEffects,
   ): boolean {
+    const phaseStart = framePhaseEnabled() ? performance.now() : 0;
+    const phaseObserve: Array<{
+      id: number;
+      ms: number;
+      flushMs: number;
+      progressMs: number;
+      pointerMs: number;
+    }> = [];
+    const phaseRoots: Array<{ id: number; ms: number }> = [];
+    let beginFrameMs = 0;
+    let clearMs = 0;
+    let effectsMs = 0;
+    let flushMs = 0;
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
     installPictureDebug();
@@ -4322,18 +4340,36 @@ export class SkiaWidgetRenderer
         )
           continue;
         const charge = budget.begin(tree.scene.rootId, "paint");
+        const observedAt = phaseStart ? performance.now() : 0;
+        let flushMs = 0;
+        let progressMs = 0;
+        let pointerMs = 0;
         try {
           this.#observing = "flush";
+          const flushAt = phaseStart ? performance.now() : 0;
           if (tree.motionActive) tree.flush();
+          if (phaseStart) flushMs = performance.now() - flushAt;
           if (!current(tree)) return changed(tree, "flush");
           this.#observing = "progress motion";
+          const progressAt = phaseStart ? performance.now() : 0;
           this.observeProgressMotion(tree);
+          if (phaseStart) progressMs = performance.now() - progressAt;
           if (!current(tree)) return changed(tree, "progress motion");
           this.#observing = "pointer presentation";
+          const pointerAt = phaseStart ? performance.now() : 0;
           this.#preparePointerPresentation(tree);
+          if (phaseStart) pointerMs = performance.now() - pointerAt;
           if (!current(tree)) return changed(tree, "pointer presentation");
         } finally {
           budget.end(charge);
+          if (phaseStart)
+            phaseObserve.push({
+              id: tree.scene.rootId,
+              ms: performance.now() - observedAt,
+              flushMs,
+              progressMs,
+              pointerMs,
+            });
         }
       }
     } finally {
@@ -4345,6 +4381,7 @@ export class SkiaWidgetRenderer
     // the GPU flush — belongs to no window: it is the desktop's shared work.
     // Each root's own painting nests inside and is charged to that root.
     const shared = budget.begin(null, "paint");
+    const sharedStarted = phaseStart ? performance.now() : 0;
     const presented = new Set<SkiaTree>();
     for (const tree of this.#trees.values()) tree.presentedCanvases.clear();
     this.#presented = presented;
@@ -4352,6 +4389,7 @@ export class SkiaWidgetRenderer
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return;
       presented.add(tree);
       const charge = budget.begin(tree.scene.rootId, "paint");
+      const paintedAt = phaseStart ? performance.now() : 0;
       canvas.save();
       try {
         canvas.scale(scale, scale);
@@ -4360,12 +4398,19 @@ export class SkiaWidgetRenderer
       } finally {
         canvas.restore();
         budget.end(charge);
+        if (phaseStart)
+          phaseRoots.push({ id: tree.scene.rootId, ms: performance.now() - paintedAt });
       }
     };
     try {
+      const beginAt = phaseStart ? performance.now() : 0;
       for (const text of new Set(trees.map((tree) => tree.target.text))) text.beginFrame();
+      if (phaseStart) beginFrameMs = performance.now() - beginAt;
+      const clearAt = phaseStart ? performance.now() : 0;
       const canvas = surface.getCanvas();
       canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+      if (phaseStart) clearMs = performance.now() - clearAt;
+      const effectsAt = phaseStart ? performance.now() : 0;
       if (effects) {
         effects.paint(
           canvas,
@@ -4376,11 +4421,27 @@ export class SkiaWidgetRenderer
           paint,
         );
       } else for (const tree of trees) if (tree.visible) paint(tree, canvas);
+      if (phaseStart) effectsMs = performance.now() - effectsAt;
+      const flushAt = phaseStart ? performance.now() : 0;
       surface.flush();
+      if (phaseStart) flushMs = performance.now() - flushAt;
     } finally {
       this.#presented = null;
       budget.end(shared);
     }
+    if (phaseStart)
+      recordFramePhases({
+        start: phaseStart,
+        end: performance.now(),
+        observe: phaseObserve,
+        roots: phaseRoots,
+        beginFrameMs,
+        clearMs,
+        effectsMs,
+        flushMs,
+        sharedMs:
+          performance.now() - sharedStarted - phaseRoots.reduce((sum, root) => sum + root.ms, 0),
+      });
     this.#deliverWorkerFrames(presented, trees);
     for (const tree of presented)
       for (const id of tree.presentedCanvases) tree.videos.get(tree, id)?.presented();

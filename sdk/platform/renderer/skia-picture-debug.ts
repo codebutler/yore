@@ -37,6 +37,7 @@ export function installPictureDebug(): void {
       console.log("[skia-picture] window raster cache", rows);
       return rows;
     },
+    events: [] as Array<{ at: number; id: WidgetId; outcome: Outcome }>,
   };
 }
 export function damageVerifyEnabled(): boolean {
@@ -53,6 +54,15 @@ export function pictureCachingEnabled(): boolean {
 }
 export function noteWindowPicture(id: WidgetId, outcome: Outcome): void {
   if (!enabled) return;
+  const events = (
+    globalThis as {
+      yoreSkiaPictures?: { events: Array<{ at: number; id: WidgetId; outcome: Outcome }> };
+    }
+  ).yoreSkiaPictures?.events;
+  if (events) {
+    events.push({ at: performance.now(), id, outcome });
+    if (events.length > 2000) events.shift();
+  }
   const counts = records.get(id) ?? {
     recorded: 0,
     reused: 0,

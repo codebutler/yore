@@ -1,0 +1,46 @@
+scripts/e2e/wrench-samples-smoke.mjs
+  s_6832e8f142d46c::t_b9084b4d019a26 677,688
+sdk/wren/runtime/project-yaml.ts
+  s_6832e8f142d46c::t_25a1ba3f739d6b 12
+apps/wrench/index.ts
+  s_6832e8f142d46c::t_b9084b4d019a26 409,1205,1606,1611,1613,1753
+sdk/wren/runtime/code-model.ts
+  s_6832e8f142d46c::t_b9084b4d019a26 36,43
+sdk/wren/runtime/document-runtime.ts
+  s_6832e8f142d46c::t_b9084b4d019a26 113,121,486
+sdk/wren/runtime/names.ts
+  s_6832e8f142d46c::t_b9084b4d019a26 11
+sdk/wren/runtime/prelude.ts
+  s_6832e8f142d46c::t_b9084b4d019a26 1471
+.claude/rules/wren.md
+  s_6832e8f142d46c::t_25a1ba3f739d6b 549-550,960-961,1000
+apps/scribe/help.md
+  s_6832e8f142d46c::t_25a1ba3f739d6b 41
+apps/wrench/format.ts
+  s_6832e8f142d46c::t_b9084b4d019a26 2-3
+apps/wrench/help.md
+  s_6832e8f142d46c::t_25a1ba3f739d6b 1149
+apps/wrench/project-properties-view.ts
+  s_6832e8f142d46c::t_25a1ba3f739d6b 709,736,765
+apps/wrench/view.ts
+  s_6832e8f142d46c::t_b9084b4d019a26 4-5,16,575-576,3864,4966,5106
+  s_6832e8f142d46c::t_25a1ba3f739d6b 3505
+apps/wrench/refactor.test.ts
+  s_6832e8f142d46c::t_25a1ba3f739d6b 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8b69b07dcff502d36670549a2c40600c5e9a0718",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

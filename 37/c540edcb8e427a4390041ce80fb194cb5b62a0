@@ -1,0 +1,41 @@
+apps/burst/commands.test.ts
+  s_6832e8f142d46c::t_4d61b75505c2a3 123-125
+apps/brush/view.ts
+  s_6832e8f142d46c::t_9e723f6f309a54 99-109,111
+apps/sheet/commands.test.ts
+  s_6832e8f142d46c::t_4d61b75505c2a3 121,124,126
+apps/slide/commands.test.ts
+  s_6832e8f142d46c::t_4d61b75505c2a3 225,228,230
+apps/sheet/view.ts
+  s_6832e8f142d46c::t_9e723f6f309a54 141-151,153
+apps/text/view.ts
+  s_6832e8f142d46c::t_9e723f6f309a54 200-216,224
+apps/brush/commands.test.ts
+  s_6832e8f142d46c::t_4d61b75505c2a3 182,185,187
+apps/page/commands.test.ts
+  s_6832e8f142d46c::t_4d61b75505c2a3 170,174,176
+apps/burst/view.ts
+  s_6832e8f142d46c::t_9e723f6f309a54 214-222,229,234
+apps/page/view.ts
+  s_6832e8f142d46c::t_9e723f6f309a54 208-216,225,229-231
+apps/slide/view.ts
+  s_6832e8f142d46c::t_9e723f6f309a54 155-163,174,178-182
+apps/text/commands.test.ts
+  s_6832e8f142d46c::t_1ad5db3c6a17e8 53,132,134,143,148-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "37c540edcb8e427a4390041ce80fb194cb5b62a0",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

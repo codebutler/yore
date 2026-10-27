@@ -128,9 +128,9 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   expect(selected.get()).toBe(file);
 
   nodes = descendants(view.root);
-  const viewButton = nodes.find((node) => node.state.semantics.label === "View");
-  expect(viewButton?.state.control.enabled).toBe(true);
-  renderer.emit(press(viewButton!.id));
+  const viewCommand = view.root.command("archiver.view")!;
+  expect(viewCommand.isEnabled()).toBe(true);
+  viewCommand.run();
   await Promise.resolve();
   expect(calls).toEqual(["view:README.txt"]);
   expect(

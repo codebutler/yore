@@ -4,8 +4,7 @@
 
 import {
   Box,
-  Toolbar,
-  ToolbarSeparator,
+  Command,
   DataTable,
   StatusBar,
   Icon,
@@ -38,10 +37,6 @@ export interface ArchiverViewHandle {
   dispose(): void;
 }
 
-function toolButton(icon: string, label: string, onClick: () => void): Button {
-  return new Button(label).look("iconLabel").iconName(icon).onClick(onClick);
-}
-
 function crumbButton(label: string, icon: string | null, onClick: () => void): Button {
   const b = new Button()
     .look("ghost")
@@ -68,25 +63,39 @@ export function buildArchiverView(window: Window, store: ArchiverStore): Archive
 }
 
 function archiverView(window: Window, store: ArchiverStore): { root: Window } {
-  // ── Toolbar ──────────────────────────────────────────────────────
-  const openBtn = toolButton("folder", "Open", () => void store.openViaPicker());
-  const extractBtn = toolButton("download", "Extract", () => void store.doExtract());
-  const viewBtn = toolButton("eye", "View", () => {
-    const sel = store.selected.get();
-    if (sel && sel.kind === "file") void store.openView(sel.entry);
-  });
-  const sep = new ToolbarSeparator();
-  const upBtn = toolButton("arrow-up", "Up", () => store.goUp());
-  extractBtn.bindEnabled(computed(() => store.canExtract.get()));
-  viewBtn.bindEnabled(computed(() => store.canView.get()));
-  upBtn.bindEnabled(computed(() => store.canGoUp.get()));
-
-  const toolbar = new Toolbar()
-    .child(openBtn)
-    .child(extractBtn)
-    .child(viewBtn)
-    .child(sep)
-    .child(upBtn);
+  // ── Commands and the toolbar slot ────────────────────────────────
+  // The old top toolbar's four buttons, now commands in the window's main
+  // toolbar (icon over label, as before). No title list: Archiver has no
+  // commands beyond the toolbar's.
+  const openCommand = new Command("archiver.open", "Open…")
+    .icon("folder")
+    .group("Archive")
+    .onRun(() => void store.openViaPicker());
+  const extractCommand = new Command("archiver.extract", "Extract")
+    .icon("download")
+    .group("Archive")
+    .bindEnabled(store.canExtract)
+    .onRun(() => void store.doExtract());
+  const viewCommand = new Command("archiver.view", "View")
+    .icon("eye")
+    .group("Archive")
+    .bindEnabled(store.canView)
+    .onRun(() => {
+      const sel = store.selected.get();
+      if (sel && sel.kind === "file") void store.openView(sel.entry);
+    });
+  const upCommand = new Command("archiver.up", "Up")
+    .icon("arrow-up")
+    .group("Archive")
+    .bindEnabled(store.canGoUp)
+    .onRun(() => store.goUp());
+  for (const command of [openCommand, extractCommand, viewCommand, upCommand])
+    window.addCommand(command);
+  window.titleCommands([]);
+  window.toolbar(
+    ["archiver.open", "archiver.extract", "archiver.view", "separator", "archiver.up"],
+    { id: "main", labels: "icons-and-text" },
+  );
 
   // ── Path bar (in-archive breadcrumb) ────────────────────────────────
   // Rebuilt as a whole whenever the archive/folder changes — a handful of
@@ -365,15 +374,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   preview.bindVisible(computed(() => store.preview.get().kind !== "none"));
 
   const root = window;
-  root
-    .fill()
-    .minH(0)
-    .relative()
-    .child(toolbar)
-    .child(pathBar)
-    .child(listArea)
-    .child(status)
-    .child(preview);
+  root.fill().minH(0).relative().child(pathBar).child(listArea).child(status).child(preview);
 
   return { root };
 }

@@ -1,0 +1,46 @@
+blog/2026-10-27-the-list-that-built-five-thousand-checkboxes.md
+  s_ddd40f63f469dd::t_1c9e27a4dbb2c8 30-32
+sdk/platform/browser-frame-clock-debug.ts
+  s_ddd40f63f469dd::t_cacf4ef8cc1131 107-111
+  s_ddd40f63f469dd::t_5e2ff483b6b3b1 50,80,113
+  s_ddd40f63f469dd::t_74be9cbb32dbc2 21,81
+sdk/gui/internal/widgets/list-view.ts
+  s_ddd40f63f469dd::t_0626ce2152eef8 432-434,449-450,454-456,462-464,469,471-477,479-487,489
+apps/tasks/tasks.wap
+  s_ddd40f63f469dd::t_e355d1d6a30473 584
+  s_ddd40f63f469dd::t_4ef814ab649b49 215-216,279
+sdk/wren/worker-protocol.ts
+  s_ddd40f63f469dd::t_7b7c4dc8744555 77
+docs/wren/SIGNATURES.md
+  s_ddd40f63f469dd::t_f8cd7210bc9213 1708
+docs/wren/declarations/gui/lists.wren
+  s_ddd40f63f469dd::t_f8cd7210bc9213 591-592
+sdk/wren/generated/gui/lists/ListView.ts
+  s_ddd40f63f469dd::t_f8cd7210bc9213 115,121,124
+sdk/wren/worker-client.ts
+  s_ddd40f63f469dd::t_7b7c4dc8744555 231-234
+shell/bootstrap-canvas-ui.ts
+  s_ddd40f63f469dd::t_7ef3e121eb46f2 2,32
+sdk/gui/internal/widgets/list-view.test.ts
+  s_ddd40f63f469dd::t_6642bdad8ac0a4 132-133
+sdk/wren/vm-worker.ts
+  s_ddd40f63f469dd::t_7b7c4dc8744555 227
+  s_ddd40f63f469dd::t_cacf4ef8cc1131 23-28
+  s_ddd40f63f469dd::t_68d428bf8e1e0a 30,226,228-230,253-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0130f9516455e7c1641c092b620b47cdf8f286e0",
+  "prompts": {},
+  "sessions": {
+    "s_ddd40f63f469dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b84-d55d-7771-8fb3-ef9ad4a5c77a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

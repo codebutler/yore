@@ -51,7 +51,7 @@ import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
 import { deliverWorkerInput } from "./app-worker-input.ts";
 
 const scope = self as unknown as {
-  postMessage(message: WorkerMessage): void;
+  postMessage(message: WorkerMessage, transfer?: ArrayBuffer[]): void;
   onmessage: ((event: MessageEvent<MainMessage>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
   onunhandledrejection: ((event: PromiseRejectionEvent) => void) | null;
@@ -61,13 +61,13 @@ let seq = 0;
 let debug = false;
 let traceEnabled = false;
 let currentTrace: Omit<InputRoundTrace, "flushAt"> | null = null;
-const post = (message: Unsequenced<WorkerMessage>): number => {
+const post = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]): number => {
   const next = ++seq;
   const full =
     message.kind === "patches" && currentTrace
       ? { ...message, seq: next, trace: { ...currentTrace, flushAt: wallMs() } }
       : { ...message, seq: next };
-  scope.postMessage(full as WorkerMessage);
+  scope.postMessage(full as WorkerMessage, transfer);
   return next;
 };
 const dbg = (...values: unknown[]): void => {

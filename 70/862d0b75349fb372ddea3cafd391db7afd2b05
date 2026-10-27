@@ -1,0 +1,35 @@
+sdk/platform/renderer/skia-paragraph.ts
+  s_b41e2f3cbcc0e3::t_b7f81f14ea6041 15,2105,2108-2114,2116-2127
+  s_b41e2f3cbcc0e3::t_5b3a2c6d7bef67 2106-2107
+  s_b41e2f3cbcc0e3::t_603e0e44f3e2bd 2115
+  s_b41e2f3cbcc0e3::t_770c81c33c776a 1440-1441
+sdk/platform/renderer/dom/dom-styled-text.ts
+  s_b41e2f3cbcc0e3::t_b7f81f14ea6041 55-58
+sdk/platform/renderer/dom/style-declarations.test.ts
+  s_b41e2f3cbcc0e3::t_5b3a2c6d7bef67 46-48
+  s_b41e2f3cbcc0e3::t_21fda97c08cbd4 44-45,49,51,53-54
+  s_b41e2f3cbcc0e3::t_8086336a064c31 50,52
+sdk/platform/renderer/dom/style-declarations.ts
+  s_b41e2f3cbcc0e3::t_b7f81f14ea6041 493-494,496-499,502-506
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_b41e2f3cbcc0e3::t_5b3a2c6d7bef67 475-481,495
+  s_b41e2f3cbcc0e3::t_21fda97c08cbd4 393-418
+  s_b41e2f3cbcc0e3::t_3ff7106d5bce65 419-447
+  s_b41e2f3cbcc0e3::t_07244b1d2b8833 448-474,482-494,496-512
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70862d0b75349fb372ddea3cafd391db7afd2b05",
+  "prompts": {},
+  "sessions": {
+    "s_b41e2f3cbcc0e3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-17ea-7191-b461-441c97c7a2d3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

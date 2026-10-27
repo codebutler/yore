@@ -1,0 +1,41 @@
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_3a54831465675c 758-760,1142-1151,1154,1159-1161
+  s_bc36baa8c3f452::t_229b6e0a6484bb 1124-1125,1130,1132-1133
+  s_bc36baa8c3f452::t_9b8264b65b826a 641-644,812-814,1139-1141,1189
+  s_bc36baa8c3f452::t_39e83c5d9d2830 1167-1188
+  s_bc36baa8c3f452::t_25d1ce095ff1b8 1112
+  s_bc36baa8c3f452::t_0534abc0788941 1152-1153,1155-1158,1162-1166
+blog/2026-10-27-glyphs-in-a-worker-and-the-message-storm.md
+  s_bc36baa8c3f452::t_cb7a34b4a9586d 183-191
+  s_bc36baa8c3f452::t_e681c860e72cbe 168-171,173-176,192
+  s_bc36baa8c3f452::t_34369720c5ab20 27-36
+  s_bc36baa8c3f452::t_74e3f036c10a54 172,177-182
+scripts/diagnose-app-worker-skia-hop.js
+  s_bc36baa8c3f452::t_58df5e06ef5988 118,133-134,168-169
+  s_bc36baa8c3f452::t_cbcfb6b004d93e 2-5,31-32,50-53,108-111,116,123,161
+  s_bc36baa8c3f452::t_b9a061c29a426d 167
+  s_bc36baa8c3f452::t_71c7cd0fdc6dd5 6-8,130,135,159,176-181
+  s_bc36baa8c3f452::t_993899c4652d89 33-47,91,145-147,162-165
+  s_bc36baa8c3f452::t_98fc9a6500322c 69,154-156,184
+  s_bc36baa8c3f452::t_241560db500943 1,25,160,182
+  s_bc36baa8c3f452::t_e93d7550a878e4 9-24,26-30,48-49,54-68,70-90,92-107,112-115,117,119-122,124-129,131-132,136-144,148-153,157-158,166,170-175,183
+scripts/measure-app-worker-tips.js
+  s_bc36baa8c3f452::t_5ba4dbcb3c0c58 2
+  s_bc36baa8c3f452::t_98fc9a6500322c 154-161,192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8acf04c1a57823913ca4247c65184a1ed50a2027",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

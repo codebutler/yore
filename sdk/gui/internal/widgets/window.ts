@@ -108,7 +108,6 @@ export interface PageSetup {
   readonly margin?: "normal" | "narrow" | "none";
 }
 
-/** What a window puts back when a content generation ends. */
 /** Disposes the content of toolbar items that left their window. */
 function disposeToolbarItems(items: readonly ToolbarItem[]): void {
   for (const item of items) {
@@ -117,6 +116,7 @@ function disposeToolbarItems(items: readonly ToolbarItem[]): void {
   }
 }
 
+/** What a window puts back when a content generation ends. */
 interface GenerationMark {
   readonly handler: WindowKeyHandler | null;
   readonly commands: readonly Command[];
@@ -334,6 +334,14 @@ export interface WindowSystem {
   closeCommandPalette(): boolean;
   /** The window's open Command Palette, or null. */
   commandPalette(): CommandPalette | null;
+  /**
+   * Adds a command that belongs to the window system (Window, Edit, Toolbar
+   * and document commands): unlike `Window.addCommand`, no content
+   * generation takes it away, so a view rebuilt in place (the dev loop's hot
+   * rebuild) keeps it even when it was added while that view was live.
+   * Throws on a duplicate id, as `addCommand` does.
+   */
+  addCommand(command: Command): Window;
   /** Hears the Command Palette about to open, before it reads the window's
    *  commands: state that is read live (a policy's predicate, a history's
    *  counts) is brought up to date here; what a handler returns is awaited
@@ -487,6 +495,11 @@ export class Window extends WindowBody {
         openCommandPalette: (request = {}) => w.#openPalette(request),
         closeCommandPalette: () => w.#closePalette(),
         commandPalette: () => w.#palette,
+        addCommand: (command) => {
+          w.addCommand(command);
+          w.#systemCommands.add(command);
+          return w;
+        },
         onPaletteOpening: (handler) => {
           w.#paletteOpening.add(handler);
           return () => void w.#paletteOpening.delete(handler);
@@ -949,6 +962,9 @@ export class Window extends WindowBody {
   }
 
   readonly #commands = signal<readonly Command[]>([]);
+  /** Commands the window system added (`windowSystem(win).addCommand`): no
+   *  content generation takes them away. */
+  readonly #systemCommands = new WeakSet<Command>();
   readonly #titleCommands = signal<readonly string[]>([]);
   #commandKeys = false;
 
@@ -959,7 +975,8 @@ export class Window extends WindowBody {
    * control that uses the key itself, like a slider's arrows. When two
    * commands share a chord, the first enabled one added wins. Throws when
    * the window already has a command with the same id. Commands added while
-   * a view is built leave with that view's content generation.
+   * a view is built leave with that view's content generation (the window
+   * system's own commands stay).
    *
    * @example
    * ```wren
@@ -975,6 +992,12 @@ export class Window extends WindowBody {
       throw new Error(`duplicate command id: ${command.id}`);
     }
     this.#commands.set([...untrack(() => this.#commands.get()), command]);
+    this.#listenForCommandKeys();
+    return this;
+  }
+
+  /** Runs the window's commands from its keys, once. */
+  #listenForCommandKeys(): void {
     if (!this.#commandKeys) {
       this.#commandKeys = true;
       // A held key repeats its command, as it did through Window.onKey.
@@ -998,7 +1021,6 @@ export class Window extends WindowBody {
       // key handler runs the commands then.
       this.#frame.setKeyHandler(this.#frameKeys(this.#keyHandler));
     }
-    return this;
   }
 
   /** Runs the command a key press names, if one is enabled; `focusId` is the
@@ -1879,13 +1901,19 @@ export class Window extends WindowBody {
     // The palette lists the view's commands and searches: it goes with them.
     this.#closePalette();
     this.#paletteSearches = searches;
-    // Commands a view added while it was built go with it; the kernel has
-    // already dropped the key handler a view's first command installed.
-    const kept = untrack(() => this.#commands.get()).filter((c) => commands.includes(c));
+    // Commands a view added while it was built go with it — not the window
+    // system's, which it may add at any time (a document's commands as its
+    // state settles, Move to Desktop when the desktops start). The kernel
+    // has already dropped the key handler a view's first command installed.
+    const kept = untrack(() => this.#commands.get()).filter(
+      (c) => commands.includes(c) || this.#systemCommands.has(c),
+    );
     if (kept.length !== untrack(() => this.#commands.get()).length) this.#commands.set(kept);
     if (!commandKeys) this.#commandKeys = false;
     // The frame's handler too (it runs the commands only while they have keys).
     this.#setKeyHandler(handler);
+    // A system command added during the generation keeps its keys.
+    if (kept.length) this.#listenForCommandKeys();
     // So do the toolbar items it offered (the toolbar's arrangement stays).
     const items = untrack(() => this.#toolbarItems.get());
     const leaving = items.filter((item) => !toolbarItems.includes(item));

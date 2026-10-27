@@ -20,7 +20,7 @@ import { EDIT_OPERATIONS, claimsEditingKeys } from "./edit-operations.ts";
 import { inputRoutingScopeFor } from "./input-routing-scope.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Widget, runEditOperation, type EditOperation } from "./widgets/widget.ts";
-import type { Window } from "./widgets/window.ts";
+import { windowSystem, type Window } from "./widgets/window.ts";
 
 /** The group the standard editing commands are filed under. */
 export const EDIT_COMMAND_GROUP = "Edit";
@@ -130,7 +130,7 @@ export function addEditCommands(win: Window): Dispose {
       commands.push(command);
     }
   });
-  for (const command of commands) win.addCommand(command);
+  for (const command of commands) windowSystem(win).addCommand(command);
   return () => {
     for (const stop of stops.splice(0)) stop();
     for (const command of commands)

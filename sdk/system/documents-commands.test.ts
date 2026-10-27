@@ -11,6 +11,7 @@ import { readLegacyMenu } from "../gui/internal/palette-model.ts";
 import { menuOpening } from "../gui/internal/menu-tree.ts";
 import { Menu, Window } from "../gui/toolkit.ts";
 import { windowSystem } from "../gui/internal/window-system.ts";
+import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 import { recordingEnvironment } from "../gui/test-environment.ts";
 import { bindStorageHost, type StorageHost } from "../platform/storage-host.ts";
 import {
@@ -253,6 +254,37 @@ test("a history that comes later adds History and Name This Version", async () =
     setWindowRevert(win, null);
     await tick();
     expect(docIds(win)).toHaveLength(6);
+  } finally {
+    dispose();
+  }
+});
+
+test("doc commands added while a view is live outlast its hot rebuild", async () => {
+  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt", { exporter: undefined });
+  try {
+    installDocumentCommands(win, cfg);
+    await tick();
+    // The app's view is built (a content generation), and only then does its
+    // history arrive: History, Revert to and Name This Version are added now.
+    const disposeView = widgetKernel(win).beginContentGeneration();
+    setWindowHistory(win, history());
+    setWindowRevert(win, { apply: () => {} });
+    await tick();
+    expect(docIds(win).slice(-3)).toEqual(["doc.history", "doc.revert", "doc.name-version"]);
+    // The dev loop rebuilds the view in place: the window system's commands stay.
+    disposeView();
+    expect(docIds(win)).toEqual([
+      "doc.new",
+      "doc.open",
+      "doc.recents",
+      "doc.save",
+      "doc.move",
+      "doc.duplicate",
+      "doc.history",
+      "doc.revert",
+      "doc.name-version",
+    ]);
+    expect(win.command("edit.undo")).not.toBeNull();
   } finally {
     dispose();
   }

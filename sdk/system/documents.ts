@@ -324,8 +324,9 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
 /**
  * Gives a document window its `doc.*` commands (File group) and makes its
  * history the window's fallback target for Undo and Redo; the returned
- * function takes them away. `installDocumentWindow` calls it, outside the
- * app's content generation, so a content rebuild keeps them.
+ * function takes them away. They are the window system's
+ * (`windowSystem(win).addCommand`), so no content generation takes them away:
+ * a content rebuild keeps them, those added as the document settles included.
  */
 export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): () => void {
   const set = createDocumentCommands(win, documentCfg);
@@ -342,7 +343,7 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
       if (win.command(command.id) === command) win.removeCommand(command.id);
     }
     for (const command of wanted) {
-      win.addCommand(command);
+      windowSystem(win).addCommand(command);
       registered.push(command);
     }
   };

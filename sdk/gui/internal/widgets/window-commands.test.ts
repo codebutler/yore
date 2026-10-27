@@ -216,6 +216,25 @@ test("commands added during a content generation leave with it", () => {
   mounted.dispose();
 });
 
+test("the window system's commands added during a content generation stay, keys and all", () => {
+  const { renderer, button, win, mounted } = setup();
+  let runs = 0;
+  const dispose = win.beginContentGeneration();
+  windowSystem(win).addCommand(
+    new Command("system.late", "Late").shortcut("mod+l").onRun(() => {
+      runs++;
+    }),
+  );
+  win.addCommand(new Command("view", "View"));
+  dispose();
+  expect(win.commands().map((c) => c.id)).toEqual(["system.late"]);
+  // Its key still runs it, though the generation took the key listener its
+  // first command installed.
+  press(renderer, button.id, "l", { ctrl: true });
+  expect(runs).toBe(1);
+  mounted.dispose();
+});
+
 /** A recording UI environment whose keys go through the keyboard broker,
  *  the focus owner first. */
 function brokerEnvironment() {

@@ -4,8 +4,9 @@
 // the palette nor the titlebar menu lists) are ordinary `Command`s in group "Window", so the
 // title palette, the Maximize button's right-click menu and the titlebar's
 // right-click menu all list the same rows. The window system registers them
-// when it mounts an app window (never a dialog, sheet or alert), outside any
-// content generation, so a view rebuild keeps them.
+// when it mounts an app window (never a dialog, sheet or alert), through
+// `windowSystem(win).addCommand`, so no content generation takes them away —
+// a view rebuild keeps them, Move to Desktop ▸ added later included.
 
 import { batch, effect, root, untrack, type Dispose } from "../../../std/signal.ts";
 import { Command } from "../../../gui/commands.ts";
@@ -138,7 +139,7 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
       .onRun(() => void win.openCommandPalette()),
   );
 
-  for (const command of commands) win.addCommand(command);
+  for (const command of commands) system.addCommand(command);
 
   // The commands after Move to Desktop ▸ (Close, Command Palette): taken off
   // and put back after it whenever it comes or goes, so the order holds.
@@ -169,8 +170,8 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
     });
     for (const command of after)
       if (win.command(command.id) === command) win.removeCommand(command.id);
-    win.addCommand(moveTo!.command);
-    for (const command of after) win.addCommand(command);
+    system.addCommand(moveTo!.command);
+    for (const command of after) system.addCommand(command);
   };
   let placed = -1;
   stops.push(
@@ -192,12 +193,12 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
 
 /**
  * Gives `win` the Toolbar commands — Show/Hide Toolbar and Customize
- * Toolbar… — while it has a command of its own (one outside the Window and
- * Toolbar groups, nor an `edit.*` one); a window with only the frame's commands has no toolbar to
- * show or customize. Customize Toolbar… shows a hidden toolbar and opens the
- * sheet (the desktop's Customize Toolbar host); both are disabled while the
- * window declares no toolbar. The returned disposer stops watching and
- * removes them.
+ * Toolbar… — while it declares a toolbar (`Window.toolbar`); a window
+ * without one has no toolbar to show or customize, so neither the palette
+ * nor the titlebar's right-click menu offers them. Customize Toolbar… shows
+ * a hidden toolbar and opens the sheet (the desktop's Customize Toolbar
+ * host, and a warning when none is installed). The returned disposer stops
+ * watching and removes them.
  */
 export function addToolbarCommands(win: Window): Dispose {
   const system = frameSystem(win);
@@ -210,17 +211,9 @@ export function addToolbarCommands(win: Window): Dispose {
     added = [];
   };
   const stop = effect(() => {
-    const own = win.commands().some(
-      (command) =>
-        command.getGroup() !== WINDOW_COMMAND_GROUP &&
-        command.getGroup() !== TOOLBAR_COMMAND_GROUP &&
-        // The system's own editing commands (Undo, Copy…) and a document
-        // window's document commands are no app's.
-        !command.id.startsWith("edit.") &&
-        !command.id.startsWith("doc."),
-    );
+    const declared = system.toolbarDefaults() !== null;
     untrack(() => {
-      if (!own) return remove();
+      if (!declared) return remove();
       if (added.length) return;
       const show = new Command("toolbar.show", "Hide Toolbar")
         .icon("eye-off")
@@ -231,25 +224,30 @@ export function addToolbarCommands(win: Window): Dispose {
         .group(TOOLBAR_COMMAND_GROUP)
         .onRun(() => {
           win.setToolbarHidden(null);
-          toolbarCustomizeHost()
-            ?.open(win)
+          const host = toolbarCustomizeHost();
+          if (!host) {
+            console.warn(
+              "[toolbar] Customize Toolbar has no sheet: no Customize Toolbar host is installed (setToolbarCustomizeHost)",
+            );
+            return;
+          }
+          host
+            .open(win)
             .catch((error) => console.warn("[toolbar] the Customize Toolbar sheet failed", error));
         });
       added = [show, customize];
-      // Their labels and enabled state follow the window's toolbar.
-      // Their own root: the watch above re-runs as the commands change.
+      // Its label follows the window's toolbar; its own root, since the
+      // watch above re-runs as the declaration changes.
       stops = [
         root((dispose) => {
           effect(() => {
             const hidden = win.toolbarHidden();
             show.label(hidden ? "Show Toolbar" : "Hide Toolbar").icon(hidden ? "eye" : "eye-off");
           });
-          for (const command of added)
-            effect(() => void command.enabled(system.toolbarDefaults() !== null));
           return dispose;
         }),
       ];
-      for (const command of added) win.addCommand(command);
+      for (const command of added) system.addCommand(command);
     });
   });
   return () => {

@@ -8,6 +8,7 @@ import {
 } from "./semantic-window-mounts.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { Command } from "../../../gui/commands.ts";
 import {
   setToolbarCustomizeHost,
@@ -283,6 +284,35 @@ test("move-to-desktop follows the desktops starting after the window mounted", a
   }
 });
 
+test("Move to Desktop added while a view is live outlasts its hot rebuild", async () => {
+  const host = fixture();
+  try {
+    const win = await host.mounts.mountWindow({ app: "probe", title: "Early" }, null);
+    for (const command of win.commands()) win.removeCommand(command.id);
+    const count = signal(1);
+    const { actions } = fakeActions();
+    addWindowCommands(win, { ...actions, desktops: () => desktops(count.get()) });
+    const disposeView = widgetKernel(win).beginContentGeneration();
+    win.addCommand(new Command("view.thing", "Thing"));
+    // The desktops start while the view is live.
+    count.set(3);
+    expect(win.command("window.move-to-desktop")).not.toBeNull();
+    disposeView();
+    // The view's own command goes; the window system's stay, in order.
+    expect(win.commands().map((command) => command.id)).toEqual([
+      "window.minimize",
+      "window.maximize",
+      "window.roll-up",
+      "window.tile",
+      "window.move-to-desktop",
+      "window.close",
+      "window.command-palette",
+    ]);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("the titlebar menu lists the Window commands, then later groups", async () => {
   const host = fixture();
   try {
@@ -313,22 +343,29 @@ test("the titlebar menu lists the Window commands, then later groups", async () 
   }
 });
 
-test("a document window's doc commands are no app's own: no Toolbar commands", async () => {
+test("no Toolbar commands without a declared toolbar, in the palette or the titlebar menu", async () => {
   const host = fixture(true);
   try {
     const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
     win.addCommand(new Command("doc.open", "Open…").group("File"));
+    win.addCommand(new Command("bold", "Bold"));
     expect(win.command("toolbar.show")).toBeNull();
     expect(win.command("toolbar.customize")).toBeNull();
-    // An app's own command still brings them.
-    win.addCommand(new Command("bold", "Bold"));
+    expect(
+      windowFrameMenu(win, ["Window", "Toolbar"])!
+        .items()
+        .map((row) => row.getText()),
+    ).not.toContain("Hide Toolbar");
+    // Declaring one (even an empty one) brings them.
+    win.toolbar([], { id: "main" });
     expect(win.command("toolbar.show")).not.toBeNull();
+    expect(win.command("toolbar.customize")).not.toBeNull();
   } finally {
     host.dispose();
   }
 });
 
-test("the Toolbar commands come with a command of the app's own, and toggle the strip", async () => {
+test("the Toolbar commands come with a declared toolbar, and toggle the strip", async () => {
   const release = bindTestStorage(new Map());
   const host = fixture(true);
   const opened: unknown[] = [];
@@ -343,12 +380,15 @@ test("the Toolbar commands come with a command of the app's own, and toggle the 
     expect(win.command("toolbar.customize")).toBeNull();
 
     win.addCommand(new Command("bold", "Bold").icon("format-bold"));
+    // A command of the app's own is no toolbar.
+    expect(win.command("toolbar.show")).toBeNull();
+
+    win.toolbar(["bold"], { id: "main" });
     const show = win.command("toolbar.show")!;
     const customize = win.command("toolbar.customize")!;
     expect(show.getGroup()).toBe("Toolbar");
     expect(customize.getGroup()).toBe("Toolbar");
     expect(customize.getLabel()).toBe("Customize Toolbar…");
-    // Not counted as the app's own: they follow it, nothing else.
     expect(win.commands().map((command) => command.id)).toEqual([
       ...WINDOW_IDS,
       ...EDIT_IDS,
@@ -356,11 +396,6 @@ test("the Toolbar commands come with a command of the app's own, and toggle the 
       "toolbar.show",
       "toolbar.customize",
     ]);
-    // No toolbar declared yet.
-    expect(show.isEnabled()).toBe(false);
-    expect(customize.isEnabled()).toBe(false);
-
-    win.toolbar(["bold"], { id: "main" });
     expect(show.isEnabled()).toBe(true);
     expect(show.getLabel()).toBe("Hide Toolbar");
     show.run();
@@ -388,11 +423,6 @@ test("the Toolbar commands come with a command of the app's own, and toggle the 
         .items()
         .map((row) => row.getText()),
     ).toEqual(["Hide Toolbar", "Customize Toolbar…"]);
-
-    // Without the app's own commands they go again.
-    win.removeCommand("bold");
-    expect(win.command("toolbar.show")).toBeNull();
-    expect(win.command("toolbar.customize")).toBeNull();
   } finally {
     setToolbarCustomizeHost(null);
     host.dispose();
@@ -400,7 +430,7 @@ test("the Toolbar commands come with a command of the app's own, and toggle the 
   }
 });
 
-test("the system's edit.* commands are not an app's own; a failed sheet warns", async () => {
+test("a failed sheet warns, and so does a missing Customize Toolbar host", async () => {
   const release = bindTestStorage(new Map());
   const host = fixture(true);
   setToolbarCustomizeHost({ open: () => Promise.reject(new Error("no sheet")) });
@@ -409,16 +439,18 @@ test("the system's edit.* commands are not an app's own; a failed sheet warns", 
   console.warn = (...args: unknown[]) => void warnings.push(args);
   try {
     const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
-    // The system's own Undo, Copy… are on it, and still no toolbar commands.
-    expect(win.command("edit.undo")?.getGroup()).toBe("Edit");
-    expect(win.command("toolbar.show")).toBeNull();
-
     win.addCommand(new Command("bold", "Bold"));
     win.toolbar(["bold"], { id: "main" });
     win.command("toolbar.customize")!.run();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(warnings).toHaveLength(1);
     expect(String(warnings[0][0])).toContain("Customize Toolbar");
+
+    // With no host installed, Customize Toolbar… says so rather than doing nothing.
+    setToolbarCustomizeHost(null);
+    win.command("toolbar.customize")!.run();
+    expect(warnings).toHaveLength(2);
+    expect(String(warnings[1][0])).toContain("no Customize Toolbar host");
   } finally {
     console.warn = warn;
     setToolbarCustomizeHost(null);

@@ -319,9 +319,13 @@ export class SkiaRichSurface {
     if (!lease) return [];
     try {
       const layout = lease.view.layout;
-      return layout.prepareRanges
+      const ranges = layout.prepareRanges
         ? await layout.prepareRanges(selections, this.#lifetime.signal)
         : selections.map((selection) => layout.treeRanges(selection));
+      // Find may replace a failed paragraph after installation. Its shorter
+      // document must also bring a viewport at the old bottom back into range.
+      if (!this.#disposed) this.#clampScroll();
+      return ranges;
     } finally {
       lease.release();
     }

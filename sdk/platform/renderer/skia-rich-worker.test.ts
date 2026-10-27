@@ -628,3 +628,47 @@ test("failed background geometry degrades without rejecting the document", async
     h.dispose();
   }
 });
+
+test("a late find fallback clamps a scrolled viewport to the recomposed document", async () => {
+  const h = harness();
+  let prepare!: PrepareRichEditingHost;
+  const surface = new SkiaRichSurface(
+    kit,
+    { left: 0, top: 0, width: 320, height: 200, right: 320, bottom: 200 },
+    (attach) => {
+      prepare = attach;
+      return {} as RichEditingHost;
+    },
+    (value, width, signal) =>
+      prepareSkiaRichProfile(
+        h.service,
+        value.root,
+        width,
+        { color: () => kit.BLACK, icon: () => {} },
+        signal,
+      ),
+    () => {},
+  );
+  try {
+    const point = { path: [1, 0], offset: 3 };
+    (
+      await prepare(
+        {
+          revision: 1,
+          root: h.root(`<p>${"abcd ".repeat(20000)}</p><p>Other</p>`),
+          selection: { anchor: point, focus: point },
+        },
+        new AbortController().signal,
+      )
+    )();
+    expect(surface.documentPoint(0, 0).y).toBeGreaterThan(10000);
+    h.failRanges = true;
+    await surface.prepareRanges([
+      { anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 3 } },
+    ]);
+    expect(surface.documentPoint(0, 0).y).toBeLessThan(500);
+  } finally {
+    await surface.dispose();
+    h.dispose();
+  }
+});

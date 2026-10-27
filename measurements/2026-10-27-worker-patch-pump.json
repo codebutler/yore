@@ -1,0 +1,1362 @@
+{
+  "backends": {
+    "metal": {
+      "batches": [
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.46,
+              "p95": 1.84
+            },
+            "normal": {
+              "p50": 35.06,
+              "p95": 58.95
+            }
+          },
+          "load1m": 6.9,
+          "longestTaskMs": 80,
+          "mainLongTasks": 32,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              5.835,
+              -1.96,
+              10.275,
+              -2.76,
+              5.5,
+              -1,
+              7.92,
+              -0.31,
+              4.525,
+              -4.34,
+              7.23,
+              -3.645,
+              4.645,
+              -2.635,
+              7.265,
+              -4.11,
+              7.155,
+              -0.905,
+              7.015,
+              -4.455,
+              7.015,
+              -3.01,
+              5.16,
+              -3.325,
+              7.11
+            ],
+            "normal": [
+              7.755,
+              89.375,
+              -0.11,
+              55.87,
+              48.22,
+              38.71,
+              46.665,
+              41.69,
+              5.97,
+              44.345,
+              7.32,
+              42.725,
+              5.415,
+              34.42,
+              50.635,
+              41.17,
+              6.13,
+              65.785,
+              45.255,
+              41.355,
+              6.085,
+              35.705,
+              47.115,
+              39.965,
+              5.265
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 25,
+          "wallMs": 11218.7,
+          "worstHeartbeatGapMs": 141.4
+        },
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.53,
+              "p95": 2.26
+            },
+            "normal": {
+              "p50": 33.43,
+              "p95": 53.7
+            }
+          },
+          "load1m": 6.47,
+          "longestTaskMs": 57,
+          "mainLongTasks": 28,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              7.51,
+              -2.73,
+              5.595,
+              -2.05,
+              4.955,
+              -1.25,
+              5.025,
+              -2.84,
+              5.38,
+              -2.05,
+              5.705,
+              -4.18,
+              35.225,
+              -5.275,
+              7.455,
+              -2.32,
+              4.19,
+              -4.195,
+              6.81,
+              -2.97,
+              4.715,
+              -0.69,
+              15.95,
+              -1.18,
+              6.68
+            ],
+            "normal": [
+              1.455,
+              35.965,
+              44.775,
+              35.2,
+              49.65,
+              11.335,
+              48.95,
+              64.275,
+              2.86,
+              57.095,
+              48.735,
+              35.04,
+              46.01,
+              36.02,
+              48.555,
+              35.665,
+              48.24,
+              41.02,
+              8,
+              35.46,
+              48.315,
+              39.89,
+              3.775,
+              39.435,
+              51.14
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 25,
+          "wallMs": 11618.7,
+          "worstHeartbeatGapMs": 150.1
+        },
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 0.99,
+              "p95": 1.93
+            },
+            "normal": {
+              "p50": 29.04,
+              "p95": 55.09
+            }
+          },
+          "load1m": 5.43,
+          "longestTaskMs": 72,
+          "mainLongTasks": 21,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              6.86,
+              -4.745,
+              5.135,
+              -3.405,
+              4.735,
+              -2.405,
+              3.875,
+              -3.37,
+              4.685,
+              -5.06,
+              4.335,
+              -3.61,
+              6.045,
+              -2.14,
+              4.95,
+              -1.075,
+              4.31,
+              -3.945,
+              6.39,
+              -4.24,
+              12.16,
+              -2.98,
+              4.66,
+              -1.5,
+              4.615
+            ],
+            "normal": [
+              -0.755,
+              95.755,
+              0.595,
+              9.85,
+              7.55,
+              34.355,
+              55.635,
+              42.95,
+              5.29,
+              39.495,
+              6.955,
+              42.64,
+              7.515,
+              36.225,
+              51.545,
+              43.08,
+              6.06,
+              42.785,
+              6.68,
+              43.04,
+              6.24,
+              40.415,
+              5.945,
+              41.94,
+              6.9
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 25,
+          "wallMs": 10742.9,
+          "worstHeartbeatGapMs": 162
+        },
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.76,
+              "p95": 7.06
+            },
+            "normal": {
+              "p50": 29.47,
+              "p95": 48.77
+            }
+          },
+          "load1m": 4.84,
+          "longestTaskMs": 56,
+          "mainLongTasks": 16,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              6.49,
+              -2.705,
+              4.395,
+              -3.13,
+              11.815,
+              -4.05,
+              5.605,
+              -1.06,
+              8.825,
+              -2.365,
+              6.49,
+              -4.31,
+              6.015,
+              -4.36,
+              7.035,
+              -4.87,
+              6.555,
+              -2.48,
+              4.83,
+              -0.28,
+              7.185,
+              -4.735,
+              40.915,
+              -2.665,
+              5.49
+            ],
+            "normal": [
+              0.155,
+              34.5,
+              46.625,
+              42.61,
+              6.715,
+              54.4,
+              5.63,
+              44.605,
+              6.325,
+              35.615,
+              48.675,
+              41.365,
+              6.96,
+              41.495,
+              5.46,
+              42.175,
+              5.45,
+              44.8,
+              4.845,
+              41.29,
+              4.58,
+              41.095,
+              7.94,
+              34.99,
+              48.65
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 25,
+          "wallMs": 10793.4,
+          "worstHeartbeatGapMs": 125
+        }
+      ],
+      "environment": {
+        "chrome": "Chrome/156.0.0.0",
+        "cores": 10,
+        "dpr": 1,
+        "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+        "isolated": true,
+        "viewport": [
+          1280,
+          577
+        ],
+        "visible": "visible"
+      },
+      "slowestFiveByArm": {
+        "candidate": [
+          {
+            "main": {
+              "clickToUpdate": 12.734999895095823,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 40.92,
+            "worker": {
+              "applyMs": 3.559814453125,
+              "applyToSelected": 0.059814453125,
+              "clickToUpdate": 53.65000009536743,
+              "flushToReceive": 35.330078125,
+              "inputToRelay": 14.965087890625,
+              "longTasks": 0,
+              "postToWorker": 0.27001953125,
+              "receiveToApply": 0,
+              "relayToPost": 0.02001953125,
+              "ringWins": 1,
+              "workerToFlush": 3.0048828125
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 13.360000133514404,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 35.22,
+            "worker": {
+              "applyMs": 3.494873046875,
+              "applyToSelected": 0.06494140625,
+              "clickToUpdate": 48.58500003814697,
+              "flushToReceive": 31.625,
+              "inputToRelay": 15.73486328125,
+              "longTasks": 2,
+              "postToWorker": 0.155029296875,
+              "receiveToApply": 0,
+              "relayToPost": 0.02001953125,
+              "ringWins": 1,
+              "workerToFlush": 0.985107421875
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 12.600000143051147,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 15.95,
+            "worker": {
+              "applyMs": 3.949951171875,
+              "applyToSelected": 0.044921875,
+              "clickToUpdate": 28.549999952316284,
+              "flushToReceive": 2.264892578125,
+              "inputToRelay": 24.880126953125,
+              "longTasks": 0,
+              "postToWorker": 0.2001953125,
+              "receiveToApply": 0.005126953125,
+              "relayToPost": 0.054931640625,
+              "ringWins": 1,
+              "workerToFlush": 1.099853515625
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 12.474999904632568,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 12.16,
+            "worker": {
+              "applyMs": 3.454833984375,
+              "applyToSelected": 0.039794921875,
+              "clickToUpdate": 24.634999990463257,
+              "flushToReceive": 6.744873046875,
+              "inputToRelay": 16.670166015625,
+              "longTasks": 0,
+              "postToWorker": 0.175048828125,
+              "receiveToApply": 0.005126953125,
+              "relayToPost": 0.02001953125,
+              "ringWins": 1,
+              "workerToFlush": 0.97998046875
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 13.15499997138977,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 11.82,
+            "worker": {
+              "applyMs": 3.47509765625,
+              "applyToSelected": 0.045166015625,
+              "clickToUpdate": 24.97000002861023,
+              "flushToReceive": 6.94482421875,
+              "inputToRelay": 16.760009765625,
+              "longTasks": 0,
+              "postToWorker": 0.16015625,
+              "receiveToApply": 0,
+              "relayToPost": 0.02978515625,
+              "ringWins": 1,
+              "workerToFlush": 1.030029296875
+            }
+          }
+        ],
+        "normal": [
+          {
+            "main": {
+              "clickToUpdate": 13.730000019073486,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 95.75,
+            "worker": {
+              "applyMs": 4.219970703125,
+              "applyToSelected": 0.0849609375,
+              "clickToUpdate": 109.48499989509584,
+              "flushToReceive": 88.474853515625,
+              "inputToRelay": 17.21484375,
+              "longTasks": 1,
+              "postToWorker": 0.170166015625,
+              "receiveToApply": 0,
+              "relayToPost": 2.5,
+              "ringWins": 0,
+              "workerToFlush": 1.0400390625
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 14.394999980926514,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 89.38,
+            "worker": {
+              "applyMs": 3.35498046875,
+              "applyToSelected": 0.050048828125,
+              "clickToUpdate": 103.76999998092651,
+              "flushToReceive": 84.054931640625,
+              "inputToRelay": 15.39501953125,
+              "longTasks": 1,
+              "postToWorker": 0.139892578125,
+              "receiveToApply": 0.0048828125,
+              "relayToPost": 3.090087890625,
+              "ringWins": 0,
+              "workerToFlush": 1.03515625
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 13.06500005722046,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 65.78,
+            "worker": {
+              "applyMs": 3.64013671875,
+              "applyToSelected": 0.070068359375,
+              "clickToUpdate": 78.84999990463257,
+              "flushToReceive": 58.949951171875,
+              "inputToRelay": 16.255126953125,
+              "longTasks": 0,
+              "postToWorker": 0.135009765625,
+              "receiveToApply": 0,
+              "relayToPost": 2.429931640625,
+              "ringWins": 0,
+              "workerToFlush": 1.010009765625
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 14.25,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 64.28,
+            "worker": {
+              "applyMs": 3.409912109375,
+              "applyToSelected": 0.050048828125,
+              "clickToUpdate": 78.52500009536743,
+              "flushToReceive": 60.389892578125,
+              "inputToRelay": 14.52001953125,
+              "longTasks": 0,
+              "postToWorker": 0.14013671875,
+              "receiveToApply": 0,
+              "relayToPost": 2.455078125,
+              "ringWins": 0,
+              "workerToFlush": 0.969970703125
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 12.15999984741211,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 57.1,
+            "worker": {
+              "applyMs": 3.4951171875,
+              "applyToSelected": 0.10498046875,
+              "clickToUpdate": 69.25500011444092,
+              "flushToReceive": 45.874755859375,
+              "inputToRelay": 18.419921875,
+              "longTasks": 0,
+              "postToWorker": 0.22021484375,
+              "receiveToApply": 0,
+              "relayToPost": 2.68994140625,
+              "ringWins": 0,
+              "workerToFlush": 1.945068359375
+            }
+          }
+        ]
+      }
+    },
+    "swift": {
+      "batches": [
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.55,
+              "p95": 60.65
+            },
+            "normal": {
+              "p50": -0.02,
+              "p95": 52.87
+            }
+          },
+          "load1m": 6.9,
+          "longestTaskMs": 64,
+          "mainLongTasks": 20,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              3.84,
+              -2.27,
+              65.49,
+              -3.865,
+              6.19,
+              -4.065,
+              4.135,
+              -3.895,
+              67.315,
+              -3.32,
+              6.48,
+              -1.01,
+              4.24,
+              -3.33,
+              4.665,
+              -5.285,
+              6.235,
+              -0.355,
+              5.81,
+              -3.325,
+              6.275,
+              52.005,
+              5.945,
+              -3.255,
+              64.02
+            ],
+            "normal": [
+              0.655,
+              5.775,
+              -5.05,
+              7.125,
+              51.995,
+              7.37,
+              -2.985,
+              5.21,
+              -2.055,
+              8.015,
+              -3.52,
+              8.18,
+              -2.065,
+              8.415,
+              -2.86,
+              60.89,
+              -0.205,
+              8.705,
+              -1.545,
+              62.35,
+              -1.65,
+              8.79,
+              0.07,
+              5.78,
+              -1.1
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 25,
+          "wallMs": 8103.5,
+          "worstHeartbeatGapMs": 129
+        },
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.46,
+              "p95": 1.82
+            },
+            "normal": {
+              "p50": -0.01,
+              "p95": 1.68
+            }
+          },
+          "load1m": 7.77,
+          "longestTaskMs": 63,
+          "mainLongTasks": 17,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              5.615,
+              -4.875,
+              6.195,
+              -4.03,
+              6.385,
+              -3.43,
+              6.74,
+              -0.505,
+              4.735,
+              -5.01,
+              8.375,
+              -0.45,
+              6.695,
+              -3.44,
+              4.705,
+              -2.72,
+              7.44,
+              -2.605,
+              7.75,
+              -3.08,
+              4.805,
+              -5.05,
+              7.6,
+              -4.725,
+              5.71
+            ],
+            "normal": [
+              -4.505,
+              10.275,
+              -2.845,
+              6.05,
+              -4.365,
+              6.29,
+              -2.825,
+              8.745,
+              -0.94,
+              8.47,
+              0.08,
+              11.65,
+              -0.92,
+              6.655,
+              -2.66,
+              5.635,
+              -4.43,
+              7.3,
+              52.52,
+              8.235,
+              -1.835,
+              5.91,
+              -4.06,
+              5.605,
+              -2.195
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 25,
+          "wallMs": 8435.4,
+          "worstHeartbeatGapMs": 630.8
+        },
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.72,
+              "p95": 54.75
+            },
+            "normal": {
+              "p50": -0.02,
+              "p95": 31.78
+            }
+          },
+          "load1m": 8.2,
+          "longestTaskMs": 65,
+          "mainLongTasks": 18,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              5.52,
+              -2.085,
+              8.295,
+              -1.14,
+              4.325,
+              -2.875,
+              6.145,
+              50.14,
+              6.485,
+              -1.135,
+              5.91,
+              -4.86,
+              9.69,
+              55.5,
+              5.41,
+              -3.21,
+              5.64,
+              -3.28,
+              6.33,
+              -2.895,
+              6.51,
+              49.97,
+              4.335,
+              -4.115,
+              6.4
+            ],
+            "normal": [
+              -0.135,
+              37.655,
+              0.14,
+              8.505,
+              -2.525,
+              6.97,
+              -2.06,
+              7.025,
+              -0.66,
+              8.475,
+              -1.06,
+              62.66,
+              -0.12,
+              10.46,
+              1.84,
+              6.175,
+              -3.905,
+              8.785,
+              1,
+              10.185,
+              -2.48,
+              7.655,
+              -1.58,
+              6.62,
+              -2.695
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 24,
+          "wallMs": 7927.9,
+          "worstHeartbeatGapMs": 127.6
+        },
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.65,
+              "p95": 53.24
+            },
+            "normal": {
+              "p50": 0.33,
+              "p95": 51.28
+            }
+          },
+          "load1m": 8.58,
+          "longestTaskMs": 77,
+          "mainLongTasks": 20,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              3.76,
+              -4.955,
+              65.385,
+              -6.185,
+              6,
+              -0.315,
+              5.96,
+              -3.32,
+              6.89,
+              -1.245,
+              6.635,
+              -4.3,
+              5.87,
+              -3.69,
+              58.765,
+              -2.34,
+              7,
+              0.2,
+              7.235,
+              -3.45,
+              6.635,
+              -2.015,
+              6.635,
+              0.94,
+              6.52
+            ],
+            "normal": [
+              3.88,
+              36.655,
+              9.445,
+              7.08,
+              53.87,
+              8.74,
+              -1.995,
+              4.775,
+              -2.8,
+              8.275,
+              0.815,
+              6.895,
+              -3.85,
+              5.315,
+              -1.76,
+              60.65,
+              -2.83,
+              10.05,
+              -2.185,
+              9.005,
+              0.41,
+              6.91,
+              -4.98,
+              5.13,
+              -1.225
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 24,
+          "wallMs": 8541.4,
+          "worstHeartbeatGapMs": 565.1
+        },
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.72,
+              "p95": 54.18
+            },
+            "normal": {
+              "p50": -0.02,
+              "p95": 29.11
+            }
+          },
+          "load1m": 6.25,
+          "longestTaskMs": 69,
+          "mainLongTasks": 20,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              7.015,
+              -0.72,
+              5.38,
+              -4.025,
+              59.595,
+              -2.6,
+              7.225,
+              -3.525,
+              3.675,
+              -3.39,
+              6.705,
+              -1.99,
+              4.99,
+              -5.42,
+              7.22,
+              -2.315,
+              5.93,
+              -3.16,
+              6.98,
+              54.185,
+              6.46,
+              -4.16,
+              3.64,
+              -4.815,
+              6.845
+            ],
+            "normal": [
+              5.425,
+              6.815,
+              -3.085,
+              6.755,
+              -0.39,
+              9.825,
+              2.235,
+              7.84,
+              -4.625,
+              9.13,
+              -3.425,
+              7.715,
+              -4.735,
+              60.505,
+              -1.53,
+              8.33,
+              -1.39,
+              4.61,
+              -2.57,
+              9.04,
+              0.06,
+              38.595,
+              -0.955,
+              6.07,
+              -3.69
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 25,
+          "wallMs": 8085.2,
+          "worstHeartbeatGapMs": 137.4
+        },
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.83,
+              "p95": 2.1
+            },
+            "normal": {
+              "p50": -0.02,
+              "p95": 55.29
+            }
+          },
+          "load1m": 6.11,
+          "longestTaskMs": 68,
+          "mainLongTasks": 15,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              5.71,
+              -0.355,
+              5.045,
+              -2.88,
+              6.4,
+              -4.895,
+              6.94,
+              -3.34,
+              6.59,
+              -3.225,
+              7.155,
+              -2.985,
+              6.475,
+              -5.155,
+              5.895,
+              -2.45,
+              6.295,
+              -3.24,
+              6.51,
+              -1.995,
+              6.24,
+              -2.08,
+              6.605,
+              52.225,
+              8.035
+            ],
+            "normal": [
+              2.735,
+              9.68,
+              -1.745,
+              37.705,
+              -2.555,
+              6.6,
+              -0.865,
+              5.7,
+              -0.205,
+              7.855,
+              55.205,
+              9.51,
+              -0.825,
+              10.23,
+              53.02,
+              8.87,
+              -3.13,
+              6.1,
+              -4.83,
+              8.015,
+              -4.445,
+              5.105,
+              -4.025,
+              6.605,
+              -5.07
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 25,
+          "wallMs": 8070.7,
+          "worstHeartbeatGapMs": 124.1
+        },
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.93,
+              "p95": 56.54
+            },
+            "normal": {
+              "p50": -0.01,
+              "p95": 1.49
+            }
+          },
+          "load1m": 7.28,
+          "longestTaskMs": 67,
+          "mainLongTasks": 19,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              4.775,
+              -3.955,
+              6.495,
+              -0.44,
+              5.64,
+              -3.995,
+              3.18,
+              -3.63,
+              61.55,
+              -0.65,
+              5.27,
+              -4.455,
+              4.41,
+              -3.225,
+              6.73,
+              -2.585,
+              4.785,
+              -4.35,
+              7.41,
+              52.605,
+              5.41,
+              -4.44,
+              4.705,
+              -3.65,
+              6.995
+            ],
+            "normal": [
+              3.385,
+              7.66,
+              -0.9,
+              8.35,
+              0.48,
+              6.035,
+              -1.475,
+              5.635,
+              -2.13,
+              9.605,
+              -1.59,
+              9.74,
+              -2.84,
+              9.11,
+              53.185,
+              7.675,
+              -3.32,
+              7.04,
+              -2.905,
+              7.295,
+              0.26,
+              4.44,
+              -2.74,
+              10.06,
+              -3.3
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 25,
+          "wallMs": 8482,
+          "worstHeartbeatGapMs": 127.4
+        },
+        {
+          "flushToReceiptMsByArm": {
+            "candidate": {
+              "p50": 1.95,
+              "p95": 55.03
+            },
+            "normal": {
+              "p50": -0.01,
+              "p95": 1.95
+            }
+          },
+          "load1m": 8.08,
+          "longestTaskMs": 63,
+          "mainLongTasks": 19,
+          "misses": 0,
+          "pairedDeltasMs": {
+            "candidate": [
+              7.035,
+              -4.015,
+              7.05,
+              55.425,
+              7.185,
+              -3.655,
+              4.95,
+              -3.67,
+              5.665,
+              -0.455,
+              4.97,
+              -4.935,
+              6.99,
+              -1.715,
+              6.33,
+              -2.985,
+              7.475,
+              -1.7,
+              4.445,
+              -2.86,
+              7.57,
+              52.41,
+              7.79,
+              -4.425,
+              7.815
+            ],
+            "normal": [
+              -4.115,
+              9.175,
+              -0.69,
+              7.905,
+              1.325,
+              6.665,
+              -3.005,
+              63.185,
+              -3.995,
+              8.415,
+              -2.885,
+              6.995,
+              -4.245,
+              7.905,
+              -2.22,
+              9.64,
+              -2.35,
+              7.565,
+              -4.93,
+              8.625,
+              -1.98,
+              7.06,
+              -0.97,
+              7.39,
+              -1.31
+            ]
+          },
+          "pairs": 50,
+          "ringWins": 25,
+          "wallMs": 9126.1,
+          "worstHeartbeatGapMs": 966.5
+        }
+      ],
+      "environment": {
+        "chrome": "Chrome/156.0.0.0",
+        "cores": 10,
+        "dpr": 1,
+        "gl": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "isolated": true,
+        "viewport": [
+          1280,
+          577
+        ],
+        "visible": "visible"
+      },
+      "slowestFiveByArm": {
+        "candidate": [
+          {
+            "main": {
+              "clickToUpdate": 13.694999933242798,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 67.32,
+            "worker": {
+              "applyMs": 3.625,
+              "applyToSelected": 0.06494140625,
+              "clickToUpdate": 81.00999999046326,
+              "flushToReceive": 60.65478515625,
+              "inputToRelay": 18.985107421875,
+              "longTasks": 1,
+              "postToWorker": 0.18505859375,
+              "receiveToApply": 0.005126953125,
+              "relayToPost": 0.014892578125,
+              "ringWins": 1,
+              "workerToFlush": 1.10009765625
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 14.555000066757202,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 65.49,
+            "worker": {
+              "applyMs": 3.744873046875,
+              "applyToSelected": 0.06005859375,
+              "clickToUpdate": 80.04499983787537,
+              "flushToReceive": 61.10498046875,
+              "inputToRelay": 17.469970703125,
+              "longTasks": 1,
+              "postToWorker": 0.195068359375,
+              "receiveToApply": 0,
+              "relayToPost": 0.01513671875,
+              "ringWins": 1,
+              "workerToFlush": 1.199951171875
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 14.855000019073486,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 65.38,
+            "worker": {
+              "applyMs": 3.905029296875,
+              "applyToSelected": 0.05517578125,
+              "clickToUpdate": 80.24000000953674,
+              "flushToReceive": 60.419677734375,
+              "inputToRelay": 18.419921875,
+              "longTasks": 1,
+              "postToWorker": 0.22021484375,
+              "receiveToApply": 0,
+              "relayToPost": 0.030029296875,
+              "ringWins": 1,
+              "workerToFlush": 1.094970703125
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 13.834999799728394,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 64.02,
+            "worker": {
+              "applyMs": 3.389892578125,
+              "applyToSelected": 0.054931640625,
+              "clickToUpdate": 77.85500001907349,
+              "flushToReceive": 57.244873046875,
+              "inputToRelay": 19.125,
+              "longTasks": 1,
+              "postToWorker": 0.235107421875,
+              "receiveToApply": 0,
+              "relayToPost": 0.02001953125,
+              "ringWins": 1,
+              "workerToFlush": 1.175048828125
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 16.359999895095825,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 61.55,
+            "worker": {
+              "applyMs": 3.81494140625,
+              "applyToSelected": 0.044921875,
+              "clickToUpdate": 77.90999984741211,
+              "flushToReceive": 56.659912109375,
+              "inputToRelay": 19.875,
+              "longTasks": 1,
+              "postToWorker": 0.190185546875,
+              "receiveToApply": 0,
+              "relayToPost": 0.030029296875,
+              "ringWins": 1,
+              "workerToFlush": 1.10986328125
+            }
+          }
+        ],
+        "normal": [
+          {
+            "main": {
+              "clickToUpdate": 14.450000047683716,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 63.18,
+            "worker": {
+              "applyMs": 3.905029296875,
+              "applyToSelected": 0.0498046875,
+              "clickToUpdate": 77.63499999046326,
+              "flushToReceive": 54.264892578125,
+              "inputToRelay": 19.164794921875,
+              "longTasks": 1,
+              "postToWorker": 0.16015625,
+              "receiveToApply": 0,
+              "relayToPost": 2.860107421875,
+              "ringWins": 0,
+              "workerToFlush": 1.135009765625
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 12.554999828338625,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 62.66,
+            "worker": {
+              "applyMs": 3.47998046875,
+              "applyToSelected": 0.054931640625,
+              "clickToUpdate": 75.21500015258789,
+              "flushToReceive": 52.31982421875,
+              "inputToRelay": 17.0400390625,
+              "longTasks": 1,
+              "postToWorker": 0.230224609375,
+              "receiveToApply": 0.005126953125,
+              "relayToPost": 2.840087890625,
+              "ringWins": 0,
+              "workerToFlush": 2.724853515625
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 12.579999923706056,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 62.35,
+            "worker": {
+              "applyMs": 3.580078125,
+              "applyToSelected": 0.050048828125,
+              "clickToUpdate": 74.9300000667572,
+              "flushToReceive": 52.85986328125,
+              "inputToRelay": 17.89990234375,
+              "longTasks": 1,
+              "postToWorker": 0.1650390625,
+              "receiveToApply": 0,
+              "relayToPost": 2.75,
+              "ringWins": 0,
+              "workerToFlush": 1.205078125
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 12.74500012397766,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 60.89,
+            "worker": {
+              "applyMs": 3.3701171875,
+              "applyToSelected": 0.05517578125,
+              "clickToUpdate": 73.63499999046326,
+              "flushToReceive": 52.869873046875,
+              "inputToRelay": 16.52490234375,
+              "longTasks": 1,
+              "postToWorker": 0.18505859375,
+              "receiveToApply": 0.0048828125,
+              "relayToPost": 2.780029296875,
+              "ringWins": 0,
+              "workerToFlush": 1.215087890625
+            }
+          },
+          {
+            "main": {
+              "clickToUpdate": 12.679999828338625,
+              "longTasks": 0
+            },
+            "pairedAddedMs": 60.65,
+            "worker": {
+              "applyMs": 3.579833984375,
+              "applyToSelected": 0.044921875,
+              "clickToUpdate": 73.32999992370605,
+              "flushToReceive": 51.280029296875,
+              "inputToRelay": 17.905029296875,
+              "longTasks": 1,
+              "postToWorker": 0.16015625,
+              "receiveToApply": 0,
+              "relayToPost": 2.909912109375,
+              "ringWins": 0,
+              "workerToFlush": 1.030029296875
+            }
+          }
+        ]
+      }
+    }
+  },
+  "method": "Two 640x540 Glyphs windows; Chrome 156 Skia; visible 1280x577, dpr 1, 10 cores; five warm pairs; adjacent worker/main clicks, ordinary/candidate ABBA arms. nearest-rank quantiles on paired worker-main click-to-selected-update deltas. One-minute uptime load <10 before every batch.",
+  "sourceCommit": "9dba69d28"
+}

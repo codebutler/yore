@@ -1,0 +1,49 @@
+sdk/wren/runtime/run-commands.test.ts
+  s_e1bf340060c888::t_5ba0fed2af3d74 19,43,320,636-646,649-682,687-708,713-715
+  s_e1bf340060c888::t_722570e189d9f0 18,299-319
+  s_e1bf340060c888::t_699f6a7a41ae44 647,683-685
+  s_e1bf340060c888::t_8a033561298824 686,709-712
+  s_e1bf340060c888::t_fa5539539cf67e 648
+  s_e1bf340060c888::t_d8204282620245 321
+apps/wrench/store.ts
+  s_e1bf340060c888::t_361e2dd3bc65e8 2213-2215
+apps/wrench/store.test.ts
+  s_e1bf340060c888::t_c0bf47c462ff7a 1006-1008
+sdk/wren/runtime/runtime.ts
+  s_e1bf340060c888::t_81f2faa373c7e7 241,2918-2924
+  s_e1bf340060c888::t_16556f78e0a10e 1677
+  s_e1bf340060c888::t_be1958fe3345a9 154,156,1672-1676,2917
+sdk/wren/runtime/run-commands.ts
+  s_e1bf340060c888::t_361e2dd3bc65e8 20,313-334
+  s_e1bf340060c888::t_576ce4bfb2f70c 335
+sdk/wren/runtime/run-bridge.test.ts
+  s_e1bf340060c888::t_722570e189d9f0 11,144-154
+  s_b41e2f3cbcc0e3::t_64ec8cc7a4c1fc 155
+sdk/wren/runtime/run-bridge.ts
+  s_e1bf340060c888::t_81f2faa373c7e7 203-213,215-217
+  s_e1bf340060c888::t_16556f78e0a10e 214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c796737f5989f48e8fe1a398063434786630b306",
+  "prompts": {},
+  "sessions": {
+    "s_b41e2f3cbcc0e3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-17ea-7191-b461-441c97c7a2d3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e1bf340060c888": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ef4-73c4-7b82-bb51-8eb16a6cb286",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

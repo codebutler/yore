@@ -89,11 +89,7 @@ const uiFont = new Uint8Array(
 
 /** Mounts `content` in a Skia window with plain `+`, Delete and ArrowDown
  *  commands, focuses `focus`, presses `keys` and returns what ran. */
-function pressInSkia(
-  content: Widget,
-  focus: () => Widget,
-  keys: readonly string[],
-): string[] {
+function pressInSkia(content: Widget, focus: () => Widget, keys: readonly string[]): string[] {
   const surface = kit.MakeSurface(200, 160)!;
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();

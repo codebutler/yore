@@ -240,7 +240,9 @@ test("after a track row is pressed, Copy, Paste and Select All still act on the 
     const trackButton = descendants(view.root).find(
       (node) =>
         node.kind === "button" &&
-        descendants(node).some((child) => child.state.content.text === "CH 1 · Acoustic Grand Piano"),
+        descendants(node).some(
+          (child) => child.state.content.text === "CH 1 · Acoustic Grand Piano",
+        ),
     );
     expect(trackButton).toBeDefined();
     host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: trackButton!.id, focused: true });

@@ -38,7 +38,7 @@ import {
   type SlideEntry,
   type SlideWin,
 } from "./slide-window.ts";
-import type { EditOperation, Menu } from "../../sdk/gui/toolkit.ts";
+import type { Menu } from "../../sdk/gui/toolkit.ts";
 import type { SlideDesignView } from "./slide-design-view.ts";
 import type { SlideStack } from "./slide-types.ts";
 import type { SlideViewHandle } from "./view.ts";

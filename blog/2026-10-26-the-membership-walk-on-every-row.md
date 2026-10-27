@@ -49,3 +49,35 @@ of ordinary tile changes.
 The broader lesson was to use a structural lifecycle already maintained by
 the kernel, and to assert it against the slow definition in tests. That made
 the fast path simple without moving check or slider policy into a renderer.
+
+## Follow-up: order without another tree walk
+
+The first change still used a depth-first walk to collect check values whenever a
+root actually contained a checkbox or radio. A direct benchmark with 5,000
+ordinary widgets, 20 checks, and 200 authored check revisions spent a median
+20.7 ms there. An ordinary-state update control stayed under 1 ms. The new
+ordered check index records which members changed, sorts only those members by
+their current tree position, and merges them into the surviving order. Authored
+revisions with no structural change read that order directly. The same 200
+revisions took a median 7.2 ms across five runs; renderer projection count
+remained 201 in both versions. A debug assertion still compares the cached
+order with a full walk in kernel tests.
+
+Tasks looked like the obvious real-world example: each task row contains a
+checkbox. I seeded 5,000 task records in an isolated browser user and tried its
+All → Today → All filter on both revisions. That assumption was wrong. Tasks'
+`ListView` automatically windows default rows past 400 items, leaving roughly
+20 checkboxes mounted, and its program runs in an app worker. Neither revision
+showed a page frame gap above 250 ms during the filter. The initial 5,000-file
+load was slow enough to trip the app's Not Responding prompt, but that is a
+separate worker-side path; this cache cannot honestly claim to fix it.
+
+![Tasks showing a virtualized slice of 5,000 synthetic task rows](./assets/the-membership-walk-on-every-row/tasks-5000.png)
+
+The paired browser runs used Skia on Chromium with SwiftShader, 10 reported
+cores, and DPR 1. The direct benchmark used the headless RecordingRenderer,
+so its millisecond gain describes kernel work, not a Tasks input-to-frame gain.
+The renderer still receives every mounted check in each full projection; this
+change removes unrelated tree traversal, not the inherent cost of publishing
+that projection. The useful habit here was letting the real app invalidate the
+convenient repro before crediting the fix.

@@ -318,6 +318,39 @@ function setDetachedRoot(node: WidgetNode, root: WidgetRoot | null): void {
   for (const child of node.childNodes) setDetachedRoot(child, root);
 }
 
+/** Compare two attached nodes in document order without visiting their subtrees. */
+function compareWidgetOrder(
+  left: WidgetNode,
+  right: WidgetNode,
+  childPositions: Map<WidgetNode, Map<WidgetNode, number>>,
+): number {
+  if (left === right) return 0;
+  const path = (node: WidgetNode): WidgetNode[] => {
+    const ancestors: WidgetNode[] = [];
+    for (let current: WidgetNode | null = node; current; current = current.parent)
+      ancestors.push(current);
+    return ancestors.reverse();
+  };
+  const a = path(left);
+  const b = path(right);
+  let index = 0;
+  while (index < a.length && index < b.length && a[index] === b[index]) index++;
+  if (index === 0) throw new Error("check members do not share a root");
+  if (index === a.length) return -1;
+  if (index === b.length) return 1;
+  const parent = a[index - 1]!;
+  let positions = childPositions.get(parent);
+  if (!positions) {
+    positions = new Map(parent.childNodes.map((child, at) => [child, at]));
+    childPositions.set(parent, positions);
+  }
+  const leftAt = positions.get(a[index]!);
+  const rightAt = positions.get(b[index]!);
+  if (leftAt === undefined || rightAt === undefined)
+    throw new Error("check member is absent from its parent");
+  return leftAt - rightAt;
+}
+
 function setLifecycle(node: WidgetNode, lifecycle: WidgetLifecycle): void {
   const entries: Array<{
     node: WidgetNode;
@@ -2234,6 +2267,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   static readonly MAX_FLUSH_GENERATIONS = 100;
   readonly #nodesById = new Map<WidgetId, WidgetNode>();
   readonly #checkNodes = new Map<WidgetId, WidgetNode>();
+  #orderedCheckNodes: WidgetNode[] = [];
+  readonly #checkOrderDirty = new Set<WidgetId>();
+  #buildingInitialIndex = false;
   readonly #sliderNodes = new Map<WidgetId, WidgetNode>();
   #checkMembershipDirty = false;
   #sliderMembershipDirty = false;
@@ -2333,11 +2369,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (this.#indexDebug) console.info("[kernel-index] checking root", node.id);
     // The renderer may report events during its first mount, before setRoot
     // assigns ownership to the already-built widget tree.
+    this.#buildingInitialIndex = true;
     const index = (node: WidgetNode): void => {
       this.indexNode(node);
       for (const child of node.childNodes) index(child);
     };
     index(node);
+    this.#buildingInitialIndex = false;
     this.semanticGroupScope = options.semanticGroupScope ?? createSemanticGroupScope();
     this.#checkController = mountedCheckControllerFor(this.semanticGroupScope);
     this.#checkContract = this.#createCheckContract();
@@ -2357,6 +2395,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.#nodesById.set(node.id, node);
     if (node.kind === "checkbox" || node.kind === "radio") {
       this.#checkNodes.set(node.id, node);
+      if (this.#buildingInitialIndex) this.#orderedCheckNodes.push(node);
+      else this.#checkOrderDirty.add(node.id);
       this.#checkMembershipDirty = true;
     } else if (node.kind === "slider") {
       this.#sliderNodes.set(node.id, node);
@@ -2369,6 +2409,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.#nodesById.delete(node.id);
     if (node.kind === "checkbox" || node.kind === "radio") {
       this.#checkNodes.delete(node.id);
+      this.#checkOrderDirty.add(node.id);
       this.#checkMembershipDirty = true;
     } else if (node.kind === "slider") {
       this.#sliderNodes.delete(node.id);
@@ -2384,6 +2425,35 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     for (const child of node.childNodes) this.unindexSubtree(child);
   }
 
+  #refreshCheckOrder(): void {
+    if (this.#checkOrderDirty.size === 0) return;
+    // Unchanged members remain ordered. Remove only the affected identities,
+    // then merge them back at their current positions in the tree. Projecting
+    // all checks still costs O(checks). Authored revisions with unchanged
+    // topology skip ordinary widgets entirely.
+    const retained = this.#orderedCheckNodes.filter(
+      (node) => !this.#checkOrderDirty.has(node.id) && this.#checkNodes.get(node.id) === node,
+    );
+    const changed: WidgetNode[] = [];
+    for (const id of this.#checkOrderDirty) {
+      const node = this.#checkNodes.get(id);
+      if (node) changed.push(node);
+    }
+    const positions = new Map<WidgetNode, Map<WidgetNode, number>>();
+    const compare = (a: WidgetNode, b: WidgetNode) => compareWidgetOrder(a, b, positions);
+    changed.sort(compare);
+    const ordered: WidgetNode[] = [];
+    let kept = 0;
+    for (const node of changed) {
+      while (kept < retained.length && compare(retained[kept]!, node) < 0)
+        ordered.push(retained[kept++]!);
+      ordered.push(node);
+    }
+    while (kept < retained.length) ordered.push(retained[kept++]!);
+    this.#orderedCheckNodes = ordered;
+    this.#checkOrderDirty.clear();
+  }
+
   #assertMembershipIndex(): void {
     if (!this.#indexDebug) return;
     const checks = new Map<WidgetId, WidgetNode>();
@@ -2394,10 +2464,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       for (const child of node.childNodes) visit(child);
     };
     visit(this.node);
+    this.#refreshCheckOrder();
     if (
       checks.size !== this.#checkNodes.size ||
+      checks.size !== this.#orderedCheckNodes.length ||
       sliders.size !== this.#sliderNodes.size ||
       [...checks].some(([id, node]) => this.#checkNodes.get(id) !== node) ||
+      [...checks.keys()].some((id, index) => this.#orderedCheckNodes[index]?.id !== id) ||
       [...sliders].some(([id, node]) => this.#sliderNodes.get(id) !== node)
     )
       throw new Error("Widget membership index disagrees with the mounted tree");
@@ -2917,19 +2990,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   }
 
   #checkValues(): readonly MountedCheckValue[] {
-    const values: MountedCheckValue[] = [];
-    const visit = (node: WidgetNode): void => {
-      if (node.kind === "checkbox" || node.kind === "radio")
-        values.push({
-          id: node.id,
-          kind: node.kind,
-          group: widgetKernel(node).state.control.group ?? "",
-          checked: widgetKernel(node).state.control.checked ?? false,
-        });
-      for (const child of node.childNodes) visit(child);
-    };
-    visit(this.node);
-    return values;
+    this.#refreshCheckOrder();
+    return this.#orderedCheckNodes.map((node) => ({
+      id: node.id,
+      kind: node.kind as "checkbox" | "radio",
+      group: widgetKernel(node).state.control.group ?? "",
+      checked: widgetKernel(node).state.control.checked ?? false,
+    }));
   }
 
   #applyCheckValues(values: readonly CheckProjectionValue[]): void {

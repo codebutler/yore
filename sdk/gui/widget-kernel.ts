@@ -565,6 +565,8 @@ export interface WidgetRoot {
   command(command: RenderCommand): RenderResult;
   whenReady(id: WidgetId): Promise<void>;
   editing(id: WidgetId, request: EditingRequest): EditingPresentation;
+  /** Mark an explicit user-style text edit before its eventual Enter/blur commit. */
+  textUserEdit(id: WidgetId): void;
   selectInputLead(selected: boolean): void;
   pressAccessKey(key: string): boolean;
   cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): void;
@@ -2297,6 +2299,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     WidgetId,
     { generation: number; authored: string; session: TextEditingSession }
   >();
+  readonly #textCommits = new WeakMap<WidgetNode, { baseline: string; edited: boolean }>();
   readonly #richEditors = new Map<
     WidgetId,
     { generation: number; controller: RichEditingController }
@@ -5378,6 +5381,14 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       (event.type === "input" || event.type === "change")
     )
       return { type: "ignored" };
+    // Text controls have no native change route. Only the shared edit policy
+    // below can publish their committed value.
+    if (
+      updateFromRenderer &&
+      event.type === "change" &&
+      (target.kind === "text-field" || target.kind === "text-area")
+    )
+      return { type: "ignored" };
 
     if (updateFromRenderer && event.type === "input")
       widgetKernel(target).updateControlFromRenderer({ value: event.value });
@@ -5391,6 +5402,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
             },
       );
     }
+
+    if (event.type !== "key") this.#observeTextCommit(target, event);
 
     const { path, isCurrent: pathIsCurrent } = this.#captureRoute(event.id);
     if (!pathIsCurrent()) return { type: "ignored" };
@@ -5439,6 +5452,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           : response;
       if (stopsPropagation(response)) return pressDefault();
     }
+    // Capture handlers may claim a key before it reaches the text control.
+    // Commit at the start of its bubble path, where its old local handler ran.
+    if (event.type === "key") this.#observeTextCommit(target, event);
     // pointerenter/pointerleave are boundary events: native DOM dispatches a
     // distinct event for each entered/left element, but they do not bubble.
     // Preserve that contract so a child's leave cannot clear an ancestor's
@@ -5476,6 +5492,64 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       return { type: "consume" };
     }
     return response;
+  }
+
+  textUserEdit(id: WidgetId): void {
+    const target = this.#find(id);
+    if (!target || target._root !== this) return;
+    if (
+      (target.kind !== "text-field" && target.kind !== "text-area") ||
+      widgetKernel(target).state.interactions.textCommit !== true
+    )
+      return;
+    const state = this.#textCommits.get(target);
+    if (state) state.edited = true;
+  }
+
+  #observeTextCommit(target: WidgetNode, event: WidgetEvent): void {
+    if (
+      (target.kind !== "text-field" && target.kind !== "text-area") ||
+      widgetKernel(target).state.interactions.textCommit !== true
+    )
+      return;
+    if (event.type === "focus") {
+      if (event.focused) {
+        this.#textCommits.set(target, {
+          baseline: widgetKernel(target).state.control.value ?? "",
+          edited: false,
+        });
+      } else {
+        const state = this.#textCommits.get(target);
+        this.#commitText(target);
+        if (state && this.#textCommits.get(target) === state) this.#textCommits.delete(target);
+      }
+    } else if (event.type === "input") {
+      const state = this.#textCommits.get(target);
+      if (state) state.edited = true;
+    } else if (
+      event.type === "key" &&
+      target.kind === "text-field" &&
+      event.kind === "down" &&
+      event.key === "Enter" &&
+      !event.composing &&
+      event.keyCode !== 229 &&
+      !event.repeat
+    ) {
+      this.#commitText(target);
+    }
+  }
+
+  #commitText(target: WidgetNode): void {
+    const state = this.#textCommits.get(target);
+    if (!state || !state.edited) return;
+    const value = widgetKernel(target).state.control.value ?? "";
+    if (value === state.baseline) return;
+    state.baseline = value;
+    state.edited = false;
+    this.#dispatch({ type: "change", id: target.id, value, checked: null }, false);
+    // A callback can synchronously normalize the committed value.
+    if (this.#textCommits.get(target) === state)
+      state.baseline = widgetKernel(target).state.control.value ?? "";
   }
 
   #userInteractionEligible(ownerId: WidgetId, targetWidgets: readonly WidgetId[]): boolean {

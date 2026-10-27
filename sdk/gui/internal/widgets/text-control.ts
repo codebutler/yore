@@ -53,9 +53,6 @@ export interface TextRange {
  */
 export class TextControl extends Widget {
   readonly #inputHandlers: Array<(value: string) => void> = [];
-  readonly #commitHandlers: Array<(value: string) => void> = [];
-  #commitBaseline: string | null = null;
-  #editedSinceCommit = false;
 
   protected constructor(
     kind: "text-field" | "text-area",
@@ -69,40 +66,8 @@ export class TextControl extends Widget {
       // synchronously read getValue() from their input callback (Butler,
       // dialogs, formula bars), so update before notifying observers.
       this.control({ value: event.value });
-      this.#editedSinceCommit = true;
       for (const handler of this.#inputHandlers) handler(event.value);
     });
-    this.onFocusEvent((event) => {
-      if (event.focused) {
-        this.#commitBaseline = this.getValue();
-        this.#editedSinceCommit = false;
-      } else {
-        this.#commitChangedValue();
-        this.#commitBaseline = null;
-        this.#editedSinceCommit = false;
-      }
-    });
-    this.onKeyEvent((event) => {
-      if (
-        this.kind === "text-field" &&
-        event.kind === "down" &&
-        event.key === "Enter" &&
-        !composingKey(event) &&
-        !event.repeat
-      )
-        this.#commitChangedValue();
-    });
-  }
-
-  #commitChangedValue(): void {
-    const value = this.getValue();
-    if (!this.#editedSinceCommit || this.#commitBaseline === null || value === this.#commitBaseline)
-      return;
-    this.#commitBaseline = value;
-    this.#editedSinceCommit = false;
-    for (const handler of this.#commitHandlers) handler(value);
-    // A commit callback may normalize the field's value synchronously.
-    this.#commitBaseline = this.getValue();
   }
 
   /**
@@ -226,7 +191,7 @@ export class TextControl extends Widget {
   /** Replaces the characters from start up to end with value, as an edit the user can undo. */
   editValue(value: string, start: number, end = start): this {
     this.value(value).setSelectionRange(start, end);
-    this.#editedSinceCommit = true;
+    this._root?.textUserEdit(this.id);
     for (const handler of this.#inputHandlers) handler(value);
     return this;
   }
@@ -272,8 +237,8 @@ export class TextControl extends Widget {
 
   /** A changed user value commits on Enter in Input, or on focus loss in Input or TextArea. */
   onCommit(handler: (value: string) => void): this {
-    this.#commitHandlers.push(handler);
-    return this;
+    this.interactions({ textCommit: true });
+    return this.onChangeEvent((event) => handler(event.value));
   }
 
   /** The field lost the focus: its text. */

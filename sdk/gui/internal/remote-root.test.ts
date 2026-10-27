@@ -18,6 +18,7 @@ import { widgetKernel } from "./widget-kernel-access.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
 import { Box } from "./widgets/box.ts";
+import { Input } from "./widgets/input.ts";
 import { SearchField } from "./widgets/search-field.ts";
 import { SplitView } from "./widgets/split-view.ts";
 import { Text } from "./widgets/text.ts";
@@ -403,6 +404,64 @@ test("main-owned typing, wheel and button state never acquire a picture hold", a
   expect(windowPresentationHeld(id)).toBe(false);
   h.emit(press(h.shadowOf(button.id).id));
   expect(windowPresentationHeld(id)).toBe(false);
+  h.dispose();
+});
+
+test("a worker text control receives one main-owned commit without relaying its keys", async () => {
+  const h = harness();
+  const commits: string[] = [];
+  const field = new Input().onCommit((value) => commits.push(value));
+  h.remote.child(field);
+  await h.settle();
+  const shadow = h.shadowOf(field.id);
+  const frame = windowFrameNode(h.real).id;
+  expect(shadow.state.interactions.textCommit).toBe(true);
+  expect(shadow.state.interactions.keyboard).toBeUndefined();
+  expect(shadow.state.interactions.focus).toBeUndefined();
+  const relayedBefore = h.shadow.stats.events;
+
+  h.emit({ type: "focus", id: shadow.id, focused: true });
+  h.emit({ type: "input", id: shadow.id, value: "Go" });
+  h.emit({
+    type: "key",
+    id: shadow.id,
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(windowPresentationHeld(frame)).toBe(false);
+  await h.settle();
+  expect(commits).toEqual(["Go"]);
+  expect(h.shadow.stats.events - relayedBefore).toBe(2); // input, then one commit
+
+  h.emit({ type: "focus", id: shadow.id, focused: false });
+  await h.settle();
+  expect(commits).toEqual(["Go"]);
+  expect(h.shadow.stats.events - relayedBefore).toBe(2);
+  h.emit({ type: "focus", id: shadow.id, focused: true });
+  h.emit({ type: "input", id: shadow.id, value: "Gone" });
+  h.emit({ type: "focus", id: shadow.id, focused: false });
+  await h.settle();
+  expect(commits).toEqual(["Go", "Gone"]);
+
+  h.emit({ type: "focus", id: shadow.id, focused: true });
+  field.editValue("Manual", 6);
+  await h.settle();
+  h.emit({
+    type: "key",
+    id: shadow.id,
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  await h.settle();
+  expect(commits).toEqual(["Go", "Gone", "Manual"]);
   h.dispose();
 });
 

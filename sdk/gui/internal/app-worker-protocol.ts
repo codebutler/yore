@@ -105,6 +105,11 @@ export interface FrameMirror {
   readonly frame: WindowFrameRect | null;
 }
 
+/** Worker → main toolkit operation; renderer commands remain renderer-only. */
+export type RemoteWidgetCommand =
+  | RenderCommand
+  | { readonly type: "text-user-edit"; readonly id: WidgetId };
+
 export type WorkerMessage =
   /** One `flush()` batch for one window's tree, in flush order. */
   | {
@@ -123,7 +128,7 @@ export type WorkerMessage =
       readonly seq: number;
       readonly kind: "command";
       readonly window: WindowRef;
-      readonly command: RenderCommand;
+      readonly command: RemoteWidgetCommand;
       /** Only for a synchronous worker `measure` / `measure-layout` read. */
       readonly sync?: SharedArrayBuffer;
     }

@@ -53,6 +53,11 @@ test("Input commits user edits once on Enter or blur, not programmatic values", 
   renderer.emit({ type: "input", id: input.id, value: "blurred" });
   renderer.emit({ type: "focus", id: input.id, focused: false });
   expect(commits).toEqual(["typed", "blurred"]);
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  input.editValue("manual", 6);
+  renderer.emit(key(input.id, "Enter", false));
+  expect(commits).toEqual(["typed", "blurred", "manual"]);
   mounted.dispose();
 });
 

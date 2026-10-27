@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, setCode, type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
-import { createWrenchStore, memoryClipboard } from "./store.ts";
+import {
+  addControl,
+  blankForm,
+  setCode,
+  setMobileOverride,
+  setProp,
+  withMobileOverrides,
+  type FormDoc,
+} from "../../sdk/wren/runtime/form-model.ts";
+import { createWrenchStore, memoryClipboard, mobilePreviewItems } from "./store.ts";
 
 function seeded(): FormDoc {
   return addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" }).doc;
@@ -58,6 +66,21 @@ describe("createWrenchStore", () => {
       dragged: true,
     });
     expect(store.doc.get().controls[0]).toMatchObject({ x: 10, y: 20, width: 150, height: 50 });
+  });
+
+  test("an item's span is its Column Span, and only for a grid's child", () => {
+    let doc = addControl(blankForm(), "Box", { rect: { x: 0, y: 0 }, id: "c_box" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "c_kid", parent: "c_box" }).doc;
+    doc = setProp(doc, "c_kid", "colSpan", 2);
+    doc = setProp(doc, "c_box", "flow", "column");
+    const store = createWrenchStore(doc);
+    const kid = () => store.items.get().find((item) => item.id === "c_kid")!;
+    expect(kid().span).toBeUndefined();
+    store.selection.set(["c_box"]);
+    expect(store.editProperty({ key: "flow", value: "grid", phase: "commit" })).toBeNull();
+    expect(kid().span).toBe(2);
+    expect(store.editProperty({ key: "flow", value: "row", phase: "commit" })).toBeNull();
+    expect(kid().span).toBeUndefined();
   });
 
   test("move/resize/resizeForm commit through form-model and keep item identity", () => {
@@ -300,8 +323,10 @@ describe("Properties window signals", () => {
     expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
     store.selectObject("*multi");
     expect(store.selection.get()).toHaveLength(2);
-    // (Name) dropped for multi; AllowDrop is the first row alphabetically (F17).
-    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("Allow Drop");
+    // (Name) dropped for multi; the shared rows stay (F17).
+    const shared = store.sections.get()[0]?.specs ?? [];
+    expect(shared.some((spec) => spec.key === "name")).toBe(false);
+    expect(shared.some((spec) => spec.key === "allowDrop")).toBe(true);
     store.selectObject(a!);
     expect(store.selection.get()).toEqual([a]);
     expect(store.selectedObject.get()).toBe(a);
@@ -1058,6 +1083,71 @@ describe("sizing (Fixed / Hug / Fill)", () => {
     store.editProperty({ key: "widthSizing", value: "hug", phase: "commit" });
     store.editProperty({ key: "heightSizing", value: "hug", phase: "commit" });
     expect(store.doc.get().controls[0]).toMatchObject({ width: 114, height: 66 });
+  });
+});
+
+describe("grid Row Sizes in the designer", () => {
+  function gridForm(): FormDoc {
+    let d = addControl(blankForm(), "Box", {
+      rect: { x: 10, y: 10, width: 300, height: 200 },
+      id: "g",
+    }).doc;
+    d = setProp(d, "g", "flow", "grid");
+    return setProp(d, "g", "gridRowSizes", "1 2");
+  }
+
+  test("the item's flow carries a grid's Row Sizes", () => {
+    const store = createWrenchStore(gridForm());
+    expect(store.items.get()[0]!.flow).toMatchObject({ direction: "grid", rowSizes: "1 2" });
+    store.selection.set(["g"]);
+    store.editProperty({ key: "gridRowSizes", value: "", phase: "commit" });
+    expect(store.items.get()[0]!.flow!.rowSizes).toBeUndefined();
+  });
+
+  test("Properties refuses Row Sizes that are not shares and leaves the document alone", () => {
+    const store = createWrenchStore(gridForm());
+    store.selection.set(["g"]);
+    const before = store.doc.get();
+    for (const key of ["gridRowSizes", "mobile:gridRowSizes"]) {
+      const message = store.editProperty({ key, value: "abc", phase: "commit" });
+      expect(message).toMatch(/"abc" is not a positive number/);
+      expect(store.doc.get()).toBe(before);
+    }
+    // A half-typed preview is not applied, and does not complain.
+    expect(store.editProperty({ key: "gridRowSizes", value: "1 -", phase: "preview" })).toBeNull();
+    expect(store.doc.get()).toBe(before);
+    // A good one stores on the desktop and as a mobile override.
+    expect(
+      store.editProperty({ key: "gridRowSizes", value: " 1  3 ", phase: "commit" }),
+    ).toBeNull();
+    expect(store.doc.get().controls[0]!.props.gridRowSizes).toBe("1 3");
+    expect(
+      store.editProperty({ key: "mobile:gridRowSizes", value: "2", phase: "commit" }),
+    ).toBeNull();
+    expect(store.doc.get().controls[0]!.mobile?.gridRowSizes).toBe("2");
+  });
+
+  test("the mobile preview shows the mobile document's flow", () => {
+    const doc = setMobileOverride(gridForm(), "g", "gridRowSizes", "3 1");
+    const store = createWrenchStore(doc);
+    expect(store.items.get()[0]!.flow!.rowSizes).toBe("1 2");
+    const shown = mobilePreviewItems(store.items.get(), withMobileOverrides(doc));
+    expect(shown[0]!.flow!.rowSizes).toBe("3 1");
+    expect(shown[0]).toMatchObject({ locked: true, resizable: false });
+  });
+
+  test("the mobile preview spans a grid's child by the mobile Column Span, and only in a mobile grid", () => {
+    let doc = addControl(gridForm(), "Button", { rect: { x: 0, y: 0 }, id: "k", parent: "g" }).doc;
+    doc = setProp(doc, "k", "colSpan", 2);
+    doc = setMobileOverride(doc, "k", "colSpan", 3);
+    const store = createWrenchStore(doc);
+    const kid = (items: ReturnType<typeof mobilePreviewItems>) => items.find((i) => i.id === "k")!;
+    expect(kid(store.items.get()).span).toBe(2);
+    expect(kid(mobilePreviewItems(store.items.get(), withMobileOverrides(doc))).span).toBe(3);
+    const column = setMobileOverride(doc, "g", "flow", "column");
+    expect(
+      kid(mobilePreviewItems(store.items.get(), withMobileOverrides(column))).span,
+    ).toBeUndefined();
   });
 });
 

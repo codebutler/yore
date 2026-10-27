@@ -33,6 +33,7 @@ import {
   builtinControlType,
   controlShape,
   CONTROL_TYPES,
+  effectiveDefaults,
   type ControlRegistry,
 } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
@@ -724,6 +725,13 @@ export function isFlowed(doc: FormDoc, id: string): boolean {
   return parent !== null && flowOfControl(controlById(doc, parent)) !== null;
 }
 
+/** Whether the control's container is a Box laid out as a grid, so its
+ *  Column Span means something. */
+export function isInGrid(doc: FormDoc, id: string): boolean {
+  const parent = parentOf(doc, id);
+  return parent !== null && flowOfControl(controlById(doc, parent))?.direction === "grid";
+}
+
 /** The container `parent` (null = the form) went from `was` to `now`: move
  *  and size its anchored children to match, and — for each child container
  *  whose size changed — its children too. Flowed children are the flowing
@@ -1068,6 +1076,15 @@ export function setProp(doc: FormDoc, id: string, key: string, value: PropValue)
   return mapControl(doc, id, (c) =>
     c.props[key] === value ? c : { ...c, props: { ...c.props, [key]: value } },
   );
+}
+
+/** Forget one stored value, so the control reads the row's default again. */
+export function removeProp(doc: FormDoc, id: string, key: string): FormDoc {
+  return mapControl(doc, id, (c) => {
+    if (!(key in c.props)) return c;
+    const { [key]: _removed, ...props } = c.props;
+    return { ...c, props };
+  });
 }
 
 /** Set one mobile Properties value without changing its desktop value. */
@@ -1537,14 +1554,30 @@ const MOBILE_FORM_KEYS = new Set<string>([
   "allowDrop",
 ]);
 
+/** What a derived row (`DesignRow.derived`) reads on a control that has not
+ *  set it: its reader's answer given the control's other rows. Undefined for
+ *  any other row, and for a type that is not a Toolbox control. */
+export function derivedDefault(
+  c: Pick<ControlSpec, "type" | "name" | "props">,
+  key: string,
+): PropValue | undefined {
+  const kind = builtinControlType(c.type);
+  if (!kind?.design.rows.some((row) => row.derived && row.key === key)) return undefined;
+  return effectiveDefaults(kind, c.props, c.name)[key];
+}
+
 /** A control's stored values that differ from what a new control of its
  *  type and name starts with (its descriptor's design defaults), in stable
  *  key order. A value the type does not declare is always kept. */
 export function changedProps(
   c: Pick<ControlSpec, "type" | "name" | "props">,
 ): Record<string, PropValue> {
-  // Any other type (a UserControl) stores only what was set: all of it.
-  const defaults = builtinControlType(c.type)?.defaultProps(c.name) ?? {};
+  // Any other type (a UserControl) stores only what was set: all of it. A
+  // derived row (a Button's padding) is compared with what the control's
+  // other rows give it, so an explicit 12 on a tool Button (which reads 0) is
+  // written, and an unset one never is.
+  const kind = builtinControlType(c.type);
+  const defaults = kind ? effectiveDefaults(kind, c.props, c.name) : {};
   const out: Record<string, PropValue> = {};
   for (const [key, value] of Object.entries(orderedProps(c.props)))
     if (!(key in defaults) || defaults[key] !== value) out[key] = value;

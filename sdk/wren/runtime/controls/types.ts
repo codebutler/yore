@@ -160,8 +160,17 @@ export interface ControlType {
   /** A control with one slot per value of a list property (a TabbedPane's
    *  pages, one per tab): that property's key. Needs `container`. */
   readonly slotList?: string;
-  /** The stored values a new control named `name` starts with. */
+  /** The stored values a new control named `name` starts with. A derived
+   *  row (`DesignRow.derived`) has none: a new control stores nothing for it. */
   defaultProps(name: string): Record<string, PropValue>;
+  /** What every row reads on a control named `name` holding `props`: the
+   *  `defaultProps`, plus each derived row's value on a widget built from
+   *  the other rows (a tool Button with a glyph has no padding). Absent: no
+   *  derived rows, so `defaultProps` is it. */
+  propDefaults?(
+    props: Readonly<Record<string, PropValue>>,
+    name: string,
+  ): Record<string, PropValue>;
   build(
     mode: ControlMode,
     props: Readonly<Record<string, PropValue>>,
@@ -179,6 +188,16 @@ export interface ControlType {
   /** Its controls are a row template, built once per item at run time (the
    *  Repeater, F16 § 6): they are not members of the form. Needs `container`. */
   readonly repeats?: true;
+}
+
+/** What a control's rows read when nothing was set on them: its type's
+ *  `propDefaults` for the values it holds, else the plain `defaultProps`. */
+export function effectiveDefaults(
+  kind: Pick<ControlType, "defaultProps" | "propDefaults">,
+  props: Readonly<Record<string, PropValue>>,
+  name: string,
+): Record<string, PropValue> {
+  return kind.propDefaults ? kind.propDefaults(props, name) : kind.defaultProps(name);
 }
 
 /** Design props that are ControlSpec fields, not stored values: the name,

@@ -43,6 +43,7 @@ import {
 import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type {
   DesignChange,
+  DesignFlow,
   DesignItem,
   DesignSize,
   DesignTool,
@@ -201,6 +202,55 @@ export interface ObjectOption {
 export interface WrenchDesignItem extends DesignItem {
   /** The live spec (replaced on every commit; the item object itself stays). */
   control: ControlSpec;
+}
+
+/** A grid's child spans its stored Column Span (a bad one the surface reads
+ *  as one); a control in any other flow has none. */
+function spanIn(
+  doc: FormDoc,
+  control: ControlSpec,
+  parent: string | undefined,
+): number | undefined {
+  const stored = control.props.colSpan;
+  return parent !== undefined &&
+    typeof stored === "number" &&
+    flowOfControl(controlIn(doc, parent))?.direction === "grid"
+    ? stored
+    : undefined;
+}
+
+/** The flow a control lays its children out in on the designer (none for a
+ *  Toolbar, which lays them out itself, or a control that does not flow). */
+function designFlowOf(control: ControlSpec): DesignFlow | undefined {
+  return controlShape(control.type).ownFlow ? undefined : (flowOfControl(control) ?? undefined);
+}
+
+/** The items of the mobile preview: the base items placed, sized and flowed
+ *  as the mobile document (`withMobileOverrides`) has them, and not editable. */
+export function mobilePreviewItems(
+  items: readonly WrenchDesignItem[],
+  mobile: FormDoc,
+): readonly WrenchDesignItem[] {
+  const controls = new Map(mobile.controls.map((control) => [control.id, control]));
+  const parents = parentMap(mobile.controls);
+  return items.map((item) => {
+    const control = controls.get(item.id) ?? item.control;
+    const flow = designFlowOf(control);
+    const span = spanIn(mobile, control, parents.get(control.id) ?? undefined);
+    return {
+      ...item,
+      span,
+      x: control.x,
+      y: control.y,
+      width: control.width,
+      height: control.height,
+      sizing: modesOf(control.props),
+      flow,
+      control,
+      locked: true,
+      resizable: false,
+    };
+  });
 }
 
 /** The form's undo history, named steps included (the History panel reads
@@ -969,11 +1019,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const container = types().type(control.type).container === true;
       // A Toolbar lays its controls out itself: the designer gives its
       // widget as the slot they flow in (view.ts), not a flow box of its own.
-      const flow = controlShape(control.type).ownFlow
-        ? undefined
-        : (flowOfControl(control) ?? undefined);
+      const flow = designFlowOf(control);
       const slot = parent === undefined ? undefined : (control.slot ?? undefined);
       const sizing = modesOf(control.props);
+      const span = spanIn(next, control, parent);
       // Every control can be sized by hand: a handle makes its axis Fixed.
       const resizable = true;
       keep.add(control.id);
@@ -996,6 +1045,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           ...(container ? { container } : {}),
           ...(flow ? { flow } : {}),
           sizing,
+          ...(span !== undefined ? { span } : {}),
           control,
         };
         retained.set(control.id, item);
@@ -1011,6 +1061,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item.container = container || undefined;
         item.flow = flow;
         item.sizing = sizing;
+        item.span = span;
         item.resizable = resizable;
         item.control = control;
       }

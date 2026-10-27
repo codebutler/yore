@@ -625,6 +625,7 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
     "Wrap in Vertical Box",
     "—",
     "Order",
+    "State Looks",
     "Align",
     "Make Same Size",
     "Horizontal Spacing",
@@ -649,6 +650,15 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
   // Format ▸ Align is a command whose rows are its children.
   const align = s.view.root.command("wrench.format-align")!;
   expect(align.getChildren().map((c) => c.getLabel())[0]).toBe("Lefts");
+  // Format ▸ State Looks: a toggle command per state for the selection.
+  const hover = s.view.root.command("wrench.state-look-hover")!;
+  expect([hover.getLabel(), hover.getGroup(), hover.isChecked()]).toEqual([
+    "Hover",
+    "Format ▸ State Looks",
+    false,
+  ]);
+  hover.run();
+  expect(hover.isChecked()).toBe(true);
   s.view.dispose();
 });
 

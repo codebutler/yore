@@ -5074,22 +5074,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .onClick(() => void cx.dispatch(`format-${command.id}`)),
     );
   }
-  /** Hover / Pressed / Selected / Focused looks for the selected controls:
-   *  checked while every one has the look; a click adds or removes it for all. */
   function stateLookRows(): Menu[] {
-    const blocked =
-      store.selected.get().length === 0 || store.running.get() || store.readOnly.get();
-    return STATE_NAMES.map((state) => {
-      const has = store.hasStateLook(state);
-      return new Menu(STATE_LABELS[state])
-        .indicator("check")
-        .checked(has)
-        .enabled(!blocked)
-        .onClick(() => {
-          const message = store.setStateLook(state, !has);
-          if (message) opts.onRejected(message);
-        });
-    });
+    return STATE_NAMES.map((state) => command(`state-look-${state}`).menuItem());
   }
   function orderMenuItems(): Menu[] {
     return [command("bring-front").menuItem(), command("send-back").menuItem()];
@@ -5240,6 +5226,25 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     icon: "wrench-send-back",
     enabled: computed(() => designerKeys.get() && selectedAny.get()),
   });
+  // Hover / Pressed / Selected / Focused looks for the selected controls:
+  // checked while every one has the look; running one adds or removes it
+  // for all.
+  const stateLooksOpen = computed(
+    () =>
+      designActive.get() &&
+      store.selected.get().length > 0 &&
+      !store.running.get() &&
+      !store.readOnly.get(),
+  );
+  for (const state of STATE_NAMES)
+    declare(`state-look-${state}`, STATE_LABELS[state], "Format ▸ State Looks", {
+      enabled: stateLooksOpen,
+      checked: computed(() => store.hasStateLook(state)),
+      run: () => {
+        const message = store.setStateLook(state, !untrack(() => store.hasStateLook(state)));
+        if (message) opts.onRejected(message);
+      },
+    });
   for (const group of FORMAT_GROUPS)
     declare(`format-${group}`, FORMAT_GROUP_LABELS[group], "Format", {
       enabled: designerUnlocked,

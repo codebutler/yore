@@ -985,6 +985,26 @@ describe("named history steps", () => {
     expect(store.history.timeline().steps.at(-1)!.label).toBe("Rename popup → context");
   });
 
+  test("a refused text-led rename keeps command references intact", () => {
+    const store = createWrenchStore(blankForm(), {
+      rename: () => () => "Rename refused",
+    });
+    const id = store.addCommand(null, 0)!;
+    const name = store.commands.get()[0]!.name;
+    const popup = store.addPopup()!;
+    store.setPopupItems(popup, [name]);
+    store.setToolbar({ entries: [name], labels: "icons" });
+    store.setTitleCommands([name]);
+    expect(store.setCommandProp(id, "text", "Open")).toBe("Rename refused");
+    expect(store.commands.get()[0]).toMatchObject({ name, text: "Open" });
+    expect(store.toolbar.get().entries).toEqual([name]);
+    expect(store.titleCommands.get()).toEqual([name]);
+    expect(store.popups.get()[0]!.items).toEqual([name]);
+    store.history.undo();
+    expect(store.commands.get()[0]!.name).toBe(name);
+    expect(store.toolbar.get().entries).toEqual([name]);
+  });
+
   test("a toolbar, title list or popup naming no command is refused with a reason", () => {
     const store = createWrenchStore(blankForm());
     const a = store.addCommand(null, 0)!;

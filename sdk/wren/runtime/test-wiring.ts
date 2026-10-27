@@ -40,7 +40,7 @@ export function wireFormByName(doc: FormDoc): FormDoc {
       );
       continue;
     }
-    if (event === "Click")
+    if (event === "Run")
       commands = commands.map((item) =>
         item.name === object && !item.handler ? { ...item, handler: m.name } : item,
       );

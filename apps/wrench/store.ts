@@ -2204,9 +2204,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       // the command and every reference to it.
       const followed = commandById(next, id)?.name;
       if (engine && key !== "name" && followed !== undefined && followed !== item.name) {
+        // Record the text on the old document. `next` already renamed the
+        // toolbar, title list and popups, so restoring only the command name
+        // there would leave those references dangling on refusal or Undo.
+        const previous = doc.get();
         const kept: FormDoc = {
-          ...next,
-          commands: next.commands.map((m) => (m.id === id ? { ...m, name: item.name } : m)),
+          ...previous,
+          commands: previous.commands.map((m) => (m.id === id ? { ...m, text: String(value) } : m)),
         };
         recordCommands(
           kept,

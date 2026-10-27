@@ -156,6 +156,7 @@ import {
   type FormTray,
 } from "./run-commands.ts";
 import { Command } from "../../gui/commands.ts";
+import { chordMatches, parseChord } from "../../gui/shortcuts.ts";
 import { wrapCommand } from "../generated/gui/commands/host.ts";
 import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
@@ -1665,16 +1666,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     view.attach(host, { seeThrough: true });
     f.layer = mountDesktopLayer(host, {
       kind: desktop.kind,
-      // A wallpaper only takes keys when its form explicitly handles them,
-      // or has a command with a key — those only while no window is active
-      // (desktopKeyRoute).
-      ...(handlesKeys(f) || f.doc.commands.some((c) => c.shortcut)
-        ? {
-            onKey: (sample: KeySample) =>
-              desktopKeyRoute(handlesKeys(f), activeSemanticWindow() !== null) !== "none" &&
-              onWindowKey(f, { ...sample, inLocalControl: sample.inLocalControl ?? false }),
-          }
-        : {}),
+      // Commands may acquire shortcuts in Load, after this layer mounts.
+      onKey: (sample: KeySample) =>
+        desktopKeyRoute(handlesKeys(f), activeSemanticWindow() !== null) !== "none" &&
+        onWindowKey(f, { ...sample, inLocalControl: sample.inLocalControl ?? false }),
     });
     f.hidden = false;
     host.onResize(({ id, width, height }) => {
@@ -2910,12 +2905,29 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return false;
     }
     const own = from ? (from.instance.keyDefault?.(sample) ?? genericKeyDefault(sample)) : null;
-    const hold = holdKey(
-      sample,
-      own,
-      from !== null && routeOf(f, from, "KeyDown") !== null,
-      routeOf(f, null, "KeyDown") !== null,
-    );
+    // A form handler must get first refusal on every live command shortcut,
+    // including navigation, Alt+punctuation and keys native to a control.
+    const commandHost = f.win ?? f.host;
+    const commandChord =
+      !activeModalBlocks(f) &&
+      !!commandHost
+        ?.commands()
+        .some(
+          (command) =>
+            command.isEnabled() &&
+            command.getShortcuts().some((chord) => chordMatches(parseChord(chord), sample)),
+        );
+    const listens =
+      (from !== null && routeOf(f, from, "KeyDown") !== null) ||
+      routeOf(f, null, "KeyDown") !== null;
+    const hold =
+      holdKey(
+        sample,
+        own,
+        from !== null && routeOf(f, from, "KeyDown") !== null,
+        routeOf(f, null, "KeyDown") !== null,
+      ) ||
+      (sample.kind === "down" && !sample.composing && listens && commandChord);
     if (!hold) {
       raiseKey(f, from, sample);
       return windowDefault(f, from, sample);
@@ -2930,7 +2942,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       if (own === "replay" && from && f.view?.controls.get(from.spec.id) === from)
         from.instance.applyKey?.(sample);
-      else if (windowKey(sample)) windowDefault(f, from, sample);
+      else if (windowKey(sample) || commandChord) windowDefault(f, from, sample);
     });
     return true;
   }

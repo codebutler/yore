@@ -672,7 +672,6 @@ export function createFolderView(opts: {
       anch = p;
       break;
     }
-    const rowWidgets = new Map<string, Widget>();
     const rowLabels = new Map<string, IconGridLabel>();
 
     const byPath = new Map(entries.map((e) => [e.path, e]));
@@ -781,12 +780,13 @@ export function createFolderView(opts: {
       const entry = byPath.get(id);
       const row = grid.rowWidget(id);
       if (!entry || !row) return;
-      rowWidgets.set(entry.path, row);
       wireRowTransfer(
         row.cursor("default"),
         entry,
         () => sel,
-        (path) => rowWidgets.get(path),
+        // A long folder realizes only the rows in view: ask the grid, so a
+        // selected row that scrolled out (and was disposed) is skipped.
+        (path) => grid.rowWidget(path),
       );
     });
     if (multi) grid.multiSelect();

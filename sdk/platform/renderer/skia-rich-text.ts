@@ -73,7 +73,11 @@ import {
 import type { RichTextTreePoint, RichTextTreeSelection } from "./rich-text-contract.ts";
 import { richContextMenuTarget } from "./rich-context-target.ts";
 import { decodeRichTextColor, richTextColorAttribute } from "./rich-text-color-value.ts";
-import { wordProcessorPolicy } from "./rich-text-policy.ts";
+import {
+  mapRichClipboardTree,
+  prepareRichClipboardPayload,
+  richClipboardShouldOffload,
+} from "./rich-clipboard-payload.ts";
 import { resolveRichTreePoint, richTreePath } from "./rich-text-selection.ts";
 import type {
   EventModifiers,
@@ -903,12 +907,47 @@ export class SkiaRichText {
     // With nothing selected the browser's copy leaves the clipboard alone (its
     // deferred write is rejected), and so does this one. The key is still the
     // editor's, so it does nothing else either.
-    const write = async (fragment: RichSelectionFragment) => {
+    const write = async (fragment: RichSelectionFragment, signal: AbortSignal) => {
       if (!fragment.offsetText) return;
-      const text = richRenderedText(fragment.root, isRichEmbed);
-      const written = clipboard.writeRich
-        ? clipboard.writeRich(text, await this.#clipboardHtml(fragment.root))
-        : clipboard.write(text);
+      if (!clipboard.writeRich) {
+        const text = richClipboardShouldOffload(fragment.offsetText.length)
+          ? (await prepareRichClipboardPayload(fragment.root, "text", signal)).text
+          : richRenderedText(fragment.root, isRichEmbed);
+        if (!clipboard.write(text))
+          throw new Error("The host clipboard refused the copied content");
+        return;
+      }
+      const source = await mapRichClipboardTree(
+        fragment.root,
+        (node) => {
+          const value = node.attributes[richTextColorAttribute];
+          if (value === undefined) return node.attributes;
+          const [r, g, b, a] = Array.from(this.services.color(decodeRichTextColor(value)));
+          const color = `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${a})`;
+          const { [richTextColorAttribute]: _resolved, ...attributes } = node.attributes;
+          const style = (attributes.style ?? "").replace(/(^|;)\s*color\s*:[^;]*/giu, "$1").trim();
+          return {
+            ...attributes,
+            style: `${style}${style && !style.endsWith(";") ? ";" : ""}color: ${color}`,
+          };
+        },
+        signal,
+      );
+      const { text, html: htmlPayload } = richClipboardShouldOffload(fragment.offsetText.length)
+        ? await prepareRichClipboardPayload(source, "skia", signal)
+        : await (async () => {
+            const { admitRichHtmlTree } = await import("./rich-text-html.ts");
+            const { wordProcessorPolicy } = await import("./rich-text-policy.ts");
+            return {
+              text: richRenderedText(fragment.root, isRichEmbed),
+              html: admitRichHtmlTree(
+                source,
+                wordProcessorPolicy(() => true),
+              ).html,
+            };
+          })();
+      const html = typeof htmlPayload === "string" ? htmlPayload : await htmlPayload.text();
+      const written = clipboard.writeRich(text, html);
       if (!written) throw new Error("The host clipboard refused the copied content");
     };
     this.#observe(
@@ -917,34 +956,6 @@ export class SkiaRichText {
       }),
     );
     return true;
-  }
-
-  async #clipboardHtml(root: RichTextTreeNode): Promise<string> {
-    const { admitRichHtmlTree } = await import("./rich-text-html.ts");
-    const resolve = (node: RichTextTreeNode): RichTextTreeNode => {
-      if (node.nodeType !== 1 && node.nodeType !== 11) return node;
-      const childNodes = node.childNodes.map(resolve);
-      const value = node.attributes[richTextColorAttribute];
-      if (value === undefined) return { ...node, childNodes };
-      const [r, g, b, a] = Array.from(this.services.color(decodeRichTextColor(value)));
-      const color = `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${a})`;
-      const { [richTextColorAttribute]: _resolved, ...attributes } = node.attributes;
-      const style = (attributes.style ?? "").replace(/(^|;)\s*color\s*:[^;]*/giu, "$1").trim();
-      return {
-        ...node,
-        childNodes,
-        attributes: {
-          ...attributes,
-          style: `${style}${style && !style.endsWith(";") ? ";" : ""}color: ${color}`,
-        },
-      };
-    };
-    // The fragment comes from the admitted document, so its links already
-    // passed the document's link policy.
-    return admitRichHtmlTree(
-      resolve(root),
-      wordProcessorPolicy(() => true),
-    ).html;
   }
 
   /** Paste the host clipboard, asking the application first as the browser's

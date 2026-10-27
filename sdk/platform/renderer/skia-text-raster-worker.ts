@@ -1,3 +1,4 @@
+import { EditingCapacity, EditingSelectionOverflow } from "./skia-editing-proxy.ts";
 import { loadDrawingKit } from "../drawing/canvaskit-surface.ts";
 import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextRaster } from "./skia-text-raster.ts";
@@ -29,7 +30,10 @@ scope.onmessage = ({ data }) => {
         return;
       }
       if (data.type === "measure") {
-        scope.postMessage({ id: data.id, result: raster.measure(data.request, data.input) });
+        scope.postMessage({
+          id: data.id,
+          result: raster.measure(data.request, data.input),
+        });
         return;
       }
       if (data.type === "editing-query") {
@@ -38,7 +42,7 @@ scope.onmessage = ({ data }) => {
         if (!input) throw new Error("Unknown editor layout");
         scope.postMessage({
           id: data.id,
-          result: data.calls.map((call) => raster.query(input, call.method, call.args)),
+          result: raster.queryBatch(input, data.calls),
         });
         return;
       }
@@ -47,6 +51,12 @@ scope.onmessage = ({ data }) => {
       scope.postMessage({ id: data.id, result: { ...result, pixels } }, [pixels.buffer]);
     })
     .catch((error: unknown) => {
-      if (data.type !== "drop") scope.postMessage({ id: data.id, error: String(error) });
+      if (data.type !== "drop")
+        scope.postMessage({
+          id: data.id,
+          error: String(error),
+          capacity: error instanceof EditingCapacity,
+          selection: error instanceof EditingSelectionOverflow,
+        });
     });
 };

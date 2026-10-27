@@ -1,3 +1,4 @@
+import { RICH_PARAGRAPH_EXCERPT, richParagraphCapacityNotice } from "./rich-paragraph-capacity.ts";
 import { RichTextWhitespace } from "./rich-text-whitespace.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
@@ -7,6 +8,18 @@ import type {
   ParagraphRangeState,
 } from "./skia-paragraph.ts";
 import type { WrapBand } from "./float-wrap.ts";
+import {
+  awaitRichEditingGeometry as awaitEditingGeometry,
+  editingPaintReady,
+  prefetchEditingGeometry,
+  EDITOR_LINE_LIMIT,
+  EditingUnavailable,
+  EditingCapacity,
+  EditingSelectionOverflow,
+  EditingGeometryPending,
+} from "./skia-editing-proxy.ts";
+import { TEXT_RASTER_NATIVE_UNIT_LIMIT } from "./skia-text-raster.ts";
+import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
 type LineMetrics = ReturnType<Shape["getLineMetrics"]>[number];
@@ -26,8 +39,19 @@ interface Segment {
  * admitted tree and its revision remain owned by the shared editing session.
  * Paragraph/block composition and source-tree boundaries belong to the caller. */
 export class SkiaRichParagraph {
+  #references = 1;
+  readonly #lifetime = new AbortController();
+  #replacement: SkiaRichParagraph | null = null;
+  #replacing: EditingGeometryPending | null = null;
+  #replacementError: unknown;
+  #replacementListeners: Set<() => void> | null = null;
+  #fallback: ((error: EditingUnavailable) => Promise<SkiaRichParagraph>) | null = null;
+  #lineCache: (LineMetrics & { readonly segment: Segment })[] | null = null;
   private constructor(
-    readonly offsets: RichTextWhitespace,
+    private readonly originalOffsets: Pick<
+      RichTextWhitespace,
+      "source" | "text" | "toDisplay" | "toSource"
+    >,
     private readonly segments: readonly Segment[],
     /** The paragraph's base direction, which maps the Left and Right keys. */
     readonly direction: "ltr" | "rtl",
@@ -37,7 +61,50 @@ export class SkiaRichParagraph {
       readonly end: number;
       readonly color: InputColor;
     }[] = [],
+    /** This paragraph paints an explicit excerpt rather than its authored objects. */
+    private readonly refused = false,
   ) {}
+
+  get offsets(): Pick<RichTextWhitespace, "source" | "text" | "toDisplay" | "toSource"> {
+    return this.#replacement?.offsets ?? this.originalOffsets;
+  }
+  onGeometryReplacement(listener: () => void): () => void {
+    (this.#replacementListeners ??= new Set()).add(listener);
+    return () => this.#replacementListeners?.delete(listener);
+  }
+  get unavailable(): boolean {
+    return this.refused || !!this.#replacement;
+  }
+  retain(): this {
+    this.#references++;
+    return this;
+  }
+  #geometry<T>(read: () => T, replacement: (value: SkiaRichParagraph) => T): T {
+    if (this.#replacement) return replacement(this.#replacement);
+    if (this.#replacementError) throw this.#replacementError;
+    if (this.#replacing) throw this.#replacing;
+    try {
+      return read();
+    } catch (error) {
+      if (!(error instanceof EditingUnavailable) || !this.#fallback) throw error;
+      const ready = this.#fallback(error).then(
+        (value) => {
+          if (this.#lifetime.signal.aborted) {
+            value.dispose();
+            return;
+          }
+          this.#replacement = value;
+          for (const listener of this.#replacementListeners ?? []) listener();
+          for (const segment of this.segments) segment.shape.dispose();
+        },
+        (failure: unknown) => {
+          this.#replacementError = failure;
+        },
+      );
+      this.#replacing = new EditingGeometryPending(ready);
+      throw this.#replacing;
+    }
+  }
 
   /** Shape a paragraph `width` wide, or, with `bands`, wrapped beside the
    * floats they describe: each line takes the width of the band its top
@@ -63,6 +130,18 @@ export class SkiaRichParagraph {
     outOfFlow: readonly number[] = [],
   ): Promise<SkiaRichParagraph> {
     if (signal.aborted) throw signal.reason;
+    // Cheap lower bound; the worker charges the actual serialized style/run context.
+    // Refuse only this paragraph; neighbouring blocks remain fully editable.
+    if (source.length >= TEXT_RASTER_NATIVE_UNIT_LIMIT)
+      return this.#refused(
+        text,
+        source,
+        style,
+        width,
+        color,
+        signal,
+        "Paragraph too large to display",
+      );
     const offsets = new RichTextWhitespace(source, whitespace, hardBreaks, outOfFlow);
     const projected = ranges.flatMap((range) => {
       // A collapsed space keeps the style of its first authored code unit.
@@ -71,14 +150,14 @@ export class SkiaRichParagraph {
       return start < end ? [{ ...range, start, end }] : [];
     });
     const display = offsets.text;
-    const shapeSlice = (from: number, to: number, at: number) => {
+    const shapeSlice = async (from: number, to: number, at: number) => {
       const slice = display.slice(from, to);
       const local = projected.flatMap((range) => {
         const start = Math.max(range.start, from) - from;
         const end = Math.min(range.end, to) - from;
         return start < end ? [{ ...range, start, end }] : [];
       });
-      return text.editingLayoutAsync(
+      const shape = await text.editingLayoutAsync(
         slice,
         style,
         at,
@@ -87,6 +166,27 @@ export class SkiaRichParagraph {
         paint,
         signal,
       );
+      try {
+        // Composition reads these repeatedly (floats, tables, page breaks).
+        // Fetch once, as one batch, and retain outside the bounded query LRU.
+        prefetchEditingGeometry(shape, [
+          { method: "getLineMetrics", args: [] },
+          { method: "intrinsic", args: [] },
+          { method: "placeholders", args: [] },
+        ]);
+        const [lines, intrinsic, placeholders] = await Promise.all([
+          awaitEditingGeometry(() => shape.getLineMetrics(), signal, 3),
+          awaitEditingGeometry(() => shape.intrinsic(), signal, 3),
+          awaitEditingGeometry(() => shape.placeholders(), signal, 3),
+        ]);
+        shape.getLineMetrics = () => lines;
+        shape.intrinsic = () => intrinsic;
+        shape.placeholders = () => placeholders;
+        return shape;
+      } catch (error) {
+        shape.dispose();
+        throw error;
+      }
     };
     const segments: Segment[] = [];
     const release = (errors: unknown[]) => {
@@ -144,6 +244,24 @@ export class SkiaRichParagraph {
     } catch (error) {
       const errors = release([error]);
       if (errors.length > 1) throw new AggregateError(errors, "Rich paragraph layout failed");
+      if (
+        !signal.aborted &&
+        error instanceof EditingUnavailable &&
+        source.length >= EDITOR_LINE_LIMIT
+      )
+        return this.#refused(
+          text,
+          source,
+          style,
+          width,
+          color,
+          signal,
+          error instanceof EditingSelectionOverflow
+            ? "Selection too complex to display"
+            : error instanceof EditingCapacity
+              ? "Paragraph exceeds display capacity"
+              : "Paragraph temporarily unavailable",
+        );
       throw error;
     }
     const shaped = backgrounds.flatMap((range) => {
@@ -151,19 +269,88 @@ export class SkiaRichParagraph {
       const end = offsets.toDisplay(range.end, 1);
       return start < end ? [{ start, end, color: range.color }] : [];
     });
-    return new SkiaRichParagraph(
+    const paragraph = new SkiaRichParagraph(
       offsets,
       Object.freeze(segments),
       style.direction ?? "ltr",
       shaped,
     );
+    paragraph.#fallback = (error) =>
+      this.#refused(
+        text,
+        source,
+        style,
+        width,
+        color,
+        paragraph.#lifetime.signal,
+        error instanceof EditingSelectionOverflow
+          ? "Selection too complex to display"
+          : error instanceof EditingCapacity
+            ? "Paragraph exceeds display capacity"
+            : "Paragraph temporarily unavailable",
+      );
+    // Retain background geometry outside the proxy LRU: first paint must contain
+    // every highlight even when a paragraph has more than 512 styled runs.
+    try {
+      await paragraph.prepareBackgrounds(signal);
+      return paragraph;
+    } catch (error) {
+      paragraph.dispose();
+      throw error;
+    }
+  }
+
+  static async #refused(
+    text: Pick<SkiaText, "editingLayoutAsync">,
+    source: string,
+    style: ParagraphTypography,
+    width: number,
+    color: InputColor,
+    signal: AbortSignal,
+    reason: string,
+  ): Promise<SkiaRichParagraph> {
+    const preview = new RichTextWhitespace(source.slice(0, RICH_PARAGRAPH_EXCERPT));
+    const notice = `${preview.text}…\n[${richParagraphCapacityNotice(reason)}]`;
+    const shape = await text.editingLayoutAsync(
+      notice,
+      { ...style, nowrap: false, pre: false, wrapAnywhere: true },
+      width,
+      color,
+      null,
+      null,
+      signal,
+    );
+    if (signal.aborted) {
+      shape.dispose();
+      throw signal.reason;
+    }
+    const offsets = {
+      source,
+      text: preview.text,
+      toDisplay(offset: number, affinity: -1 | 1 = 1) {
+        if (!Number.isSafeInteger(offset) || offset < 0 || offset > source.length)
+          throw new RangeError("Rich paragraph offset is outside its text");
+        return preview.toDisplay(Math.min(offset, preview.source.length), affinity);
+      },
+      toSource: (offset: number, affinity: -1 | 1 = 1) => preview.toSource(offset, affinity),
+    };
+    textMeasureTrace("rich-refused", { length: source.length, reason });
+    return new SkiaRichParagraph(
+      offsets,
+      [{ shape, start: 0, end: preview.text.length, left: 0, top: 0 }],
+      style.direction ?? "ltr",
+      [],
+      true,
+    );
   }
 
   get height(): number {
+    if (this.#replacement) return this.#replacement.height;
     const last = this.segments[this.segments.length - 1];
     return last.top + last.shape.height;
   }
   get width(): number {
+    if (this.#replacement) return this.#replacement.width;
     return Math.max(...this.segments.map((segment) => segment.left + segment.shape.width));
   }
 
@@ -183,10 +370,15 @@ export class SkiaRichParagraph {
   }
 
   /** `text` narrows the caret from its line box to the text's own box. */
-  caret(offset: number, affinity: -1 | 1 = 1, text = false) {
-    const at = this.offsets.toDisplay(offset, affinity);
-    const segment = this.#segmentAt(at, affinity);
-    return this.#place(segment, segment.shape.caret(at - segment.start, affinity, text));
+  caret(offset: number, affinity: -1 | 1 = 1, text = false): ReturnType<Shape["caret"]> {
+    return this.#geometry(
+      () => {
+        const at = this.offsets.toDisplay(offset, affinity);
+        const segment = this.#segmentAt(at, affinity);
+        return this.#place(segment, segment.shape.caret(at - segment.start, affinity, text));
+      },
+      (value) => value.caret(offset, affinity, text),
+    );
   }
 
   #segmentAtY(y: number): Segment {
@@ -197,21 +389,30 @@ export class SkiaRichParagraph {
   }
 
   hit(x: number, y: number, affinity: -1 | 1 = 1): number {
-    const segment = this.#segmentAtY(y);
-    const at = segment.start + segment.shape.hit(x - segment.left, y - segment.top);
-    return this.offsets.toSource(Math.min(at, segment.end), affinity);
+    return this.#geometry(
+      () => {
+        const segment = this.#segmentAtY(y);
+        const at = segment.start + segment.shape.hit(x - segment.left, y - segment.top);
+        return this.offsets.toSource(Math.min(at, segment.end), affinity);
+      },
+      (value) => value.hit(x, y, affinity),
+    );
   }
 
   /** Every line, in display offsets and paragraph coordinates. */
   #lines(): (LineMetrics & { readonly segment: Segment })[] {
-    return this.segments.flatMap((segment) =>
-      segment.shape.getLineMetrics().map((line) => ({
-        ...line,
-        startIndex: line.startIndex + segment.start,
-        baseline: line.baseline + segment.top,
-        segment,
-      })),
-    );
+    if (this.#replacement) return this.#replacement.#lines();
+    return (this.#lineCache ??= this.segments.flatMap((segment) =>
+      segment.shape
+        .getLineMetrics()
+        .filter((line) => !this.refused || line.startIndex < segment.end || line.startIndex === 0)
+        .map((line) => ({
+          ...line,
+          startIndex: line.startIndex + segment.start,
+          baseline: line.baseline + segment.top,
+          segment,
+        })),
+    ));
   }
 
   get lineCount(): number {
@@ -238,13 +439,18 @@ export class SkiaRichParagraph {
     x: number,
     source: -1 | 1 = 1,
   ): { readonly offset: number; readonly affinity: -1 | 1 } {
-    const line = Number.isInteger(index) ? this.#lines()[index] : undefined;
-    if (!line || !Number.isFinite(x)) throw new RangeError("Invalid rich visual line hit");
-    const y = line.baseline + (line.descent - line.ascent) / 2;
-    const segment = line.segment;
-    const at = segment.start + segment.shape.hit(x - segment.left, y - segment.top);
-    const offset = this.offsets.toSource(Math.min(at, segment.end), source);
-    return { offset, affinity: this.line(offset, 1) === index ? 1 : -1 };
+    return this.#geometry(
+      () => {
+        const line = Number.isInteger(index) ? this.#lines()[index] : undefined;
+        if (!line || !Number.isFinite(x)) throw new RangeError("Invalid rich visual line hit");
+        const y = line.baseline + (line.descent - line.ascent) / 2;
+        const segment = line.segment;
+        const at = segment.start + segment.shape.hit(x - segment.left, y - segment.top);
+        const offset = this.offsets.toSource(Math.min(at, segment.end), source);
+        return { offset, affinity: this.line(offset, 1) === index ? 1 : -1 };
+      },
+      (value) => value.hitLine(index, x, source),
+    );
   }
 
   #shapedRanges(from: number, to: number, tight = false) {
@@ -258,12 +464,15 @@ export class SkiaRichParagraph {
     });
   }
 
-  ranges(from: number, to: number) {
+  ranges(from: number, to: number): ReturnType<Shape["ranges"]> {
     if (from === to) {
       this.offsets.toDisplay(from);
       return [];
     }
-    return this.#shapedRanges(this.offsets.toDisplay(from, -1), this.offsets.toDisplay(to, 1));
+    return this.#geometry(
+      () => this.#shapedRanges(this.offsets.toDisplay(from, -1), this.offsets.toDisplay(to, 1)),
+      (value) => value.ranges(from, to),
+    );
   }
 
   /** A paragraph's CSS min-content and max-content widths. Shaped as the
@@ -282,8 +491,9 @@ export class SkiaRichParagraph {
     signal: AbortSignal,
     whitespace: "normal" | "pre-wrap" = "normal",
     hardBreaks: readonly number[] = [],
+    cache?: SkiaRichParagraphCache,
   ): Promise<{ readonly min: number; readonly max: number }> {
-    const shape = await SkiaRichParagraph.prepare(
+    const shape = await (cache ?? SkiaRichParagraph).prepare(
       text,
       source,
       style,
@@ -309,6 +519,7 @@ export class SkiaRichParagraph {
     readonly width: number;
     readonly height: number;
   }[] {
+    if (this.#replacement) return this.#replacement.placeholders;
     return this.segments.flatMap((segment) =>
       segment.shape.placeholders().map((box) => this.#place(segment, box)),
     );
@@ -316,11 +527,13 @@ export class SkiaRichParagraph {
 
   /** Min-content and max-content widths (of an unwrapped paragraph). */
   get intrinsic(): { readonly min: number; readonly max: number } {
+    if (this.#replacement) return this.#replacement.intrinsic;
     return this.segments[0].shape.intrinsic();
   }
 
   /** The first line's baseline, from the paragraph's top. */
   get firstBaseline(): number {
+    if (this.#replacement) return this.#replacement.firstBaseline;
     const line = this.segments[0].shape.getLineMetrics()[0];
     if (!line) throw new Error("Rich paragraph has no line");
     return line.baseline;
@@ -329,6 +542,7 @@ export class SkiaRichParagraph {
   /** The first line's font ascent (a paragraph shaped with a normal line
    * height reports its primary font's). */
   get firstAscent(): number {
+    if (this.#replacement) return this.#replacement.firstAscent;
     const line = this.segments[0].shape.getLineMetrics()[0];
     if (!line) throw new Error("Rich paragraph has no line");
     return line.ascent;
@@ -343,14 +557,46 @@ export class SkiaRichParagraph {
     return { top, bottom: top + line.height };
   }
 
+  #backgroundBoxes: { color: InputColor; boxes: ReturnType<SkiaRichParagraph["ranges"]> }[] = [];
+  async prepareBackgrounds(signal: AbortSignal): Promise<void> {
+    try {
+      this.#backgroundBoxes = await Promise.all(
+        this.backgrounds.map(async ({ start, end, color }) => ({
+          color,
+          boxes: await awaitEditingGeometry(
+            () =>
+              this.#geometry(
+                () => this.#shapedRanges(start, end, true),
+                () => [],
+              ),
+            signal,
+          ),
+        })),
+      );
+    } catch (error) {
+      if (signal.aborted || !(error instanceof EditingUnavailable)) throw error;
+      await awaitEditingGeometry(
+        () =>
+          this.#geometry(
+            () => {
+              throw error;
+            },
+            () => undefined,
+          ),
+        signal,
+      );
+      this.#backgroundBoxes = [];
+    }
+  }
+
   /** Inline highlights: each run's font box, ascent to descent. */
   drawBackground(kit: SkiaApi, canvas: SkiaCanvas, x: number, y: number): void {
-    if (!this.backgrounds.length) return;
+    if (this.#replacement || !this.#backgroundBoxes.length) return;
     const paint = new kit.Paint();
     try {
-      for (const { start, end, color } of this.backgrounds) {
+      for (const { boxes, color } of this.#backgroundBoxes) {
         paint.setColor(color);
-        for (const box of this.#shapedRanges(start, end, true))
+        for (const box of boxes)
           canvas.drawRect(
             kit.LTRBRect(
               x + box.left,
@@ -367,10 +613,22 @@ export class SkiaRichParagraph {
   }
 
   draw(canvas: SkiaCanvas, x: number, y: number): void {
+    if (this.#replacement) return this.#replacement.draw(canvas, x, y);
     for (const segment of this.segments)
       segment.shape.draw(canvas, x + segment.left, y + segment.top);
   }
+  get paintReady(): boolean {
+    if (this.#replacement) return this.#replacement.paintReady;
+    return this.segments.every((segment) => editingPaintReady(segment.shape));
+  }
   dispose(): void {
+    if (--this.#references > 0) return;
+    this.#replacementListeners?.clear();
+    this.#lifetime.abort(new Error("Rich paragraph retired"));
+    if (this.#replacement) {
+      this.#replacement.dispose();
+      return;
+    }
     const errors: unknown[] = [];
     for (const segment of this.segments)
       try {
@@ -380,5 +638,62 @@ export class SkiaRichParagraph {
       }
     if (errors.length === 1) throw errors[0];
     if (errors.length) throw new AggregateError(errors, "Rich paragraph retirement failed");
+  }
+}
+
+/** Editor-owned reuse across immutable tree revisions. A cache lease is separate
+ * from each document's lease; aborting an old presentation cannot retire a shape
+ * used by the next one. Capacity refusals are cheap and are never retained. */
+export class SkiaRichParagraphCache {
+  readonly #entries = new Map<string, Map<string, SkiaRichParagraph>>();
+  readonly #lru = new Map<SkiaRichParagraph, { source: string; key: string; cost: number }>();
+  #units = 0;
+  #epoch = 0;
+  async prepare(...args: Parameters<typeof SkiaRichParagraph.prepare>): Promise<SkiaRichParagraph> {
+    const epoch = this.#epoch;
+    const [, source, style, width, color, ranges, , signal, ...rest] = args;
+    if (signal.aborted) throw signal.reason;
+    if (source.length >= TEXT_RASTER_NATIVE_UNIT_LIMIT) return SkiaRichParagraph.prepare(...args);
+    const key = JSON.stringify([style, width, color, ranges, rest]);
+    const hit = this.#entries.get(source)?.get(key);
+    if (hit && !hit.unavailable) {
+      const entry = this.#lru.get(hit)!;
+      this.#lru.delete(hit);
+      this.#lru.set(hit, entry);
+      return hit.retain();
+    }
+    if (hit) this.#remove(hit);
+    const value = await SkiaRichParagraph.prepare(...args);
+    if (value.unavailable || epoch !== this.#epoch) return value;
+    const cost = source.length + key.length;
+    if (cost > TEXT_RASTER_NATIVE_UNIT_LIMIT) return value;
+    while (
+      this.#lru.size &&
+      (this.#lru.size >= 512 || this.#units + cost > TEXT_RASTER_NATIVE_UNIT_LIMIT)
+    )
+      this.#remove(this.#lru.keys().next().value!);
+    let entries = this.#entries.get(source);
+    if (!entries) this.#entries.set(source, (entries = new Map()));
+    // Concurrent prepares may finish the same key; each caller keeps its lease.
+    const previous = entries.get(key);
+    if (previous) this.#remove(previous);
+    if (!this.#entries.has(source)) this.#entries.set(source, entries);
+    entries.set(key, value.retain());
+    this.#lru.set(value, { source, key, cost });
+    this.#units += cost;
+    return value;
+  }
+  #remove(value: SkiaRichParagraph): void {
+    const entry = this.#lru.get(value)!;
+    this.#lru.delete(value);
+    const entries = this.#entries.get(entry.source)!;
+    entries.delete(entry.key);
+    if (!entries.size) this.#entries.delete(entry.source);
+    this.#units -= entry.cost;
+    value.dispose();
+  }
+  dispose(): void {
+    this.#epoch++;
+    for (const value of this.#lru.keys()) this.#remove(value);
   }
 }

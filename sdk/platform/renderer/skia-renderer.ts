@@ -939,6 +939,13 @@ export class SkiaTree {
    *  each such frame (#2013). */
   #displayList: SkiaPicture | null = null;
   #displayListInputs: unknown = null;
+  /** The last paint sampled a live surface (a video, a canvas, a worker
+   *  canvas, a drawing), whose pixels are read at paint time and are no
+   *  presentation input: such a root paints directly, as a window with one
+   *  does, until a paint samples none. */
+  #samplesSurfaces = false;
+  /** Live-surface samples the painter took, over the tree's life. */
+  #surfaceSamples = 0;
   #pictureBody: Rect | null = null;
   #pictureScale = 1;
   #pictureTitle: { id: WidgetId; rect: Rect; typography: TypographyState } | null = null;
@@ -1191,11 +1198,14 @@ export class SkiaTree {
       !canvas.drawPicture ||
       this.windowMirrors.size > 0 ||
       this.painter.animating ||
-      this.motionActive;
+      this.motionActive ||
+      this.#samplesSurfaces;
     if (direct) {
       this.#releaseDisplayList();
       noteWindowPicture(this.scene.rootId, "direct");
+      const sampled = this.#surfaceSamples;
       paint(canvas);
+      this.#samplesSurfaces = this.#surfaceSamples > sampled;
       return;
     }
     const inputs = this.#presentationInputs();
@@ -1207,6 +1217,7 @@ export class SkiaTree {
     }
     const recorder = new kit.PictureRecorder!();
     let recorded: SkiaPicture | null = null;
+    const sampled = this.#surfaceSamples;
     try {
       // The cull rect only bounds what may be drawn; a root may paint
       // anywhere on the desktop.
@@ -1216,6 +1227,16 @@ export class SkiaTree {
       recorder.delete();
     }
     this.#releaseDisplayList();
+    this.#samplesSurfaces = this.#surfaceSamples > sampled;
+    if (this.#samplesSurfaces) {
+      // A sampled surface's pixels are in this picture, not in its inputs: a
+      // replay would show this frame of the video forever (#2017 regressed
+      // the VideoPlayer gate case this way). Draw it once and keep nothing.
+      noteWindowPicture(this.scene.rootId, "direct");
+      canvas.drawPicture!(recorded);
+      recorded.delete();
+      return;
+    }
     const bytes = Math.max(1, recorded.approximateBytesUsed?.() ?? DISPLAY_LIST_FALLBACK_BYTES);
     if (!windowPictures.reserve(this, bytes)) {
       // Too big for the whole budget: draw it once and keep nothing.
@@ -1384,7 +1405,10 @@ export class SkiaTree {
           this.canvasSurfaces.get(id)?.image() ??
           this.workerCanvases.get(id)?.image ??
           null;
-        if (image) this.presentedCanvases.add(id);
+        if (image) {
+          this.presentedCanvases.add(id);
+          this.#surfaceSamples++;
+        }
         return image;
       },
       (source, signal) => {
@@ -1962,6 +1986,18 @@ export class SkiaTree {
     const focusWithin = new Set<WidgetId>();
     for (let id = this.focus; id !== null && this.scene.has(id); id = this.scene.get(id).parent)
       focusWithin.add(id);
+    // Every node `interaction` may answer other than at rest for: the hover
+    // path and its children (parentHovered), what is pressed, the focus and
+    // its ancestors. With the scene's change log, a flush visits only what
+    // changed instead of every node (#2014).
+    const unrested = new Set<WidgetId>(focusWithin);
+    for (const id of presentationPath) {
+      unrested.add(id);
+      if (this.scene.has(id)) for (const child of this.scene.get(id).children) unrested.add(child);
+    }
+    for (const id of [this.pressed, this.keyPressed]) if (id !== null) unrested.add(id);
+    for (const id of this.checkPressed) unrested.add(id);
+    for (const id of this.sliderActive) unrested.add(id);
     // Text measurement is a detail kind: only the debug flag splits it out of
     // `layout` (a clock pair per measured paragraph otherwise).
     const budget = windowBudget();
@@ -2077,6 +2113,23 @@ export class SkiaTree {
         };
       },
       motionActive: () => this.widgetMotion.active,
+      changes: {
+        unrested,
+        measuredOutside: new Set([
+          ...this.images.keys(),
+          ...this.scrollOffsets.keys(),
+          ...this.editors.keys(),
+        ]),
+        // What imageSize, scrollOffset and scrollExtent answer from.
+        inputs: [
+          this.images.revision,
+          [...this.scrollOffsets],
+          [...this.editors.keys()].map((id) => [
+            id,
+            this.documentScroller(id)?.scrollExtent ?? null,
+          ]),
+        ],
+      },
     };
     // A collapsed (shaded) window lays out twice, expanded then presented;
     // a threaded one does both here rather than show the expanded layout
@@ -2530,12 +2583,16 @@ const frameIntents = {
 const isCheckKind = (kind: WidgetKind | undefined): boolean =>
   kind === "checkbox" || kind === "radio";
 
+/** The node, if it is attached: its parent chain reaches the root. A walk of
+ *  the whole scene per call made staging a filter's thousands of inserted
+ *  rows quadratic (#2014); the chain is the tree's depth. */
 function attachedSceneNode(tree: SkiaTree, id: WidgetId) {
-  let attached: ReturnType<RetainedScene["get"]> | undefined;
-  tree.scene.walk((node) => {
-    if (node.id === id) attached = node;
-  });
-  return attached;
+  if (!tree.scene.has(id)) return undefined;
+  for (let current: WidgetId | null = id; current !== null; ) {
+    if (current === tree.scene.rootId) return tree.scene.get(id);
+    current = tree.scene.has(current) ? tree.scene.get(current).parent : null;
+  }
+  return undefined;
 }
 
 function attachedWindowBody(tree: SkiaTree, rootId: WidgetId) {
@@ -2936,22 +2993,40 @@ export class SkiaWidgetRenderer
       readonly progress: number | null | undefined;
       readonly layoutHidden: boolean;
     };
+    // The Progress widgets this batch can touch: those in the scene now, and
+    // any a children patch inserts. Each observation walks up from them, not
+    // down the whole scene: observing once per patch was a scene walk per
+    // patch, quadratic in a filter that disposes thousands of nodes (#2014).
+    const progressIds = new Set<WidgetId>();
+    tree.scene.walk((node) => {
+      if (node.kind === "progress") progressIds.add(node.id);
+    });
+    const collectProgress = (snapshot: RenderSnapshot): void => {
+      if (snapshot.kind === "progress") progressIds.add(snapshot.id);
+      for (const child of snapshot.children) collectProgress(child);
+    };
+    for (const snapshot of inserted) collectProgress(snapshot);
     const observeProgress = (): Map<WidgetId, ProgressObservation> => {
       const result = new Map<WidgetId, ProgressObservation>();
-      const visit = (id: WidgetId, path: readonly WidgetId[], ancestorHidden: boolean): void => {
-        if (!tree.scene.has(id)) return;
-        const node = tree.scene.get(id);
-        const hidden = ancestorHidden || node.state.layout.hidden === true;
-        const nodePath = [...path, id];
-        if (node.kind === "progress")
-          result.set(id, {
-            path: nodePath,
-            progress: node.state.control.progress,
-            layoutHidden: hidden,
-          });
-        for (const child of node.children) visit(child, nodePath, hidden);
-      };
-      visit(tree.scene.rootId, [], false);
+      for (const id of progressIds) {
+        if (!tree.scene.has(id)) continue;
+        const path: WidgetId[] = [];
+        let hidden = false;
+        for (let current: WidgetId | null = id; current !== null; ) {
+          const node = tree.scene.get(current);
+          path.push(current);
+          if (node.state.layout.hidden === true) hidden = true;
+          current = node.parent;
+        }
+        // Attached only: a released subtree is not shown.
+        if (path[path.length - 1] !== tree.scene.rootId) continue;
+        path.reverse();
+        result.set(id, {
+          path,
+          progress: tree.scene.get(id).state.control.progress,
+          layoutHidden: hidden,
+        });
+      }
       return result;
     };
     let progressBefore = observeProgress();

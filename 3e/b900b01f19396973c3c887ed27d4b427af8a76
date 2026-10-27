@@ -1,0 +1,44 @@
+apps/sheet/view.ts
+  s_6832e8f142d46c::t_e3a7485b4ed23e 1-8,14,20,30,34-39,41-44,47-50,62-65,76,81-85,88-89,95-96,98-103,105-149,166-184,186-187,246,265-266
+  s_6832e8f142d46c::t_4d84e90dc9b62f 31,92,271-273
+  s_6832e8f142d46c::t_76125978a5f4e5 104
+  s_a7350821f7cd63::t_086a0e46b86f06 274
+apps/sheet/commands.test.ts
+  s_6832e8f142d46c::t_448649e931fa46 1-129
+apps/sheet/view.test.ts
+  s_6832e8f142d46c::t_10dca1fc5824df 133-134
+  s_6832e8f142d46c::t_efc7018d55ff12 74
+  s_6832e8f142d46c::t_448649e931fa46 2,5-8,18,25-28,34-35,37-54,56,59,61,63,66-67,70-73,75-91,99-102,106-132,135-192
+apps/sheet/sheet-window.ts
+  s_6832e8f142d46c::t_916c07b39c9cc5 14,390,399,509,516,569-574
+apps/sheet/index.ts
+  s_6832e8f142d46c::t_731081d94f0487 182,197,220,242,371
+  s_6832e8f142d46c::t_916c07b39c9cc5 147-150,162-166
+  s_6832e8f142d46c::t_efc7018d55ff12 332
+apps/sheet/structure.ts
+  s_6832e8f142d46c::t_6623cfaad4b23d 102-104,106-107,111-112,115-125,129-130,133-134,138-139,142-143,147-148,153-154,161,163-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3eb900b01f19396973c3c887ed27d4b427af8a76",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a7350821f7cd63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b1d-d5ea-77d1-8e1b-50e4cf2350db",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

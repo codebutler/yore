@@ -1,0 +1,34 @@
+sdk/gui/widget-kernel.test.ts
+  s_3fd2ac504e8d8b::t_7539e24ed3728f 64,68-69,1115-1123,1127-1129
+  s_3fd2ac504e8d8b::t_f5a83a4603469e 1114
+  s_3fd2ac504e8d8b::t_2a6dff0f9e50c8 1124-1126
+  s_3fd2ac504e8d8b::t_bffa6f56021a2b 1130-1132
+sdk/platform/renderer/skia-threaded-layout.test.ts
+  s_3fd2ac504e8d8b::t_e6944d43391a5c 159-185
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_3fd2ac504e8d8b::t_5b1559929418db 664
+  s_3fd2ac504e8d8b::t_eb7c86b32927c4 316
+sdk/platform/renderer/skia-renderer.ts
+  s_3fd2ac504e8d8b::t_3501644f974f3e 3052-3058,3087-3089
+  s_3fd2ac504e8d8b::t_2a6dff0f9e50c8 1416,1727-1730
+  s_3fd2ac504e8d8b::t_d99fb06017ff93 1414-1415,1417-1428,1710-1726,1731
+sdk/gui/widget-kernel.ts
+  s_3fd2ac504e8d8b::t_5fb84c9af1f322 1483
+  s_3fd2ac504e8d8b::t_61f7fbfb1f2aff 673,1403-1404,1468-1475,1482,1489-1490
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9291d0e8650910baf5a6f39fa78beca3fddec2c",
+  "prompts": {},
+  "sessions": {
+    "s_3fd2ac504e8d8b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17e07-9266-7941-a960-349236cf6782",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

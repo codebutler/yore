@@ -7,6 +7,10 @@ import { describe, expect, test } from "bun:test";
 import { GENERATED_BINDINGS } from "../generated/host.ts";
 import { startProgramHost } from "./testing/program-host.ts";
 import { setWindowPresenter } from "../../gui/internal/window-presenter.ts";
+import {
+  provideEngineSession,
+  provideWebContentSession,
+} from "../../gui/internal/engine-sessions.ts";
 import { previewBoundValues } from "./design-preview.ts";
 import { addControl, blankForm, setBind, setCode, type FormDoc } from "./form-model.ts";
 import { blankProject, parseProject, replaceForm, type ProjectDoc } from "./project-model.ts";
@@ -370,5 +374,65 @@ class Data { static greeting { Files.readText("/Home/Documents/in.txt") } }
     const out = await previewBoundValues(p, "Form1", { fakes });
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")).toEqual({ text: "seeded" });
+  });
+});
+
+// A control's own methods run on the form's real (unmounted-on-a-desktop)
+// widgets: a widget that starts a desktop session may do so only in a UI
+// environment, and a preview's recording mount has none (the toolkit's rule).
+describe("previewBoundValues and widgets that start desktop sessions", () => {
+  test("a formula calling EngineSurface.load starts no session", async () => {
+    const starts: unknown[] = [];
+    const stop = provideEngineSession("preview-test", {
+      label: "Test",
+      async start(_canvas, load) {
+        starts.push(load);
+        throw new Error("a preview must not start an engine");
+      },
+    });
+    try {
+      let doc = addControl(form(), "EngineSurface", {
+        rect: { x: 10, y: 100, width: 100, height: 80 },
+        id: "c_engine",
+        name: "engine1",
+      }).doc;
+      doc = setBind(doc, "c_label", "text", {
+        formula: 'engine1.engine("preview-test").load({"url": "https://example.com"}).getEngine()',
+      });
+      const out = await previewBoundValues(project(doc), "Form1", {});
+      expect(out.error).toBeUndefined();
+      expect(out.values.get("c_label")).toEqual({ text: "preview-test" });
+      expect(starts).toEqual([]);
+    } finally {
+      stop();
+    }
+  });
+
+  test("a WebView bound page starts no engine", async () => {
+    let started = 0;
+    const stop = provideWebContentSession({
+      label: "Test",
+      async start() {
+        started++;
+        throw new Error("a preview must not start a web engine");
+      },
+    });
+    try {
+      let doc = addControl(form(), "WebView", {
+        rect: { x: 10, y: 100, width: 100, height: 80 },
+        id: "c_web",
+        name: "page1",
+      }).doc;
+      // WebView has no bindable page row: a formula sets it as code would.
+      doc = setBind(doc, "c_label", "text", {
+        formula: 'page1.source("https://example.com") == null ? "none" : "set"',
+      });
+      const out = await previewBoundValues(project(doc), "Form1", {});
+      expect(out.error).toBeUndefined();
+      expect(out.values.get("c_label")).toEqual({ text: "set" });
+      expect(started).toBe(0);
+    } finally {
+      stop();
+    }
   });
 });

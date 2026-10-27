@@ -73,3 +73,25 @@ test("a Beacon-shaped thousand-feed sidebar keeps label and badge widgets alive"
   sidebar.dispose();
   expect(labels[0]!.lifecycle).toBe("disposed");
 });
+
+test("Beacon feed labels with badges and trailing icons stay clipped on one line", () => {
+  const label = "A very long feed title that cannot fit in the navigation rail";
+  const sidebar = new Sidebar([
+    {
+      items: [
+        { id: "feed", label, badgeCount: 17 },
+        { id: "discover", label, trailingIcon: "plus" },
+      ],
+    },
+  ]).w(180);
+  const mounted = sidebar.mount(new RecordingRenderer(), "long-feed-sidebar");
+  const labels = walk(sidebar).filter((node) => node.state.content.text === label);
+  expect(labels).toHaveLength(2);
+  for (const node of labels) {
+    expect(node.state.layout.overflowX).toBe("hidden");
+    expect(node.state.layout.overflowY).toBe("hidden");
+    expect(node.state.paint.typography.ellipsis).toBe(true);
+    expect(node.state.paint.typography.nowrap).toBe(true);
+  }
+  mounted.dispose();
+});

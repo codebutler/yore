@@ -17,8 +17,7 @@ import {
   Box,
   StatusBar,
   Input,
-  NavGroup,
-  Toolbar,
+  ToolbarItem,
   Segmented,
   Sidebar,
   SplitView,
@@ -34,6 +33,7 @@ import {
   Button,
   ListView,
 } from "../../sdk/gui/toolkit.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
@@ -120,22 +120,6 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     }
     void renderList();
   });
-
-  // ── Nav buttons ─────────────────────────────────────────────────────
-  // Standard toolbar buttons (ToolButton = the shared .yore-toolbar-btn face);
-  // base.css's [disabled] rule supplies the dimmed/inert treatment.
-  const navGroup = new NavGroup({
-    back: { icon: "chevron-left", tooltip: "Back (Alt+←)" },
-    forward: { icon: "chevron-right", tooltip: "Forward (Alt+→)" },
-    home: { tooltip: "Home (Alt+Home)" },
-  })
-    .bindBackEnabled(canBack)
-    .bindForwardEnabled(canForward)
-    .onBack(() => void go(-1))
-    .onForward(() => void go(1))
-    .onHome(() => goHome());
-
-  const toolbar = new Toolbar().child(navGroup).child(searchInput);
 
   // ── Sidebar ─────────────────────────────────────────────────────────
   // Mobile keeps the 3-pane grid (`.omnia-main`) stacked vertically, so its
@@ -317,7 +301,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   const statusbar = new StatusBar().flexNone().child(new Text().bindText(status));
 
   const root = cx.window;
-  root.fill().background(bgWindow()).child(toolbar).child(main).child(statusbar);
+  root.fill().background(bgWindow()).child(main).child(statusbar);
 
   // ── List rendering ──────────────────────────────────────────────────
 
@@ -480,34 +464,47 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     void openEntry(pick);
   }
 
-  // Alt+←/→/Home are named actions (so scripting can dispatch them too);
-  // the Escape-dismisses-popover branch needs the live "is a popover open?"
-  // check the keymap's chord table can't express, so the actual key routing
-  // stays a single raw window.onKey handler — `win.onKey` is a
-  // one-slot seam (sdk/system/windows/internal/index.js), so a separate `cx.bindKeys`
-  // call here would silently steal it back from this handler (or vice
-  // versa) rather than composing with it.
-  cx.action("nav-back", () => void go(-1));
-  cx.action("nav-forward", () => void go(1));
-  cx.action("nav-home", () => goHome());
-  cx.window.onKey((e) => {
+  // Back, Forward and Home are commands (they replace the NavGroup and the
+  // Alt+arrow handler). The chords are mod+[ / mod+] / mod+shift+h, not
+  // Alt+←/→/Home: Alt chords pass through text fields, and the search box
+  // is an Input where Alt+←/→ move by word on macOS. Same choice as Help,
+  // Surf and Filer. Home has no bare-Home chord: Home moves the caret.
+  root.addCommand(
+    new Command("omnia.back", "Back")
+      .icon("chevron-left")
+      .group("Navigate")
+      .shortcut("mod+[")
+      .bindEnabled(canBack)
+      .onRun(() => void go(-1)),
+  );
+  root.addCommand(
+    new Command("omnia.forward", "Forward")
+      .icon("chevron-right")
+      .group("Navigate")
+      .shortcut("mod+]")
+      .bindEnabled(canForward)
+      .onRun(() => void go(1)),
+  );
+  root.addCommand(
+    new Command("omnia.home", "Home")
+      .icon("home")
+      .group("Navigate")
+      .shortcut("mod+shift+h")
+      .onRun(() => goHome()),
+  );
+  root.titleCommands([]);
+  root.addToolbarItem(
+    new ToolbarItem("omnia.search", "Search").icon("search").content(searchInput),
+  );
+  root.toolbar(["omnia.back", "omnia.forward", "omnia.home", "omnia.search"], { id: "main" });
+
+  // Escape dismisses an open reader popover. It needs the live "is a popover
+  // open?" check a command's chord table can't express, so it stays a raw
+  // window key handler (the chords above are commands).
+  root.onKey((e) => {
     if (e.key === "Escape" && host.hasPopover()) {
       host.closePopover();
       e.consume();
-      return;
-    }
-    if (!e.alt || e.ctrl || e.meta) return;
-    if (e.key === "ArrowLeft") {
-      if (cx.dispatch("nav-back")) e.consume();
-      return;
-    }
-    if (e.key === "ArrowRight") {
-      if (cx.dispatch("nav-forward")) e.consume();
-      return;
-    }
-    if (e.key === "Home") {
-      if (cx.dispatch("nav-home")) e.consume();
-      return;
     }
   });
 

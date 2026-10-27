@@ -307,25 +307,26 @@ class Form1 is Form {
   });
 });
 
-describe("a menu item's event", () => {
-  test("the prelude declares no event classes; a menu Click gets its sample", async () => {
+describe("a command's event", () => {
+  test("the prelude declares no event classes; a command's Run gets its sample", async () => {
     let doc = keypad(`import "gui/form" for Form
 class Form1 is Form {
-  fileOpen_Click(e) { System.print(["menu", e.source.text, e.source == fileOpen]) }
-  Shared_Click(e) { System.print(["shared", e.source.text]) }
+  openRun(e) { System.print(["command", e.command.label, e.command == open, e.source == open]) }
+  Shared_Run(e) { System.print(["shared", e.command.label, e.command.tag]) }
 }
 `);
-    doc = addCommand(doc, { parent: null, index: 0, text: "File", id: "m_file" }).doc;
-    doc = addCommand(doc, { parent: "m_file", index: 0, text: "Open", id: "m_open" }).doc;
-    doc = addCommand(doc, { parent: "m_file", index: 1, text: "Close", id: "m_close" }).doc;
-    doc = setCommandProp(doc, "m_close", "handler", "Shared_Click");
+    doc = addCommand(doc, { parent: null, index: 0, text: "Open", id: "m_open" }).doc;
+    doc = addCommand(doc, { parent: null, index: 1, text: "Leave", id: "m_close" }).doc;
+    doc = setCommandProp(doc, "m_open", "handler", "openRun");
+    doc = setCommandProp(doc, "m_close", "handler", "Shared_Run");
+    doc = setCommandProp(doc, "m_close", "tag", "bye");
     const source = preludeSource(preludeForms(replaceForm(blankProject(), "f_1", doc).forms));
     expect(source).not.toMatch(/^class (Event|DragEvent)\b/m);
     const sample = await run(doc);
-    await sample.menu("fileOpen");
-    await sample.menu("fileClose");
+    await sample.command("open");
+    await sample.command("leave");
     expect(sample.vm.errors()).toEqual([]);
-    expect(sample.vm.output()).toBe("[menu, Open, true]\n[shared, Close]\n");
+    expect(sample.vm.output()).toBe("[command, Open, true, true]\n[shared, Leave, bye]\n");
     sample.vm.dispose();
   });
 });

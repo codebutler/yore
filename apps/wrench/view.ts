@@ -2034,7 +2034,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 )
               : info.app.kind === "wallpaper" && info.startup === formId;
             return {
-              ...formFrameLook(doc.form, doc.commands.length > 0),
+              ...formFrameLook(doc.form),
+              // The picture's title reports a press while the form has
+              // commands (Task 6 draws the toolbar slot instead).
+              ...(doc.commands.length > 0 ? { titleMenu: true } : {}),
               ...(wallpaper ? { border: "none" as const, titleMenu: false } : {}),
               ...(documentConfig?.form === formId
                 ? {

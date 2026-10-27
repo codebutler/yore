@@ -16,7 +16,6 @@
 
 import type { JsonValue } from "../../std/json-value.ts";
 import type { DocumentCfg } from "../../system/documents.ts";
-import type { Menu } from "../../gui/internal/menu-tree.ts";
 import type { Window } from "../../gui/internal/widgets/window.ts";
 import {
   documentMoved,
@@ -51,8 +50,6 @@ export interface DocumentCfgHooks {
   /** Open a file: the app shows it in a document window (a copy of the
    *  document form). False when it could not. */
   open(path: string): Promise<boolean>;
-  /** The form's own menus, as the document menu's extra rows. */
-  menuItems(win: Window): Menu[];
   /** The payload of exporting the window's document as `format`
    *  (buildDocumentExport). */
   export?(win: Window, format: string): Promise<unknown>;
@@ -71,7 +68,6 @@ export function documentCfgFor(
     ...(icon ? { fileIcon: icon } : {}),
     draftBody: { type: spec.type, creator, body: "" },
     open: (path) => hooks.open(path),
-    extraMenuItems: (win) => hooks.menuItems(win),
     ...(spec.exports.length && hooks.export
       ? {
           exporter: {

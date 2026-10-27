@@ -68,14 +68,17 @@
 //           breakpoint, a step, Break): an IDE run with none costs nothing
 //           (vendor/wren/wren_host.c). A made app (mode "app") has no
 //           debugger at all; its errors get End / Continue.
-//   menus   A form's Menu Editor items are toolkit Menus (run-menus.ts),
-//           built each time it loads. A form with items gets a titlebar menu
-//           (the chevron the designer drew), read from them each time it
-//           opens. A pick, or an item's shortcut while its form is focused,
-//           clicks the Menu: a designed item's named handler runs on its
-//           form as an event (its MenuClickEvent, e.source the item), and
-//           blocks code gave onClick run through the
-//           bindings, after it. `menu.popup()` is the toolkit's.
+//   commands A form's Commands-panel commands are toolkit Commands on its
+//           run window (run-commands.ts), built each time it loads, with its
+//           toolbar slot, its title list and its designed popups (Menus of
+//           the commands' rows). The window's title opens the Command
+//           Palette, as every window's does. A run — a palette pick, its
+//           key, a toolbar button, a popup row — sends Run to the command's
+//           wired handler (a CommandRunEvent: e.command, and e.source, the
+//           same command), and blocks code gave onRun run through the
+//           bindings after it. A tray Store adds Undo / Redo (the window's
+//           edit operations) and History; a tray Share, Share…; a shared
+//           document, YoreLink…. `this.popupMenu(menu)` is the toolkit's.
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
 //           return), close every window. Closing a form's window itself runs
@@ -113,7 +116,6 @@ import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-st
 import {
   closeDocumentWindow,
   createDraft,
-  installAuxiliaryTitleMenu,
   isDraftPath,
   showDocumentHistory,
   markDocumentEdited,
@@ -128,7 +130,6 @@ import {
   type WindowHistory,
 } from "../../system/windows/internal/window-policy-state.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
-import { standardShortcut } from "../../gui/shortcuts.ts";
 import { historyKeydown } from "../../lib/history.ts";
 import { followById } from "../../system/files/follow.ts";
 import * as browserVfs from "../../system/files.ts";
@@ -144,9 +145,22 @@ import {
 } from "./document-runtime.ts";
 import { host as hostSession, join as joinSession } from "../../net/yorelink.ts";
 import { makeShareInfo } from "../../net/yorelink/share.ts";
-import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
-import { menuForShortcut, Menu } from "../../gui/internal/menu-tree.ts";
+import {
+  DOCUMENT_SHARE_COMMAND,
+  FORM_HISTORY_COMMAND,
+  FORM_SHARE_COMMAND,
+  addStoreHistoryCommands,
+  addTrayShareCommand,
+  appendTitleCommands,
+  buildFormCommands,
+  commandMethod,
+  type FormCommands,
+  type StoreHistoryCommands,
+} from "./run-commands.ts";
+import { Command } from "../../gui/commands.ts";
+import { wrapCommand } from "../generated/gui/commands/host.ts";
 import { wrapMenu } from "../generated/gui/toolkit/host.ts";
+import { signal, type Signal } from "../../std/signal.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { outputLine } from "./terminal-io.ts";
@@ -633,8 +647,11 @@ interface RunForm {
   /** Where the pointer last was over the form, in form coordinates (a
    *  click on the form itself is reported there). */
   pointer: { x: number; y: number } | null;
-  /** Its Menu Editor items as Menus, while it is loaded. */
-  menus: FormMenus | null;
+  /** Its Commands-panel commands on its window, while it is loaded. */
+  commands: FormCommands | null;
+  /** A tray Store's Undo / Redo / History on its window, while it is
+   *  loaded (they act on storeHistory once it posts). */
+  storeCommands: StoreHistoryCommands | null;
   /** The file it shows, when it is a document window (G7): a copy of the
    *  app's document form, made for one file. */
   document: OpenDocument | null;
@@ -649,8 +666,10 @@ interface RunForm {
    *  History panel and Ctrl+Z (F16 § 10.5); null until the Store posts. */
   storeHistory: StoreHistoryMirror | null;
   /** Its tray Share's session, as the VM last posted it (F16 § 7.5): what
-   *  the titlebar's Share… sheet shows. */
+   *  the Share… command's sheet shows. */
   share: TrayShareState | null;
+  /** Whether that session has been posted (Share… is enabled). */
+  readonly shareReady: Signal<boolean>;
 }
 
 /** A tray Store's history as the page holds it (F16 § 10.5): the VM posts
@@ -747,13 +766,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       keyFrom: null,
       heldKeys: createHeldKeys<RunControl | null, KeyStrokeSample>(),
       pointer: null,
-      menus: null,
+      commands: null,
+      storeCommands: null,
       document: null,
       inode: null,
       userClose: false,
       parts: [],
       storeHistory: null,
       share: null,
+      shareReady: signal(false),
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
@@ -789,6 +810,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         },
       };
       m = f.storeHistory = mirror;
+      f.storeCommands?.attach(mirror.history);
     } else {
       m.timeline = timeline;
     }
@@ -809,33 +831,28 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   /** The invite sheet of each form with a tray Share (makeShareInfo). */
   const trayShareSheets = new Map<RunForm, ReturnType<typeof makeShareInfo>>();
-  /** The titlebar menu's Share… row for a form with a tray Share: the
-   *  invite sheet (who is here, Copy link, Stop — which leaves the session). */
-  function trayShareRows(f: RunForm): { rows: Menu[]; refresh: () => void } {
-    const row = new Menu("Share…").onClick(() => {
-      const share = f.share;
-      if (!share || !f.win) return;
-      let sheet = trayShareSheets.get(f);
-      if (!sheet) {
-        sheet = makeShareInfo({
-          app: info.app,
-          role: share.role === "host" ? "host" : "peer",
-          link: share.invite,
-          parentWin: f.win,
-          onStop: () => {
-            trayShareSheets.get(f)?.close();
-            trayShareSheets.delete(f);
-            void interpret(trayShareLeaveSource(f.id, share.id), true);
-          },
-        });
-        trayShareSheets.set(f, sheet);
-      }
-      updateTrayShareSheet(f);
-      void sheet.toggle();
-    });
-    const refresh = () => row.enabled(!!f.share);
-    refresh();
-    return { rows: [row], refresh };
+  /** Share… (`form.share`) on a form with a tray Share: the invite sheet
+   *  (who is here, Copy link, Stop — which leaves the session). */
+  function showTrayShare(f: RunForm): void {
+    const share = f.share;
+    if (!share || !f.win) return;
+    let sheet = trayShareSheets.get(f);
+    if (!sheet) {
+      sheet = makeShareInfo({
+        app: info.app,
+        role: share.role === "host" ? "host" : "peer",
+        link: share.invite,
+        parentWin: f.win,
+        onStop: () => {
+          trayShareSheets.get(f)?.close();
+          trayShareSheets.delete(f);
+          void interpret(trayShareLeaveSource(f.id, share.id), true);
+        },
+      });
+      trayShareSheets.set(f, sheet);
+    }
+    updateTrayShareSheet(f);
+    void sheet.toggle();
   }
   function updateTrayShareSheet(f: RunForm): void {
     const sheet = trayShareSheets.get(f);
@@ -862,35 +879,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Stop in the Share… sheet: the tray Share leaves its session. */
   function trayShareLeaveSource(fid: string, id: string): string {
     return `WrenchTray_.own_(WrenchForms_.byId_(${JSON.stringify(fid)}), ${JSON.stringify(id)}).leave()`;
-  }
-  /** The titlebar menu's Undo / Redo / History rows for a form with a tray
-   *  Store (what a document window's menu carries); `refresh` reads their
-   *  enabled state, for the menu's onOpen. */
-  function storeHistoryRows(f: RunForm): { rows: Menu[]; refresh: () => void } {
-    const h = () => f.storeHistory?.history ?? null;
-    const undo = new Menu("Undo").shortcutHint(standardShortcut("undo")).onClick(() => h()?.undo());
-    const redo = new Menu("Redo").shortcutHint(standardShortcut("redo")).onClick(() => h()?.redo());
-    const history = new Menu("History").onClick(() => {
-      if (f.win) showDocumentHistory(f.win);
-    });
-    const refresh = () => {
-      undo.enabled(h()?.canUndo() ?? false);
-      redo.enabled(h()?.canRedo() ?? false);
-      history.enabled(!!h());
-    };
-    refresh();
-    return { rows: [undo, redo, history], refresh };
-  }
-  /** Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y on a form with a tray Store, outside a
-   *  text field (its own undo wins there). */
-  function storeHistoryKey(f: RunForm, sample: KeyStrokeSample): boolean {
-    const h = f.storeHistory?.history;
-    if (!h || sample.inText || !(sample.ctrl || sample.meta)) return false;
-    const k = (sample.key || "").toLowerCase();
-    if (k !== "z" && k !== "y") return false;
-    if (k === "y" || sample.shift) h.redo();
-    else h.undo();
-    return true;
   }
   /** How many copies each designer form's class has made (`Note.new()`). */
   const copies = new Map<string, number>();
@@ -929,24 +917,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const docCfg: DocumentCfg | null = docSpec
     ? documentCfgFor(docSpec, info.app, {
         open: (path) => (inStartup ? openDocumentNow(path) : openDocumentPath(path)),
-        menuItems: (win) => {
-          const f = [...forms.values()].find((g) => g.win === win);
-          const own = f?.menus ? f.menus.root.items() : [];
-          const open = f?.document;
-          if (!docSpec?.share || !open) return own;
-          // YoreLink… / Stop YoreLink (G7.3), then the form's own menus.
-          const shared = !!open.session();
-          return [
-            new Menu().separator(),
-            new Menu(shared ? "Stop YoreLink" : "YoreLink…").onClick(() => {
-              void (shared ? shareHooks.stopSharing(open) : shareHooks.share(open)).catch(
-                (error: unknown) =>
-                  cb.output({ kind: "error", text: `YoreLink: ${errorText(error)}` }),
-              );
-            }),
-            ...own,
-          ];
-        },
         export: (win, format) => {
           const doc = [...forms.values()].find((g) => g.win === win)?.document;
           if (!doc || !docSpec) return Promise.reject(new Error("The window has no document."));
@@ -1533,9 +1503,52 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     dbg("load", f.form.name);
     // A Repeater's template controls are built per row (repeaterRows).
     f.view = buildRunView(formControls(f), withoutTemplates(f.doc));
-    f.menus = buildFormMenus(f.doc);
-    for (const [item, spec] of f.menus.specOf) item.onClick(() => clickMenu(f, item, spec));
+    installCommands(f);
     wireEvents(f);
+  }
+
+  /** The form's commands on its window (run-commands.ts), and what its
+   *  tray and document add: a tray Store's Undo / Redo / History, a tray
+   *  Share's Share…, a shared document's YoreLink…. */
+  function installCommands(f: RunForm): void {
+    // A UserControl (a part) has no window: its commands serve its code.
+    const win = hostOfPart.has(f.id) ? null : hostForm(f);
+    const made = buildFormCommands(f.doc, win, (command, spec) => runCommand(f, command, spec));
+    f.commands = made;
+    if (!win) return;
+    const system: string[] = [];
+    if (!f.document && hasTrayStore(f)) {
+      f.storeCommands = addStoreHistoryCommands(win, () => {
+        if (f.win) showDocumentHistory(f.win);
+      });
+      if (f.storeHistory) f.storeCommands.attach(f.storeHistory.history);
+      system.push(FORM_HISTORY_COMMAND);
+    }
+    if (hasTrayShare(f)) {
+      addTrayShareCommand(win, f.shareReady, () => showTrayShare(f));
+      system.push(FORM_SHARE_COMMAND);
+    }
+    const open = f.document;
+    if (open && f.inode && docSpec?.share) {
+      // YoreLink… / Stop YoreLink (G7.3): the host's window only; a peer
+      // leaves a session by closing its window.
+      const share = new Command(DOCUMENT_SHARE_COMMAND, "YoreLink…")
+        .icon("handshake")
+        .group("Share")
+        .onRun(() => {
+          void (open.session() ? shareHooks.stopSharing(open) : shareHooks.share(open)).catch(
+            (error: unknown) => cb.output({ kind: "error", text: `YoreLink: ${errorText(error)}` }),
+          );
+        });
+      const relabel = () => share.label(open.session() ? "Stop YoreLink" : "YoreLink…");
+      open.document.onShareChange(() => {
+        if (f.commands === made) relabel();
+      });
+      relabel();
+      win.addCommand(share);
+      system.push(DOCUMENT_SHARE_COMMAND);
+    }
+    appendTitleCommands(win, system);
   }
 
   /** The toolkit Form form `f` is now: the one its Wren object adopted, or
@@ -1549,13 +1562,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         name: `wrench-run:${serial}:${f.id}`,
         label: doc ? documentTitle(doc.document.path) || "Connecting…" : f.doc.form.text,
         ...formFrameFlags(f.doc.form),
-        // Its menu is the titlebar menu (pc has no menubars); a document
-        // window's is the document menu, with the form's menus in it.
+        // A document window carries the document chrome (its doc.*
+        // commands); its title, like every window's, opens the palette.
         ...(doc && f.inode
           ? { document: true, ...(docSpec?.icon ? { documentIcon: `px-${docSpec.icon}` } : {}) }
-          : f.doc.commands.length || hasTrayStore(f) || hasTrayShare(f)
-            ? { titleMenu: true }
-            : {}),
+          : {}),
         // Mounted hidden, so a placed form never flashes at the cascade.
         minimized: true,
       },
@@ -1642,41 +1653,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       setWindowHistory(win, f.document.history);
       setWindowRevert(win, f.document.revert);
     }
-    // A tray Store's history (F16 § 10.5): the window's history, so the
-    // titlebar menu's Undo / Redo / History and Ctrl+Z reach it.
+    // A tray Store's history (F16 § 10.5): the window's history, for the
+    // History panel (its Undo / Redo are the window's edit operations).
     installStoreHistory(f);
     // What code titled it before it showed (the form's Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
-    if (!f.document && (hasTrayStore(f) || hasTrayShare(f) || (f.doc.commands.length && f.menus))) {
-      // The form's own menus, with a tray Store's Undo / Redo / History
-      // rows and a tray Share's Share… in front of them (a document
-      // window's menu has the same).
-      let root = f.menus?.root ?? new Menu();
-      const lead: Menu[] = [];
-      const refreshes: (() => void)[] = [];
-      if (hasTrayStore(f)) {
-        const { rows, refresh } = storeHistoryRows(f);
-        lead.push(...rows);
-        refreshes.push(refresh);
-      }
-      if (hasTrayShare(f)) {
-        const { rows, refresh } = trayShareRows(f);
-        if (lead.length) lead.push(new Menu().separator());
-        lead.push(...rows);
-        refreshes.push(refresh);
-      }
-      if (lead.length) {
-        if (f.menus) {
-          lead.forEach((row, i) => root.add(row, i));
-          root.add(new Menu().separator(), lead.length);
-        } else {
-          root = new Menu().replaceItems(lead);
-        }
-        root.onOpen(() => refreshes.forEach((fn) => fn()));
-      }
-      installAuxiliaryTitleMenu(win, root);
-    }
     if (!sheet && placed) {
       // A resizable form's remembered size comes back too.
       const size =
@@ -1922,10 +1904,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.view = null;
     f.focusedId = null;
     f.keyFrom = null;
-    // A form loaded again starts where the designer put it, menus included.
+    // A form loaded again starts where the designer put it, commands included.
     f.lastFrame = null;
     f.pointer = null;
-    f.menus = null;
+    f.commands = null;
+    f.storeCommands = null;
     f.storeHistory = null;
     Object.assign(f.form, f.doc.form);
   }
@@ -2261,27 +2244,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function refreshLabels(f: RunForm): void {
     if (f.view) pointLabels(types, f.view.controls.values());
   }
-  // ── Menus ─────────────────────────────────────────────────────────────────
-  /** A menu item, as its generated handle ref (its form's getter for it). */
-  function menuRef(item: Menu): ObjectRef {
-    if (!bindings) throw new Error("The run's bindings are not ready.");
-    return bindings.ref(wrapMenu.wrap(item)) as ObjectRef;
-  }
-
-  /** A designed menu item was picked (or its shortcut pressed) on form `f`:
-   *  its named handler, if the form's code has one, runs as the item's
-   *  event. Blocks code gave the item's onClick run through the bindings. */
-  function clickMenu(f: RunForm, item: Menu, spec: CommandSpec): void {
-    if (state !== "running") return;
-    const method = menuMethod(spec, f.handlers);
-    dbg("menu", f.form.name, spec.name, method ?? "(no handler)");
+  // ── Commands ──────────────────────────────────────────────────────────────
+  /** A designed command of form `f` ran (a palette pick, its key, a toolbar
+   *  button, a popup row): its wired handler, if the form's code has one,
+   *  runs as its Run event. Blocks code gave its onRun run through the
+   *  bindings, after it. */
+  function runCommand(f: RunForm, command: Command, spec: CommandSpec): void {
+    if (state !== "running" || activeModalBlocks(f)) return;
+    const method = commandMethod(spec, f.handlers);
+    dbg("command", f.form.name, spec.name, method ?? "(no handler)");
     if (!method || !f.view || !bindings) return;
-    const [fields] = bindings.eventWire(wrapMenu.wrap(item), "Click", { e: {} });
+    const ref = wrapCommand.wrap(command);
+    const [fields] = bindings.eventWire(ref, "Run", { e: { command: ref } });
     const route: EventRoute = {
       method,
       arity: f.handlers.get(method) ?? 0,
     };
-    send(f, route, method, { type: "Click", sample_: "MenuClickEvent", fields_: fields ?? null });
+    send(f, route, method, { type: "Run", sample_: "CommandRunEvent", fields_: fields ?? null });
   }
 
   /** A form's lifecycle step, from the prelude's Form class. */
@@ -2512,6 +2491,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const f = forms.get(fid);
       if (!f) return null;
       f.share = { id, ...state };
+      f.shareReady.set(true);
       updateTrayShareSheet(f);
       return null;
     }),
@@ -2522,13 +2502,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       pendingTrayInvite = null;
       return invite;
     }),
-    // A designed control's widget, as its handle ref (a form's getter).
-    // A designed control's widget, or menu item's Menu, as its handle ref
-    // (the form's getter for it).
+    // A designed control's widget, command's Command or popup's Menu, as
+    // its handle ref (the form's getter for it).
     "wrench.control": json((formId: string, designed: string) => {
       const id = copyObjectId(formId, designed);
-      const item = formById(formId).menus?.byId.get(id);
-      if (item) return menuRef(item);
+      const made = formById(formId).commands;
+      const command = made?.byId.get(id);
+      if (command || made?.popups.has(id)) {
+        if (!bindings) throw new Error("The run's bindings are not ready.");
+        return bindings.ref(
+          command ? wrapCommand.wrap(command) : wrapMenu.wrap(made!.popups.get(id)!),
+        ) as ObjectRef;
+      }
       // A UserControl is its object in the VM (F15), by its run id.
       const part = partOfControl.get(id);
       if (part) return { part_: part.id };
@@ -3003,23 +2988,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return true;
   }
 
-  /** What Wrench does with a key in a run window: a menu item's shortcut
-   *  clicks it; an access key presses its control; Enter presses the Default
+  /** What Wrench does with a key in a run window (the window's commands
+   *  have had their keys): an access key presses its control; Enter presses the Default
    *  button (unless a Button or a multi-line box has the focus) and Escape the
    *  Cancel button. True when it did something (the key goes no further). */
   function windowDefault(f: RunForm, from: RunControl | null, sample: KeyStrokeSample): boolean {
     if (sample.kind === "down" && !sample.repeat && !activeModalBlocks(f)) {
-      const item = f.menus ? menuForShortcut(f.menus.root, sample) : null;
-      if (item) {
-        item.click();
-        return true;
-      }
       // A document's Undo/Redo keys, outside a text field (its own undo
       // wins there, as in every editor).
       if (f.document && !sample.inText)
         if (historyKeydown(f.document.history, { ...sample, preventDefault: () => {} }))
           return true;
-      if (!f.document && storeHistoryKey(f, sample)) return true;
     }
     // An access key (the toolkit's: a caption's &x): the key was held
     // while the handlers ran, so it is pressed here, not by the window.

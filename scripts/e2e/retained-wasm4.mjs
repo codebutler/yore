@@ -56,7 +56,9 @@ try {
       };
     }),
     stage: await win.locator(".w4-stage").boundingBox(),
-    toolbar: await win.locator(".w4-toolbar").boundingBox(),
+    // The window's toolbar slot (frame chrome, first in the frame); the
+    // catalog's search row is a second toolbar inside the body.
+    toolbar: await win.getByRole("toolbar").first().boundingBox(),
     search: await search.boundingBox(),
     openButton: await win.getByRole("button", { name: "Open Cartridge…" }).boundingBox(),
     firstTile: await tiles.first().boundingBox(),

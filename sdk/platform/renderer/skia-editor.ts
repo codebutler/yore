@@ -19,7 +19,8 @@ import { EditorClicks } from "./click-sequence.ts";
 import { fulfilEditingClipboard, type EditingClipboardPort } from "./editing-clipboard.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "./editing-contract.ts";
 import type { SkiaApi, SkiaCanvas, SkiaPaint, InputColor } from "./skia-api.ts";
-import type { Rect, TypographyState, ThemeColor, TextRangeState, EventModifiers } from "./types.ts";
+import type { Rect, ThemeColor, TextRangeState, EventModifiers } from "./types.ts";
+import type { ParagraphTypography } from "./skia-paragraph.ts";
 import {
   CODE_EDITOR_MARK_LOOK,
   CODE_EDITOR_TEST_MARK_COLORS,
@@ -284,7 +285,7 @@ export class SkiaEditorSurface {
 
   box: Rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
   caret: Rect | null = this.box;
-  style: TypographyState = { family: "mono", size: 14, lineHeight: 1.4 };
+  style: ParagraphTypography = { family: "mono", size: 14, lineHeight: 1.4 };
   wrap = false;
   /** Where the text starts inside the box: a code editor's own margin. A
    *  text field's padding comes from its recipe, so it sets none. */

@@ -242,7 +242,9 @@ export const SKIA_RECIPE_DISPOSITION = {
 /** The part of a widget's meaning Skia does not realize. */
 export type SkiaMissingCapability =
   /** A VectorCanvas text shape the shaper refused: it is left out. */
-  "vector-text";
+  | "vector-text"
+  /** A widget's text shadow could not be painted; the widget's other content remains. */
+  | "text-shadow";
 
 export type SkiaDiagnosisPhase = SkiaAdmissionPhase | "patch" | "paint";
 
@@ -252,16 +254,18 @@ export interface SkiaDegradation {
   readonly phase: SkiaDiagnosisPhase;
   readonly widget: { readonly id: WidgetId; readonly kind: WidgetKind };
   readonly missing: SkiaMissingCapability;
+  readonly detail?: string;
 }
 
 const MISSING_TEXT: Record<SkiaMissingCapability, string> = {
   "vector-text": "Skia could not lay out one of its text shapes and leaves it out",
+  "text-shadow": "Skia refused textShadow and leaves out the affected text",
 };
 
 export function formatSkiaDegradation(value: SkiaDegradation): string {
   return (
     `[skia-admission] widget ${value.widget.id} (${value.widget.kind}) uses text: ` +
-    `${MISSING_TEXT[value.missing]} (missing ${value.missing}). ` +
+    `${MISSING_TEXT[value.missing]} (missing ${value.missing}${value.detail ? `: ${value.detail}` : ""}). ` +
     `Reported once per renderer; later widgets with this gap are not.`
   );
 }
@@ -271,6 +275,7 @@ export function skiaPaintDegradation(
   id: WidgetId,
   kind: WidgetKind,
   missing: SkiaMissingCapability,
+  detail?: string,
 ): SkiaDegradation {
   return {
     type: "degraded-renderer-capability",
@@ -278,6 +283,7 @@ export function skiaPaintDegradation(
     phase: "paint",
     widget: { id, kind },
     missing,
+    ...(detail ? { detail } : {}),
   };
 }
 

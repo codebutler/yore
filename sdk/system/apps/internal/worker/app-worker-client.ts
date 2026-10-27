@@ -403,6 +403,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         postRoster();
         return { ref, mirror: frameMirror(mounted), fresh };
       }
+      // Keep this conservative even after a transient second window closes:
+      // the runtime cannot replay that window's arguments into a replacement.
       if (!plain.singleton || hadOnClose) handoffEligible = false;
       let fresh = false;
       const mounted = await context.windows.mount({
@@ -752,7 +754,15 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         throw new Error(`${app}'s new worker has no staged window snapshot`);
       if (win.lifecycle !== "mounted" || win.isClosed())
         throw new Error(`${app}'s HMR frame closed before the swap`);
-      const shadow = new ShadowTree({ window: win, ref, post: postWithRoster });
+      const shadow = new ShadowTree({
+        window: win,
+        ref,
+        post: postWithRoster,
+        beforeRelay: (tree) => {
+          if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
+          lastRelayed = tree;
+        },
+      });
       shadows.set(ref, shadow);
       shadowsByWindow.set(win, shadow);
       win.own(() => {

@@ -637,9 +637,11 @@ importers (`docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md`
   The old `onQuit` has a bounded receipt and the old worker is terminated
   afterward. Its late window calls cannot hide or close the adopted frame,
   and calls by app id are refused by the generation fence (§ 7.3). The
-  frame's rect, stacking and minimized state never move. A replacement
-  that fails before activation leaves the old view visible and asks the
-  dev client to reload. An app whose view loads data after construction
+  frame's rect, stacking and minimized state never move. A staged `measure()`
+  has no mounted shadow to read, so it receives `none`: if `show()` needs that
+  read, handoff fails and takes the existing singleton relaunch path. A
+  replacement that fails before or during activation also takes that path.
+  An app whose view loads data after construction
   must keep `show()` pending until its first usable tree exists; Glyphs
   now awaits its icon corpus in `onShow` for that reason.
 - **Later — in-worker swap.** The worker itself re-imports the entry and runs

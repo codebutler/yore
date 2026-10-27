@@ -246,3 +246,30 @@ test("a staged show timeout falls back to the singleton relaunch", async () => {
     await runtime.dispose();
   }
 }, 60_000);
+
+test("a failure after retiring the old shadow still relaunches the singleton", async () => {
+  const { runtime } = runtimeHarness();
+  try {
+    await runtime.openApp("fixture");
+    const oldWorker = workerRegistry().get("fixture")!;
+    const frame = runtime.appWindows("fixture")[0]!;
+    const originalRetire = oldWorker.retireForHandoff.bind(oldWorker);
+    (oldWorker as { retireForHandoff: typeof originalRetire }).retireForHandoff = (win) => {
+      originalRetire(win);
+      throw new Error("injected post-retire failure");
+    };
+    expect(
+      await runtime.replaceAppModuleForDevelopment(
+        "fixture",
+        await import("./app-worker.fixture.ts"),
+        FIXTURE_ENTRY,
+      ),
+    ).toBe(true);
+    expect(oldWorker.alive).toBe(false);
+    expect(workerRegistry().get("fixture")).not.toBe(oldWorker);
+    expect(runtime.appWindows("fixture")).toHaveLength(1);
+    expect(runtime.appWindows("fixture")[0]).not.toBe(frame);
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);

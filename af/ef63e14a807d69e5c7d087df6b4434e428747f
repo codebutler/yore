@@ -1,0 +1,38 @@
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_ca1b4167c58db2::t_c2b58e88b1bc5a 47,71-73,97,626
+sdk/platform/renderer/skia-editing-proxy.ts
+  s_ca1b4167c58db2::t_a5ff6cd1ba4f42 123-124,131-139,173-174,194-197,242,273
+sdk/platform/renderer/skia-rich-document.ts
+  s_ca1b4167c58db2::t_c2b58e88b1bc5a 186,190-193,195-196,278,536,966-967
+  s_ca1b4167c58db2::t_6aa3438651f17c 184-185,194,202-203
+sdk/platform/renderer/skia-editing-proxy.test.ts
+  s_ca1b4167c58db2::t_e7973570e5c820 163
+sdk/platform/renderer/skia-rich-worker.test.ts
+  s_ca1b4167c58db2::t_e7973570e5c820 21,34-56,58,61-73
+  s_ca1b4167c58db2::t_1abd5ee64cfe2f 57,59-60
+  s_b651f3ce5be8bc::t_55a92ebe881a84 74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "afef63e14a807d69e5c7d087df6b4434e428747f",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ca1b4167c58db2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a0f-0a63-7193-b2a6-2da84001e92e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

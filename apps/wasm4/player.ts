@@ -89,7 +89,10 @@ export class Wasm4Console extends Canvas {
       if (event.kind === "down") this.#keys.add(event.code);
       else this.#keys.delete(event.code);
       this.#syncKeys();
-      return { type: "prevent-default" };
+      // Consume, not just prevent-default: a key the game maps (Numpad4 is
+      // player 3's Left, and reports key "4") must not reach the window's
+      // plain-key commands (Load State is "4").
+      return { type: "consume" };
     });
     this.onPointer((event) => {
       if (!event.primary) return;

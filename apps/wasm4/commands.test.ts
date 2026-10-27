@@ -7,13 +7,14 @@ import { buildWasm4View } from "./view.ts";
 import { createWasm4Driver } from "./wasm4-window.ts";
 
 function build() {
+  const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "wasm4-commands", noTitlebar: true, noResize: true } });
-  const mounted = root.mount(new RecordingRenderer(), "wasm4-commands");
+  const mounted = root.mount(renderer, "wasm4-commands");
   root.own(() => mounted.unmount());
   windowSystem(root).reveal(false);
   const view = buildWasm4View(root);
   createWasm4Driver(view);
-  return { win: root, view };
+  return { win: root, view, renderer };
 }
 
 test("WASM-4 declares its commands, the title list and the toolbar default", () => {
@@ -83,6 +84,32 @@ test("only Open is available until a cartridge is playing", () => {
     "wasm4.clear-disk",
   ])
     expect([id, enabled.includes(id)]).toEqual([id, false]);
+});
+
+test("a key the game maps never reaches the plain-key commands", () => {
+  const { win, view, renderer } = build();
+  const load = win.command("wasm4.load-state")!;
+  load.enabled(true);
+  let runs = 0;
+  load.onRun(() => void runs++);
+  const press = (key: string, code: string) =>
+    renderer.emit({
+      type: "key",
+      id: view.console.id,
+      kind: "down",
+      inText: false,
+      key,
+      code,
+      modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+      repeat: false,
+      composing: false,
+    });
+  // Numpad4 reports key "4" and is player 3's Left: the game keeps it.
+  press("4", "Numpad4");
+  expect(runs).toBe(0);
+  // Digit4 maps to nothing in the game, so the command runs once.
+  press("4", "Digit4");
+  expect(runs).toBe(1);
 });
 
 test("the window keeps its exact body size; the strip is frame chrome", () => {

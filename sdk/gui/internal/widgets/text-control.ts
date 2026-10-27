@@ -59,6 +59,7 @@ export class TextControl extends Widget {
   readonly #commitHandlers: Array<(value: string) => void> = [];
   #commitBaseline = "";
   #dirty = false;
+  #commitPolicyBound = false;
 
   protected constructor(
     kind: "text-field" | "text-area",
@@ -75,6 +76,12 @@ export class TextControl extends Widget {
       this.#dirty = true;
       for (const handler of this.#inputHandlers) handler(event.value);
     });
+  }
+
+  #bindCommitPolicy(kind: "text-field" | "text-area"): void {
+    if (this.#commitPolicyBound) return;
+    this.#commitPolicyBound = true;
+    this.#commitBaseline = this.getValue();
     this.onFocusEvent((event) => {
       if (event.focused) {
         this.#commitBaseline = this.getValue();
@@ -283,6 +290,7 @@ export class TextControl extends Widget {
 
   /** The field's changed value was committed by Enter or loss of focus. */
   onCommit(handler: (value: string) => void): this {
+    this.#bindCommitPolicy(this.kind === "text-field" ? "text-field" : "text-area");
     this.#commitHandlers.push(handler);
     return this;
   }

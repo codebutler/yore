@@ -128,7 +128,7 @@ export const ListView = defineClass("ListView", {
       },
       t.void,
       "`rows()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.rows(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "rows", signal) {|v| this.rows(v) }\nreturn this', fluent: true },
     ),
     keyAt: method(
       { index: t.num },
@@ -151,7 +151,10 @@ export const ListView = defineClass("ListView", {
       { signal: t.follows(t.oneOf(t.string, t.num)) },
       t.void,
       "`value()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     picking: method(
       { on: t.bool },
@@ -171,7 +174,7 @@ export const ListView = defineClass("ListView", {
     }),
     getEmpty: method({}, t.string, "The text shown when there are no items."),
     bindEmpty: method({ signal: t.follows(t.string) }, t.void, "`empty()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this",
+      wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
       fluent: true,
     }),
     options: method(

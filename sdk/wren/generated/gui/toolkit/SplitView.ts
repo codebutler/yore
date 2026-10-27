@@ -71,7 +71,7 @@ export const SplitView = defineClass("SplitView", {
     ),
     isShowA: method({}, t.bool, "Whether pane A shows."),
     bindShowA: method({ signal: t.follows(t.bool) }, t.void, "`showA()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.showA(v) }\nreturn this",
+      wren: 'Signal.bind_(this, "showA", signal) {|v| this.showA(v) }\nreturn this',
       fluent: true,
     }),
     showB: method(
@@ -82,7 +82,7 @@ export const SplitView = defineClass("SplitView", {
     ),
     isShowB: method({}, t.bool, "Whether pane B shows."),
     bindShowB: method({ signal: t.follows(t.bool) }, t.void, "`showB()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.showB(v) }\nreturn this",
+      wren: 'Signal.bind_(this, "showB", signal) {|v| this.showB(v) }\nreturn this',
       fluent: true,
     }),
     position: method(

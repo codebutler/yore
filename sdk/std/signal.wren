@@ -221,8 +221,14 @@ class Signal(of T) {
   }
 
   // A widget property following a signal (or a Fn): `label.bindText(s)`.
-  static bind_(widget, source, apply) {
-    effect { apply.call(source is Fn ? source.call() : source.value) }
+  // One bind per (widget, property): binding again moves the property to the
+  // new source and stops following the old one, as in TypeScript.
+  static bind_(widget, key, source, apply) {
+    if (__binds == null) __binds = {}
+    var id = "%(widget.id_)/%(key)"
+    var earlier = __binds[id]
+    if (earlier != null) earlier.call()
+    __binds[id] = effect { apply.call(source is Fn ? source.call() : source.value) }
     return widget
   }
 

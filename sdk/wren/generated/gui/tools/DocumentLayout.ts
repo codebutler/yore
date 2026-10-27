@@ -91,7 +91,7 @@ export const DocumentLayout = defineClass("DocumentLayout", {
       },
       t.void,
       "Follows a signal of the tab records (see `tabs`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.tabs(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "tabs", signal) {|v| this.tabs(v) }\nreturn this', fluent: true },
     ),
     activeTab: method(
       { id: t.optional(t.string) },
@@ -104,7 +104,10 @@ export const DocumentLayout = defineClass("DocumentLayout", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the focused group's tab (see `activeTab`); the layout writes it back when the user activates a tab or one closes.",
-      { wren: "Signal.bind_(this, signal) {|v| this.activeTab(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "activeTab", signal) {|v| this.activeTab(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     paneContent: method(
       { id: t.string, widget: t.handle(Widget) },

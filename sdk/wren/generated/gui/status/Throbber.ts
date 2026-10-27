@@ -32,7 +32,10 @@ export const Throbber = defineClass("Throbber", {
       { signal: t.follows(t.bool) },
       t.void,
       "`loading()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.loading(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "loading", signal) {|v| this.loading(v) }\nreturn this',
+        fluent: true,
+      },
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

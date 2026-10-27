@@ -109,7 +109,7 @@ export const Menu = defineClass("Menu", {
       { signal: t.follows(t.string) },
       t.void,
       "`text()` that follows a signal (for as long as the code that made the item lives — a view's bindings end with the view).",
-      { wren: "Signal.bind_(this, signal) {|v| this.text(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "text", signal) {|v| this.text(v) }\nreturn this', fluent: true },
     ),
     checked: method({ value: t.bool }, t.void, "Shows or clears the item's check mark.", {
       fluent: true,
@@ -120,7 +120,10 @@ export const Menu = defineClass("Menu", {
       { signal: t.follows(t.bool) },
       t.void,
       "`checked()` that follows a signal: an open menu shows the change.",
-      { wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "checked", signal) {|v| this.checked(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     indicator: method(
       { value: t.optional(t.enum(["check", "radio"])) },
@@ -148,7 +151,10 @@ export const Menu = defineClass("Menu", {
       { signal: t.follows(t.bool) },
       t.void,
       "`enabled()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.enabled(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "enabled", signal) {|v| this.enabled(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     visible: method(
       { value: t.bool },
@@ -161,7 +167,10 @@ export const Menu = defineClass("Menu", {
       { signal: t.follows(t.bool) },
       t.void,
       "`visible()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.visible(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "visible", signal) {|v| this.visible(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     icon: method(
       { name: t.optional(t.string) },

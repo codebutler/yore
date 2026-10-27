@@ -88,7 +88,10 @@ export const Sidebar = defineClass("Sidebar", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no rows (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     value: method(
       { value: t.optional(t.string) },
@@ -98,7 +101,7 @@ export const Sidebar = defineClass("Sidebar", {
     ),
     getValue: method({}, t.optional(t.string), "The picked row's id, or null."),
     bindValue: method({ signal: t.follows(t.string) }, t.void, "`value()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
+      wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
       fluent: true,
     }),
     linkValue: method(

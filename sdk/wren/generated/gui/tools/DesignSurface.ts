@@ -118,7 +118,10 @@ export const DesignSurface = defineClass("DesignSurface", {
       { signal: t.follows(t.record({ width: t.num, height: t.num }, "DesignSize")) },
       t.void,
       "Follows a signal of the artboard's size (see `surfaceSize`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.surfaceSize(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "surfaceSize", signal) {|v| this.surfaceSize(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     grid: method(
       { step: t.num },
@@ -150,7 +153,10 @@ export const DesignSurface = defineClass("DesignSurface", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no items (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     designItems: method(
       {
@@ -255,7 +261,10 @@ export const DesignSurface = defineClass("DesignSurface", {
       },
       t.void,
       "Follows a signal of the items (see `designItems`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.designItems(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "designItems", signal) {|v| this.designItems(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     itemContent: method(
       { id: t.string, widget: t.handle(Widget) },
@@ -297,7 +306,10 @@ export const DesignSurface = defineClass("DesignSurface", {
       { signal: t.follows(t.list(t.string)) },
       t.void,
       "Follows a signal of the selection (see `selection`). Pair it with `onSelectionChange` to keep the signal following the user.",
-      { wren: "Signal.bind_(this, signal) {|v| this.selection(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "selection", signal) {|v| this.selection(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     tool: method(
       {
@@ -330,7 +342,7 @@ export const DesignSurface = defineClass("DesignSurface", {
       },
       t.void,
       "Follows a signal of the tool (see `tool`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.tool(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "tool", signal) {|v| this.tool(v) }\nreturn this', fluent: true },
     ),
     createAt: method(
       { token: t.string, clientX: t.num, clientY: t.num },

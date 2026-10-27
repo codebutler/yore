@@ -151,7 +151,10 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no properties (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bindSections: method(
       {
@@ -248,7 +251,10 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       },
       t.void,
       "Follows a signal of sections (see `sections`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.sections(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "sections", signal) {|v| this.sections(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     values: method(
       { values: t.map(t.oneOf(t.string, t.num, t.bool)) },
@@ -260,7 +266,10 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { signal: t.follows(t.map(t.oneOf(t.string, t.num, t.bool))) },
       t.void,
       "Follows a signal of values (see `values`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.values(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "values", signal) {|v| this.values(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     defaults: method(
       { values: t.optional(t.map(t.oneOf(t.string, t.num, t.bool))) },
@@ -272,7 +281,10 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { signal: t.follows(t.map(t.oneOf(t.string, t.num, t.bool))) },
       t.void,
       "Follows a signal of defaults (see `defaults`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.defaults(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "defaults", signal) {|v| this.defaults(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bound: method(
       {
@@ -300,7 +312,10 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       },
       t.void,
       "Follows a signal of bindings (see `bound`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.bound(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "bound", signal) {|v| this.bound(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     editFormula: method(
       { key: t.string, typed: t.optional(t.string), preferCustom: t.optional(t.bool) },
@@ -323,7 +338,10 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { signal: t.follows(t.list(t.string)) },
       t.void,
       "Follows a signal of mixed keys (see `mixed`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.mixed(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "mixed", signal) {|v| this.mixed(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     selectedKey: method(
       { key: t.optional(t.string) },
@@ -336,7 +354,10 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the selected key (see `selectedKey`). Pair it with `onSelect` to keep the signal following the user.",
-      { wren: "Signal.bind_(this, signal) {|v| this.selectedKey(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "selectedKey", signal) {|v| this.selectedKey(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     isCollapsed: method({ sectionId: t.string }, t.bool, "Whether a category is collapsed."),
     setCollapsed: method(

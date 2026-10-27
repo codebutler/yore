@@ -313,7 +313,7 @@ export const Window = defineClass("Window", {
       t.void,
       "`toolbarVisible()` that follows a signal: the toolbar shows while it reads true.",
       {
-        wren: "Signal.bind_(this, signal) {|v| this.toolbarVisible(v) }\nreturn this",
+        wren: 'Signal.bind_(this, "toolbarVisible", signal) {|v| this.toolbarVisible(v) }\nreturn this',
         fluent: true,
       },
     ),

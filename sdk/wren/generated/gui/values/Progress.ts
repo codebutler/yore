@@ -53,7 +53,10 @@ export const Progress = defineClass("Progress", {
       { signal: t.follows(t.num) },
       t.void,
       "Follows a signal with how much is done.",
-      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     chunky: method({}, t.void, "Draws the bar as chunky blocks.", { fluent: true }),
     fraction: method(

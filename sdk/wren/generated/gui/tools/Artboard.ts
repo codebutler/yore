@@ -64,7 +64,10 @@ export const Artboard = defineClass("Artboard", {
       { signal: t.follows(t.record({ width: t.num, height: t.num }, "ArtboardSize")) },
       t.void,
       "Follows a signal with the surface's size.",
-      { wren: "Signal.bind_(this, signal) {|v| this.surfaceSize(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "surfaceSize", signal) {|v| this.surfaceSize(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     surfaceMargin: method(
       { px: t.num },
@@ -92,7 +95,7 @@ export const Artboard = defineClass("Artboard", {
       t.void,
       "Follows a signal with the surface's decoration (`surfaceInsets`).",
       {
-        wren: "Signal.bind_(this, signal) {|v| this.surfaceInsets(v) }\nreturn this",
+        wren: 'Signal.bind_(this, "surfaceInsets", signal) {|v| this.surfaceInsets(v) }\nreturn this',
         fluent: true,
       },
     ),

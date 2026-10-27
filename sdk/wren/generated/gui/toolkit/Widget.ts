@@ -248,7 +248,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       '`text()` that follows a signal: `bindText(computed(() => [run(n).bold(), " left"]))`.',
-      { wren: "Signal.bind_(this, signal) {|v| this.text(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "text", signal) {|v| this.text(v) }\nreturn this', fluent: true },
     ),
     tooltip: method(
       { value: t.string },
@@ -310,7 +310,7 @@ export const Widget = defineClass("Widget", {
       t.void,
       "Follows a signal with the standard editing commands this widget performs.",
       {
-        wren: "Signal.bind_(this, signal) {|v| this.editOperations(v) }\nreturn this",
+        wren: 'Signal.bind_(this, "editOperations", signal) {|v| this.editOperations(v) }\nreturn this',
         fluent: true,
       },
     ),
@@ -318,7 +318,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal with the widget's tooltip.",
-      { wren: "Signal.bind_(this, signal) {|v| this.tooltip(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "tooltip", signal) {|v| this.tooltip(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     ariaLabel: method(
       { value: t.string },
@@ -413,7 +416,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether screen readers hear the widget as checked.",
-      { wren: "Signal.bind_(this, signal) {|v| this.checkedState(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "checkedState", signal) {|v| this.checkedState(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     flexRow: method(
       {},
@@ -549,7 +555,10 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Follows a signal with how the width is decided.",
-      { wren: "Signal.bind_(this, signal) {|v| this.widthSizing(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "widthSizing", signal) {|v| this.widthSizing(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bindHeightSizing: method(
       {
@@ -571,7 +580,10 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Follows a signal with how the height is decided.",
-      { wren: "Signal.bind_(this, signal) {|v| this.heightSizing(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "heightSizing", signal) {|v| this.heightSizing(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     grow: method(
       { value: t.optional(t.num) },
@@ -685,7 +697,7 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "Follows a signal with the width.",
-      { wren: "Signal.bind_(this, signal) {|v| this.w(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "w", signal) {|v| this.w(v) }\nreturn this', fluent: true },
     ),
     wFull: method({}, t.void, "Makes the widget as wide as its container.", { fluent: true }),
     hFull: method({}, t.void, "Makes the widget as tall as its container.", { fluent: true }),
@@ -889,7 +901,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.list(t.value(Length))) },
       t.void,
       "Follows a signal with the grid's column widths.",
-      { wren: "Signal.bind_(this, signal) {|v| this.gridTracks(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "gridTracks", signal) {|v| this.gridTracks(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     gridRows: method(
       { tracks: t.list(t.value(Length)) },
@@ -1028,7 +1043,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.value(Color)) },
       t.void,
       "Follows a signal with the right border's colour (null: none).",
-      { wren: "Signal.bind_(this, signal) {|v| this.borderRight(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "borderRight", signal) {|v| this.borderRight(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     borderBottom: method(
       {
@@ -1115,7 +1133,10 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Follows a signal with the box's shadows.",
-      { wren: "Signal.bind_(this, signal) {|v| this.shadows(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "shadows", signal) {|v| this.shadows(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     translate: method(
       { x: t.oneOf(t.num, t.value(Length)), y: t.oneOf(t.num, t.value(Length)) },
@@ -1256,7 +1277,7 @@ export const Widget = defineClass("Widget", {
       t.void,
       "Follows a signal with whether the background pulses (see `backgroundPulse`).",
       {
-        wren: "Signal.bind_(this, signal) {|v| this.backgroundPulse(v) }\nreturn this",
+        wren: 'Signal.bind_(this, "backgroundPulse", signal) {|v| this.backgroundPulse(v) }\nreturn this',
         fluent: true,
       },
     ),
@@ -1320,7 +1341,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.enum(["light", "dark"])) },
       t.void,
       "Follows a signal with the colour scheme the widget paints in (see `colorScheme`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.colorScheme(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "colorScheme", signal) {|v| this.colorScheme(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     visibility: method(
       { value: t.enum(["visible", "hidden"]) },
@@ -1365,7 +1389,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.num) },
       t.void,
       "Follows a signal with how opaque the widget is.",
-      { wren: "Signal.bind_(this, signal) {|v| this.opacity(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "opacity", signal) {|v| this.opacity(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     brightness: method(
       { value: t.num },
@@ -1377,7 +1404,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.num) },
       t.void,
       "Follows a signal with the brightness.",
-      { wren: "Signal.bind_(this, signal) {|v| this.brightness(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "brightness", signal) {|v| this.brightness(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     backdropBlur: method(
       { value: t.num },
@@ -1389,13 +1419,19 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.value(Color)) },
       t.void,
       "Follows a signal with the background colour.",
-      { wren: "Signal.bind_(this, signal) {|v| this.background(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "background", signal) {|v| this.background(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bindForeground: method(
       { signal: t.follows(t.value(Color)) },
       t.void,
       "Follows a signal with the text colour.",
-      { wren: "Signal.bind_(this, signal) {|v| this.foreground(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "foreground", signal) {|v| this.foreground(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     size: method(
       { value: t.oneOf(t.literals(t.string, ["inherit"]), t.num, t.value(Length)) },
@@ -1413,7 +1449,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.oneOf(t.enum(["normal", "bold", "medium"]), t.num)) },
       t.void,
       "Follows a signal with the text weight.",
-      { wren: "Signal.bind_(this, signal) {|v| this.weight(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "weight", signal) {|v| this.weight(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     uiFont: method({}, t.void, "Sets the text in the desktop's UI face.", { fluent: true }),
     mono: method(
@@ -1536,7 +1575,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "`selected()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.selected(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "selected", signal) {|v| this.selected(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     pressed: method(
       { on: t.optional(t.bool) },
@@ -1549,7 +1591,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "`pressed()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.pressed(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "pressed", signal) {|v| this.pressed(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     focusStyle: method(
       { style: t.handle(Style) },
@@ -1614,7 +1659,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the text is underlined.",
-      { wren: "Signal.bind_(this, signal) {|v| this.underline(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "underline", signal) {|v| this.underline(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     wrapAnywhere: method({}, t.void, "Lets the text wrap inside any word when it must.", {
       fluent: true,
@@ -1629,7 +1677,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the text is italic.",
-      { wren: "Signal.bind_(this, signal) {|v| this.italic(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "italic", signal) {|v| this.italic(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     cursor: method(
       {
@@ -1763,7 +1814,7 @@ export const Widget = defineClass("Widget", {
       t.void,
       "Follows a signal with whether the widget takes presses.",
       {
-        wren: "Signal.bind_(this, signal) {|v| this.pointerEnabled(v) }\nreturn this",
+        wren: 'Signal.bind_(this, "pointerEnabled", signal) {|v| this.pointerEnabled(v) }\nreturn this',
         fluent: true,
       },
     ),
@@ -1777,19 +1828,28 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget hears presses outside it.",
-      { wren: "Signal.bind_(this, signal) {|v| this.outsidePress(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "outsidePress", signal) {|v| this.outsidePress(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bindVisible: method(
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget shows (true) or is hidden.",
-      { wren: "Signal.bind_(this, signal) {|v| this.visible(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "visible", signal) {|v| this.visible(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bindHidden: method(
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget is hidden.",
-      { wren: "Signal.bind_(this, signal) {|v| this.hidden(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "hidden", signal) {|v| this.hidden(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     hidden: method(
       { value: t.optional(t.bool) },
@@ -1847,7 +1907,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget is inert (see `inert`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.inert(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "inert", signal) {|v| this.inert(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     enabled: method(
       { value: t.optional(t.bool) },
@@ -1868,7 +1931,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget is enabled.",
-      { wren: "Signal.bind_(this, signal) {|v| this.enabled(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "enabled", signal) {|v| this.enabled(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     tag: method(
       { value: t.any },

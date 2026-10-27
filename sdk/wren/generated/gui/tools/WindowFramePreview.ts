@@ -61,7 +61,7 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
       },
       t.void,
       "Follows a signal with the chrome to draw (`look`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.look(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "look", signal) {|v| this.look(v) }\nreturn this', fluent: true },
     ),
     clientSize: method(
       { size: t.record({ width: t.num, height: t.num }, "WindowFrameClientSize") },
@@ -73,7 +73,10 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
       { signal: t.follows(t.record({ width: t.num, height: t.num }, "WindowFrameClientSize")) },
       t.void,
       "Follows a signal with the client box's size (`clientSize`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.clientSize(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "clientSize", signal) {|v| this.clientSize(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     getInsets: method(
       {},

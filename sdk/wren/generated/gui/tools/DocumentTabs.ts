@@ -93,7 +93,7 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       },
       t.void,
       "Follows a signal of the tab list (see `tabs`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.tabs(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "tabs", signal) {|v| this.tabs(v) }\nreturn this', fluent: true },
     ),
     activeTab: method(
       { id: t.optional(t.string) },
@@ -106,7 +106,10 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the tab in front (see `activeTab`). Pair it with `onActivate` to keep the signal following the user.",
-      { wren: "Signal.bind_(this, signal) {|v| this.activeTab(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "activeTab", signal) {|v| this.activeTab(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     paneContent: method(
       { id: t.string, widget: t.handle(Widget) },
@@ -125,7 +128,10 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no tabs (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     emptyState: method(
       { widget: t.handle(Widget) },

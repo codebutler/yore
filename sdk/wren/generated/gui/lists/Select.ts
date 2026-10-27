@@ -102,7 +102,10 @@ export const Select = defineClass("Select", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the disclosure chevron shows.",
-      { wren: "Signal.bind_(this, signal) {|v| this.caretVisible(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "caretVisible", signal) {|v| this.caretVisible(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     popupStyle: method(
       { value: t.enum(["select", "context"]) },
@@ -147,7 +150,10 @@ export const Select = defineClass("Select", {
       },
       t.void,
       "Follows a signal with the entries the list offers.",
-      { wren: "Signal.bind_(this, signal) {|v| this.entries(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "entries", signal) {|v| this.entries(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     value: method({ value: t.string }, t.void, "Picks the option with this value.", {
       fluent: true,
@@ -157,7 +163,10 @@ export const Select = defineClass("Select", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal with the picked option.",
-      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     getValue: method({}, t.string, "The picked option's value."),
     options: method(

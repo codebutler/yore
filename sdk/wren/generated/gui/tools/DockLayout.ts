@@ -143,7 +143,10 @@ export const DockLayout = defineClass("DockLayout", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no panels (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     panelContent: method(
       { id: t.string, widget: t.handle(Widget) },

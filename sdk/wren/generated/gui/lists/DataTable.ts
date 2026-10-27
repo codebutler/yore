@@ -37,7 +37,10 @@ export const DataTable = defineClass("DataTable", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no rows (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     columns: method(
       {
@@ -99,7 +102,7 @@ export const DataTable = defineClass("DataTable", {
       },
       t.void,
       "`data()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.data(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "data", signal) {|v| this.data(v) }\nreturn this', fluent: true },
     ),
     persist: method(
       { key: t.string },

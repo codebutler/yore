@@ -31,7 +31,10 @@ export const CheckControl = defineClass("CheckControl", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether it is on.",
-      { wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "checked", signal) {|v| this.checked(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     linkChecked: method(
       { cell: t.cell(t.bool) },

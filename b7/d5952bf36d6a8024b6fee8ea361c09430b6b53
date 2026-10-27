@@ -1,0 +1,93 @@
+sdk/system/apps/internal/app-runtime.ts
+  s_bc36baa8c3f452::t_509109ba043dfd 1194-1203,1221,1225
+  s_bc36baa8c3f452::t_3aae76e2b4f84f 5-6,1118-1122,1178-1185,1187-1193,1204-1210,1212-1220,1222-1224,1226-1248,1252-1253
+  s_bc36baa8c3f452::t_34912690d40847 1211
+  s_bc36baa8c3f452::t_49d7d48e18fb7e 1254
+  s_bc36baa8c3f452::t_7e8d498f75013d 1186,1249-1251
+  s_bc36baa8c3f452::t_169caf43bf4934 1406-1411
+sdk/system/apps/internal/worker/app-worker-runtime.test.ts
+  s_bc36baa8c3f452::t_fbad714b4b1070 228,230-237,239,272-275
+  s_bc36baa8c3f452::t_6497af37524ff7 238
+  s_bc36baa8c3f452::t_2e26ff89fcc1d6 133,141
+  s_bc36baa8c3f452::t_2d03b8eba43785 121-132,134-140,142-148,203-206
+  s_bc36baa8c3f452::t_a8433ca5411f49 207,209-218,224-227
+  s_bc36baa8c3f452::t_d3181d798a4f1e 160-170,172-182
+  s_bc36baa8c3f452::t_abe9a3b48e70c9 155-158,188-207
+  s_bc36baa8c3f452::t_f92e25130109d2 15,149-154,208,219-223,229,240-244
+  s_bc36baa8c3f452::t_b3ab180d4d6c2c 171
+  s_bc36baa8c3f452::t_fbb71604494c49 16,25,32
+  s_a703a116a488d7::t_f5c68b085c2192 159
+apps/glyphs/view.ts
+  s_bc36baa8c3f452::t_b604858674bcf5 73-75,351,356-357
+  s_bc36baa8c3f452::t_4d17dd7f05e13f 88-94,217
+sdk/system/apps/internal/worker/app-worker-hang.fixture.ts
+  s_bc36baa8c3f452::t_6497af37524ff7 1-5
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_bc36baa8c3f452::t_2e26ff89fcc1d6 13-16
+  s_bc36baa8c3f452::t_a2b76fb65a6525 12,17
+  s_bc36baa8c3f452::t_b6d936292abee8 19-31
+shell/dev-hmr.ts
+  s_bc36baa8c3f452::t_7a9ba899cbe694 11-13,15,22
+  s_bc36baa8c3f452::t_97d4425b9c7e78 14
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_248349ad8281a4 500-507
+  s_bc36baa8c3f452::t_0c7d8886923297 740-743,745-749,752,754,756,766,769,771-775,777-778,782-784,796-798,802
+  s_bc36baa8c3f452::t_d2620f18f8b7d9 662-664
+  s_bc36baa8c3f452::t_d7167507cedd67 28,73-75,122,124-125
+  s_bc36baa8c3f452::t_a2b76fb65a6525 123,225,355-356,366-367,370,400,738-739,744,753,755,767-768,770,776
+  s_bc36baa8c3f452::t_4a650da9cc1dd9 357,362,368-369,371-374
+  s_bc36baa8c3f452::t_bd4813f3903b0b 447,452,456-457,459-462,473,600
+  s_bc36baa8c3f452::t_9a763f56281bf1 221-224,226-227,233
+  s_bc36baa8c3f452::t_5e9d2e35ec8dd3 395-399,401-405
+  s_bc36baa8c3f452::t_9a140c60c299b8 375,532,573-588,599
+  s_bc36baa8c3f452::t_cda577ec12462e 376
+  s_bc36baa8c3f452::t_2e9a06a4c56817 126-127
+  s_bc36baa8c3f452::t_95d0f6a29f4379 228-229,387-394,408,589-598,732-734,750,779-781
+  s_bc36baa8c3f452::t_972f9448d27fed 751
+shell/dev-hmr-client.ts
+  s_bc36baa8c3f452::t_7a9ba899cbe694 22
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_f63dd2c1548ce1 1142-1149,1156-1177
+  s_bc36baa8c3f452::t_1f63d5fd84fb33 629-639,645-646,652-655,973-977
+  s_bc36baa8c3f452::t_bb70737930b60c 1093-1132
+  s_bc36baa8c3f452::t_9f8779e3b81a11 804-867
+  s_bc36baa8c3f452::t_f9ab9ca74fa28c 1150-1155
+blog/2026-10-27-worker-handoff-without-a-blank-frame.md
+  s_bc36baa8c3f452::t_baa502449b9cf6 28-29
+  s_bc36baa8c3f452::t_6fdcf00aa9bf69 1-27,30-90
+apps/glyphs/index.ts
+  s_bc36baa8c3f452::t_b604858674bcf5 28-31
+scripts/measure-app-worker-tips.js
+  s_bc36baa8c3f452::t_e3b04eb90caa79 1-34,45-141,145-186
+  s_bc36baa8c3f452::t_760c3e9b93c4bb 35-44
+  s_bc36baa8c3f452::t_0cbcccf82c223c 142-144
+sdk/system/apps/internal/worker/app-worker-delayed.fixture.ts
+  s_bc36baa8c3f452::t_b6d936292abee8 1-11,13-15
+  s_bc36baa8c3f452::t_d3181d798a4f1e 12
+sdk/system/apps/internal/worker/app-worker-onclose.fixture.ts
+  s_bc36baa8c3f452::t_fbb71604494c49 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b7d5952bf36d6a8024b6fee8ea361c09430b6b53",
+  "prompts": {},
+  "sessions": {
+    "s_a703a116a488d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "556edeb6-9cb0-4556-907c-cce598ee6735",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

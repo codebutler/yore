@@ -99,49 +99,67 @@ export type SheetStructureKind = RefShift["kind"];
 
 // The four commands, in toolbar order, with the keyboard shortcut each one
 // answers to: Ctrl/⌘+Alt+= inserts a row, Ctrl/⌘+Alt+- deletes one, and
-// Shift makes either a column.
+// Shift makes either a column. `chord` is the command's chord (hint and
+// palette); `code` is the physical key the grid matches, because Alt/Option
+// changes the produced character on a Mac and Shift changes `=` to `+`.
 export const STRUCTURE_COMMANDS: ReadonlyArray<{
+  readonly id: string;
+  readonly label: string;
   readonly axis: SheetAxis;
   readonly kind: SheetStructureKind;
   readonly icon: string;
-  readonly tooltip: string;
-  readonly shortcut: string;
+  readonly chord: string;
+  readonly code: "Equal" | "Minus";
 }> = [
-  { axis: "row", kind: "insert", icon: "add-row", tooltip: "Insert row", shortcut: "Ctrl+Alt+=" },
   {
+    id: "sheet.insert-row",
+    label: "Insert Row",
+    axis: "row",
+    kind: "insert",
+    icon: "add-row",
+    chord: "mod+alt+=",
+    code: "Equal",
+  },
+  {
+    id: "sheet.insert-column",
+    label: "Insert Column",
     axis: "col",
     kind: "insert",
     icon: "add-col",
-    tooltip: "Insert column",
-    shortcut: "Ctrl+Alt+Shift+=",
+    chord: "mod+alt+shift+=",
+    code: "Equal",
   },
   {
+    id: "sheet.delete-row",
+    label: "Delete Row",
     axis: "row",
     kind: "delete",
     icon: "delete-row",
-    tooltip: "Delete row",
-    shortcut: "Ctrl+Alt+-",
+    chord: "mod+alt+-",
+    code: "Minus",
   },
   {
+    id: "sheet.delete-column",
+    label: "Delete Column",
     axis: "col",
     kind: "delete",
     icon: "delete-col",
-    tooltip: "Delete column",
-    shortcut: "Ctrl+Alt+Shift+-",
+    chord: "mod+alt+shift+-",
+    code: "Minus",
   },
 ];
 
 /** The structure command a key stroke asks for, or null. Matched on the
- *  physical key (`code`) because Alt/Option changes `key` on a Mac. */
+ *  physical key (`code`) because Alt/Option changes `key` on a Mac and Shift
+ *  changes `=` to `+`, so the command's chord alone cannot name it. */
 export function structureShortcut(key: {
   readonly code: string;
   readonly ctrl: boolean;
   readonly meta: boolean;
   readonly alt: boolean;
   readonly shift: boolean;
-}): readonly [SheetAxis, SheetStructureKind] | null {
+}): (typeof STRUCTURE_COMMANDS)[number] | null {
   if (!(key.ctrl || key.meta) || !key.alt) return null;
-  const kind = key.code === "Equal" ? "insert" : key.code === "Minus" ? "delete" : null;
-  if (!kind) return null;
-  return [key.shift ? "col" : "row", kind];
+  const axis = key.shift ? "col" : "row";
+  return STRUCTURE_COMMANDS.find((c) => c.code === key.code && c.axis === axis) ?? null;
 }

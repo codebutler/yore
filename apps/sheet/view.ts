@@ -1,21 +1,23 @@
-// Sheet body view — the toolkit window for ONE sheet window: the read-only
-// banner, the format yore-toolbar (cell-ref readout + bold/italic + align + number
-// formats + the row/column insert-delete cluster + FancyText/Clipart), the
-// formula bar (an `fx` label + `Input`), the Sheet widget, and the yore-statusbar
-// (summary + path + collab chip). Cell/selection/edit/fill/resize/image logic
-// lives in the Sheet widget and the application policy driver.
+// Sheet body view — the toolkit window for ONE sheet window: the window's
+// commands (Format, Structure, Insert, Share) with their title list, the
+// toolbar slot (cell-ref readout + bold/italic + align + number formats + the
+// row/column insert-delete cluster + FancyText/Clipart, all offered to
+// Customize Toolbar…), the read-only banner, the formula bar (an `fx` label +
+// `Input`), the Sheet widget, and the yore-statusbar (summary + path + collab
+// chip). Cell/selection/edit/fill/resize/image logic lives in the Sheet widget
+// and the application policy driver.
 // Zero app CSS in the view: fluent widget styles only.
 
 import {
   Input,
   Sheet,
-  Toolbar,
-  ToolbarSeparator,
+  ToolbarItem,
   Spacer,
   StatusBar,
   ShareStatus,
   signal,
   computed,
+  effect,
   accentColor,
   foregroundColor,
   transparentColor as transparent,
@@ -23,28 +25,29 @@ import {
   type ShareStatusInfo,
   type Window,
   Box,
-  Style,
   Text,
-  Button,
 } from "../../sdk/gui/toolkit.ts";
+import { Command } from "../../sdk/gui/commands.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import { STRUCTURE_COMMANDS, type SheetAxis, type SheetStructureKind } from "./structure.ts";
 
-// Style/format buttons: [id, glyph, tooltip]. `id` is both the dispatch command
-// (→ opts.onCmd) and the active-state key the driver reflects via setActiveButtons.
-const STYLE_CMDS: Array<[string, string, string]> = [
-  ["bold", "bold-solid", "Bold"],
-  ["italic", "italics-solid", "Italic"],
+// Style/format commands: [id, dispatch key, label, glyph]. `key` is both the
+// dispatch command (→ opts.onCmd) and the active-state key the driver reflects
+// via setActiveButtons.
+const STYLE_CMDS: Array<[string, string, string, string]> = [
+  ["sheet.bold", "bold", "Bold", "bold-solid"],
+  ["sheet.italic", "italic", "Italic", "italics-solid"],
 ];
-const ALIGN_CMDS: Array<[string, string, string]> = [
-  ["alignLeft", "text-align-left", "Align left"],
-  ["alignCenter", "text-align-center", "Align center"],
-  ["alignRight", "text-align-right", "Align right"],
+const ALIGN_CMDS: Array<[string, string, string, string]> = [
+  ["sheet.align-left", "alignLeft", "Align Left", "text-align-left"],
+  ["sheet.align-center", "alignCenter", "Align Center", "text-align-center"],
+  ["sheet.align-right", "alignRight", "Align Right", "text-align-right"],
 ];
 // Number formats: dispatch → opts.onFmt(fmt); active key is `fmt:<fmt>`.
-const FMT_CMDS: Array<[string, string, string]> = [
-  ["number", "hash", "Number"],
-  ["currency", "dollar", "Currency"],
-  ["percent", "percent", "Percent"],
+const FMT_CMDS: Array<[string, string, string, string]> = [
+  ["sheet.format-number", "number", "Number", "hash"],
+  ["sheet.format-currency", "currency", "Currency", "dollar"],
+  ["sheet.format-percent", "percent", "Percent", "percent"],
 ];
 
 export interface SheetViewOpts {
@@ -56,6 +59,10 @@ export interface SheetViewOpts {
   onStructure: (axis: SheetAxis, kind: SheetStructureKind) => void;
   onClipart: () => void;
   onFancyText: () => void;
+  /** Starts or stops sharing the document. */
+  onShare: () => void;
+  /** Whether this window may start a share (a joining peer's cannot). */
+  canShare: boolean;
   onShareStatusClick: () => void;
 }
 
@@ -66,40 +73,80 @@ export interface SheetViewHandle {
   /** The active cell's A1 ref, shown in the cell-ref readout. */
   setCellRef(ref: string): void;
   /** Reflect the active cell's toggled styles/format (ids: cmd names +
-   *  `fmt:<fmt>`) as pressed toolbar buttons. */
+   *  `fmt:<fmt>`) as checked commands. */
   setActiveButtons(ids: ReadonlySet<string>): void;
   setStatus(summary: string, path: string): void;
   /** null hides the read-only banner; a string shows it. */
   setBanner(text: string | null): void;
-  /** Enable/disable every toolbar button (read-only ⇒ disabled). */
-  setEnabled(on: boolean): void;
+  /** Whether the document may be edited: read-only disables every command
+   *  that changes it (YoreLink stays available). */
+  setEditable(on: boolean): void;
+  /** Whether the document is being shared (the YoreLink command's label). */
+  setSharing(on: boolean): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
+  /** Releases the view's reactive subscriptions. */
+  dispose(): void;
 }
 
-export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
+function sheetView(window: Window, opts: SheetViewOpts): Omit<SheetViewHandle, "dispose"> {
   const activeButtons = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
-  const buttons: Button[] = [];
+  const editable = signal(true);
+  const sharing = signal(false);
 
-  // A toolbar toggle whose pressed state tracks the active cell's style/format.
-  const toggleButton = (id: string, glyph: string, tip: string, fire: () => void) => {
-    const b = new Button()
-      .look("tool")
-      .icon(glyph)
-      .tooltip(tip)
-      // Match the classic `.sheet-btn[data-active]` highlight (base.css accent .12).
-      .bindSelected(computed(() => activeButtons.get().has(id)))
-      .selectedStyle(new Style().background(accentColor(0.12)))
-      .onClick(fire);
-    buttons.push(b);
-    return b;
-  };
-  const plainButton = (glyph: string, tip: string, fire: () => void) => {
-    const b = new Button().look("tool").icon(glyph).tooltip(tip).onClick(fire);
-    buttons.push(b);
-    return b;
-  };
+  // ── Commands ────────────────────────────────────────────────────────────
+  // Every former toolbar button and the titlebar's YoreLink row is a command.
+  // All but YoreLink change the document, so they follow `editable`. A style
+  // or format command is a toggle checked from the active cell.
+  const editing = (command: Command): Command => command.bindEnabled(editable);
+  const toggle = (
+    [id, , label, glyph]: [string, string, string, string],
+    run: () => void,
+    checkedKey: string,
+  ) =>
+    editing(
+      new Command(id, label)
+        .icon(glyph)
+        .group("Format")
+        .bindChecked(computed(() => activeButtons.get().has(checkedKey)))
+        .onRun(run),
+    );
+  const commands: Command[] = [
+    ...STYLE_CMDS.map((spec) => toggle(spec, () => opts.onCmd(spec[1]), spec[1])),
+    ...ALIGN_CMDS.map((spec) => toggle(spec, () => opts.onCmd(spec[1]), spec[1])),
+    ...FMT_CMDS.map((spec) => toggle(spec, () => opts.onFmt(spec[1]), "fmt:" + spec[1])),
+    ...STRUCTURE_COMMANDS.map(({ id, label, icon, chord, axis, kind }) =>
+      editing(
+        new Command(id, label)
+          .icon(icon)
+          .group("Structure")
+          .shortcut(chord)
+          .onRun(() => opts.onStructure(axis, kind)),
+      ),
+    ),
+    editing(
+      new Command("sheet.fancy-text", "Insert FancyText…")
+        .icon("sparkles")
+        .group("Insert")
+        .onRun(() => opts.onFancyText()),
+    ),
+    editing(
+      new Command("sheet.clipart", "Insert Clipart…")
+        .icon("image")
+        .group("Insert")
+        .onRun(() => opts.onClipart()),
+    ),
+  ];
+  const shareCommand = new Command("sheet.share", "YoreLink…")
+    .icon("handshake")
+    .group("Share")
+    .enabled(opts.canShare)
+    .onRun(() => opts.onShare());
+  effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  for (const command of [...commands, shareCommand]) window.addCommand(command);
+  // The one row the titlebar menu appended.
+  window.titleCommands(["sheet.share"]);
 
   // Cell-ref readout — the classic `.sheet-cellref` face. Flex centers the
   // line box; a fixed height alone leaves the glyphs sitting on the top edge.
@@ -116,27 +163,28 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     .border(accentColor(0.4))
     .size(14);
 
-  const toolbar = new Toolbar().flexWrap("wrap").child(cellRef);
-  toolbar.child(new ToolbarSeparator());
-  toolbar.children(STYLE_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))));
-  toolbar.child(new ToolbarSeparator());
-  toolbar.children(ALIGN_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))));
-  toolbar.child(new ToolbarSeparator());
-  toolbar.children(
-    FMT_CMDS.map(([id, g, t]) => toggleButton("fmt:" + id, g, t, () => opts.onFmt(id))),
+  // The slot: the readout is a toolbar item (a widget, not a command); the
+  // rest is the commands above, in the old toolbar's order.
+  window.addToolbarItem(new ToolbarItem("sheet.cell-ref", "Cell Reference").content(cellRef));
+  window.toolbar(
+    [
+      "sheet.cell-ref",
+      "separator",
+      ...STYLE_CMDS.map(([id]) => id),
+      "separator",
+      ...ALIGN_CMDS.map(([id]) => id),
+      "separator",
+      ...FMT_CMDS.map(([id]) => id),
+      "separator",
+      ...STRUCTURE_COMMANDS.map(({ id }) => id),
+      "separator",
+      "sheet.fancy-text",
+      "sheet.clipart",
+    ],
+    { id: "main" },
   );
-  toolbar.child(new ToolbarSeparator());
-  toolbar.children(
-    STRUCTURE_COMMANDS.map(({ axis, kind, icon, tooltip }) =>
-      plainButton(icon, tooltip, () => opts.onStructure(axis, kind)),
-    ),
-  );
-  toolbar.child(new ToolbarSeparator());
-  toolbar
-    .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
-    .child(plainButton("image", "Insert Clipart", () => opts.onClipart()));
-  // History is not a toolbar button (gui-apps.md's toolbar rule): the
-  // titlebar document menu opens it, like Undo/Redo.
+  // History is not a toolbar button (gui-apps.md's toolbar rule): the title
+  // palette opens it, like Undo/Redo.
 
   // Formula bar: an italic `fx` label + a text field. The driver
   // reads/writes only the field's semantic value, key, and read-only API.
@@ -195,7 +243,7 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     .fill()
     .background(bgWindow())
     .foreground(foregroundColor())
-    .children([banner, toolbar, formulaBar, sheet, statusbar]);
+    .children([banner, formulaBar, sheet, statusbar]);
   return {
     root,
     sheet,
@@ -214,10 +262,13 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
         bannerHidden.set(true);
       }
     },
-    setEnabled: (on) => {
-      for (const b of buttons) b.enabled(on);
-    },
+    setEditable: (on) => editable.set(on),
+    setSharing: (on) => sharing.set(on),
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };
+}
+
+export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
+  return mountView(window, (cx) => sheetView(cx.window, opts));
 }

@@ -11,6 +11,7 @@ import {
   type SheetSelection,
 } from "../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
+import { formatShortcut } from "../../sdk/gui/shortcuts.ts";
 import { createHistory } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
@@ -386,7 +387,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
         .enabled(enabledHistory && !!history?.canRedo())
         .onClick(() => void history?.redo()),
       new Menu().separator(),
-      ...STRUCTURE_COMMANDS.map(({ axis, kind, icon, shortcut }) =>
+      ...STRUCTURE_COMMANDS.map(({ axis, kind, icon, chord }) =>
         new Menu(
           kind === "insert"
             ? axis === "row"
@@ -395,7 +396,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
             : `Delete ${plural(axis === "row" ? rows : cols, axis === "row" ? "row" : "column")}`,
         )
           .icon(icon)
-          .shortcutHint(shortcut ?? null)
+          .shortcutHint(formatShortcut(chord))
           .enabled(!locked)
           .onClick(() => void editStructure(axis, kind)),
       ),
@@ -505,14 +506,14 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   function applyWritability(): void {
     entry.writable = entry.path ? isWritablePath(entry.path) : false;
     entry.view.setBanner(entry.writable ? null : "Read only — this file lives on another machine.");
-    entry.view.setEnabled(entry.writable);
+    entry.view.setEditable(entry.writable);
     formula.readOnly(!entry.writable);
     sheet.editable(entry.writable);
   }
 
   function setPeerEditable(editable: boolean): void {
     entry.writable = editable;
-    entry.view.setEnabled(editable);
+    entry.view.setEditable(editable);
     formula.readOnly(!editable);
     sheet.editable(editable);
   }
@@ -565,9 +566,12 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   });
   sheet.onKeyStroke((key) => {
     if (key.kind !== "down" || key.inText) return;
-    const command = structureShortcut(key);
-    if (!command) return;
-    editStructure(command[0], command[1]);
+    // The chord belongs to the window's command (Alt changes the key on a
+    // Mac, so the grid names it by physical key); running the command is the
+    // one path — the press is consumed so the window does not run it again.
+    const structure = structureShortcut(key);
+    if (!structure) return;
+    entry.win.command(structure.id)?.run();
     return { type: "consume" };
   });
   sheet.onImageAction(applyImageAction);

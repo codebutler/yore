@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
-import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
-import { buildSheetView, type SheetViewOpts } from "./view.ts";
-import { STRUCTURE_COMMANDS, structureShortcut } from "./structure.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
+import { STRUCTURE_COMMANDS, structureShortcut } from "./structure.ts";
+import { createSheetDriver, type SheetEntry } from "./sheet-window.ts";
+import { emptyBody } from "./sheet-model.ts";
 
 function recordingWindow(renderer: RecordingRenderer): Window {
   const root = new Window({ frame: { name: "sheet-test", noTitlebar: true, noResize: true } });
@@ -14,72 +15,80 @@ function recordingWindow(renderer: RecordingRenderer): Window {
   return root;
 }
 
-function descendants(root: WidgetNode): WidgetNode[] {
-  return [root, ...root.childNodes.flatMap(descendants)];
-}
-
-function press(id: WidgetNode["id"]): WidgetEvent {
-  return {
-    type: "press",
-    id,
-    button: 0,
-    clientX: 10,
-    clientY: 10,
-    clickCount: 1,
-    bounds: { left: 0, top: 0, right: 24, bottom: 22, width: 24, height: 22 },
-    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-  };
-}
-
-function recordingOpts(calls: string[]): SheetViewOpts {
+function recordingOpts(calls: string[], over: Partial<SheetViewOpts> = {}): SheetViewOpts {
   return {
     onCmd: (cmd) => calls.push(`cmd:${cmd}`),
     onFmt: (fmt) => calls.push(`fmt:${fmt}`),
     onStructure: (axis, kind) => calls.push(`${kind}:${axis}`),
     onClipart: () => calls.push("clipart"),
     onFancyText: () => calls.push("fancytext"),
-    onShareStatusClick: () => calls.push("share"),
+    onShare: () => calls.push("share"),
+    canShare: true,
+    onShareStatusClick: () => calls.push("share-status"),
+    ...over,
   };
 }
 
 // The four insert/delete buttons shipped wired to `() => {}` (a port of a
 // classic toolbar that never had handlers): they rendered, looked enabled,
-// and did nothing. Every toolbar button must reach the app.
-test("every Sheet toolbar button dispatches to the app", () => {
-  const renderer = new RecordingRenderer();
+// and did nothing. Every command must reach the app.
+test("every Sheet command dispatches to the app", () => {
   const calls: string[] = [];
-  const view = buildSheetView(recordingWindow(renderer), recordingOpts(calls));
-  // The grid's own buttons (an image's Edit/Delete) are the Sheet widget's.
-  const grid = new Set(descendants(view.sheet));
-  const buttons = descendants(view.root).filter(
-    (node) =>
-      node.kind === "button" && typeof node.state.content.tooltip === "string" && !grid.has(node),
-  );
-  expect(buttons.length).toBeGreaterThan(10);
-  for (const button of buttons) {
-    const before = calls.length;
-    renderer.emit(press(button.id));
-    expect({ tooltip: button.state.content.tooltip, dispatched: calls.length > before }).toEqual({
-      tooltip: button.state.content.tooltip,
-      dispatched: true,
-    });
+  const view = buildSheetView(recordingWindow(new RecordingRenderer()), recordingOpts(calls));
+  const expected: Record<string, string> = {
+    "sheet.bold": "cmd:bold",
+    "sheet.italic": "cmd:italic",
+    "sheet.align-left": "cmd:alignLeft",
+    "sheet.align-center": "cmd:alignCenter",
+    "sheet.align-right": "cmd:alignRight",
+    "sheet.format-number": "fmt:number",
+    "sheet.format-currency": "fmt:currency",
+    "sheet.format-percent": "fmt:percent",
+    "sheet.fancy-text": "fancytext",
+    "sheet.clipart": "clipart",
+    "sheet.share": "share",
+  };
+  for (const [id, call] of Object.entries(expected)) {
+    calls.length = 0;
+    expect(view.root.command(id)?.run()).toBe(true);
+    expect({ id, calls: [...calls] }).toEqual({ id, calls: [call] });
   }
+  view.dispose();
 });
 
-test("the insert/delete buttons ask for the matching row/column edit", () => {
-  const renderer = new RecordingRenderer();
+test("the insert/delete commands ask for the matching row/column edit", () => {
   const calls: string[] = [];
-  const view = buildSheetView(recordingWindow(renderer), recordingOpts(calls));
-  const nodes = descendants(view.root);
+  const view = buildSheetView(recordingWindow(new RecordingRenderer()), recordingOpts(calls));
   for (const command of STRUCTURE_COMMANDS) {
-    const button = nodes.find((node) => node.state.content.tooltip === command.tooltip);
-    expect(button).toBeDefined();
-    renderer.emit(press(button!.id));
+    view.root.command(command.id)!.run();
     expect(calls.at(-1)).toBe(`${command.kind}:${command.axis}`);
   }
+  expect(calls).toHaveLength(4);
+  view.dispose();
 });
 
-test("the structure shortcuts map Ctrl/⌘+Alt+=/- (Shift = column)", () => {
+test("a read-only sheet disables every editing command and leaves YoreLink", () => {
+  const calls: string[] = [];
+  const view = buildSheetView(recordingWindow(new RecordingRenderer()), recordingOpts(calls));
+  const editing = view.root.commands().filter((c) => c.id !== "sheet.share");
+  expect(editing.length).toBe(14);
+  expect(editing.every((c) => c.isEnabled())).toBe(true);
+  view.setEditable(false);
+  for (const command of editing) {
+    expect({ id: command.id, enabled: command.isEnabled() }).toEqual({
+      id: command.id,
+      enabled: false,
+    });
+    expect(command.run()).toBe(false);
+  }
+  expect(calls).toEqual([]);
+  expect(view.root.command("sheet.share")?.isEnabled()).toBe(true);
+  view.setEditable(true);
+  expect(view.root.command("sheet.bold")?.isEnabled()).toBe(true);
+  view.dispose();
+});
+
+test("the structure shortcuts map Ctrl/⌘+Alt+=/- (Shift = column) to their commands", () => {
   const key = (code: string, mods: { shift?: boolean; meta?: boolean; alt?: boolean } = {}) => ({
     code,
     ctrl: !mods.meta,
@@ -87,10 +96,97 @@ test("the structure shortcuts map Ctrl/⌘+Alt+=/- (Shift = column)", () => {
     alt: mods.alt ?? true,
     shift: !!mods.shift,
   });
-  expect(structureShortcut(key("Equal"))).toEqual(["row", "insert"]);
-  expect(structureShortcut(key("Equal", { shift: true }))).toEqual(["col", "insert"]);
-  expect(structureShortcut(key("Minus", { meta: true }))).toEqual(["row", "delete"]);
-  expect(structureShortcut(key("Minus", { shift: true }))).toEqual(["col", "delete"]);
+  expect(structureShortcut(key("Equal"))?.id).toBe("sheet.insert-row");
+  expect(structureShortcut(key("Equal", { shift: true }))?.id).toBe("sheet.insert-column");
+  expect(structureShortcut(key("Minus", { meta: true }))?.id).toBe("sheet.delete-row");
+  expect(structureShortcut(key("Minus", { shift: true }))?.id).toBe("sheet.delete-column");
   expect(structureShortcut(key("Equal", { alt: false }))).toBeNull();
   expect(structureShortcut(key("KeyA"))).toBeNull();
+});
+
+/** A sheet window with the real driver wired, as the lifecycle builds it. */
+async function withDriver(renderer: RecordingRenderer, calls: string[]): Promise<SheetViewHandle> {
+  const view = buildSheetView(recordingWindow(renderer), recordingOpts(calls));
+  const entry: SheetEntry = {
+    win: view.root,
+    view,
+    driver: null,
+    id: null,
+    path: null,
+    history: null,
+    saveTimer: null,
+    writable: true,
+    isPeer: true,
+    shareMod: null,
+    shareInfo: null,
+    unfollow: null,
+    state: emptyBody(),
+    active: { col: 1, row: 1 },
+    selection: null,
+    selectedImageId: null,
+    scheduleSave: () => {},
+    recordHistory: () => {},
+    applyCollab: () => {},
+  };
+  entry.driver = createSheetDriver(view.sheet, view.formula, entry);
+  await entry.driver.ready;
+  // A peer opens read-only until its host connects.
+  entry.driver.setPeerEditable(true);
+  return view;
+}
+
+function keyStroke(
+  renderer: RecordingRenderer,
+  id: string,
+  stroke: { key: string; code: string; shift?: boolean; meta?: boolean },
+) {
+  return renderer.emit({
+    type: "key",
+    id,
+    kind: "down",
+    key: stroke.key,
+    code: stroke.code,
+    modifiers: {
+      shift: !!stroke.shift,
+      ctrl: !stroke.meta,
+      meta: !!stroke.meta,
+      alt: true,
+    },
+    repeat: false,
+    composing: false,
+  });
+}
+
+test("each structure chord runs its command once, with the grid focused", async () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const view = await withDriver(renderer, calls);
+  const id = view.sheet.id;
+  for (const [stroke, expected] of [
+    [{ key: "=", code: "Equal" }, "insert:row"],
+    // Shift makes the produced character "+", and ⌥ on a Mac another one.
+    [{ key: "+", code: "Equal", shift: true }, "insert:col"],
+    [{ key: "–", code: "Minus", meta: true }, "delete:row"],
+    [{ key: "_", code: "Minus", shift: true }, "delete:col"],
+  ] as const) {
+    calls.length = 0;
+    const response = keyStroke(renderer, id, stroke);
+    expect({ stroke, calls: [...calls] }).toEqual({ stroke, calls: [expected] });
+    expect(response).toMatchObject({ type: "consume" });
+  }
+  // Another Alt chord is no structure command.
+  calls.length = 0;
+  keyStroke(renderer, id, { key: "a", code: "KeyA" });
+  expect(calls).toEqual([]);
+  view.dispose();
+});
+
+test("a structure chord does nothing on a read-only sheet", async () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const view = await withDriver(renderer, calls);
+  view.setEditable(false);
+  keyStroke(renderer, view.sheet.id, { key: "=", code: "Equal" });
+  expect(calls).toEqual([]);
+  view.dispose();
 });

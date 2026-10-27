@@ -1,0 +1,19 @@
+sdk/platform/renderer/skia-degradation.test.ts
+  s_bc36baa8c3f452::t_ee47085a77601f 24,90,124,126,131-133,137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3996a54336bd87e72295e55c4d0db118310deb25",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

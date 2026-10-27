@@ -801,6 +801,70 @@ Order by downstream leverage and by which sync hooks an app uses:
 - `apps/cam` (camera is a system service) and `apps/butler` until its model
   loader's Cache API use is proxied — both are candidates later, not blockers.
 
+### Registered native-app disposition (2026-10-27)
+
+The list below makes the decision for **every app named in the migration order**
+explicit. “Main for now” means the app remains registered without
+`manifest.worker`; enabling that flag today would run it against a service or
+window capability the worker process does not proxy. These are concrete
+migration prerequisites, not exceptions silently accepted by the worker.
+Tips and Glyphs run in workers. Native Calc is only the protocol test harness:
+the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
+
+| App | Decision and reason |
+| --- | --- |
+| Settings: Screensaver | Main for now — its screensaver service and icon/environment settings are read through main-side modules, not worker context proxies. |
+| Settings: Packages | Main for now — package install state and its dialogs have no worker service bridge. |
+| Settings: Security | Main for now — scripting permission state is supplied by `system/scripting.ts`, outside the worker service set. |
+| Settings: Speech | Main for now — speech playback and notification services have no worker proxy. |
+| Settings: Display | Main for now — appearance/typography settings and confirmation dialogs have no worker proxy. |
+| Settings: Sync | Main for now — sync state and invitation dialogs have no worker proxy. |
+| Settings: Network | Main for now — it edits live VNet/proxy configuration and subscribes to the system bus, neither mirrored into workers. |
+| Settings: YoreNet | Main for now — YoreNet, sharing, remote desktop, clipboard, web server and bus state are main-owned and unproxied. |
+| Cards | Main for now — contacts and presence updates arrive over the system bus; the worker has no contacts/presence mirror. |
+| Mail | Main for now — the mail/identity store, tray, dialogs and bus subscriptions have no worker bindings. |
+| Calendar | Main for now — its invitation/mail flow, tray and bus subscriptions need the same unproxied services as Mail. |
+| Beacon | Main for now — Rooms/YoreNet peer state, identity keys and tray ownership are not supplied through worker services. |
+| Usage | Main for now — its scanner dynamically imports the main VFS singleton (`system/files.ts`) rather than the worker's `context.vfs`; its chart also uses the canvas-painter-worker surface. |
+| Help | Main for now — it reads the main VFS, preferences and scripting dictionary directly, without worker-context equivalents. |
+| Omnia | Main for now — its catalog flow calls the main package manager and VFS directly; package operations are not proxied. |
+| Atlas | Main for now — package installation and dialogs are main services without worker proxies. |
+| Viewer | Main for now — PDF/file-follow windows use document/window chrome that needs the instance-window RPCs. |
+| Text | Main for now — document windows and the live Y.Doc collaboration/editor session need instance-window and editing RPCs. |
+| Page | Main for now — document windows and rich-text paste/link policy need the instance-window RPCs and the § 5.1 editing route. |
+| Sheet | Main for now — document windows and the live Y.Doc model binding need instance-window and collaboration RPCs. |
+| Slide | Main for now — document windows, collaboration and audio playback need window, Y.Doc and audio proxies. |
+| Brush | Main for now — document windows, DesignSurface and live Y.Doc binding need window, design and collaboration bridges. |
+| Burst | Main for now — document windows, CodeEditor and live Y.Doc binding need instance-window and editing/collaboration bridges. |
+| Scribe | Main for now — its document/instance windows and scripting runtime have no worker bridge. |
+| Wrench | Main for now — document/editor windows, CodeEditor, collaboration and scripting/compile services need multiple unimplemented worker bridges. Its hosted `.wap` apps already run in their own VM worker. |
+
+The apps explicitly excluded above also have individual reasons:
+
+| App | Main-side reason |
+| --- | --- |
+| Filer | It is shell file-manager policy, including native window and icon chrome. |
+| Terminal | Its `TerminalSurface` is a main-only renderer capability. |
+| DOOM | Its guest engine is already isolated; main owns canvas transfer, input and audio service. |
+| ScummVM | Its guest engine is already isolated; main owns canvas transfer and input. |
+| TIC-80 | Its guest engine is already isolated; main owns its canvas and input bridge. |
+| WASM-4 | Its guest engine is already isolated; main owns its canvas and input bridge. |
+| Flash | Its guest engine is already isolated; main owns its canvas and input bridge. |
+| Retro | Its guest engine is already isolated; main owns its canvas and input bridge. |
+| DOSBox | Its guest engine is already isolated; main owns canvas transfer and input. |
+| Wine | Its guest engine is already isolated; main owns canvas transfer and host calls. |
+| Executor | Its guest engine is already isolated; main owns canvas transfer and input. |
+| Machines | Its emulators are already isolated; main owns canvas transfer and SAB servicing. |
+| Linux | Its guest engine is already isolated; main owns canvas transfer and input. |
+| ClassiCube | Its game engine is already isolated; main owns canvas transfer and pointer lock. |
+| Tux Racer | Its game engine is already isolated; main owns canvas transfer and pointer lock. |
+| Cam | The camera is a main-owned system service without a worker capability. |
+| Butler | Its model loader uses the Cache API through a main-only path; that access is not proxied. |
+
+Wallpaper and saver manifests use `desktopVisual`'s existing painting worker;
+their main pieces are the obstacle mask and key policy. Wrench-hosted `.wap`
+apps already have VM-worker isolation. Neither group needs a second app worker.
+
 ## 11. The first migration: Tips, with native Calc as the harness
 
 **Why Tips and not Calc or Clock.** Clock is a `.wap` and has no TypeScript.
@@ -1026,6 +1090,46 @@ The protocol and the migration landed as designed, with these findings:
   layout path, so the earlier full-relayout attribution cannot simply be
   carried forward; the current instrument still records 37.1 ms median
   queue wait and a 55 ms worst shadow apply.
+- **Correct the click probe before using it as a budget gate (2026-10-27).**
+  The prior Tips and Glyphs scripts repeatedly awaited `setTimeout(0)` until
+  main's tree changed. Chrome clamps nested timers to several milliseconds:
+  a main-thread update is seen synchronously before the first wait, while a
+  worker update usually pays the polling floor even if its patch arrives in
+  under a millisecond. In the same Skia Tips run, the old poll reported worker
+  click → change at 7.08 ms p50 against main at 1.19 ms; a property-setter
+  probe on the tip's `content.text` recorded the actual mutation at 1.70 ms
+  against 1.09 ms. `scripts/measure-app-worker-tips.js` is that reproducible
+  probe; it changes only the observation, restores the property afterward,
+  and reports the direct protocol hop as well as click → update. A speculative
+  microtask/presentation-hold patch was A/B tested and discarded when the
+  exact probe exposed the measurement bias.
+
+  The 40-click control/worker pairs below used the **unmodified** runtime,
+  Chrome 155, Skia on SwiftShader or DOM, 10 cores, dpr 1, visible page,
+  `dev-server.py`, host load about 12–18. The two Skia pairs bracket the
+  observed variation rather than selecting the favorable one. Every run had
+  zero long tasks; the large frame gaps without long tasks reflect host/page
+  scheduling, so the paint p95 is reported but cannot establish an idle
+  machine frame budget.
+
+  | Renderer/run | Tips on | click → update p50 / p95 | click → paint p95 | wall (40 clicks) | worst frame gap | reply hop p50 / p95 |
+  | --- | --- | ---: | ---: | ---: | ---: | ---: |
+  | Skia A | main | 1.05 / 2.05 ms | 17.9 ms | 2709 ms | 20 ms | — |
+  | Skia A | worker | 1.74 / 5.63 ms | 148.4 ms | 4086 ms | 211 ms | 0.56 / 3.36 ms |
+  | Skia B | main | 1.09 / 2.46 ms | 94.8 ms | 3277 ms | 119 ms | — |
+  | Skia B | worker | 1.70 / 3.71 ms | 81.0 ms | 3261 ms | 156 ms | 0.56 / 2.67 ms |
+  | DOM | main | 1.27 / 2.03 ms | 9.0 ms | 2693 ms | 30 ms | — |
+  | DOM | worker | 1.81 / 2.53 ms | 8.2 ms | 2671 ms | 52 ms | 0.10 / 0.30 ms |
+
+  The Skia added median is **0.61–0.69 ms**, inside § 8.2's 1 ms ceiling.
+  Added p95 is **1.25–3.58 ms**: one pair is inside the 3 ms ceiling and
+  one exceeds it by 0.58 ms at host load ~18. The direct reply hop similarly
+  ranges from 2.67 to 3.36 ms p95. Thus the old ~2 ms *median* penalty was a
+  timer-polling artifact, but the strict **idle-machine p95 criterion is not
+  yet established**. It needs the exact probe on a quiet host (and a fix if
+  that run still exceeds 3 ms). Glyphs' older click numbers used the same
+  polling loop and are upper bounds, not exact click latencies; its large
+  scene's `apply` cost remains a separate renderer question.
 - **Minimize does not park** — on either thread. Glyphs parks on `onHide`,
   which `toolkitApp` fires for `hide`, not for a minimize; after minimize →
   restore the tiles stay blank in both modes until the grid is scrolled

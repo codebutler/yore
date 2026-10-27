@@ -408,9 +408,6 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
       keys: (a, _c) => {
         o.keys([...a.values], opt(a.versions));
       },
-      keysPacked: (a, _c) => {
-        o.keysPacked(new Uint8Array(a.data));
-      },
       getRows: (_a, _c) => {
         const r = o.getRows();
         return r.map((x) => (x == null ? x : out_ListViewItem(x)) as never);

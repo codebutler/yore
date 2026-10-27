@@ -115,15 +115,6 @@ export const ListView = defineClass("ListView", {
         docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/lists" for ListView\nvar list = ListView.new().onRowNeeded {|e| e.row.child(Text.new("%(e.key)")) }\nlist.keys(["ada", "grace"], ["Ada Lovelace", "Grace Hopper"])\n```',
       },
     ),
-    keysPacked: method(
-      { data: t.bytes },
-      t.void,
-      "Publishes keys and version strings as one byte string for a Wren list with thousands of rows. Each pair is two UTF-8 byte-length-prefixed strings: `<key length>:<key><version length>:<version>`. The framing admits any string, including newlines and separators. Wren can join these frames and send them over its binary binding without stringifying a large List as JSON. This is a stop-gap until the Wren binding layer can marshal large string lists cheaply; prefer `keys` for smaller lists.",
-      {
-        fluent: true,
-        docs: '```wren\nimport "gui/lists" for ListView\nvar keys = ["a", "b"]\nvar list = ListView.new()\nvar frames = []\nfor (key in keys) frames.add("%(key.bytes.count):%(key)0:")\nlist.keysPacked(frames.join(""))\n```',
-      },
-    ),
     getRows: method({}, t.list(t.value(ListViewItem)), "The rows' items."),
     bindRows: method(
       {

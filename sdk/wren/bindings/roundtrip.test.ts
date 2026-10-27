@@ -319,6 +319,67 @@ const Kit = defineService("RtKit", {
   },
 });
 
+const RtLists = defineService("RtLists", {
+  description: "Exercises the bulk string-list bridge.",
+  methods: {
+    send: method(
+      { values: t.list(t.string), tag: t.string, versions: t.optional(t.list(t.string)) },
+      t.int,
+      "Receives two lists and a scalar.",
+    ),
+    bytes: method(
+      { values: t.list(t.string), data: t.bytes },
+      t.bytes,
+      "Receives a list beside raw bytes.",
+    ),
+  },
+});
+
+test("generated bindings bulk-marshal string lists, including optional lists and bytes", async () => {
+  const seen: unknown[] = [];
+  const binding = bindHost([
+    implement(RtLists, {
+      send: (args) => {
+        seen.push(args);
+        return args.values.length;
+      },
+      bytes: (args) => {
+        seen.push(args);
+        return args.data;
+      },
+    }),
+  ]);
+  const vm = await createTestVM({
+    stdlib: true,
+    library: emitWren(reachable([RtLists])),
+    methods: binding.methods,
+    binMethods: binding.binMethods,
+  });
+  try {
+    expect(
+      await vm.interpret(`
+var n = RtLists.send(["a:\\n🎵" + String.fromByte(0), ""], "tag", ["v\\n1", ""])
+var m = RtLists.send([], "empty", null)
+var b = RtLists.bytes(["🎵"], String.fromByte(0) + String.fromByte(255))
+System.print("%(n),%(m),%(b.bytes.count)")
+`),
+    ).toBe(0);
+    expect(vm.output()).toContain("2,0,2");
+    expect(seen).toEqual([
+      { values: ["a:\n🎵\0", ""], tag: "tag", versions: ["v\n1", ""] },
+      { values: [], tag: "empty", versions: null },
+      { values: ["🎵"], data: new Uint8Array([0, 255]) },
+    ]);
+    vm.reset();
+    expect(await vm.interpret('RtLists.send([42], "bad", null)')).toBe(2);
+    expect(vm.errors().some((e) => e.message.includes("expected String list item"))).toBe(true);
+    expect(seen).toHaveLength(3);
+  } finally {
+    vm.dispose();
+    binding.dispose();
+  }
+});
+
 describe("generated round trip, every registered descriptor", () => {
   // A class (TimerHandle) has no static members: its instances are the
   // handle round trip below.

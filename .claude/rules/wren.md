@@ -1053,7 +1053,12 @@ cross the JSON wire as text, one character per byte, and reach the script as
 a String of those bytes like a whole bytes return (`Refs_.bytes` /
 `byteText`); generated frames are library frames. Test doubles use
 `stub(Desc, { member })` (partial) or `implement` (full) through `bindHost`,
-never a hand-written `"ns.member"` JSON handler.
+never a hand-written `"ns.member"` JSON handler. Top-level
+`List(of String)` parameters on waited host members also ride `Host.callBin`:
+the embedder's `RawHost_.encodeLists` walks Wren lists in C, and
+`bindings/string-lists.ts` decodes the WLS1 frame in one UTF-8 pass. The
+small non-list arguments stay in a JSON header; an optional list may be null.
+One-way posts retain their JSON channel.
 `localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated source,
 numbered, when the stdlib is assembled. `bun run report:wrench-coverage`
 (`scripts/report-wrench-app-coverage.mjs`) prints how many of the 64

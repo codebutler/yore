@@ -1,0 +1,61 @@
+apps/glyphs/manifest.ts
+  s_bc36baa8c3f452::t_2b3313e7aff46a 13-14
+apps/glyphs/view.ts
+  s_bc36baa8c3f452::t_b62e96cc2afa70 207-213,304
+blog/2026-10-27-glyphs-in-a-worker-and-the-message-storm.md
+  s_91c9cdc024a004::t_9d01cd0fff280b 1-193
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_8e3a4c3b309d8c::t_fd5f2a251c5af8 287-291,961-1013
+sdk/gui/internal/app-worker-protocol.ts
+  s_a7350821f7cd63::t_e52bb92cd6a15c 38-43,186-190,193,195
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_cfa6894ebc8bac 97,112-113,127-129,205,414-467
+sdk/gui/internal/remote-root.ts
+  s_bc36baa8c3f452::t_65be516304d09f 16,110-114,184-185,222-230,253-265,458-471
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_2c24fb868a9b27 23,43,133-151,168-170,204,472-479,485-494,602-605,610-625
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_3546e6e2ce4395 86-88,143-144,190-191,219,224,452,477
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_131d6d11e1c3ee 384,388-390,435-436
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27e620393246a9262768fadbd62a319c3699e06c",
+  "prompts": {},
+  "sessions": {
+    "s_8e3a4c3b309d8c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e242-7082-b90a-e2cceab50744",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_91c9cdc024a004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b6a-95e1-7a42-9d25-d5d516e59e27",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a7350821f7cd63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b1d-d5ea-77d1-8e1b-50e4cf2350db",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

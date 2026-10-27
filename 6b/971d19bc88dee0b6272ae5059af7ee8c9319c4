@@ -1,0 +1,19 @@
+sdk/platform/renderer/skia-damage-repaint.test.ts
+  s_0a4432ab17b7f9::t_8ef34a120052a6 79,194,287,359,452,542,614
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b971d19bc88dee0b6272ae5059af7ee8c9319c4",
+  "prompts": {},
+  "sessions": {
+    "s_0a4432ab17b7f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1741f1a-412a-4519-b9ba-8c707cec92d3",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

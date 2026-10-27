@@ -4,6 +4,7 @@
 import type { AppFactoryContext } from "../app-registry-types.ts";
 import { appWindows, isAppWindowVisible, killApp, listRunningProcesses } from "../../../apps.ts";
 import { on as busOn } from "../../../bus.ts";
+import { Command } from "../../../../gui/commands.ts";
 
 export function create(context: AppFactoryContext) {
   let lateKill = false;
@@ -40,6 +41,16 @@ export function create(context: AppFactoryContext) {
     },
     armLateKill: () => {
       lateKill = true;
+    },
+    installThrowingCommand: () => {
+      context.windows.windows()[0]?.addCommand(
+        new Command("fixture.throw", "Throw").onRun(() => {
+          throw new Error("fixture handler failed");
+        }),
+      );
+    },
+    removeThrowingCommand: () => {
+      context.windows.windows()[0]?.removeCommand("fixture.throw");
     },
     /** A handler that awaits longer than the budget: never flagged. */
     slow: (ms: number) => new Promise<string>((resolve) => setTimeout(() => resolve("done"), ms)),

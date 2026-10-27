@@ -39,7 +39,7 @@ import { attachRemoteRoot, WidgetNode } from "../widget-kernel.ts";
 import type { MountedWindowStateTransition } from "./mounted-window-state.ts";
 import type { TextEditState } from "./text-editing.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
-import { windowSystem, type Window } from "./widgets/window.ts";
+import { windowSystem, type Window, type WorkerToolbarState } from "./widgets/window.ts";
 import { menuHasOpenHandler, menuOpening, watchMenu, type Menu } from "./menu-tree.ts";
 import type { Command } from "../commands.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
@@ -59,8 +59,9 @@ import {
   type WindowChromeMirror,
 } from "./app-worker-protocol.ts";
 
-function menuMirror(menu: Menu): MirroredMenu {
+function menuMirror(menu: Menu, tokenFor: (menu: Menu) => number): MirroredMenu {
   return {
+    token: tokenFor(menu),
     text: menu.getText(),
     icon: menu.getIcon(),
     enabled: menu.isEnabled(),
@@ -72,11 +73,11 @@ function menuMirror(menu: Menu): MirroredMenu {
     visible: menu.isVisible(),
     inPalette: menu.isInCommandPalette(),
     opens: menuHasOpenHandler(menu),
-    children: menu.items().map(menuMirror),
+    children: menu.items().map((child) => menuMirror(child, tokenFor)),
   };
 }
 
-function commandMirror(command: Command): MirroredCommand {
+function commandMirror(command: Command, tokenFor: (menu: Menu) => number): MirroredCommand {
   return {
     id: command.id,
     label: command.getLabel(),
@@ -87,8 +88,8 @@ function commandMirror(command: Command): MirroredCommand {
     enabled: command.isEnabled(),
     checked: command.isChecked(),
     indicator: command.getIndicator(),
-    children: command.getChildren().map(commandMirror),
-    menu: command.getSubmenu() ? menuMirror(command.getSubmenu()!) : null,
+    children: command.getChildren().map((child) => commandMirror(child, tokenFor)),
+    menu: command.getSubmenu() ? menuMirror(command.getSubmenu()!, tokenFor) : null,
   };
 }
 
@@ -156,8 +157,12 @@ export class RemoteRoot implements WidgetRoot {
   #frameOnly = new Set<WidgetId>();
   #toolbarRoots = new Set<WidgetId>();
   #chromeStop: SignalDispose | null = null;
+  #chromeIntentStop: Dispose | null = null;
   #chromeScheduled = false;
   #menuStops: SignalDispose[] = [];
+  #nextMenuToken = 0;
+  #menuTokens = new WeakMap<Menu, number>();
+  #menusByToken = new Map<number, Menu>();
   #mirror: FrameMirror;
   #controlRevision = 0;
   #childrenSources = new Map<WidgetId, WidgetNode>();
@@ -205,6 +210,7 @@ export class RemoteRoot implements WidgetRoot {
   /** Attach the frame tree; the first flush carries the content snapshot. */
   attach(): void {
     if (this.#detach) throw new Error("remote root is already attached");
+    windowSystem(this.#content).enableWorkerToolbar();
     this.#detach = attachRemoteRoot(this.#frame, this);
     // The mount: main holds the real Window already, so its content is what
     // crosses, as a children patch of the content root.
@@ -236,7 +242,9 @@ export class RemoteRoot implements WidgetRoot {
     });
     this.#chromeStop = root((dispose) => {
       effect(() => {
-        this.#content.commands().forEach(commandMirror);
+        this.#content
+          .commands()
+          .forEach((command) => commandMirror(command, (menu) => this.#tokenForMenu(menu)));
         this.#content.getTitleCommands();
         windowSystem(this.#content).toolbarDeclaration();
         windowSystem(this.#content).toolbarVisible();
@@ -245,10 +253,19 @@ export class RemoteRoot implements WidgetRoot {
           item.getIcon();
           item.getContent();
         }
+        windowSystem(this.#content).syncWorkerToolbarContent();
         this.#scheduleChrome();
       });
       return dispose;
     });
+    this.#chromeIntentStop = windowSystem(this.#content).bindWorkerChromeIntent((intent) => {
+      this.#sendChrome();
+      this.#post({ kind: "window-intent", window: this.window, intent });
+    });
+  }
+
+  applyToolbarState(state: WorkerToolbarState): void {
+    windowSystem(this.#content).applyWorkerToolbarState(state);
   }
 
   #scheduleChrome(): void {
@@ -260,8 +277,16 @@ export class RemoteRoot implements WidgetRoot {
     });
   }
 
+  #tokenForMenu(menu: Menu): number {
+    let token = this.#menuTokens.get(menu);
+    if (token === undefined) this.#menuTokens.set(menu, (token = ++this.#nextMenuToken));
+    this.#menusByToken.set(token, menu);
+    return token;
+  }
+
   #sendChrome(): void {
     if (this.#stopped) return;
+    this.#menusByToken.clear();
     for (const stop of this.#menuStops.splice(0)) stop();
     const menus = new Set<Menu>();
     const visitMenu = (menu: Menu): void => {
@@ -297,7 +322,9 @@ export class RemoteRoot implements WidgetRoot {
       };
     });
     const mirror: WindowChromeMirror = {
-      commands: commands.map(commandMirror),
+      commands: commands.map((command) =>
+        commandMirror(command, (menu) => this.#tokenForMenu(menu)),
+      ),
       titleCommands: this.#content.getTitleCommands(),
       toolbar,
       toolbarVisible: windowSystem(this.#content).toolbarVisible(),
@@ -311,36 +338,34 @@ export class RemoteRoot implements WidgetRoot {
     });
   }
 
-  runCommand(path: readonly string[]): void {
+  runCommand(path: readonly string[]): boolean {
     let command = this.#content.command(path[0] ?? "");
     for (const id of path.slice(1))
       command = command?.getChildren().find((child) => child.id === id) ?? null;
-    if (!command) throw new Error(`app worker command bridge: missing command ${path.join("/")}`);
-    command.run();
+    if (!command) {
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "stale command run", path.join("/"));
+      return false;
+    }
+    return command.run();
   }
 
-  menuEvent(
-    kind: "menu-open" | "menu-pick",
-    commandPath: readonly string[],
-    path: readonly number[],
-  ): void {
-    let command = this.#content.command(commandPath[0] ?? "");
-    for (const id of commandPath.slice(1))
-      command = command?.getChildren().find((child) => child.id === id) ?? null;
-    let menu = command?.getSubmenu();
-    if (!menu)
-      throw new Error(`app worker command bridge: missing Menu for ${commandPath.join("/")}`);
-    for (const index of path) menu = menu.items()[index] ?? null;
-    if (!menu) throw new Error(`app worker command bridge: missing Menu row ${path.join("/")}`);
+  menuEvent(kind: "menu-open" | "menu-pick", token: number): boolean {
+    const menu = this.#menusByToken.get(token);
+    if (!menu) {
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "stale menu event", token);
+      return false;
+    }
     if (kind === "menu-open") menuOpening(menu);
     else menu.click();
     this.#scheduleChrome();
+    return true;
   }
 
   dispose(): void {
     if (this.#stopped) return;
     this.#stopped = true;
     this.#chromeStop?.();
+    this.#chromeIntentStop?.();
     for (const stop of this.#menuStops.splice(0)) stop();
     this.#coalesced.clear();
     this.#ordered = [];

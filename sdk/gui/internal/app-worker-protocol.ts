@@ -33,8 +33,10 @@ import type {
 import type { WindowKeyInfo } from "../widget-kernel.ts";
 import type { CommandIndicator } from "../commands.ts";
 import type { ToolbarLabels } from "../toolbar-item.ts";
+import type { WorkerChromeIntent, WorkerToolbarState } from "./widgets/window.ts";
 
 export interface MirroredMenu {
+  readonly token: number;
   readonly text: string;
   readonly icon: string | null;
   readonly enabled: boolean;
@@ -207,6 +209,12 @@ export type WorkerMessage =
       readonly mirror: WindowChromeMirror;
       readonly controlRevision: number;
     }
+  | {
+      readonly seq: number;
+      readonly kind: "window-intent";
+      readonly window: WindowRef;
+      readonly intent: WorkerChromeIntent;
+    }
   /** An answer to a main → worker `rpc`. */
   | {
       readonly seq: number;
@@ -286,6 +294,12 @@ export type MainMessage =
     }
   | {
       readonly seq: number;
+      readonly kind: "toolbar-state";
+      readonly window: WindowRef;
+      readonly state: WorkerToolbarState;
+    }
+  | {
+      readonly seq: number;
       readonly kind: "run-command";
       readonly window: WindowRef;
       readonly path: readonly string[];
@@ -294,8 +308,7 @@ export type MainMessage =
       readonly seq: number;
       readonly kind: "menu-open" | "menu-pick";
       readonly window: WindowRef;
-      readonly command: readonly string[];
-      readonly path: readonly number[];
+      readonly token: number;
     }
   /** Accepted control state, from main's controllers, before any event it
    *  caused (§ 4.5). */

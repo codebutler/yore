@@ -42,7 +42,7 @@ import { widgetKernel } from "./widget-kernel-access.ts";
 import { holdWindowPresentation } from "../../platform/window-work.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
 import { answerSyncRectRead } from "./app-worker-sync-read.ts";
-import { windowSystem, type Window } from "./widgets/window.ts";
+import { windowSystem, type Window, type WorkerChromeIntent } from "./widgets/window.ts";
 import { Command } from "../commands.ts";
 import { ToolbarItem } from "../toolbar-item.ts";
 import { Menu } from "./menu-tree.ts";
@@ -184,6 +184,7 @@ export class ShadowTree {
   readonly #mirroredCommands = new Map<string, Command>();
   readonly #mirroredItems = new Map<string, ToolbarItem>();
   readonly #mirroredMenus = new Map<string, Menu>();
+  readonly #menuTokens = new Map<string, number>();
   readonly #menuOpenWired = new Set<string>();
   readonly #toolbarRoots = new Set<WidgetId>();
   /** The worker's attachment generation per node, mirrored (§ 3). */
@@ -233,6 +234,7 @@ export class ShadowTree {
     this.#relay("input");
     this.#installWindowKey();
     this.#mirrorFrame();
+    this.#mirrorToolbarState();
     this.window.own(() => this.dispose());
   }
 
@@ -258,6 +260,7 @@ export class ShadowTree {
     this.#mirroredCommands.clear();
     this.#mirroredItems.clear();
     this.#mirroredMenus.clear();
+    this.#menuTokens.clear();
     this.#menuOpenWired.clear();
     this.#toolbarRoots.clear();
     this.#generations.clear();
@@ -361,9 +364,9 @@ export class ShadowTree {
           throw new Error(`app worker command bridge: duplicate main-thread command ${state.id}`);
         command = new Command(state.id);
         command.onRun(() => {
-          // The main window has already handled this key. Drop the capture
-          // relay so the worker does not run the same command a second time.
-          this.#pendingEvents = this.#pendingEvents.filter((entry) => entry.event.type !== "key");
+          // Main consumes the browser default, but the worker's widget gets
+          // first refusal before its own window command runs.
+          if (this.#pendingEvents.some((entry) => entry.event.type === "key")) return;
           this.#postAfterEvents({ kind: "run-command", window: this.ref, path: [state.id] });
         });
         this.#mirroredCommands.set(state.id, command);
@@ -415,6 +418,42 @@ export class ShadowTree {
         item.content(content as Widget);
       } else item.content(null);
     }
+    system.syncMirroredToolbarContent();
+  }
+
+  applyWindowIntent(intent: WorkerChromeIntent): void {
+    if (this.#disposed) return;
+    switch (intent.type) {
+      case "open-palette":
+        this.window.openCommandPalette(intent.options);
+        break;
+      case "toolbar-entries":
+        this.window.setToolbarEntries(intent.entries);
+        break;
+      case "toolbar-labels":
+        this.window.setToolbarLabels(intent.labels);
+        break;
+      case "toolbar-hidden":
+        this.window.setToolbarHidden(intent.hidden);
+        break;
+    }
+  }
+
+  #mirrorToolbarState(): void {
+    let first = true;
+    const stop = effect(() => {
+      const state = {
+        entries: this.window.toolbarEntries(),
+        labels: this.window.toolbarLabels(),
+        hidden: this.window.toolbarHidden(),
+      };
+      if (first) {
+        first = false;
+        return;
+      }
+      this.#postAfterEvents({ kind: "toolbar-state", window: this.ref, state });
+    });
+    this.#cleanups.push(stop);
   }
 
   #updateCommand(command: Command, state: MirroredCommand, path: readonly string[]): void {
@@ -445,13 +484,16 @@ export class ShadowTree {
 
   #mirrorMenu(state: MirroredMenu, command: readonly string[], path: readonly number[]): Menu {
     const key = JSON.stringify([command, path]);
+    this.#menuTokens.set(key, state.token);
     let menu = this.#mirroredMenus.get(key);
     if (!menu) {
       menu = new Menu();
       this.#mirroredMenus.set(key, menu);
-      menu.onClick(() =>
-        this.#postAfterEvents({ kind: "menu-pick", window: this.ref, command, path }),
-      );
+      menu.onClick(() => {
+        const token = this.#menuTokens.get(key);
+        if (token !== undefined)
+          this.#postAfterEvents({ kind: "menu-pick", window: this.ref, token });
+      });
     }
     menu
       .text(state.text)
@@ -468,9 +510,11 @@ export class ShadowTree {
     if (!state.separator && !state.header) {
       if (state.opens && !this.#menuOpenWired.has(key)) {
         this.#menuOpenWired.add(key);
-        menu.onOpen(() =>
-          this.#postAfterEvents({ kind: "menu-open", window: this.ref, command, path }),
-        );
+        menu.onOpen(() => {
+          const token = this.#menuTokens.get(key);
+          if (token !== undefined)
+            this.#postAfterEvents({ kind: "menu-open", window: this.ref, token });
+        });
       }
       menu.replaceItems(
         state.children.map((child, index) => this.#mirrorMenu(child, command, [...path, index])),

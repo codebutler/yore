@@ -1,0 +1,19 @@
+sdk/gui/widget-kernel.ts
+  s_3fd2ac504e8d8b::t_17cafb98743e34 1438-1441
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "caeafc06d9cd238272dbf3c3ff33612535cbe0fe",
+  "prompts": {},
+  "sessions": {
+    "s_3fd2ac504e8d8b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17e07-9266-7941-a960-349236cf6782",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -51,6 +51,22 @@
     <content type="text/markdown" src="2026-10-26-a-test-that-stops-before-the-freeze.md"/>
   </entry>
   <entry>
+    <title>Tip of the Day moves into a worker</title>
+    <id>2026-10-26-tips-moves-into-a-worker</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-26-tips-moves-into-a-worker.md"/>
+    <published>2026-10-26T16:50:19Z</published>
+    <updated>2026-10-26T16:50:19Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="workers"/>
+    <category term="widget-kernel"/>
+    <category term="apps"/>
+    <category term="performance"/>
+    <category term="freeze"/>
+    <summary>The first native app whose program runs off the main thread. A widget tree in a worker, its shadow under the real window on main, a route stamped with generations, and the moment a spinning handler stopped being able to freeze the desktop.</summary>
+    <link rel="related" href="paseo://agent/43ddd54a-9ad0-4201-a299-340a325e69ee" title="Session"/>
+    <content type="text/markdown" src="2026-10-26-tips-moves-into-a-worker.md"/>
+  </entry>
+  <entry>
     <title>A window can keep its picture</title>
     <id>2026-10-26-a-window-can-keep-its-picture</id>
     <link rel="alternate" type="text/markdown" href="2026-10-26-a-window-can-keep-its-picture.md"/>

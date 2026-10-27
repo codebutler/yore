@@ -1,0 +1,32 @@
+apps/machines/commands.test.ts
+  s_6832e8f142d46c::t_85aa1a1cc68e1d 1-173
+apps/toolbar-rule.test.ts
+  s_6832e8f142d46c::t_461ee7397503c6 86-90
+apps/machines/view.ts
+  s_6832e8f142d46c::t_461ee7397503c6 159-166
+  s_6832e8f142d46c::t_469b6b59af8ae9 17,125-158,167-168,448
+apps/machines/view.test.ts
+  s_6832e8f142d46c::t_85aa1a1cc68e1d 51-63,71
+apps/machines/vm-view.ts
+  s_6832e8f142d46c::t_ea19f7524d4156 179-188,194-214,308,392
+  s_6832e8f142d46c::t_3c5b14845c412b 2-3,22
+  s_6832e8f142d46c::t_85aa1a1cc68e1d 189-193
+apps/machines/index.ts
+  s_6832e8f142d46c::t_b905f36ffa05ea 1047
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "104a87a6da7f053ae887bd5471992f5f24ce5add",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

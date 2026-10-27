@@ -6,6 +6,7 @@ import { blankForm } from "../../sdk/wren/runtime/form-model.ts";
 import { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { signal } from "../../sdk/std/signal.ts";
+import { Input } from "../../sdk/gui/toolkit.ts";
 import {
   TREE_POPUPS,
   TREE_TITLE,
@@ -418,3 +419,49 @@ test("a locked panel (a run, a peer with no host) makes no edit", () => {
   expect(store.commands.get()).toEqual([]);
   mounted.dispose();
 });
+
+test("F2 in the tree renames a command's text or a popup's name; a refusal says why", () => {
+  const { store, editor, rejected } = setup();
+  const open = add(store, "Open");
+  editor.command("add-popup").run();
+  const popup = store.popups.get()[0]!;
+  const renderer = new RecordingRenderer();
+  const mounted = new WidgetNode("column").append(editor.root).mount(renderer, "window");
+  const inputs = renderer.mounts[0]!.inputs;
+  const enter = {
+    kind: "down" as const,
+    key: "Enter",
+    code: "Enter",
+    keyCode: 13,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: true,
+    composing: false,
+  };
+  /** Rename the row `id` in place to `text`, as F2 then typing does. */
+  const rename = (id: string, text: string) => {
+    expect(editor.tree.beginRename(id)).toBe(true);
+    const field = descendantsOf(editor.tree).find(
+      (node): node is Input => node instanceof Input && node.state.semantics.label === "Name",
+    )!;
+    inputs.observeFocus({ id: field.id, focused: true });
+    field.value(text);
+    inputs.key(enter);
+  };
+  rename(open, "Launch");
+  expect(store.commands.get().find((c) => c.id === open)!.text).toBe("Launch");
+  rename(`p:${popup.id}`, "context");
+  expect(store.popups.get()[0]!.name).toBe("context");
+  rename(`p:${popup.id}`, "space");
+  expect(rejected.at(-1)).toBe("space is a word toolbars and title lists use for rules and gaps.");
+  expect(store.popups.get()[0]!.name).toBe("context");
+  mounted.dispose();
+});
+
+function descendantsOf(node: WidgetNode): WidgetNode[] {
+  return [node, ...node.childNodes.flatMap(descendantsOf)];
+}

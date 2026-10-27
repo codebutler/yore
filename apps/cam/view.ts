@@ -1,14 +1,15 @@
-// Cam body view — the toolkit window for the webcam window: a Toolbar (filter
-// picker + SNAP + a DETAIL slider) over the camera stage and a statusbar.
+// Cam body view — the toolkit window for the webcam window: the toolbar slot
+// (filter picker + snapshot commands + a DETAIL slider item) over the camera
+// stage and a statusbar.
 // The stage is one picture Canvas, its backing fixed at Cam's output size,
 // under the "NO SIGNAL" overlay. Zero app CSS and zero native-node handoffs.
 
 import {
   Box,
-  Icon,
   Canvas,
-  Toolbar,
-  Spacer,
+  Command,
+  Menu,
+  ToolbarItem,
   Slider,
   StatusBar,
   accentColor as accent,
@@ -18,15 +19,16 @@ import {
   signal,
   type Window,
   Text,
-  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { OUTPUT_HEIGHT, OUTPUT_WIDTH } from "./filters.ts";
+import { FILTERS, OUTPUT_HEIGHT, OUTPUT_WIDTH } from "./filters.ts";
 
 export interface CamViewOpts {
-  /** The filter button was clicked — open the filter menu anchored at these
-   *  toolbar-button bounds. */
-  onFilterClick: (bounds: { left: number; bottom: number }) => void;
+  /** The camera's filter state, read when the filter menu opens. */
+  filterIndex: () => number;
+  noBackground: () => boolean;
+  onFilterSelect: (index: number) => void;
+  onNoBackgroundToggle: () => void;
   onSnapshot: () => void;
   onDetail: (value: number) => void;
 }
@@ -43,32 +45,38 @@ export interface CamViewHandle {
 }
 
 function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
-  // The filter picker reads as a menu-button: a label + a ▾ chevron pushed to
-  // the right (space-between), so it's clear the button opens the filter menu.
-  const filterLabel = new Text().text("ASCII");
-  const filterBtn = new Button()
-    .look("tool")
-    .minW(100)
-    .justify("between")
-    .gap(6)
+  // The filter picker is a submenu command: its button shows the current
+  // filter's name (the command's label follows it) and opens the radio rows
+  // plus the No Background check, built as the menu opens.
+  const filterMenu = new Menu("Filter").onOpen(() => {
+    const rows = FILTERS.map((f, i) =>
+      new Menu(f.label)
+        .indicator("radio")
+        .checked(i === opts.filterIndex())
+        .onClick(() => opts.onFilterSelect(i)),
+    );
+    rows.push(new Menu().separator());
+    rows.push(
+      new Menu("No Background")
+        .indicator("check")
+        .checked(opts.noBackground())
+        .onClick(() => opts.onNoBackgroundToggle()),
+    );
+    filterMenu.replaceItems(rows);
+  });
+  const filterCommand = new Command("cam.filter", "ASCII")
+    .group("Camera")
     .tooltip("Filter")
-    .child(filterLabel)
-    // The original host-painted glyph occupied a 14×15.25 line box. Preserve
-    // that cross-axis metric so this icon-bearing button keeps the toolbar at
-    // main's exact height instead of pulling the whole video/status layout up.
-    .child(
-      new Icon("px-chevron-down", { box: 14, icon: 14 })
-        .relative()
-        .top(-1)
-        .h(15.25)
-        .foreground(accent(0.7)),
-    )
-    .onClick((e) => opts.onFilterClick({ left: e.bounds.left, bottom: e.bounds.bottom }));
-
-  const snapBtn = new Button("SNAP")
-    .look("tool")
+    .submenu(filterMenu);
+  const snapshotCommand = new Command("cam.snapshot", "Snapshot")
+    .icon("camera")
+    .group("Camera")
     .tooltip("Save snapshot to Desktop")
-    .onClick(() => opts.onSnapshot());
+    .shortcut("space")
+    .onRun(() => opts.onSnapshot());
+  cx.window.addCommand(filterCommand);
+  cx.window.addCommand(snapshotCommand);
+  cx.window.titleCommands([]);
 
   const detailSlider = new Slider({ min: 40, max: 160, step: 4 })
     .value(96)
@@ -83,12 +91,8 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .child(new Text().text("DETAIL"));
   detail.child(detailSlider);
 
-  const toolbar = new Toolbar()
-    .borderBottom(accent(0.4))
-    .child(filterBtn)
-    .child(snapBtn)
-    .child(new Spacer())
-    .child(detail);
+  cx.window.addToolbarItem(new ToolbarItem("cam.detail", "Detail").content(detail));
+  cx.window.toolbar(["cam.filter", "cam.snapshot", "flexible-space", "cam.detail"], { id: "main" });
 
   // The "NO SIGNAL"-style overlay — pure window (was cam-window.ts's raw
   // `overlay`/`overlayMsg` divs). `.z(1)` guarantees it paints above the
@@ -144,20 +148,13 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   const statusbar = new StatusBar().child(status);
 
   const root = cx.window;
-  root
-    .flexCol()
-    .boxBorder()
-    .fill()
-    .background(bgWindow())
-    .child(toolbar)
-    .child(host)
-    .child(statusbar);
+  root.flexCol().boxBorder().fill().background(bgWindow()).child(host).child(statusbar);
 
   return {
     root,
     output,
     setStatus: (msg) => status.text(msg),
-    setFilterLabel: (label) => filterLabel.text(label),
+    setFilterLabel: (label) => void filterCommand.label(label),
     setOverlay: (msg) => {
       if (msg === null) {
         overlayShown.set(false);

@@ -116,9 +116,11 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
     .onRun(() => roll.tool.set("draw"));
   const octaveDownCommand = new Command("groove.octave-down", "Oct −")
     .group("View")
+    .tooltip("Lower octave")
     .onRun(() => e.topPitch.set(Math.max(35, e.topPitch.get() - 12)));
   const octaveUpCommand = new Command("groove.octave-up", "Oct +")
     .group("View")
+    .tooltip("Higher octave")
     .onRun(() => e.topPitch.set(Math.min(127, e.topPitch.get() + 12)));
   const deleteCommand = new Command("groove.delete", "Delete Notes")
     .icon("trash")
@@ -264,8 +266,9 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
         .onChange((v) => e.snap.set(Number(v))),
     )
     .child(new Box().grow())
-    .child(octaveDownCommand.toolButton())
-    .child(octaveUpCommand.toolButton());
+    // The captions are short; the buttons are named as before.
+    .child(octaveDownCommand.toolButton().ariaLabel("Lower octave"))
+    .child(octaveUpCommand.toolButton().ariaLabel("Higher octave"));
   const canvas = new VectorCanvas()
     .ariaLabel("Piano roll")
     .grow()

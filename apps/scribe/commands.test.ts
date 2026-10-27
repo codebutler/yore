@@ -115,6 +115,8 @@ test("the Code rows code.* does not carry are commands too, and Format on Save t
   for (const id of ["code.code-actions", "code.format-document", "find.find", "find.next"])
     expect(win.commands().filter((c) => c.id === id)).toHaveLength(1);
   const format = win.command("scribe.format-on-save")!;
+  // A glyph of its own, not Format Document's.
+  expect(format.getIcon()).not.toBe(win.command("code.format-document")!.getIcon());
   expect(format.isChecked()).toBe(false);
   formatOnSave.set(true);
   expect(format.isChecked()).toBe(true);

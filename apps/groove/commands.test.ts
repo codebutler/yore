@@ -142,6 +142,17 @@ test("the octave commands move the visible range within bounds", () => {
   expect(editor.topPitch.get()).toBeLessThanOrEqual(127);
 });
 
+test("the octave buttons say what they do, in their tooltips and names", () => {
+  const { view } = build(recordingWindow());
+  expect(view.root.command("groove.octave-down")!.getTooltip()).toBe("Lower octave");
+  expect(view.root.command("groove.octave-up")!.getTooltip()).toBe("Higher octave");
+  const names = descendants(view.root)
+    .filter((node) => node.kind === "button")
+    .map((node) => node.state.semantics.label);
+  expect(names).toContain("Lower octave");
+  expect(names).toContain("Higher octave");
+});
+
 test("Space toggles playback once, but not while a text field has focus", () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];

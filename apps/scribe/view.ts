@@ -503,7 +503,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const formatOnSaveCommand = codeCommand(
     "format-on-save",
     "Format on Save",
-    "text-align-left",
+    // Not Format Document's glyph: this one is about saving.
+    "save",
     () => opts.setFormatOnSave(!opts.formatOnSave.get()),
   )
     .indicator("check")

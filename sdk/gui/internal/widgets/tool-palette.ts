@@ -126,7 +126,6 @@ export interface ToolPaletteOptions {
   readonly label?: string;
 }
 
-/** Button edge, the gap between buttons, and the palette's own padding. */
 /** The keys a palette cell handles itself: roving and activating. */
 const TOOL_PALETTE_KEYS: readonly string[] = [
   "ArrowLeft",
@@ -138,6 +137,7 @@ const TOOL_PALETTE_KEYS: readonly string[] = [
   "Enter",
   " ",
 ];
+/** Button edge, the gap between buttons, and the palette's own padding. */
 const CELL = 32;
 const GAP = 2;
 const PAD = 4;

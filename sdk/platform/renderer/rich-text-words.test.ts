@@ -34,6 +34,58 @@ test("character steps move by grapheme cluster", () => {
   expect(richTextStep(text, 3, 1, "character")).toBe(5);
 });
 
+test("exact steps retain Unicode context at every offset and skip long whitespace runs", () => {
+  const text = "a🇸🇪é👩🏽‍💻 אבג\r\n next";
+  const boundaries = [
+    0,
+    ...Array.from(
+      new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text),
+      (part) => part.index + part.segment.length,
+    ),
+  ];
+  for (let at = 0; at <= text.length; at++) {
+    expect(richTextStep(text, at, 1, "character")).toBe(
+      boundaries.find((value) => value > at) ?? null,
+    );
+    expect(richTextStep(text, at, -1, "character")).toBe(
+      boundaries.findLast((value) => value < at) ?? null,
+    );
+  }
+  const gap = " \r\n\t".repeat(25000);
+  expect(richTextStep("first" + gap + "last", 5, 1, "word")).toBe(100009);
+  expect(richTextStep("first" + gap + "last", 100005, -1, "word")).toBe(0);
+  expect(richTextStep(gap, 0, 1, "word")).toBeNull();
+  expect(richTextStep("", 0, -1, "character")).toBeNull();
+});
+
+test("long-paragraph navigation and word selection never enumerate all segments", () => {
+  const original = Intl.Segmenter.prototype.segment;
+  Intl.Segmenter.prototype.segment = function (input) {
+    return new Proxy(original.call(this, input), {
+      get(target, property) {
+        if (property === Symbol.iterator) throw new Error("whole-paragraph segment enumeration");
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  };
+  try {
+    const text = "x".repeat(100000) + " é";
+    expect(richTextStep(text, text.length, -1, "character")).toBe(100001);
+    expect(richTextStep(text, 100000, 1, "word")).toBe(text.length);
+    const root = parseRichHtml(
+      `<p>${text}</p>`,
+      wordProcessorPolicy(() => false),
+    ).root;
+    expect(richWordSelection(root, { path: [0, 0], offset: 99999 }, () => false)).toEqual({
+      anchor: { path: [0, 0], offset: 0 },
+      focus: { path: [0, 0], offset: 100000 },
+    });
+  } finally {
+    Intl.Segmenter.prototype.segment = original;
+  }
+});
+
 test("double and triple click select the word and the paragraph", () => {
   const root = parseRichHtml(
     "<p>Hello, <b>bold</b> world</p><p>next</p>",

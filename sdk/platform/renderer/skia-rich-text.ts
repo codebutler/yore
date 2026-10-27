@@ -1,3 +1,5 @@
+import { SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
+import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 // The Skia realization of the retained `RichTextEditor`. The document, its
 // selection and its history belong to the toolkit's shared rich editing owner
 // (the same one the DOM renderer projects); this port lays its presented tree
@@ -48,6 +50,10 @@ import { richReplacementRanges } from "./rich-text-replacements.ts";
 import { prepareSkiaRichProfile } from "./skia-rich-profile.ts";
 import type { RichTextProfileLook } from "./rich-text-profiles.ts";
 import { SkiaRichSurface } from "./skia-rich-surface.ts";
+import {
+  awaitRichEditingGeometry as awaitEditingGeometry,
+  EditingGeometryPending,
+} from "./skia-editing-proxy.ts";
 import type { SkiaText } from "./skia-text.ts";
 import { buildOffsetMap, type OffsetNode } from "../text-offsets.ts";
 import { CaretBlink } from "./caret-blink.ts";
@@ -156,7 +162,16 @@ function viewport(rect: Rect): Rect {
   };
 }
 
+type RichFindTree = {
+  readonly root: RichTextTreeNode;
+  readonly selections: RichTextTreeSelection[];
+  readonly rects?: readonly (readonly Rect[])[];
+};
+
 export class SkiaRichText {
+  readonly #preparedFind = new WeakMap<object, { find: object; tree: RichFindTree }>();
+  readonly #paragraphCache = new SkiaRichParagraphCache();
+  #cacheContext = "";
   readonly #surface: SkiaRichSurface;
   readonly #owner: RichEditingHost;
   #viewport: Rect;
@@ -178,7 +193,7 @@ export class SkiaRichText {
     readonly ranges: readonly RichTextRange[];
     active: number;
     readonly text: string;
-    tree?: { readonly root: RichTextTreeNode; readonly selections: RichTextTreeSelection[] };
+    tree?: RichFindTree;
   } | null = null;
   #composing = false;
   #pointer: {
@@ -218,6 +233,25 @@ export class SkiaRichText {
         const theme = this.#themeKey();
         try {
           const layout = await this.#prepareLayout(value.root, width, services.color, signal);
+          try {
+            const find = this.#find;
+            if (
+              find &&
+              buildOffsetMap(value.root, {
+                isEmbed: (node) => isRichEmbed(node as RichTextTreeNode),
+              }).text === find.text
+            ) {
+              const selections = this.#treeRanges(value.root, find.ranges);
+              const rects = await layout.prepareRanges(selections, signal);
+              this.#preparedFind.set(layout, {
+                find,
+                tree: { root: value.root, selections, rects },
+              });
+            }
+          } catch (error) {
+            layout.dispose();
+            throw error;
+          }
           this.#layoutThemes.set(layout, theme);
           return layout;
         } catch (error) {
@@ -232,6 +266,8 @@ export class SkiaRichText {
       () => services.invalidate(),
       (layout) => {
         this.#presentedTheme = this.#layoutThemes.get(layout) ?? null;
+        const prepared = this.#preparedFind.get(layout);
+        if (prepared && prepared.find === this.#find) this.#find!.tree = prepared.tree;
         queueMicrotask(() => {
           this.#publishSelection();
           this.#publishObjectGeometry();
@@ -567,6 +603,24 @@ export class SkiaRichText {
       this.#drawRefusal(canvas);
       return;
     }
+    if (!this.#owner.presented) {
+      const paint = new kit.Paint();
+      try {
+        paint.setColor(foreground);
+        this.services.text.draw(
+          canvas,
+          "Preparing document…",
+          { family: "ui", size: 14 },
+          box.left + 12,
+          box.top + 12,
+          Math.max(0, box.width - 24),
+          paint,
+        );
+      } finally {
+        paint.delete();
+      }
+      return;
+    }
     this.#surface.draw(
       canvas,
       foreground,
@@ -596,6 +650,7 @@ export class SkiaRichText {
             }
           }
         : undefined,
+      this.services.color({ token: this.#editable ? "input" : "window" }),
     );
     canvas.save();
     try {
@@ -634,19 +689,42 @@ export class SkiaRichText {
     // Mapped once per presentation, not per frame.
     if (find.tree?.root !== snapshot.presentation.root) {
       const root = snapshot.presentation.root;
-      find.tree = { root, selections: this.#treeRanges(root, find.ranges) };
+      const tree: RichFindTree = {
+        root,
+        selections: this.#treeRanges(root, find.ranges),
+        rects: [],
+      };
+      find.tree = tree;
+      // Initial Find has no revision to prefetch at install. Fill its retained
+      // answers asynchronously instead of querying every match on every paint.
+      setTimeout(() => {
+        if (this.#disposed || this.#find !== find || find.tree !== tree) return;
+        void this.#surface
+          .prepareRanges(tree.selections)
+          .then((rects) => {
+            if (this.#disposed || this.#find !== find || find.tree !== tree) return;
+            find.tree = { ...tree, rects };
+            this.services.invalidate();
+          })
+          .catch((error: unknown) => {
+            textMeasureTrace("rich-highlight-unavailable", { error: String(error) });
+          });
+      }, 0);
     }
     const marks: { rect: Rect; color: InputColor; text?: InputColor }[] = [];
     // The current match also repaints its text in the foreground, as the
     // word processor's active highlight does, so a match coloured near the
     // accent stays readable.
     const foreground = this.services.color({ token: "foreground", opacity: 1 });
+    const activeColor = this.services.color(RICH_TEXT_PAGE_BLOCKS.findActive);
+    const matchColor = this.services.color(RICH_TEXT_PAGE_BLOCKS.findMatch);
     find.tree.selections.forEach((selection, index) => {
       const active = index === find.active;
-      const color = this.services.color(
-        active ? RICH_TEXT_PAGE_BLOCKS.findActive : RICH_TEXT_PAGE_BLOCKS.findMatch,
-      );
-      for (const rect of this.#surface.rangeRects(selection))
+      const color = active ? activeColor : matchColor;
+      const rects = find.tree!.rects;
+      for (const rect of rects
+        ? (rects[index] ?? [])
+        : this.#surface.paintGeometry(() => this.#surface.rangeRects(selection), []))
         marks.push(active ? { rect, color, text: foreground } : { rect, color });
     });
     return marks;
@@ -910,6 +988,24 @@ export class SkiaRichText {
     clientY: number,
     modifiers: EventModifiers,
   ): boolean {
+    try {
+      return this.#contextMenu(x, y, clientX, clientY, modifiers);
+    } catch (error) {
+      if (!(error instanceof EditingGeometryPending)) throw error;
+      this.#geometryInput(() => {
+        this.#contextMenu(x, y, clientX, clientY, modifiers);
+      });
+      return true;
+    }
+  }
+
+  #contextMenu(
+    x: number | null,
+    y: number | null,
+    clientX: number,
+    clientY: number,
+    modifiers: EventModifiers,
+  ): boolean {
     this.#check();
     const snapshot = this.#owner.presented;
     if (!snapshot || this.#refusal) return false;
@@ -993,6 +1089,49 @@ export class SkiaRichText {
     time: number,
     copy = false,
   ): void {
+    if (phase === "move") this.#surface.scrollTowards(x, y);
+    this.#geometryInput(() => this.#pointerInput(phase, x, y, shift, time, copy));
+  }
+
+  #geometryDepth = 0;
+  #geometryQueue: Promise<void> | null = null;
+  readonly #geometryLifetime = new AbortController();
+  #geometryInput(read: () => void): void {
+    if (!this.#geometryQueue) {
+      try {
+        read();
+        return;
+      } catch (error) {
+        if (!(error instanceof EditingGeometryPending)) throw error;
+      }
+    }
+    const started = performance.now();
+    textMeasureTrace("rich-replay-queued", { depth: ++this.#geometryDepth });
+    const run = (this.#geometryQueue ?? Promise.resolve()).then(() =>
+      awaitEditingGeometry(read, this.#geometryLifetime.signal),
+    );
+    const settled = run
+      .catch((error: unknown) => {
+        if (!this.#disposed) this.services.emit({ type: "rich-text-error", id: this.id, error });
+      })
+      .finally(() => {
+        textMeasureTrace("rich-replay", {
+          depth: --this.#geometryDepth,
+          ms: performance.now() - started,
+        });
+        if (this.#geometryQueue === settled) this.#geometryQueue = null;
+      });
+    this.#geometryQueue = settled;
+  }
+
+  #pointerInput(
+    phase: "down" | "move" | "up" | "cancel",
+    x: number,
+    y: number,
+    shift: boolean,
+    time: number,
+    copy: boolean,
+  ): void {
     this.#check();
     if (this.#refusal) return;
     if (phase === "cancel") {
@@ -1004,8 +1143,10 @@ export class SkiaRichText {
     if (phase === "down") {
       const snapshot = this.#owner.presented;
       if (!snapshot) return;
-      const clicks = this.#clicks.press(x, y, time);
       const hit = this.#surface.hitAt(x, y);
+      const overSelection = this.#surface.overSelection(x, y);
+      const link = this.#linkUnder(x, y);
+      const clicks = this.#clicks.press(x, y, time);
       if (hit.revision !== snapshot.state.revision) return;
       const root = snapshot.presentation.root;
       const caret = shift ? snapshot.selection.anchor : hit.point;
@@ -1019,7 +1160,7 @@ export class SkiaRichText {
       const drag = armsRichTextDrag({
         clicks,
         shift,
-        overSelection: this.#surface.overSelection(x, y),
+        overSelection,
         editable: this.#editable,
       })
         ? { start: { x, y }, drop: null }
@@ -1029,7 +1170,7 @@ export class SkiaRichText {
         html: snapshot.presentation.html,
         origin,
         selection,
-        link: clicks === 1 && !shift ? this.#linkUnder(x, y) : null,
+        link: clicks === 1 && !shift ? link : null,
         clicks,
         object: this.#objectAt(x, y)?.id ?? null,
         drag,
@@ -1042,7 +1183,6 @@ export class SkiaRichText {
     const gesture = this.#pointer;
     if (!gesture) return;
     if (phase === "move") {
-      this.#surface.scrollTowards(x, y);
       const hit = this.#surface.hitAt(x, y);
       if (this.#owner.presented?.presentation.html !== gesture.html) {
         this.#pointer = null;
@@ -1061,6 +1201,7 @@ export class SkiaRichText {
       this.#surface.setProvisional(hit.revision, gesture.selection);
       return;
     }
+    const link = gesture.link && this.#linkUnder(x, y);
     this.#pointer = null;
     if (gesture.drag?.drop) {
       this.#surface.setDropPoint(0, null);
@@ -1070,7 +1211,6 @@ export class SkiaRichText {
     // A click (press and release over the same link) is the link's, as the
     // browser's click event is: the application may open it. The caret moves
     // there either way.
-    const link = gesture.link && this.#linkUnder(x, y);
     if (link && link.path === gesture.link!.path)
       this.services.emit({ type: "rich-text-link", id: this.id, href: link.href });
     // Every click reports the object it was on, or null (the browser's click
@@ -1131,7 +1271,7 @@ export class SkiaRichText {
   /** Whether a viewport position is over a link's text. */
   overLink(x: number, y: number): boolean {
     if (this.#disposed || this.#refusal) return false;
-    return this.#linkUnder(x, y) !== null;
+    return this.#surface.paintGeometry(() => this.#linkUnder(x, y) !== null, false);
   }
 
   /** The link (`<a href>`) drawn under a viewport position, or null: the
@@ -1169,7 +1309,7 @@ export class SkiaRichText {
   caret(): Rect | null {
     // A resize's layout is still being made: no caret until it lands.
     if (this.#refusal || !this.#owner.presented || this.#surface.resizePending) return null;
-    return this.#surface.caret();
+    return this.#surface.paintGeometry(() => this.#surface.caret(), null);
   }
 
   command(action: RichTextAction): RichTextResult | null {
@@ -1485,8 +1625,19 @@ export class SkiaRichText {
     look: RichTextProfileLook = this.services.look,
   ) {
     const { services } = this;
+    const context = `${this.#themeKey()}:${services.text.fontRevision}:${services.text.measurementRevision}`;
+    if (context !== this.#cacheContext) {
+      this.#paragraphCache.dispose();
+      this.#cacheContext = context;
+    }
     return prepareSkiaRichProfile(
-      services.text,
+      {
+        editingLayoutAsync: (...args) =>
+          services.text.richEditingLayout(() => services.invalidate(), ...args),
+        resolveFontFamily: (name) => services.text.resolveFontFamily(name),
+        fontFamilies: (role) => services.text.fontFamilies(role),
+        fontMetrics: (...args) => services.text.fontMetrics(...args),
+      },
       root,
       width,
       { color, icon: () => this.#unsupportedIcon() },
@@ -1500,6 +1651,7 @@ export class SkiaRichText {
         },
       },
       look,
+      color === services.color ? this.#paragraphCache : undefined,
     );
   }
 
@@ -1546,6 +1698,7 @@ export class SkiaRichText {
     );
     try {
       this.#check();
+      layout.assertExportable();
       const picture = {
         width: layout.width,
         height: layout.height,
@@ -1559,6 +1712,7 @@ export class SkiaRichText {
           layout.draw(canvas, x, y, visible, this.services.kit);
         },
         release: () => {},
+        ready: (visible: { top: number; bottom: number }) => layout.paintReady(visible),
         unbreakable: layout.unbreakable(),
       };
       return pdfFromImagePages(await this.#pdfPages(picture, page), page);
@@ -1591,13 +1745,25 @@ export class SkiaRichText {
       if (!surface) throw new Error("Rich PDF export could not make a raster surface");
       try {
         const canvas = surface.getCanvas();
-        canvas.clear(kit.WHITE);
         canvas.scale(scale, scale);
         canvas.translate(0, -slice.top / scale);
-        picture.draw(canvas, 0, 0, {
+        const visible = {
           top: slice.top / scale,
           bottom: (slice.top + rows) / scale,
-        });
+        };
+        const started = performance.now();
+        for (;;) {
+          this.#check();
+          this.services.text.beginFrame();
+          await awaitEditingGeometry(() => {
+            canvas.clear(kit.WHITE);
+            picture.draw(canvas, 0, 0, visible);
+          }, this.#geometryLifetime.signal);
+          if (picture.ready(visible)) break;
+          if (performance.now() - started > 5000)
+            throw new Error("Rich PDF paragraph tiles are unavailable");
+          await new Promise((resolve) => setTimeout(resolve, 16));
+        }
         surface.flush();
         const image = surface.makeImageSnapshot();
         try {
@@ -1623,7 +1789,8 @@ export class SkiaRichText {
     const viewport = this.#viewport;
     if (x < viewport.left || x >= viewport.right || y < viewport.top || y >= viewport.bottom)
       return null;
-    const hit = this.#surface.hitAt(x, y);
+    const hit = this.#surface.paintGeometry(() => this.#surface.hitAt(x, y), null);
+    if (!hit) return null;
     if (hit.revision !== snapshot.state.revision) return null;
     return this.#offsetOf(snapshot.presentation.root, hit.point);
   }
@@ -1810,8 +1977,10 @@ export class SkiaRichText {
   dispose(): Promise<void> {
     if (this.#disposed) return Promise.resolve();
     this.#disposed = true;
+    this.#geometryLifetime.abort(this.#retired);
     this.#blink.dispose();
     return this.#surface.dispose().finally(() => {
+      this.#paragraphCache.dispose();
       for (const document of this.#arts.values()) document.delete();
       this.#arts.clear();
       for (const document of this.#pictures.values()) document.delete();

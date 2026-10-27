@@ -1,0 +1,49 @@
+sdk/wren/bindings/dispatch.ts
+  s_ddd40f63f469dd::t_019c5c6b8f9553 587-593
+  s_ddd40f63f469dd::t_a0da1a4e1da512 30,573-586,594
+sdk/wren/bindings/roundtrip.test.ts
+  s_ddd40f63f469dd::t_9ff780f40bc0dd 322-382
+blog/2026-10-27-the-list-that-built-five-thousand-checkboxes.md
+  s_ddd40f63f469dd::t_cac6215f5da33e 32,35-42
+sdk/wren/bindings/emit-wren.ts
+  s_ddd40f63f469dd::t_34074cb68692c9 22-23
+  s_ddd40f63f469dd::t_a0da1a4e1da512 478-481,485,491,493-495
+  s_ddd40f63f469dd::t_b841109a0d2526 492
+.claude/rules/wren.md
+  s_ddd40f63f469dd::t_e35cbd9545b532 1056-1061
+sdk/wren/bindings/string-lists.ts
+  s_ddd40f63f469dd::t_519e69d6a7b962 1-26,33-55,62-86
+  s_ddd40f63f469dd::t_7d7cb25f26960c 27-32,56-61
+sdk/wren/host-source.ts
+  s_ddd40f63f469dd::t_a758858a308e58 23
+  s_ddd40f63f469dd::t_b841109a0d2526 33
+sdk/wren/bindings/string-lists.test.ts
+  s_ddd40f63f469dd::t_a270fd5c2b7679 1-48
+scripts/bench-wren-bulk-lists.ts
+  s_ddd40f63f469dd::t_e5171d721bed3b 1-32,35-64
+  s_ddd40f63f469dd::t_e6b8f6b147ef00 33-34
+sdk/gui/internal/widgets/list-view.test.ts
+  s_ddd40f63f469dd::t_d8749c9ed5ad27 123,125
+apps/tasks/tasks.wap
+  s_ddd40f63f469dd::t_20e365fcc38073 276-277,281-282,285
+vendor/wren/SOURCE.md
+  s_ddd40f63f469dd::t_df8b4a2fea1e9b 6,19
+vendor/wren/wren_host.c
+  s_ddd40f63f469dd::t_7a5dd850887fb2 30-32,150-251,456-457
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "29d3e0e593504b3ccf170413970da02b6ef9bc88",
+  "prompts": {},
+  "sessions": {
+    "s_ddd40f63f469dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b84-d55d-7771-8fb3-ef9ad4a5c77a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

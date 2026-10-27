@@ -131,6 +131,8 @@ export const MISSING_GLYPH_FACE = CORE_FONT_FACES.krypton;
 /** Core stacks mirrored by sdk/platform/renderer/dom/styles/fonts.css; hosts load each unique face once. */
 let selectedMonoFont: MonoFontId = DEFAULT_MONO_FONT;
 let selectedCodeFont: MonoFontId = DEFAULT_CODE_FONT;
+let selectedMonoSize: number | null = null;
+let selectedCodeSize: number | null = null;
 
 export const CORE_FONT_ASSETS = {
   ui: [
@@ -337,6 +339,14 @@ export function onCoreMonoFontChange(listener: (id: MonoFontId) => void): () => 
   return () => monoFontListeners.delete(listener);
 }
 
+/** Set a terminal size override; the current face's grid size applies until one is chosen. */
+export function configureCoreMonoSize(size: number | null): void {
+  if (size === selectedMonoSize) return;
+  selectedMonoSize = size;
+  for (const listener of Array.from(monoFontListeners))
+    if (monoFontListeners.has(listener)) listener(selectedMonoFont);
+}
+
 export function coreCodeFont(): MonoFontId {
   return selectedCodeFont;
 }
@@ -355,6 +365,17 @@ export function onCoreCodeFontChange(listener: (id: MonoFontId) => void): () => 
   return () => codeFontListeners.delete(listener);
 }
 
+export function configureCoreCodeSize(size: number | null): void {
+  if (size === selectedCodeSize) return;
+  selectedCodeSize = size;
+  for (const listener of Array.from(codeFontListeners))
+    if (codeFontListeners.has(listener)) listener(selectedCodeFont);
+}
+
+export function coreCodeSize(): number | null {
+  return selectedCodeSize;
+}
+
 /** What each system monospace face needs. A pixel face (Spleen, Departure
  *  Mono) is drawn on a grid: its terminal text size is that grid's size,
  *  where it is sharp, and its bold is faux bold (it has no bold cut). */
@@ -369,8 +390,10 @@ const MONO_FACE_TRAITS: Readonly<
 
 /** Terminal text size in CSS px for a monospace face (the selected one by
  *  default). */
-export function terminalFontSize(id: MonoFontId = selectedMonoFont): number {
-  return MONO_FACE_TRAITS[id].terminalSize;
+export function terminalFontSize(id?: MonoFontId): number {
+  return id === undefined && selectedMonoSize !== null
+    ? selectedMonoSize
+    : MONO_FACE_TRAITS[id ?? selectedMonoFont].terminalSize;
 }
 
 /** Whether a monospace face has no bold cut, so bold in it is faux bold. */

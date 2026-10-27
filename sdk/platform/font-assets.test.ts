@@ -6,8 +6,11 @@ import {
   CORE_FONT_FACES,
   CODE_FONT_STACK,
   configureCoreCodeFont,
+  configureCoreCodeSize,
   configureCoreMonoFont,
+  configureCoreMonoSize,
   coreCodeFont,
+  coreCodeSize,
   coreMonoFont,
   fauxBold,
   monoFaceFauxBold,
@@ -160,6 +163,29 @@ test("a pixel face sets the terminal size to its grid and draws faux bold", () =
     expect([terminalFontSize(), fauxBold("mono")]).toEqual([14, false]);
   } finally {
     configureCoreMonoFont("spleen");
+  }
+});
+
+test("terminal and code size changes notify their own renderers", () => {
+  const mono: number[] = [];
+  const code: number[] = [];
+  const stopMono = onCoreMonoFontChange(() => mono.push(terminalFontSize()));
+  const stopCode = onCoreCodeFontChange(() => code.push(coreCodeSize() ?? 13));
+  try {
+    configureCoreMonoSize(18);
+    expect(terminalFontSize()).toBe(18);
+    expect(terminalFontSize("spleen")).toBe(16);
+    expect(code).toEqual([]);
+    configureCoreCodeSize(15);
+    expect(mono).toEqual([18]);
+    expect(code).toEqual([15]);
+    configureCoreMonoSize(18);
+    expect(mono).toEqual([18]);
+  } finally {
+    stopMono();
+    stopCode();
+    configureCoreMonoSize(null);
+    configureCoreCodeSize(null);
   }
 });
 

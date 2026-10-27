@@ -1,4 +1,4 @@
-import { coreCodeFont } from "../font-assets.ts";
+import { coreCodeFont, coreCodeSize } from "../font-assets.ts";
 import type { MonoFontId } from "../mono-font-options.ts";
 
 /** Measurements shared by the DOM and Skia code-editor projections. */
@@ -50,9 +50,15 @@ export function codeEditorType(
 ): { readonly size: number; readonly lineHeight: CodeLeading } {
   const type = CODE_TYPE[face];
   const outline = typeof type.pitch === "number";
+  const chosenSize = face === coreCodeFont() ? coreCodeSize() : null;
+  const size = chosenSize ?? type.size;
+  const leading = (value: CodeLeading): CodeLeading =>
+    typeof value === "number"
+      ? value
+      : { unit: "px", value: Math.round((value.value / type.size) * size) };
   return {
-    size: transparent && outline ? 12 : type.size,
-    lineHeight: transparent ? type.promptPitch : type.pitch,
+    size: transparent && outline && chosenSize === null ? 12 : size,
+    lineHeight: leading(transparent ? type.promptPitch : type.pitch),
   };
 }
 

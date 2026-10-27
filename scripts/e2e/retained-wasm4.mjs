@@ -58,12 +58,12 @@ try {
     stage: await win.locator(".w4-stage").boundingBox(),
     toolbar: await win.locator(".w4-toolbar").boundingBox(),
     search: await search.boundingBox(),
-    openButton: await win.getByRole("button", { name: "Open from Files…" }).boundingBox(),
+    openButton: await win.getByRole("button", { name: "Open Cartridge…" }).boundingBox(),
     firstTile: await tiles.first().boundingBox(),
   };
   await win.screenshot({ path: shot });
 
-  await win.getByRole("button", { name: "Open from Files…" }).click();
+  await win.getByRole("button", { name: "Open Cartridge…" }).click();
   const picker = page.locator(".yore-dialog-resizable");
   await picker.waitFor({ timeout: 20_000 });
   await picker.getByRole("button", { name: "Cancel", exact: true }).click();

@@ -83,20 +83,6 @@ export class Wasm4Console extends Canvas {
       .minW(0)
       .minH(0);
     this.onKeyStroke((event) => {
-      if (event.kind === "down" && !event.ctrl && !event.alt && !event.meta) {
-        if (event.code === "Digit2") {
-          this.saveState();
-          return { type: "prevent-default" };
-        }
-        if (event.code === "Digit4") {
-          this.loadState();
-          return { type: "prevent-default" };
-        }
-        if (event.code === "KeyR") {
-          this.restart();
-          return { type: "prevent-default" };
-        }
-      }
       const mapped = wasm4Key(event.code);
       if (inputDebug()) console.log("[wasm4-input] key", event.kind, event.key, event.code, mapped);
       if (!mapped || event.ctrl || event.alt || event.meta) return;

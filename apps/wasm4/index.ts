@@ -5,8 +5,10 @@
 // Canvas player). Same split as Cam / ClassiCube.
 //
 // Shows a searchable 143-game catalog; clicking a game fetches its .wasm from
-// wasm4.org and boots it in the host-neutral cartridge worker. "Open from
-// Files" (toolbar + file-opener) loads any .wasm from the VFS instead.
+// wasm4.org and boots it in the host-neutral cartridge worker. "Open Cartridge…"
+// (a window command, ⌘O) and the file-opener load any .wasm from the VFS
+// instead. Save/Load/Restart/Launcher are toolbar commands; the screenshot and
+// disk tools live in the title palette.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";

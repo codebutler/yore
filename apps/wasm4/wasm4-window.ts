@@ -31,7 +31,7 @@ export function createWasm4Driver(view: Wasm4View): Wasm4Driver {
     }
   }
 
-  view.openFiles.onClick(() => {
+  view.commands.open.onRun(() => {
     void (async () => {
       const entry = await openFileDialog({ title: "Open WASM-4 Cart", folder: "/" });
       if (entry) await openFile(await stat(entry));

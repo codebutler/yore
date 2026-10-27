@@ -1,0 +1,38 @@
+apps/burst/burst-window.ts
+  s_e1bf340060c888::t_344a64a358670c 229,1188
+docs/wren/SIGNATURES.md
+  s_e1bf340060c888::t_75f8ba62859ec9 2363
+sdk/system/windows/internal/toolbar-customize-sheet.ts
+  s_e1bf340060c888::t_0c8d08af88534c 109-114
+apps/slide/slide-window.ts
+  s_e1bf340060c888::t_75f8ba62859ec9 1243-1246
+  s_e1bf340060c888::t_0c8d08af88534c 1242
+sdk/gui/internal/edit-commands.ts
+  s_e1bf340060c888::t_0c8d08af88534c 124
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_e1bf340060c888::t_138da79965c8e2 154-160,177,184
+sdk/wren/generated/gui/palette/PaletteSearch.ts
+  s_e1bf340060c888::t_75f8ba62859ec9 31,62
+sdk/wren/generated/gui/palette/QuickOpenItem.ts
+  s_e1bf340060c888::t_75f8ba62859ec9 16,28-29
+docs/wren/declarations/gui/palette.wren
+  s_e1bf340060c888::t_75f8ba62859ec9 76-79
+sdk/gui/internal/edit-commands.test.ts
+  s_e1bf340060c888::t_404ecfbbd68363 387-413
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b43fc2780814a7d1dc5d5ea62bd6363271cf69e",
+  "prompts": {},
+  "sessions": {
+    "s_e1bf340060c888": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ef4-73c4-7b82-bb51-8eb16a6cb286",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

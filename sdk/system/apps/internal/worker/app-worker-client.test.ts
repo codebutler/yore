@@ -10,6 +10,7 @@ import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts
 import type { AppFactoryContext, AppWindowContext } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import { spawnAppWorker, type AppWorkerHandle } from "./app-worker-client.ts";
+import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 
 const TIPS_ENTRY = new URL("../../../../../apps/tips/index.ts", import.meta.url).href;
 const FIXTURE_ENTRY = new URL("./app-worker.fixture.ts", import.meta.url).href;
@@ -311,6 +312,41 @@ test("the instance is ready with its published methods; its reads keep their typ
   } finally {
     await handle.terminate();
     for (const win of desktop.windows.slice()) win.dispose();
+  }
+}, 60_000);
+
+test("a SplitView in a worker window keeps its state in the page's storage, under its own keys", async () => {
+  const values = new Map<string, string>([["yore-splitter.fixture.split", "240"]]);
+  const releaseStorage = bindTestStorage(values);
+  const desktop = fakeDesktop("fixture");
+  const handle = spawnAppWorker({
+    app: "fixture",
+    entry: FIXTURE_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async () => {},
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = handle.module.create!(desktop.context) as unknown as Record<
+      string,
+      (...args: unknown[]) => Promise<unknown>
+    >;
+    // Restored from the storage the worker was started with.
+    expect(await instance.split!()).toEqual({ position: 240, shownB: true });
+    // A change is written to the worker's map and mirrored to the page's.
+    await instance.hideSplitDetail!();
+    await until(() => values.get("yore-splitter.fixture.split.showB") === "0");
+  } finally {
+    await handle.terminate();
+    for (const win of desktop.windows.slice()) win.dispose();
+    releaseStorage();
   }
 }, 60_000);
 

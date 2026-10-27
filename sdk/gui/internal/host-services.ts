@@ -12,6 +12,7 @@
 // it never falls back to another environment's.
 
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import { flagLog } from "../../platform/perf-debug.ts";
 import type { PdfEngine } from "../../platform/pdf.ts";
 import type { Window } from "./widgets/window.ts";
 import type { Menu } from "./menu-tree.ts";
@@ -80,9 +81,22 @@ export function attachHostServices(environment: UiEnvironment, services: UiHostS
   environment.attachHostServices(services);
 }
 
-/** Widget state kept in memory, for one environment's lifetime (a sandbox). */
-export function memoryWidgetState(): WidgetStateStore {
-  const values = new Map<string, string>();
+/** The widget-state store among `services` (a widget's `hostServices`, or
+ *  what its `whenHostServices` hook was given), or null: no root, or a host
+ *  that keeps no widget state. `who` names the reader for the
+ *  `[gui-host]` trace (`localStorage["yore.gui.hostDebug"]="1"`). */
+export function widgetStateIn(
+  services: UiHostServices | null | undefined,
+  who: string,
+): WidgetStateStore | null {
+  const store = services?.widgetState ?? null;
+  flagLog("yore.gui.hostDebug", "gui-host", who, "widgetState", store ? "present" : "absent");
+  return store;
+}
+
+/** Widget state kept in memory, for one environment's lifetime (a sandbox).
+ *  Pass `values` to share one map between environments (or read it). */
+export function memoryWidgetState(values = new Map<string, string>()): WidgetStateStore {
   return {
     read: (key) => values.get(key) ?? null,
     write: (key, value) => {

@@ -21,7 +21,6 @@ import {
   computed,
   dangerColor,
   effect,
-  signal,
   untrack,
   foregroundColor,
   successColor,
@@ -393,9 +392,8 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     defaultRatio: 0.55,
   });
 
-  // The detail pane shows unless the user hid it (remembered with the split).
-  const showDetails = signal(split.storedShown("b") ?? true);
-  split.bindShowB(showDetails);
+  // The detail pane shows unless the user hid it: the split remembers that
+  // (persistShown) and shows it as it was once it is on screen.
 
   // ── The panel's menu ────────────────────────────────────────────────────
   const menu = new Menu();
@@ -407,8 +405,8 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
         .onClick(() => opts.onTestsOnSave(!model.testsOnSave.get())),
       new Menu("Show Details")
         .indicator("check")
-        .checked(showDetails.get())
-        .onClick(() => showDetails.set(!showDetails.get())),
+        .checked(split.isShowB())
+        .onClick(() => split.showB(!split.isShowB())),
     ]),
   );
 

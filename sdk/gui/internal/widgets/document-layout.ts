@@ -28,10 +28,7 @@
 // (`[doc-layout-drag]`): arm, lift, every target change, the drop, cancels.
 
 import { flagLog } from "../../../platform/perf-debug.ts";
-import {
-  readPersistentValue,
-  writePersistentValue,
-} from "../../../platform/renderer/persistent-storage.ts";
+import { widgetStateIn } from "../host-services.ts";
 import { desktopWorkArea, normalFrameOf } from "../../../platform/desktop-area.ts";
 import { viewport } from "../../../platform/viewport.ts";
 import { frontmostWindowAt } from "../../../platform/window-stack.ts";
@@ -309,7 +306,8 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   readonly #peer: LayoutPeer | null;
   #onTearOff: ((request: DocumentTearOffRequest) => void) | null = null;
   #onAdopt: ((request: DocumentAdoptRequest) => void) | null = null;
-  readonly #stored: StoredDocumentLayout | null;
+  /** What the layout stored where it is shown: read there (null until). */
+  #stored: StoredDocumentLayout | null = null;
   /** True while `restore()` waits for its windows to reopen: no writes. */
   #restoring = false;
   /** Tabs waiting for a restored window: kept out of this grid meanwhile. */
@@ -353,9 +351,11 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       );
     });
     this.#peer = options.key ? this.#makePeer(options.key) : null;
-    this.#stored = options.persistKey
-      ? parseStoredLayout(readPersistentValue(this.#storageKey()!))
-      : null;
+    if (options.persistKey)
+      this.whenHostServices((services) => {
+        const store = widgetStateIn(services, "DocumentLayout");
+        this.#stored = store ? parseStoredLayout(store.read(this.#storageKey()!)) : null;
+      });
     root((dispose) => {
       this.own(dispose);
       effect(() => {
@@ -651,8 +651,9 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   }
 
   /** Every tab the stored arrangement holds (this window's, then its editor
-   *  windows'); empty when nothing is stored. The app reopens the ones that
-   *  still exist, then calls `restore()`. */
+   *  windows'); empty when nothing is stored. What is stored is read where
+   *  the layout is shown, so ask once it is in its window. The app reopens
+   *  the ones that still exist, then calls `restore()`. */
   restoredTabs(): readonly string[] {
     return this.#stored ? storedTabs(this.#stored) : [];
   }
@@ -1422,6 +1423,8 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   #write(): void {
     const key = this.#storageKey();
     if (!key || this.lifecycle !== "mounted" || this.#restoring) return;
+    const store = widgetStateIn(this.hostServices, "DocumentLayout");
+    if (!store) return;
     const windows: StoredDocumentWindow[] = [];
     const peer = this.#peer;
     for (const other of peer ? this.#coordinator().peers(peer.key) : []) {
@@ -1441,7 +1444,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
         // A frame the renderer cannot read is not stored this time.
       }
     }
-    writePersistentValue(key, serializeStoredLayout({ version: 1, main: this.value(), windows }));
+    store.write(key, serializeStoredLayout({ version: 1, main: this.value(), windows }));
   }
 
   #coordinator(): DocumentDragCoordinator {

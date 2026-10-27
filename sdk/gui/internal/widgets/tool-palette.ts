@@ -31,10 +31,7 @@
 // the fixed, framed N-up grid it always was.
 
 import { Style } from "../style.ts";
-import {
-  readPersistentValue,
-  writePersistentValue,
-} from "../../../platform/renderer/persistent-storage.ts";
+import { widgetStateIn } from "../host-services.ts";
 import {
   computed,
   effect,
@@ -134,11 +131,6 @@ const VIEW_OPTIONS = [
   { value: "list", icon: "bulletlist", label: "List" },
 ] as const;
 
-function storedView(key: string, initial: ToolPaletteView): ToolPaletteView {
-  const raw = readPersistentValue(key);
-  return raw === "list" || raw === "icons" ? raw : initial;
-}
-
 // Win95 faux-3D bevel — top-left highlight, bottom-right shadow. The active
 // tool keeps the bevel and washes accent over it.
 const BEVEL = [
@@ -223,9 +215,15 @@ export class ToolPalette<T extends string = string> extends Widget {
     const fixedColumns = Math.max(1, Math.round(options.columns ?? 2));
     const views = options.views ?? null;
     const viewKey = views ? `yore-tool-palette.${views.persistKey}.view` : "";
-    const view = views ? signal(storedView(viewKey, views.initial ?? "icons")) : null;
+    const view = views ? signal<ToolPaletteView>(views.initial ?? "icons") : null;
     this.#view = view;
     this.#viewKey = viewKey;
+    // The view the user chose is kept where the palette is shown.
+    if (view)
+      this.whenHostServices((services) => {
+        const raw = widgetStateIn(services, "ToolPalette")?.read(viewKey);
+        if (raw === "list" || raw === "icons") view.set(raw);
+      });
     // The icon view's column count, from the width its grids report.
     const fitted = signal(fixedColumns);
     this.#fitted = fitted;
@@ -481,7 +479,7 @@ export class ToolPalette<T extends string = string> extends Widget {
           .bindChecked(computed(() => view.get() === option.value))
           .onClick(() => {
             view.set(option.value);
-            writePersistentValue(this.#viewKey, option.value);
+            widgetStateIn(this.hostServices, "ToolPalette")?.write(this.#viewKey, option.value);
           }),
       );
     return menu;

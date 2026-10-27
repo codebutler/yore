@@ -25,7 +25,7 @@ export const Toolkit = defineService("Toolkit", {
     recentColors: method(
       {},
       t.list(t.value(Color)),
-      "The most recently committed custom colours, newest first. Theme colours are never recents — the Theme row already offers every one.",
+      "The most recently committed custom colours, newest first, as the colour pickers of this UI environment keep them. Theme colours are never recents — the Theme row already offers every one.",
     ),
     resolveColorHex: method(
       { color: t.value(Color) },

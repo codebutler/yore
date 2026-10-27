@@ -4,10 +4,7 @@
 import { Menu, menuOpening, menuRows } from "../menu-tree.ts";
 import { Style } from "../style.ts";
 import { structuralLimit } from "./structural-input-limit-error.ts";
-import {
-  readPersistentValue,
-  writePersistentValue,
-} from "../../../platform/renderer/persistent-storage.ts";
+import { widgetStateIn, type WidgetStateStore } from "../host-services.ts";
 import type { Rect } from "../../../platform/renderer/types.ts";
 import { viewport } from "../../../platform/viewport.ts";
 import {
@@ -214,6 +211,9 @@ interface ModeState {
   loaded: DockLayoutValue;
   pristine: boolean;
   readonly value: Signal<DockLayoutValue>;
+  /** Changes made before the layout was shown, replayed onto what it
+   *  remembers there (`#restore`). */
+  readonly early: Array<(value: DockLayoutValue) => DockLayoutValue>;
 }
 
 /** A floating panel's tool window. `window` is null while it mounts. */
@@ -454,6 +454,13 @@ export class DockLayout extends Widget {
    *  layout; each widget still disposes its own bindings when it goes. */
   #renderScopes: Dispose[] = [];
   #floating = false;
+  /** The stored arrangement has been read (the layout has been shown). */
+  #restored = false;
+  /** A layout that remembers its arrangement asks for no panel content
+   *  until it has read it (where it is shown), so a panel the user closed
+   *  is never built. The panels that asked meanwhile. */
+  #asksHeld: boolean;
+  readonly #heldAsks = new Set<string>();
   #onPanelNeeded: ((id: string) => void) | null = null;
   readonly #floats = new Map<string, FloatShell>();
   #floatDrag: FloatDragState | null = null;
@@ -473,11 +480,16 @@ export class DockLayout extends Widget {
   constructor(options: DockLayoutOptions = {}) {
     super("box");
     this.#options = options;
+    this.#asksHeld = !!options.persistKey;
     this.#addMode(DOCK_DEFAULT_MODE, options.defaultLayout ?? dockLayout(dockCenter()), "");
     for (const [name, layout] of Object.entries(options.modes ?? {})) {
       if (name === DOCK_DEFAULT_MODE) throw new Error(`dock mode "${name}" is reserved`);
       this.#addMode(name, layout, `#${name}`);
     }
+    // The arrangement the user left lives where the layout is shown.
+    this.whenHostServices((services) => {
+      if (!this.#restored) this.#restore(widgetStateIn(services, "DockLayout"));
+    });
 
     this.relative().flexCol().items("stretch").minW(0).minH(0);
     this.#shellHost = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
@@ -527,6 +539,10 @@ export class DockLayout extends Widget {
     this.own(() => this.#endDrag());
     this.own(() => this.#endFloatDrag());
     this.own(() => this.#closeFlyout({ animate: false }));
+    // Shown with no host to remember for: it keeps the default.
+    this.afterMount(() => {
+      if (!this.#restored) this.#restore(null);
+    });
     // Floats open once the layout is in a window (they need an owner).
     this.afterMount(() => this.#syncFloats(this.value()));
     this.own(() => {
@@ -619,7 +635,7 @@ export class DockLayout extends Widget {
     this.#startupLayoutText = serialize(value);
     const mode = this.#mode_();
     mode.defaultLayout = value;
-    mode.loaded = mode.storageKey ? parse(readPersistentValue(mode.storageKey), value) : value;
+    mode.loaded = this.#load(mode, this.#store());
     this.#reconcile();
     return this;
   }
@@ -874,10 +890,8 @@ export class DockLayout extends Widget {
     assertDockLayoutSize(defaultLayout);
     const key = this.#options.persistKey;
     const storageKey = key ? `yore-dock.${key}${suffix}` : null;
-    const loaded = storageKey
-      ? parse(readPersistentValue(storageKey), defaultLayout)
-      : defaultLayout;
-    assertDockLayoutSize(loaded);
+    // What was stored is read where the layout is shown (`#restore`).
+    const loaded = defaultLayout;
     this.#modes.set(name, {
       name,
       defaultLayout,
@@ -887,7 +901,58 @@ export class DockLayout extends Widget {
       // Nothing is registered yet, so nothing renders yet: each `.panel()`
       // call re-derives the arrangement from the persisted blob.
       value: signal(reconcile(loaded, [], defaultLayout)),
+      early: [],
     });
+  }
+
+  /** The store where the layout is shown now; null while it is not. */
+  #store(): WidgetStateStore | null {
+    return widgetStateIn(this.hostServices, "DockLayout");
+  }
+
+  /** `mode`'s stored arrangement in `store`, or its default. */
+  #load(mode: ModeState, store: WidgetStateStore | null): DockLayoutValue {
+    const loaded =
+      mode.storageKey && store
+        ? parse(store.read(mode.storageKey), mode.defaultLayout)
+        : mode.defaultLayout;
+    assertDockLayoutSize(loaded);
+    return loaded;
+  }
+
+  /** Shown for the first time: every mode takes the arrangement `store`
+   *  remembers, with the changes made before then applied on top of it. */
+  #restore(store: WidgetStateStore | null): void {
+    this.#restored = true;
+    const ids = [...this.#panels.keys()];
+    for (const mode of this.#modes.values()) {
+      const early = mode.early.splice(0);
+      if (!mode.storageKey || !store || store.read(mode.storageKey) === null) continue;
+      mode.loaded = this.#load(mode, store);
+      if (mode.pristine) continue;
+      let next = reconcile(mode.loaded, ids, mode.defaultLayout);
+      for (const change of early) next = change(next);
+      mode.value.set(next);
+      store.write(mode.storageKey, serialize(next));
+    }
+    this.#reconcile();
+    // Ask for what shows now; a held panel that no longer shows asks when
+    // it first does.
+    this.#asksHeld = false;
+    const value = this.value();
+    const showing = new Set<string>();
+    const walk = (node: DockTree): void => {
+      if (node.kind === "tabs") showing.add(node.active);
+      else if (node.kind === "split") node.children.forEach(walk);
+    };
+    walk(value.root);
+    for (const id of this.#heldAsks) {
+      const entry = this.#panels.get(id);
+      if (!entry) continue;
+      if (showing.has(id) || floatingOf(value, id)) this.#askContent(id, entry);
+      else entry.built = false;
+    }
+    this.#heldAsks.clear();
   }
 
   #mode_(): ModeState {
@@ -915,6 +980,7 @@ export class DockLayout extends Widget {
     const before = this.value();
     const next = change(before);
     if (next === before) return this;
+    if (!this.#restored) untrack(() => this.#mode_()).early.push(change);
     this.#commit(next);
     return this;
   }
@@ -923,7 +989,7 @@ export class DockLayout extends Widget {
     const mode = untrack(() => this.#mode_());
     mode.pristine = false;
     mode.value.set(next);
-    if (mode.storageKey) writePersistentValue(mode.storageKey, serialize(next));
+    if (mode.storageKey) this.#store()?.write(mode.storageKey, serialize(next));
     this.#onLayoutChange?.(next);
   }
 
@@ -1108,6 +1174,10 @@ export class DockLayout extends Widget {
    *  still being declared, the caller's variable not yet assigned) — after
    *  the current turn. */
   #askContent(id: string, entry: PanelEntry, later = false): void {
+    if (this.#asksHeld) {
+      this.#heldAsks.add(id);
+      return;
+    }
     if (entry.asked || !this.#onPanelNeeded) return;
     entry.asked = true;
     const ask = () => {

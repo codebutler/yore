@@ -6,9 +6,9 @@ import type {
   WidgetEvent,
   WidgetId,
 } from "../../../platform/renderer/types.ts";
-import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
-import { recordingEnvironment } from "../../test-environment.ts";
+import { recordingEnvironment, recordingWindowHost } from "../../test-environment.ts";
+import { memoryWidgetState } from "../host-services.ts";
 import {
   dockCenter,
   dockLayout,
@@ -57,16 +57,25 @@ function shape(node: DockTree): unknown {
       : { [node.axis]: node.children.map(shape) };
 }
 
-let releaseStorage = () => {};
+/** The widget state the environments a test makes share (`store()` starts
+ *  a fresh one), so a second layout reads what the first wrote. */
+let values = new Map<string, string>();
 
 function store() {
-  const values = new Map<string, string>();
-  releaseStorage();
-  releaseStorage = bindTestStorage(values);
+  values = new Map<string, string>();
   return values;
 }
 
-afterEach(() => releaseStorage());
+/** A recording environment whose widget state is the current `values`. */
+function hostEnvironment(width = 320, reducedMotion = true) {
+  return recordingEnvironment(width, reducedMotion, {
+    host: { windows: recordingWindowHost().host, widgetState: memoryWidgetState(values) },
+  });
+}
+
+afterEach(() => {
+  values = new Map<string, string>();
+});
 
 function fixture(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
   const built = { props: 0, layers: 0 };
@@ -561,12 +570,12 @@ test("viewMenuItems lists panels with checkmarks, then Reset Layout", () => {
 
 test("the arrangement persists under yore-dock.<key> and survives a remount", () => {
   const values = store();
-  const first = fixture({ persistKey: "t.dock" });
+  const first = mounted({ persistKey: "t.dock" });
   expect(values.size).toBe(0); // nothing is written until the user changes something
   first.dock.close("props");
   expect(values.has("yore-dock.t.dock")).toBe(true);
 
-  const second = fixture({ persistKey: "t.dock" });
+  const second = mounted({ persistKey: "t.dock" });
   expect(shape(second.dock.value().root)).toEqual({ x: ["C", "layers"] });
   expect(second.dock.value().hidden).toEqual(["props"]);
   expect(second.built.props).toBe(0);
@@ -574,10 +583,60 @@ test("the arrangement persists under yore-dock.<key> and survives a remount", ()
   expect(shape(second.dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
 });
 
+test("changes made before the layout is shown apply on top of what it remembers", () => {
+  const values = store();
+  const first = mounted({ persistKey: "t.early" });
+  first.dock.close("props");
+  const second = fixture({ persistKey: "t.early" });
+  second.dock.pin("layers"); // the app's own setup, before the layout is shown
+  expect(second.built).toEqual({ props: 0, layers: 0 });
+  hostEnvironment().environment.mount(second.dock);
+  expect(second.dock.value().hidden).toEqual(["props"]);
+  expect(second.dock.value().autoHide.right).toEqual(["layers"]);
+  expect(second.built.props).toBe(0);
+  expect(JSON.parse(values.get("yore-dock.t.early")!).hidden).toEqual(["props"]);
+  expect([...values.keys()]).toEqual(["yore-dock.t.early"]);
+});
+
+test("a layout with no store to remember in keeps its default and does not throw", async () => {
+  const values = store();
+  const bare = recordingEnvironment(320, true, { host: null });
+  const { dock } = fixture({ persistKey: "t.none" });
+  bare.environment.mount(dock);
+  expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
+  expect(() => dock.close("props")).not.toThrow();
+  expect(dock.isPanelVisible("props")).toBe(false);
+  expect(values.size).toBe(0);
+  // Mounted on a bare renderer (no host at all) it renders the default too,
+  // once mounted.
+  const plain = fixture({ persistKey: "t.none" });
+  plain.dock.mount(new RecordingRenderer(), "root");
+  await Promise.resolve();
+  expect(plain.built.props).toBe(1);
+});
+
+test("a layout moved to another window writes where it is now", () => {
+  store();
+  const firstValues = values;
+  const first = hostEnvironment();
+  const secondValues = store();
+  const second = hostEnvironment();
+  const a = new Box();
+  const b = new Box();
+  first.environment.mount(a);
+  second.environment.mount(b);
+  const { dock } = fixture({ persistKey: "t.moved" });
+  a.child(dock);
+  b.child(dock);
+  dock.close("props");
+  expect(firstValues.size).toBe(0);
+  expect(JSON.parse(secondValues.get("yore-dock.t.moved")!).hidden).toEqual(["props"]);
+});
+
 test("a corrupt persisted blob falls back to the default at mount", () => {
   const values = store();
   values.set("yore-dock.t.bad", "{not json");
-  const { dock } = fixture({ persistKey: "t.bad" });
+  const { dock } = mounted({ persistKey: "t.bad" });
   expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
 });
 
@@ -589,7 +648,7 @@ test("a panel registered after the layout was saved lands where the default has 
       dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props", "gone"])], [1, 260])),
     ),
   );
-  const { dock } = fixture({ persistKey: "t.old" });
+  const { dock } = mounted({ persistKey: "t.old" });
   expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
 });
 
@@ -704,7 +763,7 @@ function mounted(
     reducedMotion?: boolean;
   } = {},
 ) {
-  const env = recordingEnvironment(320, options.reducedMotion ?? true);
+  const env = hostEnvironment(320, options.reducedMotion ?? true);
   const parts = fixture(options);
   env.environment.mount(parts.dock);
   return { ...env, ...parts };
@@ -979,7 +1038,7 @@ function runLayout(): DockLayoutValue {
 }
 
 function modal(persistKey?: string) {
-  const env = recordingEnvironment();
+  const env = hostEnvironment();
   const props = new Box();
   const layers = new Box();
   const built = { props: 0, layers: 0 };
@@ -1113,7 +1172,7 @@ function floatHost(env: ReturnType<typeof recordingEnvironment>) {
 }
 
 function floating(options: { persistKey?: string } = {}) {
-  const env = recordingEnvironment();
+  const env = hostEnvironment();
   const parts = fixture(options);
   const owner = new Window({ frame: { name: "owner" } }).child(parts.dock);
   env.environment.mount(owner);
@@ -1301,7 +1360,7 @@ test("closing the owner's layout closes its tool windows", async () => {
 });
 
 test("switching to a floating arrangement does not park live content", () => {
-  const env = recordingEnvironment();
+  const env = hostEnvironment();
   const layers = new Box();
   const dock = new DockLayout({
     defaultLayout: burstDefault(),
@@ -1354,7 +1413,7 @@ test("reset while a float window is still opening does not float the panel", asy
 });
 
 test("a mode switch while a float window is still opening does not float into the new mode", async () => {
-  const env = recordingEnvironment();
+  const env = hostEnvironment();
   const dock = new DockLayout({
     defaultLayout: burstDefault(),
     modes: { run: runLayout() },
@@ -1615,7 +1674,7 @@ test("lazily built content keeps reacting after a float and a re-dock", async ()
   // which the layout calls during a render. It must outlive that render.
   const count = signal(0);
   let label: Box | null = null;
-  const env = recordingEnvironment();
+  const env = hostEnvironment();
   const dock = new DockLayout({ defaultLayout: burstDefault() });
   dock
     .onPanelNeeded((id) => {

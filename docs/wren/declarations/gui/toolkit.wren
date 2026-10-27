@@ -259,8 +259,9 @@ class Toolkit {
   // selects a browser adapter.)
   static prefersReducedMotion() as Bool
 
-  // The most recently committed custom colours, newest first. Theme colours
-  // are never recents — the Theme row already offers every one.
+  // The most recently committed custom colours, newest first, as the colour
+  // pickers of this UI environment keep them. Theme colours are never recents
+  // — the Theme row already offers every one.
   static recentColors() as List(of Color)
 
   // The hex a colour paints right now, in the environment's current accent
@@ -3678,13 +3679,17 @@ class SplitView is Widget {
   // Whether a pane was shown when the split was last used (`persistShown`),
   // or null when nothing is remembered — the app then keeps its own default.
   // `legacyKey` is an older storage key to read once when the split's own is
-  // empty (same "1"/"0" text).
+  // empty (same "1"/"0" text). What is remembered belongs to where the split
+  // is shown, so it is null until the split is; with `persistShown` the split
+  // shows the remembered panes itself when it is.
   storedShown(pane as "a" or "b") as Bool or Null
 
   // Whether a pane was shown when the split was last used (`persistShown`),
   // or null when nothing is remembered — the app then keeps its own default.
   // `legacyKey` is an older storage key to read once when the split's own is
-  // empty (same "1"/"0" text).
+  // empty (same "1"/"0" text). What is remembered belongs to where the split
+  // is shown, so it is null until the split is; with `persistShown` the split
+  // shows the remembered panes itself when it is.
   storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null
 }
 

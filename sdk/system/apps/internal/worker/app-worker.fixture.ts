@@ -4,10 +4,31 @@
 import type { AppFactoryContext } from "../app-registry-types.ts";
 import { appWindows, isAppWindowVisible, killApp, listRunningProcesses } from "../../../apps.ts";
 import { on as busOn } from "../../../bus.ts";
+import { Box } from "../../../../gui/internal/widgets/box.ts";
+import { SplitView } from "../../../../gui/internal/widgets/split-view.ts";
 
 export function create(context: AppFactoryContext) {
   let lateKill = false;
+  let split: SplitView | null = null;
   return {
+    /** A window holding a SplitView that remembers its place and panes. */
+    split: async () => {
+      split = new SplitView(new Box(), new Box(), {
+        defaultPx: 200,
+        persistKey: "fixture.split",
+        persistShown: true,
+      });
+      const win = await context.windows.mount({
+        app: context.appId,
+        title: "Split",
+        setup: (win) => void win.child(split!),
+      });
+      context.windows.show(win);
+      return { position: split.getPosition(), shownB: split.isShowB() };
+    },
+    hideSplitDetail: () => {
+      split!.showB(false);
+    },
     show: async () => {
       const win = await context.windows.mount({
         app: context.appId,

@@ -1326,8 +1326,9 @@ class DocumentLayout is Widget {
   focusedTabs() as List(of String)
 
   // Every tab the stored arrangement holds (this window's, then its editor
-  // windows'); empty when nothing is stored. The app reopens the ones that
-  // still exist, then calls `restore()`.
+  // windows'); empty when nothing is stored. What is stored is read where the
+  // layout is shown, so ask once it is in its window. The app reopens the
+  // ones that still exist, then calls `restore()`.
   restoredTabs() as List(of String)
 
   // Place the reopened tabs as stored, and reopen the stored editor windows

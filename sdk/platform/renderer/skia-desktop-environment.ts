@@ -20,10 +20,11 @@ import {
   WINDOW_TYPOGRAPHY,
 } from "../font-assets.ts";
 import { UiEnvironment, type UiEnvironmentServices } from "../ui-environment.ts";
-import type { TypographyState } from "./types.ts";
+import type { TypographyState, WidgetId } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
 import { windowBudget } from "../window-budget.ts";
+import { windowPresentationHeld, workerWindowPatchSource } from "../window-work.ts";
 
 export type SkiaDesktopResource<T> =
   | { readonly ownership: "supplied"; readonly value: T }
@@ -345,6 +346,19 @@ export async function createSkiaDesktopEnvironment(
   let nextRoot = 0;
   let inputRevision = 0;
   let invalidated = false;
+  const workerPatchVersions = new Map<WidgetId, number>();
+  let urgentQueued = false;
+  const urgentWorkerPatchEnabled = () =>
+    (globalThis as { __sameFrameWorkerPatchArm?: string }).__sameFrameWorkerPatchArm === "urgent";
+  const readyWorkerPatch = () =>
+    [...roots].some(
+      ([tree, record]) =>
+        record.state === "live" &&
+        !tree.stopped &&
+        tree.visible &&
+        workerPatchVersions.has(tree.scene.rootId) &&
+        !windowPresentationHeld(tree.scene.rootId),
+    );
 
   const currentTrees = () =>
     [...roots]
@@ -370,6 +384,21 @@ export async function createSkiaDesktopEnvironment(
   };
 
   let drawFrame: () => void;
+  const scheduleUrgentWorkerPatch = () => {
+    if (urgentQueued || disposed) return;
+    urgentQueued = true;
+    queueMicrotask(() => {
+      urgentQueued = false;
+      if (disposed || !readyWorkerPatch()) return;
+      if (drawing || presenting || publishingGeometry) {
+        schedule();
+        return;
+      }
+      cancelFrame?.();
+      cancelFrame = null;
+      drawFrame();
+    });
+  };
   const schedule = () => {
     if (disposed || cancelFrame !== null || drawing) return;
     cancelFrame = services.scheduler.frame(() => {
@@ -381,7 +410,8 @@ export async function createSkiaDesktopEnvironment(
     if (disposed) return;
     inputRevision++;
     invalidated = true;
-    schedule();
+    if (urgentWorkerPatchEnabled() && readyWorkerPatch()) scheduleUrgentWorkerPatch();
+    else schedule();
   };
   // Either font choice changes live: update both native roles and remeasure.
   const updateMonoFonts = () => {
@@ -503,6 +533,9 @@ export async function createSkiaDesktopEnvironment(
 
     override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>): void {
       super.apply(...args);
+      const rootId = args[0].scene.rootId;
+      if (urgentWorkerPatchEnabled() && workerWindowPatchSource() === rootId)
+        workerPatchVersions.set(rootId, (workerPatchVersions.get(rootId) ?? 0) + 1);
       invalidate();
     }
 
@@ -548,6 +581,7 @@ export async function createSkiaDesktopEnvironment(
           failures.push(error);
         }
       roots.delete(tree);
+      workerPatchVersions.delete(tree.scene.rootId);
       try {
         super.unmount(...args);
       } catch (error) {
@@ -669,6 +703,12 @@ export async function createSkiaDesktopEnvironment(
     if (drawing) throw new Error("Skia desktop drawing is already in progress");
     if (disposed) throw new Error("Skia desktop environment is disposed");
     const trees = currentTrees();
+    const readyPatches = new Map<WidgetId, number>();
+    for (const tree of trees) {
+      const version = workerPatchVersions.get(tree.scene.rootId);
+      if (version !== undefined && !windowPresentationHeld(tree.scene.rootId))
+        readyPatches.set(tree.scene.rootId, version);
+    }
     const frame = activeFrame;
     const geometry = presentationGeometry;
     invalidated = false;
@@ -682,6 +722,7 @@ export async function createSkiaDesktopEnvironment(
     let presentationFailure: unknown;
     let acquired: SkiaDesktopAcquiredFrame | null = null;
     let unavailable = false;
+    let composed = false;
     try {
       if (options.presentation) {
         acquired = options.presentation.acquireFrame(geometry!);
@@ -702,6 +743,7 @@ export async function createSkiaDesktopEnvironment(
       // frame and draw again with the roots as they are now.
       if (!unavailable && !renderer.drawSurface(target, trees, effects)) invalidated = true;
       else if (!unavailable) {
+        composed = true;
         const receipt: SkiaDesktopFrameReceipt = acquired
           ? Object.freeze({
               frame: Object.freeze({ ...geometry!, surface: acquired.surface }),
@@ -756,6 +798,9 @@ export async function createSkiaDesktopEnvironment(
       }
     }
     drawing = false;
+    if (composed && presentationFailure === undefined)
+      for (const [id, version] of readyPatches)
+        if (workerPatchVersions.get(id) === version) workerPatchVersions.delete(id);
     budget.end(shared);
     // A drawn frame closes each window's budget frame: what it cost since the
     // last one, dispatch between draws included.

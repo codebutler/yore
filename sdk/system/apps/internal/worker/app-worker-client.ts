@@ -21,6 +21,7 @@
 import { createModuleWorker, terminateWorker } from "../../../../platform/make-worker.ts";
 import { storageHost } from "../../../../platform/storage-host.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
+import { withWorkerWindowPatch } from "../../../../platform/window-work.ts";
 import { shortcutPlatform } from "../../../../gui/shortcuts.ts";
 import {
   APP_WORKER_DEBUG,
@@ -34,6 +35,7 @@ import {
   type WorkerMessage,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import { ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
+import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import { answerSyncRectRead } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { isMobile, isTouch } from "../../../environment.ts";
@@ -547,7 +549,9 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         const receivedAt = wallMs();
         sample(stats.queueWaits, receivedAt - message.sent);
         const applyStart = wallMs();
-        shadow.apply(message.batch, message.controlRevision, message.seq);
+        withWorkerWindowPatch(windowFrameNode(shadow.window).id, () =>
+          shadow.apply(message.batch, message.controlRevision, message.seq),
+        );
         const applyEnd = wallMs();
         sample(stats.hops, applyEnd - message.sent);
         if (traceEnabled && message.trace) {

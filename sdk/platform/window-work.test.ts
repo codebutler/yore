@@ -3,8 +3,30 @@ import type { WidgetId } from "./renderer/types.ts";
 import {
   holdWindowPresentation,
   onWindowPresentationResumed,
+  withWorkerWindowPatch,
+  workerWindowPatchSource,
   windowPresentationHeld,
 } from "./window-work.ts";
+
+test("a worker patch source is scoped through nested and throwing applies", () => {
+  const first = 2001 as WidgetId;
+  const second = 2002 as WidgetId;
+  expect(workerWindowPatchSource()).toBeNull();
+  expect(
+    withWorkerWindowPatch(first, () => {
+      expect(workerWindowPatchSource()).toBe(first);
+      expect(withWorkerWindowPatch(second, () => workerWindowPatchSource())).toBe(second);
+      expect(workerWindowPatchSource()).toBe(first);
+      return first;
+    }),
+  ).toBe(first);
+  expect(() =>
+    withWorkerWindowPatch(first, () => {
+      throw new Error("apply failed");
+    }),
+  ).toThrow("apply failed");
+  expect(workerWindowPatchSource()).toBeNull();
+});
 
 test("presentation holds are per window and resume only after the last lease", () => {
   const first = 1001 as WidgetId;

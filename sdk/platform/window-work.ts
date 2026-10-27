@@ -4,6 +4,22 @@ import type { WidgetId } from "./renderer/types.ts";
 const deferred = new Map<WidgetId, { value: boolean }>();
 const presentationHolds = new Map<WidgetId, Map<object, number>>();
 const presentationResumed = new Map<WidgetId, Set<() => void>>();
+let applyingWorkerPatchFor: WidgetId | null = null;
+
+/** Identify a synchronous renderer apply that came from a native app worker. */
+export function withWorkerWindowPatch<T>(id: WidgetId, apply: () => T): T {
+  const previous = applyingWorkerPatchFor;
+  applyingWorkerPatchFor = id;
+  try {
+    return apply();
+  } finally {
+    applyingWorkerPatchFor = previous;
+  }
+}
+
+export function workerWindowPatchSource(): WidgetId | null {
+  return applyingWorkerPatchFor;
+}
 export function windowWorkDeferred(id: WidgetId): boolean {
   return deferred.get(id)?.value ?? false;
 }

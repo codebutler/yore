@@ -1,0 +1,28 @@
+sdk/wren/runtime/test-wiring.ts
+  s_e1bf340060c888::t_7f88ed0aae7ac1 43
+sdk/wren/runtime/runtime.ts
+  s_e1bf340060c888::t_19391ac596c1e1 159,2908-2912,2920-2922,2945
+  s_e1bf340060c888::t_684b6eea999a88 2913-2919,2923-2930
+  s_e1bf340060c888::t_7f88ed0aae7ac1 1669-1672
+apps/wrench/store.test.ts
+  s_e1bf340060c888::t_88f23ecc72d53f 988-1007
+apps/wrench/store.ts
+  s_e1bf340060c888::t_7f88ed0aae7ac1 2207-2210,2212
+  s_e1bf340060c888::t_684b6eea999a88 2213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b54387f44161eb27c153242f000169ab400c8779",
+  "prompts": {},
+  "sessions": {
+    "s_e1bf340060c888": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ef4-73c4-7b82-bb51-8eb16a6cb286",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

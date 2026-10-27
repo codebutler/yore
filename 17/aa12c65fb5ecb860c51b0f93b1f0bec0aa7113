@@ -1,0 +1,30 @@
+apps/groove/view.ts
+  s_6832e8f142d46c::t_bea3f517d85616 119,123,269-271
+apps/scribe/view.ts
+  s_6832e8f142d46c::t_e1b36e2ad44408 506-507
+sdk/gui/internal/widgets/tool-palette.ts
+  s_6832e8f142d46c::t_916b2ef2af519f 140
+apps/groove/commands.test.ts
+  s_6832e8f142d46c::t_733f3b683c540d 145-155
+apps/scribe/commands.test.ts
+  s_6832e8f142d46c::t_e1b36e2ad44408 118-119
+scripts/native/page-print-gpu.test.ts
+  s_6832e8f142d46c::t_cdd607ac0d2e7a 3-7
+  s_6832e8f142d46c::t_c6816da9da8c7a 1-2,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "17aa12c65fb5ecb860c51b0f93b1f0bec0aa7113",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

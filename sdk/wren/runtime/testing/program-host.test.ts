@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, setCode, setFormProp } from "../form-model.ts";
+import { addControl, setBind, setCode, setFormProp } from "../form-model.ts";
 import { blankProject, replaceForm } from "../project-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
@@ -14,6 +14,11 @@ import {
 
 // `go_Click` / `Form_Click` are wired by name (test-wiring.ts), as the
 // runtime's own tests do.
+const FORM_CODE = `import "gui/form" for Form
+class Form1 is Form {
+}
+`;
+
 function project() {
   const p = blankProject();
   let doc = addControl(p.forms[0]!.doc, "Button", {
@@ -63,6 +68,84 @@ describe("startProgramHost", () => {
     expect(host.shown()).toEqual(["Form1"]);
     expect(await host.settled()).toBe(0);
     await host.dispose();
+  });
+
+  test("stopBeforeLoad boots through the bound rows and stops: no Load, never shown", async () => {
+    const withLoad = () =>
+      wireByName(
+        replaceForm(
+          blankProject(),
+          "f_1",
+          setCode(
+            blankProject().forms[0]!.doc,
+            `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() { System.print("loaded") }
+}
+`,
+          ),
+        ),
+      );
+    const stopped = await startProgramHost(withLoad(), {
+      startup: { form: "Form1" },
+      stopBeforeLoad: true,
+    });
+    expect(stopped.vm.output()).toBe("");
+    expect(stopped.shown()).toEqual([]);
+    await stopped.dispose();
+    const normal = await startProgramHost(withLoad(), { startup: { form: "Form1" } });
+    expect(normal.vm.output()).toBe("loaded\n");
+    expect(normal.shown()).toEqual(["Form1"]);
+    await normal.dispose();
+  });
+
+  test("a bound formula that aborts fails the start with its own message, and is told to onBindingFailed", async () => {
+    let doc = addControl(blankProject().forms[0]!.doc, "Text", {
+      rect: { x: 1, y: 1 },
+      id: "c_t",
+      name: "status",
+    }).doc;
+    doc = setBind(doc, "c_t", "text", { formula: 'Fiber.abort("kaboom")' });
+    const p = wireByName(replaceForm(blankProject(), "f_1", setCode(doc, FORM_CODE)));
+    const failed: [string, string][] = [];
+    let message = "";
+    try {
+      await startProgramHost(p, { onBindingFailed: (f, l) => failed.push([f, l]) });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(failed).toEqual([["f_1", "status.Text"]]);
+    expect(message).toContain("kaboom");
+    expect(message).not.toContain("bindingFailed");
+  });
+
+  test("onVmReady fires once the VM is up, before any of the project's code runs", async () => {
+    const fakes = createFakes();
+    const p = wireByName(
+      replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0]!.doc, FORM_CODE)),
+    );
+    const withModule = {
+      ...p,
+      modules: [
+        {
+          id: "m_1",
+          name: "Probe",
+          code: 'import "system/files" for Files\nclass Probe {}\nFiles.writeText("/Home/Documents/p.txt", "ran")\n',
+        },
+      ],
+    };
+    const seen: boolean[] = [];
+    const host = await startProgramHost(withModule, {
+      fakes,
+      onVmReady: () => void seen.push(fakes.files.exists("/Home/Documents/p.txt")),
+    });
+    expect(seen).toEqual([false]);
+    expect(fakes.files.exists("/Home/Documents/p.txt")).toBe(true);
+    await host.dispose();
+  });
+
+  test("stopBeforeLoad without a startup form throws rather than being ignored", async () => {
+    await expect(startProgramHost(project(), { stopBeforeLoad: true })).rejects.toThrow(/startup/);
   });
 
   test("a handler that never yields is ended by the watchdog and reported as the interpret's failure", async () => {

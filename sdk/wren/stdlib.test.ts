@@ -249,3 +249,47 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     vm.dispose();
   });
 });
+
+describe("refuseUnfaked", () => {
+  test("a binding whose impl IS the generated one has every member refused", async () => {
+    const { GENERATED_BINDINGS } = await import("./generated/host.ts");
+    const generated = GENERATED_BINDINGS.find((b) => b.desc.name === "Appearance")!;
+    const impl = generated.impl as Record<string, (...a: unknown[]) => unknown>;
+    const original = impl.setAccent!;
+    const calls: unknown[] = [];
+    impl.setAccent = (...a: unknown[]) => void calls.push(a);
+    try {
+      const vm = await createVMForTest({
+        stdlib: true,
+        hosts: { bindings: [generated], refuseUnfaked: true },
+      });
+      const rc = await vm.interpret(
+        'import "system/appearance" for Appearance\nAppearance.setAccent("blue")',
+      );
+      expect(rc).not.toBe(0);
+      expect(vm.errors()[0]?.message).toBe(
+        "Appearance.setAccent is not available in a design preview",
+      );
+      expect(calls).toEqual([]);
+      vm.dispose();
+    } finally {
+      impl.setAccent = original;
+    }
+  });
+
+  test("a member a replacing fake leaves out says it has no stand-in", async () => {
+    const vm = await createVMForTest({
+      stdlib: true,
+      hosts: { bindings: [stub(Clipboard, { read: () => "x" })], refuseUnfaked: true },
+    });
+    const rc = await vm.interpret('import "system/clipboard" for Clipboard\nClipboard.write("y")');
+    expect(rc).not.toBe(0);
+    expect(vm.errors()[0]?.message).toBe("Clipboard.write has no stand-in in a design preview");
+    // The member it has still answers.
+    expect(
+      await vm.interpret('import "system/clipboard" for Clipboard\nSystem.print(Clipboard.read())'),
+    ).toBe(0);
+    expect(vm.output()).toBe("x\n");
+    vm.dispose();
+  });
+});

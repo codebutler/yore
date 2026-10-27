@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
 import type { RenderCommand, RenderResult } from "../../../platform/renderer/types.ts";
 import {
   provideEngineSession,
@@ -26,6 +27,9 @@ class MeasuringRenderer extends RecordingRenderer {
     return super.command(tree, command);
   }
 }
+
+/** A UI environment to mount in: a session starts only for a hosted surface. */
+const hosted = () => recordingEnvironment().environment;
 
 const settle = async () => {
   for (let i = 0; i < 4; i += 1) await Promise.resolve();
@@ -81,7 +85,7 @@ test("a session-backed engine composes a Canvas and never asks the renderer for 
     const renderer = new MeasuringRenderer();
     const statuses: string[] = [];
     const surface = new EngineSurface("test-session").onStatus((message) => statuses.push(message));
-    surface.mount(renderer, "app");
+    surface.mount(renderer, "app", hosted());
     expect(admitSkiaSnapshots([surface.snapshot()], "initial-snapshot").type).toBe(
       "admitted-for-current-checks",
     );
@@ -135,7 +139,7 @@ test("the session's events reach the surface's handlers as values", async () => 
       .onLocation(({ location, change }) => calls.push(["location", location, change]))
       .onTitle((title) => calls.push(["title", title]))
       .onNewWindow((url) => calls.push(["window", url]));
-    surface.mount(new MeasuringRenderer(), "surf");
+    surface.mount(new MeasuringRenderer(), "surf", hosted());
     surface.load({ url: "https://example.com/" });
     await settle();
     calls.length = 0; // "Loading…" from the start
@@ -168,7 +172,7 @@ test("a session's stage gives layers over the engine and the surface's window", 
   try {
     const surface = new EngineSurface("test-stage");
     const window = new Window().child(surface);
-    window.mount(new MeasuringRenderer(), "app");
+    window.mount(new MeasuringRenderer(), "app", hosted());
     surface.load({ url: "test://x" });
     await settle();
     const stage = engine.stage!;
@@ -184,7 +188,7 @@ test("park hides the engine and tells the session; unpark shows it again", async
   const engine = fakeEngine("test-park", { sync: true });
   try {
     const surface = new EngineSurface("test-park").park();
-    surface.mount(new MeasuringRenderer(), "app");
+    surface.mount(new MeasuringRenderer(), "app", hosted());
     surface.load({ url: "test://x" });
     await settle();
     // A session that starts while its surface is parked starts parked.
@@ -214,7 +218,7 @@ test("an engine that fails to start reports the error, and a later load starts i
   try {
     const statuses: string[] = [];
     const surface = new EngineSurface("test-failing").onStatus((m) => statuses.push(m));
-    surface.mount(new MeasuringRenderer(), "app");
+    surface.mount(new MeasuringRenderer(), "app", hosted());
     surface.load({ url: "test://x" });
     engine.finish(new Error("disc missing"));
     await settle();
@@ -236,7 +240,7 @@ test("an engine that fails to start reports the error, and a later load starts i
 test("a surface for an engine nobody registered says so", () => {
   const statuses: string[] = [];
   const surface = new EngineSurface("nonesuch").onStatus((message) => statuses.push(message));
-  surface.mount(new MeasuringRenderer(), "app");
+  surface.mount(new MeasuringRenderer(), "app", hosted());
   surface.load({ url: "nonesuch://x" });
   expect(statuses).toEqual(['Error: no engine named "nonesuch"']);
   expect(JSON.stringify(surface.snapshot())).toContain('no engine named \\"nonesuch\\"');
@@ -247,7 +251,7 @@ test("boot status composes its overlay only after receiving text", async () => {
   const engine = fakeEngine("test-overlay", { ownsStatus: true, sync: true });
   try {
     const surface = new EngineSurface("test-overlay");
-    surface.mount(new MeasuringRenderer(), "test");
+    surface.mount(new MeasuringRenderer(), "test", hosted());
     expect(surface.childNodes).toHaveLength(0);
     surface.load({ url: "test://x" });
     await settle();
@@ -273,7 +277,7 @@ test("EngineSurface's engine can change until it is realized, no implicit defaul
   const engine = fakeEngine("test-fixed", { sync: true });
   try {
     const started = new EngineSurface("test-fixed");
-    started.mount(new MeasuringRenderer(), "app");
+    started.mount(new MeasuringRenderer(), "app", hosted());
     started.load({ url: "test://x" });
     await settle();
     started.engine("classicube");
@@ -288,4 +292,20 @@ test("onBusy keeps its handler and chains", () => {
   const surface = new EngineSurface("doom");
   expect(surface.onBusy(() => {})).toBe(surface);
   surface.dispose();
+});
+
+test("a surface mounted with no UI environment never starts a session, and says so", () => {
+  const engine = fakeEngine("test-headless");
+  try {
+    const statuses: string[] = [];
+    const surface = new EngineSurface("test-headless").onStatus((message) =>
+      statuses.push(message),
+    );
+    surface.mount(new MeasuringRenderer(), "recording");
+    surface.load({ url: "test://x" });
+    expect(engine.starts).toHaveLength(0);
+    expect(statuses).toEqual(["Error: an engine needs a desktop to run in"]);
+  } finally {
+    engine.stop();
+  }
 });

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { bindImageScalingHost, scaleImage } from "../blob.ts";
+import { bindImageScalingHost, sampleImage, scaleImage } from "../blob.ts";
 import type { SkiaApi } from "../renderer/skia-api.ts";
 import { createNativeSkia } from "./skia/ffi.ts";
 import { createNativeImageScaling } from "./image-scaling.ts";
@@ -24,6 +24,9 @@ async function checkScaling(kit: SkiaApi, supportsJpeg: boolean): Promise<void> 
   const input = new Blob([new Uint8Array(png)], { type: "image/png" });
   const release = bindImageScalingHost(createNativeImageScaling(kit));
   try {
+    const sample = await sampleImage(input, 4);
+    expect([sample.width, sample.height]).toEqual([4, 2]);
+    expect(Array.from(sample.data.slice(0, 4))).toEqual([255, 0, 0, 255]);
     const scaled = await scaleImage(input, { maxDim: 4, type: "image/png" });
     expect([scaled.width, scaled.height, scaled.blob.type]).toEqual([4, 2, "image/png"]);
     const decoded = kit.MakeImageFromEncoded(new Uint8Array(await scaled.blob.arrayBuffer()));
@@ -49,6 +52,7 @@ async function checkScaling(kit: SkiaApi, supportsJpeg: boolean): Promise<void> 
     release();
   }
   await expect(scaleImage(input, { maxDim: 4 })).rejects.toThrow("not bound");
+  await expect(sampleImage(input, 4)).rejects.toThrow("not bound");
 }
 
 test("Skia image scaling bounds dimensions without upscaling and returns a decodable image", async () => {

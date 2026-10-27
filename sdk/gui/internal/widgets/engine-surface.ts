@@ -252,6 +252,15 @@ export class EngineSurface extends Widget {
       return this;
     }
     if (this.lifecycle !== "mounted") return this;
+    // A session is the desktop's (a window, a worker, a fetch): only a surface
+    // in a UI environment starts one. A headless mount (a design-time preview's
+    // recording renderer) has none, and the page-global factory must not be
+    // reached from it. The request is kept for a reload once it is hosted.
+    if (!this.environment) {
+      this.#lastLoad = options;
+      this.#status("Error: an engine needs a desktop to run in");
+      return this;
+    }
     if (this.#session) this.#session.load?.(options);
     else if (this.#stage) this.#pendingLoad = options;
     else this.#startSession(factory, options);

@@ -88,6 +88,23 @@ test("inline children of a plain block share a line", () => {
   }
 });
 
+test("empty text does not make its inline children separate blocks", () => {
+  const first = new Text("Add ").style("inline");
+  const marked = new Text("Form").style("inline").weight("bold");
+  const label = new Text().style("inline").text("").w(200).children([first, marked]);
+  const scene = new RetainedScene(label.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const firstRect = layout.get(first.id).rect;
+    const markedRect = layout.get(marked.id).rect;
+    expect(markedRect.left).toBeGreaterThan(firstRect.left);
+    expect(markedRect.top).toBe(firstRect.top);
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("an inline run in a block hugs its content and follows the block's text alignment", () => {
   // Amp's now-playing marquee measures its strip against the clipped box: a
   // strip stretched to the box would never overflow, so it never scrolled.

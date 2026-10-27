@@ -514,7 +514,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     let timedOut = false;
     // The desktop services both VMs see, once per file: the test VM binds
     // them once; each test resets them.
-    const fakes = createFakes({ strictDialogs: true, strictHttp: true });
+    const fakes = createFakes({ strictDialogs: true, strictHttp: true, standIns: true });
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
@@ -546,6 +546,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           ...testContextBindings(() => active?.context ?? null),
           ...(opts.bindings ?? []),
         ],
+        // A test reaches no desktop service the fakes do not stand in for.
+        refuseUnfaked: "desktop",
       },
       write: (text) => {
         capturing?.write("test", text);
@@ -937,6 +939,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         ...(opts.libraries ? { libraries: opts.libraries } : {}),
         ...(form !== undefined ? { startup: { form } } : {}),
         endWhenClosed: true,
+        // The program under test gets the same sandbox as the test VM.
+        refuseUnfaked: "desktop",
         ...(terminalProject ? { attachTerminal: true } : {}),
         watchdog: { budgetMs, onNotResponding: (control) => control.end() },
         // Debug Test: the program stops at its own breakpoints and errors,

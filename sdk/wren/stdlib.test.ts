@@ -9,6 +9,7 @@ import { createTestVM as createVMForTest } from "./test-vm.ts";
 import { stub } from "./bindings/define.ts";
 import { Clipboard } from "./generated/system/clipboard/Clipboard.ts";
 import { Time as TimeDesc } from "./generated/std/time/Time.ts";
+import { DESKTOP_REFUSED_MEMBERS, stdlibBindings } from "./stdlib.ts";
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   const createTestVM = (opts: Parameters<typeof createVMForTest>[0] = {}) =>
@@ -261,7 +262,7 @@ describe("refuseUnfaked", () => {
     try {
       const vm = await createVMForTest({
         stdlib: true,
-        hosts: { bindings: [generated], refuseUnfaked: true },
+        hosts: { bindings: [generated], refuseUnfaked: "all" },
       });
       const rc = await vm.interpret(
         'import "system/appearance" for Appearance\nAppearance.setAccent("blue")',
@@ -280,7 +281,7 @@ describe("refuseUnfaked", () => {
   test("a member a replacing fake leaves out says it has no stand-in", async () => {
     const vm = await createVMForTest({
       stdlib: true,
-      hosts: { bindings: [stub(Clipboard, { read: () => "x" })], refuseUnfaked: true },
+      hosts: { bindings: [stub(Clipboard, { read: () => "x" })], refuseUnfaked: "all" },
     });
     const rc = await vm.interpret('import "system/clipboard" for Clipboard\nClipboard.write("y")');
     expect(rc).not.toBe(0);
@@ -291,5 +292,73 @@ describe("refuseUnfaked", () => {
     ).toBe(0);
     expect(vm.output()).toBe("x\n");
     vm.dispose();
+  });
+});
+
+describe('refuseUnfaked: "desktop" (the Tests panel)', () => {
+  test("system/ and net/ are refused, std/, gui/ and lib/ are not", async () => {
+    const vm = await createVMForTest({
+      stdlib: true,
+      hosts: { bindings: [], refuseUnfaked: "desktop" },
+    });
+    expect(
+      await vm.interpret('import "system/appearance" for Appearance\nAppearance.setAccent("blue")'),
+    ).not.toBe(0);
+    expect(vm.errors()[0]?.message).toBe("Appearance.setAccent is not available in a test run");
+    const ok = await vm.interpret(
+      [
+        'import "std/time" for Time',
+        'import "gui/toolkit" for Text, Window',
+        'import "lib/markdown" for Markdown',
+        "System.print(Time.now() > 0)",
+        'System.print(Window.new().title("x").getTitle())',
+        'System.print(Markdown.toHtml("# x").count > 0)',
+      ].join("\n"),
+    );
+    expect(ok).toBe(0);
+    expect(vm.output()).toBe("true\nx\ntrue\n");
+    vm.dispose();
+  });
+
+  test("a gui/ member that opens things on the page's desktop is refused", async () => {
+    const vm = await createVMForTest({
+      stdlib: true,
+      hosts: { bindings: [], refuseUnfaked: "desktop" },
+    });
+    expect(await vm.interpret('import "gui/lists" for FileList\nFileList.new()')).not.toBe(0);
+    expect(vm.errors()[0]?.message).toBe("FileList.new is not available in a test run");
+    vm.dispose();
+  });
+
+  test("a member a partial fake shares with the real service is refused", async () => {
+    const { GENERATED_BINDINGS } = await import("./generated/host.ts");
+    const real = GENERATED_BINDINGS.find((b) => b.desc.name === "Clipboard")!;
+    const impl = real.impl as Record<string, (...a: unknown[]) => unknown>;
+    const original = impl.write!;
+    const calls: unknown[] = [];
+    impl.write = (...a: unknown[]) => void calls.push(a);
+    try {
+      const vm = await createVMForTest({
+        stdlib: true,
+        hosts: {
+          bindings: [stub(Clipboard, { ...impl, read: () => "fake" })],
+          refuseUnfaked: "desktop",
+        },
+      });
+      expect(
+        await vm.interpret('import "system/clipboard" for Clipboard\nClipboard.write("y")'),
+      ).not.toBe(0);
+      expect(vm.errors()[0]?.message).toBe("Clipboard.write is not available in a test run");
+      expect(calls).toEqual([]);
+      vm.dispose();
+    } finally {
+      impl.write = original;
+    }
+  });
+
+  test("every refused gui/ member names a host member that exists", async () => {
+    const made = await stdlibBindings({});
+    for (const wire of DESKTOP_REFUSED_MEMBERS) expect(Object.keys(made.methods)).toContain(wire);
+    made.dispose();
   });
 });

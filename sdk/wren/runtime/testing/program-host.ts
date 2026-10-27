@@ -146,6 +146,7 @@ import {
 } from "../../../gui/internal/window-presenter.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
+import type { RefuseUnfaked } from "../../types.ts";
 import type { RichTextEmbedClick } from "../../../platform/renderer/rich-text-contract.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
@@ -410,11 +411,13 @@ export interface ProgramHostOptions extends TestRunOptions {
    *  never does and the form is never shown (design-preview.ts reads the
    *  bound rows from there). Needs `startup` (it throws without). */
   readonly stopBeforeLoad?: boolean;
-  /** Fail closed: a `system/` or `net/` service the fakes do not replace
-   *  answers every member with an error rather than reaching the real
-   *  service (`VMHosts.refuseUnfaked`). Off by default: the test runner
-   *  and Tests panel keep today's behaviour. */
-  readonly refuseUnfaked?: boolean;
+  /** Fail closed (`VMHosts.refuseUnfaked`): a service the fakes do not
+   *  replace answers every member with an error rather than reaching the
+   *  real service. `"all"` is the design-time preview's, `"desktop"` the
+   *  Tests panel's (`system/` and `net/`, and a few `gui/` members). Off by
+   *  default, so a caller that runs a program for its own sake (the engine's
+   *  own tests, the test-only `startTestRun`) is unchanged. */
+  readonly refuseUnfaked?: RefuseUnfaked;
   /** The VM exists and is initialised (its worker spawn and stdlib load are
    *  over), before any of the project's code compiles or runs. */
   readonly onVmReady?: () => void;
@@ -1434,7 +1437,7 @@ export async function startProgramHost(
     },
     hosts: {
       bindings: fakes.bindings,
-      ...(opts.refuseUnfaked ? { refuseUnfaked: true } : {}),
+      ...(opts.refuseUnfaked ? { refuseUnfaked: opts.refuseUnfaked } : {}),
       onBindings: (made) => {
         bindings = made;
       },

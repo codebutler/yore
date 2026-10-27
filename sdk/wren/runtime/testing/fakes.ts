@@ -41,6 +41,7 @@ import { createTestSharing, type TestSharing } from "../test-sharing.ts";
 import type { FakeSet } from "../../../system/testing/internal/host.ts";
 import { provideNetFakes, type NetFakeSet } from "../../../net/testing/internal/host.ts";
 import { fakePubkey } from "../test-delivery.ts";
+import { createStandIns } from "./stand-ins.ts";
 
 /** A document Printer.print sent: its pages and the options it gave. */
 export interface PrintedDocument {
@@ -250,6 +251,11 @@ export interface FakeOptions {
   readonly strictDialogs?: boolean;
   /** An unstubbed URL fails the test (default true; false: a 404). */
   readonly strictHttp?: boolean;
+  /** Stand in for the page's own preferences, tray, notifications, desktop
+   *  geometry and network settings (stand-ins.ts), so a sandboxed run
+   *  (`refuseUnfaked: "desktop"`) finds an empty, private version of each
+   *  instead of the desktop's. Off: those services are the real ones. */
+  readonly standIns?: boolean;
 }
 
 /** The fakes behind YoreNet's rooms, Mail, Nostr, Chat, YoreLink, Packages
@@ -577,6 +583,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const audio = { now: 0, played: (): readonly Record<string, unknown>[] => tones };
   const printed: PrintedDocument[] = [];
 
+  const standIns = createStandIns(opts.standIns === true);
+
   const bindings: ServiceBinding[] = [
     // The Files members samples use, typed against the descriptor.
     stub(Files, {
@@ -696,6 +704,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
       verify: () => false,
     }),
+    ...standIns.bindings,
     stub(Http, {
       fetch: ({ url }) => httpResponse(url),
       upload: ({ url }) => httpResponse(url),
@@ -928,6 +937,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       tones.length = 0;
       audio.now = 0;
       printed.length = 0;
+      standIns.reset();
       terminalArgs = [];
       terminalOutput = "";
       terminalHost = null;

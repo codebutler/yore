@@ -23,6 +23,7 @@ import type { RunPause } from "../runtime.ts";
 import type { WrenDebugAction } from "../../types.ts";
 import { createRasterizer } from "../../../platform/drawing/raster.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
+import { GENERATED_BINDINGS } from "../../generated/host.ts";
 
 function withScore() {
   const { project, id } = addModule(blankProject());
@@ -2055,7 +2056,7 @@ Testie.test("Net") {|it|
   it.should("refuse FakeNet to the program under test") {
     var form = TestRun.start()
     form.click("cheat")
-    Expect.value(form["said"].text).toEqual("NO_TEST: TestRun and Fake work only inside a running test.")
+    Expect.value(form["said"].text).toEqual("FakeNet.chat is not available in a test run")
   }
   it.should("start the next test with an empty network") {
     Expect.value(FakeNet.rooms.sent).toEqual([])
@@ -3122,4 +3123,204 @@ Testie.test("A") {|it|
     expect(results[0]!.failure!.message).toContain("quoted");
     expect(problems).toEqual([]);
   }, 30000);
+});
+
+// The Tests panel's sandbox (`refuseUnfaked: "desktop"`, sdk/wren/stdlib.ts):
+// a test, or the program under test, reaches no desktop service the fakes do
+// not stand in for. The real adapters are spied on, so "refused" also means
+// "never called".
+describe("the Tests panel is sandboxed", () => {
+  function spyOnReal(service: string, member: string) {
+    const binding = GENERATED_BINDINGS.find((b) => b.desc.name === service)!;
+    // A value's module functions are its `statics`.
+    const whole = binding.impl as Record<string, unknown>;
+    const impl = (member in whole ? whole : whole.statics) as Record<
+      string,
+      (...a: unknown[]) => unknown
+    >;
+    const original = impl[member]!;
+    const calls: unknown[][] = [];
+    impl[member] = (...a: unknown[]) => {
+      calls.push(a);
+      return undefined;
+    };
+    return { calls, restore: () => void (impl[member] = original) };
+  }
+  const programCalling = (imports: string, body: string) =>
+    setModuleCode(
+      codeOnlyProject(),
+      "m_main",
+      `${imports}\nclass Main {\n  static run() {\n    ${body}\n  }\n}\n`,
+    );
+  const STARTS = String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Main") {|it| it.should("start") { TestRun.start() } }
+`;
+
+  test("a program changing the accent fails the test; the real adapter is never called", async () => {
+    const spy = spyOnReal("Appearance", "setAccent");
+    try {
+      const results = await runWren(
+        programCalling('import "system/appearance" for Appearance', 'Appearance.setAccent("blue")'),
+        STARTS,
+      );
+      expect(results.map((r) => r.status)).toEqual(["fail"]);
+      expect(results[0]!.failure?.message).toContain(
+        "Appearance.setAccent is not available in a test run",
+      );
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  }, 20000);
+
+  test("the test itself is sandboxed too", async () => {
+    const spy = spyOnReal("Appearance", "setAccent");
+    try {
+      const results = await runWren(
+        codeOnlyProject(),
+        String.raw`import "wren-testie/testie" for Testie
+import "system/appearance" for Appearance
+Testie.test("T") {|it| it.should("not reach the desktop") { Appearance.setAccent("blue") } }
+`,
+      );
+      expect(results[0]!.failure?.message).toContain(
+        "Appearance.setAccent is not available in a test run",
+      );
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  }, 20000);
+
+  test("a program writing Nostr settings is refused", async () => {
+    const spy = spyOnReal("Nostr", "setUserRelays");
+    try {
+      const results = await runWren(
+        programCalling(
+          'import "system/nostr" for Nostr',
+          'Nostr.setUserRelays(["wss://x.example"])',
+        ),
+        STARTS,
+      );
+      expect(results[0]!.failure?.message).toContain(
+        "Nostr.setUserRelays is not available in a test run",
+      );
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  }, 20000);
+
+  test("a floating surface is refused, the page's desktop untouched", async () => {
+    const spy = spyOnReal("Toolkit", "openPopover");
+    try {
+      const results = await runWren(
+        programCalling(
+          'import "gui/toolkit" for Toolkit, Text',
+          'Toolkit.openPopover({"anchor": {"left": 0, "top": 0, "right": 1, "bottom": 1}, "content": Text.new("hi")})',
+        ),
+        STARTS,
+      );
+      expect(results[0]!.failure?.message).toContain(
+        "Toolkit.openPopover is not available in a test run",
+      );
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  }, 20000);
+
+  test("preferences, tray and notifications are private stand-ins, the real ones never called", async () => {
+    const spies = [
+      spyOnReal("Prefs", "set"),
+      spyOnReal("Tray", "add"),
+      spyOnReal("Notify", "show"),
+    ];
+    try {
+      const results = await runWren(
+        programCalling(
+          [
+            'import "system/prefs" for Prefs',
+            'import "system/tray" for Tray',
+            'import "system/notify" for Notify',
+            'import "system/program" for Program',
+          ].join("\n"),
+          [
+            'Prefs.set("demo", "best", 42)',
+            'Tray.add({"id": "t"})',
+            'Notify.show("hello")',
+            'if (Prefs.get("demo", "best") != 42 || !Tray.has("t")) Fiber.abort("not private: %(Program.title())")',
+          ].join("\n    "),
+        ),
+        String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Main") {|it|
+  it.should("find its own values") { TestRun.start() }
+  it.should("start with them empty") {
+    Expect.value(TestRun.terminal.output).toEqual("")
+  }
+}
+`,
+      );
+      expect(results[0]!.failure?.message).toContain("showed no window");
+      expect(spies.map((spy) => spy.calls)).toEqual([[], [], []]);
+    } finally {
+      for (const spy of spies) spy.restore();
+    }
+  }, 20000);
+
+  test("a program's own handle works, installing a disc is refused", async () => {
+    const spy = spyOnReal("Program", "disc");
+    try {
+      const ok = await runWren(
+        programCalling(
+          'import "system/program" for Program\nimport "gui/toolkit" for Window',
+          "Window.new().title(Program.title()).show()",
+        ),
+        STARTS,
+      );
+      expect(ok.map((r) => r.status)).toEqual(["pass"]);
+      const refused = await runWren(
+        programCalling('import "system/program" for Program', 'Program.disc("sample")'),
+        STARTS,
+      );
+      expect(refused[0]!.failure?.message).toContain("Program.disc is not available in a test run");
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  }, 20000);
+
+  test("a code-built window, toolkit widgets and the fake Printer still work", async () => {
+    const project = programCalling(
+      [
+        'import "gui/toolkit" for Window, Box, Text, Button',
+        'import "gui/printer" for Printer, PrintDocument',
+        'import "gui/styled-text" for StyledText',
+        'import "std/color" for Color',
+      ].join("\n"),
+      [
+        "var doc = PrintDocument.new()",
+        'doc.line("Invoice")',
+        "Printer.print(doc)",
+        'Window.new().title("Sandboxed").setBodySize(200, 80).children([Text.new("hi"), Box.new().children([Button.new("OK")])]).show()',
+      ].join("\n    "),
+    );
+    const results = await runWren(
+      project,
+      String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Main") {|it|
+  it.should("build UI and print through the fake") {
+    var form = TestRun.start()
+    Expect.value(form.shown).toBe(true)
+    Expect.value(Fake.printer.pages).toBe(1)
+    Expect.value(Fake.printer.text).toEqual("Invoice")
+  }
+}
+`,
+    );
+    expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  }, 20000);
 });

@@ -1486,6 +1486,62 @@ the 12 ms presentation deadline and independent main-owned typing, wheel,
 press and hover updates. Repeat the budget gate on both GL backends before
 turning Glyphs on by default.
 
+### #2046 same-probe bisect and frame-yield prototype (2026-10-27)
+
+The +14.83 / +20.14 ms result above came from separate 100-click runs with
+**one Glyphs window at a time**: worker, then main. The later +62.50 / +74.40
+ms result used adjacent ABBA pairs with **two visible 2,477-tile windows** on
+one desktop, alternating focus every click. A same-probe bisect found no
+fourfold code regression. All six suspected main merges (#2025, #2036,
+#2045, #2033, #2028, #2041) were already ancestors of the final #2044 head;
+only #2029 and catalog generation entered main afterward. We therefore ran
+the actual #2044 branch checkpoints where those changes entered its tree,
+then main. Each row has 100 adjacent dual-window pairs on visible Chrome 155
+Skia/SwiftShader, 10 cores, dpr 1, with `uptime` below 10 before every
+included 25-pair batch. No click missed its selected update.
+
+| Actual integration checkpoint | Included loads | Worker p50 / p95 | Main control p50 / p95 | Paired added p50 / p95 | 200-click wall | Main long tasks / longest | Worst heartbeat gap |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [`565d44f77`](https://github.com/codebutler/pc/commit/565d44f77), before #2025/#2036 | 6.62, 7.12, 8.47, 9.24 | 130.38 / 182.42 ms | 61.90 / 72.83 ms | +70.49 / +115.63 ms | 48.07 s | 547 / 250 ms | 441.4 ms |
+| [`ce2afdc48`](https://github.com/codebutler/pc/commit/ce2afdc48), after #2025/#2036 | 9.26, 8.47, 8.94, 8.51 | 113.22 / 124.12 ms | 53.87 / 57.69 ms | +57.86 / +72.14 ms | 42.77 s | 559 / 226 ms | 375.9 ms |
+| [`3996a5433`](https://github.com/codebutler/pc/commit/3996a5433), final #2044 head, after #2045/#2033/#2028/#2041 | 3.35, 3.64, 3.85, 3.22 | 108.38 / 116.81 ms | 48.73 / 53.24 ms | +60.24 / +67.96 ms | 40.71 s | 513 / 204 ms | 480.9 ms |
+| [`67039bc7f`](https://github.com/codebutler/pc/commit/67039bc7f), main after #2044/#2029, before #2047 | 7.69, 7.34, 8.52, 8.32 | 111.90 / 121.84 ms | 53.10 / 56.63 ms | +59.17 / +69.13 ms | 41.75 s | 534 / 204 ms | 401.5 ms |
+
+The dual-window gap was already +70.49 ms **before** the suspected merges;
+the first group coincided with a lower gap, and the later checkpoints stayed
+near +60 ms. On the pre-#2025/#2036 code, the original single-window probe
+at quiet load measured worker **78.92 ms** and main **61.90 ms** at p50,
+about **+17.02 ms**, close to the earlier three-run +14.83 ms median. Its
+worker and main runs began at loads 9.86 and 5.23; their p95s were 124.13
+and 68.30 ms, so this one sequential pair does not establish a comparable
+p95. Another main run begun above load 10 was excluded. The main change in
+the later probe is the second heavy visible window and focus switch on every
+click. The two methods measure materially different presentation workloads;
+neither comparison supports a regression filing against the six merges.
+
+To test whether the worker reply could overtake a Skia frame, a prototype
+posted interactive events immediately and deferred a frame for 5 ms when
+any worker presentation hold was live. The prototype is
+[`6b7b27b62`](https://github.com/codebutler/pc/commit/6b7b27b62) on
+`experiment/worker-window-frame-yield`; it is **not** production policy.
+The same dual-window probe ran 100 pairs per backend. The candidate had
+worker tracing enabled; the ordinary baseline did not, so the between-arm
+differences are diagnostic, not a strict causal A/B.
+
+| GL backend | Ordinary paired added p50 / p95 | Prototype paired added p50 / p95 | Prototype flush → receipt p50 / p95 | Prototype wall / main long tasks / longest / worst gap | Prototype loads |
+| --- | ---: | ---: | ---: | ---: | --- |
+| SwiftShader | +59.17 / +69.13 ms | +7.06 / +58.29 ms | 7.71 / 67.42 ms | 35.54 s / 458 / 200 ms / 346.2 ms | 7.55, 6.24, 5.45, 5.96 |
+| ANGLE Metal (Apple M1 Pro) | +61.24 / +74.63 ms | +7.40 / +54.50 ms | 7.89 / 45.27 ms | 37.32 s / 488 / 219 ms / 514.2 ms | 7.36, 8.98, 9.80, 8.03 |
+
+The median shows that an early draw can occupy the reply's path, but the
+slow tail remains and both backends still miss the ≤1.5 / ≤4 ms budget.
+The prototype also postpones **main-owned** focus, hover, press, typing and
+wheel updates in any window sharing the frame; it violates the exemption
+that the 12 ms worker-window hold preserves. A safe version needs a source-aware
+frame scheduler or a way to compose those main-owned changes without making
+the worker reply wait behind another heavy window. Worker-side painting
+remains the other candidate. Glyphs stays worker opt-in.
+
 ### Wrench precedent and Tips repeat (2026-10-27)
 
 Wrench `.wap` Calc's `=` handler runs in the Wren VM worker. We compared it

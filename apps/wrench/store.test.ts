@@ -1003,6 +1003,9 @@ describe("named history steps", () => {
     store.history.undo();
     expect(store.commands.get()[0]!.name).toBe(name);
     expect(store.toolbar.get().entries).toEqual([name]);
+    store.setCommandProp(id, "text", null);
+    expect(store.commands.get()[0]!.text).toBe("");
+    expect(store.toolbar.get().entries).toEqual([name]);
   });
 
   test("a toolbar, title list or popup naming no command is refused with a reason", () => {

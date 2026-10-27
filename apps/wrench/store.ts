@@ -2210,7 +2210,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         const previous = doc.get();
         const kept: FormDoc = {
           ...previous,
-          commands: previous.commands.map((m) => (m.id === id ? { ...m, text: String(value) } : m)),
+          commands: previous.commands.map((m) =>
+            m.id === id ? { ...m, text: commandById(next, id)!.text } : m,
+          ),
         };
         recordCommands(
           kept,

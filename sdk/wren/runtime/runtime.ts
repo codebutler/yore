@@ -151,12 +151,13 @@ import {
   buildFormCommands,
   commandMethod,
   desktopKeyRoute,
+  desktopVisualTakesKey,
   formTray,
+  matchesLiveCommandKey,
   type FormCommands,
   type FormTray,
 } from "./run-commands.ts";
 import { Command } from "../../gui/commands.ts";
-import { chordMatches, parseChord } from "../../gui/shortcuts.ts";
 import { wrapCommand } from "../generated/gui/commands/host.ts";
 import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
@@ -237,7 +238,7 @@ import {
   errorReports,
   uncompiledLibrary,
   genericKeyDefault,
-  holdKey,
+  holdForCommandKey,
   mouseData,
   windowKey,
   type ErrorReport,
@@ -1668,8 +1669,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       kind: desktop.kind,
       // Commands may acquire shortcuts in Load, after this layer mounts.
       onKey: (sample: KeySample) =>
-        desktopKeyRoute(handlesKeys(f), activeSemanticWindow() !== null) !== "none" &&
-        onWindowKey(f, { ...sample, inLocalControl: sample.inLocalControl ?? false }),
+        desktopVisualTakesKey(
+          handlesKeys(f),
+          activeSemanticWindow() !== null,
+          f.host?.commands() ?? [],
+          sample,
+        ) && onWindowKey(f, { ...sample, inLocalControl: sample.inLocalControl ?? false }),
     });
     f.hidden = false;
     host.onResize(({ id, width, height }) => {
@@ -2909,25 +2914,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // including navigation, Alt+punctuation and keys native to a control.
     const commandHost = f.win ?? f.host;
     const commandChord =
-      !activeModalBlocks(f) &&
-      !!commandHost
-        ?.commands()
-        .some(
-          (command) =>
-            command.isEnabled() &&
-            command.getShortcuts().some((chord) => chordMatches(parseChord(chord), sample)),
-        );
-    const listens =
-      (from !== null && routeOf(f, from, "KeyDown") !== null) ||
-      routeOf(f, null, "KeyDown") !== null;
-    const hold =
-      holdKey(
-        sample,
-        own,
-        from !== null && routeOf(f, from, "KeyDown") !== null,
-        routeOf(f, null, "KeyDown") !== null,
-      ) ||
-      (sample.kind === "down" && !sample.composing && listens && commandChord);
+      !activeModalBlocks(f) && matchesLiveCommandKey(commandHost?.commands() ?? [], sample);
+    const hold = holdForCommandKey(
+      sample,
+      own,
+      from !== null && routeOf(f, from, "KeyDown") !== null,
+      routeOf(f, null, "KeyDown") !== null,
+      commandChord,
+    );
     if (!hold) {
       raiseKey(f, from, sample);
       return windowDefault(f, from, sample);

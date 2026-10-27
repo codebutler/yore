@@ -15,6 +15,8 @@ import {
   appendTitleCommands,
   buildFormCommands,
   desktopKeyRoute,
+  desktopVisualTakesKey,
+  matchesLiveCommandKey,
   formTray,
   shortcutChord,
   tidySeparators,
@@ -38,6 +40,7 @@ import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { signal } from "../../std/signal.ts";
 import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
 import { startTestRun as startRun } from "./test-run.ts";
+import { holdForCommandKey } from "./run-bridge.ts";
 import { wireByName } from "./test-wiring.ts";
 
 /** The fixtures name their handlers; test-wiring.ts wires `<name>Run`. */
@@ -291,6 +294,29 @@ describe("a form's commands on its window", () => {
     // Its own KeyDown/KeyUp handlers opted in (as before): they and its
     // buttons hear the key, its commands never do.
     expect(desktopKeyRoute(true, true)).toBe("form");
+  });
+
+  test("a wallpaper leaves desktop Enter/Escape alone and takes a shortcut assigned in Load", () => {
+    const doc = addCommand(blankForm(), { parent: null, index: 0, text: "Save", id: "c_save" }).doc;
+    const host = new Window({ frame: { name: "wallpaper" } });
+    const { byId } = buildFormCommands(doc, host);
+    const key = (name: string, ctrl = false) => ({
+      key: name,
+      code: name === "s" ? "KeyS" : name,
+      ctrl,
+      meta: false,
+      alt: false,
+      shift: false,
+      inText: false,
+    });
+    expect(desktopVisualTakesKey(false, false, host.commands(), key("Enter"))).toBe(false);
+    expect(desktopVisualTakesKey(false, false, host.commands(), key("Escape"))).toBe(false);
+    expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(false);
+    // Form_Load sets this on the live command, after the desktop layer mounts.
+    byId.get("c_save")!.shortcut("Ctrl+S");
+    expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(true);
+    expect(desktopVisualTakesKey(false, true, host.commands(), key("s", true))).toBe(false);
+    expect(desktopVisualTakesKey(true, true, host.commands(), key("Enter"))).toBe(true);
   });
 
   test("the toolbar's arrangement is kept under the id the run gives (a project's own)", () => {
@@ -607,6 +633,86 @@ class Form1 is Form {
 `;
 
 describe("run-time dispatch (real VM)", () => {
+  test("a wallpaper command shortcut assigned in Load routes from the bare desktop", async () => {
+    let doc = addCommand(blankForm(), {
+      parent: null,
+      index: 0,
+      text: "Save",
+      id: "c_save",
+    }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() { save.shortcut("Ctrl+S") }
+  save_Run() { System.print("saved") }
+}
+`,
+    );
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+    const win = run.formWindow();
+    const sample = {
+      key: "s",
+      code: "KeyS",
+      ctrl: true,
+      meta: false,
+      alt: false,
+      shift: false,
+      inText: false,
+    };
+    expect(win.command("save")!.getShortcut()).toBe("mod+s");
+    expect(desktopVisualTakesKey(false, false, win.commands(), sample)).toBe(true);
+    expect(windowSystem(win).runCommandKeys(sample)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(run.vm.output()).toContain("saved");
+    run.vm.dispose();
+  });
+
+  test("a navigation command gives Wren KeyDown time to prevent its run", async () => {
+    let doc = addCommand(blankForm(), {
+      parent: null,
+      index: 0,
+      text: "Previous",
+      id: "c_previous",
+    }).doc;
+    doc = setCommandProp(doc, "c_previous", "shortcut", "Alt+Up");
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  Form_KeyDown(e) {
+    if (e.alt && e.key == "ArrowUp") e.preventDefault()
+  }
+  previous_Run() { System.print("previous") }
+}
+`,
+    );
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+    const win = run.formWindow();
+    const sample = {
+      kind: "down" as const,
+      key: "ArrowUp",
+      code: "ArrowUp",
+      ctrl: false,
+      meta: false,
+      alt: true,
+      shift: false,
+      repeat: false,
+      composing: false,
+      inText: false,
+    };
+    expect(matchesLiveCommandKey(win.commands(), sample)).toBe(true);
+    expect(holdForCommandKey(sample, "native", false, true, true)).toBe(true);
+    await run.fire("Form", "KeyDown", { key: "ArrowUp", code: "ArrowUp", alt: true, serial: 91 });
+    expect(run.prevented).toContain(91);
+    expect(run.vm.output()).not.toContain("previous");
+    // The chord does run when the handler has not vetoed it.
+    expect(windowSystem(win).runCommandKeys(sample)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(run.vm.output()).toContain("previous");
+    run.vm.dispose();
+  });
+
   async function start() {
     let doc = setCode(commands(), CODE);
     doc = setCommandProp(doc, "c_new", "handler", "createRun");

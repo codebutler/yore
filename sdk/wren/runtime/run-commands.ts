@@ -17,6 +17,7 @@ import type { CommandSpec, FormDoc } from "./form-model.ts";
 import { commandChildren } from "./command-model.ts";
 import { parseShortcut } from "./command-shortcut.ts";
 import { editChords } from "../../gui/internal/edit-operations.ts";
+import { chordMatches, parseChord, type ChordSample } from "../../gui/shortcuts.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import type { WindowHistory } from "../../system/windows/internal/window-policy-state.ts";
 
@@ -307,6 +308,29 @@ export type DesktopKeyRoute = "all" | "form" | "none";
 export function desktopKeyRoute(handlesKeys: boolean, windowActive: boolean): DesktopKeyRoute {
   if (!windowActive) return "all";
   return handlesKeys ? "form" : "none";
+}
+
+/** A live command's key, including shortcuts assigned by Load. */
+export function matchesLiveCommandKey(commands: readonly Command[], sample: ChordSample): boolean {
+  return commands.some(
+    (command) =>
+      command.isEnabled() &&
+      command.getShortcuts().some((chord) => chordMatches(parseChord(chord), sample)),
+  );
+}
+
+/** A wallpaper leaves desktop icons' Enter and Escape alone unless its form
+ *  handles keys or a live command claims this exact chord. */
+export function desktopVisualTakesKey(
+  handlesKeys: boolean,
+  windowActive: boolean,
+  commands: readonly Command[],
+  sample: ChordSample,
+): boolean {
+  return (
+    desktopKeyRoute(handlesKeys, windowActive) !== "none" &&
+    (handlesKeys || matchesLiveCommandKey(commands, sample))
+  );
 }
 
 /** A tray Store's step, sent back to the program (the History panel's and

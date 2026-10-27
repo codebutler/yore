@@ -8,6 +8,7 @@ import {
   genericKeyDefault,
   uncompiledLibrary,
   holdKey,
+  holdForCommandKey,
   mouseData,
   windowKey,
   type KeySample,
@@ -139,6 +140,18 @@ describe("events (M1.7)", () => {
     expect(windowKey(key())).toBe(false);
     expect(genericKeyDefault(key())).toBe("native");
     expect(genericKeyDefault(key({ key: "Enter" }))).toBe("none");
+  });
+  test("a live navigation or Alt command waits for KeyDown's first refusal", () => {
+    const up = key({ key: "ArrowUp", code: "ArrowUp" });
+    const altUp = key({ key: "ArrowUp", code: "ArrowUp", alt: true });
+    // These keys used to run a command synchronously before the form's async
+    // KeyDown could call preventDefault(). Holding gives that handler a serial.
+    expect(holdKey(up, "native", false, true)).toBe(false);
+    expect(holdForCommandKey(up, "native", false, true, true)).toBe(true);
+    expect(holdForCommandKey(altUp, "none", false, true, true)).toBe(true);
+    expect(holdForCommandKey(up, "native", false, true, false)).toBe(false);
+    expect(holdForCommandKey(up, "native", false, false, true)).toBe(false);
+    expect(holdForCommandKey(key({ kind: "up" }), "native", false, true, true)).toBe(false);
   });
   test("keyboard activation needs the control and its containers", () => {
     const on = { visible: true, enabled: true, reachable: true };

@@ -1,0 +1,52 @@
+sdk/platform/renderer/scene-layout-incremental.test.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 12,18,73-79,92,107-108,113-175,240-244,248-251,262-282,294-296,299-305,464-540,586-588,591-604,606-611,626-632,636-644,705-750
+apps/internals/network-log-view.test.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 65-79
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 364-369,377-387
+sdk/platform/renderer/skia-display-list.test.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 13,180-265
+  s_91c9cdc024a004::t_1eb3da21cdd468 266-269
+sdk/platform/renderer/skia-renderer.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 945-951,1360-1361,1365,1367,1379,1389-1398,1567-1570,2148-2159,2275-2291,2773-2775,2777-2782,3183-3195,3198-3216
+blog/feed.xml
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 8-24
+sdk/platform/renderer/yoga-layout.test.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 529-574
+sdk/platform/renderer/skia-layout-worker.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 187,191-197
+sdk/platform/renderer/retained-scene.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 37-81,88-92,117-133,186,195-197,209-215,223-226,257,286,295,309-310,313,317-323,327-331,335-342
+  s_91c9cdc024a004::t_c8823fa22ea4ba 343
+blog/assets/the-filter-that-rebuilt-everything/ab.svg
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 1-24
+sdk/platform/renderer/scene-layout.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 10,141-224,284-285,298-341,383-384,404-418,436-437,449-453,480-481,484-519,521-522,529-530,589-623,625-626,628-687,689-776,778-803,806-924,926-931,933-956,959-961,963-994,996-1011,1014-1015,1018-1129,1131-1162,1164-1170,1172-1256,1258-1411,1413-1456,1458-1473,1475-1478,1480-1481,1484,1486-1495,1497-1498,1500-1534,1536-1606,1608-1612,1615-1671,1673-1707,1709-1735,1738-1741,1743-1770,1772-1825,1827-1843,1845-1887,1889-1892,1894-1905,1920-1924,1926-1929,1967-1968,1971,1973,1975-1981,1984,2392-2398,2402,2405-2425,2428-2444,2622-2625,2627,2635-2637,2729,2733-2743
+sdk/platform/renderer/skia-images.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 106-110
+sdk/platform/renderer/retained-scene.test.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 4,106-199
+sdk/platform/renderer/threaded-scene-layout.test.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 14,330-371
+  s_91c9cdc024a004::t_647ca70114af9a 372-373
+sdk/platform/renderer/yoga-layout.ts
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 173-178,396-402,409-431
+blog/2026-10-27-the-filter-that-rebuilt-everything.md
+  s_91c9cdc024a004::t_1be1f21cfd4e5b 1-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2c43a76b1382012f1f7a6d941cc587d3399e347",
+  "prompts": {},
+  "sessions": {
+    "s_91c9cdc024a004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b6a-95e1-7a42-9d25-d5d516e59e27",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

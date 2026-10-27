@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { desktopPictureProp } from "../../sdk/system/appearance/internal/desktop-picture.ts";
 import type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 import { desktopIconSurface } from "./surface.ts";
 
@@ -63,6 +64,47 @@ test("shared desktop single selection does not consume its double-click open han
   expect(f.calls.at(-1)).toEqual(["context", { x: 710, y: 70 }]);
   f.surface.dispose();
   f.environment.dispose();
+});
+
+test("desktop icon, label and selection follow the wallpaper contrast together", () => {
+  const previousPicture = desktopPictureProp.get();
+  desktopPictureProp.set(null);
+  const f = fixture();
+  try {
+    const [glyph, label] = f.tile.childNodes;
+    expect(glyph.state.content.glyph?.inheritForeground).toBe(true);
+    expect(f.tile.state.paint.foreground).toEqual({ token: "foreground", opacity: 0.85 });
+    desktopPictureProp.set({ path: "/System/Pictures/Neptune.webp", fit: "fill" });
+    expect(f.tile.state.paint.foreground).toEqual({ rgb: [245, 248, 255], opacity: 1 });
+    expect(glyph.state.content.glyph?.shadow).toEqual({ rgb: [16, 39, 75], opacity: 1 });
+    expect(label.state.paint.typography?.textShadow?.color).toEqual(
+      glyph.state.content.glyph?.shadow,
+    );
+    f.renderer.emit({
+      type: "press",
+      id: f.tile.id,
+      button: 0,
+      clientX: 700,
+      clientY: 60,
+      clickCount: 1,
+      pointerType: "mouse",
+      bounds,
+      modifiers,
+    });
+    expect(f.tile.state.paint.outline).toMatchObject({
+      color: { rgb: [245, 248, 255], opacity: 0.9 },
+      pattern: "dashed",
+    });
+    desktopPictureProp.set(null);
+    expect(f.tile.state.paint.foreground).toEqual({ token: "foreground", opacity: 0.85 });
+    expect(f.tile.state.paint.outline).toMatchObject({
+      color: { token: "accent", opacity: 0.7 },
+    });
+  } finally {
+    f.surface.dispose();
+    f.environment.dispose();
+    desktopPictureProp.set(previousPicture);
+  }
 });
 
 test("shared desktop commits furniture placement only after an actual accepted drop", () => {

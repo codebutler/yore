@@ -416,6 +416,33 @@ test("a chord that names Shift beats one without it", () => {
   }
 });
 
+test("standard Redo takes Ctrl+Shift+Z and Ctrl+Y on non-Mac platforms", () => {
+  const button = new Button("Go");
+  const { host, win, focus, dispose } = setup(button);
+  const log: string[] = [];
+  try {
+    win.editOperations(["undo", "redo"]).onEditCommand((operation) => void log.push(operation));
+    focus(button);
+    for (const [key, code, shift] of [
+      ["z", "KeyZ", true],
+      ["y", "KeyY", false],
+    ] as const)
+      host.renderer.emit({
+        type: "key",
+        id: button.id,
+        kind: "down",
+        key,
+        code,
+        modifiers: { shift, ctrl: true, meta: false, alt: false },
+        repeat: false,
+        composing: false,
+      });
+    expect(log).toEqual(["redo", "redo"]);
+  } finally {
+    dispose();
+  }
+});
+
 test("a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All, but not Undo", async () => {
   bindClipboard();
   // The DOM renderer's executors: its text fields are native inputs.

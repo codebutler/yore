@@ -61,9 +61,12 @@ const sharedCheckExecutor = {
 } as const;
 
 class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
+  readonly admissions: WidgetId[][] = [];
   [RENDERER_SNAPSHOT_ADMISSION](
     request: RendererSnapshotAdmission<string, RecordingTree<string>>,
   ): void {
+    if (request.type === "inserted-subtrees")
+      this.admissions.push(request.subtrees.map((snapshot) => snapshot.id));
     requireSkiaSnapshots(
       request.type === "initial-snapshot" ? [request.root] : request.subtrees,
       request.type === "initial-snapshot" ? "initial-snapshot" : "inserted-subtree",
@@ -1105,6 +1108,41 @@ describe("widget kernel", () => {
     expect(supported.parent).toBeNull();
     expect(unsupported.parent).toBeNull();
     expect(renderer.batches).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("replaceChildren preflights new children together without per-child retries", () => {
+    const renderer = new DomainAdmissionRecordingRenderer();
+    const kept = new WidgetNode("text");
+    const parent = new WidgetNode("column").append(kept);
+    const mounted = parent.mount(renderer, "destination");
+    const first = new WidgetNode("row");
+    const second = new WidgetNode("button");
+
+    parent.replaceChildren([first, kept, second]);
+
+    expect(
+      renderer.admissions.filter((ids) => ids.includes(first.id) || ids.includes(second.id)),
+    ).toEqual([[first.id, second.id]]);
+    expect(parent.childNodes).toEqual([first, kept, second]);
+    expect(first.lifecycle).toBe("mounted");
+    expect(second.lifecycle).toBe("mounted");
+    mounted.dispose();
+  });
+
+  test("replaceChildren re-admits incoming state changed by a removed child's focus callback", () => {
+    const renderer = new DomainAdmissionRecordingRenderer();
+    const incoming = new WidgetNode("button");
+    const old = new WidgetNode("button").onFocusEvent((event) => {
+      if (!event.focused) incoming.append(new WidgetNode("media-player"));
+    });
+    const parent = new WidgetNode("column").append(old);
+    const mounted = parent.mount(renderer, "destination");
+    renderer.mounts[0].inputs.observeFocus({ id: old.id, focused: true });
+
+    expect(() => parent.replaceChildren([incoming])).toThrow(SkiaCapabilityAdmissionError);
+    expect(incoming.parent).toBeNull();
+    expect(parent.childNodes).toEqual([]);
     mounted.dispose();
   });
 

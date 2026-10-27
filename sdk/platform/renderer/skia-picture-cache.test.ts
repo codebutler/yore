@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Color } from "../../std/color.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -17,6 +18,147 @@ const kit = await init({
 });
 const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
   .buffer;
+
+test("bulk picture culling matches direct paint through insertion, re-add, reorder and scroll", () => {
+  const surface = kit.MakeSurface(400, 320)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const scroller = new Box().w(180).h(100).scrollY().flexCol();
+  const root = new Window({ frame: { name: "Bulk picture", width: 280, height: 220 } }).child(
+    scroller,
+  );
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 400,
+        viewportHeight: 320,
+        containingWidth: 400,
+        containingHeight: 320,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.frameId());
+  const culls: Array<{ children?: unknown }> = [];
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (...args) => {
+    if (args[5]) culls.push(args[5]);
+    return paint(...args);
+  };
+  const pixels = () => {
+    tree.flush();
+    surface.getCanvas().clear(kit.TRANSPARENT);
+    renderer.draw(tree);
+    return surface.getCanvas().readPixels(0, 0, {
+      width: 400,
+      height: 320,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+  };
+  const compare = (bulk: boolean) => {
+    culls.length = 0;
+    const cached = pixels();
+    expect(culls.some((cull) => cull.children === undefined)).toBe(bulk);
+    const original = tree.paintCached;
+    tree.paintCached = (canvas) =>
+      tree.painter.paint(
+        canvas,
+        tree.scene,
+        tree.layout,
+        tree.pendingSliderProjections,
+        tree.progressStarts,
+      );
+    let direct: Uint8Array;
+    try {
+      direct = pixels();
+    } finally {
+      tree.paintCached = original;
+    }
+    let maximum = 0;
+    for (let index = 0; index < cached.length; index++)
+      maximum = Math.max(maximum, Math.abs(cached[index]! - direct[index]!));
+    expect(maximum).toBeLessThanOrEqual(3);
+    // A stable frame resets the cache's consecutive-change bypass before
+    // the next structural edit in this sequence.
+    pixels();
+  };
+  const rows = Array.from({ length: 129 }, (_, index) =>
+    new Box()
+      .w(160)
+      .h(14)
+      .flexNone()
+      .background(Color.rgb(30 + (index % 100), 80, 190)),
+  );
+  try {
+    root.reveal(false);
+    pixels();
+    const beforeBoundary = tree.scene.revision;
+    scroller.replaceChildren(rows.slice(0, 126));
+    mounted.flush();
+    expect(tree.scene.changesSince(beforeBoundary)?.size).toBe(128);
+    compare(false); // exactly 128 changed IDs does not take the bulk path
+
+    scroller.replaceChildren([]);
+    mounted.flush();
+    compare(false);
+    const beforeBulk = tree.scene.revision;
+    scroller.replaceChildren(rows);
+    mounted.flush();
+    expect(tree.scene.changesSince(beforeBulk)?.size).toBeGreaterThan(128);
+    compare(true); // insert many
+
+    scroller.replaceChildren([]);
+    mounted.flush();
+    compare(true);
+    scroller.replaceChildren(rows);
+    mounted.flush();
+    compare(true); // re-add the same detached identities
+
+    const beforeReorder = tree.scene.revision;
+    scroller.replaceChildren([...rows].reverse());
+    mounted.flush();
+    // A wide child-list reorder changes few IDs but still needs the culled
+    // recording path, including the new paint order.
+    expect(tree.scene.changesSince(beforeReorder)?.size).toBeLessThanOrEqual(128);
+    compare(true);
+
+    scroller.scrollTo(0, 110);
+    pixels();
+    const extra = Array.from({ length: 129 }, (_, index) =>
+      new Box()
+        .w(160)
+        .h(14)
+        .flexNone()
+        .background(Color.rgb(50, 120 + (index % 100), 30)),
+    );
+    scroller.replaceChildren([...extra, ...rows]);
+    mounted.flush();
+    compare(true); // new top rows under an existing scroll offset
+
+    const beforeTruncation = tree.scene.revision;
+    for (let index = 0; index < 260; index++) {
+      rows[0]!.background(Color.rgb(index % 200, 60, 170));
+      mounted.flush();
+    }
+    expect(tree.scene.changesSince(beforeTruncation)).toBeNull();
+    compare(true); // a truncated scene log is also a bulk change
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
 
 test("unchanged window pixels are reused and invalidation replaces the owned raster", () => {
   let surface = kit.MakeSurface(400, 240)!;

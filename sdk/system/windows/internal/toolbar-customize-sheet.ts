@@ -106,9 +106,12 @@ export function openToolbarCustomizeSheet(owner: Window): Promise<ToolbarCustomi
     return { customizer, closed };
   })();
   open.set(owner, opening);
-  void opening.then((sheet) => {
-    if (!sheet) open.delete(owner);
-  });
+  void opening.then(
+    (sheet) => {
+      if (!sheet) open.delete(owner);
+    },
+    () => open.delete(owner),
+  );
   return opening;
 }
 

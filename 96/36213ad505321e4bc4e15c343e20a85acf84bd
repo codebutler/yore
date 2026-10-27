@@ -1,0 +1,87 @@
+sdk/gui/internal/menu-tree.ts
+  s_d222da1972a8a5::t_24940b67631e71 23,55,550-552
+  s_745b3ddd2e4742::t_141abdb1d91ee7 553-554
+sdk/gui/internal/widgets/window.ts
+  s_d222da1972a8a5::t_33f4c15ff6b183 315
+  s_d222da1972a8a5::t_3fafc373d265a6 310-314,316-323
+  s_d222da1972a8a5::t_3afc3be7d3f38f 324,508-521
+  s_d222da1972a8a5::t_640195c1e61166 506-507
+sdk/gui/internal/shadow-tree.ts
+  s_d222da1972a8a5::t_04e5715a84effd 350-373,377-402,404-411,414-420,426,430-431,443-446,468,478-481
+  s_d222da1972a8a5::t_51f5a44d2b76a6 46-48,61-63,184-185,188,258-259,262,489-492,508
+  s_d222da1972a8a5::t_d25cd6a81116a6 49,132
+  s_d222da1972a8a5::t_062d785ec69fda 412
+  s_d222da1972a8a5::t_d11b6f10ca9cbd 40,196-197,374-376,840,855-858
+  s_d222da1972a8a5::t_7dad13a713313f 403
+  s_d222da1972a8a5::t_660589694bb9c3 465-467
+  s_d222da1972a8a5::t_b1fca1328721f9 692-693
+  s_d222da1972a8a5::t_ae8522af9c338c 4-5
+  s_d222da1972a8a5::t_3c2d244aa8ef5c 456-457,475-477
+  s_d222da1972a8a5::t_31c4e57292faac 186-187,260-261,447-455,469-474
+  s_d222da1972a8a5::t_8fe26aef5ef792 859-860
+  s_d222da1972a8a5::t_d979afb85b1c2e 251-255
+  s_d222da1972a8a5::t_c619e890d71aed 349,413
+  s_d222da1972a8a5::t_3fafc373d265a6 421-425,427-429,432-442,458-464,673-680
+sdk/gui/internal/app-worker-protocol.ts
+  s_d222da1972a8a5::t_c619e890d71aed 208
+  s_d222da1972a8a5::t_9ad36061376f13 48
+  s_d222da1972a8a5::t_3fafc373d265a6 77-81,203-207,209,287-299
+  s_d222da1972a8a5::t_6eff9bb5ff5ff9 13-15
+  s_d222da1972a8a5::t_062d785ec69fda 71
+  s_d222da1972a8a5::t_f545081df6d725 34-47,49-70,72-76,82-84
+sdk/system/apps/internal/worker/app-worker.ts
+  s_d222da1972a8a5::t_cd09acdb663a20 443-455
+sdk/gui/internal/remote-root.test.ts
+  s_d222da1972a8a5::t_3c2d244aa8ef5c 672-674
+  s_d222da1972a8a5::t_3fafc373d265a6 553-557,599
+  s_d222da1972a8a5::t_185d4a7c66148d 20,644-650,654-662
+  s_d222da1972a8a5::t_94ce5b34c47bae 30,663-671,675-689
+  s_d222da1972a8a5::t_9fe50b0c77cc03 28-29,127,129,163-171
+  s_d222da1972a8a5::t_95918a13b6d18a 590-592
+  s_d222da1972a8a5::t_8fe26aef5ef792 603-619
+  s_d222da1972a8a5::t_691cd3ce3cb706 600-601,620,624-627
+  s_d222da1972a8a5::t_497764f9eaf8ae 551-552,558-589,593-598,602,621-623,628-630
+  s_d222da1972a8a5::t_c619e890d71aed 128
+  s_d222da1972a8a5::t_a6ef9b4bc9fc38 631-643,690-692
+  s_d222da1972a8a5::t_55e5dd7851240e 651-653
+sdk/gui/internal/remote-root.ts
+  s_d222da1972a8a5::t_062d785ec69fda 285-290
+  s_d222da1972a8a5::t_3fafc373d265a6 64-73,75,81-89,244-246,291-294,296-297,300-304,316-317,322-326,328-329,331-332,413-417
+  s_d222da1972a8a5::t_640195c1e61166 280
+  s_d222da1972a8a5::t_70b10fa7e98b8b 42,281,461-468
+  s_d222da1972a8a5::t_36235e6d8a748f 159,238,240-243,247-249,254-262,279,337,492-496
+  s_d222da1972a8a5::t_a0474176e3ba0a 12-14
+  s_d222da1972a8a5::t_3afc3be7d3f38f 295
+  s_d222da1972a8a5::t_55e5dd7851240e 298,306-311
+  s_d222da1972a8a5::t_fd88c46afaca34 239
+  s_d222da1972a8a5::t_2becc6d81d951f 35,44,57-59,62-63,76-80,90-94,157-158,160,237,250-253,263-278,282-284,299,305,312-315,318-321,327,330,333-336,343-344,469,507,697
+  s_d222da1972a8a5::t_9ad36061376f13 43,74
+  s_d222da1972a8a5::t_6d04b1d42ee528 470
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_d222da1972a8a5::t_c619e890d71aed 591
+  s_d222da1972a8a5::t_cd09acdb663a20 231,590,592,609
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9636213ad505321e4bc4e15c343e20a85acf84bd",
+  "prompts": {},
+  "sessions": {
+    "s_745b3ddd2e4742": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17eb9-6a81-7001-952d-4a90c065f9e5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d222da1972a8a5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17eb9-9cc6-7fa1-b026-dd4078c22273",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

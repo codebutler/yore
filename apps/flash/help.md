@@ -16,13 +16,13 @@ your own files below work fully offline.)
 ## Loading your own movie
 
 Double-click a `.swf` file in Filer to launch it, or use **Open from
-Files…** in the catalog toolbar (or **File ▸ Open Movie…**). `.spl`
-(Shockwave/Director-exported Flash) files also open here. **File ▸ Back to
-Catalog** returns you to the browser.
+Movie…** in the toolbar (Ctrl/⌘+O, or the window's title menu). **Open
+Recent** lists the movies you opened lately. `.spl` (Shockwave/Director-exported
+Flash) files also open here. **Back to Catalog** returns you to the browser.
 
 ## Controls
 
-Use **Movie ▸ Play / Pause / Rewind** to control playback. Keyboard and
+Use the **Rewind**, **Play** and **Pause** toolbar buttons to control playback. Keyboard and
 mouse input inside the movie itself work the same as they did in the
 original Flash Player — click the window first to give it focus.
 

@@ -17,9 +17,10 @@ import {
   windowColor,
   hexColor,
   rgbColor,
-  type Menu,
+  Menu,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 import { createFlashStore, thumbUrl, type CatalogGame } from "./store.ts";
 import { FlashConsole } from "./player.ts";
 const COLORS = [
@@ -32,20 +33,28 @@ const COLORS = [
   "#41a6f6",
   "#7b5e2a",
 ];
-export interface FlashViewOpts {
-  readonly file: Menu;
-  readonly movie: Menu;
-  readonly help: Menu;
+/** The window's commands. The driver gives them their behaviour (`onRun`)
+ *  and keeps their enabled state current. */
+export interface FlashCommands {
+  open: Command;
+  /** A submenu command; the driver fills `recentsMenu` as it opens. */
+  openRecent: Command;
+  catalog: Command;
+  rewind: Command;
+  play: Command;
+  pause: Command;
+  about: Command;
 }
 export interface FlashView {
   root: Window;
   console: FlashConsole;
-  openFiles: Button;
+  commands: FlashCommands;
+  recentsMenu: Menu;
   backToCatalog(): void;
   setStatus(text: string): void;
   dispose(): void;
 }
-function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> {
+function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
   const hovered = signal(false);
   const store = createFlashStore();
   cx.window.own(() => store.dispose());
@@ -53,22 +62,11 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> 
   const status = computed(() =>
     store.mode.get() === "catalog" ? store.status.get() : playerStatus.get(),
   );
-  const menubar = new Toolbar().children([
-    new Button("File").look("tool").menu(opts.file),
-    new Button("Movie").look("tool").menu(opts.movie),
-    new Button("Help").look("tool").menu(opts.help),
-  ]);
   const player = new FlashConsole()
     .absolute()
     .inset(0)
     .bindHidden(computed(() => store.mode.get() !== "playing"))
     .onState(store.playerState);
-  const openFiles = new Button()
-    .flexRow()
-    .gap(4)
-    .children([new Icon("folder"), new Text("Open from Files…")])
-    .look("tool")
-    .tooltip("Open a Flash movie from Files");
   const grid = new IconGrid().tileWidth(132).gridAutoColumns(132).gap(6).p(8).alignContent("start");
   const launch = (game: CatalogGame) => {
     void store.launch(game).then((movie) => {
@@ -139,7 +137,6 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> 
     .children([
       new Toolbar().children([
         new SearchField({ placeholder: "Search Flash games…" }).grow().onInput(store.search),
-        openFiles,
       ]),
       new Box()
         .grow()
@@ -157,6 +154,46 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> 
     player.stop();
     store.back();
   };
+  // The movie commands work once a movie has started; Back to Catalog while
+  // one is loaded. The driver flips these from the player's state.
+  const recentsMenu = new Menu();
+  const command = (id: string, label: string, icon: string | null, group: string) => {
+    const c = new Command("flash." + id, label).group(group);
+    return icon ? c.icon(icon) : c;
+  };
+  const commands: FlashCommands = {
+    open: command("open", "Open Movie…", "folder", "File").shortcut("mod+o"),
+    openRecent: command("open-recent", "Open Recent", null, "File")
+      .submenu(recentsMenu)
+      .enabled(false),
+    catalog: command("catalog", "Back to Catalog", "arrow-left", "File")
+      .enabled(false)
+      .onRun(backToCatalog),
+    rewind: command("rewind", "Rewind", "rewind", "Movie").enabled(false),
+    play: command("play", "Play", "play", "Movie").enabled(false),
+    pause: command("pause", "Pause", "pause", "Movie").enabled(false),
+    about: command("about", "About Flash", "info-box", "Help"),
+  };
+  for (const c of Object.values(commands)) cx.window.addCommand(c);
+  cx.window.titleCommands([
+    "flash.open",
+    "flash.open-recent",
+    "flash.catalog",
+    "separator",
+    "flash.about",
+  ]);
+  cx.window.toolbar(
+    [
+      "flash.open",
+      "flash.open-recent",
+      "flash.catalog",
+      "separator",
+      "flash.rewind",
+      "flash.play",
+      "flash.pause",
+    ],
+    { id: "main" },
+  );
   const overlay = new Box()
     .absolute()
     .inset(0)
@@ -194,7 +231,6 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> 
     .background(windowColor())
     .foreground(foregroundColor())
     .children([
-      menubar,
       new Box()
         .grow()
         .minH(0)
@@ -208,11 +244,12 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> 
   return {
     root: cx.window,
     console: player,
-    openFiles,
+    commands,
+    recentsMenu,
     backToCatalog,
     setStatus: (text) => playerStatus.set(text),
   };
 }
-export function buildFlashView(window: Window, opts: FlashViewOpts): FlashView {
-  return mountView(window, (cx) => flashView(cx, opts));
+export function buildFlashView(window: Window): FlashView {
+  return mountView(window, (cx) => flashView(cx));
 }

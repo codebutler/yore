@@ -3,6 +3,7 @@
 
 import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
+import type { FlashCommands } from "./view.ts";
 import { literalCaption } from "../../sdk/gui/menu.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
 import { readBlob, stat } from "../../sdk/system/files.ts";
@@ -12,13 +13,6 @@ import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.
 const MOVIE_EXTS = ["swf", "spl"];
 const RECENT_KEY = "yore.flash.recent";
 const MAX_RECENT = 8;
-
-/** The menubar's menus; the driver fills each as it opens. */
-export interface FlashMenus {
-  readonly file: Menu;
-  readonly movie: Menu;
-  readonly help: Menu;
-}
 
 export interface FlashSink {
   setStatus(text: string): void;
@@ -57,14 +51,26 @@ export function createFlashDriver(
   player: FlashConsole,
   sink: FlashSink,
   parentWindow: Window,
-  menus: FlashMenus,
+  commands: FlashCommands,
+  recentsMenu: Menu,
 ): FlashDriver {
   // Every alert here answers "what happened to the movie THIS window tried to
   // open" — a sheet on that window, not a desktop-wide modal.
   let state: FlashConsoleState = { name: null, started: false };
 
+  // Open Recent is off with nothing to list.
+  function refreshRecents(): void {
+    commands.openRecent.enabled(loadRecents().length > 0);
+  }
+
+  function clearRecents(): void {
+    saveRecents([]);
+    refreshRecents();
+  }
+
   function rememberRecent(path: string): void {
     saveRecents([path, ...loadRecents().filter((recent) => recent !== path)]);
+    refreshRecents();
   }
 
   async function loadMovie(entryValue: unknown): Promise<void> {
@@ -113,6 +119,7 @@ export function createFlashDriver(
     }
     if (!entry) {
       saveRecents(loadRecents().filter((recent) => recent !== path));
+      refreshRecents();
       alertDialog(`“${path}” is gone — removed from Recent Movies.`, {
         parent: parentWindow,
         title: "Flash",
@@ -126,51 +133,42 @@ export function createFlashDriver(
     sink.backToCatalog();
   }
 
-  // File lists the recent movies as it opens.
-  menus.file.onOpen(() => {
-    const file = menus.file.clear();
-    file.add(new Menu("Open Movie…").onClick(() => void openMoviePicker()));
-    if (state.name) file.add(new Menu("Back to Catalog").onClick(backToCatalog));
+  commands.open.onRun(() => void openMoviePicker());
+  commands.rewind.onRun(() => player.rewind());
+  commands.play.onRun(() => player.play());
+  commands.pause.onRun(() => player.pause());
+  commands.about.onRun(
+    () =>
+      void alertDialog(
+        "Flash — plays .swf Flash movies and games.\n\n" +
+          "Browse the Internet Archive’s curated Flash Games collection, or " +
+          "open your own .swf files.\n\n" +
+          "Powered by Ruffle (vendored), a Flash Player emulator.",
+        { parent: parentWindow, title: "About Flash" },
+      ),
+  );
+  // The recents are listed as the submenu opens.
+  recentsMenu.onOpen(() => {
+    const menu = recentsMenu.clear();
     const recents = loadRecents();
-    if (!recents.length) return;
-    file.add(new Menu().separator());
     for (const path of recents)
-      file.add(
+      menu.add(
         new Menu(literalCaption(path.split("/").pop() ?? path)).onClick(
           () => void openRecent(path),
         ),
       );
-    file
-      .add(new Menu().separator())
-      .add(new Menu("Clear Recent Movies").onClick(() => saveRecents([])));
+    if (recents.length)
+      menu.add(new Menu().separator()).add(new Menu("Clear Recent Movies").onClick(clearRecents));
   });
-
-  // Movie's commands work once a movie has started.
-  const movieItems = [
-    new Menu("Rewind").onClick(() => player.rewind()),
-    new Menu("Play").onClick(() => player.play()),
-    new Menu("Pause").onClick(() => player.pause()),
-  ];
-  for (const item of movieItems) menus.movie.add(item.enabled(false));
-
-  menus.help.add(
-    new Menu("About Flash").onClick(
-      () =>
-        void alertDialog(
-          "Flash — plays .swf Flash movies and games.\n\n" +
-            "Browse the Internet Archive’s curated Flash Games collection, or " +
-            "open your own .swf files.\n\n" +
-            "Powered by Ruffle (vendored), a Flash Player emulator.",
-          { parent: parentWindow, title: "About Flash" },
-        ),
-    ),
-  );
+  refreshRecents();
 
   player
     .onStatus((message) => sink.setStatus(message))
     .onState((next) => {
       state = next;
-      for (const item of movieItems) item.enabled(next.started);
+      for (const command of [commands.rewind, commands.play, commands.pause])
+        command.enabled(next.started);
+      commands.catalog.enabled(next.name !== null);
     });
 
   return {

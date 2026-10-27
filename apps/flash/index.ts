@@ -1,11 +1,11 @@
 // Flash — Ruffle (Flash Player emulator) on the sdk/gui toolkit. DOM-free
 // lifecycle (the no-DOM gate): windowing goes through toolkitApp, the
-// menubar (File / Movie / Help) + statusbar are widgets (view.ts), and the
-// catalog is app UI, and its FlashConsole plays movies in a Flash session
+// commands (Open Movie…, Open Recent, Back to Catalog, the movie controls and
+// About in the title list), the toolbar slot and the statusbar are declared in
+// view.ts, and the catalog is app UI, and its FlashConsole plays movies in a Flash session
 // (sdk/lib/flash.ts: Ruffle in its own worker, on a Canvas).
-// The app store owns catalog fetching; the driver owns VFS and menus.
+// The app store owns catalog fetching; the driver owns VFS, recents and the commands' behaviour.
 
-import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildFlashView, type FlashView } from "./view.ts";
@@ -24,15 +24,14 @@ export function create(context: AppFactoryContext) {
       height: 520,
     },
     (window) => {
-      const menus = { file: new Menu(), movie: new Menu(), help: new Menu() };
-      const view = buildFlashView(window, menus);
+      const view = buildFlashView(window);
       driver = createFlashDriver(
         view.console,
         { setStatus: (text) => view.setStatus(text), backToCatalog: view.backToCatalog },
         window,
-        menus,
+        view.commands,
+        view.recentsMenu,
       );
-      view.openFiles.onClick(() => void driver?.openMoviePicker());
       return view;
     },
     {

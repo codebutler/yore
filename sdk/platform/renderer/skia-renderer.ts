@@ -474,6 +474,11 @@ export class SkiaTree {
   richDrag: { id: WidgetId; pointerId: number } | null = null;
   readonly scrollOffsets = new Map<WidgetId, { left: number; top: number }>();
   readonly imageSources = new Map<WidgetId, SkiaImageSource>();
+  /** Video leases owned by this tree; the shared video host also has leases
+   *  for other trees, so release needs this tree's complete live set. */
+  readonly videoIds = new Set<WidgetId>();
+  /** Progress owners, including determinate bars that may become indeterminate. */
+  readonly progressIds = new Set<WidgetId>();
   /** PDF pages: their rasters, text runs, highlights and selection. */
   readonly pdfPages = new SkiaPdfPages({
     changed: () => {
@@ -961,6 +966,8 @@ export class SkiaTree {
   #layoutRevision = 0;
 
   releasePicture(): void {
+    if (this.#pictureSnapshotTimer !== null) clearTimeout(this.#pictureSnapshotTimer);
+    this.#pictureSnapshotTimer = null;
     windowPictures.forget(this);
     this.#displayList?.delete();
     this.#displayList = null;
@@ -970,6 +977,8 @@ export class SkiaTree {
     this.#pictureBacking?.dispose();
     this.#pictureBacking = null;
     this.#pictureContext = null;
+    this.#pictureNodes = null;
+    this.#pictureExtents = null;
   }
 
   invalidate(): void {
@@ -986,6 +995,34 @@ export class SkiaTree {
     readonly layout: number;
     readonly map: Map<WidgetId, PaintExtent>;
   } | null = null;
+  /** The layout and painted extents represented by the cached window image. */
+  #pictureNodes: Map<WidgetId, LaidOutNode> | null = null;
+  #pictureExtents: Map<WidgetId, PaintExtent> | null = null;
+  #pictureSnapshotTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Index a full picture after its frame has finished. A 5,000-node
+   * window's extent map takes several milliseconds; keeping that work out
+   * of the filter's paint frame leaves the cached image immediately usable.
+   * An intervening scene/layout change makes this snapshot irrelevant. */
+  #schedulePictureSnapshot(): void {
+    if (this.#pictureSnapshotTimer !== null) clearTimeout(this.#pictureSnapshotTimer);
+    this.#pictureNodes = null;
+    this.#pictureExtents = null;
+    const scene = this.scene.revision,
+      layout = this.#layoutRevision;
+    this.#pictureSnapshotTimer = setTimeout(() => {
+      this.#pictureSnapshotTimer = null;
+      if (
+        !this.cachedPicture ||
+        this.#pictureStale ||
+        this.scene.revision !== scene ||
+        this.#layoutRevision !== layout
+      )
+        return;
+      this.#pictureNodes = this.#laidOutNodes();
+      this.#pictureExtents = this.#extentMap();
+    }, 0);
+  }
 
   /** Repaint one node's painted extent. A root that is not a window keeps
    *  its whole display list, so it repaints whole. */
@@ -1002,7 +1039,7 @@ export class SkiaTree {
     this.target.invalidate?.();
   }
 
-  #paintExtent(id: WidgetId): PaintExtent | undefined {
+  #extentMap(): Map<WidgetId, PaintExtent> {
     let extents = this.#extents;
     if (
       !extents ||
@@ -1016,7 +1053,54 @@ export class SkiaTree {
       };
       this.#extents = extents;
     }
-    return extents.map.get(id);
+    return extents.map;
+  }
+
+  #paintExtent(id: WidgetId): PaintExtent | undefined {
+    return this.#extentMap().get(id);
+  }
+
+  #laidOutNodes(): Map<WidgetId, LaidOutNode> {
+    const nodes = new Map<WidgetId, LaidOutNode>();
+    this.scene.walk((node) => {
+      if (this.layout.has(node.id)) nodes.set(node.id, this.layout.get(node.id));
+    });
+    return nodes;
+  }
+
+  /** A scene batch may restyle, move or remove only some nodes. The old and
+   * new subtree extents cover both state changes and layout's moved siblings.
+   * A large or unbounded union takes the ordinary full-record path. */
+  #sceneDamage(
+    previousScene: number,
+    maxArea: number,
+  ): {
+    damage: Rect | null | undefined;
+    nodes: Map<WidgetId, LaidOutNode>;
+    extents: Map<WidgetId, PaintExtent>;
+  } | null {
+    const changed = this.scene.changesSince(previousScene);
+    const before = this.#pictureNodes;
+    const oldExtents = this.#pictureExtents;
+    if (!changed || !before || !oldExtents) return null;
+    const nodes = this.#laidOutNodes();
+    const extents = this.#extentMap();
+    const affected = new Set(changed);
+    for (const [id, now] of nodes) {
+      const was = before.get(id);
+      if (was !== now && !plainEqual(was, now)) affected.add(id);
+    }
+    for (const id of before.keys()) if (!nodes.has(id)) affected.add(id);
+    let damage: Rect | undefined;
+    const add = (extent: PaintExtent | undefined): boolean => {
+      if (extent === null) return false;
+      if (extent !== undefined) damage = damage ? unionRects(damage, extent) : extent;
+      return !damage || damage.width * damage.height <= maxArea;
+    };
+    for (const id of affected)
+      if (!add(oldExtents.get(id)) || !add(extents.get(id)))
+        return { damage: null, nodes, extents };
+    return { damage, nodes, extents };
   }
 
   /** Where the damaged nodes paint: a rect, null when one cannot be bounded,
@@ -1031,6 +1115,54 @@ export class SkiaTree {
       damage = damage ? unionRects(damage, extent) : extent;
     }
     return damage;
+  }
+
+  /** Geometry used by the frame's not-responding overlay must follow a
+   *  partially updated raster just as it follows a full recording. */
+  #rememberPictureChrome(): void {
+    const children = this.scene.get(this.scene.rootId).children;
+    const body = children.find((id) => this.scene.get(id).kind === "window-body");
+    this.#pictureBody = body === undefined ? null : { ...this.layout.windowBodyViewport(body) };
+    this.#pictureTitle = null;
+    const barId = children.find((id) => this.scene.get(id).kind === "window-titlebar");
+    if (barId === undefined) return;
+    const bar = this.layout.get(barId).contentRect;
+    const controls = this.scene.get(barId).children;
+    let left = bar.left,
+      right = bar.right;
+    const nodes = [...controls];
+    for (const id of controls) {
+      const node = this.scene.get(id);
+      if (
+        ["window-close", "window-minimize", "window-maximize", "window-collapse"].includes(
+          node.kind,
+        )
+      ) {
+        const control = this.layout.get(id).rect;
+        if (control.left < bar.left + bar.width / 2) left = Math.max(left, control.right);
+        else right = Math.min(right, control.left);
+      }
+    }
+    for (const id of nodes) {
+      const node = this.scene.get(id);
+      if (node.kind === "window-title-label") {
+        const label = this.layout.get(id);
+        this.#pictureTitle = {
+          id,
+          rect: {
+            left,
+            right,
+            top: bar.top,
+            bottom: bar.bottom,
+            width: right - left,
+            height: bar.height,
+          },
+          typography: label.paint.typography ?? {},
+        };
+        break;
+      }
+      nodes.push(...node.children);
+    }
   }
 
   /** Reuse only a complete presentation. Animated paints continue sampling
@@ -1095,7 +1227,24 @@ export class SkiaTree {
       focusVisible: this.focusVisible,
       active: this.active,
     };
-    const unchanged = plainEqual(inputs, this.#pictureInputs);
+    let unchanged = plainEqual(inputs, this.#pictureInputs);
+    let sceneChange: {
+      damage: Rect | null | undefined;
+      nodes: Map<WidgetId, LaidOutNode>;
+      extents: Map<WidgetId, PaintExtent>;
+    } | null = null;
+    const previous = this.#pictureInputs as typeof inputs | null;
+    if (
+      !unchanged &&
+      previous &&
+      this.cachedPicture &&
+      !this.#pictureStale &&
+      this.#pictureBacking &&
+      plainEqual({ ...inputs, scene: 0, layout: 0 }, { ...previous, scene: 0, layout: 0 })
+    ) {
+      sceneChange = this.#sceneDamage(previous.scene, (width * height) / (scale * scale * 2));
+      if (sceneChange && sceneChange.damage !== null) unchanged = true;
+    }
     this.#pictureMisses = unchanged ? 0 : this.#pictureMisses + 1;
     const direct =
       !pictureCachingEnabled() ||
@@ -1115,8 +1264,11 @@ export class SkiaTree {
       return;
     }
     let reuse = this.cachedPicture !== null && unchanged && !this.#pictureStale;
-    if (reuse && this.#damaged.size) {
-      const damage = this.#damageRect();
+    if (reuse && (this.#damaged.size || sceneChange)) {
+      const nodes = this.#damageRect();
+      const scene = sceneChange?.damage;
+      const damage =
+        nodes === null ? null : nodes && scene ? unionRects(nodes, scene) : (nodes ?? scene);
       const backing = this.#pictureBacking;
       if (damage === undefined) this.#damaged.clear();
       else if (damage === null || !backing) reuse = false;
@@ -1124,11 +1276,23 @@ export class SkiaTree {
         // Only the damaged nodes changed: repaint their extents in the
         // cached raster, skipping every subtree that cannot reach them.
         this.#repaintDamage(backing, damage, origin, scale, paint);
+        if (sceneChange) {
+          this.#pictureInputs = plainClone(inputs);
+          this.#pictureNodes = sceneChange.nodes;
+          this.#pictureExtents = sceneChange.extents;
+          this.#rememberPictureChrome();
+        }
         noteWindowPicture(this.scene.rootId, "damaged");
         windowPictures.touch(this);
         this.#drawCachedPicture(canvas);
         return;
       }
+    }
+    if (reuse && sceneChange) {
+      this.#pictureInputs = plainClone(inputs);
+      this.#pictureNodes = sceneChange.nodes;
+      this.#pictureExtents = sceneChange.extents;
+      this.#rememberPictureChrome();
     }
     if (!reuse) {
       if (
@@ -1177,54 +1341,9 @@ export class SkiaTree {
         this.#pictureStale = false;
         this.#pictureOrigin = origin;
         this.#pictureScale = scale;
-        const body = this.scene
-          .get(this.scene.rootId)
-          .children.find((id) => this.scene.get(id).kind === "window-body");
-        this.#pictureBody = body === undefined ? null : { ...this.layout.windowBodyViewport(body) };
-        this.#pictureTitle = null;
-        const barId = this.scene
-          .get(this.scene.rootId)
-          .children.find((id) => this.scene.get(id).kind === "window-titlebar");
-        if (barId !== undefined) {
-          const bar = this.layout.get(barId).contentRect;
-          const children = this.scene.get(barId).children;
-          let left = bar.left,
-            right = bar.right;
-          const nodes = [...children];
-          for (const id of children) {
-            const node = this.scene.get(id);
-            if (
-              ["window-close", "window-minimize", "window-maximize", "window-collapse"].includes(
-                node.kind,
-              )
-            ) {
-              const control = this.layout.get(id).rect;
-              if (control.left < bar.left + bar.width / 2) left = Math.max(left, control.right);
-              else right = Math.min(right, control.left);
-            }
-          }
-          for (const id of nodes) {
-            const node = this.scene.get(id);
-            if (node.kind === "window-title-label") {
-              const label = this.layout.get(id);
-              this.#pictureTitle = {
-                id,
-                rect: {
-                  left,
-                  right,
-                  top: bar.top,
-                  bottom: bar.bottom,
-                  width: right - left,
-                  height: bar.height,
-                },
-                typography: label.paint.typography ?? {},
-              };
-              break;
-            }
-            nodes.push(...node.children);
-          }
-        }
+        this.#rememberPictureChrome();
         this.#pictureInputs = plainClone(inputs);
+        this.#schedulePictureSnapshot();
         this.#damaged.clear();
         noteWindowPicture(this.scene.rootId, "recorded");
         completed = true;
@@ -1603,6 +1722,9 @@ export class SkiaTree {
       this.scrollbarHover?.id === id ? this.scrollbarHover : null;
     this.painter.pdfOverlay = (id) => this.pdfPages.overlay(id);
     this.painter.textSelection = (id) => this.textSelection.rangeFor(id);
+    this.scene.walk((node) => {
+      if (node.kind === "progress") this.progressIds.add(node.id);
+    });
     if (progressStart !== undefined) {
       this.progressReducedMotion = target.reducedMotion;
       const seedProgress = (id: WidgetId, ancestorHidden: boolean): void => {
@@ -1637,19 +1759,14 @@ export class SkiaTree {
       ]);
   }
 
-  syncImages(): void {
-    const live = new Set<WidgetId>();
-    const pdfPages = new Set<WidgetId>();
-    const media = new Set<WidgetId>();
-    const videos = new Set<WidgetId>();
-    this.scene.walk((node) => {
-      if (node.kind === "pdf-page") pdfPages.add(node.id);
+  syncImages(changed: ReadonlySet<WidgetId> | null = null): void {
+    const visit = (node: SceneNode) => {
       if (node.kind === "media-player") {
         if (node.state.content.mediaType === "video") {
-          videos.add(node.id);
+          this.videoIds.add(node.id);
           this.videos.sync(this, node.id, node.state.content, this.target.videoMedia?.create);
         } else {
-          media.add(node.id);
+          this.videoIds.delete(node.id);
           this.media.sync(node.id, node.state.content);
         }
       }
@@ -1665,8 +1782,12 @@ export class SkiaTree {
                   this.target.scale,
                 ) ?? undefined)
               : undefined;
-      if (!source) return;
-      live.add(node.id);
+      if (!source) {
+        this.imageSources.delete(node.id);
+        this.imageJobs.delete(node.id);
+        this.images.delete(node.id);
+        return;
+      }
       if (this.imageSources.get(node.id) === source) return;
       this.imageSources.set(node.id, source);
       const job = this.images.set(node.id, source);
@@ -1690,14 +1811,28 @@ export class SkiaTree {
         .catch((error) => {
           console.error("Skia image notification failed", error);
         });
-    });
-    this.#syncMasks();
-    for (const id of this.pdfPages.ids()) if (!pdfPages.has(id)) this.pdfPages.forget(id);
+    };
+    if (changed === null) this.scene.walk(visit);
+    else
+      for (const id of changed) {
+        const node = attachedSceneNode(this, id);
+        if (node) visit(node);
+      }
+    this.#syncMasks(changed);
+    for (const id of this.pdfPages.ids())
+      if (attachedSceneNode(this, id)?.kind !== "pdf-page") this.pdfPages.forget(id);
     this.textSelection.prune();
-    this.videos.release(this, videos);
-    for (const id of this.media.ids()) if (!media.has(id)) this.media.forget(id);
+    for (const id of this.videoIds)
+      if (attachedSceneNode(this, id)?.state.content.mediaType !== "video")
+        this.videoIds.delete(id);
+    this.videos.release(this, this.videoIds);
+    for (const id of this.media.ids()) {
+      const node = attachedSceneNode(this, id);
+      if (node?.kind !== "media-player" || node.state.content.mediaType === "video")
+        this.media.forget(id);
+    }
     for (const id of this.imageSources.keys()) {
-      if (live.has(id)) continue;
+      if (attachedSceneNode(this, id)) continue;
       this.imageSources.delete(id);
       this.imageJobs.delete(id);
       this.images.delete(id);
@@ -1705,12 +1840,14 @@ export class SkiaTree {
   }
 
   /** Load each widget's `maskImage`; repaint when one arrives. */
-  #syncMasks(): void {
-    const live = new Set<WidgetId>();
-    this.scene.walk((node) => {
+  #syncMasks(changed: ReadonlySet<WidgetId> | null): void {
+    const visit = (node: SceneNode) => {
       const source = node.state.paint.maskImage;
-      if (!source) return;
-      live.add(node.id);
+      if (!source) {
+        this.maskSources.delete(node.id);
+        this.masks.delete(node.id);
+        return;
+      }
       if (this.maskSources.get(node.id) === source) return;
       this.maskSources.set(node.id, source);
       void this.masks.set(node.id, source).then((result) => {
@@ -1721,34 +1858,39 @@ export class SkiaTree {
         }
         if (result.state === "ready") this.invalidateNode(node.id);
       });
-    });
+    };
+    if (changed === null) this.scene.walk(visit);
+    else
+      for (const id of changed) {
+        const node = attachedSceneNode(this, id);
+        if (node) visit(node);
+      }
     for (const id of this.maskSources.keys()) {
-      if (live.has(id)) continue;
+      if (attachedSceneNode(this, id)) continue;
       this.maskSources.delete(id);
       this.masks.delete(id);
     }
   }
 
   syncCanvasSurfaces(): void {
-    const attached = new Set<WidgetId>();
-    this.scene.walk((node) => attached.add(node.id));
-    if (this.pointerLockCanvas !== null && !attached.has(this.pointerLockCanvas)) {
+    const attached = (id: WidgetId) => attachedSceneNode(this, id);
+    if (this.pointerLockCanvas !== null && !attached(this.pointerLockCanvas)) {
       this.target.pointerLockHost?.exit(this.pointerLockCanvas);
       this.pointerLockCanvas = null;
     }
     for (const id of this.windowMirrors.keys()) {
-      if (!attached.has(id) || this.scene.get(id).state.content.canvasSurface?.profile !== "mirror")
+      if (attached(id)?.state.content.canvasSurface?.profile !== "mirror")
         this.windowMirrors.delete(id);
     }
     for (const [id, worker] of this.workerCanvases) {
-      const node = attached.has(id) ? this.scene.get(id) : undefined;
+      const node = attached(id);
       if (node?.kind === "canvas" && node.state.content.canvasSurface?.profile === "worker")
         continue;
       this.workerCanvases.delete(id);
       closeWorkerCanvas(worker);
     }
     for (const [id, drawing] of this.drawingCanvases) {
-      const node = attached.has(id) ? this.scene.get(id) : undefined;
+      const node = attached(id);
       if (node?.kind === "canvas" && node.state.content.canvasSurface?.profile === "worker")
         continue;
       drawing.image?.delete();
@@ -1756,7 +1898,7 @@ export class SkiaTree {
       this.drawingCanvases.delete(id);
     }
     for (const [id, canvas] of this.canvasSurfaces) {
-      const node = attached.has(id) ? this.scene.get(id) : undefined;
+      const node = attached(id);
       if (
         node?.kind === "canvas" &&
         ["drawing", "blit"].includes(node.state.content.canvasSurface?.profile ?? "")
@@ -2782,6 +2924,14 @@ function attachedSceneNode(tree: SkiaTree, id: WidgetId) {
   return undefined;
 }
 
+function applyDebugEnabled(): boolean {
+  try {
+    return storageHost().local.get("yore.skia.applyDebug") === "1";
+  } catch {
+    return false;
+  }
+}
+
 function attachedWindowBody(tree: SkiaTree, rootId: WidgetId) {
   const root = attachedSceneNode(tree, rootId);
   if (!root) return undefined;
@@ -3070,6 +3220,8 @@ export class SkiaWidgetRenderer
 
   apply(tree: SkiaTree, patches: readonly RenderPatch[]): void {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
+    const debug = applyDebugEnabled();
+    const started = debug ? performance.now() : 0;
     const inserted = patches.flatMap((patch) => (patch.type === "children" ? patch.children : []));
     requireSkiaSnapshots(
       inserted,
@@ -3096,7 +3248,8 @@ export class SkiaWidgetRenderer
       (patch) => patch.type === "content" && "windowPaper" in patch.changes,
     );
     const futureKinds = new Map<WidgetId, WidgetKind>();
-    tree.scene.walk((node) => futureKinds.set(node.id, node.kind));
+    const futureKind = (id: WidgetId) =>
+      futureKinds.get(id) ?? (tree.scene.has(id) ? tree.scene.get(id).kind : undefined);
     const collectKinds = (snapshot: RenderSnapshot): void => {
       futureKinds.set(snapshot.id, snapshot.kind);
       for (const child of snapshot.children) collectKinds(child);
@@ -3132,7 +3285,7 @@ export class SkiaWidgetRenderer
           validateSkiaWindowPaperScope(child, tree.scene.rootId);
         }
       if (patch.type === "content" && "windowPaper" in patch.changes) {
-        if (futureKinds.get(patch.id) !== "application-window")
+        if (futureKind(patch.id) !== "application-window")
           throw new Error("window paper appearance requires an application-window");
         if (patch.id !== tree.scene.rootId)
           throw new Error("Skia window paper appearance is supported only on the tree root");
@@ -3143,7 +3296,8 @@ export class SkiaWidgetRenderer
     const insertedReducedMotion =
       insertedStart === undefined ? undefined : tree.target.reducedMotion;
     const kinds = new Map<WidgetId, WidgetKind>();
-    tree.scene.walk((node) => kinds.set(node.id, node.kind));
+    const kindOf = (id: WidgetId) =>
+      kinds.get(id) ?? (tree.scene.has(id) ? tree.scene.get(id).kind : undefined);
     const acceptedState = (id: WidgetId) =>
       tree.scene.has(id) && isCheckKind(tree.scene.get(id).kind)
         ? tree.scene.get(id).state
@@ -3162,12 +3316,12 @@ export class SkiaWidgetRenderer
         staged.push({ ...patch, children });
         continue;
       }
-      if (patch.type === "control" && isCheckKind(kinds.get(patch.id))) {
+      if (patch.type === "control" && isCheckKind(kindOf(patch.id))) {
         const { checked: _checked, group: _group, ...changes } = patch.changes;
         if (Object.keys(changes).length) staged.push({ ...patch, changes });
         continue;
       }
-      if (patch.type === "semantics" && isCheckKind(kinds.get(patch.id))) {
+      if (patch.type === "semantics" && isCheckKind(kindOf(patch.id))) {
         const { checked: _checked, ...changes } = patch.changes;
         if (Object.keys(changes).length) staged.push({ ...patch, changes });
         continue;
@@ -3184,10 +3338,7 @@ export class SkiaWidgetRenderer
     // any a children patch inserts. Each observation walks up from them, not
     // down the whole scene: observing once per patch was a scene walk per
     // patch, quadratic in a filter that disposes thousands of nodes (#2014).
-    const progressIds = new Set<WidgetId>();
-    tree.scene.walk((node) => {
-      if (node.kind === "progress") progressIds.add(node.id);
-    });
+    const progressIds = tree.progressIds;
     const collectProgress = (snapshot: RenderSnapshot): void => {
       if (snapshot.kind === "progress") progressIds.add(snapshot.id);
       for (const child of snapshot.children) collectProgress(child);
@@ -3217,6 +3368,7 @@ export class SkiaWidgetRenderer
       return result;
     };
     let progressBefore = observeProgress();
+    const beforeRevision = tree.scene.revision;
     const progressRelevant = (patch: RenderPatch): boolean =>
       patch.type === "children" ||
       patch.type === "release" ||
@@ -3265,14 +3417,20 @@ export class SkiaWidgetRenderer
         progressBefore = progressAfter;
       }
     }
+    for (const id of progressIds) if (!tree.scene.has(id)) progressIds.delete(id);
     sliderStaging.complete();
-    const attachedMotionIds = new Set<WidgetId>();
-    tree.scene.walk((node) => attachedMotionIds.add(node.id));
-    tree.widgetMotion.prune((id) => attachedMotionIds.has(id));
+    tree.widgetMotion.prune((id) => attachedSceneNode(tree, id) !== undefined);
     tree.syncCanvasSurfaces();
     if (!tree.scene.has(tree.scene.rootId)) return;
     if (tree.stopped) return;
-    tree.syncImages();
+    const changed = tree.scene.changesSince(beforeRevision);
+    tree.syncImages(changed);
+    if (debug)
+      console.info(
+        `[skia-apply] window #${tree.scene.rootId}: ${patches.length} patches, ` +
+          `${changed?.size ?? "full"}/${tree.scene.size} touched, ` +
+          `${(performance.now() - started).toFixed(1)} ms through resource sync`,
+      );
     tree.reconcileScrollOffsets();
     if (tree.stopped) return;
     this.#reconcileInput(tree);
@@ -3313,7 +3471,8 @@ export class SkiaWidgetRenderer
   prepareSliderPatchStaging(tree: SkiaTree, patches: readonly RenderPatch[]) {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const kinds = new Map<WidgetId, WidgetKind>();
-    tree.scene.walk((node) => kinds.set(node.id, node.kind));
+    const kindOf = (id: WidgetId) =>
+      kinds.get(id) ?? (tree.scene.has(id) ? tree.scene.get(id).kind : undefined);
     const acceptedState = (id: WidgetId) => {
       const node = attachedSceneNode(tree, id);
       const ledger = tree.sliderProjections.get(id);
@@ -3334,12 +3493,12 @@ export class SkiaWidgetRenderer
         staged.push({ ...patch, children });
         continue;
       }
-      if (patch.type === "control" && kinds.get(patch.id) === "slider") {
+      if (patch.type === "control" && kindOf(patch.id) === "slider") {
         const { value: _value, min: _min, max: _max, step: _step, ...changes } = patch.changes;
         if (Object.keys(changes).length) staged.push({ ...patch, changes });
         continue;
       }
-      if (patch.type === "semantics" && kinds.get(patch.id) === "slider") {
+      if (patch.type === "semantics" && kindOf(patch.id) === "slider") {
         const {
           valueNow: _valueNow,
           valueMin: _valueMin,
@@ -3357,13 +3516,12 @@ export class SkiaWidgetRenderer
       complete: () => {
         if (completed) throw new Error("Slider patch staging is already complete");
         completed = true;
-        const attached = new Set<WidgetId>();
-        tree.scene.walk((node) => attached.add(node.id));
+        const attached = (id: WidgetId) => attachedSceneNode(tree, id) !== undefined;
         for (const id of tree.sliderProjections.keys())
-          if (!attached.has(id)) tree.sliderProjections.delete(id);
+          if (!attached(id)) tree.sliderProjections.delete(id);
         for (const id of tree.pendingSliderProjections)
-          if (!attached.has(id)) tree.pendingSliderProjections.delete(id);
-        for (const id of fresh) if (attached.has(id)) tree.pendingSliderProjections.add(id);
+          if (!attached(id)) tree.pendingSliderProjections.delete(id);
+        for (const id of fresh) if (attached(id)) tree.pendingSliderProjections.add(id);
       },
     };
   }

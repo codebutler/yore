@@ -50,6 +50,7 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     return tile;
   });
   const grid = new Box().flexRow().wrap().h(150).scrollY().children(tiles);
+  const label = new Text("Damage repaint");
   const rotated = new Box()
     .w(30)
     .h(30)
@@ -59,7 +60,7 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
   const content = new Box()
     .flexCol()
     .p(6)
-    .children([new Text("Damage repaint"), grid, new Box().flexRow().child(rotated)]);
+    .children([label, grid, new Box().flexRow().child(rotated)]);
   const root = new Window({ frame: { name: "Damage", width: 320, height: 260 } }).child(content);
   const surface = kit.MakeSurface(400, 320)!;
   const text = new SkiaText(kit, { ui: face, mono: face });
@@ -144,6 +145,27 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     }
     // Every tile repainted in part; the rotated one could not be bounded.
     expect(partial).toBe(24);
+    rotated.hidden();
+    mounted.flush();
+    tree.invalidate();
+    pixels();
+    pixels();
+    pixels();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // A text patch changes both scene and layout revisions while the rest of
+    // this bounded window keeps its pixels.
+    culls.length = 0;
+    label.text("Damage changed");
+    mounted.flush();
+    const changed = pixels();
+    expect(culls.some((cull) => cull !== undefined)).toBe(true);
+    tree.invalidate();
+    expect(Buffer.compare(changed, pixels())).toBe(0);
+    // Removing a subtree releases masks even though the change log need only
+    // name its former parent at the start of the batch.
+    content.replaceChildren([label]);
+    mounted.flush();
+    expect(tree.maskSources.size).toBe(0);
   } finally {
     mounted.dispose();
     text.dispose();

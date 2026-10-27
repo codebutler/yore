@@ -219,8 +219,36 @@ function addBoundedDamage(regions: Rect[], next: Rect, maxArea: number): boolean
     i = 0;
   }
   regions.push(merged);
+  const debugLimit = (globalThis as typeof globalThis & { yoreSkiaRegionLimit?: number })
+    .yoreSkiaRegionLimit;
+  const limit = debugLimit === undefined ? 8 : debugLimit;
+  while (regions.length > limit && limit > 0) {
+    let bestI = 0;
+    let bestJ = 1;
+    let best = unionRects(regions[0]!, regions[1]!);
+    let bestAdded =
+      best.width * best.height -
+      regions[0]!.width * regions[0]!.height -
+      regions[1]!.width * regions[1]!.height;
+    for (let i = 0; i < regions.length; i++)
+      for (let j = i + 1; j < regions.length; j++) {
+        const union = unionRects(regions[i]!, regions[j]!);
+        const added =
+          union.width * union.height -
+          regions[i]!.width * regions[i]!.height -
+          regions[j]!.width * regions[j]!.height;
+        if (added < bestAdded) {
+          bestI = i;
+          bestJ = j;
+          best = union;
+          bestAdded = added;
+        }
+      }
+    regions.splice(bestJ, 1);
+    regions[bestI] = best;
+  }
   return (
-    regions.length <= 8 &&
+    regions.length <= limit &&
     regions.reduce((area, region) => area + region.width * region.height, 0) <= maxArea
   );
 }
@@ -4292,6 +4320,37 @@ export class SkiaWidgetRenderer
     effects?: SkiaWindowEffects,
   ): boolean {
     const phaseStart = framePhaseEnabled() ? performance.now() : 0;
+    if (phaseStart) {
+      const debug = globalThis as typeof globalThis & {
+        yoreSkiaDamageBench?: {
+          roots(): Array<{ id: number; size: number }>;
+          nodes(id: number): Array<{ id: number; kind: string; rect: Rect }>;
+          invalidate(id: number, nodes: number[]): void;
+          full(id: number): void;
+        };
+      };
+      debug.yoreSkiaDamageBench ??= {
+        roots: () =>
+          [...this.#trees.values()].map((tree) => ({
+            id: tree.scene.rootId,
+            size: tree.scene.size,
+          })),
+        nodes: (id) => {
+          const tree = this.#trees.get(id);
+          const nodes: Array<{ id: number; kind: string; rect: Rect }> = [];
+          tree?.scene.walk((node) => {
+            if (tree.layout.has(node.id))
+              nodes.push({ id: node.id, kind: node.kind, rect: tree.layout.get(node.id).rect });
+          });
+          return nodes;
+        },
+        invalidate: (id, nodes) => {
+          const tree = this.#trees.get(id);
+          for (const node of nodes) tree?.invalidateNode(node);
+        },
+        full: (id) => this.#trees.get(id)?.invalidate(),
+      };
+    }
     const phaseObserve: Array<{
       id: number;
       ms: number;

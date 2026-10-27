@@ -1,0 +1,3202 @@
+[
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.6649999618530273,
+    "frameMs": 2.369999885559082,
+    "outcome": "recorded",
+    "rep": 0,
+    "rootPaint": 0.6399998664855957,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6399998664855957,
+    "frameMs": 2.174999952316284,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.47500014305114746,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.6549999713897705,
+    "frameMs": 2.119999885559082,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.43000006675720215,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.6549999713897705,
+    "frameMs": 2.174999952316284,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.4549999237060547,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6599998474121094,
+    "frameMs": 2.069999933242798,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.4250001907348633,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.6049997806549072,
+    "frameMs": 2.0450000762939453,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.43000006675720215,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.6599998474121094,
+    "frameMs": 2.194999933242798,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.440000057220459,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.684999942779541,
+    "frameMs": 2.6549999713897705,
+    "outcome": "recorded",
+    "rep": 1,
+    "rootPaint": 0.7400000095367432,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.6000001430511475,
+    "frameMs": 2.0250000953674316,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.4199998378753662,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.6150000095367432,
+    "frameMs": 2.059999942779541,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.43000006675720215,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.6550002098083496,
+    "frameMs": 2.255000114440918,
+    "outcome": "recorded",
+    "rep": 2,
+    "rootPaint": 0.5850000381469727,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.5999999046325684,
+    "frameMs": 2.0250000953674316,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.43000006675720215,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.6599998474121094,
+    "frameMs": 2.134999990463257,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.4549999237060547,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.2950000762939453,
+    "outcome": "recorded",
+    "rep": 3,
+    "rootPaint": 0.5849997997283936,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.009999990463257,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.4250001907348633,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.6150000095367432,
+    "frameMs": 2.055000066757202,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.4350001811981201,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.6599998474121094,
+    "frameMs": 2.3449997901916504,
+    "outcome": "recorded",
+    "rep": 4,
+    "rootPaint": 0.6499998569488525,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.069999933242798,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.4250001907348633,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.5750000476837158,
+    "frameMs": 1.930000066757202,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.4000000953674317,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.6499998569488525,
+    "frameMs": 2.1050000190734863,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.4549999237060547,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6399998664855957,
+    "frameMs": 2.0950000286102295,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.434999942779541,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.6400001049041748,
+    "frameMs": 2.1100001335144043,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.4549999237060547,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.134999990463257,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.46000003814697266,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.6549999713897705,
+    "frameMs": 2.244999885559082,
+    "outcome": "recorded",
+    "rep": 5,
+    "rootPaint": 0.6050000190734863,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.6399998664855957,
+    "frameMs": 2.1050000190734863,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.4500000476837158,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.6549999713897705,
+    "frameMs": 2.18999981880188,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.4649999141693115,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.6749999523162842,
+    "frameMs": 2.4049999713897705,
+    "outcome": "recorded",
+    "rep": 6,
+    "rootPaint": 0.6400001049041748,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6649999618530273,
+    "frameMs": 2.2100000381469727,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.4549999237060547,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.6699998378753662,
+    "frameMs": 2.1649999618530273,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.46000003814697266,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.6949999332427979,
+    "frameMs": 2.424999952316284,
+    "outcome": "recorded",
+    "rep": 7,
+    "rootPaint": 0.6349999904632568,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.625,
+    "frameMs": 2.1549999713897705,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.47500014305114746,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.6549999713897705,
+    "frameMs": 2.169999837875366,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.4650001525878906,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.7200000286102295,
+    "frameMs": 2.424999952316284,
+    "outcome": "recorded",
+    "rep": 0,
+    "rootPaint": 0.6349999904632568,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.7299997806549072,
+    "frameMs": 2.319999933242798,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.5199999809265137,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.6800000667572021,
+    "frameMs": 2.4250001907348633,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.625,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.7200000286102295,
+    "frameMs": 2.490000009536743,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.6299998760223389,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.7200000286102295,
+    "frameMs": 2.490000009536743,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.5150001049041748,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.6699998378753662,
+    "frameMs": 2.4149999618530273,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.6449999809265137,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.7000000476837158,
+    "frameMs": 2.5899999141693115,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.690000057220459,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.6549999713897705,
+    "frameMs": 2.2950000762939453,
+    "outcome": "recorded",
+    "rep": 1,
+    "rootPaint": 0.5899999141693115,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.6299998760223389,
+    "frameMs": 2.299999952316284,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.6050000190734863,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.679999828338623,
+    "frameMs": 2.3949999809265137,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.625,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.75,
+    "frameMs": 2.9049999713897705,
+    "outcome": "recorded",
+    "rep": 2,
+    "rootPaint": 0.8350000381469727,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.7650001049041748,
+    "frameMs": 2.669999837875366,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.619999885559082,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.7599999904632568,
+    "frameMs": 2.7100000381469727,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.6649999618530273,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.7799999713897705,
+    "frameMs": 2.934999942779541,
+    "outcome": "recorded",
+    "rep": 3,
+    "rootPaint": 0.8849999904632568,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.75,
+    "frameMs": 3.044999837875366,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.8100001811981201,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.9150002002716064,
+    "frameMs": 2.940000057220459,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.8050000667572021,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.6800000667572021,
+    "frameMs": 2.445000171661377,
+    "outcome": "recorded",
+    "rep": 4,
+    "rootPaint": 0.679999828338623,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.2049999237060547,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.4849998950958252,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.6549999713897705,
+    "frameMs": 2.325000047683716,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.6099998950958252,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.6449999809265137,
+    "frameMs": 2.3349997997283936,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.5950000286102295,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.6500000953674316,
+    "frameMs": 2.1649999618530273,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.5049998760223389,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.2300000190734863,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.6150000095367432,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.2049999237060547,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.5899999141693115,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.6800000667572021,
+    "frameMs": 2.370000123977661,
+    "outcome": "recorded",
+    "rep": 5,
+    "rootPaint": 0.5999999046325684,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.6150000095367432,
+    "frameMs": 2.259999990463257,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.6050000190734863,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.6600000858306885,
+    "frameMs": 2.245000123977661,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.5900001525878906,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.6800000667572021,
+    "frameMs": 2.299999952316284,
+    "outcome": "recorded",
+    "rep": 6,
+    "rootPaint": 0.625,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.075000047683716,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.4649999141693115,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.6150000095367432,
+    "frameMs": 2.169999837875366,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.565000057220459,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.6749999523162842,
+    "frameMs": 2.304999828338623,
+    "outcome": "recorded",
+    "rep": 7,
+    "rootPaint": 0.630000114440918,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 1.6050000190734863,
+    "frameMs": 7.0299999713897705,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.304999828338623,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 1.559999942779541,
+    "frameMs": 7.259999990463257,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.7200000286102295,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.6499998569488525,
+    "frameMs": 3.714999914169311,
+    "outcome": "recorded",
+    "rep": 0,
+    "rootPaint": 0.6050000190734863,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.6800000667572021,
+    "frameMs": 4.894999980926514,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 1.4600000381469729,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.630000114440918,
+    "frameMs": 2.255000114440918,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.6099998950958252,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.4049999713897705,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.7750000953674316,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 1.5899999141693115,
+    "frameMs": 6.824999809265137,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 1.3450000286102295,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.6449999809265137,
+    "frameMs": 6.379999876022339,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 1.8449997901916504,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 1.555000066757202,
+    "frameMs": 6.444999933242798,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 1.9600000381469729,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.625,
+    "frameMs": 5.354999780654907,
+    "outcome": "recorded",
+    "rep": 1,
+    "rootPaint": 1.505000114440918,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.6649999618530273,
+    "frameMs": 2.245000123977661,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.6150000095367432,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.630000114440918,
+    "frameMs": 2.299999952316284,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.6949999332427979,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.6599998474121094,
+    "frameMs": 2.304999828338623,
+    "outcome": "recorded",
+    "rep": 2,
+    "rootPaint": 0.6050000190734863,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.7049999237060547,
+    "frameMs": 2.319999933242798,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.5299999713897705,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.695000171661377,
+    "frameMs": 2.555000066757202,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.7850000858306885,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.6949999332427979,
+    "frameMs": 2.375,
+    "outcome": "recorded",
+    "rep": 3,
+    "rootPaint": 0.6349999904632568,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.6800000667572021,
+    "frameMs": 2.31499981880188,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.5350000858306885,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.6700000762939453,
+    "frameMs": 2.375,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.6400001049041748,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.6299998760223389,
+    "frameMs": 2.1500000953674316,
+    "outcome": "recorded",
+    "rep": 4,
+    "rootPaint": 0.565000057220459,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.5950000286102295,
+    "frameMs": 2.070000171661377,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.5099999904632568,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.630000114440918,
+    "frameMs": 2.18500018119812,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.6000001430511475,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.5950000286102295,
+    "frameMs": 2.2899999618530273,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.7450001239776611,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.619999885559082,
+    "frameMs": 2.1449999809265137,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.505000114440918,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.5899999141693115,
+    "frameMs": 2.129999876022339,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.5999999046325684,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.2250001430511475,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.6949999332427979,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.9099998474121094,
+    "frameMs": 6.59499979019165,
+    "outcome": "recorded",
+    "rep": 5,
+    "rootPaint": 1.4500000476837158,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.6150000095367432,
+    "frameMs": 4.819999933242798,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.5399999618530271,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 1.625,
+    "frameMs": 7.125,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.8599998950958252,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.6549999713897705,
+    "frameMs": 4.369999885559082,
+    "outcome": "recorded",
+    "rep": 6,
+    "rootPaint": 1.2149999141693115,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 1.5850000381469729,
+    "frameMs": 6.240000009536743,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.2650001049041748,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 1.5950000286102295,
+    "frameMs": 7.75,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 2.134999990463257,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 1.0150001049041748,
+    "frameMs": 6.134999990463257,
+    "outcome": "recorded",
+    "rep": 7,
+    "rootPaint": 1.704999923706055,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.6649999618530273,
+    "frameMs": 5.1549999713897705,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.4850001335144043,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.5899999141693115,
+    "frameMs": 5.664999961853027,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.569999933242798,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 5.059999942779541,
+    "outcome": "recorded",
+    "rep": 0,
+    "rootPaint": 1.6399998664855957,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 1.0250000953674316,
+    "frameMs": 6.480000019073486,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 1.2999999523162842,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.7049999237060547,
+    "frameMs": 2.3949999809265137,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.6649999618530273,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 1.5850000381469729,
+    "frameMs": 7.615000009536743,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 2.6499998569488525,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 1.579999923706055,
+    "frameMs": 6.635000228881836,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 1.545000076293945,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 1.2899999618530271,
+    "frameMs": 4.884999990463257,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 1.2699999809265137,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 1.625,
+    "frameMs": 6.545000076293945,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 2.0399999618530273,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 1.2749998569488523,
+    "frameMs": 4.325000047683716,
+    "outcome": "recorded",
+    "rep": 1,
+    "rootPaint": 1.0750000476837158,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 1.5299999713897705,
+    "frameMs": 5.409999847412109,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 1.5199999809265137,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 1.5150001049041748,
+    "frameMs": 5.985000133514404,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 2.009999990463257,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 1.684999942779541,
+    "frameMs": 5.950000047683716,
+    "outcome": "recorded",
+    "rep": 2,
+    "rootPaint": 1.5499999523162842,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 1.6450002193450928,
+    "frameMs": 5.565000057220459,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 1.319999933242798,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 1.809999942779541,
+    "frameMs": 6.825000047683716,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 2.1700000762939453,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 1.430000066757202,
+    "frameMs": 5.224999904632568,
+    "outcome": "recorded",
+    "rep": 3,
+    "rootPaint": 1.4050002098083496,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 1.4849998950958252,
+    "frameMs": 4.950000047683716,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 1.170000076293945,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.8499999046325684,
+    "frameMs": 3.065000057220459,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.875,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 0.8399999141693115,
+    "frameMs": 2.8450000286102295,
+    "outcome": "recorded",
+    "rep": 4,
+    "rootPaint": 0.7249999046325684,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 0.9850001335144044,
+    "frameMs": 3.3299999237060547,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.7999999523162842,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.9249999523162842,
+    "frameMs": 3.555000066757202,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 1.054999828338623,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 1.1500000953674316,
+    "frameMs": 4.825000047683716,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 1.7000000476837158,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 1.184999942779541,
+    "frameMs": 3.875,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.8949999809265137,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 1.2749998569488523,
+    "frameMs": 4.4649999141693115,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 1.2549998760223389,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 1.5399999618530271,
+    "frameMs": 6.164999961853027,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 2,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 1.0899999141693115,
+    "frameMs": 3.839999914169311,
+    "outcome": "recorded",
+    "rep": 5,
+    "rootPaint": 1.059999942779541,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 1.2450001239776611,
+    "frameMs": 4.6499998569488525,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.3500001430511477,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 1.3500001430511477,
+    "frameMs": 5.230000019073486,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.7599999904632568,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 1.1349999904632568,
+    "frameMs": 3.9549999237060542,
+    "outcome": "recorded",
+    "rep": 6,
+    "rootPaint": 1.0500001907348633,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 1.0350000858306885,
+    "frameMs": 2.9000000953674316,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.6500000953674316,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 0.8300001621246338,
+    "frameMs": 3.505000114440918,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.2899999618530271,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 0.9900000095367432,
+    "frameMs": 3.190000057220459,
+    "outcome": "recorded",
+    "rep": 7,
+    "rootPaint": 0.7899999618530273,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 1.1100001335144043,
+    "frameMs": 3.68999981880188,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.8399999141693115,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 1.434999942779541,
+    "frameMs": 5.115000009536743,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.420000076293945,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 1.545000076293945,
+    "frameMs": 5.349999904632568,
+    "outcome": "recorded",
+    "rep": 0,
+    "rootPaint": 1.444999933242798,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 1.430000066757202,
+    "frameMs": 5.065000057220459,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 1.305000066757202,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 1.3499999046325684,
+    "frameMs": 4.980000019073486,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 1.369999885559082,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.9600000381469728,
+    "frameMs": 4.190000057220459,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 1.7100000381469729,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.115000009536743,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.5450000762939453,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.5999999046325684,
+    "frameMs": 2.1700000762939453,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.6399998664855957,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.5950000286102295,
+    "frameMs": 5.894999980926514,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 2.7699999809265137,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.625,
+    "frameMs": 5.2749998569488525,
+    "outcome": "recorded",
+    "rep": 1,
+    "rootPaint": 1.4599997997283936,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 1.5399999618530271,
+    "frameMs": 6.710000038146973,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 1.7699999809265137,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.7000000476837158,
+    "frameMs": 7.065000057220459,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 2.634999990463257,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.625,
+    "frameMs": 5.194999933242798,
+    "outcome": "recorded",
+    "rep": 2,
+    "rootPaint": 1.5499999523162842,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.6150000095367432,
+    "frameMs": 2.265000104904175,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.6449999809265137,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 1.5099999904632568,
+    "frameMs": 8.910000085830688,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 3.2750000953674316,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 4.014999866485596,
+    "outcome": "recorded",
+    "rep": 3,
+    "rootPaint": 0.8799998760223389,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 1.5999999046325684,
+    "frameMs": 6.010000228881836,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 1.380000114440918,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.6150000095367432,
+    "frameMs": 6.554999828338623,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 1.9199998378753664,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 1.6399998664855957,
+    "frameMs": 7.454999923706055,
+    "outcome": "recorded",
+    "rep": 4,
+    "rootPaint": 1.5099999904632568,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 1.5149998664855957,
+    "frameMs": 6.115000009536743,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 1.6600000858306885,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.630000114440918,
+    "frameMs": 5.3450000286102295,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 1.7850000858306885,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 1.4800000190734863,
+    "frameMs": 7.995000123977661,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 2.995000123977661,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.625,
+    "frameMs": 5.484999895095825,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 1.6150000095367432,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 1.5399999618530271,
+    "frameMs": 6.875,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 1.7599999904632568,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 1.56000018119812,
+    "frameMs": 7.595000028610229,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 3.0450000762939453,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.6400001049041748,
+    "frameMs": 4.880000114440918,
+    "outcome": "recorded",
+    "rep": 5,
+    "rootPaint": 1.5049998760223389,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.6099998950958252,
+    "frameMs": 5.7200000286102295,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.8799998760223389,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 1.5250000953674316,
+    "frameMs": 8.450000047683716,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 3.484999895095825,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.6150000095367432,
+    "frameMs": 2.1700000762939453,
+    "outcome": "recorded",
+    "rep": 6,
+    "rootPaint": 0.5950000286102295,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 1.5099999904632568,
+    "frameMs": 6.5299999713897705,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.4599997997283936,
+    "window": "small"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 1.2849998474121094,
+    "frameMs": 7.884999990463257,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 3.365000009536743,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 1.6349999904632568,
+    "frameMs": 6.680000066757202,
+    "outcome": "recorded",
+    "rep": 7,
+    "rootPaint": 1.5099999904632568,
+    "window": "small"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 1.5399999618530271,
+    "frameMs": 5.835000038146973,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.444999933242798,
+    "window": "small"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.5900001525878906,
+    "frameMs": 2.28499984741211,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.7000000476837158,
+    "window": "small"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.8899998664855957,
+    "frameMs": 42.75499987602234,
+    "outcome": "recorded",
+    "rep": 0,
+    "rootPaint": 37.86999988555908,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.7700002193450928,
+    "frameMs": 2.8350000381469727,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.7650001049041748,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.7300000190734863,
+    "frameMs": 2.549999952316284,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.6400001049041748,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.755000114440918,
+    "frameMs": 2.684999942779541,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.6949999332427979,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6649999618530273,
+    "frameMs": 2.504999876022339,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.625,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.7249999046325684,
+    "frameMs": 2.679999828338623,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.684999942779541,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.7350001335144043,
+    "frameMs": 2.515000104904175,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.625,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 1.25,
+    "frameMs": 35.52499985694885,
+    "outcome": "recorded",
+    "rep": 1,
+    "rootPaint": 32.769999980926514,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.755000114440918,
+    "frameMs": 2.65999984741211,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.6749999523162842,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.7100000381469727,
+    "frameMs": 2.759999990463257,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.6600000858306885,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.930000066757202,
+    "frameMs": 27.730000019073486,
+    "outcome": "recorded",
+    "rep": 2,
+    "rootPaint": 25.649999856948853,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6549999713897705,
+    "frameMs": 2.2200000286102295,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.5250000953674316,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.7650001049041748,
+    "frameMs": 2.8350000381469727,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.6299998760223389,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 1.1649999618530271,
+    "frameMs": 30.15000009536743,
+    "outcome": "recorded",
+    "rep": 3,
+    "rootPaint": 27.644999980926514,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.7749998569488525,
+    "frameMs": 3.075000047683716,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.815000057220459,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.8550000190734863,
+    "frameMs": 3,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.7149999141693115,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.9099998474121094,
+    "frameMs": 35.985000133514404,
+    "outcome": "recorded",
+    "rep": 4,
+    "rootPaint": 33.75999999046326,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6699998378753662,
+    "frameMs": 2.4600000381469727,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.6400001049041748,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.6700000762939453,
+    "frameMs": 2.430000066757202,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.625,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.6449999809265137,
+    "frameMs": 2.3299999237060547,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.5800001621246338,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6400001049041748,
+    "frameMs": 2.2350001335144043,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.565000057220459,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.6800000667572021,
+    "frameMs": 2.359999895095825,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.565000057220459,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.2100000381469727,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.5550000667572021,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.8899998664855957,
+    "frameMs": 28.66999983787537,
+    "outcome": "recorded",
+    "rep": 5,
+    "rootPaint": 26.68499994277954,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.6000001430511475,
+    "frameMs": 2.200000047683716,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.5500001907348633,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.5799999237060547,
+    "frameMs": 2.0399999618530273,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.4850001335144043,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.9250001907348632,
+    "frameMs": 31.87000012397766,
+    "outcome": "recorded",
+    "rep": 6,
+    "rootPaint": 29.5699999332428,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.430000066757202,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.6949999332427979,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 4,
+    "flushMs": 0.679999828338623,
+    "frameMs": 2.4549999237060547,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.5900001525878906,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 4,
+    "flushMs": 0.9649999141693116,
+    "frameMs": 26.63000011444092,
+    "outcome": "recorded",
+    "rep": 7,
+    "rootPaint": 24.570000171661377,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 4,
+    "flushMs": 0.6200001239776611,
+    "frameMs": 2.3000001907348633,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.6150000095367432,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 4,
+    "flushMs": 0.815000057220459,
+    "frameMs": 2.4049999713897705,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.5399999618530273,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.8550000190734863,
+    "frameMs": 27.09500002861023,
+    "outcome": "recorded",
+    "rep": 0,
+    "rootPaint": 25.075000047683716,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.3450000286102295,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.5899999141693115,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.390000104904175,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.6699998378753662,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.7199997901916504,
+    "frameMs": 2.81499981880188,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.7949998378753662,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.7300000190734863,
+    "frameMs": 2.755000114440918,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.7349998950958252,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.7200000286102295,
+    "frameMs": 2.734999895095825,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.7300000190734863,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.7899999618530273,
+    "frameMs": 3.09000015258789,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.8949999809265137,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.9849998950958252,
+    "frameMs": 30.960000038146973,
+    "outcome": "recorded",
+    "rep": 1,
+    "rootPaint": 28.769999980926514,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.6150000095367432,
+    "frameMs": 2.3349997997283936,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.6449999809265137,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.565000057220459,
+    "frameMs": 2.0899999141693115,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.5799999237060547,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.9000000953674316,
+    "frameMs": 29.820000171661377,
+    "outcome": "recorded",
+    "rep": 2,
+    "rootPaint": 27.59499979019165,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.6449999809265137,
+    "frameMs": 2.384999990463257,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.6399998664855957,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.7900002002716064,
+    "frameMs": 2.8350000381469727,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.7649998664855957,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 1.0449998378753662,
+    "frameMs": 30.924999952316284,
+    "outcome": "recorded",
+    "rep": 3,
+    "rootPaint": 28.53499984741211,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.3399999141693115,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.630000114440918,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.619999885559082,
+    "frameMs": 2.2850000858306885,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.619999885559082,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.869999885559082,
+    "frameMs": 25.5,
+    "outcome": "recorded",
+    "rep": 4,
+    "rootPaint": 23.509999990463257,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.5899999141693115,
+    "frameMs": 2.2850000858306885,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.6749999523162842,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.5899999141693115,
+    "frameMs": 2.2049999237060547,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.6099998950958252,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.6099998950958252,
+    "frameMs": 2.2149999141693115,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.5949997901916504,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.5799999237060547,
+    "frameMs": 2.134999990463257,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.5999999046325684,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.5950000286102295,
+    "frameMs": 2.25,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.6299998760223389,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.5899999141693115,
+    "frameMs": 2.179999828338623,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.5950000286102295,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.8849999904632568,
+    "frameMs": 26.09500002861023,
+    "outcome": "recorded",
+    "rep": 5,
+    "rootPaint": 24.16000008583069,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.6549999713897705,
+    "frameMs": 2.34000015258789,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.625,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.5949997901916504,
+    "frameMs": 2.179999828338623,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.5750000476837158,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.8799998760223389,
+    "frameMs": 25.730000019073486,
+    "outcome": "recorded",
+    "rep": 6,
+    "rootPaint": 23.664999961853027,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.240000009536743,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.5850000381469727,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 8,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.190000057220459,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.5950000286102295,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 8,
+    "flushMs": 0.875,
+    "frameMs": 25.02999997138977,
+    "outcome": "recorded",
+    "rep": 7,
+    "rootPaint": 23.09999990463257,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 8,
+    "flushMs": 0.5799999237060547,
+    "frameMs": 2.1600000858306885,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.5800001621246338,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 8,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.194999933242798,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.5850000381469727,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.8350000381469727,
+    "frameMs": 24.15000009536743,
+    "outcome": "recorded",
+    "rep": 0,
+    "rootPaint": 22.265000104904175,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.6649999618530273,
+    "frameMs": 2.379999876022339,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.684999942779541,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.565000057220459,
+    "frameMs": 2.2300000190734863,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.6550002098083496,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.6749999523162842,
+    "frameMs": 2.6499998569488525,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.7799999713897705,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.6699998378753662,
+    "frameMs": 2.5399999618530273,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.7649998664855957,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.5999999046325684,
+    "frameMs": 2.305000066757202,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.690000057220459,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.7050001621246338,
+    "frameMs": 2.4649999141693115,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.7000000476837158,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 1.1599998474121094,
+    "frameMs": 28.484999895095825,
+    "outcome": "recorded",
+    "rep": 1,
+    "rootPaint": 26.05999994277954,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.7649998664855957,
+    "frameMs": 2.984999895095825,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.8550000190734863,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.679999828338623,
+    "frameMs": 2.68999981880188,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.7849998474121094,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.9700000286102296,
+    "frameMs": 27.03500008583069,
+    "outcome": "recorded",
+    "rep": 2,
+    "rootPaint": 24.81500005722046,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.7100000381469727,
+    "frameMs": 2.6549999713897705,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.7249999046325684,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.5949997901916504,
+    "frameMs": 2.305000066757202,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.6749999523162842,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 1.1100001335144043,
+    "frameMs": 27.81000018119812,
+    "outcome": "recorded",
+    "rep": 3,
+    "rootPaint": 25.304999828338623,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.6400001049041748,
+    "frameMs": 2.640000104904175,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.7400000095367432,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.5999999046325684,
+    "frameMs": 2.444999933242798,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.7050001621246338,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 1.0250000953674316,
+    "frameMs": 26.375,
+    "outcome": "recorded",
+    "rep": 4,
+    "rootPaint": 24.08999991416931,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.6499998569488525,
+    "frameMs": 2.625,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.7849998474121094,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.440000057220459,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.7100000381469727,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.6500000953674316,
+    "frameMs": 2.504999876022339,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.7450001239776611,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.6949999332427979,
+    "frameMs": 2.6700000762939453,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.7899999618530273,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.75,
+    "frameMs": 2.930000066757202,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.880000114440918,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.8050000667572021,
+    "frameMs": 3.049999952316284,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 0.9149999618530272,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.9549999237060548,
+    "frameMs": 33.81500005722046,
+    "outcome": "recorded",
+    "rep": 5,
+    "rootPaint": 31.25499987602234,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.7049999237060547,
+    "frameMs": 2.7350001335144043,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.8299999237060547,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.5899999141693115,
+    "frameMs": 2.2249999046325684,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.6549999713897705,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.9500000476837158,
+    "frameMs": 24.37999987602234,
+    "outcome": "recorded",
+    "rep": 6,
+    "rootPaint": 22.375,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.6099998950958252,
+    "frameMs": 2.3299999237060547,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.6899998188018799,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 12,
+    "flushMs": 0.6500000953674316,
+    "frameMs": 2.450000047683716,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.7249999046325684,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 12,
+    "flushMs": 0.9200000762939452,
+    "frameMs": 27.609999895095825,
+    "outcome": "recorded",
+    "rep": 7,
+    "rootPaint": 25.58999991416931,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 12,
+    "flushMs": 0.6500000953674316,
+    "frameMs": 2.46500015258789,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.7450001239776611,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 12,
+    "flushMs": 0.7800002098083496,
+    "frameMs": 2.875,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.8700001239776611,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 0.9849998950958252,
+    "frameMs": 29.56500005722046,
+    "outcome": "recorded",
+    "rep": 0,
+    "rootPaint": 27.325000047683716,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 0.630000114440918,
+    "frameMs": 2.7300000190734863,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 1.070000171661377,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.6449999809265137,
+    "frameMs": 2.625,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.9850001335144044,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 0.5900001525878906,
+    "frameMs": 2.5250000953674316,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 0.944999933242798,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 0.5999999046325684,
+    "frameMs": 2.5399999618530273,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.9649999141693116,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.5949997901916504,
+    "frameMs": 2.615000009536743,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 1,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 0.5950000286102295,
+    "frameMs": 2.495000123977661,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 0.944999933242798,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 1.005000114440918,
+    "frameMs": 23.984999895095825,
+    "outcome": "recorded",
+    "rep": 1,
+    "rootPaint": 21.945000171661377,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.695000171661377,
+    "frameMs": 2.619999885559082,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.93999981880188,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 0.5950000286102295,
+    "frameMs": 2.569999933242798,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.9900000095367432,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 0.8299999237060547,
+    "frameMs": 25,
+    "outcome": "recorded",
+    "rep": 2,
+    "rootPaint": 23.144999980926514,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 0.625,
+    "frameMs": 2.5299999713897705,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.934999942779541,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 0.5950000286102295,
+    "frameMs": 2.4700000286102295,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.9249999523162842,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 0.8999998569488525,
+    "frameMs": 26.66999983787537,
+    "outcome": "recorded",
+    "rep": 3,
+    "rootPaint": 24.584999799728394,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 0.6700000762939453,
+    "frameMs": 2.9100000858306885,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 1.1100001335144043,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.744999885559082,
+    "frameMs": 2.984999895095825,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 1.1099998950958252,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 0.880000114440918,
+    "frameMs": 28.09000015258789,
+    "outcome": "recorded",
+    "rep": 4,
+    "rootPaint": 26.08999991416931,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 0.679999828338623,
+    "frameMs": 2.919999837875366,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 1.1349999904632568,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.7400000095367432,
+    "frameMs": 3.3249998092651367,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 1.2850000858306885,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 0.625,
+    "frameMs": 2.684999942779541,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 0.9950001239776612,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 0.8350000381469727,
+    "frameMs": 3.804999828338623,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 1.4700000286102295,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.934999942779541,
+    "frameMs": 3.985000133514404,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 1.5399999618530271,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 1.125,
+    "frameMs": 4.875,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 1.8249998092651367,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 1.1100001335144043,
+    "frameMs": 38.605000019073486,
+    "outcome": "recorded",
+    "rep": 5,
+    "rootPaint": 35.11999988555908,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.7300000190734863,
+    "frameMs": 3.240000009536743,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.2549998760223389,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 0.8550000190734863,
+    "frameMs": 3.660000085830689,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.440000057220459,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 0.934999942779541,
+    "frameMs": 32.46000003814697,
+    "outcome": "recorded",
+    "rep": 6,
+    "rootPaint": 30.12000012397766,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 0.7400000095367432,
+    "frameMs": 3.115000009536743,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.170000076293945,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 16,
+    "flushMs": 0.7599999904632568,
+    "frameMs": 3.325000047683716,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.329999923706055,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 16,
+    "flushMs": 1.0499999523162842,
+    "frameMs": 31.144999980926514,
+    "outcome": "recorded",
+    "rep": 7,
+    "rootPaint": 28.774999856948853,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 16,
+    "flushMs": 0.7400000095367432,
+    "frameMs": 3.044999837875366,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.1200001239776611,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 16,
+    "flushMs": 0.7750000953674316,
+    "frameMs": 3.434999942779541,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.3350000381469729,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.9600000381469728,
+    "frameMs": 30.22000002861023,
+    "outcome": "recorded",
+    "rep": 0,
+    "rootPaint": 27.924999952316284,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.6800000667572021,
+    "frameMs": 3.055000066757202,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 1.2000000476837158,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.7250001430511475,
+    "frameMs": 3.1000001430511475,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 1.195000171661377,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.880000114440918,
+    "frameMs": 3.495000123977661,
+    "outcome": "damaged",
+    "rep": 0,
+    "rootPaint": 1.309999942779541,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.9900000095367432,
+    "frameMs": 4.020000219345093,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 1.510000228881836,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.9149999618530272,
+    "frameMs": 3.869999885559082,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 1.4850001335144043,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.815000057220459,
+    "frameMs": 3.700000047683716,
+    "outcome": "damaged",
+    "rep": 1,
+    "rootPaint": 1.430000066757202,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.930000066757202,
+    "frameMs": 32.299999952316284,
+    "outcome": "recorded",
+    "rep": 1,
+    "rootPaint": 29.920000076293945,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.7099997997283936,
+    "frameMs": 3.0299999713897705,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 1.1649999618530271,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.7800002098083496,
+    "frameMs": 3.255000114440918,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 1.2400000095367432,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 1.2050001621246338,
+    "frameMs": 29.490000009536743,
+    "outcome": "recorded",
+    "rep": 2,
+    "rootPaint": 27.0699999332428,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.6200001239776611,
+    "frameMs": 2.669999837875366,
+    "outcome": "damaged",
+    "rep": 2,
+    "rootPaint": 0.9800000190734864,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.570000171661377,
+    "frameMs": 2.455000162124634,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.9149999618530272,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.7799999713897705,
+    "frameMs": 24.764999866485596,
+    "outcome": "recorded",
+    "rep": 3,
+    "rootPaint": 22.875,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.6400001049041748,
+    "frameMs": 2.6500000953674316,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 0.9600000381469728,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.6750001907348633,
+    "frameMs": 2.84000015258789,
+    "outcome": "damaged",
+    "rep": 3,
+    "rootPaint": 1.069999933242798,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.8799998760223389,
+    "frameMs": 28.269999980926514,
+    "outcome": "recorded",
+    "rep": 4,
+    "rootPaint": 26.134999990463257,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.630000114440918,
+    "frameMs": 2.869999885559082,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 1.0999999046325684,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.7250001430511475,
+    "frameMs": 3.0200002193450928,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 1.125,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.7549998760223389,
+    "frameMs": 3.259999990463257,
+    "outcome": "damaged",
+    "rep": 4,
+    "rootPaint": 1.2400000095367432,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.8650000095367432,
+    "frameMs": 3.6750001907348633,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 1.3949999809265137,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.8250000476837158,
+    "frameMs": 3.8949999809265137,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 1.680000066757202,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.7450001239776611,
+    "frameMs": 3.1050000190734863,
+    "outcome": "damaged",
+    "rep": 5,
+    "rootPaint": 1.170000076293945,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.8700001239776611,
+    "frameMs": 28,
+    "outcome": "recorded",
+    "rep": 5,
+    "rootPaint": 25.9300000667572,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.6349999904632568,
+    "frameMs": 2.7200000286102295,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.6050000190734863,
+    "frameMs": 2.625,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 0.9849998950958252,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.8799998760223389,
+    "frameMs": 24.355000019073486,
+    "outcome": "recorded",
+    "rep": 6,
+    "rootPaint": 22.394999980926514,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.630000114440918,
+    "frameMs": 2.6649999618530273,
+    "outcome": "damaged",
+    "rep": 6,
+    "rootPaint": 1.005000114440918,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial24",
+    "count": 23,
+    "flushMs": 0.625,
+    "frameMs": 2.75,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 1.0349998474121094,
+    "window": "glyphs"
+  },
+  {
+    "arm": "full",
+    "count": 23,
+    "flushMs": 0.875,
+    "frameMs": 24.3199999332428,
+    "outcome": "recorded",
+    "rep": 7,
+    "rootPaint": 22.290000200271606,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial4",
+    "count": 23,
+    "flushMs": 0.6200001239776611,
+    "frameMs": 2.6049997806549072,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.9749999046325684,
+    "window": "glyphs"
+  },
+  {
+    "arm": "partial8",
+    "count": 23,
+    "flushMs": 0.630000114440918,
+    "frameMs": 2.6700000762939453,
+    "outcome": "damaged",
+    "rep": 7,
+    "rootPaint": 0.9700000286102296,
+    "window": "glyphs"
+  }
+]

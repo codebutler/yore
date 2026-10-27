@@ -1,3 +1,8 @@
+import {
+  RICH_PARAGRAPH_EXCERPT,
+  richParagraphCapacityNotice,
+  richParagraphOverCapacity,
+} from "./rich-paragraph-capacity.ts";
 import { RichTextWhitespace } from "./rich-text-whitespace.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
@@ -19,11 +24,6 @@ import {
 } from "./skia-editing-proxy.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { TEXT_RASTER_NATIVE_UNIT_LIMIT } from "./skia-text-raster.ts";
-import {
-  RICH_PARAGRAPH_EXCERPT,
-  richParagraphCapacityNotice,
-  richParagraphOverCapacity,
-} from "./rich-paragraph-capacity.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
 type LineMetrics = ReturnType<Shape["getLineMetrics"]>[number];

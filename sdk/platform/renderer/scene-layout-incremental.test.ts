@@ -9,12 +9,13 @@ import { Window } from "../../gui/internal/widgets/window.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
 import { Style } from "../../gui/internal/style.ts";
 import { Color } from "../../std/color.ts";
+import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { plainEqual } from "./plain-equal.ts";
 import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
 import { themePalette } from "../theme-palette.ts";
-import { percent } from "../../gui/internal/widgets/widget.ts";
+import { calculatedLength, fillLength, percent } from "../../gui/internal/widgets/widget.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
 import type { RenderSnapshot, WidgetId } from "./types.ts";
 
@@ -69,6 +70,13 @@ function environment(state: {
       focusVisible: false,
       focusWithin: false,
     }),
+    // Only a hovered node answers other than at rest; the scroll offsets are
+    // the inputs a flush cannot see change node by node.
+    changes: {
+      unrested: state.hovered,
+      measuredOutside: new Set(state.scroll.keys()),
+      inputs: [...state.scroll],
+    },
   };
 }
 
@@ -81,7 +89,7 @@ function differences(scene: RetainedScene, a: SceneLayout, b: SceneLayout): Widg
 }
 
 test("a hover restyles the hovered tile, not the tree", () => {
-  const { scene, cells } = grid(2000);
+  const { scene, cells, scroller } = grid(2000);
   const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
   const layout = new SceneLayout();
   try {
@@ -96,11 +104,75 @@ test("a hover restyles the hovered tile, not the tree", () => {
     const hovered = layout.lastFlushStyled;
     console.log(
       `[scene-layout-incremental] ${scene.size} nodes: cold ${coldMs.toFixed(1)} ms ` +
-        `(${cold} styled), hover ${hoverMs.toFixed(1)} ms (${hovered} styled)`,
+        `(${cold} styled), hover ${hoverMs.toFixed(1)} ms (${hovered} styled, ` +
+        `${layout.lastFlushVisited} visited)`,
     );
     expect(cold).toBeGreaterThanOrEqual(scene.size);
     // The tile and the text inheriting its paint, per pass.
     expect(hovered).toBeLessThanOrEqual(2 * 2 * layout.lastFlushPasses);
+    // And nothing else is visited: the hover is found, not searched for.
+    expect(layout.lastFlushVisited).toBeLessThanOrEqual(2 * 2 * layout.lastFlushPasses);
+    // A container the hover enters is hovered, but its children read only
+    // its layout and paint: the grid's 2,000 tiles keep their styles (the
+    // grid restyles, and the tile the hover left with its text).
+    state.hovered = new Set([scroller.id]);
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushStyled).toBeLessThanOrEqual(3 * layout.lastFlushPasses);
+    expect(layout.lastFlushVisited).toBeLessThanOrEqual(3 * layout.lastFlushPasses);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a filter restyles what it changes, not the tiles it keeps", () => {
+  // Glyphs' search: the kernel re-sends every kept tile's snapshot with the
+  // grid's children patch and disposes the rest. The grid shrinks, so every
+  // kept tile's containing block changes, but no tile has a length that
+  // reads it (#2014).
+  const { scene, cells, scroller } = grid(2000);
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const layout = new SceneLayout();
+  const env = () => environment(state);
+  const exact = (name: string) => {
+    const fresh = new SceneLayout();
+    try {
+      fresh.flush(scene, env());
+      expect({ name, differ: differences(scene, layout, fresh) }).toEqual({ name, differ: [] });
+    } finally {
+      fresh.dispose();
+    }
+  };
+  try {
+    layout.flush(scene, env());
+    const kept = cells.filter((_, i) => i % 3 === 0);
+    scene.apply([
+      { type: "children", id: scroller.id, children: kept.map((cell) => cell.snapshot()) },
+      ...cells
+        .filter((_, i) => i % 3 !== 0)
+        .map((cell) => ({ type: "dispose" as const, id: cell.id })),
+    ]);
+    layout.flush(scene, env());
+    const filtered = layout.lastFlushStyled;
+    exact("filtered");
+    // A second filter on what is left: the same, from the other side.
+    scene.apply([
+      {
+        type: "children",
+        id: scroller.id,
+        children: kept.slice(100).map((cell) => cell.snapshot()),
+      },
+    ]);
+    layout.flush(scene, env());
+    const narrowed = layout.lastFlushStyled;
+    exact("narrowed");
+    console.log(
+      `[scene-layout-incremental] filter ${cells.length} → ${kept.length} tiles: ${filtered} styled; ` +
+        `→ ${kept.length - 100}: ${narrowed} styled`,
+    );
+    // The grid, the sidebar's neighbour it is, and the first and last kept
+    // tiles (their sibling flags), per pass.
+    expect(filtered).toBeLessThanOrEqual(8 * layout.lastFlushPasses);
+    expect(narrowed).toBeLessThanOrEqual(8 * layout.lastFlushPasses);
   } finally {
     layout.dispose();
   }
@@ -165,11 +237,18 @@ test("an incremental layout equals a fresh one after every kind of change", () =
   }
 });
 
-test("a window with inline runs, a float, an image and nested scrollers stays exact under every kind of change", () => {
+/** A window with inline runs, a float, an image, nested scrollers, a
+ *  released owner and a hidden subtree, laid out after every kind of change
+ *  and mixes of them. With a `flow` container no flush may skip a node;
+ *  without one, most flushes visit only what changed (#2014). */
+function mixedWindow(withFlow: boolean) {
   const inlineRuns = [new Text("one ").style("inline"), new Text("two three").style("inline")];
   const paragraph = new Box().children(inlineRuns);
   const float = new Box().w(40).h(40).floatSide("left");
-  const flow = new Box().textFlow().children([float, new Text("Text that wraps beside a float.")]);
+  const flow = (withFlow ? new Box().textFlow() : new Box().flexCol()).children([
+    float,
+    new Text("Text that wraps beside a float."),
+  ]);
   const image = new Image().w(48);
   const innerRows = Array.from({ length: 8 }, (_, i) => new Text(`inner ${i}`));
   const inner = new Box().h(60).scrollY().children(innerRows);
@@ -180,7 +259,27 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
       .child(new Text(`B${i}`)),
   );
   const row = new Box().flexRow().children(buttons);
-  const outer = new Box().flexCol().grow().scrollY().children([paragraph, flow, image, inner, row]);
+  // Lengths that resolve against the containing block — a calculation the
+  // layout resolves itself, a percentage and a fill Yoga resolves — inside a
+  // container whose width changes, beside one that reads nothing.
+  const sizedChildren = [
+    new Box().w(calculatedLength(percent(50), "subtract", { unit: "px", value: 10 })).h(10),
+    new Box().w(percent(30)).h(10),
+    new Box().w(fillLength()).h(percent(50)),
+    new Text("fixed").w(40),
+  ];
+  const sized = new Box().w(200).h(40).flexRow().wrap().children(sizedChildren);
+  // A child that wanders between an owner that leaves the tree and comes
+  // back, and a subtree that is hidden and shown.
+  const wanderer = new Box().w(30).h(12).child(new Text("w"));
+  const holder = new Box().w(60).h(20).child(wanderer);
+  const den = new Box().w(60).h(20);
+  const shelter = new Box().hidden(true).child(den);
+  const outer = new Box()
+    .flexCol()
+    .grow()
+    .scrollY()
+    .children([paragraph, flow, image, inner, row, sized, holder, shelter]);
   const window = new Window({ frame: { name: "Mixed", width: 360, height: 300 } }).child(outer);
   const scene = new RetainedScene(frameOf(window).snapshot());
   const state = {
@@ -192,8 +291,18 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     active: true,
     glyphWidth: 0.5,
   };
+  // Most flushes say what changed (and may visit only that); some do not,
+  // so a full flush follows a sparse one and the other way round.
+  let told = true;
   const env = (): SceneLayoutEnvironment => ({
     ...environment(state),
+    changes: told
+      ? {
+          unrested: state.hovered,
+          measuredOutside: new Set([...state.scroll.keys(), image.id]),
+          inputs: [[...state.scroll], state.image],
+        }
+      : undefined,
     typography: { family: "ui", size: state.typography },
     frameActive: state.active,
     measureText: (text, style, width) => ({
@@ -353,6 +462,83 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
       },
     ],
     [
+      "release and return",
+      () => {
+        // The owner leaves the tree with whatever it holds, or comes back.
+        const before = scene.revision;
+        const children = scene.get(outer.id).children;
+        if (children.includes(holder.id))
+          scene.apply([{ type: "release", id: holder.id, preserve: true }]);
+        else
+          scene.apply([
+            { type: "children", id: outer.id, children: [...children.map(held), held(holder.id)] },
+          ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "wander",
+      () => {
+        // To the other owner, out of its current one (detached or not):
+        // into the hidden subtree, or back to the owner that may be gone.
+        const before = scene.revision;
+        const to = scene.get(wanderer.id).parent === den.id ? holder : den;
+        scene.apply([
+          {
+            type: "children",
+            id: to.id,
+            children: [...scene.get(to.id).children.map(held), held(wanderer.id)],
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "shelter",
+      () => {
+        const before = scene.revision;
+        scene.apply([
+          {
+            type: "layout",
+            id: shelter.id,
+            changes: { hidden: !scene.get(shelter.id).state.layout.hidden },
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "container width",
+      () => {
+        const before = scene.revision;
+        const width = scene.get(sized.id).state.layout.width;
+        const value = width?.unit === "px" ? width.value : 200;
+        scene.apply([
+          {
+            type: "layout",
+            id: sized.id,
+            changes: {
+              width: { unit: "px", value: 120 + ((value - 120 + 1 + random(140)) % 160) },
+            },
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "filter",
+      () => {
+        // The kernel's filter: a children patch that re-sends every button it
+        // keeps (fresh snapshots of unchanged widgets) and drops the rest.
+        const before = scene.revision;
+        const kept = buttons.slice(0, 5).filter(() => random(3) > 0);
+        if (!kept.length) kept.push(buttons[random(5)]!);
+        if (rowChildren().includes(buttons[5]!.id)) kept.push(buttons[5]!);
+        scene.apply([{ type: "children", id: row.id, children: kept.map((b) => b.snapshot()) }]);
+        return scene.revision !== before;
+      },
+    ],
+    [
       "reorder",
       () => {
         const before = scene.revision;
@@ -397,16 +583,32 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     ],
   ];
   const ran = new Map<string, number>();
-  let reused = 0;
+  let reused = 0,
+    mixed = 0,
+    sparse = 0;
   try {
     layout.flush(scene, env());
-    for (let step = 0; step < 240; step++) {
-      // Every kind once, in order, then at random.
-      const [name, change] = kinds[step < kinds.length ? step : random(kinds.length)]!;
-      expect({ name, changed: change() }).toEqual({ name, changed: true });
-      ran.set(name, (ran.get(name) ?? 0) + 1);
+    for (let step = 0; step < 320; step++) {
+      // Every kind once, in order, then at random: one kind a flush, or two
+      // to four together (structural and style changes in one flush).
+      const count = step < kinds.length || random(3) > 0 ? 1 : 2 + random(3);
+      const names: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const [name, change] = kinds[step < kinds.length ? step : random(kinds.length)]!;
+        expect({ name, changed: change() }).toEqual({ name, changed: true });
+        ran.set(name, (ran.get(name) ?? 0) + 1);
+        names.push(name);
+      }
+      const name = names.join(" + ");
+      if (count > 1) mixed++;
+      told = random(5) > 0;
       layout.flush(scene, env());
-      if (layout.lastFlushStyled < scene.size) reused++;
+      // Against the nodes laid out, not the scene (which keeps released
+      // ones): a full pass visits every attached node.
+      let attached = 0;
+      scene.walk(() => attached++);
+      if (layout.lastFlushStyled < attached) reused++;
+      if (layout.lastFlushVisited < attached) sparse++;
       const fresh = new SceneLayout();
       try {
         fresh.flush(scene, env());
@@ -421,11 +623,25 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     }
     for (const [name] of kinds)
       expect({ name, ran: (ran.get(name) ?? 0) >= 5 }).toEqual({ name, ran: true });
-    // Not vacuous: most steps reused most styles.
-    expect(reused).toBeGreaterThan(120);
+    // Not vacuous: most steps reused most styles, many mixed kinds, and
+    // without a flow container most flushes visited only what changed.
+    expect(reused).toBeGreaterThan(160);
+    expect(mixed).toBeGreaterThan(60);
+    if (withFlow) expect(sparse).toBe(0);
+    else expect(sparse).toBeGreaterThan(60);
+    return sparse;
   } finally {
     layout.dispose();
   }
+}
+
+test("a window with a flow container stays exact under every kind of change", () => {
+  mixedWindow(true);
+});
+
+test("a window without one visits only what changed, and stays exact under every kind of change", () => {
+  const sparse = mixedWindow(false);
+  console.log(`[scene-layout-incremental] sparse flushes: ${sparse} of 320`);
 });
 
 test("a transition started earlier in a flush is presented, not skipped, in a later pass", () => {
@@ -484,5 +700,51 @@ test("a transition started earlier in a flush is presented, not skipped, in a la
     expect(layout.get(tile.id).paint.background).not.toEqual(halfway);
   } finally {
     layout.dispose();
+  }
+});
+
+test("a retained child moved out of a released owner into a hidden subtree lays out finite", () => {
+  // The kernel's batches, applied as they come: `a` leaves the tree with its
+  // child, then the child moves into a hidden subtree. A released owner kept
+  // its Yoga child, which then had two owners and laid out as NaN (#2014).
+  const child = new Box().w(40).h(20).child(new Text("abc"));
+  const a = new Box().w(100).h(100).child(child);
+  const b = new Box().w(100).h(100);
+  const hidden = new Box().hidden(true).child(b);
+  const root = new Box().w(400).h(400).flexRow().children([a, hidden]);
+  const renderer = new RecordingRenderer();
+  const mounted = root.mount(renderer, "test");
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const layout = new SceneLayout();
+  const step = () => {
+    root.flush();
+    for (const patches of renderer.batches.splice(0)) scene.apply(patches);
+    layout.flush(scene, environment(state));
+    const fresh = new SceneLayout();
+    try {
+      fresh.flush(scene, environment(state));
+      const attached: WidgetId[] = [];
+      scene.walk((node) => attached.push(node.id));
+      for (const id of attached)
+        expect({ id, rect: layout.get(id).rect }).toEqual({ id, rect: fresh.get(id).rect });
+    } finally {
+      fresh.dispose();
+    }
+  };
+  try {
+    step();
+    root.remove(a);
+    step();
+    b.child(child);
+    step();
+    expect(layout.get(child.id).rect).toMatchObject({ width: 0, height: 0 });
+    // Back out of the hidden subtree into a visible owner: laid out again.
+    root.child(child);
+    step();
+    expect(layout.get(child.id).rect).toMatchObject({ width: 40, height: 20 });
+  } finally {
+    layout.dispose();
+    mounted.unmount();
   }
 });

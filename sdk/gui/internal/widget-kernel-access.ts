@@ -44,6 +44,8 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   readonly state: RenderSnapshot["state"];
   readonly environment: UiEnvironment | null;
   requireEnvironment(): UiEnvironment;
+  /** Run `fn` once when the widget first has an environment (now, if it has one). */
+  whenEnvironment(fn: (environment: UiEnvironment) => void): void;
   snapshot(): RenderSnapshot;
   layout(changes: Partial<LayoutState>): N;
   sizing(value: WidgetSizing): N;

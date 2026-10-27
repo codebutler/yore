@@ -1,4 +1,5 @@
 import type { Dispose, WidgetMountOptions, WidgetNode } from "../gui/widget-kernel.ts";
+import type { UiHostServices } from "../gui/internal/host-services.ts";
 import type { KeyboardRegistrationPort } from "./keyboard.ts";
 import type { DesktopPointerSample, DesktopRightClickSample } from "./input-contract.ts";
 import type { ThemePalette } from "./theme-palette.ts";
@@ -72,11 +73,14 @@ export interface UiEnvironmentServices {
   };
 }
 
+const NO_HOST_SERVICES: UiHostServices = Object.freeze({});
+
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */
 export class UiEnvironment {
   readonly retirement = new AsyncRetirement();
   readonly #mounts = new Set<UiMount>();
   #disposed = false;
+  #hostServices: UiHostServices | null = null;
   readonly #cleanups: Dispose[] = [];
 
   constructor(
@@ -94,6 +98,20 @@ export class UiEnvironment {
   }
   get mountedRoots(): number {
     return this.#mounts.size;
+  }
+
+  /** The windows, files, sessions and state store the host attached
+   *  (sdk/gui/internal/host-services.ts); empty until it has. */
+  get hostServices(): UiHostServices {
+    return this.#hostServices ?? NO_HOST_SERVICES;
+  }
+
+  /** Attach the host's services, once. The set is copied, so the caller
+   *  cannot change it afterwards. */
+  attachHostServices(services: UiHostServices): void {
+    if (this.#disposed) throw new Error("UI environment is disposed");
+    if (this.#hostServices) throw new Error("UI environment already has host services");
+    this.#hostServices = Object.freeze({ ...services });
   }
 
   mount(root: WidgetNode, options: WidgetMountOptions = {}): UiMount {

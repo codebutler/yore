@@ -19,6 +19,7 @@ import {
 import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { bindStorageHost } from "../platform/storage-host.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { CodeEditor } from "./internal/widgets/code-editor.ts";
@@ -3869,5 +3870,115 @@ describe("content generations", () => {
     root.append(new WidgetNode("box"));
     root.dispose();
     expect(() => dispose()).not.toThrow();
+  });
+});
+
+describe("whenEnvironment", () => {
+  test("runs at once for a widget already mounted in an environment", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const seen: unknown[] = [];
+    widgetKernel(root).whenEnvironment((env) => seen.push(env));
+    expect(seen).toEqual([environment]);
+    environment.dispose();
+  });
+
+  test("a root mount runs it before the first snapshot, with the environment", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    const child = new WidgetNode("box");
+    root.append(child);
+    const seen: unknown[] = [];
+    child.whenEnvironment((env) => {
+      seen.push(env);
+      child.semantics({ label: "restored" });
+    });
+    expect(seen).toEqual([]);
+    root.mount(renderer, "root", environment);
+    expect(seen).toEqual([environment]);
+    // The state the hook set is in the renderer's first picture, not a later patch.
+    expect(renderer.mounts[0].root.children[0].state.semantics.label).toBe("restored");
+    environment.dispose();
+  });
+
+  test("a widget inserted into a mounted tree runs it before its subtree is drawn", () => {
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const outer = new WidgetNode("box");
+    const inner = new WidgetNode("box");
+    outer.append(inner);
+    let runs = 0;
+    inner.whenEnvironment((env) => {
+      runs++;
+      expect(env).toBe(environment);
+      inner.semantics({ label: "restored" });
+    });
+    root.append(outer);
+    expect(runs).toBe(1);
+    scheduler.flush();
+    const children = renderer.batches
+      .flat()
+      .find((patch) => patch.type === "children" && patch.id === root.id);
+    expect(
+      children?.type === "children" ? children.children[0].children[0].state.semantics.label : null,
+    ).toBe("restored");
+    environment.dispose();
+  });
+
+  test("never runs for a tree mounted without an environment", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const child = new WidgetNode("box");
+    root.append(child);
+    let runs = 0;
+    child.whenEnvironment(() => runs++);
+    root.mount(renderer, "root");
+    root.append(new WidgetNode("box"));
+    expect(runs).toBe(0);
+  });
+
+  test("runs once, even when the widget moves to another environment", () => {
+    const first = recordingEnvironment();
+    const second = recordingEnvironment();
+    const a = new WidgetNode("column");
+    const b = new WidgetNode("column");
+    a.mount(first.renderer, "a", first.environment);
+    b.mount(second.renderer, "b", second.environment);
+    const child = new WidgetNode("box");
+    const seen: unknown[] = [];
+    child.whenEnvironment((env) => seen.push(env));
+    a.append(child);
+    b.append(child);
+    expect(seen).toEqual([first.environment]);
+    first.environment.dispose();
+    second.environment.dispose();
+  });
+
+  test("a disposed widget never runs it", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    const child = new WidgetNode("box");
+    let runs = 0;
+    child.whenEnvironment(() => runs++);
+    child.dispose();
+    root.append(new WidgetNode("box"));
+    root.mount(renderer, "root", environment);
+    expect(runs).toBe(0);
+    environment.dispose();
+  });
+
+  test("a hook a hook registers during a root mount still runs", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    const seen: string[] = [];
+    root.whenEnvironment(() => {
+      seen.push("outer");
+      root.whenEnvironment(() => seen.push("inner"));
+    });
+    root.mount(renderer, "root", environment);
+    expect(seen).toEqual(["outer", "inner"]);
+    environment.dispose();
   });
 });

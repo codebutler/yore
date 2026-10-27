@@ -1,0 +1,93 @@
+// What a UI environment's host supplies beyond drawing and input: the window
+// system, floating dock panels, files, engine and PDF sessions, and a place
+// widgets keep their state. `sdk/gui` cannot reach any of them (they are
+// sdk/system's and the shell's), so a host attaches its implementations to the
+// environment it builds, once, and a widget reads them from the environment it
+// is mounted in — never from a page-global. The desktop attaches the real
+// ones; a sandbox (a test run, a design preview) attaches its own, so a widget
+// there cannot touch the desktop.
+//
+// Every service is optional. An absent one is explicit: a widget that needs it
+// reports it unavailable (or does without — widget state is simply not kept);
+// it never falls back to another environment's.
+
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { PdfEngine } from "../../platform/pdf.ts";
+import type { Window } from "./widgets/window.ts";
+import type { Menu } from "./menu-tree.ts";
+import type { WindowShowRequest } from "./window-presenter.ts";
+import type { DockFloatHost } from "./dock-float-host.ts";
+import type { FileEntry } from "./file-rows.ts";
+import type { EngineSessionFactory, WebContentSessionFactory } from "./engine-sessions.ts";
+
+export type { DockFloatHost, DockFloatRequest } from "./dock-float-host.ts";
+export type { WindowShowRequest } from "./window-presenter.ts";
+
+/** Puts windows built in code on the host's desktop (`Window.show()`). */
+export interface WindowHost {
+  /** Put `win` on the desktop (asynchronously) and show it. */
+  present(win: Window, request: WindowShowRequest): void;
+  /** Make `menu` the shown window's titlebar menu (its title opens it);
+   *  null takes it away. The titlebar is the window system's. */
+  titleMenu?(win: Window, menu: Menu | null): void;
+}
+
+/** The files a FileList, FolderList or `Image.file` reads. Either call may
+ *  reject; a reader treats a rejection as nothing (no URL, an empty folder). */
+export interface FileHost {
+  /** A URL a picture can load a file from, or null when there is none. */
+  fileUrl(path: string): Promise<string | null>;
+  /** The entries in a folder; a folder that is gone lists nothing. */
+  listFolder(path: string): Promise<readonly FileEntry[]>;
+}
+
+/** The engines that run inside widgets. Null: this host has none of that kind. */
+export interface SessionHost {
+  /** The session factory for an EngineSurface of identity `kind`. */
+  engine(kind: string): EngineSessionFactory | null;
+  /** The web engine a WebView uses where its renderer shows no pages itself. */
+  webContent(): WebContentSessionFactory | null;
+  /** The PDF engine PdfPages opens documents with. */
+  pdf(): PdfEngine | null;
+}
+
+/** Where widgets keep state across sessions (a split's width, a dock's
+ *  arrangement), as strings under keys the widgets choose. */
+export interface WidgetStateStore {
+  /** The value under `key`, or null when there is none. */
+  read(key: string): string | null;
+  /** Keep `value` under `key`; null removes it. */
+  write(key: string, value: string | null): void;
+}
+
+/** A host's services, attached to its UI environment. */
+export interface UiHostServices {
+  readonly windows?: WindowHost;
+  readonly dockFloat?: DockFloatHost;
+  readonly files?: FileHost;
+  readonly sessions?: SessionHost;
+  readonly widgetState?: WidgetStateStore;
+}
+
+/** The services attached to `environment`; none (an empty set) before they are. */
+export function hostServicesOf(environment: UiEnvironment): UiHostServices {
+  return environment.hostServices;
+}
+
+/** Attach a host's services to the environment it built. Once: a second
+ *  attach throws, so nothing can swap a sandbox's services for the desktop's. */
+export function attachHostServices(environment: UiEnvironment, services: UiHostServices): void {
+  environment.attachHostServices(services);
+}
+
+/** Widget state kept in memory, for one environment's lifetime (a sandbox). */
+export function memoryWidgetState(): WidgetStateStore {
+  const values = new Map<string, string>();
+  return {
+    read: (key) => values.get(key) ?? null,
+    write: (key, value) => {
+      if (value === null) values.delete(key);
+      else values.set(key, value);
+    },
+  };
+}

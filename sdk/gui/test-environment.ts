@@ -8,9 +8,42 @@ import { ManualUiScheduler } from "../platform/ui-scheduler.ts";
 import { UiKeyboard } from "../platform/ui-keyboard.ts";
 import { themePalette } from "../platform/theme-palette.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
+import {
+  attachHostServices,
+  memoryWidgetState,
+  type UiHostServices,
+  type WindowHost,
+  type WindowShowRequest,
+} from "./internal/host-services.ts";
+import type { Window } from "./internal/widgets/window.ts";
+import type { Menu } from "./internal/menu-tree.ts";
+
+/** A window host that keeps what it is asked to show, and shows nothing. */
+export function recordingWindowHost() {
+  /** Every window presented, in order, with what it asked for. */
+  const presented: { window: Window; request: WindowShowRequest }[] = [];
+  /** Each presented window's titlebar menu, as last set. */
+  const menus = new Map<Window, Menu | null>();
+  const host: WindowHost = {
+    present: (window, request) => void presented.push({ window, request }),
+    titleMenu: (window, menu) => void menus.set(window, menu),
+  };
+  return { host, presented, menus };
+}
+
+export interface RecordingEnvironmentOptions {
+  /** The host services to attach. Absent: a sandbox's — in-memory widget
+   *  state and recorded windows, nothing else. Null: none, so the test can
+   *  attach its own. */
+  readonly host?: UiHostServices | null;
+}
 
 /** Deterministic recording host for behavioral tests; never a runtime fallback. */
-export function recordingEnvironment(width = 320, reducedMotion = true) {
+export function recordingEnvironment(
+  width = 320,
+  reducedMotion = true,
+  options: RecordingEnvironmentOptions = {},
+) {
   const renderer = new RecordingRenderer();
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
@@ -39,7 +72,13 @@ export function recordingEnvironment(width = 320, reducedMotion = true) {
       keyboard.dispose();
     },
   );
-  return { environment, renderer, scheduler, keyboard, links };
+  const windows = recordingWindowHost();
+  const host =
+    options.host === undefined
+      ? { windows: windows.host, widgetState: memoryWidgetState() }
+      : options.host;
+  if (host) attachHostServices(environment, host);
+  return { environment, renderer, scheduler, keyboard, links, windows };
 }
 
 /** Recording host with explicit window geometry for lifecycle/composition tests.

@@ -297,7 +297,9 @@ function emptyState(): WidgetState {
   };
 }
 
-function setRoot(node: WidgetNode, root: WidgetRoot | null): void {
+/** `pending` collects the nodes whose `whenEnvironment` hooks are waiting,
+ *  while the subtree joins a root that has an environment. */
+function setRoot(node: WidgetNode, root: WidgetRoot | null, pending?: WidgetNode[]): void {
   if (node._root !== root) invalidateTooltip(node);
   if (node._root !== root) node._root?.unindexNode(node);
   // A disposal callback can rescue a descendant from a subtree just removed
@@ -309,7 +311,42 @@ function setRoot(node: WidgetNode, root: WidgetRoot | null): void {
   // `_hosted` so leftover work after disconnect can no-op; a later headless
   // remount sets it false again.
   if (root) node._hosted = !!root.environment;
-  for (const child of node.childNodes) setRoot(child, root);
+  if (pending && node._environmentHooks) pending.push(node);
+  for (const child of node.childNodes) setRoot(child, root, pending);
+}
+
+function collectEnvironmentHooks(node: WidgetNode, pending: WidgetNode[]): void {
+  if (node._environmentHooks) pending.push(node);
+  for (const child of node.childNodes) collectEnvironmentHooks(child, pending);
+}
+
+/** Run the `whenEnvironment` hooks of `pending`, each once. Returns whether
+ *  any ran. Hooks run after the walk that found them, so one may change the
+ *  tree; the caller collects again for hooks registered meanwhile. */
+function runEnvironmentHooks(pending: readonly WidgetNode[], environment: UiEnvironment): boolean {
+  let ran = false;
+  for (const node of pending) {
+    const hooks = node._environmentHooks;
+    node._environmentHooks = null;
+    if (!hooks || node.lifecycle === "disposed") continue;
+    for (const hook of hooks) hook(environment);
+    ran = true;
+  }
+  return ran;
+}
+
+/** Before a root mount's first snapshot: run every hook waiting in the
+ *  subtree, including any a hook registers, so the state they set is drawn
+ *  from the start. */
+function drainEnvironmentHooks(node: WidgetNode, environment: UiEnvironment): boolean {
+  let ran = false;
+  for (let pass = 0; ; pass++) {
+    const pending: WidgetNode[] = [];
+    collectEnvironmentHooks(node, pending);
+    if (!pending.length) return ran;
+    if (pass >= 100) throw new Error("whenEnvironment hooks kept registering hooks");
+    if (runEnvironmentHooks(pending, environment)) ran = true;
+  }
 }
 
 function setDetachedRoot(node: WidgetNode, root: WidgetRoot | null): void {
@@ -630,6 +667,7 @@ export class WidgetNode {
             return node.environment;
           },
           requireEnvironment: () => node.requireEnvironment(),
+          whenEnvironment: (fn) => node.whenEnvironment(fn),
           snapshot: () => node.snapshot(),
           layout: (changes) => node.layout(changes),
           sizing: (value) => node.sizing(value),
@@ -666,6 +704,8 @@ export class WidgetNode {
   _hosted = false;
   _lifecycle: WidgetLifecycle = "detached";
   _attachmentGeneration = 0;
+  /** `whenEnvironment` hooks waiting for this node's first environment. */
+  _environmentHooks: Array<(environment: UiEnvironment) => void> | null = null;
   #cleanups: Dispose[] = [];
   #generations: ContentGeneration[] = [];
   #mountedActions: Array<() => void> = [];
@@ -711,6 +751,22 @@ export class WidgetNode {
     const environment = this.environment;
     if (!environment) throw new Error("widget has no owning UI environment");
     return environment;
+  }
+
+  /**
+   * Run `fn` once, with the environment, as soon as this widget has one: now
+   * if it is mounted in one, else when it joins one — mounted as a root with
+   * an environment, or inserted into a tree that has one. It runs before the
+   * widget's state is first drawn there, so what it sets (a restored width)
+   * shows from the first frame. On a root mount it runs before the widget is
+   * attached: use the argument, not `this.environment`. A widget mounted
+   * without an environment never runs it; a disposed one drops it.
+   */
+  protected whenEnvironment(fn: (environment: UiEnvironment) => void): void {
+    if (this.lifecycle === "disposed") return;
+    const environment = this.environment;
+    if (environment) fn(environment);
+    else (this._environmentHooks ??= []).push(fn);
   }
 
   /** Where the widget is in its life: "detached" (not shown yet), "mounted" (on screen) or "disposed". */
@@ -1454,7 +1510,11 @@ export class WidgetNode {
       if (oldRoot && oldRoot !== newRoot) {
         oldRoot.queue({ type: "release", id: child.id, preserve: true });
       }
-      setRoot(child, newRoot);
+      const pending: WidgetNode[] | undefined = newRoot.environment ? [] : undefined;
+      setRoot(child, newRoot, pending);
+      // Before the queued children patch below is read (its snapshots are
+      // taken at flush), so the hooks' state is in the subtree's first frame.
+      if (pending?.length) runEnvironmentHooks(pending, newRoot.environment!);
       setLifecycle(child, this.lifecycle === "mounted" ? "mounted" : "detached");
     } else {
       setDetachedRoot(child, oldRoot);
@@ -1981,13 +2041,24 @@ export class WidgetNode {
     if (environment?.disposed) throw new Error("UI environment is disposed");
     if (this.parent) throw new Error("only an unparented widget can be mounted as a root");
     if (this._root) throw new Error("widget is already attached to a renderer");
-    const snapshot = this.snapshot();
+    let snapshot = this.snapshot();
     renderer[RENDERER_SNAPSHOT_ADMISSION]?.({ type: "initial-snapshot", target, root: snapshot });
+    // After admission (a refused mount keeps its hooks for a retry) and
+    // before the snapshot the renderer starts from.
+    if (environment && drainEnvironmentHooks(this, environment)) {
+      assertAlive(this);
+      if (this.parent) throw new Error("only an unparented widget can be mounted as a root");
+      snapshot = this.snapshot();
+      renderer[RENDERER_SNAPSHOT_ADMISSION]?.({ type: "initial-snapshot", target, root: snapshot });
+    }
     const detachedRoot = this._detachedRoot;
     const root = new MountedRoot(renderer, target, this, environment, options);
     root.start(snapshot);
     if (detachedRoot) detachedRoot.queue({ type: "release", id: this.id, preserve: true });
-    setRoot(this, root);
+    // Normally empty: a hook registered while the renderer started.
+    const late: WidgetNode[] | undefined = environment ? [] : undefined;
+    setRoot(this, root, late);
+    if (late?.length) runEnvironmentHooks(late, environment!);
     try {
       root.finishMount();
       setLifecycle(this, "mounted");
@@ -2020,6 +2091,7 @@ export class WidgetNode {
     this.#cancelMountedActions?.();
     this.#cancelMountedActions = null;
     this.#mountedActions = [];
+    this._environmentHooks = null;
     this.#handlers.clear();
     for (const retired of this.#generations.splice(0)) retired.active = false;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();

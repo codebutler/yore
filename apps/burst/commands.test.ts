@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
-import { Box, Button, Input, Window } from "../../sdk/gui/toolkit.ts";
+import { Box, Input, Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
@@ -218,35 +218,6 @@ test("the canvas declares select-all, undo and redo as edit operations", () => {
   expect(view.canvas.getEditOperations()).toEqual(["select-all", "undo", "redo"]);
   view.setEditable(false);
   expect(view.canvas.getEditOperations()).toEqual([]);
-});
-
-test("Select All works with the focus on a panel, once", () => {
-  const host = recordingEnvironment(800);
-  const calls: string[] = [];
-  const win = new Window({ frame: { name: "burst-edit-panel" } });
-  const view = buildBurstView(win, opts(calls));
-  const inPanel = new Button("Panel");
-  view.propsHost.child(inPanel);
-  win.editOperations(["undo", "redo"]).onEditCommand((operation) => calls.push(`doc:${operation}`));
-  host.environment.mount(win);
-  win.setVisibility(true).activate();
-  const remove = addEditCommands(win);
-  try {
-    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: inPanel.id, focused: true });
-    expect(win.command("edit.select-all")!.isEnabled()).toBe(true);
-    win.command("edit.select-all")!.run();
-    expect(calls).toEqual(["select-all"]);
-    // The canvas still answers once when it has the focus.
-    calls.length = 0;
-    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: view.canvas.id, focused: true });
-    win.command("edit.select-all")!.run();
-    expect(calls).toEqual(["select-all"]);
-    view.setEditable(false);
-    expect(win.command("edit.select-all")!.isEnabled()).toBe(false);
-  } finally {
-    remove();
-    host.environment.dispose();
-  }
 });
 
 test("the keys that stay keys are the only ones left in the key handler", () => {

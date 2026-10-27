@@ -108,6 +108,9 @@ export interface PageSetup {
   readonly margin?: "normal" | "narrow" | "none";
 }
 
+/** How long `paletteList()` waits for the palette-opening listeners. */
+const PALETTE_OPENING_WAIT_MS = 1000;
+
 /** Disposes the content of toolbar items that left their window. */
 function disposeToolbarItems(items: readonly ToolbarItem[]): void {
   for (const item of items) {
@@ -521,7 +524,13 @@ export class Window extends WindowBody {
         setTitleIconProxy: (proxy) => w.#setTitleIconProxy(proxy),
         refreshTitleIconExport: () => w.#refreshTitleIconExport(),
         paletteList: async () => {
-          await Promise.all(Array.from(w.#paletteOpening, (handler) => handler()));
+          // A listener that never settles holds the list back only so long.
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([
+            w.#notifyPaletteOpening(),
+            new Promise<void>((resolve) => (timer = setTimeout(resolve, PALETTE_OPENING_WAIT_MS))),
+          ]);
+          clearTimeout(timer);
           return curatedList(w, (await w.#legacyMenu()).rows);
         },
         watchFrameState: () => {
@@ -1463,9 +1472,26 @@ export class Window extends WindowBody {
 
   readonly #paletteOpening = new Set<() => void | Promise<void>>();
 
+  /** Tells the palette-opening listeners, each on its own: one that throws
+   *  or rejects is reported and the others (and the palette) carry on. The
+   *  promise settles when every listener has, never with an error. */
+  #notifyPaletteOpening(): Promise<void> {
+    const settled = Array.from(this.#paletteOpening, (handler) => {
+      try {
+        return Promise.resolve(handler()).catch((error: unknown) =>
+          console.warn("[command-palette] an opening listener failed:", error),
+        );
+      } catch (error) {
+        console.warn("[command-palette] an opening listener failed:", error);
+        return Promise.resolve();
+      }
+    });
+    return Promise.all(settled).then(() => {});
+  }
+
   #openPalette(request: WindowCommandPaletteRequest): this {
     this.#closePalette();
-    for (const handler of Array.from(this.#paletteOpening)) void handler();
+    void this.#notifyPaletteOpening();
     const ticket = ++this.#paletteRequest;
     const environment = this.requireEnvironment();
     const open = (legacy: LegacyMenu) => {

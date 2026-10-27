@@ -226,3 +226,38 @@ test("a title press does nothing while a modal holds the window", () => {
     host.environment.dispose();
   }
 });
+
+test("a palette-opening listener that throws or never settles cannot stop the palette", async () => {
+  const { host, win, press } = fixture();
+  const warnings: unknown[][] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args);
+  try {
+    win.setVisibility(true).activate();
+    const system = windowSystem(win);
+    const heard: string[] = [];
+    system.onPaletteOpening(() => {
+      throw new Error("broken listener");
+    });
+    system.onPaletteOpening(() => Promise.reject(new Error("rejected listener")));
+    system.onPaletteOpening(() => void heard.push("after"));
+    press(1);
+    // The title click still opens it, and the listener after the broken ones ran.
+    expect(system.commandPalette()).not.toBeNull();
+    expect(heard).toEqual(["after"]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warnings.map((args) => String(args[1]))).toEqual([
+      "Error: broken listener",
+      "Error: rejected listener",
+    ]);
+    // paletteList() waits for a listener only so long.
+    system.onPaletteOpening(() => new Promise<void>(() => {}));
+    const started = Date.now();
+    const list = await system.paletteList();
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(list.rows.length).toBeGreaterThan(0);
+  } finally {
+    console.warn = warn;
+    host.environment.dispose();
+  }
+});

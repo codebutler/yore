@@ -10,6 +10,7 @@ import { imageSizingCases } from "../../gui/internal/fixtures/image-sizing.ts";
 import { Image } from "../../gui/internal/widgets/image.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { SkiaMasks } from "./skia-masks.ts";
 import { themePalette } from "../theme-palette.ts";
 const kit = await init({
   locateFile: (name) =>
@@ -92,7 +93,17 @@ function fixture(
     renderer,
     mounted,
     invalidations: () => invalidations,
-    iconsReady: () => Promise.all(iconReads),
+    iconsReady: async () => {
+      await Promise.all(iconReads);
+      // Source reads can finish before the shared cache's next-frame vector
+      // recording and repaint notification have completed.
+      const masks = new SkiaMasks(kit, async () => new Uint8Array());
+      try {
+        await Promise.all(masks.cache.entries.values());
+      } finally {
+        masks.dispose();
+      }
+    },
     frame() {
       renderer.draw(tree);
       const shot = surface.makeImageSnapshot();

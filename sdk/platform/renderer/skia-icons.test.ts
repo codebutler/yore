@@ -14,6 +14,7 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import type { ColorFilter, Paint, Path } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { ICON_ASSETS } from "./icon-assets.ts";
 import { SkiaIcons } from "./skia-icons.ts";
+import { SkiaMasks } from "./skia-masks.ts";
 
 // Real CanvasKit software rendering, one shared kit per file. Measured on a
 // loaded laptop (load avg ~35) at up to 4.3s for the heaviest case; the
@@ -175,6 +176,16 @@ test("every named icon paints and cached native paths are released", async () =>
     surface = kit.MakeSurface(48, 48)!;
   try {
     await Promise.all([...new Set(Object.values(ICON_ASSETS))].map((asset) => icons.load(asset)));
+    // First paints request size-specific atlas sprites. Verify after those
+    // asynchronous resources have arrived, as a real frame scheduler does.
+    for (const name of Object.keys(ICON_ASSETS))
+      icons.draw(surface.getCanvas(), name, ICON_RECT, RED);
+    const masks = new SkiaMasks(kit, readIcon);
+    try {
+      await Promise.all(masks.cache.atlasJobs.values());
+    } finally {
+      masks.dispose();
+    }
     for (const name of Object.keys(ICON_ASSETS)) {
       surface.getCanvas().clear(kit.TRANSPARENT);
       icons.draw(
@@ -312,7 +323,16 @@ test("mounted Icon uses em geometry, inherits tint, and updates its retained nam
   try {
     renderer.draw(tree);
     await Promise.all(reads);
-    const before = pixels();
+    let before = pixels();
+    for (
+      let i = 0;
+      i < 100 &&
+      !before.some((value, index) => index % 4 === 0 && value === 255 && before[index + 1] === 0);
+      i++
+    ) {
+      await Bun.sleep(5);
+      before = pixels();
+    }
     expect(tree.rect(icon.id)).toMatchObject({ width: 24, height: 24 });
     expect(
       before.some((value, index) => index % 4 === 0 && value === 255 && before[index + 1] === 0),

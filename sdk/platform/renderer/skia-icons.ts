@@ -9,6 +9,7 @@ import type {
 } from "./skia-api.ts";
 import { iconAsset, LUMINANCE_ICONS } from "./icon-assets.ts";
 import { decodeIconCommands, paintIconCommands } from "./icon-commands.mjs";
+import { SkiaMasks } from "./skia-masks.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type { Rect, RgbColor } from "./types.ts";
 
@@ -29,6 +30,7 @@ export class SkiaIcons {
   readonly #failed = new Set<string>();
   readonly #unknown = new Set<string>();
   readonly #abort = new AbortController();
+  readonly #masks: SkiaMasks<string>;
   #disposed = false;
   constructor(
     private readonly kit: CanvasKit,
@@ -42,12 +44,45 @@ export class SkiaIcons {
      *  grid, as the DOM's icon canvases snap to `devicePixelRatio`; snapping
      *  to whole canvas units instead leaves uneven strokes at 2x. */
     private readonly rasterScale: () => number = () => 1,
-  ) {}
+  ) {
+    this.#masks = new SkiaMasks<string>(
+      kit,
+      read,
+      host.makeSvg,
+      host.rasterizeSvg,
+      () => this.invalidate(),
+      rasterScale,
+    );
+  }
   get resourceCount(): number {
-    return this.#paths.size + this.#artwork.size;
+    return this.#paths.size + this.#artwork.size + this.#masks.size;
   }
   load(asset: string): Promise<void> {
     if (this.#disposed) return Promise.reject(new Error("Icon painter is disposed"));
+    if (asset.startsWith("img/icons/pixelarticons/") && asset.endsWith(".svg")) {
+      const pending = this.#loading.get(asset);
+      if (pending) return pending;
+      if (this.#masks.has(asset)) return Promise.resolve();
+      const task = this.#masks
+        .set(asset, asset)
+        .then((result) => {
+          if (result.state === "error") {
+            this.#masks.delete(asset);
+            throw result.error;
+          }
+          if (result.state === "ready") this.invalidate();
+        })
+        .catch((error: unknown) => {
+          if (!this.#disposed) {
+            this.#failed.add(asset);
+            console.error(`[skia-icons] Unable to load ${asset}`, error);
+          }
+          throw error;
+        })
+        .finally(() => this.#loading.delete(asset));
+      this.#loading.set(asset, task);
+      return task;
+    }
     if (this.#artwork.has(asset)) return Promise.resolve();
     const pending = this.#loading.get(asset);
     if (pending) return pending;
@@ -134,6 +169,12 @@ export class SkiaIcons {
 
   drawAsset(canvas: Canvas, asset: string, rect: Rect, color: RgbColor, luminance = false): void {
     if (this.#disposed) throw new Error("Icon painter is disposed");
+    if (!luminance && asset.startsWith("img/icons/pixelarticons/") && asset.endsWith(".svg")) {
+      if (!this.#masks.has(asset) && !this.#failed.has(asset))
+        void this.load(asset).catch(() => {});
+      else this.#masks.draw(asset, canvas, rect, color);
+      return;
+    }
     const artwork = this.#artwork.get(asset);
     if (!artwork) {
       if (!this.#failed.has(asset)) void this.load(asset).catch(() => {});
@@ -210,5 +251,6 @@ export class SkiaIcons {
       if (artwork.kind === "raster") artwork.image.delete();
     }
     this.#artwork.clear();
+    this.#masks.dispose();
   }
 }

@@ -181,8 +181,8 @@ export class SkiaPainter {
   editorFocused: (id: WidgetId) => boolean = () => false;
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
   scrollbarHover: (id: WidgetId) => SkiaScrollbarHover | null = () => null;
-  /** A widget's decoded `maskImage`, or null until it has loaded. */
-  maskImage: (id: WidgetId) => Image | null = () => null;
+  /** Paint a source-shared mask after the widget's own box/background. */
+  drawMask: (id: WidgetId, canvas: Canvas, rect: Rect, color: RgbColor) => void = () => {};
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating || this.#controlAnimating;
   }
@@ -1305,33 +1305,7 @@ export class SkiaPainter {
           // opaque: the image contained and centred in the border box, as
           // the DOM's `mask: url() center/contain` over `currentColor`.
           if (style.maskImage) {
-            const mask = this.maskImage(id);
-            if (mask && rect.width > 0 && rect.height > 0) {
-              const width = mask.width(),
-                height = mask.height();
-              const scale = Math.min(rect.width / width, rect.height / height);
-              const left = rect.left + (rect.width - width * scale) / 2;
-              const top = rect.top + (rect.height - height * scale) / 2;
-              const tint = new this.kit.Paint();
-              const filter = this.kit.ColorFilter.MakeBlend(
-                this.kit.Color(...foreground.rgb, foreground.opacity),
-                this.kit.BlendMode.SrcIn,
-              );
-              tint.setColorFilter(filter);
-              try {
-                canvas.drawImageRectOptions(
-                  mask,
-                  this.kit.LTRBRect(0, 0, width, height),
-                  this.kit.LTRBRect(left, top, left + width * scale, top + height * scale),
-                  this.kit.FilterMode.Linear,
-                  this.kit.MipmapMode.None,
-                  tint,
-                );
-              } finally {
-                tint.delete();
-                filter.delete();
-              }
-            }
+            this.drawMask(id, canvas, rect, foreground);
           }
           if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);
           if (node.kind === "vector-canvas" && node.state.content.vectorCanvas)

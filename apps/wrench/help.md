@@ -1986,12 +1986,21 @@ form.
 To get the values, Wrench briefly boots a private copy of the project in
 the background after you stop editing: every module's top-level code, the
 form's components and its bindings. It does not run Load, show the form or
-call any handler, and it is discarded as soon as the values are read. The
-copy cannot reach the desktop's services (files, network, mail, dialogs),
-so code that calls them at top level fails there and the canvas keeps its
-last values. A preview that runs longer than half a second is stopped. Any
-error is reported once on a "Design preview" line in Output; fix the code
-and the values return. Previews pause while the program is running.
+call any handler, and it is discarded as soon as the values are read. A
+Repeater builds only a few sample rows there, however long its list is.
+
+The copy runs on stand-ins, not on your desktop. Files, dialogs, Http and
+mail (with Nostr and chat) are fakes: a call succeeds against an empty
+copy, so code that writes a file at top level writes nowhere. Every other
+desktop service (appearance, preferences, windows, printing, packages,
+YoreNet and the rest) is refused, so code that calls one at top level fails
+there with "not available in a design preview" and the canvas keeps its
+last values. Picture and folder widgets may still read real files, read
+only. Computing for longer than half a second is stopped, and so is a
+preview that takes longer than three seconds in all, whatever it is
+waiting on. Any error is reported once on a "Design preview" line in
+Output, naming the binding when a formula failed; fix the code and the
+values return. Previews pause while the program is running.
 
 ### Components (the tray)
 

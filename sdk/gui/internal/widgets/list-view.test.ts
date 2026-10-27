@@ -21,6 +21,23 @@ test("a ListView draws a row per item, picks by key, and reports the pick", () =
   expect(list.indexOfKey("b")).toBe(0);
 });
 
+test("marked label stays one text node with bold accent ranges", () => {
+  const list = new ListView([{ id: "symbol", label: "Go to Symbol", marks: [6, 7, 8] }]);
+  const label = list.childNodes[0]!.childNodes[0]!;
+  expect(label.kind).toBe("text");
+  expect(label.childNodes).toHaveLength(0);
+  expect(label.state.content.text).toBe("Go to Symbol");
+  expect(label.state.content.styledText?.ranges).toEqual([
+    {
+      start: 6,
+      end: 9,
+      format: { weight: "bold", foreground: expect.objectContaining({ token: "accent" }) },
+    },
+  ]);
+  list.rows([{ id: "symbol", label: "Go to Symbol" }]);
+  expect(list.childNodes[0]!.childNodes[0]!.state.content.styledText).toBeUndefined();
+});
+
 test("string items are keyed by index; the options face is the classic list box", () => {
   const list = new ListView().options(["pear", "apple"]).sorted(true).addOption("fig");
   expect(list.getOptions()).toEqual(["apple", "fig", "pear"]);

@@ -8,7 +8,6 @@
 import {
   Menu,
   Box,
-  Toolbar,
   Icon,
   Button,
   Console,
@@ -25,7 +24,6 @@ import {
   EmptyState,
   CodeEditor,
   DataTable,
-  ToolbarSeparator,
   accentColor as accent,
   foregroundColor as fg,
   warningColor as warn,
@@ -40,6 +38,7 @@ import {
 import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { Color } from "../../sdk/gui/toolkit.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { stackRows, variableRows, type ScribeDebugState } from "./store.ts";
 import type { WrenDebugAction, WrenDebugPause, WrenDebugVariable } from "../../sdk/wren/index.ts";
@@ -52,17 +51,10 @@ import {
 import { APPS } from "../../sdk/system/apps.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
 import { wrenEditorPrefs } from "../../sdk/wren/language/editor-prefs.ts";
-import {
-  FIND_REFERENCES_CHORD,
-  NEXT_PROBLEM_CHORD,
-  PREVIOUS_PROBLEM_CHORD,
-  RENAME_SYMBOL_CHORD,
-  wireCodeLanguage,
-} from "../../sdk/wren/language/editor.ts";
+import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
 import { createReferencesView } from "../../sdk/wren/language/refactor-view.ts";
 import { createProblemsView, problemsSummary } from "../../sdk/wren/language/problems-view.ts";
 import { editorEdits } from "../../sdk/wren/language/edits.ts";
-import { formatShortcut } from "../../sdk/gui/shortcuts.ts";
 import { goToDefinition } from "../../sdk/wren/language/declaration-window.ts";
 import { openWrenHelp, wrenLibrary } from "../../sdk/wren/language/desktop.ts";
 import type { HelpRef } from "../../sdk/wren/language/types.ts";
@@ -94,6 +86,8 @@ export interface ScribeViewOpts {
   dataTip(expression: string, frame: number): Promise<string | null>;
   /** Read the current VM's globals while it is idle. */
   inspectGlobals(): Promise<WrenDebugVariable[] | null>;
+  /** Save as Droplet: move the script into the Droplets folder and register it. */
+  onSaveAsDroplet(): void;
   /** Ctrl+S: save now (formatted first when Format on Save is on). */
   onSave(): void;
   /** Scribe's Format on Save setting (every Scribe window shares it). */
@@ -193,21 +187,6 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
     list.child(new EmptyState("No app has declared a scriptable surface yet."));
   }
   return new Box().flexCol().grow().minW(0).minH(0).background(bgWindow()).clip().child(list);
-}
-
-// ── Toolbar ──────────────────────────────────────────────────────────────
-
-function toolButton(icon: string, label: string, tip: string, onClick: () => void): Button {
-  return new Button()
-    .look("tool")
-    .icon(icon)
-    .tooltip(tip)
-    .ariaLabel(label)
-    .onClick(() => onClick());
-}
-
-function debugButton(icon: string, tip: string, onClick: () => void): Button {
-  return toolButton(icon, tip, tip, onClick);
 }
 
 // ── Debugger pane: Call Stack over Locals ────────────────────────────────
@@ -500,99 +479,106 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     else return;
     return { type: "consume" };
   });
-  /** The titlebar menu's Code submenu. */
-  function codeMenuItems(): Menu[] {
-    return [
-      new Menu("Go to Definition")
-        .icon("arrow-right")
-        .shortcutHint("F12")
-        .onClick(() => void code.goToDefinition()),
-      new Menu("Find All References")
-        .icon("bulletlist")
-        .shortcutHint(formatShortcut(FIND_REFERENCES_CHORD))
-        .onClick(() => void code.findReferences()),
-      new Menu("Rename Symbol…")
-        .icon("pencil")
-        .shortcutHint(formatShortcut(RENAME_SYMBOL_CHORD))
-        .onClick(() => code.renameSymbol()),
-      new Menu().separator(),
-      new Menu("Next Problem")
-        .icon("arrow-down")
-        .shortcutHint(formatShortcut(NEXT_PROBLEM_CHORD))
-        .onClick(() => void code.goToProblem(true)),
-      new Menu("Previous Problem")
-        .icon("arrow-up")
-        .shortcutHint(formatShortcut(PREVIOUS_PROBLEM_CHORD))
-        .onClick(() => void code.goToProblem(false)),
-      new Menu("Problems").icon("warning-diamond").onClick(showProblems),
-      new Menu().separator(),
-      ...code.commandMenuItems(),
-      new Menu("Format on Save")
-        .indicator("check")
-        .checked(!!opts.formatOnSave.get())
-        .onClick(() => opts.setFormatOnSave(!opts.formatOnSave.get())),
-    ];
-  }
-
-  cx.action("run", () => opts.onRun());
-  cx.action("stop", () => opts.onStop());
-  cx.action("reset-vm", () => opts.onResetVm());
-  cx.action("debug-continue", () => opts.onDebugResume("continue"));
-  cx.action("debug-pause", () => opts.onDebugPause());
-  cx.action("debug-step-over", () => opts.onDebugResume("stepOver"));
-  cx.action("debug-step-into", () => opts.onDebugResume("stepInto"));
-  cx.action("debug-step-out", () => opts.onDebugResume("stepOut"));
-  cx.action("clear-output", () => opts.onClearOutput());
-  cx.bindKeys({ "mod+r": "run" });
-
-  const notPaused = computed(() => debugState.get() !== "paused");
-  const toolbar = new Toolbar()
-    .child(
-      toolButton("play", "Run", "Run editor source (Ctrl-R)", () => cx.dispatch("run")).bindEnabled(
-        computed(() => !busy.get()),
-      ),
-    )
-    .child(
-      toolButton("stop", "Stop", "Stop the script and reset its VM", () =>
-        cx.dispatch("stop"),
-      ).bindEnabled(computed(() => busy.get())),
-    )
-    .child(
-      toolButton("reload", "Reset VM", "Reset the VM (clears all defined vars and classes)", () =>
-        cx.dispatch("reset-vm"),
-      ).bindEnabled(computed(() => !busy.get())),
-    )
-    .child(new ToolbarSeparator())
-    .child(
-      debugButton("next", "Continue", () => cx.dispatch("debug-continue")).bindEnabled(
-        computed(() => !notPaused.get()),
-      ),
-    )
-    .child(
-      debugButton("pause", "Pause", () => cx.dispatch("debug-pause")).bindEnabled(
-        computed(() => debugState.get() === "running"),
-      ),
-    )
-    .child(
-      debugButton("redo", "Step Over", () => cx.dispatch("debug-step-over")).bindEnabled(
-        computed(() => !notPaused.get()),
-      ),
-    )
-    .child(
-      debugButton("arrow-bar-down", "Step Into", () => cx.dispatch("debug-step-into")).bindEnabled(
-        computed(() => !notPaused.get()),
-      ),
-    )
-    .child(
-      debugButton("arrow-bar-up", "Step Out", () => cx.dispatch("debug-step-out")).bindEnabled(
-        computed(() => !notPaused.get()),
-      ),
-    )
-    .child(new ToolbarSeparator())
-    .child(
-      toolButton("trash", "Clear", "Clear the REPL output", () => cx.dispatch("clear-output")),
-    );
-
+  // ── Commands ────────────────────────────────────────────────────────────
+  // Run/Stop/Reset VM, the debugger and Clear Output are the former toolbar;
+  // Go to Definition … Format on Save are the former Code submenu rows that
+  // `code.*` (wireCodeLanguage) does not carry, and Save as Droplet is the
+  // titlebar's last row. Their keys that live in the editor (F2, F12, Shift+F12,
+  // Alt+F8, F9, Ctrl+S…) stay editor keystrokes, so those commands have no
+  // chord of their own. Enabled states are the old buttons'.
+  const notBusy = computed(() => !busy.get());
+  const paused = computed(() => debugState.get() === "paused");
+  const running = computed(() => debugState.get() === "running");
+  const runCommand = (id: string, label: string, icon: string, group: string) =>
+    new Command(`scribe.${id}`, label).icon(icon).group(group);
+  const debugCommand = (
+    id: string,
+    label: string,
+    icon: string,
+    enabled: ReadSignal<boolean>,
+    run: () => void,
+  ) => runCommand(`debug-${id}`, label, icon, "Debug").bindEnabled(enabled).onRun(run);
+  const codeCommand = (id: string, label: string, icon: string, run: () => void) =>
+    runCommand(id, label, icon, "Code").onRun(run);
+  const formatOnSaveCommand = codeCommand(
+    "format-on-save",
+    "Format on Save",
+    "text-align-left",
+    () => opts.setFormatOnSave(!opts.formatOnSave.get()),
+  )
+    .indicator("check")
+    .bindChecked(computed(() => opts.formatOnSave.get()));
+  for (const command of [
+    runCommand("run", "Run", "play", "Run")
+      .shortcut("mod+r")
+      .tooltip("Run editor source")
+      .bindEnabled(notBusy)
+      .onRun(() => opts.onRun()),
+    runCommand("stop", "Stop", "stop", "Run")
+      .tooltip("Stop the script and reset its VM")
+      .bindEnabled(busy)
+      .onRun(() => opts.onStop()),
+    runCommand("reset-vm", "Reset VM", "reload", "Run")
+      .tooltip("Reset the VM (clears all defined vars and classes)")
+      .bindEnabled(notBusy)
+      .onRun(() => opts.onResetVm()),
+    debugCommand("continue", "Continue", "next", paused, () => opts.onDebugResume("continue")),
+    debugCommand("pause", "Pause", "pause", running, () => opts.onDebugPause()),
+    debugCommand("step-over", "Step Over", "redo", paused, () => opts.onDebugResume("stepOver")),
+    debugCommand("step-into", "Step Into", "arrow-bar-down", paused, () =>
+      opts.onDebugResume("stepInto"),
+    ),
+    debugCommand("step-out", "Step Out", "arrow-bar-up", paused, () =>
+      opts.onDebugResume("stepOut"),
+    ),
+    runCommand("clear-output", "Clear Output", "trash", "Run")
+      .tooltip("Clear the REPL output")
+      .onRun(() => opts.onClearOutput()),
+    runCommand("save-as-droplet", "Save as Droplet…", "script", "File").onRun(() =>
+      opts.onSaveAsDroplet(),
+    ),
+    codeCommand(
+      "go-to-definition",
+      "Go to Definition",
+      "arrow-right",
+      () => void code.goToDefinition(),
+    ),
+    codeCommand(
+      "find-references",
+      "Find All References",
+      "bulletlist",
+      () => void code.findReferences(),
+    ),
+    codeCommand("rename-symbol", "Rename Symbol…", "pencil", () => code.renameSymbol()),
+    codeCommand("next-problem", "Next Problem", "arrow-down", () => void code.goToProblem(true)),
+    codeCommand(
+      "previous-problem",
+      "Previous Problem",
+      "arrow-up",
+      () => void code.goToProblem(false),
+    ),
+    codeCommand("show-problems", "Problems", "warning-diamond", showProblems),
+    formatOnSaveCommand,
+  ])
+    cx.window.addCommand(command);
+  cx.window.titleCommands(["scribe.save-as-droplet"]);
+  // The former top toolbar, in its order.
+  cx.window.toolbar(
+    [
+      "scribe.run",
+      "scribe.stop",
+      "scribe.reset-vm",
+      "separator",
+      "scribe.debug-continue",
+      "scribe.debug-pause",
+      "scribe.debug-step-over",
+      "scribe.debug-step-into",
+      "scribe.debug-step-out",
+      "separator",
+      "scribe.clear-output",
+    ],
+    { id: "main" },
+  );
   // CodeMirror's own baseTheme already sizes `.cm-editor` to fill its host
   // (checked against the classic before reaching for a toolkit-internal CSS escape
   // hatch — see `.claude/rules/gui-apps.md`'s note on spin's dead copy of
@@ -646,6 +632,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     openHelp: navigation.openHelp,
     commandLine: true,
   });
+  // Find…, Find Next and Find Previous act on whichever editor was focused
+  // last, the script or the Console's prompt.
+  registerFindCommands(cx.window, replPane.promptEditor()!);
   // Ctrl+. (the prompt's quick fixes) and Ctrl+T (the script's symbols).
   replPane
     .promptEditor()!
@@ -798,14 +787,12 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   statusBar.child(new Spacer()).child(dock.panelsButton());
 
   const root = cx.window;
-  root.fill().child(toolbar).child(dock).child(statusBar);
+  root.fill().child(dock).child(statusBar);
 
   return {
     root,
     editor,
-    codeMenuItems,
     dock,
-    viewMenuItems: () => dock.viewMenuItems(),
     mountEditor(doc: string, readOnly: boolean) {
       editor.setValue(doc);
       source.set(doc);

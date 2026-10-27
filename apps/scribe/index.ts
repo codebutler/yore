@@ -22,7 +22,6 @@ import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
 } from "../../sdk/system/documents/history.ts";
-import { liveMenu } from "../../sdk/gui/menu.ts";
 import {
   stat as vfsStat,
   readById,
@@ -45,7 +44,6 @@ import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { loadStdlibSource } from "../../sdk/wren/stdlib.ts";
 import { notRespondingSheet } from "../../sdk/wren/not-responding.ts";
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
-import { findMenuItems } from "../../sdk/gui/code-editor-commands.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
@@ -71,7 +69,7 @@ import {
 import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { Menu, signal } from "../../sdk/gui/toolkit.ts";
+import { signal } from "../../sdk/gui/toolkit.ts";
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -130,33 +128,6 @@ export function create() {
     folderIcon: "px-script",
     draftBody: { type: "wren", creator: "scribe", body: "" },
     open: (p: string) => show(p),
-    // "Save as Droplet" — move the script into /Home/Library/Scripts/
-    // Droplets/ and register it as a launchable pseudo-app (issue #60). The
-    // move is inode-preserving, so this window follows via followById.
-    extraMenuItems: (win: DocWin) => [
-      new Menu().separator(),
-      liveMenu(
-        "Code",
-        () => getWindowInstance(win, scribeWindowInstanceKey)?.view.codeMenuItems() ?? [],
-      ).icon("script"),
-      liveMenu(
-        "View",
-        () => getWindowInstance(win, scribeWindowInstanceKey)?.view.viewMenuItems() ?? [],
-      ).icon("sidebar"),
-      ...findMenuItems(win),
-      new Menu().separator(),
-      new Menu("Save as Droplet").onClick(async () => {
-        const entry = getWindowInstance(win, scribeWindowInstanceKey);
-        if (!entry) return;
-        flushSave(entry);
-        try {
-          const { saveAsDroplet } = await import("../../sdk/wren/droplets.ts");
-          entry.creator = await saveAsDroplet(entry.id);
-        } catch (e) {
-          console.error("[scribe] save as droplet failed:", e);
-        }
-      }),
-    ],
   };
 
   function isVisible(): boolean {
@@ -242,6 +213,19 @@ export function create() {
           inspectGlobals: async () =>
             entry?.vm?.inspectGlobals ? await entry.vm.inspectGlobals() : null,
           onSave: () => entry && flushSave(entry),
+          // Move the script into /Home/Library/Scripts/Droplets/ and register
+          // it as a launchable pseudo-app (issue #60). The move is
+          // inode-preserving, so this window follows via followById.
+          onSaveAsDroplet: async () => {
+            if (!entry) return;
+            flushSave(entry);
+            try {
+              const { saveAsDroplet } = await import("../../sdk/wren/droplets.ts");
+              entry.creator = await saveAsDroplet(entry.id);
+            } catch (e) {
+              console.error("[scribe] save as droplet failed:", e);
+            }
+          },
           formatOnSave,
           setFormatOnSave(on) {
             formatOnSave.set(on);

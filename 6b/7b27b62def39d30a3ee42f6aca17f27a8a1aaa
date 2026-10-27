@@ -1,0 +1,29 @@
+apps/glyphs/probe-main.ts
+  s_bc36baa8c3f452::t_677d27d9734108 1-36
+scripts/diagnose-glyphs-paired.js
+  s_bc36baa8c3f452::t_e1ec2796bb8e6c 1-208
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_accd4e3579d637 514
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_bc36baa8c3f452::t_a41f2395cb78ba 22,371-380
+sdk/platform/window-work.ts
+  s_bc36baa8c3f452::t_85b1688bbc9753 30-34
+shell/app-table.ts
+  s_bc36baa8c3f452::t_fa171daebd6842 121-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b7b27b62def39d30a3ee42f6aca17f27a8a1aaa",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

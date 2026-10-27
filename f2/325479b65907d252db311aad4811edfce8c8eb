@@ -1,0 +1,65 @@
+sdk/system/apps/internal/worker/worker-message-order.test.ts
+  s_bc36baa8c3f452::t_185942256f7d22 4,39-42,45-46
+  s_bc36baa8c3f452::t_d9b5ccf0bf8615 1,50-63
+  s_bc36baa8c3f452::t_78ac46559b8b71 2-3,5-38,43-44,47,64
+  s_bc36baa8c3f452::t_bacea7595b8347 48-49
+  s_bc36baa8c3f452::t_7e627d2d18e1b1 65-67
+sdk/gui/internal/remote-root.ts
+  s_bc36baa8c3f452::t_0c69dd774e0063 397,500
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_2b3bb1f8a1949d 628-633,689-690,694
+  s_bc36baa8c3f452::t_04afe81eb18608 691-693,695
+sdk/system/apps/internal/worker/patch-ring.test.ts
+  s_bc36baa8c3f452::t_b73401a0aad274 5,29-30,95,112-118,120,122-124
+  s_bc36baa8c3f452::t_528b881373ea49 9-10,73-94
+  s_bc36baa8c3f452::t_bf410570c36c39 96
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_2b3bb1f8a1949d 120-121,240
+  s_bc36baa8c3f452::t_0c69dd774e0063 122-123
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_aca614f3adb9aa 83-85
+  s_bc36baa8c3f452::t_0c69dd774e0063 453,472
+  s_bc36baa8c3f452::t_9ef2a6cfb05c79 42-43,86-91,94
+  s_bc36baa8c3f452::t_2b3bb1f8a1949d 39-41,44-45,70,75,79-82,186,456,466-471,473-475,497
+  s_bc36baa8c3f452::t_13c9cb741e3af1 445,465
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_0c69dd774e0063 635-636,760-765
+  s_bc36baa8c3f452::t_5910af0f1bdb37 45,274,331,754,756-759,766-767,771-779,781,783-791,793-798,800,825
+  s_bc36baa8c3f452::t_4d20849b1cb448 52,271,273,780,782,792,799,813,954
+  s_bc36baa8c3f452::t_d7af768383ac75 260-263
+  s_bc36baa8c3f452::t_13c9cb741e3af1 330
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_d5ced2b1145cbb 536-537,557
+  s_bc36baa8c3f452::t_7428a122f5e78f 391-411
+  s_bc36baa8c3f452::t_497838e39ab68f 43,67,97,189
+  s_bc36baa8c3f452::t_b12cc772b50ae6 412-427
+  s_bc36baa8c3f452::t_b73401a0aad274 377-390
+  s_bc36baa8c3f452::t_42223182185412 486-498
+sdk/system/apps/internal/worker/patch-ring.ts
+  s_bc36baa8c3f452::t_34fc439c298103 6,14-15,28,74,91-96,114,116-119,136,153-157
+  s_bc36baa8c3f452::t_9ef2a6cfb05c79 67-68,70,73,82,84-90,99,105-111,158
+  s_bc36baa8c3f452::t_83a0c81c301ee3 112,159
+sdk/system/apps/internal/worker/worker-message-order.ts
+  s_bc36baa8c3f452::t_d7af768383ac75 8,10-13,42-43,54,57-65
+  s_bc36baa8c3f452::t_78ac46559b8b71 1-6,9,14-23,25-31,33-39,41,44-53,55-56,66-68
+  s_bc36baa8c3f452::t_bacea7595b8347 7,24,32,40
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_2686348f049829 1874-1877,1880-1885,1903-1904
+  s_bc36baa8c3f452::t_c8e59fdddb0e1f 1905-1906
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2325479b65907d252db311aad4811edfce8c8eb",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

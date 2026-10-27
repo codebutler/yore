@@ -1,0 +1,144 @@
+import { createModuleWorker, terminateWorker } from "../make-worker.ts";
+import type { RichTextTreeNode } from "./rich-text-contract.ts";
+
+export interface RichClipboardPayload {
+  readonly text: string;
+  readonly html: string | Blob;
+}
+
+export type RichClipboardMode = "dom" | "skia" | "text";
+
+/** Below this, synchronous serialization stayed under a frame in the 1 MB
+ * control. Both renderers use the same cutoff for the expensive worker path. */
+export const RICH_CLIPBOARD_OFFLOAD_THRESHOLD = 1_048_576;
+
+export const richClipboardShouldOffload = (textLength: number): boolean =>
+  textLength > RICH_CLIPBOARD_OFFLOAD_THRESHOLD;
+
+const debug = (phase: string, ms: number) => {
+  try {
+    const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
+      .localStorage;
+    if (storage?.getItem("yore.rich.copyDebug") === "1")
+      console.debug("[rich-copy]", phase, ms.toFixed(1));
+  } catch {
+    /* Storage can be unavailable in headless hosts. */
+  }
+};
+
+/** Reuse resident text when the worker confirms this paragraph renders it
+ * unchanged, avoiding a second ten-megabyte transfer to the host. */
+export function singleRichParagraphText(root: RichTextTreeNode): string | null {
+  if (root.nodeType !== 11 || root.childNodes.length !== 1) return null;
+  const paragraph = root.childNodes[0];
+  if (paragraph.tagName !== "P" || paragraph.childNodes.length !== 1) return null;
+  const child = paragraph.childNodes[0];
+  return child.nodeType === 3 ? (child.data ?? "") : null;
+}
+
+/** Copy only structure and renderer-resolved attributes on main. Large text
+ * strings retain their source reference until structured-cloned to the worker.
+ * Yield for documents with many nodes and honor owner retirement. */
+export async function mapRichClipboardTree(
+  root: RichTextTreeNode,
+  attributesFor: (node: RichTextTreeNode) => Readonly<Record<string, string>>,
+  signal?: AbortSignal,
+  yieldTask: () => Promise<void> = () => new Promise((resolve) => setTimeout(resolve, 0)),
+): Promise<RichTextTreeNode> {
+  const check = () => {
+    if (signal?.aborted) throw signal.reason;
+  };
+  check();
+  type Draft = RichTextTreeNode & {
+    childNodes: RichTextTreeNode[];
+    templateContent?: RichTextTreeNode;
+  };
+  const copy = (source: RichTextTreeNode): Draft => ({
+    ...source,
+    attributes: source.nodeType === 1 ? attributesFor(source) : source.attributes,
+    childNodes: [],
+  });
+  const result = copy(root);
+  const stack: { source: RichTextTreeNode; target: Draft; index: number; template: boolean }[] = [
+    { source: root, target: result, index: 0, template: false },
+  ];
+  let batch = 0;
+  let started = performance.now();
+  while (stack.length) {
+    check();
+    const frame = stack[stack.length - 1];
+    const child = frame.source.childNodes[frame.index++];
+    if (child) {
+      const target = copy(child);
+      frame.target.childNodes.push(target);
+      stack.push({ source: child, target, index: 0, template: false });
+    } else if (!frame.template && frame.source.templateContent) {
+      frame.template = true;
+      const source = frame.source.templateContent;
+      const target = copy(source);
+      frame.target.templateContent = target;
+      stack.push({ source, target, index: 0, template: false });
+    } else stack.pop();
+    if (++batch >= 256 || performance.now() - started >= 8) {
+      await yieldTask();
+      check();
+      batch = 0;
+      started = performance.now();
+    }
+  }
+  return result;
+}
+
+/** The OS write is initiated by each renderer. This only prepares its bytes. */
+export async function prepareRichClipboardPayload(
+  root: RichTextTreeNode,
+  mode: RichClipboardMode,
+  signal?: AbortSignal,
+): Promise<RichClipboardPayload> {
+  if (signal?.aborted) throw signal.reason;
+  const worker = createModuleWorker(new URL("./rich-clipboard-payload-worker.ts", import.meta.url));
+  try {
+    return await new Promise<RichClipboardPayload>((resolve, reject) => {
+      const abort = () => reject(signal?.reason);
+      signal?.addEventListener("abort", abort, { once: true });
+      if (signal?.aborted) {
+        abort();
+        return;
+      }
+      worker.onmessage = ({
+        data,
+      }: MessageEvent<
+        | { type: "result"; payload: RichClipboardPayload; sourceText?: boolean }
+        | { type: "error"; message: string }
+      >) => {
+        debug("reply", performance.now() - requested);
+        signal?.removeEventListener("abort", abort);
+        if (data.type === "result")
+          resolve(
+            data.sourceText
+              ? { ...data.payload, text: singleRichParagraphText(root)! }
+              : data.payload,
+          );
+        else reject(new Error(data.message));
+      };
+      worker.onerror = (event) => {
+        signal?.removeEventListener("abort", abort);
+        reject(new Error(event.message || "Rich clipboard worker failed"));
+      };
+      worker.onmessageerror = () => {
+        signal?.removeEventListener("abort", abort);
+        reject(new Error("Unreadable rich clipboard worker reply"));
+      };
+      const requested = performance.now();
+      try {
+        worker.postMessage({ root, mode });
+        debug("post", performance.now() - requested);
+      } catch (error) {
+        signal?.removeEventListener("abort", abort);
+        reject(error);
+      }
+    });
+  } finally {
+    await terminateWorker(worker);
+  }
+}

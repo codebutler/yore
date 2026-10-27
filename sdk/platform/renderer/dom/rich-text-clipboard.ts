@@ -1,20 +1,14 @@
-import { prepareCopiedRichText } from "../../clipboard.ts";
+import { prepareCopiedText } from "../../clipboard.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import { buildRichTextProjection } from "./rich-text-projection.ts";
 import { richTextColorAttribute } from "../rich-text-color-value.ts";
+import {
+  mapRichClipboardTree,
+  prepareRichClipboardPayload,
+  richClipboardShouldOffload,
+} from "../rich-clipboard-payload.ts";
 import { richRenderedText } from "../rich-rendered-text.ts";
 import { isRichEmbed } from "../rich-text-embeds.ts";
-import type { RichTextTreeNode } from "../rich-text-contract.ts";
-
-/** Read clipboard bytes only after the bounded clone is detached and expanded. */
-export function buildRichClipboardPayload(
-  root: RichTextTreeNode,
-  projection: { expandDetachedSource(): void },
-  clone: Pick<HTMLElement, "innerHTML">,
-): { text: string; html: string } {
-  projection.expandDetachedSource();
-  return { text: richRenderedText(root, isRichEmbed), html: clone.innerHTML };
-}
 
 /** Start the OS request during the gesture; supply its bytes after ordered
  * worker capture. The owner awaits publication before admitting cut deletion. */
@@ -26,15 +20,27 @@ export function writeRichClipboard(
   const clipboard = editor.ownerDocument.defaultView?.navigator.clipboard;
   if (!clipboard?.write || typeof ClipboardItem === "undefined")
     return Promise.reject(new Error("Deferred rich clipboard writes are unavailable"));
-  let resolve!: (value: { text: string; html: string }) => void;
+  let resolve!: (value: { text: string; html: string | Blob }) => void;
   let reject!: (error: unknown) => void;
-  const content = new Promise<{ text: string; html: string }>((yes, no) => {
+  const content = new Promise<{ text: string; html: string | Blob }>((yes, no) => {
     resolve = yes;
     reject = no;
   });
-  const prepared = content.then((value) => prepareCopiedRichText(value.text, value.html));
+  const prepared = content.then((value) => {
+    const text = prepareCopiedText(value.text);
+    const html =
+      text === value.text
+        ? value.html
+        : new Blob(
+            [text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")],
+            { type: "text/html" },
+          );
+    return { text, html };
+  });
   const text = prepared.then((value) => new Blob([value.text], { type: "text/plain" }));
-  const html = prepared.then((value) => new Blob([value.html], { type: "text/html" }));
+  const html = prepared.then((value) =>
+    typeof value.html === "string" ? new Blob([value.html], { type: "text/html" }) : value.html,
+  );
   void text.catch(() => {});
   void html.catch(() => {});
   let publication: Promise<void>;
@@ -79,10 +85,30 @@ export function writeRichClipboard(
     } finally {
       clone.remove();
     }
-    // Resolve colours while the bounded clone is mounted, then restore the
-    // full source only after detaching it. Never ask browser layout to shape a
-    // ten-megabyte clipboard selection. Cut waits for this full payload.
-    resolve(buildRichClipboardPayload(fragment.root, projection, clone));
+    if (!richClipboardShouldOffload(fragment.offsetText.length)) {
+      projection.expandDetachedSource();
+      resolve({ text: richRenderedText(fragment.root, isRichEmbed), html: clone.innerHTML });
+      await publication;
+      return;
+    }
+    // The bounded clone supplies computed colours. Preserve authored capacity
+    // attributes from the source, and send its full text directly to a worker:
+    // no ten-megabyte DOM text node or synchronous innerHTML read is needed.
+    const source = await mapRichClipboardTree(
+      fragment.root,
+      (node) => {
+        const target = projection.nodeFor(node);
+        if (!(target instanceof Element)) throw new Error("Missing rich clipboard element");
+        const attributes = { ...node.attributes };
+        delete attributes[richTextColorAttribute];
+        const style = target.getAttribute("style");
+        if (style === null) delete attributes.style;
+        else attributes.style = style;
+        return attributes;
+      },
+      signal,
+    );
+    resolve(await prepareRichClipboardPayload(source, "dom", signal));
     await publication;
   };
   const operation = cut ? owner.cutInput(write) : owner.copyInput(write);

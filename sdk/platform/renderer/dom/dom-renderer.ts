@@ -5852,7 +5852,9 @@ export function domRemoteDesktopKey(sample: DesktopKeySample): boolean {
           node instanceof HTMLInputElement ||
           node instanceof HTMLTextAreaElement ||
           node.hasAttribute("contenteditable"),
-        inMultilineText: node instanceof HTMLTextAreaElement,
+        inMultilineText:
+          node instanceof HTMLTextAreaElement ||
+          (node instanceof HTMLElement && node.isContentEditable),
         preventDefault() {},
         stopPropagation() {},
         consume() {},

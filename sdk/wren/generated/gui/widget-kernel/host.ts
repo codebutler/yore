@@ -52,6 +52,7 @@ export const membersWidgetNode = (o: M.WidgetNode): ClassImpl<typeof D.WidgetNod
         o.activate();
       },
       pressAccessKey: (a, _c) => o.pressAccessKey(a.key),
+      pressWindowAction: (a, _c) => o.pressWindowAction(a.action),
       measure: (_a, _c) => o.measure(),
       measureLayout: (_a, _c) => o.measureLayout(),
       scrollIntoView: (a, _c) => {

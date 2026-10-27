@@ -69,7 +69,10 @@ export class BrowserKeyboardComposition {
           ...sample,
           ...sample.modifiers,
           inText,
-          inMultilineText: focused ? focused instanceof HTMLTextAreaElement : false,
+          inMultilineText: focused
+            ? focused instanceof HTMLTextAreaElement ||
+              (focused instanceof HTMLElement && focused.isContentEditable)
+            : false,
           preventDefault() {},
           stopPropagation() {},
           consume() {},

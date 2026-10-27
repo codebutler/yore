@@ -111,7 +111,6 @@ import {
   controlShape,
   type AnyControlInstance,
 } from "../../sdk/wren/runtime/controls/registry.ts";
-import { pointLabels } from "../../sdk/wren/runtime/label-targets.ts";
 import {
   FORM_MIN,
   GRID,
@@ -1984,9 +1983,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const items = form.items.get();
       return mobilePreview.get() ? mobilePreviewItems(items, visibleDoc.get()) : items;
     });
-    // Every control built so far, by id: a Label's access key underlines
-    // once it is pointed at the control after it in Tab order.
-    const built = new Map<string, AnyControlInstance>();
     /** A control's widget shows the picker's state while the control is
      *  selected (a design item's own scope ends the effect with the item). */
     const showPreviewState = (id: string, instance: AnyControlInstance) => {
@@ -2123,7 +2119,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // The surface's wrapper carries the item's size (Fixed, or Hug to
         // its content); the control fills it — Fill in a Hugging box Hugs.
         instance.widget.widthSizing("fill").heightSizing("fill");
-        built.set(item.id, instance);
         // Its slots (a SplitView's panes, a TabbedPane's pages — one per tab,
         // so again whenever its Tabs change) hold the controls placed in
         // them; a Toolbar lays its controls out itself, in its own widget.
@@ -2236,21 +2231,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       form.items.get();
       const timer = setTimeout(() => form.layoutChanged(), 30);
       onCleanup(() => clearTimeout(timer));
-    });
-    effect(() => {
-      form.items.get();
-      const doc = form.doc.get();
-      queueMicrotask(() => {
-        const ids = new Set(doc.controls.map((c) => c.id));
-        for (const id of built.keys()) if (!ids.has(id)) built.delete(id);
-        pointLabels(
-          types.get(),
-          doc.controls.flatMap((spec) => {
-            const instance = built.get(spec.id);
-            return instance ? [{ spec, instance }] : [];
-          }),
-        );
-      });
     });
     // ── Tab Order view: every control wears its place in the Tab order; clicking
     // controls in turn numbers them from 0 (each click is one undo step, and

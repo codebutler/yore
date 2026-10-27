@@ -36,8 +36,9 @@
 //   modal   showDialog(arg) runs a message loop in the calling handler: while it
 //           waits (wrench.modalWait) every event is handed to it instead of
 //           the chain, which is blocked behind that handler. The modal form's
-//           window is a sheet on the form that asked, and every other form
-//           is inert until it closes (close(result) is showDialog's answer).
+//           window is a sheet on the form that asked (a screen modal when
+//           none did), which the window system blocks until it closes
+//           (close(result) is showDialog's answer).
 //           A timer's tick that comes meanwhile runs in that loop too.
 //   edits   Edit and Continue: `applyCode` joins the same chain, so it waits
 //           for the running handler to return, then swaps each edited FORM
@@ -187,7 +188,6 @@ import { ROUTED_EVENTS, designTypeOf } from "./controls/widget-control.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
-import { pointLabels } from "./label-targets.ts";
 import { FORM_OBJECT, findClass, outline } from "./code-model.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
@@ -220,7 +220,6 @@ import {
 } from "./prelude.ts";
 import {
   accessKeyOf,
-  canActivateControl,
   errorReports,
   uncompiledLibrary,
   genericKeyDefault,
@@ -1616,7 +1615,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       title: win.name(),
       contentWidth: win.getWidth(),
       contentHeight: win.getHeight(),
-      ...(sheet ? { sheet } : placed ? {} : { center: true }),
+      // A modal form is a sheet on the form that asked, or a screen modal
+      // when no form did: the window system blocks what it covers.
+      ...(sheet ? { sheet } : modal ? { modal: true } : placed ? {} : { center: true }),
       // The runtime already reuses documents by inode in openDocumentNow.
       // Built Forms own their identity and cannot use the mount cache.
       ...(f.document && f.inode && docCfg ? { document: docCfg } : {}),
@@ -1674,10 +1675,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       installAuxiliaryTitleMenu(win, root, {
         // A modal form elsewhere blocks this one's menu too.
-        blocked: () => activeModalBlocks(f) || (!f.menus && !f.storeHistory && !f.share),
+        blocked: () => !f.menus && !f.storeHistory && !f.share,
       });
     }
-    if (!sheet && placed) {
+    if (!sheet && !modal && placed) {
       // A resizable form's remembered size comes back too.
       const size =
         remembered && !f.lastFrame && f.form.titlebar && f.form.resizable
@@ -1701,7 +1702,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         finished,
         done: false,
       });
-      applyModality();
     }
   }
 
@@ -1941,14 +1941,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         m.waiter = null;
         m.finish();
       }
-    applyModality();
-  }
-
-  /** While a modal form shows, every other form is inert (the owner is also
-   *  under its sheet): VB6 blocks the rest of the program's windows. */
-  function applyModality(): void {
-    const top = modals.filter((m) => !m.done).at(-1);
-    for (const f of forms.values()) f.view?.form.inert(top !== undefined && top.formId !== f.id);
   }
 
   /** The parked showDialog call of the dialog `formId`: each time it waits
@@ -1977,12 +1969,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (next) hand(next);
       else loop.waiter = hand;
     });
-  }
-
-  /** Whether a modal form other than `f` is up (f's window is inert). */
-  function activeModalBlocks(f: RunForm): boolean {
-    const top = activeModal();
-    return top !== undefined && top.formId !== f.id;
   }
 
   /** The innermost modal loop that is still waiting on events, if any. */
@@ -2015,7 +2001,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (modals.length) {
       modals.length = 0;
       for (const f of forms.values()) f.modal = false;
-      applyModality();
     }
     if (![...forms.values()].some((f) => f.view) && windowsKeptOpen(runLifetime.signal) === 0)
       end();
@@ -2211,7 +2196,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (from?.view?.controls.get(id)) {
       from.view.removeControl(id);
       formOfControl.delete(id);
-      refreshLabels(from);
     }
     if (formId === null) {
       loose.set(id, c);
@@ -2237,7 +2221,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.view!.addControl(c, parent, slot ?? undefined);
     formOfControl.set(id, f);
     wireControl(c);
-    refreshLabels(f);
     dbg("add", f.form.name, id, parent);
     return null;
   }
@@ -2251,11 +2234,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       .map((c) => wrapWidget.wrap(c.instance.widget));
   }
 
-  /** Code added or took off a control: each Label's access key follows the
-   *  Tab order it now labels. */
-  function refreshLabels(f: RunForm): void {
-    if (f.view) pointLabels(types, f.view.controls.values());
-  }
   // ── Menus ─────────────────────────────────────────────────────────────────
   /** A menu item, as its generated handle ref (its form's getter for it). */
   function menuRef(item: Menu): ObjectRef {
@@ -2913,15 +2891,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     fire(f, null, type, formSample(f, type, { e: sample }, extra));
   }
 
-  /** Visible, enabled, and not inside a hidden or disabled container. */
-  function activatable(c: RunControl): boolean {
-    return canActivateControl({
-      visible: c.instance.widget.isVisible(),
-      enabled: c.instance.widget.isEnabled(),
-      reachable: formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true,
-    });
-  }
-
   /** Every key stroke in a run window, after the focused control's host
    *  reported which control it came up through. A KeyDown with a handler may
    *  be HELD (run-bridge's holdKey): consumed now, and its default applied
@@ -2949,7 +2918,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       raiseKey(f, from, sample);
       return false;
     }
-    const own = from ? (from.instance.keyDefault?.(sample) ?? genericKeyDefault(sample)) : null;
+    // Link activation and multiline Enter belong to the kernel. Let those
+    // keys reach it even when a Wren KeyDown handler is installed.
+    const kernelEnter =
+      sample.key === "Enter" &&
+      from !== null &&
+      ["Link", "TextArea", "CodeEditor", "RichTextEditor"].includes(from.spec.type);
+    const own = from
+      ? kernelEnter
+        ? "native"
+        : (from.instance.keyDefault?.(sample) ?? genericKeyDefault(sample))
+      : null;
     const hold = holdKey(
       sample,
       own,
@@ -2958,7 +2937,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     );
     if (!hold) {
       raiseKey(f, from, sample);
-      return windowDefault(f, from, sample);
+      return windowDefault(f, sample, false);
     }
     const serial = ++eventSerial;
     dbg("hold", sample.key, serial);
@@ -2970,17 +2949,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       if (own === "replay" && from && f.view?.controls.get(from.spec.id) === from)
         from.instance.applyKey?.(sample);
-      else if (windowKey(sample)) windowDefault(f, from, sample);
+      else if (windowKey(sample)) windowDefault(f, sample, true);
     });
     return true;
   }
 
-  /** What Wrench does with a key in a run window: a menu item's shortcut
-   *  clicks it; an access key presses its control; Enter presses the Default
-   *  button (unless a Button or a multi-line box has the focus) and Escape the
-   *  Cancel button. True when it did something (the key goes no further). */
-  function windowDefault(f: RunForm, from: RunControl | null, sample: KeyStrokeSample): boolean {
-    if (sample.kind === "down" && !sample.repeat && !activeModalBlocks(f)) {
+  /** Replay defaults only for keys held while Wren handlers ran. The kernel
+   *  owns unheld Enter and Escape, including editor and Link behavior. */
+  function windowDefault(f: RunForm, sample: KeyStrokeSample, held: boolean): boolean {
+    if (sample.kind === "down" && !sample.repeat) {
       const item = f.menus ? menuForShortcut(f.menus.root, sample) : null;
       if (item) {
         item.click();
@@ -2995,26 +2972,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     // An access key (the toolkit's: a caption's &x): the key was held
     // while the handlers ran, so it is pressed here, not by the window.
+    if (!held) return false;
     const letter = accessKeyOf(sample);
     if (letter) return f.win?.pressAccessKey(letter) ?? false;
-    if (sample.kind !== "down" || sample.ctrl || sample.meta || sample.alt) return false;
-    if (sample.key === "Enter") {
-      // Enter on a focused Button clicks THAT button; in a multi-line box it
-      // is a new line. Anywhere else it clicks the Default button.
-      if (from && (from.spec.type === "Button" || from.spec.type === "TextArea")) return false;
-      return pressFlag(f, "default");
-    }
-    if (sample.key === "Escape") return pressFlag(f, "cancel");
-    return false;
-  }
-
-  function pressFlag(f: RunForm, flag: "default" | "cancel"): boolean {
-    for (const c of f.view?.controls.values() ?? []) {
-      if (c.instance.get(flag) !== true) continue;
-      if (!activatable(c)) return false;
-      c.instance.press();
-      return true;
-    }
+    if (sample.kind !== "down" || sample.ctrl || sample.meta || sample.alt || sample.shift)
+      return false;
+    if (sample.key === "Enter") return f.win?.pressWindowAction("default") ?? false;
+    if (sample.key === "Escape") return f.win?.pressWindowAction("cancel") ?? false;
     return false;
   }
 

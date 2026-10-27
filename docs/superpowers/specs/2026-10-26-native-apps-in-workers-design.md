@@ -1666,8 +1666,8 @@ window paint. A temporary main Glyphs alias supplied a same-page control.
 The prototype is preserved as
 [`6301fff60`](https://github.com/codebutler/pc/commit/6301fff60) on
 `experiment/worker-window-picture-2046`; it is not production code. Its worker
-SVG path rasterizer covers the visible Glyphs
-icons, but not every SVG feature or every `SkiaPainter` resource. The picture
+SVG path rasterizer covers the visible Glyphs icons, but not every SVG feature
+or every `SkiaPainter` resource. The picture
 also lacks the separate main-owned interaction layer required above. The
 visual comparison showed the same visible icon grid and selection state in
 the worker and main windows; it did not establish general rendering parity.
@@ -1683,12 +1683,17 @@ as a causal A/B against this prototype.
 | SwiftShader | 8.94, 8.49, 6.93, 8.04 | 130.90 / 244.25 ms | 53.13 / 63.55 ms | **+78.04 / +189.63 ms** | +59.17 / +69.13 ms | 55.68 s | 331 / 487 ms | 747.7 ms |
 | ANGLE Metal | 8.14, 8.15, 7.59, 6.64 | 84.21 / 127.26 ms | 55.41 / 63.83 ms | **+25.73 / +70.73 ms** | +61.24 / +74.63 ms | 29.85 s | 206 / 504 ms | 597.9 ms |
 
-The full-paint-in-layout-worker variant does **not** converge on the
-≤1.5 / ≤4 ms added budget. Metal's median is lower than the older ordinary
-run, but its same-run addition remains 17 times the median limit, and neither
-p95 is close. The prototype serializes paint with layout and patch handling,
-repaints the entire window, and imports a new image on main. Those are
-candidate contributors to the measured cost, not individually timed causes.
-Further work needs a dedicated paint queue, damage-only worker repaint, and
-the main interaction layer before another budget run. Keep Glyphs worker
-opt-in; do not ship this prototype or turn it on by default.
+This **naive full worker paint** misses the ≤1.5 / ≤4 ms added budget. In
+`paintWindow`, every update clears its backing and calls an unculled
+`SkiaPainter.paint()` over the whole 2,477-tile scene. It uses neither #2026's
+damage-rect repaint nor #1985's cached picture, while the ordinary main path
+can reuse its picture and repaint a changed tile's damage. Worker painting is
+also serialized behind layout and patch handling, followed by a fresh
+`ImageBitmap` import on main. These structural differences are verified in the
+code, but their individual time costs were not measured. Metal's same-run
+addition remains 17 times the median limit, and neither p95 is close. The
+result shows that **full worker repaint loses**; it does not establish whether
+a damage-tracked worker painter can meet the budget. Next, measure actual
+damage area and paint time for worker and main windows, then test a dedicated
+paint queue and damage-only worker repaint with a main interaction layer.
+Keep Glyphs worker opt-in; do not ship this prototype or turn it on by default.

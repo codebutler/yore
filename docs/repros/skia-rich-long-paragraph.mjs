@@ -87,7 +87,7 @@ export async function setup(length = 100000) {
     cores: navigator.hardwareConcurrency, dpr: devicePixelRatio };
 }
 
-export async function page(length = 100000) {
+export async function page(length = 100000, paragraphs = 1) {
   const apps = await import("../../sdk/system/apps.ts");
   const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
   const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
@@ -99,16 +99,22 @@ export async function page(length = 100000) {
   entry.win.bringToFront();
   const editor = entry.surface;
   const source = "abcdefghij".repeat(Math.ceil(length / 10)).slice(0, length);
-  const first = await measure(() => editor.receiveHtml("<p>" + source + "</p>"));
+  const html = Array.from({ length: paragraphs }, (_, index) => {
+    const part = source.slice(Math.floor(index * length / paragraphs), Math.floor((index + 1) * length / paragraphs));
+    const prefix = String(index).padStart(8, "0");
+    return "<p>" + (paragraphs > 1 ? (prefix + part).slice(0, part.length) : part) + "</p>";
+  }).join("");
+  const first = await measure(() => editor.receiveHtml(html));
   editor.focus();
   const caret = await measure(async () => {
-    editor.select({ from: length, to: length });
+    const end = editor.length() - 1;
+    editor.select({ from: end, to: end });
     await editor.checkpointHtml();
   });
   const keys = [];
   for (let i = 0; i < 6; i++) keys.push(await measure(() => editor.insertInline("q")));
   globalThis.richPage = { entry, editor };
-  return { length, first, caret, keys, selection: editor.selection(),
+  return { length, paragraphs, first, caret, keys, selection: editor.selection(),
     cores: navigator.hardwareConcurrency, dpr: devicePixelRatio,
     renderer: new URL(location.href).searchParams.get("renderer") ?? "DOM" };
 }

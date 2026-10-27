@@ -1,3 +1,4 @@
+import { EditingCapacity } from "./skia-editing-proxy.ts";
 import type { EditingShape, EditingQuery, EditingQueryResult } from "./skia-editing-proxy.ts";
 import type { SkiaApi, InputColor } from "./skia-api.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
@@ -114,7 +115,7 @@ export class SkiaTextRaster {
     // line records, runs and paragraph copies. Separate from input retention.
     const cost = text.length + context.length;
     if (cost > this.limits.units || cost > TEXT_RASTER_NATIVE_UNIT_LIMIT)
-      throw new Error("Text raster input exceeds retained layout budget");
+      throw new EditingCapacity("Text raster input exceeds retained layout budget");
     while (
       this.#lru.size &&
       (this.#lru.size >= this.limits.entries ||
@@ -207,7 +208,7 @@ export class SkiaTextRaster {
     if (!shape) throw new Error("Geometry requires an editing paragraph");
     const bounded = <T>(items: T[]): T[] => {
       if (input.editing === "rich" && items.length > 8192)
-        throw new Error("Rich paragraph geometry exceeds the response budget");
+        throw new EditingCapacity("Rich paragraph geometry exceeds the 8192-item response budget");
       return items;
     };
     switch (method) {

@@ -3,6 +3,7 @@ import {
   hasLongEditorLine,
   EDITOR_LINE_LIMIT,
   EditingUnavailable,
+  EditingCapacity,
 } from "./skia-editing-proxy.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import type { RasterParagraphInput } from "./skia-text-raster.ts";
@@ -138,7 +139,7 @@ export class SkiaText {
 
   /** A frame starts drawing (see `SkiaParagraphText.beginFrame`). */
   beginFrame(): void {
-    this.#richUnits = 0;
+    this.#richStarted = performance.now();
     if (!this.#disposed) {
       this.#paragraph.beginFrame();
       this.#tiles?.beginFrame();
@@ -462,41 +463,26 @@ export class SkiaText {
   }
 
   /** Rich paragraphs wrap as one shaping unit, including authored hard breaks. */
-  #richUnits = 0;
+  #richStarted = performance.now();
   #richYield: Promise<void> | null = null;
   async richEditingLayout(
     changed: () => void,
     ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
-    // A large document made of ordinary paragraphs must also yield. Keep
-    // each paragraph exact/native, but bound their aggregate preparation.
     if (!this.kit.ParagraphBuilder.runAsync && args[0].length < EDITOR_LINE_LIMIT) {
-      while (this.#richUnits + args[0].length > EDITOR_LINE_LIMIT) {
-        this.#richYield ??= new Promise<void>((resolve) => {
-          const host = globalThis as {
-            requestAnimationFrame?: (callback: () => void) => number;
-            cancelAnimationFrame?: (id: number) => void;
-          };
-          let done = false;
-          let frame: number | undefined;
-          const resume = () => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            if (frame !== undefined) host.cancelAnimationFrame?.(frame);
-            this.#richUnits = 0;
+      if (performance.now() - this.#richStarted >= 8) {
+        const elapsed = performance.now() - this.#richStarted;
+        this.#richYield ??= new Promise<void>((resolve) =>
+          setTimeout(() => {
+            this.#richStarted = performance.now();
             this.#richYield = null;
+            textMeasureTrace("rich-yield", { ms: elapsed });
             resolve();
-          };
-          // Hidden browser windows may stop receiving frame callbacks; owner
-          // cancellation/retirement must still finish in a bounded time.
-          const timer = setTimeout(resume, host.requestAnimationFrame ? 32 : 0);
-          frame = host.requestAnimationFrame?.(resume);
-        });
+          }, 0),
+        );
         await this.#richYield;
       }
       if (args[6]?.aborted) throw args[6].reason;
-      this.#richUnits += args[0].length;
     }
     return this.#deferredEditingLayout(args[0].length >= EDITOR_LINE_LIMIT, changed, args, true);
   }
@@ -586,6 +572,10 @@ export class SkiaText {
           error: String(error),
           attempt: ++failures,
         });
+        if (error instanceof EditingCapacity) {
+          raster.drop(input);
+          throw error;
+        }
         if (failures >= 3) {
           if (refuseFailure) {
             raster.drop(input);
@@ -673,6 +663,7 @@ export class SkiaText {
         raster.drop(input);
       },
       () => painted,
+      refuseFailure ? 3 : Infinity,
     );
   }
 

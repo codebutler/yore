@@ -1,3 +1,5 @@
+import { SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
+import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 // The Skia realization of the retained `RichTextEditor`. The document, its
 // selection and its history belong to the toolkit's shared rich editing owner
 // (the same one the DOM renderer projects); this port lays its presented tree
@@ -157,7 +159,16 @@ function viewport(rect: Rect): Rect {
   };
 }
 
+type RichFindTree = {
+  readonly root: RichTextTreeNode;
+  readonly selections: RichTextTreeSelection[];
+  readonly rects?: readonly (readonly Rect[])[];
+};
+
 export class SkiaRichText {
+  readonly #preparedFind = new WeakMap<object, { find: object; tree: RichFindTree }>();
+  readonly #paragraphCache = new SkiaRichParagraphCache();
+  #cacheContext = "";
   readonly #surface: SkiaRichSurface;
   readonly #owner: RichEditingHost;
   #viewport: Rect;
@@ -179,7 +190,7 @@ export class SkiaRichText {
     readonly ranges: readonly RichTextRange[];
     active: number;
     readonly text: string;
-    tree?: { readonly root: RichTextTreeNode; readonly selections: RichTextTreeSelection[] };
+    tree?: RichFindTree;
   } | null = null;
   #composing = false;
   #pointer: {
@@ -219,6 +230,29 @@ export class SkiaRichText {
         const theme = this.#themeKey();
         try {
           const layout = await this.#prepareLayout(value.root, width, services.color, signal);
+          try {
+            const find = this.#find;
+            if (
+              find &&
+              buildOffsetMap(value.root, {
+                isEmbed: (node) => isRichEmbed(node as RichTextTreeNode),
+              }).text === find.text
+            ) {
+              const selections = this.#treeRanges(value.root, find.ranges);
+              const rects = await Promise.all(
+                selections.map((selection) =>
+                  awaitEditingGeometry(() => layout.treeRanges(selection), signal),
+                ),
+              );
+              this.#preparedFind.set(layout, {
+                find,
+                tree: { root: value.root, selections, rects },
+              });
+            }
+          } catch (error) {
+            layout.dispose();
+            throw error;
+          }
           this.#layoutThemes.set(layout, theme);
           return layout;
         } catch (error) {
@@ -233,6 +267,8 @@ export class SkiaRichText {
       () => services.invalidate(),
       (layout) => {
         this.#presentedTheme = this.#layoutThemes.get(layout) ?? null;
+        const prepared = this.#preparedFind.get(layout);
+        if (prepared && prepared.find === this.#find) this.#find!.tree = prepared.tree;
         queueMicrotask(() => {
           this.#publishSelection();
           this.#publishObjectGeometry();
@@ -666,7 +702,8 @@ export class SkiaRichText {
       const color = this.services.color(
         active ? RICH_TEXT_PAGE_BLOCKS.findActive : RICH_TEXT_PAGE_BLOCKS.findMatch,
       );
-      for (const rect of this.#surface.paintGeometry(() => this.#surface.rangeRects(selection), []))
+      for (const rect of find.tree!.rects?.[index] ??
+        this.#surface.paintGeometry(() => this.#surface.rangeRects(selection), []))
         marks.push(active ? { rect, color, text: foreground } : { rect, color });
     });
     return marks;
@@ -1035,6 +1072,7 @@ export class SkiaRichText {
     this.#geometryInput(() => this.#pointerInput(phase, x, y, shift, time, copy));
   }
 
+  #geometryDepth = 0;
   #geometryQueue: Promise<void> | null = null;
   readonly #geometryLifetime = new AbortController();
   #geometryInput(read: () => void): void {
@@ -1046,6 +1084,8 @@ export class SkiaRichText {
         if (!(error instanceof EditingGeometryPending)) throw error;
       }
     }
+    const started = performance.now();
+    textMeasureTrace("rich-replay-queued", { depth: ++this.#geometryDepth });
     const run = (this.#geometryQueue ?? Promise.resolve()).then(() =>
       awaitEditingGeometry(read, this.#geometryLifetime.signal),
     );
@@ -1054,6 +1094,10 @@ export class SkiaRichText {
         if (!this.#disposed) this.services.emit({ type: "rich-text-error", id: this.id, error });
       })
       .finally(() => {
+        textMeasureTrace("rich-replay", {
+          depth: --this.#geometryDepth,
+          ms: performance.now() - started,
+        });
         if (this.#geometryQueue === settled) this.#geometryQueue = null;
       });
     this.#geometryQueue = settled;
@@ -1560,6 +1604,11 @@ export class SkiaRichText {
     look: RichTextProfileLook = this.services.look,
   ) {
     const { services } = this;
+    const context = `${this.#themeKey()}:${services.text.fontRevision}:${services.text.measurementRevision}`;
+    if (context !== this.#cacheContext) {
+      this.#paragraphCache.dispose();
+      this.#cacheContext = context;
+    }
     return prepareSkiaRichProfile(
       {
         editingLayoutAsync: (...args) =>
@@ -1581,6 +1630,7 @@ export class SkiaRichText {
         },
       },
       look,
+      color === services.color ? this.#paragraphCache : undefined,
     );
   }
 
@@ -1627,6 +1677,7 @@ export class SkiaRichText {
     );
     try {
       this.#check();
+      layout.assertExportable();
       const picture = {
         width: layout.width,
         height: layout.height,
@@ -1908,6 +1959,7 @@ export class SkiaRichText {
     this.#geometryLifetime.abort(this.#retired);
     this.#blink.dispose();
     return this.#surface.dispose().finally(() => {
+      this.#paragraphCache.dispose();
       for (const document of this.#arts.values()) document.delete();
       this.#arts.clear();
       for (const document of this.#pictures.values()) document.delete();

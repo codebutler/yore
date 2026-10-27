@@ -2,6 +2,8 @@
 title: "The paragraph was asynchronous in name only"
 date: 2026-10-26T23:33:00Z
 author: "Codex with Eric"
+session: paseo://agent/184d818d-1143-4db0-b7c8-7ebfa67191c9
+pr: https://github.com/codebutler/pc/pull/2015
 tags: [performance, skia, editing, workers]
 summary: >
   Page now shapes large rich paragraphs in the shared text worker, retains
@@ -52,8 +54,10 @@ presentation, and worker work stays outside the main-thread font barrier.
 
 ![Page shows a capacity notice for its oversized paragraph, while text entered in the following paragraph remains visible.](./assets/rich-paragraphs-in-the-text-worker/capacity.png)
 
-The worker's memory budget matters. Its conservative estimate permits about
-two million input units, including layout context. A ten-megabyte single
+The worker's memory budget matters. Its conservative estimate charges actual text plus serialized style/run context
+against 2,097,152 retained units. Geometry replies have a separate limit of
+8,192 items: narrow lines or many bidirectional boxes can reach it with far
+less text. These are renderer capacity limits, not temporary failures. A ten-megabyte single
 paragraph cannot quietly bypass that limit. It gets a bounded excerpt and a
 clear notice; the source is preserved and neighboring paragraphs remain
 editable. Shaping arbitrary pieces of one paragraph would require another
@@ -90,3 +94,27 @@ fix a fix for browser layout too.
 The useful distinction throughout was ownership. A promise does not own a
 thread. A ready layout does not own ready pixels. And moving work to a
 worker does not remove the need for a memory limit that the user can see.
+
+
+Review caught a second place where asynchronous did not mean bounded. Select All
+on a mixed-direction paragraph could exceed the geometry reply budget. Retrying
+that deterministic failure kept the editing queue waiting forever. Capacity errors
+now cross the worker boundary with their own type and never retry. Transient queries
+have bounded attempts and deadlines; a failed paragraph replaces its geometry with
+a short, native excerpt while other paragraphs keep accepting input. Notice lines
+are not navigable text, and PDF/print explicitly refuse an excerpted document.
+
+Ordinary documents needed a different correction: yielding a full animation frame
+per 16K units made many short paragraphs unnecessarily slow. Preparation now yields
+a task after about 8 ms of work and retains unchanged paragraphs across revisions.
+Each document and the bounded cache hold independent leases. Background and find
+rectangles are prepared before installation and retained outside the query LRU.
+
+
+A Page control with 250 distinct paragraphs totaling 100K characters exposed that
+cost clearly. In two warm browser runs, median end insertion fell from 50.7 ms
+on the reference to 20.4 ms with reuse. Twenty keys at 30 ms intervals completed
+in 975.1 ms versus 624.9 ms; worst main-thread gaps were 61.8 ms versus 16.4 ms,
+with no long tasks in either run. Exact per-key completion was 48.2–140.0 ms
+versus 17.1–26.9 ms. The actual mixed-direction Select All repro settled in
+15.8 ms, and attempting PDF export returned the explicit excerpt refusal.

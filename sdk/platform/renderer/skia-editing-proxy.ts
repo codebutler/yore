@@ -47,12 +47,15 @@ export class EditingGeometryPending {
 }
 /** A worker exhausted its bounded retries; callers may show an explicit excerpt. */
 export class EditingUnavailable extends Error {}
+/** A deterministic limit; another attempt with the same input cannot succeed. */
+export class EditingCapacity extends EditingUnavailable {}
 export async function awaitEditingGeometry<T>(
   read: () => T,
   signal?: AbortSignal,
-  maxWaits = Infinity,
+  maxWaits = 8,
 ): Promise<T> {
   let waits = 0;
+  const deadline = performance.now() + 3000;
   for (;;) {
     if (signal?.aborted) throw signal.reason;
     try {
@@ -61,34 +64,41 @@ export async function awaitEditingGeometry<T>(
       if (!(error instanceof EditingGeometryPending)) throw error;
       if (waits++ >= maxWaits)
         throw new EditingUnavailable("Editor geometry is temporarily unavailable");
-      if (!signal) await error.ready;
-      else
-        await new Promise<void>((resolve, reject) => {
-          if (signal.aborted) {
-            reject(signal.reason);
-            return;
-          }
-          const abort = () => {
-            signal.removeEventListener("abort", abort);
-            reject(signal.reason);
-          };
-          signal.addEventListener("abort", abort, { once: true });
-          void error.ready
-            .then(resolve, reject)
-            .finally(() => signal.removeEventListener("abort", abort));
-        });
+      await new Promise<void>((resolve, reject) => {
+        const finish = (error?: unknown) => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", abort);
+          if (error !== undefined) reject(error);
+          else resolve();
+        };
+        const abort = () => finish(signal!.reason);
+        const timer = setTimeout(
+          () => finish(new EditingUnavailable("Editor geometry timed out")),
+          Math.max(0, deadline - performance.now()),
+        );
+        if (signal?.aborted) {
+          abort();
+          return;
+        }
+        signal?.addEventListener("abort", abort, { once: true });
+        void error.ready.then(
+          () => finish(),
+          (error: unknown) => finish(error),
+        );
+      });
     }
   }
 }
 
-/** One microtask batches all geometry needed by a frame. Failures expire after
- * a bounded backoff and never become synchronous painter exceptions. */
+/** One microtask batches frame geometry. Rich callers bound transient failures
+ * and replace unavailable paragraphs; plain callers retain retryable paint. */
 export function editingProxy(
   metrics: Pick<EditingShape, "width" | "height">,
   query: (calls: readonly EditingQueryCall[]) => Promise<readonly EditingQueryResult[]>,
   draw: EditingShape["draw"],
   retire: () => void,
   paintReady = () => true,
+  maxFailures = Infinity,
 ): EditingShape {
   type Entry = {
     call: EditingQueryCall;
@@ -100,8 +110,9 @@ export function editingProxy(
     queued = new Map<string, Entry>();
   const waiters = new Set<() => void>();
   let disposed = false,
-    scheduled = false,
-    failures = 0;
+    scheduled = false;
+  const failures = new Map<string, number>();
+  let unavailable: EditingUnavailable | undefined;
   const timers = new Map<ReturnType<typeof setTimeout>, () => void>();
   const flush = async () => {
     scheduled = false;
@@ -109,29 +120,55 @@ export function editingProxy(
     queued.clear();
     if (disposed) return;
     try {
-      const values = await query(batch.map(([, entry]) => entry.call));
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      const operation = query(batch.map(([, entry]) => entry.call));
+      const values = await (Number.isFinite(maxFailures)
+        ? Promise.race([
+            operation,
+            new Promise<never>((_, reject) => {
+              timeout = setTimeout(
+                () => reject(new EditingUnavailable("Editor geometry timed out")),
+                500,
+              );
+            }),
+          ]).finally(() => clearTimeout(timeout))
+        : operation);
       if (values.length !== batch.length || values.some((value) => value === undefined))
         throw new Error("Incomplete editor geometry batch");
-      failures = 0;
-      batch.forEach(([, entry], i) => {
+      batch.forEach(([key, entry], i) => {
+        failures.delete(key);
         entry.value = values[i];
         entry.pending = undefined;
         entry.resolve();
       });
-    } catch {
+    } catch (error) {
+      let attempts = 0;
+      for (const [key] of batch) {
+        const count = (failures.get(key) ?? 0) + 1;
+        failures.set(key, count);
+        attempts = Math.max(attempts, count);
+      }
+      while (failures.size > 512) failures.delete(failures.keys().next().value!);
+      if (error instanceof EditingCapacity || attempts >= maxFailures)
+        unavailable =
+          error instanceof EditingUnavailable
+            ? error
+            : new EditingUnavailable("Editor geometry is temporarily unavailable", {
+                cause: error,
+              });
       const retry = () => {
         for (const [key, entry] of batch) {
           if (cache.get(key) === entry) cache.delete(key);
           entry.resolve();
         }
       };
-      if (disposed) return retry();
+      if (disposed || unavailable) return retry();
       const timer = setTimeout(
         () => {
           timers.delete(timer);
           retry();
         },
-        Math.min(1000, 50 * 2 ** Math.min(failures++, 5)),
+        Math.min(1000, 50 * 2 ** Math.min(attempts - 1, 5)),
       );
       timers.set(timer, retry);
     }
@@ -141,6 +178,7 @@ export function editingProxy(
     args: readonly number[],
   ): ReturnType<EditingShape[K]> => {
     if (disposed) throw new Error("Editing layout is disposed");
+    if (unavailable) throw unavailable;
     const key = JSON.stringify([method, args]);
     let entry = cache.get(key);
     if (!entry) {
@@ -196,6 +234,7 @@ export function editingProxy(
       timers.clear();
       for (const resolve of waiters) resolve();
       waiters.clear();
+      failures.clear();
       cache.clear();
       queued.clear();
       retire();

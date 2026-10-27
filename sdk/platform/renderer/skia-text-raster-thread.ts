@@ -1,3 +1,4 @@
+import { EditingCapacity } from "./skia-editing-proxy.ts";
 import type { EditingQuery, EditingQueryCall, EditingQueryResult } from "./skia-editing-proxy.ts";
 import { createModuleWorker } from "../make-worker.ts";
 import {
@@ -141,6 +142,7 @@ export class SkiaTextRasterThread {
           | readonly EditingQueryResult[];
         error?: string;
         fatal?: boolean;
+        capacity?: boolean;
       }>) => {
         if (this.#worker !== worker) return;
         const pending = this.#pending.get(data.id);
@@ -152,7 +154,7 @@ export class SkiaTextRasterThread {
           }
           this.#pending.delete(data.id);
           pending.release();
-          pending.reject(new Error(data.error));
+          pending.reject(data.capacity ? new EditingCapacity(data.error) : new Error(data.error));
           return;
         }
         const result = data.result;

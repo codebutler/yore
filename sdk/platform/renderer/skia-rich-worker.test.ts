@@ -8,12 +8,12 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaTextRaster, type RasterParagraphInput } from "./skia-text-raster.ts";
 import type { TextRasterRequest } from "./skia-text-raster-thread.ts";
 import type { SkiaApi } from "./skia-api.ts";
-import { awaitEditingGeometry } from "./skia-editing-proxy.ts";
+import { awaitEditingGeometry, EditingCapacity } from "./skia-editing-proxy.ts";
 import { prepareSkiaRichProfile } from "./skia-rich-profile.ts";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 import { SkiaRichPresentation } from "./skia-rich-presentation.ts";
-import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
+import { SkiaRichParagraph, SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
 import { SkiaRichSurface } from "./skia-rich-surface.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 
@@ -33,6 +33,7 @@ function harness() {
     maxBatch = 0,
     fail = false,
     failQuery = false,
+    failRanges = false,
     delay = 0,
     mainUnits = 0;
   const shaped: string[] = [];
@@ -57,7 +58,8 @@ function harness() {
               queries++;
               maxBatch = Math.max(maxBatch, data.calls.length);
               if (data.input) inputs.set(data.layoutId, data.input);
-              if (failQuery) throw new Error("geometry failed");
+              if (failQuery || (failRanges && data.calls.some((call) => call.method === "ranges")))
+                throw new Error("geometry failed");
             }
             const result =
               data.type === "measure"
@@ -69,7 +71,13 @@ function harness() {
                   : raster.raster(data.input, data.tile, data.selection);
             worker.onmessage?.({ data: structuredClone({ id: data.id, result }) });
           } catch (error) {
-            worker.onmessage?.({ data: { id: data.id, error: String(error) } });
+            worker.onmessage?.({
+              data: {
+                id: data.id,
+                error: String(error),
+                capacity: error instanceof EditingCapacity,
+              },
+            });
           }
         }, delay);
       },
@@ -128,6 +136,9 @@ function harness() {
     },
     set delay(value: number) {
       delay = value;
+    },
+    set failRanges(value: boolean) {
+      failRanges = value;
     },
     set failQuery(value: boolean) {
       failQuery = value;
@@ -306,7 +317,7 @@ test("rich geometry responses are bounded and unexpected host failures are not c
   const h = harness();
   const layout = await h.prepare(`<p style="font-size:300px">${"x ".repeat(20000)}</p>`);
   try {
-    expect(h.shaped.some((value) => value.includes("temporarily unavailable"))).toBe(true);
+    expect(h.shaped.some((value) => value.includes("exceeds display capacity"))).toBe(true);
     expect(h.counts.mainUnits).toBeLessThan(1024);
   } finally {
     layout.dispose();
@@ -372,4 +383,132 @@ test("failed rich shaping retries three times then shows an excerpt; cancellatio
   await h.text.layoutsSettled();
   await Bun.sleep(30);
   h.dispose();
+});
+
+test("capacity selection settles with an excerpt, navigation escapes, and export refuses missing content", async () => {
+  const h = harness();
+  const layout = await h.prepare(`<p>${"abc אבג ".repeat(5000)}</p><p>Other</p>`);
+  const presentation = new SkiaRichPresentation(async () => layout);
+  try {
+    const started = performance.now();
+    const install = await presentation.prepare(
+      {
+        revision: 1,
+        root: h.root("<p>unused</p>"),
+        selection: { anchor: { path: [0, 0], offset: 0 }, focus: { path: [1, 0], offset: 3 } },
+      },
+      new AbortController().signal,
+    );
+    install();
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(h.shaped.some((value) => value.includes("exceeds display capacity"))).toBe(true);
+    const queries = h.counts.queries;
+    await Bun.sleep(60);
+    expect(h.counts.queries).toBe(queries);
+    expect(() => layout.assertExportable()).toThrow("paragraph 1");
+    let point = { path: [0, 0], offset: 0 },
+      affinity: -1 | 1 = 1;
+    for (let i = 0; i < 20 && point.path[0] === 0; i++) {
+      const next = layout.treeVertical(point, 1, undefined, affinity);
+      point = { path: [...next.point.path], offset: next.point.offset };
+      affinity = next.affinity;
+    }
+    expect(point.path[0]).toBe(1);
+    expect(layout.treeCaret({ path: [1, 0], offset: 4 }).height).toBeGreaterThan(0);
+  } finally {
+    await presentation.dispose();
+    h.dispose();
+  }
+});
+
+test("permanent line/run capacity failures do not retry and use capacity wording", async () => {
+  const h = harness();
+  try {
+    for (const html of [
+      `<p>${"abcd ".repeat(80000)}</p>`,
+      `<p>${"<b>ab</b> cd ".repeat(15000)}</p>`,
+    ]) {
+      const measures = h.counts.measures;
+      const layout = await h.prepare(html);
+      expect(h.counts.measures - measures).toBe(1);
+      expect(() => layout.assertExportable()).toThrow("excerpt");
+      layout.dispose();
+    }
+    expect(h.shaped.filter((value) => value.includes("exceeds display capacity")).length).toBe(2);
+    expect(h.shaped.some((value) => value.includes("temporarily unavailable"))).toBe(false);
+  } finally {
+    h.dispose();
+  }
+});
+
+test("persistent selection failure settles and the next presentation still installs", async () => {
+  const h = harness();
+  const layout = await h.prepare(`<p>${"abcd ".repeat(20000)}</p><p>Other</p>`);
+  h.failRanges = true;
+  const layouts = [layout, await h.prepare("<p>Next input</p>")];
+  const presentation = new SkiaRichPresentation(async () => layouts.shift()!);
+  try {
+    const install = await presentation.prepare(
+      {
+        revision: 1,
+        root: h.root("<p>unused</p>"),
+        selection: { anchor: { path: [0, 0], offset: 0 }, focus: { path: [1, 0], offset: 3 } },
+      },
+      new AbortController().signal,
+    );
+    install();
+    expect(h.shaped.some((value) => value.includes("temporarily unavailable"))).toBe(true);
+    expect(presentation.view?.revision).toBe(1);
+    const next = await presentation.prepare(
+      {
+        revision: 2,
+        root: h.root("<p>Next input</p>"),
+        selection: { anchor: { path: [0, 0], offset: 1 }, focus: { path: [0, 0], offset: 1 } },
+      },
+      new AbortController().signal,
+    );
+    next();
+    expect(presentation.view?.revision).toBe(2);
+  } finally {
+    await presentation.dispose();
+    h.dispose();
+  }
+});
+
+test("background geometry is ready on the first paint and unchanged paragraphs share owned layouts", async () => {
+  const h = harness();
+  const cache = new SkiaRichParagraphCache();
+  const prepare = (html: string) =>
+    prepareSkiaRichProfile(
+      h.service,
+      h.root(html),
+      320,
+      { color: () => kit.BLACK, icon: () => {} },
+      new AbortController().signal,
+      undefined,
+      undefined,
+      cache,
+    );
+  const html = `<p><span style="background-color:#ff0">${"abcd ".repeat(20000)}</span></p><p>Other</p>`;
+  const first = await prepare(html);
+  const count = h.counts.measures;
+  const second = await prepare(html.replace("Other", "Changed"));
+  first.dispose();
+  const surface = kit.MakeSurface(320, 200)!;
+  try {
+    expect(h.counts.measures).toBe(count);
+    expect(() =>
+      second.drawBackground(kit, surface.getCanvas(), 0, 0, { top: 0, bottom: 200 }),
+    ).not.toThrow();
+    expect(
+      await awaitEditingGeometry(() => second.treeCaret({ path: [0, 0, 0], offset: 99999 })),
+    ).toBeDefined();
+    cache.dispose();
+    expect(second.treeCaret({ path: [1, 0], offset: 4 }).height).toBeGreaterThan(0);
+  } finally {
+    surface.dispose();
+    second.dispose();
+    cache.dispose();
+    h.dispose();
+  }
 });

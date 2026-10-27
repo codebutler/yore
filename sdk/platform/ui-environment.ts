@@ -106,6 +106,11 @@ export class UiEnvironment {
     return this.#hostServices ?? NO_HOST_SERVICES;
   }
 
+  /** Whether the host has attached its services yet. */
+  get hasHostServices(): boolean {
+    return this.#hostServices !== null;
+  }
+
   /** Attach the host's services, once, before anything is mounted (a widget
    *  mounted earlier would have resolved none). The set is copied, so the
    *  caller cannot change it afterwards. */

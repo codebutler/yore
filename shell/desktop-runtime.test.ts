@@ -21,12 +21,23 @@ import { testHostPlatform } from "./test-host-platform.ts";
 import { shortcutPlatform } from "../sdk/gui/shortcuts.ts";
 import { openLink } from "../sdk/platform/link-opener.ts";
 import { faultFromError } from "../sdk/platform/lifecycle.ts";
+import { hostServicesOf, type UiHostServices } from "../sdk/gui/internal/host-services.ts";
+import { bindTestStorage } from "../sdk/platform/storage-test-fixture.ts";
+import {
+  provideEngineSession,
+  type EngineSessionFactory,
+} from "../sdk/gui/internal/engine-sessions.ts";
+import { setFileSource } from "../sdk/gui/internal/file-source.ts";
+import { Window } from "../sdk/gui/internal/widgets/window.ts";
 
-async function fixture() {
+async function fixture(hostServices?: UiHostServices | null) {
   const directory = await mkdtemp(join(tmpdir(), "yore-desktop-owner-"));
   const vfs = createNativeVfs({ rootDirectory: directory, catalog: {} });
   await vfs.init();
-  const host = recordingEnvironment();
+  const host =
+    hostServices === undefined
+      ? recordingEnvironment()
+      : recordingEnvironment(320, true, { host: hostServices });
   return {
     host,
     options: {
@@ -204,6 +215,73 @@ test("every host's runtime installs the boot policy from its platform values, an
     expect(() => toExternalLink("help://wren")).toThrow("Portable link base is not bound");
   } finally {
     console.warn = warn;
+    await f.dispose();
+  }
+});
+
+test("the desktop attaches its host services to an environment that has none", async () => {
+  const f = await fixture(null);
+  const values = new Map<string, string>([["yore-splitter.mail", "240"]]);
+  const releaseStorage = bindTestStorage(values);
+  const owner = await createDesktopRuntime(f.options);
+  try {
+    const services = hostServicesOf(f.host.environment);
+    expect(Object.keys(services).sort()).toEqual([
+      "dockFloat",
+      "files",
+      "sessions",
+      "widgetState",
+      "windows",
+    ]);
+    // Widget state is the page's storage, under the widgets' own keys.
+    expect(services.widgetState!.read("yore-splitter.mail")).toBe("240");
+    services.widgetState!.write("yore-dock.burst", "saved");
+    expect(values.get("yore-dock.burst")).toBe("saved");
+    services.widgetState!.write("yore-dock.burst", null);
+    expect(values.has("yore-dock.burst")).toBe(false);
+    // Delegates look up what is installed when they are called, not when
+    // they were attached: an engine registered later is found.
+    expect(services.sessions!.engine("test-engine")).toBeNull();
+    const factory = { start: async () => ({}) } as unknown as EngineSessionFactory;
+    const unregister = provideEngineSession("test-engine", factory);
+    try {
+      expect(services.sessions!.engine("test-engine")).toBe(factory);
+    } finally {
+      unregister();
+    }
+    expect(services.sessions!.pdf()).toBeNull();
+    setFileSource({ list: async () => [], url: async (path) => `blob:${path}` });
+    try {
+      expect(await services.files!.fileUrl("/Home/a.png")).toBe("blob:/Home/a.png");
+    } finally {
+      setFileSource(null);
+    }
+  } finally {
+    await owner.dispose();
+    releaseStorage();
+    await f.dispose();
+  }
+  // Storage gone: widget state reads nothing and drops writes, without throwing.
+  const services = hostServicesOf(f.host.environment);
+  expect(services.widgetState!.read("yore-splitter.mail")).toBeNull();
+  expect(() => services.widgetState!.write("yore-splitter.mail", "1")).not.toThrow();
+  // Windows go to the presenter the runtime installs; with the runtime gone
+  // there is none, and presenting says so.
+  const win = new Window();
+  expect(() =>
+    services.windows!.present(win, { owner: null, title: "x", bodySize: null, position: null }),
+  ).toThrow("there is no desktop");
+  win.dispose();
+});
+
+test("an environment whose host attached its own services keeps them", async () => {
+  const f = await fixture();
+  const before = hostServicesOf(f.host.environment);
+  const owner = await createDesktopRuntime(f.options);
+  try {
+    expect(hostServicesOf(f.host.environment)).toBe(before);
+  } finally {
+    await owner.dispose();
     await f.dispose();
   }
 });

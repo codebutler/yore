@@ -6,6 +6,7 @@ import type {
   PaintRecipe,
   PaintRefinementState,
   PaintState,
+  PreviewState,
   ThemeColor,
   WidgetKind,
   WidgetState,
@@ -27,7 +28,14 @@ export const ICON_LAYOUT_DEFAULTS = {
   shrink: 0,
 } as const satisfies LayoutState;
 
+/** The latched look of a button held down, selected or with its menu open. */
+const LATCHED_LOOK = {
+  background: { token: "accent", opacity: 0.22 },
+  border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
+} as const satisfies PaintRefinementState;
+
 export const BUTTON_DEFAULTS = {
+  washStates: true,
   layout: {
     boxSizing: "border-box",
     align: "center",
@@ -55,14 +63,27 @@ export const BUTTON_DEFAULTS = {
       },
     },
   },
+  // A button held down or marked selected shows it latched (the tool
+  // button's look), so a program that only sets the state gets a visible one.
+  semanticPressed: LATCHED_LOOK,
+  semanticSelected: LATCHED_LOOK,
   // Disabled controls still receive hover observations; activation is rejected by input policy.
   disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
-} as const satisfies { layout: LayoutState; paint: PaintState; disabled: PaintState };
+} as const satisfies {
+  washStates: true;
+  layout: LayoutState;
+  paint: PaintState;
+  semanticPressed: PaintRefinementState;
+  semanticSelected: PaintRefinementState;
+  disabled: PaintState;
+};
 
 export interface WidgetRecipeDefaults {
   readonly layout: LayoutState;
   readonly paint: PaintState;
   readonly disabled?: PaintState;
+  /** Its state backgrounds wash over an authored background instead of losing to it. */
+  readonly washStates?: true;
   /** Any focus, pointer or keyboard (`:focus`): a text field's ring. */
   readonly focused?: PaintRefinementState;
   /** Focus anywhere inside (`:focus-within`). */
@@ -105,6 +126,7 @@ export const TOOLBAR_DEFAULTS = {
 } as const satisfies WidgetRecipeDefaults;
 
 export const TOOL_BUTTON_DEFAULTS = {
+  washStates: true,
   layout: {
     boxSizing: "border-box",
     mode: "row",
@@ -135,21 +157,16 @@ export const TOOL_BUTTON_DEFAULTS = {
       pressed: { background: { token: "accent", opacity: 0.2 } },
     },
   },
-  semanticPressed: {
-    background: { token: "accent", opacity: 0.22 },
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
-  },
+  semanticPressed: LATCHED_LOOK,
   disabled: { opacity: 0.4, cursor: "default", pointerEvents: "auto" },
-  menuOpen: {
-    background: { token: "accent", opacity: 0.22 },
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
-  },
+  menuOpen: LATCHED_LOOK,
   disabledDirectIcon: {
     // Keep the borderless icon face clear while dimming its glyph.
     background: { rgb: [0, 0, 0], opacity: 0 },
     linearGradient: undefined,
     repeatingLinearGradient: undefined,
     radialGradient: undefined,
+    overlay: undefined,
   },
 } as const satisfies WidgetRecipeDefaults;
 
@@ -193,6 +210,7 @@ export function drawsMenuCaret(
 }
 
 export const TINT_BUTTON_DEFAULTS = {
+  washStates: true,
   layout: {
     boxSizing: "border-box",
     align: "center",
@@ -1007,8 +1025,18 @@ export function widgetPaintContext(
     firstSibling: relations.firstSibling,
     lastSibling: relations.lastSibling,
     directIconChild: state.paint.recipe === "tool-button" && relations.iconChild,
+    ...PREVIEW_CONTEXT[state.paint.previewState ?? "none"],
   };
 }
+
+/** The flags a forced preview state sets, over what the renderer observed. */
+const PREVIEW_CONTEXT: Record<PreviewState | "none", WidgetPaintContext> = {
+  none: {},
+  hover: { hovered: true },
+  pressed: { hovered: true, pressed: true },
+  selected: { selected: true, semanticSelected: true },
+  focus: { focused: true, focusVisible: true },
+};
 
 // An explicitly cleared authored field reveals the recipe beneath it, just as
 // removing an inline declaration does in the DOM renderer.
@@ -1057,7 +1085,13 @@ export function resolveWidgetStyle(
         ...(underlineColor === undefined ? {} : { underlineColor }),
       },
     };
+    // A state that chooses a new fill replaces any wash laid over the old one.
+    if (other.background !== undefined && other.overlay === undefined) {
+      const { overlay: _replaced, ...rest } = resolvedPaint;
+      resolvedPaint = rest;
+    }
   };
+  const backgroundBeforeStates = resolvedPaint.background;
   if (context.enabled !== false) {
     if (context.hovered) apply(defaults?.paint.states?.hover);
     if (context.pressed) apply(defaults?.paint.states?.pressed);
@@ -1075,6 +1109,15 @@ export function resolveWidgetStyle(
   if (context.lastSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.lastSibling };
   if (context.firstSibling === false)
     resolvedPaint = { ...resolvedPaint, ...defaults?.nonFirstSibling };
+  // A recipe that washes: its state backgrounds paint over an authored
+  // background (as `overlay`) instead of being outranked by it.
+  if (
+    defaults?.washStates &&
+    paint.background !== undefined &&
+    resolvedPaint.background !== backgroundBeforeStates
+  ) {
+    resolvedPaint = { ...resolvedPaint, overlay: resolvedPaint.background };
+  }
   // Authored static values outrank recipe pseudo-classes (DOM inline styles).
   resolvedPaint = {
     ...resolvedPaint,

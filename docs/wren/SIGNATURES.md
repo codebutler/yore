@@ -229,6 +229,8 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 - `static new(_)` (Wren) — `new(document as StyledDocument)`. A view of a document (none: empty until `document`).
 - `markdown` (Wren) — `markdown as String`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
 - `markdown=(_)` (Wren) — `markdown=(value as String)`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
+- `virtualizeIn()` → `gui/content.MarkdownView.virtualizeIn` — `virtualizeIn()`. Window top-level blocks in an owning scroll viewport. The scroller must wrap this view and be the only vertical scroller between them. Pass null to detach; a detached view returns to full document layout. Offscreen blocks are absent from native selection/copy and browser Find. Short documents and float/embed layouts retain the full document tree.
+- `virtualizeIn(_)` → `gui/content.MarkdownView.virtualizeIn` — `virtualizeIn(scroller as Widget)`. Window top-level blocks in an owning scroll viewport. The scroller must wrap this view and be the only vertical scroller between them. Pass null to detach; a detached view returns to full document layout. Offscreen blocks are absent from native selection/copy and browser Find. Short documents and float/embed layouts retain the full document tree.
 - `document(_)` → `gui/content.MarkdownView.document` — `document(document as StyledDocument)`. The document to show.
 - `markdown(_)` → `gui/content.MarkdownView.markdown` — `markdown(text as String)`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
 - `getMarkdown()` → `gui/content.MarkdownView.getMarkdown` — `getMarkdown() as String`. The Markdown text given to `markdown` ("" once a document is given instead).
@@ -950,6 +952,7 @@ One item on a design surface: where it is and how it may be edited.
 - `container` — `container as Bool or Null`. Items can be drawn into this one and dropped onto it (a frame).
 - `flow` — `flow as DesignFlow or Null`. A container whose children FLOW (a row or column box) instead of sitting at their x/y. Needs `container`.
 - `sizing` — `sizing as DesignSizing or Null`. How each axis is sized (sdk/gui/sizing.ts): Fixed uses width/height; Hug is the content's size, measured; Fill takes its flow container's space (a share along the flow, stretched across it). A positioned item that Fills has its stretched rectangle as width/height already — its host keeps the margins. Absent = Fixed on both axes.
+- `span` — `span as Num or Null`. How many columns it spans in a grid flow container (whole, at least 1; anything else is one). Ignored outside a grid.
 - `x` — `x as Num`. The left edge.
 - `y` — `y as Num`. The top edge.
 - `width` — `width as Num`. The width, in pixels.
@@ -992,6 +995,7 @@ A flow container's layout — the toolkit's row/column box, closed.
 
 - `direction` — `direction as "row" or "column" or "grid"`. Children side by side (`row`), stacked (`column`) or in `columns` equal columns (`grid`).
 - `columns` — `columns as Num or Null`. A grid's column count.
+- `rowSizes` — `rowSizes as String or Null`. A grid's Row Sizes: whitespace-separated shares ("1 1 2" is three rows, the last twice as tall); absent for rows sized by content.
 - `gap` — `gap as Num`. The space between children, in pixels.
 - `padding` — `padding as Num`. The space inside the container's edge, in pixels.
 - `justify` — `justify as "start" or "center" or "end" or "between" or "around"`. Where the children sit along the flow.
@@ -1548,9 +1552,35 @@ Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the
 - `static AUTO_VIRTUAL_ROWS` (Wren) — `AUTO_VIRTUAL_ROWS = 400`. Above this many rows a list of default rows windows itself.
 - `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
 
+## ColumnBrowser (class is Widget, import "gui/lists")
+
+Miller columns: a row of lists, each the contents of the branch picked in the list before it. The program sets the stack with `columns`, marks what is chosen with `selectedItems`, and hears presses (`onItemPress`). The branches on the way to the last column stay highlighted.
+
+- `static new()` (Wren) — `new()`. An empty browser.
+- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `focusedItem` (Wren) — `focusedItem as String or Null`. The entry the arrow keys move from (null: none yet).
+- `focusedItem=(_)` (Wren) — `focusedItem=(value as String)`. The entry the arrow keys move from (null: none yet).
+- `columnWidth(_)` → `gui/lists.ColumnBrowser.columnWidth` — `columnWidth(px as Num)`. The width of every column (200 by default).
+- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `getColumns()` → `gui/lists.ColumnBrowser.getColumns` — `getColumns() as List(of ColumnBrowserColumn)`. The stack of columns.
+- `selectedItems(_)` → `gui/lists.ColumnBrowser.selectedItems` — `selectedItems(ids as List(of String))`. Marks the chosen entries (highlighted, like the open branches).
+- `focusedItem()` → `gui/lists.ColumnBrowser.focusedItem` — `focusedItem()`. The entry the arrow keys move from (null: none yet).
+- `focusedItem(_)` → `gui/lists.ColumnBrowser.focusedItem` — `focusedItem(id as String)`. The entry the arrow keys move from (null: none yet).
+- `getFocusedItem()` → `gui/lists.ColumnBrowser.getFocusedItem` — `getFocusedItem() as String or Null`. The entry the arrow keys move from.
+- `handleKey(_)` → `gui/lists.ColumnBrowser.handleKey` — `handleKey(input as IconGridKeyInput) as Bool`. Moves with an arrow key from the focused entry: Up and Down within its column, Right into the column it opened, Left back to its branch. True when the key was one the browser uses.
+- `revealItem(_)` → `gui/lists.ColumnBrowser.revealItem` — `revealItem(id as String)`. Scrolls an entry's row into view.
+- `itemWidget(_)` → `gui/lists.ColumnBrowser.itemWidget` — `itemWidget(id as String) as Widget or Null`. The row showing an entry, once built (a program wires file drags on it).
+- `columnWidget(_)` → `gui/lists.ColumnBrowser.columnWidget` — `columnWidget(id as String) as Widget or Null`. The column showing a branch (a program makes it a drop target).
+- `onRowNeeded(_)` → `gui/lists.ColumnBrowser.onRowNeeded` — `onRowNeeded(fn as Fn(ColumnBrowserRowRequest))`. Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label.
+- `onItemPress(_)` → `gui/lists.ColumnBrowser.onItemPress` — `onItemPress(fn as Fn(ColumnBrowserItemPress))`. The user pressed an entry (`e.clickCount` 2 for a double-click).
+- `onColumnPress(_)` → `gui/lists.ColumnBrowser.onColumnPress` — `onColumnPress(fn as Fn(ColumnBrowserColumnPressEvent))`. The user pressed a column's empty space: the id of its branch.
+- `onContextMenu(_)` → `gui/lists.ColumnBrowser.onContextMenu` — `onContextMenu(fn as Fn(ColumnBrowserContext))`. The user right-clicked an entry, a column or past the last column.
+- `onFocusRequest(_)` → `gui/lists.ColumnBrowser.onFocusRequest` — `onFocusRequest(fn as Fn(ColumnBrowserFocusRequestEvent))`. An arrow key moved to an entry (`handleKey`); the program focuses it.
+
 ## DataTable (class is Widget, import "gui/lists")
 
-A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.
+A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting. Past 400 rows only the rows near the view exist (`rowWidget` and `onRowBuilt` cover those), so a printed long table shows only them.
 
 - `static new()` (Wren) — `new()`. Makes an empty table (no columns, no rows).
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
@@ -1640,6 +1670,7 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `fileTile(_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
 - `fileTile(_,_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions, glyph as String or GlyphComposite) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
 - `tileWidget(_)` → `gui/lists.IconGrid.tileWidget` — `tileWidget(id as String) as Widget or Null`. The tile (the box around its content) with this id, if there is one.
+- `revealTile(_)` → `gui/lists.IconGrid.revealTile` — `revealTile(id as String) as Bool`. Brings an item into view before acting on its content (for example, inline rename).
 - `value(_)` → `gui/lists.IconGrid.value` — `value(ids as List(of String))`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
 - `selectedIds()` → `gui/lists.IconGrid.selectedIds` — `selectedIds() as List(of String)`. The selected tiles' ids, in the order they were added.
 - `handleKey(_)` → `gui/lists.IconGrid.handleKey` — `handleKey(input as IconGridKeyInput) as Bool`. Moves the selection with an arrow key to the nearest tile that way; true when the key was one the grid uses.
@@ -1647,6 +1678,7 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `empty(_)` → `gui/lists.IconGrid.empty` — `empty(text as String)`. The note shown while it has no tiles ("" shows none).
 - `getEmpty()` → `gui/lists.IconGrid.getEmpty` — `getEmpty() as String`. The note shown while it has no tiles.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tiles (see `empty`).
+- `onTileNeeded(_)` → `gui/lists.IconGrid.onTileNeeded` — `onTileNeeded(fn as Fn(IconGridTileNeededEvent))`. Runs whenever a tile wrapper is created, including after a virtual row returns.
 - `onSelectionChange(_)` → `gui/lists.IconGrid.onSelectionChange` — `onSelectionChange(fn as Fn(IconGridSelectionChangeEvent))`. The user changed the selection (click, marquee or keys): the selected ids.
 - `onOpen(_)` → `gui/lists.IconGrid.onOpen` — `onOpen(fn as Fn(IconGridOpenEvent))`. A tile was opened: double-clicked, or tapped on a touch screen.
 - `onTileContextMenu(_)` → `gui/lists.IconGrid.onTileContextMenu` — `onTileContextMenu(fn as Fn(IconGridTileContext))`. A tile was right-clicked (it is selected first).
@@ -1673,6 +1705,8 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `selectedOption` (Wren) — `selectedOption as String or Null`. Selects an option by its text (null for none).
 - `selectedOption=(_)` (Wren) — `selectedOption=(value as String)`. Selects an option by its text (null for none).
 - `rows(_)` → `gui/lists.ListView.rows` — `rows(value as List(of ListViewItem))`. Replaces the rows: items the default row draws.
+- `keys(_)` → `gui/lists.ListView.keys` — `keys(values as List(of String))`. Replaces the list by string keys for a program that fills visible rows with `onRowNeeded`. A parallel version string changes when the program's data for a row changes, so that row is requested again. The two string lists cross a scripting bridge in one call instead of one item map per row.
+- `keys(_,_)` → `gui/lists.ListView.keys` — `keys(values as List(of String), versions as List(of String))`. Replaces the list by string keys for a program that fills visible rows with `onRowNeeded`. A parallel version string changes when the program's data for a row changes, so that row is requested again. The two string lists cross a scripting bridge in one call instead of one item map per row.
 - `getRows()` → `gui/lists.ListView.getRows` — `getRows() as List(of ListViewItem)`. The rows' items.
 - `bindRows(_)` (Wren) — `bindRows(signal as Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem)))`. `rows()` that follows a signal.
 - `keyAt(_)` → `gui/lists.ListView.keyAt` — `keyAt(index as Num) as String or Num or Null`. The key of the item at `index`.
@@ -1782,7 +1816,7 @@ A drop-down list: the user picks one of its entries. Its entries are values with
 
 ## Tree (class is Widget, import "gui/lists")
 
-A tree of rows: branches open and close, one row (or, with `multiSelect`, several) is selected, and the keyboard walks the visible rows. Rows are `TreeNode` values; the selection and what is open are the program's, shown with `value`/`values` and `expanded`.
+A tree of rows: branches open and close, one row (or, with `multiSelect`, several) is selected, and the keyboard walks the visible rows. Rows are `TreeNode` values; the selection and what is open are the program's, shown with `value`/`values` and `expanded`. Past 400 rows shown, only the rows near the view exist, so a printed long tree shows only them.
 
 - `static new()` (Wren) — `new()`. An empty tree.
 - `empty` (Wren) — `empty as String`. The note shown while it has no items ("" shows none).
@@ -1868,6 +1902,47 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/lists.Sidebar.onChange` — `onChange(fn as Fn(SidebarChangeEvent))`. Runs when the user picks a row — the one already picked included — with its id.
 - `onItemContextMenu(_)` → `gui/lists.Sidebar.onItemContextMenu` — `onItemContextMenu(fn as Fn(SidebarItemContext))`. Runs when a row is right-clicked, with its id and where.
+
+## ColumnBrowserColumn (value, import "gui/lists")
+
+One column: the contents of a branch.
+
+- `id` — `id as String`. The branch it shows: the id of an item in the column before it (the first column's is the root's).
+- `label` — `label as String`. What it is called, for accessibility.
+- `items` — `items as List(of ColumnBrowserItem)`. Its entries, in order. Passing the same list again keeps its rows.
+- `error` — `error as String or Null`. Shown instead of the items when the column could not be listed.
+
+## ColumnBrowserRowRequest (value, import "gui/lists")
+
+A row the browser asks its program to fill (`onRowNeeded`).
+
+- `column` — `column as String`. The column it is in.
+- `item` — `item as ColumnBrowserItem`. The entry it shows.
+- `index` — `index as Num`. Where it is in its column.
+- `row` — `row as ListViewRow`. The row to fill: content with `child`, a glyph with `leading`.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColumnBrowserItemPress (value, import "gui/lists")
+
+A press on an entry.
+
+- `column` — `column as String`. The column it is in.
+- `id` — `id as String`. The entry's id.
+- `clickCount` — `clickCount as Num`. 1 for a click, 2 for a double-click.
+- `shift` — `shift as Bool`. Shift was held.
+- `ctrl` — `ctrl as Bool`. Control was held.
+- `meta` — `meta as Bool`. Command (macOS) or Windows key was held.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColumnBrowserContext (value, import "gui/lists")
+
+A right-click on an entry, a column, or the strip past the last column.
+
+- `column` — `column as String or Null`. The column (null past the last one).
+- `id` — `id as String or Null`. The entry (null on a column's empty space).
+- `x` — `x as Num`. Its x.
+- `y` — `y as Num`. Its y.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DataTableRowClick (value, import "gui/lists")
 
@@ -1988,6 +2063,30 @@ Where a sidebar row was right-clicked: its id and the pointer's position.
 - `clientY` — `clientY as Num`. The pointer's y on the page.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## ColumnBrowserItem (value, import "gui/lists")
+
+One entry in a column.
+
+- `id` — `id as String`. What tells it apart; unique across the browser (a path).
+- `label` — `label as String`. The row's text.
+- `branch` — `branch as Bool or Null`. It opens a column of its own (a folder): its row ends in a chevron.
+- `landable` — `landable as Bool or Null`. The arrow keys may land on it (true unless false).
+- `muted` — `muted as Bool or Null`. Dims the row (an entry that cannot be chosen).
+
+## ColumnBrowserColumnPressEvent (value, import "gui/lists")
+
+What a ColumnBrowser's ColumnPress event carries.
+
+- `column` — `column as String`. The user pressed a column's empty space: the id of its branch.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColumnBrowserFocusRequestEvent (value, import "gui/lists")
+
+What a ColumnBrowser's FocusRequest event carries.
+
+- `id` — `id as String`. An arrow key moved to an entry (`handleKey`); the program focuses it.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DataTableRowDblClickEvent (value, import "gui/lists")
 
 What a DataTable's RowDblClick event carries.
@@ -2028,6 +2127,14 @@ What a FileList's Load event carries.
 What a FolderList's Change event carries.
 
 - `folder` — `folder as String`. The user opened a folder (double-clicked its row): the open folder now.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridTileNeededEvent (value, import "gui/lists")
+
+What a IconGrid's TileNeeded event carries.
+
+- `id` — `id as String`. Runs whenever a tile wrapper is created, including after a virtual row returns.
+- `tile` — `tile as Widget`. Runs whenever a tile wrapper is created, including after a virtual row returns.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## IconGridSelectionChangeEvent (value, import "gui/lists")
@@ -2800,6 +2907,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `text=(_)` (Wren) — `text=(value as String or Run or List(of String or Run) or Signal(of String or Run or List(of String or Run)) or Computed(of String or Run or List(of String or Run)) or (Fn() as String or Run or List(of String or Run)))`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `tooltip` (Wren) — `tooltip as String`. Sets the text shown when the pointer rests on the widget.
 - `tooltip=(_)` (Wren) — `tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text shown when the pointer rests on the widget.
+- `ariaLabel` (Wren) — `ariaLabel as String`. Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).
+- `ariaLabel=(_)` (Wren) — `ariaLabel=(value as String)`. Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).
 - `items` (Wren) — `items as "start" or "center" or "end" or "stretch" or "baseline"`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `items=(_)` (Wren) — `items=(value as "start" or "center" or "end" or "stretch" or "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `justify` (Wren) — `justify as "start" or "center" or "end" or "between" or "around"`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
@@ -2816,8 +2925,14 @@ The base of every widget: its text, children, layout, colours and input events.
 - `gap=(_)` (Wren) — `gap=(value as Num)`. Sets the space between the children, in pixels.
 - `padding` (Wren) — `padding as Num`. Sets the padding on all four sides, in pixels (the same as p).
 - `padding=(_)` (Wren) — `padding=(value as Num)`. Sets the padding on all four sides, in pixels (the same as p).
+- `padX` (Wren) — `padX as Num`. Sets the padding on the left and right, in pixels.
+- `padX=(_)` (Wren) — `padX=(value as Num)`. Sets the padding on the left and right, in pixels.
+- `padY` (Wren) — `padY as Num`. Sets the padding on the top and bottom, in pixels.
+- `padY=(_)` (Wren) — `padY=(value as Num)`. Sets the padding on the top and bottom, in pixels.
 - `verticalAlignment` (Wren) — `verticalAlignment as "top" or "middle" or "bottom"`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `verticalAlignment=(_)` (Wren) — `verticalAlignment=(value as "top" or "middle" or "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `rounded` (Wren) — `rounded as Num`. Rounds the widget's corners, by a radius in pixels.
+- `rounded=(_)` (Wren) — `rounded=(value as Num)`. Rounds the widget's corners, by a radius in pixels.
 - `font` (Wren) — `font as String or Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `font=(_)` (Wren) — `font=(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `textAlign` (Wren) — `textAlign as "left" or "center" or "right" or "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
@@ -2826,6 +2941,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `selected=(_)` (Wren) — `selected=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
 - `pressed` (Wren) — `pressed as Bool`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
 - `pressed=(_)` (Wren) — `pressed=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
+- `lineHeight` (Wren) — `lineHeight as String or Num or Length`. The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.
+- `lineHeight=(_)` (Wren) — `lineHeight=(value as String or Num or Length)`. The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.
+- `nowrap` (Wren) — `nowrap as Bool`. Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.
+- `nowrap=(_)` (Wren) — `nowrap=(value as Bool)`. Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.
 - `hidden` (Wren) — `hidden as Bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden=(_)` (Wren) — `hidden=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `visible` (Wren) — `visible as Bool`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
@@ -2861,7 +2980,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `tabKey(_)` → `gui/toolkit.Widget.tabKey` — `tabKey(mode as "traverse" or "input")`. Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.
 - `focusStop()` → `gui/toolkit.Widget.focusStop` — `focusStop()`. Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.
 - `bindTooltip(_)` (Wren) — `bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the widget's tooltip.
-- `ariaLabel(_)` → `gui/toolkit.Widget.ariaLabel` — `ariaLabel(value as String)`. Sets the name a screen reader says for the widget.
+- `ariaLabel(_)` → `gui/toolkit.Widget.ariaLabel` — `ariaLabel(value as String)`. Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).
+- `getAriaLabel()` → `gui/toolkit.Widget.getAriaLabel` — `getAriaLabel() as String`. The name a screen reader says for the widget: the one given, else its own, or "" when it has none.
 - `role(_)` → `gui/toolkit.Widget.role` — `role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "table" or "rowgroup" or "cell" or "columnheader" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem")`. What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.
 - `ariaHidden()` → `gui/toolkit.Widget.ariaHidden` — `ariaHidden()`. Hides the widget from screen readers (it still shows).
 - `ariaHidden(_)` → `gui/toolkit.Widget.ariaHidden` — `ariaHidden(value as Bool)`. Hides the widget from screen readers (it still shows).
@@ -2944,7 +3064,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value as Num)`. Sets the padding on all four sides, in pixels (the same as p).
 - `getPadding()` → `gui/toolkit.Widget.getPadding` — `getPadding() as Num`. The padding, in pixels (the top side's, where the sides differ).
 - `padX(_)` → `gui/toolkit.Widget.padX` — `padX(value as Num)`. Sets the padding on the left and right, in pixels.
+- `getPadX()` → `gui/toolkit.Widget.getPadX` — `getPadX() as Num`. The padding left and right, in pixels (the left side's, where the sides differ).
 - `padY(_)` → `gui/toolkit.Widget.padY` — `padY(value as Num)`. Sets the padding on the top and bottom, in pixels.
+- `getPadY()` → `gui/toolkit.Widget.getPadY` — `getPadY() as Num`. The padding above and below, in pixels (the top side's, where the sides differ).
 - `padT(_)` → `gui/toolkit.Widget.padT` — `padT(value as Num)`. The padding above the content, in pixels.
 - `padTSafeArea()` → `gui/toolkit.Widget.padTSafeArea` — `padTSafeArea()`. The padding above the content plus the screen's top safe area (a phone's notch).
 - `padTSafeArea(_)` → `gui/toolkit.Widget.padTSafeArea` — `padTSafeArea(value as Num)`. The padding above the content plus the screen's top safe area (a phone's notch).
@@ -2967,7 +3089,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `gridTracks(_)` → `gui/toolkit.Widget.gridTracks` — `gridTracks(tracks as List(of Length))`. Lays the children out in a grid with these column widths (`fr(1)`, `px(80)`…).
 - `subgridColumns()` → `gui/toolkit.Widget.subgridColumns` — `subgridColumns()`. Lines the children up on the parent grid's columns.
 - `bindGridTracks(_)` (Wren) — `bindGridTracks(signal as Signal(of List(of Length)) or Computed(of List(of Length)) or (Fn() as List(of Length)))`. Follows a signal with the grid's column widths.
-- `gridRows(_)` → `gui/toolkit.Widget.gridRows` — `gridRows(tracks as List(of Length))`. The grid's row heights (`px(24)`, `fr(1)`…).
+- `gridRows(_)` → `gui/toolkit.Widget.gridRows` — `gridRows(tracks as List(of Length))`. The grid's row heights (`px(24)`, `fr(1)`…); none puts automatic rows back.
 - `gridAutoRows(_)` → `gui/toolkit.Widget.gridAutoRows` — `gridAutoRows(value as String or Num or Length)`. The height of rows the grid makes as it needs them.
 - `colSpan(_)` → `gui/toolkit.Widget.colSpan` — `colSpan(value as Num)`. How many grid columns the widget spans.
 - `scrollX()` → `gui/toolkit.Widget.scrollX` — `scrollX()`. Scrolls the widget's content sideways when it is wider than the widget.
@@ -2987,6 +3109,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value as "top" or "middle" or "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `getVerticalAlignment()` → `gui/toolkit.Widget.getVerticalAlignment` — `getVerticalAlignment() as "top" or "middle" or "bottom"`. Where the content sits between the top and bottom edges ("top" where none was set).
 - `rounded(_)` → `gui/toolkit.Widget.rounded` — `rounded(value as Num)`. Rounds the widget's corners, by a radius in pixels.
+- `getRounded()` → `gui/toolkit.Widget.getRounded` — `getRounded() as Num`. The corner radius in pixels (the top-left corner's, where they differ; the widget's own look supplies one where none was set).
 - `border(_)` → `gui/toolkit.Widget.border` — `border(color as Color)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `border(_,_)` → `gui/toolkit.Widget.border` — `border(color as Color, width as Num)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
@@ -3100,8 +3223,11 @@ The base of every widget: its text, children, layout, colours and input events.
 - `bindPressed(_)` (Wren) — `bindPressed(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `pressed()` that follows a signal.
 - `focusStyle(_)` → `gui/toolkit.Widget.focusStyle` — `focusStyle(style as Style)`. Sets how the widget looks while it has the keyboard focus.
 - `focusWithin(_)` → `gui/toolkit.Widget.focusWithin` — `focusWithin(style as Style)`. Sets how the widget looks while it or anything inside it has the keyboard focus.
-- `lineHeight(_)` → `gui/toolkit.Widget.lineHeight` — `lineHeight(value as String or Num or Length)`. The height of a line of text: a multiple of the text size, a length, or a CSS value.
-- `nowrap()` → `gui/toolkit.Widget.nowrap` — `nowrap()`. Keeps the widget's text on one line.
+- `lineHeight(_)` → `gui/toolkit.Widget.lineHeight` — `lineHeight(value as String or Num or Length)`. The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.
+- `getLineHeight()` → `gui/toolkit.Widget.getLineHeight` — `getLineHeight() as Num`. The line height as a multiple of the text size; 0 for "normal" or a line height that is not a multiple.
+- `nowrap()` → `gui/toolkit.Widget.nowrap` — `nowrap()`. Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.
+- `nowrap(_)` → `gui/toolkit.Widget.nowrap` — `nowrap(value as Bool)`. Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.
+- `isNowrap()` → `gui/toolkit.Widget.isNowrap` — `isNowrap() as Bool`. Whether the widget keeps its text on one line.
 - `normalWhitespace()` → `gui/toolkit.Widget.normalWhitespace` — `normalWhitespace()`. Explicitly use ordinary whitespace, overriding an inherited pre mode.
 - `pre()` → `gui/toolkit.Widget.pre` — `pre()`. Keeps the text's spaces and line breaks, and does not wrap it.
 - `preLine()` → `gui/toolkit.Widget.preLine` — `preLine()`. Keeps the text's line breaks but runs of spaces collapse; it wraps.
@@ -3197,7 +3323,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn as Fn(PressSample))`. The user clicked the widget (or pressed Enter or Space on it).
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn as Fn(PressSample))`. The user double-clicked the widget.
 - `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn as Fn(RightClickSample))`. The user right-clicked the widget (or pressed the menu key on it).
-- `onScroll(_)` → `gui/toolkit.Widget.onScroll` — `onScroll(fn as Fn(ScrollSample))`. The widget scrolled: where its content is scrolled to, and its size.
+- `onScroll(_)` → `gui/toolkit.Widget.onScroll` — `onScroll(fn as Fn(ScrollSample))`. A scroll in this widget or a descendant changed: its content offset and size. Scroll events bubble; use `onOwnScroll` for this widget alone.
+- `onOwnScroll(_)` → `gui/toolkit.Widget.onOwnScroll` — `onOwnScroll(fn as Fn(ScrollSample))`. This widget's own scroll changed. Descendant scrolls are ignored.
 - `onPointer(_)` → `gui/toolkit.Widget.onPointer` — `onPointer(fn as Fn(WidgetPointerEvent))`. A pointer entered, moved over, pressed, released or left the widget.
 - `onKeyStroke(_)` → `gui/toolkit.Widget.onKeyStroke` — `onKeyStroke(fn as Fn(KeyStrokeSample))`. Key strokes on this widget or anything inside it (keys bubble from the focused widget), as immutable values. Return a response to consume.
 - `onKeyDown(_)` → `gui/toolkit.Widget.onKeyDown` — `onKeyDown(fn as Fn(KeySample))`. A key went down on this widget or one inside it.
@@ -3243,11 +3370,15 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `flow=(_)` (Wren) — `flow=(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `gridColumns` (Wren) — `gridColumns as Num`. The number of equal columns a grid box has (1 by default).
 - `gridColumns=(_)` (Wren) — `gridColumns=(value as Num)`. The number of equal columns a grid box has (1 by default).
+- `gridRowSizes` (Wren) — `gridRowSizes as String`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
+- `gridRowSizes=(_)` (Wren) — `gridRowSizes=(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none).
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none).
 - `flow(_)` → `gui/toolkit.Box.flow` — `flow(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `getFlow()` → `gui/toolkit.Box.getFlow` — `getFlow() as "free" or "row" or "column" or "grid"`. How the children are laid out.
 - `gridColumns(_)` → `gui/toolkit.Box.gridColumns` — `gridColumns(value as Num)`. The number of equal columns a grid box has (1 by default).
+- `gridRowSizes(_)` → `gui/toolkit.Box.gridRowSizes` — `gridRowSizes(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
+- `getGridRowSizes()` → `gui/toolkit.Box.getGridRowSizes` — `getGridRowSizes() as String`. The rows a grid box has, as relative shares ("" for rows sized by content).
 - `getGridColumns()` → `gui/toolkit.Box.getGridColumns` — `getGridColumns() as Num`. The number of columns a grid box has.
 - `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none).
 - `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none).

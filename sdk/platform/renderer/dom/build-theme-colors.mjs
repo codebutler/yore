@@ -2,7 +2,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { THEME_PALETTES, ACCENT_IDS, themePalette, themeSurfaces } from "../../theme-palette.ts";
 import { monoFaceFauxBold, monoFontStack } from "../../font-assets.ts";
-import { DEFAULT_MONO_FONT, MONO_FONT_OPTIONS } from "../../mono-font-options.ts";
+import {
+  DEFAULT_CODE_FONT,
+  DEFAULT_MONO_FONT,
+  MONO_FONT_OPTIONS,
+} from "../../mono-font-options.ts";
 import { Z_LAYERS } from "../../z-bands.ts";
 import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "../scrollbar-art.ts";
 
@@ -22,6 +26,16 @@ const mono = Object.fromEntries([
     monoVars(value),
   ]),
 ]);
+const code = Object.fromEntries(
+  MONO_FONT_OPTIONS.map(({ value }) => [
+    value,
+    {
+      "--font-code": monoFontStack(value),
+      "--code-faux-bold": monoFaceFauxBold(value) ? "1" : "0",
+      "--code-font-synthesis": monoFaceFauxBold(value) ? "none" : "auto",
+    },
+  ]),
+);
 
 const values = Object.fromEntries(
   ["light", "dark"].map((mode) => [
@@ -67,6 +81,7 @@ const js =
   `(() => {\n` +
   `  const values = ${JSON.stringify(values)};\n` +
   `  const mono = ${JSON.stringify(mono)};\n` +
+  `  const code = ${JSON.stringify(code)};\n` +
   `  const root = document.documentElement;\n` +
   `  root.style.setProperty("--z-desktop", "${Z_LAYERS.desktop}");\n` +
   `  root.style.setProperty("--z-curtain", "${Z_LAYERS.curtain}");\n` +
@@ -78,10 +93,12 @@ const js =
   `    root.style.setProperty("--blueprint-filter", 'url("img/filters.svg#blueprint-' + mode + '")');\n` +
   `    const face = mono[root.getAttribute("data-mono-font")] || mono.default;\n` +
   `    for (const [name, value] of Object.entries(face)) root.style.setProperty(name, value);\n` +
+  `    const codeFace = code[root.getAttribute("data-code-font")] || code.${DEFAULT_CODE_FONT};\n` +
+  `    for (const [name, value] of Object.entries(codeFace)) root.style.setProperty(name, value);\n` +
   `  };\n` +
   `  paint();\n` +
   `  dark.addEventListener("change", paint);\n` +
-  `  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-accent", "data-color-scheme", "data-mono-font"] });\n` +
+  `  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-accent", "data-color-scheme", "data-mono-font", "data-code-font"] });\n` +
   `})();\n`;
 
 const destination = new URL("./theme-vars.js", import.meta.url);
@@ -90,7 +107,7 @@ const declarations = (entries) =>
     .map(([name, value]) => `  ${name}: ${value};`)
     .join("\n");
 const rules = (mode) =>
-  `:root {\n${declarations({ ...values[mode].blue, ...mono.default })}\n}\n` +
+  `:root {\n${declarations({ ...values[mode].blue, ...mono.default, ...code[DEFAULT_CODE_FONT] })}\n}\n` +
   ACCENT_IDS.filter((id) => id !== "blue")
     .map((id) => {
       const accentValues = Object.fromEntries(
@@ -104,6 +121,10 @@ const rules = (mode) =>
   Object.entries(mono)
     .filter(([id]) => id !== "default")
     .map(([id, vars]) => `:root[data-mono-font="${id}"] {\n${declarations(vars)}\n}\n`)
+    .join("") +
+  Object.entries(code)
+    .filter(([id]) => id !== DEFAULT_CODE_FONT)
+    .map(([id, vars]) => `:root[data-code-font="${id}"] {\n${declarations(vars)}\n}\n`)
     .join("");
 // Sandboxed content documents do not execute scripts. They retain a generated
 // sheet, while the desktop document gets the same values inline before paint.

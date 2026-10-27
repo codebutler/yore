@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Color } from "../../std/color/Color.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const Icon = defineClass("Icon", {
@@ -37,6 +38,7 @@ export const Icon = defineClass("Icon", {
               isAlias: t.optional(t.bool),
               isShared: t.optional(t.bool),
               isSyncing: t.optional(t.bool),
+              shadow: t.optional(t.value(Color)),
               box: t.num,
               icon: t.num,
               overlay: t.optional(t.num),

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type {
   RenderCommand,
   RenderPatch,
@@ -19,6 +19,7 @@ import {
 import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
+import { bindStorageHost } from "../platform/storage-host.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { CodeEditor } from "./internal/widgets/code-editor.ts";
 import { px } from "./internal/widgets/widget.ts";
@@ -32,16 +33,40 @@ import {
   SkiaCapabilityAdmissionError,
 } from "../platform/renderer/skia-capability-admission.ts";
 
-beforeEach(() => resetWidgetIdsForTest());
+let releaseStorage: (() => void) | null = null;
+beforeEach(() => {
+  resetWidgetIdsForTest();
+  // Exercise every kernel test with the DFS/index comparison enabled in CI.
+  const values = new Map([["yore.kernel.indexDebug", "1"]]);
+  const storage = {
+    get: (key: string) => values.get(key) ?? null,
+    set: (key: string, value: string) => void values.set(key, value),
+    delete: (key: string) => void values.delete(key),
+    clear: () => values.clear(),
+    entries: (prefix = "") => [...values].filter(([key]) => key.startsWith(prefix)),
+  };
+  releaseStorage = bindStorageHost({
+    local: storage,
+    session: storage,
+    onLocalChange: () => () => {},
+  });
+});
+afterEach(() => {
+  releaseStorage?.();
+  releaseStorage = null;
+});
 const sharedCheckExecutor = {
   checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
   radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
 } as const;
 
 class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
+  readonly admissions: WidgetId[][] = [];
   [RENDERER_SNAPSHOT_ADMISSION](
     request: RendererSnapshotAdmission<string, RecordingTree<string>>,
   ): void {
+    if (request.type === "inserted-subtrees")
+      this.admissions.push(request.subtrees.map((snapshot) => snapshot.id));
     requireSkiaSnapshots(
       request.type === "initial-snapshot" ? [request.root] : request.subtrees,
       request.type === "initial-snapshot" ? "initial-snapshot" : "inserted-subtree",
@@ -50,6 +75,363 @@ class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
 }
 
 describe("widget kernel", () => {
+  test("a slider appended after mount is admitted and its active input is cancelled on removal", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const mounted = root.mount(renderer, "sliders");
+    const slider = new WidgetNode("slider").control({ value: "20", min: 0, max: 100, step: 1 });
+    expect(renderer.sliderProjections).toHaveLength(0);
+
+    root.append(slider);
+    expect(renderer.sliderProjections.at(-1)?.value.id).toBe(slider.id);
+    const inputs = renderer.mounts[0].inputs;
+    const operation = inputs.beginSliderOperation(slider.id, "pointer");
+    inputs.slider({
+      type: "slider-pointer",
+      id: slider.id,
+      operation,
+      phase: "down",
+      pointerId: 1,
+      fraction: 0.3,
+      onThumb: false,
+      streamCapture: "confirmed",
+      sample: {
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: 1,
+        detail: 1,
+        clientX: 30,
+        clientY: 0,
+        movementX: 0,
+        movementY: 0,
+        pressure: 0.5,
+        bounds: { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      },
+    });
+    expect(renderer.projectedSliderActive.at(-1)).toEqual({ id: slider.id, active: true });
+
+    root.remove(slider);
+    expect(renderer.projectedSliderActive.at(-1)).toEqual({ id: slider.id, active: false });
+    mounted.dispose();
+  });
+
+  test("a late radio joins and leaves the mounted projection without revising ordinary siblings", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const mounted = root.mount(renderer, "radios");
+    const radio = new WidgetNode("radio").control({ group: "choice", checked: true });
+    expect(renderer.checkProjections).toHaveLength(0);
+
+    root.append(radio);
+    expect(renderer.checkProjections.at(-1)?.values).toEqual([
+      { id: radio.id, group: "choice", checked: true },
+    ]);
+    const revisions = renderer.checkProjections.length;
+    root.append(new WidgetNode("text"));
+    expect(renderer.checkProjections).toHaveLength(revisions);
+
+    root.remove(radio);
+    expect(renderer.checkProjections).toHaveLength(revisions + 1);
+    expect(renderer.checkProjections.at(-1)?.values).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("a cross-root move retires the old radio membership before its parent reconciles", () => {
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const radio = new WidgetNode("radio").control({ group: "choice", checked: true });
+    const first = new WidgetNode("column").append(radio);
+    const second = new WidgetNode("column");
+    const firstMount = first.mount(firstRenderer, "first");
+    const secondMount = second.mount(secondRenderer, "second");
+    const oldRevisions = firstRenderer.checkProjections.length;
+
+    second.append(radio);
+    expect(firstRenderer.checkProjections).toHaveLength(oldRevisions + 1);
+    expect(firstRenderer.checkProjections.at(-1)?.values).toEqual([]);
+    expect(secondRenderer.checkProjections.at(-1)?.values).toEqual([
+      { id: radio.id, group: "choice", checked: true },
+    ]);
+    firstMount.dispose();
+    secondMount.dispose();
+  });
+
+  test("a moved subtree keeps its checks in document order through later authored revisions", () => {
+    const renderer = new RecordingRenderer();
+    const first = new WidgetNode("checkbox");
+    const second = new WidgetNode("radio").control({ group: "choice", checked: true });
+    const third = new WidgetNode("checkbox");
+    const branch = new WidgetNode("column").append(first).append(second);
+    const root = new WidgetNode("column").append(branch).append(third);
+    const mounted = root.mount(renderer, "checks");
+    const ids = () => renderer.checkProjections.at(-1)?.values.map(({ id }) => id);
+    expect(ids()).toEqual([first.id, second.id, third.id]);
+
+    root.append(branch);
+    expect(ids()).toEqual([third.id, first.id, second.id]);
+    second.control({ checked: false });
+    expect(ids()).toEqual([third.id, first.id, second.id]);
+    root.remove(branch);
+    expect(ids()).toEqual([third.id]);
+    mounted.dispose();
+  });
+
+  test("a late check before retained radios preserves order and the last checked radio wins", () => {
+    const renderer = new RecordingRenderer();
+    const a = new WidgetNode("column");
+    const b = new WidgetNode("column");
+    const rb1 = new WidgetNode("radio").control({ group: "choice", checked: true });
+    const rb2 = new WidgetNode("radio").control({ group: "choice", checked: true });
+    b.append(rb1).append(rb2);
+    const root = new WidgetNode("column").append(a).append(b);
+    const mounted = root.mount(renderer, "checks");
+    const late = new WidgetNode("checkbox");
+    const ids = () => renderer.checkProjections.at(-1)?.values.map(({ id }) => id);
+
+    a.append(late);
+    expect(ids()).toEqual([late.id, rb1.id, rb2.id]);
+    expect(rb1.state.control.checked).toBe(false);
+    expect(rb2.state.control.checked).toBe(true);
+
+    b.replaceChildren([rb2, rb1]);
+    expect(ids()).toEqual([late.id, rb2.id, rb1.id]);
+    // Make both radio values checked while detached, then re-admit them in
+    // the new order. Their last document-order member must win.
+    root.remove(b);
+    rb1.control({ checked: true });
+    rb2.control({ checked: true });
+    root.append(b);
+    expect(ids()).toEqual([late.id, rb2.id, rb1.id]);
+    expect(rb2.state.control.checked).toBe(false);
+    expect(rb1.state.control.checked).toBe(true);
+    mounted.dispose();
+  });
+
+  test("incremental check and slider membership matches a full walk across random tree edits", () => {
+    // beforeEach enables the kernel's DFS/index equality assertion. Exercise
+    // both roots so a transfer must retire the old membership before admission.
+    const first = new WidgetNode("column");
+    const second = new WidgetNode("column");
+    const buckets = [
+      new WidgetNode("column"),
+      new WidgetNode("column"),
+      new WidgetNode("column"),
+      new WidgetNode("column"),
+    ];
+    first.append(buckets[0]).append(buckets[1]);
+    second.append(buckets[2]).append(buckets[3]);
+    const firstMount = first.mount(new RecordingRenderer(), "first");
+    const secondMount = second.mount(new RecordingRenderer(), "second");
+    const branches: WidgetNode[] = [];
+    const controls: WidgetNode[] = [];
+    let seed = 0x19752020;
+    const next = (limit: number): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed % limit;
+    };
+    for (let step = 0; step < 300; step++) {
+      const liveControls = controls.filter((node) => node.lifecycle !== "disposed");
+      if (liveControls.length && next(4) === 0) {
+        const control = liveControls[next(liveControls.length)];
+        switch (next(4)) {
+          case 0:
+            control.parent?.remove(control);
+            break;
+          case 1:
+          case 2:
+            buckets[next(buckets.length)].append(control);
+            break;
+          default:
+            control.dispose();
+        }
+      } else if (branches.length < 2 || next(5) === 0) {
+        const branch = new WidgetNode("column");
+        const radio = new WidgetNode("radio").control({ group: `g${next(3)}` });
+        const checkbox = new WidgetNode("checkbox");
+        const slider = new WidgetNode("slider");
+        branch.append(radio).append(checkbox).append(slider);
+        controls.push(radio, checkbox, slider);
+        branches.push(branch);
+        buckets[next(buckets.length)].append(branch);
+      } else {
+        const index = next(branches.length);
+        const branch = branches[index];
+        switch (next(4)) {
+          case 0:
+            branch.parent?.remove(branch);
+            break;
+          case 1:
+          case 2:
+            buckets[next(buckets.length)].append(branch);
+            break;
+          default:
+            branch.dispose();
+            branches.splice(index, 1);
+        }
+      }
+      firstMount.flush();
+      secondMount.flush();
+    }
+    firstMount.dispose();
+    secondMount.dispose();
+  });
+
+  test("scroll dispatch flushes a replaced row before the renderer paints", () => {
+    const renderer = new RecordingRenderer();
+    const old = new WidgetNode("text");
+    const fresh = new WidgetNode("text");
+    const root = new WidgetNode("column").append(old);
+    root.onScrollEvent(() => {
+      root.replaceChildren([fresh]);
+      old.dispose();
+    });
+    const mounted = root.mount(renderer, "scroll-root");
+    renderer.batches.length = 0;
+    renderer.emit({ type: "scroll", id: root.id, left: 0, top: 24, width: 200, height: 100 });
+    expect(old.lifecycle).toBe("disposed");
+    expect(renderer.batches.flat()).toContainEqual({
+      type: "children",
+      id: root.id,
+      children: [expect.objectContaining({ id: fresh.id })],
+    });
+    renderer.batches.length = 0;
+    renderer.emit({ type: "scroll", id: fresh.id, left: 0, top: 0, width: 200, height: 100 });
+    expect(renderer.batches).toHaveLength(0);
+    mounted.dispose();
+  });
+
+  test("node lookup follows subtree reparent, detach, and slot reattach", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("row");
+    const left = new WidgetNode("column");
+    const right = new WidgetNode("column");
+    const slot = new WidgetNode("column");
+    const calls: string[] = [];
+    const field = new WidgetNode("text-field").onInputEvent(() => calls.push("field"));
+    slot.append(field);
+    left.append(slot);
+    root.append(left).append(right);
+    const mounted = root.mount(renderer, "desktop");
+    const send = () => renderer.emit({ type: "input", id: field.id, value: "x" });
+
+    send();
+    right.append(slot);
+    send();
+    right.remove(slot);
+    expect(send()).toEqual({ type: "ignored" });
+    left.append(slot);
+    send();
+    expect(calls).toEqual(["field", "field", "field"]);
+    mounted.dispose();
+  });
+
+  test("node lookup transfers a subtree between mounted roots", () => {
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const first = new WidgetNode("column");
+    const second = new WidgetNode("column");
+    const calls: string[] = [];
+    const branch = new WidgetNode("column");
+    const field = new WidgetNode("text-field").onInputEvent(() => calls.push("field"));
+    branch.append(field);
+    first.append(branch);
+    const firstMount = first.mount(firstRenderer, "first");
+    const secondMount = second.mount(secondRenderer, "second");
+    const send = (renderer: RecordingRenderer) =>
+      renderer.emit({ type: "input", id: field.id, value: "x" });
+
+    send(firstRenderer);
+    second.append(branch);
+    expect(send(firstRenderer)).toEqual({ type: "ignored" });
+    send(secondRenderer);
+    first.append(branch);
+    expect(send(secondRenderer)).toEqual({ type: "ignored" });
+    send(firstRenderer);
+    expect(calls).toEqual(["field", "field", "field"]);
+    firstMount.dispose();
+    secondMount.dispose();
+  });
+
+  test("node lookup drops a subtree disposed during dispatch", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const calls: string[] = [];
+    const victim = new WidgetNode("column");
+    const nested = new WidgetNode("text-field").onInputEvent(() => calls.push("stale"));
+    victim.append(nested);
+    const trigger = new WidgetNode("text-field").onInputEvent(() => victim.dispose());
+    root.append(trigger).append(victim).mount(renderer, "desktop");
+
+    renderer.emit({ type: "input", id: trigger.id, value: "remove" });
+    expect(renderer.emit({ type: "input", id: nested.id, value: "late" })).toEqual({
+      type: "ignored",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  test("node lookup keeps a descendant rescued by disposal cleanup", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const victim = new WidgetNode("column");
+    const calls: string[] = [];
+    const survivor = new WidgetNode("text-field").onInputEvent(() => calls.push("survived"));
+    const departing = new WidgetNode("column").own(() => root.append(survivor));
+    victim.append(departing).append(survivor);
+    root.append(victim).mount(renderer, "desktop");
+
+    victim.dispose();
+    expect(survivor.parent).toBe(root);
+    expect(survivor.lifecycle).toBe("mounted");
+    renderer.emit({ type: "input", id: survivor.id, value: "still here" });
+    expect(calls).toEqual(["survived"]);
+  });
+
+  test("node lookup drops a disposed node moved to another root by cleanup", () => {
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const first = new WidgetNode("column");
+    const second = new WidgetNode("column");
+    const victim = new WidgetNode("text-field").own(() => second.append(victim));
+    first.append(victim);
+    const firstMount = first.mount(firstRenderer, "first");
+    const secondMount = second.mount(secondRenderer, "second");
+
+    victim.dispose();
+    expect(secondRenderer.emit({ type: "input", id: victim.id, value: "late" })).toEqual({
+      type: "ignored",
+    });
+    expect(second.childNodes).not.toContain(victim);
+    secondMount.dispose();
+    firstMount.dispose();
+  });
+
+  test("node lookup follows keyed each reorder and removal", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const keyed = new KeyedChildren<string, string>();
+    const calls: string[] = [];
+    const make = (key: string) => ({
+      node: new WidgetNode("text-field").onInputEvent(() => calls.push(key)),
+    });
+    const rows = (keys: string[]) => keyed.reconcile(keys, (key) => key, make);
+    const [a, b] = rows(["a", "b"]);
+    root.replaceChildren([a, b]);
+    const mounted = root.mount(renderer, "desktop");
+
+    root.replaceChildren(rows(["b", "a"]));
+    renderer.emit({ type: "input", id: a.id, value: "a" });
+    renderer.emit({ type: "input", id: b.id, value: "b" });
+    root.replaceChildren(rows(["b"]));
+    expect(renderer.emit({ type: "input", id: a.id, value: "late" })).toEqual({
+      type: "ignored",
+    });
+    expect(calls).toEqual(["a", "b"]);
+    mounted.dispose();
+  });
+
   test("drops child patches for a subtree removed before flush", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column");
@@ -726,6 +1108,41 @@ describe("widget kernel", () => {
     expect(supported.parent).toBeNull();
     expect(unsupported.parent).toBeNull();
     expect(renderer.batches).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("replaceChildren preflights new children together without per-child retries", () => {
+    const renderer = new DomainAdmissionRecordingRenderer();
+    const kept = new WidgetNode("text");
+    const parent = new WidgetNode("column").append(kept);
+    const mounted = parent.mount(renderer, "destination");
+    const first = new WidgetNode("row");
+    const second = new WidgetNode("button");
+
+    parent.replaceChildren([first, kept, second]);
+
+    expect(
+      renderer.admissions.filter((ids) => ids.includes(first.id) || ids.includes(second.id)),
+    ).toEqual([[first.id, second.id]]);
+    expect(parent.childNodes).toEqual([first, kept, second]);
+    expect(first.lifecycle).toBe("mounted");
+    expect(second.lifecycle).toBe("mounted");
+    mounted.dispose();
+  });
+
+  test("replaceChildren re-admits incoming state changed by a removed child's focus callback", () => {
+    const renderer = new DomainAdmissionRecordingRenderer();
+    const incoming = new WidgetNode("button");
+    const old = new WidgetNode("button").onFocusEvent((event) => {
+      if (!event.focused) incoming.append(new WidgetNode("media-player"));
+    });
+    const parent = new WidgetNode("column").append(old);
+    const mounted = parent.mount(renderer, "destination");
+    renderer.mounts[0].inputs.observeFocus({ id: old.id, focused: true });
+
+    expect(() => parent.replaceChildren([incoming])).toThrow(SkiaCapabilityAdmissionError);
+    expect(incoming.parent).toBeNull();
+    expect(parent.childNodes).toEqual([]);
     mounted.dispose();
   });
 
@@ -1626,6 +2043,38 @@ describe("widget kernel", () => {
     expect(row.lifecycle).toBe("disposed");
   });
 
+  test("a dispose cancels an earlier release for the same node in a queued batch", () => {
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const first = new WidgetNode("column");
+    const second = new WidgetNode("column");
+    const row = new WidgetNode("row");
+    first.append(row);
+    const firstMount = first.mount(firstRenderer, "first");
+    const secondMount = second.mount(secondRenderer, "second");
+
+    second.append(row); // Queue a release from the first root.
+    first.append(row); // Return before either root flushes.
+    row.dispose(); // The first root must discard its now-stale release.
+    firstMount.flush();
+    secondMount.flush();
+
+    const firstPatches = firstRenderer.batches.flat();
+    expect(firstPatches.filter((patch) => patch.id === row.id && patch.type === "release")).toEqual(
+      [],
+    );
+    expect(
+      firstPatches.filter((patch) => patch.id === row.id && patch.type === "dispose"),
+    ).toHaveLength(1);
+    expect(secondRenderer.batches.flat()).toContainEqual({
+      type: "release",
+      id: row.id,
+      preserve: true,
+    });
+    secondMount.dispose();
+    firstMount.dispose();
+  });
+
   test("keyed reconciliation moves identities and disposes removed scopes once", () => {
     const keyed = new KeyedChildren<{ id: string }, string>();
     const disposed: string[] = [];
@@ -1646,6 +2095,33 @@ describe("widget kernel", () => {
     expect(() => keyed.reconcile([b, b], (value) => value.id, make)).toThrow(
       "duplicate widget key",
     );
+  });
+
+  test("keyed sibling disposal keeps scope and widget cleanup order with one parent patch", () => {
+    const renderer = new RecordingRenderer();
+    const parent = new WidgetNode("column");
+    const keyed = new KeyedChildren<string, string>();
+    const calls: string[] = [];
+    const make = (value: string) => ({
+      node: new WidgetNode("row").own(() => calls.push(`widget:${value}`)),
+      dispose: () => calls.push(`scope:${value}`),
+    });
+    const rows = keyed.reconcile(["a", "b", "c"], (value) => value, make);
+    parent.replaceChildren(rows);
+    const mount = parent.mount(renderer, "siblings");
+
+    keyed.reconcile(["b"], (value) => value, make);
+    expect(parent.childNodes).toEqual([rows[1]]);
+    expect(calls).toEqual(["scope:a", "widget:a", "scope:c", "widget:c"]);
+    mount.flush();
+    expect(
+      renderer.batches
+        .flat()
+        .filter((patch) => patch.type === "children" && patch.id === parent.id),
+    ).toHaveLength(1);
+    expect(rows[0].lifecycle).toBe("disposed");
+    expect(rows[2].lifecycle).toBe("disposed");
+    mount.dispose();
   });
 
   test("keyed reconciliation updates widget records when values change under a stable key", () => {
@@ -1778,7 +2254,7 @@ describe("widget kernel", () => {
     expect(child.lifecycle).toBe("mounted");
   });
 
-  test("ignores callbacks from an old mount after the same root is remounted", () => {
+  test("ignores callbacks from an old mount after the same root is remounted with index checks on", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
     const root = new WidgetNode("button").onPressEvent(() => calls.push("press"));
@@ -3296,6 +3772,27 @@ describe("widget kernel", () => {
 });
 
 describe("content generations", () => {
+  test("node lookup replaces disposed generation content with a new generation", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const calls: string[] = [];
+    root.mount(renderer, "desktop");
+    const firstGeneration = root.beginContentGeneration();
+    const first = new WidgetNode("text-field").onInputEvent(() => calls.push("first"));
+    root.append(first);
+    renderer.emit({ type: "input", id: first.id, value: "one" });
+
+    firstGeneration();
+    expect(renderer.emit({ type: "input", id: first.id, value: "late" })).toEqual({
+      type: "ignored",
+    });
+    root.beginContentGeneration();
+    const second = new WidgetNode("text-field").onInputEvent(() => calls.push("second"));
+    root.append(second);
+    renderer.emit({ type: "input", id: second.id, value: "two" });
+    expect(calls).toEqual(["first", "second"]);
+  });
+
   test("disposing a generation restores state, children, handlers, and cleanups", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column").layout({ mode: "column" });

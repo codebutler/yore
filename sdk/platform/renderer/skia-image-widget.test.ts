@@ -10,6 +10,7 @@ import { imageSizingCases } from "../../gui/internal/fixtures/image-sizing.ts";
 import { Image } from "../../gui/internal/widgets/image.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { SkiaMasks } from "./skia-masks.ts";
 import { themePalette } from "../theme-palette.ts";
 const kit = await init({
   locateFile: (name) =>
@@ -92,7 +93,17 @@ function fixture(
     renderer,
     mounted,
     invalidations: () => invalidations,
-    iconsReady: () => Promise.all(iconReads),
+    iconsReady: async () => {
+      await Promise.all(iconReads);
+      // Source reads can finish before the shared cache's next-frame vector
+      // recording and repaint notification have completed.
+      const masks = new SkiaMasks(kit, async () => new Uint8Array());
+      try {
+        await Promise.all(masks.cache.entries.values());
+      } finally {
+        masks.dispose();
+      }
+    },
     frame() {
       renderer.draw(tree);
       const shot = surface.makeImageSnapshot();
@@ -295,6 +306,26 @@ test("raster Glyph uses the full slot with contain sizing and releases replaced 
     host.mounted.flush();
     await host.tree.imageJobs.get(glyph.id);
     expect(host.tree.images.nativeImages).toBe(0);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a raster Glyph's shadow follows its pixels without replacing the image", async () => {
+  const glyph = new Icon(
+    { avatarImg: "stripes" },
+    {
+      box: 8,
+      icon: 2,
+      shadow: Color.rgb(0, 0, 0),
+    },
+  );
+  const host = fixture(glyph);
+  try {
+    await host.tree.imageJobs.get(glyph.id);
+    expect(host.pixel(3, 6)[0]).toBeLessThan(255);
+    expect(host.pixel(3, 2)).toEqual([0, 255, 0, 255]);
+    expect(host.pixel(3, 0)).toEqual([255, 255, 255, 255]);
   } finally {
     host.dispose();
   }

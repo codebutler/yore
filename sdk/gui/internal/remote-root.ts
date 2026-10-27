@@ -1,0 +1,642 @@
+// RemoteRoot — the `WidgetRoot` of a program whose widget tree lives in a
+// worker (#1973, § 2.1). It is what a `WidgetNode` reaches through `_root`
+// when the tree was attached with `attachRemoteRoot`: it coalesces the
+// kernel's patches exactly as `MountedRoot.queue()` does and posts each
+// flush as one `patches` message; renderer commands are posted fire and
+// forget; frame reads use an accepted-state mirror and geometry reads make a
+// bounded synchronous request to main's live shadow. It owns no focus, input or control state — those
+// stay with main's `MountedRoot` under the shadow tree (shadow-tree.ts).
+//
+// One RemoteRoot per window. The frame node (and its titlebar) is attached
+// too, so `windowFrameState` answers for it, but only the content subtree —
+// the semantic Window and everything inside it — is mirrored to main; a patch
+// for a frame-only node is dropped.
+
+import type {
+  RenderCommand,
+  RenderPatch,
+  RenderResult,
+  RenderSnapshot,
+  WidgetEvent,
+  WidgetEventResponse,
+  WidgetId,
+  WidgetState,
+} from "../../platform/renderer/types.ts";
+import type {
+  EditingPresentation,
+  EditingRequest,
+} from "../../platform/renderer/editing-contract.ts";
+import type {
+  WindowFrameCommand,
+  WindowFrameProjectionState,
+} from "../../platform/renderer/window-frame-contract.ts";
+import { flagLog } from "../../platform/perf-debug.ts";
+import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
+import type { Dispose, PatchArea, WidgetRoot, WindowKeyInfo } from "../widget-kernel.ts";
+import { attachRemoteRoot, WidgetNode } from "../widget-kernel.ts";
+import type { MountedWindowStateTransition } from "./mounted-window-state.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
+import type { Window } from "./widgets/window.ts";
+import { windowFrameNode } from "./window-frame/frame-node.ts";
+import {
+  APP_WORKER_DEBUG,
+  wallMs,
+  type ChildrenPatch,
+  type FrameMirror,
+  type RemoteFrameCommand,
+  type RouteEntry,
+  type Unsequenced,
+  type WindowRef,
+  type WorkerMessage,
+  type WorkerPatch,
+} from "./app-worker-protocol.ts";
+
+const REMOTE_FRAME_COMMANDS: ReadonlySet<WindowFrameCommand["type"]> = new Set([
+  "set-title",
+  "set-geometry",
+  "set-body-size",
+  "activate",
+  "move-to",
+  "detach",
+  "set-appearance",
+  "set-carried",
+]);
+
+const PATCH_AREAS = [
+  "children",
+  "layout",
+  "paint",
+  "content",
+  "control",
+  "semantics",
+  "interactions",
+] as const;
+
+/** What the root posts with; the runtime stamps `seq` and sends. */
+export type RemotePost = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]) => number;
+
+export interface RemoteRootOptions {
+  readonly window: WindowRef;
+  readonly post: RemotePost;
+  readonly mirror: FrameMirror;
+  /** A worker-only, synchronous round trip to main for live geometry. */
+  readonly measure: (
+    command: Extract<RenderCommand, { type: "measure" | "measure-layout" }>,
+  ) => RenderResult;
+}
+
+const stopsPropagation = (response: WidgetEventResponse): boolean =>
+  response.type === "stop-propagation" ||
+  response.type === "consume" ||
+  response.type === "rich-text-paste" ||
+  response.type === "rich-text-url-policy" ||
+  response.type === "file-drag-start" ||
+  response.type === "file-drop-over";
+
+function stronger(
+  current: WidgetEventResponse,
+  next: WidgetEventResponse | void,
+): WidgetEventResponse {
+  if (!next || typeof next !== "object" || !("type" in next) || next.type === "ignored")
+    return current;
+  if (current.type === "ignored") return next;
+  if (current.type === next.type) return current;
+  return { type: "consume" };
+}
+
+export class RemoteRoot implements WidgetRoot {
+  readonly environment = undefined;
+  readonly renderer = Object.freeze({});
+  readonly window: WindowRef;
+  readonly #post: RemotePost;
+  readonly #measure: RemoteRootOptions["measure"];
+  #content: Window;
+  #frame: WidgetNode;
+  #frameOnly = new Set<WidgetId>();
+  #mirror: FrameMirror;
+  #controlRevision = 0;
+  #childrenSources = new Map<WidgetId, WidgetNode>();
+  #coalesced = new Map<string, RenderPatch>();
+  #ordered: RenderPatch[] = [];
+  #knownGenerations = new Map<WidgetId, number>();
+  // Only the last flush's snapshots: a matching follow-up state patch is
+  // redundant. Any later divergence queues before the next flush clears it.
+  #snapshotStates = new Map<WidgetId, RenderSnapshot["state"]>();
+  #scheduled = false;
+  #flushing = false;
+  #stopped = false;
+  #detach: Dispose | null = null;
+  #readyWaiters = new Map<number, Array<() => void>>();
+  #lastSeq = 0;
+  /** The highest patches `seq` main has applied: readiness asked after it
+   *  settles at once instead of waiting for an ack that never comes. */
+  #lastAcked = 0;
+
+  constructor(content: Window, options: RemoteRootOptions) {
+    this.window = options.window;
+    this.#post = options.post;
+    this.#measure = options.measure;
+    this.#mirror = options.mirror;
+    this.#content = content;
+    this.#frame = windowFrameNode(content);
+    const markFrameOnly = (node: WidgetNode): void => {
+      if (node === (content as unknown as WidgetNode)) return;
+      this.#frameOnly.add(node.id);
+      for (const child of node.childNodes) markFrameOnly(child);
+    };
+    markFrameOnly(this.#frame);
+  }
+
+  /** The worker's id for the content root, which main maps to its real Window. */
+  get contentId(): WidgetId {
+    return this.#content.id;
+  }
+
+  /** The id of the worker's own (never rendered) frame node. */
+  get frameId(): WidgetId {
+    return this.#frame.id;
+  }
+
+  /** Attach the frame tree; the first flush carries the content snapshot. */
+  attach(): void {
+    if (this.#detach) throw new Error("remote root is already attached");
+    this.#detach = attachRemoteRoot(this.#frame, this);
+    // The mount: main holds the real Window already, so its content is what
+    // crosses, as a children patch of the content root.
+    this.queueChildren(this.#content as unknown as WidgetNode);
+    this.queue({
+      type: "layout",
+      id: this.#content.id,
+      changes: { ...widgetKernel(this.#content).state.layout },
+    });
+    this.queue({
+      type: "paint",
+      id: this.#content.id,
+      changes: { ...widgetKernel(this.#content).state.paint },
+    });
+    this.queue({
+      type: "content",
+      id: this.#content.id,
+      changes: { ...widgetKernel(this.#content).state.content },
+    });
+    this.queue({
+      type: "semantics",
+      id: this.#content.id,
+      changes: { ...widgetKernel(this.#content).state.semantics },
+    });
+    this.queue({
+      type: "interactions",
+      id: this.#content.id,
+      changes: { ...widgetKernel(this.#content).state.interactions },
+    });
+  }
+
+  dispose(): void {
+    if (this.#stopped) return;
+    this.#stopped = true;
+    this.#coalesced.clear();
+    this.#ordered = [];
+    this.#childrenSources.clear();
+    this.#knownGenerations.clear();
+    this.#snapshotStates.clear();
+    for (const waiters of this.#readyWaiters.values()) for (const resolve of waiters) resolve();
+    this.#readyWaiters.clear();
+    this.#detach?.();
+    this.#detach = null;
+  }
+
+  get stopped(): boolean {
+    return this.#stopped;
+  }
+
+  // ── Mirrors main keeps current ──────────────────────────────────────
+
+  applyFrameMirror(mirror: FrameMirror): void {
+    const previous = this.#mirror;
+    this.#mirror = mirror;
+    if (previous.revision !== mirror.revision || previous.state !== mirror.state)
+      this.#frame._publishWindowFrameState(mirror.revision);
+  }
+
+  /** Accepted control state from main's controllers (§ 4.5): written
+   *  without queuing a patch, so nothing echoes. */
+  applyControl(
+    changes: readonly {
+      readonly id: WidgetId;
+      readonly control: Partial<WidgetState["control"]>;
+    }[],
+    revision: number,
+  ): void {
+    this.#controlRevision = Math.max(this.#controlRevision, revision);
+    for (const change of changes) {
+      const node = this.#find(change.id);
+      if (!node) continue;
+      widgetKernel(node).updateControlFromRenderer(change.control);
+    }
+  }
+
+  /** Main applied the batch posted as `seq`: readiness waiters settle. */
+  acked(seq: number): void {
+    if (seq > this.#lastAcked) this.#lastAcked = seq;
+    for (const [waited, waiters] of this.#readyWaiters) {
+      if (waited > seq) continue;
+      this.#readyWaiters.delete(waited);
+      for (const resolve of waiters) resolve();
+    }
+  }
+
+  /** A key the window led, as main's Window heard it. */
+  deliverWindowKey(sample: WindowKeyInfo): WidgetEventResponse {
+    const handler = this.#frame._windowKeyHandler();
+    if (!handler) return { type: "ignored" };
+    return handler(sample) ?? { type: "ignored" };
+  }
+
+  /** An event main's kernel dispatched, propagated along this tree (§ 2.2):
+   *  capture root → target, then bubble target → root, as `MountedRoot`
+   *  does. Rejected when the route no longer describes the tree (§ 3). */
+  deliverEvent(event: WidgetEvent, route: readonly RouteEntry[]): WidgetEventResponse {
+    if (this.#stopped || route.length === 0) return { type: "ignored" };
+    const path: WidgetNode[] = [];
+    const target = this.#find(event.id);
+    if (!target || target.lifecycle !== "mounted") return { type: "ignored" };
+    for (let current: WidgetNode | null = target; current; current = current.parent) {
+      path.push(current);
+      if (current === (this.#content as unknown as WidgetNode)) break;
+    }
+    // The route is root first; the path target first.
+    if (path.length !== route.length) return { type: "ignored" };
+    for (let index = 0; index < path.length; index++) {
+      const node = path[index]!;
+      const entry = route[route.length - 1 - index]!;
+      if (node.id !== entry.id || node._attachmentGeneration !== entry.generation)
+        return { type: "ignored" };
+    }
+    const isCurrent = (): boolean => {
+      if (this.#stopped || target.lifecycle !== "mounted") return false;
+      let current: WidgetNode | null = target;
+      for (let index = 0; index < path.length; index++) {
+        const expected = path[index]!;
+        if (current !== expected || current.lifecycle !== "mounted") return false;
+        if (current._attachmentGeneration !== route[route.length - 1 - index]!.generation)
+          return false;
+        current = current.parent;
+      }
+      return true;
+    };
+    let response: WidgetEventResponse = { type: "ignored" };
+    for (let index = path.length - 1; index >= 0; index--) {
+      if (!isCurrent()) return response;
+      response = stronger(response, path[index]!._dispatch(event, "capture", isCurrent));
+      if (stopsPropagation(response)) return response;
+    }
+    const bubblePath =
+      event.type === "pointer" && (event.phase === "enter" || event.phase === "leave")
+        ? path.slice(0, 1)
+        : path;
+    for (const node of bubblePath) {
+      if (!isCurrent()) return response;
+      response = stronger(response, node._dispatch(event, "bubble", isCurrent));
+      if (stopsPropagation(response)) return response;
+    }
+    return response;
+  }
+
+  #find(id: WidgetId): WidgetNode | null {
+    return this.#nodesById.get(id) ?? null;
+  }
+
+  // The same id index MountedRoot keeps (#2000), maintained by the kernel's
+  // setRoot/dispose through these three methods.
+  readonly #nodesById = new Map<WidgetId, WidgetNode>();
+
+  indexNode(node: WidgetNode): void {
+    this.#nodesById.set(node.id, node);
+  }
+
+  unindexNode(node: WidgetNode): void {
+    if (this.#nodesById.get(node.id) === node) this.#nodesById.delete(node.id);
+  }
+
+  unindexSubtree(node: WidgetNode): void {
+    if (this.#nodesById.get(node.id) !== node) return;
+    this.unindexNode(node);
+    for (const child of node.childNodes) this.unindexSubtree(child);
+  }
+
+  // ── WidgetRoot ──────────────────────────────────────────────────────
+
+  queueChildren(parent: WidgetNode): void {
+    if (this.#stopped || this.#frameOnly.has(parent.id)) return;
+    this.#childrenSources.set(parent.id, parent);
+    this.#coalesced.set(`${parent.id}:children`, {
+      type: "children",
+      id: parent.id,
+      children: [],
+    });
+    this.#schedule();
+  }
+
+  queue(patch: RenderPatch): void {
+    if (this.#stopped || this.#frameOnly.has(patch.id)) return;
+    if (patch.type === "dispose") {
+      this.#knownGenerations.delete(patch.id);
+      this.#snapshotStates.delete(patch.id);
+      this.#childrenSources.delete(patch.id);
+      // The patch vocabulary is fixed: remove this node's coalesced entries
+      // directly instead of scanning the entire map for every disposed tile.
+      for (const area of PATCH_AREAS) this.#coalesced.delete(`${patch.id}:${area}`);
+      // A preceding release remains ordered. Main treats it as a no-op, and
+      // dropping it here would require a per-dispose scan of #ordered.
+      this.#ordered.push(patch);
+    } else if (patch.type === "children") {
+      this.#coalesced.set(`${patch.id}:children`, patch);
+    } else if (patch.type === "release") {
+      this.#ordered.push(patch);
+    } else {
+      const key = `${patch.id}:${patch.type}`;
+      const state = this.#snapshotStates.get(patch.id);
+      if (
+        !this.#coalesced.has(key) &&
+        state &&
+        Object.entries(patch.changes).every(([key, value]) => {
+          const previous = (state[patch.type] as Record<string, unknown>)[key];
+          if (Object.is(previous, value)) return true;
+          if (typeof previous !== "object" || typeof value !== "object") return false;
+          try {
+            // WidgetState areas contain plain value data. Serialization may
+            // miss an equality when key order differs, but must not hide a
+            // real change; non-plain objects do not belong in this protocol.
+            return JSON.stringify(previous) === JSON.stringify(value);
+          } catch {
+            return false;
+          }
+        })
+      )
+        return;
+      const previous = this.#coalesced.get(key);
+      this.#coalesced.set(
+        key,
+        previous && previous.type === patch.type
+          ? ({ ...patch, changes: { ...previous.changes, ...patch.changes } } as RenderPatch)
+          : patch,
+      );
+    }
+    this.#schedule();
+  }
+
+  #schedule(): void {
+    if (this.#flushing || this.#scheduled) return;
+    this.#scheduled = true;
+    queueMicrotask(() => {
+      this.#scheduled = false;
+      this.flush();
+    });
+  }
+
+  flush(): void {
+    if (this.#stopped || this.#flushing) return;
+    if (!this.#coalesced.size && !this.#ordered.length) return;
+    this.#flushing = true;
+    try {
+      const coalesced = this.#coalesced;
+      const ordered = this.#ordered;
+      this.#coalesced = new Map();
+      this.#ordered = [];
+      this.#snapshotStates = new Map();
+      const batch: WorkerPatch[] = [];
+      for (const patch of coalesced.values()) {
+        if (patch.type !== "children") {
+          batch.push(patch as Exclude<RenderPatch, { type: "children" }>);
+          continue;
+        }
+        const parent = this.#childrenSources.get(patch.id);
+        this.#childrenSources.delete(patch.id);
+        if (!parent || parent.lifecycle === "disposed" || parent._root !== this) continue;
+        // The parent's own generation rides along: the content root's is
+        // in no snapshot (it is the frame's child), and a route starts there.
+        const generations: Array<readonly [WidgetId, number]> = [
+          [parent.id, parent._attachmentGeneration],
+        ];
+        const collect = (node: WidgetNode): void => {
+          generations.push([node.id, node._attachmentGeneration]);
+          this.#knownGenerations.set(node.id, node._attachmentGeneration);
+          for (const child of node.childNodes) collect(child);
+        };
+        const childEntries = parent.childNodes.map((child) => {
+          const known = this.#knownGenerations.get(child.id) === child._attachmentGeneration;
+          collect(child);
+          if (known) return { id: child.id };
+          const snapshot = widgetKernel(child).snapshot();
+          const remember = (node: RenderSnapshot): void => {
+            this.#snapshotStates.set(node.id, node.state);
+            for (const descendant of node.children) remember(descendant);
+          };
+          remember(snapshot);
+          return snapshot;
+        });
+        const children: ChildrenPatch = {
+          type: "children",
+          id: patch.id,
+          children: childEntries,
+          generations,
+        };
+        batch.push(children);
+      }
+      let disposals: number[] = [];
+      const flushDisposals = (): void => {
+        if (disposals.length)
+          batch.push({ type: "dispose-many", ids: Float64Array.from(disposals) });
+        disposals = [];
+      };
+      for (const patch of ordered) {
+        if (patch.type === "dispose") disposals.push(patch.id);
+        else {
+          flushDisposals();
+          batch.push(patch as Exclude<RenderPatch, { type: "children" }>);
+        }
+      }
+      flushDisposals();
+      if (!batch.length) return;
+      const bulkDebug = readPersistentValue("yore.apps.patchBulkDebug") === "1";
+      const workerDebug = readPersistentValue(APP_WORKER_DEBUG) === "1";
+      const summary =
+        bulkDebug || workerDebug
+          ? {
+              patches: batch.length,
+              snapshots: batch.reduce(
+                (count, patch) =>
+                  count +
+                  (patch.type === "children"
+                    ? patch.children.filter((child) => "kind" in child).length
+                    : 0),
+                0,
+              ),
+              references: batch.reduce(
+                (count, patch) =>
+                  count +
+                  (patch.type === "children"
+                    ? patch.children.filter((child) => !("kind" in child)).length
+                    : 0),
+                0,
+              ),
+              disposals: batch.reduce(
+                (count, patch) => count + (patch.type === "dispose-many" ? patch.ids.length : 0),
+                0,
+              ),
+              types: batch.reduce<Record<string, number>>((counts, patch) => {
+                counts[patch.type] = (counts[patch.type] ?? 0) + 1;
+                return counts;
+              }, {}),
+            }
+          : null;
+      const seq = this.#post(
+        {
+          kind: "patches",
+          window: this.window,
+          batch,
+          controlRevision: this.#controlRevision,
+          sent: wallMs(),
+        },
+        batch.flatMap((patch) =>
+          patch.type === "dispose-many" ? [patch.ids.buffer as ArrayBuffer] : [],
+        ),
+      );
+      if (bulkDebug)
+        flagLog("yore.apps.patchBulkDebug", "apps-patch", "worker batch", seq, summary);
+      this.#lastSeq = seq;
+      if (workerDebug) flagLog(APP_WORKER_DEBUG, "apps-worker", "worker patches", seq, summary);
+    } finally {
+      this.#flushing = false;
+    }
+  }
+
+  command(command: RenderCommand): RenderResult {
+    this.flush();
+    if (this.#stopped) return { type: "none" };
+    if (command.type === "window-frame") {
+      const frame = command.command;
+      if (frame.type === "read-frame")
+        return this.#mirror.frame
+          ? { type: "window-frame", result: { type: "frame", frame: this.#mirror.frame } }
+          : { type: "none" };
+      if (frame.type === "read-authored-geometry") return { type: "none" };
+      if (!REMOTE_FRAME_COMMANDS.has(frame.type)) {
+        flagLog(APP_WORKER_DEBUG, "apps-worker", "dropped frame command", frame.type);
+        return { type: "none" };
+      }
+      this.#post({ kind: "frame", window: this.window, command: frame as RemoteFrameCommand });
+      return { type: "none" };
+    }
+    if (this.#frameOnly.has(command.id)) return { type: "none" };
+    if (command.type === "measure" || command.type === "measure-layout") {
+      // A synchronous renderer read cannot answer from an unknown or stale
+      // mirror: a first drag, window move, or scroll needs the live rect.
+      const result = this.#measure(command);
+      if (result.type === "rect") return result;
+      throw new Error(`app worker ${command.type} could not measure widget ${command.id}`);
+    }
+    if (command.type === "scroll-metrics" || command.type === "read-text-selection") {
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "unanswered read", command.type, command.id);
+      return { type: "none" };
+    }
+    this.#post({ kind: "command", window: this.window, command });
+    return { type: "none" };
+  }
+
+  whenReady(_id: WidgetId): Promise<void> {
+    this.flush();
+    if (this.#stopped) return Promise.resolve();
+    const seq = this.#lastSeq;
+    if (seq === 0 || seq <= this.#lastAcked) return Promise.resolve();
+    return new Promise((resolve) => {
+      const waiters = this.#readyWaiters.get(seq) ?? [];
+      waiters.push(resolve);
+      this.#readyWaiters.set(seq, waiters);
+    });
+  }
+
+  editing(_id: WidgetId, _request: EditingRequest): EditingPresentation {
+    throw new Error("a text editing session is not available in an app worker yet");
+  }
+
+  selectInputLead(): void {}
+
+  pressAccessKey(): boolean {
+    return false;
+  }
+
+  cancelInput(): boolean {
+    return false;
+  }
+
+  admitSubtrees(): void {}
+
+  hasSnapshotAdmission(): boolean {
+    return false;
+  }
+
+  // A control write is a proposal: the node merges it and queues a control
+  // patch, which main's controller accepts (and observes back) or refuses.
+  updateCheckState<A extends PatchArea>(
+    _node: WidgetNode,
+    _area: A,
+    _changes: Partial<WidgetState[A]>,
+  ): boolean {
+    return false;
+  }
+
+  updateSliderState<A extends PatchArea>(
+    _node: WidgetNode,
+    _area: A,
+    _changes: Partial<WidgetState[A]>,
+  ): boolean {
+    return false;
+  }
+
+  updateCheckMembership(): void {}
+  noteChildOrder(_parent: WidgetNode): void {}
+
+  updateSliderMembership(): void {}
+
+  checkEligibilityChanged(): void {}
+
+  windowFrameState(id: WidgetId): Readonly<WindowFrameProjectionState> {
+    if (id !== this.#frame.id) throw new Error("Window frame state is not admitted");
+    return this.#mirror.state;
+  }
+
+  windowFrameStateRevision(id: WidgetId): number {
+    this.windowFrameState(id);
+    return this.#mirror.revision;
+  }
+
+  reviseWindowFrameState(
+    id: WidgetId,
+    patch: Partial<WindowFrameProjectionState>,
+    onAccepted?: () => void,
+    onCommitted?: (transition: MountedWindowStateTransition) => void,
+  ): MountedWindowStateTransition {
+    this.windowFrameState(id);
+    // Optimistic: main's accepted state follows in a frame-state message.
+    const state = Object.freeze({ ...this.#mirror.state, ...patch });
+    const revision = this.#mirror.revision + 1;
+    this.#mirror = { ...this.#mirror, state, revision };
+    this.#post({ kind: "frame-state", window: this.window, patch });
+    onAccepted?.();
+    const transition = { state, revision, current: () => this.#mirror.revision === revision };
+    onCommitted?.(transition);
+    this.#frame._publishWindowFrameState(revision);
+    return transition;
+  }
+
+  captureWindowFrameState(id: WidgetId): MountedWindowStateTransition {
+    this.windowFrameState(id);
+    const revision = this.#mirror.revision;
+    return {
+      state: this.#mirror.state,
+      revision,
+      current: () => this.#mirror.revision === revision,
+    };
+  }
+}

@@ -131,6 +131,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       ariaLabel: (a, _c) => {
         o.ariaLabel(a.value);
       },
+      getAriaLabel: (_a, _c) => o.getAriaLabel(),
       role: (a, _c) => {
         o.role(a.role);
       },
@@ -370,9 +371,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       padX: (a, _c) => {
         o.padX(a.value);
       },
+      getPadX: (_a, _c) => o.getPadX(),
       padY: (a, _c) => {
         o.padY(a.value);
       },
+      getPadY: (_a, _c) => o.getPadY(),
       padT: (a, _c) => {
         o.padT(a.value);
       },
@@ -497,6 +500,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       rounded: (a, _c) => {
         o.rounded(a.value);
       },
+      getRounded: (_a, _c) => o.getRounded(),
       border: (a, _c) => {
         o.border(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
       },
@@ -765,9 +769,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
             : a.value,
         );
       },
-      nowrap: (_a, _c) => {
-        o.nowrap();
+      getLineHeight: (_a, _c) => o.getLineHeight(),
+      nowrap: (a, _c) => {
+        o.nowrap(opt(a.value));
       },
+      isNowrap: (_a, _c) => o.isNowrap(),
       normalWhitespace: (_a, _c) => {
         o.normalWhitespace();
       },
@@ -1076,6 +1082,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       Scroll: (fire) => {
         o.onScroll((p0) => {
+          fire({ e: { left: p0.left, top: p0.top, width: p0.width, height: p0.height } });
+        });
+      },
+      OwnScroll: (fire) => {
+        o.onOwnScroll((p0) => {
           fire({ e: { left: p0.left, top: p0.top, width: p0.width, height: p0.height } });
         });
       },
@@ -1394,6 +1405,10 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
       gridColumns: (a, _c) => {
         o.gridColumns(a.value);
       },
+      gridRowSizes: (a, _c) => {
+        o.gridRowSizes(a.value);
+      },
+      getGridRowSizes: (_a, _c) => o.getGridRowSizes(),
       getGridColumns: (_a, _c) => o.getGridColumns(),
       bordered: (a, _c) => {
         o.bordered(opt(a.value));
@@ -2492,29 +2507,13 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Surface, {
     new: (a, _c) =>
       wrapSurface.wrap(
-        new M.Surface(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  layer: r.layer == null ? undefined : literal(r.layer, ["desktop"] as const),
-                })(a.options),
-        ),
+        new M.Surface(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
       ),
   }),
   constructorsOf(D.Overlay, {
     new: (a, _c) =>
       wrapOverlay.wrap(
-        new M.Overlay(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  layer: r.layer == null ? undefined : literal(r.layer, ["desktop"] as const),
-                })(a.options),
-        ),
+        new M.Overlay(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
       ),
   }),
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),

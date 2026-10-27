@@ -106,6 +106,15 @@ export const ListView = defineClass("ListView", {
       "Replaces the rows: items the default row draws.",
       { fluent: true, nowait: true },
     ),
+    keys: method(
+      { values: t.list(t.string), versions: t.optional(t.list(t.string)) },
+      t.void,
+      "Replaces the list by string keys for a program that fills visible rows with `onRowNeeded`. A parallel version string changes when the program's data for a row changes, so that row is requested again. The two string lists cross a scripting bridge in one call instead of one item map per row.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/lists" for ListView\nvar list = ListView.new().onRowNeeded {|e| e.row.child(Text.new("%(e.key)")) }\nlist.keys(["ada", "grace"], ["Ada Lovelace", "Grace Hopper"])\n```',
+      },
+    ),
     getRows: method({}, t.list(t.value(ListViewItem)), "The rows' items."),
     bindRows: method(
       {

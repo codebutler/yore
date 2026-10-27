@@ -340,6 +340,50 @@ test("command streams commit once and get a callback only after their tree is pr
   }
 });
 
+test("a painter-capable host leases the drawing thread a surface instead of a command stream", async () => {
+  const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
+  const frames: SkiaImage[] = [];
+  const log: string[] = [];
+  let notify = () => {};
+  const host: SkiaWorkerSurfaces = {
+    painterSurfaces: true,
+    open(width, height, context, onFrame) {
+      log.push(`open ${width}x${height} ${context}`);
+      notify = onFrame;
+      return {
+        transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
+        take: () => frames.shift() ?? null,
+        close: () => void log.push("close"),
+      };
+    },
+  };
+  const current = fixture(host);
+  const mode = canvasModes(current.canvas);
+  try {
+    expect(mode.beginDrawing(4, 3)).toEqual({
+      type: "canvas-worker-transfer",
+      width: 4,
+      height: 3,
+      displayPaced: true,
+    });
+    expect(log).toEqual(["open 4x3 offscreen"]);
+    expect(current.tree.drawingCanvases.size).toBe(0);
+    // The thread commits its frame; its snapshot can arrive after.
+    mode.workerFrameCommitted();
+    current.pixel();
+    frames.push(solid([35, 140, 220, 255]));
+    notify();
+    expect(current.pixel()).toEqual([35, 140, 220, 255]);
+    await Promise.resolve();
+    expect(current.due.length).toBeGreaterThan(0);
+    current.root.remove(current.canvas);
+    current.root.flush();
+    expect(log).toEqual(["open 4x3 offscreen", "close"]);
+  } finally {
+    current.dispose();
+  }
+});
+
 for (const transport of ["stream", "webgl"] as const) {
   test(`${transport} callbacks wait for the individual canvas to escape hiding and clipping`, async () => {
     const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
@@ -437,6 +481,260 @@ test("RGBA blits retain untouched pixels, replace transparent pixels and scale n
       { width: 4, height: 3 },
     );
     expect(current.pixel()).toEqual([0, 0, 255, 255]);
+  } finally {
+    current.dispose();
+  }
+});
+
+/** Two roots on one renderer: a window and, say, a full-screen overlay. */
+function twoRoots(host: SkiaWorkerSurfaces) {
+  const renderer = new SkiaWidgetRenderer();
+  const text = new SkiaText(kit, {
+    ui: new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url))).buffer,
+  });
+  const surfaces: ReturnType<typeof kit.MakeSurface>[] = [];
+  const mount = (root: Box) => {
+    const surface = kit.MakeSurface(4, 3)!;
+    surfaces.push(surface);
+    const mounted = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      palette: themePalette("light"),
+      scale: 1,
+      invalidate: () => {},
+      workerSurfaces: host,
+      environment: {
+        metrics: {
+          viewportWidth: 4,
+          viewportHeight: 3,
+          containingWidth: 4,
+          containingHeight: 3,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+        },
+        typography: { family: "ui", size: 14 },
+      },
+    });
+    const tree = renderer.tree(root.id);
+    return {
+      root,
+      tree,
+      mounted,
+      pixel() {
+        root.flush();
+        renderer.draw(tree);
+        const image = surface!.makeImageSnapshot();
+        try {
+          return Array.from(
+            image.readPixels(1, 1, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            })!,
+          );
+        } finally {
+          image.delete();
+        }
+      },
+    };
+  };
+  const canvas = new Canvas().w(4).h(3);
+  const due: number[] = [];
+  onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
+  const a = mount(new Box().flow("column").w(4).h(3).child(canvas));
+  const b = mount(new Box().flow("column").w(4).h(3));
+  return {
+    canvas,
+    due,
+    a,
+    b,
+    renderer,
+    dispose() {
+      // A test that unmounted a tree behind its kernel leaves it unflushable.
+      for (const root of [a, b]) {
+        try {
+          root.mounted.dispose();
+        } catch {
+          // Its renderer tree is already gone.
+        }
+      }
+      text.dispose();
+      for (const surface of surfaces) surface?.dispose();
+    },
+  };
+}
+
+for (const order of ["new root first", "old root first"] as const) {
+  test(`a worker canvas moved to another root keeps its lease (${order})`, async () => {
+    const { host, frames, log } = fakeHost();
+    const current = twoRoots(host);
+    try {
+      transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" });
+      frames.push(solid([200, 20, 40, 255]));
+      commitCanvasWorkerFrame(current.canvas);
+      expect(current.a.pixel()).toEqual([200, 20, 40, 255]);
+      await Promise.resolve();
+      expect(current.due).toEqual([0]);
+
+      current.b.root.child(current.canvas);
+      if (order === "new root first") {
+        current.b.root.flush();
+        current.a.root.flush();
+      } else {
+        current.a.root.flush();
+        current.b.root.flush();
+      }
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(log).toEqual(["open 4x3"]);
+      expect(current.a.tree.workerCanvases.size).toBe(0);
+      expect(current.b.tree.workerCanvases.size).toBe(1);
+      // The frame on screen came along, and new frames present in the new root.
+      expect(current.b.pixel()).toEqual([200, 20, 40, 255]);
+      frames.push(solid([0, 255, 0, 255]));
+      commitCanvasWorkerFrame(current.canvas);
+      expect(current.b.pixel()).toEqual([0, 255, 0, 255]);
+      await Promise.resolve();
+      expect(current.due).toEqual([0, 1]);
+
+      // And back again.
+      current.a.root.child(current.canvas);
+      current.a.root.flush();
+      current.b.root.flush();
+      await Promise.resolve();
+      frames.push(solid([0, 0, 255, 255]));
+      commitCanvasWorkerFrame(current.canvas);
+      expect(current.a.pixel()).toEqual([0, 0, 255, 255]);
+      await Promise.resolve();
+      expect(current.due).toEqual([0, 1, 2]);
+      expect(log).toEqual(["open 4x3"]);
+
+      // A canvas that is only released, not adopted, still closes its lease.
+      current.a.root.remove(current.canvas);
+      current.a.root.flush();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(log).toEqual(["open 4x3", "close"]);
+    } finally {
+      current.dispose();
+    }
+  });
+}
+
+test("a command-stream canvas moved to another root keeps streaming there", async () => {
+  const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
+  const { host } = fakeHost();
+  const current = twoRoots(host);
+  const mode = canvasModes(current.canvas);
+  const picture = (color: string, frame: number) =>
+    mode.drawingPicture({
+      frame,
+      size: { width: 4, height: 3, density: 1 },
+      appearance: { colorScheme: "light", palette: themePalette("light") },
+      picture: [{ op: "clear", args: [color] }],
+    });
+  try {
+    mode.beginDrawing(4, 3);
+    picture("#ff3300", 1);
+    mode.workerFrameCommitted();
+    expect(current.a.pixel()).toEqual([255, 51, 0, 255]);
+    await Promise.resolve();
+    expect(current.due).toHaveLength(1);
+
+    current.b.root.child(current.canvas);
+    current.b.root.flush();
+    current.a.root.flush();
+    await Promise.resolve();
+    expect(current.b.tree.drawingCanvases.size).toBe(1);
+    expect(current.a.tree.drawingCanvases.size).toBe(0);
+    picture("#00ff00", 2);
+    mode.workerFrameCommitted();
+    expect(current.b.pixel()).toEqual([0, 255, 0, 255]);
+    await Promise.resolve();
+    expect(current.due).toHaveLength(2);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a worker canvas taken back by its first root survives the second root's disposal", async () => {
+  // A full-screen overlay closing: the canvas returns to the window's root,
+  // which flushes, and then the overlay's root is disposed.
+  const { host, frames, log } = fakeHost();
+  const current = twoRoots(host);
+  try {
+    transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" });
+    current.b.root.child(current.canvas);
+    current.b.root.flush();
+    current.a.root.flush();
+    current.a.root.child(current.canvas);
+    current.a.root.flush();
+    current.b.mounted.dispose();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(log).toEqual(["open 4x3"]);
+    frames.push(solid([0, 0, 255, 255]));
+    commitCanvasWorkerFrame(current.canvas);
+    expect(current.a.pixel()).toEqual([0, 0, 255, 255]);
+    await Promise.resolve();
+    expect(current.due).toEqual([0]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a worker canvas taken back by its first root survives the second root's disposal before the first flushes", async () => {
+  const { host, frames, log } = fakeHost();
+  const current = twoRoots(host);
+  try {
+    transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" });
+    current.b.root.child(current.canvas);
+    current.b.root.flush();
+    current.a.root.flush();
+    // Back to A, but B goes away before A has flushed the move.
+    // (The kernel flushes a root before unmounting it, which hands the canvas
+    // off through its release; a host may also unmount the tree directly.)
+    current.a.root.child(current.canvas);
+    current.renderer.unmount(current.b.tree);
+    current.a.root.flush();
+    // b's kernel still holds the release it never got to apply.
+    try {
+      current.b.mounted.dispose();
+    } catch {
+      // Its renderer tree is already gone.
+    }
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(log).toEqual(["open 4x3"]);
+    expect(current.a.tree.workerCanvases.size).toBe(1);
+    frames.push(solid([0, 0, 255, 255]));
+    commitCanvasWorkerFrame(current.canvas);
+    expect(current.a.pixel()).toEqual([0, 0, 255, 255]);
+    await Promise.resolve();
+    expect(current.due).toEqual([0]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a worker canvas nobody adopts from an unmounted root is still closed", async () => {
+  const { host, log } = fakeHost();
+  const current = twoRoots(host);
+  try {
+    transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" });
+    // The tree goes with the canvas still in it: parked, then closed.
+    current.renderer.unmount(current.a.tree);
+    expect(log).toEqual(["open 4x3"]);
+    await Promise.resolve();
+    expect(log).toEqual(["open 4x3", "close"]);
+    expect(current.b.tree.workerCanvases.size).toBe(0);
+    current.b.root.flush();
+    await Promise.resolve();
+    expect(log).toEqual(["open 4x3", "close"]);
   } finally {
     current.dispose();
   }

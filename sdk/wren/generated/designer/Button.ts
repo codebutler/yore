@@ -22,6 +22,17 @@ export const ButtonDesign: DesignerControl = {
   slots: [],
   rows: [
     {
+      key: "ariaLabel",
+      label: "Accessible Name",
+      description:
+        "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
+      kind: "text",
+      setter: "ariaLabel",
+      reader: "getAriaLabel",
+      default: "",
+      derived: true,
+    },
+    {
       key: "allowDrop",
       label: "Allow Drop",
       description:
@@ -52,6 +63,16 @@ export const ButtonDesign: DesignerControl = {
       setter: "cancelButton",
       reader: "isCancelButton",
       default: false,
+    },
+    {
+      key: "rounded",
+      label: "Corner Radius",
+      description: "Rounds the widget's corners, by a radius in pixels.",
+      kind: "number",
+      setter: "rounded",
+      reader: "getRounded",
+      default: 0,
+      derived: true,
     },
     {
       key: "defaultButton",
@@ -129,6 +150,16 @@ export const ButtonDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "padX",
+      label: "Horizontal Padding",
+      description: "Sets the padding on the left and right, in pixels.",
+      kind: "number",
+      setter: "padX",
+      reader: "getPadX",
+      default: 12,
+      derived: true,
+    },
+    {
       key: "iconName",
       label: "Icon",
       description:
@@ -169,6 +200,16 @@ export const ButtonDesign: DesignerControl = {
       setter: "look",
       reader: "getLook",
       default: "standard",
+    },
+    {
+      key: "selected",
+      label: "Selected",
+      description:
+        "Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.",
+      kind: "boolean",
+      setter: "selected",
+      reader: "isSelected",
+      default: false,
     },
     {
       key: "tag",
@@ -223,6 +264,16 @@ export const ButtonDesign: DesignerControl = {
       setter: "verticalAlignment",
       reader: "getVerticalAlignment",
       default: "middle",
+    },
+    {
+      key: "padY",
+      label: "Vertical Padding",
+      description: "Sets the padding on the top and bottom, in pixels.",
+      kind: "number",
+      setter: "padY",
+      reader: "getPadY",
+      default: 3,
+      derived: true,
     },
     {
       key: "visible",

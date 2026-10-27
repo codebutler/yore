@@ -80,7 +80,7 @@ export class StatusToggle extends Button {
     const look = this.#look;
     this.#icon.name(on ? look.icon : (look.offIcon ?? look.icon));
     const tip = on ? look.tipOn : look.tipOff;
-    return this.tooltip(tip).ariaLabel(tip);
+    return this.tooltip(tip).semantics({ label: tip });
   }
 
   /**

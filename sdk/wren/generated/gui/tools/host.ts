@@ -622,6 +622,7 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
               container: nul(p0.container),
               flow: nul(p0.flow),
               sizing: nul(p0.sizing),
+              span: nul(p0.span),
               x: p0.x,
               y: p0.y,
               width: p0.width,

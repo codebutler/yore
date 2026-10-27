@@ -5,6 +5,7 @@ import type { NativeWorkerWebGLModule } from "../../webgl-worker.ts";
 import type {
   NativeWebGLWorkerSurface,
   WorkerWebGL,
+  WorkerWebGLOptions,
 } from "../../renderer/worker-surface-contract.ts";
 import { openDrawingBuffer, type NativeDrawingBuffer } from "./drawing-buffer.ts";
 import { createNativeWebGL, restoreNativeWebGL, setNativeWebGLRestoreHandler } from "./webgl1.ts";
@@ -12,7 +13,11 @@ import { createNativeWebGL, restoreNativeWebGL, setNativeWebGLRestoreHandler } f
 export const openNativeWorkerWebGL: NativeWorkerWebGLModule["openNativeWorkerWebGL"] = function (
   surface: NativeWebGLWorkerSurface,
   attributes: WebGLContextAttributes,
+  options: WorkerWebGLOptions = {},
 ): WorkerWebGL | null {
+  // The surface was opened for one version; it cannot be upgraded here. Check
+  // before any FFI is touched.
+  if (options.version === 2 && surface.version !== 2) return null;
   const lost = new Set<() => void>();
   const restored = new Set<() => void>();
   // WebGL's lost → restored state machine, as a browser drives it:

@@ -88,6 +88,37 @@ test("inline children of a plain block share a line", () => {
   }
 });
 
+test("an inline run in a block hugs its content and follows the block's text alignment", () => {
+  // Amp's now-playing marquee measures its strip against the clipped box: a
+  // strip stretched to the box would never overflow, so it never scrolled.
+  const strip = new Text("A long title that overflows").style("inline").inlineBlock();
+  const clipped = new Box().w(100).nowrap().clip().child(strip);
+  const label = new Text("Hi").style("inline");
+  const centered = new Box().w(100).align("center").child(label);
+  const root = new Box().flexCol().children([clipped, centered]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    // An unwrapped run is as long as its text, as Skia's paragraphs measure it.
+    layout.flush(scene, {
+      ...environment,
+      measureText: (text, style, width) => ({
+        width: Math.min(
+          style.nowrap ? Infinity : (width ?? Infinity),
+          (text.length * Number(style.size)) / 2,
+        ),
+        height: Number(style.size),
+      }),
+    });
+    expect(layout.get(strip.id).rect.width).toBeGreaterThan(100);
+    const labelRect = layout.get(label.id).rect;
+    expect(labelRect.width).toBe(20);
+    expect(labelRect.left).toBe(40);
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("an inline icon keeps its parent's line box and authored alignment", () => {
   const plainIcon = new Icon("gear").w(14).h(14);
   const plain = new Box()
@@ -1536,6 +1567,25 @@ test("a content-box scroll container gives its gutter out of its content box", (
     expect(layout.get(pane.id).rect.width).toBe(200 + 8);
     expect(layout.get(pane.id).rect.height).toBe(100 + 8);
     expect(layout.get(rows[0].id).rect.width).toBe(200 - 16);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a preview state reaches the resolved paint through scene layout", () => {
+  const tinted = new Button("Tinted").background({ token: "accent", opacity: 0.07 });
+  const root = new Box().flexCol().children([tinted]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(tinted.id).paint.overlay).toBeUndefined();
+    scene.apply([{ type: "paint", id: tinted.id, changes: { previewState: "hover" } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(tinted.id).paint.overlay).toEqual({ token: "accent", opacity: 0.1 });
+    scene.apply([{ type: "paint", id: tinted.id, changes: { previewState: undefined } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(tinted.id).paint.overlay).toBeUndefined();
   } finally {
     layout.dispose();
   }

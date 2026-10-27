@@ -2891,6 +2891,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     fire(f, null, type, formSample(f, type, { e: sample }, extra));
   }
 
+
   /** Every key stroke in a run window, after the focused control's host
    *  reported which control it came up through. A KeyDown with a handler may
    *  be HELD (run-bridge's holdKey): consumed now, and its default applied
@@ -2918,7 +2919,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       raiseKey(f, from, sample);
       return false;
     }
-    const own = from ? (from.instance.keyDefault?.(sample) ?? genericKeyDefault(sample)) : null;
+    // Link activation and multiline Enter belong to the kernel. Let those
+    // keys reach it even when a Wren KeyDown handler is installed.
+    const kernelEnter =
+      sample.key === "Enter" &&
+      from !== null &&
+      ["Link", "TextArea", "CodeEditor", "RichTextEditor"].includes(from.spec.type);
+    const own = from
+      ? kernelEnter
+        ? "native"
+        : (from.instance.keyDefault?.(sample) ?? genericKeyDefault(sample))
+      : null;
     const hold = holdKey(
       sample,
       own,
@@ -2927,7 +2938,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     );
     if (!hold) {
       raiseKey(f, from, sample);
-      return windowDefault(f, from, sample);
+      return windowDefault(f, sample, false);
     }
     const serial = ++eventSerial;
     dbg("hold", sample.key, serial);
@@ -2939,16 +2950,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       if (own === "replay" && from && f.view?.controls.get(from.spec.id) === from)
         from.instance.applyKey?.(sample);
-      else if (windowKey(sample)) windowDefault(f, from, sample);
+      else if (windowKey(sample)) windowDefault(f, sample, true);
     });
     return true;
   }
 
-  /** What Wrench does with a key in a run window: a menu item's shortcut
-   *  clicks it; an access key presses its control; Enter presses the Default
-   *  button (unless a Button or a multi-line box has the focus) and Escape the
-   *  Cancel button. True when it did something (the key goes no further). */
-  function windowDefault(f: RunForm, from: RunControl | null, sample: KeyStrokeSample): boolean {
+  /** Replay defaults only for keys held while Wren handlers ran. The kernel
+   *  owns unheld Enter and Escape, including editor and Link behavior. */
+  function windowDefault(f: RunForm, sample: KeyStrokeSample, held: boolean): boolean {
     if (sample.kind === "down" && !sample.repeat) {
       const item = f.menus ? menuForShortcut(f.menus.root, sample) : null;
       if (item) {
@@ -2964,15 +2973,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     // An access key (the toolkit's: a caption's &x): the key was held
     // while the handlers ran, so it is pressed here, not by the window.
+    if (!held) return false;
     const letter = accessKeyOf(sample);
     if (letter) return f.win?.pressAccessKey(letter) ?? false;
-    if (sample.kind !== "down" || sample.ctrl || sample.meta || sample.alt) return false;
-    if (sample.key === "Enter") {
-      // Enter on a focused Button clicks THAT button; in a multi-line box it
-      // is a new line. Anywhere else it clicks the Default button.
-      if (from && (from.spec.type === "Button" || from.spec.type === "TextArea")) return false;
-      return f.win?.pressWindowAction("default") ?? false;
-    }
+    if (sample.kind !== "down" || sample.ctrl || sample.meta || sample.alt || sample.shift)
+      return false;
+    if (sample.key === "Enter") return f.win?.pressWindowAction("default") ?? false;
     if (sample.key === "Escape") return f.win?.pressWindowAction("cancel") ?? false;
     return false;
   }

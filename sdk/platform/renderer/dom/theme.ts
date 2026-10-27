@@ -1,6 +1,11 @@
 import type { AppearancePreferences } from "../../preferences.ts";
-import { coreMonoFont, onCoreMonoFontChange } from "../../font-assets.ts";
-import { DEFAULT_MONO_FONT } from "../../mono-font-options.ts";
+import {
+  coreCodeFont,
+  coreMonoFont,
+  onCoreCodeFontChange,
+  onCoreMonoFontChange,
+} from "../../font-assets.ts";
+import { DEFAULT_CODE_FONT, DEFAULT_MONO_FONT } from "../../mono-font-options.ts";
 
 /** Project shared appearance state; DOM attributes are never preference inputs. */
 export function projectBrowserPreferences(preferences: AppearancePreferences): () => void {
@@ -17,12 +22,20 @@ export function projectBrowserPreferences(preferences: AppearancePreferences): (
     if (face === DEFAULT_MONO_FONT) document.documentElement.removeAttribute("data-mono-font");
     else document.documentElement.setAttribute("data-mono-font", face);
   };
+  const updateCode = () => {
+    const face = coreCodeFont();
+    if (face === DEFAULT_CODE_FONT) document.documentElement.removeAttribute("data-code-font");
+    else document.documentElement.setAttribute("data-code-font", face);
+  };
   update();
   updateMono();
+  updateCode();
   const offPreferences = preferences.subscribe(update);
   const offMono = onCoreMonoFontChange(updateMono);
+  const offCode = onCoreCodeFontChange(updateCode);
   return () => {
     offPreferences();
     offMono();
+    offCode();
   };
 }

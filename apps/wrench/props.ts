@@ -22,6 +22,7 @@ import { COLOR_TEXT_HINT, colorText } from "../../sdk/wren/runtime/controls/appe
 import { FONT_FAMILIES } from "../../sdk/std/font/families.ts";
 import {
   builtinControlType,
+  effectiveDefaults,
   type ControlRegistry,
   type PropSpec,
   type PropValue,
@@ -36,8 +37,11 @@ import {
   USER_CONTROL_MIN,
   userControlIcon,
   type FormPropKey,
+  removeProp,
   setProp,
   setMobileOverride,
+  setStateValue,
+  stateLooksOf,
   withMobileOverrides,
   setTabIndex,
   setFormHandler,
@@ -46,8 +50,10 @@ import {
   type FormDoc,
   type ProjectNames,
   controlById,
+  derivedDefault,
   exclusivePeers,
   isFlowed,
+  isInGrid,
   renameTrayItem,
   setTrayField,
   setTrayHandler,
@@ -65,7 +71,17 @@ import {
   modesOf,
   parseAnchor,
   anchorValue,
+  parseFrTracks,
 } from "../../sdk/wren/runtime/layout.ts";
+import {
+  STATE_FIELDS,
+  STATE_LABELS,
+  STATE_NAMES,
+  isStateName,
+  stateField,
+  type StateField,
+  type StateName,
+} from "../../sdk/wren/runtime/state-looks.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { FORM_EVENTS, USER_CONTROL_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
 import {
@@ -82,9 +98,25 @@ export const mobilePropertyKey = (key: string): string => `${MOBILE_PROPERTY_PRE
 export const basePropertyKey = (key: string): string | null =>
   key.startsWith(MOBILE_PROPERTY_PREFIX) ? key.slice(MOBILE_PROPERTY_PREFIX.length) : null;
 
-/** Identity, event wiring and bound values are shared by both layouts. */
+/** A state look's rows: `state:<state>:<field>` (Hover Background is
+ *  `state:hover:background`). They are not registry rows: each state a
+ *  selection has a look for is a section of its own, built from the shared
+ *  state vocabulary. */
+export const STATE_PROPERTY_PREFIX = "state:";
+export const statePropertyKey = (state: StateName, field: string): string =>
+  `${STATE_PROPERTY_PREFIX}${state}:${field}`;
+export function parseStatePropertyKey(key: string): { state: StateName; field: string } | null {
+  if (!key.startsWith(STATE_PROPERTY_PREFIX)) return null;
+  const [state, field, ...rest] = key.slice(STATE_PROPERTY_PREFIX.length).split(":");
+  if (rest.length || !state || !field || !isStateName(state) || !stateField(field)) return null;
+  return { state, field };
+}
+
+/** Identity, event wiring and bound values are shared by both layouts. A
+ *  state look's field is the control's own, in one state: never per layout. */
 export function canOverrideOnMobile(spec: PropSpec): boolean {
   return (
+    !spec.key.startsWith(STATE_PROPERTY_PREFIX) &&
     spec.kind !== "readonly" &&
     spec.kind !== "formula" &&
     spec.key !== "name" &&
@@ -288,6 +320,14 @@ function selectedControls(doc: FormDoc, ids: readonly string[]): ControlSpec[] {
   return doc.controls.filter((c) => ids.includes(c.id));
 }
 
+/** The states every selected control has a look for, in file order: the
+ *  sections Properties shows. Nothing selected (the form) has none. */
+export function sharedStates(doc: FormDoc, ids: readonly string[]): StateName[] {
+  const controls = selectedControls(doc, ids);
+  if (!controls.length) return [];
+  return STATE_NAMES.filter((state) => controls.every((c) => state in stateLooksOf(c)));
+}
+
 // ── Placement rows (F8) ─────────────────────────────────────────────────
 // A control in a Row or Box is laid out by it: Left/Top are read-only.
 // Width and Height are each a number with its sizing mode beside it (the
@@ -359,6 +399,9 @@ function placementSpecs(
   specs: readonly PropSpec[],
 ): readonly PropSpec[] {
   const flowed = controls.filter((c) => isFlowed(doc, c.id));
+  // Column Span is the grid's: only a control every one of whose parents is a grid has it.
+  if (!controls.every((c) => isInGrid(doc, c.id)))
+    specs = specs.filter((spec) => spec.key !== "colSpan");
   if (flowed.length === controls.length) {
     const byRow = "The Row or Box it is in places it.";
     return specs.map((spec) =>
@@ -537,7 +580,7 @@ export function applyTrayEdit(
 ): FormDoc {
   const spec = traySpecsFor(doc, item, recordNames).find((p) => p.key === key);
   if (!spec) return doc;
-  const next = coerce(spec, value, phase !== "preview");
+  let next = coerce(spec, value, phase !== "preview");
   const event = eventOfKey(key);
   if (event !== null) {
     if (next === NEW_HANDLER) throw new PropertyEditError("Name the new handler first.");
@@ -571,10 +614,11 @@ export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string 
   const types = [...new Set(controls.map((c) => c.type))].sort();
   // Where each sits decides the placement rows (and which are read-only).
   const placement = controls
-    .map((c) => (isFlowed(doc, c.id) ? "f" : "p"))
+    .map((c) => (isInGrid(doc, c.id) ? "g" : isFlowed(doc, c.id) ? "f" : "p"))
     .sort()
     .join("");
-  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${placement}|${choices}${mobile ? `|${mobile}` : ""}`;
+  const states = sharedStates(doc, ids).join(",");
+  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${placement}|${choices}${mobile ? `|${mobile}` : ""}${states ? `|states:${states}` : ""}`;
 }
 
 function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
@@ -637,10 +681,56 @@ function byLabel(a: PropSpec, b: PropSpec): number {
   return a.label.localeCompare(b.label);
 }
 
+const STATE_PHRASES: Readonly<Record<StateName, string>> = {
+  hover: "the pointer is over the control",
+  pressed: "the control is being pressed",
+  selected: "the control is selected (checked, or the current item)",
+  focus: "the control has keyboard focus",
+};
+
+/** A state field as a Properties row spec (registry shape), for `coerce` and
+ *  the undo step's name. */
+export function stateFieldSpec(state: StateName, field: StateField): PropSpec {
+  const base = {
+    key: statePropertyKey(state, field.key),
+    label: field.label,
+    description: `${field.label} while ${STATE_PHRASES[state]}. A field left at its starting value keeps the control's own look; remove the look from the right-click menu.`,
+  };
+  switch (field.kind) {
+    case "color":
+      return { ...base, kind: "color", theme: true };
+    case "number":
+      return { ...base, kind: "number", min: field.min, max: field.max, step: field.step };
+    case "enum":
+      return {
+        ...base,
+        kind: "enum",
+        options: (field.options ?? []).map((value) => ({ value, label: value })),
+      };
+    case "boolean":
+      return { ...base, kind: "boolean" };
+  }
+}
+
+function stateGridSpec(state: StateName, field: StateField): GridSpec {
+  const spec = stateFieldSpec(state, field);
+  // A colour not yet chosen is the control's own ("Normal"): clearing returns to it.
+  return spec.kind === "color"
+    ? {
+        key: spec.key,
+        label: spec.label,
+        description: spec.description,
+        kind: "color",
+        unset: "Normal",
+      }
+    : gridSpec(spec, new Set());
+}
+
 /** One flush alphabetical list (VB6's default view), `(Name)` pinned first. */
 export function sectionsFor(
   specs: readonly PropSpec[],
   mobileKeys: ReadonlySet<string> = new Set(),
+  states: readonly StateName[] = [],
 ): PropertySection[] {
   const keys = new Set(specs.map((s) => s.key));
   const grid = (spec: PropSpec) => gridSpec(spec, keys);
@@ -677,9 +767,54 @@ export function sectionsFor(
         return [base, child];
       }),
     },
+    // One section per state look, in file order. No widgets in them: the
+    // store caches sections by signature, and a grid rebuild disposes a
+    // section's tools. A look is removed from the row or canvas menu.
+    ...STATE_NAMES.filter((state) => states.includes(state)).map(
+      (state): PropertySection => ({
+        id: `state:${state}`,
+        label: STATE_LABELS[state],
+        specs: STATE_FIELDS.map((field) => stateGridSpec(state, field)),
+      }),
+    ),
     // Below the properties, in the registry's order (the default event first).
     ...(events.length ? [{ id: "events", label: "Events", specs: events.map(grid) }] : []),
   ];
+}
+
+/** What a state field reads before a look sets it: the control's own value
+ *  for a fill or ink (its Normal look), else the field's neutral value. */
+function stateStart(types: ControlRegistry, control: ControlSpec, field: StateField): PropValue {
+  switch (field.key) {
+    case "background":
+    case "foreground":
+      return (
+        control.props[field.key] ??
+        (types.has(control.type)
+          ? effectiveDefaults(types.type(control.type), control.props, control.name)[field.key]
+          : undefined) ??
+        null
+      );
+    case "opacity":
+      return 1;
+    case "weight":
+      return Font.parse(String(control.props.font ?? ""))?.bold ? "bold" : "normal";
+    case "underline":
+      return false;
+    case "cursor":
+      return "default";
+    default:
+      return "";
+  }
+}
+
+function stateFieldValue(
+  types: ControlRegistry,
+  control: ControlSpec,
+  state: StateName,
+  field: StateField,
+): PropValue {
+  return stateLooksOf(control)[state]?.[field.key] ?? stateStart(types, control, field);
 }
 
 /** A stored value as the grid shows it: null (theme) colours are "". */
@@ -735,7 +870,8 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
     case "group":
       return typeof control.props.group === "string" ? control.props.group : "";
     default:
-      return control.props[key] ?? null;
+      // A derived row nobody set reads what the control's other rows give it.
+      return control.props[key] ?? derivedDefault(control, key) ?? null;
   }
 }
 
@@ -807,6 +943,13 @@ export function valuesFor(
       values[mobilePropertyKey(spec.key)] = toGridValue(read(target, spec.key, mobileDoc));
     }
   }
+  for (const state of sharedStates(doc, ids))
+    for (const field of STATE_FIELDS) {
+      const key = statePropertyKey(state, field.key);
+      const [first, ...rest] = controls.map((c) => stateFieldValue(types, c, state, field));
+      values[key] = toGridValue(first ?? null);
+      if (rest.some((value) => value !== first)) mixed.push(key);
+    }
   return { values, mixed };
 }
 
@@ -849,13 +992,39 @@ export function defaultsFor(
     ...plain,
     width: kind.defaultSize.width,
     height: kind.defaultSize.height,
-    props: kind.defaultProps(control.name),
+    // Each derived row's default follows this control's other rows.
+    props: effectiveDefaults(kind, control.props, control.name),
   };
   for (const spec of specs)
     if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(doc, fresh, spec.key));
   for (const spec of specs)
     if (hasMobileRowKey(mobileKeys, spec.key))
       out[mobilePropertyKey(spec.key)] = toGridValue(readProp(doc, control, spec.key));
+  // A state field starts at the control's Normal look (or its neutral value).
+  for (const state of sharedStates(doc, ids))
+    for (const field of STATE_FIELDS)
+      out[statePropertyKey(state, field.key)] = toGridValue(stateStart(types, control, field));
+  return out;
+}
+
+/** What to put back into a LIVE widget for the derived rows that were stored
+ *  (`previous` holds the keys) and are not any more: an unset text row is
+ *  empty (the widget's own value shows through), another reads what the
+ *  control's other rows give it. */
+export function unsetDerivedValues(
+  types: ControlRegistry,
+  control: ControlSpec,
+  previous: ReadonlySet<string>,
+): Record<string, PropValue> {
+  const out: Record<string, PropValue> = {};
+  if (!types.has(control.type)) return out;
+  const kind = types.type(control.type);
+  const defaults = effectiveDefaults(kind, control.props, control.name);
+  for (const row of kind.design.rows) {
+    if (!row.derived || !previous.has(row.key) || row.key in control.props) continue;
+    out[row.key] =
+      row.kind === "text" || row.kind === "multiline" ? "" : (defaults[row.key] ?? null);
+  }
   return out;
 }
 
@@ -863,12 +1032,20 @@ export class PropertyEditError extends Error {
   override readonly name = "PropertyEditError";
 }
 
+/** `n` to the nearest multiple of `step`, without the float noise (1.05, not 1.0500000000000003). */
+function roundToStep(n: number, step: number): number {
+  const places = (String(step).split(".")[1] ?? "").length;
+  return Number((Math.round(n / step) * step).toFixed(places));
+}
+
 function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
   switch (spec.kind) {
     case "number": {
       const n = Number(value);
       if (!Number.isFinite(n)) throw new PropertyEditError(`${spec.label} must be a number.`);
-      let out = Math.round(n);
+      // A row with a step takes fractions to that step (Line Height, 0.05);
+      // any other is whole.
+      let out = spec.step === undefined ? Math.round(n) : roundToStep(n, spec.step);
       // A commit lands inside the range. A preview of a not-yet-finished
       // number (the "1" in "12") must not be rewritten to the floor, or the
       // grid echoes that floor back into the focused field.
@@ -906,6 +1083,30 @@ function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
   }
 }
 
+/** A state look's row edited: the field on every selected control that has
+ *  the look. An empty value takes the field away (the control's own look
+ *  shows through again). */
+function applyStateEdit(
+  doc: FormDoc,
+  ids: readonly string[],
+  { state, field }: { state: StateName; field: string },
+  value: GridValue,
+  phase: "preview" | "commit",
+): FormDoc {
+  if (!sharedStates(doc, ids).includes(state)) return doc;
+  let next: PropValue | undefined;
+  if (value === "") next = undefined;
+  else next = coerce(stateFieldSpec(state, stateField(field)!), value, phase !== "preview");
+  let out = doc;
+  try {
+    for (const control of selectedControls(doc, ids))
+      out = setStateValue(out, control.id, state, field, next);
+  } catch (err) {
+    throw new PropertyEditError((err as Error).message);
+  }
+  return out;
+}
+
 /** One grid edit → one document. Throws `PropertyEditError` with the message
  *  the user should see (a bad name, a bad colour, a read-only row). */
 export function applyPropertyEdit(
@@ -919,6 +1120,8 @@ export function applyPropertyEdit(
   elsewhere?: ProjectNames,
   laidOut?: LaidOut,
 ): FormDoc {
+  const stateKey = parseStatePropertyKey(key);
+  if (stateKey) return applyStateEdit(doc, ids, stateKey, value, phase);
   const mobileKey = basePropertyKey(key);
   if (mobileKey !== null) {
     const spec = specsFor(types, doc, ids).find((candidate) => candidate.key === mobileKey);
@@ -957,8 +1160,20 @@ export function applyPropertyEdit(
   if (!spec) return doc;
   if (spec.kind === "readonly")
     throw new PropertyEditError(`${spec.label} is read-only here. ${spec.description}`);
-  const next = coerce(spec, value, phase !== "preview");
+  let next = coerce(spec, value, phase !== "preview");
   const controls = selectedControls(doc, ids);
+  // A grid's Row Sizes are shares: text the Box would refuse is never stored
+  // (a half-typed preview is just not applied).
+  if (key === "gridRowSizes" && controls.length && typeof next === "string") {
+    try {
+      parseFrTracks(next);
+      // Stored single-spaced, as the Box keeps it ("1  2 " is "1 2").
+      if (phase !== "preview") next = next.trim().split(/\s+/).join(" ");
+    } catch (error) {
+      if (phase === "preview") return doc;
+      throw new PropertyEditError((error as Error).message);
+    }
+  }
   const event = eventOfKey(key);
   if (event !== null && next === NEW_HANDLER)
     throw new PropertyEditError("Name the new handler first.");
@@ -1029,13 +1244,21 @@ export function applyPropertyEdit(
         out = setProp(out, control.id, "font", text);
         break;
       }
-      default:
-        out = setProp(out, control.id, key, next);
+      default: {
+        // A derived row left empty (text) or at what the control's other rows
+        // give it is unset, not stored: it keeps following them (and does not
+        // show as changed).
+        const derived = derivedDefault(controlById(out, control.id) ?? control, key);
+        out =
+          derived !== undefined && (next === derived || (spec.kind === "text" && next === ""))
+            ? removeProp(out, control.id, key)
+            : setProp(out, control.id, key, next);
         // An exclusive boolean (Button Default/Cancel per form, RadioButton
         // Value per container): setting it clears it on the rest of its set.
         if (spec.exclusive && next === true)
           for (const other of exclusivePeers(out, control, spec.exclusive))
             out = setProp(out, other.id, key, false);
+      }
     }
   }
   // resizeControl / setFormProp clamp on their own. A preview that would

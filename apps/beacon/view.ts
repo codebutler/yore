@@ -28,7 +28,6 @@ import {
   MarkdownView,
   markdownDocument,
   EmptyState,
-  Icon,
   Input,
   TextArea,
   StatusBar,
@@ -614,37 +613,17 @@ function beaconView(
   function mkItem(value: string, label: string, count: number): SidebarItemSpec {
     return {
       id: value,
-      label: new Text(label).style("inline").clip().ellipsis().nowrap(),
-      trailing:
-        count > 0
-          ? new Badge()
-              .tabularNums()
-              .background(accent(0.2))
-              .foreground(accent(1))
-              .padX(6)
-              .size(em(0.85))
-              .text(String(count))
-          : undefined,
+      label,
+      badgeCount: count > 0 ? count : undefined,
     };
   }
   function mkDiscoverItem(f: { pubkey: string; online: boolean }): SidebarItemSpec {
-    const name = new Text().style("inline").clip().ellipsis().nowrap();
-    if (f.online) {
-      name.child(
-        new Badge()
-          .dot(6)
-          .inlineFlex()
-          .mR(5)
-          .lineAlign("middle")
-          .background(accent(1))
-          .tooltip("online now"),
-      );
-    }
-    name.child(new Text(nameForAuthor(f.pubkey)).style("inline"));
     return {
       id: "discover:" + f.pubkey,
-      label: name,
-      trailing: new Icon("plus").w(14).h(14).opacity(0.6),
+      label: nameForAuthor(f.pubkey),
+      leadingDot: f.online,
+      leadingDotTooltip: f.online ? "online now" : undefined,
+      trailingIcon: "plus",
     };
   }
 

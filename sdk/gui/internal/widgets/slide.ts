@@ -4,7 +4,6 @@
 // so the player is ordinary toolkit widgets on every renderer (renderer-
 // boundary audit A2). Transitions are the toolkit's motion (`enter`).
 
-import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import type { PrintOptions } from "../../../platform/renderer/types.ts";
 import type {
   SlideCard,
@@ -260,10 +259,9 @@ export class Slide extends Widget {
       .background(inputColor())
       .transformOrigin("center", "center")
       .child(stage);
-    const surface = new Surface()
+    const surface = new Surface({ layer: "presentation" })
       .fixed()
       .inset(0)
-      .z(Z_LAYERS.presentation)
       .background(rgbColor(0, 0, 0))
       .flexCol()
       .items("center")

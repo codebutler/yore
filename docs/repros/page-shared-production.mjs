@@ -31,12 +31,16 @@ export async function prepare() {
 export async function finish(id) {
   const files = await import("../../sdk/system/files.ts");
   const apps = await import("../../sdk/system/apps.ts");
+  const { decodeRichTextDocument, richTextDocumentPolicy } =
+    await import("../../sdk/gui/rich-text-codec.ts");
   const page = await entry(id);
   await page.driver.flushSave();
   const expected = "<p>Typed Original &amp; exact</p>";
   const checks = {
     typed: page.surface.getHtml() === expected,
-    saved: (await files.readById(id)).body === expected,
+    saved:
+      decodeRichTextDocument((await files.readById(id)).body, richTextDocumentPolicy(() => false))
+        .html === expected,
   };
   const count = page.surface.history().undo.length;
   for (let i = 0; i < count; i++) await page.surface.historyAction("undo");

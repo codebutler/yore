@@ -11,6 +11,8 @@ export async function probePersistence() {
   const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
   const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
   const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
+  const { decodeRichTextDocument, richTextDocumentPolicy } =
+    await import("../../sdk/gui/rich-text-codec.ts");
   const path = "/Home/Documents/Page persistence verification";
   const original = "<P title='source quoting'>Unchanged &amp; exact</P>";
   const record = await files.write(path, { type: "page", creator: "page", body: original });
@@ -39,7 +41,8 @@ export async function probePersistence() {
     closed,
     editedClosed,
     idPreserved: saved.id === record.id,
-    exactSaved: saved.body === expected,
+    exactSaved:
+      decodeRichTextDocument(saved.body, richTextDocumentPolicy(() => false)).html === expected,
     reopened: e.surface.getHtml() === expected,
     body: saved.body,
   };

@@ -9,6 +9,8 @@ export async function probeOwnerRetirement() {
   const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
   const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
   const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
+  const { decodeRichTextDocument, richTextDocumentPolicy } =
+    await import("../../sdk/gui/rich-text-codec.ts");
   const app = await apps.loadAppModule("page");
   const path = "/Home/Documents/Page persistence verification";
   await app.openFile({ path });
@@ -22,7 +24,9 @@ export async function probeOwnerRetirement() {
   e.driver.scheduleSave();
   await e.driver.flushSave();
   return {
-    saved: (await files.readById(e.id)).body === "<p>Retirement saves pending text.</p>",
+    saved:
+      decodeRichTextDocument((await files.readById(e.id)).body, richTextDocumentPolicy(() => false))
+        .html === "<p>Retirement saves pending text.</p>",
     timerCleared: e.saveTimer === null,
     noWindows: apps.appWindows("page").length === 0,
     retiredCallsSafe: true,

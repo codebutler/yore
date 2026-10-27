@@ -31,8 +31,17 @@ if (import.meta.main && process.argv[2] === "child") {
       j.mouse(0x401, x, y);
       j.mouse(0x402, x, y);
     };
-    click(512, 200); // also centres the paddle below Calculator
-    await j.until("script permission for Calc", () => !!j.find((c) => c.text === "Once"), 20_000);
+    // Native wallpaper startup and frame callbacks are asynchronous. A click
+    // during startup can be missed; a click during play is harmless, and one
+    // after a lost ball restarts the game.
+    for (let i = 0; i < 100 && !j.find((c) => c.text === "Once"); i++) {
+      if (i % 10 === 0) click(512, 200); // centres the paddle below Calculator
+      await Bun.sleep(200);
+    }
+    assert.ok(
+      j.find((c) => c.text === "Once"),
+      "script permission for Calc did not open",
+    );
     const once = j.find((c) => c.text === "Once")!;
     let id = once.id;
     let rect = once.rect;

@@ -63,6 +63,7 @@ if (import.meta.main && process.argv[2] === "child") {
   }
   try {
     await openApp("calc");
+    for (let i = 0; i < 200 && !appWindows("calc").length; i++) await Bun.sleep(25);
     const win = appWindows("calc")[0]!;
     assert.ok(win);
     await Bun.sleep(650);
@@ -147,6 +148,8 @@ if (import.meta.main && process.argv[2] === "child") {
     sdl.close();
   }
   console.log("PREVIEWS_CLOSED");
+  // The relay belongs to the process, not this disposed desktop journey.
+  process.exit(0);
 } else {
   test.skipIf(!library || process.env.YORE_SKIA_GPU_TESTS !== "1")(
     "native live task previews follow docking, minimization and workspace ownership",

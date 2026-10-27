@@ -88,6 +88,8 @@ if (import.meta.main && process.argv[2] === "child") {
     sdl.close();
   }
   console.log("BOOT_POLICY_OK");
+  // YoreNet outlives this desktop; the isolated child has completed its checks.
+  process.exit(0);
 } else {
   test.skipIf(!library || process.env.YORE_SKIA_GPU_TESTS !== "1")(
     "native desktop shows ⌘ hints, opens styled-text links and shows the crash screen",

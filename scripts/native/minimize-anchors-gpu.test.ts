@@ -38,9 +38,12 @@ if (import.meta.main && process.argv[2] === "child") {
     // Desktop obstacles are the same published widgets on every renderer.
     const { getObstacleRects, punchObstacle } =
       await import("../../sdk/system/wallpaper/internal/desktop-obstacles.ts");
+    for (let i = 0; i < 200 && !appWindows("calc").length; i++) await Bun.sleep(25);
     const calcWindow = appWindows("calc")[0]!;
+    assert.ok(calcWindow, "Calc window did not open");
     assert.equal(getObstacleRects(["taskbar"]).length, 1);
     assert.ok(getObstacleRects(["icon"]).length > 0);
+    for (let i = 0; i < 200 && !getObstacleRects(["window"]).length; i++) await Bun.sleep(25);
     const obstacle = getObstacleRects(["window"]).find((r) => r.frame === calcWindow.frameId());
     assert.ok(obstacle);
     const before = calcWindow.rect();
@@ -120,6 +123,8 @@ if (import.meta.main && process.argv[2] === "child") {
     await desktop.closed.catch(() => {});
   }
   console.log("ANCHORS_OK");
+  // The relay belongs to the process, not this disposed desktop journey.
+  process.exit(0);
 } else {
   test.skipIf(!library || process.env.YORE_SKIA_GPU_TESTS !== "1")(
     "native windows minimize to their task button, and tray-resident ones to their tray icon",

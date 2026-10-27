@@ -140,6 +140,7 @@ import {
   noteWindowPicture,
   forgetWindowPicture,
   installPictureDebug,
+  damageVerifyEnabled,
   pictureCachingEnabled,
 } from "./skia-picture-debug.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
@@ -156,6 +157,7 @@ import {
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
+import { paintExtents, unionRects, type PaintCull, type PaintExtent } from "./paint-extent.ts";
 import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
 import { printPalette, resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
@@ -722,7 +724,8 @@ export class SkiaTree {
         this.target.kit,
         this.target.text,
         (request) => this.inputs.editing!(id, request),
-        () => this.invalidate(),
+        // An editor's caret, selection and text are its own painting.
+        () => this.invalidateNode(id),
         this.target.retire,
         this.inputs.prepareEditingNavigation
           ? (session, right, extend) =>
@@ -967,16 +970,73 @@ export class SkiaTree {
     this.target.invalidate?.();
   }
 
+  /** Nodes whose own painting changed and nothing else did (an editor's
+   *  caret or text, a mask that arrived): the window's cached raster is
+   *  repainted inside their extents only (#2026). */
+  readonly #damaged = new Set<WidgetId>();
+  #extents: {
+    readonly scene: number;
+    readonly layout: number;
+    readonly map: Map<WidgetId, PaintExtent>;
+  } | null = null;
+
+  /** Repaint one node's painted extent. A root that is not a window keeps
+   *  its whole display list, so it repaints whole. */
+  invalidateNode(id: WidgetId): void {
+    if (this.stopped) return;
+    if (
+      !this.scene.has(this.scene.rootId) ||
+      this.scene.get(this.scene.rootId).kind !== "application-window"
+    ) {
+      this.invalidate();
+      return;
+    }
+    this.#damaged.add(id);
+    this.target.invalidate?.();
+  }
+
+  #paintExtent(id: WidgetId): PaintExtent | undefined {
+    let extents = this.#extents;
+    if (
+      !extents ||
+      extents.scene !== this.scene.revision ||
+      extents.layout !== this.#layoutRevision
+    ) {
+      extents = {
+        scene: this.scene.revision,
+        layout: this.#layoutRevision,
+        map: paintExtents(this.scene, this.layout),
+      };
+      this.#extents = extents;
+    }
+    return extents.map.get(id);
+  }
+
+  /** Where the damaged nodes paint: a rect, null when one cannot be bounded,
+   *  or undefined when none of them paints any more. */
+  #damageRect(): Rect | null | undefined {
+    let damage: Rect | undefined;
+    for (const id of this.#damaged) {
+      if (!this.scene.has(id)) continue;
+      const extent = this.#paintExtent(id);
+      if (extent === undefined) continue;
+      if (extent === null) return null;
+      damage = damage ? unionRects(damage, extent) : extent;
+    }
+    return damage;
+  }
+
   /** Reuse only a complete presentation. Animated paints continue sampling
    * their clock; asynchronous producers invalidate this tree alone. */
   paintCached(canvas: SkiaCanvas): void {
-    const paint = (canvas: SkiaCanvas) =>
+    const paint = (canvas: SkiaCanvas, cull?: PaintCull) =>
       this.painter.paint(
         canvas,
         this.scene,
         this.layout,
         this.pendingSliderProjections,
         this.progressStarts,
+        cull,
       );
     const { kit, scale } = this.target;
     // Other roots may intentionally paint outside their layout bounds. Window
@@ -1015,7 +1075,8 @@ export class SkiaTree {
       paint: this.#paintRevision,
       fonts: this.target.text.fontRevision,
       images: this.images.revision,
-      masks: this.masks.revision,
+      // A mask that arrives damages its node (`invalidateNode`); one that
+      // changes comes with the scene's revision.
       palette: this.target.palette,
       colorScheme: this.target.colorScheme,
       reducedMotion: this.target.reducedMotion,
@@ -1041,11 +1102,27 @@ export class SkiaTree {
       // not allocate/snapshot on every frame of a game, worker canvas or spin.
       this.#pictureInputs = plainClone(inputs);
       this.#pictureStale = true;
+      this.#damaged.clear();
       noteWindowPicture(this.scene.rootId, "direct");
       paint(canvas);
       return;
     }
-    const reuse = this.cachedPicture !== null && unchanged && !this.#pictureStale;
+    let reuse = this.cachedPicture !== null && unchanged && !this.#pictureStale;
+    if (reuse && this.#damaged.size) {
+      const damage = this.#damageRect();
+      const backing = this.#pictureBacking;
+      if (damage === undefined) this.#damaged.clear();
+      else if (damage === null || !backing) reuse = false;
+      else {
+        // Only the damaged nodes changed: repaint their extents in the
+        // cached raster, skipping every subtree that cannot reach them.
+        this.#repaintDamage(backing, damage, origin, scale, paint);
+        noteWindowPicture(this.scene.rootId, "damaged");
+        windowPictures.touch(this);
+        this.#drawCachedPicture(canvas);
+        return;
+      }
+    }
     if (!reuse) {
       if (
         this.#pictureBacking &&
@@ -1141,6 +1218,7 @@ export class SkiaTree {
           }
         }
         this.#pictureInputs = plainClone(inputs);
+        this.#damaged.clear();
         noteWindowPicture(this.scene.rootId, "recorded");
         completed = true;
       } finally {
@@ -1150,6 +1228,87 @@ export class SkiaTree {
     } else noteWindowPicture(this.scene.rootId, "reused");
     windowPictures.touch(this);
     this.#drawCachedPicture(canvas);
+  }
+
+  /** Repaint `damage` (window coordinates) in the cached raster: clear it
+   *  and paint only what reaches it. Everything outside keeps its pixels. */
+  #repaintDamage(
+    backing: Surface,
+    damage: Rect,
+    origin: { readonly left: number; readonly top: number },
+    scale: number,
+    paint: (canvas: SkiaCanvas, cull?: PaintCull) => void,
+  ): void {
+    const { kit } = this.target;
+    // Release the shared snapshot before writing, as a full record does.
+    this.cachedPicture?.delete();
+    this.cachedPicture = null;
+    const target = backing.getCanvas();
+    target.save();
+    try {
+      target.scale(scale, scale);
+      target.translate(-origin.left, -origin.top);
+      target.clipRect(
+        kit.LTRBRect(damage.left, damage.top, damage.right, damage.bottom),
+        kit.ClipOp.Intersect,
+        false,
+      );
+      // Clear replaces every pixel inside the clip.
+      target.clear(kit.TRANSPARENT);
+      paint(target, { rect: damage, extent: (id) => this.#paintExtent(id) });
+      this.cachedPicture = backing.makeImageSnapshot();
+      this.#damaged.clear();
+    } finally {
+      target.restore();
+      if (!this.cachedPicture) this.releasePicture();
+    }
+    if (this.cachedPicture && damageVerifyEnabled())
+      this.#verifyDamage(backing, damage, origin, scale, paint);
+  }
+
+  /** `yore.skia.damageVerify`: paint the whole window into a scratch surface
+   *  and compare it with the partly repainted raster. */
+  #verifyDamage(
+    backing: Surface,
+    damage: Rect,
+    origin: { readonly left: number; readonly top: number },
+    scale: number,
+    paint: (canvas: SkiaCanvas) => void,
+  ): void {
+    const { kit } = this.target;
+    const scratch = backing.getCanvas().makeSurface({
+      width: backing.width(),
+      height: backing.height(),
+      alphaType: kit.AlphaType.Premul,
+      colorType: kit.ColorType.RGBA_8888,
+      colorSpace: kit.ColorSpace.SRGB,
+    });
+    if (!scratch) return;
+    try {
+      const canvas = scratch.getCanvas();
+      canvas.clear(kit.TRANSPARENT);
+      canvas.save();
+      canvas.scale(scale, scale);
+      canvas.translate(-origin.left, -origin.top);
+      paint(canvas);
+      canvas.restore();
+      const full = scratch.makeImageSnapshot();
+      const ours = this.cachedPicture!.encodeToBytes();
+      const theirs = full.encodeToBytes();
+      full.delete();
+      const exact =
+        !!ours &&
+        !!theirs &&
+        ours.length === theirs.length &&
+        ours.every((b, i) => b === theirs[i]);
+      console.info(
+        `[skia-damage] window #${this.scene.rootId}: ${exact ? "exact" : "DIFFERS from a full paint"} ` +
+          `after repainting ${Math.round(damage.width)}×${Math.round(damage.height)} at ` +
+          `${Math.round(damage.left)},${Math.round(damage.top)}`,
+      );
+    } finally {
+      scratch.dispose();
+    }
   }
 
   /** The paint inputs a cached presentation depends on; a change to any
@@ -1536,7 +1695,7 @@ export class SkiaTree {
           this.reportedImageErrors.add(source);
           console.error("[skia-images] Unable to paint mask", result.error);
         }
-        if (result.state === "ready") this.invalidate();
+        if (result.state === "ready") this.invalidateNode(node.id);
       });
     });
     for (const id of this.maskSources.keys()) {
@@ -2237,7 +2396,25 @@ export class SkiaTree {
     });
   }
 
-  scrollMetrics(id: WidgetId) {
+  /** Each scroll container's metrics, while nothing they read changed: the
+   *  shown layout, the scene and every scroll offset. Measuring walks the
+   *  container's whole subtree; the painter asks every frame (#2026). */
+  readonly #scrollMetrics = new Map<WidgetId, { key: string; metrics: ScrollerBox }>();
+
+  scrollMetrics(id: WidgetId): ScrollerBox {
+    let offsets = "";
+    for (const [scroller, offset] of this.scrollOffsets)
+      offsets += `${scroller}:${offset.left},${offset.top};`;
+    const key = `${this.#layoutRevision}/${this.scene.revision}/${offsets}`;
+    const cached = this.#scrollMetrics.get(id);
+    if (cached?.key === key) return cached.metrics;
+    const metrics = Object.freeze(this.#measureScroll(id));
+    if (this.#scrollMetrics.size > 256) this.#scrollMetrics.clear();
+    this.#scrollMetrics.set(id, { key, metrics });
+    return metrics;
+  }
+
+  #measureScroll(id: WidgetId): ScrollerBox {
     const item = this.layout.get(id),
       offset = this.scrollOffsets.get(id);
     // The client box: content scrolls beside the bars, never under them.
@@ -2529,6 +2706,16 @@ const frameIntents = {
 
 const isCheckKind = (kind: WidgetKind | undefined): boolean =>
   kind === "checkbox" || kind === "radio";
+
+/** A scroll container's client box and how far its content reaches. */
+interface ScrollerBox {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly scrollWidth: number;
+  readonly scrollHeight: number;
+}
 
 function attachedSceneNode(tree: SkiaTree, id: WidgetId) {
   let attached: ReturnType<RetainedScene["get"]> | undefined;

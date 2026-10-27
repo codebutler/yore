@@ -73,6 +73,7 @@ import {
   type SkiaScrollbarMetrics,
 } from "./skia-scrollbar.ts";
 import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
+import { rectsMeet, type PaintCull } from "./paint-extent.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
@@ -924,26 +925,37 @@ export class SkiaPainter {
     layout: LaidOutScene,
     pendingSliders?: ReadonlySet<WidgetId>,
     progressStarts?: Map<WidgetId, number>,
+    /** Paint only what reaches `cull.rect`: a node whose extent (with its
+     *  descendants, `paint-extent.ts`) misses it is skipped whole. A caller
+     *  repainting part of a cached raster clips to the same rect (#2026). */
+    cull?: PaintCull,
   ): void {
     void progressStarts;
     let sampledControlTime: number | undefined;
     const controlTime = () => (sampledControlTime ??= this.now?.() ?? performance.now());
     const seenControls = new Set<WidgetId>();
-    this.#controlAnimating = false;
+    // A partial paint sees only some nodes: what it did not visit keeps its
+    // animation state, and the flags only gain.
+    if (!cull) this.#controlAnimating = false;
     const activeSpins = new Set<WidgetId>();
     let progressAnimating = false;
-    const frameBodies = new Set<WidgetId>();
-    scene.walk((node) => {
-      if (node.kind !== "application-window") return;
-      const bodies = node.children.filter(
-        (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === node.id,
-      );
-      if (bodies.length === 1) frameBodies.add(bodies[0]);
-    });
+    // An application window's one body is clipped to its viewport.
+    const isFrameBody = (parent: WidgetId, child: WidgetId) => {
+      const owner = scene.get(parent);
+      if (owner.kind !== "application-window") return false;
+      let bodies = 0;
+      for (const id of owner.children)
+        if (scene.get(id).kind === "window-body" && scene.get(id).parent === parent) bodies++;
+      return bodies === 1 && scene.get(child).parent === parent;
+    };
     const visit = (id: typeof scene.rootId, inherited: RgbColor) => {
       // A threaded window's node with no layout yet is drawn when its
       // layout lands (#1974); a synchronous layout has every attached node.
       if (!layout.has(id)) return;
+      if (cull) {
+        const extent = cull.extent(id);
+        if (extent === undefined || (extent !== null && !rectsMeet(extent, cull.rect))) return;
+      }
       const node = scene.get(id),
         item = layout.get(id);
       let style = item.paint;
@@ -1767,7 +1779,7 @@ export class SkiaPainter {
           }
           for (const child of scene.paintChildren(id)) {
             const childNode = scene.get(child);
-            if (childNode.kind === "window-body" && frameBodies.has(child)) {
+            if (childNode.kind === "window-body" && isFrameBody(id, child)) {
               const viewport = layout.windowBodyViewport(child);
               canvas.save();
               try {
@@ -1961,6 +1973,10 @@ export class SkiaPainter {
         scene.rootId,
         resolveThemeColor(WINDOW_FOREGROUND, palette, palette.foreground, this.colorScheme()),
       );
+    }
+    if (cull) {
+      this.#progressAnimating ||= progressAnimating;
+      return;
     }
     for (const id of this.#spins.keys()) if (!activeSpins.has(id)) this.#spins.delete(id);
     for (const id of this.#controlScalars.keys())

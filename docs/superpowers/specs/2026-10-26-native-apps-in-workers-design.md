@@ -1961,9 +1961,9 @@ one-minute `uptime` load sampled during the five batches stayed within
 7.78–8.35, 8.74–8.89, 8.75–9.08, 7.57–7.71, and 7.61–9.83, respectively.
 All paired added values below are nearest-rank percentiles of each
 worker-minus-adjacent-main sample. The
-[`f6bbcb765` experiment](https://github.com/codebutler/pc/commit/f6bbcb765)
+[`fad246da3` experiment](https://github.com/codebutler/pc/commit/fad246da3)
 contains the exact three-arm switch, main-control entry and probe. Its
-[`paired samples`](https://github.com/codebutler/pc/blob/f6bbcb765/measurements/2026-10-27-worker-patch-present-metal.json)
+[`paired samples`](https://github.com/codebutler/pc/blob/fad246da3/measurements/2026-10-27-worker-patch-present-metal.json)
 include the per-click stage vectors and each batch's sampled load range.
 
 | Arm | Added click→present p50 / p95 | Added click→semantic p50 / p95 | Worker flush→receipt p50 / p95 | Worker update→present p50 / p95 | Slot wins |

@@ -12,6 +12,7 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { windowPictures } from "./skia-picture-budget.ts";
 import { themePalette } from "../theme-palette.ts";
 
 const kit = await init({
@@ -67,8 +68,13 @@ test("a non-window root replays its display list until an input changes", () => 
     });
   };
   try {
+    expect(windowPictures.bytes).toBe(0);
     const first = draw();
     expect(walks).toBe(1);
+    // The list is charged to the window-picture budget by its command storage.
+    expect(windowPictures.size).toBe(1);
+    const charged = windowPictures.bytes;
+    expect(charged).toBeGreaterThan(0);
     // Nothing changed: the list is replayed, the painter does not walk.
     expect(draw()).toEqual(first);
     expect(draw()).toEqual(first);
@@ -94,6 +100,76 @@ test("a non-window root replays its display list until an input changes", () => 
     expect(walks).toBe(5);
     draw();
     expect(walks).toBe(5);
+    // A re-record replaces the charge; a release returns it.
+    expect(windowPictures.size).toBe(1);
+    mounted.dispose();
+    expect(windowPictures.bytes).toBe(0);
+    expect(windowPictures.size).toBe(0);
+  } finally {
+    if (root.lifecycle !== "disposed") mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("a display list the whole budget cannot hold is drawn once and not kept", () => {
+  const surface = kit.MakeSurface(120, 80)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Box().w(120).h(80).child(new Text("Too big"));
+  // The same engine, with a recorder whose pictures claim more than the budget.
+  class HugeRecorder {
+    readonly #inner = new kit.PictureRecorder();
+    beginRecording(bounds: Float32Array) {
+      return this.#inner.beginRecording(bounds);
+    }
+    finishRecordingAsPicture() {
+      const picture = this.#inner.finishRecordingAsPicture();
+      picture.approximateBytesUsed = () => windowPictures.limit + 1;
+      return picture;
+    }
+    delete() {
+      this.#inner.delete();
+    }
+  }
+  const huge = new Proxy(kit, {
+    get: (target, key) => (key === "PictureRecorder" ? HugeRecorder : Reflect.get(target, key)),
+  });
+  const mounted = root.mount(renderer, {
+    kit: huge,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: 120,
+        viewportHeight: 80,
+        containingWidth: 120,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  let walks = 0;
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (...args) => {
+    walks++;
+    paint(...args);
+  };
+  try {
+    tree.flush();
+    renderer.draw(tree);
+    renderer.draw(tree);
+    // Drawn each time, nothing retained, nothing charged.
+    expect(walks).toBe(2);
+    expect(windowPictures.bytes).toBe(0);
+    expect(windowPictures.size).toBe(0);
   } finally {
     mounted.dispose();
     text.dispose();

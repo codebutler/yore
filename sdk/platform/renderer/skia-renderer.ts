@@ -407,6 +407,9 @@ function sampleProgressClock(target: SkiaTarget): number {
   return now;
 }
 
+/** What a display list is charged when its host cannot size it. */
+const DISPLAY_LIST_FALLBACK_BYTES = 256 * 1024;
+
 export class SkiaTree {
   readonly scene: RetainedScene;
   /** Laid out here, or — for an expensive window — by a layout worker whose
@@ -1173,8 +1176,13 @@ export class SkiaTree {
   }
 
   /** Paint a non-window root from its display list, recording one when its
-   *  inputs changed; a root that animates, mirrors a window or draws a live
-   *  canvas paints directly, as a window would. */
+   *  inputs changed; a root that animates, mirrors a window or has no
+   *  recorder on its host paints directly, as a window would. The list is
+   *  charged to the same budget and LRU as the window rasters, by its
+   *  command storage (`approximateBytesUsed`, which leaves out referenced
+   *  images) — so `yoreSkiaPictures.memory()` counts it and an oversized
+   *  desktop evicts the oldest window before it; one that does not fit at
+   *  all paints directly. */
   #paintDisplayList(canvas: SkiaCanvas, paint: (canvas: SkiaCanvas) => void): void {
     const { kit } = this.target;
     const direct =
@@ -1185,9 +1193,7 @@ export class SkiaTree {
       this.painter.animating ||
       this.motionActive;
     if (direct) {
-      this.#displayList?.delete();
-      this.#displayList = null;
-      this.#displayListInputs = null;
+      this.#releaseDisplayList();
       noteWindowPicture(this.scene.rootId, "direct");
       paint(canvas);
       return;
@@ -1195,6 +1201,7 @@ export class SkiaTree {
     const inputs = this.#presentationInputs();
     if (this.#displayList && plainEqual(inputs, this.#displayListInputs)) {
       noteWindowPicture(this.scene.rootId, "reused");
+      windowPictures.touch(this);
       canvas.drawPicture!(this.#displayList);
       return;
     }
@@ -1208,11 +1215,27 @@ export class SkiaTree {
     } finally {
       recorder.delete();
     }
-    this.#displayList?.delete();
+    this.#releaseDisplayList();
+    const bytes = Math.max(1, recorded.approximateBytesUsed?.() ?? DISPLAY_LIST_FALLBACK_BYTES);
+    if (!windowPictures.reserve(this, bytes)) {
+      // Too big for the whole budget: draw it once and keep nothing.
+      noteWindowPicture(this.scene.rootId, "allocationFailed");
+      canvas.drawPicture!(recorded);
+      recorded.delete();
+      return;
+    }
     this.#displayList = recorded;
     this.#displayListInputs = plainClone(inputs);
     noteWindowPicture(this.scene.rootId, "recorded");
     canvas.drawPicture!(recorded);
+  }
+
+  #releaseDisplayList(): void {
+    if (!this.#displayList) return;
+    windowPictures.forget(this);
+    this.#displayList.delete();
+    this.#displayList = null;
+    this.#displayListInputs = null;
   }
 
   #drawCachedPicture(canvas: SkiaCanvas): void {

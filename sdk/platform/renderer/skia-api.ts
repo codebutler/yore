@@ -301,6 +301,9 @@ export interface SkiaCanvas {
 
 /** A recorded series of draw commands (an SkPicture), not a bitmap. */
 export interface SkiaPicture {
+  /** The command storage, in bytes; large referenced objects (images) are
+   *  not included. */
+  approximateBytesUsed?(): number;
   delete(): void;
 }
 

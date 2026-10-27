@@ -279,15 +279,25 @@ export class RemoteRoot implements WidgetRoot {
   }
 
   #find(id: WidgetId): WidgetNode | null {
-    const visit = (node: WidgetNode): WidgetNode | null => {
-      if (node.id === id) return node;
-      for (const child of node.childNodes) {
-        const found = visit(child);
-        if (found) return found;
-      }
-      return null;
-    };
-    return visit(this.#content as unknown as WidgetNode);
+    return this.#nodesById.get(id) ?? null;
+  }
+
+  // The same id index MountedRoot keeps (#2000), maintained by the kernel's
+  // setRoot/dispose through these three methods.
+  readonly #nodesById = new Map<WidgetId, WidgetNode>();
+
+  indexNode(node: WidgetNode): void {
+    this.#nodesById.set(node.id, node);
+  }
+
+  unindexNode(node: WidgetNode): void {
+    if (this.#nodesById.get(node.id) === node) this.#nodesById.delete(node.id);
+  }
+
+  unindexSubtree(node: WidgetNode): void {
+    if (this.#nodesById.get(node.id) !== node) return;
+    this.unindexNode(node);
+    for (const child of node.childNodes) this.unindexSubtree(child);
   }
 
   // ── WidgetRoot ──────────────────────────────────────────────────────

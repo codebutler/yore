@@ -11,18 +11,22 @@ export interface HugeInputExemption {
   readonly reviewBy: string;
 }
 export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
-  "AudioPlayer",
-  "VideoPlayer",
-  "RichTextEditor",
-  "TerminalSurface",
-].map(
-  (widget): HugeInputExemption => ({
-    widget,
+  {
+    widget: "RichTextEditor",
+    cases: ["line", "text"],
+    budget: "shaped",
+    issue: 2001,
+    reason:
+      "Native rich paragraph preparation shapes the entire 100K-character line or 10 MB document before paint.",
+    reviewBy: "2026-11-26",
+  },
+  {
+    widget: "VideoPlayer",
     cases: ["control", "binary", "line", "text"],
     budget: "native-host",
-    issue: 1995,
+    issue: 2002,
     reason:
-      "Recording mount and real Skia scene layout are covered; native paint needs media, rich-editing or terminal desktop host services.",
+      "Skia capability admission rejects VideoPlayer until the desktop host supplies a media-player surface; recording layout remains covered.",
     reviewBy: "2026-11-26",
-  }),
-);
+  },
+];

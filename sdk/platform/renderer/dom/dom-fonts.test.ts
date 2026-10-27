@@ -10,7 +10,9 @@ test("core DOM stacks preserve the ui hook and put symbols before generic fallba
   expect(domFontFamily("mono")).toBe(
     "var(--font-mono, 'Spleen 8x16','Noto Sans Symbols',ui-monospace,monospace)",
   );
-  expect(domFontFamily("code")).toBe(domFontFamily("mono"));
+  expect(domFontFamily("code")).toBe(
+    "var(--font-code, 'Departure Mono','Noto Sans Symbols',ui-monospace,monospace)",
+  );
   expect(domFontFamily("display")).toBe(
     "'Bitcount Single Ink','VT323','Noto Sans Symbols','Monaspace Krypton','Noto Sans Symbols 2',monospace",
   );

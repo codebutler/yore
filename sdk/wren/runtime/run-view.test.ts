@@ -1,12 +1,21 @@
 // Flow layout at run time: Spacing/Justify reach the flow box, and a flowed
 // child's Left/Top/Width/Height follow the rectangle the toolkit measured.
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, onTestFinished, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
-import { addControl, blankForm, setProp } from "./form-model.ts";
+import { addControl, blankForm, setProp, setStateValue } from "./form-model.ts";
 import { buildRunView } from "./run-view.ts";
-import { Button, ListDetail, SplitView, TabbedPane, type Widget } from "../../gui/toolkit.ts";
+import {
+  Button,
+  Color,
+  ListDetail,
+  SplitView,
+  Style,
+  TabbedPane,
+  type Widget,
+} from "../../gui/toolkit.ts";
+import { colorThemeValue } from "../../platform/renderer/color-value.ts";
 
 class LayoutRenderer extends RecordingRenderer {
   readonly rects = new Map<number, { left: number; top: number; width: number; height: number }>();
@@ -43,6 +52,59 @@ function flowForm() {
   }).doc;
   return doc;
 }
+
+describe("run view grid", () => {
+  test("a grid child's stored Column Span reaches its widget; a bad one is one column", () => {
+    let doc = flowForm();
+    doc = setProp(doc, "c_row", "flow", "grid");
+    doc = setProp(doc, "c_btn", "colSpan", 2);
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    expect(view.form.childNodes[0]!.childNodes[0]!.state.layout.columnSpan).toBe(2);
+    view.dispose();
+    for (const bad of [0, 1.5, -2, "x"]) {
+      const odd = buildRunView(BUILTIN_CONTROLS, setProp(doc, "c_btn", "colSpan", bad));
+      expect(odd.form.childNodes[0]!.childNodes[0]!.state.layout.columnSpan ?? 1).toBe(1);
+      odd.dispose();
+    }
+    // Not in a grid: ignored.
+    const column = buildRunView(BUILTIN_CONTROLS, setProp(doc, "c_row", "flow", "column"));
+    expect(column.form.childNodes[0]!.childNodes[0]!.state.layout.columnSpan).toBeUndefined();
+    column.dispose();
+  });
+});
+
+describe("run view grid rows", () => {
+  const rows = (doc: ReturnType<typeof flowForm>) => {
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    const tracks = view.form.childNodes[0]!.state.layout.rowTracks;
+    view.dispose();
+    return tracks;
+  };
+  test("a grid Box's stored Row Sizes lay out its rows", () => {
+    let doc = flowForm();
+    doc = setProp(doc, "c_row", "flow", "grid");
+    expect(rows(doc)).toBeUndefined();
+    doc = setProp(doc, "c_row", "gridRowSizes", "1 1");
+    expect(rows(doc)).toEqual([
+      { unit: "fraction", value: 1 },
+      { unit: "fraction", value: 1 },
+    ]);
+    // Not in a grid: ignored.
+    expect(rows(setProp(doc, "c_row", "flow", "column"))).toBeUndefined();
+  });
+  test("a stored Row Sizes the Box refuses leaves automatic rows; the form still builds", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    let doc = flowForm();
+    doc = setProp(doc, "c_row", "flow", "grid");
+    for (const bad of ["abc", "1 x", "0", "-1"])
+      expect(rows(setProp(doc, "c_row", "gridRowSizes", bad))).toBeUndefined();
+    // The rest of the Box and its children are still there.
+    const view = buildRunView(BUILTIN_CONTROLS, setProp(doc, "c_row", "gridRowSizes", "abc"));
+    expect(view.form.childNodes[0]!.childNodes.length).toBeGreaterThan(0);
+    view.dispose();
+  });
+});
 
 describe("run view flow", () => {
   test("spacing and justify update the flow box, and a child takes its measured rectangle", () => {
@@ -324,5 +386,41 @@ describe("run view: containers built in code", () => {
     view.addControl(made("b3", "Button", third), "t", "Two");
     expect(third.parent?.parent).toBe(tabs.panes);
     expect(third.parent?.isVisible()).toBe(false);
+  });
+});
+
+describe("run view state looks", () => {
+  const accent = (opacity: number) => colorThemeValue(Color.parse(`accent@${opacity}`)!);
+
+  function selectedForm() {
+    return setStateValue(flowForm(), "c_btn", "selected", "background", "accent@0.28");
+  }
+
+  test("a control's Selected look is its widget's selected style", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, selectedForm());
+    const button = view.controls.get("c_btn")!.instance.widget;
+    expect(button.state.paint.states?.selected?.background).toEqual(accent(0.28));
+    // Another control, and a state not designed, are untouched.
+    expect(
+      view.controls.get("c_lbl")!.instance.widget.state.paint.states?.selected,
+    ).toBeUndefined();
+    expect(button.state.paint.states?.hover).toBeUndefined();
+    view.dispose();
+  });
+
+  test("a selectedStyle from code merges over the designed look", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, selectedForm());
+    const button = view.controls.get("c_btn")!.instance.widget;
+    button.selectedStyle(new Style().foreground(Color.parse("#112233")!));
+    const selected = button.state.paint.states?.selected;
+    expect(selected?.background).toEqual(accent(0.28));
+    expect(selected?.foreground).toEqual(colorThemeValue(Color.parse("#112233")!));
+    view.dispose();
+  });
+
+  test("a form with no looks builds with no state styles of its own", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, flowForm());
+    expect(view.controls.get("c_lbl")!.instance.widget.state.paint.states).toBeUndefined();
+    view.dispose();
   });
 });

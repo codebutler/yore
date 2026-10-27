@@ -17,7 +17,7 @@ import {
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Icon } from "./icon.ts";
-import { onCoreMonoFontChange } from "../../../platform/font-assets.ts";
+import { onCoreCodeFontChange } from "../../../platform/font-assets.ts";
 import { codeEditorType } from "../../../platform/renderer/code-editor-presentation.ts";
 
 /** What a transcript line is: printed output, a result, an error, the echoed input, or a note. */
@@ -134,11 +134,10 @@ export class Console extends Widget {
     ).semantics({ label: "Console output" });
     if (transcript) this.#output.background(inputColor()).size(15).lineHeight(1.3);
     else {
-      // A code console's text is set like a code editor's, in the system
-      // monospace face's code type, and follows that face when it changes.
+      // A code console uses the editor's code face and follows its changes.
       this.#output.codeFont();
       this.#applyCodeType();
-      this.#stopCodeType = onCoreMonoFontChange(() => this.#applyCodeType());
+      this.#stopCodeType = onCoreCodeFontChange(() => this.#applyCodeType());
     }
     this.#observeScroll(this.#output);
     widgetKernel(this.#output).onContextPressEvent(({ clientX, clientY }) => {

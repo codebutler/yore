@@ -73,6 +73,7 @@ import {
   type SkiaScrollbarMetrics,
 } from "./skia-scrollbar.ts";
 import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
+import { rectsMeet, type PaintCull } from "./paint-extent.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
@@ -180,8 +181,8 @@ export class SkiaPainter {
   editorFocused: (id: WidgetId) => boolean = () => false;
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
   scrollbarHover: (id: WidgetId) => SkiaScrollbarHover | null = () => null;
-  /** A widget's decoded `maskImage`, or null until it has loaded. */
-  maskImage: (id: WidgetId) => Image | null = () => null;
+  /** Paint a source-shared mask after the widget's own box/background. */
+  drawMask: (id: WidgetId, canvas: Canvas, rect: Rect, color: RgbColor) => void = () => {};
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating || this.#controlAnimating;
   }
@@ -924,29 +925,45 @@ export class SkiaPainter {
     layout: LaidOutScene,
     pendingSliders?: ReadonlySet<WidgetId>,
     progressStarts?: Map<WidgetId, number>,
+    /** Paint only what reaches `cull.rect`: a node whose extent (with its
+     *  descendants, `paint-extent.ts`) misses it is skipped whole. A caller
+     *  repainting part of a cached raster clips to the same rect (#2026). */
+    cull?: PaintCull,
+    /** A cached window raster keeps root opacity at one; composition applies
+     *  the current window opacity without repainting its body on activation. */
+    cacheRootOpacity = false,
   ): void {
     void progressStarts;
     let sampledControlTime: number | undefined;
     const controlTime = () => (sampledControlTime ??= this.now?.() ?? performance.now());
     const seenControls = new Set<WidgetId>();
-    this.#controlAnimating = false;
+    // A partial paint sees only some nodes: what it did not visit keeps its
+    // animation state, and the flags only gain.
+    if (!cull) this.#controlAnimating = false;
     const activeSpins = new Set<WidgetId>();
     let progressAnimating = false;
-    const frameBodies = new Set<WidgetId>();
-    scene.walk((node) => {
-      if (node.kind !== "application-window") return;
-      const bodies = node.children.filter(
-        (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === node.id,
-      );
-      if (bodies.length === 1) frameBodies.add(bodies[0]);
-    });
+    // An application window's one body is clipped to its viewport.
+    const isFrameBody = (parent: WidgetId, child: WidgetId) => {
+      const owner = scene.get(parent);
+      if (owner.kind !== "application-window") return false;
+      let bodies = 0;
+      for (const id of owner.children)
+        if (scene.get(id).kind === "window-body" && scene.get(id).parent === parent) bodies++;
+      return bodies === 1 && scene.get(child).parent === parent;
+    };
     const visit = (id: typeof scene.rootId, inherited: RgbColor) => {
       // A threaded window's node with no layout yet is drawn when its
       // layout lands (#1974); a synchronous layout has every attached node.
       if (!layout.has(id)) return;
+      if (cull) {
+        const extent = cull.extent(id);
+        if (extent === undefined || (extent !== null && !rectsMeet(extent, cull.rect))) return;
+      }
       const node = scene.get(id),
         item = layout.get(id);
       let style = item.paint;
+      if (cacheRootOpacity && id === scene.rootId && node.kind === "application-window")
+        style = { ...style, opacity: 1 };
       if (item.layout.hidden || style.visibility === "hidden") return;
       const rect = item.rect,
         content = item.contentRect;
@@ -1112,6 +1129,15 @@ export class SkiaPainter {
               shader.delete();
             }
           }
+          if (style.overlay && !style.ruledLines) {
+            // A wash over the whole fill, gradients included, in the fill's box.
+            // Not over a ruled-lines fill: the DOM's `background` shorthand for
+            // ruled paper has no layer for it (style-declarations.ts), so both
+            // renderers leave the overlay off there.
+            paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
+            paint.setColor(this.#color(style.overlay, foreground));
+            this.#fillBox(canvas, fillRect, style, paint);
+          }
           if (style.gridLines) this.#gridLines(canvas, rect, style, foreground);
           if (style.ruledLines)
             this.#ruledLines(canvas, rect, style, this.editor(id)?.scrollTop ?? 0, foreground);
@@ -1186,6 +1212,18 @@ export class SkiaPainter {
               const filters = [];
               const layerPaint = new this.kit.Paint();
               try {
+                if (layer.role === "base" && glyph.shadow) {
+                  const shadow = this.kit.ImageFilter.MakeDropShadow(
+                    GLYPH_DEFAULTS.shadowOffset,
+                    GLYPH_DEFAULTS.shadowOffset,
+                    GLYPH_DEFAULTS.shadowBlur,
+                    GLYPH_DEFAULTS.shadowBlur,
+                    this.#color(glyph.shadow, foreground),
+                    null,
+                  );
+                  filters.push(shadow);
+                  layerPaint.setImageFilter(shadow);
+                }
                 if (layer.role === "overlay") {
                   const h = GLYPH_DEFAULTS.overlayHalo;
                   for (const [dx, dy] of [
@@ -1256,6 +1294,18 @@ export class SkiaPainter {
               ? this.kit.ColorFilter.MakeMatrix([...BLUEPRINT_FILTERS[this.colorScheme()]])
               : null;
             if (filter) imagePaint.setColorFilter(filter);
+            const rasterShadow = rasterGlyph && node.state.content.glyph?.shadow;
+            const shadow = rasterShadow
+              ? this.kit.ImageFilter.MakeDropShadow(
+                  GLYPH_DEFAULTS.shadowOffset,
+                  GLYPH_DEFAULTS.shadowOffset,
+                  GLYPH_DEFAULTS.shadowBlur,
+                  GLYPH_DEFAULTS.shadowBlur,
+                  this.#color(rasterShadow, foreground),
+                  null,
+                )
+              : null;
+            if (shadow) imagePaint.setImageFilter(shadow);
             canvas.save();
             try {
               canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
@@ -1278,39 +1328,14 @@ export class SkiaPainter {
               canvas.restore();
               imagePaint.delete();
               filter?.delete();
+              shadow?.delete();
             }
           }
           // A mask paints the widget in its foreground wherever the image is
           // opaque: the image contained and centred in the border box, as
           // the DOM's `mask: url() center/contain` over `currentColor`.
           if (style.maskImage) {
-            const mask = this.maskImage(id);
-            if (mask && rect.width > 0 && rect.height > 0) {
-              const width = mask.width(),
-                height = mask.height();
-              const scale = Math.min(rect.width / width, rect.height / height);
-              const left = rect.left + (rect.width - width * scale) / 2;
-              const top = rect.top + (rect.height - height * scale) / 2;
-              const tint = new this.kit.Paint();
-              const filter = this.kit.ColorFilter.MakeBlend(
-                this.kit.Color(...foreground.rgb, foreground.opacity),
-                this.kit.BlendMode.SrcIn,
-              );
-              tint.setColorFilter(filter);
-              try {
-                canvas.drawImageRectOptions(
-                  mask,
-                  this.kit.LTRBRect(0, 0, width, height),
-                  this.kit.LTRBRect(left, top, left + width * scale, top + height * scale),
-                  this.kit.FilterMode.Linear,
-                  this.kit.MipmapMode.None,
-                  tint,
-                );
-              } finally {
-                tint.delete();
-                filter.delete();
-              }
-            }
+            this.drawMask(id, canvas, rect, foreground);
           }
           if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);
           if (node.kind === "vector-canvas" && node.state.content.vectorCanvas)
@@ -1570,7 +1595,7 @@ export class SkiaPainter {
             // field centres its line in the box, as a native input does.
             const field = node.kind === "text-field" || node.kind === "text-area";
             const transparent = node.state.content.codeEditor?.transparentBackground === true;
-            // A code editor sets its text in the monospace face's code type.
+            // A code editor uses the selected code face and its type size.
             const code = codeEditorType(transparent);
             const size =
               field && typeof style.typography?.size === "number"
@@ -1593,7 +1618,7 @@ export class SkiaPainter {
               ...(field && style.typography ? style.typography : {}),
               family:
                 node.kind === "code-editor"
-                  ? "mono"
+                  ? "code"
                   : face && this.text.hasFontFamily(face)
                     ? face
                     : "ui",
@@ -1668,7 +1693,12 @@ export class SkiaPainter {
               this.text.draw(
                 canvas,
                 item.inlineParagraph.text,
-                style.typography!,
+                {
+                  ...style.typography!,
+                  resolvedTextShadow: style.typography?.textShadow
+                    ? this.#color(style.typography.textShadow.color, foreground)
+                    : undefined,
+                },
                 content.left,
                 content.top,
                 content.width,
@@ -1704,7 +1734,12 @@ export class SkiaPainter {
               this.text.draw(
                 canvas,
                 item.text,
-                style.typography!,
+                {
+                  ...style.typography!,
+                  resolvedTextShadow: style.typography?.textShadow
+                    ? this.#color(style.typography.textShadow.color, foreground)
+                    : undefined,
+                },
                 textRect.left,
                 textRect.top,
                 textRect.width,
@@ -1765,9 +1800,9 @@ export class SkiaPainter {
               false,
             );
           }
-          for (const child of scene.paintChildren(id)) {
+          for (const child of cull?.children?.(id) ?? scene.paintChildren(id)) {
             const childNode = scene.get(child);
-            if (childNode.kind === "window-body" && frameBodies.has(child)) {
+            if (childNode.kind === "window-body" && isFrameBody(id, child)) {
               const viewport = layout.windowBodyViewport(child);
               canvas.save();
               try {
@@ -1961,6 +1996,10 @@ export class SkiaPainter {
         scene.rootId,
         resolveThemeColor(WINDOW_FOREGROUND, palette, palette.foreground, this.colorScheme()),
       );
+    }
+    if (cull) {
+      this.#progressAnimating ||= progressAnimating;
+      return;
     }
     for (const id of this.#spins.keys()) if (!activeSpins.has(id)) this.#spins.delete(id);
     for (const id of this.#controlScalars.keys())

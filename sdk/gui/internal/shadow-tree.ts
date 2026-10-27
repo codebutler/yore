@@ -20,6 +20,7 @@ import type {
   ControlState,
   InteractionState,
   RenderCommand,
+  RenderResult,
   RenderSnapshot,
   SemanticsState,
   WidgetEvent,
@@ -29,16 +30,25 @@ import type {
 } from "../../platform/renderer/types.ts";
 import type { WindowFrameRect } from "../../platform/renderer/window-frame-contract.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
-import { WidgetNode, type Dispose, type WindowKeyInfo } from "../widget-kernel.ts";
+import {
+  WidgetNode,
+  detachForDisposal,
+  type Dispose,
+  type WindowKeyInfo,
+} from "../widget-kernel.ts";
 import { chordMatches } from "../view.ts";
 import { parseChord, type Chord } from "../shortcuts.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
+import { holdWindowPresentation } from "../../platform/window-work.ts";
+import { windowFrameNode } from "./window-frame/frame-node.ts";
+import { answerSyncRectRead } from "./app-worker-sync-read.ts";
 import { windowSystem, type Window } from "./widgets/window.ts";
 import {
   APP_WORKER_DEBUG,
   wallMs,
   type FrameMirror,
   type MainMessage,
+  type RelayedEvent,
   type RemoteFrameCommand,
   type RouteEntry,
   type Unsequenced,
@@ -53,6 +63,9 @@ export interface ShadowTreeOptions {
   readonly window: Window;
   readonly ref: WindowRef;
   readonly post: ShadowPost;
+  /** Preserve one input order across every window owned by a worker. */
+  readonly beforeRelay?: (tree: ShadowTree) => void;
+  readonly trace?: boolean;
 }
 
 /** The kinds whose accepted state main's controllers own (§ 4.5). */
@@ -128,10 +141,35 @@ interface SentControl {
   value?: string;
 }
 
+/** Runs `fn` in a task of its own right after the current one: a message
+ *  port's task, which (unlike a timer) is not clamped and (unlike a microtask)
+ *  waits for every callback the current task still has to run. */
+const afterTask = (() => {
+  let channel: MessageChannel | null = null;
+  const queue: Array<() => void> = [];
+  return (fn: () => void): void => {
+    queue.push(fn);
+    if (queue.length > 1) return;
+    if (!channel) {
+      channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        for (const run of queue.splice(0)) run();
+      };
+    }
+    channel.port2.postMessage(null);
+  };
+})();
+
+const PRESENTATION_INPUT_EVENTS = new Set<WidgetEvent["type"]>(["press", "key"]);
+/** Longer than a normal worker round (~6 ms), shorter than one display frame. */
+export const APP_WORKER_PRESENTATION_HOLD_MS = 12;
+
 export class ShadowTree {
   readonly window: Window;
   readonly ref: WindowRef;
   readonly #post: ShadowPost;
+  readonly #beforeRelay?: (tree: ShadowTree) => void;
+  readonly #trace: boolean;
   /** The worker's id → main's node (the content root maps to the real Window). */
   readonly #byWorker = new Map<WidgetId, WidgetNode>();
   /** Main's id → the worker's. */
@@ -144,6 +182,19 @@ export class ShadowTree {
   readonly #accepted = new Map<WidgetId, number>();
   #controlRevision = 0;
   #chords: Chord[] = [];
+  /** Events relayed in the current task, posted together at its end. */
+  #pendingEvents: RelayedEvent[] = [];
+  #eventsScheduled = false;
+  #inputFlushScheduled = false;
+  #pendingRelayAt: number | null = null;
+  /** Keep the last complete window picture until the worker's input round
+   * finishes, but never longer than one short frame budget. */
+  #presentationHold: Dispose | null = null;
+  #presentationTimer: ReturnType<typeof setTimeout> | null = null;
+  #presentationTimedOut = false;
+  #unpostedInput = false;
+  #latestInputRound = 0;
+  #acknowledgedInputRound = 0;
   #contentId: WidgetId | null = null;
   #disposed = false;
   readonly #cleanups: Dispose[] = [];
@@ -163,6 +214,8 @@ export class ShadowTree {
     this.window = options.window;
     this.ref = options.ref;
     this.#post = options.post;
+    this.#beforeRelay = options.beforeRelay;
+    this.#trace = options.trace === true;
     this.#relay("change");
     this.#relay("input");
     this.#installWindowKey();
@@ -177,6 +230,10 @@ export class ShadowTree {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#pendingEvents = [];
+    this.#releasePresentationHold();
+    this.#latestInputRound = 0;
+    this.#acknowledgedInputRound = 0;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this.#byWorker.clear();
     this.#byMain.clear();
@@ -205,7 +262,44 @@ export class ShadowTree {
     // applied, so a reference to a sibling made later in the same batch
     // (a label's access target) translates to a main id that exists.
     for (const patch of batch) if (patch.type === "children") this.#allocate(patch);
-    for (const patch of batch) this.#applyPatch(patch, controlRevision);
+    const allocated = performance.now();
+    // Detach retired siblings once. WidgetNode.dispose otherwise repeatedly
+    // splices the same long child list, turning a filter into quadratic work.
+    const retired: WidgetNode[] = [];
+    for (const patch of batch) {
+      if (patch.type === "dispose-many") {
+        for (const id of patch.ids) {
+          const node = this.#byWorker.get(id as WidgetId);
+          if (node && node !== this.window) retired.push(node);
+        }
+      } else if (patch.type === "dispose") {
+        const node = this.#byWorker.get(patch.id);
+        if (node && node !== this.window) retired.push(node);
+      }
+    }
+    const outermost = (nodes: readonly WidgetNode[]): WidgetNode[] => {
+      const set = new Set(nodes);
+      return nodes.filter((node) => {
+        for (let parent = node.parent; parent; parent = parent.parent)
+          if (set.has(parent)) return false;
+        return true;
+      });
+    };
+    // Detach the old roots before a large sibling list is reconciled, but do
+    // not dispose them yet: a later children patch may move one of their
+    // descendants to a surviving parent in this same batch.
+    detachForDisposal(outermost(retired));
+    const detachedAt = performance.now();
+    for (const patch of batch)
+      if (patch.type !== "dispose" && patch.type !== "dispose-many")
+        this.#applyPatch(patch, controlRevision);
+    const reconciledAt = performance.now();
+    const retiredRoots = outermost(retired.filter((node) => this.#byMain.has(node.id)));
+    detachForDisposal(retiredRoots);
+    for (const node of retiredRoots) {
+      const id = this.#byMain.get(node.id);
+      if (id !== undefined) this.#disposeId(id);
+    }
     const patched = performance.now();
     this.window.flush();
     const ms = performance.now() - started;
@@ -215,8 +309,18 @@ export class ShadowTree {
     this.stats.patchMs += patched - started;
     this.stats.flushMs += ms - (patched - started);
     if (ms > this.stats.worstApplyMs) this.stats.worstApplyMs = ms;
+    flagLog("yore.apps.patchBulkDebug", "apps-patch", "main batch", {
+      seq,
+      patches: batch.length,
+      retiredRoots: retiredRoots.length,
+      allocateMs: +(allocated - started).toFixed(2),
+      detachMs: +(detachedAt - allocated).toFixed(2),
+      reconcileMs: +(reconciledAt - detachedAt).toFixed(2),
+      retireMs: +(patched - reconciledAt).toFixed(2),
+      flushMs: +(ms - (patched - started)).toFixed(2),
+    });
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main apply", seq, batch.length, `${ms.toFixed(2)}ms`);
-    this.#post({ kind: "ack", handled: seq, applied: wallMs() });
+    this.#postAfterEvents({ kind: "ack", handled: seq, applied: wallMs() });
   }
 
   /** Register main nodes for every new snapshot in a children patch. */
@@ -241,7 +345,7 @@ export class ShadowTree {
       }
       for (const child of snapshot.children) visit(child);
     };
-    for (const child of patch.children) visit(child);
+    for (const child of patch.children) if ("kind" in child) visit(child);
   }
 
   #applyPatch(patch: WorkerPatch, controlRevision: number): void {
@@ -249,15 +353,18 @@ export class ShadowTree {
       const parent = this.#byWorker.get(patch.id);
       if (!parent) return;
       for (const [id, generation] of patch.generations) this.#generations.set(id, generation);
-      const children = patch.children.map((snapshot) => this.#reconcile(snapshot, controlRevision));
+      const children = patch.children.map((entry) =>
+        "kind" in entry ? this.#reconcile(entry, controlRevision) : this.#byWorker.get(entry.id)!,
+      );
       parent.replaceChildren(children);
       return;
     }
+    if (patch.type === "dispose-many") {
+      for (const id of patch.ids) this.#disposeId(id as WidgetId);
+      return;
+    }
     if (patch.type === "dispose") {
-      const node = this.#byWorker.get(patch.id);
-      if (!node || node === this.window) return;
-      this.#forget(node);
-      node.dispose();
+      this.#disposeId(patch.id);
       return;
     }
     if (patch.type === "release") return;
@@ -285,6 +392,13 @@ export class ShadowTree {
         this.#applyControl(node, patch.id, patch.changes, controlRevision);
         break;
     }
+  }
+
+  #disposeId(id: WidgetId): void {
+    const node = this.#byWorker.get(id);
+    if (!node || node === this.window) return;
+    this.#forget(node);
+    node.dispose();
   }
 
   /** A worker-sent control area is a proposal; one older than what main
@@ -402,28 +516,19 @@ export class ShadowTree {
   }
 
   #routeFor(mainId: WidgetId): RouteEntry[] | null {
-    const target = this.#findMain(mainId);
+    const workerId = this.#byMain.get(mainId);
+    const target = workerId === undefined ? null : this.#byWorker.get(workerId);
     if (!target) return null;
     const route: RouteEntry[] = [];
     for (let current: WidgetNode | null = target; current; current = current.parent) {
       const workerId = this.#byMain.get(current.id);
       if (workerId === undefined) return null;
       route.push({ id: workerId, generation: this.#generations.get(workerId) ?? 0 });
-      if (current === (this.window as unknown as WidgetNode)) break;
+      if (current === (this.window as unknown as WidgetNode)) return route.reverse();
     }
-    return route.reverse();
-  }
-
-  #findMain(id: WidgetId): WidgetNode | null {
-    const visit = (node: WidgetNode): WidgetNode | null => {
-      if (node.id === id) return node;
-      for (const child of node.childNodes) {
-        const found = visit(child);
-        if (found) return found;
-      }
-      return null;
-    };
-    return visit(this.window as unknown as WidgetNode);
+    // A retained worker node can be detached from the shown window. The ID
+    // maps still own it, but no input path may reach it until reattachment.
+    return null;
   }
 
   #relayEvent(event: WidgetEvent): WidgetEventResponse | void {
@@ -432,6 +537,20 @@ export class ShadowTree {
     if (workerId === undefined) return;
     const route = this.#routeFor(event.id);
     if (!route) return;
+    const node = this.#byWorker.get(workerId);
+    // Main owns text entry, controls, buttons, hover, wheel and scroll paint.
+    // Only a worker-owned press/key response can safely reuse the old picture.
+    const interactive =
+      PRESENTATION_INPUT_EVENTS.has(event.type) &&
+      node !== undefined &&
+      !CONTROL_KINDS.has(node.kind) &&
+      node.kind !== "button";
+    if (interactive) {
+      if (this.#trace && this.#pendingRelayAt === null) this.#pendingRelayAt = wallMs();
+      this.#unpostedInput = true;
+      this.#beginPresentationHold();
+    }
+    this.#beforeRelay?.(this);
     if (event.type === "change" || event.type === "input") this.#observeControls(false);
     this.stats.events++;
     let relayed = { ...event, id: workerId } as WidgetEvent;
@@ -444,10 +563,86 @@ export class ShadowTree {
           return mapped === undefined ? [] : [mapped];
         }),
       };
-    this.#post({ kind: "event", window: this.ref, event: relayed, route });
+    this.#pendingEvents.push({ event: relayed, route });
+    if (interactive && !this.#inputFlushScheduled) {
+      // Interactive callbacks are few and need the worker message before a
+      // browser frame. Visibility observers still use the task boundary to
+      // coalesce thousands of callbacks from one notification task.
+      this.#inputFlushScheduled = true;
+      queueMicrotask(() => this.#postEvents());
+    }
+    if (!this.#eventsScheduled) {
+      this.#eventsScheduled = true;
+      // A task boundary, not a microtask: the browser runs a microtask
+      // checkpoint after EVERY callback, so one task's 469 intersection
+      // observers (Glyphs' tiles) would each flush their own message.
+      afterTask(() => this.#postEvents());
+    }
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main relay", event.type, workerId);
     // Async with default (§ 5.1): main's own policy decides the default.
     return undefined;
+  }
+
+  /** The task's relayed events, as one message: the worker delivers them in
+   *  order and flushes once. */
+  #postEvents(): void {
+    this.#eventsScheduled = false;
+    this.#inputFlushScheduled = false;
+    if (this.#disposed || !this.#pendingEvents.length) return;
+    const events = this.#pendingEvents;
+    this.#pendingEvents = [];
+    const input = this.#unpostedInput;
+    this.#unpostedInput = false;
+    const trace =
+      input && this.#trace
+        ? { relayAt: this.#pendingRelayAt ?? wallMs(), postedAt: wallMs() }
+        : undefined;
+    this.#pendingRelayAt = null;
+    const seq = this.#post({ kind: "events", window: this.ref, events, trace });
+    if (input) this.#latestInputRound = seq;
+  }
+
+  #beginPresentationHold(): void {
+    if (this.#presentationHold || this.#presentationTimedOut) return;
+    const expiresAt = performance.now() + APP_WORKER_PRESENTATION_HOLD_MS;
+    this.#presentationHold = holdWindowPresentation(windowFrameNode(this.window).id, expiresAt);
+    this.#presentationTimer = setTimeout(() => {
+      this.#presentationTimedOut = true;
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold timed out", this.ref);
+      this.#releasePresentationHold();
+    }, APP_WORKER_PRESENTATION_HOLD_MS);
+    flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold started", this.ref);
+  }
+
+  #releasePresentationHold(): void {
+    if (this.#presentationTimer) clearTimeout(this.#presentationTimer);
+    this.#presentationTimer = null;
+    const release = this.#presentationHold;
+    this.#presentationHold = null;
+    release?.();
+  }
+
+  /** The worker's ack follows every patch it flushed for this input round. */
+  workerAck(handled: number): void {
+    if (handled <= this.#acknowledgedInputRound) return;
+    this.#acknowledgedInputRound = handled;
+    if (handled < this.#latestInputRound || this.#unpostedInput) return;
+    this.#presentationTimedOut = false;
+    if (this.#presentationHold)
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold answered", this.ref);
+    this.#releasePresentationHold();
+  }
+
+  /** Flush this window's pending batch before another window or control posts. */
+  flushPendingEvents(): void {
+    this.#postEvents();
+  }
+
+  /** Preserve the dispatch order across event batches and every other
+   * message type, even when a later input task runs before afterTask. */
+  #postAfterEvents(message: Unsequenced<MainMessage>): number {
+    this.#postEvents();
+    return this.#post(message);
   }
 
   /** Post every control whose accepted state differs from what the worker
@@ -469,7 +664,7 @@ export class ShadowTree {
     if (!changes.length) return;
     const revision = ++this.#controlRevision;
     for (const change of changes) this.#accepted.set(change.id, revision);
-    this.#post({ kind: "control", window: this.ref, revision, changes });
+    this.#postAfterEvents({ kind: "control", window: this.ref, revision, changes });
   }
 
   // ── The window itself ───────────────────────────────────────────────
@@ -492,7 +687,9 @@ export class ShadowTree {
         inLocalControl: key.inLocalControl ?? false,
       };
       if (this.#chords.some((chord) => chordMatches(chord, sample))) key.consume();
-      this.#post({ kind: "window-key", window: this.ref, sample });
+      if (!key.inText && !key.inLocalControl) this.#beginPresentationHold();
+      const seq = this.#postAfterEvents({ kind: "window-key", window: this.ref, sample });
+      if (!key.inText && !key.inLocalControl) this.#latestInputRound = seq;
     });
     this.#cleanups.push(() => this.window.onKey(null));
   }
@@ -510,17 +707,17 @@ export class ShadowTree {
         return;
       }
       if (this.window.lifecycle !== "mounted") return;
-      this.#post({ kind: "frame-state", window: this.ref, mirror: this.frameMirror() });
+      this.#postAfterEvents({ kind: "frame-state", window: this.ref, mirror: this.frameMirror() });
     });
     this.#cleanups.push(stop);
     this.window.onGeometryChange(() => {
       if (this.#disposed || this.window.lifecycle !== "mounted") return;
-      this.#post({ kind: "frame-state", window: this.ref, mirror: this.frameMirror() });
+      this.#postAfterEvents({ kind: "frame-state", window: this.ref, mirror: this.frameMirror() });
     });
     this.#cleanups.push(
       windowSystem(this.window).onFrameEvent((event) => {
         if (this.#disposed) return;
-        this.#post({ kind: "frame-event", window: this.ref, event });
+        this.#postAfterEvents({ kind: "frame-event", window: this.ref, event });
       }),
     );
   }
@@ -557,12 +754,39 @@ export class ShadowTree {
     }
   }
 
-  /** A renderer command the worker's node sent. */
-  applyCommand(command: RenderCommand): void {
-    if (this.#disposed) return;
+  /** Renderer commands from the worker. A synchronous geometry read always
+   * measures the live shadow, including its current position after moves and
+   * scrolls; it never changes the widget's resize subscription. */
+  applyCommand(command: RenderCommand, seq: number, sync?: SharedArrayBuffer): void {
+    const read = command.type === "measure" || command.type === "measure-layout";
+    const unavailable = () => {
+      if (!read) return;
+      if (sync) answerSyncRectRead(sync, { type: "none" });
+      else this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+    };
+    if (this.#disposed) {
+      unavailable();
+      return;
+    }
     const node = this.#byWorker.get(command.id);
-    if (!node) return;
+    if (!node) {
+      unavailable();
+      return;
+    }
     switch (command.type) {
+      case "measure":
+      case "measure-layout": {
+        let result: RenderResult = { type: "none" };
+        try {
+          const rect = command.type === "measure" ? node.measure() : node.measureLayout();
+          result = { type: "rect", rect };
+        } catch (error) {
+          flagLog(APP_WORKER_DEBUG, "apps-worker", "read failed", command.type, String(error));
+        }
+        if (sync) answerSyncRectRead(sync, result);
+        else this.#postAfterEvents({ kind: "result", to: seq, result });
+        break;
+      }
       case "focus":
         node.focus(command.preventScroll);
         break;

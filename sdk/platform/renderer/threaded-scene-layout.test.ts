@@ -6,15 +6,17 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Color } from "../../std/color.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { percent } from "../../gui/internal/widgets/widget.ts";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
 import { singleFaceFontAssets } from "../font-assets.ts";
+import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { RetainedScene } from "./retained-scene.ts";
-import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
+import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { SkiaText } from "./skia-text.ts";
-import { ThreadedSceneLayout } from "./threaded-scene-layout.ts";
+import { ThreadedSceneLayout, hitDiffers } from "./threaded-scene-layout.ts";
 import { endLayoutThreads } from "./skia-layout-thread.ts";
 import { plainEqual } from "./plain-equal.ts";
 import type { SkiaApi } from "./skia-api.ts";
@@ -106,6 +108,55 @@ function sampleScene() {
   return { root, list, rows, target, scene: new RetainedScene(root.snapshot()) };
 }
 
+test("hit differences cover every geometry, clip and eligibility input", () => {
+  const { scene, target } = sampleScene();
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment());
+    const base = layout.get(target.id);
+    const withPaint = (changes: Partial<LaidOutNode["paint"]>): LaidOutNode => ({
+      ...base,
+      paint: { ...base.paint, ...changes },
+    });
+    const withLayout = (changes: Partial<LaidOutNode["layout"]>): LaidOutNode => ({
+      ...base,
+      layout: { ...base.layout, ...changes },
+    });
+    const border = { width: 2, color: Color.rgb(0, 0, 0), pattern: "solid" as const };
+    const cases: Array<[string, LaidOutNode]> = [
+      ["rect", { ...base, rect: { ...base.rect, left: base.rect.left + 1 } }],
+      [
+        "contentRect",
+        { ...base, contentRect: { ...base.contentRect, top: base.contentRect.top + 1 } },
+      ],
+      ["transform", { ...base, transform: [1, 0, 0, 1, 1, 0] }],
+      ["scrollbarGutter", { ...base, scrollbarGutter: { right: 12, bottom: 0 } }],
+      ["layout.hidden", withLayout({ hidden: true })],
+      ["layout.overflowX", withLayout({ overflowX: "hidden" })],
+      ["layout.overflowY", withLayout({ overflowY: "hidden" })],
+      ["paint.visibility", withPaint({ visibility: "hidden" })],
+      ["paint.pointerEvents", withPaint({ pointerEvents: "none" })],
+      ["paint.radius", withPaint({ radius: 4 })],
+      ["paint.border", withPaint({ border })],
+      ["paint.borderLeft", withPaint({ borderLeft: border })],
+      ["paint.borderTop", withPaint({ borderTop: border })],
+      ["paint.borderRight", withPaint({ borderRight: border })],
+      ["paint.borderBottom", withPaint({ borderBottom: border })],
+    ];
+    expect(hitDiffers(base, base)).toBe(false);
+    for (const [field, changed] of cases)
+      expect({ field, changed: hitDiffers(base, changed) }).toEqual({ field, changed: true });
+    for (const [field, changed] of [
+      ["opacity", withPaint({ opacity: 0.5 })],
+      ["color", withPaint({ background: Color.rgb(12, 34, 56) })],
+      ["cursor", withPaint({ cursor: "pointer" })],
+    ] as const)
+      expect({ field, changed: hitDiffers(base, changed) }).toEqual({ field, changed: false });
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("a worker's layout matches a synchronous one node for node", async () => {
   const { scene } = sampleScene();
   const { layout, next } = threaded(scene);
@@ -119,9 +170,41 @@ test("a worker's layout matches a synchronous one node for node", async () => {
     expect(layout.current).toBe(true);
     expect(same(scene, layout, sync)).toBe(0);
     expect(layout.stats.full).toBe(1);
+    expect(layout.lastDelta).toBeNull();
+    expect(layout.fullDamageRevision).toBeGreaterThan(0);
   } finally {
     layout.dispose();
     sync.dispose();
+  }
+}, 60_000);
+
+test("paint-only deltas keep hit revision while hit style changes advance it", async () => {
+  const { scene, target } = sampleScene();
+  const { layout, next } = threaded(scene);
+  try {
+    let landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    const initial = layout.hitRevision;
+    const geometry = layout.geometryRevision;
+
+    scene.apply([{ type: "paint", id: target.id, changes: { opacity: 0.5 } }]);
+    landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    expect(layout.hitRevision).toBe(initial);
+    expect(layout.geometryRevision).toBe(geometry);
+    expect(layout.lastDelta?.has(target.id)).toBe(true);
+
+    scene.apply([{ type: "paint", id: target.id, changes: { pointerEvents: "none" } }]);
+    landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    expect(layout.hitRevision).toBeGreaterThan(initial);
+    expect(layout.geometryRevision).toBe(geometry);
+    expect(layout.lastDelta?.has(target.id)).toBe(true);
+  } finally {
+    layout.dispose();
   }
 }, 60_000);
 
@@ -138,6 +221,7 @@ test("a scroll while a layout is in flight is placed on read and needs no reques
     );
     await landed;
     // A change goes to the worker; the list scrolls before the answer.
+    const fullBeforeScroll = layout.fullDamageRevision;
     scene.apply([
       { type: "layout", id: target.id, changes: { height: { unit: "px", value: 30 } } },
     ]);
@@ -147,12 +231,15 @@ test("a scroll while a layout is in flight is placed on read and needs no reques
       environment(320, (id) => offsets.get(id)),
     );
     const requests = layout.stats.requests;
+    const hitBeforeScroll = layout.hitRevision;
     offsets.set(list.id, { left: 0, top: 40 });
     layout.flush(
       scene,
       environment(320, (id) => offsets.get(id)),
     );
     expect(layout.stats.requests).toBe(requests); // the scroll asked nothing
+    expect(layout.hitRevision).toBeGreaterThan(hitBeforeScroll);
+    expect(layout.fullDamageRevision).toBeGreaterThan(fullBeforeScroll);
     await landed;
     sync.flush(
       scene,
@@ -180,8 +267,10 @@ test("a fallback, a dropped answer and a coalesced reversion end in agreement", 
     expect(layout.get(target.id).paint.opacity).toBe(0.5);
     paint(0.8);
     layout.flush(scene, environment()); // in flight
+    const hitBeforeFallback = layout.hitRevision;
     layout.exact(() => layout.flush(scene, environment())); // falls back: blue here
     expect(layout.stats.settles).toBe(1);
+    expect(layout.hitRevision).toBeGreaterThan(hitBeforeFallback);
     expect(layout.get(target.id).paint.opacity).toBe(0.8);
     paint(0.5);
     layout.flush(scene, environment()); // waits behind the in-flight answer
@@ -324,5 +413,49 @@ test("a worker that dies asks the host to flush, and that flush lays out here", 
     expect(layout.current).toBe(true);
   } finally {
     layout.dispose();
+  }
+}, 60_000);
+
+test("a retained child moved out of a released owner into a hidden subtree lays out finite in a worker", async () => {
+  // The kernel's batches, as they come (#2014): `a` leaves the tree with its
+  // child, then the child moves into a hidden subtree, then back out.
+  const child = new Box().w(40).h(20).child(new Text("abc"));
+  const a = new Box().w(100).h(100).child(child);
+  const b = new Box().w(100).h(100);
+  const hidden = new Box().hidden(true).child(b);
+  const root = new Box().w(400).h(400).flexRow().children([a, hidden]);
+  const renderer = new RecordingRenderer();
+  const mounted = root.mount(renderer, "test");
+  const scene = new RetainedScene(root.snapshot());
+  const { layout, next } = threaded(scene);
+  const step = async () => {
+    root.flush();
+    for (const patches of renderer.batches.splice(0)) scene.apply(patches);
+    const landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    const fresh = new SceneLayout();
+    try {
+      fresh.flush(scene, environment());
+      expect(same(scene, layout, fresh)).toBe(0);
+    } finally {
+      fresh.dispose();
+    }
+  };
+  try {
+    await step();
+    root.remove(a);
+    await step();
+    b.child(child);
+    await step();
+    expect(layout.get(child.id).rect).toMatchObject({ width: 0, height: 0 });
+    root.child(child);
+    await step();
+    expect(layout.get(child.id).rect).toMatchObject({ width: 40, height: 20 });
+    // Every layout was the worker's: none fell back to the main thread.
+    expect(layout.stats.settles).toBe(0);
+  } finally {
+    layout.dispose();
+    mounted.unmount();
   }
 }, 60_000);

@@ -22,6 +22,17 @@ export const ButtonDesign: DesignerControl = {
   slots: [],
   rows: [
     {
+      key: "ariaLabel",
+      label: "Accessible Name",
+      description:
+        "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
+      kind: "text",
+      setter: "ariaLabel",
+      reader: "getAriaLabel",
+      default: "",
+      derived: true,
+    },
+    {
       key: "allowDrop",
       label: "Allow Drop",
       description:
@@ -41,6 +52,16 @@ export const ButtonDesign: DesignerControl = {
       setter: "background",
       reader: "getBackground",
       default: null,
+    },
+    {
+      key: "rounded",
+      label: "Corner Radius",
+      description: "Rounds the widget's corners, by a radius in pixels.",
+      kind: "number",
+      setter: "rounded",
+      reader: "getRounded",
+      default: 0,
+      derived: true,
     },
     {
       key: "draggable",
@@ -105,6 +126,16 @@ export const ButtonDesign: DesignerControl = {
       setter: "foreground",
       reader: "getForeground",
       default: null,
+    },
+    {
+      key: "padX",
+      label: "Horizontal Padding",
+      description: "Sets the padding on the left and right, in pixels.",
+      kind: "number",
+      setter: "padX",
+      reader: "getPadX",
+      default: 12,
+      derived: true,
     },
     {
       key: "iconName",
@@ -201,6 +232,16 @@ export const ButtonDesign: DesignerControl = {
       setter: "verticalAlignment",
       reader: "getVerticalAlignment",
       default: "middle",
+    },
+    {
+      key: "padY",
+      label: "Vertical Padding",
+      description: "Sets the padding on the top and bottom, in pixels.",
+      kind: "number",
+      setter: "padY",
+      reader: "getPadY",
+      default: 3,
+      derived: true,
     },
     {
       key: "visible",

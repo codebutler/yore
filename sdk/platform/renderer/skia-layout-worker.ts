@@ -184,9 +184,17 @@ function layOut(
         () => motion.mode,
       );
     },
+    motionActive: () => entry.motion.active,
     scrollExtent: (id) => extents.get(id),
     imageSize: (id) => images.get(id),
     interaction: (id) => interaction.get(id) ?? NO_INTERACTION,
+    // Every other node is at rest and measures nothing from outside: a
+    // flush visits only what changed (#2014).
+    changes: {
+      unrested: new Set(interaction.keys()),
+      measuredOutside: new Set([...extents.keys(), ...images.keys()]),
+      inputs: [values.scrollExtents, values.imageSizes],
+    },
     measureText: (value, style, width, styled, wrap) =>
       measure.measure(value, style, width, styled ? { state: styled } : null, wrap),
     intrinsicText: (value, style, styled) =>

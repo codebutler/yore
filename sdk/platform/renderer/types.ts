@@ -693,6 +693,8 @@ export type AnimationState =
 export interface PaintRefinementState {
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
+  /** A colour painted over the fill (after any gradient), in the fill's box. */
+  readonly overlay?: ThemeColor;
   readonly linearGradient?: LinearGradientState;
   readonly border?: BorderState;
   readonly borderTop?: BorderState;
@@ -805,7 +807,14 @@ export interface EdgeStrokeState extends BorderState {
   readonly endOutset?: number;
 }
 
+/** A state a widget can be forced to paint as if it were in: a designer's
+ *  preview of a state look. Real interaction still applies on top. */
+export type PreviewState = "hover" | "pressed" | "selected" | "focus";
+
 export interface PaintState {
+  /** Paint as if hovered / pressed / selected / focused, whatever the pointer
+   *  and focus really are (see `setPreviewState`). */
+  readonly previewState?: PreviewState;
   /** Strokes along a box's edges, above its children and independent of layout. */
   readonly edgeStrokes?: {
     readonly top?: EdgeStrokeState;
@@ -821,6 +830,8 @@ export interface PaintState {
   };
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
+  /** A colour painted over the fill (after any gradient), in the fill's box. */
+  readonly overlay?: ThemeColor;
   /** Insets of the background/gradient paint bounds; do not affect layout or content. */
   readonly backgroundInset?: Insets;
   readonly linearGradient?: LinearGradientState;
@@ -1051,6 +1062,8 @@ export interface SurfaceState {
 
 export interface GlyphState {
   readonly spec: GlyphSpec | null;
+  /** Optional theme-aware shadow behind the picture. */
+  readonly shadow?: ThemeColor;
   readonly metrics: {
     readonly box: number;
     readonly icon: number;

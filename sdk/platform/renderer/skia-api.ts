@@ -254,6 +254,17 @@ export interface SkiaCanvas {
   drawDRRect(outer: InputRRect, inner: InputRRect, paint: SkiaPaint): void;
   drawImage(img: SkiaImage, left: number, top: number, paint?: SkiaPaint | null): void;
   drawPicture?(picture: SkiaPicture): void;
+  /** Sprite draws from a shared mask atlas. Native hosts without this method
+   *  keep drawing the source picture. */
+  drawAtlas?(
+    atlas: SkiaImage,
+    srcRects: number[],
+    dstXforms: number[],
+    paint: SkiaPaint,
+    blendMode?: SkiaEnum | null,
+    colors?: number[] | null,
+    sampling?: { filter: FilterMode; mipmap: MipmapMode },
+  ): void;
   drawImageRectOptions(
     img: SkiaImage,
     src: InputRect,

@@ -145,6 +145,9 @@ export class ThreadedSceneLayout implements LaidOutScene {
   #shownFromFallback = false;
   #passes = 0;
   #geometryRevision = 0;
+  #hitRevision = 0;
+  #lastDelta: ReadonlySet<WidgetId> | null = null;
+  #fullDamageRevision = 0;
   #motionActive = false;
   #exact = 0;
   #disposed = false;
@@ -209,6 +212,18 @@ export class ThreadedSceneLayout implements LaidOutScene {
    *  which places the stored nodes somewhere else (#1991). */
   get geometryRevision(): number {
     return this.#geometryRevision;
+  }
+  /** Advances when a shown delta can change point-hit eligibility or bounds. */
+  get hitRevision(): number {
+    return this.#hitRevision;
+  }
+  /** IDs changed by the last shown layout; null means a full replacement. */
+  get lastDelta(): ReadonlySet<WidgetId> | null {
+    return this.#lastDelta;
+  }
+  /** A full replacement or scroll invalidates sparse paint-extent updates. */
+  get fullDamageRevision(): number {
+    return this.#fullDamageRevision;
   }
   /** The worker's widget motion is running: request a layout each frame. */
   get motionActive(): boolean {
@@ -361,10 +376,12 @@ export class ThreadedSceneLayout implements LaidOutScene {
     const scrollExtents: [WidgetId, { width: number; height: number }][] = [];
     const imageSizes: [WidgetId, { width: number; height: number }][] = [];
     const scroll = new Map<WidgetId, { left: number; top: number }>();
-    this.#scene.walk((node) => {
-      const id = node.id;
-      const context = environment.interaction?.(id);
-      if (!NO_INTERACTION(context)) interaction.push([id, context!]);
+    const ask = (id: WidgetId, interacts: boolean, measured: boolean) => {
+      if (interacts) {
+        const context = environment.interaction?.(id);
+        if (!NO_INTERACTION(context)) interaction.push([id, context!]);
+      }
+      if (!measured) return;
       const extent = environment.scrollExtent?.(id);
       if (extent) scrollExtents.push([id, extent]);
       const image = environment.imageSize?.(id);
@@ -372,11 +389,23 @@ export class ThreadedSceneLayout implements LaidOutScene {
       const offset = environment.scrollOffset?.(id);
       if (offset && (offset.left !== 0 || offset.top !== 0))
         scroll.set(id, { left: offset.left, top: offset.top });
-    });
+    };
+    const changes = environment.changes;
+    if (changes) {
+      // Only the nodes the environment says may answer: no walk of the scene
+      // per flush (#2014). Sorted, so one set of answers is one request.
+      const attached = (id: WidgetId) => this.#attached(id);
+      const byId = (a: WidgetId, b: WidgetId) => a - b;
+      for (const id of [...changes.unrested].filter(attached).sort(byId)) ask(id, true, false);
+      for (const id of [...changes.measuredOutside].filter(attached).sort(byId))
+        ask(id, false, true);
+    } else this.#scene.walk((node) => ask(node.id, true, true));
     if (!plainEqual([...scroll], [...this.#scroll])) {
       this.#scroll = scroll;
       this.#placed.clear();
       this.#geometryRevision++;
+      this.#hitRevision++;
+      this.#fullDamageRevision++;
     }
     const presentation = environment.presentationValues?.();
     return {
@@ -432,23 +461,31 @@ export class ThreadedSceneLayout implements LaidOutScene {
         this.#viewports = new Map();
         this.#placed.clear();
         this.stats.full++;
+        this.#fullDamageRevision++;
       }
       let moved =
         message.full ||
         message.removed.length > 0 ||
         message.viewports.length > 0 ||
         message.removedViewports.length > 0;
+      let hitChanged = moved;
       for (const id of message.removed) {
         this.#store.delete(id);
         this.#placed.delete(id);
       }
       for (const node of message.changed) {
         const before = this.#store.get(node.id);
-        moved ||= !before || geometryDiffers(before, node);
+        if (!before) moved = hitChanged = true;
+        else if (!moved) {
+          const geometryChanged = geometryDiffers(before, node);
+          moved ||= geometryChanged;
+          if (!hitChanged) hitChanged = hitDiffers(before, node, geometryChanged);
+        }
         this.#store.set(node.id, node);
         this.#placed.delete(node.id);
       }
       if (moved) this.#geometryRevision++;
+      if (hitChanged) this.#hitRevision++;
       for (const id of message.removedViewports) this.#viewports.delete(id);
       for (const [id, rect] of message.viewports) this.#viewports.set(id, rect);
       this.#generation = message.seq;
@@ -458,6 +495,9 @@ export class ThreadedSceneLayout implements LaidOutScene {
       this.#motionActive = message.motionActive;
       this.stats.deltas++;
       this.stats.changedNodes += message.changed.length;
+      this.#lastDelta = message.full
+        ? null
+        : new Set([...message.removed, ...message.changed.map((node) => node.id)]);
     } else this.stats.dropped++;
     if (this.#waiting && !this.#inFlight) {
       const waiting = this.#waiting;
@@ -510,6 +550,8 @@ export class ThreadedSceneLayout implements LaidOutScene {
 
   /** Show `layout`'s output, read with `offset` and stored scroll-free. */
   #adopt(layout: SceneLayout, offset: SceneLayoutEnvironment["scrollOffset"]): void {
+    this.#lastDelta = null;
+    this.#fullDamageRevision++;
     const store = new Map<WidgetId, LaidOutNode>();
     const viewports = new Map<WidgetId, Rect>();
     const parent = (id: WidgetId) => (this.#scene.has(id) ? this.#scene.get(id).parent : null);
@@ -529,6 +571,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#viewports = viewports;
     this.#placed.clear();
     this.#geometryRevision++;
+    this.#hitRevision++;
   }
 
   /** Verify mode: lay the same inputs out here and count nodes that differ. */
@@ -567,6 +610,27 @@ function geometryDiffers(a: LaidOutNode, b: LaidOutNode): boolean {
     !plainEqual(a.transform, b.transform) ||
     !plainEqual(a.scrollbarGutter, b.scrollbarGutter) ||
     a.layout.hidden !== b.layout.hidden
+  );
+}
+
+/** Layout changes that can alter the retained hit walk, including clipping. */
+export function hitDiffers(
+  a: LaidOutNode,
+  b: LaidOutNode,
+  geometryChanged = geometryDiffers(a, b),
+): boolean {
+  return (
+    geometryChanged ||
+    a.layout.overflowX !== b.layout.overflowX ||
+    a.layout.overflowY !== b.layout.overflowY ||
+    a.paint.visibility !== b.paint.visibility ||
+    a.paint.pointerEvents !== b.paint.pointerEvents ||
+    !plainEqual(a.paint.radius, b.paint.radius) ||
+    a.paint.border?.width !== b.paint.border?.width ||
+    a.paint.borderLeft?.width !== b.paint.borderLeft?.width ||
+    a.paint.borderTop?.width !== b.paint.borderTop?.width ||
+    a.paint.borderRight?.width !== b.paint.borderRight?.width ||
+    a.paint.borderBottom?.width !== b.paint.borderBottom?.width
   );
 }
 

@@ -82,6 +82,10 @@ record SidebarItemSpec {
   id as String
   label as String or Widget
   count as Num or Null
+  badgeCount as Num or Null
+  leadingDot as Bool or Null
+  leadingDotTooltip as String or Null
+  trailingIcon as String or Null
   trailing as Widget or Null
   disabled as Bool or Null
   stacked as Bool or Null
@@ -568,6 +572,20 @@ class ListView is Widget {
 
   // Replaces the rows: items the default row draws.
   rows(value as List(of ListViewItem)) as ListView
+
+  // Replaces the list by string keys for a program that fills visible rows
+  // with `onRowNeeded`. A parallel version string changes when the program's
+  // data for a row changes, so that row is requested again. The two string
+  // lists cross a scripting bridge in one call instead of one item map per
+  // row.
+  keys(values as List(of String)) as ListView
+
+  // Replaces the list by string keys for a program that fills visible rows
+  // with `onRowNeeded`. A parallel version string changes when the program's
+  // data for a row changes, so that row is requested again. The two string
+  // lists cross a scripting bridge in one call instead of one item map per
+  // row.
+  keys(values as List(of String), versions as List(of String)) as ListView
 
   // The rows' items.
   getRows() as List(of ListViewItem)

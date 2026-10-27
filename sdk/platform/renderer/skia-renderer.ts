@@ -939,6 +939,13 @@ export class SkiaTree {
    *  each such frame (#2013). */
   #displayList: SkiaPicture | null = null;
   #displayListInputs: unknown = null;
+  /** The last paint sampled a live surface (a video, a canvas, a worker
+   *  canvas, a drawing), whose pixels are read at paint time and are no
+   *  presentation input: such a root paints directly, as a window with one
+   *  does, until a paint samples none. */
+  #samplesSurfaces = false;
+  /** Live-surface samples the painter took, over the tree's life. */
+  #surfaceSamples = 0;
   #pictureBody: Rect | null = null;
   #pictureScale = 1;
   #pictureTitle: { id: WidgetId; rect: Rect; typography: TypographyState } | null = null;
@@ -1191,11 +1198,14 @@ export class SkiaTree {
       !canvas.drawPicture ||
       this.windowMirrors.size > 0 ||
       this.painter.animating ||
-      this.motionActive;
+      this.motionActive ||
+      this.#samplesSurfaces;
     if (direct) {
       this.#releaseDisplayList();
       noteWindowPicture(this.scene.rootId, "direct");
+      const sampled = this.#surfaceSamples;
       paint(canvas);
+      this.#samplesSurfaces = this.#surfaceSamples > sampled;
       return;
     }
     const inputs = this.#presentationInputs();
@@ -1207,6 +1217,7 @@ export class SkiaTree {
     }
     const recorder = new kit.PictureRecorder!();
     let recorded: SkiaPicture | null = null;
+    const sampled = this.#surfaceSamples;
     try {
       // The cull rect only bounds what may be drawn; a root may paint
       // anywhere on the desktop.
@@ -1216,6 +1227,16 @@ export class SkiaTree {
       recorder.delete();
     }
     this.#releaseDisplayList();
+    this.#samplesSurfaces = this.#surfaceSamples > sampled;
+    if (this.#samplesSurfaces) {
+      // A sampled surface's pixels are in this picture, not in its inputs: a
+      // replay would show this frame of the video forever (#2017 regressed
+      // the VideoPlayer gate case this way). Draw it once and keep nothing.
+      noteWindowPicture(this.scene.rootId, "direct");
+      canvas.drawPicture!(recorded);
+      recorded.delete();
+      return;
+    }
     const bytes = Math.max(1, recorded.approximateBytesUsed?.() ?? DISPLAY_LIST_FALLBACK_BYTES);
     if (!windowPictures.reserve(this, bytes)) {
       // Too big for the whole budget: draw it once and keep nothing.
@@ -1384,7 +1405,10 @@ export class SkiaTree {
           this.canvasSurfaces.get(id)?.image() ??
           this.workerCanvases.get(id)?.image ??
           null;
-        if (image) this.presentedCanvases.add(id);
+        if (image) {
+          this.presentedCanvases.add(id);
+          this.#surfaceSamples++;
+        }
         return image;
       },
       (source, signal) => {

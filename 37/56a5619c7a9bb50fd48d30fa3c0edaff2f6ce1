@@ -1,0 +1,23 @@
+scripts/bench-glyphs-pointer-safe-head.json
+  s_bc36baa8c3f452::t_ff2e7bef6c854d 1
+scripts/bench-glyphs-pointer-stage-budget.json
+  s_bc36baa8c3f452::t_20161391c50fdf 1
+scripts/bench-glyphs-pointer-stage.js
+  s_bc36baa8c3f452::t_d619a8ef3ba61d 1-518
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3756a5619c7a9bb50fd48d30fa3c0edaff2f6ce1",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

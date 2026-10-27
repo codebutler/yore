@@ -251,7 +251,7 @@ export function create(context: AppFactoryContext) {
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
-    view.setReadOnly(true);
+    entry.view.setReadOnly(true);
     setWindowInstance(win, brushWindowInstanceKey, entry);
     entryRef = entry;
     const { makeShareInfo } = await import("../../sdk/net/yorelink/share.ts");

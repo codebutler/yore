@@ -19,7 +19,7 @@ import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
   Checkbox,
-  Button,
+  Command,
   DataTable,
   FormRow,
   Icon,
@@ -239,25 +239,30 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     else opts.onGet(app);
   };
 
-  const action = new Button()
-    .look("tool")
+  // The Open/Get button is a window command in the toolbar slot (the
+  // Applications tab keeps only its search and view switch). Its label, icon
+  // and tooltip follow the selected row: Open for an installed app, Get for
+  // an available one.
+  const openSelected = new Command("executor.open-selected", "Open")
     .icon("folder")
-    .iconSize(18)
-    .w(28)
-    .h(28)
+    .group("Executor")
     .bindEnabled(computed(() => selected.get() !== null))
-    .onClick(() => {
+    .onRun(() => {
       const app = selected.get();
       if (app) openOrGet(app);
     });
   effect(() => {
     const app = selected.get();
     const verb = app?.installed === false ? "Get" : "Open";
-    action
-      .iconName(verb === "Get" ? "download" : "folder")
-      .tooltip(app ? `${verb} ${app.name}` : verb)
-      .ariaLabel(app ? `${verb} ${app.name}` : verb);
+    const label = app ? `${verb} ${app.name}` : verb;
+    openSelected
+      .icon(verb === "Get" ? "download" : "folder")
+      .label(label)
+      .tooltip(label);
   });
+  window.addCommand(openSelected);
+  window.titleCommands([]);
+  window.toolbar(["executor.open-selected"], { id: "main" });
   const search = new SearchField({ placeholder: "Search applications…" })
     .w(200)
     .h(28)
@@ -278,7 +283,6 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .onChange((value) => viewMode.set(value));
   const toolbar = new Toolbar()
     .items("stretch")
-    .child(action)
     .child(new Spacer())
     .child(search)
     .child(viewToggle);

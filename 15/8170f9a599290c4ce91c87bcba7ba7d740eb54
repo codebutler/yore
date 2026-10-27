@@ -1,0 +1,30 @@
+apps/glyphs/probe-small.ts
+  s_bc36baa8c3f452::t_30ec6e3b7bf51c 1-19
+  s_bc36baa8c3f452::t_3f6d21b6f015e7 20-30
+shell/app-table.ts
+  s_bc36baa8c3f452::t_819d81d0389beb 121-127
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_cc6321b2f225ab 4323-4350
+  s_bc36baa8c3f452::t_a0ac97d111a210 222-249,251
+  s_bc36baa8c3f452::t_f5bf1941404825 4351-4353
+scripts/bench-skia-damage-regions-raw.json
+  s_bc36baa8c3f452::t_67bf484c3f7f4e 1-3202
+scripts/bench-skia-damage-regions.js
+  s_bc36baa8c3f452::t_bb7168e73558c9 1-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "158170f9a599290c4ce91c87bcba7ba7d740eb54",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

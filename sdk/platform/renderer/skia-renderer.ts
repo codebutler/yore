@@ -159,6 +159,7 @@ import {
   type SkiaScrollbarHover,
 } from "./skia-scrollbar.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
+import { SkiaMasks } from "./skia-masks.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
 import { paintExtents, unionRects, type PaintCull, type PaintExtent } from "./paint-extent.ts";
@@ -435,8 +436,8 @@ export class SkiaTree {
   contentSizeLimits: WindowContentSizeLimits | null = null;
   pointerLockCanvas: WidgetId | null = null;
   readonly images: SkiaImages;
-  /** Decoded `maskImage`s, by widget (Glyphs' mono tiles). */
-  readonly masks: SkiaImages;
+  /** Mask sources by widget; native artwork is shared by source. */
+  readonly masks: SkiaMasks;
   readonly maskSources = new Map<WidgetId, string>();
   /** Exact retained source owners; no captured bitmap or extra native handle. */
   readonly windowMirrors = new Map<WidgetId, SkiaTree>();
@@ -1676,7 +1677,7 @@ export class SkiaTree {
       target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
       target.assets?.rasterizeSvg,
     );
-    this.masks = new SkiaImages(
+    this.masks = new SkiaMasks(
       target.kit,
       (source, signal) => {
         if (!target.assets) return Promise.reject(new Error("Skia target has no asset service"));
@@ -1684,6 +1685,8 @@ export class SkiaTree {
       },
       target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
       target.assets?.rasterizeSvg,
+      (id) => this.invalidateNode(id),
+      () => target.scale,
     );
     let cachedBase: ThemePalette | null = null;
     let cachedPaper: WindowFramePaperPalette | undefined;
@@ -1746,7 +1749,7 @@ export class SkiaTree {
       const paper = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette;
       return paper ? { thumb: paper.thumb, active: this.active } : null;
     };
-    this.painter.maskImage = (id) => this.masks.get(id);
+    this.painter.drawMask = (id, canvas, rect, color) => this.masks.draw(id, canvas, rect, color);
     this.painter.scrollMetrics = (id) => {
       const offset = this.scrollPosition(id);
       return { ...this.scrollMetrics(id), scrollLeft: offset.left, scrollTop: offset.top };

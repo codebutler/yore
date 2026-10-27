@@ -1,0 +1,26 @@
+shell/app-table.ts
+  s_bc36baa8c3f452::t_934cd40d7e10f4 121-127
+scripts/diagnose-glyphs-paired.js
+  s_bc36baa8c3f452::t_995f5a4e800425 59-61,76-78,110,136
+  s_bc36baa8c3f452::t_98e81f388640f4 133,165,200-204
+  s_bc36baa8c3f452::t_afcd176c331ae7 86-89
+  s_bc36baa8c3f452::t_691c875523f17b 1-58,62-75,79-85,90-109,111-132,134-135,137-164,166-199,205-208
+apps/glyphs/probe-main.ts
+  s_bc36baa8c3f452::t_764b425aefc49c 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c97686b6e34d929654265a8cdc795082aa2de885",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

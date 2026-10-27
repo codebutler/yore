@@ -80,11 +80,13 @@ export function chordMatches(c: Chord, e: ChordSample): boolean {
   const macAlt = e.alt && !e.ctrl;
   const letter = macAlt && /^[a-z]$/.test(c.key) && e.code === `Key${c.key.toUpperCase()}`;
   // Shift+1 types "!" and ⌥1 "¡": the digit is the physical key. Only when
-  // the chord names the Shift held, so Ctrl+Shift+1 never runs Ctrl+1.
+  // the chord names the Shift held, so Ctrl+Shift+1 never runs Ctrl+1, and
+  // never under AltGr (Ctrl+Alt), with or without Shift.
   const digit =
     /^[0-9]$/.test(c.key) &&
     e.code === `Digit${c.key}` &&
     c.shift === e.shift &&
+    !(e.ctrl && e.alt) &&
     (e.shift || macAlt);
   const physical = letter || digit;
   if (c.key !== e.key.toLowerCase() && !physical) return false;

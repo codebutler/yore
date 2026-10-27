@@ -4186,6 +4186,10 @@ class KeyStrokeSample(of T as Widget) {
   // Whether the focus is in a text field.
   inText as Bool
 
+  // Whether the focus is in a control that uses this key itself (a list's
+  // arrows, a tree's Delete): a plain-key shortcut leaves it alone.
+  inLocalControl as Bool
+
   // Whether Shift was held.
   shift as Bool
 
@@ -4229,6 +4233,10 @@ class KeySample(of T as Widget) {
 
   // Whether the focus is in a text field.
   inText as Bool
+
+  // Whether the focus is in a control that uses this key itself (a list's
+  // arrows, a tree's Delete): a plain-key shortcut leaves it alone.
+  inLocalControl as Bool
 
   // Whether Shift was held.
   shift as Bool

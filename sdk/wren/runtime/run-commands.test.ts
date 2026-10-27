@@ -14,6 +14,7 @@ import {
   addTrayShareCommand,
   appendTitleCommands,
   buildFormCommands,
+  desktopKeyRoute,
   formTray,
   shortcutChord,
   tidySeparators,
@@ -32,6 +33,7 @@ import { windowFrameNode } from "../../gui/internal/window-frame/frame-node.ts";
 import { WindowToolbar } from "../../gui/internal/widgets/window-toolbar.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Input } from "../../gui/internal/widgets/input.ts";
+import { ListView } from "../../gui/internal/widgets/list-view.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { signal } from "../../std/signal.ts";
 import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
@@ -238,6 +240,57 @@ describe("a form's commands on its window", () => {
     expect(runs).toEqual(["open"]);
     expect(heard).toEqual(["down o", "up o", "down o", "up o"]);
     mounted.dispose();
+  });
+
+  test("a held key's command keeps a focused list's own plain keys (inLocalControl)", () => {
+    const renderer = new RecordingRenderer();
+    const win = new Window({ frame: { name: "form" } });
+    const list = new ListView([{ id: "a", label: "A" }]);
+    win.child(list);
+    win.onKeyStroke((sample) => {
+      if (sample.kind !== "down") return;
+      windowSystem(win).runCommandKeys(sample);
+      return { type: "consume" };
+    });
+    const runs: string[] = [];
+    const { byId } = buildFormCommands(commands(), win, {
+      run: (command) => void runs.push(command.id),
+    });
+    // A plain chord from code (parseShortcut refuses it, so it stays a chord).
+    byId.get("c_open")!.shortcut("delete");
+    expect(byId.get("c_open")!.getShortcut()).toBe("delete");
+    const mounted = win.mount(renderer, "desktop");
+    const press = (inLocalControl: boolean) =>
+      renderer.emit({
+        type: "key",
+        id: list.id,
+        kind: "down",
+        key: "Delete",
+        code: "Delete",
+        inLocalControl,
+        modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+        repeat: false,
+        composing: false,
+      });
+    // The list uses Delete itself: the command leaves it alone.
+    press(true);
+    expect(runs).toEqual([]);
+    press(false);
+    expect(runs).toEqual(["open"]);
+    mounted.dispose();
+  });
+
+  test("a wallpaper's commands take keys only while no window is active", () => {
+    // No window active (the desktop has the focus): everything, commands
+    // and Default/Cancel included.
+    expect(desktopKeyRoute(false, false)).toBe("all");
+    expect(desktopKeyRoute(true, false)).toBe("all");
+    // A window active: a form with only command keys takes nothing — no
+    // command and no Default/Cancel button from inside a window.
+    expect(desktopKeyRoute(false, true)).toBe("none");
+    // Its own KeyDown/KeyUp handlers opted in (as before): they and its
+    // buttons hear the key, its commands never do.
+    expect(desktopKeyRoute(true, true)).toBe("form");
   });
 
   test("the toolbar's arrangement is kept under the id the run gives (a project's own)", () => {

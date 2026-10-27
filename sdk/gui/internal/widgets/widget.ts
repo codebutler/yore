@@ -175,6 +175,9 @@ export interface KeyStrokeSample {
   readonly composing: boolean;
   /** Whether the focus is in a text field. */
   readonly inText: boolean;
+  /** Whether the focus is in a control that uses this key itself (a list's
+   *  arrows, a tree's Delete): a plain-key shortcut leaves it alone. */
+  readonly inLocalControl: boolean;
   /** Whether Shift was held. */
   readonly shift: boolean;
   /** Whether Control was held. */
@@ -2974,6 +2977,7 @@ export class Widget extends WidgetNode {
         repeat: event.repeat,
         composing: event.composing,
         inText: event.inText ?? false,
+        inLocalControl: event.inLocalControl ?? false,
         shift: event.modifiers.shift,
         ctrl: event.modifiers.ctrl,
         alt: event.modifiers.alt,

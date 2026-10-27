@@ -4099,6 +4099,7 @@ A key going down or up on a widget or inside it (`Widget.onKeyStroke`).
 - `repeat` — `repeat as Bool`. Whether the key is repeating because it is held down.
 - `composing` — `composing as Bool`. Whether an input method is composing text.
 - `inText` — `inText as Bool`. Whether the focus is in a text field.
+- `inLocalControl` — `inLocalControl as Bool`. Whether the focus is in a control that uses this key itself (a list's arrows, a tree's Delete): a plain-key shortcut leaves it alone.
 - `shift` — `shift as Bool`. Whether Shift was held.
 - `ctrl` — `ctrl as Bool`. Whether Control was held.
 - `alt` — `alt as Bool`. Whether Alt (Option) was held.
@@ -4117,6 +4118,7 @@ A key going down or up on a widget (or inside it), and what the handler asks of 
 - `repeat` — `repeat as Bool`. Whether the key is repeating because it is held down.
 - `composing` — `composing as Bool`. Whether an input method is composing text.
 - `inText` — `inText as Bool`. Whether the focus is in a text field.
+- `inLocalControl` — `inLocalControl as Bool`. Whether the focus is in a control that uses this key itself (a list's arrows, a tree's Delete): a plain-key shortcut leaves it alone.
 - `shift` — `shift as Bool`. Whether Shift was held.
 - `ctrl` — `ctrl as Bool`. Whether Control was held.
 - `alt` — `alt as Bool`. Whether Alt (Option) was held.

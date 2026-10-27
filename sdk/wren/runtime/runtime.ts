@@ -113,6 +113,8 @@ import { appWindows, getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-presenter.ts";
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
+import { activeSemanticWindow } from "../../system/windows/internal/index.ts";
+import type { KeySample } from "../../platform/input.ts";
 import {
   closeDocumentWindow,
   createDraft,
@@ -148,6 +150,7 @@ import {
   appendTitleCommands,
   buildFormCommands,
   commandMethod,
+  desktopKeyRoute,
   formTray,
   type FormCommands,
   type FormTray,
@@ -1663,11 +1666,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.layer = mountDesktopLayer(host, {
       kind: desktop.kind,
       // A wallpaper only takes keys when its form explicitly handles them,
-      // or has a command with a key.
-      ...(routeOf(f, null, "KeyDown") ||
-      routeOf(f, null, "KeyUp") ||
-      f.doc.commands.some((c) => c.shortcut)
-        ? { onKey: (sample: KeyStrokeSample) => onWindowKey(f, sample) }
+      // or has a command with a key — those only while no window is active
+      // (desktopKeyRoute).
+      ...(handlesKeys(f) || f.doc.commands.some((c) => c.shortcut)
+        ? {
+            onKey: (sample: KeySample) =>
+              desktopKeyRoute(handlesKeys(f), activeSemanticWindow() !== null) !== "none" &&
+              onWindowKey(f, { ...sample, inLocalControl: sample.inLocalControl ?? false }),
+          }
         : {}),
     });
     f.hidden = false;
@@ -1675,6 +1681,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (id === host.id && width > 0 && height > 0) view.setFormSize(width, height);
     });
     dbg("show on desktop", f.form.name, desktop.kind);
+  }
+
+  /** Whether the form's code handles its own KeyDown or KeyUp. */
+  function handlesKeys(f: RunForm): boolean {
+    return routeOf(f, null, "KeyDown") !== null || routeOf(f, null, "KeyUp") !== null;
   }
 
   /** Where a copy cascades to: 24px down and right of the last shown
@@ -2957,7 +2968,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function windowDefault(f: RunForm, from: RunControl | null, sample: KeyStrokeSample): boolean {
     // A command's key (the form's handlers had it first and did not
     // prevent it). A desktop visual's commands are on its unshown host.
-    const commandHost = f.win ?? (f.layer ? f.host : null);
+    const commandHost =
+      f.win ??
+      (f.layer && desktopKeyRoute(handlesKeys(f), activeSemanticWindow() !== null) === "all"
+        ? f.host
+        : null);
     if (
       sample.kind === "down" &&
       commandHost &&

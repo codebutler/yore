@@ -87,6 +87,10 @@ test("with Shift or ⌥ held a digit chord matches its physical key", async () =
   expect(chordMatches(parseChord("mod+1"), press("!", { ctrl: true, shift: true }))).toBe(false);
   // AltGr (Ctrl+Alt) composes characters: never by the physical key.
   expect(chordMatches(parseChord("ctrl+alt+1"), press("¹", { ctrl: true, alt: true }))).toBe(false);
+  // AltGr+Shift too: the character it types is the key, never the digit.
+  expect(
+    chordMatches(parseChord("mod+alt+shift+1"), press("¡", { ctrl: true, alt: true, shift: true })),
+  ).toBe(false);
 });
 
 test("Ctrl+Alt is AltGr: its character never matches by the physical key", async () => {

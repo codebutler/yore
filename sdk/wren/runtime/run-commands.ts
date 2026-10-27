@@ -292,6 +292,21 @@ export function addTrayShareCommand(
   return command;
 }
 
+/** How a desktop visual's form (a wallpaper) takes a key from the desktop:
+ *  "all" — its KeyDown/KeyUp handlers, its Default/Cancel buttons and its
+ *  commands' keys, while no window is active (the desktop has the focus);
+ *  "form" — while a window is active, only what its own KeyDown/KeyUp
+ *  handlers opted it into (its buttons too, as before), never its
+ *  commands; "none" — nothing: a window is active and the form only has
+ *  command keys, which are never taken from inside a window. */
+export type DesktopKeyRoute = "all" | "form" | "none";
+
+/** The route a key takes to a desktop visual's form now. */
+export function desktopKeyRoute(handlesKeys: boolean, windowActive: boolean): DesktopKeyRoute {
+  if (!windowActive) return "all";
+  return handlesKeys ? "form" : "none";
+}
+
 /** A tray Store's step, sent back to the program (the History panel's and
  *  Undo / Redo's). */
 export type StoreStep = "undo" | "redo" | "jumpTo";

@@ -1,0 +1,23 @@
+scripts/diagnose-app-worker-skia-hop.js
+  s_bc36baa8c3f452::t_29ab586a2a14eb 35-36,97-98,192-194,209,245,247-252,262,270,281
+  s_bc36baa8c3f452::t_f87683b6bfbd50 41,45-47,253-261
+  s_bc36baa8c3f452::t_3a4df576c2d36b 246
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_f87683b6bfbd50 109-117,223,236-239,269-277,666-676
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4156b429e9caa3dad43b786f2c624c94adcc2db0",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

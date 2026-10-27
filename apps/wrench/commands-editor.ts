@@ -94,6 +94,9 @@ export interface CommandsEditor {
   edit(key: string, value: string | boolean): void;
   /** What a tree drop does (the tree's reorder report). */
   drop(drop: CommandsDrop): void;
+  /** The tree's right-click menu over the row `id` (it selects the row), or
+   *  null when the row has none. */
+  contextMenu(id: string): Menu | null;
 }
 
 // ── Tree ids ──────────────────────────────────────────────────────────────
@@ -685,47 +688,52 @@ export function buildCommandsEditor(
     })
     .onContext((detail) => {
       if (detail.kind === "root") return;
-      selected.set(detail.id);
-      const row = current.get();
-      const rows: Menu[] = [];
-      if (row?.kind === "command") {
-        const item = row.item;
-        rows.push(
-          new Menu("View Code").icon("script").onClick(() => opts.viewCode(item.id)),
-          new Menu("Add Submenu Command").icon("section-plus").onClick(addSubmenu),
-          new Menu().separator(),
-          new Menu("Add to Title List").onClick(() =>
-            addRef({ kind: "title" }, listNames({ kind: "title" }).length, item.name),
-          ),
-          new Menu("Add to Toolbar").onClick(() =>
-            addRef({ kind: "toolbar" }, listNames({ kind: "toolbar" }).length, item.name),
-          ),
-          ...(store.popups.get().length
-            ? [
-                new Menu("Add to Popup").replaceItems(
-                  store.popups.get().map((p) =>
-                    new Menu(p.name).onClick(() => {
-                      const list: ListRef = { kind: "popup", id: p.id };
-                      addRef(list, listNames(list).length, item.name);
-                    }),
-                  ),
-                ),
-              ]
-            : []),
-          new Menu().separator(),
-          new Menu("Delete").icon("trash").onClick(remove),
-        );
-      } else if (row?.kind === "ref") {
-        rows.push(new Menu("Remove").icon("trash").onClick(remove));
-      } else if (row?.kind === "list" && row.list.kind === "popup") {
-        rows.push(new Menu("Delete Popup").icon("minus-box").onClick(deletePopup));
-      } else if (row?.kind === "list") {
-        rows.push(new Menu("Add Separator").icon("minus").onClick(addSeparator));
-      } else if (row?.kind === "popups") {
-        rows.push(new Menu("Add Popup").icon("plus-box").onClick(addPopup));
-      } else return;
-      openContextMenu(detail.x, detail.y, new Menu().replaceItems(rows), opts.environment());
+      const menu = contextMenu(detail.id);
+      if (menu) openContextMenu(detail.x, detail.y, menu, opts.environment());
     });
+
+  /** The tree's right-click menu over the row `id` (selected first), or
+   *  null when the row has none. */
+  function contextMenu(id: string): Menu | null {
+    selected.set(id);
+    const row = current.get();
+    const rows: Menu[] = [];
+    if (row?.kind === "command") {
+      const item = row.item;
+      // A list already holding the command offers no second copy.
+      const addTo = (label: string, list: ListRef) => {
+        const names = listNames(list);
+        return new Menu(label)
+          .enabled(!names.includes(item.name))
+          .onClick(() => addRef(list, names.length, item.name));
+      };
+      rows.push(
+        actions["view-code"].menuItem(),
+        actions["add-submenu"].menuItem(),
+        new Menu().separator(),
+        addTo("Add to Title List", { kind: "title" }),
+        addTo("Add to Toolbar", { kind: "toolbar" }),
+        ...(store.popups.get().length
+          ? [
+              new Menu("Add to Popup").replaceItems(
+                store.popups.get().map((p) => addTo(p.name, { kind: "popup", id: p.id })),
+              ),
+            ]
+          : []),
+        new Menu().separator(),
+        actions.delete.menuItem(),
+      );
+    } else if (row?.kind === "ref") {
+      rows.push(new Menu("Remove").icon("trash").onClick(remove));
+    } else if (row?.kind === "list" && row.list.kind === "popup") {
+      rows.push(actions["delete-popup"].menuItem());
+    } else if (row?.kind === "list") {
+      rows.push(actions["add-separator"].menuItem());
+    } else if (row?.kind === "popups") {
+      rows.push(actions["add-popup"].menuItem());
+    } else return null;
+    return new Menu().replaceItems(rows);
+  }
   tree.own(
     effect(() => {
       const list = nodes.get();
@@ -846,5 +854,6 @@ export function buildCommandsEditor(
     select: pick,
     edit,
     drop,
+    contextMenu,
   };
 }

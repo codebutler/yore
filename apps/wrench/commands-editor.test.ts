@@ -291,6 +291,44 @@ test("View Code asks for the command's handler", () => {
   expect(store.doc.get().code).toContain("saveRun(e as CommandRunEvent)");
 });
 
+test("a command's right-click menu adds it only to the lists that lack it", () => {
+  const { store, editor, viewed } = setup();
+  const open = add(store, "Open");
+  store.setTitleCommands(["open"]);
+  editor.command("add-popup").run();
+  const popup = store.popups.get()[0]!;
+  const rows = (id: string) =>
+    editor
+      .contextMenu(id)!
+      .items()
+      .filter((row) => !row.isSeparator());
+  const row = (id: string, text: string) => rows(id).find((r) => r.getText() === text)!;
+  expect(rows(open).map((r) => r.getText())).toEqual([
+    "View Code",
+    "Add Submenu Command",
+    "Add to Title List",
+    "Add to Toolbar",
+    "Add to Popup",
+    "Delete",
+  ]);
+  // Already in the title list: no second copy is offered.
+  expect(row(open, "Add to Title List").isEnabled()).toBe(false);
+  expect(row(open, "Add to Toolbar").isEnabled()).toBe(true);
+  row(open, "Add to Toolbar").click();
+  expect(store.toolbar.get().entries).toEqual(["open"]);
+  expect(row(open, "Add to Toolbar").isEnabled()).toBe(false);
+  const toPopup = () => row(open, "Add to Popup").items()[0]!;
+  expect(toPopup().isEnabled()).toBe(true);
+  toPopup().click();
+  expect(store.popups.get()[0]!.items).toEqual(["open"]);
+  expect(toPopup().isEnabled()).toBe(false);
+  // The rows that do what the panel's commands do are those commands' rows.
+  row(open, "View Code").click();
+  expect(viewed).toEqual([open]);
+  // A popup's row offers Delete Popup, the panel's command.
+  expect(rows(`p:${popup.id}`).map((r) => r.getText())).toEqual(["Delete Popup"]);
+});
+
 test("the toolbar buttons move, indent and outdent the selected command", () => {
   const { store, editor } = setup();
   const a = add(store, "Open");

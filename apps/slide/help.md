@@ -50,7 +50,7 @@ show.
 - Make a new stack from the desktop **New** menu, or by launching Slide from
   the Start menu.
 - New stacks start as drafts and survive reloads. Rename a draft (or pick Save
-  from the title menu) to file it in your Documents folder.
+  from the title palette) to file it in your Documents folder.
 
 ## Scripting
 

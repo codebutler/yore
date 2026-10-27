@@ -24,8 +24,8 @@ class Document {
   // many are here.
   shareState as DocumentShare // read-only
 
-  // Whether it is shared in a YoreLink session (the title menu's YoreLink…,
-  // or `share`).
+  // Whether it is shared in a YoreLink session (the title palette's
+  // YoreLink…, or `share`).
   sharing as Bool // read-only
 
   // Whether `set` may change it now: false for a peer until the host is
@@ -48,7 +48,7 @@ class Document {
   save()
 
   // Shares it: hosts a YoreLink session and shows the invite, as the title
-  // menu's YoreLink… does.
+  // palette's YoreLink… does.
   share()
 
   // Ends its YoreLink session (the host), or leaves it (someone it was shared

@@ -948,6 +948,24 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
     await sample.fire("editButton", "Click");
     expect((await addressBookLabels(sample))[0]).toBe("Ada");
     expect(sample.get("status", "text")).toBe("12 contacts · 4 note words");
+    // The Edit popup (a right-click) holds editUpper/editLower; each runs the
+    // shared `convert` handler, which tells them apart by `e.command.tag`.
+    await sample.fire("Form", "MouseUp", { button: "right", x: 20, y: 20 });
+    const [, popup] = sample.popups.at(-1)!;
+    expect(popup.items().map((m) => m.getText())).toEqual(["UPPERCASE", "lowercase"]);
+    const notes = async () => {
+      sample.vm.reset();
+      await sample.vm.interpret("System.print(Forms.Book.rolodex.selection.value.notes.value)", {
+        library: true,
+      });
+      return sample.vm.output().trim();
+    };
+    expect(await notes()).toBe("Dinner friend and programmer");
+    await sample.menu("UPPERCASE");
+    expect(await notes()).toBe("DINNER FRIEND AND PROGRAMMER");
+    await sample.fire("Form", "MouseUp", { button: "right", x: 20, y: 20 });
+    await sample.menu("lowercase");
+    expect(await notes()).toBe("dinner friend and programmer");
     await sample.command("fileSave");
     expect(JSON.parse(files.get("/Home/Documents/export.json")!)[0].name).toBe("Ada");
     await sample.command("printDirectory");

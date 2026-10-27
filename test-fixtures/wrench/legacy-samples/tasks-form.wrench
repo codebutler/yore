@@ -139,7 +139,7 @@ forms:
         height: 28
         tabIndex: 8
         props:
-          text: Undo and Share are in the title menu.
+          text: Undo and Share are in the title palette.
           verticalAlignment: middle
     tray:
       - id: t_model

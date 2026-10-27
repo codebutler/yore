@@ -200,7 +200,7 @@ modules:
           var clear = Button.new("Clear Done").absolute().move(434, 342, 110, 28)
           clear.enabled = Signal.computed { model.editable && model.canClear }
           clear.onClick {|e as PressSample(of Button)| model.clear() }
-          var hint = Text.new("Undo and Share are in the title menu.").absolute().move(16, 342, 402, 28).verticalAlignment("middle")
+          var hint = Text.new("Undo and Share are in the title palette.").absolute().move(16, 342, 402, 28).verticalAlignment("middle")
           for (command in model.commands) win.addCommand(command)
           win.titleCommands(["tasks.undo", "tasks.redo", "separator", "tasks.host", "tasks.leave", "tasks.join"])
           win.onUnload {|e as FormUnloadEvent| model.dispose() }

@@ -16,7 +16,7 @@ your own files below work fully offline.)
 ## Loading your own movie
 
 Double-click a `.swf` file in Filer to launch it, or use **Open
-Movie…** in the toolbar (Ctrl/⌘+O, or the window's title menu). **Open
+Movie…** in the toolbar (Ctrl/⌘+O, or the window's title palette). **Open
 Recent** lists the movies you opened lately. `.spl` (Shockwave/Director-exported
 Flash) files also open here. **Back to Catalog** returns you to the browser.
 

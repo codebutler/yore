@@ -735,7 +735,7 @@ export function projectPropertiesBody(
     );
   // The document menu's YoreLink… row: a document shared live (G7.3).
   const docShare = new Checkbox(
-    "Share documents live: YoreLink… in the title menu, and this.document.share()",
+    "Share documents live: YoreLink… in the title palette, and this.document.share()",
     current.app.document?.share ?? false,
   )
     .m(0)

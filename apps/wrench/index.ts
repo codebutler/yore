@@ -1964,7 +1964,7 @@ export function create() {
       entry.view.dock.show("output").activatePanel("output");
       entry.view.output({
         kind: "info",
-        text: "// No tests. Add one with Add Test in the titlebar menu.",
+        text: "// No tests. Add one with Add Test in the title palette.",
       });
       return;
     }

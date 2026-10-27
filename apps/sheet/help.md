@@ -17,8 +17,8 @@ A spreadsheet — a grid of cells that can hold numbers, text, and formulas.
 - Make a new sheet from the desktop **New** menu, or by launching Sheet from
   the Start menu.
 - New sheets start as drafts and survive reloads. Rename a draft (or pick
-  Save from the title menu) to file it in your Documents folder.
-- The title menu (click the filename in the title bar) holds Save, rename,
+  Save from the title palette) to file it in your Documents folder.
+- The title palette (click the filename in the title bar) holds Save, rename,
   recent files, and other document actions.
 
 ## Sharing

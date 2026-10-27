@@ -1093,13 +1093,13 @@ The document a window shows: its file, and its content as one value.
 - `edited` → `gui/document.Document.edited` — `edited as Bool (read-only)`. Whether it has been changed since it opened.
 - `value` → `gui/document.Document.value` — `value as Any (read-only)`. The content: text, or a Map/List for a JSON document.
 - `shareState` → `gui/document.Document.shareState` — `shareState as DocumentShare (read-only)`. Where its YoreLink sharing is: whether it is shared, who hosts it, how many are here.
-- `sharing` → `gui/document.Document.sharing` — `sharing as Bool (read-only)`. Whether it is shared in a YoreLink session (the title menu's YoreLink…, or `share`).
+- `sharing` → `gui/document.Document.sharing` — `sharing as Bool (read-only)`. Whether it is shared in a YoreLink session (the title palette's YoreLink…, or `share`).
 - `editable` → `gui/document.Document.editable` — `editable as Bool (read-only)`. Whether `set` may change it now: false for a peer until the host is there, and after they leave.
 - `set(_)` → `gui/document.Document.set` — `set(value as Any)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
 - `set(_,_)` → `gui/document.Document.set` — `set(value as Any, label as String)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
 - `markEdited()` → `gui/document.Document.markEdited` — `markEdited()`. Marks it edited without changing the content (the close prompt then asks).
 - `save()` → `gui/document.Document.save` — `save()`. Writes it now, rather than when editing pauses.
-- `share()` → `gui/document.Document.share` — `share()`. Shares it: hosts a YoreLink session and shows the invite, as the title menu's YoreLink… does.
+- `share()` → `gui/document.Document.share` — `share()`. Shares it: hosts a YoreLink session and shows the invite, as the title palette's YoreLink… does.
 - `stopSharing()` → `gui/document.Document.stopSharing` — `stopSharing()`. Ends its YoreLink session (the host), or leaves it (someone it was shared with).
 - `showShareInfo()` → `gui/document.Document.showShareInfo` — `showShareInfo()`. Shows who is here and the invite (a ShareStatus chip's click).
 - `onChange(_)` → `gui/document.Document.onChange` — `onChange(fn as Fn(DocumentChange))`. The content changed: by `set` (local), or from elsewhere — Undo, a restored version, a collaborator — when the form should show it.

@@ -28,7 +28,7 @@ editor, run it, and try expressions interactively in the Console.
 
 ## Panels
 
-Use **Panels** at the end of the status bar, or the title menu's **View**
+Use **Panels** at the end of the status bar, or the title palette's **View**
 submenu, to show Console, Outline, Dictionary, Call Stack, Locals,
 References, Problems, and History. Console starts below the editor;
 other panels open when requested. The debugger reveals Call Stack and
@@ -94,7 +94,7 @@ The document menu's **History** command opens the dockable History panel.
 - **Go to Symbol in File** (`Ctrl+Shift+O`, or `Ctrl+T`) lists the script's
   classes, methods, fields and variables; type part of a name and press
   `Enter`.
-- These are also in the title menu's **Code** submenu.
+- These are also in the title palette's **Code** submenu.
 
 ## Keyboard
 

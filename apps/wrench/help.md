@@ -231,7 +231,7 @@ selected control — or on the form itself when nothing is selected.
   access key. Text your code sets is formatted by the code:
   `label1.text = StyledText.markdown("Hello, **%(name)**!")` (with
   `import "gui/styled-text" for StyledText`), as the Hello sample does.
-- A control's (or menu item's) name starts with a lowercase letter and uses
+- A control's (or command's) name starts with a lowercase letter and uses
   letters, digits and underscores. It belongs to its form: it must be unique
   on that form, and can't be one of the form's own members (`text`, `show`)
   or a method your code declares on the form. Another form may use the same
@@ -435,8 +435,8 @@ called anything.
   reports — a KeySample, a MouseSample, a PressSample for a Click, a
   **WidgetResizeEvent** for Resize; its **Load** is a **FormLoadEvent**,
   whose `e.arg` is what showDialog(arg) was given. Every event's
-  **`e.source`** is the object it happened to — the control, the form, the
-  menu item — so one handler can serve several. The form hears every key
+  **`e.source`** is the object it happened to — the control or the form (a
+  command's event has **`e.command`** instead) — so one handler can serve several. The form hears every key
   pressed in its window (its **KeyDown**), whichever control has the focus.
 - **`e.preventDefault()`** stops what the event would do next: in a KeyDown,
   the key's own effect (an Input does not get the character, a Button does
@@ -799,7 +799,7 @@ values in bold.
 - **Renaming** a form renames its class line; renaming a module renames its
   class (`class Module1` becomes `class Store`). A project is compiled as one
   piece of Wren, so every form and module name is used once in the whole
-  project. Controls and menu items belong to their form: two forms can each
+  project. Controls and commands belong to their form: two forms can each
   have a `button1`.
 - **Removing** a form or module asks first, and can't be undone. Removing
   the last form leaves a project of modules only, which starts at
@@ -924,7 +924,7 @@ Click to `addButtonClick`, Card's Load to `formLoad`, and so on.
   }
   ```
 
-- A name no control, menu item or member of the form answers (a typo, or a
+- A name no control, command or member of the form answers (a typo, or a
   control renamed since) is marked with a warning as you type; it fails when
   the line runs.
 - A module's classes (`class Contacts`, with `static` methods) are shared by
@@ -2299,7 +2299,7 @@ your own classes and methods.
 
 Every class is in Help too, in the API Reference: each control is a
 toolkit class ([gui/toolkit](help://ref:gui/toolkit)) with its properties,
-methods and events, a menu is a [Menu](help://ref:gui/toolkit:Menu), and a
+methods and events, a command is a [Command](help://ref:gui/commands:Command), a menu is a [Menu](help://ref:gui/toolkit:Menu), and a
 form is a [Form](help://ref:gui/form:Form). The events' values (`e` in a
 handler) are there too: a click's [PressSample](help://ref:gui/toolkit:PressSample),
 a key's [KeySample](help://ref:gui/toolkit:KeySample). New to

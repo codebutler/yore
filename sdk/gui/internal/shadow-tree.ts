@@ -30,7 +30,12 @@ import type {
 } from "../../platform/renderer/types.ts";
 import type { WindowFrameRect } from "../../platform/renderer/window-frame-contract.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
-import { WidgetNode, type Dispose, type WindowKeyInfo } from "../widget-kernel.ts";
+import {
+  WidgetNode,
+  detachForDisposal,
+  type Dispose,
+  type WindowKeyInfo,
+} from "../widget-kernel.ts";
 import { chordMatches } from "../view.ts";
 import { parseChord, type Chord } from "../shortcuts.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
@@ -257,6 +262,33 @@ export class ShadowTree {
     // applied, so a reference to a sibling made later in the same batch
     // (a label's access target) translates to a main id that exists.
     for (const patch of batch) if (patch.type === "children") this.#allocate(patch);
+    const allocated = performance.now();
+    // Detach retired siblings once. WidgetNode.dispose otherwise repeatedly
+    // splices the same long child list, turning a filter into quadratic work.
+    const retired: WidgetNode[] = [];
+    for (const patch of batch) {
+      if (patch.type === "dispose-many") {
+        for (const id of patch.ids) {
+          const node = this.#byWorker.get(id as WidgetId);
+          if (node && node !== this.window) retired.push(node);
+        }
+      } else if (patch.type === "dispose") {
+        const node = this.#byWorker.get(patch.id);
+        if (node && node !== this.window) retired.push(node);
+      }
+    }
+    const retiredSet = new Set(retired);
+    const retiredRoots = retired.filter((node) => {
+      for (let parent = node.parent; parent; parent = parent.parent)
+        if (retiredSet.has(parent)) return false;
+      return true;
+    });
+    detachForDisposal(retiredRoots);
+    for (const node of retiredRoots) {
+      const id = this.#byMain.get(node.id);
+      if (id !== undefined) this.#disposeId(id);
+    }
+    const retiredAt = performance.now();
     for (const patch of batch) this.#applyPatch(patch, controlRevision);
     const patched = performance.now();
     this.window.flush();
@@ -267,6 +299,15 @@ export class ShadowTree {
     this.stats.patchMs += patched - started;
     this.stats.flushMs += ms - (patched - started);
     if (ms > this.stats.worstApplyMs) this.stats.worstApplyMs = ms;
+    flagLog("yore.apps.patchBulkDebug", "apps-patch", "main batch", {
+      seq,
+      patches: batch.length,
+      retiredRoots: retiredRoots.length,
+      allocateMs: +(allocated - started).toFixed(2),
+      retireMs: +(retiredAt - allocated).toFixed(2),
+      patchMs: +(patched - retiredAt).toFixed(2),
+      flushMs: +(ms - (patched - started)).toFixed(2),
+    });
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main apply", seq, batch.length, `${ms.toFixed(2)}ms`);
     this.#postAfterEvents({ kind: "ack", handled: seq, applied: wallMs() });
   }
@@ -293,7 +334,7 @@ export class ShadowTree {
       }
       for (const child of snapshot.children) visit(child);
     };
-    for (const child of patch.children) visit(child);
+    for (const child of patch.children) if ("kind" in child) visit(child);
   }
 
   #applyPatch(patch: WorkerPatch, controlRevision: number): void {
@@ -301,15 +342,18 @@ export class ShadowTree {
       const parent = this.#byWorker.get(patch.id);
       if (!parent) return;
       for (const [id, generation] of patch.generations) this.#generations.set(id, generation);
-      const children = patch.children.map((snapshot) => this.#reconcile(snapshot, controlRevision));
+      const children = patch.children.map((entry) =>
+        "kind" in entry ? this.#reconcile(entry, controlRevision) : this.#byWorker.get(entry.id)!,
+      );
       parent.replaceChildren(children);
       return;
     }
+    if (patch.type === "dispose-many") {
+      for (const id of patch.ids) this.#disposeId(id as WidgetId);
+      return;
+    }
     if (patch.type === "dispose") {
-      const node = this.#byWorker.get(patch.id);
-      if (!node || node === this.window) return;
-      this.#forget(node);
-      node.dispose();
+      this.#disposeId(patch.id);
       return;
     }
     if (patch.type === "release") return;
@@ -337,6 +381,13 @@ export class ShadowTree {
         this.#applyControl(node, patch.id, patch.changes, controlRevision);
         break;
     }
+  }
+
+  #disposeId(id: WidgetId): void {
+    const node = this.#byWorker.get(id);
+    if (!node || node === this.window) return;
+    this.#forget(node);
+    node.dispose();
   }
 
   /** A worker-sent control area is a proposal; one older than what main

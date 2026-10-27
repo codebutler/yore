@@ -7,8 +7,8 @@ import { expect, jest, test } from "bun:test";
 import { Engine } from "../../../apps/calc/engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "../../../apps/calc/view.ts";
 import type { RenderSnapshot, WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
-import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
-import type { MainMessage, WorkerMessage } from "./app-worker-protocol.ts";
+import { detachForDisposal, RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
+import type { MainMessage, WorkerMessage, WorkerPatch } from "./app-worker-protocol.ts";
 import { RemoteRoot } from "./remote-root.ts";
 import { ShadowTree } from "./shadow-tree.ts";
 import { createSyncRectRead, waitForSyncRectRead } from "./app-worker-sync-read.ts";
@@ -39,6 +39,7 @@ interface Harness {
   lastMainSeq(): number;
   dispose(): void;
   readonly log: string[];
+  readonly batches: WorkerPatch[][];
 }
 
 function find(node: WidgetNode, test: (node: WidgetNode) => boolean): WidgetNode | null {
@@ -61,6 +62,7 @@ function shape(snapshot: RenderSnapshot): unknown {
 
 function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
   const log: string[] = [];
+  const batches: WorkerPatch[][] = [];
   const channel = new MessageChannel();
   const renderer = new RecordingRenderer();
   const real = new Window({ frame });
@@ -106,6 +108,7 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
         shadow.workerAck(data.handled);
         break;
       case "patches":
+        batches.push([...data.batch]);
         shadow.apply(data.batch, data.controlRevision, data.seq);
         break;
       case "command":
@@ -179,6 +182,7 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
     remote,
     root,
     log,
+    batches,
     settle,
     shadowOf: (workerId) => {
       const worker = find(remote, (node) => node.id === workerId);
@@ -211,6 +215,39 @@ const press = (id: WidgetId): WidgetEvent => ({
   clickCount: 1,
   bounds: { left: 0, top: 0, right: 18, bottom: 18, width: 18, height: 18 },
   modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+});
+
+test("bulk removal sends retained ids and one typed disposal list", async () => {
+  const h = harness();
+  try {
+    const container = new WidgetNode("column");
+    const rows = Array.from({ length: 120 }, (_, index) =>
+      new WidgetNode("row").append(new Text(String(index))),
+    );
+    container.replaceChildren(rows);
+    h.remote.append(container);
+    await h.settle();
+    const kept = rows.slice(80);
+    const shadows = kept.map((row) => h.shadowOf(row.id));
+    detachForDisposal(rows.slice(0, 80));
+    for (const row of rows.slice(0, 80)) row.dispose();
+    await h.settle();
+    const batch = h.batches.at(-1)!;
+    const children = batch.find((patch) => patch.type === "children" && patch.id === container.id);
+    expect(children?.type).toBe("children");
+    if (children?.type !== "children") throw new Error("missing children patch");
+    expect(children.children).toEqual(kept.map((row) => ({ id: row.id })));
+    const disposals = batch.filter((patch) => patch.type === "dispose-many");
+    expect(disposals).toHaveLength(1);
+    if (disposals[0]?.type !== "dispose-many") throw new Error("missing bulk disposal patch");
+    expect(disposals[0].ids.length).toBe(160);
+    expect(h.shadowOf(container.id).childNodes).toEqual(shadows);
+    expect(
+      h.shadowOf(container.id).childNodes.map((row) => row.childNodes[0]?.state.content.text),
+    ).toEqual(kept.map((row) => row.childNodes[0]?.state.content.text));
+  } finally {
+    h.dispose();
+  }
 });
 
 test("the shadow of Calc's view is the tree a direct mount builds, and a relayed press updates it", async () => {

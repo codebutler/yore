@@ -57,6 +57,13 @@ export function isNativeWebGLWorkerSurface(value: unknown): value is NativeWebGL
   );
 }
 
+/** What a worker asks of its WebGL context beyond the context attributes. */
+export interface WorkerWebGLOptions {
+  /** 2 asks for a real WebGL2 context, or null when the host has none.
+   *  1 (the default) is a WebGL 1 context. */
+  readonly version?: 1 | 2;
+}
+
 /** A WebGL context bound to a worker surface (see sdk/lib/webgl.ts). */
 export interface WorkerWebGL {
   readonly gl: WebGLRenderingContext;

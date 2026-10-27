@@ -102,6 +102,28 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     expect(skipped.every((s) => !/\.(text|value|checked|enabled|tag)$/.test(s))).toBe(true);
   }, 15_000);
 
+  test("a Button has a Selected row (default off) that round-trips; other controls do not", () => {
+    const kind = BUILTIN_CONTROLS.type("Button");
+    const row = kind.props.find((spec) => spec.key === "selected");
+    expect(row).toMatchObject({ label: "Selected", kind: "boolean" });
+    expect(kind.defaultProps("button1").selected).toBe(false);
+    const button = kind.build("run", kind.defaultProps("button1"));
+    try {
+      expect(button.get("selected")).toBe(false);
+      button.set("selected", true);
+      expect(button.get("selected")).toBe(true);
+      expect(button.widget.isSelected()).toBe(true);
+      button.set("selected", false);
+      expect(button.get("selected")).toBe(false);
+    } finally {
+      button.dispose();
+    }
+    for (const other of ["Text", "Checkbox", "Box"])
+      expect(BUILTIN_CONTROLS.type(other).props.some((spec) => spec.key === "selected")).toBe(
+        false,
+      );
+  });
+
   test("every event a control lists is one it can raise", () => {
     for (const kind of CONTROL_TYPES) {
       const instance = kind.build("run", kind.defaultProps("x1"));

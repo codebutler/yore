@@ -567,7 +567,9 @@ export class RemoteRoot implements WidgetRoot {
     return false;
   }
 
-  cancelInput(): void {}
+  cancelInput(): boolean {
+    return false;
+  }
 
   admitSubtrees(): void {}
 
@@ -594,6 +596,7 @@ export class RemoteRoot implements WidgetRoot {
   }
 
   updateCheckMembership(): void {}
+  noteChildOrder(_parent: WidgetNode): void {}
 
   updateSliderMembership(): void {}
 

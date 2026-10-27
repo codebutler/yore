@@ -323,6 +323,17 @@ interface TestScope {
   setBreakpoints(byUnit: ReadonlyMap<string, readonly number[]>): void;
 }
 
+/** End a test's (or a file's) sandbox. A widget that fails to dispose is
+ *  reported, never a failure of the run: the test's result stands and the
+ *  next one runs. */
+function disposeSandbox(sandbox: ReturnType<typeof runSandbox>): void {
+  try {
+    sandbox.environment.dispose();
+  } catch (error) {
+    console.warn("[wren-tests] the sandbox's teardown failed:", error);
+  }
+}
+
 /** A stopped VM (debug): what break mode shows, and where to resume it. */
 interface Stop {
   readonly pause: RunPause;
@@ -625,7 +636,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         },
       },
     }).catch((e: unknown) => {
-      fileSandbox.environment.dispose();
+      disposeSandbox(fileSandbox);
       throw e;
     });
     if (opts.debug) {
@@ -919,7 +930,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       stoppedAt = null;
       // Not awaited: the next file need not wait for this thread to exit.
       vm.dispose().catch(() => {});
-      fileSandbox.environment.dispose();
+      disposeSandbox(fileSandbox);
     }
   }
 
@@ -1086,7 +1097,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         // booting one tears down at its next step. Waited for (bounded), so
         // the next test starts on a clean desktop.
         return (disposing ??= (booting ? ended(booting) : Promise.resolve()).then(() =>
-          environment.environment.dispose(),
+          disposeSandbox(environment),
         ));
       },
     };

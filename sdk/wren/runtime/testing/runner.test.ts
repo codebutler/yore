@@ -24,6 +24,7 @@ import { createRasterizer } from "../../../platform/drawing/raster.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 import { GENERATED_BINDINGS } from "../../generated/host.ts";
 import { installSpiedDesktop } from "./spied-desktop.ts";
+import { UiEnvironment } from "../../../platform/ui-environment.ts";
 
 function withScore() {
   const { project, id } = addModule(blankProject());
@@ -3379,6 +3380,38 @@ Testie.test("Main") {|it|
       expect(desktop.touched()).toEqual([]);
     } finally {
       desktop.dispose();
+    }
+  }, 30000);
+
+  test("a sandbox whose teardown fails costs nothing: every test still reports", async () => {
+    const dispose = UiEnvironment.prototype.dispose;
+    let failed = 0;
+    UiEnvironment.prototype.dispose = function (this: UiEnvironment) {
+      dispose.call(this);
+      failed++;
+      throw new AggregateError([new Error("boom")], "UI environment teardown failed");
+    };
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const results = await runWren(
+        codeOnlyProject(),
+        String.raw`import "wren-testie/testie" for Testie
+import "gui/toolkit" for Window
+Testie.test("T") {|it|
+  it.should("one") { Window.new().title("A").show() }
+  it.should("two") { Window.new().title("B").show() }
+}
+`,
+      );
+      expect(results.map((r) => [r.path.at(-1), r.status])).toEqual([
+        ["one", "pass"],
+        ["two", "pass"],
+      ]);
+      expect(failed).toBeGreaterThan(0);
+    } finally {
+      UiEnvironment.prototype.dispose = dispose;
+      console.warn = warn;
     }
   }, 30000);
 

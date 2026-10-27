@@ -1,0 +1,24 @@
+apps/spin/view.ts
+  s_6832e8f142d46c::t_33512be8136e48 819-822,832
+apps/spin/context-menu.test.ts
+  s_6832e8f142d46c::t_e7bbb78b75c4a3 2-3,5-11,46-49
+  s_6832e8f142d46c::t_a526ccf0b1a985 158-161,164,170-171
+  s_6832e8f142d46c::t_f9e2353d3b1e3c 135-157,162-163,165-169,172-180
+  s_6832e8f142d46c::t_9d06015ce26e35 181-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b795bde8e9bc62343d3e44b0303ee5daee6c725",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

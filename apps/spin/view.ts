@@ -455,17 +455,20 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     new Command("spin.new-page", "New Page")
       .icon("plus")
       .group("Pages")
+      .tooltip("New page")
       .onRun(() => void newPage(targetDir())),
   );
   win.addCommand(
     new Command("spin.new-folder", "New Folder")
       .icon("folder")
       .group("Pages")
+      .tooltip("New folder")
       .onRun(() => void newFolder(targetDir())),
   );
   win.addCommand(
+    // No icon: a command without one shows its label, so Publish stays the
+    // visible text button it was.
     new Command("spin.publish", "Publish")
-      .icon("upload")
       .group("Site")
       .tooltip("Publish to the live site")
       .bindEnabled(computed(() => !publishingSig.get()))

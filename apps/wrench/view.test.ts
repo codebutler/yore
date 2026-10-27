@@ -6,6 +6,7 @@ import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { Box, type ToolPalette, Window, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
+import { searchRows } from "../../sdk/gui/internal/palette-model.ts";
 import type { CodeHistory } from "./code-view.ts";
 import { formAppProject } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
@@ -1232,12 +1233,43 @@ test("the title list matches", () => {
     "wrench.project-preferences",
     "wrench.make-app",
     "separator",
+    "wrench.menu-edit",
+    "wrench.menu-code",
+    "wrench.menu-debug",
+    "wrench.menu-format",
+    "wrench.menu-view",
+    "separator",
     "wrench.options",
     "wrench.print",
     "wrench.print-setup",
     "wrench.share",
     "wrench.help",
   ]);
+  s.view.dispose();
+});
+
+test("Edit ▸, Code ▸, Debug ▸, Format ▸ and View ▸ list their group's commands, found once", () => {
+  const s = setup();
+  const rows = (id: string) => {
+    const submenu = s.view.root.command(id)!.getSubmenu() as Menu;
+    menuOpening(submenu);
+    return submenu.items();
+  };
+  const texts = (items: readonly Menu[]) =>
+    items.filter((row) => !row.isSeparator()).map((row) => row.getText());
+  const edit = texts(rows("wrench.menu-edit"));
+  for (const label of ["Undo", "Copy", "Duplicate", "Delete"]) expect(edit).toContain(label);
+  expect(texts(rows("wrench.menu-debug"))).toContain("Step Into");
+  expect(texts(rows("wrench.menu-view"))).toContain("Panels");
+  // A sub-group is its own submenu: Format ▸ Order ▸ Bring to Front.
+  const format = rows("wrench.menu-format");
+  const order = format.find((row) => row.getText() === "Order")!;
+  menuOpening(order);
+  expect(texts(order.items())).toEqual(["Bring to Front", "Send to Back"]);
+  expect(texts(format)).toContain("Lock Controls");
+  // The menus are rows over the commands: a search finds Duplicate once.
+  const hits = searchRows("duplicate", "everything", s.view.root).map((hit) => hit.label);
+  expect(hits.filter((label) => label.endsWith("Duplicate"))).toEqual(["Duplicate"]);
   s.view.dispose();
 });
 

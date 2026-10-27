@@ -5255,8 +5255,40 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   declare("options", "Options…", "View", { icon: "gear" });
   declare("help", "Wrench Help", "Help", { icon: "book", run: () => opts.onHelp() });
 
-  // The palette's curated list: what the titlebar menu showed at its top.
-  // Edit, Code, Debug, Format and View are reached by search and All Commands.
+  // Edit ▸, Code ▸, Debug ▸, Format ▸ and View ▸: the old titlebar menu's
+  // submenus, each a live menu of the commands in its group (a sub-group,
+  // "Format ▸ Order", its own submenu). They are rows over the commands, not
+  // commands of their own, so a search finds each command once.
+  const groupMenu = (name: string): Menu =>
+    liveMenu("", () => {
+      const rows: Menu[] = [];
+      const nested = new Map<string, Command[]>();
+      for (const c of window.commands()) {
+        if (c.id.startsWith("wrench.menu-") || c.getLabel() === "") continue;
+        const [head, sub] = c.getGroup().split(" ▸ ");
+        if (head !== name) continue;
+        if (!sub) {
+          rows.push(c.menuItem());
+          continue;
+        }
+        const members = nested.get(sub);
+        if (members) {
+          members.push(c);
+          continue;
+        }
+        const list = [c];
+        nested.set(sub, list);
+        rows.push(liveMenu(sub, () => list.map((member) => member.menuItem())));
+      }
+      return rows;
+    });
+  for (const name of ["Edit", "Code", "Debug", "Format", "View"])
+    window.addCommand(
+      new Command(`wrench.menu-${name.toLowerCase()}`, name).group(name).submenu(groupMenu(name)),
+    );
+
+  // The palette's curated list: what the titlebar menu showed at its top,
+  // then its Edit, Code, Debug, Format and View submenus.
   window.titleCommands([
     "wrench.run",
     "wrench.end",
@@ -5271,6 +5303,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     "wrench.commands-editor",
     "wrench.project-preferences",
     "wrench.make-app",
+    "separator",
+    "wrench.menu-edit",
+    "wrench.menu-code",
+    "wrench.menu-debug",
+    "wrench.menu-format",
+    "wrench.menu-view",
     "separator",
     "wrench.options",
     "wrench.print",

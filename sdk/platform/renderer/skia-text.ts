@@ -22,6 +22,7 @@ import type {
 import {
   SkiaParagraphText,
   DRAW_CACHE_CODE_UNITS,
+  assertSkiaTextShadow,
   type MissingGlyphSink,
   type ParagraphTypography,
   type ParagraphRangeFormat,
@@ -306,6 +307,7 @@ export class SkiaText {
     scope?: TextMeasureScope,
   ): TextMetrics {
     if (this.#disposed) throw new Error("Text renderer is disposed");
+    assertSkiaTextShadow(style);
     if (
       this.#tiles &&
       text.length > DRAW_CACHE_CODE_UNITS &&

@@ -502,7 +502,7 @@ function typographyDeclarations(typography: PaintState["typography"]): Declarati
     bold
       ? authoredShadow
         ? `${FAUX_BOLD_SHADOW}, ${authoredShadow}`
-        : FAUX_BOLD_SHADOW
+        : `${FAUX_BOLD_SHADOW}, var(--yore-authored-text-shadow, 0 0 0 transparent)`
       : authoredShadow,
   ]);
   out.push(["font-synthesis-weight", bold ? FAUX_BOLD_SYNTHESIS : undefined]);

@@ -52,6 +52,13 @@ test("an authored text shadow composes with faux bold", () => {
   expect(out.get("--yore-authored-text-shadow")).toBe(`2px 3px 4px ${color(shadow.color)}`);
 });
 
+test("a bold widget composes an inherited authored text shadow", () => {
+  const out = new Map(paintDeclarations({ typography: { family: "ui", weight: "bold" } }));
+  expect(out.get("text-shadow")).toBe(
+    "calc(var(--yore-faux-bold, 1) * 1px) 0 0 currentColor, var(--yore-authored-text-shadow, 0 0 0 transparent)",
+  );
+});
+
 test("an overlay stacks over a gradient", () => {
   const out = new Map(paintDeclarations({ overlay: accent(0.1), linearGradient: GRADIENT }));
   expect(out.get("background-image")).toBe(

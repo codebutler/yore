@@ -1,4 +1,4 @@
-import { Text } from "../widgets/text.ts";
+import { Icon } from "../widgets/icon.ts";
 
 /** What decides whether a title shows its disclosure chevron. */
 export interface TitleChevronInput {
@@ -17,11 +17,13 @@ export function titleChevronShown(input: TitleChevronInput): boolean {
   return input.hovered || input.active || input.touch;
 }
 
-/** The disclosure glyph after a title that opens the Command Palette. */
-export class WindowTitleChevron extends Text {
+/** The disclosure glyph after a title that opens the Command Palette: the
+ *  `px-chevron-down` icon, tinted in the title's colour (never a text
+ *  character — both renderers draw it as the icon it is). */
+export class WindowTitleChevron extends Icon {
   constructor() {
-    super("▾");
-    this.style("inline").shown(false);
+    super("chevron-down");
+    this.w(12).h(12).shown(false);
   }
 
   /** Shows the chevron or hides it; a hidden chevron keeps its space, so the

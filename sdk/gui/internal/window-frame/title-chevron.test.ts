@@ -4,10 +4,10 @@ import { Box } from "../widgets/box.ts";
 import { buildApplicationWindow } from "./application-window.ts";
 import { titleChevronShown, WindowTitleChevron } from "./title-chevron.ts";
 
-test("document title chevron is a semantic text-run", () => {
+test("the title chevron is the chevron-down icon, not a text character", () => {
   expect(new WindowTitleChevron().snapshot()).toMatchObject({
-    kind: "text",
-    state: { content: { text: "▾" } },
+    kind: "icon",
+    state: { content: { icon: "chevron-down" } },
   });
 });
 
@@ -32,6 +32,14 @@ function texts(snapshot: RenderSnapshot): string[] {
   return found;
 }
 
+function icons(snapshot: RenderSnapshot): string[] {
+  const found: string[] = [];
+  const icon = snapshot.state.content.icon;
+  if (typeof icon === "string") found.push(icon);
+  for (const child of snapshot.children) found.push(...icons(child));
+  return found;
+}
+
 function kinds(snapshot: RenderSnapshot): string[] {
   return [snapshot.kind, ...snapshot.children.flatMap(kinds)];
 }
@@ -50,10 +58,11 @@ test("every app window's title is pressable with a chevron; a dialog's is plain"
   const withMenu = buildApplicationWindow(new Box(), { name: "peer", titleMenu: true }, hooks);
   const dialog = buildApplicationWindow(new Box(), { name: "Alert", dialog: "alert" }, hooks);
   for (const frame of [plain, withMenu]) {
-    expect(texts(frame.snapshot())).toContain("▾");
+    expect(icons(frame.snapshot())).toContain("chevron-down");
+    expect(texts(frame.snapshot())).not.toContain("▾");
     expect(titleIsClickable(frame.snapshot())).toEqual([true]);
   }
-  expect(texts(dialog.snapshot())).not.toContain("▾");
+  expect(icons(dialog.snapshot())).not.toContain("chevron-down");
   expect(titleIsClickable(dialog.snapshot())).toEqual([false]);
 });
 
@@ -64,6 +73,11 @@ test("a document window shows its icon; a plain window does not", () => {
     hooks,
   );
   const plain = buildApplicationWindow(new Box(), { name: "Calc" }, hooks);
+  // (The chevron is an icon too: the document icon is the one marked as such.)
+  const titleIcons = (snapshot: RenderSnapshot): number =>
+    (snapshot.state.content.windowTitleIcon === true ? 1 : 0) +
+    snapshot.children.reduce((sum, child) => sum + titleIcons(child), 0);
   expect(kinds(document.snapshot())).toContain("icon");
-  expect(kinds(plain.snapshot())).not.toContain("icon");
+  expect(titleIcons(document.snapshot())).toBe(1);
+  expect(titleIcons(plain.snapshot())).toBe(0);
 });

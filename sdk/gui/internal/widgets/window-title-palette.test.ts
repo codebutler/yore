@@ -144,7 +144,9 @@ test("a dialog's title is plain: no chevron, and a press opens nothing", () => {
     win.setVisibility(true).activate();
     const snapshot = widgetKernel(title).snapshot();
     expect(snapshot.state.content.documentTitle).toBeUndefined();
-    expect(snapshot.children.map((child) => child.state.content.text)).not.toContain("▾");
+    expect(snapshot.children.map((child) => child.state.content.icon)).not.toContain(
+      "chevron-down",
+    );
     press(1);
     expect(windowSystem(win).commandPalette()).toBeNull();
   } finally {

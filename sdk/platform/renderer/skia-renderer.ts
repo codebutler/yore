@@ -1063,7 +1063,10 @@ export class SkiaTree {
   #pictureNodes: Map<WidgetId, LaidOutNode> | null = null;
   #pictureExtents: Map<WidgetId, PaintExtent> | null = null;
   #pictureIndex: PaintExtentIndex | null = null;
-  #pictureSceneNodes: Map<WidgetId, Pick<SceneNode, "state" | "children">> | null = null;
+  #pictureSceneNodes: Map<
+    WidgetId,
+    Pick<SceneNode, "kind" | "state" | "children" | "parent">
+  > | null = null;
   /** Parents whose last presented picture had a large child list. Detached
    *  nodes can remain retained, so the changed-ID count alone misses a clear. */
   readonly #pictureLargeChildren = new Set<WidgetId>();
@@ -1112,9 +1115,17 @@ export class SkiaTree {
       this.#pictureNodes = this.#laidOutNodes();
       this.#pictureExtents = this.#extentMap();
       this.#pictureIndex = new PaintExtentIndex(this.scene, this.#pictureExtents);
-      const sceneNodes = new Map<WidgetId, Pick<SceneNode, "state" | "children">>();
+      const sceneNodes = new Map<
+        WidgetId,
+        Pick<SceneNode, "kind" | "state" | "children" | "parent">
+      >();
       this.scene.walk((node) =>
-        sceneNodes.set(node.id, { state: node.state, children: node.children }),
+        sceneNodes.set(node.id, {
+          kind: node.kind,
+          state: node.state,
+          children: node.children,
+          parent: node.parent,
+        }),
       );
       this.#pictureSceneNodes = sceneNodes;
     }, 0);
@@ -1199,21 +1210,54 @@ export class SkiaTree {
         y < extent.top ||
         y >= extent.bottom);
     let visited = 0;
-    const currentExtent = (id: WidgetId): PaintExtent | undefined => {
+    const nodeAt = (id: WidgetId, old: boolean) =>
+      old ? beforeScene.get(id) : this.scene.has(id) ? this.scene.get(id) : undefined;
+    const layoutAt = (id: WidgetId, old: boolean) =>
+      old ? beforeLayout.get(id) : this.layout.has(id) ? this.layout.get(id) : undefined;
+    const projectedRect = (id: WidgetId, old: boolean, rect: Rect): PaintExtent => {
+      let corners = [
+        { x: rect.left, y: rect.top },
+        { x: rect.right, y: rect.top },
+        { x: rect.right, y: rect.bottom },
+        { x: rect.left, y: rect.bottom },
+      ];
+      for (let at: WidgetId | null = id; at !== null; ) {
+        const node = nodeAt(at, old);
+        const item = layoutAt(at, old);
+        if (!node || !item || item.paint.animation !== undefined) return null;
+        corners = corners.map((point) => transformPoint(item.transform, point));
+        at = node.parent;
+      }
+      const left = Math.min(...corners.map((point) => point.x));
+      const right = Math.max(...corners.map((point) => point.x));
+      const top = Math.min(...corners.map((point) => point.y));
+      const bottom = Math.max(...corners.map((point) => point.y));
+      return [left, right, top, bottom].every(Number.isFinite)
+        ? { left, right, top, bottom, width: right - left, height: bottom - top }
+        : null;
+    };
+    const projectedSubtree = (id: WidgetId, old: boolean): PaintExtent | undefined => {
       if (++visited > 128) return null;
-      if (!this.scene.has(id) || !this.layout.has(id)) return undefined;
-      let extent = ownPaintExtent(this.scene, this.layout, id);
+      const node = nodeAt(id, old);
+      const item = layoutAt(id, old);
+      if (!node || !item) return undefined;
+      if (item.layout.hidden || item.paint.visibility === "hidden") return undefined;
+      // A window body hits its viewport rather than its authored border box.
+      // The old viewport is not in the picture snapshot.
+      if (node.kind === "window-body") return null;
+      let extent = projectedRect(id, old, item.rect);
       if (extent === null || extent === undefined) return extent;
-      for (const child of this.scene.get(id).children) {
-        const childExtent = currentExtent(child);
+      for (const child of node.children) {
+        const childExtent = projectedSubtree(child, old);
         if (childExtent === null) return null;
         if (childExtent) extent = unionRects(extent, childExtent);
       }
       return extent;
     };
     const outsideOldAndNew = (id: WidgetId): boolean => {
-      if (!outside(beforeExtents.get(id))) return false;
-      return outside(currentExtent(id));
+      const oldExtent = beforeExtents.get(id);
+      if (!outside(oldExtent === null ? projectedSubtree(id, true) : oldExtent)) return false;
+      return outside(projectedSubtree(id, false));
     };
     for (const id of sceneChanged) {
       const was = beforeScene.get(id);
@@ -1229,6 +1273,7 @@ export class SkiaTree {
       )
         if (!outsideOldAndNew(id)) return false;
       if (!plainEqual(was.children, now.children)) {
+        if (!outsideOldAndNew(id)) return false;
         // A reordered child may become topmost even without moving. A newly
         // attached child may protrude beyond the parent's own box.
         for (const child of new Set([...was.children, ...now.children]))
@@ -1371,7 +1416,12 @@ export class SkiaTree {
       else before.delete(id);
       if (this.scene.has(id)) {
         const node = this.scene.get(id);
-        beforeScene.set(id, { state: node.state, children: node.children });
+        beforeScene.set(id, {
+          kind: node.kind,
+          state: node.state,
+          children: node.children,
+          parent: node.parent,
+        });
       } else beforeScene.delete(id);
     }
     for (const id of calculated.keys())

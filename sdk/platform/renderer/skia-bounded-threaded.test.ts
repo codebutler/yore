@@ -16,7 +16,8 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { ThreadedSceneLayout } from "./threaded-scene-layout.ts";
 import { endLayoutThreads } from "./skia-layout-thread.ts";
-import { hitDebugEnabled } from "./skia-hit-debug.ts";
+import { hitDebugEnabled, resetHitDebugForTests } from "./skia-hit-debug.ts";
+import { transformPoint } from "./paint-transform.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -34,15 +35,11 @@ const pixels = {
 };
 
 let release: Array<() => void> = [];
+const storageValues = new Map([["yore.skia.layoutThread", "always"]]);
 beforeAll(() => {
   endLayoutThreads();
   release = [
-    bindTestStorage(
-      new Map([
-        ["yore.skia.layoutThread", "always"],
-        ["yore.skia.hitDebug", "1"],
-      ]),
-    ),
+    bindTestStorage(storageValues),
     bindModuleWorkerFactory((url) => new Worker(url, { type: "module" })),
   ];
 });
@@ -263,6 +260,8 @@ test("threaded empty damage reuses the picture while compositing opacity", async
 }, 60_000);
 
 test("a stationary pointer skips distant changes and finds content moved underneath", async () => {
+  storageValues.set("yore.skia.hitDebug", "1");
+  resetHitDebugForTests();
   const near = new Box()
     .absolute()
     .left(10)
@@ -276,6 +275,7 @@ test("a stationary pointer skips distant changes and finds content moved underne
     .top(10)
     .w(40)
     .h(40)
+    .translate(15, 0)
     .background(Color.rgb(30, 70, 220));
   const root = new Window({
     frame: { name: "Pointer", width: 220, height: 160 },
@@ -325,7 +325,7 @@ test("a stationary pointer skips distant changes and finds content moved underne
     expect(hits.dump().walked).toBe(0);
 
     const beforeMove = host.tree.hitRevision;
-    far.left(10).flush();
+    far.left(-5).flush();
     host.tree.flush();
     for (let i = 0; i < 200 && host.tree.hitRevision === beforeMove; i++) await Bun.sleep(5);
     expect(host.tree.hitRevision).toBeGreaterThan(beforeMove);
@@ -334,8 +334,78 @@ test("a stationary pointer skips distant changes and finds content moved underne
     host.compare();
   } finally {
     host.dispose();
+    storageValues.delete("yore.skia.hitDebug");
+    resetHitDebugForTests();
   }
 }, 60_000);
+
+for (const [name, transform, scrolled] of [
+  ["translated", (box: Box) => box.translate(100, 0), false],
+  ["scaled", (box: Box) => box.scale(2), false],
+  ["rotated", (box: Box) => box.rotate(45), false],
+  ["translated under a scroller", (box: Box) => box.translate(100, 0), true],
+] as const) {
+  test(`a stationary pointer discovers a child added under a ${name} ancestor`, async () => {
+    const holder = transform(
+      new Box()
+        .absolute()
+        .left(10)
+        .top(scrolled ? 50 : 10)
+        .w(40)
+        .h(40)
+        .relative()
+        .background(Color.rgb(40, 100, 180)),
+    );
+    const content = new Box()
+      .relative()
+      .w(190)
+      .h(scrolled ? 160 : 80)
+      .child(holder);
+    const scroller = scrolled ? new Box().w(190).h(80).scrollY().child(content) : null;
+    const root = new Window({ frame: { name, width: 220, height: 160 } }).child(
+      scroller ?? content,
+    );
+    const host = fixture(root);
+    try {
+      await host.draw();
+      if (scroller) {
+        scroller.scrollTo(0, 30);
+        await host.draw();
+      }
+      const laidOut = host.tree.layout.get(holder.id);
+      const point = transformPoint(laidOut.transform, {
+        x: laidOut.rect.left + 36,
+        y: laidOut.rect.top + 36,
+      });
+      host.renderer.pointer(host.tree, { type: "move", ...point, pointerId: 92 });
+      await host.draw();
+      expect(host.tree.presentationPath[0]).toBe(holder.id);
+
+      let presses = 0;
+      const child = new Box()
+        .absolute()
+        .left(0)
+        .top(0)
+        .w(40)
+        .h(40)
+        .background(Color.rgb(190, 60, 40))
+        .onPointer((event) => {
+          if (event.phase === "down") presses++;
+        });
+      holder.child(child).flush();
+      host.tree.flush();
+      for (let i = 0; i < 200 && !host.tree.layout.has(child.id); i++) await Bun.sleep(5);
+      expect(host.tree.layout.has(child.id)).toBe(true);
+      await host.draw();
+      expect(host.tree.presentationPath[0]).toBe(child.id);
+      host.renderer.pointer(host.tree, { type: "down", ...point, pointerId: 92 });
+      host.renderer.pointer(host.tree, { type: "up", ...point, pointerId: 92 });
+      expect(presses).toBe(1);
+    } finally {
+      host.dispose();
+    }
+  }, 60_000);
+}
 
 test("threaded sparse changes preserve pixels across order, lifetime and geometry changes", async () => {
   const a = new Box()

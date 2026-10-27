@@ -128,7 +128,8 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
 
   // ── Commands and the toolbar slot ───────────────────────────────────
   // Every key the old window handler owned is a chord on a command now, so
-  // each key has one handler. The plain chords (arrows, Home/End, +/-) do
+  // each key has one handler. The old handler ignored Shift, so each page
+  // key has a Shift twin. The plain chords (arrows, Home/End, +/-) do
   // not fire while the page-number field has the focus; the ⌘/Ctrl ones do.
   const commands = [
     new Command("viewer.sidebar", "Show Panel")
@@ -139,22 +140,22 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     new Command("viewer.previous-page", "Previous Page")
       .icon("chevron-up")
       .group("Go")
-      .shortcut("arrowleft", "pageup")
+      .shortcut("arrowleft", "pageup", "shift+arrowleft", "shift+pageup")
       .onRun(h.onPrev),
     new Command("viewer.next-page", "Next Page")
       .icon("chevron-down")
       .group("Go")
-      .shortcut("arrowright", "pagedown")
+      .shortcut("arrowright", "pagedown", "shift+arrowright", "shift+pagedown")
       .onRun(h.onNext),
     new Command("viewer.first-page", "First Page")
       .icon("arrow-bar-up")
       .group("Go")
-      .shortcut("home")
+      .shortcut("home", "shift+home")
       .onRun(h.onFirst),
     new Command("viewer.last-page", "Last Page")
       .icon("arrow-bar-down")
       .group("Go")
-      .shortcut("end")
+      .shortcut("end", "shift+end")
       .onRun(h.onLast),
     new Command("viewer.zoom-in", "Zoom In")
       .icon("plus")

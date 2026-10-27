@@ -68,6 +68,19 @@ const IDS = [
   "viewer.open",
 ];
 
+test("Shift with a page key still turns pages, once, and not while typing", () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const view = build(renderer, calls);
+  const id = view.root.id;
+  for (const key of ["ArrowRight", "PageDown", "ArrowLeft", "PageUp", "Home", "End"])
+    press(renderer, id, key, { shift: true });
+  expect(calls).toEqual(["next", "next", "prev", "prev", "first", "last"]);
+  calls.length = 0;
+  press(renderer, id, "ArrowRight", { shift: true }, true);
+  expect(calls).toEqual([]);
+});
+
 test("the PDF window declares its commands, a title list and the old toolbar as the default slot", () => {
   const win = build().root;
   const ids = win.commands().map((c) => c.id);
@@ -93,10 +106,10 @@ test("labels, icons, groups and chords", () => {
   const win = build().root;
   const spec: Array<[string, string, string | null, string, string[]]> = [
     ["viewer.sidebar", "Show Panel", "list-box-sharp", "View", []],
-    ["viewer.previous-page", "Previous Page", "chevron-up", "Go", ["arrowleft", "pageup"]],
-    ["viewer.next-page", "Next Page", "chevron-down", "Go", ["arrowright", "pagedown"]],
-    ["viewer.first-page", "First Page", "arrow-bar-up", "Go", ["home"]],
-    ["viewer.last-page", "Last Page", "arrow-bar-down", "Go", ["end"]],
+    ["viewer.previous-page", "Previous Page", "chevron-up", "Go", ["arrowleft", "pageup", "shift+arrowleft", "shift+pageup"]],
+    ["viewer.next-page", "Next Page", "chevron-down", "Go", ["arrowright", "pagedown", "shift+arrowright", "shift+pagedown"]],
+    ["viewer.first-page", "First Page", "arrow-bar-up", "Go", ["home", "shift+home"]],
+    ["viewer.last-page", "Last Page", "arrow-bar-down", "Go", ["end", "shift+end"]],
     ["viewer.zoom-in", "Zoom In", "plus", "View", ["+", "=", "mod++", "mod+="]],
     ["viewer.zoom-out", "Zoom Out", "minus", "View", ["-", "mod+-"]],
     ["viewer.find", "Find", "search", "View", ["mod+f"]],
@@ -163,7 +176,7 @@ test("Alt and unrelated modified arrows do not turn pages", () => {
   const id = build(renderer, calls).root.id;
   press(renderer, id, "ArrowRight", { alt: true });
   press(renderer, id, "ArrowRight", { ctrl: true });
-  press(renderer, id, "ArrowRight", { shift: true });
+  press(renderer, id, "ArrowRight", { shift: true, alt: true });
   expect(calls).toEqual([]);
 });
 

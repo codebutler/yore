@@ -173,6 +173,7 @@ const PURE_HELPERS: ReadonlySet<string> = new Set([
 ]);
 
 const REFUSAL = "is not available in a design preview";
+const NO_STAND_IN = "has no stand-in in a design preview";
 const IMPL_GROUPS = new Set(["props", "statics", "methods", "staticProps", "constructors"]);
 
 /** `refuseUnfaked` for a binding that replaces a generated one. A fake that
@@ -188,7 +189,9 @@ function refuseSharedMembers(
   const desc = own.desc;
   if (desc.module.startsWith("std/")) return own;
   const real = generated.find((b) => b.desc === desc)?.impl as object | undefined;
-  if (!real || real === own.impl) return own;
+  // A binding whose impl IS the generated one shares every member with it:
+  // all of them are refused (bar the pure helpers), not none.
+  if (!real) return own;
   const walk = (impl: object, twin: object | undefined, path: string): object => {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(impl)) {
@@ -239,12 +242,18 @@ export async function stdlibBindings(
   const refused = opts.hosts?.refuseUnfaked
     ? new Set<object>(defaults.filter((b) => refusedUnfaked(b.desc)).map((b) => b.desc))
     : null;
+  // A fake that leaves a host member out would answer it with nothing (the
+  // VM reads that as "Invalid JSON"): say it has no stand-in instead.
+  const faked = opts.hosts?.refuseUnfaked
+    ? new Set<object>(own.filter((b) => !b.desc.module.startsWith("std/")).map((b) => b.desc))
+    : null;
   const bindings = bindHost([...defaults, ...own], {
     ...(refused
       ? {
           refuse: (desc: object) => (refused.has(desc) ? REFUSAL : null),
         }
       : {}),
+    ...(faked ? { refuseOmitted: (desc: object) => (faked.has(desc) ? NO_STAND_IN : null) } : {}),
     ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
     ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),

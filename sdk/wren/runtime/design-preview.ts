@@ -57,8 +57,8 @@ export interface BoundPreviewOptions {
   readonly signal?: AbortSignal;
   /** The watchdog's budget (default `PREVIEW_BUDGET_MS`). */
   readonly budgetMs?: number;
-  /** The wall-clock limit for the whole boot (default `PREVIEW_DEADLINE_MS`):
-   *  past it the boot is abandoned, its VM disposed, and `error` says so. The
+  /** The wall-clock limit for the boot, from the moment its VM is up
+   *  (default `PREVIEW_DEADLINE_MS`): past it the boot is abandoned, its VM disposed, and `error` says so. The
    *  watchdog counts computing only, so a host call that never settles would
    *  otherwise hold a worker for good. */
   readonly deadlineMs?: number;
@@ -144,10 +144,18 @@ export async function previewBoundValues(
   let timedOut = false;
   const onCallerAbort = () => boot.abort();
   signal?.addEventListener("abort", onCallerAbort, { once: true });
-  const timer = setTimeout(() => {
-    timedOut = true;
-    boot.abort();
-  }, deadlineMs);
+  // The clock starts once the VM is up: a worker's cold start and the stdlib
+  // load are the machine's, not the project's, and a slow first boot must not
+  // read as a timeout. Everything after (compiling, top-level code, parked
+  // host calls) is inside it.
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const startDeadline = () => {
+    if (timer !== null) return;
+    timer = setTimeout(() => {
+      timedOut = true;
+      boot.abort();
+    }, deadlineMs);
+  };
   const started = performance.now();
   dbg("request", formName, `budget ${budgetMs}ms`);
   let ended = false;
@@ -169,6 +177,7 @@ export async function previewBoundValues(
         },
       },
       startup: { form: formName },
+      onVmReady: startDeadline,
       onBindingFailed: (_form, label) => void (failedBinding ??= label),
       stopBeforeLoad: true,
       refuseUnfaked: true,
@@ -206,7 +215,7 @@ export async function previewBoundValues(
     dbg("error", `${Math.round(performance.now() - started)}ms`, error);
     return { values: new Map(), error };
   } finally {
-    clearTimeout(timer);
+    if (timer !== null) clearTimeout(timer);
     signal?.removeEventListener("abort", onCallerAbort);
     if (host) await host.dispose();
   }

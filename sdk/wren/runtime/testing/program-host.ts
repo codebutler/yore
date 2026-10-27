@@ -415,6 +415,9 @@ export interface ProgramHostOptions extends TestRunOptions {
    *  service (`VMHosts.refuseUnfaked`). Off by default: the test runner
    *  and Tests panel keep today's behaviour. */
   readonly refuseUnfaked?: boolean;
+  /** The VM exists and is initialised (its worker spawn and stdlib load are
+   *  over), before any of the project's code compiles or runs. */
+  readonly onVmReady?: () => void;
   /** A bound row's formula failed: the designer's form id and the binding's
    *  label (`status.Text`), before the formula's error is the run's. */
   readonly onBindingFailed?: (formId: string, label: string) => void;
@@ -1456,6 +1459,9 @@ export async function startProgramHost(
     fakes.timers.detach(timerHost);
     throw e;
   });
+  // The VM is up (its worker spawned, its stdlib loaded): what follows is the
+  // program's own time.
+  opts.onVmReady?.();
   const vm: ProgramVM = {
     id: engine.id,
     // While Main.run() runs, an interpret a driver awaits would queue

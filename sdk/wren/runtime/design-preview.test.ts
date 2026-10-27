@@ -42,6 +42,19 @@ function project(
   });
 }
 
+function moduleCalling(imports: string, line: string) {
+  const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
+  return project(doc, [
+    {
+      name: "Data",
+      code: `${imports}
+class Data { static greeting { "hi" } }
+${line}
+`,
+    },
+  ]);
+}
+
 describe("previewBoundValues", () => {
   test("a Label bound to a module getter reads the module's value", async () => {
     const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
@@ -271,18 +284,6 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
       return undefined;
     };
     return { calls, restore: () => void (impl[member] = original) };
-  }
-  function moduleCalling(imports: string, line: string) {
-    const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
-    return project(doc, [
-      {
-        name: "Data",
-        code: `${imports}
-class Data { static greeting { "hi" } }
-${line}
-`,
-      },
-    ]);
   }
 
   test("Appearance.setAccent at a module's top level: the exact message, the real adapter not called", async () => {
@@ -583,9 +584,113 @@ while (true) {}
     const fakes = createFakes();
     const started = performance.now();
     const out = await previewBoundValues(p, "Form1", { deadlineMs: 800, budgetMs: 60000, fakes });
-    expect(performance.now() - started).toBeLessThan(12000);
+    expect(performance.now() - started).toBeLessThan(30000);
     expect(out.error).toBe("the preview took longer than 0.8 s and was stopped");
     expect(out.values.size).toBe(0);
     expect(fakes.timers.list()).toEqual([]);
-  }, 20000);
+  }, 40000);
+});
+
+describe("the preview's stand-ins", () => {
+  /** The members of a fake binding that are still the generated function. */
+  function sharedMembers(impl: unknown, real: unknown, path = ""): string[] {
+    const out: string[] = [];
+    for (const [key, value] of Object.entries((impl ?? {}) as Record<string, unknown>)) {
+      const other = (real as Record<string, unknown> | undefined)?.[key];
+      if (typeof value === "function") {
+        if (value === other) out.push(path + key);
+      } else if (value && typeof value === "object") {
+        out.push(...sharedMembers(value, other, `${path}${key}.`));
+      }
+    }
+    return out;
+  }
+
+  // A fake that wraps the real implementation (`...real`) hands the REAL
+  // function to a preview, which `refuseSharedMembers` (sdk/wren/stdlib.ts)
+  // refuses unless it is a vetted pure helper. This pins what is shared today:
+  // a new shared member fails here until someone has decided which it is.
+  test("the members each shipped fake shares with the real implementation are exactly these", () => {
+    const shared: Record<string, string[]> = {};
+    for (const binding of createFakes().bindings) {
+      const real = GENERATED_BINDINGS.find((g) => g.desc === binding.desc);
+      if (!real || real.impl === binding.impl) continue;
+      const names = sharedMembers(binding.impl, real.impl);
+      if (names.length) shared[binding.desc.name] = names.sort();
+    }
+    expect(shared).toEqual({
+      Chat: ["curatedRooms", "slugifyRoomName"],
+      Mail: [
+        "forwardBody",
+        "forwardSubject",
+        "fromText",
+        "isMailPubkey",
+        "newMsgId",
+        "proofFor",
+        "relTime",
+        "replyBody",
+        "replySubject",
+        "shortPub",
+      ],
+      Nostr: [
+        "blossomServers",
+        "decodeNpubOrHex",
+        "defaultBlossomServers",
+        "defaultRelays",
+        "encodeNpub",
+        "mediaProxyUrl",
+        "normalizeRelayUrl",
+        "parseNip05",
+        "parseNostrUri",
+        "resolveMediaDisplayUrl",
+        "setBlossomServers",
+        "setUserRelays",
+        "userRelays",
+      ],
+      Sharing: ["isReserved"],
+    });
+    // Never the whole implementation.
+    for (const binding of createFakes().bindings)
+      expect(GENERATED_BINDINGS.some((g) => g.impl === binding.impl)).toBe(false);
+  });
+
+  test("a service member the fake leaves out says it has no stand-in", async () => {
+    const out = await previewBoundValues(
+      moduleCalling('import "system/files" for Files', 'Files.stat("/Home/Documents")'),
+      "Form1",
+      {},
+    );
+    expect(out.error).toBe("Files.stat has no stand-in in a design preview");
+  });
+
+  test("the deadline starts once the VM is up and before the project's code runs", async () => {
+    // Created after the worker's cold start (the VM exists) and before any of
+    // the project's code has run: it covers everything the program does.
+    const fakes = createFakes();
+    const probe = "/Home/Documents/deadline-probe.txt";
+    const seen: boolean[] = [];
+    const realSet = globalThis.setTimeout;
+    globalThis.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (ms === 4321) seen.push(fakes.files.exists(probe));
+      return realSet(fn, ms, ...rest);
+    }) as typeof setTimeout;
+    try {
+      const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
+      const p = project(doc, [
+        {
+          name: "Data",
+          code: `import "system/files" for Files
+class Data { static greeting { "hi" } }
+Files.writeText("${probe}", "ran")
+`,
+        },
+      ]);
+      const out = await previewBoundValues(p, "Form1", { deadlineMs: 4321, fakes });
+      expect(out.error).toBeUndefined();
+      expect(fakes.files.exists(probe)).toBe(true);
+    } finally {
+      globalThis.setTimeout = realSet;
+    }
+    expect(seen).toEqual([false]);
+  });
 });

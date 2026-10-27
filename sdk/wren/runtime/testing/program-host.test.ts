@@ -119,6 +119,31 @@ class Form1 is Form {
     expect(message).not.toContain("bindingFailed");
   });
 
+  test("onVmReady fires once the VM is up, before any of the project's code runs", async () => {
+    const fakes = createFakes();
+    const p = wireByName(
+      replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0]!.doc, FORM_CODE)),
+    );
+    const withModule = {
+      ...p,
+      modules: [
+        {
+          id: "m_1",
+          name: "Probe",
+          code: 'import "system/files" for Files\nclass Probe {}\nFiles.writeText("/Home/Documents/p.txt", "ran")\n',
+        },
+      ],
+    };
+    const seen: boolean[] = [];
+    const host = await startProgramHost(withModule, {
+      fakes,
+      onVmReady: () => void seen.push(fakes.files.exists("/Home/Documents/p.txt")),
+    });
+    expect(seen).toEqual([false]);
+    expect(fakes.files.exists("/Home/Documents/p.txt")).toBe(true);
+    await host.dispose();
+  });
+
   test("stopBeforeLoad without a startup form throws rather than being ignored", async () => {
     await expect(startProgramHost(project(), { stopBeforeLoad: true })).rejects.toThrow(/startup/);
   });

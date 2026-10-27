@@ -63,7 +63,7 @@ export const Widget = defineClass("Widget", {
       {
         wren: { get: "return this.getEditOperations()", set: "this.editOperations(value)" },
         bind: "bindEditOperations",
-        docs: '```wren\nimport "gui/toolkit" for Box\nvar canvas = Box.new().editOperations(["copy", "select-all"])\ncanvas.onEditCommand {|e| System.print(e.operation) }\nSystem.print(canvas.getEditOperations().count) //> 2\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box\n// A drawing surface: a plain Box takes no focus, so it opts in to\n// being focused by a press; editOperations alone only routes.\nvar canvas = Box.new().takeFocusOnPress().editOperations(["copy", "select-all"])\ncanvas.onEditCommand {|e| System.print(e.operation) }\nSystem.print(canvas.getEditOperations().count) //> 2\n```',
       },
     ),
     items: prop(
@@ -294,7 +294,10 @@ export const Widget = defineClass("Widget", {
       {},
       t.void,
       "Makes the widget a focus stop that takes the focus when pressed (a primary press on it or on anything inside it that has no focus of its own). For a leaf editing surface drawn on a canvas, which nothing native focuses: once it has the focus, the Edit commands it declares with `editOperations` and its keys reach it. A container that only answers Edit commands for what is focused inside it does not call this.",
-      { fluent: true },
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\n// A drawing: pressing it focuses it, so ⌘A reaches it.\nvar drawing = Box.new().takeFocusOnPress().editOperations(["select-all"])\nSystem.print(drawing.getEditOperations()[0]) //> select-all\n```',
+      },
     ),
     editOperations: method(
       { operations: t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])) },
@@ -303,7 +306,7 @@ export const Widget = defineClass("Widget", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for Box\nvar canvas = Box.new().editOperations(["copy", "select-all"])\ncanvas.onEditCommand {|e| System.print(e.operation) }\nSystem.print(canvas.getEditOperations().count) //> 2\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box\n// A drawing surface: a plain Box takes no focus, so it opts in to\n// being focused by a press; editOperations alone only routes.\nvar canvas = Box.new().takeFocusOnPress().editOperations(["copy", "select-all"])\ncanvas.onEditCommand {|e| System.print(e.operation) }\nSystem.print(canvas.getEditOperations().count) //> 2\n```',
       },
     ),
     getEditOperations: method(

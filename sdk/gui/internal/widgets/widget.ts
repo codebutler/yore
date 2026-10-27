@@ -769,12 +769,30 @@ export class Widget extends WidgetNode {
     return this.control({ pressFocus: "keep" });
   }
 
-  /** Makes the widget a focus stop that takes the focus when pressed (a
-   *  primary press on it or on anything inside it that has no focus of its
-   *  own). For a leaf editing surface drawn on a canvas, which nothing native
-   *  focuses: once it has the focus, the Edit commands it declares with
-   *  `editOperations` and its keys reach it. A container that only answers
-   *  Edit commands for what is focused inside it does not call this. */
+  /**
+   * Makes the widget a focus stop that takes the focus when pressed (a
+   * primary press on it or on anything inside it that has no focus of its
+   * own). For a leaf editing surface drawn on a canvas, which nothing native
+   * focuses: once it has the focus, the Edit commands it declares with
+   * `editOperations` and its keys reach it. A container that only answers
+   * Edit commands for what is focused inside it does not call this.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * // A drawing: pressing it focuses it, so ⌘A reaches it.
+   * var drawing = Box.new().takeFocusOnPress().editOperations(["select-all"])
+   * System.print(drawing.getEditOperations()[0]) //> select-all
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { VectorCanvas } from "../../sdk/gui/toolkit.ts";
+   * // A drawing: pressing it focuses it, so ⌘A reaches it.
+   * const drawing = new VectorCanvas().takeFocusOnPress().editOperations(["select-all"]);
+   * drawing.onEditCommand((operation) => console.log(operation));
+   * ```
+   */
   takeFocusOnPress(): this {
     this.control({ focusStop: true, pressFocus: "take" });
     if (widgetKernel(this).state.semantics.focusable === undefined)
@@ -794,7 +812,9 @@ export class Widget extends WidgetNode {
    * @example
    * ```wren
    * import "gui/toolkit" for Box
-   * var canvas = Box.new().editOperations(["copy", "select-all"])
+   * // A drawing surface: a plain Box takes no focus, so it opts in to
+   * // being focused by a press; editOperations alone only routes.
+   * var canvas = Box.new().takeFocusOnPress().editOperations(["copy", "select-all"])
    * canvas.onEditCommand {|e| System.print(e.operation) }
    * System.print(canvas.getEditOperations().count) //> 2
    * ```
@@ -802,8 +822,10 @@ export class Widget extends WidgetNode {
    * @example
    * ```ts
    * import { Box } from "../../sdk/gui/toolkit.ts";
-   * const canvas = new Box().editOperations(["copy", "select-all"]);
-   * canvas.onEditCommand((operation) => console.log(operation));
+   * // A panel answers Select All for whatever inside it has the focus; it
+   * // routes the command and does not become a Tab stop itself.
+   * const panel = new Box().editOperations(["select-all"]);
+   * panel.onEditCommand((operation) => console.log(operation));
    * ```
    */
   editOperations(operations: readonly EditOperation[]): this {

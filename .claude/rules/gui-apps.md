@@ -291,8 +291,15 @@ aside while it is focused, unless the widget names the keys it handles:
 PageUp/PageDown, F2, Enter — Space instead when multi-select), `ListView`
 (arrows, Home/End, PageUp/PageDown, while its rows are choices),
 `ToolPalette` cells and Viewer's thumbnail strip (Enter, Space) declare
-theirs. Chord spellings: `"space"` names the space bar (its key is " ") and
-`"mod++"` the plus key; `edit.redo` answers both `mod+shift+z` and `mod+y`.
+theirs. A key OUTSIDE that list which the widget does not consume bubbles on
+to the window, so a plain window command on it (Wrench's Delete, Burst's
+Delete) runs from there: gate such a command on where the focus is (Wrench's
+Delete and Duplicate follow `designerKeys` or the Outline, so Delete from an
+Explorer folder row or the Watches list deletes nothing). A Tree `onKeys`
+handler that calls `preventDefault()` CONSUMES the key — it stops there and no
+window command on the same chord runs too. Chord spellings: `"space"` names
+the space bar (its key is " ") and `"mod++"` the plus key; `edit.redo` answers
+both `mod+shift+z` and `mod+y`.
 
 **More window and panel commands.** `window.bindToolbarVisible(signal)` (or
 `toolbarVisible(on)`) hides the toolbar slot while the app needs it gone

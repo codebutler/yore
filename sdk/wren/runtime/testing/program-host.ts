@@ -90,7 +90,13 @@ import {
   type EventRoute,
   type ObjectRef,
 } from "../prelude.ts";
-import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "../repeater-model.ts";
+import {
+  REPEATER_GHOST_ROWS,
+  rowDoc,
+  rowSuffix,
+  templateExtent,
+  withoutTemplates,
+} from "../repeater-model.ts";
 import {
   STARTUP_MAIN,
   projectSource,
@@ -655,8 +661,14 @@ export async function startProgramHost(
   function repeaterRows(
     formId: string,
     designed: string,
-    keys: readonly number[],
+    allKeys: readonly number[],
   ): [number, Record<string, ObjectRef>][] {
+    // A design-time preview reads bound rows and paints nothing of a
+    // Repeater's: building a widget row per item would cost main-thread time
+    // growing with the data (140 ms at 1,000 items), so only the rows the
+    // designer itself shows (its ghost rows) are built. The VM still counts
+    // every item; it simply has no row for the rest.
+    const keys = opts.stopBeforeLoad ? allKeys.slice(0, REPEATER_GHOST_ROWS) : allKeys;
     const id = copyObjectId(formId, designed);
     const repeater = all.get(id);
     const doc = forms.get(formId)?.doc;

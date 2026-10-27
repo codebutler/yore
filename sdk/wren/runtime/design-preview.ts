@@ -23,6 +23,7 @@
 
 import { Color } from "../../std/color.ts";
 import { dbg } from "./design-preview-debug.ts";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import type { PropValue } from "./controls/types.ts";
 import type { ProjectDoc } from "./project-model.ts";
 import { programErrorText } from "./prelude.ts";
@@ -33,6 +34,9 @@ import type { Fakes } from "./testing/fakes.ts";
  *  times the VM's computing, not its start-up (the worker spawn and the
  *  stdlib load, worker-client.ts), so a slow cold start does not count. */
 export const PREVIEW_BUDGET_MS = 500;
+
+/** The longest a whole preview boot may take, however it spends the time. */
+export const PREVIEW_DEADLINE_MS = 3000;
 
 export interface BoundPreview {
   /** Per control id, the bound rows (by property key) a preview read. A
@@ -53,9 +57,39 @@ export interface BoundPreviewOptions {
   readonly signal?: AbortSignal;
   /** The watchdog's budget (default `PREVIEW_BUDGET_MS`). */
   readonly budgetMs?: number;
+  /** The wall-clock limit for the whole boot (default `PREVIEW_DEADLINE_MS`):
+   *  past it the boot is abandoned, its VM disposed, and `error` says so. The
+   *  watchdog counts computing only, so a host call that never settles would
+   *  otherwise hold a worker for good. */
+  readonly deadlineMs?: number;
   /** The desktop services the boot sees (default: fresh fakes). A seam for
    *  tests that look at what the module did to them. */
   readonly fakes?: Fakes;
+}
+
+/** The row kinds whose value is a scalar the designer paints as it is. A
+ *  list row (a Repeater's Items, a Select's options) reads as a scalar but
+ *  is not one; a preview carrying it would paint "" over the real rows. */
+const SCALAR_ROWS: ReadonlySet<string> = new Set([
+  "text",
+  "multiline",
+  "number",
+  "boolean",
+  "color",
+  "enum",
+]);
+
+/** Whether a control's row `key` is a scalar kind. A control type the
+ *  registry lacks (a UserControl) has no rows to check: its scalars carry. */
+function scalarRow(type: string, key: string): boolean {
+  let rows: readonly { readonly key: string; readonly kind: string }[];
+  try {
+    rows = BUILTIN_CONTROLS.type(type).props;
+  } catch {
+    return true;
+  }
+  const row = rows.find((r) => r.key === key);
+  return row === undefined || SCALAR_ROWS.has(row.kind);
 }
 
 /** A value as a PropValue, or null for one a preview does not carry. */
@@ -104,6 +138,16 @@ export async function previewBoundValues(
   const abort = () => new Error("the preview was cancelled");
   if (signal?.aborted) throw abort();
   const budgetMs = opts.budgetMs ?? PREVIEW_BUDGET_MS;
+  const deadlineMs = opts.deadlineMs ?? PREVIEW_DEADLINE_MS;
+  // The boot ends on the caller's signal or on the deadline, whichever is first.
+  const boot = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => boot.abort();
+  signal?.addEventListener("abort", onCallerAbort, { once: true });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    boot.abort();
+  }, deadlineMs);
   const started = performance.now();
   dbg("request", formName, `budget ${budgetMs}ms`);
   let ended = false;
@@ -115,7 +159,7 @@ export async function previewBoundValues(
       ...(opts.fakes ? { fakes: opts.fakes } : {}),
       ...(opts.file !== undefined ? { file: opts.file } : {}),
       ...(opts.libraries ? { libraries: opts.libraries } : {}),
-      ...(signal ? { signal } : {}),
+      signal: boot.signal,
       thread: "worker",
       watchdog: {
         budgetMs,
@@ -134,6 +178,7 @@ export async function previewBoundValues(
     for (const control of doc?.controls ?? []) {
       if (!control.binds) continue;
       for (const key of Object.keys(control.binds)) {
+        if (!scalarRow(control.type, key)) continue;
         let read: unknown;
         try {
           read = host.get(control.id, key);
@@ -151,14 +196,18 @@ export async function previewBoundValues(
     return { values };
   } catch (e) {
     if (signal?.aborted) throw abort();
-    const error = ended
-      ? `the preview timed out: the project computed for over ${budgetMs} ms (watchdog)`
-      : failedBinding
-        ? `${failedBinding}: ${errorLine(e)}`
-        : errorLine(e);
+    const error = timedOut
+      ? `the preview took longer than ${deadlineMs / 1000} s and was stopped`
+      : ended
+        ? `the preview timed out: the project computed for over ${budgetMs} ms (watchdog)`
+        : failedBinding
+          ? `${failedBinding}: ${errorLine(e)}`
+          : errorLine(e);
     dbg("error", `${Math.round(performance.now() - started)}ms`, error);
     return { values: new Map(), error };
   } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onCallerAbort);
     if (host) await host.dispose();
   }
 }

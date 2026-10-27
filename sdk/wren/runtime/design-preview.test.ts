@@ -3,6 +3,7 @@
 // designer paints on its canvas in place of the formula.
 
 import { readFileSync } from "node:fs";
+import { REPEATER_GHOST_ROWS } from "./repeater-model.ts";
 import { describe, expect, test } from "bun:test";
 import { GENERATED_BINDINGS } from "../generated/host.ts";
 import { startProgramHost } from "./testing/program-host.ts";
@@ -535,4 +536,56 @@ describe("previewBoundValues and widgets that start desktop sessions", () => {
       stop();
     }
   });
+});
+
+describe("previewBoundValues is bounded", () => {
+  const SAMPLES = new URL("../../../test-fixtures/wrench/", import.meta.url);
+  const manyTodos = (count: number): ProjectDoc => {
+    const text = readFileSync(new URL("todo-form.wrench", SAMPLES), "utf8").replace(
+      'value: "[]"',
+      `value: "(1..${count}).map {|i| Todo.new(\\"t%(i)\\") }.toList"`,
+    );
+    return parseProject(text);
+  };
+
+  test("a Repeater builds only its ghost rows however many items it is bound to", async () => {
+    const p = manyTodos(300);
+    const stopped = await startProgramHost(p, {
+      startup: { form: p.forms[0]!.doc.form.name },
+      stopBeforeLoad: true,
+    });
+    try {
+      expect(stopped.rows("list").length).toBe(REPEATER_GHOST_ROWS);
+    } finally {
+      await stopped.dispose();
+    }
+    const out = await previewBoundValues(p, p.forms[0]!.doc.form.name, {});
+    expect(out.error).toBeUndefined();
+    // The Repeater's Items row is a list, not a scalar: it is not painted.
+    expect(out.values.get("c_list")).toBeUndefined();
+  });
+
+  test("a boot that outlives the wall-clock deadline is stopped and reported, not rejected", async () => {
+    // The deadline is wall-clock, counting the worker's start-up and any host
+    // call the watchdog (computing time) cannot see: a deadline shorter than a
+    // boot ends it whatever it is doing, and its VM and fake timers go.
+    const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
+    const p = project(doc, [
+      {
+        name: "Data",
+        code: `import "std/timers" for Timers
+class Data { static greeting { "hi" } }
+Timers.after(600000) { System.print("late") }
+while (true) {}
+`,
+      },
+    ]);
+    const fakes = createFakes();
+    const started = performance.now();
+    const out = await previewBoundValues(p, "Form1", { deadlineMs: 800, budgetMs: 60000, fakes });
+    expect(performance.now() - started).toBeLessThan(12000);
+    expect(out.error).toBe("the preview took longer than 0.8 s and was stopped");
+    expect(out.values.size).toBe(0);
+    expect(fakes.timers.list()).toEqual([]);
+  }, 20000);
 });

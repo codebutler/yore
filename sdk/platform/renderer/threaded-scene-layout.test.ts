@@ -126,6 +126,34 @@ test("a worker's layout matches a synchronous one node for node", async () => {
   }
 }, 60_000);
 
+test("paint-only deltas keep hit revision while hit style changes advance it", async () => {
+  const { scene, target } = sampleScene();
+  const { layout, next } = threaded(scene);
+  try {
+    let landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    const initial = layout.hitRevision;
+    const geometry = layout.geometryRevision;
+
+    scene.apply([{ type: "paint", id: target.id, changes: { opacity: 0.5 } }]);
+    landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    expect(layout.hitRevision).toBe(initial);
+    expect(layout.geometryRevision).toBe(geometry);
+
+    scene.apply([{ type: "paint", id: target.id, changes: { pointerEvents: "none" } }]);
+    landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    expect(layout.hitRevision).toBeGreaterThan(initial);
+    expect(layout.geometryRevision).toBe(geometry);
+  } finally {
+    layout.dispose();
+  }
+}, 60_000);
+
 test("a scroll while a layout is in flight is placed on read and needs no request", async () => {
   const { scene, list, target } = sampleScene();
   const { layout, next } = threaded(scene);

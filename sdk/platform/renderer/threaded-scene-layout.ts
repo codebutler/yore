@@ -145,6 +145,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
   #shownFromFallback = false;
   #passes = 0;
   #geometryRevision = 0;
+  #hitRevision = 0;
   #motionActive = false;
   #exact = 0;
   #disposed = false;
@@ -209,6 +210,10 @@ export class ThreadedSceneLayout implements LaidOutScene {
    *  which places the stored nodes somewhere else (#1991). */
   get geometryRevision(): number {
     return this.#geometryRevision;
+  }
+  /** Advances when a shown delta can change point-hit eligibility or bounds. */
+  get hitRevision(): number {
+    return this.#hitRevision;
   }
   /** The worker's widget motion is running: request a layout each frame. */
   get motionActive(): boolean {
@@ -389,6 +394,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       this.#scroll = scroll;
       this.#placed.clear();
       this.#geometryRevision++;
+      this.#hitRevision++;
     }
     const presentation = environment.presentationValues?.();
     return {
@@ -450,6 +456,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
         message.removed.length > 0 ||
         message.viewports.length > 0 ||
         message.removedViewports.length > 0;
+      let hitChanged = moved;
       for (const id of message.removed) {
         this.#store.delete(id);
         this.#placed.delete(id);
@@ -457,10 +464,12 @@ export class ThreadedSceneLayout implements LaidOutScene {
       for (const node of message.changed) {
         const before = this.#store.get(node.id);
         moved ||= !before || geometryDiffers(before, node);
+        hitChanged ||= !before || hitDiffers(before, node);
         this.#store.set(node.id, node);
         this.#placed.delete(node.id);
       }
       if (moved) this.#geometryRevision++;
+      if (hitChanged) this.#hitRevision++;
       for (const id of message.removedViewports) this.#viewports.delete(id);
       for (const [id, rect] of message.viewports) this.#viewports.set(id, rect);
       this.#generation = message.seq;
@@ -541,6 +550,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#viewports = viewports;
     this.#placed.clear();
     this.#geometryRevision++;
+    this.#hitRevision++;
   }
 
   /** Verify mode: lay the same inputs out here and count nodes that differ. */
@@ -579,6 +589,26 @@ function geometryDiffers(a: LaidOutNode, b: LaidOutNode): boolean {
     !plainEqual(a.transform, b.transform) ||
     !plainEqual(a.scrollbarGutter, b.scrollbarGutter) ||
     a.layout.hidden !== b.layout.hidden
+  );
+}
+
+/** Layout changes that can alter the retained hit walk, including clipping. */
+function hitDiffers(a: LaidOutNode, b: LaidOutNode): boolean {
+  const widths = (paint: LaidOutNode["paint"]) => [
+    paint.border?.width,
+    paint.borderLeft?.width,
+    paint.borderTop?.width,
+    paint.borderRight?.width,
+    paint.borderBottom?.width,
+  ];
+  return (
+    geometryDiffers(a, b) ||
+    a.layout.overflowX !== b.layout.overflowX ||
+    a.layout.overflowY !== b.layout.overflowY ||
+    a.paint.visibility !== b.paint.visibility ||
+    a.paint.pointerEvents !== b.paint.pointerEvents ||
+    !plainEqual(a.paint.radius, b.paint.radius) ||
+    !plainEqual(widths(a.paint), widths(b.paint))
   );
 }
 

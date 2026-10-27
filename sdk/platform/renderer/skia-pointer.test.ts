@@ -111,6 +111,27 @@ test("a pass-through root admits only a child that opts back into pointer input"
   }
 });
 
+test("a cached point hit follows later visibility and pointer-event changes", () => {
+  const app = fixture();
+  try {
+    app.root.pointerEvents("none");
+    app.child.pointerEvents("auto");
+    app.root.flush();
+    expect(app.renderer.pointerHit(app.tree, 5, 5)).toBe(true);
+    expect(app.renderer.pointerHit(app.tree, 5, 5)).toBe(true);
+    app.child.hidden(true).flush();
+    expect(app.renderer.pointerHit(app.tree, 5, 5)).toBe(false);
+    app.child.hidden(false).flush();
+    expect(app.renderer.pointerHit(app.tree, 5, 5)).toBe(true);
+    app.child.pointerEvents("none").flush();
+    expect(app.renderer.pointerHit(app.tree, 5, 5)).toBe(false);
+    app.child.pointerEvents("auto").flush();
+    expect(app.renderer.pointerHit(app.tree, 5, 5)).toBe(true);
+  } finally {
+    app.dispose();
+  }
+});
+
 test("physical relative movement survives a fixed pointer-lock position", () => {
   const app = fixture();
   const movements: Array<[number, number]> = [];

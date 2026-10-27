@@ -1,0 +1,50 @@
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_f9ab9ca74fa28c 1044-1049
+sdk/system/apps/internal/app-runtime.ts
+  s_bc36baa8c3f452::t_7e8d498f75013d 1186,1249-1251
+  s_bc36baa8c3f452::t_169caf43bf4934 1406-1411
+sdk/system/apps/internal/worker/app-worker-runtime.test.ts
+  s_bc36baa8c3f452::t_d3181d798a4f1e 160-170,172-182
+  s_bc36baa8c3f452::t_abe9a3b48e70c9 155-158,188-207
+  s_bc36baa8c3f452::t_f92e25130109d2 15,149-154,208,219-223,229,240-244
+  s_bc36baa8c3f452::t_b3ab180d4d6c2c 171
+  s_bc36baa8c3f452::t_fbb71604494c49 16,25,32
+  s_a703a116a488d7::t_f5c68b085c2192 159
+sdk/system/apps/internal/worker/app-worker-delayed.fixture.ts
+  s_bc36baa8c3f452::t_b6d936292abee8 1-11,13-15
+  s_bc36baa8c3f452::t_d3181d798a4f1e 12
+apps/glyphs/view.ts
+  s_bc36baa8c3f452::t_4d17dd7f05e13f 88-94,217
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_bc36baa8c3f452::t_b6d936292abee8 19-31
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_2e9a06a4c56817 126-127
+  s_bc36baa8c3f452::t_95d0f6a29f4379 228-229,385-392,404,577-586,720-722,738,759-761
+  s_bc36baa8c3f452::t_972f9448d27fed 739
+sdk/system/apps/internal/worker/app-worker-onclose.fixture.ts
+  s_bc36baa8c3f452::t_fbb71604494c49 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b7e30ab11644d5d3c2ca0bfa6863e504e82a88d",
+  "prompts": {},
+  "sessions": {
+    "s_a703a116a488d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "556edeb6-9cb0-4556-907c-cce598ee6735",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

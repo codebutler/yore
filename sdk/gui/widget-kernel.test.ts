@@ -3969,6 +3969,22 @@ describe("whenEnvironment", () => {
     environment.dispose();
   });
 
+  test("a refused root mount keeps its hooks for the retry", () => {
+    const rejectedHost = recordingEnvironment();
+    const acceptedHost = recordingEnvironment();
+    const editor = new WidgetNode("code-editor");
+    const seen: unknown[] = [];
+    editor.whenEnvironment((env) => seen.push(env));
+    expect(() =>
+      editor.mount(new DomainAdmissionRecordingRenderer(), "rejected", rejectedHost.environment),
+    ).toThrow(SkiaCapabilityAdmissionError);
+    expect(seen).toEqual([]);
+    editor.mount(new RecordingRenderer(), "accepted", acceptedHost.environment);
+    expect(seen).toEqual([acceptedHost.environment]);
+    rejectedHost.environment.dispose();
+    acceptedHost.environment.dispose();
+  });
+
   test("a hook a hook registers during a root mount still runs", () => {
     const { environment, renderer } = recordingEnvironment();
     const root = new WidgetNode("column");

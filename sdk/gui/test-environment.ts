@@ -83,8 +83,12 @@ export function recordingEnvironment(
 
 /** Recording host with explicit window geometry for lifecycle/composition tests.
  * This models geometry commands, not browser chrome or retained text layout. */
-export function recordingWindowEnvironment(width = 320, height = 240) {
-  const host = recordingEnvironment(width);
+export function recordingWindowEnvironment(
+  width = 320,
+  height = 240,
+  options: RecordingEnvironmentOptions = {},
+) {
+  const host = recordingEnvironment(width, true, options);
   const original = host.renderer.command.bind(host.renderer);
   const geometry = new WeakMap<object, Map<number, WindowFrameAuthoredGeometry>>();
   const pixels = (value: WindowFrameLength, extent: number, initial: number): number =>

@@ -1,0 +1,60 @@
+sdk/system/apps/internal/app-runtime.ts
+  s_bc36baa8c3f452::t_509109ba043dfd 1193-1202,1220,1224
+  s_bc36baa8c3f452::t_3aae76e2b4f84f 5-6,1118-1122,1178-1192,1203-1209,1211-1219,1221-1223,1225-1252
+  s_bc36baa8c3f452::t_34912690d40847 1210
+  s_bc36baa8c3f452::t_49d7d48e18fb7e 1253
+sdk/system/apps/internal/worker/app-worker-runtime.test.ts
+  s_bc36baa8c3f452::t_fbad714b4b1070 171-180,182-190
+  s_bc36baa8c3f452::t_6497af37524ff7 181
+  s_bc36baa8c3f452::t_2e26ff89fcc1d6 131,139
+  s_bc36baa8c3f452::t_2d03b8eba43785 119-130,132-138,140-150
+  s_bc36baa8c3f452::t_a8433ca5411f49 151-170
+apps/glyphs/view.ts
+  s_bc36baa8c3f452::t_b604858674bcf5 73-75,88,346,351-352
+sdk/system/apps/internal/worker/app-worker-hang.fixture.ts
+  s_bc36baa8c3f452::t_6497af37524ff7 1-5
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_bc36baa8c3f452::t_2e26ff89fcc1d6 13-16
+  s_bc36baa8c3f452::t_a2b76fb65a6525 12,17
+shell/dev-hmr.ts
+  s_bc36baa8c3f452::t_7a9ba899cbe694 11-13,15,22
+  s_bc36baa8c3f452::t_97d4425b9c7e78 14
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_248349ad8281a4 488-495
+  s_bc36baa8c3f452::t_0c7d8886923297 716-719,721-725,728,730,732,734,737,739-743,745-749,761-763,767
+  s_bc36baa8c3f452::t_d2620f18f8b7d9 641-643
+  s_bc36baa8c3f452::t_d7167507cedd67 28,73-75,122,124-125
+  s_bc36baa8c3f452::t_a2b76fb65a6525 123,223,351-352,362-363,366,391,714-715,720,726-727,729,731,733,735-736,738,744
+  s_bc36baa8c3f452::t_4a650da9cc1dd9 353,358,364-365,367-370
+  s_bc36baa8c3f452::t_bd4813f3903b0b 435,440,444-445,447-450,461,579
+  s_bc36baa8c3f452::t_9a763f56281bf1 219-222,224-225,229
+  s_bc36baa8c3f452::t_5e9d2e35ec8dd3 383-390,392-396
+  s_bc36baa8c3f452::t_9a140c60c299b8 371,520,561-578
+  s_bc36baa8c3f452::t_cda577ec12462e 372
+shell/dev-hmr-client.ts
+  s_bc36baa8c3f452::t_7a9ba899cbe694 22
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_f63dd2c1548ce1 1036-1068
+  s_bc36baa8c3f452::t_1f63d5fd84fb33 629-644,650-653,907-911
+blog/2026-10-27-worker-handoff-without-a-blank-frame.md
+  s_bc36baa8c3f452::t_baa502449b9cf6 28-29
+  s_bc36baa8c3f452::t_6fdcf00aa9bf69 1-27,30-90
+apps/glyphs/index.ts
+  s_bc36baa8c3f452::t_b604858674bcf5 28-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8587c528fecc74a98212534993ec1c1457d22fcd",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

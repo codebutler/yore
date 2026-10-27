@@ -296,10 +296,10 @@ function emptyState(): WidgetState {
 
 function setRoot(node: WidgetNode, root: WidgetRoot | null): void {
   if (node._root !== root) invalidateTooltip(node);
-  if (node._root !== root) node._root?.unindexNode(node);
+  if (node._root !== root) node._root?.unindexNode?.(node);
   // A disposal callback can rescue a descendant from a subtree just removed
   // from this root's index. Reassert membership even on a same-root move.
-  root?.indexNode(node);
+  root?.indexNode?.(node);
   node._root = root;
   node._detachedRoot = null;
   // Recompute only while attached. Clearing the root on dispose must keep
@@ -311,7 +311,7 @@ function setRoot(node: WidgetNode, root: WidgetRoot | null): void {
 
 function setDetachedRoot(node: WidgetNode, root: WidgetRoot | null): void {
   invalidateTooltip(node);
-  node._root?.unindexNode(node);
+  node._root?.unindexNode?.(node);
   node._root = null;
   node._detachedRoot = root;
   if (root) node._hosted = !!root.environment;
@@ -523,6 +523,10 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
 export interface WidgetRoot {
   readonly environment?: UiEnvironment | undefined;
   readonly renderer: { readonly nativeWebContent?: boolean };
+  /** Mounted roots index nodes; worker roots may resolve them from their tree. */
+  indexNode?(node: WidgetNode): void;
+  unindexNode?(node: WidgetNode): void;
+  unindexSubtree?(node: WidgetNode): void;
   queue(patch: RenderPatch): void;
   queueChildren(parent: WidgetNode): void;
   flush(): void;
@@ -1928,7 +1932,7 @@ export class WidgetNode {
       this.parent = null;
       const index = parent.childNodes.indexOf(this);
       if (index >= 0) parent.childNodes.splice(index, 1);
-      root?.unindexSubtree(this);
+      root?.unindexSubtree?.(this);
       parent.#queueChildren();
     }
     while (this.childNodes.length) this.childNodes[0].dispose();
@@ -1951,8 +1955,8 @@ export class WidgetNode {
       if (index >= 0) parent.childNodes.splice(index, 1);
       parent.#queueChildren();
     }
-    (this._root ?? this._detachedRoot)?.unindexNode(this);
-    root?.unindexNode(this);
+    (this._root ?? this._detachedRoot)?.unindexNode?.(this);
+    root?.unindexNode?.(this);
     this._root = null;
     this._detachedRoot = null;
   }

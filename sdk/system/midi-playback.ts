@@ -67,8 +67,9 @@ export async function loadMidiFile(url: URL | RequestInfo) {
   return { midi, buffer, skipToSec: firstNoteSec(midi) };
 }
 
-// Poll the backend's audio-clock position independently of window presentation.
-// A minimized window may receive no frames, but its audio keeps playing.
+// Check track end and the readout from the backend audio position independently
+// of presentation. Visual updates follow frames and resume at the current audio
+// position when a minimized window becomes visible again.
 // Returns an opaque handle with .stop() — call it from pause/stop/destroy
 // paths so the loop doesn't keep ticking on a backend that's no longer
 // playing.
@@ -76,44 +77,60 @@ export async function loadMidiFile(url: URL | RequestInfo) {
 export function startPlaybackLoop({
   backend,
   midi,
+  onClock,
   onTick,
   onEnd,
 }: {
   backend: { playing: boolean; getPositionSec: () => number };
   midi: { duration: number };
+  onClock?: (pos: number) => void;
   onTick?: (pos: number) => void;
   onEnd?: () => void;
 }) {
   const scheduler = desktopEnvironment().services.scheduler;
-  let cancelTick: (() => void) | null = null;
+  let cancelClock: (() => void) | null = null;
+  let cancelFrame: (() => void) | null = null;
   let stopped = false;
   let ended = false;
-  function tick() {
+  function tickClock() {
     if (stopped) return;
     // Backend stopped externally (pause/stop/seek-then-pause): bail out
     // without firing onEnd — that's reserved for natural track end.
     if (!backend.playing) {
-      cancelTick = null;
+      cancelClock = null;
+      cancelFrame?.();
+      cancelFrame = null;
       return;
     }
     const pos = backend.getPositionSec();
     if (pos >= midi.duration) {
-      cancelTick = null;
+      cancelClock = null;
+      cancelFrame?.();
+      cancelFrame = null;
       if (!ended) {
         ended = true;
         onEnd?.();
       }
       return;
     }
-    onTick?.(pos);
-    if (!stopped) cancelTick = scheduler.delay(100, tick);
+    onClock?.(pos);
+    if (!stopped) cancelClock = scheduler.delay(100, tickClock);
   }
-  cancelTick = scheduler.delay(100, tick);
+  function tickFrame() {
+    if (stopped || ended || !backend.playing) return;
+    const pos = backend.getPositionSec();
+    if (pos < midi.duration) onTick?.(pos);
+    if (!stopped && !ended) cancelFrame = scheduler.frame(tickFrame);
+  }
+  cancelClock = scheduler.delay(100, tickClock);
+  cancelFrame = scheduler.frame(tickFrame);
   return {
     stop() {
       stopped = true;
-      cancelTick?.();
-      cancelTick = null;
+      cancelClock?.();
+      cancelClock = null;
+      cancelFrame?.();
+      cancelFrame = null;
     },
   };
 }

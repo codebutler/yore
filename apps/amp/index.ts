@@ -590,11 +590,11 @@ export function create() {
     progressLoop = startPlaybackLoop({
       backend: activeBackend,
       midi,
+      onClock: (cur: number) => {
+        if (!driver.seekIsScrubbing()) updateTimeReadout(cur);
+      },
       onTick: (cur: number) => {
-        if (!driver.seekIsScrubbing()) {
-          driver.seekSetValue(secondsToMs(cur));
-          updateTimeReadout(cur);
-        }
+        if (!driver.seekIsScrubbing()) driver.seekSetValue(secondsToMs(cur));
         const lat = activeBackend.getLatencySec ? activeBackend.getLatencySec() : 0;
         driver.seqTick(Math.max(0, cur - lat));
       },

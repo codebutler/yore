@@ -88,7 +88,7 @@ function differences(scene: RetainedScene, a: SceneLayout, b: SceneLayout): Widg
 }
 
 test("a hover restyles the hovered tile, not the tree", () => {
-  const { scene, cells } = grid(2000);
+  const { scene, cells, scroller } = grid(2000);
   const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
   const layout = new SceneLayout();
   try {
@@ -111,6 +111,13 @@ test("a hover restyles the hovered tile, not the tree", () => {
     expect(hovered).toBeLessThanOrEqual(2 * 2 * layout.lastFlushPasses);
     // And nothing else is visited: the hover is found, not searched for.
     expect(layout.lastFlushVisited).toBeLessThanOrEqual(2 * 2 * layout.lastFlushPasses);
+    // A container the hover enters is hovered, but its children read only
+    // its layout and paint: the grid's 2,000 tiles keep their styles (the
+    // grid restyles, and the tile the hover left with its text).
+    state.hovered = new Set([scroller.id]);
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushStyled).toBeLessThanOrEqual(3 * layout.lastFlushPasses);
+    expect(layout.lastFlushVisited).toBeLessThanOrEqual(3 * layout.lastFlushPasses);
   } finally {
     layout.dispose();
   }

@@ -819,9 +819,10 @@ export class SceneLayout implements LaidOutScene {
             placed.deps.layout === resolved.layout &&
             placed.deps.paint === resolved.paint &&
             placed.deps.state === node.state &&
-            placed.deps.parentStyle === parentStyle &&
-            placed.deps.grandparentStyle ===
-              (grandparent === null ? undefined : styles.get(grandparent)) &&
+            placed.deps.parentLayout === parentStyle?.layout &&
+            placed.deps.parentPaint === parentStyle?.paint &&
+            placed.deps.grandparentLayout ===
+              (grandparent === null ? undefined : styles.get(grandparent)?.layout) &&
             placed.deps.withinInline === withinInline &&
             placed.deps.parentInline ===
               (node.parent !== null && inlineContexts.has(node.parent)) &&
@@ -873,8 +874,10 @@ export class SceneLayout implements LaidOutScene {
                 children: node.children,
                 childStates: node.children.map((child) => scene.get(child).state),
                 childChildren: node.children.map((child) => scene.get(child).children),
-                parentStyle,
-                grandparentStyle: grandparent === null ? undefined : styles.get(grandparent),
+                parentLayout: parentStyle?.layout,
+                parentPaint: parentStyle?.paint,
+                grandparentLayout:
+                  grandparent === null ? undefined : styles.get(grandparent)?.layout,
                 withinInline,
                 parentInline: node.parent !== null && inlineContexts.has(node.parent),
                 parentHidden: node.parent !== null && hiddenSubtree.has(node.parent),
@@ -1384,8 +1387,16 @@ export class SceneLayout implements LaidOutScene {
             );
           if (placedDeps) {
             const before = this.#placedStyles.get(id)?.item;
-            // An equal style keeps its object: the children compare by identity.
-            const kept = before && plainEqual(before, styles.get(id)) ? before : styles.get(id)!;
+            // An equal style keeps its object, and so do an equal layout and
+            // paint in a style that changed otherwise (a container the hover
+            // entered): its children compare them by identity.
+            let kept = styles.get(id)!;
+            if (before && plainEqual(before, kept)) kept = before;
+            else if (before) {
+              const layout = plainEqual(before.layout, kept.layout) ? before.layout : kept.layout;
+              const paint = plainEqual(before.paint, kept.paint) ? before.paint : kept.paint;
+              if (layout !== kept.layout || paint !== kept.paint) kept = { ...kept, layout, paint };
+            }
             styles.set(id, kept);
             this.#placedStyles.set(id, {
               deps: placedDeps,
@@ -1432,13 +1443,14 @@ export class SceneLayout implements LaidOutScene {
             )
               rescrolled.add(id);
             const children = scene.get(id).children;
-            if (after !== before) {
-              restyled.add(id);
+            if (after !== before) restyled.add(id);
+            // Children read its layout and paint, grandchildren its layout.
+            if (after?.layout !== before?.layout)
               for (const child of children) {
                 queue(child);
                 for (const grandchild of scene.get(child).children) queue(grandchild);
               }
-            } else if (flagsAfter !== flagsBefore || flows.has(id))
+            else if (after?.paint !== before?.paint || flagsAfter !== flagsBefore || flows.has(id))
               for (const child of children) queue(child);
           }
           if (flows.size) readsFlow = true;
@@ -2576,9 +2588,12 @@ interface PlacedStyleDeps {
   /** Inline formatting and a sole text leaf read the children's state. */
   readonly childStates: readonly SceneNode["state"][];
   readonly childChildren: readonly (readonly WidgetId[])[];
-  readonly parentStyle: unknown;
+  /** What a node reads of its parent's style: its layout and paint (not
+   *  whether it is hovered), compared by identity. */
+  readonly parentLayout: unknown;
+  readonly parentPaint: unknown;
   /** `#hugsWidth` reads the grandparent's layout. */
-  readonly grandparentStyle: unknown;
+  readonly grandparentLayout: unknown;
   readonly withinInline: boolean;
   readonly parentInline: boolean;
   readonly parentHidden: boolean;

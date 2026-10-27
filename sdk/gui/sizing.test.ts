@@ -68,6 +68,24 @@ test("positioned and block contexts", () => {
   });
 });
 
+test("a Fill axis outside a flow has a zero minimum", () => {
+  // `block` is what a grid or plain box resolves as; Fill must not hold the
+  // item at its content's minimum, or a grid track cannot shrink below it.
+  for (const container of ["block", "absolute"] as const) {
+    const ctx = { container };
+    expect(resolveSizing({ width: Sizing.fill() }, ctx).minWidth).toEqual({ unit: "px", value: 0 });
+    expect(resolveSizing({ height: Sizing.fill() }, ctx).minHeight).toEqual({
+      unit: "px",
+      value: 0,
+    });
+    expect(resolveSizing({ width: Sizing.fill({ min: 40 }) }, ctx).minWidth).toEqual({
+      unit: "px",
+      value: 40,
+    });
+    expect(resolveSizing({ width: Sizing.hug() }, ctx).minWidth).toEqual({ unit: "auto" });
+  }
+});
+
 test("a Fill child of a container that Hugs that axis Hugs", () => {
   const out = resolveSizing(
     { width: Sizing.fill() },

@@ -1,0 +1,44 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_91c9cdc024a004::t_fd3ba7f6666474 1086-1088,1342-1344,1385
+  s_91c9cdc024a004::t_f29973a658762b 1444-1462,1466-1467
+  s_91c9cdc024a004::t_0d51c2a4abb4af 3265-3268,3278,3280-3285,3481,3483,3485,3488-3492
+  s_91c9cdc024a004::t_f163a9105869db 3273
+  s_91c9cdc024a004::t_bd9afb8fdbcb0e 3482
+  s_91c9cdc024a004::t_5c3343ecd89060 1434-1443,1464
+  s_91c9cdc024a004::t_81184642d27ba0 3484,3486-3487
+  s_91c9cdc024a004::t_562586516aea13 1089-1096
+  s_91c9cdc024a004::t_bb14da1a916a93 3269-3272,3275-3277,3279
+  s_91c9cdc024a004::t_ae66abbf481afd 3274
+blog/2026-10-27-the-caret-and-the-window-raster.md
+  s_91c9cdc024a004::t_14c46436622c62 22,24,32,34-36
+sdk/platform/renderer/skia-damage-repaint.test.ts
+  s_91c9cdc024a004::t_ab75b05a2cd232 457-465,470-506,508-525
+  s_91c9cdc024a004::t_569d539c7b667e 424-428,431,442
+  s_91c9cdc024a004::t_d8a22987cafc03 20
+  s_91c9cdc024a004::t_a2de901d58dda6 283,288-289,341,354-362
+  s_91c9cdc024a004::t_0585cd1657ee79 376-378
+  s_91c9cdc024a004::t_ae66abbf481afd 250,284-287,466-469
+  s_91c9cdc024a004::t_266bc4b3674397 437-441
+  s_91c9cdc024a004::t_1ac62ccecd1260 305-307
+  s_91c9cdc024a004::t_a48353452e7c39 445-447
+  s_91c9cdc024a004::t_e01208d1fd5d9a 436
+  s_91c9cdc024a004::t_1574493a6b2733 507
+  s_91c9cdc024a004::t_fbc9a0fecc928e 13,271-282,290-304,308-340,342-353,363-375,379-423,429-430,432-435,443-444,448-456
+  s_91c9cdc024a004::t_25d037d8e2d3f0 10-12,41-48,157-160,191-249,251-270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "99caba91bd6118062165b0e78c03beea8aac2b3d",
+  "prompts": {},
+  "sessions": {
+    "s_91c9cdc024a004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b6a-95e1-7a42-9d25-d5d516e59e27",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

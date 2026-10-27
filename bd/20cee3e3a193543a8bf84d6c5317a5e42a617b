@@ -1,0 +1,23 @@
+sdk/platform/renderer/skia-video.ts
+  s_cf97d94310459e::t_f85d4b65e41cd7 60-63
+sdk/platform/renderer/skia-renderer.ts
+  s_cf97d94310459e::t_f85d4b65e41cd7 1193-1195
+sdk/platform/renderer/widget-huge-input-exemptions.ts
+  s_cf97d94310459e::t_c4391a18493d37 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bd20cee3e3a193543a8bf84d6c5317a5e42a617b",
+  "prompts": {},
+  "sessions": {
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

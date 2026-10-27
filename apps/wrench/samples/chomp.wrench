@@ -76,7 +76,7 @@ forms:
     controls:
       - id: c_toolbar
         type: Toolbar
-        name: toolbar
+        name: toolStrip
         x: 0
         y: 0
         width: 640

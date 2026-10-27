@@ -1,0 +1,33 @@
+sdk/platform/renderer/skia-bounded-threaded.test.ts
+  s_bc36baa8c3f452::t_3ebea6be89251a 157,167,173-186,189,191
+sdk/platform/renderer/skia-masks.test.ts
+  s_bc36baa8c3f452::t_93a98fdec8c4bb 161-207
+sdk/platform/renderer/skia-damage-repaint.test.ts
+  s_bc36baa8c3f452::t_99655b3ea60717 276-353
+sdk/platform/renderer/skia-masks.ts
+  s_bc36baa8c3f452::t_b58fcccc0b1d45 268-269,350-366,378,447,450-453,458-463,829-837
+  s_bc36baa8c3f452::t_de4075afe96311 701
+  s_bc36baa8c3f452::t_ea619f2a2da2e5 846
+  s_bc36baa8c3f452::t_fc817743d0f299 176-180,186-188,270,367-377,852
+  s_bc36baa8c3f452::t_81dcd8fdba8456 96-98,107,109,123,130,132,157-158,189-191,195,198
+  s_bc36baa8c3f452::t_f825f3548b4966 194,851,854
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_ddb6ff19005f68 1031,1056-1058,1424-1433,1458,1467,1601-1613,1619-1621,1691-1692,1699-1703
+  s_bc36baa8c3f452::t_2e404d39dcf3c6 1791-1793
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac90ffc244498b1f78d8eaca8e824a3dce05f1d3",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -19,8 +19,8 @@ import {
   dockLayout,
   dockSplit,
   dockTabs,
-  Toolbar,
-  NavGroup,
+  Command,
+  ToolbarItem,
   Sidebar,
   Throbber,
   EmptyState,
@@ -125,8 +125,6 @@ export interface SurfView {
   /** Set the window's frame (a torn-off tab's new window, before it shows). */
   place(rect: { x: number; y: number; width: number; height: number }): void;
   raise(): void;
-  /** The titlebar menu's tab and window commands, with their keys. */
-  readonly titleMenu: Menu;
   dispose(): void;
 }
 
@@ -464,24 +462,89 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     for (const tab of tabs.tabs.get()) untrack(() => tab.view.setShown(!away && shown.has(tab.id)));
   });
 
-  // ── Toolbar ─────────────────────────────────────────────────────────
+  // ── Commands and the toolbar slot ───────────────────────────────────
+  // Ctrl/⌘+T, W and N and Ctrl+Tab are the browser's own in a plain browser
+  // tab; they reach Surf in an installed app. The "+" button, the tab menu
+  // and the title list always do.
 
-  // Standard icon tool buttons (the shared .yore-toolbar-btn--icon face).
-  const navBtn = (icon: string, tip: string) => new Button().look("tool").icon(icon).tooltip(tip);
   const front = () => untrack(() => focused.get())?.view;
+  const hasTab = computed(() => !!tabs.active.get());
 
-  const navGroup = new NavGroup({ variant: "icon" })
-    .bindBackEnabled(computed(() => focused.get()?.view.canBack.get() ?? false))
-    .bindForwardEnabled(computed(() => focused.get()?.view.canForward.get() ?? false))
-    .onBack(() => void front()?.goBack())
-    .onForward(() => void front()?.goForward());
-  const reloadBtn = navBtn("reload", "Reload").onClick(() => void front()?.reload());
-  const consoleBtn = navBtn("terminal", "Console").onClick(() => {
-    dock.show("console").activatePanel("console");
-  });
-  const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
-
-  const urlBox = new Box().grow().flexRow().items("stretch").m(0).child(urlInput);
+  // Back and Forward take ⌘[ / ⌘] rather than Alt+←/→: an Alt chord runs
+  // inside a text field, where Alt+← moves the caret by word on a Mac.
+  const backCommand = new Command("surf.back", "Back")
+    .icon("arrow-left")
+    .group("Navigate")
+    .shortcut("mod+[")
+    .bindEnabled(computed(() => focused.get()?.view.canBack.get() ?? false))
+    .onRun(() => void front()?.goBack());
+  const forwardCommand = new Command("surf.forward", "Forward")
+    .icon("arrow-right")
+    .group("Navigate")
+    .shortcut("mod+]")
+    .bindEnabled(computed(() => focused.get()?.view.canForward.get() ?? false))
+    .onRun(() => void front()?.goForward());
+  const reloadCommand = new Command("surf.reload", "Reload")
+    .icon("reload")
+    .group("Navigate")
+    .shortcut("mod+r")
+    .onRun(() => void front()?.reload());
+  const goCommand = new Command("surf.go", "Go")
+    .icon("enter-key")
+    .group("Navigate")
+    .onRun(() => submit());
+  const newTabCommand = new Command("surf.new-tab", "New Tab")
+    .group("Tabs")
+    .shortcut("mod+t")
+    .onRun(() => void openTab());
+  const closeTabCommand = new Command("surf.close-tab", "Close Tab")
+    .group("Tabs")
+    .shortcut("mod+w")
+    .bindEnabled(hasTab)
+    .onRun(() => {
+      const id = tabs.active.get();
+      if (id) closeTab(id);
+    });
+  const newWindowCommand = new Command("surf.new-window", "New Window")
+    .group("Tabs")
+    .shortcut("mod+n")
+    .onRun(() => opts.newWindow());
+  const nextTabCommand = new Command("surf.next-tab", "Next Tab")
+    .group("Tabs")
+    .shortcut("ctrl+tab")
+    .onRun(() => cycle(1));
+  const previousTabCommand = new Command("surf.previous-tab", "Previous Tab")
+    .group("Tabs")
+    .shortcut("ctrl+shift+tab")
+    .onRun(() => cycle(-1));
+  const consoleCommand = new Command("surf.console", "Console")
+    .icon("terminal")
+    .group("View")
+    .shortcut("mod+shift+j")
+    .onRun(() => void dock.show("console").activatePanel("console"));
+  for (const command of [
+    backCommand,
+    forwardCommand,
+    reloadCommand,
+    goCommand,
+    newTabCommand,
+    closeTabCommand,
+    newWindowCommand,
+    nextTabCommand,
+    previousTabCommand,
+    consoleCommand,
+  ])
+    cx.window.addCommand(command);
+  cx.window.titleCommands([
+    "surf.new-tab",
+    "surf.new-window",
+    "surf.close-tab",
+    "separator",
+    "surf.next-tab",
+    "surf.previous-tab",
+    "separator",
+    "surf.console",
+  ]);
 
   const loading = computed(() => focused.get()?.view.loading.get() ?? false);
   const throbber = new Throbber("globe")
@@ -495,52 +558,27 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .bindLoading(loading);
   throbber.own(effect(() => throbber.tooltip(loading.get() ? "Loading…" : "Idle")));
 
-  const topbar = new Box()
-    .flexRow()
-    .items("stretch")
-    .flexNone()
-    .child(
-      new Toolbar()
-        .grow()
-        .flexWrap("nowrap")
-        .minW(0)
-        .child(navGroup)
-        .child(reloadBtn)
-        .child(consoleBtn)
-        .child(urlBox)
-        .child(goBtn),
-    )
-    .child(throbber);
-
-  // ── Keys ────────────────────────────────────────────────────────────
-  // Ctrl/⌘+T, W and N and Ctrl+Tab are the browser's own in a plain browser
-  // tab; they reach Surf in an installed app. The titlebar menu, "+" and the
-  // tab menu always do.
-
-  cx.action("new-tab", () => void openTab());
-  cx.action("close-tab", () => {
-    const id = tabs.active.get();
-    if (id) closeTab(id);
-  });
-  cx.action("new-window", () => opts.newWindow());
-  cx.action("next-tab", () => cycle(1));
-  cx.action("previous-tab", () => cycle(-1));
-  cx.bindKeys({
-    "mod+t": "new-tab",
-    "mod+w": "close-tab",
-    "mod+n": "new-window",
-    "ctrl+tab": "next-tab",
-    "ctrl+shift+tab": "previous-tab",
-  });
-  const command = (label: string, action: string) =>
-    new Menu(label).shortcutHint(cx.shortcut(action)).onClick(() => cx.dispatch(action));
-  const titleMenu = new Menu()
-    .add(command("New Tab", "new-tab"))
-    .add(command("New Window", "new-window"))
-    .add(command("Close Tab", "close-tab").bindEnabled(computed(() => !!tabs.active.get())))
-    .add(new Menu().separator())
-    .add(command("Next Tab", "next-tab"))
-    .add(command("Previous Tab", "previous-tab"));
+  // The URL box and the throbber are widgets, so they are toolbar items.
+  cx.window.addToolbarItem(
+    new ToolbarItem("surf.address", "Address")
+      .icon("globe")
+      .content(new Box().grow().flexRow().items("stretch").m(0).child(urlInput)),
+  );
+  cx.window.addToolbarItem(
+    new ToolbarItem("surf.activity", "Activity").icon("globe").content(throbber),
+  );
+  cx.window.toolbar(
+    [
+      "surf.back",
+      "surf.forward",
+      "surf.reload",
+      "surf.console",
+      "surf.address",
+      "surf.go",
+      "surf.activity",
+    ],
+    { id: "main" },
+  );
 
   // ── Assembly ────────────────────────────────────────────────────────
 
@@ -648,21 +686,9 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .minW(0)
     .minH(0);
   status.child(new Spacer()).child(dock.panelsButton());
-  const viewMenu = new Menu("View");
-  viewMenu.onOpen(() => viewMenu.replaceItems(dock.viewMenuItems()));
-  cx.action("console", () => dock.show("console").activatePanel("console"));
-  cx.bindKeys({ "mod+shift+j": "console" });
-  titleMenu
-    .add(new Menu().separator())
-    .add(viewMenu)
-    .add(
-      new Menu("Console")
-        .shortcutHint(cx.shortcut("console"))
-        .onClick(() => cx.dispatch("console")),
-    );
 
   const root = cx.window;
-  root.fill().minW(320).minH(220).child(topbar).child(dock).child(status);
+  root.fill().minW(320).minH(220).child(dock).child(status);
 
   // Live sidebar/server updates. Surf is multi-instance (each window has its
   // own subscription), so cleanup rides the view's own ownership root.
@@ -696,7 +722,6 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
         height: rect.height,
       }),
     raise: () => cx.window.activate(),
-    titleMenu,
   };
 }
 

@@ -8,7 +8,7 @@ import { fauxBoldFaceCss } from "./dom-fonts.ts";
 import { rangeCss } from "./dom-styled-text.ts";
 
 test("faces with no bold cut are faux bold; faces with one are not", () => {
-  // Mono and code follow the system face: Spleen, the default, is a pixel face.
+  // The default mono and code faces, Spleen and Departure, are both pixel faces.
   for (const role of [
     undefined,
     "ui",
@@ -41,9 +41,9 @@ test("a font role hands its faux-bold switch down; no role inherits", () => {
     ["--yore-font-synthesis", "var(--mono-font-synthesis, auto)"],
   ]);
   expect(fauxBoldFaceCss(undefined)).toEqual([]);
-  // A run in code inside a VT323 label: its own bold is the monospace face's.
+  // A run in code inside a VT323 label uses the code face's own bold setting.
   expect(rangeCss({ family: "code", weight: "bold" })).toContainEqual([
     "--yore-faux-bold",
-    "var(--mono-faux-bold, 0)",
+    "var(--code-faux-bold, 0)",
   ]);
 });

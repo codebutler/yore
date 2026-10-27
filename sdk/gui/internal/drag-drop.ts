@@ -1,5 +1,5 @@
-// Drag and drop between widgets, and files dropped on them — the toolkit's
-// one live drag (drag-rules.ts says what each step raises). A draggable
+// Drag and drop between widgets, and files dropped on them — one live drag
+// per UI environment (drag-rules.ts says what each step raises). A draggable
 // widget's press-and-move becomes a drag. It follows the window's own
 // pointer reports (one listener on the window's root), never a pointer
 // capture, which would take a list row's own press away; a move with no
@@ -121,8 +121,10 @@ export function onDragHandler<K extends keyof Handlers>(
   (handlersOf(widget)[kind] as Handlers[K][number][]).push(handler);
 }
 
-/** Every widget that allows drops now (each with its filter). */
-const targets = new Map<Widget, DropFilter>();
+/** Each widget that allows drops now, with its filter. A drag finds its
+ *  targets by walking its own window's widgets, so nothing here outlives a
+ *  widget, or lets a drag see another window's (or environment's). */
+const targets = new WeakMap<Widget, DropFilter>();
 
 /** The widget takes drops of `filter`'s kinds, or (null) none. */
 export function setDropTarget(widget: Widget, filter: DropFilter | null): void {
@@ -154,12 +156,14 @@ export function setDropTarget(widget: Widget, filter: DropFilter | null): void {
 /** Forget a disposed widget. */
 export function forgetDragWidget(widget: Widget): void {
   targets.delete(widget);
-  if (live?.source === widget) finish(false);
+  cancelDragOf(widget);
 }
 
 // ── The live drag ────────────────────────────────────────────────────────
 
 interface Session {
+  /** Where it runs (`scopeOf`): one drag per scope. */
+  readonly scope: object;
   readonly source: Widget;
   readonly pointerId: number;
   readonly start: { readonly x: number; readonly y: number };
@@ -179,7 +183,20 @@ interface Ghost {
   close(): void;
 }
 
-let live: Session | null = null;
+/** The drag running in each scope: a UI environment, or (a tree mounted
+ *  with none) its root. A press in one environment never ends another's
+ *  drag, and a drag only gathers targets in its own window. */
+const live = new WeakMap<object, Session>();
+/** Each source's drag, while it runs. */
+const bySource = new WeakMap<Widget, Session>();
+/** Until when (`performance.now()`) a click in each scope is the release
+ *  that ended its drag. */
+const swallowUntil = new WeakMap<object, number>();
+
+/** The scope a widget's drags run in (see `live`). */
+function scopeOf(widget: Widget): object {
+  return widgetKernel(widget).environment ?? rootOf(widget);
+}
 
 type PointerReport = {
   readonly phase: "down" | "move" | "up" | "cancel" | "enter" | "leave";
@@ -196,12 +213,15 @@ export function pressOnDraggable(
   e: PointerReport & { readonly bounds: Rect },
 ): void {
   if (e.phase !== "down" || e.button !== 0) return;
-  if (live) finish(false);
+  const scope = scopeOf(source);
+  const running = live.get(scope);
+  if (running) finish(running, false);
   // Its box, not a descendant's (the report may come up from a list row).
   const box = measure(source) ?? e.bounds;
   dbg("press", who(source), { pointer: e.pointerId, x: e.clientX, y: e.clientY, box });
   followRoot(rootOf(source));
-  live = {
+  const session: Session = {
+    scope,
     source,
     pointerId: e.pointerId,
     start: { x: e.clientX, y: e.clientY },
@@ -213,6 +233,8 @@ export function pressOnDraggable(
     at: { x: e.clientX, y: e.clientY },
     ghost: null,
   };
+  live.set(scope, session);
+  bySource.set(source, session);
 }
 
 /** Roots with the listener that follows a drag across their window. */
@@ -221,12 +243,12 @@ function followRoot(root: Widget): void {
   if (followed.has(root)) return;
   followed.add(root);
   widgetKernel(root).onPointerEvent((e) => {
-    pointerInWindow(e);
+    pointerInWindow(scopeOf(root), e);
   }, "capture");
 }
 
-function pointerInWindow(e: PointerReport): void {
-  const s = live;
+function pointerInWindow(scope: object, e: PointerReport): void {
+  const s = live.get(scope);
   if (!s) return;
   if (e.pointerId !== s.pointerId) {
     dbg("other pointer", e.phase, e.pointerId, "≠", s.pointerId);
@@ -237,8 +259,8 @@ function pointerInWindow(e: PointerReport): void {
     dbg("report", e.phase, { buttons: e.buttons, x: e.clientX, y: e.clientY });
   // A move with no button held: it was let go where the window could not see.
   if (e.phase === "cancel" || (e.phase === "move" && e.buttons === 0)) {
-    if (!s.begun) live = null;
-    else finish(false);
+    if (!s.begun) endSession(s);
+    else finish(s, false);
     return;
   }
   s.at = { x: e.clientX, y: e.clientY };
@@ -252,29 +274,38 @@ function pointerInWindow(e: PointerReport): void {
   }
   // Up.
   if (!s.begun) {
-    live = null;
+    endSession(s);
     return;
   }
   move(s);
-  finish(true);
+  finish(s, true);
 }
 
-let swallowUntil = 0;
-/** Whether a click now is the one the release that ended a drag makes (it
- *  is part of the drag, not a click). */
-export function swallowsClick(): boolean {
-  return swallowUntil > 0 && performance.now() <= swallowUntil;
+/** Whether a click on `on` now is the one the release that ended a drag
+ *  in its scope makes (it is part of the drag, not a click). */
+export function swallowsClick(on: Widget | null): boolean {
+  if (!on) return false;
+  const until = swallowUntil.get(scopeOf(on)) ?? 0;
+  return until > 0 && performance.now() <= until;
 }
 
-/** Whether a drag is running now (its window's Mouse events are the drag's). */
-export function dragging(): boolean {
-  return live !== null && live.begun;
+/** Whether a drag is running in `on`'s scope now (its window's Mouse events
+ *  are the drag's). */
+export function dragging(on: Widget | null): boolean {
+  return !!on && live.get(scopeOf(on))?.begun === true;
 }
 
 /** Stop the drag `source` started, if one runs: its target hears leave, and
  *  it hears DragEnd (not dropped). */
 export function cancelDragOf(source: Widget): void {
-  if (live?.source === source) finish(false);
+  const s = bySource.get(source);
+  if (s && live.get(s.scope) === s) finish(s, false);
+}
+
+/** `s` is over: it is nobody's drag any more. */
+function endSession(s: Session): void {
+  if (live.get(s.scope) === s) live.delete(s.scope);
+  if (bySource.get(s.source) === s) bySource.delete(s.source);
 }
 
 function begin(s: Session): void {
@@ -286,9 +317,9 @@ function begin(s: Session): void {
     preventDefault: () => void (stopped = true),
   };
   for (const fn of handlersOf(s.source).start.slice()) fn(sample);
-  if (stopped || live !== s) {
-    dbg("start stopped", who(s.source), { stopped, replaced: live !== s });
-    if (live === s) live = null;
+  if (stopped || live.get(s.scope) !== s) {
+    dbg("start stopped", who(s.source), { stopped, replaced: live.get(s.scope) !== s });
+    endSession(s);
     return;
   }
   s.candidates = candidatesFor(s.source, "widgets");
@@ -311,12 +342,11 @@ function move(s: Session): void {
   raise(s, steps);
 }
 
-function finish(drop: boolean): void {
-  const s = live;
-  live = null;
-  if (!s || !s.begun) return;
+function finish(s: Session, drop: boolean): void {
+  endSession(s);
+  if (!s.begun) return;
   // The release's click comes in this same turn, or the next.
-  if (drop) swallowUntil = performance.now() + 50;
+  if (drop) swallowUntil.set(s.scope, performance.now() + 50);
   s.ghost?.close();
   s.ghost = null;
   const target = s.target;
@@ -356,14 +386,20 @@ function local(s: Session, target: Widget): { x: number; y: number } {
 
 /** The widgets in `source`'s window that take a drag of `kind` and show. */
 function candidatesFor(source: Widget, kind: DragKind): DropCandidate<Widget>[] {
-  const root = rootOf(source);
   const out: DropCandidate<Widget>[] = [];
-  for (const [widget, filter] of targets) {
-    if (!takes(filter, kind) || rootOf(widget) !== root || !showing(widget)) continue;
+  for (const widget of widgetsIn(rootOf(source))) {
+    const filter = targets.get(widget);
+    if (!filter || !takes(filter, kind) || !showing(widget)) continue;
     const rect = measure(widget);
     if (rect) out.push({ target: widget, rect, path: pathOf(widget) });
   }
   return out;
+}
+
+/** `root` and everything inside it, depth first. */
+function* widgetsIn(root: Widget): Generator<Widget> {
+  yield root;
+  for (const child of root.childNodes) yield* widgetsIn(child as Widget);
 }
 
 function rootOf(widget: Widget): Widget {
@@ -401,7 +437,7 @@ async function openGhost(s: Session): Promise<void> {
     import("./widgets/widget.ts"),
     import("./floating-layer.ts"),
   ]);
-  if (live !== s || s.source.lifecycle !== "mounted") return;
+  if (live.get(s.scope) !== s || s.source.lifecycle !== "mounted") return;
   const outline = new Box().absolute().w(s.size.width).h(s.size.height);
   const surface = new Surface()
     .fixed()

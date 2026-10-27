@@ -1,0 +1,65 @@
+sdk/system/apps/internal/worker/app-worker.ts
+  s_d222da1972a8a5::t_c65ed316dd0f96 445-446,448-449,451,457-458,463-464,466
+  s_d222da1972a8a5::t_27e209b9858f14 472-474
+  s_d222da1972a8a5::t_340f131740675b 447,459-462
+sdk/gui/internal/widgets/window.ts
+  s_d222da1972a8a5::t_340f131740675b 536-538,540-542,1307-1310
+  s_d222da1972a8a5::t_b05722df1f1387 84,329-330,526-532,1200,1250,1261,1266-1272,1282
+  s_d222da1972a8a5::t_8f61bbc9c880b9 138-149,332-333,534-535,539,1202-1203,1248,1294,1306,1311-1312,1318,1325-1328,1334,1341-1344,1540-1541,1567-1571
+  s_d222da1972a8a5::t_cc9dc485aa5a63 331,533,544-547,1201,1273-1281,1283,1430-1433
+  s_d222da1972a8a5::t_32634384812287 1423
+  s_d222da1972a8a5::t_e75b6cfbb89b18 1284
+sdk/gui/internal/widgets/window-toolbar.ts
+  s_d222da1972a8a5::t_cc9dc485aa5a63 30-31,148-152
+sdk/gui/internal/shadow-tree.ts
+  s_d222da1972a8a5::t_15a7a890f3da36 45,237,422-449,454-456
+  s_d222da1972a8a5::t_1b9af41f5e3fe0 367-369
+  s_d222da1972a8a5::t_cc9dc485aa5a63 421
+  s_d222da1972a8a5::t_340f131740675b 450-453
+  s_d222da1972a8a5::t_71524c1fea47ff 187,263,487,492-496,513-517
+sdk/gui/internal/remote-root.test.ts
+  s_d222da1972a8a5::t_0047a964a996f9 749-766
+  s_d222da1972a8a5::t_8a8c6845ca45d0 659-668,677-694,702-718
+  s_d222da1972a8a5::t_2e9d3619fda90a 54,79,138,229
+  s_d222da1972a8a5::t_5f8f65389c9b21 736-737,741-742
+  s_d222da1972a8a5::t_340f131740675b 11-16,179-183,188-192,669-676,695-701,792-794,850-854,859-860,874-875
+  s_d222da1972a8a5::t_1824a2bdd6a93e 36,785-791,795-796
+  s_d222da1972a8a5::t_9538dcb648ce93 732-735,738-740,743-748,767-784
+  s_d222da1972a8a5::t_8ef13f780ac779 847-849,855-858,861-873,876-880
+  s_d222da1972a8a5::t_af812730c7ece1 30,53,78,142-143,228,797
+  s_d222da1972a8a5::t_27e209b9858f14 141,144,198-200
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_d222da1972a8a5::t_27e209b9858f14 602-604,622
+  s_d222da1972a8a5::t_340f131740675b 231-240
+sdk/gui/internal/app-worker-protocol.ts
+  s_d222da1972a8a5::t_28295b051681fa 39,311
+  s_d222da1972a8a5::t_340f131740675b 212-217,295-300
+  s_d222da1972a8a5::t_c1cfc78c70199c 36
+sdk/gui/internal/remote-root.ts
+  s_d222da1972a8a5::t_c29d30b1fe3b96 42,160,261-268,368
+  s_d222da1972a8a5::t_cf583ff636b2f5 62,64,76,80,91-92,163-165,280-286,289,341,345-349,352-357,361
+  s_d222da1972a8a5::t_340f131740675b 245-247,325-327
+  s_d222da1972a8a5::t_b05722df1f1387 213,256
+sdk/system/apps/internal/worker/app-worker-runtime.test.ts
+  s_d222da1972a8a5::t_c46ea28d01bf0a 135
+  s_d222da1972a8a5::t_031c1580cc511a 122-134,136-144
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_d222da1972a8a5::t_031c1580cc511a 7,45-46,50-54
+  s_d222da1972a8a5::t_340f131740675b 47-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3822f20d8941d6e770daa7d51eeeb2ec30e5561b",
+  "prompts": {},
+  "sessions": {
+    "s_d222da1972a8a5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17eb9-9cc6-7fa1-b026-dd4078c22273",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

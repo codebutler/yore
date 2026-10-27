@@ -12,6 +12,7 @@ import {
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
 import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
+import { SelectionFanout } from "./selection-fanout.ts";
 import { richContextMenuTarget } from "../rich-context-target.ts";
 import {
   RICH_TEXT_COLOR_INPUT_TYPE,
@@ -307,6 +308,9 @@ export class RichTextSurface {
   private sharedInput: RichTextInputReceiver | null = null;
   private sharedOwner: RichEditingHost | null = null;
   private sharedInputHandlers = new Set<(sample: InputSample) => void>();
+  /** The shared session's selection, published at each presentation: the
+   *  inert projection never holds it in the browser's Selection. */
+  private readonly sharedSelection = new SelectionFanout<TextSelection>();
   private sharedPasteHandlers = new Set<(sample: PasteSample) => PasteVerdict | void>();
   private editable = true;
   private disposed = false;
@@ -645,6 +649,12 @@ export class RichTextSurface {
       };
       this.paintSharedSelection(selected);
       this.refreshSharedCaret(true);
+      // The owner records this presentation once the commit returns, and the
+      // selection is read from that record.
+      queueMicrotask(() => {
+        if (this.disposed || !this.sharedOwner?.presented) return;
+        this.sharedSelection.publish(this.selection());
+      });
       richTextDebug("projection:committed", {
         revision: value.revision,
         active: richTextActiveElement(this.editor.ownerDocument),
@@ -2056,11 +2066,17 @@ export class RichTextSurface {
   }
 
   onSelectionChange(fn: (s: TextSelection | null) => void): Dispose {
-    return this.listen(document, "selectionchange", () => {
+    const offShared = this.sharedSelection.add(fn);
+    const off = this.listen(document, "selectionchange", () => {
+      if (this.sharedOwned) return;
       if (!this.editor.isConnected) return;
       if (!liveRangeWithin(this.root, this.editor)) return;
       fn(this.selection());
     });
+    return () => {
+      offShared();
+      off();
+    };
   }
 
   /** Every click inside the editor, carrying the embed under the pointer or

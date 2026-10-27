@@ -16,6 +16,7 @@ if (import.meta.main && process.argv[2] === "child") {
   const screenshot = process.argv[4];
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.yorenet.autoConnect", "0");
   storage.dispose();
   const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Anchors" });
   const settle = async (frames = 10) => {
@@ -123,8 +124,6 @@ if (import.meta.main && process.argv[2] === "child") {
     await desktop.closed.catch(() => {});
   }
   console.log("ANCHORS_OK");
-  // The relay belongs to the process, not this disposed desktop journey.
-  process.exit(0);
 } else {
   test.skipIf(!library || process.env.YORE_SKIA_GPU_TESTS !== "1")(
     "native windows minimize to their task button, and tray-resident ones to their tray icon",

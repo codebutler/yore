@@ -12,6 +12,7 @@ if (import.meta.main && process.argv[2] === "child") {
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
+  storage.local.set("yore.yorenet.autoConnect", "0");
   storage.dispose();
   const desktop = await startNativeDesktop({
     library: library!,
@@ -148,8 +149,6 @@ if (import.meta.main && process.argv[2] === "child") {
     sdl.close();
   }
   console.log("PREVIEWS_CLOSED");
-  // The relay belongs to the process, not this disposed desktop journey.
-  process.exit(0);
 } else {
   test.skipIf(!library || process.env.YORE_SKIA_GPU_TESTS !== "1")(
     "native live task previews follow docking, minimization and workspace ownership",

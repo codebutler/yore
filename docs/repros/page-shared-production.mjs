@@ -36,11 +36,13 @@ export async function finish(id) {
   const page = await entry(id);
   await page.driver.flushSave();
   const expected = "<p>Typed Original &amp; exact</p>";
+  const saved = decodeRichTextDocument(
+    (await files.readById(id)).body,
+    richTextDocumentPolicy(() => false),
+  );
   const checks = {
     typed: page.surface.getHtml() === expected,
-    saved:
-      decodeRichTextDocument((await files.readById(id)).body, richTextDocumentPolicy(() => false))
-        .html === expected,
+    saved: saved.source === "tree-v1" && saved.html === expected,
   };
   const count = page.surface.history().undo.length;
   for (let i = 0; i < count; i++) await page.surface.historyAction("undo");

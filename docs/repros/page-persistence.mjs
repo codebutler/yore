@@ -34,6 +34,7 @@ export async function probePersistence() {
   e.driver.scheduleSave();
   const editedClosed = await windows.closeWindow(e.win);
   const saved = await files.readById(record.id);
+  const decoded = decodeRichTextDocument(saved.body, richTextDocumentPolicy(() => false));
   await app.openFile({ path });
   e = entry();
   return {
@@ -41,8 +42,7 @@ export async function probePersistence() {
     closed,
     editedClosed,
     idPreserved: saved.id === record.id,
-    exactSaved:
-      decodeRichTextDocument(saved.body, richTextDocumentPolicy(() => false)).html === expected,
+    exactSaved: decoded.source === "tree-v1" && decoded.html === expected,
     reopened: e.surface.getHtml() === expected,
     body: saved.body,
   };

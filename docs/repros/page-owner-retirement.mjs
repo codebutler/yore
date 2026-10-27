@@ -23,10 +23,12 @@ export async function probeOwnerRetirement() {
   e.driver.focus();
   e.driver.scheduleSave();
   await e.driver.flushSave();
+  const saved = decodeRichTextDocument(
+    (await files.readById(e.id)).body,
+    richTextDocumentPolicy(() => false),
+  );
   return {
-    saved:
-      decodeRichTextDocument((await files.readById(e.id)).body, richTextDocumentPolicy(() => false))
-        .html === "<p>Retirement saves pending text.</p>",
+    saved: saved.source === "tree-v1" && saved.html === "<p>Retirement saves pending text.</p>",
     timerCleared: e.saveTimer === null,
     noWindows: apps.appWindows("page").length === 0,
     retiredCallsSafe: true,

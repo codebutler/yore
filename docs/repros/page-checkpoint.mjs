@@ -9,8 +9,13 @@ export async function probePageCheckpoint() {
   const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
   const { decodeRichTextDocument, richTextDocumentPolicy } =
     await import("../../sdk/gui/rich-text-codec.ts");
-  const savedHtml = async (id) =>
-    decodeRichTextDocument((await files.readById(id)).body, richTextDocumentPolicy(() => false)).html;
+  const savedHtml = async (id) => {
+    const decoded = decodeRichTextDocument(
+      (await files.readById(id)).body,
+      richTextDocumentPolicy(() => false),
+    );
+    return decoded.source === "tree-v1" ? decoded.html : null;
+  };
   const path = "/Home/Documents/Page checkpoint verification";
   const original = "<P>Original &amp; exact</P>";
   const record = await files.write(path, { type: "page", creator: "page", body: original });

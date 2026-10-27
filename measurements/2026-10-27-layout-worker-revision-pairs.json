@@ -1,0 +1,1755 @@
+{
+  "revisions": {
+    "old": "8f19a9225",
+    "main": "444c081f3"
+  },
+  "description": "Five 20-pair batches per revision, alternating old/current tab order, same Chrome session and exact script SHA1 e46250f38a6ae4874f82453ff785b55308a277d8; each tab had worker Glyphs plus a main-thread Glyphs control.",
+  "batches": {
+    "old": [
+      [
+        {
+          "arm": "baseline",
+          "delta": 2.485,
+          "presentDelta": -3.44
+        },
+        {
+          "arm": "baseline",
+          "delta": 67.96,
+          "presentDelta": 45.645
+        },
+        {
+          "arm": "baseline",
+          "delta": 3.45,
+          "presentDelta": 9.195
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.57,
+          "presentDelta": 2.72
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.8,
+          "presentDelta": 1.23
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.115,
+          "presentDelta": 6.745
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.38,
+          "presentDelta": 0.73
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.8,
+          "presentDelta": 2.71
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.905,
+          "presentDelta": 0.75
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.905,
+          "presentDelta": 1.735
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.795,
+          "presentDelta": -0.57
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.805,
+          "presentDelta": 2.98
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.22,
+          "presentDelta": 2.25
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.27,
+          "presentDelta": 0.975
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.04,
+          "presentDelta": -4.785
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.09,
+          "presentDelta": 5.65
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.005,
+          "presentDelta": -2.825
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.2,
+          "presentDelta": 6.47
+        },
+        {
+          "arm": "baseline",
+          "delta": -1.165,
+          "presentDelta": -2.17
+        },
+        {
+          "arm": "baseline",
+          "delta": 9.265,
+          "presentDelta": 3.135
+        }
+      ],
+      [
+        {
+          "arm": "baseline",
+          "delta": 2.195,
+          "presentDelta": 1.65
+        },
+        {
+          "arm": "baseline",
+          "delta": 35.04,
+          "presentDelta": 30.2
+        },
+        {
+          "arm": "baseline",
+          "delta": 3.27,
+          "presentDelta": 1.91
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.185,
+          "presentDelta": 7.92
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.315,
+          "presentDelta": 2.45
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.385,
+          "presentDelta": 2.945
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.64,
+          "presentDelta": 2.295
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.94,
+          "presentDelta": 1.625
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.56,
+          "presentDelta": -0.325
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.06,
+          "presentDelta": 0.525
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.94,
+          "presentDelta": 2.99
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.97,
+          "presentDelta": 3.57
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.845,
+          "presentDelta": 2.46
+        },
+        {
+          "arm": "baseline",
+          "delta": 9.5,
+          "presentDelta": 4.045
+        },
+        {
+          "arm": "baseline",
+          "delta": -1.015,
+          "presentDelta": -7.72
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.6,
+          "presentDelta": 3.025
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.505,
+          "presentDelta": 0.605
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.72,
+          "presentDelta": 0.37
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.835,
+          "presentDelta": -3.59
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.675,
+          "presentDelta": 7.24
+        }
+      ],
+      [
+        {
+          "arm": "baseline",
+          "delta": 2.065,
+          "presentDelta": 3.785
+        },
+        {
+          "arm": "baseline",
+          "delta": 63.17,
+          "presentDelta": 62.62
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.215,
+          "presentDelta": 1.92
+        },
+        {
+          "arm": "baseline",
+          "delta": 33.975,
+          "presentDelta": 32.775
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.56,
+          "presentDelta": -0.23
+        },
+        {
+          "arm": "baseline",
+          "delta": 33.14,
+          "presentDelta": 34.4
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.385,
+          "presentDelta": 0.005
+        },
+        {
+          "arm": "baseline",
+          "delta": 66.73,
+          "presentDelta": 49.81
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.64,
+          "presentDelta": 1.305
+        },
+        {
+          "arm": "baseline",
+          "delta": 10.51,
+          "presentDelta": 10.645
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.58,
+          "presentDelta": 0.085
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.99,
+          "presentDelta": 1.785
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.09,
+          "presentDelta": -1.455
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.86,
+          "presentDelta": 1.165
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.375,
+          "presentDelta": 1.565
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.69,
+          "presentDelta": 4.025
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.26,
+          "presentDelta": 0.895
+        },
+        {
+          "arm": "baseline",
+          "delta": 12.55,
+          "presentDelta": 15.365
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.055,
+          "presentDelta": 2.72
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.925,
+          "presentDelta": 7.56
+        }
+      ],
+      [
+        {
+          "arm": "baseline",
+          "delta": 3.735,
+          "presentDelta": -2.8
+        },
+        {
+          "arm": "baseline",
+          "delta": 73.45,
+          "presentDelta": 50.01
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.53,
+          "presentDelta": 0.475
+        },
+        {
+          "arm": "baseline",
+          "delta": 71.075,
+          "presentDelta": 54.175
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.49,
+          "presentDelta": 0.7
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.805,
+          "presentDelta": 3.835
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.16,
+          "presentDelta": -2.655
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.695,
+          "presentDelta": 7.07
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.25,
+          "presentDelta": 0.095
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.41,
+          "presentDelta": 1.615
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.745,
+          "presentDelta": 0.74
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.78,
+          "presentDelta": 2.435
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.03,
+          "presentDelta": -0.76
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.27,
+          "presentDelta": 3.31
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.57,
+          "presentDelta": 0.27
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.58,
+          "presentDelta": 1.41
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.985,
+          "presentDelta": -3.875
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.935,
+          "presentDelta": 11.64
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.175,
+          "presentDelta": 0.735
+        },
+        {
+          "arm": "baseline",
+          "delta": 9.73,
+          "presentDelta": 4.5
+        }
+      ],
+      [
+        {
+          "arm": "baseline",
+          "delta": 0.445,
+          "presentDelta": 8.05
+        },
+        {
+          "arm": "baseline",
+          "delta": 66.79,
+          "presentDelta": 50.185
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.18,
+          "presentDelta": 0.285
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.84,
+          "presentDelta": 2.08
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.185,
+          "presentDelta": -2.775
+        },
+        {
+          "arm": "baseline",
+          "delta": 13.235,
+          "presentDelta": 15.91
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.985,
+          "presentDelta": -0.73
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.915,
+          "presentDelta": 6.665
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.195,
+          "presentDelta": -4.975
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.185,
+          "presentDelta": 8.275
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.28,
+          "presentDelta": -0.685
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.33,
+          "presentDelta": 4.075
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.66,
+          "presentDelta": 2.375
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.91,
+          "presentDelta": 1.95
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.075,
+          "presentDelta": 1.4
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.225,
+          "presentDelta": 2.99
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.695,
+          "presentDelta": 1.86
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.28,
+          "presentDelta": 0.52
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.565,
+          "presentDelta": 1.245
+        },
+        {
+          "arm": "baseline",
+          "delta": 5.67,
+          "presentDelta": -0.81
+        }
+      ]
+    ],
+    "main": [
+      [
+        {
+          "arm": "baseline",
+          "delta": 2.56,
+          "presentDelta": 11.635
+        },
+        {
+          "arm": "baseline",
+          "delta": 34.74,
+          "presentDelta": 32.18
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.225,
+          "presentDelta": -1.715
+        },
+        {
+          "arm": "baseline",
+          "delta": 71.58,
+          "presentDelta": 52.435
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.74,
+          "presentDelta": -1.465
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.66,
+          "presentDelta": 2.03
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.91,
+          "presentDelta": 5.03
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.245,
+          "presentDelta": 3.11
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.015,
+          "presentDelta": 0.195
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.37,
+          "presentDelta": 2.235
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.155,
+          "presentDelta": 1.295
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.43,
+          "presentDelta": 2.98
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.43,
+          "presentDelta": 0.095
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.43,
+          "presentDelta": -0.385
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.86,
+          "presentDelta": 0.66
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.365,
+          "presentDelta": 1.61
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.235,
+          "presentDelta": -1.015
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.89,
+          "presentDelta": 2.9
+        },
+        {
+          "arm": "baseline",
+          "delta": 3.595,
+          "presentDelta": 1.1
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.445,
+          "presentDelta": 5.49
+        }
+      ],
+      [
+        {
+          "arm": "baseline",
+          "delta": -6.84,
+          "presentDelta": -15.01
+        },
+        {
+          "arm": "baseline",
+          "delta": 32.29,
+          "presentDelta": 32.525
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.875,
+          "presentDelta": -0.105
+        },
+        {
+          "arm": "baseline",
+          "delta": 69.775,
+          "presentDelta": 51.72
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.22,
+          "presentDelta": -2.19
+        },
+        {
+          "arm": "baseline",
+          "delta": 13.12,
+          "presentDelta": 15.17
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.655,
+          "presentDelta": 2.84
+        },
+        {
+          "arm": "baseline",
+          "delta": 9.14,
+          "presentDelta": 3.01
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.385,
+          "presentDelta": 2.47
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.855,
+          "presentDelta": 2.68
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.35,
+          "presentDelta": -1.46
+        },
+        {
+          "arm": "baseline",
+          "delta": 4.655,
+          "presentDelta": -2.36
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.695,
+          "presentDelta": -1.18
+        },
+        {
+          "arm": "baseline",
+          "delta": 10.695,
+          "presentDelta": 4.425
+        },
+        {
+          "arm": "baseline",
+          "delta": 3.33,
+          "presentDelta": -1.04
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.5,
+          "presentDelta": 7.23
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.01,
+          "presentDelta": 1.42
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.9,
+          "presentDelta": 7.21
+        },
+        {
+          "arm": "baseline",
+          "delta": -1.43,
+          "presentDelta": -3.345
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.52,
+          "presentDelta": 2.04
+        }
+      ],
+      [
+        {
+          "arm": "baseline",
+          "delta": 0.375,
+          "presentDelta": 5.18
+        },
+        {
+          "arm": "baseline",
+          "delta": 34,
+          "presentDelta": 33.995
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.485,
+          "presentDelta": -1.865
+        },
+        {
+          "arm": "baseline",
+          "delta": 35.51,
+          "presentDelta": 35.435
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.62,
+          "presentDelta": 4.41
+        },
+        {
+          "arm": "baseline",
+          "delta": 9.925,
+          "presentDelta": 4.71
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.4,
+          "presentDelta": 1.88
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.37,
+          "presentDelta": 3.97
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.54,
+          "presentDelta": -0.345
+        },
+        {
+          "arm": "baseline",
+          "delta": 5.34,
+          "presentDelta": 3.345
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.255,
+          "presentDelta": -0.78
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.825,
+          "presentDelta": 1.165
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.74,
+          "presentDelta": 0.775
+        },
+        {
+          "arm": "baseline",
+          "delta": 5.77,
+          "presentDelta": -1.855
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.83,
+          "presentDelta": -3.59
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.455,
+          "presentDelta": 8.875
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.425,
+          "presentDelta": 1.255
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.91,
+          "presentDelta": 3.11
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.495,
+          "presentDelta": -0.34
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.035,
+          "presentDelta": 6.31
+        }
+      ],
+      [
+        {
+          "arm": "baseline",
+          "delta": 0.005,
+          "presentDelta": -2.55
+        },
+        {
+          "arm": "baseline",
+          "delta": 68.045,
+          "presentDelta": 51.77
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.67,
+          "presentDelta": 0.935
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.465,
+          "presentDelta": -0.11
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.37,
+          "presentDelta": -2.53
+        },
+        {
+          "arm": "baseline",
+          "delta": 5.005,
+          "presentDelta": 4.66
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.44,
+          "presentDelta": -0.16
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.78,
+          "presentDelta": 3.505
+        },
+        {
+          "arm": "baseline",
+          "delta": 4.22,
+          "presentDelta": 11.415
+        },
+        {
+          "arm": "baseline",
+          "delta": 9.245,
+          "presentDelta": 2.065
+        },
+        {
+          "arm": "baseline",
+          "delta": 3.85,
+          "presentDelta": 3.79
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.165,
+          "presentDelta": 1.28
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.015,
+          "presentDelta": 0.165
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.135,
+          "presentDelta": 1.645
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.205,
+          "presentDelta": -0.755
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.875,
+          "presentDelta": -0.795
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.155,
+          "presentDelta": 1.41
+        },
+        {
+          "arm": "baseline",
+          "delta": 9.2,
+          "presentDelta": 4.36
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.265,
+          "presentDelta": 1.53
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.615,
+          "presentDelta": 2.63
+        }
+      ],
+      [
+        {
+          "arm": "baseline",
+          "delta": 1.26,
+          "presentDelta": 10.92
+        },
+        {
+          "arm": "baseline",
+          "delta": 70.835,
+          "presentDelta": 49.95
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.235,
+          "presentDelta": -1.8
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.96,
+          "presentDelta": -1.45
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.255,
+          "presentDelta": -4.365
+        },
+        {
+          "arm": "baseline",
+          "delta": 5.21,
+          "presentDelta": 4.24
+        },
+        {
+          "arm": "baseline",
+          "delta": -0.07,
+          "presentDelta": 1.025
+        },
+        {
+          "arm": "baseline",
+          "delta": 8.15,
+          "presentDelta": 1.97
+        },
+        {
+          "arm": "baseline",
+          "delta": 3.895,
+          "presentDelta": 2.94
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.825,
+          "presentDelta": 2.155
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.225,
+          "presentDelta": 0.125
+        },
+        {
+          "arm": "baseline",
+          "delta": 11.9,
+          "presentDelta": 8.16
+        },
+        {
+          "arm": "baseline",
+          "delta": 1.32,
+          "presentDelta": -0.065
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.135,
+          "presentDelta": -0.18
+        },
+        {
+          "arm": "baseline",
+          "delta": 0.445,
+          "presentDelta": -2.72
+        },
+        {
+          "arm": "baseline",
+          "delta": 6.94,
+          "presentDelta": 0.55
+        },
+        {
+          "arm": "baseline",
+          "delta": 2.03,
+          "presentDelta": 2.015
+        },
+        {
+          "arm": "baseline",
+          "delta": 11.045,
+          "presentDelta": 5.135
+        },
+        {
+          "arm": "baseline",
+          "delta": 3.27,
+          "presentDelta": 3.775
+        },
+        {
+          "arm": "baseline",
+          "delta": 7.395,
+          "presentDelta": 1.61
+        }
+      ]
+    ]
+  },
+  "load1m": [
+    {
+      "time": 1793136883.7185469,
+      "load": 9.759765625
+    },
+    {
+      "time": 1793136884.727309,
+      "load": 9.759765625
+    },
+    {
+      "time": 1793136885.73504,
+      "load": 10.41943359375
+    },
+    {
+      "time": 1793136886.7459462,
+      "load": 10.41943359375
+    },
+    {
+      "time": 1793136887.7502332,
+      "load": 10.41943359375
+    },
+    {
+      "time": 1793136888.7507782,
+      "load": 10.41943359375
+    },
+    {
+      "time": 1793136889.759874,
+      "load": 10.41943359375
+    },
+    {
+      "time": 1793136890.770006,
+      "load": 10.2255859375
+    },
+    {
+      "time": 1793136891.7801359,
+      "load": 10.2255859375
+    },
+    {
+      "time": 1793136892.78212,
+      "load": 10.2255859375
+    },
+    {
+      "time": 1793136893.783054,
+      "load": 10.2255859375
+    },
+    {
+      "time": 1793136894.785409,
+      "load": 10.2255859375
+    },
+    {
+      "time": 1793136895.789417,
+      "load": 9.72705078125
+    },
+    {
+      "time": 1793136896.799685,
+      "load": 9.72705078125
+    },
+    {
+      "time": 1793136897.804062,
+      "load": 9.72705078125
+    },
+    {
+      "time": 1793136898.807402,
+      "load": 9.72705078125
+    },
+    {
+      "time": 1793136899.814122,
+      "load": 9.72705078125
+    },
+    {
+      "time": 1793136900.8242922,
+      "load": 9.66845703125
+    },
+    {
+      "time": 1793136901.833389,
+      "load": 9.66845703125
+    },
+    {
+      "time": 1793136902.835396,
+      "load": 9.66845703125
+    },
+    {
+      "time": 1793136903.8400052,
+      "load": 9.66845703125
+    },
+    {
+      "time": 1793136904.8423529,
+      "load": 9.69482421875
+    },
+    {
+      "time": 1793136905.84929,
+      "load": 9.69482421875
+    },
+    {
+      "time": 1793136906.8594291,
+      "load": 9.69482421875
+    },
+    {
+      "time": 1793136907.8692899,
+      "load": 9.69482421875
+    },
+    {
+      "time": 1793136908.871041,
+      "load": 9.69482421875
+    },
+    {
+      "time": 1793136909.872681,
+      "load": 9.71923828125
+    },
+    {
+      "time": 1793136910.873161,
+      "load": 9.71923828125
+    },
+    {
+      "time": 1793136911.875324,
+      "load": 9.71923828125
+    },
+    {
+      "time": 1793136912.88548,
+      "load": 9.71923828125
+    },
+    {
+      "time": 1793136913.885817,
+      "load": 9.71923828125
+    },
+    {
+      "time": 1793136914.886234,
+      "load": 9.42138671875
+    },
+    {
+      "time": 1793136915.8904371,
+      "load": 9.42138671875
+    },
+    {
+      "time": 1793136916.9005928,
+      "load": 9.42138671875
+    },
+    {
+      "time": 1793136917.903297,
+      "load": 9.42138671875
+    },
+    {
+      "time": 1793136918.9104488,
+      "load": 9.42138671875
+    },
+    {
+      "time": 1793136919.913283,
+      "load": 9.14697265625
+    },
+    {
+      "time": 1793136920.921046,
+      "load": 9.14697265625
+    },
+    {
+      "time": 1793136921.929921,
+      "load": 9.14697265625
+    },
+    {
+      "time": 1793136922.940144,
+      "load": 9.14697265625
+    },
+    {
+      "time": 1793136923.950318,
+      "load": 9.14697265625
+    },
+    {
+      "time": 1793136924.960384,
+      "load": 9.0546875
+    },
+    {
+      "time": 1793136925.961278,
+      "load": 9.0546875
+    },
+    {
+      "time": 1793136926.971442,
+      "load": 9.0546875
+    },
+    {
+      "time": 1793136927.981791,
+      "load": 9.0546875
+    },
+    {
+      "time": 1793136928.988889,
+      "load": 9.0546875
+    },
+    {
+      "time": 1793136929.993553,
+      "load": 8.89013671875
+    },
+    {
+      "time": 1793136930.9973261,
+      "load": 8.89013671875
+    },
+    {
+      "time": 1793136932.007469,
+      "load": 8.89013671875
+    },
+    {
+      "time": 1793136933.017637,
+      "load": 8.89013671875
+    },
+    {
+      "time": 1793136934.0267441,
+      "load": 8.89013671875
+    },
+    {
+      "time": 1793136935.035582,
+      "load": 8.33837890625
+    },
+    {
+      "time": 1793136936.035754,
+      "load": 8.33837890625
+    },
+    {
+      "time": 1793136937.036124,
+      "load": 8.33837890625
+    },
+    {
+      "time": 1793136938.046311,
+      "load": 8.33837890625
+    },
+    {
+      "time": 1793136939.0578592,
+      "load": 8.33837890625
+    },
+    {
+      "time": 1793136940.0594409,
+      "load": 7.91064453125
+    },
+    {
+      "time": 1793136941.060431,
+      "load": 7.91064453125
+    },
+    {
+      "time": 1793136942.068678,
+      "load": 7.91064453125
+    },
+    {
+      "time": 1793136943.076295,
+      "load": 7.91064453125
+    },
+    {
+      "time": 1793136944.086438,
+      "load": 7.91064453125
+    },
+    {
+      "time": 1793136945.096569,
+      "load": 7.75732421875
+    },
+    {
+      "time": 1793136946.098242,
+      "load": 7.75732421875
+    },
+    {
+      "time": 1793136947.103314,
+      "load": 7.75732421875
+    },
+    {
+      "time": 1793136948.110472,
+      "load": 7.75732421875
+    },
+    {
+      "time": 1793136949.1169112,
+      "load": 7.75732421875
+    },
+    {
+      "time": 1793136950.1186051,
+      "load": 9.8583984375
+    },
+    {
+      "time": 1793136951.1242082,
+      "load": 9.8583984375
+    },
+    {
+      "time": 1793136952.1285682,
+      "load": 9.8583984375
+    },
+    {
+      "time": 1793136953.131998,
+      "load": 9.8583984375
+    },
+    {
+      "time": 1793136954.142119,
+      "load": 9.8583984375
+    },
+    {
+      "time": 1793136955.150572,
+      "load": 9.30908203125
+    },
+    {
+      "time": 1793136956.1513128,
+      "load": 9.30908203125
+    },
+    {
+      "time": 1793136957.153625,
+      "load": 9.30908203125
+    },
+    {
+      "time": 1793136958.163746,
+      "load": 9.30908203125
+    },
+    {
+      "time": 1793136959.167042,
+      "load": 9.30908203125
+    },
+    {
+      "time": 1793136960.16838,
+      "load": 9.2041015625
+    },
+    {
+      "time": 1793136961.178496,
+      "load": 9.2041015625
+    },
+    {
+      "time": 1793136962.181213,
+      "load": 9.2041015625
+    },
+    {
+      "time": 1793136963.191353,
+      "load": 9.2041015625
+    },
+    {
+      "time": 1793136964.2006888,
+      "load": 9.2041015625
+    },
+    {
+      "time": 1793136965.204343,
+      "load": 9.02734375
+    },
+    {
+      "time": 1793136966.206192,
+      "load": 9.02734375
+    },
+    {
+      "time": 1793136967.210305,
+      "load": 9.02734375
+    },
+    {
+      "time": 1793136968.220435,
+      "load": 9.02734375
+    },
+    {
+      "time": 1793136969.2238238,
+      "load": 9.02734375
+    },
+    {
+      "time": 1793136970.234096,
+      "load": 8.62451171875
+    },
+    {
+      "time": 1793136971.24342,
+      "load": 8.62451171875
+    },
+    {
+      "time": 1793136972.24404,
+      "load": 8.62451171875
+    },
+    {
+      "time": 1793136973.249705,
+      "load": 8.62451171875
+    },
+    {
+      "time": 1793136974.2580101,
+      "load": 8.62451171875
+    },
+    {
+      "time": 1793136975.266895,
+      "load": 8.25390625
+    },
+    {
+      "time": 1793136976.2672021,
+      "load": 8.25390625
+    },
+    {
+      "time": 1793136977.2681239,
+      "load": 8.25390625
+    },
+    {
+      "time": 1793136978.27823,
+      "load": 8.25390625
+    },
+    {
+      "time": 1793136979.2828312,
+      "load": 8.25390625
+    },
+    {
+      "time": 1793136980.2929559,
+      "load": 7.6728515625
+    },
+    {
+      "time": 1793136981.30027,
+      "load": 7.6728515625
+    },
+    {
+      "time": 1793136982.310433,
+      "load": 7.6728515625
+    },
+    {
+      "time": 1793136983.312958,
+      "load": 7.6728515625
+    },
+    {
+      "time": 1793136984.315876,
+      "load": 7.6728515625
+    },
+    {
+      "time": 1793136985.325974,
+      "load": 7.45849609375
+    },
+    {
+      "time": 1793136986.33122,
+      "load": 7.45849609375
+    },
+    {
+      "time": 1793136987.336255,
+      "load": 7.45849609375
+    },
+    {
+      "time": 1793136988.343651,
+      "load": 7.45849609375
+    },
+    {
+      "time": 1793136989.35384,
+      "load": 7.45849609375
+    },
+    {
+      "time": 1793136990.36399,
+      "load": 8.06201171875
+    },
+    {
+      "time": 1793136991.365152,
+      "load": 8.06201171875
+    },
+    {
+      "time": 1793136992.368685,
+      "load": 8.06201171875
+    },
+    {
+      "time": 1793136993.3713548,
+      "load": 8.06201171875
+    },
+    {
+      "time": 1793136994.3814669,
+      "load": 8.06201171875
+    },
+    {
+      "time": 1793136995.386231,
+      "load": 7.81640625
+    },
+    {
+      "time": 1793136996.39136,
+      "load": 7.81640625
+    },
+    {
+      "time": 1793136997.4014971,
+      "load": 7.81640625
+    },
+    {
+      "time": 1793136998.4064078,
+      "load": 7.81640625
+    },
+    {
+      "time": 1793136999.416578,
+      "load": 7.81640625
+    },
+    {
+      "time": 1793137000.426749,
+      "load": 7.4306640625
+    },
+    {
+      "time": 1793137001.4279501,
+      "load": 7.4306640625
+    },
+    {
+      "time": 1793137002.435976,
+      "load": 7.4306640625
+    },
+    {
+      "time": 1793137003.436278,
+      "load": 7.4306640625
+    },
+    {
+      "time": 1793137004.44089,
+      "load": 7.4306640625
+    },
+    {
+      "time": 1793137005.47072,
+      "load": 7.31591796875
+    },
+    {
+      "time": 1793137006.4808462,
+      "load": 7.31591796875
+    },
+    {
+      "time": 1793137007.487608,
+      "load": 7.31591796875
+    },
+    {
+      "time": 1793137008.488317,
+      "load": 7.31591796875
+    },
+    {
+      "time": 1793137009.4974148,
+      "load": 7.31591796875
+    },
+    {
+      "time": 1793137010.507618,
+      "load": 6.97021484375
+    },
+    {
+      "time": 1793137011.508636,
+      "load": 6.97021484375
+    },
+    {
+      "time": 1793137012.518752,
+      "load": 6.97021484375
+    },
+    {
+      "time": 1793137013.519972,
+      "load": 6.97021484375
+    },
+    {
+      "time": 1793137014.525938,
+      "load": 6.97021484375
+    },
+    {
+      "time": 1793137015.5356119,
+      "load": 7.29248046875
+    },
+    {
+      "time": 1793137016.540143,
+      "load": 7.29248046875
+    },
+    {
+      "time": 1793137017.5424268,
+      "load": 7.29248046875
+    },
+    {
+      "time": 1793137018.545138,
+      "load": 7.29248046875
+    },
+    {
+      "time": 1793137019.5531368,
+      "load": 7.29248046875
+    },
+    {
+      "time": 1793137020.563162,
+      "load": 7.58935546875
+    },
+    {
+      "time": 1793137021.5648682,
+      "load": 7.58935546875
+    },
+    {
+      "time": 1793137022.570287,
+      "load": 7.58935546875
+    },
+    {
+      "time": 1793137023.5711071,
+      "load": 7.58935546875
+    },
+    {
+      "time": 1793137024.5812201,
+      "load": 7.58935546875
+    },
+    {
+      "time": 1793137025.5896,
+      "load": 7.2216796875
+    },
+    {
+      "time": 1793137026.5901382,
+      "load": 7.2216796875
+    },
+    {
+      "time": 1793137027.601716,
+      "load": 7.2216796875
+    },
+    {
+      "time": 1793137028.6083899,
+      "load": 7.2216796875
+    },
+    {
+      "time": 1793137029.615243,
+      "load": 7.2216796875
+    },
+    {
+      "time": 1793137030.619827,
+      "load": 6.96337890625
+    },
+    {
+      "time": 1793137031.628404,
+      "load": 6.96337890625
+    },
+    {
+      "time": 1793137032.630375,
+      "load": 6.96337890625
+    },
+    {
+      "time": 1793137033.640533,
+      "load": 6.96337890625
+    },
+    {
+      "time": 1793137034.6416152,
+      "load": 6.96337890625
+    },
+    {
+      "time": 1793137035.649385,
+      "load": 7.04638671875
+    },
+    {
+      "time": 1793137036.659554,
+      "load": 7.04638671875
+    },
+    {
+      "time": 1793137037.661223,
+      "load": 7.04638671875
+    },
+    {
+      "time": 1793137038.663075,
+      "load": 7.04638671875
+    },
+    {
+      "time": 1793137039.668635,
+      "load": 7.04638671875
+    },
+    {
+      "time": 1793137040.671841,
+      "load": 6.88232421875
+    },
+    {
+      "time": 1793137041.681456,
+      "load": 6.88232421875
+    },
+    {
+      "time": 1793137042.683716,
+      "load": 6.88232421875
+    },
+    {
+      "time": 1793137043.693852,
+      "load": 6.88232421875
+    },
+    {
+      "time": 1793137044.6973171,
+      "load": 6.88232421875
+    },
+    {
+      "time": 1793137045.704433,
+      "load": 6.7314453125
+    },
+    {
+      "time": 1793137046.714636,
+      "load": 6.7314453125
+    },
+    {
+      "time": 1793137047.724488,
+      "load": 6.7314453125
+    },
+    {
+      "time": 1793137048.726824,
+      "load": 6.7314453125
+    },
+    {
+      "time": 1793137049.7298949,
+      "load": 6.7314453125
+    },
+    {
+      "time": 1793137050.731801,
+      "load": 6.5126953125
+    },
+    {
+      "time": 1793137051.7419572,
+      "load": 6.5126953125
+    },
+    {
+      "time": 1793137052.742283,
+      "load": 6.5126953125
+    },
+    {
+      "time": 1793137053.75247,
+      "load": 6.5126953125
+    },
+    {
+      "time": 1793137054.7579908,
+      "load": 6.5126953125
+    },
+    {
+      "time": 1793137055.766049,
+      "load": 6.15087890625
+    },
+    {
+      "time": 1793137056.7710028,
+      "load": 6.15087890625
+    },
+    {
+      "time": 1793137057.772911,
+      "load": 6.15087890625
+    },
+    {
+      "time": 1793137058.8197381,
+      "load": 6.15087890625
+    },
+    {
+      "time": 1793137059.827845,
+      "load": 6.15087890625
+    },
+    {
+      "time": 1793137060.836134,
+      "load": 9.181640625
+    },
+    {
+      "time": 1793137061.846247,
+      "load": 9.181640625
+    },
+    {
+      "time": 1793137062.8549209,
+      "load": 9.181640625
+    },
+    {
+      "time": 1793137063.864652,
+      "load": 9.181640625
+    }
+  ]
+}

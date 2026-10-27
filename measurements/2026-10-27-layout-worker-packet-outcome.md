@@ -1,5 +1,7 @@
 # Layout-worker result transport: experiment outcome
 
+**Correction (revision check):** The +46.71 / +122.85 ms “object” click→present baseline below was a cold-run transient, not a current-main regression. A warmed rerun on the same experiment branch measured +1.11 / +9.23 ms, and a matched 100-pair old/current-main check found no regression. See `2026-10-27-layout-worker-revision-check.md`. The decision to leave packing unmerged stands: it did not produce a repeatable p95 win.
+
 Branch: `experiment/layout-worker-packed-results-20261027`, based on `origin/main` at `3f715022f`. This is an experiment, not a proposed production change. The code packs large layout results into transferred `Int32Array` node IDs and viewport IDs, `Float64Array` rects/transforms, and a UTF-8 plain-state sidecar. Main stores packet references and decodes a node when first read. Results below 64 changed nodes remain on the existing object protocol. The page-global `__layoutPackedResults` switch allowed per-click interleaving; it is experiment-only.
 
 ## What the worker already sends

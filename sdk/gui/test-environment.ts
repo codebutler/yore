@@ -2,12 +2,7 @@ import type {
   WindowFrameAuthoredGeometry,
   WindowFrameLength,
 } from "../platform/renderer/window-frame-contract.ts";
-import { RecordingRenderer } from "./widget-kernel.ts";
-import { UiEnvironment } from "../platform/ui-environment.ts";
-import { ManualUiScheduler } from "../platform/ui-scheduler.ts";
-import { UiKeyboard } from "../platform/ui-keyboard.ts";
-import { themePalette } from "../platform/theme-palette.ts";
-import { widgetKernel } from "./internal/widget-kernel-access.ts";
+import { screenlessEnvironment } from "./internal/sandbox-environment.ts";
 import {
   attachHostServices,
   memoryWidgetState,
@@ -77,41 +72,14 @@ export function recordingEnvironment(
   reducedMotion = true,
   options: RecordingEnvironmentOptions = {},
 ) {
-  const renderer = new RecordingRenderer();
-  const scheduler = new ManualUiScheduler();
-  const keyboard = new UiKeyboard();
-  /** Every href a widget opened through the environment, in order. */
-  const links: string[] = [];
-  const environment = new UiEnvironment(
-    {
-      geometry: { read: () => ({ width, height: 240, scale: 1 }), subscribe: () => () => {} },
-      preferences: {
-        read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion }),
-        subscribe: () => () => {},
-      },
-      scheduler,
-      keyboard,
-      assets: {
-        read: async () => {
-          throw new Error("No recording host assets");
-        },
-      },
-      fonts: { ready: async () => {} },
-      links: { open: (href) => links.push(href) },
-    },
-    (root, owner, options) => widgetKernel(root).mount(renderer, "recording", owner, options),
-    () => {
-      scheduler.dispose();
-      keyboard.dispose();
-    },
-  );
+  const made = screenlessEnvironment(width, reducedMotion);
   const windows = recordingWindowHost();
   const host =
     options.host === undefined
       ? { windows: windows.host, widgetState: memoryWidgetState() }
       : options.host;
-  if (host) attachHostServices(environment, host);
-  return { environment, renderer, scheduler, keyboard, links, windows };
+  if (host) attachHostServices(made.environment, host);
+  return { ...made, windows };
 }
 
 /** Recording host with explicit window geometry for lifecycle/composition tests.

@@ -15,6 +15,7 @@ import { addControl, blankForm, setBind, setCode, type FormDoc } from "./form-mo
 import { blankProject, parseProject, replaceForm, type ProjectDoc } from "./project-model.ts";
 import { createFakes } from "./testing/fakes.ts";
 import { wireByName } from "./test-wiring.ts";
+import { installSpiedDesktop } from "./testing/spied-desktop.ts";
 
 const FORM_CODE = `import "gui/form" for Form
 class Form1 is Form {
@@ -334,6 +335,20 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
     } finally {
       undo();
       host.environment.dispose();
+    }
+  });
+
+  test("Calc previews in the preview's own environment, the desktop untouched", async () => {
+    const desktop = installSpiedDesktop();
+    try {
+      const calc = parseProject(readFileSync("apps/calc/calc.wap", "utf8"));
+      const out = await previewBoundValues(calc, "CalcForm", {});
+      expect(out.error).toBeUndefined();
+      expect(out.values.get("c_resulttext")).toEqual({ text: "0" });
+      expect(desktop.touched()).toEqual([]);
+      expect(desktop.renderer.mounts).toEqual([]);
+    } finally {
+      desktop.dispose();
     }
   });
 

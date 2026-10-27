@@ -78,6 +78,7 @@ import { createFakes, DEFAULT_RANDOM_SEED, type Fakes } from "./fakes.ts";
 import { createFormDriver, createWindowDriver } from "./form-driver.ts";
 import { startProgramHost, type ProgramDebug, type ProgramHost } from "./program-host.ts";
 import { ProgramFailure } from "./program-failure.ts";
+import { runSandbox } from "./sandbox.ts";
 import { createRasterizer, type Rasterizer } from "../../../platform/drawing/raster.ts";
 import { checkSnapshotName, matchSnapshot, type SnapshotStore } from "./snapshots.ts";
 import {
@@ -310,6 +311,9 @@ let sharedRaster: Rasterizer | null = null;
 /** One test's TestingContext and what it booted. */
 interface TestScope {
   readonly context: TestingContext;
+  /** The test's own UI environment (testing/sandbox.ts): what the test VM
+   *  shows and keeps while it runs. The program it boots has its own. */
+  readonly environment: ReturnType<typeof runSandbox>;
   /** The snapshots it took that were new or different, in order. */
   readonly snapshots: readonly SnapshotEntry[];
   /** End the program it booted (or is booting); idempotent. */
@@ -515,6 +519,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     // The desktop services both VMs see, once per file: the test VM binds
     // them once; each test resets them.
     const fakes = createFakes({ strictDialogs: true, strictHttp: true, standIns: true });
+    // The UI environment the file's top level shows things in; each test
+    // has its own (`TestScope.environment`). Never the page's desktop.
+    const fileSandbox = runSandbox(fakes.files);
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
@@ -548,6 +555,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         ],
         // A test reaches no desktop service the fakes do not stand in for.
         refuseUnfaked: "desktop",
+        // What it shows (a window, a popover) and what its widgets keep or
+        // read is the running test's own environment's.
+        caller: () => ({ environment: (active?.environment ?? fileSandbox).environment }),
       },
       write: (text) => {
         capturing?.write("test", text);
@@ -614,6 +624,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           control.end();
         },
       },
+    }).catch((e: unknown) => {
+      fileSandbox.environment.dispose();
+      throw e;
     });
     if (opts.debug) {
       vm.debugger?.setBreakpoints(breakpoints.get(file.id) ?? []);
@@ -906,6 +919,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       stoppedAt = null;
       // Not awaited: the next file need not wait for this thread to exit.
       vm.dispose().catch(() => {});
+      fileSandbox.environment.dispose();
     }
   }
 
@@ -922,6 +936,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     // still booting too (its start rejects), so nothing it put in place —
     // its VM, its timer host, its UI environment — outlives the test.
     const lifetime = new AbortController();
+    const environment = runSandbox(fakes.files);
     // A terminal project's Main.run() runs attached to the fakes' terminal
     // (TestRun.terminal); it shows no form, so TestRun.start() refuses it.
     const terminalProject = opts.project.project.app.kind === "terminal";
@@ -1058,6 +1073,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     };
     return {
       context,
+      environment,
       snapshots,
       setBreakpoints(byUnit) {
         // From its debugger's start on (before any of its code runs);
@@ -1069,7 +1085,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         // Ended either way: a running program is disposed by the abort, a
         // booting one tears down at its next step. Waited for (bounded), so
         // the next test starts on a clean desktop.
-        return (disposing ??= booting ? ended(booting) : Promise.resolve());
+        return (disposing ??= (booting ? ended(booting) : Promise.resolve()).then(() =>
+          environment.environment.dispose(),
+        ));
       },
     };
   }

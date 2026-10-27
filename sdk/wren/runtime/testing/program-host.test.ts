@@ -8,6 +8,8 @@ import { Button } from "../../../gui/toolkit.ts";
 import { Window } from "../../../gui/internal/widgets/window.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../../system/environment/internal/ui-environment.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { installSpiedDesktop } from "./spied-desktop.ts";
 
 // `go_Click` / `Form_Click` are wired by name (test-wiring.ts), as the
 // runtime's own tests do.
@@ -233,6 +235,62 @@ class Form1 is Form {
     } finally {
       uninstall();
       desktop.environment.dispose();
+    }
+  });
+
+  test("its forms and windows are mounted in its sandbox: the fake's files, never the desktop", async () => {
+    const desktop = installSpiedDesktop();
+    try {
+      const withButton = addControl(blankProject().forms[0]!.doc, "Button", {
+        rect: { x: 10, y: 10, width: 80, height: 24 },
+        name: "go",
+      }).doc;
+      const p = wireByName(
+        replaceForm(
+          blankProject(),
+          "f_1",
+          setCode(
+            withButton,
+            `import "gui/form" for Form
+import "gui/toolkit" for Window, SplitView, Box
+import "gui/pictures" for Image
+import "gui/lists" for FileList
+class Form1 is Form {
+  Form_Click() {
+    var split = SplitView.new(Box.new(), Box.new(), {"persistKey": "probe", "persistShown": true})
+    var list = FileList.new("/Home/Documents")
+    Window.new().title("Mine").children([split, list, Image.new().file("/Home/Documents/a.png")]).show()
+    split.showB(false)
+  }
+}
+`,
+          ),
+        ),
+      );
+      const host = await startProgramHost(p, {
+        files: new Map([["/Home/Documents/a.png", "PNG"]]),
+      });
+      // The form's controls are in the sandbox: they have its services.
+      const control = widgetKernel(host.widget("go"));
+      expect(control.hostServices?.files).toBeDefined();
+      expect(control.hostServices?.dockFloat).toBeUndefined();
+      expect(await host.fire("Form", "Click")).toBe(0);
+      const [shown] = host.windows;
+      expect(shown?.request.title).toBe("Mine");
+      // Mounted in the sandbox, which reads the fake's files and keeps the
+      // split's state.
+      const services = widgetKernel(shown!.window).hostServices!;
+      expect(services.widgetState?.read("yore-splitter.probe.showB")).toBe("0");
+      expect(await services.files!.fileUrl("/Home/Documents/a.png")).toBe(
+        "data:image/png;base64,UE5H",
+      );
+      expect(await services.files!.listFolder("/Home/Documents")).toEqual([
+        { name: "a.png", type: "png" },
+      ]);
+      expect(desktop.touched()).toEqual([]);
+      await host.dispose();
+    } finally {
+      desktop.dispose();
     }
   });
 

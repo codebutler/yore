@@ -23,6 +23,7 @@ import type { WrenDebugAction } from "../../types.ts";
 import { createRasterizer } from "../../../platform/drawing/raster.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 import { GENERATED_BINDINGS } from "../../generated/host.ts";
+import { installSpiedDesktop } from "./spied-desktop.ts";
 
 function withScore() {
   const { project, id } = addModule(blankProject());
@@ -3192,25 +3193,6 @@ Testie.test("T") {|it| it.should("not reach the desktop") { Appearance.setAccent
     }
   }, 20000);
 
-  test("a floating surface is refused, the page's desktop untouched", async () => {
-    const spy = spyOnReal("Toolkit", "openPopover");
-    try {
-      const results = await runWren(
-        programCalling(
-          'import "gui/toolkit" for Toolkit, Text',
-          'Toolkit.openPopover({"anchor": {"left": 0, "top": 0, "right": 1, "bottom": 1}, "content": Text.new("hi")})',
-        ),
-        STARTS,
-      );
-      expect(results[0]!.failure?.message).toContain(
-        "Toolkit.openPopover is not available in a test run",
-      );
-      expect(spy.calls).toEqual([]);
-    } finally {
-      spy.restore();
-    }
-  }, 20000);
-
   test("preferences, tray and notifications are private stand-ins, the real ones never called", async () => {
     const spies = [
       spyOnReal("Prefs", "set"),
@@ -3303,4 +3285,128 @@ Testie.test("Main") {|it|
     );
     expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
   }, 20000);
+});
+
+// The reviewer's probes (tests-sandbox review): a test run's widgets reach
+// windows, floating panels, widget state and files through the UI
+// environment they are shown in, which is the run's own — never the page's
+// desktop. A spied desktop is installed throughout: nothing may reach it.
+describe("a test run has its own UI environment", () => {
+  const PROBES = String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Fake
+import "gui/toolkit" for Window, Box, SplitView
+import "gui/pictures" for Image
+import "gui/tools" for DockLayout
+Testie.test("Sandbox") {|it|
+  it.should("show a window") {
+    Window.new().title("X").show()
+  }
+  it.should("not float a panel") {
+    var dock = DockLayout.new().panel({"id": "a", "title": "A", "content": Box.new()}).center(Box.new()).floating()
+    Window.new().title("D").children([dock]).show()
+    dock.float("a")
+    Expect.value(dock.isFloating("a")).toBe(false)
+  }
+  it.should("keep widget state to itself") {
+    var split = SplitView.new(Box.new(), Box.new(), {"persistKey": "probe", "persistShown": true})
+    Window.new().title("S").children([split]).show()
+    split.showA(false)
+    Expect.value(split.storedShown("a")).toBe(false)
+  }
+  it.should("read the fake's files") {
+    Fake.files.write("/Home/Documents/x.txt", "hi")
+    var image = Image.new().file("/Home/Documents/x.txt")
+    Window.new().title("I").children([image]).show()
+    Expect.value(image.getSource()).toEqual("data:text/plain;base64,aGk=")
+  }
+}
+`;
+
+  test("a test's windows, floats, widget state and files never reach the desktop", async () => {
+    const desktop = installSpiedDesktop();
+    try {
+      const results = await runWren(codeOnlyProject(), PROBES);
+      expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+        ["show a window", "pass", undefined],
+        ["not float a panel", "pass", undefined],
+        ["keep widget state to itself", "pass", undefined],
+        ["read the fake's files", "pass", undefined],
+      ]);
+      expect(desktop.touched()).toEqual([]);
+    } finally {
+      desktop.dispose();
+    }
+  }, 30000);
+
+  test("the program under test's windows, floats, widget state and files never reach the desktop", async () => {
+    const desktop = installSpiedDesktop();
+    try {
+      const program = setModuleCode(
+        codeOnlyProject(),
+        "m_main",
+        String.raw`import "gui/toolkit" for Window, Box, SplitView
+import "gui/pictures" for Image
+import "gui/tools" for DockLayout
+class Main {
+  static run() {
+    var dock = DockLayout.new().panel({"id": "a", "title": "A", "content": Box.new()}).center(Box.new()).floating()
+    var split = SplitView.new(Box.new(), Box.new(), {"persistKey": "probe", "persistShown": true})
+    __image = Image.new().file("/Home/Documents/x.txt")
+    Window.new().title("Main").children([dock, split, __image]).show()
+    dock.float("a")
+    split.showA(false)
+    System.print("floating %(dock.isFloating("a")) stored %(split.storedShown("a"))")
+  }
+}
+`,
+      );
+      const output: string[] = [];
+      const results = await runWren(
+        program,
+        String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Main") {|it|
+  it.should("stay in its sandbox") {
+    Fake.files.write("/Home/Documents/x.txt", "hi")
+    TestRun.start()
+  }
+}
+`,
+        { onOutput: (text) => output.push(text) },
+      );
+      expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+      expect(output.join("")).toContain("floating false stored false");
+      expect(desktop.touched()).toEqual([]);
+    } finally {
+      desktop.dispose();
+    }
+  }, 30000);
+
+  test("floating surfaces, quick open and colour recents from a test open on its own environment", async () => {
+    const desktop = installSpiedDesktop();
+    const mounts = desktop.renderer.mounts.length;
+    try {
+      const results = await runWren(
+        codeOnlyProject(),
+        String.raw`import "wren-testie/testie" for Testie, Expect
+import "gui/toolkit" for Toolkit, Surface, Text
+import "gui/values" for ColorPickerPanel
+Testie.test("Floats") {|it|
+  it.should("open them") {
+    Surface.new().open()
+    Toolkit.openPopover({"anchor": {"left": 0, "top": 0, "right": 1, "bottom": 1}, "content": Text.new("hi")})
+    Toolkit.openQuickOpen({"anchor": {"left": 0, "top": 0, "right": 1, "bottom": 1}, "items": [], "placeholder": "Go"})
+    ColorPickerPanel.new()
+    Expect.value(Toolkit.recentColors()).toEqual([])
+  }
+}
+`,
+      );
+      expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+      expect(desktop.renderer.mounts.length).toBe(mounts);
+      expect(desktop.touched()).toEqual([]);
+    } finally {
+      desktop.dispose();
+    }
+  }, 30000);
 });

@@ -127,6 +127,9 @@ export interface FakeFilesApi {
   /** Put a file there (its type is its extension); no watch hears it. */
   write(path: string, text: string): void;
   exists(path: string): boolean;
+  /** What is at `path`: "folder", a file's type (its extension, or what
+   *  `Files.write` gave), or null when nothing is. */
+  type(path: string): string | null;
   /** The paths directly inside `folder`, sorted. */
   list(folder: string): readonly string[];
   /** Another program wrote `path`: every Files.watch over its folder hears a write. */
@@ -568,6 +571,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       fileTypes.set(path, typeOfPath(path));
     },
     exists: (path) => files.has(path) || fileTypes.has(path),
+    type: (path) => fileTypes.get(path) ?? (files.has(path) ? typeOfPath(path) : null),
     list: (folder) => [...fileTypes.keys()].filter((p) => folderOf(p) === folder).sort(),
     async notify(path) {
       const folder = folderOf(path) || "/";

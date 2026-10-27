@@ -139,7 +139,7 @@ import { designTypeOf } from "../controls/widget-control.ts";
 import { buildFormMenus, menuMethod, type FormMenus } from "../run-menus.ts";
 import { menuRows, type Menu } from "../../../gui/internal/menu-tree.ts";
 import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
-import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { runSandbox } from "./sandbox.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
 import type { RefuseUnfaked } from "../../types.ts";
@@ -400,7 +400,8 @@ export interface ProgramHostOptions extends TestRunOptions {
   /** Fail closed (`VMHosts.refuseUnfaked`): a service the fakes do not
    *  replace answers every member with an error rather than reaching the
    *  real service. `"all"` is the design-time preview's, `"desktop"` the
-   *  Tests panel's (`system/` and `net/`, and a few `gui/` members). Off by
+   *  Tests panel's (`system/` and `net/`; its widgets act on the host's own
+   *  UI environment whatever the option). Off by
    *  default, so a caller that runs a program for its own sake (the engine's
    *  own tests, the test-only `startTestRun`) is unchanged. */
   readonly refuseUnfaked?: RefuseUnfaked;
@@ -580,6 +581,40 @@ export async function startProgramHost(
     all.set(c.spec.id, c);
     byWidget.set(c.instance.widget, c);
   };
+  // The desktop services (files, dialogs, clock, timers, Http, audio, …) are
+  // the shared fakes; this host owns firing a timer (below).
+  const fakes =
+    opts.fakes ??
+    createFakes({
+      answers: opts.answers,
+      files: opts.files,
+      web: opts.web,
+      network: opts.network,
+      mailbox: opts.mailbox,
+      chat: opts.chat,
+      sessions: opts.sessions,
+      shelf: opts.shelf,
+      sharing: opts.sharing,
+      screenName: opts.screenName,
+      apps: opts.apps,
+      strictDialogs: false,
+      strictHttp: false,
+    });
+  // The program's own UI environment (testing/sandbox.ts): its forms'
+  // controls are mounted in it, the windows code builds (`Window.new()…show()`)
+  // are shown in it — each on a RecordingRenderer of its own, so a test can
+  // read the tree and send it input (`emit`) — and its floating surfaces open
+  // on it. Nothing it shows or keeps reaches the page's desktop.
+  const windows: {
+    window: Window;
+    request: WindowShowRequest;
+    renderer: RecordingRenderer;
+    /** Closed by the user (`closeWindow`): it stays closed. */
+    closed: boolean;
+  }[] = [];
+  const sandbox = runSandbox(fakes.files, (shown) =>
+    windows.push({ ...shown, closed: false }),
+  ).environment;
   // Each form's controls live on a recording renderer (a window with no
   // screen), placed in their containers, so focus and the rest work.
   const renderer = new RecordingRenderer<string>();
@@ -594,7 +629,7 @@ export async function startProgramHost(
     const doc = withoutTemplates(f.doc);
     buildControls(f.id, doc, root);
     if (!mount) return;
-    widgetKernel(root).mount(renderer, `form:${f.id}`);
+    sandbox.ownMount(root, widgetKernel(root).mount(renderer, `form:${f.id}`, sandbox));
     const tree = renderer.mounts.at(-1)!;
     trees.set(f.id, tree);
     // A part's controls are in its host's window.
@@ -850,25 +885,6 @@ export async function startProgramHost(
   const popups: [string, Menu, number | null, number | null][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
-  // The desktop services (files, dialogs, clock, timers, Http, audio, …) are
-  // the shared fakes; this host owns firing a timer (below).
-  const fakes =
-    opts.fakes ??
-    createFakes({
-      answers: opts.answers,
-      files: opts.files,
-      web: opts.web,
-      network: opts.network,
-      mailbox: opts.mailbox,
-      chat: opts.chat,
-      sessions: opts.sessions,
-      shelf: opts.shelf,
-      sharing: opts.sharing,
-      screenName: opts.screenName,
-      apps: opts.apps,
-      strictDialogs: false,
-      strictHttp: false,
-    });
   const messages = fakes.dialogs.shown();
   const clipboard = fakes.clipboard;
   const files = fakes.files.map;
@@ -1159,33 +1175,6 @@ export async function startProgramHost(
   };
   const chunks: string[] = [];
   const errors: WrenErrorEvent[] = [];
-  // Windows code builds (`Window.new()…show()`) are shown in the program's
-  // own UI environment, never on the page's desktop: its window host puts
-  // each on a RecordingRenderer of its own, so a test can read the tree and
-  // send it input (`emit`).
-  const windows: {
-    window: Window;
-    request: WindowShowRequest;
-    renderer: RecordingRenderer;
-    /** Closed by the user (`closeWindow`): it stays closed. */
-    closed: boolean;
-  }[] = [];
-  let ended = false;
-  const sandbox = recordingEnvironment(320, true, {
-    host: {
-      windows: {
-        present(window, request) {
-          if (ended) throw new Error("the program has ended: there is no window host");
-          const renderer = new RecordingRenderer();
-          widgetKernel(window).mount(renderer, "desktop");
-          // Shown on the desktop, as the window system shows it (a hidden
-          // window takes no input).
-          window.setVisibility(true);
-          windows.push({ window, request, renderer, closed: false });
-        },
-      },
-    },
-  }).environment;
   const engine = await createVM({
     thread: opts.thread ?? (stepInto || debugging || opts.watchdog ? "worker" : "main"),
     modules: resolved.modules,
@@ -1535,7 +1524,6 @@ export async function startProgramHost(
   const recorded = new Map<string, Recorder>();
   const teardown = (): Promise<void> =>
     (tearingDown ??= (async () => {
-      ended = true;
       fakes.timers.detach(timerHost);
       // An attached Main.run() parked in readLine never comes back by itself.
       endMain("the program was ended");

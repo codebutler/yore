@@ -132,11 +132,11 @@ type VmRefLike = {
  *  - `"desktop"` (a test run): only the services that reach the desktop or
  *    the network are refused, by module path: `system/` and `net/`. `std/`,
  *    `gui/` and `lib/` stay, because a program under test builds its UI and
- *    drawing in code and the program host already stands in for what a
- *    window owns (its windows are flags on a recording renderer, and its
- *    UI environment's window host takes every window the program shows).
- *    The few `gui/` members that reach the page without going through that
- *    renderer are refused by name (`DESKTOP_REFUSED_MEMBERS`).
+ *    drawing in code, and those reach the desktop only through the UI
+ *    environment they act in: a run has its own (testing/sandbox.ts), which
+ *    shows its windows on recording renderers and has no float host and no
+ *    sessions. `Program` (`DESKTOP_OWN`) is the caller's own handle, bar
+ *    the members refused by name (`DESKTOP_OWN_REFUSED`).
  *
  *  A module answered in the VM's own thread (`@wren-thread vm`: gui/drawing,
  *  std/color, std/font) has no host binding and so is not affected.
@@ -165,39 +165,17 @@ function refusedUnfaked(
  *  member that installs a disc package is refused by name below. */
 const DESKTOP_OWN: ReadonlySet<string> = new Set(["system/program:Program"]);
 
-/** `"desktop"`'s members, refused one by one (`<module>.<Class>.<member>`,
- *  the host wire). Each reaches the PAGE'S desktop without going through the
- *  window the program host mounted on its recording renderer:
+/** `"desktop"`'s members of a `DESKTOP_OWN` class refused one by one
+ *  (`<module>.<Class>.<member>`, the host wire): the ones that act on the
+ *  desktop after all. `Program.disc` installs a disc package (downloads it,
+ *  mounts it).
  *
- *  - The floating surfaces open on `Caller.environment`, which is the shell's
- *    own environment, so they would pop a real overlay, listbox or quick-open
- *    over the user's desktop: `Surface.open`, `Popover.openOverlay`,
- *    `Listbox.openOverlay`, `Toolkit.openPopover`, `Toolkit.openListbox`,
- *    `Toolkit.openQuickOpen`.
- *  - `FileList` and `FolderList` list folders through the files of the host
- *    they are shown on (`gui/internal/host-services.ts`), not the test's
- *    `Files` fake.
- *
- *  Checked and left alone, because they act through the widget's mounted
- *  renderer (a recording one here, or "not mounted"): `Widget.print`,
- *  `Window.printContent`/`popupMenu`, `Slide.printCards`, `writeClipboard`,
- *  pointer capture and lock, focus, `RichTextEditor.exportPdf`,
- *  `VectorCanvas.exportPng`/`exportSvg`, `EngineSurface`, `WebView`,
- *  `TerminalSurface`, `MediaPlayer`, `ColorPicker`; `Toolkit.recentColors`,
- *  `prefersReducedMotion`, `resolveColorHex` and `ColorPickerPanel` only read
- *  preferences; `Archive`/`Markdown` compute on what they are given. */
-export const DESKTOP_REFUSED_MEMBERS: ReadonlySet<string> = new Set([
-  "gui/toolkit.Surface.open",
-  "gui/toolkit.Popover.openOverlay",
-  "gui/toolkit.Listbox.openOverlay",
-  "gui/toolkit.Toolkit.openPopover",
-  "gui/toolkit.Toolkit.openListbox",
-  "gui/toolkit.Toolkit.openQuickOpen",
-  "gui/lists.FileList.new",
-  "gui/lists.FolderList.new",
-  // Installs a disc package on the desktop (downloads it, mounts it).
-  "system/program.Program.disc",
-]);
+ *  No `gui/` member is here: a run's widgets reach windows, floating
+ *  surfaces, files and widget state through the UI environment they are
+ *  shown in, which is the run's own (sdk/wren/runtime/testing/sandbox.ts) —
+ *  `Caller.environment` included, so `Surface.open`, the popovers, quick
+ *  open, `FileList`, `Image.file` and the colour recents all act on it. */
+export const DESKTOP_OWN_REFUSED: ReadonlySet<string> = new Set(["system/program.Program.disc"]);
 
 /** The refuse rule's exceptions: `<module>:<Class>` of generated bindings the
  *  form boot provably needs, each justified. */
@@ -321,7 +299,7 @@ export async function stdlibBindings(
     ...(mode === "desktop"
       ? {
           refuseMember: (wire: string) =>
-            DESKTOP_REFUSED_MEMBERS.has(wire) ? `is not available in ${context}` : null,
+            DESKTOP_OWN_REFUSED.has(wire) ? `is not available in ${context}` : null,
         }
       : {}),
     ...(faked

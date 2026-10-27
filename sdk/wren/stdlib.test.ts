@@ -9,7 +9,7 @@ import { createTestVM as createVMForTest } from "./test-vm.ts";
 import { stub } from "./bindings/define.ts";
 import { Clipboard } from "./generated/system/clipboard/Clipboard.ts";
 import { Time as TimeDesc } from "./generated/std/time/Time.ts";
-import { DESKTOP_REFUSED_MEMBERS, stdlibBindings } from "./stdlib.ts";
+import { DESKTOP_OWN_REFUSED, stdlibBindings } from "./stdlib.ts";
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   const createTestVM = (opts: Parameters<typeof createVMForTest>[0] = {}) =>
@@ -320,13 +320,17 @@ describe('refuseUnfaked: "desktop" (the Tests panel)', () => {
     vm.dispose();
   });
 
-  test("a gui/ member that opens things on the page's desktop is refused", async () => {
+  test("gui/ members are not refused; installing a disc is", async () => {
     const vm = await createVMForTest({
       stdlib: true,
       hosts: { bindings: [], refuseUnfaked: "desktop" },
     });
-    expect(await vm.interpret('import "gui/lists" for FileList\nFileList.new()')).not.toBe(0);
-    expect(vm.errors()[0]?.message).toBe("FileList.new is not available in a test run");
+    // It lists through the files of the environment it is shown in.
+    expect(await vm.interpret('import "gui/lists" for FileList\nFileList.new()')).toBe(0);
+    expect(
+      await vm.interpret('import "system/program" for Program\nProgram.disc("sample")'),
+    ).not.toBe(0);
+    expect(vm.errors()[0]?.message).toBe("Program.disc is not available in a test run");
     vm.dispose();
   });
 
@@ -356,9 +360,9 @@ describe('refuseUnfaked: "desktop" (the Tests panel)', () => {
     }
   });
 
-  test("every refused gui/ member names a host member that exists", async () => {
+  test("every member refused by name names a host member that exists", async () => {
     const made = await stdlibBindings({});
-    for (const wire of DESKTOP_REFUSED_MEMBERS) expect(Object.keys(made.methods)).toContain(wire);
+    for (const wire of DESKTOP_OWN_REFUSED) expect(Object.keys(made.methods)).toContain(wire);
     made.dispose();
   });
 });

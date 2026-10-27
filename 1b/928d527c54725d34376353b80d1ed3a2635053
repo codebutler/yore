@@ -1,0 +1,43 @@
+sdk/gui/internal/remote-root.test.ts
+  s_1598ab19236055::t_1285983f35d3c2 511-538
+sdk/gui/widget-kernel.ts
+  s_1598ab19236055::t_e5a26fdd8b6a94 574-575,5689-5698,5728-5732
+sdk/gui/internal/remote-root.ts
+  s_1598ab19236055::t_e5a26fdd8b6a94 744-752
+  s_1598ab19236055::t_c7f8967ad162d0 743
+sdk/gui/internal/app-worker-protocol.ts
+  s_1598ab19236055::t_e5a26fdd8b6a94 164-165
+sdk/gui/internal/widgets/input.test.ts
+  s_1598ab19236055::t_e5a26fdd8b6a94 77,84,91-121
+  s_1598ab19236055::t_16079b6e9f0f4b 72-75
+  s_bc36baa8c3f452::t_7b9519728bfd90 122
+sdk/gui/internal/widgets/text-control.ts
+  s_1598ab19236055::t_d7158f598224d0 186
+  s_1598ab19236055::t_e5a26fdd8b6a94 309-311
+sdk/gui/internal/shadow-tree.ts
+  s_1598ab19236055::t_e5a26fdd8b6a94 1015-1017
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1b928d527c54725d34376353b80d1ed3a2635053",
+  "prompts": {},
+  "sessions": {
+    "s_1598ab19236055": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-1560-7220-b7db-64f238712bb8",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

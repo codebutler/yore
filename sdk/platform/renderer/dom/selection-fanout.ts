@@ -25,6 +25,13 @@ export class SelectionFanout<S extends FanoutSelection> {
     return () => void this.#listeners.delete(listener);
   }
 
+  /** Drops every listener and the last selection, when the surface's shared
+   *  session ends: a later publish starts fresh. */
+  clear(): void {
+    this.#listeners.clear();
+    this.#last = undefined;
+  }
+
   /** Tells every listener about `selection`, unless it is the one last told. */
   publish(selection: S | null): void {
     const last = this.#last;

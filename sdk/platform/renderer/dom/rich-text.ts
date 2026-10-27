@@ -2065,18 +2065,12 @@ export class RichTextSurface {
     };
   }
 
+  /** The presented selection, once per change. Every surface is shared-owned
+   *  (the renderer attaches the owner before any listener), so the session's
+   *  presentation is the only source: the browser's `selectionchange` never
+   *  sees the inert projection's range. */
   onSelectionChange(fn: (s: TextSelection | null) => void): Dispose {
-    const offShared = this.sharedSelection.add(fn);
-    const off = this.listen(document, "selectionchange", () => {
-      if (this.sharedOwned) return;
-      if (!this.editor.isConnected) return;
-      if (!liveRangeWithin(this.root, this.editor)) return;
-      fn(this.selection());
-    });
-    return () => {
-      offShared();
-      off();
-    };
+    return this.sharedSelection.add(fn);
   }
 
   /** Every click inside the editor, carrying the embed under the pointer or
@@ -2242,6 +2236,9 @@ export class RichTextSurface {
     this.sharedInput?.dispose();
     this.sharedInput = null;
     this.sharedOwner = null;
+    // Shared ownership ends only here: forget the listeners and the last
+    // selection told, so nothing compares against a dead session's range.
+    this.sharedSelection.clear();
     for (const off of this.disposers) off();
     this.disposers.length = 0;
     this.geometryHandlers.clear();

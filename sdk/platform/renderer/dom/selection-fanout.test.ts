@@ -37,3 +37,18 @@ test("a listener that left hears nothing more", () => {
   fanout.publish(range(0, 4));
   expect(heard).toEqual([range(0, 3)]);
 });
+
+test("clear() drops the listeners and the last selection", () => {
+  const fanout = new SelectionFanout<FanoutSelection>();
+  const before: (FanoutSelection | null)[] = [];
+  fanout.add((selection) => before.push(selection));
+  fanout.publish(range(2, 5));
+  fanout.clear();
+  // A listener added afterwards hears the same selection again: nothing is
+  // compared against the ended session's range, and the old listener is gone.
+  const after: (FanoutSelection | null)[] = [];
+  fanout.add((selection) => after.push(selection));
+  fanout.publish(range(2, 5));
+  expect(before).toEqual([range(2, 5)]);
+  expect(after).toEqual([range(2, 5)]);
+});

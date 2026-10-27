@@ -99,7 +99,17 @@ export class Command {
     return this.#label.get();
   }
 
-  /** Sets the glyph the command shows (an icon name, "save"); null for none. */
+  /**
+   * Sets the glyph the command shows (an icon name, "save"); null for none.
+   *
+   * @example
+   * ```wren
+   * import "gui/commands" for Command
+   * var save = Command.new("save", "Save").icon("save")
+   * save.icon = null
+   * System.print(save.icon) //> null
+   * ```
+   */
   icon(name: string | null): this {
     this.#icon.set(name ? name.replace(/^px-/, "") : null);
     return this;

@@ -24,7 +24,7 @@ class ToolbarItem {
 
   // Sets the glyph that stands for the item where it is offered ("" or null
   // for none).
-  icon=(value as String)
+  icon=(value as String or Null)
 
   // Sets the widget the item shows on the toolbar. The item owns it: the
   // toolbar moves it rather than making it again when the arrangement
@@ -36,7 +36,7 @@ class ToolbarItem {
   // toolbar moves it rather than making it again when the arrangement
   // changes, and it is disposed when another content replaces it or the item
   // leaves its window.
-  content=(value as Widget)
+  content=(value as Widget or Null)
 
   // Sets the label that says what the item is.
   label(value as String) as ToolbarItem

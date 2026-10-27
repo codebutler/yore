@@ -270,7 +270,7 @@ class FileList is Widget {
 
   // Selects the file with that name (null: none; a name not listed selects
   // none).
-  value=(value as String)
+  value=(value as String or Null)
 
   // Lists the files in that folder.
   folder(path as String) as FileList
@@ -445,7 +445,7 @@ class ListView is Widget {
   value as String or Num or Null
 
   // Selects the row with key `id` (null for none).
-  value=(value as String or Num or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))
+  value=(value as String or Num or Null or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))
 
   // The text shown when there are no items.
   empty as String
@@ -469,13 +469,13 @@ class ListView is Widget {
   selectedIndex as Num or Null
 
   // Selects the option at an index (null for none).
-  selectedIndex=(value as Num)
+  selectedIndex=(value as Num or Null)
 
   // Selects an option by its text (null for none).
   selectedOption as String or Null
 
   // Selects an option by its text (null for none).
-  selectedOption=(value as String)
+  selectedOption=(value as String or Null)
 
   // Replaces the rows: items the default row draws.
   rows(value as List(of ListViewItem)) as ListView
@@ -694,13 +694,13 @@ class Select is Box {
   selectedIndex as Num or Null
 
   // Selects the option at an index (null for none).
-  selectedIndex=(value as Num)
+  selectedIndex=(value as Num or Null)
 
   // Selects an option by its text (null for none).
   selectedOption as String or Null
 
   // Selects an option by its text (null for none).
-  selectedOption=(value as String)
+  selectedOption=(value as String or Null)
 
   // Open 11px disclosure chevron used by low-emphasis form selectors.
   subtleCaret() as Select
@@ -985,7 +985,7 @@ class Repeater is Widget {
 
   // Picks the row at that index (null: none). The pick stays on the row when
   // the rows reorder, and clears when the row leaves.
-  selectedIndex=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
+  selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
 
   // Which way the rows stack: top to bottom ("column") or left to right
   // ("row").
@@ -1072,7 +1072,7 @@ class Sidebar is Box {
   value as String or Null
 
   // Picks the row whose id is `value` (null: none).
-  value=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Replaces the rows with one per label, in one group (its id is the label).
   itemLabels(labels as List(of String)) as Sidebar

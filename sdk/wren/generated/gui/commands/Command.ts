@@ -28,7 +28,10 @@ export const Command = defineClass("Command", {
     icon: prop(
       t.optional(t.string),
       'Sets the glyph the command shows (an icon name, "save"); null for none.',
-      { wren: { get: "return this.getIcon()", set: "this.icon(value)" } },
+      {
+        wren: { get: "return this.getIcon()", set: "this.icon(value)" },
+        docs: '```wren\nimport "gui/commands" for Command\nvar save = Command.new("save", "Save").icon("save")\nsave.icon = null\nSystem.print(save.icon) //> null\n```',
+      },
     ),
     group: prop(
       t.string,
@@ -71,7 +74,11 @@ export const Command = defineClass("Command", {
       { name: t.optional(t.string) },
       t.void,
       'Sets the glyph the command shows (an icon name, "save"); null for none.',
-      { fluent: true, nowait: true },
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/commands" for Command\nvar save = Command.new("save", "Save").icon("save")\nsave.icon = null\nSystem.print(save.icon) //> null\n```',
+      },
     ),
     getIcon: method({}, t.optional(t.string), "The glyph the command shows, or null."),
     group: method(

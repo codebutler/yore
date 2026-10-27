@@ -265,7 +265,7 @@ class PropertyGrid is Box {
   // sections rebuild keeps the selection on the same key when that key still
   // exists, so a property stays selected while the inspected object changes —
   // the "sticky" property.
-  selectedKey=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  selectedKey=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Undo/redo discarded the in-progress digits. The next values push must
   // show the restored document, not the preview those keys would commit
@@ -422,7 +422,7 @@ class ToolPalette is Box {
   value as String or Null
 
   // Shows the palette's own tool `tool` pressed (null: none).
-  value=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // The tool the app keeps armed for repeated use (a designer's "sticky"
   // tool): its button gets a solid accent border. Null for none.
@@ -430,7 +430,7 @@ class ToolPalette is Box {
 
   // The tool the app keeps armed for repeated use (a designer's "sticky"
   // tool): its button gets a solid accent border. Null for none.
-  locked=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  locked=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Shows or hides the options area, its rule included.
   optionsVisible as Bool
@@ -1149,7 +1149,7 @@ class DocumentTabs is Box {
   activeTab as String or Null
 
   // Puts the tab `id` in front (null: none), showing its pane.
-  activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // The note shown while it has no tabs ("" shows none).
   empty as String
@@ -1261,7 +1261,7 @@ class DocumentLayout is Box {
 
   // Shows the tab `id` in its group and gives that group the focus (null:
   // leave things as they are).
-  activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // The drag key this layout was made with.
   key as String or Null // read-only

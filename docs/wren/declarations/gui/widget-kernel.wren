@@ -17,7 +17,7 @@ class WidgetNode {
   parent as WidgetNode or Null
 
   // The widget this one is inside, or null.
-  parent=(value as WidgetNode)
+  parent=(value as WidgetNode or Null)
 
   // Where the widget is in its life: "detached" (not shown yet), "mounted"
   // (on screen) or "disposed".

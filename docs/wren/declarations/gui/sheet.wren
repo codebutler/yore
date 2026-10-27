@@ -35,7 +35,7 @@ class Sheet is Widget {
   selectedImage as String or Null
 
   // Selects an image by id (null: none).
-  selectedImage=(value as String)
+  selectedImage=(value as String or Null)
 
   // Lets the user edit cells and move images (a read-only sheet only
   // selects). A dropped Sheet is editable.

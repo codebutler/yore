@@ -24,7 +24,7 @@ class Command {
   icon as String or Null
 
   // Sets the glyph the command shows (an icon name, "save"); null for none.
-  icon=(value as String)
+  icon=(value as String or Null)
 
   // Sets where a palette files the command ("View ▸ Panels"); empty for the
   // top.
@@ -38,7 +38,7 @@ class Command {
   tooltip as String or Null
 
   // Sets the text a tooltip shows; null shows the label.
-  tooltip=(value as String)
+  tooltip=(value as String or Null)
 
   // Lets the command run, or greys it out.
   enabled as Bool
@@ -50,7 +50,7 @@ class Command {
   checked as Bool or Null
 
   // Marks the command on or off, as a toggle; null makes it no toggle.
-  checked=(value as Bool or Signal(of Bool or Null) or Computed(of Bool or Null) or (Fn() as Bool or Null))
+  checked=(value as Bool or Null or Signal(of Bool or Null) or Computed(of Bool or Null) or (Fn() as Bool or Null))
 
   // Shows the checked state as a check mark ("check", the default: a toggle)
   // or as a radio dot ("radio": one of a set of choices, as a level or a
@@ -68,7 +68,7 @@ class Command {
 
   // Gives the command a submenu: child commands (a fixed list), or a `Menu`
   // that fills itself as it opens (Recents); null for none.
-  submenu=(value as Menu or List(of Command))
+  submenu=(value as Menu or List(of Command) or Null)
 
   // Sets the text the command shows ("Save").
   label(value as String) as Command

@@ -625,13 +625,13 @@ class Widget is WidgetNode {
 
   // Paints the widget's background a colour (null: its own default again). A
   // theme colour stays live: it follows dark mode and the accent.
-  background=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
+  background=(value as Color or Null or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
 
   // Paints the widget's text a colour (null: its own default again).
   foreground as Color or Null
 
   // Paints the widget's text a colour (null: its own default again).
-  foreground=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
+  foreground=(value as Color or Null or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
 
   // Lets the user use the widget (or, given false, stops them): a disabled
   // control greys out, and a disabled widget and everything inside it take no
@@ -2781,7 +2781,7 @@ class Window is Widget {
   title as String or Null
 
   // Sets the title in the window's titlebar (null: its name).
-  title=(value as String)
+  title=(value as String or Null)
 
   // Sets the page every print from this window starts from: its content's
   // `print()`, `printContent()` and `Printer.print`. Options a print gives
@@ -2803,7 +2803,7 @@ class Window is Widget {
   // Palette, and their shortcuts pick them while the window has the focus;
   // null takes it away. The menu is live: bind its items' state, or fill it
   // from `onOpen`.
-  menu=(value as Menu)
+  menu=(value as Menu or Null)
 
   // Sets the commands the title palette lists, in order: command ids, and
   // "separator" for a rule between groups. An id the window has no command
@@ -2881,7 +2881,8 @@ class Window is Widget {
   // control that uses the key itself, like a slider's arrows. When two
   // commands share a chord, the first enabled one added wins. Throws when the
   // window already has a command with the same id. Commands added while a
-  // view is built leave with that view's content generation.
+  // view is built leave with that view's content generation (the window
+  // system's own commands stay).
   addCommand(command as Command) as Window
 
   // Takes the command with this id off the window, and its keys with it.
@@ -3167,7 +3168,7 @@ class PaletteSearch {
   empty as String or Null
 
   // Sets what the list says when nothing matches; null for the default.
-  empty=(value as String)
+  empty=(value as String or Null)
 
   // What a query starts with to reach the search.
   getPrefix() as String
@@ -3231,7 +3232,7 @@ class Menu {
 
   // Shows the item's state as a check mark or, for one of a set of choices, a
   // radio dot; null (the default) draws a check mark only while checked.
-  indicator=(value as "check" or "radio")
+  indicator=(value as "check" or "radio" or Null)
 
   // Lets the item be picked, or greys it out (its shortcut does nothing).
   enabled as Bool
@@ -3253,7 +3254,7 @@ class Menu {
 
   // Sets the glyph before the item's text (an icon name, "save"); null for
   // none.
-  icon=(value as String)
+  icon=(value as String or Null)
 
   // Sets a dim glyph at the item's end (a star on the default choice); null
   // for none.
@@ -3261,7 +3262,7 @@ class Menu {
 
   // Sets a dim glyph at the item's end (a star on the default choice); null
   // for none.
-  trailingIcon=(value as String)
+  trailingIcon=(value as String or Null)
 
   // Shows a colour chip before the item's text (a colour choice) in place of
   // a glyph; null for none.
@@ -3269,7 +3270,7 @@ class Menu {
 
   // Shows a colour chip before the item's text (a colour choice) in place of
   // a glyph; null for none.
-  swatch=(value as Color)
+  swatch=(value as Color or Null)
 
   // Keeps the menu open when the item is picked (a setting to try in place).
   keepOpen as Bool
@@ -3299,7 +3300,7 @@ class Menu {
   // Sets the key that picks the item while its window has the focus:
   // "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24
   // needs Ctrl or Alt (the window's text boxes need the rest).
-  shortcut=(value as String)
+  shortcut=(value as String or Null)
 
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
@@ -3309,7 +3310,7 @@ class Menu {
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
   // window's keymap), not by the item. `shortcut()` binds one.
-  shortcutHint=(value as String)
+  shortcutHint=(value as String or Null)
 
   // Keeps any value with the item (a file's path on a Recent item).
   tag as Any
@@ -3522,7 +3523,7 @@ class Text is Widget {
   // The colour of a one-pixel frame around the text (null: no frame). Stored
   // as a designer property so a form can show its frame without running its
   // Load handler.
-  borderColor=(value as Color)
+  borderColor=(value as Color or Null)
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "section" or "heading1" to "heading6". The style's own

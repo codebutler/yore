@@ -907,7 +907,7 @@ class MediaPlayer is Widget {
   source as String or Null
 
   // Plays from this address (null: nothing loaded).
-  source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Playback volume, from silent (0) to full (1).
   volume as Num

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, setCode, setFormProp } from "../form-model.ts";
+import { addControl, setBind, setCode, setFormProp } from "../form-model.ts";
 import { blankProject, replaceForm } from "../project-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
@@ -14,6 +14,11 @@ import {
 
 // `go_Click` / `Form_Click` are wired by name (test-wiring.ts), as the
 // runtime's own tests do.
+const FORM_CODE = `import "gui/form" for Form
+class Form1 is Form {
+}
+`;
+
 function project() {
   const p = blankProject();
   let doc = addControl(p.forms[0]!.doc, "Button", {
@@ -92,6 +97,26 @@ class Form1 is Form {
     expect(normal.vm.output()).toBe("loaded\n");
     expect(normal.shown()).toEqual(["Form1"]);
     await normal.dispose();
+  });
+
+  test("a bound formula that aborts fails the start with its own message, and is told to onBindingFailed", async () => {
+    let doc = addControl(blankProject().forms[0]!.doc, "Text", {
+      rect: { x: 1, y: 1 },
+      id: "c_t",
+      name: "status",
+    }).doc;
+    doc = setBind(doc, "c_t", "text", { formula: 'Fiber.abort("kaboom")' });
+    const p = wireByName(replaceForm(blankProject(), "f_1", setCode(doc, FORM_CODE)));
+    const failed: [string, string][] = [];
+    let message = "";
+    try {
+      await startProgramHost(p, { onBindingFailed: (f, l) => failed.push([f, l]) });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(failed).toEqual([["f_1", "status.Text"]]);
+    expect(message).toContain("kaboom");
+    expect(message).not.toContain("bindingFailed");
   });
 
   test("stopBeforeLoad without a startup form throws rather than being ignored", async () => {

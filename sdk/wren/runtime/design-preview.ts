@@ -107,6 +107,8 @@ export async function previewBoundValues(
   const started = performance.now();
   dbg("request", formName, `budget ${budgetMs}ms`);
   let ended = false;
+  /** The first bound row whose formula failed (its label, `status.Text`). */
+  let failedBinding: string | null = null;
   let host: ProgramHost | null = null;
   try {
     host = await startProgramHost(project, {
@@ -123,6 +125,7 @@ export async function previewBoundValues(
         },
       },
       startup: { form: formName },
+      onBindingFailed: (_form, label) => void (failedBinding ??= label),
       stopBeforeLoad: true,
       refuseUnfaked: true,
     });
@@ -150,7 +153,9 @@ export async function previewBoundValues(
     if (signal?.aborted) throw abort();
     const error = ended
       ? `the preview timed out: the project computed for over ${budgetMs} ms (watchdog)`
-      : errorLine(e);
+      : failedBinding
+        ? `${failedBinding}: ${errorLine(e)}`
+        : errorLine(e);
     dbg("error", `${Math.round(performance.now() - started)}ms`, error);
     return { values: new Map(), error };
   } finally {

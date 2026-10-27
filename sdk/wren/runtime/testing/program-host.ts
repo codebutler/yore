@@ -409,6 +409,9 @@ export interface ProgramHostOptions extends TestRunOptions {
    *  service (`VMHosts.refuseUnfaked`). Off by default: the test runner
    *  and Tests panel keep today's behaviour. */
   readonly refuseUnfaked?: boolean;
+  /** A bound row's formula failed: the designer's form id and the binding's
+   *  label (`status.Text`), before the formula's error is the run's. */
+  readonly onBindingFailed?: (formId: string, label: string) => void;
   /** Attach a `Main.run()` startup to the fakes' terminal (a terminal
    *  project under the test runner): its args are the terminal's, what it
    *  writes is the terminal's output, and `Terminal.readLine` waits for a
@@ -1322,6 +1325,14 @@ export async function startProgramHost(
         return null;
       }),
       "wrench.hostStep": json(() => null),
+      // A bound row's formula failed (F16 § 8.1): the run turns it into the
+      // amber cord; here it is told to `onBindingFailed` (a preview names the
+      // binding in its error). Unanswered, it surfaced as the VM's first error
+      // ("no host method answers this call"), hiding the formula's own.
+      "wrench.bindingFailed": json((fid: string, label: string) => {
+        opts.onBindingFailed?.(docFormId(fid), label);
+        return null;
+      }),
       // A tray Store's history timeline (F16 § 10.5): kept per form and tray
       // item, for a test to read (storeHistory).
       "wrench.storeHistory": json((fid: string, id: string, timeline: unknown) => {

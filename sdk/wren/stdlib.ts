@@ -142,6 +142,78 @@ function refusedUnfaked(desc: { readonly module: string; readonly name: string }
  *  form boot provably needs, each justified. */
 const ALLOWED_UNFAKED: ReadonlySet<string> = new Set<string>([]);
 
+/** Pure helpers a partial fake may keep from the real implementation under
+ *  `refuseUnfaked` (`<Class>.<member>`): string/number computation only, no
+ *  I/O, no storage, no prompts, no network. Vetted one by one against their
+ *  TypeScript; a member of a replacing binding that is the real function and
+ *  is not listed here is refused. */
+const PURE_HELPERS: ReadonlySet<string> = new Set([
+  // system/mail: text and id helpers (newMsgId only draws a random id)
+  "Mail.newMsgId",
+  "Mail.forwardBody",
+  "Mail.forwardSubject",
+  "Mail.fromText",
+  "Mail.isMailPubkey",
+  "Mail.relTime",
+  "Mail.replyBody",
+  "Mail.replySubject",
+  "Mail.shortPub",
+  // system/nostr: encoders, parsers and the built-in default lists (constants)
+  "Nostr.defaultRelays",
+  "Nostr.defaultBlossomServers",
+  "Nostr.encodeNpub",
+  "Nostr.decodeNpubOrHex",
+  "Nostr.parseNostrUri",
+  "Nostr.normalizeRelayUrl",
+  "Nostr.parseNip05",
+  "Nostr.mediaProxyUrl",
+  // net/chat, system/sharing: pure string/path predicates
+  "Chat.slugifyRoomName",
+  "Sharing.isReserved",
+]);
+
+const REFUSAL = "is not available in a design preview";
+const IMPL_GROUPS = new Set(["props", "statics", "methods", "staticProps", "constructors"]);
+
+/** `refuseUnfaked` for a binding that replaces a generated one. A fake that
+ *  starts from the real implementation (`stub(X, { ...real, … })`) leaves
+ *  every member it did not write answering with the REAL function: a
+ *  settings write, a fetch, a store seed. Each member that is still the very
+ *  function the generated binding has (and is no vetted pure helper) is
+ *  swapped for a refusal; the members the fake wrote itself are the fake. */
+function refuseSharedMembers(
+  own: ServiceBinding,
+  generated: readonly ServiceBinding[],
+): ServiceBinding {
+  const desc = own.desc;
+  if (desc.module.startsWith("std/")) return own;
+  const real = generated.find((b) => b.desc === desc)?.impl as object | undefined;
+  if (!real || real === own.impl) return own;
+  const walk = (impl: object, twin: object | undefined, path: string): object => {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(impl)) {
+      const at = path ? `${path}.${key}` : key;
+      const other = (twin as Record<string, unknown> | undefined)?.[key];
+      if (typeof value === "function") {
+        const member = at
+          .split(".")
+          .filter((part) => !IMPL_GROUPS.has(part))
+          .join(".");
+        out[key] =
+          value === other && !PURE_HELPERS.has(`${desc.name}.${member}`)
+            ? () => {
+                throw new Error(`${desc.name}.${member} ${REFUSAL}`);
+              }
+            : value;
+      } else if (value && typeof value === "object" && !Array.isArray(value)) {
+        out[key] = walk(value, other as object | undefined, at);
+      } else out[key] = value;
+    }
+    return out;
+  };
+  return { desc, impl: walk(own.impl as object, real, "") } as ServiceBinding;
+}
+
 /** The generated classes' host methods for one VM (JSON and binary): every
  *  generated module's adapter, plus the embedder's `hosts`. A host binding
  *  for the same descriptor as a generated one replaces it (a test's stub).
@@ -155,9 +227,12 @@ export async function stdlibBindings(
   } = {},
 ): Promise<HostBindings> {
   const vmRef = opts.vmRef;
-  const own = opts.hosts?.bindings ?? [];
-  const replaced = new Set(own.map((b) => b.desc));
   const { GENERATED_BINDINGS } = await import("./generated/host.ts");
+  const given = opts.hosts?.bindings ?? [];
+  const own = opts.hosts?.refuseUnfaked
+    ? given.map((b) => refuseSharedMembers(b, GENERATED_BINDINGS))
+    : given;
+  const replaced = new Set(own.map((b) => b.desc));
   const defaults: readonly ServiceBinding[] = GENERATED_BINDINGS.filter(
     (b) => !replaced.has(b.desc),
   );
@@ -167,8 +242,7 @@ export async function stdlibBindings(
   const bindings = bindHost([...defaults, ...own], {
     ...(refused
       ? {
-          refuse: (desc: object) =>
-            refused.has(desc) ? "is not available in a design preview" : null,
+          refuse: (desc: object) => (refused.has(desc) ? REFUSAL : null),
         }
       : {}),
     ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),

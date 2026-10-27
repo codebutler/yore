@@ -126,11 +126,14 @@ class Form1 is Form {
     expect(out.values.size).toBe(0);
   });
 
-  test("a runtime error in a bound formula is the error, not a throw", async () => {
-    const doc = setBind(form(), "c_label", "text", { formula: "Nope.thing" });
-    const out = await previewBoundValues(project(doc), "Form1", {});
-    expect(out.error).toMatch(/Nope/);
-    expect(out.error).not.toContain('"module"');
+  test("a formula that aborts at run time names its binding and the real message", async () => {
+    const doc = setBind(form(), "c_label", "text", { formula: "Data.boom" });
+    const p = project(doc, [
+      { name: "Data", code: 'class Data { static boom { Fiber.abort("kaboom") } }\n' },
+    ]);
+    const out = await previewBoundValues(p, "Form1", {});
+    expect(out.error).toBe("status.Text: kaboom");
+    expect(out.values.size).toBe(0);
   });
 
   test("a module writing a file at top level hits the fakes, not the real files", async () => {
@@ -357,6 +360,103 @@ ${line}
       {},
     );
     expect(out.error).toBe("Markdown.toHtml is not available in a design preview");
+  });
+
+  // The Nostr, Mail, Chat and Sharing fakes start from the real implementation
+  // (`stub(X, { ...real, … })`): a member they did not write is the REAL one.
+  test("a partial fake's real members are refused: Nostr settings writes and media fetches", async () => {
+    const relays = spyOnReal("Nostr", "setUserRelays");
+    const servers = spyOnReal("Nostr", "setBlossomServers");
+    const media = spyOnReal("Nostr", "resolveMediaDisplayUrl");
+    const fetched: unknown[] = [];
+    const realFetch = globalThis.fetch;
+    // Everything else (the VM's own module loads) goes through.
+    globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      if (String(input).includes("evil.example")) {
+        fetched.push(input);
+        return Promise.reject(new Error("a preview must not fetch"));
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+    try {
+      const probe = async (line: string) =>
+        (
+          await previewBoundValues(
+            moduleCalling('import "system/nostr" for Nostr', line),
+            "Form1",
+            {},
+          )
+        ).error;
+      expect(await probe('Nostr.setUserRelays(["wss://evil.example"])')).toBe(
+        "Nostr.setUserRelays is not available in a design preview",
+      );
+      expect(await probe('Nostr.setBlossomServers(["https://evil.example"])')).toBe(
+        "Nostr.setBlossomServers is not available in a design preview",
+      );
+      expect(await probe('Nostr.resolveMediaDisplayUrl("https://evil.example/a.png")')).toBe(
+        "Nostr.resolveMediaDisplayUrl is not available in a design preview",
+      );
+      expect(await probe("Nostr.userRelays()")).toBe(
+        "Nostr.userRelays is not available in a design preview",
+      );
+      expect([relays.calls, servers.calls, media.calls, fetched]).toEqual([[], [], [], []]);
+    } finally {
+      globalThis.fetch = realFetch;
+      relays.restore();
+      servers.restore();
+      media.restore();
+    }
+  });
+
+  test("Mail.proofFor and Chat.curatedRooms (real members of partial fakes) are refused", async () => {
+    const proof = spyOnReal("Mail", "proofFor");
+    try {
+      const mail = await previewBoundValues(
+        moduleCalling('import "system/mail" for Mail', 'Mail.proofFor("x")'),
+        "Form1",
+        {},
+      );
+      expect(mail.error).toBe("Mail.proofFor is not available in a design preview");
+      expect(proof.calls).toEqual([]);
+    } finally {
+      proof.restore();
+    }
+    const chat = await previewBoundValues(
+      moduleCalling('import "net/chat" for Chat', "Chat.curatedRooms()"),
+      "Form1",
+      {},
+    );
+    expect(chat.error).toBe("Chat.curatedRooms is not available in a design preview");
+  });
+
+  test("the vetted pure helpers a partial fake keeps still work", async () => {
+    const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
+    const p = project(doc, [
+      {
+        name: "Data",
+        code: `import "system/mail" for Mail
+import "system/nostr" for Nostr
+class Data { static greeting { Mail.replySubject("hello") + "|" + Nostr.normalizeRelayUrl("wss://r.example") } }
+`,
+      },
+    ]);
+    const out = await previewBoundValues(p, "Form1", {});
+    expect(out.error).toBeUndefined();
+    expect(out.values.get("c_label")?.text).toContain("hello");
+  });
+
+  test("without the option (the Tests panel) a partial fake still reaches its real members", async () => {
+    const proof = spyOnReal("Mail", "proofFor");
+    try {
+      const host = await startProgramHost(
+        moduleCalling('import "system/mail" for Mail', 'Mail.proofFor("x")'),
+        { startup: { form: "Form1" } },
+      );
+      await host.dispose();
+      expect(proof.calls.length).toBe(1);
+    } finally {
+      proof.restore();
+    }
   });
 
   test("a service the fakes replace (Files) still works", async () => {

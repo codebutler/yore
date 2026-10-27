@@ -3476,7 +3476,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onEnter(_)` → `gui/toolkit.TextControl.onEnter` — `onEnter(fn as Fn(TextControlEnterEvent))`. The user pressed Enter: the text.
 - `onEscape(_)` → `gui/toolkit.TextControl.onEscape` — `onEscape(fn as Fn(TextControlEscapeEvent))`. The user pressed Escape.
 - `onKeys(_)` → `gui/toolkit.TextControl.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. A key went down or up in the field: `preventDefault()` stops what it does by default, `consume()` keeps it from the widgets around.
-- `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. Commit a native editing gesture (`change`), distinct from live input.
+- `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. The field's changed value was committed by Enter or loss of focus.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn as Fn(TextControlBlurValueEvent))`. The field lost the focus: its text.
 
 ## FormRow (class is Widget, import "gui/toolkit")
@@ -4418,7 +4418,7 @@ What a TextControl's Escape event carries.
 
 What a TextControl's Commit event carries.
 
-- `value` — `value as String`. Commit a native editing gesture (`change`), distinct from live input.
+- `value` — `value as String`. The field's changed value was committed by Enter or loss of focus.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TextControlBlurValueEvent (value, import "gui/toolkit")

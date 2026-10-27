@@ -2459,7 +2459,7 @@ class TextControl is Widget {
   // by default, `consume()` keeps it from the widgets around.
   onKeys(fn as Fn(TextControlKeySample))
 
-  // Commit a native editing gesture (`change`), distinct from live input.
+  // The field's changed value was committed by Enter or loss of focus.
   onCommit(fn as Fn(TextControlCommitEvent))
 
   // The field lost the focus: its text.
@@ -4731,7 +4731,7 @@ class TextControlEscapeEvent(of T as TextControl) {
 
 // What a TextControl's Commit event carries.
 class TextControlCommitEvent(of T as TextControl) {
-  // Commit a native editing gesture (`change`), distinct from live input.
+  // The field's changed value was committed by Enter or loss of focus.
   value as String
 
   // The object the event happened to: the one whose handler or block it is.

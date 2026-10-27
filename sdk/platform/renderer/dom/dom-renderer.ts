@@ -3982,6 +3982,13 @@ function installEventRouting(
       settleNativeSlider(tree, target, pending.operation, "change", event);
       return;
     }
+    // Text controls commit from shared focus/key policy. Native `change`
+    // arrives only on this renderer and must not create a second route.
+    if (
+      (target.kind === "text-field" || target.kind === "text-area") &&
+      !["date", "time", "range"].includes(target.controlState.inputType ?? "")
+    )
+      return;
     respond(event, tree.events({ type: "change", id: target.id, value, checked }));
   });
   const key =

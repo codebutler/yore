@@ -49,6 +49,33 @@ test("Input preserves time, range, numeric bounds, and commit semantics", () => 
   mounted.dispose();
 });
 
+test("shared text commits once on Enter or blur and Escape cancels the draft", () => {
+  const renderer = new RecordingRenderer();
+  const input = new Input().value("original");
+  const area = new TextArea().value("line");
+  const commits: string[] = [];
+  input.onCommit((value) => commits.push(`input:${value}`));
+  area.onCommit((value) => commits.push(`area:${value}`));
+  const mounted = new Box().child(input).child(area).mount(renderer, "root");
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  renderer.emit({ type: "input", id: input.id, value: "entered" });
+  renderer.emit(key(input.id, "Enter", false));
+  renderer.emit({ type: "change", id: input.id, value: "entered", checked: null });
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  renderer.emit({ type: "input", id: input.id, value: "discard" });
+  renderer.emit(key(input.id, "Escape", false));
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  renderer.emit({ type: "focus", id: area.id, focused: true });
+  renderer.emit({ type: "input", id: area.id, value: "line\nmore" });
+  renderer.emit(key(area.id, "Enter", false));
+  renderer.emit({ type: "focus", id: area.id, focused: false });
+
+  expect(commits).toEqual(["input:entered", "area:line\nmore"]);
+  mounted.dispose();
+});
+
 test("text controls leave composing Enter and Escape to the native input method", () => {
   for (const control of [new Input(), new TextArea()]) {
     const renderer = new RecordingRenderer();

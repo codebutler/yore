@@ -1,10 +1,14 @@
 // Retained TextControl widget infrastructure (#950).
 
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
 
 type TextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
+// `localStorage["yore.gui.textCommitDebug"]="1"` traces shared edit settlement.
+const commitDebug = (...values: unknown[]) =>
+  flagLog("yore.gui.textCommitDebug", "gui-text-commit", ...values);
 
 /** A key stroke in a text field: the key, its code, and the modifier keys held. */
 export type TextControlKeySample = TextKeyEvent & {
@@ -51,6 +55,9 @@ export interface TextRange {
  */
 export class TextControl extends Widget {
   readonly #inputHandlers: Array<(value: string) => void> = [];
+  readonly #commitHandlers: Array<(value: string) => void> = [];
+  #commitBaseline = "";
+  #cancelled = false;
 
   protected constructor(
     kind: "text-field" | "text-area",
@@ -66,9 +73,44 @@ export class TextControl extends Widget {
       this.control({ value: event.value });
       for (const handler of this.#inputHandlers) handler(event.value);
     });
-    this.onChangeEvent((event) => {
-      this.control({ value: event.value });
+    this.onFocusEvent((event) => {
+      if (event.focused) {
+        this.#commitBaseline = this.getValue();
+        this.#cancelled = false;
+        commitDebug("focus", this.id, this.#commitBaseline);
+      } else if (!this.#cancelled) {
+        commitDebug("blur", this.id, this.getValue());
+        this.#commitEdit();
+      }
     });
+    this.onKeyEvent((event) => {
+      if (event.kind !== "down" || event.composing) return;
+      if (event.key === "Escape") {
+        this.#cancelled = true;
+        commitDebug("cancel", this.id);
+      } else if (event.key === "Enter" && kind === "text-field") {
+        commitDebug("enter", this.id, this.getValue());
+        this.#commitEdit();
+      }
+    });
+    this.onChangeEvent((event) => {
+      // Native pickers can settle before blur. Ordinary text never reaches
+      // this route; its input and focus observations own the edit session.
+      if (!["date", "time", "range"].includes(this.state.control.inputType ?? "")) return;
+      this.control({ value: event.value });
+      this.#commitEdit();
+    });
+  }
+
+  #commitEdit(): void {
+    if (this.#cancelled) return;
+    const value = this.getValue();
+    if (value === this.#commitBaseline) return;
+    this.#commitBaseline = value;
+    commitDebug("commit", this.id, value);
+    for (const handler of this.#commitHandlers) handler(value);
+    // A commit callback can normalize the value before the next gesture.
+    this.#commitBaseline = this.getValue();
   }
 
   /**
@@ -235,12 +277,10 @@ export class TextControl extends Widget {
     });
   }
 
-  /** Commit a native editing gesture (`change`), distinct from live input. */
+  /** The field's changed value was committed by Enter or loss of focus. */
   onCommit(handler: (value: string) => void): this {
-    return this.onChangeEvent((event) => {
-      this.control({ value: event.value });
-      handler(event.value);
-    });
+    this.#commitHandlers.push(handler);
+    return this;
   }
 
   /** The field lost the focus: its text. */

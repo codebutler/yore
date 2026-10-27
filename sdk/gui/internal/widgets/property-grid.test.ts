@@ -313,13 +313,57 @@ test("PropertyGrid previews every keystroke and commits the gesture once", () =>
   const angle = editor(grid, "Angle")!;
 
   renderer.emit({ type: "input", id: angle.id, value: "45" });
-  renderer.emit({ type: "change", id: angle.id, value: "45", checked: null });
+  key(renderer, angle.id, "Enter");
   renderer.emit({ type: "change", id: type.id, value: "linear", checked: null });
 
   expect(edits).toEqual([
     { key: "fill.angle", value: 45, phase: "preview" },
     { key: "fill.angle", value: 45, phase: "commit" },
     { key: "fill.type", value: "linear", phase: "commit" },
+  ]);
+  mounted.dispose();
+});
+
+test("text, number, and path rows commit on Enter or blur and cancel on Escape", () => {
+  const renderer = new RecordingRenderer();
+  const edits: PropertyEdit[] = [];
+  const grid = new PropertyGrid()
+    .sections([
+      {
+        id: "fields",
+        specs: [
+          { key: "text", label: "Text", kind: "text" },
+          { key: "number", label: "Number", kind: "number" },
+          { key: "path", label: "Path", kind: "path" },
+        ],
+      },
+    ])
+    .values({ text: "before", number: 1, path: "/before" })
+    .onEdit((edit) => edits.push(edit));
+  const mounted = grid.mount(renderer, "root");
+  const text = editor(grid, "Text") as Input;
+  const number = editor(grid, "Number") as Input;
+  const path = editor(grid, "Path") as Input;
+
+  renderer.emit({ type: "focus", id: text.id, focused: true });
+  renderer.emit({ type: "input", id: text.id, value: "after" });
+  key(renderer, text.id, "Enter");
+  renderer.emit({ type: "focus", id: text.id, focused: false });
+  renderer.emit({ type: "focus", id: number.id, focused: true });
+  renderer.emit({ type: "input", id: number.id, value: "2" });
+  renderer.emit({ type: "focus", id: number.id, focused: false });
+  renderer.emit({ type: "focus", id: path.id, focused: true });
+  renderer.emit({ type: "input", id: path.id, value: "/draft" });
+  key(renderer, path.id, "Escape");
+  renderer.emit({ type: "focus", id: path.id, focused: false });
+
+  expect(edits).toEqual([
+    { key: "text", value: "after", phase: "preview" },
+    { key: "text", value: "after", phase: "commit" },
+    { key: "number", value: 2, phase: "preview" },
+    { key: "number", value: 2, phase: "commit" },
+    { key: "path", value: "/draft", phase: "preview" },
+    { key: "path", value: "/before", phase: "cancel" },
   ]);
   mounted.dispose();
 });
@@ -457,10 +501,11 @@ test("text, multiline, boolean, readonly and unsettable color rows", () => {
   expect((editor(grid, "BackColor") as ColorPicker).state.paint.opacity).toBe(0.35);
 
   renderer.emit({ type: "input", id: name.id, value: "Go" });
-  renderer.emit({ type: "change", id: name.id, value: "Go", checked: null });
+  key(renderer, name.id, "Enter");
   renderer.emit({ type: "change", id: enabled.id, value: "false", checked: null });
   // A blank number never commits (tabbing through an empty row is not an edit).
-  renderer.emit({ type: "change", id: width.id, value: "", checked: null });
+  renderer.emit({ type: "focus", id: width.id, focused: true });
+  renderer.emit({ type: "focus", id: width.id, focused: false });
   expect(edits).toEqual([
     { key: "name", value: "Go", phase: "preview" },
     { key: "name", value: "Go", phase: "commit" },
@@ -507,8 +552,7 @@ test("Escape in a text editor restores its value, reports cancel and returns to 
     { key: "name", value: "Command1", phase: "cancel" },
   ]);
   expect(renderer.focusRequests.at(-1)?.id).toBe(body(grid).id);
-  // The blur's change event on a restored field is not an edit.
-  renderer.emit({ type: "change", id: name.id, value: "Command1", checked: null });
+  renderer.emit({ type: "focus", id: name.id, focused: false });
   expect(edits).toHaveLength(2);
   mounted.dispose();
 });
@@ -860,7 +904,7 @@ test("a size row edits its number and its mode as two keys", () => {
   expect(input.getValue()).toBe("120");
   expect(input.state.control.readOnly).not.toBe(true);
   renderer.emit({ type: "input", id: input.id, value: "150" });
-  renderer.emit({ type: "change", id: input.id, value: "150", checked: null });
+  key(renderer, input.id, "Enter");
   renderer.emit({ type: "change", id: mode.id, value: "fill", checked: null });
   expect(edits).toEqual([
     { key: "width", value: 150, phase: "preview" },

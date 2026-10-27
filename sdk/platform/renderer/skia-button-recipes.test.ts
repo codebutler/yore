@@ -165,7 +165,9 @@ test("Tool transient press, semantic press, and authored states retain distinct 
     host.renderer.pointerLeave(host.tree, 2);
     iconTool.semantics({ pressed: true });
     iconTool.flush();
-    expect(host.style(iconTool).paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
+    // The clear icon face outranks the recipe's held look, so the face carries
+    // its own selected wash: a toggle that is on (Bold, Align Left) shows it.
+    expect(host.style(iconTool).paint.background).toEqual({ token: "accent", opacity: 0.22 });
 
     selected.enabled(false).semantics({ selected: true });
     selected.flush();

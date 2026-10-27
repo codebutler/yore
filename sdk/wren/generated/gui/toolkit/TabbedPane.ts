@@ -93,7 +93,10 @@ export const TabbedPane = defineClass("TabbedPane", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no tabs (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     pane: method(
       { value: t.string, widget: t.handle(Widget) },
@@ -109,7 +112,7 @@ export const TabbedPane = defineClass("TabbedPane", {
     ),
     getValue: method({}, t.string, "The selected tab's value."),
     bindValue: method({ signal: t.follows(t.string) }, t.void, "`value()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
+      wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
       fluent: true,
     }),
     linkValue: method(

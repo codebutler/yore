@@ -3,6 +3,7 @@ import type { WidgetId } from "../types.ts";
 import {
   claimPreservedSubtree,
   capabilityFocusRequestResult,
+  pathKeepsFocus,
   windowControlTag,
   windowFrameTag,
 } from "./dom-renderer.ts";
@@ -47,4 +48,17 @@ test("thin scrollbars leave the classic WebKit skin authoritative", () => {
   expect(scrollbarWidthStyleValue("auto")).toBe("auto");
   expect(scrollbarWidthStyleValue("none")).toBe("none");
   expect(scrollbarWidthStyleValue(undefined)).toBeUndefined();
+});
+
+test("a press keeps the focus when the nearest control declares pressFocus keep", () => {
+  const glyph = { kind: "icon" as const, controlState: {} };
+  const keep = { kind: "button" as const, controlState: { pressFocus: "keep" as const } };
+  const plain = { kind: "button" as const, controlState: {} };
+  const field = { kind: "text-field" as const, controlState: {} };
+  const box = { kind: "box" as const, controlState: { pressFocus: "keep" as const } };
+  expect(pathKeepsFocus([glyph, keep])).toBe(true);
+  expect(pathKeepsFocus([glyph, plain])).toBe(false);
+  // A field inside a keep-focus widget still takes the focus.
+  expect(pathKeepsFocus([field, box])).toBe(false);
+  expect(pathKeepsFocus([])).toBe(false);
 });

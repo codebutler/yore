@@ -144,7 +144,7 @@ forms:
         tabIndex: 10
         props:
           text: ""
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for PressSample, Button, Checkbox

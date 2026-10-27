@@ -31,11 +31,10 @@ test("content: text as it is; JSON parsed, an empty file an empty map, a broken 
   expect(encodeDocument("json", { a: 1 })).toBe('{"a":1}');
 });
 
-test("the cfg: the app's folders, type and icon; opening and the form's menus go to the app", async () => {
+test("the cfg: the app's folders, type and icon; opening goes to the app", async () => {
   const opened: string[] = [];
   const cfg = documentCfgFor(SPEC, "droplet:Jotter", {
     open: async (p) => (opened.push(p), true),
-    menuItems: () => [],
   });
   expect(cfg).toMatchObject({
     type: "jot",

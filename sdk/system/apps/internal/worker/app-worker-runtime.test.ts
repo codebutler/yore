@@ -119,6 +119,29 @@ test("a retired worker's late kill does not end the app's replacement, and a loa
   }
 }, 60_000);
 
+test("a throwing or stale command run does not fault the app worker", async () => {
+  const { runtime } = runtimeHarness();
+  try {
+    await runtime.openApp("fixture");
+    const app = (await runtime.loadAppModule("fixture")) as Record<string, () => Promise<unknown>>;
+    await app.installThrowingCommand!();
+    const win = runtime.appWindows("fixture")[0]!;
+    for (let i = 0; i < 50 && !win.command("fixture.throw"); i++) await sleep(10);
+    const command = win.command("fixture.throw")!;
+    expect(command).not.toBeNull();
+    command.run();
+    await sleep(50);
+    expect(workerRegistry().get("fixture")?.alive).toBe(true);
+    await app.removeThrowingCommand!();
+    command.run();
+    await sleep(50);
+    expect(workerRegistry().get("fixture")?.alive).toBe(true);
+    expect(await app.frameState!()).not.toBeNull();
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);
+
 test("HMR stages a new worker and swaps its shadow under the same frame", async () => {
   const { runtime } = runtimeHarness();
   try {

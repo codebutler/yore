@@ -114,6 +114,10 @@ export interface RichTextPasteSample {
   readonly html: string;
   /** Whether Shift was held (paste as plain text). */
   readonly shift: boolean;
+  /** True when Paste ran as a command (a menu row, the palette) and the
+   *  clipboard was read as text: the HTML is empty then. A verdict of
+   *  `insertHtml` cannot apply to it; `insertText` and `cancel` do. */
+  readonly command?: true;
 }
 
 export type RichTextPasteVerdict =
@@ -308,7 +312,14 @@ export type RichTextAction =
       readonly text: string;
     }
   | { readonly type: "replace-range"; readonly range: RichTextRange; readonly text: string }
-  | { readonly type: "paste-text"; readonly range: RichTextRange; readonly text: string }
+  | {
+      readonly type: "paste-text";
+      readonly range: RichTextRange;
+      readonly text: string;
+      /** The clipboard's rich form; when given it is pasted as the paste key
+       *  pastes it (the session sanitizes it), and `text` is the fallback. */
+      readonly html?: string;
+    }
   | { readonly type: "read-selected-embed" }
   | { readonly type: "read-embed-rect"; readonly embedId: string }
   | { readonly type: "read-embed-layout"; readonly embedId: string }

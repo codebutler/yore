@@ -1,6 +1,6 @@
 // Shared "Export" for document-window apps (Text/Page/Slide/Sheet/Paint).
-// document-window.js drops an Export entry into the title menu (below
-// Save); this module owns the format catalogue, the menu shape (single
+// The document commands offer it as Export (`doc.export`, after Save);
+// this module owns the format catalogue, the menu shape (single
 // item vs. submenu), and the save-into-VFS flow.
 //
 // An app opts in by adding an `exporter` to its mountWindow `document`

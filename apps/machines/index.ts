@@ -1044,7 +1044,7 @@ export function createMachines(context: AppFactoryContext) {
       if (key.kind === "hdd") scheduleDiskAutosave(id, () => handle);
     });
     // Debug Console: when the backend exposes a monitor channel (QEMU always
-    // does), reveal the toolbar button and stream the monitor bytes through
+    // does), enable the toolbar toggle and stream the monitor bytes through
     // the pure parser into the console's signals. The channel keeps a single
     // onData handler; capping scrollback keeps a long session's memory bounded
     // (older lines scroll off the top, as a console).

@@ -82,28 +82,22 @@ export class Wasm4Console extends Canvas {
       .grow()
       .minW(0)
       .minH(0);
+    // The console claims no plain key for itself: it consumes the keys the
+    // game maps (below), and any other (2, 4, R) goes on to the window's
+    // Save, Load and Restart commands while a game is played. Without the
+    // list, a control with a key handler claims every plain key.
+    this.localKeys([]);
     this.onKeyStroke((event) => {
-      if (event.kind === "down" && !event.ctrl && !event.alt && !event.meta) {
-        if (event.code === "Digit2") {
-          this.saveState();
-          return { type: "prevent-default" };
-        }
-        if (event.code === "Digit4") {
-          this.loadState();
-          return { type: "prevent-default" };
-        }
-        if (event.code === "KeyR") {
-          this.restart();
-          return { type: "prevent-default" };
-        }
-      }
       const mapped = wasm4Key(event.code);
       if (inputDebug()) console.log("[wasm4-input] key", event.kind, event.key, event.code, mapped);
       if (!mapped || event.ctrl || event.alt || event.meta) return;
       if (event.kind === "down") this.#keys.add(event.code);
       else this.#keys.delete(event.code);
       this.#syncKeys();
-      return { type: "prevent-default" };
+      // Consume, not just prevent-default: a key the game maps (Numpad4 is
+      // player 3's Left, and reports key "4") must not reach the window's
+      // plain-key commands (Load State is "4").
+      return { type: "consume" };
     });
     this.onPointer((event) => {
       if (!event.primary) return;

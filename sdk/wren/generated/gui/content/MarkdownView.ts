@@ -54,7 +54,10 @@ export const MarkdownView = defineClass("MarkdownView", {
       { signal: t.follows(t.value(StyledDocument)) },
       t.void,
       "`document()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.document(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "document", signal) {|v| this.document(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     look: method(
       {

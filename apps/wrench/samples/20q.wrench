@@ -126,7 +126,7 @@ forms:
           Click: againClick
         props:
           text: "&Play Again"
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for Button, PressSample

@@ -100,7 +100,7 @@ export const Icon = defineClass("Icon", {
       "Whether this is a small symbol or a composed picture.",
     ),
     bindName: method({ signal: t.follows(t.string) }, t.void, "`name()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.name(v) }\nreturn this",
+      wren: 'Signal.bind_(this, "name", signal) {|v| this.name(v) }\nreturn this',
       fluent: true,
     }),
     metrics: method(

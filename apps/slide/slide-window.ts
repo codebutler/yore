@@ -4,7 +4,6 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // never reaches through the widget for a DOM node.  The renderer turns the
 // value document into the visible card surface and reports semantic events.
 
-import { formatShortcut, standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   Menu,
   Box,
@@ -20,11 +19,13 @@ import {
   computed,
   foregroundColor as fg,
   type DesignChange,
+  type EditOperation,
   nudgeDesignItems,
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { SlideTextEdit, SlideLayer } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
+import { slideContextMenu } from "./context-menu.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../sdk/system/files.ts";
@@ -134,9 +135,6 @@ export interface SlideDriver {
   newBackground(): void;
   duplicateCard(): void;
   deleteCard(): void;
-  /** New / Duplicate / Delete Card as menu rows — the titlebar menu's Card
-   *  submenu (the card's right-click menu shows the same rows). */
-  cardMenuItems(): Menu[];
   prev(): void;
   next(): void;
   setTool(tool: string): void;
@@ -260,6 +258,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   // no verified host; authoring turns on only from setAuthorEditable(true).
   let authorEditable = !entry.isPeer;
   entry.view.setAuthoringEnabled(authorEditable);
+  // Undo and Redo reach the author surface as standard editing commands. What
+  // the surface offers depends on state that is not a signal (the session
+  // gate, Play, Present), so sync() and the history tell it to ask again.
+  let editVersion = 0;
+  const editTick = signal(0);
   let paintTool = "pencil";
   // The brush keeps the Color itself, so a theme colour is resolved when each
   // stroke starts and follows the accent and mode.
@@ -299,6 +302,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
 
   function sync(): void {
+    editTick.set(++editVersion);
+    entry.view.setEditingText(editingId !== null);
     const stack = entry.stack;
     if (!stack) return;
     // The player is only visible while Play is on; feeding it during
@@ -351,8 +356,16 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.view.setPaintActive(tool === "paint");
     entry.view.setPlayActive(!!entry.playState);
     entry.view.setBgActive(entry.editLayer === "bg");
-    entry.view.setAuthoringEnabled(authorEditable && !entry.playState);
+    applyAuthoringGate();
     updateStatusLabel();
+  }
+
+  // The Card commands and the palette follow the session gate, Play and the
+  // fullscreen Present. The history is off during Play and Present too, so
+  // the document window is told to read its Undo and Redo again.
+  function applyAuthoringGate(): void {
+    entry.view.setAuthoringEnabled(authorEditable && !entry.playState && !presentationActive);
+    entry.history?.refresh();
   }
 
   function setAuthorEditable(editable: boolean): void {
@@ -371,6 +384,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const stack = entry.stack;
     if (!stack) return;
     entry.view.setCardLabel(`Card ${stack.current + 1} of ${stack.cards.length}`);
+    entry.view.setCardCount(stack.cards.length);
     entry.view.setLayerChip(entry.editLayer === "bg" ? "Background" : "");
     entry.updateStatusLabel = updateStatusLabel;
   }
@@ -558,25 +572,6 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         return;
       const command = slideAuthorKeyCommand(event);
       if (!command) return;
-      if (command.type === "undo" || command.type === "redo") {
-        const done = command.type === "undo" ? entry.history?.undo() : entry.history?.redo();
-        if (!done) return;
-        event.preventDefault();
-        event.consume();
-        return;
-      }
-      if (command.type === "print") {
-        print();
-        event.preventDefault();
-        event.consume();
-        return;
-      }
-      if (command.type === "duplicate-card") {
-        duplicateCard();
-        event.preventDefault();
-        event.consume();
-        return;
-      }
       const layer = entry.editLayer === "bg" ? "background" : "card";
       const target = layerOf(entry, layer);
       // Selection holds DesignSurface keys (layer, index, id), not model ids.
@@ -741,67 +736,40 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     endPainting();
   }
   function newCard(): void {
-    if (!entry.stack || !authorEditable) return;
+    if (!entry.stack || !authorEditable || entry.playState || presentationActive) return;
     commitBeforeCardChange();
     addCardAfter(entry.stack, entry.stack.current);
     labelNext("New Card");
     gotoCard(entry.stack.current);
   }
   function newBackground(): void {
-    if (!entry.stack || !authorEditable) return;
+    if (!entry.stack || !authorEditable || entry.playState || presentationActive) return;
     commitBeforeCardChange();
     addBackgroundAfter(entry.stack, entry.stack.current);
     labelNext("New Background");
     gotoCard(entry.stack.current);
   }
   function duplicateCard(): void {
-    if (!entry.stack || !authorEditable) return;
+    if (!entry.stack || !authorEditable || entry.playState || presentationActive) return;
     commitBeforeCardChange();
     modelDuplicateCard(entry.stack, entry.stack.current);
     labelNext("Duplicate Card");
     gotoCard(entry.stack.current);
   }
-  function cardMenuItems(): Menu[] {
-    const editable = !!entry.stack && authorEditable && !entry.playState && !presentationActive;
-    return [
-      new Menu("New Card").enabled(editable).onClick(() => newCard()),
-      new Menu("Duplicate Card")
-        .shortcutHint(formatShortcut("mod+d"))
-        .enabled(editable)
-        .onClick(() => duplicateCard()),
-      new Menu("Delete Card")
-        .enabled(editable && (entry.stack?.cards.length ?? 0) > 1)
-        .onClick(() => void deleteCard()),
-    ];
-  }
-  // The card's right-click menu: undo/redo and the card commands, which are
-  // not toolbar buttons (gui-apps.md's toolbar rule).
+  // The card's right-click menu: Edit and Card commands (context-menu.ts),
+  // which are not toolbar buttons (gui-apps.md's toolbar rule).
   author.surface.onContextMenu((sample) => {
     if (!entry.stack || entry.playState || presentationActive || editingId) return;
-    const history = entry.history;
-    const canHistory = authorEditable && !!history;
+    // A right-click focuses the card surface so Undo/Redo act on the document,
+    // not on an inspector field the user was last in.
+    author.surface.focus();
     openMenu(
-      {
-        x: sample.x,
-        y: sample.y,
-        menu: new Menu().replaceItems([
-          new Menu("Undo")
-            .shortcutHint(standardShortcut("undo"))
-            .enabled(canHistory && history.canUndo())
-            .onClick(() => void history?.undo()),
-          new Menu("Redo")
-            .shortcutHint(standardShortcut("redo"))
-            .enabled(canHistory && history.canRedo())
-            .onClick(() => void history?.redo()),
-          new Menu().separator(),
-          ...cardMenuItems(),
-        ]),
-      },
+      { x: sample.x, y: sample.y, menu: slideContextMenu(entry.view.root) },
       desktopEnvironment(),
     );
   });
   function deleteCard(): void {
-    if (!entry.stack || !authorEditable) return;
+    if (!entry.stack || !authorEditable || entry.playState || presentationActive) return;
     if (entry.stack.cards.length <= 1) return;
     void confirmDialog(`Delete card ${entry.stack.current + 1}?`, { parent: entry.win }).then(
       (ok) => {
@@ -1052,6 +1020,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         },
       },
       unitLabel: () => "this script",
+      // The dialog's editor is not Slide's window's: its Code commands stay
+      // in its own right-click menu and keys.
+      windowCommands: false,
     });
     // F12 Go to Definition, Shift+F12 Find All References, F2 Rename Symbol,
     // Alt+F8 / Alt+Shift+F8 the next / previous problem; Ctrl+. code
@@ -1180,6 +1151,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (presentationActive || !entry.stack) return;
     const stack = entry.stack;
     presentationActive = true;
+    applyAuthoringGate();
     host.startPresentation(mapSlideDocument(stack), stack.current);
     presentationScriptsPromise = import("./script.ts").then(({ createScriptSession }) => {
       const session = createScriptSession({
@@ -1208,6 +1180,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function stopPresentation(): void {
     if (!presentationActive) return;
     presentationActive = false;
+    applyAuthoringGate();
     presentationScripts?.dispose();
     presentationScripts = null;
     presentationScriptsPromise = null;
@@ -1236,9 +1209,38 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       },
       equals: (a: string, b: string) => stripSlideNav(a) === stripSlideNav(b),
       max: UNDO_MAX,
-      enabled: () => !entry.shareMod?.isSharing(entry),
+      // Off while sharing (a whole-document restore would clobber peers) and
+      // during Play and Present, where Undo must not rewrite the hidden deck.
+      enabled: () =>
+        authorEditable &&
+        !entry.playState &&
+        !presentationActive &&
+        !entry.shareMod?.isSharing(entry),
     });
     entry.history.sync();
+    // Undo and Redo: the author surface answers the standard commands while
+    // it has the focus, and the document window's own history answers them
+    // elsewhere. Both are this history, and the command goes to exactly one.
+    const canEditHistory = () =>
+      !!entry.stack && authorEditable && !entry.playState && !presentationActive;
+    entry.history.subscribe(() => editTick.set(++editVersion));
+    author.answerEditCommands(
+      computed(() => {
+        editTick.get();
+        const history = entry.history;
+        const operations: EditOperation[] = [];
+        if (history && canEditHistory()) {
+          if (history.canUndo()) operations.push("undo");
+          if (history.canRedo()) operations.push("redo");
+        }
+        return operations;
+      }),
+      (operation) => {
+        if (!canEditHistory()) return;
+        if (operation === "undo") entry.history?.undo();
+        else if (operation === "redo") entry.history?.redo();
+      },
+    );
     entry.goto = (index) => gotoCard(index);
     entry.endPaint = endPainting;
     // Commit onto the stack that is current when this runs. Collab calls it
@@ -1289,7 +1291,6 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     newBackground,
     duplicateCard,
     deleteCard,
-    cardMenuItems,
     prev: () => gotoCard((entry.stack?.current ?? 0) - 1),
     next: () => gotoCard((entry.stack?.current ?? 0) + 1),
     setTool,

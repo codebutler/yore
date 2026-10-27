@@ -35,7 +35,10 @@ export const Badge = defineClass("Badge", {
       { signal: t.follows(t.value(Color)) },
       t.void,
       "`light()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.light(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "light", signal) {|v| this.light(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     ring: method({ color: t.value(Color) }, t.void, "Draws a 1px ring inside the badge's edge.", {
       fluent: true,
@@ -44,7 +47,7 @@ export const Badge = defineClass("Badge", {
       { signal: t.follows(t.value(Color)) },
       t.void,
       "`ring()` that follows a signal.",
-      { wren: "Signal.bind_(this, signal) {|v| this.ring(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "ring", signal) {|v| this.ring(v) }\nreturn this', fluent: true },
     ),
     glow: method(
       { blurColor: t.value(Color), ringColor: t.optional(t.value(Color)) },

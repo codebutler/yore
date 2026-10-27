@@ -48,7 +48,7 @@ export function createWasm4Driver(view: Wasm4View, window: Window): Wasm4Driver 
     }
   }
 
-  view.openFiles.onClick(() => void chooseDocument(carts, { parent: window }));
+  view.commands.open.onRun(() => void chooseDocument(carts, { parent: window }));
 
   return { openFile };
 }

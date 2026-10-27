@@ -103,7 +103,7 @@ forms:
         tabIndex: 7
         props:
           text: ""
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "apps" for Wrench

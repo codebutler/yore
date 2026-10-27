@@ -16,8 +16,8 @@ A rich-text word processor for formatted documents.
 - Make a new document from the desktop **New** menu, or by launching Page
   from the Start menu.
 - New documents start as drafts and survive reloads. Rename a draft (or pick
-  Save from the title menu) to file it in your Documents folder.
-- The title menu (click the filename in the title bar) holds Save, rename,
+  Save from the title palette) to file it in your Documents folder.
+- The title palette (click the filename in the title bar) holds Save, rename,
   recent files, and other document actions.
 
 ## Tips

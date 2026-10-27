@@ -8,7 +8,6 @@
 // sdk/net/yorelink/internal/yorelink-doc.ts. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
-import { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   write as vfsWrite,
@@ -136,15 +135,6 @@ export function create() {
         return pdfFromSheet(entry.state, { background: "#ffffff" });
       },
     },
-    extraMenuItems: (win) => {
-      const entry = getWindowInstance(win, sheetWindowInstanceKey);
-      return [
-        new Menu().separator(),
-        new Menu(entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {
-          if (entry) void onShareClick(entry);
-        }),
-      ];
-    },
   };
 
   // Collab module is lazy — the network stack stays offline until Share.
@@ -154,7 +144,10 @@ export function create() {
     return _share;
   }
 
-  function sheetViewOpts(getEntry: () => SheetEntry | undefined): SheetViewOpts {
+  function sheetViewOpts(
+    getEntry: () => SheetEntry | undefined,
+    { canShare }: { canShare: boolean },
+  ): SheetViewOpts {
     return {
       onCmd: (cmd) => getEntry()?.driver?.applyStyle(cmd),
       onFmt: (fmt) => getEntry()?.driver?.applyFmt(fmt),
@@ -166,6 +159,11 @@ export function create() {
       },
       onClipart: () => getEntry()?.driver?.insertClipart(),
       onFancyText: () => getEntry()?.driver?.insertFancyText(),
+      onShare: () => {
+        const entry = getEntry();
+        if (entry) void onShareClick(entry);
+      },
+      canShare,
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
     };
   }
@@ -181,6 +179,7 @@ export function create() {
       onStatus: (s: CollabStatus) => onShareStatus(entry, s),
       onStop: () => onShareStopped(entry),
     });
+    entry.view.setSharing(mod.isSharing(entry));
     if (link) {
       entry.shareInfo = makeShareInfo({
         app: "sheet",
@@ -195,6 +194,7 @@ export function create() {
 
   function onShareStatus(entry: SheetEntry, s: CollabStatus): void {
     const { role, state, memberCount, hostName, hostDocName } = s;
+    if (entry.shareMod) entry.view.setSharing(entry.shareMod.isSharing(entry));
     // role is always "host"/"peer" at runtime (yorelink-doc.ts pins it from the
     // connection descriptor) — CollabStatus keeps it as `string` so this
     // handler stays assignable as doc-collab's onStatus hook (whose upstream
@@ -217,6 +217,7 @@ export function create() {
   function onShareStopped(entry: SheetEntry): void {
     entry.shareInfo?.close();
     entry.shareInfo = null;
+    entry.view.setSharing(false);
     entry.view.clearShareStatus();
     if (!entry.isPeer) entry.driver?.applyWritability();
   }
@@ -238,7 +239,7 @@ export function create() {
       (window) =>
         buildSheetView(
           window,
-          sheetViewOpts(() => entryRef),
+          sheetViewOpts(() => entryRef, { canShare: false }),
         ),
     );
     const view = value as SheetViewHandle;
@@ -328,7 +329,7 @@ export function create() {
       const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
       if (liveSheets().length === 0) {
         // document-window.ts's inferred param types don't (yet) express the
-        // draftBody-as-function / extraMenuItems item shapes sheetDocumentCfg
+        // draftBody-as-function item shape sheetDocumentCfg
         // actually uses at runtime — cast rather than widen a shared,
         // out-of-scope file.
         const opened = await restoreDrafts(sheetDocumentCfg);
@@ -367,7 +368,7 @@ export function create() {
       (window) =>
         buildSheetView(
           window,
-          sheetViewOpts(() => entryRef),
+          sheetViewOpts(() => entryRef, { canShare: true }),
         ),
     );
     const mountedWin = win;

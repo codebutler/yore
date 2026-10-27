@@ -5,18 +5,21 @@
 // themselves (the DOM, the VFS): load it lazily, on the page thread.
 import type { ServiceBinding } from "../bindings/define.ts";
 import { bindings as m_gui_bars } from "./gui/bars/host.ts";
+import { bindings as m_gui_commands } from "./gui/commands/host.ts";
 import { bindings as m_gui_content } from "./gui/content/host.ts";
 import { bindings as m_gui_document } from "./gui/document/host.ts";
 import { bindings as m_gui_engines } from "./gui/engines/host.ts";
 import { bindings as m_gui_form } from "./gui/form/host.ts";
 import { bindings as m_gui_lists } from "./gui/lists/host.ts";
 import { bindings as m_gui_mesh } from "./gui/mesh/host.ts";
+import { bindings as m_gui_palette } from "./gui/palette/host.ts";
 import { bindings as m_gui_pictures } from "./gui/pictures/host.ts";
 import { bindings as m_gui_printer } from "./gui/printer/host.ts";
 import { bindings as m_gui_sheet } from "./gui/sheet/host.ts";
 import { bindings as m_gui_status } from "./gui/status/host.ts";
 import { bindings as m_gui_styled_document } from "./gui/styled-document/host.ts";
 import { bindings as m_gui_styled_text } from "./gui/styled-text/host.ts";
+import { bindings as m_gui_toolbar_item } from "./gui/toolbar-item/host.ts";
 import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
 import { bindings as m_gui_tools } from "./gui/tools/host.ts";
 import { bindings as m_gui_values } from "./gui/values/host.ts";
@@ -63,18 +66,21 @@ import { bindings as m_system_yorenet } from "./system/yorenet/host.ts";
 
 export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_bars,
+  ...m_gui_commands,
   ...m_gui_content,
   ...m_gui_document,
   ...m_gui_engines,
   ...m_gui_form,
   ...m_gui_lists,
   ...m_gui_mesh,
+  ...m_gui_palette,
   ...m_gui_pictures,
   ...m_gui_printer,
   ...m_gui_sheet,
   ...m_gui_status,
   ...m_gui_styled_document,
   ...m_gui_styled_text,
+  ...m_gui_toolbar_item,
   ...m_gui_toolkit,
   ...m_gui_tools,
   ...m_gui_values,

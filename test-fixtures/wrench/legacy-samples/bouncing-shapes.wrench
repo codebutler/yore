@@ -33,7 +33,7 @@ forms:
           Paint: stagePaint
           Update: stageUpdate
         props: {}
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/drawing" for Paint

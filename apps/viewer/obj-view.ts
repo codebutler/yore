@@ -24,6 +24,9 @@ export function mountObjViewer(window: Window) {
     const error = new EmptyState().hidden();
     const status = signal("Wavefront OBJ · Drag to orbit");
     const content = new Box().flexCol().grow().minH(0).child(mesh).child(error);
+    // A model view has no tools of its own, so its slot starts empty and
+    // draws no strip; Customize Toolbar can still add document commands.
+    window.toolbar([], { id: "model" });
     window
       .fill()
       .minH(0)

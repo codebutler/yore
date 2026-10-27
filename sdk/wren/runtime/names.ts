@@ -8,7 +8,7 @@
  *  `Contacts.load()`. A capitalised name is a module-level name in Wren. */
 export const CLASS_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
 
-/** Controls and menu items belong to their form (M2): inside the form's code
+/** Controls, commands and popups belong to their form (M2): inside the form's code
  *  a lowercase bare name is a send to `this`, and the form's run class has
  *  one getter per control (`button1`), so `button1.text` reaches it; from
  *  anywhere else it is `Forms.Main.button1`. So their names start

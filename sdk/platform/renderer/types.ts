@@ -62,7 +62,11 @@ import type {
   TerminalSurfaceState,
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
-import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
+import type {
+  ExternalDropFile,
+  FileDragSnapshot,
+  FileDropPoint,
+} from "./file-transfer-contract.ts";
 import type {
   VectorCanvasAction,
   VectorCanvasBounds,
@@ -1006,8 +1010,13 @@ export interface ContentState {
   readonly styledText?: StyledTextState;
   /** Leading title text, kept separate from semantic suffix children. */
   readonly windowTitleLabel?: string;
-  /** Marks a document-title pill whose double-click is reserved for rename. */
+  /** Marks a pressable title pill (any app window's: a press opens the
+   *  Command Palette). A press on it that never became a drag is reported
+   *  as a press; its double-click is not the titlebar's roll-up. */
   readonly documentTitle?: boolean;
+  /** Marks a document window's title icon, the file's proxy: a right-click
+   *  on it is reported as the icon's (`WindowFrameContextSample.titleIcon`). */
+  readonly windowTitleIcon?: boolean;
   readonly elementId?: string;
   readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   /** What a `text` widget is: a block, a run in a line, a caption, a
@@ -1160,10 +1169,15 @@ export interface ControlState {
    *
    *  "keep" — the press activates the control and the focus stays where it
    *  was: a toolbar button, which acts on what the keyboard is already on
-   *  (a document, a game board) and never takes it. The control is still a
-   *  Tab stop. Shared policy reads this before its pointer-down focus
-   *  request; the DOM renderer stops the native press from focusing. */
-  readonly pressFocus?: "focus" | "keep";
+   *  (a document, a game board, the focused editor) and never takes it. The
+   *  control is still a Tab stop. Shared button, check and slider policy
+   *  then requests no press focus, and a renderer whose native peer takes
+   *  focus on press (a DOM `<button>`) prevents that default.
+   *
+   *  "take" — makes a focus stop of a widget that has no native press focus
+   *  of its own (an editing surface drawn on a canvas): shared policy
+   *  requests its focus on a primary press. */
+  readonly pressFocus?: "focus" | "keep" | "take";
   /** A button its window presses for a key nothing else took: "default"
    *  for Enter (unless a button or a multi-line field has the focus),
    *  "cancel" for Escape. Shared policy finds the first eligible one in the
@@ -1259,6 +1273,9 @@ export interface InteractionState {
   readonly pointer?: boolean;
   readonly wheel?: boolean;
   readonly keyboard?: boolean;
+  /** The keys (`KeyboardEvent.key` values) a keyboard control handles itself.
+   *  Absent: every key. Plain-key shortcuts step aside only for these. */
+  readonly localKeys?: readonly string[];
   /** Focused canvas accepts committed text and IME preedit values. */
   readonly textInput?: boolean;
   readonly focus?: boolean;
@@ -1678,6 +1695,8 @@ export type WidgetEvent =
       readonly location?: number;
       /** Whether the focus is in a text field. */
       readonly inText?: boolean;
+      /** Whether the focus is in a control that uses the key itself (a slider's arrows). */
+      readonly inLocalControl?: boolean;
       /** Whether the key is repeating because it is held down. */
       readonly repeat: boolean;
       /** Whether an input method is composing text. */
@@ -1718,7 +1737,7 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly paths: readonly string[];
       readonly itemId?: string;
-      readonly point?: { readonly x: number; readonly y: number };
+      readonly point?: FileDropPoint;
       readonly external: boolean;
     }
   | { readonly type: "file-drop-leave"; readonly id: WidgetId }
@@ -1733,8 +1752,8 @@ export type WidgetEvent =
       readonly id: WidgetId;
       /** Exact toolkit target captured before asynchronous external reads. */
       readonly targetRevision?: number;
-      /** Where it was dropped, in client coordinates. */
-      readonly point: { readonly x: number; readonly y: number };
+      /** Where it was dropped, in client coordinates, and the keys held. */
+      readonly point: FileDropPoint;
       readonly drop:
         | { readonly type: "internal"; readonly paths: readonly string[]; readonly itemId?: string }
         | {

@@ -25,23 +25,22 @@ import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { DOC_TEXT_CAP, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { readById, writeById, isWritablePath, readBlob } from "../../sdk/system/files.ts";
-import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../sdk/system/urls.ts";
+import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../sdk/system/urls.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { notify } from "../../sdk/system/notify.ts";
-import { readSystemClipboard } from "../../sdk/system/clipboard.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {
-  Menu,
   Box,
   Button,
   type Color,
   Input,
-  type RichTextContextMenuRequest,
   type RichTextEditor,
   type RichTextFormatCommand,
   type RichTextRange,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { pageContextMenu } from "./context-menu.ts";
+import { plainPasteVerdict } from "./paste-policy.ts";
 import type { PageViewHandle } from "./view.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 import { isWindowDocumentEdited } from "../../sdk/system/windows/internal/window-policy-state.ts";
@@ -543,7 +542,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   function applyWritability(): void {
     const writable = isWritablePath(entry.path!);
     entry.writable = writable;
-    surface.setEditable(writable);
+    view.setEditable(writable);
     view.setBanner(writable ? null : "Read only — this file lives on another machine.");
   }
 
@@ -588,15 +587,6 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   surface.onBlur(saveInBackground);
 
   surface.onKeys((k) => {
-    // Undo/redo first, and NEVER consumed when the history stack is disabled
-    // (a live share) — historyKeydown returns false and the browser's own
-    // contenteditable undo takes over, exactly as before.
-    const key = k.key.toLowerCase();
-    const modified = k.modifiers.ctrl || k.modifiers.meta;
-    if (modified && (key === "z" || key === "y") && entry.history?.isEnabled()) {
-      undoRedo(key === "y" || (key === "z" && k.modifiers.shift) ? "redo" : "undo");
-      return { type: "prevent-default" };
-    }
     if (k.key === "Backspace" || k.key === "Delete") {
       const selected = surface.selectedEmbed();
       if (selected) {
@@ -617,21 +607,14 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
         return { type: "prevent-default" };
       }
     }
-    if (!modified) return;
-    if (k.key === "f" || k.key === "F") {
-      void openFind(false);
-      return { type: "prevent-default" };
-    } else if (k.key === "h" || k.key === "H") {
-      void openFind(true);
-      return { type: "prevent-default" };
-    } else if (k.key === "p" || k.key === "P") {
-      print();
-      return { type: "prevent-default" };
-    }
   });
 
   surface.onPaste((sample) => {
     if (entry.writable === false) return "default";
+    const plain = plainPasteVerdict(sample, (message) =>
+      notify(message, { title: "Page", timeout: 4000 }),
+    );
+    if (plain) return plain;
     if (sample.shift) {
       // Plain-text paste. `insertText` goes through execCommand, so it fires
       // `input` and the handler above does the save/status/dirty work.
@@ -652,95 +635,18 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   surface.onSelectionChange(() => refreshActiveState());
 
   // ── context menu ──────────────────────────────────────────────────────────
-  // The Ctrl/⌘ keys stay the primary route; the menu calls the same paths.
-  // Undo/redo: the document history, or the editor's own stack while a live
-  // share disables ours (the keyboard path's rule).
-  function undoRedo(kind: "undo" | "redo"): void {
-    if (entry.history?.isEnabled()) {
-      if (kind === "undo") entry.history.undo();
-      else entry.history.redo();
-    } else surface.format(kind);
-  }
-
-  // Menu Paste cannot ask the browser to paste (`execCommand("paste")` is
-  // refused to pages), so it reads the system clipboard's TEXT — Ctrl/⌘+V
-  // keeps the rich, sanitized paste. A pasted web link to an internal URL
-  // comes back as the internal URL, as the document paste handler does.
-  async function pasteText(at: RichTextRange, source: string): Promise<void> {
-    try {
-      const raw = await readSystemClipboard();
-      if (!active()) return;
-      if (surface.getHtml() !== source) {
-        notify("The document changed while paste was pending. Select the paste location again.", {
-          title: "Page",
-          timeout: 5000,
-        });
-        return;
-      }
-      if (!raw) {
-        notify("Nothing to paste, or the clipboard is not available to Page.", {
-          title: "Page",
-          timeout: 4000,
-        });
-        return;
-      }
-      const text = fromExternalLink(raw.trim()) ?? raw;
-      surface.focus();
-      await surface.pasteText(at, text);
-      if (!active()) return;
-      markDocumentEdited(entry.win);
-      scheduleSave("Paste");
-      updateStatus();
-    } catch (error) {
-      console.error("[page] paste failed:", error);
-      if (active()) notify("Could not paste into the document.", { title: "Page", timeout: 5000 });
-    }
-  }
-
-  function contextMenu(request: RichTextContextMenuRequest): Menu {
-    const source = surface.getHtml();
-    const editable = request.editable && entry.writable !== false;
-    const selection = request.selection;
-    const hasText = !!selection && selection.from !== selection.to;
-    const history = entry.history;
-    const sharing = !history?.isEnabled();
-    // Opening the menu takes focus from the editor, and with it the browser
-    // selection; every command puts the request's selection back first.
-    const run = (fn: () => unknown) => () => {
-      surface.focus();
-      if (selection) surface.select(selection);
-      return fn();
-    };
-    const item = (label: string, icon: string | null, hint: string | null, enabled: boolean) =>
-      new Menu(label).icon(icon).shortcutHint(hint).enabled(enabled);
-    return new Menu().replaceItems([
-      item("Undo", "undo", "Ctrl+Z", editable && (sharing || !!history?.canUndo())).onClick(
-        run(() => undoRedo("undo")),
-      ),
-      item("Redo", "redo", "Ctrl+Y", editable && (sharing || !!history?.canRedo())).onClick(
-        run(() => undoRedo("redo")),
-      ),
-      new Menu().separator(),
-      item("Cut", "cut", "Ctrl+X", editable && hasText).onClick(run(() => surface.format("cut"))),
-      item("Copy", "copy", "Ctrl+C", hasText).onClick(run(() => surface.format("copy"))),
-      item("Paste", "clipboard", "Ctrl+V", editable && !!selection).onClick(() => {
-        if (selection) return pasteText(selection, source);
-      }),
-      item("Select All", null, "Ctrl+A", true).onClick(() => {
-        surface.focus();
-        surface.select({ from: 0, to: surface.length() });
-      }),
-      new Menu().separator(),
-      item("Bold", "bold-solid", "Ctrl+B", editable).onClick(run(() => exec("bold"))),
-      item("Italic", "italics-solid", "Ctrl+I", editable).onClick(run(() => exec("italic"))),
-      item(request.link ? "Edit Link…" : "Link…", "link", null, editable).onClick(
-        run(() => openLink()),
-      ),
-    ]);
-  }
-
+  // Every row runs a command the window has (Edit, Bold, Italic, Link), so the
+  // menu is built from them (context-menu.ts). Right-clicking the page makes it
+  // the window's focus owner first: the Edit commands act on that, not on
+  // whatever the window last focused.
   surface.onContextMenu((request) => {
-    openContextMenu(request.x, request.y, contextMenu(request), environmentOf(surface));
+    surface.focus();
+    openContextMenu(
+      request.x,
+      request.y,
+      pageContextMenu(entry.win, { onLink: !!request.link }),
+      environmentOf(surface),
+    );
   });
 
   // Registered BEFORE onEmbedClick: a consumed link click stops the embed
@@ -852,7 +758,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
         loaded = true;
       }
     } else {
-      surface.setEditable(false);
+      view.setEditable(false);
       await surface.checkpointHtml();
       if (!active()) throw retiredError;
     }

@@ -104,6 +104,18 @@ describe("a record-driven widget's empty note", () => {
     dock.center(new Text("work"));
     expect(shown(dock)).toBeNull();
   });
+  test("keeps following the rows when the text it was first given came from an effect that runs again", () => {
+    // A palette binds its note to the search in use (bindEmpty), so the
+    // effect that first gave it text runs again when the search changes.
+    const text = signal("No matches");
+    const list = new ListView<string>().bindEmpty(text);
+    expect(shown(list)).toBe("No matches");
+    text.set("No symbols");
+    list.rows([{ id: "a", label: "A" }]);
+    expect(shown(list)).toBeNull();
+    list.rows([]);
+    expect(shown(list)).toBe("No symbols");
+  });
 
   test("bindEmpty keeps following its text and the items after the text changes", () => {
     // The note is made inside bindEmpty's effect the first time; its own

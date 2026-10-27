@@ -5,7 +5,6 @@
 // supplied by the shell. One per desktop, like the window system itself.
 
 import type { Window } from "./widgets/window.ts";
-import type { Menu } from "./menu-tree.ts";
 import type { ProgramContext } from "../../std/program-context.ts";
 import { onAbort } from "../../std/internal/abort.ts";
 
@@ -29,16 +28,11 @@ export interface WindowShowRequest {
   /** What the close box does instead of closing the window
    *  (`Window.onCloseRequest`). */
   readonly closeRequest?: (() => void) | null;
-  /** Its titlebar menu (`Window.menu`), set before it was shown; null: none. */
-  readonly menu?: Menu | null;
 }
 
 export interface WindowPresenter {
   /** Put `win` on the desktop (asynchronously) and show it. */
   present(win: Window, request: WindowShowRequest): void;
-  /** Make `menu` the shown window's titlebar menu (its title opens it);
-   *  null takes it away. The titlebar is the window system's. */
-  titleMenu?(win: Window, menu: Menu | null): void;
 }
 
 let presenter: WindowPresenter | null = null;

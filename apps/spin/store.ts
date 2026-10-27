@@ -487,6 +487,28 @@ export async function publishToLive(): Promise<{ written: number; removed: numbe
   return mirrorTree(SITE_ROOT, PUBLIC_ROOT);
 }
 
+// The page Open in Surf shows: the page selected in the tree, else the open
+// one. A click or right-click on a page sets the tree selection at once, while
+// the page itself is still loading, so the command never waits on `open`.
+export function surfTargetPage(
+  selected: string | null,
+  pages: readonly PageRef[],
+  open: string | null,
+): string | null {
+  return selected !== null && pages.some((page) => page.path === selected) ? selected : open;
+}
+
+// The folder New Page and New Folder create in: an explicitly selected folder,
+// else the open page's folder, else the site root.
+export function newItemDir(selectedFolder: string | null, open: string | null): string {
+  if (selectedFolder) return selectedFolder;
+  if (open) {
+    const slash = open.lastIndexOf("/");
+    return slash > 0 ? open.slice(0, slash) : SITE_ROOT;
+  }
+  return SITE_ROOT;
+}
+
 // The Surf address for a page: relative to the site root, else just its
 // filename (mirrors the classic viewInSurf's rel computation).
 export function surfPathFor(path: string): string {

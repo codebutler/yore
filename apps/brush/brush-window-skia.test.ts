@@ -463,24 +463,8 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
 
   driver.clearAll();
   expect(readBrushPixels(entry.baseSurface!).data.every((value) => value === 255)).toBe(true);
-  expect(
-    driver.onKey({
-      kind: "down",
-      key: "z",
-      code: "KeyZ",
-      keyCode: 90,
-      location: 0,
-      repeat: false,
-      shift: false,
-      alt: false,
-      ctrl: true,
-      meta: false,
-      inText: false,
-      composing: false,
-      preventDefault: () => {},
-      consume: () => {},
-    }),
-  ).toBe(true);
+  // Undo is the document window's history fallback now; run the same history.
+  expect(entry.history!.undo()).toBe(true);
   expect(readBrushPixels(entry.baseSurface!).data.some((value) => value !== 255)).toBe(true);
 
   if (entry.saveTimer) clearTimeout(entry.saveTimer);

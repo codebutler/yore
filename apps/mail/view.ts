@@ -1,5 +1,5 @@
 // Mail main-window view — the toolkit window for the singleton mailbox: the
-// action toolbar (Compose/Reply/Forward/Delete), a resizable SplitView of the
+// toolbar slot (Compose/Reply/Forward/Delete/View Signature), a resizable SplitView of the
 // folder rail (a Sidebar with reactive unread/queued count badges) against a
 // vertical SplitView of the message list (DataTable) over the preview pane, and
 // a statusbar showing the local Mail address. The preview is retained end to
@@ -9,7 +9,7 @@
 
 import {
   Box,
-  Toolbar,
+  Command,
   Badge,
   Sidebar,
   DataTable,
@@ -73,44 +73,50 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   const outboxCount = signal(0);
   let nowMs = 0;
 
-  // ── toolbar ───────────────────────────────────────────────────────────────
-  const composeBtn = new Button()
-    .look("tool")
+  // ── commands and the toolbar slot ────────────────────────────────────────
+  // Compose is always available; the other four act on the selected message.
+  // Delete is a plain key, so it never fires while typing (a compose field
+  // is another window; the preview is read-only text).
+  const hasSelection = signal(false);
+  const compose = new Command("mail.compose", "New Message")
     .icon("pen-square")
+    .group("Message")
     .tooltip("Compose new message")
-    .onClick(() => opts.onCompose());
-  const replyBtn = new Button()
-    .look("tool")
-    .icon("undo")
-    .tooltip("Reply")
-    .enabled(false)
-    .onClick(() => opts.onReply());
-  const forwardBtn = new Button()
-    .look("tool")
-    .icon("forward")
-    .tooltip("Forward")
-    .enabled(false)
-    .onClick(() => opts.onForward());
-  const deleteBtn = new Button()
-    .look("tool")
-    .icon("delete")
-    .tooltip("Delete")
-    .enabled(false)
-    .onClick(() => opts.onDelete());
-  const proofBtn = new Button()
-    .look("tool")
-    .icon("lock")
-    .tooltip("View Signature")
-    .enabled(false)
-    .onClick(() => opts.onInspectSignature());
-  const toolbar = new Toolbar().children([composeBtn, replyBtn, forwardBtn, deleteBtn, proofBtn]);
-
-  function setActionsEnabled(on: boolean): void {
-    replyBtn.enabled(on);
-    forwardBtn.enabled(on);
-    deleteBtn.enabled(on);
-    proofBtn.enabled(on);
+    .shortcut("mod+n")
+    .onRun(() => opts.onCompose());
+  // Delete answers Backspace too: the Mac key labelled delete reports
+  // Backspace (Burst, Groove and Brush bind both). It is a plain-key command,
+  // so it also runs from the folder rail; it moves the selected message to
+  // the Trash, which is recoverable.
+  const messageCommands: Array<[string, string, string, string, string[], () => void]> = [
+    ["mail.reply", "Reply", "undo", "Reply", ["mod+r"], opts.onReply],
+    ["mail.forward", "Forward", "forward", "Forward", [], opts.onForward],
+    ["mail.delete", "Delete", "delete", "Delete", ["delete", "backspace"], opts.onDelete],
+    [
+      "mail.view-signature",
+      "View Signature",
+      "lock",
+      "View Signature",
+      [],
+      opts.onInspectSignature,
+    ],
+  ];
+  window.addCommand(compose);
+  for (const [id, label, icon, tip, chords, run] of messageCommands) {
+    const command = new Command(id, label)
+      .icon(icon)
+      .group("Message")
+      .tooltip(tip)
+      .bindEnabled(hasSelection)
+      .onRun(() => run());
+    if (chords.length) command.shortcut(chords[0]!, ...chords.slice(1));
+    window.addCommand(command);
   }
+  window.titleCommands([]);
+  window.toolbar(
+    ["mail.compose", "mail.reply", "mail.forward", "mail.delete", "mail.view-signature"],
+    { id: "main" },
+  );
 
   // ── folder rail (Sidebar with reactive count badges) ────────────────────────
   const countBadge = (sig: () => number) =>
@@ -270,12 +276,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     ]);
 
   const root = window;
-  root
-    .flexCol()
-    .fill()
-    .background(bgWindow())
-    .foreground(fg())
-    .children([toolbar, main, statusbar]);
+  root.flexCol().fill().background(bgWindow()).foreground(fg()).children([main, statusbar]);
 
   applyColumns("Inbox");
 
@@ -294,7 +295,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     },
     setSelected: (id) => {
       selectedSig.set(id);
-      setActionsEnabled(id != null);
+      hasSelection.set(id != null);
     },
     setCounts: (inbox, outbox) => {
       inboxCount.set(inbox);
@@ -310,11 +311,11 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
       subjValue.text(env.subject || "(no subject)");
       timeValue.text(env.sentAt ? new Date(env.sentAt).toLocaleString() : "");
       previewShown.set(true);
-      setActionsEnabled(true);
+      hasSelection.set(true);
     },
     clearPreview: () => {
       previewShown.set(false);
-      setActionsEnabled(false);
+      hasSelection.set(false);
     },
     previewBodyHost,
   };

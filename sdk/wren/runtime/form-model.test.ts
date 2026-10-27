@@ -100,7 +100,7 @@ describe("blankForm / parse / serialize", () => {
     const text = serializeForm(twoControls());
     expect(text.endsWith("}\n")).toBe(true);
     const keys = Object.keys(readFile(text));
-    expect(keys).toEqual(["form", "controls", "menus", "code"]);
+    expect(keys).toEqual(["form", "controls", "commands", "code"]);
     const control = readFile(text).controls[0];
     expect(Object.keys(control)).toEqual([
       "id",

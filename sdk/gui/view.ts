@@ -12,11 +12,10 @@
 // together. This is the deliberate DOM adaptation: GPUI's authoring structure
 // without the immediate-mode redraw that would blow away live DOM state.
 
-import type { WindowKeySample } from "./internal/widgets/window.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "../std/signal.ts";
 import type { Window } from "./internal/widgets/window.ts";
-import type { Command } from "./commands.ts";
-import { formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
+import { Command } from "./commands.ts";
+import { chordMatches, formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { declareWindowKeymap } from "./internal/window-keymap.ts";
 
@@ -68,12 +67,12 @@ export function entity<T>(value: T): Entity<T> {
 
 // ── ViewContext (cx) ──
 // The seam handed to a view setup and, via cx.listener, to handlers.
-/** What a palette shows for an action (`cx.action`'s third argument). */
+/** What makes an action a window command (`cx.action`'s third argument). */
 export interface ActionMeta {
+  /** The command's label; giving one makes the action a window `Command`. */
   readonly label: string;
+  /** The command's glyph. */
   readonly icon?: string;
-  /** The key hint, when the keys are not bound through `bindKeys`. */
-  readonly shortcut?: string | null;
 }
 
 export interface ViewCx {
@@ -82,12 +81,10 @@ export interface ViewCx {
   /** Create an owned model/entity — GPUI's `cx.new(...)`. */
   new: <T>(value: T) => Entity<T>;
   /** Register a named action handler — GPUI's `on_action`. A `label` makes
-   *  it a command a palette lists (`commands()`); give one to commands no
-   *  menu row carries — a menu's rows are listed from the menu. */
+   *  it a `Command` on `cx.window` (named `name`), which a palette lists and
+   *  whose keys `bindKeys` gives it. Registering the same labeled name again
+   *  replaces its command. */
   action(name: string, run: () => void, meta?: ActionMeta): void;
-  /** The labeled actions as palette commands, their key hints from
-   *  `bindKeys` (or the label's own `shortcut` for an app key table). */
-  commands(): Command[];
   /** Run a registered action by name; false if none. Buttons dispatch on click,
    *  the keymap dispatches on keydown, scripting can dispatch programmatically. */
   dispatch(name: string): boolean;
@@ -98,7 +95,8 @@ export interface ViewCx {
    *  `"-"` bind fine. Context rules (GPUI's `when`, specialized to the common
    *  case): plain bindings do NOT fire while a text input has focus — typing
    *  wins — while modifier chords do; special plain keys (arrows, home/end)
-   *  additionally require shift-free presses so shift-selection stays native. */
+   *  additionally require shift-free presses so shift-selection stays native.
+   *  A chord for a labeled action becomes a key of its window command. */
   bindKeys(map: Record<string, string>): void;
   /** The first chord bound to `action` through `bindKeys`, as display text
    *  ("Ctrl+F", "F5") — a toolbar tooltip's or menu row's hint, derived from
@@ -116,30 +114,6 @@ export interface ViewCx {
 export type ViewRoot = Window;
 export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
 
-/** Whether a parsed chord matches a window key sample: the keymap's rule,
- *  shared with the main-thread shadow of a worker app's window, which answers
- *  a declared chord before the worker hears the key (#1973 § 5.3). */
-export function chordMatches(
-  c: Chord,
-  e: Pick<WindowKeySample, "key" | "ctrl" | "meta" | "alt" | "shift" | "inText" | "inLocalControl">,
-): boolean {
-  if (c.key !== e.key.toLowerCase()) return false;
-  const hasModifier = c.ctrl || c.meta || c.mod;
-  // Typing wins: plain bindings step aside while a text input has focus.
-  if (!hasModifier && e.inText) return false;
-  // Focused retained controls (splitters, listboxes, trees, etc.) get the
-  // same first refusal for their unmodified navigation keys.
-  if (!hasModifier && e.inLocalControl) return false;
-  if (c.mod ? !(e.ctrl || e.meta) : c.ctrl !== e.ctrl || c.meta !== e.meta) return false;
-  if (c.alt !== e.alt) return false;
-  // Shift is part of the produced character for printable keys ("+" is
-  // shift+"=") — only enforce it for special keys (arrows, home/end, enter…),
-  // where a shifted press usually means selection and must pass through.
-  if (c.key.length > 1 && c.shift !== e.shift) return false;
-  if (c.key.length === 1 && c.shift && !e.shift) return false;
-  return true;
-}
-
 // Build `setup` against `window` under a Solid ownership root, so all of its
 // bindings/effects/entities auto-dispose together when `dispose` is called.
 // Returns the setup's handle plus that disposer.
@@ -148,29 +122,31 @@ export function mountView<H extends { root: ViewRoot }>(
   setup: ViewSetup<H>,
 ): H & { dispose: Dispose } {
   const actions = new Map<string, () => void>();
-  const labels = new Map<string, ActionMeta>();
   const bindings: Array<{ chord: Chord; action: string; source: string }> = [];
   let keysBound = false;
+
+  // A labeled action's command carries its keys; an unlabeled one keeps the
+  // window key handler below.
+  const commandKeys = (name: string): string[] =>
+    bindings.filter((b) => b.action === name).map((b) => b.source);
+  const setKeys = (command: Command, chords: string[]): void => {
+    const [first, ...rest] = chords;
+    command.shortcut(first ?? null, ...rest);
+  };
 
   const cx: ViewCx = {
     window,
     new: <T>(value: T) => entity<T>(value),
     action: (name, run, meta) => {
       actions.set(name, run);
-      if (meta) labels.set(name, meta);
-      else labels.delete(name);
+      // A hot rebuild registers a name again: the new command replaces the old.
+      if (untrack(() => window.command(name))) window.removeCommand(name);
+      if (!meta) return;
+      const command = new Command(name, meta.label).onRun(() => void cx.dispatch(name));
+      if (meta.icon) command.icon(meta.icon);
+      setKeys(command, commandKeys(name));
+      window.addCommand(command);
     },
-    commands: () =>
-      [...labels].map(([name, meta]) => {
-        const shortcut = meta.shortcut ?? cx.shortcut(name);
-        return {
-          label: meta.label,
-          path: "",
-          ...(shortcut ? { shortcut } : {}),
-          ...(meta.icon ? { icon: meta.icon } : {}),
-          run: () => void cx.dispatch(name),
-        };
-      }),
     dispatch: (name) => {
       const run = actions.get(name);
       if (!run) return false;
@@ -182,12 +158,16 @@ export function mountView<H extends { root: ViewRoot }>(
     bindKeys: (map) => {
       for (const [chord, action] of Object.entries(map)) {
         bindings.push({ chord: parseChord(chord), action, source: chord });
+        const command = untrack(() => window.command(action));
+        if (command) setKeys(command, commandKeys(action));
       }
       declareWindowKeymap(window, Object.keys(map));
       if (keysBound) return;
       keysBound = true;
       window.onKey((e) => {
         for (const b of bindings) {
+          // The window's command keymap handles a labeled action's keys.
+          if (untrack(() => window.command(b.action))) continue;
           if (chordMatches(b.chord, e)) {
             if (cx.dispatch(b.action)) e.consume();
             return;

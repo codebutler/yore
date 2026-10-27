@@ -1,6 +1,6 @@
 // Format commands — pure, bun-tested. One table drives the Format toolbar,
-// the designer's right-click Format submenu, and the document menu's Format
-// submenu, so the three can never list different commands.
+// the designer's right-click Format submenu, and the title palette's Format ▸
+// command, so the three can never list different commands.
 //
 // Every command is a thin adapter over DesignSurface's pure geometry helpers
 // (`sdk/gui/design-surface-geom.ts`): a selection becomes DesignItems, the

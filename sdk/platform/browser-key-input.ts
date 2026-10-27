@@ -1,6 +1,7 @@
 // Browser keyboard events become renderer-neutral key samples here.
 import type { KeyInputContext } from "./keyboard.ts";
 import type { KeySample } from "./input.ts";
+import { localKeysAttributeAllows } from "./local-keys.ts";
 
 export function eventInText(event: Event): boolean {
   return targetInText(event.composedPath()[0] ?? event.target);
@@ -34,9 +35,11 @@ export function keyContextFromPath(
   return Object.freeze({
     inText: targetInText(path[0] ?? event.target),
     inMultilineText: targetInMultilineText(path[0] ?? event.target),
-    inLocalControl: path.some(
-      (node) => node instanceof Element && node.hasAttribute("data-yore-local-keys"),
-    ),
+    inLocalControl: path.some((node) => {
+      if (!(node instanceof Element)) return false;
+      const keys = node.getAttribute("data-yore-local-keys");
+      return keys !== null && localKeysAttributeAllows(keys, event.key);
+    }),
   });
 }
 

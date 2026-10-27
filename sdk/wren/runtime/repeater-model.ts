@@ -126,7 +126,12 @@ export function rowDoc(
       handlers: {},
     },
     controls,
-    menus: [],
+    commands: [],
+    titleCommands: [],
+    // DEFAULT_FORM_TOOLBAR: spelled out, since form-model imports this
+    // module and a runtime import back would be a cycle.
+    toolbar: { entries: [], labels: "icons" },
+    popups: [],
     code: "",
   };
 }

@@ -1349,6 +1349,14 @@ browser evaluation timed out under rising host load and contributed no data.
 | Per-window MessageChannel | ordinary worker port | 75.61 / 131.88 / 396.85 ms | 7.02 / 44.91 ms | 86 |
 | Per-window MessageChannel | dedicated patch port | 74.98 / 132.94 / 277.82 ms | 6.94 / 59.21 ms | 87 |
 
+Within each adjacent pair, candidate minus ordinary click → update was
+**−0.14 / +25.86 ms p50 / p95** for SAB and **−0.40 / +47.64 ms** for the
+dedicated port (nearest-rank quantiles). The dedicated port's flush → receipt
+p95 was **worse**, 59.21 ms against 44.91 ms. The reproducible prototype is
+commit [`3ba10373f`](https://github.com/codebutler/pc/commit/3ba10373f)
+on `experiment/app-worker-transport-prototypes`; it is deliberately separate
+from the production path.
+
 The SAB pairs took 40.15 s overall, with 204 main long tasks (longest 298
 ms) and a worst heartbeat gap of 527 ms. The channel pairs took 38.50 s,
 with 176 long tasks (longest 334 ms) and a worst gap of 451 ms. These are
@@ -1369,14 +1377,22 @@ two channels requires a cross-channel ordering protocol. Adding that risk
 without a measured benefit would be unjustified.
 
 To locate the main task, a focused 50-click pair marked the entire Skia
-`drawFrame` callback and its presentation call. During the reply wait,
-ordinary-port medians were **7.07 ms flush → receipt**, **6.70 ms for the
-overlapping frame callback**, **5.60 ms inside `acquired.present()`**, and
-**1.29 ms from frame return to receipt**; `drawSurface` itself took 1.03 ms.
-The dedicated port showed 7.13, 6.77, 5.64, 1.28, and 1.05 ms respectively.
-Most replies are posted while an already-running Skia frame is flushing and
-presenting, then delivered after that callback returns. This explains why a
-frame-start SAB check and a separate channel did not remove the median wait.
+`drawFrame` callback and its presentation call. A draw overlapped the worker
+flush → main receipt interval in **18/25 ordinary-port clicks** and **21/25
+dedicated-port clicks** (39/50 combined). A frame callback overlapped in
+25/25 clicks for each arm. Ordinary-port medians were **7.07 ms flush →
+receipt**, **6.70 ms total frame callback duration**, **5.60 ms inside
+`acquired.present()`**, and **1.29 ms from frame return to receipt**;
+`drawSurface` itself took 1.03 ms. The dedicated port showed 7.13, 6.77,
+5.64, 1.28, and 1.05 ms respectively. These are separate per-click medians;
+the full frame and present durations cannot be added or treated as time
+wholly inside the reply wait. Multiple draws may intersect one reply wait;
+`replyAfterLastDrawMs` measures from the latest overlapping draw end to
+receipt. This pattern supports frame work occupying many reply waits, but
+does not prove the browser's message scheduler is blocked by `present()` on
+every click. These measurements used SwiftShader software GL; real GPU
+presentation, including ANGLE Metal, could have different timing.
+The frame-start SAB check and separate channel did not remove the median wait.
 The larger tails also include frames and heartbeat gaps without an equally
 long JavaScript task; browser-native presentation/scheduling remains a
 candidate, not a proven sole cause. The near-identical port and atomic
@@ -1389,3 +1405,42 @@ Recheck for a completed patch immediately before presentation if a safe
 ordered transport exists. Then repeat the exact main/worker Glyphs and Tips
 100-click gates. Both apps remain worker opt-in until added click → update
 latency is ≤1 ms at p50 and ≤3 ms at p95 on repeatable quiet-host pairs.
+
+### Wrench precedent and Tips repeat (2026-10-27)
+
+Wrench `.wap` Calc's `=` handler runs in the Wren VM worker. We compared it
+with the same native Calc view and `=` interaction on main, then compared Tips
+worker against the same Tips view on main. Each comparison used **100 adjacent
+ABBA-ordered pairs** in four 25-pair batches per renderer, visible Chrome 155,
+10 cores, dpr 1, exact display/tip-content setters, and no missed clicks.
+The temporary main-control aliases and both probe scripts are preserved at
+[`24795e75d`](https://github.com/codebutler/pc/commit/24795e75d) on
+`experiment/app-worker-wren-tips-controls`. Every included batch started
+with `uptime` load below 10.
+
+| Comparison | Renderer | Host loads | Worker click → update p50 / p95 | Main p50 / p95 | Adjacent added p50 / p95 |
+| --- | --- | --- | ---: | ---: | ---: |
+| Wren Calc `=` vs native Calc | Skia | 4.83, 5.00, 5.48, 6.08 | 2.98 / 5.63 ms | 1.96 / 2.39 ms | +0.99 / +3.62 ms |
+| Wren Calc `=` vs native Calc | DOM | 5.76, 6.42, 6.30, 5.96 | 2.10 / 2.58 ms | 1.13 / 1.33 ms | +0.97 / +1.48 ms |
+| Tips worker vs Tips main | Skia | 9.25, 9.25, 9.55, 9.55 | 3.23 / 6.81 ms | 2.39 / 3.20 ms | +1.14 / +3.67 ms |
+| Tips worker vs Tips main | DOM | 6.21, 6.21, 6.51, 6.51 | 2.45 / 3.49 ms | 1.76 / 2.46 ms | +0.63 / +2.31 ms |
+
+The Wren Calc Skia pair took 16.62 s, the DOM pair 15.85 s, and neither had
+a main long task. Tips took 9.61 s on Skia and 9.43 s on DOM, also with zero
+main long tasks. Wren Calc is much quicker than worker Glyphs, but its added
+cost is close to worker Tips: approximately 1 ms at the median and 3.6 ms at
+Skia p95. Its main-owned form fires a routed event into Wren's queued VM
+handler (`sdk/wren/runtime/runtime.ts`); it does not relay a 2,477-tile
+`ShadowTree` or batch visibility callbacks before posting. The Glyphs trace
+in § 13 places much of its larger click delay in the dense Skia main input
+dispatch and subsequent relay/post wait. That is the measured path
+difference; the cross-app comparison alone does not isolate a browser
+transport effect. Wren's existing worker precedent does not establish that
+native app workers pass this design's strict gate.
+
+Tips passes the DOM gate but **misses the existing Skia gate**: its paired
+added p50 is +1.14 ms (limit ≤1) and p95 is +3.67 ms (limit ≤3). Tips and
+Glyphs therefore remain worker opt-in. This temporarily restores the default
+main-thread infinite-loop exposure that the Tips worker work addressed;
+worker isolation can still be exercised with the opt-in setting while the
+latency gap is resolved.

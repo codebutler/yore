@@ -212,10 +212,22 @@
         preUpdateDrawMs: events
           .filter((event) => event.kind === "draw" && (!update || event.start < update.start))
           .reduce((sum, event) => sum + event.end - event.start, 0),
-        replyDrawMs: drawsDuringReply.reduce((sum, event) => sum + event.end - event.start, 0),
+        // Count only the portion inside the flush-to-receipt interval. A draw
+        // can begin before the worker posts its reply.
+        replyDrawMs: drawsDuringReply.reduce(
+          (sum, event) =>
+            sum +
+            Math.max(
+              0,
+              Math.min(performance.timeOrigin + event.end, trace.receivedAt) -
+                Math.max(performance.timeOrigin + event.start, trace.flushAt),
+            ),
+          0,
+        ),
         replyDrawCount: drawsDuringReply.length,
         replyAfterLastDrawMs: drawsDuringReply.length
-          ? trace.receivedAt - (performance.timeOrigin + drawsDuringReply.at(-1).end)
+          ? trace.receivedAt -
+            (performance.timeOrigin + Math.max(...drawsDuringReply.map((event) => event.end)))
           : null,
         updateApplyMs: update ? update.end - update.start : null,
         updatePatchTypes: update?.patchTypes ?? null,

@@ -155,7 +155,7 @@ test("an invalid textShadow reports once and leaves the rest of the window drawn
   const good = new Text("Still here").style("inline");
   const host = fixture([bad, good], degradations);
   try {
-    expect(host.inkIn(good)).toBeGreaterThan(0);
+    expect(host.inkIn(bad)).toBe(0);
     expect(host.inkIn(good)).toBeGreaterThan(0);
     expect(degradations).toMatchObject([{ missing: "text-shadow", widget: { id: bad.id } }]);
   } finally {

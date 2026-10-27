@@ -2,31 +2,31 @@
 // swaps it for a fresh emulator frame when a cartridge starts.
 import {
   Box,
-  Button,
   StatusBar,
-  Toolbar,
-  ToolbarSeparator,
   signal,
   foregroundColor as fg,
   hexColor as hex,
   windowColor as bgWindow,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface RetroView {
   root: Window;
   stageHost: Box;
   parentWindow: Window;
-  buttons: {
-    games: Button;
-    open: Button;
-    pause: Button;
-    reset: Button;
-    save: Button;
-    load: Button;
-    mute: Button;
-    about: Button;
+  /** The window's commands. The driver gives them their behaviour
+   *  (`onRun`) and keeps their enabled state, label and glyph current. */
+  commands: {
+    games: Command;
+    open: Command;
+    pause: Command;
+    reset: Command;
+    save: Command;
+    load: Command;
+    mute: Command;
+    about: Command;
   };
   setStatus(text: string): void;
   dispose(): void;
@@ -34,42 +34,51 @@ export interface RetroView {
 
 function retroView(cx: ViewCx): Omit<RetroView, "dispose"> {
   const status = signal("Choose a game");
-  const tool = (icon: string, label: string) =>
-    new Button().look("tool").icon(icon).tooltip(label).ariaLabel(label);
-  const buttons = {
-    games: tool("gamepad", "Games"),
-    open: tool("folder", "Open ROM…"),
-    pause: tool("pause", "Pause"),
-    reset: tool("reload", "Reset"),
-    save: tool("download", "Save State"),
-    load: tool("upload", "Load State"),
-    mute: tool("volume-2", "Mute"),
-    about: tool("info-box", "About Retro"),
+  // Every command but Games and Open ROM… needs a running game; the driver
+  // flips these as games start and stop. Open ROM… is the only one with a
+  // chord: while a game has focus its canvas captures the keyboard, so window
+  // shortcuts stand down there and the guest keeps every key.
+  const command = (id: string, label: string, icon: string, group: string) =>
+    new Command("retro." + id, label).icon(icon).group(group).enabled(false);
+  const commands = {
+    games: command("games", "Games", "gamepad", "Game"),
+    open: command("open", "Open ROM…", "folder", "Game").shortcut("mod+o").enabled(true),
+    pause: command("pause", "Pause", "pause", "Emulation"),
+    reset: command("reset", "Reset", "reload", "Emulation"),
+    save: command("save-state", "Save State", "download", "Emulation"),
+    load: command("load-state", "Load State", "upload", "Emulation"),
+    mute: command("mute", "Mute", "volume-2", "Emulation"),
+    about: command("about", "About Retro", "info-box", "Help").enabled(true),
   };
-  const toolbar = new Toolbar().children([
-    buttons.games,
-    buttons.open,
-    new ToolbarSeparator(),
-    buttons.pause,
-    buttons.reset,
-    buttons.save,
-    buttons.load,
-    buttons.mute,
-    new ToolbarSeparator(),
-    buttons.about,
-  ]);
+  for (const c of Object.values(commands)) cx.window.addCommand(c);
+  // About is not a game control, so it sits in the title list rather than the
+  // toolbar.
+  cx.window.titleCommands(["retro.about"]);
+  cx.window.toolbar(
+    [
+      "retro.games",
+      "retro.open",
+      "separator",
+      "retro.pause",
+      "retro.reset",
+      "retro.save-state",
+      "retro.load-state",
+      "retro.mute",
+    ],
+    { id: "main" },
+  );
   const stageHost = new Box().grow().minW(0).minH(0).relative().background(hex("#1a1c2c"));
   cx.window
     .flexCol()
     .fill()
     .background(bgWindow())
     .foreground(fg())
-    .children([toolbar, stageHost, new StatusBar().bindText(status)]);
+    .children([stageHost, new StatusBar().bindText(status)]);
   return {
     root: cx.window,
     stageHost,
     parentWindow: cx.window,
-    buttons,
+    commands,
     setStatus: (text) => status.set(text),
   };
 }

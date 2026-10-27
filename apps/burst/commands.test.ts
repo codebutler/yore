@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
-import { Box, Input, Window } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, Input, Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
@@ -218,6 +218,32 @@ test("the canvas declares select-all, undo and redo as edit operations", () => {
   expect(view.canvas.getEditOperations()).toEqual(["select-all", "undo", "redo"]);
   view.setEditable(false);
   expect(view.canvas.getEditOperations()).toEqual([]);
+});
+
+test("Select All stays a canvas operation: a focused panel does not take it", () => {
+  const host = recordingEnvironment(800);
+  const calls: string[] = [];
+  const win = new Window({ frame: { name: "burst-edit-panel" } });
+  const view = buildBurstView(win, opts(calls));
+  const inPanel = new Button("Panel");
+  view.propsHost.child(inPanel);
+  host.environment.mount(win);
+  win.setVisibility(true).activate();
+  const remove = addEditCommands(win);
+  try {
+    const focus = (id: number) =>
+      host.renderer.mounts.at(-1)!.inputs.observeFocus({ id, focused: true });
+    focus(inPanel.id);
+    expect(win.command("edit.select-all")!.isEnabled()).toBe(false);
+    // No container around the canvas became a Tab stop for it.
+    for (const around of [view.dock]) expect(around.getEditOperations()).toEqual([]);
+    focus(view.canvas.id);
+    win.command("edit.select-all")!.run();
+    expect(calls).toEqual(["select-all"]);
+  } finally {
+    remove();
+    host.environment.dispose();
+  }
 });
 
 test("the keys that stay keys are the only ones left in the key handler", () => {

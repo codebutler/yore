@@ -1,0 +1,44 @@
+docs/wren/declarations/gui/toolkit.wren
+  s_1598ab19236055::t_823228ac66b7df 2462,4734
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_1598ab19236055::t_ed96cf9535349e 3987-3989
+  s_1598ab19236055::t_eaf4bbb4f7ee45 3990-3991
+  s_1598ab19236055::t_97bf89732c86d7 3985-3986
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_1598ab19236055::t_823228ac66b7df 157
+sdk/wren/generated/gui/toolkit/TextControlCommitEvent.ts
+  s_1598ab19236055::t_823228ac66b7df 18
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_1598ab19236055::t_eaf4bbb4f7ee45 331-340
+  s_1598ab19236055::t_30174d201a7d26 316,504,507-508,555,907
+  s_1598ab19236055::t_f29f5dcc2a0f7d 327-330,341-370
+sdk/gui/internal/widgets/property-grid.ts
+  s_1598ab19236055::t_ed5cb0208f4c9b 1341-1342
+  s_1598ab19236055::t_059134e4ebde2c 1301
+sdk/gui/internal/widgets/text-control.ts
+  s_1598ab19236055::t_e18f895d26b496 58-60,76-79,81,83-87,95,105-109,111-115,280,282-283
+  s_1598ab19236055::t_fe8e6821542145 4,9,80,82,88-94,110
+  s_1598ab19236055::t_a415907532fdf8 97-99,101
+  s_1598ab19236055::t_eaf4bbb4f7ee45 10-11
+docs/wren/SIGNATURES.md
+  s_1598ab19236055::t_823228ac66b7df 3479,4421
+sdk/gui/internal/widgets/input.test.ts
+  s_1598ab19236055::t_a8afc06e0731d3 52-63,65-78
+  s_1598ab19236055::t_2b3f74d028f6e0 64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a8c9c0215b785c6f0a7f9002a6349ac0fccf0a6",
+  "prompts": {},
+  "sessions": {
+    "s_1598ab19236055": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-1560-7220-b7db-64f238712bb8",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

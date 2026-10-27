@@ -1796,6 +1796,9 @@ vector drawing, rasterize per `(name, size, dpr)` into a shared small-image
 texture atlas; apply tint with a per-draw color filter or mask color. Theme
 and accent changes then reuse both levels. Bound atlas/raster bytes with
 the #1985 picture-cache budget and LRU, deleting evicted GPU resources.
+CanvasKit exposes `drawAtlas` with per-sprite colors: batch the visible tile
+quads by atlas so 2,477 icons need a few draws rather than one image call
+per tile, while keeping tint out of the cache key.
 Compare cached vector draws against atlas quads for 16–32 px icons before
 choosing the crossover. Keep DOM's stable CSS mask URL and browser cache;
 do not create per-tile data URLs. The source-cache work is tracked in

@@ -294,13 +294,14 @@ describe("Command", () => {
   test("a released menu row is not kept alive by the command", async () => {
     const command = new Command("go", "Go");
     const make = () => new WeakRef(command.menuItem());
-    const refs = Array.from({ length: 20 }, make);
+    const refs = Array.from({ length: 100 }, make);
     for (let i = 0; i < 5; i++) {
       Bun.gc(true);
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    // Conservative stack scanning may pin the newest one; before the fix all 20 lived.
-    expect(refs.filter((ref) => ref.deref() !== undefined).length).toBeLessThanOrEqual(2);
+    // Conservative stack scanning may pin a few (it pinned 3 under load);
+    // before the fix all of them lived.
+    expect(refs.filter((ref) => ref.deref() !== undefined).length).toBeLessThanOrEqual(10);
     // the command still works and later changes do not touch released rows
     command.label("Go again");
     expect(command.getLabel()).toBe("Go again");

@@ -1546,7 +1546,10 @@ export class SkiaTree {
         else unchanged = true;
       }
     }
-    this.#pictureMisses = unchanged ? 0 : this.#pictureMisses + 1;
+    // Atlas snapshots can arrive over several frames while icons load. They
+    // require a new picture, but are not an animation that should retire the
+    // picture cache after three consecutive changes.
+    this.#pictureMisses = unchanged || atlasChanged ? 0 : this.#pictureMisses + 1;
     const direct =
       !pictureCachingEnabled() ||
       (this.cachedPicture !== null &&

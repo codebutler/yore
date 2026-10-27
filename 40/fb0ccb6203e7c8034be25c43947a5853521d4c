@@ -1,0 +1,19 @@
+sdk/wren/host-source.ts
+  s_ddd40f63f469dd::t_cdf31fff627918 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40fb0ccb6203e7c8034be25c43947a5853521d4c",
+  "prompts": {},
+  "sessions": {
+    "s_ddd40f63f469dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b84-d55d-7771-8fb3-ef9ad4a5c77a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

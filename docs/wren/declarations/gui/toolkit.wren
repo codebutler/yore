@@ -20,6 +20,11 @@ record BoxShadow {
   inset as Bool or Null
 }
 
+record CommandPaletteOpenOptions {
+  query as String or Null
+  anchor as "title" or "center" or Null
+}
+
 record DialogButtonOptions {
   primary as Bool or Null
   mobile as Bool or Null
@@ -127,15 +132,6 @@ record PopoverOptions {
   matchWidth as Bool or Null
   band as "desktop" or "sticky" or "windowBase" or "alwaysOnTop" or "dockGuide" or "modal" or "taskbar" or "dialog" or "menu" or Null
   trigger as Widget or Null
-}
-
-record QuickOpenItem {
-  id as String
-  label as String
-  detail as String or Null
-  keywords as String or Null
-  icon as String or Null
-  shortcut as String or Null
 }
 
 record QuickOpenMode {
@@ -249,6 +245,11 @@ record WindowGeometry {
   width as Num or Null
   height as Num or Null
   zIndex as Num or Null
+}
+
+record WindowToolbarOptions {
+  id as String
+  labels as "icons" or "icons-and-text" or Null
 }
 
 // The toolkit's widgets: build a window's content from the same fluent
@@ -492,6 +493,24 @@ class Widget is WidgetNode {
   // Sets the text shown when the pointer rests on the widget.
   tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
+  // All) this widget performs now. Every app window has those commands: each
+  // goes to the focused widget, or the nearest widget around it, that
+  // declares it, and runs its `onEditCommand` handlers; with none it is
+  // greyed out. Text fields and editors declare their own. Declaring them
+  // only routes the commands; it does not make the widget focusable. A leaf
+  // surface with no native focus (a drawing) also calls `takeFocusOnPress`.
+  editOperations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")
+
+  // Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
+  // All) this widget performs now. Every app window has those commands: each
+  // goes to the focused widget, or the nearest widget around it, that
+  // declares it, and runs its `onEditCommand` handlers; with none it is
+  // greyed out. Text fields and editors declare their own. Declaring them
+  // only routes the commands; it does not make the widget focusable. A leaf
+  // surface with no native focus (a drawing) also calls `takeFocusOnPress`.
+  editOperations=(value as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all") or Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")))
+
   // Sets the name a screen reader says for the widget, whatever its own text
   // or title (empty: back to the name the widget works out for itself).
   ariaLabel as String
@@ -654,13 +673,13 @@ class Widget is WidgetNode {
 
   // Paints the widget's background a colour (null: its own default again). A
   // theme colour stays live: it follows dark mode and the accent.
-  background=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
+  background=(value as Color or Null or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
 
   // Paints the widget's text a colour (null: its own default again).
   foreground as Color or Null
 
   // Paints the widget's text a colour (null: its own default again).
-  foreground=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
+  foreground=(value as Color or Null or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
 
   // Lets the user use the widget (or, given false, stops them): a disabled
   // control greys out, and a disabled widget and everything inside it take no
@@ -768,6 +787,34 @@ class Widget is WidgetNode {
   // the renderer — the renderer forwards the focus there and reports it back,
   // so the widget, not its internals, is the stop.
   focusStop() as Widget
+
+  // Leaves the focus where it is when the widget is pressed: a toolbar button
+  // that acts on the focused editor does not take the focus from it. Tab
+  // still reaches it.
+  keepFocusOnPress() as Widget
+
+  // Makes the widget a focus stop that takes the focus when pressed (a
+  // primary press on it or on anything inside it that has no focus of its
+  // own). For a leaf editing surface drawn on a canvas, which nothing native
+  // focuses: once it has the focus, the Edit commands it declares with
+  // `editOperations` and its keys reach it. A container that only answers
+  // Edit commands for what is focused inside it does not call this.
+  takeFocusOnPress() as Widget
+
+  // Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
+  // All) this widget performs now. Every app window has those commands: each
+  // goes to the focused widget, or the nearest widget around it, that
+  // declares it, and runs its `onEditCommand` handlers; with none it is
+  // greyed out. Text fields and editors declare their own. Declaring them
+  // only routes the commands; it does not make the widget focusable. A leaf
+  // surface with no native focus (a drawing) also calls `takeFocusOnPress`.
+  editOperations(operations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) as Widget
+
+  // The standard editing commands this widget performs now (a reactive read).
+  getEditOperations() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")
+
+  // Follows a signal with the standard editing commands this widget performs.
+  bindEditOperations(signal as Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all"))) as Widget
 
   // Follows a signal with the widget's tooltip.
   bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Widget
@@ -1971,6 +2018,10 @@ class Widget is WidgetNode {
   // styled-text link opens through the desktop's URL handler.
   onLink(fn as Fn(WidgetLinkEvent))
 
+  // A standard editing command (Undo, Copy…) went to this widget: the
+  // operation to perform.
+  onEditCommand(fn as Fn(WidgetEditCommandEvent))
+
   // An item of this strip was dropped at another place in it (see
   // `reorderable`).
   onItemReorder(fn as Fn(ItemReorder))
@@ -2309,8 +2360,17 @@ class Button is Widget {
   // the renderer draws a caret after the label, in right padding this
   // reserves. Pair with `.menu(…)`. An icon-only menu button needs no call
   // (its corner caret is automatic), and a menubar item (File, Help) stays
-  // without one.
+  // without one. `dropdown(false)` takes it back off, restoring the right
+  // padding the button had before.
   dropdown() as Button
+
+  // A LABELED menu button that picks a value ("Run: Form1", a configuration):
+  // the renderer draws a caret after the label, in right padding this
+  // reserves. Pair with `.menu(…)`. An icon-only menu button needs no call
+  // (its corner caret is automatic), and a menubar item (File, Help) stays
+  // without one. `dropdown(false)` takes it back off, restoring the right
+  // padding the button had before.
+  dropdown(on as Bool) as Button
 
   // An icon menu button whose glyph already says "menu" (a ⋯) draws no corner
   // caret.
@@ -2452,12 +2512,14 @@ class TextControl is Widget {
   // Selects the characters from start up to end.
   setSelectionRange(start as Num, end as Num) as TextControl
 
-  // Replaces the characters from start up to end with value, as an edit the
-  // user can undo.
+  // Sets the text to value and selects from start up to end, as the user's
+  // input (onInput hears it). A field the renderer edits natively (the DOM's)
+  // does not keep it in its own undo history.
   editValue(value as String, start as Num) as TextControl
 
-  // Replaces the characters from start up to end with value, as an edit the
-  // user can undo.
+  // Sets the text to value and selects from start up to end, as the user's
+  // input (onInput hears it). A field the renderer edits natively (the DOM's)
+  // does not keep it in its own undo history.
   editValue(value as String, start as Num, end as Num) as TextControl
 
   // Empties the field.
@@ -2878,7 +2940,7 @@ class Window is Widget {
   title as String or Null
 
   // Sets the title in the window's titlebar (null: its name).
-  title=(value as String)
+  title=(value as String or Null)
 
   // Sets the page every print from this window starts from: its content's
   // `print()`, `printContent()` and `Printer.print`. Options a print gives
@@ -2890,19 +2952,15 @@ class Window is Widget {
   // win over it.
   pageSetup=(value as PageSetup)
 
-  // Gives the window a titlebar menu: its title opens `menu`'s items, and
-  // their shortcuts pick them while the window has the focus; null takes it
-  // away. Set it before the window is shown — the title's chevron is built
-  // with the frame (a window mounted with `titleMenu: true` has one). The
-  // menu is live: bind its items' state, or fill it from `onOpen`.
-  menu as Menu or Null
+  // Sets the commands the title palette lists, in order: command ids, and
+  // "separator" for a rule between groups. An id the window has no command
+  // for is skipped when the palette is drawn.
+  titleCommands as List(of String)
 
-  // Gives the window a titlebar menu: its title opens `menu`'s items, and
-  // their shortcuts pick them while the window has the focus; null takes it
-  // away. Set it before the window is shown — the title's chevron is built
-  // with the frame (a window mounted with `titleMenu: true` has one). The
-  // menu is live: bind its items' state, or fill it from `onOpen`.
-  menu=(value as Menu)
+  // Sets the commands the title palette lists, in order: command ids, and
+  // "separator" for a rule between groups. An id the window has no command
+  // for is skipped when the palette is drawn.
+  titleCommands=(value as List(of String))
 
   // The document the window shows, or null when it shows none.
   document as Document or Null // read-only
@@ -2949,22 +3007,111 @@ class Window is Widget {
   // once; a pick runs the item's Click handlers. The window must be showing.
   popupMenu(menu as Menu, x as Num, y as Num) as Window
 
-  // Gives the window a titlebar menu: its title opens `menu`'s items, and
-  // their shortcuts pick them while the window has the focus; null takes it
-  // away. Set it before the window is shown — the title's chevron is built
-  // with the frame (a window mounted with `titleMenu: true` has one). The
-  // menu is live: bind its items' state, or fill it from `onOpen`.
-  menu() as Window
+  // Adds a command to the window: its key chords run it (again on every
+  // repeat of a held key) while the window has the focus, and the title
+  // palette and menus can list it. A plain key yields to a text field or a
+  // control that uses the key itself, like a slider's arrows. When two
+  // commands share a chord, the first enabled one added wins. Throws when the
+  // window already has a command with the same id. Commands added while a
+  // view is built leave with that view's content generation (the window
+  // system's own commands stay).
+  addCommand(command as Command) as Window
 
-  // Gives the window a titlebar menu: its title opens `menu`'s items, and
-  // their shortcuts pick them while the window has the focus; null takes it
-  // away. Set it before the window is shown — the title's chevron is built
-  // with the frame (a window mounted with `titleMenu: true` has one). The
-  // menu is live: bind its items' state, or fill it from `onOpen`.
-  menu(menu as Menu) as Window
+  // Takes the command with this id off the window, and its keys with it.
+  removeCommand(id as String) as Window
 
-  // The window's titlebar menu, or null.
-  getMenu() as Menu or Null
+  // The window's commands in the order they were added.
+  commands() as List(of Command)
+
+  // The command with this id, or null.
+  command(id as String) as Command or Null
+
+  // Sets the commands the title palette lists, in order: command ids, and
+  // "separator" for a rule between groups. An id the window has no command
+  // for is skipped when the palette is drawn.
+  titleCommands(entries as List(of String)) as Window
+
+  // The command ids and separators the title palette lists.
+  getTitleCommands() as List(of String)
+
+  // Gives the window a toolbar: `defaults` is the app's arrangement — command
+  // ids, toolbar item ids, "separator", "space" and "flexible-space" — and
+  // `options.id` names the toolbar, so the user's own arrangement of it is
+  // saved for the app. An id the window has no command or item for is left
+  // out until it has one. The toolbar is drawn only while it shows a command
+  // or an item and the user has not hidden it.
+  toolbar(defaults as List(of String), options as WindowToolbarOptions) as Window
+
+  // Offers a widget for the toolbar under the item's id, for the arrangement
+  // to name. An item with the same id is replaced. Items added while a view
+  // is built leave with that view's content generation.
+  addToolbarItem(item as ToolbarItem) as Window
+
+  // The toolbar items the window offers, in the order they were added.
+  toolbarItems() as List(of ToolbarItem)
+
+  // What the toolbar shows, in order: the user's arrangement or the app's
+  // default, less any id the window has no command or item for. Empty when
+  // the window has no toolbar.
+  toolbarEntries() as List(of String)
+
+  // Sets the user's arrangement of the toolbar and saves it (null: back to
+  // the app's default).
+  setToolbarEntries() as Window
+
+  // Sets the user's arrangement of the toolbar and saves it (null: back to
+  // the app's default).
+  setToolbarEntries(entries as List(of String)) as Window
+
+  // How the toolbar's command buttons look: "icons" or "icons-and-text".
+  toolbarLabels() as "icons" or "icons-and-text"
+
+  // Sets how the toolbar's command buttons look and saves it (null: back to
+  // the app's default).
+  setToolbarLabels() as Window
+
+  // Sets how the toolbar's command buttons look and saves it (null: back to
+  // the app's default).
+  setToolbarLabels(labels as "icons" or "icons-and-text") as Window
+
+  // Whether the user has hidden the toolbar.
+  toolbarHidden() as Bool
+
+  // Hides (true) or shows (false) the toolbar and saves it (null: back to
+  // shown).
+  setToolbarHidden() as Window
+
+  // Hides (true) or shows (false) the toolbar and saves it (null: back to
+  // shown).
+  setToolbarHidden(hidden as Bool) as Window
+
+  // Shows (true, the default) or hides (false) the toolbar for the app's own
+  // reasons — a full-window mode, say — without touching the user's Hide
+  // Toolbar choice. Its commands keep their keys while it is hidden.
+  toolbarVisible(visible as Bool) as Window
+
+  // `toolbarVisible()` that follows a signal: the toolbar shows while it
+  // reads true.
+  bindToolbarVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Window
+
+  // Adds a search to the window's Command Palette: a query that starts with
+  // its prefix searches its items instead of the commands, and a pick reports
+  // the item's id. A search whose prefix is empty takes every plain query,
+  // and the commands are typed after `>`. Searches added while a view is
+  // built leave with that view's content generation.
+  addPaletteSearch(search as PaletteSearch) as Window
+
+  // Opens the window's Command Palette: its commands, the curated ones first,
+  // searchable as you type. It hangs under the title ("title") or from the
+  // top of the window's content ("center", the default); a query opens it
+  // with that text typed. The window must be showing.
+  openCommandPalette() as Window
+
+  // Opens the window's Command Palette: its commands, the curated ones first,
+  // searchable as you type. It hangs under the title ("title") or from the
+  // top of the window's content ("center", the default); a query opens it
+  // with that text typed. The window must be showing.
+  openCommandPalette(options as CommandPaletteOpenOptions) as Window
 
   // Shows the window. The first time, it goes on the desktop as a window of
   // the program `owner` belongs to (a script's own window, supplied for it);
@@ -3129,8 +3276,9 @@ class Window is Widget {
   // it (false): another window was clicked, or it was minimized or closed.
   onActiveChange(fn as Fn(WindowActiveChangeEvent))
 
-  // Hears every key pressed while the window is active, before its content
-  // does; `consume()` takes the key. null removes the handler. A view's
+  // Hears every key pressed while the window is active that its content and
+  // the window's commands did not take (a command's chord runs first, focused
+  // or not); `consume()` takes the key. null removes the handler. A view's
   // `cx.bindKeys` keymap is usually what you want; this is the raw hook.
   onKey(fn as Fn(WindowKeySample))
 
@@ -3142,10 +3290,9 @@ class Window is Widget {
   onContextMenu(fn as Fn(WindowContextSample))
 }
 
-// A menu item — and, through its items, a menu: text, a check mark, a
-// shortcut, a submenu. Click handlers run when the user picks it (or presses
-// its shortcut). Build one in code and pop it up with a window's
-// `popupMenu(menu)`.
+// A menu item — and, through its items, a menu: text, a check mark, a key
+// hint, a submenu. Click handlers run when the user picks it. Build one in
+// code and pop it up with a window's `popupMenu(menu)`.
 class Menu {
   // A new item showing `text`. `Menu.new()` makes one to use as a separator
   // or a menu that is only its items.
@@ -3172,16 +3319,16 @@ class Menu {
 
   // Shows the item's state as a check mark or, for one of a set of choices, a
   // radio dot; null (the default) draws a check mark only while checked.
-  indicator as "radio" or "check" or Null
+  indicator as "check" or "radio" or Null
 
   // Shows the item's state as a check mark or, for one of a set of choices, a
   // radio dot; null (the default) draws a check mark only while checked.
-  indicator=(value as "radio" or "check")
+  indicator=(value as "check" or "radio" or Null)
 
-  // Lets the item be picked, or greys it out (its shortcut does nothing).
+  // Lets the item be picked, or greys it out.
   enabled as Bool
 
-  // Lets the item be picked, or greys it out (its shortcut does nothing).
+  // Lets the item be picked, or greys it out.
   enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Puts the item in its menu, or leaves it out. A hidden menu can still pop
@@ -3198,7 +3345,7 @@ class Menu {
 
   // Sets the glyph before the item's text (an icon name, "save"); null for
   // none.
-  icon=(value as String)
+  icon=(value as String or Null)
 
   // Sets a dim glyph at the item's end (a star on the default choice); null
   // for none.
@@ -3206,7 +3353,7 @@ class Menu {
 
   // Sets a dim glyph at the item's end (a star on the default choice); null
   // for none.
-  trailingIcon=(value as String)
+  trailingIcon=(value as String or Null)
 
   // Shows a colour chip before the item's text (a colour choice) in place of
   // a glyph; null for none.
@@ -3214,7 +3361,7 @@ class Menu {
 
   // Shows a colour chip before the item's text (a colour choice) in place of
   // a glyph; null for none.
-  swatch=(value as Color)
+  swatch=(value as Color or Null)
 
   // Keeps the menu open when the item is picked (a setting to try in place).
   keepOpen as Bool
@@ -3236,25 +3383,15 @@ class Menu {
   // it out (true by default; a Recent Files submenu is data, not commands).
   inCommandPalette=(value as Bool)
 
-  // Sets the key that picks the item while its window has the focus:
-  // "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24
-  // needs Ctrl or Alt (the window's text boxes need the rest).
-  shortcut as String or Null
-
-  // Sets the key that picks the item while its window has the focus:
-  // "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24
-  // needs Ctrl or Alt (the window's text boxes need the rest).
-  shortcut=(value as String)
-
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. `shortcut()` binds one.
+  // window's keymap), not by the item.
   shortcutHint as String or Null
 
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. `shortcut()` binds one.
-  shortcutHint=(value as String)
+  // window's keymap), not by the item.
+  shortcutHint=(value as String or Null)
 
   // Keeps any value with the item (a file's path on a Recent item).
   tag as Any
@@ -3293,12 +3430,12 @@ class Menu {
 
   // Shows the item's state as a check mark or, for one of a set of choices, a
   // radio dot; null (the default) draws a check mark only while checked.
-  indicator(value as "radio" or "check") as Menu
+  indicator(value as "check" or "radio") as Menu
 
   // How the item shows its state, or null.
-  getIndicator() as "radio" or "check" or Null
+  getIndicator() as "check" or "radio" or Null
 
-  // Lets the item be picked, or greys it out (its shortcut does nothing).
+  // Lets the item be picked, or greys it out.
   enabled(value as Bool) as Menu
 
   // Whether the item can be picked.
@@ -3375,27 +3512,14 @@ class Menu {
   // Whether the item is listed in a command palette.
   isInCommandPalette() as Bool
 
-  // Sets the key that picks the item while its window has the focus:
-  // "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24
-  // needs Ctrl or Alt (the window's text boxes need the rest).
-  shortcut() as Menu
-
-  // Sets the key that picks the item while its window has the focus:
-  // "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24
-  // needs Ctrl or Alt (the window's text boxes need the rest).
-  shortcut(value as String) as Menu
-
-  // The item's shortcut ("Ctrl+S"), or null.
-  getShortcut() as String or Null
-
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. `shortcut()` binds one.
+  // window's keymap), not by the item.
   shortcutHint() as Menu
 
   // Shows a key that runs the same command, as display text ("⇧⌘Z",
   // "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a
-  // window's keymap), not by the item. `shortcut()` binds one.
+  // window's keymap), not by the item.
   shortcutHint(hint as String) as Menu
 
   // The item's shortcut hint, or null.
@@ -3445,7 +3569,7 @@ class Menu {
   // or at any time while the menu is open — shows at once.
   onOpen(fn as Fn(MenuOpenEvent))
 
-  // The item was picked, or its shortcut pressed.
+  // The item was picked.
   onClick(fn as Fn(MenuClickEvent))
 }
 
@@ -3467,7 +3591,7 @@ class Text is Widget {
   // The colour of a one-pixel frame around the text (null: no frame). Stored
   // as a designer property so a form can show its frame without running its
   // Load handler.
-  borderColor=(value as Color)
+  borderColor=(value as Color or Null)
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "section" or "heading1" to "heading6". The style's own
@@ -3593,15 +3717,6 @@ class Listbox is Widget {
 
   // An outside press dismissed the listbox (it closes next).
   onDismiss(fn as Fn(ListboxDismissEvent))
-}
-
-// A quick-open palette: a query field over a list that narrows as it is typed
-// (fuzzy, best first), hung from the top of a box. Picking a row closes it
-// and reports `onPick`; Escape or a press outside closes it too (`onDismiss`,
-// after a pick as well). Open one with `openQuickOpen`.
-class QuickOpen is Popover {
-  // A row was picked (Enter, or a click): its id. The palette has closed.
-  onPick(fn as Fn(QuickOpenPick))
 }
 
 // A floating panel hung from a rectangle — a picker, a note, a small form. It
@@ -4098,6 +4213,10 @@ class KeyStrokeSample(of T as Widget) {
   // Whether the focus is in a text field.
   inText as Bool
 
+  // Whether the focus is in a control that uses this key itself (a list's
+  // arrows, a tree's Delete): a plain-key shortcut leaves it alone.
+  inLocalControl as Bool
+
   // Whether Shift was held.
   shift as Bool
 
@@ -4141,6 +4260,10 @@ class KeySample(of T as Widget) {
 
   // Whether the focus is in a text field.
   inText as Bool
+
+  // Whether the focus is in a control that uses this key itself (a list's
+  // arrows, a tree's Delete): a plain-key shortcut leaves it alone.
+  inLocalControl as Bool
 
   // Whether Shift was held.
   shift as Bool
@@ -4349,6 +4472,10 @@ class TextControlKeySample(of T as Widget) {
   // Whether the focus is in a text field.
   inText as Bool
 
+  // Whether the focus is in a control that uses the key itself (a slider's
+  // arrows).
+  inLocalControl as Bool or Null
+
   // Whether the key is repeating because it is held down.
   repeat as Bool
 
@@ -4494,15 +4621,6 @@ class ListboxDismissRequest(of T as Listbox) {
   preventDefault()
 }
 
-// A row of a quick-open palette was picked.
-class QuickOpenPick(of T as QuickOpen) {
-  // The row's id.
-  id as String
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
 // A span of selected text: from start up to (not including) end, and which
 // way it was made.
 class TextSelection {
@@ -4521,6 +4639,16 @@ class WidgetLinkEvent(of T as Widget) {
   // Handle a click on a link in this widget's content. Without a handler a
   // styled-text link opens through the desktop's URL handler.
   href as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Widget's EditCommand event carries.
+class WidgetEditCommandEvent(of T as Widget) {
+  // A standard editing command (Undo, Copy…) went to this widget: the
+  // operation to perform.
+  operation as "undo" or "redo" or "cut" or "copy" or "paste" or "select-all"
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

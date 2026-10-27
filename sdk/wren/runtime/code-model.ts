@@ -33,14 +33,14 @@ export {
 
 // ── Handlers ──────────────────────────────────────────────────────────────
 // An event runs the method the project file wires it to (a control's or the
-// form's `handlers:`, a menu item's `handler:`). A method's name means
+// form's `handlers:`, a command's `handler:`). A method's name means
 // nothing: the wiring is the only thing that makes a method a handler.
 
 /** The Object dropdown's and the event list's word for the form itself. */
 export const FORM_OBJECT = "Form";
 
 /** An object code can handle events of: the form (FORM_OBJECT), a control,
- *  or a named menu item. */
+ *  or a named command. */
 export interface EventObject {
   readonly name: string;
   /** The form itself. */

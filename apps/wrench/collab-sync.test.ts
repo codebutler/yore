@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { Y } from "../../vendor/yjs/yjs.mjs";
 import { bindProjectSync } from "./collab-sync.ts";
-import { formTypes, readProject, writeProject } from "./collab-model.ts";
+import { formTypes, readProject, uniqueNames, writeProject } from "./collab-model.ts";
 import {
   addForm,
   addTest,
@@ -626,28 +626,28 @@ describe("Wrench collaboration — the model", () => {
   });
 });
 
-describe("Wrench collaboration — menus (F6)", () => {
-  const menu = (s: WrenchStore, name: string) => s.doc.get().menus.find((m) => m.name === name)!;
+describe("Wrench collaboration — commands, toolbar, title list, popups", () => {
+  const menu = (s: WrenchStore, name: string) => s.doc.get().commands.find((m) => m.name === name)!;
   /** File ▸ New, Open; View. */
   function fileMenu(s: WrenchStore) {
-    const file = s.addMenu(null, 0)!;
-    s.setMenuProp(file, "text", "File");
+    const file = s.addCommand(null, 0)!;
+    s.setCommandProp(file, "text", "File");
     for (const text of ["New", "Open"]) {
-      const id = s.addMenu(file, 9)!;
-      s.setMenuProp(id, "text", text);
+      const id = s.addCommand(file, 9)!;
+      s.setCommandProp(id, "text", text);
     }
-    const view = s.addMenu(null, 1)!;
-    s.setMenuProp(view, "text", "View");
+    const view = s.addCommand(null, 1)!;
+    s.setCommandProp(view, "text", "View");
     return file;
   }
 
-  test("a menu built on one peer arrives on the other, submenus included", () => {
+  test("a command tree built on one peer arrives on the other, submenus included", () => {
     const { host, peer } = session();
     fileMenu(form(host));
     expect(
       form(peer)
         .doc.get()
-        .menus.map((m) => m.name),
+        .commands.map((m) => m.name),
     ).toEqual(["file", "fileNew", "fileOpen", "view"]);
     expect(menu(form(peer), "fileOpen").parent).toBe(menu(form(peer), "file").id);
     converged(host, peer);
@@ -658,12 +658,12 @@ describe("Wrench collaboration — menus (F6)", () => {
     const file = fileMenu(form(host));
     net.offline();
     // The host reorders File's submenu; the peer checks View and renames Open.
-    form(host).stepMenu(menu(form(host), "fileOpen").id, "up");
-    form(peer).setMenuProp(menu(form(peer), "view").id, "checked", true);
-    form(peer).setMenuProp(menu(form(peer), "fileOpen").id, "text", "Open…");
+    form(host).stepCommand(menu(form(host), "fileOpen").id, "up");
+    form(peer).setCommandProp(menu(form(peer), "view").id, "checked", true);
+    form(peer).setCommandProp(menu(form(peer), "fileOpen").id, "text", "Open…");
     net.online();
     for (const s of [form(host), form(peer)]) {
-      const kids = s.doc.get().menus.filter((m) => m.parent === file);
+      const kids = s.doc.get().commands.filter((m) => m.parent === file);
       expect(kids.map((m) => m.text)).toEqual(["Open…", "New"]);
       expect(menu(s, "view").checked).toBe(true);
     }
@@ -674,13 +674,13 @@ describe("Wrench collaboration — menus (F6)", () => {
     const { host, peer, net } = session();
     const file = fileMenu(form(host));
     net.offline();
-    form(host).deleteMenus([file]);
-    const added = form(peer).addMenu(file, 0)!;
+    form(host).deleteCommands([file]);
+    const added = form(peer).addCommand(file, 0)!;
     net.online();
     for (const s of [form(host), form(peer)]) {
-      const item = s.doc.get().menus.find((m) => m.id === added)!;
+      const item = s.doc.get().commands.find((m) => m.id === added)!;
       expect(item.parent).toBeUndefined();
-      expect(s.doc.get().menus.some((m) => m.id === file)).toBe(false);
+      expect(s.doc.get().commands.some((m) => m.id === file)).toBe(false);
     }
     converged(host, peer);
   });
@@ -688,24 +688,264 @@ describe("Wrench collaboration — menus (F6)", () => {
   test("the same new name on both peers is made unique by the host", () => {
     const { host, peer, net } = session();
     net.offline();
-    form(host).addMenu(null, 0);
-    form(peer).addMenu(null, 0);
+    form(host).addCommand(null, 0);
+    form(peer).addCommand(null, 0);
     net.online();
     const names = form(host)
       .doc.get()
-      .menus.map((m) => m.name);
+      .commands.map((m) => m.name);
     expect(new Set(names).size).toBe(2);
     converged(host, peer);
+  });
+
+  test("two peers each adding a command at once both keep theirs", () => {
+    const { host, peer, net } = session();
+    net.offline();
+    const a = form(host).addCommand(null, 0)!;
+    form(host).setCommandProp(a, "text", "Alpha");
+    const b = form(peer).addCommand(null, 0)!;
+    form(peer).setCommandProp(b, "text", "Beta");
+    net.online();
+    for (const s of [form(host), form(peer)])
+      expect(
+        s.doc
+          .get()
+          .commands.map((m) => m.text)
+          .sort(),
+      ).toEqual(["Alpha", "Beta"]);
+    converged(host, peer);
+  });
+
+  test("the title list, toolbar and popups reach the other peer and a fresh reader", () => {
+    const { host, peer, hostDoc } = session();
+    const f = form(host);
+    for (const text of ["Save", "Open"]) f.setCommandProp(f.addCommand(null, 9)!, "text", text);
+    expect(f.setTitleCommands(["save", "separator", "open"])).toBe(true);
+    expect(f.setToolbar({ entries: ["open", "space", "save"], labels: "icons-and-text" })).toBe(
+      true,
+    );
+    const pop = f.addPopup()!;
+    expect(f.setPopupItems(pop, ["save", "separator", "open"])).toBe(true);
+    const there = form(peer).doc.get();
+    expect(there.titleCommands).toEqual(["save", "separator", "open"]);
+    expect(there.toolbar).toEqual({ entries: ["open", "space", "save"], labels: "icons-and-text" });
+    expect(there.popups.map((p) => p.items)).toEqual([["save", "separator", "open"]]);
+    // A peer joining later reads the same from the Y.Doc alone.
+    const doc = readProject(hostDoc)!.forms[0]!.doc;
+    expect(doc.toolbar).toEqual(there.toolbar);
+    expect(doc.popups).toEqual(there.popups);
+    expect(doc.titleCommands).toEqual(there.titleCommands);
+    converged(host, peer);
+  });
+
+  test("a toolbar edit while the other peer renames the command converges with the new name", () => {
+    const { host, peer, net } = session();
+    const f = form(host);
+    for (const text of ["Save", "Open"]) f.setCommandProp(f.addCommand(null, 9)!, "text", text);
+    f.setToolbar({ entries: ["save", "open"], labels: "icons" });
+    f.setTitleCommands(["save"]);
+    const popup = f.addPopup()!;
+    f.setPopupItems(popup, ["save"]);
+    net.offline();
+    // The peer renames Save; the host reorders the toolbar around it and
+    // edits the title list and the popup.
+    form(peer).setCommandProp(menu(form(peer), "save").id, "name", "store");
+    f.setToolbar({ entries: ["open", "space", "save"], labels: "icons" });
+    f.setTitleCommands(["open", "save"]);
+    f.setPopupItems(popup, ["open", "save"]);
+    net.online();
+    for (const s of [form(host), form(peer)]) {
+      const d = s.doc.get();
+      expect(d.commands.map((m) => m.name)).toEqual(["store", "open"]);
+      expect(d.toolbar.entries).toEqual(["open", "space", "store"]);
+      expect(d.titleCommands).toEqual(["open", "store"]);
+      expect(d.popups[0]!.items).toEqual(["open", "store"]);
+    }
+    converged(host, peer);
+  });
+
+  test("a command deleted by one peer leaves no dangling reference on the other", () => {
+    const { host, peer, net } = session();
+    const f = form(host);
+    for (const text of ["Save", "Open"]) f.setCommandProp(f.addCommand(null, 9)!, "text", text);
+    f.setToolbar({ entries: ["save", "open"], labels: "icons" });
+    net.offline();
+    form(peer).deleteCommands([menu(form(peer), "save").id]);
+    f.setToolbar({ entries: ["open", "save"], labels: "icons" });
+    net.online();
+    for (const s of [form(host), form(peer)]) expect(s.doc.get().toolbar.entries).toEqual(["open"]);
+    converged(host, peer);
+  });
+
+  test("two clashing commands keep their own toolbar entries when the host renames one", () => {
+    const { host, peer, net } = session();
+    net.offline();
+    const a = form(host).addCommand(null, 0)!;
+    form(host).setToolbar({ entries: ["newCommand"], labels: "icons" });
+    const b = form(peer).addCommand(null, 0)!;
+    form(peer).setToolbar({ entries: ["newCommand"], labels: "icons" });
+    net.online();
+    const lower = a < b ? a : b;
+    for (const s of [form(host), form(peer)]) {
+      const d = s.doc.get();
+      expect(d.commands.find((m) => m.id === lower)!.name).toBe("newCommand");
+      expect(d.toolbar.entries.slice().sort()).toEqual(["newCommand", "newCommand1"]);
+      // Each entry still points at the command it was added for.
+      const higher = d.commands.find((m) => m.id !== lower)!;
+      expect(higher.name).toBe("newCommand1");
+    }
+    converged(host, peer);
+  });
+
+  test("uniqueNames on a one-step merge renames a clashing command's references with it", () => {
+    // Both peers added "newCommand" and put it in their toolbar, title list
+    // and a popup; the merge arrives as ONE update, so no read ever sees the
+    // commands apart from the references.
+    const store = createProjectStore(blankProject());
+    const base = store.snapshot();
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    writeProject(a, null, base);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    const withCommand = (id: string): ProjectDoc => ({
+      ...base,
+      forms: base.forms.map((f) => ({
+        id: f.id,
+        doc: {
+          ...f.doc,
+          commands: [
+            {
+              id,
+              name: "newCommand",
+              text: "New Command",
+              icon: null,
+              group: "",
+              shortcut: null,
+              toggle: false,
+              checked: false,
+              enabled: true,
+              handler: null,
+            },
+          ],
+          titleCommands: ["newCommand"],
+          toolbar: { entries: ["newCommand"], labels: "icons" as const },
+          popups: [{ id: `p_${id}`, name: `popup_${id}`, items: ["newCommand"] }],
+        },
+      })),
+    });
+    writeProject(a, base, withCommand("m_a"));
+    writeProject(b, base, withCommand("m_b"));
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    const merged = readProject(a)!;
+    const fixed = uniqueNames(merged, a);
+    const d = fixed.forms[0]!.doc;
+    const nameOf = (id: string) => d.commands.find((m) => m.id === id)!.name;
+    expect(nameOf("m_a")).toBe("newCommand");
+    expect(nameOf("m_b")).toBe("newCommand1");
+    expect(d.titleCommands.slice().sort()).toEqual(["newCommand", "newCommand1"]);
+    expect(d.toolbar.entries.slice().sort()).toEqual(["newCommand", "newCommand1"]);
+    // Each popup lists the command that was added next to it.
+    const items = (pid: string) => d.popups.find((q) => q.id === pid)!.items;
+    expect(items("p_m_a")).toEqual(["newCommand"]);
+    expect(items("p_m_b")).toEqual(["newCommand1"]);
+    // Written back, the stored references still point at the same commands.
+    writeProject(a, merged, fixed);
+    expect(readProject(a)!.forms[0]!.doc.toolbar).toEqual(d.toolbar);
+    expect(readProject(a)!.forms[0]!.doc.popups).toEqual(d.popups);
   });
 
   test("a menu edit is this peer's undo step", () => {
     const { host, peer } = session();
     const file = fileMenu(form(host));
-    form(peer).setMenuProp(file, "enabled", false);
+    form(peer).setCommandProp(file, "enabled", false);
     expect(menu(form(host), "file").enabled).toBe(false);
     expect(form(peer).history.undo()).toBe(true);
     expect(menu(form(host), "file").enabled).toBe(true);
     converged(host, peer);
+  });
+
+  /** Save and Open, with a toolbar, title list and popup naming both. */
+  function referenced(host: WrenchStore) {
+    for (const text of ["Save", "Open"])
+      host.setCommandProp(host.addCommand(null, 9)!, "text", text);
+    host.setToolbar({ entries: ["save", "open"], labels: "icons" });
+    host.setTitleCommands(["save", "open"]);
+    const popup = host.addPopup()!;
+    host.setPopupItems(popup, ["save", "open"]);
+    return popup;
+  }
+
+  test("a toolbar, title list or popup edit is this peer's undo step, and redoes", () => {
+    const { host, peer } = session();
+    const popup = referenced(form(host));
+    const there = form(peer);
+    const read = (s: WrenchStore) => s.doc.get();
+    there.setToolbar({ entries: ["open"], labels: "icons-and-text" });
+    expect(there.history.canUndo()).toBe(true);
+    expect(there.history.undo()).toBe(true);
+    for (const s of [form(host), there]) {
+      expect(read(s).toolbar).toEqual({ entries: ["save", "open"], labels: "icons" });
+    }
+    expect(there.history.redo()).toBe(true);
+    expect(read(form(host)).toolbar).toEqual({ entries: ["open"], labels: "icons-and-text" });
+
+    there.setTitleCommands(["open"]);
+    expect(there.history.undo()).toBe(true);
+    expect(read(form(host)).titleCommands).toEqual(["save", "open"]);
+    expect(there.history.redo()).toBe(true);
+    expect(read(form(host)).titleCommands).toEqual(["open"]);
+
+    there.setPopupItems(popup, ["open"]);
+    expect(there.history.undo()).toBe(true);
+    expect(read(form(host)).popups[0]!.items).toEqual(["save", "open"]);
+    expect(there.history.redo()).toBe(true);
+    expect(read(form(host)).popups[0]!.items).toEqual(["open"]);
+
+    const added = there.addPopup()!;
+    expect(there.history.undo()).toBe(true);
+    expect(read(form(host)).popups.some((p) => p.id === added)).toBe(false);
+    converged(host, peer);
+  });
+
+  test("undoing a delete brings the command back into its toolbar, title list and popup", () => {
+    const { host, peer } = session();
+    referenced(form(host));
+    const there = form(peer);
+    there.deleteCommands([menu(there, "save").id]);
+    expect(form(host).doc.get().toolbar.entries).toEqual(["open"]);
+    expect(there.history.undo()).toBe(true);
+    for (const s of [form(host), there]) {
+      const d = s.doc.get();
+      expect(d.commands.map((m) => m.name)).toEqual(["save", "open"]);
+      expect(d.toolbar.entries).toEqual(["save", "open"]);
+      expect(d.titleCommands).toEqual(["save", "open"]);
+      expect(d.popups[0]!.items).toEqual(["save", "open"]);
+    }
+    converged(host, peer);
+  });
+
+  test("undoing a rename restores the old name in every reference", () => {
+    const { host, peer } = session();
+    referenced(form(host));
+    const there = form(peer);
+    there.setCommandProp(menu(there, "save").id, "name", "store");
+    expect(form(host).doc.get().toolbar.entries).toEqual(["store", "open"]);
+    expect(there.history.undo()).toBe(true);
+    for (const s of [form(host), there]) {
+      const d = s.doc.get();
+      expect(d.toolbar.entries).toEqual(["save", "open"]);
+      expect(d.titleCommands).toEqual(["save", "open"]);
+      expect(d.popups[0]!.items).toEqual(["save", "open"]);
+    }
+    converged(host, peer);
+  });
+
+  test("the stored id references never reach the saved YAML", () => {
+    const { host, peer } = session();
+    referenced(form(host));
+    // (Records carry an `id:` key; a stored reference would read `id:cm_…` as a list item.)
+    for (const p of [host, peer]) expect(p.serialize()).not.toMatch(/id:(cm|pp)_/);
+    expect(host.serialize()).toContain("titleCommands");
   });
 });
 

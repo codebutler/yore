@@ -52,7 +52,7 @@ import { flagLog } from "../../sdk/platform/perf-debug.ts";
 // keyboard navigation. Folder View routes finite key values into the current
 // grid and receives selected path ids back.
 import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/internal/status.ts";
-import { dropOnFolder } from "./drop-action.ts";
+import { dropKeys, dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
 import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
@@ -643,8 +643,8 @@ export function createFolderView(opts: {
     if (targetPath) {
       widgetKernel(tile).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
-        onDrop: async (srcPaths) => {
-          for (const sp of srcPaths) await dropOnFolder(sp, targetPath);
+        onDrop: async (srcPaths, point) => {
+          for (const sp of srcPaths) await dropOnFolder(sp, targetPath, dropKeys(point));
         },
         onExternalDropError: (error) =>
           notify(
@@ -670,8 +670,8 @@ export function createFolderView(opts: {
 
   function configureFolderDropTarget(widget: Widget, targetPath: string): void {
     widgetKernel(widget).fileDropTarget({
-      onDrop: async (paths) => {
-        for (const path of paths) await dropOnFolder(path, targetPath);
+      onDrop: async (paths, point) => {
+        for (const path of paths) await dropOnFolder(path, targetPath, dropKeys(point));
       },
       onExternalDropError: (error) =>
         notify(
@@ -927,8 +927,8 @@ export function createFolderView(opts: {
     ) {
       widgetKernel(row).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
-        onDrop: async (paths) => {
-          for (const path of paths) await dropOnFolder(path, entry.path);
+        onDrop: async (paths, point) => {
+          for (const path of paths) await dropOnFolder(path, entry.path, dropKeys(point));
         },
         onExternalDropError: (error) =>
           notify(

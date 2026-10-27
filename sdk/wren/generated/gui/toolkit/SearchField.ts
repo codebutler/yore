@@ -42,7 +42,10 @@ export const SearchField = defineClass("SearchField", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the text (see `value`). Pair it with `onInput` to keep the signal following the user.",
-      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     spellcheck: method({ value: t.bool }, t.void, "Turns the browser's spell checking on or off.", {
       fluent: true,

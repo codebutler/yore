@@ -6,6 +6,7 @@ import {
   Menu,
   Sheet,
   type Input,
+  type KeyStrokeSample,
   type SheetImageAction,
   type SheetPosition,
   type SheetSelection,
@@ -15,13 +16,14 @@ import { createHistory } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
 import { notify } from "../../sdk/system/notify.ts";
+import { sheetContextMenu } from "./context-menu.ts";
 import { recalc } from "./formula.ts";
 import type { SheetViewHandle } from "./view.ts";
 import {
   applyStructureEdit,
   structureEditLabel,
   structureShortcut,
-  STRUCTURE_COMMANDS,
+  structureStrokeIsChord,
   type SheetAxis,
   type SheetStructureKind,
 } from "./structure.ts";
@@ -372,44 +374,12 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
 
   function contextMenu(): Menu {
     const range = activeRange();
-    const rows = range.r1 - range.r0 + 1;
-    const cols = range.c1 - range.c0 + 1;
-    const locked = !entry.writable;
-    const history = entry.history;
-    const plural = (n: number, one: string) => (n === 1 ? one : `${n} ${one}s`);
-    const enabledHistory = !locked && !!history?.isEnabled();
-    return new Menu().replaceItems([
-      new Menu("Undo")
-        .icon("undo")
-        .shortcutHint("Ctrl+Z")
-        .enabled(enabledHistory && !!history?.canUndo())
-        .onClick(() => void history?.undo()),
-      new Menu("Redo")
-        .icon("redo")
-        .shortcutHint("Ctrl+Y")
-        .enabled(enabledHistory && !!history?.canRedo())
-        .onClick(() => void history?.redo()),
-      new Menu().separator(),
-      ...STRUCTURE_COMMANDS.map(({ axis, kind, icon, shortcut }) =>
-        new Menu(
-          kind === "insert"
-            ? axis === "row"
-              ? `Insert ${plural(rows, "row")} above`
-              : `Insert ${plural(cols, "column")} left`
-            : `Delete ${plural(axis === "row" ? rows : cols, axis === "row" ? "row" : "column")}`,
-        )
-          .icon(icon)
-          .shortcutHint(shortcut ?? null)
-          .enabled(!locked)
-          .onClick(() => void editStructure(axis, kind)),
-      ),
-      new Menu().separator(),
-      new Menu("Clear contents")
-        .icon("close")
-        .shortcutHint("Del")
-        .enabled(!locked)
-        .onClick(() => void clearCells()),
-    ]);
+    return sheetContextMenu(entry.win, {
+      rows: range.r1 - range.r0 + 1,
+      cols: range.c1 - range.c0 + 1,
+      locked: !entry.writable,
+      clear: () => void clearCells(),
+    });
   }
 
   function applyImageAction(action: SheetImageAction): void {
@@ -509,14 +479,14 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   function applyWritability(): void {
     entry.writable = entry.path ? isWritablePath(entry.path) : false;
     entry.view.setBanner(entry.writable ? null : "Read only — this file lives on another machine.");
-    entry.view.setEnabled(entry.writable);
+    entry.view.setEditable(entry.writable);
     formula.readOnly(!entry.writable);
     sheet.editable(entry.writable);
   }
 
   function setPeerEditable(editable: boolean): void {
     entry.writable = editable;
-    entry.view.setEnabled(editable);
+    entry.view.setEditable(editable);
     formula.readOnly(!editable);
     sheet.editable(editable);
   }
@@ -565,15 +535,29 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     scheduleSave();
   });
   sheet.onRightClick((sample) => {
+    // A right-click focuses the grid so Undo/Redo act on the document, not on
+    // the formula field the user was last in.
+    sheet.focus();
     openContextMenu(sample.x, sample.y, contextMenu(), environmentOf(sheet));
   });
-  sheet.onKeyStroke((key) => {
-    if (key.kind !== "down" || key.inText) return;
-    const command = structureShortcut(key);
-    if (!command) return;
-    editStructure(command[0], command[1]);
-    return { type: "consume" };
-  });
+  // The chord belongs to the window's command (Alt changes the key on a
+  // Mac, so the grid names it by physical key); running the command is the
+  // one path — the press is consumed so the window does not run it again.
+  // An Alt chord reaches the window even from a text field, so a press made
+  // while typing (a cell editor, the formula bar) is consumed and does
+  // nothing: it must not insert or delete rows under the text being edited.
+  // A typed AltGr character (Windows' Ctrl+Alt) on the same key is not the
+  // chord, so it types.
+  const structureStroke = (key: KeyStrokeSample) => {
+    if (key.kind !== "down") return;
+    const structure = structureShortcut(key);
+    if (!structure) return;
+    if (key.inText) return structureStrokeIsChord(key) ? ({ type: "consume" } as const) : undefined;
+    entry.win.command(structure.id)?.run();
+    return { type: "consume" } as const;
+  };
+  sheet.onKeyStroke(structureStroke);
+  formula.onKeyStroke(structureStroke);
   sheet.onImageAction(applyImageAction);
   sheet.onClear(clearCells);
   sheet.onFill((fill) => fillCells(fill.origin, fill.selection));

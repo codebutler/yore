@@ -224,6 +224,7 @@ export class DataTable extends Widget {
       // One Tab stop for the whole table (roving selection): rows never take
       // focus, and while the table holds it the navigation keys move the row.
       .focusStop()
+      .localKeys(["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown", "Enter"])
       // The desktop's dashed accent ring (Tree's), inset so the scrolling edge
       // does not clip it, instead of the browser's own outline.
       .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))

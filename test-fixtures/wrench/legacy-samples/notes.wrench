@@ -176,7 +176,7 @@ forms:
         props:
           heightSizing: fill
           widthSizing: fill
-    menus: []
+    commands: []
     code: |
       import "gui/document" for DocumentChange, DocumentShare
       import "gui/form" for Form, FormLoadEvent
@@ -293,7 +293,7 @@ forms:
         tabIndex: 2
         props:
           text: ""
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for PressSample, Button

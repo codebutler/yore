@@ -14,7 +14,7 @@ import {
   Input,
   StatusBar,
   EmptyState,
-  Toolbar,
+  Command,
   ListDetail,
   type Widget,
   foregroundColor as fg,
@@ -90,32 +90,6 @@ export interface MachinesViewOpts {
   onReachPorts: (vmId: string, text: string) => void;
 }
 
-// The toolbar's icon-over-label face. Recipe (see the machines port's
-// commit for the base.css/`.tb-btn` specificity derivation): `Button`'s
-// defaults already give font/bg/color/border/rounded/cursor; only the
-// structural + hover/press + spacing properties that the classic `.tb-btn`
-// class actually overrode need restating here.
-// LabeledToolButton is the shared vertical icon-over-label face (archiver's
-// strip is the co-owner) — the old hand-roll's bordered Button base / 20px
-// icon / 0.82em label normalized onto the widget defaults (#420).
-function toolbarBtn(opts: {
-  icon: string;
-  label: string;
-  tip: string;
-  onClick: () => void;
-  disabled?: ReadSignal<boolean>;
-}): Button {
-  const b = new Button(opts.label)
-    .look("iconLabel")
-    .iconName(opts.icon)
-    .flexNone()
-    .tooltip(opts.tip)
-    .onClick(opts.onClick);
-  const disabled = opts.disabled;
-  if (disabled) b.bindEnabled(computed(() => !disabled.get()));
-  return b;
-}
-
 function detailSection(icon: string, title: string, rows: [string, string][]): Frame {
   // Each label/value pair are TWO separate grid children (matching the
   // classic's flat <dl><dt/dd>×N children) so the grid's auto-placement
@@ -148,39 +122,50 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
     return !id || runningIds.get().has(id);
   });
 
-  // Bare Toolbar — the strip layout (row, min-height, gap, padding, border,
-  // tint, clip) all comes from the widget's yore-toolbar window.
-  const toolbar = new Toolbar();
-  toolbar.children([
-    toolbarBtn({ icon: "plus", label: "New", tip: "New machine", onClick: opts.onNew }),
-    toolbarBtn({
-      icon: "toolcase",
-      label: "Settings",
-      tip: "Machine settings",
-      onClick: opts.onSettings,
-      disabled: settingsDisabled,
-    }),
-    // Start/Power Off/Remove are NEVER visually disabled by selection state —
-    // matching the classic: bootVm/powerOffSelected/removeSelected just no-op
-    // silently on an invalid id/state. (Settings is the exception: it was
-    // born disabled in the classic template and now enables per-selection.)
-    toolbarBtn({ icon: "play", label: "Start", tip: "Start", onClick: opts.onStart }),
-    toolbarBtn({ icon: "power", label: "Power Off", tip: "Power off", onClick: opts.onPowerOff }),
-    toolbarBtn({
-      icon: "trash",
-      label: "Remove",
-      tip: "Remove machine",
-      onClick: opts.onRemove,
-    }),
-    // Downloaded OS disk images (the machines image store, #605) — list +
-    // remove. A store concern, not a per-VM one, so it's never disabled.
-    toolbarBtn({
-      icon: "hdd",
-      label: "Images",
-      tip: "Downloaded disk images",
-      onClick: opts.onImages,
-    }),
-  ]);
+  // The manager's toolbar slot: icon over label, the commands' own labels.
+  // Start/Power Off/Remove are NEVER disabled by selection state — matching
+  // the classic: bootVm/powerOffSelected/removeSelected just no-op silently
+  // on an invalid id/state. (Settings is the exception: it was born disabled
+  // in the classic template and enables per-selection.)
+  const managerCommands: Array<[string, string, string, string, () => void, ReadSignal<boolean>?]> =
+    [
+      ["machines.new", "New", "plus", "New machine", opts.onNew],
+      [
+        "machines.settings",
+        "Settings",
+        "toolcase",
+        "Machine settings",
+        opts.onSettings,
+        computed(() => !settingsDisabled.get()),
+      ],
+      ["machines.start", "Start", "play", "Start", opts.onStart],
+      ["machines.power-off", "Power Off", "power", "Power off", opts.onPowerOff],
+      ["machines.remove", "Remove", "trash", "Remove machine", opts.onRemove],
+      // Downloaded OS disk images (the machines image store, #605) — list +
+      // remove. A store concern, not a per-VM one, so it's never disabled.
+      ["machines.images", "Images", "hdd", "Downloaded disk images", opts.onImages],
+    ];
+  for (const [id, label, icon, tip, run, enabled] of managerCommands) {
+    const command = new Command(id, label)
+      .icon(icon)
+      .group("Machines")
+      .tooltip(tip)
+      .onRun(() => run());
+    if (enabled) command.bindEnabled(enabled);
+    window.addCommand(command);
+  }
+  window.titleCommands(["machines.images"]);
+  window.toolbar(
+    [
+      "machines.new",
+      "machines.settings",
+      "machines.start",
+      "machines.power-off",
+      "machines.remove",
+      "machines.images",
+    ],
+    { id: "main", labels: "icons-and-text" },
+  );
 
   // ── Sidebar VM list ──
   const list = each<VmRow>(vms, (vm) => {
@@ -460,7 +445,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
   const status = new StatusBar().child(statusLabel);
 
   const root = window;
-  root.fill().minH(0).children([toolbar, main, status]);
+  root.fill().minH(0).children([main, status]);
 
   return { root, vms, selectedId, runningIds, statusText, netInfo };
 }

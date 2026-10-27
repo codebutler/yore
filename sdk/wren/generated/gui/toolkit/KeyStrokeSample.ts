@@ -19,6 +19,7 @@ export const KeyStrokeSample = defineValue("KeyStrokeSample", {
     repeat: t.bool,
     composing: t.bool,
     inText: t.bool,
+    inLocalControl: t.bool,
     shift: t.bool,
     ctrl: t.bool,
     alt: t.bool,
@@ -35,6 +36,8 @@ export const KeyStrokeSample = defineValue("KeyStrokeSample", {
     repeat: "Whether the key is repeating because it is held down.",
     composing: "Whether an input method is composing text.",
     inText: "Whether the focus is in a text field.",
+    inLocalControl:
+      "Whether the focus is in a control that uses this key itself (a list's arrows, a tree's Delete): a plain-key shortcut leaves it alone.",
     shift: "Whether Shift was held.",
     ctrl: "Whether Control was held.",
     alt: "Whether Alt (Option) was held.",

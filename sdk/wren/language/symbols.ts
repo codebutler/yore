@@ -969,7 +969,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     const name = rawName.trim();
     if (name === symbol.name) return { ok: false, error: "That is already its name.", symbol };
     // The program's own rules speak first: they know its vocabulary (M2's
-    // "Control and menu item names start with…").
+    // "Control and command names start with…").
     const rule = provider.checkRename?.(symbol, name) ?? null;
     if (rule) return { ok: false, error: rule, symbol };
     const shape = shapeError(symbol, name);

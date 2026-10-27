@@ -1,4 +1,3 @@
-import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { nextFrame } from "../../sdk/gui/environment.ts";
 // map-canvas.ts — Atlas's one DOM-owning module: the <canvas>, pan/zoom
 // pointer handling, the road/tile/overlay renderer, pushpin persistence, city
@@ -19,7 +18,6 @@ import { nextFrame } from "../../sdk/gui/environment.ts";
 import { promptDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import * as vfs from "../../sdk/system/files.ts";
-import { openMenu } from "../../sdk/gui/menu.ts";
 import { Menu, Box, Canvas } from "../../sdk/gui/toolkit.ts";
 import {
   worldX,
@@ -132,7 +130,8 @@ export interface AtlasEngine {
   setMode(m: AtlasMode): void;
   zoomAt(dir: "in" | "out"): void;
   clearAll(): void;
-  openEditionMenu(x: number, y: number): void;
+  /** The Map Layers menu: Roads radios and Overlays checks, rebuilt each time it opens. */
+  layersMenu(): Menu;
   searchCities(query: string): void;
   searchEnter(query: string): void;
   goToCity(c: CitySuggestion): void;
@@ -536,37 +535,54 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   // land/water base always stays underneath) and a checkable "Overlays" group.
   // A future dataset (another country's roads or hydrography) shows up here by
   // adding a catalog row — no menu code changes.
-  async function openEditionMenu(x: number, y: number): Promise<void> {
-    const installed = await installedEditionIds();
+  //
+  // Which sources are installed is an async disc question, but a menu fills
+  // synchronously as it opens: rows are built from the last answer and
+  // rebuilt when a fresh one lands (the answer is also fetched at mount, so
+  // the first open is already right).
+  let installedEditions = new Set<string>();
+  const installedOverlays = new Set<string>();
+  async function refreshInstalled(): Promise<void> {
+    installedEditions = (await installedEditionIds()) as Set<string>;
+    for (const s of OVERLAY_SOURCES as SourceRow[]) {
+      if (await overlayInstalled(s.id)) installedOverlays.add(s.id);
+      else installedOverlays.delete(s.id);
+    }
+  }
+  function layerRows(): Menu[] {
     const activeId = data?.edition || getActiveEditionId();
     // A not-yet-installed source shows a right-aligned download glyph
     // (installing happens on first pick, via the Setup wizard).
     const needsInstall = (has: boolean) => (has ? null : "download");
-    const items: Menu[] = [
+    return [
       new Menu("Roads").header(),
       ...(ROAD_SOURCES as SourceRow[]).map((s) =>
         new Menu(s.builtin ? s.label : `${s.label} — ${s.sub}`)
           .indicator("radio")
           .checked(activeId === s.id)
-          .trailingIcon(s.builtin ? null : needsInstall(installed.has(s.id)))
+          .trailingIcon(s.builtin ? null : needsInstall(installedEditions.has(s.id)))
           .onClick(() => void selectEdition(s.id)),
       ),
       // No explicit separator here — a non-first header draws its own top
       // border, so adding one doubles it.
       new Menu("Overlays").header(),
-      ...(await Promise.all(
-        (OVERLAY_SOURCES as SourceRow[]).map(async (s) => {
-          const has = await overlayInstalled(s.id);
-          return new Menu(`${s.label} — ${s.sub}`)
-            .indicator("check")
-            .checked(overlayEnabled(s.id) && has)
-            .trailingIcon(needsInstall(has))
-            .onClick(() => void toggleOverlay(s.id));
-        }),
-      )),
+      ...(OVERLAY_SOURCES as SourceRow[]).map((s) => {
+        const has = installedOverlays.has(s.id);
+        return new Menu(`${s.label} — ${s.sub}`)
+          .indicator("check")
+          .checked(overlayEnabled(s.id) && has)
+          .trailingIcon(needsInstall(has))
+          .onClick(() => void toggleOverlay(s.id));
+      }),
     ];
-    openMenu({ menu: new Menu().replaceItems(items), x, y }, desktopEnvironment());
   }
+  const layersMenu = new Menu("Map Layers").onOpen(() => {
+    layersMenu.replaceItems(layerRows());
+    void refreshInstalled()
+      .then(() => layersMenu.replaceItems(layerRows()))
+      .catch(() => {});
+  });
+  void refreshInstalled().catch(() => {});
 
   // Toggle a streamed overlay on/off by catalog id.
   async function toggleOverlay(id: string): Promise<void> {
@@ -684,7 +700,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       zoomAt(size.width / 2, size.height / 2, dir === "in" ? 1.4 : 1 / 1.4);
     },
     clearAll,
-    openEditionMenu,
+    layersMenu: () => layersMenu,
     searchCities,
     searchEnter,
     goToCity,

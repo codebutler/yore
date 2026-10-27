@@ -19,7 +19,8 @@ import {
   SplitView,
   SearchField,
   StatusBar,
-  Toolbar,
+  Command,
+  ToolbarItem,
   EmptyState,
   each,
   signal,
@@ -135,7 +136,6 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       search.set(v.trim().toLowerCase());
     }, 120);
   });
-  const toolbar = new Toolbar().child(searchBox);
 
   // Sidebar rebuilds when the manifest lands (counts) — the signal keeps the
   // active row in sync both ways.
@@ -326,13 +326,23 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     selection.set({ setId: p.set.id, file: p.file });
     grid.childNodes[idx]?.scrollIntoView();
   }
-  cx.action("focus-search", () => searchBox.focus());
+  cx.window.addCommand(
+    new Command("glyphs.focus-search", "Search")
+      .icon("search")
+      .group("Glyphs")
+      .shortcut("/", "mod+f")
+      .onRun(() => searchBox.focus()),
+  );
+  cx.window.titleCommands([]);
+  // The filter field is a toolbar item; the slot's default is just that field.
+  cx.window.addToolbarItem(
+    new ToolbarItem("glyphs.search", "Search").icon("search").content(searchBox),
+  );
+  cx.window.toolbar(["glyphs.search"], { id: "main" });
   for (const step of ["left", "right", "up", "down", "home", "end"] as const) {
     cx.action(`select-${step}`, () => navGrid(step));
   }
   cx.bindKeys({
-    "/": "focus-search",
-    "mod+f": "focus-search",
     arrowleft: "select-left",
     arrowright: "select-right",
     arrowup: "select-up",
@@ -342,7 +352,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   });
 
   const root = cx.window;
-  root.title("Glyphs").fill().child(toolbar).child(main).child(status);
+  root.title("Glyphs").fill().child(main).child(status);
 
   return {
     root,

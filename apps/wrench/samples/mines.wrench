@@ -41,7 +41,7 @@ forms:
         props:
           heightSizing: fill
           widthSizing: fill
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent
@@ -97,7 +97,7 @@ forms:
     controls:
       - id: c_toolbar
         type: Toolbar
-        name: toolbar
+        name: toolStrip
         x: 0
         y: 0
         width: 640
@@ -173,7 +173,7 @@ forms:
         props:
           text: ""
           verticalAlignment: middle
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent

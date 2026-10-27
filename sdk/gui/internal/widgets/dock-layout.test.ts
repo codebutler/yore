@@ -36,6 +36,9 @@ import { toolButtonMenuRow, Button } from "./button.ts";
 import { Menu, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 import { windowSystem } from "./window.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
+import { makeDesignSurface } from "./design-surface.ts";
+import { setWidgetDesignMode } from "./widget.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -557,6 +560,137 @@ test("viewMenuItems lists panels with checkmarks, then Reset Layout", () => {
   dock.close("props");
   items[3]!.click();
   expect(dock.isPanelVisible("props")).toBe(true);
+});
+
+test("a dock panel is a View command that toggles it", () => {
+  const env = recordingEnvironment();
+  const parts = fixture();
+  const { dock } = parts;
+  dock.panel({ id: "history", title: "History", icon: "clock" });
+  dock.panel({ id: "pinned", title: "Pinned", closable: false });
+  const win = new Window({ frame: { name: "owner" } }).child(dock);
+  env.environment.mount(win);
+  const history = win.command("view.panel.history")!;
+  expect(history.getGroup()).toBe("View");
+  expect(history.getLabel()).toBe("History");
+  expect(history.getIcon()).toBe("clock");
+  expect(history.isChecked()).toBe(dock.isPanelVisible("history"));
+  dock.close("history");
+  expect(history.isChecked()).toBe(false);
+  dock.show("history");
+  expect(history.isChecked()).toBe(true);
+  history.run();
+  expect(dock.isPanelVisible("history")).toBe(false);
+  expect(history.isChecked()).toBe(false);
+  history.run();
+  expect(dock.isPanelVisible("history")).toBe(true);
+  expect(win.command("view.panel.props")?.isChecked()).toBe(true);
+  // A panel without a close button is no command.
+  expect(win.command("view.panel.pinned")).toBeNull();
+  const reset = win.command("view.reset-layout")!;
+  expect(reset.getLabel()).toBe("Reset Layout");
+  expect(reset.getGroup()).toBe("View");
+  dock.close("props");
+  reset.run();
+  expect(dock.isPanelVisible("props")).toBe(true);
+  // The View menu is the commands' rows.
+  expect(dock.viewMenuItems().map((item) => (item.isSeparator() ? "-" : item.getText()))).toEqual([
+    "Properties",
+    "Layers",
+    "History",
+    "-",
+    "Reset Layout",
+  ]);
+  // A panel declared once the layout is in its window is a command too, and
+  // a title change follows.
+  dock.panel({ id: "output", title: "Output" });
+  expect(win.command("view.panel.output")?.getLabel()).toBe("Output");
+  dock.configurePanel({ id: "output", title: "Console", icon: "terminal" });
+  expect(win.command("view.panel.output")?.getLabel()).toBe("Console");
+  expect(win.command("view.panel.output")?.getIcon()).toBe("terminal");
+  // A second layout in the same window skips the ids already there.
+  const second = new DockLayout().panel({ id: "history", title: "Other History" });
+  second.panel({ id: "notes", title: "Notes" });
+  win.child(second);
+  expect(win.command("view.panel.history")).toBe(history);
+  expect(win.command("view.panel.notes")?.getLabel()).toBe("Notes");
+  expect(win.command("view.reset-layout")).toBe(reset);
+  expect(second.viewMenuItems().map((item) => item.getText())).toContain("Other History");
+  // A layout that goes takes its commands with it.
+  second.dispose();
+  expect(win.command("view.panel.notes")).toBeNull();
+  expect(win.command("view.panel.history")).toBe(history);
+  dock.dispose();
+  expect(win.command("view.panel.history")).toBeNull();
+  expect(win.command("view.reset-layout")).toBeNull();
+});
+
+test("a hot rebuild's new layout puts its own panel commands back", () => {
+  const env = recordingEnvironment();
+  const win = new Window({ frame: { name: "owner" } });
+  env.environment.mount(win);
+  // The dev loop's rebuild: the old generation goes, then the new view is built.
+  const first = widgetKernel(win).beginContentGeneration();
+  const a = fixture().dock;
+  win.child(a);
+  const old = win.command("view.panel.props")!;
+  first();
+  expect(a.lifecycle).toBe("disposed");
+  expect(win.command("view.panel.props")).toBeNull();
+  widgetKernel(win).beginContentGeneration();
+  const b = fixture().dock;
+  win.child(b);
+  const props = win.command("view.panel.props")!;
+  expect(props).not.toBe(old);
+  expect(props.isChecked()).toBe(true);
+  b.close("props");
+  expect(props.isChecked()).toBe(false);
+  expect(win.command("view.reset-layout")).not.toBeNull();
+});
+
+test("a layout a designer presents adds no commands to the designer's window", () => {
+  const env = recordingEnvironment();
+  const win = new Window({ frame: { name: "ide" } });
+  env.environment.mount(win);
+  // Hosted by a DesignSurface item (Wrench's form designer).
+  const hosted = fixture().dock;
+  const surface = makeDesignSurface();
+  surface
+    .bindSurfaceSize(signal({ width: 400, height: 300 }))
+    .onItemNeeded((item) => surface.itemContent(item.id, hosted))
+    .bindDesignItems(signal([{ id: "dock", x: 0, y: 0, width: 300, height: 200 }]));
+  win.child(surface);
+  expect(hosted.lifecycle).toBe("mounted");
+  expect(hosted.viewMenuItems().length).toBeGreaterThan(0);
+  expect(win.command("view.panel.props")).toBeNull();
+  expect(win.command("view.reset-layout")).toBeNull();
+  // Presented in design mode, then running: only the running one is the window's.
+  const designed = fixture().dock;
+  setWidgetDesignMode(designed, true);
+  win.child(designed);
+  expect(win.command("view.panel.props")).toBeNull();
+  setWidgetDesignMode(designed, false);
+  expect(win.command("view.panel.props")).not.toBeNull();
+  setWidgetDesignMode(designed, true);
+  expect(win.command("view.panel.props")).toBeNull();
+  expect(win.command("view.reset-layout")).toBeNull();
+});
+
+test("a Panels▾ row is a check mark only while its panel is open", () => {
+  const { dock } = fixture();
+  const row = dock.viewMenuItems().find((item) => item.getText() === "Layers")!;
+  // A command row: no checkbox indicator, a check mark while open.
+  expect(row.getIndicator()).toBeNull();
+  expect(row.isChecked()).toBe(true);
+  dock.close("layers");
+  expect(row.isChecked()).toBe(false);
+  dock.show("layers");
+  expect(row.isChecked()).toBe(true);
+  // Reset Layout is no toggle.
+  const reset = dock.viewMenuItems().at(-1)!;
+  expect(reset.getText()).toBe("Reset Layout");
+  expect(reset.getIndicator()).toBeNull();
+  expect(reset.isChecked()).toBe(false);
 });
 
 test("the arrangement persists under yore-dock.<key> and survives a remount", () => {

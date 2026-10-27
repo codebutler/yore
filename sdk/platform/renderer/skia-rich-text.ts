@@ -131,8 +131,10 @@ export interface SkiaRichTextServices {
     write(text: string): boolean;
     /** The clipboard's HTML, when the host clipboard carries it. */
     readHtml?(): string | null;
-    /** Offer plain text and HTML together, when the host clipboard can. */
-    writeRich?(text: string, html: string): boolean;
+    /** Offer plain text and HTML together, when the host clipboard can. A
+     *  host whose clipboard confirms writes later (the browser's) answers
+     *  with a promise; a cut deletes only once it is true. */
+    writeRich?(text: string, html: string): boolean | Promise<boolean>;
   };
   /** Whether a blinking caret should hold still. */
   reducedMotion(): boolean;
@@ -947,7 +949,7 @@ export class SkiaRichText {
             };
           })();
       const html = typeof htmlPayload === "string" ? htmlPayload : await htmlPayload.text();
-      const written = clipboard.writeRich(text, html);
+      const written = await clipboard.writeRich(text, html);
       if (!written) throw new Error("The host clipboard refused the copied content");
     };
     this.#observe(
@@ -1538,12 +1540,14 @@ export class SkiaRichText {
         return {
           type: "string-task",
           value: this.#ranges([range]).then(() =>
-            action.text
-              ? this.#apply({
-                  type: "replace",
+            action.text || action.html
+              ? // The paste key's command (one normalization for both).
+                this.#apply({
+                  type: "paste",
                   range,
-                  label: "Paste",
-                  content: { type: "paste-text", text: action.text },
+                  content: action.html
+                    ? { type: "html", html: action.html }
+                    : { type: "paste-text", text: action.text },
                 })
               : this.#presented().current.source,
           ),

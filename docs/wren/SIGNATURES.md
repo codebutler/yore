@@ -117,6 +117,76 @@ What a Segmented's Change event carries.
 - `value` — `value as String`. Runs when the user selects another segment, with its value.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Command (class, import "gui/commands")
+
+One command an app declares once and shows on any surface.
+
+- `static new(_)` (Wren) — `new(id as String)`. Makes a command named `id` that shows `label`.
+- `static new(_,_)` (Wren) — `new(id as String, label as String)`. Makes a command named `id` that shows `label`.
+- `id` → `gui/commands.Command.id` — `id as String (read-only)`. The command's stable name ("file.save").
+- `label` (Wren) — `label as String`. Sets the text the command shows ("Save").
+- `label=(_)` (Wren) — `label=(value as String)`. Sets the text the command shows ("Save").
+- `icon` (Wren) — `icon as String or Null`. Sets the glyph the command shows (an icon name, "save"); null for none.
+- `icon=(_)` (Wren) — `icon=(value as String or Null)`. Sets the glyph the command shows (an icon name, "save"); null for none.
+- `group` (Wren) — `group as String`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
+- `group=(_)` (Wren) — `group=(value as String)`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
+- `tooltip` (Wren) — `tooltip as String or Null`. Sets the text a tooltip shows; null shows the label.
+- `tooltip=(_)` (Wren) — `tooltip=(value as String or Null)`. Sets the text a tooltip shows; null shows the label.
+- `enabled` (Wren) — `enabled as Bool`. Lets the command run, or greys it out.
+- `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the command run, or greys it out.
+- `checked` (Wren) — `checked as Bool or Null`. Marks the command on or off, as a toggle; null makes it no toggle.
+- `checked=(_)` (Wren) — `checked=(value as Bool or Null or Signal(of Bool or Null) or Computed(of Bool or Null) or (Fn() as Bool or Null))`. Marks the command on or off, as a toggle; null makes it no toggle.
+- `indicator` (Wren) — `indicator as "check" or "radio"`. Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.
+- `indicator=(_)` (Wren) — `indicator=(value as "check" or "radio")`. Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.
+- `submenu` (Wren) — `submenu as Menu or List(of Command) or Null`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
+- `submenu=(_)` (Wren) — `submenu=(value as Menu or List(of Command) or Null)`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
+- `tag` (Wren) — `tag as Any`. Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.
+- `tag=(_)` (Wren) — `tag=(value as Any)`. Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.
+- `label(_)` → `gui/commands.Command.label` — `label(value as String)`. Sets the text the command shows ("Save").
+- `getLabel()` → `gui/commands.Command.getLabel` — `getLabel() as String`. The text the command shows.
+- `icon()` → `gui/commands.Command.icon` — `icon()`. Sets the glyph the command shows (an icon name, "save"); null for none.
+- `icon(_)` → `gui/commands.Command.icon` — `icon(name as String)`. Sets the glyph the command shows (an icon name, "save"); null for none.
+- `getIcon()` → `gui/commands.Command.getIcon` — `getIcon() as String or Null`. The glyph the command shows, or null.
+- `group(_)` → `gui/commands.Command.group` — `group(path as String)`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
+- `getGroup()` → `gui/commands.Command.getGroup` — `getGroup() as String`. Where a palette files the command.
+- `tooltip()` → `gui/commands.Command.tooltip` — `tooltip()`. Sets the text a tooltip shows; null shows the label.
+- `tooltip(_)` → `gui/commands.Command.tooltip` — `tooltip(value as String)`. Sets the text a tooltip shows; null shows the label.
+- `getTooltip()` → `gui/commands.Command.getTooltip` — `getTooltip() as String`. The text a tooltip shows: its own, or the label.
+- `shortcut()` → `gui/commands.Command.shortcut` — `shortcut()`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.
+- `shortcut(_)` → `gui/commands.Command.shortcut` — `shortcut(chord as String)`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.
+- `shortcut(_,_)` → `gui/commands.Command.shortcut` — `shortcut(chord as String, more as String or List(of String))`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.
+- `getShortcut()` → `gui/commands.Command.getShortcut` — `getShortcut() as String or Null`. The first chord that runs the command, or null.
+- `getShortcuts()` → `gui/commands.Command.getShortcuts` — `getShortcuts() as List(of String)`. Every chord that runs the command.
+- `shortcutHint()` → `gui/commands.Command.shortcutHint` — `shortcutHint() as String or Null`. The first chord as display text ("Ctrl+P", "⌘P" on a Mac), or null.
+- `enabled(_)` → `gui/commands.Command.enabled` — `enabled(value as Bool)`. Lets the command run, or greys it out.
+- `isEnabled()` → `gui/commands.Command.isEnabled` — `isEnabled() as Bool`. Whether the command can run.
+- `bindEnabled(_)` (Wren) — `bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `enabled()` that follows a signal; binding again replaces the earlier signal.
+- `checked()` → `gui/commands.Command.checked` — `checked()`. Marks the command on or off, as a toggle; null makes it no toggle.
+- `checked(_)` → `gui/commands.Command.checked` — `checked(value as Bool)`. Marks the command on or off, as a toggle; null makes it no toggle.
+- `isChecked()` → `gui/commands.Command.isChecked` — `isChecked() as Bool or Null`. Whether the command is on; null when it is no toggle.
+- `bindChecked(_)` (Wren) — `bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `checked()` that follows a signal; binding again replaces the earlier signal.
+- `indicator(_)` → `gui/commands.Command.indicator` — `indicator(value as "check" or "radio")`. Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.
+- `getIndicator()` → `gui/commands.Command.getIndicator` — `getIndicator() as "check" or "radio"`. How the command shows its checked state: "check" or "radio".
+- `submenu()` → `gui/commands.Command.submenu` — `submenu()`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
+- `submenu(_)` → `gui/commands.Command.submenu` — `submenu(children as Menu or List(of Command))`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.
+- `getSubmenu()` → `gui/commands.Command.getSubmenu` — `getSubmenu() as Menu or Null`. The `Menu` submenu, if one was set; null when there is none or child commands were set.
+- `getChildren()` → `gui/commands.Command.getChildren` — `getChildren() as List(of Command)`. The child commands of the submenu, if they were set (empty otherwise).
+- `tag(_)` → `gui/commands.Command.tag` — `tag(value as Any)`. Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.
+- `getTag()` → `gui/commands.Command.getTag` — `getTag() as Any`. The value kept with `tag`, or null.
+- `run()` → `gui/commands.Command.run` — `run() as Bool`. Runs the command; false when it is disabled or nothing handles it.
+- `menuItem()` → `gui/commands.Command.menuItem` — `menuItem() as Menu`. A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens. `options.label` words the row for what it acts on and stays while the rest follows the command.
+- `menuItem(_)` → `gui/commands.Command.menuItem` — `menuItem(options as CommandMenuItemOptions) as Menu`. A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens. `options.label` words the row for what it acts on and stays while the rest follows the command.
+- `toolButton()` → `gui/commands.Command.toolButton` — `toolButton() as Button`. A toolbar button that follows the command: in the "tool" look (the default) its glyph, or its label as text when it has none; in the "iconLabel" look its glyph over its label. Its tooltip reads "Label (hint)"; it is pressed while checked and disabled while the command is, and a command with a submenu opens it (a text button of one draws the labeled-picker caret after its label, `Button.dropdown()`, an icon button the corner caret). Pressing it leaves the focus where it was, so the command acts on the focused editor.
+- `toolButton(_)` → `gui/commands.Command.toolButton` — `toolButton(look as "tool" or "iconLabel") as Button`. A toolbar button that follows the command: in the "tool" look (the default) its glyph, or its label as text when it has none; in the "iconLabel" look its glyph over its label. Its tooltip reads "Label (hint)"; it is pressed while checked and disabled while the command is, and a command with a submenu opens it (a text button of one draws the labeled-picker caret after its label, `Button.dropdown()`, an icon button the corner caret). Pressing it leaves the focus where it was, so the command acts on the focused editor.
+- `onRun(_)` → `gui/commands.Command.onRun` — `onRun(fn as Fn(CommandRunEvent))`. The command was run: the handler runs.
+
+## CommandRunEvent (value, import "gui/commands")
+
+What a command's run handler is told.
+
+- `command` — `command as Command`. The command that ran.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## CodeEditor (class is Widget, import "gui/content")
 
 A code editor: syntax colouring, bracket closing, find and replace, folding, bookmarks and completion, in the desktop's code face. Every field that edits code is one.
@@ -333,7 +403,7 @@ Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns playb
 What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause, seek), and the playback clock as events.
 
 - `source` (Wren) — `source as String or Null`. Plays from this address (null: nothing loaded).
-- `source=(_)` (Wren) — `source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Plays from this address (null: nothing loaded).
+- `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Plays from this address (null: nothing loaded).
 - `volume` (Wren) — `volume as Num`. Playback volume, from silent (0) to full (1).
 - `volume=(_)` (Wren) — `volume=(value as Num)`. Playback volume, from silent (0) to full (1).
 - `playbackRate` (Wren) — `playbackRate as Num`. Playback speed, from one quarter to four times normal.
@@ -853,6 +923,7 @@ What a RichTextEditor's Keys event carries.
 - `keyCode` — `keyCode as Num or Null`. The key's number (65 for A), 0 when the platform has none.
 - `location` — `location as Num or Null`. Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.
 - `inText` — `inText as Bool or Null`. Whether the focus is in a text field.
+- `inLocalControl` — `inLocalControl as Bool or Null`. Whether the focus is in a control that uses the key itself (a slider's arrows).
 - `repeat` — `repeat as Bool`. Whether the key is repeating because it is held down.
 - `composing` — `composing as Bool`. Whether an input method is composing text.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
@@ -1026,13 +1097,13 @@ The document a window shows: its file, and its content as one value.
 - `edited` → `gui/document.Document.edited` — `edited as Bool (read-only)`. Whether it has been changed since it opened.
 - `value` → `gui/document.Document.value` — `value as Any (read-only)`. The content: text, or a Map/List for a JSON document.
 - `shareState` → `gui/document.Document.shareState` — `shareState as DocumentShare (read-only)`. Where its YoreLink sharing is: whether it is shared, who hosts it, how many are here.
-- `sharing` → `gui/document.Document.sharing` — `sharing as Bool (read-only)`. Whether it is shared in a YoreLink session (the title menu's YoreLink…, or `share`).
+- `sharing` → `gui/document.Document.sharing` — `sharing as Bool (read-only)`. Whether it is shared in a YoreLink session (the title palette's YoreLink…, or `share`).
 - `editable` → `gui/document.Document.editable` — `editable as Bool (read-only)`. Whether `set` may change it now: false for a peer until the host is there, and after they leave.
 - `set(_)` → `gui/document.Document.set` — `set(value as Any)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
 - `set(_,_)` → `gui/document.Document.set` — `set(value as Any, label as String)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
 - `markEdited()` → `gui/document.Document.markEdited` — `markEdited()`. Marks it edited without changing the content (the close prompt then asks).
 - `save()` → `gui/document.Document.save` — `save()`. Writes it now, rather than when editing pauses.
-- `share()` → `gui/document.Document.share` — `share()`. Shares it: hosts a YoreLink session and shows the invite, as the title menu's YoreLink… does.
+- `share()` → `gui/document.Document.share` — `share()`. Shares it: hosts a YoreLink session and shows the invite, as the title palette's YoreLink… does.
 - `stopSharing()` → `gui/document.Document.stopSharing` — `stopSharing()`. Ends its YoreLink session (the host), or leaves it (someone it was shared with).
 - `showShareInfo()` → `gui/document.Document.showShareInfo` — `showShareInfo()`. Shows who is here and the invite (a ShareStatus chip's click).
 - `onChange(_)` → `gui/document.Document.onChange` — `onChange(fn as Fn(DocumentChange))`. The content changed: by `set` (local), or from elsewhere — Undo, a restored version, a collaborator — when the form should show it.
@@ -1560,7 +1631,7 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
 - `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
 - `focusedItem` (Wren) — `focusedItem as String or Null`. The entry the arrow keys move from (null: none yet).
-- `focusedItem=(_)` (Wren) — `focusedItem=(value as String)`. The entry the arrow keys move from (null: none yet).
+- `focusedItem=(_)` (Wren) — `focusedItem=(value as String or Null)`. The entry the arrow keys move from (null: none yet).
 - `columnWidth(_)` → `gui/lists.ColumnBrowser.columnWidth` — `columnWidth(px as Num)`. The width of every column (200 by default).
 - `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
 - `getColumns()` → `gui/lists.ColumnBrowser.getColumns` — `getColumns() as List(of ColumnBrowserColumn)`. The stack of columns.
@@ -1629,7 +1700,7 @@ The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists t
 - `pattern` (Wren) — `pattern as String`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
 - `pattern=(_)` (Wren) — `pattern=(value as String)`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
 - `value` (Wren) — `value as String or Null`. Selects the file with that name (null: none; a name not listed selects none).
-- `value=(_)` (Wren) — `value=(value as String)`. Selects the file with that name (null: none; a name not listed selects none).
+- `value=(_)` (Wren) — `value=(value as String or Null)`. Selects the file with that name (null: none; a name not listed selects none).
 - `folder(_)` → `gui/lists.FileList.folder` — `folder(path as String)`. Lists the files in that folder.
 - `getFolder()` → `gui/lists.FileList.getFolder` — `getFolder() as String`. The folder whose files are listed.
 - `pattern(_)` → `gui/lists.FileList.pattern` — `pattern(value as String)`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
@@ -1693,7 +1764,7 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `rows` (Wren) — `rows as List(of ListViewItem)`. Replaces the rows: items the default row draws.
 - `rows=(_)` (Wren) — `rows=(value as List(of ListViewItem) or Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem)))`. Replaces the rows: items the default row draws.
 - `value` (Wren) — `value as String or Num or Null`. Selects the row with key `id` (null for none).
-- `value=(_)` (Wren) — `value=(value as String or Num or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))`. Selects the row with key `id` (null for none).
+- `value=(_)` (Wren) — `value=(value as String or Num or Null or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))`. Selects the row with key `id` (null for none).
 - `empty` (Wren) — `empty as String`. The text shown when there are no items.
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The text shown when there are no items.
 - `options` (Wren) — `options as List(of String)`. Replaces the options (the selection is cleared).
@@ -1701,9 +1772,9 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `sorted` (Wren) — `sorted as Bool`. Shows the options in alphabetical order.
 - `sorted=(_)` (Wren) — `sorted=(value as Bool)`. Shows the options in alphabetical order.
 - `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Selects the option at an index (null for none).
-- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num)`. Selects the option at an index (null for none).
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Null)`. Selects the option at an index (null for none).
 - `selectedOption` (Wren) — `selectedOption as String or Null`. Selects an option by its text (null for none).
-- `selectedOption=(_)` (Wren) — `selectedOption=(value as String)`. Selects an option by its text (null for none).
+- `selectedOption=(_)` (Wren) — `selectedOption=(value as String or Null)`. Selects an option by its text (null for none).
 - `rows(_)` → `gui/lists.ListView.rows` — `rows(value as List(of ListViewItem))`. Replaces the rows: items the default row draws.
 - `keys(_)` → `gui/lists.ListView.keys` — `keys(values as List(of String))`. Replaces the list by string keys for a program that fills visible rows with `onRowNeeded`. A parallel version string changes when the program's data for a row changes, so that row is requested again. The two string lists cross a scripting bridge in one call instead of one item map per row.
 - `keys(_,_)` → `gui/lists.ListView.keys` — `keys(values as List(of String), versions as List(of String))`. Replaces the list by string keys for a program that fills visible rows with `onRowNeeded`. A parallel version string changes when the program's data for a row changes, so that row is requested again. The two string lists cross a scripting bridge in one call instead of one item map per row.
@@ -1778,9 +1849,9 @@ A drop-down list: the user picks one of its entries. Its entries are values with
 - `sorted` (Wren) — `sorted as Bool`. Shows the options in alphabetical order.
 - `sorted=(_)` (Wren) — `sorted=(value as Bool)`. Shows the options in alphabetical order.
 - `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Selects the option at an index (null for none).
-- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num)`. Selects the option at an index (null for none).
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Null)`. Selects the option at an index (null for none).
 - `selectedOption` (Wren) — `selectedOption as String or Null`. Selects an option by its text (null for none).
-- `selectedOption=(_)` (Wren) — `selectedOption=(value as String)`. Selects an option by its text (null for none).
+- `selectedOption=(_)` (Wren) — `selectedOption=(value as String or Null)`. Selects an option by its text (null for none).
 - `subtleCaret()` → `gui/lists.Select.subtleCaret` — `subtleCaret()`. Open 11px disclosure chevron used by low-emphasis form selectors.
 - `caretVisible(_)` → `gui/lists.Select.caretVisible` — `caretVisible(on as Bool)`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
 - `isCaretVisible()` → `gui/lists.Select.isCaretVisible` — `isCaretVisible() as Bool`. Whether the disclosure chevron shows.
@@ -1859,7 +1930,7 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `rowsSelectable` (Wren) — `rowsSelectable as Bool`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `rowsSelectable=(_)` (Wren) — `rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
-- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
 - `direction(_)` → `gui/lists.Repeater.direction` — `direction(value as "column" or "row")`. Which way the rows stack: top to bottom ("column") or left to right ("row").
 - `getDirection()` → `gui/lists.Repeater.getDirection` — `getDirection() as "column" or "row"`. Which way the rows stack.
 - `bindDirection(_)` (Wren) — `bindDirection(signal as Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row"))`. Follows a signal with the direction.
@@ -1889,7 +1960,7 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no rows ("" shows none).
 - `value` (Wren) — `value as String or Null`. Picks the row whose id is `value` (null: none).
-- `value=(_)` (Wren) — `value=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Picks the row whose id is `value` (null: none).
+- `value=(_)` (Wren) — `value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Picks the row whose id is `value` (null: none).
 - `itemLabels(_)` → `gui/lists.Sidebar.itemLabels` — `itemLabels(labels as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `getItemLabels()` → `gui/lists.Sidebar.getItemLabels` — `getItemLabels() as List(of String)`. The rows' labels, in order (rows that show a widget are left out).
 - `empty(_)` → `gui/lists.Sidebar.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
@@ -2262,6 +2333,58 @@ A lit, perspective view of an arbitrary triangle mesh.
 - `spin(_)` → `gui/mesh.MeshView.spin` — `spin(radiansPerSecond as Num)`. Continuous turntable speed in radians per second; zero stops it.
 - `camera(_)` → `gui/mesh.MeshView.camera` — `camera(distance as Num)`. Distance from the origin. The camera uses a 36-degree field of view.
 
+## PaletteSearch (class, import "gui/palette")
+
+A search the Command Palette offers besides its commands: a query that starts with its prefix searches its items (Wrench's symbols, a file list), and a pick reports the item's id. Give it to `Window.addPaletteSearch`. A search whose prefix is empty takes every plain query; the commands are then typed after `>`.
+
+- `static new(_,_)` (Wren) — `new(prefix as String, placeholder as String)`. A search a query starting with `prefix` ("@") reaches; `placeholder` is the field's hint while it is in use.
+- `items` (Wren) — `items as List(of QuickOpenItem)`. Sets the rows the search offers; an open palette follows.
+- `items=(_)` (Wren) — `items=(value as List(of QuickOpenItem))`. Sets the rows the search offers; an open palette follows.
+- `empty` (Wren) — `empty as String or Null`. Sets what the list says when nothing matches; null for the default.
+- `empty=(_)` (Wren) — `empty=(value as String or Null)`. Sets what the list says when nothing matches; null for the default.
+- `getPrefix()` → `gui/palette.PaletteSearch.getPrefix` — `getPrefix() as String`. What a query starts with to reach the search.
+- `getPlaceholder()` → `gui/palette.PaletteSearch.getPlaceholder` — `getPlaceholder() as String`. The field's hint while the search is in use.
+- `items(_)` → `gui/palette.PaletteSearch.items` — `items(rows as List(of QuickOpenItem))`. Sets the rows the search offers; an open palette follows.
+- `getItems()` → `gui/palette.PaletteSearch.getItems` — `getItems() as List(of QuickOpenItem)`. The rows the search offers.
+- `empty()` → `gui/palette.PaletteSearch.empty` — `empty()`. Sets what the list says when nothing matches; null for the default.
+- `empty(_)` → `gui/palette.PaletteSearch.empty` — `empty(text as String)`. Sets what the list says when nothing matches; null for the default.
+- `getEmpty()` → `gui/palette.PaletteSearch.getEmpty` — `getEmpty() as String or Null`. What the list says when nothing matches, or null for the default.
+- `onItemsNeeded(_)` → `gui/palette.PaletteSearch.onItemsNeeded` — `onItemsNeeded(fn as Fn(PaletteSearchItemsNeededEvent))`. The palette began using the search: set its items now if they change.
+- `onPick(_)` → `gui/palette.PaletteSearch.onPick` — `onPick(fn as Fn(QuickOpenPick))`. A row was picked: its id. The palette has closed.
+
+## QuickOpen (class is Popover, import "gui/palette")
+
+A quick-open palette: a query field over a list that narrows as it is typed (fuzzy, best first), hung from the top of a box. Picking a row closes it and reports `onPick`; Escape or a press outside closes it too (`onDismiss`, after a pick as well). Open one with `openQuickOpen`.
+
+- `onPick(_)` → `gui/palette.QuickOpen.onPick` — `onPick(fn as Fn(QuickOpenPick))`. A row was picked (Enter, or a click): its id. The palette has closed.
+
+## QuickOpenItem (value, import "gui/palette")
+
+One row of a quick-open palette.
+
+- `id` — `id as String`. The row's id: `onPick` reports it.
+- `label` — `label as String`. What the query matches, and the row's text.
+- `detail` — `detail as String or Null`. Dim text after it (a symbol's class and file).
+- `keywords` — `keywords as String or Null`. More text the query matches, never shown or marked (a preset's folder path). A match here ranks below a like match in the label.
+- `icon` — `icon as String or Null`. A glyph before it (the symbol's kind).
+- `shortcut` — `shortcut as String or Null`. The key that runs it too, at the row's end (a command's "F5").
+- `checked` — `checked as Bool or Null`. A checkmark at the row's end: a toggle that is on.
+- `indicator` — `indicator as "check" or "radio" or Null`. How `checked` shows: a check mark ("check", the default) or a radio dot ("radio", the chosen one of a set).
+- `disabled` — `disabled as Bool or Null`. Dims the row: it is listed but cannot be picked.
+- `opens` — `opens as Bool or Null`. A chevron at the row's end: picking it opens a list.
+
+## QuickOpenPick (value, import "gui/palette")
+
+A row of a quick-open palette was picked.
+
+- `id` — `id as String`. The row's id.
+
+## PaletteSearchItemsNeededEvent (value, import "gui/palette")
+
+What a PaletteSearch's ItemsNeeded event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## Canvas (class is Widget, import "gui/pictures")
 
 A surface a program draws on, one frame at a time.
@@ -2323,9 +2446,9 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a
 - `static new(_)` (Wren) — `new(source as String)`. Makes an image from an address, with the text that describes it.
 - `static new(_,_)` (Wren) — `new(source as String, alt as String)`. Makes an image from an address, with the text that describes it.
 - `source` (Wren) — `source as String or Null`. Sets the picture's address (null: none).
-- `source=(_)` (Wren) — `source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Sets the picture's address (null: none).
+- `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Sets the picture's address (null: none).
 - `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none).
-- `file=(_)` (Wren) — `file=(value as String)`. Shows a picture file (a `/Home/…` path; null: none).
+- `file=(_)` (Wren) — `file=(value as String or Null)`. Shows a picture file (a `/Home/…` path; null: none).
 - `lazy` (Wren) — `lazy as Bool`. Loads the picture only once it is near the view (or, given false, at once).
 - `lazy=(_)` (Wren) — `lazy=(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
 - `fit` (Wren) — `fit as "contain" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
@@ -2356,9 +2479,9 @@ A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or sq
 - `figure` (Wren) — `figure as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp"`. Sets the figure drawn.
 - `figure=(_)` (Wren) — `figure=(value as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp")`. Sets the figure drawn.
 - `fillColor` (Wren) — `fillColor as Color or Null`. Fills the inside with a colour (null: the inside stays transparent).
-- `fillColor=(_)` (Wren) — `fillColor=(value as Color)`. Fills the inside with a colour (null: the inside stays transparent).
+- `fillColor=(_)` (Wren) — `fillColor=(value as Color or Null)`. Fills the inside with a colour (null: the inside stays transparent).
 - `strokeColor` (Wren) — `strokeColor as Color or Null`. Sets the outline's colour (null: no outline).
-- `strokeColor=(_)` (Wren) — `strokeColor=(value as Color)`. Sets the outline's colour (null: no outline).
+- `strokeColor=(_)` (Wren) — `strokeColor=(value as Color or Null)`. Sets the outline's colour (null: no outline).
 - `strokeWidth` (Wren) — `strokeWidth as Num`. Sets the outline's width, in pixels (at least 1).
 - `strokeWidth=(_)` (Wren) — `strokeWidth=(value as Num)`. Sets the outline's width, in pixels (at least 1).
 - `figure(_)` → `gui/pictures.Shape.figure` — `figure(value as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp")`. Sets the figure drawn.
@@ -2475,7 +2598,7 @@ A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row
 - `selection` (Wren) — `selection as SheetSelection`. Selects a block of cells (null: just the active cell).
 - `selection=(_)` (Wren) — `selection=(value as SheetSelection)`. Selects a block of cells (null: just the active cell).
 - `selectedImage` (Wren) — `selectedImage as String or Null`. Selects an image by id (null: none).
-- `selectedImage=(_)` (Wren) — `selectedImage=(value as String)`. Selects an image by id (null: none).
+- `selectedImage=(_)` (Wren) — `selectedImage=(value as String or Null)`. Selects an image by id (null: none).
 - `editable` (Wren) — `editable as Bool`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
 - `editable=(_)` (Wren) — `editable=(value as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
 - `document(_)` → `gui/sheet.Sheet.document` — `document(document as SheetDocument)`. Shows a document: its cells, column widths, row heights and images.
@@ -2823,6 +2946,27 @@ How one range of a widget's styled text differs from the widget's own typography
 - `opacity` — `opacity as Num or Null`. How opaque the range is, 0 to 1.
 - `baseline` — `baseline as "super" or "sub" or Null`. The range is raised ("super") or lowered ("sub").
 
+## ToolbarItem (class, import "gui/toolbar-item")
+
+A widget an app offers for its window's toolbar beside its commands: a search field, a zoom picker, anything that is not one button.
+
+- `static new(_,_)` (Wren) — `new(id as String, label as String)`. Makes an item with an id and the label that says what it is.
+- `id` → `gui/toolbar-item.ToolbarItem.id` — `id as String (read-only)`. The id the toolbar's arrangement names it by.
+- `label` (Wren) — `label as String`. Sets the label that says what the item is.
+- `label=(_)` (Wren) — `label=(value as String)`. Sets the label that says what the item is.
+- `icon` (Wren) — `icon as String or Null`. Sets the glyph that stands for the item where it is offered ("" or null for none).
+- `icon=(_)` (Wren) — `icon=(value as String or Null)`. Sets the glyph that stands for the item where it is offered ("" or null for none).
+- `content` (Wren) — `content as Widget or Null`. Sets the widget the item shows on the toolbar. The item owns it: the toolbar moves it rather than making it again when the arrangement changes, and it is disposed when another content replaces it or the item leaves its window.
+- `content=(_)` (Wren) — `content=(value as Widget or Null)`. Sets the widget the item shows on the toolbar. The item owns it: the toolbar moves it rather than making it again when the arrangement changes, and it is disposed when another content replaces it or the item leaves its window.
+- `label(_)` → `gui/toolbar-item.ToolbarItem.label` — `label(value as String)`. Sets the label that says what the item is.
+- `getLabel()` → `gui/toolbar-item.ToolbarItem.getLabel` — `getLabel() as String`. The label that says what the item is.
+- `icon()` → `gui/toolbar-item.ToolbarItem.icon` — `icon()`. Sets the glyph that stands for the item where it is offered ("" or null for none).
+- `icon(_)` → `gui/toolbar-item.ToolbarItem.icon` — `icon(name as String)`. Sets the glyph that stands for the item where it is offered ("" or null for none).
+- `getIcon()` → `gui/toolbar-item.ToolbarItem.getIcon` — `getIcon() as String or Null`. The glyph that stands for the item, or null.
+- `content()` → `gui/toolbar-item.ToolbarItem.content` — `content()`. Sets the widget the item shows on the toolbar. The item owns it: the toolbar moves it rather than making it again when the arrangement changes, and it is disposed when another content replaces it or the item leaves its window.
+- `content(_)` → `gui/toolbar-item.ToolbarItem.content` — `content(widget as Widget)`. Sets the widget the item shows on the toolbar. The item owns it: the toolbar moves it rather than making it again when the arrangement changes, and it is disposed when another content replaces it or the item leaves its window.
+- `getContent()` → `gui/toolbar-item.ToolbarItem.getContent` — `getContent() as Widget or Null`. The widget the item shows on the toolbar, or null.
+
 ## Toolkit (service, import "gui/toolkit")
 
 The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
@@ -2909,6 +3053,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `text=(_)` (Wren) — `text=(value as String or Run or List(of String or Run) or Signal(of String or Run or List(of String or Run)) or Computed(of String or Run or List(of String or Run)) or (Fn() as String or Run or List(of String or Run)))`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `tooltip` (Wren) — `tooltip as String`. Sets the text shown when the pointer rests on the widget.
 - `tooltip=(_)` (Wren) — `tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text shown when the pointer rests on the widget.
+- `editOperations` (Wren) — `editOperations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")`. Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.
+- `editOperations=(_)` (Wren) — `editOperations=(value as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all") or Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")))`. Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.
 - `ariaLabel` (Wren) — `ariaLabel as String`. Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).
 - `ariaLabel=(_)` (Wren) — `ariaLabel=(value as String)`. Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).
 - `items` (Wren) — `items as "start" or "center" or "end" or "stretch" or "baseline"`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
@@ -2952,9 +3098,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `visible` (Wren) — `visible as Bool`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
 - `visible=(_)` (Wren) — `visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
 - `background` (Wren) — `background as Color or Null`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
-- `background=(_)` (Wren) — `background=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
+- `background=(_)` (Wren) — `background=(value as Color or Null or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
 - `foreground` (Wren) — `foreground as Color or Null`. Paints the widget's text a colour (null: its own default again).
-- `foreground=(_)` (Wren) — `foreground=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))`. Paints the widget's text a colour (null: its own default again).
+- `foreground=(_)` (Wren) — `foreground=(value as Color or Null or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))`. Paints the widget's text a colour (null: its own default again).
 - `enabled` (Wren) — `enabled as Bool`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
 - `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
 - `tag` (Wren) — `tag as Any`. Keeps a value of your own with the widget (the toolkit never reads it).
@@ -2981,6 +3127,11 @@ The base of every widget: its text, children, layout, colours and input events.
 - `capturesInput(_)` → `gui/toolkit.Widget.capturesInput` — `capturesInput(value as Bool)`. Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus.
 - `tabKey(_)` → `gui/toolkit.Widget.tabKey` — `tabKey(mode as "traverse" or "input")`. Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.
 - `focusStop()` → `gui/toolkit.Widget.focusStop` — `focusStop()`. Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.
+- `keepFocusOnPress()` → `gui/toolkit.Widget.keepFocusOnPress` — `keepFocusOnPress()`. Leaves the focus where it is when the widget is pressed: a toolbar button that acts on the focused editor does not take the focus from it. Tab still reaches it.
+- `takeFocusOnPress()` → `gui/toolkit.Widget.takeFocusOnPress` — `takeFocusOnPress()`. Makes the widget a focus stop that takes the focus when pressed (a primary press on it or on anything inside it that has no focus of its own). For a leaf editing surface drawn on a canvas, which nothing native focuses: once it has the focus, the Edit commands it declares with `editOperations` and its keys reach it. A container that only answers Edit commands for what is focused inside it does not call this.
+- `editOperations(_)` → `gui/toolkit.Widget.editOperations` — `editOperations(operations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all"))`. Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.
+- `getEditOperations()` → `gui/toolkit.Widget.getEditOperations` — `getEditOperations() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")`. The standard editing commands this widget performs now (a reactive read).
+- `bindEditOperations(_)` (Wren) — `bindEditOperations(signal as Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")))`. Follows a signal with the standard editing commands this widget performs.
 - `bindTooltip(_)` (Wren) — `bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the widget's tooltip.
 - `ariaLabel(_)` → `gui/toolkit.Widget.ariaLabel` — `ariaLabel(value as String)`. Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).
 - `getAriaLabel()` → `gui/toolkit.Widget.getAriaLabel` — `getAriaLabel() as String`. The name a screen reader says for the widget: the one given, else its own, or "" when it has none.
@@ -3315,6 +3466,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `each(_,_)` (Wren) — `each(of T)(items as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T))`. Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.
 - `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn as Fn(WordSample))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn as Fn(WidgetLinkEvent))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
+- `onEditCommand(_)` → `gui/toolkit.Widget.onEditCommand` — `onEditCommand(fn as Fn(WidgetEditCommandEvent))`. A standard editing command (Undo, Copy…) went to this widget: the operation to perform.
 - `onItemReorder(_)` → `gui/toolkit.Widget.onItemReorder` — `onItemReorder(fn as Fn(ItemReorder))`. An item of this strip was dropped at another place in it (see `reorderable`).
 - `onItemAdopt(_)` → `gui/toolkit.Widget.onItemAdopt` — `onItemAdopt(fn as Fn(ItemAdopt))`. An item dragged from another strip of the same `mime` was dropped here. A strip with no handler refuses such drags.
 - `onOutsidePress(_)` → `gui/toolkit.Widget.onOutsidePress` — `onOutsidePress(fn as Fn(OutsidePressSample))`. A press landed outside the widget (while `outsidePress` is on): where, and the widgets it hit, nearest first.
@@ -3417,7 +3569,8 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 - `shortcut(_)` → `gui/toolkit.Button.shortcut` — `shortcut(hint as String)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
 - `menu(_)` → `gui/toolkit.Button.menu` — `menu(menu as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.
 - `getMenu()` → `gui/toolkit.Button.getMenu` — `getMenu() as Menu or Null`. The menu the button opens, or null.
-- `dropdown()` → `gui/toolkit.Button.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (File, Help) stays without one.
+- `dropdown()` → `gui/toolkit.Button.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (File, Help) stays without one. `dropdown(false)` takes it back off, restoring the right padding the button had before.
+- `dropdown(_)` → `gui/toolkit.Button.dropdown` — `dropdown(on as Bool)`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (File, Help) stays without one. `dropdown(false)` takes it back off, restoring the right padding the button had before.
 - `noMenuCaret()` → `gui/toolkit.Button.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 - `type(_)` → `gui/toolkit.Button.type` — `type(value as "button" or "submit" or "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
 - `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
@@ -3474,8 +3627,8 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `bindReadOnly(_)` (Wren) — `bindReadOnly(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the text is read-only.
 - `getSelection()` → `gui/toolkit.TextControl.getSelection` — `getSelection() as TextRange or Null`. The selected characters, from and to (null when the field has no focus).
 - `setSelectionRange(_,_)` → `gui/toolkit.TextControl.setSelectionRange` — `setSelectionRange(start as Num, end as Num)`. Selects the characters from start up to end.
-- `editValue(_,_)` → `gui/toolkit.TextControl.editValue` — `editValue(value as String, start as Num)`. Replaces the characters from start up to end with value, as an edit the user can undo.
-- `editValue(_,_,_)` → `gui/toolkit.TextControl.editValue` — `editValue(value as String, start as Num, end as Num)`. Replaces the characters from start up to end with value, as an edit the user can undo.
+- `editValue(_,_)` → `gui/toolkit.TextControl.editValue` — `editValue(value as String, start as Num)`. Sets the text to value and selects from start up to end, as the user's input (onInput hears it). A field the renderer edits natively (the DOM's) does not keep it in its own undo history.
+- `editValue(_,_,_)` → `gui/toolkit.TextControl.editValue` — `editValue(value as String, start as Num, end as Num)`. Sets the text to value and selects from start up to end, as the user's input (onInput hears it). A field the renderer edits natively (the DOM's) does not keep it in its own undo history.
 - `clearValue()` → `gui/toolkit.TextControl.clearValue` — `clearValue()`. Empties the field.
 - `clear()` → `gui/toolkit.TextControl.clear` — `clear()`. Empties the field (the same as clearValue).
 - `autofocus()` → `gui/toolkit.TextControl.autofocus` — `autofocus()`. Gives the field the focus when it is shown.
@@ -3660,11 +3813,11 @@ The semantic application window: the program-facing content root, plus the typed
 - `static new()` (Wren) — `new()`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
 - `static new(_)` (Wren) — `new(options as WindowOptions)`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
 - `title` (Wren) — `title as String or Null`. Sets the title in the window's titlebar (null: its name).
-- `title=(_)` (Wren) — `title=(value as String)`. Sets the title in the window's titlebar (null: its name).
+- `title=(_)` (Wren) — `title=(value as String or Null)`. Sets the title in the window's titlebar (null: its name).
 - `pageSetup` (Wren) — `pageSetup as PageSetup`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `pageSetup=(_)` (Wren) — `pageSetup=(value as PageSetup)`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
-- `menu` (Wren) — `menu as Menu or Null`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
-- `menu=(_)` (Wren) — `menu=(value as Menu)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `titleCommands` (Wren) — `titleCommands as List(of String)`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
+- `titleCommands=(_)` (Wren) — `titleCommands=(value as List(of String))`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `document` → `gui/toolkit.Window.document` — `document as Document or Null (read-only)`. The document the window shows, or null when it shows none.
 - `title()` → `gui/toolkit.Window.title` — `title()`. Sets the title in the window's titlebar (null: its name).
 - `title(_)` → `gui/toolkit.Window.title` — `title(value as String)`. Sets the title in the window's titlebar (null: its name).
@@ -3676,9 +3829,29 @@ The semantic application window: the program-facing content root, plus the typed
 - `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu as Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu as Menu, x as Num)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu as Menu, x as Num, y as Num)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
-- `menu()` → `gui/toolkit.Window.menu` — `menu()`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
-- `menu(_)` → `gui/toolkit.Window.menu` — `menu(menu as Menu)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
-- `getMenu()` → `gui/toolkit.Window.getMenu` — `getMenu() as Menu or Null`. The window's titlebar menu, or null.
+- `addCommand(_)` → `gui/toolkit.Window.addCommand` — `addCommand(command as Command)`. Adds a command to the window: its key chords run it (again on every repeat of a held key) while the window has the focus, and the title palette and menus can list it. A plain key yields to a text field or a control that uses the key itself, like a slider's arrows. When two commands share a chord, the first enabled one added wins. Throws when the window already has a command with the same id. Commands added while a view is built leave with that view's content generation (the window system's own commands stay).
+- `removeCommand(_)` → `gui/toolkit.Window.removeCommand` — `removeCommand(id as String)`. Takes the command with this id off the window, and its keys with it.
+- `commands()` → `gui/toolkit.Window.commands` — `commands() as List(of Command)`. The window's commands in the order they were added.
+- `command(_)` → `gui/toolkit.Window.command` — `command(id as String) as Command or Null`. The command with this id, or null.
+- `titleCommands(_)` → `gui/toolkit.Window.titleCommands` — `titleCommands(entries as List(of String))`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
+- `getTitleCommands()` → `gui/toolkit.Window.getTitleCommands` — `getTitleCommands() as List(of String)`. The command ids and separators the title palette lists.
+- `toolbar(_,_)` → `gui/toolkit.Window.toolbar` — `toolbar(defaults as List(of String), options as WindowToolbarOptions)`. Gives the window a toolbar: `defaults` is the app's arrangement — command ids, toolbar item ids, "separator", "space" and "flexible-space" — and `options.id` names the toolbar, so the user's own arrangement of it is saved for the app. An id the window has no command or item for is left out until it has one. The toolbar is drawn only while it shows a command or an item and the user has not hidden it.
+- `addToolbarItem(_)` → `gui/toolkit.Window.addToolbarItem` — `addToolbarItem(item as ToolbarItem)`. Offers a widget for the toolbar under the item's id, for the arrangement to name. An item with the same id is replaced. Items added while a view is built leave with that view's content generation.
+- `toolbarItems()` → `gui/toolkit.Window.toolbarItems` — `toolbarItems() as List(of ToolbarItem)`. The toolbar items the window offers, in the order they were added.
+- `toolbarEntries()` → `gui/toolkit.Window.toolbarEntries` — `toolbarEntries() as List(of String)`. What the toolbar shows, in order: the user's arrangement or the app's default, less any id the window has no command or item for. Empty when the window has no toolbar.
+- `setToolbarEntries()` → `gui/toolkit.Window.setToolbarEntries` — `setToolbarEntries()`. Sets the user's arrangement of the toolbar and saves it (null: back to the app's default).
+- `setToolbarEntries(_)` → `gui/toolkit.Window.setToolbarEntries` — `setToolbarEntries(entries as List(of String))`. Sets the user's arrangement of the toolbar and saves it (null: back to the app's default).
+- `toolbarLabels()` → `gui/toolkit.Window.toolbarLabels` — `toolbarLabels() as "icons" or "icons-and-text"`. How the toolbar's command buttons look: "icons" or "icons-and-text".
+- `setToolbarLabels()` → `gui/toolkit.Window.setToolbarLabels` — `setToolbarLabels()`. Sets how the toolbar's command buttons look and saves it (null: back to the app's default).
+- `setToolbarLabels(_)` → `gui/toolkit.Window.setToolbarLabels` — `setToolbarLabels(labels as "icons" or "icons-and-text")`. Sets how the toolbar's command buttons look and saves it (null: back to the app's default).
+- `toolbarHidden()` → `gui/toolkit.Window.toolbarHidden` — `toolbarHidden() as Bool`. Whether the user has hidden the toolbar.
+- `setToolbarHidden()` → `gui/toolkit.Window.setToolbarHidden` — `setToolbarHidden()`. Hides (true) or shows (false) the toolbar and saves it (null: back to shown).
+- `setToolbarHidden(_)` → `gui/toolkit.Window.setToolbarHidden` — `setToolbarHidden(hidden as Bool)`. Hides (true) or shows (false) the toolbar and saves it (null: back to shown).
+- `toolbarVisible(_)` → `gui/toolkit.Window.toolbarVisible` — `toolbarVisible(visible as Bool)`. Shows (true, the default) or hides (false) the toolbar for the app's own reasons — a full-window mode, say — without touching the user's Hide Toolbar choice. Its commands keep their keys while it is hidden.
+- `bindToolbarVisible(_)` (Wren) — `bindToolbarVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `toolbarVisible()` that follows a signal: the toolbar shows while it reads true.
+- `addPaletteSearch(_)` → `gui/toolkit.Window.addPaletteSearch` — `addPaletteSearch(search as PaletteSearch)`. Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. A search whose prefix is empty takes every plain query, and the commands are typed after `>`. Searches added while a view is built leave with that view's content generation.
+- `openCommandPalette()` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette()`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
+- `openCommandPalette(_)` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette(options as CommandPaletteOpenOptions)`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
 - `isShowing()` → `gui/toolkit.Window.isShowing` — `isShowing() as Bool`. Whether the window is showing on the desktop. Read in a computed or an effect, it is followed: the computed runs again when the window shows or hides.
 - `isSuspended()` → `gui/toolkit.Window.isSuspended` — `isSuspended() as Bool`. Whether nobody can see the window: minimized, on another virtual desktop, hidden, or not shown yet. The toolkit's version of xdg-toplevel's `suspended` state, for work the DISPLAY does not already pace — a simulation tick, a poll, a self-paced render worker. A display-paced worker surface needs nothing here: its frame callbacks simply stop (`Canvas.onWorkerFrameDue`). Followed like `isShowing`.
@@ -3722,13 +3895,13 @@ The semantic application window: the program-facing content root, plus the typed
 - `onShowingChange(_)` → `gui/toolkit.Window.onShowingChange` — `onShowingChange(fn as Fn(WindowShowingChangeEvent))`. The window started (true) or stopped (false) showing on the desktop.
 - `onSuspendedChange(_)` → `gui/toolkit.Window.onSuspendedChange` — `onSuspendedChange(fn as Fn(WindowSuspendedChangeEvent))`. Nobody can see the window any more (true), or somebody can again (false).
 - `onActiveChange(_)` → `gui/toolkit.Window.onActiveChange` — `onActiveChange(fn as Fn(WindowActiveChangeEvent))`. The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.
-- `onKey(_)` → `gui/toolkit.Window.onKey` — `onKey(fn as Fn(WindowKeySample))`. Hears every key pressed while the window is active, before its content does; `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.
+- `onKey(_)` → `gui/toolkit.Window.onKey` — `onKey(fn as Fn(WindowKeySample))`. Hears every key pressed while the window is active that its content and the window's commands did not take (a command's chord runs first, focused or not); `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.
 - `onGeometryChange(_)` → `gui/toolkit.Window.onGeometryChange` — `onGeometryChange(fn as Fn(WindowFrameRect))`. The user finished moving or resizing the window: its new place and size.
 - `onContextMenu(_)` → `gui/toolkit.Window.onContextMenu` — `onContextMenu(fn as Fn(WindowContextSample))`. The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away.
 
 ## Menu (class, import "gui/toolkit")
 
-A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it (or presses its shortcut). Build one in code and pop it up with a window's `popupMenu(menu)`.
+A menu item — and, through its items, a menu: text, a check mark, a key hint, a submenu. Click handlers run when the user picks it. Build one in code and pop it up with a window's `popupMenu(menu)`.
 
 - `static new()` (Wren) — `new()`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
 - `static new(_)` (Wren) — `new(text as String)`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
@@ -3737,28 +3910,26 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `text=(_)` (Wren) — `text=(value as Printable or Signal(of Printable) or Computed(of Printable) or (Fn() as Printable))`. Sets what the item shows.
 - `checked` (Wren) — `checked as Bool`. Shows or clears the item's check mark.
 - `checked=(_)` (Wren) — `checked=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or clears the item's check mark.
-- `indicator` (Wren) — `indicator as "radio" or "check" or Null`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `indicator=(_)` (Wren) — `indicator=(value as "radio" or "check")`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `enabled` (Wren) — `enabled as Bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
-- `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `indicator` (Wren) — `indicator as "check" or "radio" or Null`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator=(_)` (Wren) — `indicator=(value as "check" or "radio" or Null)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `enabled` (Wren) — `enabled as Bool`. Lets the item be picked, or greys it out.
+- `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the item be picked, or greys it out.
 - `visible` (Wren) — `visible as Bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
 - `visible=(_)` (Wren) — `visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
 - `icon` (Wren) — `icon as String or Null`. Sets the glyph before the item's text (an icon name, "save"); null for none.
-- `icon=(_)` (Wren) — `icon=(value as String)`. Sets the glyph before the item's text (an icon name, "save"); null for none.
+- `icon=(_)` (Wren) — `icon=(value as String or Null)`. Sets the glyph before the item's text (an icon name, "save"); null for none.
 - `trailingIcon` (Wren) — `trailingIcon as String or Null`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
-- `trailingIcon=(_)` (Wren) — `trailingIcon=(value as String)`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
+- `trailingIcon=(_)` (Wren) — `trailingIcon=(value as String or Null)`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
 - `swatch` (Wren) — `swatch as Color or Null`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
-- `swatch=(_)` (Wren) — `swatch=(value as Color)`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
+- `swatch=(_)` (Wren) — `swatch=(value as Color or Null)`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
 - `keepOpen` (Wren) — `keepOpen as Bool`. Keeps the menu open when the item is picked (a setting to try in place).
 - `keepOpen=(_)` (Wren) — `keepOpen=(value as Bool)`. Keeps the menu open when the item is picked (a setting to try in place).
 - `header` (Wren) — `header as Bool`. Makes the item a caption heading the items under it (not pickable).
 - `header=(_)` (Wren) — `header=(value as Bool)`. Makes the item a caption heading the items under it (not pickable).
 - `inCommandPalette` (Wren) — `inCommandPalette as Bool`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
 - `inCommandPalette=(_)` (Wren) — `inCommandPalette=(value as Bool)`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
-- `shortcut` (Wren) — `shortcut as String or Null`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
-- `shortcut=(_)` (Wren) — `shortcut=(value as String)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
-- `shortcutHint` (Wren) — `shortcutHint as String or Null`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
-- `shortcutHint=(_)` (Wren) — `shortcutHint=(value as String)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
+- `shortcutHint` (Wren) — `shortcutHint as String or Null`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item.
+- `shortcutHint=(_)` (Wren) — `shortcutHint=(value as String or Null)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item.
 - `tag` (Wren) — `tag as Any`. Keeps any value with the item (a file's path on a Recent item).
 - `tag=(_)` (Wren) — `tag=(value as Any)`. Keeps any value with the item (a file's path on a Recent item).
 - `separator` (Wren) — `separator as Bool`. Makes the item a separator line (it has no text, check mark or items).
@@ -3770,9 +3941,9 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `isChecked()` → `gui/toolkit.Menu.isChecked` — `isChecked() as Bool`. Whether the item shows a check mark.
 - `bindChecked(_)` (Wren) — `bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `checked()` that follows a signal: an open menu shows the change.
 - `indicator()` → `gui/toolkit.Menu.indicator` — `indicator()`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value as "radio" or "check")`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() as "radio" or "check" or Null`. How the item shows its state, or null.
-- `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value as Bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value as "check" or "radio")`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() as "check" or "radio" or Null`. How the item shows its state, or null.
+- `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value as Bool)`. Lets the item be picked, or greys it out.
 - `isEnabled()` → `gui/toolkit.Menu.isEnabled` — `isEnabled() as Bool`. Whether the item can be picked.
 - `bindEnabled(_)` (Wren) — `bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `enabled()` that follows a signal.
 - `visible(_)` → `gui/toolkit.Menu.visible` — `visible(value as Bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
@@ -3795,11 +3966,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `isHeader()` → `gui/toolkit.Menu.isHeader` — `isHeader() as Bool`. Whether the item is a caption.
 - `inCommandPalette(_)` → `gui/toolkit.Menu.inCommandPalette` — `inCommandPalette(on as Bool)`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
 - `isInCommandPalette()` → `gui/toolkit.Menu.isInCommandPalette` — `isInCommandPalette() as Bool`. Whether the item is listed in a command palette.
-- `shortcut()` → `gui/toolkit.Menu.shortcut` — `shortcut()`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
-- `shortcut(_)` → `gui/toolkit.Menu.shortcut` — `shortcut(value as String)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
-- `getShortcut()` → `gui/toolkit.Menu.getShortcut` — `getShortcut() as String or Null`. The item's shortcut ("Ctrl+S"), or null.
-- `shortcutHint()` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint()`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
-- `shortcutHint(_)` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint(hint as String)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
+- `shortcutHint()` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint()`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item.
+- `shortcutHint(_)` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint(hint as String)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item.
 - `getShortcutHint()` → `gui/toolkit.Menu.getShortcutHint` — `getShortcutHint() as String or Null`. The item's shortcut hint, or null.
 - `tag(_)` → `gui/toolkit.Menu.tag` — `tag(value as Any)`. Keeps any value with the item (a file's path on a Recent item).
 - `getTag()` → `gui/toolkit.Menu.getTag` — `getTag() as Any`. The value kept with the item.
@@ -3814,7 +3982,7 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `replaceItems(_)` → `gui/toolkit.Menu.replaceItems` — `replaceItems(items as List(of Menu))`. Makes `items` this item's submenu, in order (taking each from wherever it was) — what an `onOpen` that rebuilds its menu calls.
 - `click()` → `gui/toolkit.Menu.click` — `click()`. Picks the item from code: its Click handlers run.
 - `onOpen(_)` → `gui/toolkit.Menu.onOpen` — `onOpen(fn as Fn(MenuOpenEvent))`. The item's submenu is about to show (or the menu, when it is the one a button or `popupMenu` opens): fill or update it now. A change made here — or at any time while the menu is open — shows at once.
-- `onClick(_)` → `gui/toolkit.Menu.onClick` — `onClick(fn as Fn(MenuClickEvent))`. The item was picked, or its shortcut pressed.
+- `onClick(_)` → `gui/toolkit.Menu.onClick` — `onClick(fn as Fn(MenuClickEvent))`. The item was picked.
 
 ## Text (class is Widget, import "gui/toolkit")
 
@@ -3823,7 +3991,7 @@ Text, in one of the toolkit's styles: a string, or runs composed like widgets �
 - `static new()` (Wren) — `new()`. Makes text from its parts: strings and runs, in order.
 - `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes text from its parts: strings and runs, in order.
 - `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
-- `borderColor=(_)` (Wren) — `borderColor=(value as Color)`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
+- `borderColor=(_)` (Wren) — `borderColor=(value as Color or Null)`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
 - `style` (Wren) — `style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
 - `style=(_)` (Wren) — `style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
 - `borderColor()` → `gui/toolkit.Text.borderColor` — `borderColor()`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
@@ -3864,12 +4032,6 @@ A floating list of rows hung from a widget — a completion or suggestion popup.
 - `onHover(_)` → `gui/toolkit.Listbox.onHover` — `onHover(fn as Fn(ListboxRowSample))`. The pointer moved onto a row.
 - `onDismissRequest(_)` → `gui/toolkit.Listbox.onDismissRequest` — `onDismissRequest(fn as Fn(ListboxDismissRequest))`. A press outside would dismiss the listbox; `preventDefault()` keeps it open.
 - `onDismiss(_)` → `gui/toolkit.Listbox.onDismiss` — `onDismiss(fn as Fn(ListboxDismissEvent))`. An outside press dismissed the listbox (it closes next).
-
-## QuickOpen (class is Popover, import "gui/toolkit")
-
-A quick-open palette: a query field over a list that narrows as it is typed (fuzzy, best first), hung from the top of a box. Picking a row closes it and reports `onPick`; Escape or a press outside closes it too (`onDismiss`, after a pick as well). Open one with `openQuickOpen`.
-
-- `onPick(_)` → `gui/toolkit.QuickOpen.onPick` — `onPick(fn as Fn(QuickOpenPick))`. A row was picked (Enter, or a click): its id. The palette has closed.
 
 ## Popover (class is Widget, import "gui/toolkit")
 
@@ -4096,6 +4258,7 @@ A key going down or up on a widget or inside it (`Widget.onKeyStroke`).
 - `repeat` — `repeat as Bool`. Whether the key is repeating because it is held down.
 - `composing` — `composing as Bool`. Whether an input method is composing text.
 - `inText` — `inText as Bool`. Whether the focus is in a text field.
+- `inLocalControl` — `inLocalControl as Bool`. Whether the focus is in a control that uses this key itself (a list's arrows, a tree's Delete): a plain-key shortcut leaves it alone.
 - `shift` — `shift as Bool`. Whether Shift was held.
 - `ctrl` — `ctrl as Bool`. Whether Control was held.
 - `alt` — `alt as Bool`. Whether Alt (Option) was held.
@@ -4114,6 +4277,7 @@ A key going down or up on a widget (or inside it), and what the handler asks of 
 - `repeat` — `repeat as Bool`. Whether the key is repeating because it is held down.
 - `composing` — `composing as Bool`. Whether an input method is composing text.
 - `inText` — `inText as Bool`. Whether the focus is in a text field.
+- `inLocalControl` — `inLocalControl as Bool`. Whether the focus is in a control that uses this key itself (a list's arrows, a tree's Delete): a plain-key shortcut leaves it alone.
 - `shift` — `shift as Bool`. Whether Shift was held.
 - `ctrl` — `ctrl as Bool`. Whether Control was held.
 - `alt` — `alt as Bool`. Whether Alt (Option) was held.
@@ -4198,6 +4362,7 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 - `keyCode` — `keyCode as Num`. The key's number (65 for A), 0 when the platform has none.
 - `location` — `location as Num`. Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.
 - `inText` — `inText as Bool`. Whether the focus is in a text field.
+- `inLocalControl` — `inLocalControl as Bool or Null`. Whether the focus is in a control that uses the key itself (a slider's arrows).
 - `repeat` — `repeat as Bool`. Whether the key is repeating because it is held down.
 - `composing` — `composing as Bool`. Whether an input method is composing text.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
@@ -4267,13 +4432,6 @@ A press outside an open listbox, where it would dismiss it.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Keeps the listbox open: the press does not dismiss it.
 
-## QuickOpenPick (value, import "gui/toolkit")
-
-A row of a quick-open palette was picked.
-
-- `id` — `id as String`. The row's id.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## TextSelection (value, import "gui/toolkit")
 
 A span of selected text: from start up to (not including) end, and which way it was made.
@@ -4287,6 +4445,13 @@ A span of selected text: from start up to (not including) end, and which way it 
 What a Widget's Link event carries.
 
 - `href` — `href as String`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WidgetEditCommandEvent (value, import "gui/toolkit")
+
+What a Widget's EditCommand event carries.
+
+- `operation` — `operation as "undo" or "redo" or "cut" or "copy" or "paste" or "select-all"`. A standard editing command (Undo, Copy…) went to this widget: the operation to perform.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetPointerEvent (value, import "gui/toolkit")
@@ -4544,7 +4709,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `empty` (Wren) — `empty as String`. The note shown while it has no properties ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no properties ("" shows none).
 - `selectedKey` (Wren) — `selectedKey as String or Null`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
-- `selectedKey=(_)` (Wren) — `selectedKey=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
+- `selectedKey=(_)` (Wren) — `selectedKey=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
 - `abandonDraft()` → `gui/tools.PropertyGrid.abandonDraft` — `abandonDraft()`. Undo/redo discarded the in-progress digits. The next values push must show the restored document, not the preview those keys would commit again.
 - `sections(_)` → `gui/tools.PropertyGrid.sections` — `sections(list as List(of PropertySection))`. The categories and their rows. Replacing them rebuilds the rows (and disposes the widgets the old sections handed in); a values change does not.
 - `empty(_)` → `gui/tools.PropertyGrid.empty` — `empty(text as String)`. The note shown while it has no properties ("" shows none).
@@ -4591,9 +4756,9 @@ A palette of tools: groups of bevelled icon buttons, laid out N-up, with an opti
 - `empty` (Wren) — `empty as String`. The note shown while it has no tools ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tools ("" shows none).
 - `value` (Wren) — `value as String or Null`. Shows the palette's own tool `tool` pressed (null: none).
-- `value=(_)` (Wren) — `value=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the palette's own tool `tool` pressed (null: none).
+- `value=(_)` (Wren) — `value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the palette's own tool `tool` pressed (null: none).
 - `locked` (Wren) — `locked as String or Null`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
-- `locked=(_)` (Wren) — `locked=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
+- `locked=(_)` (Wren) — `locked=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
 - `optionsVisible` (Wren) — `optionsVisible as Bool`. Shows or hides the options area, its rule included.
 - `optionsVisible=(_)` (Wren) — `optionsVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides the options area, its rule included.
 - `groups(_)` → `gui/tools.ToolPalette.groups` — `groups(list as List(of ToolPaletteGroup))`. The buttons, in groups a rule apart. Replacing them rebuilds every button; the value, the toggles and each group's value and visibility are kept by id.
@@ -4659,7 +4824,7 @@ A picture of an application window's frame around one client widget, for a desig
 - `getInsets()` → `gui/tools.WindowFramePreview.getInsets` — `getInsets() as WindowFrameInsets`. The frame's metrics for the current look (see `windowFrameInsets`).
 - `onInsetsChange(_)` → `gui/tools.WindowFramePreview.onInsetsChange` — `onInsetsChange(fn as Fn(WindowFrameInsets))`. The frame's metrics changed with its look (an artboard hosting the picture follows them itself).
 - `onTitlebarPress(_)` → `gui/tools.WindowFramePreview.onTitlebarPress` — `onTitlebarPress(fn as Fn(PressSample))`. A press on the titlebar (its buttons included — they do not act).
-- `onTitlePress(_)` → `gui/tools.WindowFramePreview.onTitlePress` — `onTitlePress(fn as Fn(PressSample))`. A press on the title itself while the look has a `titleMenu` — where a real window opens its titlebar menu. The sample's bounds are the title's, so a designer can anchor its own picture of that menu under it. `onTitlebarPress` still hears the same press.
+- `onToolbarPress(_)` → `gui/tools.WindowFramePreview.onToolbarPress` — `onToolbarPress(fn as Fn(PressSample))`. A press on the toolbar strip (its buttons included — they do not act): where a designer opens its toolbar's customizer.
 
 ## WindowFrameFlags (value, import "gui/tools")
 
@@ -4731,7 +4896,7 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `getMode()` → `gui/tools.DockLayout.getMode` — `getMode() as String`. The current mode's name.
 - `isPanelVisible(_)` → `gui/tools.DockLayout.isPanelVisible` — `isPanelVisible(id as String) as Bool`. Docked, floating or auto-hidden — true until the panel is closed.
 - `slidOut()` → `gui/tools.DockLayout.slidOut` — `slidOut() as String or Null`. The auto-hidden panel currently slid out, or null.
-- `viewMenuItems()` → `gui/tools.DockLayout.viewMenuItems` — `viewMenuItems() as List(of Menu)`. Ready-made "View" items, made fresh: one checkable item per registered panel (checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Reset Layout — for an app's own View menu to include as it opens.
+- `viewMenuItems()` → `gui/tools.DockLayout.viewMenuItems` — `viewMenuItems() as List(of Menu)`. Ready-made "View" items, made fresh: the rows of the panels' View commands (one per closable panel, checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Reset Layout — for an app's own View menu to include as it opens.
 - `viewMenu()` → `gui/tools.DockLayout.viewMenu` — `viewMenu() as Menu`. The View items as one menu (the Panels▾ button's), rebuilt as it opens.
 - `panelsButton()` → `gui/tools.DockLayout.panelsButton` — `panelsButton() as Button`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
 - `panelsButton(_)` → `gui/tools.DockLayout.panelsButton` — `panelsButton(shortcut as String) as Button`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
@@ -4824,7 +4989,7 @@ A strip of document tabs over the panes they show, as in an editor: the app owns
 - `tabs` (Wren) — `tabs as List(of DocumentTab)`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
 - `tabs=(_)` (Wren) — `tabs=(value as List(of DocumentTab) or Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab)))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
 - `activeTab` (Wren) — `activeTab as String or Null`. Puts the tab `id` in front (null: none), showing its pane.
-- `activeTab=(_)` (Wren) — `activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Puts the tab `id` in front (null: none), showing its pane.
+- `activeTab=(_)` (Wren) — `activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Puts the tab `id` in front (null: none), showing its pane.
 - `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tabs ("" shows none).
 - `tabs(_)` → `gui/tools.DocumentTabs.tabs` — `tabs(list as List(of DocumentTab))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
@@ -4857,7 +5022,7 @@ Document tabs in a grid of groups that split side by side or stacked, as in an e
 - `static new()` (Wren) — `new()`. An empty layout. Layouts made with one `key` take each other's tabs (across windows); with a `persistKey` it remembers its arrangement.
 - `static new(_)` (Wren) — `new(options as DocumentLayoutOptions)`. An empty layout. Layouts made with one `key` take each other's tabs (across windows); with a `persistKey` it remembers its arrangement.
 - `activeTab` (Wren) — `activeTab as String or Null`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
-- `activeTab=(_)` (Wren) — `activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
+- `activeTab=(_)` (Wren) — `activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
 - `key` → `gui/tools.DocumentLayout.key` — `key as String or Null (read-only)`. The drag key this layout was made with.
 - `tabs(_)` → `gui/tools.DocumentLayout.tabs` — `tabs(list as List(of DocumentLayoutTab))`. The app's tab records, in any order. Rows are kept by id (reuse a record to keep its row), and where each tab sits is the layout's.
 - `bindTabs(_)` (Wren) — `bindTabs(signal as Signal(of List(of DocumentLayoutTab)) or Computed(of List(of DocumentLayoutTab)) or (Fn() as List(of DocumentLayoutTab)))`. Follows a signal of the tab records (see `tabs`).
@@ -5272,7 +5437,7 @@ A progress bar: how much of a task is done, or an animated bar when that is unkn
 - `static new(_)` (Wren) — `new(value as Num)`. Makes a progress bar at a value out of max (null: unknown, animated).
 - `static new(_,_)` (Wren) — `new(value as Num, max as Num)`. Makes a progress bar at a value out of max (null: unknown, animated).
 - `value` (Wren) — `value as Num or Null`. Sets how much is done, between min and max (null: unknown, animated).
-- `value=(_)` (Wren) — `value=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Sets how much is done, between min and max (null: unknown, animated).
+- `value=(_)` (Wren) — `value=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Sets how much is done, between min and max (null: unknown, animated).
 - `min` (Wren) — `min as Num`. Sets the value that means none done (0 by default).
 - `min=(_)` (Wren) — `min=(value as Num)`. Sets the value that means none done (0 by default).
 - `max` (Wren) — `max as Num`. Sets the value that means all done.
@@ -5634,7 +5799,7 @@ The root of every widget: a node of the retained tree the renderer draws. Its ow
 - `id` → `gui/widget-kernel.WidgetNode.id` — `id as Num (read-only)`. The widget's id: unique on the page, and what events name it by (`targets`, `e.id`).
 - `childNodes` → `gui/widget-kernel.WidgetNode.childNodes` — `childNodes as List(of WidgetNode) (read-only)`. The widgets inside this one, in order.
 - `parent` → `gui/widget-kernel.WidgetNode.parent` — `parent as WidgetNode or Null`. The widget this one is inside, or null.
-- `parent=(_)` → `gui/widget-kernel.WidgetNode.parent=` — `parent=(value as WidgetNode)`. The widget this one is inside, or null.
+- `parent=(_)` → `gui/widget-kernel.WidgetNode.parent=` — `parent=(value as WidgetNode or Null)`. The widget this one is inside, or null.
 - `lifecycle` → `gui/widget-kernel.WidgetNode.lifecycle` — `lifecycle as "detached" or "mounted" or "disposed" (read-only)`. Where the widget is in its life: "detached" (not shown yet), "mounted" (on screen) or "disposed".
 - `append(_)` → `gui/widget-kernel.WidgetNode.append` — `append(child as WidgetNode)`. Puts a widget inside this one, after its other children.
 - `insert(_,_)` → `gui/widget-kernel.WidgetNode.insert` — `insert(child as WidgetNode, index as Num)`. Puts a widget inside this one at an index (0: first).

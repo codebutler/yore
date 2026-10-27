@@ -352,12 +352,10 @@ export function createSlideItemsOf(): (
   };
 }
 
-/** The author view's keyboard commands, as values the driver can apply. */
+/** The author view's keyboard commands, as values the driver can apply. Undo,
+ *  Redo, Duplicate Card and Print are window commands (the standard editing
+ *  commands, `slide.duplicate-card`, `slide.print`), not keys handled here. */
 export type SlideAuthorKeyCommand =
-  | { readonly type: "undo" }
-  | { readonly type: "redo" }
-  | { readonly type: "duplicate-card" }
-  | { readonly type: "print" }
   | { readonly type: "delete" }
   | {
       readonly type: "nudge";
@@ -394,10 +392,6 @@ export function slideAuthorKeyCommand(event: SlideAuthorKey): SlideAuthorKeyComm
   if (event.inText || event.inLocalControl || event.alt) return null;
   const mod = event.ctrl || event.meta;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  if (mod && key === "z") return { type: event.shift ? "redo" : "undo" };
-  if (mod && key === "y") return { type: "redo" };
-  if (mod && !event.shift && key === "d") return { type: "duplicate-card" };
-  if (mod && !event.shift && key === "p") return { type: "print" };
   if (event.meta) return null;
   if (!mod && (key === "Delete" || key === "Backspace")) return { type: "delete" };
   const arrow = ARROWS[key];

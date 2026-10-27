@@ -19,9 +19,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // construction and tree/editor/dialog orchestration.
 
 import {
-  Menu,
   Box,
-  Icon,
   Input,
   TextArea,
   Select,
@@ -33,7 +31,6 @@ import {
   dockLayout,
   dockSplit,
   dockTabs,
-  Toolbar,
   WebView,
   Tree,
   Badge,
@@ -50,12 +47,14 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { DocumentLayout, type DocumentLayoutTab } from "../../sdk/gui/document-layout.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
+import { spinTreeMenu } from "./context-menu.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { SITE_ROOT } from "../../sdk/system/web/config.ts";
@@ -76,6 +75,8 @@ import {
   movePath,
   publishToLive,
   surfPathFor,
+  surfTargetPage,
+  newItemDir,
   buildRequestContext,
   coerceValue,
   renderPreviewSource,
@@ -338,9 +339,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .child(code('Req.query("…")'))
     .child(new Text().style("inline").text(" / "))
     .child(code('Req.post("…")'))
-    .child(new Text().style("inline").text(". Persistence (toolbar above) decides whether "))
+    .child(new Text().style("inline").text(". The preview runs in a sandbox, so "))
     .child(code("Store.set"))
-    .child(new Text().style("inline").text(" writes hit the real store."));
+    .child(new Text().style("inline").text(" writes stay in the Store tab."));
   const requestPane = devViewBox()
     .child(reqRow("Method", reqMethod))
     .child(reqRow("Path", reqPath))
@@ -447,25 +448,45 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     }
   });
 
-  // ── Toolbar ─────────────────────────────────────────────────────────
+  // ── Commands and the toolbar slot ───────────────────────────────────
+  // Delete / F2 / Enter on the focused tree stay in `tree.onKeys` above: they
+  // act on the tree's selection, not the window.
   const publishingSig = signal(false);
-  // Standard toolbar button (ToolButton = the shared .yore-toolbar-btn face).
-  const publishBtn = new Button()
-    .look("tool")
-    .tooltip("Publish to the live site")
-    .bindEnabled(computed(() => !publishingSig.get()))
-    .child(new Icon("upload"))
-    .child(new Text().style("inline").size(12).letterSpacing(0.02).text("Publish"))
-    .onClick(() => void publishSite());
-  const toolBtn = (icon: string, tip: string, onClick: () => void) =>
-    new Button().look("tool").icon(icon).tooltip(tip).onClick(onClick);
-  const toolbar = new Toolbar()
-    .flexNone()
-    .child(toolBtn("plus", "New page", () => void newPage(targetDir())))
-    .child(toolBtn("folder", "New folder", () => void newFolder(targetDir())))
-    .child(new Spacer())
-    .child(publishBtn)
-    .child(toolBtn("external-link", "Open in Surf", () => void viewInSurf()));
+  const win = cx.window;
+  win.addCommand(
+    new Command("spin.new-page", "New Page")
+      .icon("plus")
+      .group("Pages")
+      .tooltip("New page")
+      .onRun(() => void newPage(targetDir())),
+  );
+  win.addCommand(
+    new Command("spin.new-folder", "New Folder")
+      .icon("folder")
+      .group("Pages")
+      .tooltip("New folder")
+      .onRun(() => void newFolder(targetDir())),
+  );
+  win.addCommand(
+    // No icon: a command without one shows its label, so Publish stays the
+    // visible text button it was.
+    new Command("spin.publish", "Publish")
+      .group("Site")
+      .tooltip("Publish to the live site")
+      .bindEnabled(computed(() => !publishingSig.get()))
+      .onRun(() => void publishSite()),
+  );
+  win.addCommand(
+    new Command("spin.open-in-surf", "Open in Surf")
+      .icon("external-link")
+      .group("Site")
+      .onRun(() => void viewInSurf(surfTargetPage(treeSel, pages, currentPath))),
+  );
+  win.titleCommands([]);
+  win.toolbar(
+    ["spin.new-page", "spin.new-folder", "flexible-space", "spin.publish", "spin.open-in-surf"],
+    { id: "main" },
+  );
 
   // ── Statusbar ───────────────────────────────────────────────────────
   const dock = new DockLayout({ persistKey: "spin.dock", defaultLayout: SPIN_DOCK_LAYOUT })
@@ -494,7 +515,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   // ── Assembly ────────────────────────────────────────────────────────
   const root = cx.window;
-  root.fill().minW(360).minH(240).child(toolbar).child(dock).child(status);
+  root.fill().minW(360).minH(240).child(dock).child(status);
 
   // previewStore mutations (render.js's overlay writes during a render, the
   // Store tab's edit/delete/clear/reseed) fire here. Coalesce into one
@@ -651,16 +672,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     activeEditor()?.focus();
   }
 
-  // The folder new items land in: an explicitly selected folder, else the
-  // open page's folder, else the site root.
-  function targetDir(): string {
-    if (selectedFolder) return selectedFolder;
-    if (currentPath) {
-      const slash = currentPath.lastIndexOf("/");
-      return slash > 0 ? currentPath.slice(0, slash) : SITE_ROOT;
-    }
-    return SITE_ROOT;
-  }
+  const targetDir = () => newItemDir(selectedFolder, currentPath);
 
   async function newFolder(dir = SITE_ROOT): Promise<void> {
     const name = await promptDialog("Folder name", {
@@ -803,33 +815,28 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   // Right-click menu, tailored to what was clicked (page / folder / empty).
+  // New Page, New Folder and Open in Surf are the window's commands, which act
+  // on the selection, so the click selects the row first — but it does not
+  // OPEN a page: those commands read the selection (`treeSel`,
+  // `selectedFolder`), and a right-click that opened the page would save the
+  // open one and switch tabs before the user picked Rename or Delete.
   function openTreeMenu(d: { kind: string; id: string; x: number; y: number }): void {
-    const item = (label: string, icon: string, run: () => unknown) =>
-      new Menu(label).icon(icon).onClick(() => void run());
-    let items: Menu[];
-    if (d.kind === "leaf") {
-      items = [
-        item("Open in Surf", "external-link", () => viewInSurf(d.id)),
-        item("Rename", "edit", () => renameItem(d.id)),
-        item("Duplicate", "copy", () => duplicatePage(d.id)),
-        new Menu().separator(),
-        item("Delete", "trash", () => deleteItem(d.id, false)),
-      ];
-    } else if (d.kind === "branch") {
-      items = [
-        item("New Page", "plus", () => newPage(d.id)),
-        item("New Folder", "folder", () => newFolder(d.id)),
-        new Menu().separator(),
-        item("Rename", "edit", () => renameItem(d.id)),
-        item("Delete", "trash", () => deleteItem(d.id, true)),
-      ];
+    const kind = d.kind === "leaf" || d.kind === "branch" ? d.kind : "root";
+    if (kind === "root") {
+      selectedFolder = SITE_ROOT;
+      treeSel = null;
+      tree.value(null);
     } else {
-      items = [
-        item("New Page", "plus", () => newPage(SITE_ROOT)),
-        item("New Folder", "folder", () => newFolder(SITE_ROOT)),
-      ];
+      treeSel = d.id;
+      tree.value(d.id);
+      selectedFolder = kind === "leaf" ? null : d.id;
     }
-    openMenu({ menu: new Menu().replaceItems(items), x: d.x, y: d.y }, desktopEnvironment());
+    const menu = spinTreeMenu(cx.window, kind, {
+      rename: () => renameItem(d.id),
+      duplicate: () => duplicatePage(d.id),
+      remove: () => deleteItem(d.id, kind === "branch"),
+    });
+    openMenu({ menu, x: d.x, y: d.y }, desktopEnvironment());
   }
 
   function schedulePreview(): void {

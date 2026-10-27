@@ -17,6 +17,15 @@ WASM-4 games use a simple gamepad layout mapped to the keyboard:
 
 Exact button use varies from game to game.
 
+## Toolbar and commands
+
+- **Open Cartridge…** (Ctrl/⌘+O) loads a `.wasm` from Files; **Back to
+  Launcher** returns to the game list.
+- **Save**, **Load** and **Restart** (keys 2, 4 and R) work while a cartridge
+  plays. A game that uses one of those keys keeps it.
+- Click the title for **Save Screenshot…** and the cartridge disk tools
+  (**Import Disk…**, **Export Disk…**, **Clear Disk…**).
+
 ## Notes
 
 - The console has a fixed low resolution with a small color palette — that

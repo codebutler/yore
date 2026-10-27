@@ -25,7 +25,7 @@ class Progress is Widget {
   value as Num or Null
 
   // Sets how much is done, between min and max (null: unknown, animated).
-  value=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
+  value=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
 
   // Sets the value that means none done (0 by default).
   min as Num

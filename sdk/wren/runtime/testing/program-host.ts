@@ -11,7 +11,6 @@
 // test-run.ts's `startTestRun` (the runtime's own tests) wraps it. Not
 // imported by app code.
 
-import type { MenuItem } from "../../../gui/internal/menu-engine.ts";
 import { createVM } from "../../index.ts";
 import type { TestVM, WrenErrorEvent } from "../../test-vm.ts";
 import { YoreError } from "../../../std/errors.ts";
@@ -79,6 +78,7 @@ import {
   verbsSource,
   formObjects,
   eventSource,
+  storeHistorySource,
   eventTuple,
   preludeForms,
   preludeSource,
@@ -109,6 +109,7 @@ import {
   flowOfControl,
   outlineTree,
   slotOf,
+  type CommandSpec,
   stateLooksOf,
   type ControlSpec,
   type FormDoc,
@@ -136,8 +137,18 @@ import type { HostBindings } from "../../bindings/dispatch.ts";
 import { wrapMenu, wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../../generated/gui/form/host.ts";
 import { designTypeOf } from "../controls/widget-control.ts";
-import { buildFormMenus, menuMethod, type FormMenus } from "../run-menus.ts";
-import { menuRows, type Menu } from "../../../gui/internal/menu-tree.ts";
+import {
+  appendTitleCommands,
+  buildFormCommands,
+  commandMethod,
+  formTray,
+  type FormCommands,
+  type FormTray,
+} from "../run-commands.ts";
+import type { HistoryTimeline } from "../../../gui/internal/history-timeline.ts";
+import type { Menu } from "../../../gui/internal/menu-tree.ts";
+import { wrapCommand } from "../../generated/gui/commands/host.ts";
+import type { Command } from "../../../gui/commands.ts";
 import {
   setWindowPresenter,
   windowPresenter,
@@ -320,12 +331,15 @@ export interface TestRun {
    *  then the input event its widget reports — what a linked cell hears —
    *  then the blocks and handlers it fired. */
   input(name: string, text: string): Promise<number>;
-  /** Pick a menu item (by name) on its form, the way a titlebar click or
-   *  its shortcut does; returns the interpret's result code. */
-  menu(name: string): Promise<number>;
-  /** The rows the titlebar menu of `form` (the first form when none is
-   *  named) would show now, or the last popup's. */
-  menuRows(form?: string): MenuItem[];
+  /** Run a form command (by its name) on its window, the way the palette,
+   *  its key or a toolbar button does; then its handler and blocks. */
+  command(name: string): Promise<number>;
+  /** Pick a row (by its text) in the last popup code asked for; then the
+   *  handlers and blocks it ran. */
+  menu(text: string): Promise<number>;
+  /** The toolkit Form `form` (the first form when none is named) runs in:
+   *  its window, with the form's commands, toolbar and title list. */
+  formWindow(form?: string): Window;
   /** Every popupMenu code asked for: [form id, the menu, x, y]. */
   readonly popups: [string, Menu, number | null, number | null][];
   /** Names of the forms whose windows are showing. */
@@ -851,13 +865,69 @@ export async function startProgramHost(
     return c;
   }
   const idOf = (nameOrId: string) => byName.get(nameOrId)?.id ?? nameOrId;
-  // Each loaded form's Menu Editor items as Menus (runtime.ts's f.menus).
-  const formMenus = new Map<string, FormMenus>();
-  const menusOf = (formId: string): FormMenus => {
-    let made = formMenus.get(formId);
-    if (!made) formMenus.set(formId, (made = buildFormMenus(forms.get(formId)!.doc)));
+  // Each loaded form's commands on its toolkit Form (runtime.ts's
+  // f.commands), built when it loads.
+  const formCommands = new Map<string, FormCommands>();
+  const commandsOf = (formId: string): FormCommands => {
+    let made = formCommands.get(formId);
+    if (made) return made;
+    // A UserControl (a part) has no window of its own.
+    const win = hostOfPart.has(formId) ? null : hostForm(formId);
+    made = buildFormCommands(forms.get(formId)!.doc, win, {
+      run: (command, spec) => runCommand(formId, command, spec),
+    });
+    formCommands.set(formId, made);
+    if (win) appendTitleCommands(win, trayOf(formId).install(win));
     return made;
   };
+  /** Each form's tray commands (runtime.ts's RunForm.tray). */
+  const trays = new Map<string, FormTray>();
+  const trayOf = (formId: string): FormTray => {
+    let tray = trays.get(formId);
+    if (tray) return tray;
+    const kinds = (forms.get(formId)!.doc.tray ?? []).map((t) => t.kind);
+    tray = formTray(
+      { store: kinds.includes("Store"), share: kinds.includes("Share") },
+      {
+        // While a dialog waits the step is its loop's next entry (runtime.ts
+        // hands it to the loop the same way).
+        step: (trayId, op, arg) => {
+          if (dialogWaits.size > 0) pending.unshift([formId, "history", trayId, op, arg]);
+          else
+            void runs.push(
+              vm.interpret(storeHistorySource(formId, trayId, op, arg), { library: true }),
+            );
+        },
+        showHistory: () => {},
+        showShare: () => {},
+      },
+    );
+    trays.set(formId, tray);
+    return tray;
+  };
+  /** runtime.ts's runCommand: the command's handler, as its Run event —
+   *  refused, as there, while another form's dialog waits (its window is
+   *  inert under the modal one: runtime.ts's activeModalBlocks). */
+  function runCommand(formId: string, command: Command, spec: CommandSpec): void {
+    const waiting = [...dialogWaits.keys()].at(-1);
+    if (waiting !== undefined && waiting !== formId) return;
+    const method = commandMethod(spec, handlers.get(formId)!);
+    if (!method) return;
+    currentForm = formId;
+    const ref = wrapCommand.wrap(command);
+    const [fields] = bindings!.eventWire(ref, "Run", { e: { command: ref } });
+    const route: EventRoute = { method, arity: handlers.get(formId)!.get(method) ?? 0 };
+    runs.push(
+      vm.interpret(
+        eventSource(formId, route, {
+          type: "Run",
+          sample_: "CommandRunEvent",
+          fields_: fields ?? null,
+        } as EventData),
+        { library: true },
+      ),
+    );
+  }
   const popups: [string, Menu, number | null, number | null][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
@@ -975,8 +1045,6 @@ export async function startProgramHost(
     });
   /** The form a timer's block runs in while it fires. */
   let blockForm: string | null = null;
-  /** The block interprets a tick queued (runtime.ts's deliverBlock). */
-  let blockRun: Promise<number> = Promise.resolve(0);
   // This host runs the timers the fakes keep: a due timer's block fires in
   // the form whose code made it, and its interpret is awaited.
   /** How many of the program's errors were there when a settle last ended. */
@@ -1257,8 +1325,11 @@ export async function startProgramHost(
       // runtime.ts's control / placeControl / listen, over the maps.
       "wrench.control": json((formId: string, designed: string) => {
         const id = copyObjectId(formId, designed);
-        const item = formMenus.get(formId)?.byId.get(id);
-        if (item) return bindings!.ref(wrapMenu.wrap(item));
+        const made = formCommands.get(formId);
+        const command = made?.byId.get(id);
+        if (command) return bindings!.ref(wrapCommand.wrap(command));
+        const popup = made?.popups.get(id);
+        if (popup) return bindings!.ref(wrapMenu.wrap(popup));
         const part = partOfControl.get(id);
         if (part) return { part_: part };
         return widgetRef(all.get(id)!);
@@ -1352,12 +1423,14 @@ export async function startProgramHost(
       // item, for a test to read (storeHistory).
       "wrench.storeHistory": json((fid: string, id: string, timeline: unknown) => {
         storeHistories.set(`${fid}/${id}`, timeline);
+        trayOf(fid).postHistory(id, timeline as HistoryTimeline);
         return null;
       }),
       // A tray Share's session as the VM posts it (F16 § 7.5): kept per
       // form and tray item, for a test to read (share).
       "wrench.share": json((fid: string, id: string, state: unknown) => {
         shares.set(`${fid}/${id}`, state);
+        trayOf(fid).shareReady();
         return null;
       }),
       // A tray Share with no invite of its own: a test run is never opened
@@ -1367,7 +1440,7 @@ export async function startProgramHost(
         switch (what) {
           case "load": {
             loaded.add(id);
-            menusOf(id);
+            commandsOf(id);
             // Its parts, for the VM to make their objects (prelude load_).
             const parts = partsInnerFirst(id).map((part) => [
               part,
@@ -1395,8 +1468,9 @@ export async function startProgramHost(
             dialogWaits.delete(id);
             formHosts.get(id)?.dispose();
             formHosts.delete(id);
-            // Loaded again, its menus are the Menu Editor's again.
-            formMenus.delete(id);
+            // Loaded again, its commands are the Commands panel's again.
+            formCommands.delete(id);
+            trays.get(id)?.unload();
             // Controls code added go with the form.
             for (const c of all.values())
               if (c.formId === id && c.spec.id.startsWith("rt_")) c.formId = null;
@@ -1445,7 +1519,7 @@ export async function startProgramHost(
           const fid = blockForm ?? currentForm;
           // Queued even while Main.run() runs (behind it, as on the
           // desktop); a settle that would wait for it fails (`notNow`).
-          blockRun = engine.interpret(
+          const blockRun = engine.interpret(
             `WrenchHost_.block_(${fid === null ? "null" : wrenLiteral(fid)}, "fire", ${id}, ${wrenLiteral(json)})`,
             debugOptions({ library: true }),
           );
@@ -1539,10 +1613,6 @@ export async function startProgramHost(
       // window takes no input).
       window.setVisibility(true);
       windows.push({ window, request, renderer, closed: false });
-    },
-    titleMenu(window, menu) {
-      if (windows.some((w) => w.window === window)) return;
-      livePresenter(pagePresenter)?.titleMenu?.(window, menu);
     },
   };
   const unsetPresenter = setWindowPresenter(presenter);
@@ -2382,61 +2452,34 @@ export async function startProgramHost(
       return settled();
     },
     popups,
-    async menu(name) {
-      // A designed item by its name; a code-made one by its text, in the
-      // last popup or a loaded form's menus.
-      const found = p.forms.flatMap((f) => f.doc.menus.map((m) => ({ f, m })));
-      const hit = found.find(({ m }) => m.name === name);
-      const last = popups.at(-1);
-      let formId: string;
-      let item: Menu | undefined;
-      if (hit) {
-        formId = hit.f.id;
-        item = menusOf(formId).byId.get(hit.m.id);
-      } else {
-        formId = last?.[0] ?? p.forms[0]!.id;
-        const search = (menu: Menu): Menu | undefined =>
-          menu.items().find((m) => m.getText() === name) ??
-          menu
-            .items()
-            .map(search)
-            .find((m) => m);
-        item = last ? search(last[1]) : undefined;
-        for (const [id, menus] of formMenus) {
-          if (item) break;
-          item = search(menus.root);
-          if (item) formId = id;
-        }
-      }
-      if (!item) throw new Error(`no menu item ${name}`);
-      currentForm = formId;
-      // runtime.ts's clickMenu: the named handler as the item's event, then
-      // the blocks code gave onClick (the bindings deliver those).
-      let rc = 0;
-      const method = hit ? menuMethod(hit.m, handlers.get(formId)!) : null;
-      if (method && hit) {
-        const [fields] = bindings!.eventWire(wrapMenu.wrap(item), "Click", { e: {} });
-        const route: EventRoute = {
-          method,
-          arity: handlers.get(formId)!.get(method) ?? 0,
-        };
-        rc = await vm.interpret(
-          eventSource(formId, route, {
-            type: "Click",
-            sample_: "MenuClickEvent",
-            fields_: fields ?? null,
-          }),
-          { library: true },
-        );
-      }
-      blockRun = Promise.resolve(0);
-      item.click();
-      const blocks = await blockRun;
-      return rc || blocks;
+    async command(name) {
+      const hit = p.forms.flatMap((f) => f.doc.commands.map((m) => ({ f, m })));
+      const found = hit.find(({ m }) => m.name === name);
+      if (!found) throw new Error(`no command ${name}`);
+      const command = commandsOf(found.f.id).byId.get(found.m.id)!;
+      currentForm = found.f.id;
+      // As the palette, a key or a toolbar button does: the handler is
+      // queued by the form's hook, then the blocks code gave its onRun.
+      command.run();
+      return settled();
     },
-    menuRows(form) {
-      const formId = form !== undefined ? formOf(form) : p.forms[0]!.id;
-      return menuRows(menusOf(formId).root);
+    async menu(text) {
+      const last = popups.at(-1);
+      if (!last) throw new Error("no popup has been shown");
+      const search = (menu: Menu): Menu | undefined =>
+        menu.items().find((m) => m.getText() === text) ??
+        menu
+          .items()
+          .map(search)
+          .find((m) => m);
+      const item = search(last[1]);
+      if (!item) throw new Error(`no menu row ${text}`);
+      currentForm = last[0];
+      item.click();
+      return settled();
+    },
+    formWindow(form) {
+      return hostForm(form !== undefined ? formOf(form) : p.forms[0]!.id);
     },
     shown: () => p.forms.filter((f) => visible.has(f.id)).map((f) => f.doc.form.name),
     loaded: () => p.forms.filter((f) => loaded.has(f.id)).map((f) => f.doc.form.name),

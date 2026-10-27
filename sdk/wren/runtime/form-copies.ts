@@ -3,8 +3,8 @@
 // A form's class may be constructed more than once (`Note.new(path)`); each
 // copy is a form of its own to the run: its own window, its own controls,
 // its own place. The run gives the n-th copy of form `f_1` the id `f_1~n`,
-// and a copy of its designer document whose control and menu-item ids carry
-// the same suffix, so every map the run keeps by id (controls, menus, events)
+// and a copy of its designer document whose control, command and popup ids carry
+// the same suffix, so every map the run keeps by id (controls, commands, events)
 // holds the copies apart with no other change. The default copy
 // (`Forms.Note`) keeps the designer's ids.
 
@@ -29,7 +29,7 @@ export function isDefaultCopy(formId: string): boolean {
   return !formId.includes(SEP);
 }
 
-/** A designed control's or menu item's id on run form `formId`. */
+/** A designed control's, command's or popup's id on run form `formId`. */
 export function copyObjectId(formId: string, objectId: string): string {
   const at = formId.indexOf(SEP);
   return at < 0 ? objectId : `${objectId}${formId.slice(at)}`;
@@ -46,10 +46,11 @@ export function copyDoc(doc: FormDoc, formId: string): FormDoc {
       id: id(c.id),
       ...(c.parent ? { parent: id(c.parent) } : {}),
     })),
-    menus: doc.menus.map((m) => ({
+    commands: doc.commands.map((m) => ({
       ...m,
       id: id(m.id),
       ...(m.parent ? { parent: id(m.parent) } : {}),
     })),
+    popups: doc.popups.map((p) => ({ ...p, id: id(p.id) })),
   };
 }

@@ -12,10 +12,7 @@ import {
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
 } from "../sdk/system/apps/internal/app-runtime-events.ts";
-import {
-  createDesktopWindowMounts,
-  setTitleMenu,
-} from "../sdk/system/windows/internal/browser-window-mounts.ts";
+import { createDesktopWindowMounts } from "../sdk/system/windows/internal/browser-window-mounts.ts";
 import { emit as busEmit, on as busOn } from "../sdk/system/bus.ts";
 import { createDesktopAppRuntime } from "../sdk/system/apps/internal/desktop-runtime-composition.ts";
 import { createDesktopUiDisposer } from "./desktop-ui-disposal.ts";
@@ -225,10 +222,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     const unbindMounts = bindWindowMounts(windowMounts);
     cleanup.splice(2, 0, unbindMounts);
     const unsetPresenter = setWindowPresenter({
-      present(
-        win,
-        { owner, program, title, bodySize, position, sheet, center, closeRequest, menu },
-      ) {
+      present(win, { owner, program, title, bodySize, position, sheet, center, closeRequest }) {
         const app = owner?.app() ?? program?.app ?? "system";
         void windowMounts
           .mountExistingWindow(
@@ -243,7 +237,6 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
               ...(sheet && owner ? { sheet: owner } : {}),
               ...(center ? { center: true } : {}),
               ...(closeRequest ? { onClose: () => closeRequest() } : {}),
-              ...(menu ? { titleMenu: true } : {}),
             },
             runtime.captureProcessScope(app),
           )
@@ -253,14 +246,11 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
               // may have changed while it was being mounted).
               win.title(win.getTitle());
               if (position) win.setGeometry(position);
-              const current = win.getMenu();
-              if (current) setTitleMenu(win, current);
             },
             (error: unknown) =>
               console.warn("[mountWindow] a window built in code failed to show:", error),
           );
       },
-      titleMenu: (win, menu) => setTitleMenu(win, menu),
     });
     cleanup.splice(2, 0, unsetPresenter);
     cleanup.splice(2, 0, registerDesktopAppProviders());

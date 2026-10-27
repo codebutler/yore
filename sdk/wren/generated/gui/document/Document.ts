@@ -29,7 +29,7 @@ export const Document = defineClass("Document", {
     ),
     sharing: prop(
       t.bool,
-      "Whether it is shared in a YoreLink session (the title menu's YoreLink…, or `share`).",
+      "Whether it is shared in a YoreLink session (the title palette's YoreLink…, or `share`).",
       { readOnly: true },
     ),
     editable: prop(
@@ -56,7 +56,7 @@ export const Document = defineClass("Document", {
     share: method(
       {},
       t.void,
-      "Shares it: hosts a YoreLink session and shows the invite, as the title menu's YoreLink… does.",
+      "Shares it: hosts a YoreLink session and shows the invite, as the title palette's YoreLink… does.",
       {
         docs: "Everyone who opens the invite gets a window of the document form showing\nit, and every `set` reaches them all. Only a document app whose Project\nProperties ▸ Document allows sharing can.",
       },

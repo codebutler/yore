@@ -11,7 +11,6 @@
 // strokes.ts. Mirrors the document-editor spine (see .claude/rules/gui-apps.md
 // § "Porting a file-backed document editor").
 
-import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import {
   getWindowInstance,
@@ -132,15 +131,6 @@ export function create(context: AppFactoryContext) {
         return pdfFromImageSources([{ img: await driver.snapshot(), width, height }]);
       },
     },
-    extraMenuItems: (win) => {
-      const entry = getWindowInstance(win, brushWindowInstanceKey);
-      return [
-        new Menu().separator(),
-        new Menu(entry?.share ? "Stop YoreLink" : "YoreLink…").onClick(() => {
-          if (entry) void onShareClick(entry);
-        }),
-      ];
-    },
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.
@@ -152,7 +142,10 @@ export function create(context: AppFactoryContext) {
 
   // The view's click callbacks resolve the entry lazily off a holder (the
   // driver doesn't exist when the view is built), then dispatch to the driver.
-  function brushViewOpts(getEntry: () => BrushEntry | undefined): BrushViewOpts {
+  function brushViewOpts(
+    getEntry: () => BrushEntry | undefined,
+    { canShare }: { canShare: boolean },
+  ): BrushViewOpts {
     return {
       onToolPick: (t) => getEntry()?.driver?.setTool(t),
       onSizePick: (s) => getEntry()?.driver?.setSize(s),
@@ -163,6 +156,12 @@ export function create(context: AppFactoryContext) {
         else d.setFg(hex);
       },
       onSwapColors: () => getEntry()?.driver?.swapColors(),
+      onClear: () => getEntry()?.driver?.clearAll(),
+      onShare: () => {
+        const entry = getEntry();
+        if (entry) void onShareClick(entry);
+      },
+      canShare,
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
     };
   }
@@ -244,7 +243,7 @@ export function create(context: AppFactoryContext) {
       setup(window) {
         view = buildBrushView(
           window,
-          brushViewOpts(() => entryRef),
+          brushViewOpts(() => entryRef, { canShare: false }),
         );
       },
     });
@@ -252,6 +251,7 @@ export function create(context: AppFactoryContext) {
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
+    entry.view.setReadOnly(true);
     setWindowInstance(win, brushWindowInstanceKey, entry);
     entryRef = entry;
     const { makeShareInfo } = await import("../../sdk/net/yorelink/share.ts");
@@ -343,7 +343,7 @@ export function create(context: AppFactoryContext) {
       setup(window) {
         createdView = buildBrushView(
           window,
-          brushViewOpts(() => entryRef),
+          brushViewOpts(() => entryRef, { canShare: true }),
         );
       },
     });

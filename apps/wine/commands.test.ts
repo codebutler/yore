@@ -1,0 +1,110 @@
+import { expect, test } from "bun:test";
+import { Window } from "../../sdk/gui/toolkit.ts";
+import { sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import type { WineDemo } from "./catalog.ts";
+import { buildDemosView, type DemoRow } from "./catalog-view.ts";
+
+const demo = (id: string, label: string, group: string): WineDemo => ({
+  id,
+  label,
+  group,
+  exe: `binaries/${id}.exe`,
+});
+const NOTEPAD = demo("notepad", "Notepad", "Classics");
+const SOL = demo("sol", "Solitaire", "Games");
+const rows: DemoRow[] = [
+  { demo: NOTEPAD, installed: true },
+  { demo: SOL, installed: false },
+];
+
+function build() {
+  const calls: string[] = [];
+  const host = recordingEnvironment(800);
+  const win = new Window({ frame: { name: "wine-catalog" } });
+  host.environment.mount(win);
+  const view = buildDemosView(win, {
+    groups: ["Classics", "Games"],
+    onRun: (d) => calls.push("run:" + d.id),
+    onRemove: (d) => calls.push("remove:" + d.id),
+    onOpen: () => calls.push("open"),
+  });
+  view.setRows(rows);
+  return { win, view, calls, done: () => (view.dispose(), host.environment.dispose()) };
+}
+
+test("the catalog declares its commands, an empty title list and the old toolbar", () => {
+  const { win, done } = build();
+  const open = win.command("wine.open")!;
+  expect([open.getLabel(), open.getIcon(), open.getShortcuts()]).toEqual([
+    "Open Windows Program…",
+    "folder",
+    ["mod+o"],
+  ]);
+  expect(win.command("wine.run")!.getIcon()).toBe("play");
+  expect(win.command("wine.remove")!.getIcon()).toBe("trash");
+  expect(win.command("wine.category")!.getIcon()).toBe("filter");
+  expect(win.getTitleCommands()).toEqual([]);
+  expect(win.toolbarEntries()).toEqual([
+    "wine.open",
+    "wine.run",
+    "wine.remove",
+    "flexible-space",
+    "wine.category",
+    "wine.search",
+    "wine.view",
+  ]);
+  expect(win.toolbarItems().map((i) => i.id)).toEqual(["wine.search", "wine.view"]);
+  const seen = new Map<string, string>();
+  for (const command of win.commands())
+    for (const chord of command.getShortcuts()) {
+      expect([chord, seen.get(chord)]).toEqual([chord, undefined]);
+      seen.set(chord, command.id);
+    }
+  done();
+});
+
+test("Run and Remove name the selected program and follow its installed state", () => {
+  const { win, view, calls, done } = build();
+  const run = win.command("wine.run")!;
+  const remove = win.command("wine.remove")!;
+  // The first row (an installed program) is selected once the rows land.
+  expect([run.getLabel(), run.isEnabled()]).toEqual(["Run Notepad", true]);
+  expect([remove.getLabel(), remove.isEnabled()]).toEqual(["Remove Notepad", true]);
+  run.run();
+  remove.run();
+  win.command("wine.open")!.run();
+  expect(calls).toEqual(["run:notepad", "remove:notepad", "open"]);
+  expect(view.selectedDemo()?.id).toBe("notepad");
+
+  // No rows: nothing is selected, so neither is available.
+  view.setRows([]);
+  expect([run.getLabel(), run.isEnabled()]).toEqual(["Run Program", false]);
+  expect([remove.getLabel(), remove.isEnabled()]).toEqual(["Remove Program", false]);
+
+  // A program that is not installed can run but not be removed.
+  view.setRows([{ demo: SOL, installed: false }]);
+  expect([run.isEnabled(), remove.isEnabled()]).toEqual([true, false]);
+  done();
+});
+
+test("the category command is a radio submenu, checked once a category is chosen", async () => {
+  const { win, done } = build();
+  const category = win.command("wine.category")!;
+  expect(category.isChecked()).toBe(false);
+  const menu = category.getSubmenu()!;
+  await sourceRows(menu);
+  let items = menu.items();
+  expect(items.map((r) => r.getText())).toEqual(["All categories", "Classics", "Games"]);
+  expect(items.map((r) => r.isChecked())).toEqual([true, false, false]);
+  items[2]!.click();
+  expect(category.isChecked()).toBe(true);
+  await sourceRows(menu);
+  items = menu.items();
+  expect(items.map((r) => r.isChecked())).toEqual([false, false, true]);
+  // The selected program (Notepad) is filtered out, so nothing is selected.
+  expect(win.command("wine.run")!.getLabel()).toBe("Run Program");
+  items[0]!.click();
+  expect(category.isChecked()).toBe(false);
+  done();
+});

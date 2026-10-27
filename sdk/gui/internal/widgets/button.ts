@@ -136,6 +136,9 @@ export class Button extends Widget {
   #rows: (() => MenuItem[]) | null = null;
   #handle: MenuHandle | null = null;
   #open = false;
+  /** The right padding the button had before `dropdown()` reserved the
+   *  caret's room (undefined while the trailing caret is off). */
+  #padBeforeDropdown: { value: number | undefined } | undefined;
   #request = 0;
 
   /** Makes a button with a caption. */
@@ -285,7 +288,9 @@ export class Button extends Widget {
     }
   }
 
-  /** The borderless icon face of a tool button that shows a glyph. */
+  /** The borderless icon face of a tool button that shows a glyph. Pressed
+   *  in (a toggle that is on: Bold, Align Left), the recipe's held wash
+   *  paints over its clear fill. */
   #toolIconFace(): void {
     this.p(0)
       .border(transparentColor())
@@ -470,9 +475,17 @@ export class Button extends Widget {
    *  configuration): the renderer draws a caret after the label, in right
    *  padding this reserves. Pair with `.menu(…)`. An icon-only menu button
    *  needs no call (its corner caret is automatic), and a menubar item
-   *  (File, Help) stays without one. */
-  dropdown(): this {
-    return this.paint({ menuCaret: "trailing" }).padR(MENU_CARET_TRAILING.padRight);
+   *  (File, Help) stays without one. `dropdown(false)` takes it back off,
+   *  restoring the right padding the button had before. */
+  dropdown(on = true): this {
+    if (on) {
+      this.#padBeforeDropdown ??= { value: this.state.layout.paddingRight };
+      return this.paint({ menuCaret: "trailing" }).padR(MENU_CARET_TRAILING.padRight);
+    }
+    const before = this.#padBeforeDropdown;
+    this.#padBeforeDropdown = undefined;
+    this.paint({ menuCaret: undefined });
+    return before ? this.layout({ paddingRight: before.value }) : this;
   }
 
   /** An icon menu button whose glyph already says "menu" (a ⋯) draws no

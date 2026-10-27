@@ -32,7 +32,7 @@ forms:
           Paint: scopePaint
           Update: scopeUpdate
         props: {}
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/drawing" for Paint, Path, Gradient, Blur, Bounds, Border, Dash

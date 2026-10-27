@@ -6,7 +6,6 @@ import * as vfs from "../../sdk/system/files.ts";
 // project store (project-store.ts, one form store each) and hands it to the
 // view (view.ts); the pure models are project-model.ts and form-model.ts.
 
-import { liveMenu } from "../../sdk/gui/menu.ts";
 import {
   stat as vfsStat,
   readById,
@@ -70,7 +69,7 @@ import {
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, untrack, type Signal } from "../../sdk/std/signal.ts";
-import { Menu, Text } from "../../sdk/gui/toolkit.ts";
+import { Text } from "../../sdk/gui/toolkit.ts";
 import { APPS, appFolder, getProc, loadAppModule } from "../../sdk/system/apps.ts";
 import {
   INSTALLED_APPS_ROOT,
@@ -114,9 +113,8 @@ import {
   setWindowRevert,
 } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
-import { memoryClipboard, wrenchShortcut } from "./store.ts";
-import { formatShortcut } from "../../sdk/gui/view.ts";
-import { createProjectStore, parseTabId, type ProjectStore } from "./project-store.ts";
+import { memoryClipboard } from "./store.ts";
+import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import type { TestRunDebug, TestRunHandle } from "../../sdk/wren/runtime/testing/runner.ts";
 import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
 import {
@@ -300,12 +298,6 @@ const APPLY_DELAY_MS = 800;
 
 const WRENCH_RECORD = { type: "wrench", creator: "wrench" } as const;
 
-/** A menu row's key hint, from the table the key mapper is tested against. */
-function keyOf(command: string): string | null {
-  const chord = wrenchShortcut(command);
-  return chord ? formatShortcut(chord) : null;
-}
-
 /** `localStorage["yore.wrench.draftDebug"]="1"` traces each launch, draft
  *  restore, draft creation and window mount as `[wrench-draft]` lines. */
 function draftDebug(...args: unknown[]): void {
@@ -416,102 +408,8 @@ export function create() {
     // desktop New entry both start empty and the manifest stays import-light.
     draftBody: { ...WRENCH_RECORD, body: "" },
     open: (p: string) => openProject(p),
-    // The titlebar document menu is Wrench's only menu: panel visibility and
-    // Reset Layout ride in it the way they do in Burst.
-    extraMenuItems: (win: WinHandle) => [
-      new Menu().separator(),
-      // VB6's Run menu, as rows of the one document menu.
-      new Menu("Start")
-        .icon("play")
-        .shortcutHint(keyOf("run"))
-        .enabled(!isRunning(entryOf(win)) && !!entryOf(win)?.store.snapshot().project.defaultTarget)
-        .onClick(() => {
-          const entry = entryOf(win);
-          if (entry) run(entry, false, selectedRunTarget(entry));
-        }),
-      new Menu("End")
-        .icon("stop")
-        .enabled(isRunning(entryOf(win)))
-        .onClick(() => entryOf(win)?.run?.end()),
-      new Menu("Restart")
-        .icon("reload")
-        .shortcutHint(keyOf("restart"))
-        .enabled(isRunning(entryOf(win)))
-        .onClick(() => {
-          const entry = entryOf(win);
-          if (entry) void restart(entry, selectedRunTarget(entry));
-        }),
-      new Menu("Run Tests")
-        .icon("checkbox-on")
-        .shortcutHint(keyOf("run-tests"))
-        .enabled(!!entryOf(win) && !entryOf(win)?.testRun)
-        .onClick(() => {
-          const entry = entryOf(win);
-          if (entry) void runProjectTests(entry);
-        }),
-      new Menu("Run Tests in File")
-        .enabled(activeTestUnit(entryOf(win)) !== null && !entryOf(win)?.testRun)
-        .onClick(() => {
-          const entry = entryOf(win);
-          const unit = activeTestUnit(entry);
-          if (entry && unit) void runProjectTests(entry, { file: unit });
-        }),
-      new Menu().separator(),
-      // VB6's Project menu.
-      new Menu("Add Form")
-        .icon("window-frame")
-        .enabled(!isRunning(entryOf(win)))
-        .onClick(() => void entryOf(win)?.store.addForm()),
-      new Menu("Add Module")
-        .icon("file-text")
-        .enabled(!isRunning(entryOf(win)))
-        .onClick(() => void entryOf(win)?.store.addModule()),
-      new Menu("Add Test")
-        .icon("check-double")
-        .enabled(!isRunning(entryOf(win)))
-        .onClick(() => void entryOf(win)?.store.addTest()),
-      // The form's titlebar menu (F6): the Menu Editor panel.
-      new Menu("Menu Editor").icon("menu").onClick(() => entryOf(win)?.view.dock.show("menus")),
-      new Menu("Project Preferences")
-        .icon("settings-cog")
-        .onClick(() => entryOf(win)?.store.openPreferences()),
-      new Menu("Make App…")
-        .icon("archive")
-        .enabled(
-          !!entryOf(win)?.store.snapshot().project.defaultTarget &&
-            !(isRunning(entryOf(win)) || !!entryOf(win)?.isPeer),
-        )
-        .onClick(() => {
-          const entry = entryOf(win);
-          if (entry) void openMakeApp(entry);
-        }),
-      new Menu().separator(),
-      // VB6's Debug menu (F18), as a submenu of the one document menu.
-      liveMenu("Edit", () => entryOf(win)?.view.editMenuItems() ?? []),
-      liveMenu("Code", () => entryOf(win)?.view.codeMenuItems() ?? []),
-      liveMenu("Debug", () => entryOf(win)?.view.debugMenuItems() ?? []),
-      liveMenu("Format", () => entryOf(win)?.view.formatMenuItems() ?? []),
-      liveMenu("View", () => entryOf(win)?.view.viewMenuItems() ?? []),
-      new Menu("Options…").icon("gear").onClick(() => void openOptions(win)),
-      new Menu().separator(),
-      // VB6's File ▸ Print / Print Setup, as rows of the one document menu.
-      new Menu("Print…")
-        .icon("printer")
-        .shortcutHint(keyOf("print"))
-        .onClick(() => void openPrint(win)),
-      new Menu("Print Setup…").onClick(() => void openPrintSetup(win)),
-      new Menu().separator(),
-      new Menu(sharing(entryOf(win)) ? "Stop YoreLink" : "YoreLink…")
-        .icon("handshake")
-        .onClick(() => {
-          const entry = entryOf(win);
-          if (entry) void onShareClick(entry);
-        }),
-      new Menu().separator(),
-      new Menu("Wrench Help").icon("book").onClick(() => void openHelp()),
-    ],
-    // The document dialog (New Project at a launch, New… and Open… in the
-    // document menu): its templates, the installed apps, Help.
+    // The document dialog (New Project at a launch, the New… and Open…
+    // document commands): its templates, the installed apps, Help.
     fileAccept: ".wrench,.wap",
     templates: TEMPLATES.map((template) => ({
       ...template,
@@ -1203,6 +1101,19 @@ export function create() {
         if (win) setWindowHistory(win, history);
       },
       onShareStatusClick: () => entryOf()?.shareInfo?.toggle(),
+      onShare: () => {
+        const entry = entryOf();
+        if (entry) void onShareClick(entry);
+      },
+      sharing: computed(() => {
+        shareChanged.get();
+        return sharing(entryOf() ?? undefined);
+      }),
+      onPrintSetup: () => {
+        const win = winOf();
+        if (win) void openPrintSetup(win);
+      },
+      onHelp: () => void openHelp(),
     };
   }
 
@@ -1591,14 +1502,14 @@ export function create() {
       // change reaches a running program only when this peer applies it.
       if (entry.run && !info.remote) scheduleApply(entry);
     });
-    // Document menu Undo/Redo and the History panel. The Code tab in front
+    // The window's Undo/Redo and the History panel. The Code tab in front
     // owns its editor's history; the designer the active form's model
     // history. The view reports each swap (onWindowHistory); this installs
     // the one it has now.
     setWindowHistory(entry.win, entry.view.history.get());
-    // History is a dock panel here: the document menu shows it in place.
+    // History is a dock panel here: doc.history shows it in place.
     setDocumentHistoryHost(entry.win, () => void entry.view.dock.show("history"));
-    // Document menu "Revert to ▸" / the History panel's Restore (VFS version
+    // "Revert to ▸" (doc.revert) / the History panel's Restore (VFS version
     // history): the chrome has recorded the step; reload through the same
     // parse path as an open and take it as that step's change. Off while
     // running (the forms are locked) and while shared (a whole-project
@@ -1664,6 +1575,10 @@ export function create() {
     }
     return shared;
   }
+  /** Bumped whenever a session starts, changes or stops: the YoreLink
+   *  command's label reads `sharing` again. */
+  const shareChanged = signal(0);
+  const noteShareChange = () => shareChanged.set(untrack(() => shareChanged.get()) + 1);
   function sharing(entry: WrenchEntry | undefined): boolean {
     return !!entry && !!shareMod?.isSharing(shareEntryOf(entry));
   }
@@ -1681,6 +1596,7 @@ export function create() {
   // Forward the WHOLE payload to the chip and the info sheet — never
   // destructure-and-rebuild (that drops participants and hostDocName).
   function onShareStatus(entry: WrenchEntry, s: ShareStatusPayload): void {
+    noteShareChange();
     entry.view.setShareStatus(s);
     entry.shareInfo?.update(s);
     // The file's history records who took part in this session.
@@ -1701,6 +1617,7 @@ export function create() {
   }
 
   function onShareStopped(entry: WrenchEntry): void {
+    noteShareChange();
     entry.shareInfo?.close();
     entry.shareInfo = null;
     entry.view.clearShareStatus();
@@ -1713,12 +1630,14 @@ export function create() {
     const shared = shareEntryOf(entry);
     if (mod.isSharing(shared)) {
       await mod.stopSharing(shared);
+      noteShareChange();
       return;
     }
     const link = await mod.startHost(shared, {
       onStatus: (s) => onShareStatus(entry, s as ShareStatusPayload),
       onStop: () => onShareStopped(entry),
     });
+    noteShareChange();
     if (!link) return;
     entry.shareInfo = makeShareInfo({
       app: "wrench",
@@ -1730,7 +1649,7 @@ export function create() {
     entry.shareInfo.open();
   }
 
-  /** Join a session: a fresh window with no file and no document menu, read
+  /** Join a session: a fresh window with no file and no doc.* commands, read
    *  only until the host is verified. */
   async function mountPeerWindow(descriptor: {
     roomId: string;
@@ -1879,13 +1798,6 @@ export function create() {
 
   // ── Run ▸ Run Tests: the project's test files, results in Output ───────
 
-  /** The test file in front, when the active tab is one's Code tab. */
-  function activeTestUnit(entry: WrenchEntry | undefined): string | null {
-    if (!entry) return null;
-    const tab = parseTabId(entry.store.activeTab.get() ?? "");
-    return tab?.kind === "code" && testById(entry.store.snapshot(), tab.unit) ? tab.unit : null;
-  }
-
   /** The debugger of a Debug Test run, while one runs in this window. */
   function testDebug(entry: WrenchEntry | null | undefined): TestRunDebug | null {
     const run = entry?.testRun;
@@ -1951,7 +1863,7 @@ export function create() {
       entry.view.dock.show("output").activatePanel("output");
       entry.view.output({
         kind: "info",
-        text: "// No tests. Add one with Add Test in the titlebar menu.",
+        text: "// No tests. Add one with Add Test in the title palette.",
       });
       return;
     }

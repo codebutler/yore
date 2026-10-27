@@ -6,7 +6,6 @@
 
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { RichTextEditor } from "../../sdk/gui/content.ts";
-import { menuRows, sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Color } from "../../sdk/std/color.ts";
 import {
@@ -543,7 +542,10 @@ class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
         controls: [
           { ...project.forms[0]!.doc.controls[1]!, id: "c_inner", name: "inner", x: 0, y: 0 },
         ],
-        menus: [],
+        commands: [],
+        titleCommands: [],
+        toolbar: { entries: [], labels: "icons" },
+        popups: [],
         code: loads("Pair"),
       },
     };
@@ -835,27 +837,25 @@ describe("Consolidated Tasks", () => {
           if (ui) await sample.click(ui.all(Checkbox)[index + 1]!);
           else await sample.click(sample.rows("list")[index]!.doneBox!);
         };
-        const menu = async (label: string) => {
+        const names: Record<string, [string, string]> = {
+          Undo: ["undoEdit", "tasks.undo"],
+          Redo: ["redoEdit", "tasks.redo"],
+        };
+        const command = async (label: string) => {
           if (ui) {
-            sample.windows[0]!.window.getMenu()!
-              .items()
-              .find((m) => m.getText() === label)!
-              .click();
+            sample.windows[0]!.window.command(names[label]![1])!.run();
             await tick();
             await tick();
           } else {
-            await sample.menu(`${label.toLowerCase()}Menu`);
+            await sample.command(names[label]![0]);
           }
         };
         expect(status()).toBe("0 of 0 done today · Local");
-        const menus = ui ? menuRows(sample.windows[0]!.window.getMenu()!) : sample.menuRows();
-        expect(menus.map((m) => m.label)).toEqual([
-          "Undo",
-          "Redo",
-          "Share Tasks…",
-          "Leave Sharing",
-          "Join Tasks…",
-        ]);
+        const win = ui ? sample.windows[0]!.window : sample.formWindow();
+        const titled = win.getTitleCommands();
+        expect(titled.map((id) => (id === "separator" ? id : win.command(id)!.getLabel()))).toEqual(
+          ["Undo", "Redo", "separator", "Share Tasks…", "Leave Sharing", "Join Tasks…"],
+        );
         await add("  Buy milk  ");
         await add("Stretch", true);
         await add("   ");
@@ -866,9 +866,9 @@ describe("Consolidated Tasks", () => {
         if (ui) await sample.click(ui.all(Button).find((b) => b.getText() === "Clear Done")!);
         else await sample.click("clearButton");
         expect(status()).toBe("1 of 1 done today · Local");
-        await menu("Undo");
+        await command("Undo");
         expect(status()).toBe("2 of 2 done today · Local");
-        await menu("Redo");
+        await command("Redo");
         expect(status()).toBe("1 of 1 done today · Local");
         if (ui) expect(ui.all(Text).some((t) => t.getText() === "1 day streak")).toBe(true);
         else expect(sample.get(sample.rows("list")[0]!.detail!, "text")).toBe("1 day streak");
@@ -905,11 +905,32 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
     answers: ["/Home/Documents/import.json", "/Home/Documents/export.json"],
   });
   try {
-    const fileMenu = sample.menuRows().find((m) => m.label === "File")!;
-    expect((await sourceRows(fileMenu.items!)).map((m) => m.label)).toEqual(
-      expect.arrayContaining(["Print Contact", "Print Directory"]),
-    );
-    await sample.menu("fileOpen");
+    const win = sample.formWindow();
+    expect(win.getTitleCommands()).toEqual([
+      "file",
+      "view",
+      "separator",
+      "edit.undo",
+      "edit.redo",
+      "form.history",
+    ]);
+    expect(
+      win
+        .command("file")!
+        .getChildren()
+        .map((c) => c.getLabel()),
+    ).toEqual(expect.arrayContaining(["Print Contact", "Print Directory"]));
+    expect(win.command("fileRecent")!.isEnabled()).toBe(false);
+    await sample.command("fileOpen");
+    // The Recent submenu is code-made rows in a Menu the command holds.
+    expect(win.command("fileRecent")!.isEnabled()).toBe(true);
+    expect(
+      win
+        .command("fileRecent")!
+        .getSubmenu()!
+        .items()
+        .map((m) => m.getText()),
+    ).toEqual(["/Home/Documents/import.json"]);
     expect(await addressBookLabels(sample)).toHaveLength(12);
     await sample.input("search", "DINNER");
     expect(await addressBookLabels(sample)).toEqual(["Person 0"]);
@@ -934,12 +955,30 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
     await sample.fire("editButton", "Click");
     expect((await addressBookLabels(sample))[0]).toBe("Ada");
     expect(sample.get("status", "text")).toBe("12 contacts · 4 note words");
-    await sample.menu("fileSave");
+    // The Edit popup (a right-click) holds editUpper/editLower; each runs the
+    // shared `convert` handler, which tells them apart by `e.command.tag`.
+    await sample.fire("Form", "MouseUp", { button: "right", x: 20, y: 20 });
+    const [, popup] = sample.popups.at(-1)!;
+    expect(popup.items().map((m) => m.getText())).toEqual(["UPPERCASE", "lowercase"]);
+    const notes = async () => {
+      sample.vm.reset();
+      await sample.vm.interpret("System.print(Forms.Book.rolodex.selection.value.notes.value)", {
+        library: true,
+      });
+      return sample.vm.output().trim();
+    };
+    expect(await notes()).toBe("Dinner friend and programmer");
+    await sample.menu("UPPERCASE");
+    expect(await notes()).toBe("DINNER FRIEND AND PROGRAMMER");
+    await sample.fire("Form", "MouseUp", { button: "right", x: 20, y: 20 });
+    await sample.menu("lowercase");
+    expect(await notes()).toBe("dinner friend and programmer");
+    await sample.command("fileSave");
     expect(JSON.parse(files.get("/Home/Documents/export.json")!)[0].name).toBe("Ada");
-    await sample.menu("printDirectory");
+    await sample.command("printDirectory");
     expect(sample.printed).toHaveLength(1);
     expect(sample.printed[0]!.pages).toHaveLength(2);
-    await sample.menu("printContact");
+    await sample.command("printContact");
     expect(sample.printed).toHaveLength(2);
     expect(sample.printed[1]!.pages).toHaveLength(1);
     expect(sample.vm.errors()).toEqual([]);
@@ -1021,11 +1060,8 @@ test("Tasks sharing crosses form/code and leaving restores the guest's local lis
       screenName: "Grace",
       answers: [invite],
     });
-    const menu = (label: string) =>
-      peer!.windows[0]!.window.getMenu()!
-        .items()
-        .find((m) => m.getText() === label)!;
-    menu("Join Tasks…").click();
+    const command = (id: string) => peer!.windows[0]!.window.command(id)!;
+    command("tasks.join").run();
     await new Promise((r) => setTimeout(r, 50));
     const boxes = () => {
       const out: Checkbox[] = [];
@@ -1041,7 +1077,7 @@ test("Tasks sharing crosses form/code and leaving restores the guest's local lis
     await new Promise((r) => setTimeout(r, 50));
     expect(host.get(host.rows("list")[0]!.doneBox!, "checked")).toBe(true);
     expect(host.get("status", "text")).toBe("1 of 1 done today · connected · 2 here");
-    menu("Leave Sharing").click();
+    command("tasks.leave").run();
     await new Promise((r) => setTimeout(r, 50));
     expect(boxes().map((b) => b.getText())).toEqual(["Daily habit", "Private task"]);
     expect(JSON.parse(files.get("/Home/Documents/Tasks.json")!)[0].text).toBe("Private task");

@@ -1,7 +1,7 @@
 // Wrench's side of the Wren language service (sdk/wren/language/) — pure,
 // bun-tested. What a Wrench project adds to the language: its forms' and
 // modules' code, the run-time object model (every control type, the Event
-// family), every control and menu item as the
+// family), every control, command and popup as the
 // member of its form it is at run time (M2: a getter on the form's run
 // class — `names` inside Book's code, `Forms.Book.names` anywhere else),
 // `Forms.<Name>` for each form, a form's handler names before they are
@@ -21,8 +21,12 @@ import {
   type Type,
 } from "../../sdk/wren/language/types.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
-import { eventObjects, menuObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
-import { MENU_DESCRIPTION, controlShape } from "../../sdk/wren/runtime/controls/registry.ts";
+import { eventObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
+import {
+  COMMAND_DESCRIPTION,
+  MENU_DESCRIPTION,
+  controlShape,
+} from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   libraryControlsOf,
   projectControls,
@@ -142,8 +146,9 @@ export function parseControlRef(ref: string): { formId: string; controlId: strin
   return m ? { formId: m[1]!, controlId: m[2]! } : null;
 }
 
-/** M2's naming rules for a rename the language service plans: a control or
- *  menu item is unique on its form (validateControlName); a form's or
+/** M2's naming rules for a rename the language service plans: a control,
+ *  command or popup is unique on its form, and a command or popup takes no
+ *  reserved toolbar word (validateControlName); a form's or
  *  module's class is a capitalized name unique in the project. `name` null
  *  asks whether the symbol can be renamed at all. */
 export function wrenchRenameRule(
@@ -561,7 +566,6 @@ export function wrenchLanguageProvider(
    *  libraries' (registryUserControls). */
   const userControls = () => registryUserControls(project(), libraryControls());
   const controlDescription = (type: string, _name: string) => types().type(type).desc.description;
-  const menuDescription = MENU_DESCRIPTION;
   /** `item` and `index` for a formula unit under a Repeater: the item typed
    *  from the Repeater's Items — its Type row when the formula names a tray
    *  item, else what the service makes of the formula (a Signal or Computed
@@ -662,7 +666,7 @@ export function wrenchLanguageProvider(
         ...recordLangClasses(project().records),
       ];
     },
-    // A form's controls and menu items are members of its class (the run
+    // A form's controls, commands and popups are members of its class (the run
     // class's getters), so `this.names`, bare `names` inside the form and
     // `Forms.Book.names` resolve through the form — and only that form's.
     // A UserControl's controls are members of its class the same way; they
@@ -725,16 +729,30 @@ export function wrenchLanguageProvider(
             ...own,
           };
         }),
-        ...menuObjects(form.doc.menus).map(
+        // A command is a Command, a popup a Menu to open (popupMenu).
+        ...form.doc.commands.map(
           (m): LangMember => ({
             name: m.name,
             kind: "getter",
             isStatic: false,
             display: m.name,
-            typed: `${m.name}: Menu`,
-            description: menuDescription,
-            returns: { kind: "class", name: "Menu" },
+            typed: `${m.name}: Command`,
+            description: COMMAND_DESCRIPTION,
+            returns: { kind: "class", name: "Command" },
             ...controlDefinition(m.id),
+            ...own,
+          }),
+        ),
+        ...form.doc.popups.map(
+          (p): LangMember => ({
+            name: p.name,
+            kind: "getter",
+            isStatic: false,
+            display: p.name,
+            typed: `${p.name}: Menu`,
+            description: MENU_DESCRIPTION,
+            returns: { kind: "class", name: "Menu" },
+            ...controlDefinition(p.id),
             ...own,
           }),
         ),

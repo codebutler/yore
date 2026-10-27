@@ -230,7 +230,7 @@ Left toolbox (one `px-*` glyph each, all distinct per the icon rules):
 Interaction rules:
 
 - **Keyboard** goes through `sdk/system/keyboard.ts` (capture broker). Arrows nudge 1px
-  (Shift = 10px); Cmd/Ctrl+Z/Y → `historyKeydown`; Delete removes selection;
+  (Shift = 10px); Cmd/Ctrl+Z/Y → the window's `edit.undo` / `edit.redo`; Delete removes selection;
   Cmd+G / Cmd+Shift+G group/ungroup; Cmd+] / Cmd+[ raise/lower; Cmd+A select all;
   Esc cancels the active draw / clears selection.
 - **Snapping**: to the pixel grid (default), to other objects' edges/centers,

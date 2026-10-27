@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { RecordingRenderer } from "../../widget-kernel.ts";
+import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import { SlideObjectView } from "./slide-object-view.ts";
@@ -85,6 +85,17 @@ test("only a text object edits; leaving the edit reports it and shows the text a
     true,
   );
   expect(button.snapshot().children.map((child) => child.kind)).toEqual(["button"]);
+});
+
+test("the text box's format buttons leave the focus in the editor", () => {
+  const text = { ...base, id: "t", kind: "text" as const, text: "Hi" };
+  const view = new SlideObjectView(text).editing(true);
+  const mounted = view.mount(new RecordingRenderer(), "test");
+  const all = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(all)];
+  const buttons = all(view).filter((node) => node.state.control.buttonType !== undefined);
+  expect(buttons.map((b) => b.state.semantics.label)).toEqual(["Bold", "Italic", "Underline"]);
+  for (const button of buttons) expect(button.state.control.pressFocus).toBe("keep");
+  mounted.dispose();
 });
 
 test("a button object reports presses", () => {

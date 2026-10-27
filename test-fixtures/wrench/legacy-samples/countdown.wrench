@@ -46,7 +46,7 @@ forms:
         props:
           text: "&Start"
           defaultButton: true
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
 

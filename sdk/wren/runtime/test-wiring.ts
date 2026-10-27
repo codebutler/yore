@@ -21,7 +21,7 @@ export function wireFormByName(doc: FormDoc): FormDoc {
   if (!cls) return doc;
   let form = doc.form;
   let controls = doc.controls;
-  let menus = doc.menus;
+  let commands = doc.commands;
   for (const m of cls.members) {
     const shape = m.kind === "method" ? SHAPE.exec(m.name) : null;
     if (!shape) continue;
@@ -40,14 +40,12 @@ export function wireFormByName(doc: FormDoc): FormDoc {
       );
       continue;
     }
-    if (event === "Click")
-      menus = menus.map((item) =>
-        item.name === object && !item.separator && !item.handler
-          ? { ...item, handler: m.name }
-          : item,
+    if (event === "Run")
+      commands = commands.map((item) =>
+        item.name === object && !item.handler ? { ...item, handler: m.name } : item,
       );
   }
-  return { ...doc, form, controls, menus };
+  return { ...doc, form, controls, commands };
 }
 
 /** Every form of `p` wired by name (wireFormByName). */

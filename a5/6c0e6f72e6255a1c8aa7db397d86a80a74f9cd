@@ -1,0 +1,41 @@
+sdk/gui/shortcuts.test.ts
+  s_6832e8f142d46c::t_fa4a7a9d04ab48 90-93
+docs/wren/declarations/gui/toolkit.wren
+  s_6832e8f142d46c::t_1749417fccd28c 4189-4192,4237-4239
+  s_6832e8f142d46c::t_4b8ccb00be5ce8 4240
+sdk/wren/generated/gui/toolkit/KeyStrokeSample.ts
+  s_6832e8f142d46c::t_1749417fccd28c 22,39-40
+sdk/wren/runtime/run-commands.test.ts
+  s_6832e8f142d46c::t_408bf9453f8325 17,36,245-294
+  s_6832e8f142d46c::t_495579000170d0 295
+docs/wren/SIGNATURES.md
+  s_6832e8f142d46c::t_1749417fccd28c 4102,4121
+sdk/wren/runtime/runtime.ts
+  s_6832e8f142d46c::t_e0109c98c2b3c2 116-117,153,1669-1676,1686-1690,2971-2975
+sdk/wren/generated/gui/toolkit/host.ts
+  s_6832e8f142d46c::t_1749417fccd28c 1138,1159,1180
+sdk/wren/runtime/run-commands.ts
+  s_6832e8f142d46c::t_e0109c98c2b3c2 295-309
+sdk/gui/shortcuts.ts
+  s_6832e8f142d46c::t_433e016d937535 83-84,89
+sdk/wren/generated/gui/toolkit/KeySample.ts
+  s_6832e8f142d46c::t_1749417fccd28c 23,40-41
+sdk/gui/internal/widgets/widget.ts
+  s_6832e8f142d46c::t_76db51ef50e870 178-180,2980
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a56c0e6f72e6255a1c8aa7db397d86a80a74f9cd",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

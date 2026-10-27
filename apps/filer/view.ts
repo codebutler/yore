@@ -6,8 +6,8 @@ import {
   Tree,
   Toolbar,
   Box,
-  Button,
-  Icon,
+  Command,
+  ToolbarItem,
   SearchField,
   StatusBar,
   Spacer,
@@ -19,15 +19,13 @@ import {
   DocumentLayout,
   type DocumentAdoptRequest,
   type DocumentTearOffRequest,
-  buttonColor as bgButton,
   accentColor,
   foregroundColor as fg,
   type TreeNode,
-  Style,
   Text,
   Segmented,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
@@ -49,7 +47,6 @@ export interface FilerViewHandle {
   findCountText: Signal<string>;
   findScopeText: Signal<string>;
   statusText: Signal<string>;
-  findButton: Button;
   findField: SearchField;
 }
 
@@ -74,6 +71,13 @@ interface FilerViewOptions {
   onAdoptTab: (request: DocumentAdoptRequest) => void;
   windowHost: (request: DocumentTearOffRequest) => void;
   preview: Box;
+  /** Navigate the current tab's history; the Path bar's own buttons call the
+   *  same functions. */
+  onBack: () => void;
+  onForward: () => void;
+  onUp: () => void;
+  /** Which of back, forward and up the current tab can do right now. */
+  navState: ReadSignal<{ back: boolean; forward: boolean; up: boolean }>;
 }
 
 function toTreeNode(n: TreeNodeData): TreeNode {
@@ -127,35 +131,98 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .bindValue(viewMode)
     .onChange((value) => viewMode.set(value));
 
-  // Find toggle — matches .yore-filer-find-btn (bordered command-button
-  // density, not the chromeless view-toggle segments).
-  const findButton = new Button()
-    .inlineFlex()
-    .justify("center")
-    .flexNone()
-    .minW(0)
-    .padX(6)
-    .padY(1)
-    .border(accentColor(0.3))
-    .background(bgButton())
-    .foreground(fg())
-    .hover(new Style().foreground(fg(0.85)))
-    .tooltip("Find (Ctrl/⌘+F)")
-    .ariaLabel("Find")
-    .child(new Icon("search").w(15).h(15))
-    .onClick(() => findVisible.set(!findVisible.get()));
-
   const pathBarBox = new Box().grow().minW(0);
 
-  // The standard yore-toolbar band (gap/padding/border/tint come from the
-  // widget). items("stretch") is a deliberate override of the toolbar's
-  // centered default — the path bar and mode toggle fill the row height
-  // (the classic .yore-filer-toolbar was a stretch row).
-  const toolbar = new Toolbar()
-    .items("stretch")
-    .child(pathBarBox)
-    .child(modeToggle)
-    .child(findButton);
+  // ── commands ──
+  // Back, Forward and Up reach the same navigation the Path bar's buttons
+  // call. Alt+arrow is not used: Alt chords pass through text fields, where
+  // Alt+Left/Right move by word (the Path field, the find field).
+  const nav = opts.navState;
+  window.addCommand(
+    new Command("filer.back", "Back")
+      .icon("arrow-left")
+      .group("Navigate")
+      .shortcut("mod+[")
+      .bindEnabled(computed(() => nav.get().back))
+      .onRun(() => opts.onBack()),
+  );
+  window.addCommand(
+    new Command("filer.forward", "Forward")
+      .icon("arrow-right")
+      .group("Navigate")
+      .shortcut("mod+]")
+      .bindEnabled(computed(() => nav.get().forward))
+      .onRun(() => opts.onForward()),
+  );
+  window.addCommand(
+    new Command("filer.up", "Enclosing Folder")
+      .icon("arrow-up")
+      .group("Navigate")
+      .shortcut("mod+arrowup")
+      .bindEnabled(computed(() => nav.get().up))
+      .onRun(() => opts.onUp()),
+  );
+  const findCommand = new Command("filer.find", "Find…")
+    .icon("search")
+    .group("Edit")
+    .shortcut("mod+f")
+    .bindChecked(findVisible)
+    .onRun(() => findVisible.set(!findVisible.get()));
+  window.addCommand(findCommand);
+
+  const newTab = new Command("filer.new-tab", "New Tab")
+    .icon("plus")
+    .group("Tabs")
+    .shortcut("mod+t")
+    .onRun(() => opts.onNewTab());
+  window.addCommand(newTab);
+  window.addCommand(
+    new Command("filer.close-tab", "Close Tab")
+      .group("Tabs")
+      .shortcut("mod+w")
+      .bindEnabled(computed(() => opts.activeTab.get() !== null))
+      .onRun(() => {
+        const id = opts.activeTab.get();
+        if (id) opts.onCloseTab(id);
+      }),
+  );
+  // The tab order is the focused group's, which the layout owns.
+  const stepTab = (delta: number) => () => {
+    const ids = documents.focusedTabs();
+    const index = ids.indexOf(opts.activeTab.get() ?? "");
+    if (ids.length > 1 && index >= 0)
+      opts.activeTab.set(ids[(index + delta + ids.length) % ids.length]!);
+  };
+  window.addCommand(
+    new Command("filer.next-tab", "Next Tab").group("Tabs").shortcut("ctrl+tab").onRun(stepTab(1)),
+  );
+  window.addCommand(
+    new Command("filer.previous-tab", "Previous Tab")
+      .group("Tabs")
+      .shortcut("ctrl+shift+tab")
+      .onRun(stepTab(-1)),
+  );
+  const viewCommands: Array<[FilerViewMode, string, string]> = [
+    ["list", "as List", "bulletlist"],
+    ["icons", "as Icons", "grid-2x2"],
+    ["columns", "as Columns", "view-columns"],
+  ];
+  for (const [mode, label, icon] of viewCommands)
+    window.addCommand(
+      new Command(`filer.view-${mode}`, label)
+        .icon(icon)
+        .group("View")
+        .indicator("radio")
+        .bindChecked(computed(() => viewMode.get() === mode))
+        .onRun(() => viewMode.set(mode)),
+    );
+  window.titleCommands([]);
+
+  // The path bar and the view switch are toolbar items; the Find toggle is
+  // its command. The path bar fills the row, as the old toolbar's did.
+  window.addToolbarItem(new ToolbarItem("filer.path", "Path").icon("folder").content(pathBarBox));
+  window.addToolbarItem(new ToolbarItem("filer.view", "View").icon("grid-2x2").content(modeToggle));
+  window.toolbar(["filer.path", "filer.view", "filer.find"], { id: "main" });
 
   // .yore-filer-find-scope / .yore-filer-find-count.
   const findScope = new Text()
@@ -188,19 +255,13 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     findQuery.set("");
   });
 
-  const newTabButton = new Button()
-    .look("tool")
-    .icon("plus")
-    .tooltip("New tab (Ctrl/⌘+T)")
-    .ariaLabel("New tab")
-    .onClick(opts.onNewTab);
   const documents = new DocumentLayout<FilerDocumentTab>({ key: "filer" })
     .bindTabs(opts.tabs)
     .bindActiveTab(opts.activeTab)
     .onClose(opts.onCloseTab)
     .onAdopt(opts.onAdoptTab)
     .onTearOff(opts.windowHost)
-    .trailing(newTabButton)
+    .trailing(newTab.toolButton())
     .grow()
     .minW(0)
     .minH(0);
@@ -237,7 +298,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const status = new Box().child(statusBar);
 
   const root = window;
-  root.fill().minH(0).child(toolbar).child(findBar).child(dock).child(status);
+  root.fill().minH(0).child(findBar).child(dock).child(status);
 
   // Reflect the tree store's initial data + expansion into the widget;
   // filer-window.ts calls `refreshTreeWidget` again on every store change.
@@ -255,7 +316,6 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     findCountText,
     findScopeText,
     statusText,
-    findButton,
     findField,
   };
 }

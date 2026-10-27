@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
-import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -15,19 +14,6 @@ function recordingWindow(renderer: RecordingRenderer, target = "test-window"): W
 
 function descendants(root: WidgetNode): WidgetNode[] {
   return [root, ...root.childNodes.flatMap(descendants)];
-}
-
-function press(id: WidgetNode["id"]): WidgetEvent {
-  return {
-    type: "press",
-    id,
-    button: 0,
-    clientX: 20,
-    clientY: 20,
-    clickCount: 1,
-    bounds: { left: 0, top: 0, right: 200, bottom: 30, width: 200, height: 30 },
-    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-  };
 }
 
 test("Filer mounts one semantic window tree with replaceable content hosts", () => {
@@ -46,6 +32,10 @@ test("Filer mounts one semantic window tree with replaceable content hosts", () 
     onAdoptTab() {},
     windowHost: () => {},
     preview: new Box(),
+    onBack() {},
+    onForward() {},
+    onUp() {},
+    navState: signal({ back: false, forward: false, up: false }),
   });
 
   expect(renderer.mounts).toHaveLength(1);
@@ -54,13 +44,13 @@ test("Filer mounts one semantic window tree with replaceable content hosts", () 
   expect(view.documents.parent).not.toBeNull();
 
   const nodes = descendants(view.root);
-  expect(nodes).toContain(view.pathBarBox);
+  // The path bar host sits in the window's toolbar strip, outside the content tree.
   expect(nodes).toContain(view.documents);
   expect(nodes.some((node) => node.state.semantics.role === "separator")).toBe(true);
   expect(view.tree.parent?.state.layout.padding).toBeUndefined();
 
   expect(view.findVisible.get()).toBe(false);
-  renderer.emit(press(view.findButton.id));
+  view.root.command("filer.find")!.run();
   expect(view.findVisible.get()).toBe(true);
 
   view.dispose();
@@ -88,6 +78,10 @@ test("Filer keeps composed folder glyphs in its tree", () => {
     onAdoptTab() {},
     windowHost: () => {},
     preview: new Box(),
+    onBack() {},
+    onForward() {},
+    onUp() {},
+    navState: signal({ back: false, forward: false, up: false }),
   });
 
   const icon = view.tree.childNodes[0]?.childNodes[1];

@@ -153,6 +153,8 @@ export async function openFiler(
   let switching = false;
   const tabs = signal<readonly FolderTab[]>([]);
   const active = signal<string | null>(null);
+  // What the current tab's history allows, for the Back/Forward/Up commands.
+  const navState = signal({ back: false, forward: false, up: false });
   const current = () => tabs.get().find((tab) => tab.id === active.get()) ?? null;
   const live = () => win?.lifecycle === "mounted";
   const tree = createTreeStore({ onChange: () => refreshTree(), parent: () => win });
@@ -250,6 +252,11 @@ export async function openFiler(
       canGoUp: tab.nav.canGoUp,
     });
     view.pathBarBox.replaceChildren([pathBar]);
+    navState.set({
+      back: tab.nav.canGoBack(),
+      forward: tab.nav.canGoForward(),
+      up: tab.nav.canGoUp(),
+    });
     view.root.title(pathLabel(tab.currentPath));
     win.setIcon(tab.icon.get());
     const state = filerWindowState(win);
@@ -510,6 +517,10 @@ export async function openFiler(
         },
         windowHost,
         preview,
+        onBack: () => void current()?.nav.goBack(),
+        onForward: () => void current()?.nav.goForward(),
+        onUp: () => void current()?.nav.goUp(),
+        navState,
       }),
   );
   win = handle.win;
@@ -557,32 +568,6 @@ export async function openFiler(
   win.onKey((key) => {
     const tab = current();
     if (!tab) return;
-    if ((key.meta || key.ctrl) && !key.alt) {
-      const letter = key.key.toLowerCase();
-      if (!key.shift && letter === "t") {
-        void addCurrentTab();
-        key.consume();
-        return;
-      }
-      if (!key.shift && letter === "w") {
-        closeTab(tab.id);
-        key.consume();
-        return;
-      }
-      if (!key.shift && letter === "f") {
-        view!.findVisible.set(true);
-        key.consume();
-        return;
-      }
-    }
-    if (key.ctrl && key.key === "Tab") {
-      const ids = view!.documents.focusedTabs();
-      const index = ids.indexOf(tab.id);
-      if (ids.length > 1 && index >= 0)
-        active.set(ids[(index + (key.shift ? -1 : 1) + ids.length) % ids.length]!);
-      key.consume();
-      return;
-    }
     if (key.inText) return;
     const selection = tab.folderView?.getSelection();
     const selectedPath = selection?.size ? [...selection][0] : undefined;

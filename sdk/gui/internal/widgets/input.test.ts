@@ -4,7 +4,7 @@ import { Box } from "./box.ts";
 import { Input } from "./input.ts";
 import { TextArea } from "./text-area.ts";
 
-const key = (id: number, value: "Enter" | "Escape", composing: boolean) => ({
+const key = (id: number, value: "Enter" | "Escape", composing: boolean, keyCode = 0) => ({
   type: "key" as const,
   id,
   kind: "down" as const,
@@ -12,6 +12,7 @@ const key = (id: number, value: "Enter" | "Escape", composing: boolean) => ({
   code: value,
   repeat: false,
   composing,
+  keyCode,
   modifiers: { shift: false, alt: false, ctrl: false, meta: false },
 });
 
@@ -29,23 +30,59 @@ test("Input synchronizes native edits before notifying value observers", () => {
   mounted.dispose();
 });
 
-test("Input preserves time, range, numeric bounds, and commit semantics", () => {
+test("Input commits user edits once on Enter or blur, not programmatic values", () => {
   const renderer = new RecordingRenderer();
   const commits: string[] = [];
-  const time = new Input().type("time");
-  const range = new Input()
-    .type("range")
+  const input = new Input().value("before").onCommit((value) => commits.push(value));
+  const mounted = input.mount(renderer, "root");
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  input.value("programmatic");
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual([]);
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  renderer.emit({ type: "input", id: input.id, value: "typed" });
+  renderer.emit(key(input.id, "Enter", false, 229));
+  expect(commits).toEqual([]);
+  renderer.emit(key(input.id, "Enter", false));
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual(["typed"]);
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  renderer.emit({ type: "input", id: input.id, value: "blurred" });
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual(["typed", "blurred"]);
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  input.editValue("manual", 6);
+  renderer.emit(key(input.id, "Enter", false));
+  expect(commits).toEqual(["typed", "blurred", "manual"]);
+  mounted.dispose();
+});
+
+test("Input preserves time and numeric bounds with shared commits", () => {
+  const renderer = new RecordingRenderer();
+  const commits: string[] = [];
+  const time = new Input().type("time").onCommit((value) => commits.push(value));
+  const number = new Input()
+    .type("number")
     .numericBounds({ min: 1, max: 20, step: 2 })
     .onCommit((value) => commits.push(value));
-  const root = new Box().child(time).child(range);
+  const root = new Box().child(time).child(number);
   const mounted = root.mount(renderer, "root");
 
-  renderer.emit({ type: "change", id: range.id, value: "9", checked: null });
+  renderer.emit({ type: "focus", id: time.id, focused: true });
+  renderer.emit({ type: "input", id: time.id, value: "12:30" });
+  renderer.emit({ type: "focus", id: time.id, focused: false });
+  renderer.emit({ type: "focus", id: number.id, focused: true });
+  renderer.emit({ type: "input", id: number.id, value: "9" });
+  renderer.emit(key(number.id, "Enter", false));
 
   expect(time.state.control.inputType).toBe("time");
-  expect(range.state.control).toMatchObject({ inputType: "range", min: 1, max: 20, step: 2 });
-  expect(range.getValue()).toBe("9");
-  expect(commits).toEqual(["9"]);
+  expect(number.state.control).toMatchObject({ inputType: "number", min: 1, max: 20, step: 2 });
+  expect(number.getValue()).toBe("9");
+  expect(commits).toEqual(["12:30", "9"]);
   mounted.dispose();
 });
 
@@ -61,6 +98,8 @@ test("text controls leave composing Enter and Escape to the native input method"
 
     expect(renderer.emit(key(control.id, "Enter", true))).toEqual({ type: "ignored" });
     expect(renderer.emit(key(control.id, "Escape", true))).toEqual({ type: "ignored" });
+    expect(renderer.emit(key(control.id, "Enter", false, 229))).toEqual({ type: "ignored" });
+    expect(renderer.emit(key(control.id, "Escape", false, 229))).toEqual({ type: "ignored" });
     expect(actions).toEqual([]);
 
     expect(renderer.emit(key(control.id, "Enter", false))).toEqual({ type: "consume" });

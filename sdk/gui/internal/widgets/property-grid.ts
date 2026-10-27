@@ -1298,8 +1298,8 @@ export class PropertyGrid extends Widget {
   }
 
   /** The live-preview gesture every text-shaped editor shares: each keystroke
-   *  previews, the change event commits, and Escape puts back the value the
-   *  field had when it took focus and reports `cancel` if anything previewed. */
+   *  previews, Enter (single line) or a changed blur commits, and Escape puts
+   *  back the value at focus and reports `cancel` if anything previewed. */
   #liveEditor<T extends TextControl>(spec: PropertySpec, input: T): T {
     let start = "";
     let previewed = false;
@@ -1339,7 +1339,7 @@ export class PropertyGrid extends Widget {
     });
     // A blank number is not a value: tabbing through a MIXED or empty row
     // must not commit 0. Nor is a field left as it was found — the change
-    // event a restored (Escaped) field raises on blur is not an edit.
+    // blur of a restored (Escaped) field is not an edit.
     input.onCommit((raw) => {
       if (this.#draftKey === spec.key) this.#draftKey = null;
       if (numeric && raw.trim() === "") return;

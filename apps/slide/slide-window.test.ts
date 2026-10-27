@@ -38,7 +38,7 @@ import {
   type SlideEntry,
   type SlideWin,
 } from "./slide-window.ts";
-import type { Menu } from "../../sdk/gui/toolkit.ts";
+import type { EditOperation, Menu } from "../../sdk/gui/toolkit.ts";
 import type { SlideDesignView } from "./slide-design-view.ts";
 import type { SlideStack } from "./slide-types.ts";
 import type { SlideViewHandle } from "./view.ts";
@@ -386,6 +386,7 @@ function recordingAuthor() {
     flush() {},
     own() {},
   };
+  let editOperations: ReadSignal<readonly EditOperation[]> | null = null;
   const author = {
     surface,
     selection,
@@ -397,11 +398,14 @@ function recordingAuthor() {
     onStackResize(fn: (change: ArtboardResize) => void) {
       onResize = fn;
     },
-    answerEditCommands() {},
+    answerEditCommands(operations: ReadSignal<readonly EditOperation[]>) {
+      editOperations = operations;
+    },
   };
   return {
     author: author as unknown as SlideDesignView,
     updates,
+    editOperations: () => editOperations?.get() ?? [],
     resize(change: ArtboardResize) {
       onResize?.(change);
     },
@@ -519,6 +523,34 @@ test("the stack-size handles resize the stack once, on commit, for authors only"
   expect(author.updates.at(-1)!.resizable).toBe(false);
   author.resize({ width: 500, height: 300, phase: "commit" });
   expect([entry.stack.width, entry.stack.height]).toEqual([640, 400]);
+});
+
+test("Undo and Redo come back on the surface once a share stops and the history is read again", async () => {
+  const entry = entryFor(deck(), null as unknown as SlideDesignView);
+  const author = recordingAuthor();
+  let sharing = true;
+  entry.view = { ...entry.view, author: author.author, setSizeReadout() {} } as SlideViewHandle;
+  entry.shareMod = {
+    isSharing: () => sharing,
+    pushLocal: () => {},
+  } as unknown as SlideEntry["shareMod"];
+  const driver = createSlideDriver(chainHost(), entry);
+  await driver.ready;
+  entry.stack = deck();
+  entry.history!.sync();
+  driver.gotoCard(0);
+  sharing = false;
+  author.resize({ width: 320, height: 200, phase: "commit" });
+  entry.history!.commit();
+  expect(author.editOperations()).toContain("undo");
+  // A share starts: the history is off, and Slide's index reads it again
+  // (showSharing → history.refresh()), so the surface stops offering Undo.
+  sharing = true;
+  entry.history!.refresh();
+  expect(author.editOperations()).not.toContain("undo");
+  sharing = false;
+  entry.history!.refresh();
+  expect(author.editOperations()).toContain("undo");
 });
 
 function rows(items: Menu[], label: string): Menu[] {

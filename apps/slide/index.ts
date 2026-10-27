@@ -206,19 +206,26 @@ export function create() {
   }
 
   // ── Collab ────────────────────────────────────────────────────────────────
+  /** The YoreLink command's label follows the share, and so does Undo/Redo:
+   *  the history is off while sharing, so its edit operations are read again. */
+  function showSharing(entry: SlideEntry, on: boolean): void {
+    entry.view.setSharing(on);
+    entry.history?.refresh();
+  }
+
   async function onShareClick(entry: SlideEntry): Promise<void> {
     const mod = await shareModule();
     entry.shareMod = mod as unknown as SlideShareModule;
     if (mod.isSharing(asShareEntry(entry))) {
       await mod.stopSharing(asShareEntry(entry));
-      entry.view.setSharing(false);
+      showSharing(entry, false);
       return;
     }
     const link = await mod.startHost(asShareEntry(entry), {
       onStatus: (s) => onShareStatus(entry, s),
       onStop: () => onShareStopped(entry),
     });
-    entry.view.setSharing(mod.isSharing(asShareEntry(entry)));
+    showSharing(entry, mod.isSharing(asShareEntry(entry)));
     if (link) {
       entry.shareInfo = makeShareInfo({
         app: "slide",
@@ -234,7 +241,7 @@ export function create() {
   // Forward the WHOLE status payload to the chip + info dialog — never
   // destructure-and-rebuild (drops hostDocName/participants).
   function onShareStatus(entry: SlideEntry, s: SlideShareStatus): void {
-    if (entry.shareMod) entry.view.setSharing(entry.shareMod.isSharing(entry));
+    if (entry.shareMod) showSharing(entry, entry.shareMod.isSharing(entry));
     entry.view.setShareStatus(s as Parameters<SlideViewHandle["setShareStatus"]>[0]);
     entry.shareInfo?.update(s);
     if (s.role !== "peer") return;
@@ -248,7 +255,7 @@ export function create() {
   function onShareStopped(entry: SlideEntry): void {
     entry.shareInfo?.close();
     entry.shareInfo = null;
-    entry.view.setSharing(false);
+    showSharing(entry, false);
     entry.view.clearShareStatus();
     entry.view.setBanner(null);
     if (!entry.isPeer) entry.driver?.setAuthorEditable(true);

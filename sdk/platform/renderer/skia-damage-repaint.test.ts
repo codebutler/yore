@@ -286,7 +286,7 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
       .h(37)
       .flexNone()
       .background(Color.rgb(200, 40, 30))
-      .mask("tile.png");
+      .mask(`dpr-tile-${scale}.png`);
     const scroller = new Box()
       .w(130)
       .h(105)

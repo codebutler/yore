@@ -1,0 +1,42 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_b651f3ce5be8bc::t_633c4f06d135ca 143,1264-1269,1271,1273-1278,1282-1295,1298,1304,1306-1310
+  s_b651f3ce5be8bc::t_9001e2cf84522b 160,987-990
+  s_b651f3ce5be8bc::t_47312c4a5a70f2 1272,1300-1303
+  s_b651f3ce5be8bc::t_6e1f06766eb674 2399-2401,2403,2405-2416
+  s_b651f3ce5be8bc::t_8119e4291480ff 2402,2404,2417,2710-2718
+  s_b651f3ce5be8bc::t_f30505d130a6e9 1270,1279-1281,1296-1297,1299,1305
+  s_b651f3ce5be8bc::t_e2585d5e1fa5f2 727-728,973-986,991-1028,1032,1039,1078-1079,1105,1110-1125,1221,1233-1263,1311-1313,1698
+  s_b651f3ce5be8bc::t_4096c913ac6f7c 2719
+sdk/platform/renderer/paint-extent.ts
+  s_b651f3ce5be8bc::t_5a2fa51037bcfc 19-25
+  s_b651f3ce5be8bc::t_5eb0f8b9a4acd2 147-150
+  s_b651f3ce5be8bc::t_35e7b5d07fa2f0 1-18,26-146,151-154
+sdk/platform/renderer/skia-painter.ts
+  s_b651f3ce5be8bc::t_5a2fa51037bcfc 76
+  s_b651f3ce5be8bc::t_c8d3574e4fb863 928-931,937-939,942-950,955-958,1782,1977-1979
+  s_b651f3ce5be8bc::t_3a54da7fb7660c 1980
+sdk/platform/renderer/skia-picture-debug.ts
+  s_b651f3ce5be8bc::t_4cd8d26f261b3b 7,9,16-18,40-42,48-54
+sdk/platform/renderer/skia-damage-repaint.test.ts
+  s_b651f3ce5be8bc::t_1fc2adf8b04123 1-123,129-150
+  s_b651f3ce5be8bc::t_cd552886f8c5a9 124-128
+sdk/platform/renderer/paint-extent.test.ts
+  s_b651f3ce5be8bc::t_b47b962674b058 1-45,47-66
+  s_b651f3ce5be8bc::t_a1bcaf3e818661 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8cbc043b5dafd67f1434c675dcfd00d22fd20bc4",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

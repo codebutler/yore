@@ -64,6 +64,8 @@ try {
     const thumbnails = [...root.querySelectorAll("button")].filter((button) =>
       button.querySelector("canvas"),
     );
+    // The toolbar is the window's slot now: its Show Panel command button
+    // (the list-box glyph) sits directly in the slot's Toolbar.
     const toolbarButton = root.querySelector("button .px-list-box")?.closest("button");
     const toolbar = toolbarButton?.parentElement;
     const rect = (element) => element?.getBoundingClientRect().toJSON() || null;

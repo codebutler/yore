@@ -36,10 +36,14 @@ const MODIFIER_NAMES = new Set(["ctrl", "meta", "alt", "shift", "mod"]);
  *  themselves work. "space" names the space bar. */
 export function parseChord(chord: string): Chord {
   const out: Chord = { key: chord, ctrl: false, meta: false, alt: false, shift: false, mod: false };
-  const parts = chord.toLowerCase().split("+");
+  const lower = chord.toLowerCase();
+  // A trailing "++" ("mod++") is modifiers and then the plus key itself.
+  const plusKey = lower.length > 2 && lower.endsWith("++");
+  const parts = (plusKey ? lower.slice(0, -2) : lower).split("+");
+  if (plusKey) parts.push("+");
   if (parts.length > 1 && parts.slice(0, -1).every((p) => MODIFIER_NAMES.has(p))) {
     for (const p of parts.slice(0, -1)) out[p as "ctrl" | "meta" | "alt" | "shift" | "mod"] = true;
-    out.key = parts[parts.length - 1] || "+"; // trailing "+" ("mod++") is the plus key
+    out.key = parts[parts.length - 1] || "+";
   }
   // The space bar's key is " ", which no chord can be written with (a blank
   // chord is dropped), so it is spelled "space".

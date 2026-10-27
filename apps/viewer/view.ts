@@ -5,8 +5,8 @@
 
 import {
   Button,
-  Toolbar,
-  ToolbarSeparator,
+  Command,
+  ToolbarItem,
   Input,
   Select,
   PdfPages,
@@ -53,6 +53,8 @@ export interface ViewerViewHandlers {
   onToggleSidebar: () => void;
   onPrev: () => void;
   onNext: () => void;
+  onFirst: () => void;
+  onLast: () => void;
   onZoomOut: () => void;
   onZoomIn: () => void;
   onFind: () => void;
@@ -124,15 +126,58 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const loadingVisible = signal(false);
   const pageInputFocused = signal(false);
 
-  // ── Toolbar ──────────────────────────────────────────────────────
-  const sidebarToggle = new Button("Show / hide panel")
-    .look("icon")
-    .iconName("list-box-sharp")
-    .onClick(h.onToggleSidebar);
-  const prevBtn = new Button("Previous page (↑)")
-    .look("icon")
-    .iconName("chevron-up")
-    .onClick(h.onPrev);
+  // ── Commands and the toolbar slot ───────────────────────────────────
+  // Every key the old window handler owned is a chord on a command now, so
+  // each key has one handler. The plain chords (arrows, Home/End, +/-) do
+  // not fire while the page-number field has the focus; the ⌘/Ctrl ones do.
+  const commands = [
+    new Command("viewer.sidebar", "Show Panel")
+      .icon("list-box-sharp")
+      .group("View")
+      .bindChecked(sidebarShown)
+      .onRun(h.onToggleSidebar),
+    new Command("viewer.previous-page", "Previous Page")
+      .icon("chevron-up")
+      .group("Go")
+      .shortcut("arrowleft", "pageup")
+      .onRun(h.onPrev),
+    new Command("viewer.next-page", "Next Page")
+      .icon("chevron-down")
+      .group("Go")
+      .shortcut("arrowright", "pagedown")
+      .onRun(h.onNext),
+    new Command("viewer.first-page", "First Page")
+      .icon("arrow-bar-up")
+      .group("Go")
+      .shortcut("home")
+      .onRun(h.onFirst),
+    new Command("viewer.last-page", "Last Page")
+      .icon("arrow-bar-down")
+      .group("Go")
+      .shortcut("end")
+      .onRun(h.onLast),
+    new Command("viewer.zoom-in", "Zoom In")
+      .icon("plus")
+      .group("View")
+      .shortcut("+", "=", "mod++", "mod+=")
+      .onRun(h.onZoomIn),
+    new Command("viewer.zoom-out", "Zoom Out")
+      .icon("minus")
+      .group("View")
+      .shortcut("-", "mod+-")
+      .onRun(h.onZoomOut),
+    new Command("viewer.find", "Find")
+      .icon("search")
+      .group("View")
+      .shortcut("mod+f")
+      .onRun(h.onFind),
+    new Command("viewer.open", "Open PDF…").group("File").onRun(h.onOpen),
+  ];
+  for (const command of commands) window.addCommand(command);
+  window.titleCommands(["viewer.open"]);
+
+  // The page field with its "of N", and the zoom list, are widgets, so they
+  // are toolbar items.
   const pageInput = new Input()
     .flexNone() // Input defaults to grow(); a Toolbar flex row would stretch it past w(46)
     .w(46)
@@ -149,11 +194,6 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   pageInput.onFocus(() => pageInputFocused.set(true));
   pageInput.onBlur(() => pageInputFocused.set(false));
   const pageTotal = new Text().opacity(0.7).nowrap().bindText(pageTotalText);
-  const nextBtn = new Button("Next page (↓)")
-    .look("icon")
-    .iconName("chevron-down")
-    .onClick(h.onNext);
-  const zoomOutBtn = new Button("Zoom out (−)").look("icon").iconName("minus").onClick(h.onZoomOut);
   const zoomSelect = new Select([])
     .minW(104)
     .tooltip("Zoom")
@@ -161,19 +201,32 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .bindEntries(zoomOptions)
     .bindValue(zoomValue)
     .onChange(h.onZoomChange);
-  const zoomInBtn = new Button("Zoom in (+)").look("icon").iconName("plus").onClick(h.onZoomIn);
-  const findBtn = new Button("Find (Ctrl/⌘+F)").look("icon").iconName("search").onClick(h.onFind);
-
-  const toolbar = new Toolbar().child(sidebarToggle);
-  toolbar.child(new ToolbarSeparator());
-  toolbar.child(prevBtn).child(pageInput).child(pageTotal).child(nextBtn);
-  toolbar.child(new ToolbarSeparator());
-  toolbar
-    .child(zoomOutBtn)
-    .child(zoomSelect)
-    .child(zoomInBtn)
-    .child(new Box().grow())
-    .child(findBtn);
+  window.addToolbarItem(
+    new ToolbarItem("viewer.page", "Page")
+      .icon("file")
+      .content(
+        new Box().flexNone().flexRow().items("center").gap(4).child(pageInput).child(pageTotal),
+      ),
+  );
+  window.addToolbarItem(
+    new ToolbarItem("viewer.zoom", "Zoom").icon("arrows-horizontal").content(zoomSelect),
+  );
+  window.toolbar(
+    [
+      "viewer.sidebar",
+      "separator",
+      "viewer.previous-page",
+      "viewer.page",
+      "viewer.next-page",
+      "separator",
+      "viewer.zoom-out",
+      "viewer.zoom",
+      "viewer.zoom-in",
+      "flexible-space",
+      "viewer.find",
+    ],
+    { id: "main" },
+  );
 
   // ── Sidebar (Pages / Contents / Find) ───────────────────────────────
   const pages = new PdfPages().grow();
@@ -352,7 +405,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .child(new Text().selectable().tabularNums().bindText(statusZoomText));
 
   const root = window;
-  root.fill().minH(0).child(toolbar).child(main).child(status);
+  root.fill().minH(0).child(main).child(status);
 
   return {
     root,

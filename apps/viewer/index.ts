@@ -67,6 +67,8 @@ export function create() {
           onToggleSidebar: () => engine?.toggleSidebar(),
           onPrev: () => engine?.goPrev(),
           onNext: () => engine?.goNext(),
+          onFirst: () => engine?.goFirst(),
+          onLast: () => engine?.goLast(),
           onZoomOut: () => engine?.zoomOut(),
           onZoomIn: () => engine?.zoomIn(),
           onFind: () => engine?.openFind(),

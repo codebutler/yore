@@ -96,3 +96,11 @@ test("space names the space bar, which yields to typing", async () => {
   expect(chordMatches(parseChord("mod+space"), { ...press(false), ctrl: true })).toBe(true);
   expect(formatShortcut("space", "other")).toBe("Space");
 });
+
+test("a trailing ++ is a modifier chord on the plus key", async () => {
+  const { parseChord } = await import("./shortcuts.ts");
+  expect(parseChord("mod++")).toMatchObject({ key: "+", mod: true, shift: false });
+  expect(parseChord("ctrl+shift++")).toMatchObject({ key: "+", ctrl: true, shift: true });
+  expect(parseChord("+")).toMatchObject({ key: "+", mod: false });
+  expect(parseChord("mod+-")).toMatchObject({ key: "-", mod: true });
+});

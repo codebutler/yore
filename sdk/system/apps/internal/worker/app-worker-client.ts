@@ -24,13 +24,17 @@ import { readLocalStorage } from "../../../../platform/storage.ts";
 import { shortcutPlatform } from "../../../../gui/shortcuts.ts";
 import {
   APP_WORKER_DEBUG,
+  APP_WORKER_TRACE_DEBUG,
   wallMs,
+  type FrameMirror,
+  type InputRoundTrace,
   type MainMessage,
   type Unsequenced,
   type WindowRef,
   type WorkerMessage,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import { ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
+import { answerSyncRectRead } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { isMobile, isTouch } from "../../../environment.ts";
 import { messageDialog } from "../../../dialog.ts";
@@ -68,6 +72,9 @@ export interface AppWorkerOptions {
    *  may finish what its context allows, but may not act on the app by
    *  id — that app may be its own replacement by now (§ 7.3). */
   readonly current: () => boolean;
+  /** During HMR the new worker builds against this existing singleton frame.
+   *  Its shadow stays staged until the registry switches generations. */
+  readonly handoffWindow?: Window;
   readonly apps: AppWorkerApps;
   /** The worker died or faulted; the registry kills the app. */
   readonly onDeath: (error: Error) => void;
@@ -83,6 +90,9 @@ export interface AppWorkerStats {
   messagesOut: number;
   bytesIn: number;
   bytesOut: number;
+  /** Messages by kind, each way: which traffic dominates when a count is high. */
+  readonly kindsIn: Record<string, number>;
+  readonly kindsOut: Record<string, number>;
   /** Worker flush → main applied, per patches message, in ms; the last
    *  `SAMPLE_HISTORY` only. */
   readonly hops: number[];
@@ -92,6 +102,10 @@ export interface AppWorkerStats {
    *  ms: the part of a hop spent waiting for main (a frame being drawn, a
    *  long task), as against `apply`. The last `SAMPLE_HISTORY`. */
   readonly queueWaits: number[];
+  /** Flag-gated cross-thread input phases, on one wall clock. */
+  readonly inputTraces: Array<
+    InputRoundTrace & { receivedAt: number; applyStart: number; applyEnd: number }
+  >;
   worstApplyMs: number;
   /** Totals over the app's windows: main `apply` time, split into the
    *  kernel's state application and the renderer's flush behind it. */
@@ -111,6 +125,12 @@ export interface AppWorkerHandle {
   readonly stats: AppWorkerStats;
   /** End the worker at once; pending RPCs reject. Idempotent. */
   terminate(): Promise<void>;
+  /** Stop the retired generation from relaying or changing its old frame. */
+  retireForHandoff(win: Window): void;
+  /** Apply the staged generation under the same frame, all in one task. */
+  activateHandoff(): void;
+  /** Only a singleton frame without an old onClose closure can be adopted. */
+  readonly handoffEligible: boolean;
   readonly alive: boolean;
 }
 
@@ -137,6 +157,8 @@ const registry: Registry = {
         messagesOut: s.messagesOut,
         bytesIn: s.bytesIn,
         bytesOut: s.bytesOut,
+        kindsIn: { ...s.kindsIn },
+        kindsOut: { ...s.kindsOut },
         hops: s.hops.length,
         hopMedianMs: quantile(s.hops, 0.5),
         hopP95Ms: quantile(s.hops, 0.95),
@@ -173,6 +195,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const { app, context } = options;
   const budget = options.budgetMs ?? APP_WORKER_BUDGET_MS;
   const debug = readLocalStorage(APP_WORKER_DEBUG) === "1";
+  const traceEnabled = readLocalStorage(APP_WORKER_TRACE_DEBUG) === "1";
   const dbg = (...values: unknown[]): void => {
     if (debug) console.log("[apps-worker]", wallMs().toFixed(1), app, ...values);
   };
@@ -182,9 +205,12 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     messagesOut: 0,
     bytesIn: 0,
     bytesOut: 0,
+    kindsIn: {},
+    kindsOut: {},
     hops: [],
     eventHops: [],
     queueWaits: [],
+    inputTraces: [],
     worstApplyMs: 0,
     applyMs: 0,
     patchMs: 0,
@@ -197,23 +223,37 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   let seq = 0;
   let death: Error | null = null;
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
-  const sentEvents = new Map<number, number>();
+  const sentEvents = new Map<number, { sent: number; window: WindowRef }>();
   const shadows = new Map<WindowRef, ShadowTree>();
   const shadowsByWindow = new Map<Window, ShadowTree>();
+  type WindowUpdate = Extract<
+    WorkerMessage,
+    { kind: "patches" | "command" | "frame" | "frame-state" | "keymap" }
+  >;
+  const staged = new Map<WindowRef, { updates: WindowUpdate[] }>();
+  const stagedByWindow = new Map<Window, WindowRef>();
+  const stagedBeforeClose = new Set<WindowRef>();
+  let handoffWindow: Window | null = options.handoffWindow ?? null;
+  let handoffEligible = true;
   const beforeClose = new Map<WindowRef, () => void>();
+  let lastRelayed: ShadowTree | null = null;
   let nextRef = 0;
+  let retired = false;
 
   const post = (message: Unsequenced<MainMessage>): number => {
+    if (message.kind !== "events") lastRelayed?.flushPendingEvents();
     const next = ++seq;
     if (!worker) return next;
     const full = { ...message, seq: next } as MainMessage;
     worker.postMessage(full);
     stats.messagesOut++;
+    stats.kindsOut[full.kind] = (stats.kindsOut[full.kind] ?? 0) + 1;
     if (debug) {
       stats.bytesOut += sizeOf(full);
       dbg("main →", full.kind, next);
     }
-    if (full.kind === "event") sentEvents.set(next, wallMs());
+    if (full.kind === "events" || full.kind === "window-key")
+      sentEvents.set(next, { sent: wallMs(), window: full.window });
     return next;
   };
 
@@ -321,13 +361,26 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
 
   const postRoster = (): void => {
     const mounted = context.windows.windows();
-    const refs = mounted.map((w) => shadowsByWindow.get(w)?.ref).filter((r) => r !== undefined);
+    const refOf = (win: Window): WindowRef | undefined =>
+      shadowsByWindow.get(win)?.ref ?? stagedByWindow.get(win);
+    const refs = mounted.map(refOf).filter((ref) => ref !== undefined);
     const front = context.windows.frontmost();
     post({
       kind: "windows",
       windows: refs,
-      frontmost: (front && shadowsByWindow.get(front)?.ref) ?? null,
+      frontmost: (front && refOf(front)) ?? null,
     });
+  };
+
+  const frameMirror = (win: Window): FrameMirror => {
+    const system = windowSystem(win);
+    let frame: ReturnType<Window["frame"]> | null = null;
+    try {
+      frame = win.frame();
+    } catch {
+      frame = null;
+    }
+    return { state: system.frameState(), revision: system.frameStateRevision(), frame };
   };
 
   const windowOf = (ref: unknown): Window => {
@@ -340,6 +393,28 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     "windows.mount": async (manifest, flags) => {
       const plain = manifest as WindowManifest;
       const { hadOnClose } = flags as { hadOnClose: boolean };
+      if (handoffWindow) {
+        const mounted = handoffWindow;
+        if (
+          !plain.singleton ||
+          hadOnClose ||
+          plain.app !== app ||
+          !context.windows.windows().includes(mounted)
+        )
+          throw new Error(`${app}'s HMR handoff requires its live singleton frame`);
+        let ref = stagedByWindow.get(mounted);
+        const fresh = ref === undefined;
+        if (ref === undefined) {
+          ref = ++nextRef;
+          staged.set(ref, { updates: [] });
+          stagedByWindow.set(mounted, ref);
+        }
+        postRoster();
+        return { ref, mirror: frameMirror(mounted), fresh };
+      }
+      // Keep this conservative even after a transient second window closes:
+      // the runtime cannot replay that window's arguments into a replacement.
+      if (!plain.singleton || hadOnClose) handoffEligible = false;
       let fresh = false;
       const mounted = await context.windows.mount({
         ...plain,
@@ -352,7 +427,16 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         setup: (win) => {
           fresh = true;
           const ref = ++nextRef;
-          const shadow = new ShadowTree({ window: win, ref, post: postWithRoster });
+          const shadow = new ShadowTree({
+            window: win,
+            ref,
+            post: postWithRoster,
+            trace: traceEnabled,
+            beforeRelay: (tree) => {
+              if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
+              lastRelayed = tree;
+            },
+          });
           shadows.set(ref, shadow);
           shadowsByWindow.set(win, shadow);
           win.own(() => {
@@ -370,15 +454,22 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       return { ref: shadow.ref, mirror: shadow.frameMirror(), fresh };
     },
     "windows.show": (ref) => {
+      if (staged.has(ref as WindowRef)) return;
       context.windows.show(windowOf(ref));
       postRoster();
     },
     "windows.hide": (ref) => {
+      if (staged.has(ref as WindowRef)) return;
       context.windows.hide(windowOf(ref));
       postRoster();
     },
-    "windows.close": (ref) => context.windows.close(windowOf(ref)),
+    "windows.close": (ref) =>
+      staged.has(ref as WindowRef) ? false : context.windows.close(windowOf(ref)),
     "windows.onBeforeClose": (ref) => {
+      if (staged.has(ref as WindowRef)) {
+        stagedBeforeClose.add(ref as WindowRef);
+        return;
+      }
       const target = windowOf(ref);
       beforeClose.get(ref as WindowRef)?.();
       beforeClose.set(
@@ -389,6 +480,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       );
     },
     "windows.offBeforeClose": (ref) => {
+      stagedBeforeClose.delete(ref as WindowRef);
       beforeClose.get(ref as WindowRef)?.();
       beforeClose.delete(ref as WindowRef);
     },
@@ -415,6 +507,14 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     method: string,
     args: readonly unknown[],
   ): Promise<unknown> => {
+    // The old worker may finish onQuit after the new tree is visible. Its
+    // cleanup may still ask to hide or close its former frame; those calls
+    // must not change the replacement generation's window.
+    if (retired && service === "windows") {
+      if (method === "close") return false;
+      if (["show", "hide", "onBeforeClose", "offBeforeClose"].includes(method)) return;
+      throw new Error(`${app}'s retired worker cannot call windows.${method}`);
+    }
     if (service === "vfs") {
       // Fenced by the process context itself (createProcessVfs).
       const operation = (context.vfs as unknown as Record<string, unknown>)[method];
@@ -439,19 +539,21 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     failed = reject;
   });
 
-  const handle = (message: WorkerMessage): void => {
-    stats.messagesIn++;
-    if (debug) {
-      stats.bytesIn += sizeOf(message);
-      dbg("← worker", message.kind, message.seq);
-    }
+  const applyWindowUpdate = (message: WindowUpdate): void => {
     switch (message.kind) {
       case "patches": {
         const shadow = shadows.get(message.window);
         if (!shadow) return;
-        sample(stats.queueWaits, wallMs() - message.sent);
+        const receivedAt = wallMs();
+        sample(stats.queueWaits, receivedAt - message.sent);
+        const applyStart = wallMs();
         shadow.apply(message.batch, message.controlRevision, message.seq);
-        sample(stats.hops, wallMs() - message.sent);
+        const applyEnd = wallMs();
+        sample(stats.hops, applyEnd - message.sent);
+        if (traceEnabled && message.trace) {
+          stats.inputTraces.push({ ...message.trace, receivedAt, applyStart, applyEnd });
+          if (stats.inputTraces.length > SAMPLE_HISTORY) stats.inputTraces.shift();
+        }
         if (shadow.stats.worstApplyMs > stats.worstApplyMs)
           stats.worstApplyMs = shadow.stats.worstApplyMs;
         stats.applyMs = 0;
@@ -464,9 +566,15 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         }
         return;
       }
-      case "command":
-        shadows.get(message.window)?.applyCommand(message.command);
+      case "command": {
+        const shadow = shadows.get(message.window);
+        if (shadow) shadow.applyCommand(message.command, message.seq, message.sync);
+        else if (message.command.type === "measure" || message.command.type === "measure-layout") {
+          if (message.sync) answerSyncRectRead(message.sync, { type: "none" });
+          else post({ kind: "result", to: message.seq, result: { type: "none" } });
+        }
         return;
+      }
       case "frame":
         shadows.get(message.window)?.applyFrameCommand(message.command);
         return;
@@ -478,6 +586,34 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       }
       case "keymap":
         shadows.get(message.window)?.declareKeymap(message.chords);
+        return;
+    }
+  };
+
+  const handle = (message: WorkerMessage): void => {
+    stats.messagesIn++;
+    stats.kindsIn[message.kind] = (stats.kindsIn[message.kind] ?? 0) + 1;
+    if (debug) {
+      stats.bytesIn += sizeOf(message);
+      dbg("← worker", message.kind, message.seq);
+    }
+    switch (message.kind) {
+      case "patches":
+      case "command":
+      case "frame":
+      case "frame-state":
+      case "keymap":
+        if (
+          staged.has(message.window) &&
+          message.kind === "command" &&
+          (message.command.type === "measure" || message.command.type === "measure-layout")
+        ) {
+          // The staged shadow has no mounted nodes to measure yet. Answer
+          // immediately so a synchronous worker read cannot stall the handoff.
+          if (message.sync) answerSyncRectRead(message.sync, { type: "none" });
+          else post({ kind: "result", to: message.seq, result: { type: "none" } });
+        } else if (staged.has(message.window)) staged.get(message.window)!.updates.push(message);
+        else applyWindowUpdate(message);
         return;
       case "reply": {
         const waiting = pending.get(message.to);
@@ -505,7 +641,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         const sent = sentEvents.get(message.handled);
         if (sent !== undefined) {
           sentEvents.delete(message.handled);
-          sample(stats.eventHops, message.ran[1] - sent);
+          sample(stats.eventHops, message.ran[1] - sent.sent);
+          shadows.get(sent.window)?.workerAck(message.handled);
         }
         return;
       }
@@ -540,6 +677,9 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     failed?.(error);
     void terminateWorker(dying);
     if (registry.handles.get(app) === handleObject) registry.handles.delete(app);
+    staged.clear();
+    stagedByWindow.clear();
+    stagedBeforeClose.clear();
     options.onDeath(error);
   };
 
@@ -607,8 +747,59 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     module: { create: () => instance },
     ready,
     stats,
+    get handoffEligible() {
+      return handoffEligible;
+    },
     get alive() {
       return worker !== null;
+    },
+    retireForHandoff: (win) => {
+      const shadow = shadowsByWindow.get(win);
+      if (!shadow) throw new Error(`${app}'s old shadow is unavailable for HMR`);
+      retired = true;
+      shadow.dispose();
+      shadows.delete(shadow.ref);
+      shadowsByWindow.delete(win);
+      beforeClose.get(shadow.ref)?.();
+      beforeClose.delete(shadow.ref);
+      postRoster();
+    },
+    activateHandoff: () => {
+      const win = handoffWindow;
+      const ref = win ? stagedByWindow.get(win) : undefined;
+      const stage = ref === undefined ? undefined : staged.get(ref);
+      if (!win || ref === undefined || !stage || !stage.updates.some((m) => m.kind === "patches"))
+        throw new Error(`${app}'s new worker has no staged window snapshot`);
+      if (win.lifecycle !== "mounted" || win.isClosed())
+        throw new Error(`${app}'s HMR frame closed before the swap`);
+      const shadow = new ShadowTree({
+        window: win,
+        ref,
+        post: postWithRoster,
+        trace: traceEnabled,
+        beforeRelay: (tree) => {
+          if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
+          lastRelayed = tree;
+        },
+      });
+      shadows.set(ref, shadow);
+      shadowsByWindow.set(win, shadow);
+      win.own(() => {
+        shadows.delete(ref);
+        shadowsByWindow.delete(win);
+        beforeClose.get(ref)?.();
+        beforeClose.delete(ref);
+        postRoster();
+      });
+      staged.delete(ref);
+      stagedByWindow.delete(win);
+      for (const update of stage.updates) applyWindowUpdate(update);
+      if (stagedBeforeClose.delete(ref)) services["windows.onBeforeClose"]?.(ref);
+      // Subsequent mounts are ordinary mounts into the adopted generation.
+      handoffWindow = null;
+      post({ kind: "frame-state", window: ref, mirror: shadow.frameMirror() });
+      registry.handles.set(app, handleObject);
+      postRoster();
     },
     terminate: async () => {
       if (!worker) return;
@@ -619,11 +810,15 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       death ??= new Error(`${app}'s worker was terminated`);
       for (const waiting of pending.values()) waiting.reject(death);
       pending.clear();
+      sentEvents.clear();
       if (registry.handles.get(app) === handleObject) registry.handles.delete(app);
       for (const shadow of shadows.values()) shadow.dispose();
+      staged.clear();
+      stagedByWindow.clear();
+      stagedBeforeClose.clear();
       await terminateWorker(dying);
     },
   };
-  registry.handles.set(app, handleObject);
+  if (!options.handoffWindow) registry.handles.set(app, handleObject);
   return handleObject;
 }

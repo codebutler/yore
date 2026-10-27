@@ -19,7 +19,7 @@ hot?.on("yore:app-update", ({ id, entry, revision }) => {
   setTimeout(() => {
     const entryUrl = `${entry}?yore-hmr-entry=${revision}`;
     void Promise.all([import(/* @vite-ignore */ entryUrl), import("./dev-hmr.ts")])
-      .then(([nextModule, { hotReplaceApp }]) => hotReplaceApp(id, nextModule))
+      .then(([nextModule, { hotReplaceApp }]) => hotReplaceApp(id, nextModule, entryUrl))
       .catch((error) => {
         console.error("[hmr] app replacement failed", error);
         reloadPage();

@@ -35,6 +35,22 @@ import type { WindowKeyInfo } from "../widget-kernel.ts";
 /** Main's handle for one of the app's windows; the worker never holds the Window. */
 export type WindowRef = number;
 
+/** Optional timing envelope for one interactive input round. All clocks are
+ * `wallMs()` and therefore comparable between the page and its worker. */
+export interface InputRoundTrace {
+  readonly round: number;
+  readonly relayAt: number;
+  readonly postedAt: number;
+  readonly workerAt: number;
+  readonly flushAt: number;
+}
+
+/** One relayed event with the route main captured for it. */
+export interface RelayedEvent {
+  readonly event: WidgetEvent;
+  readonly route: readonly RouteEntry[];
+}
+
 /** One node on an event's route, root first: the worker's id and the
  *  attachment generation main mirrored for it (§ 3). */
 export interface RouteEntry {
@@ -89,6 +105,7 @@ export type WorkerMessage =
       readonly controlRevision: number;
       /** When it was posted, on the shared wall clock. */
       readonly sent: number;
+      readonly trace?: InputRoundTrace;
     }
   /** A fire-and-forget renderer command (focus, scroll, clipboard…). */
   | {
@@ -96,6 +113,8 @@ export type WorkerMessage =
       readonly kind: "command";
       readonly window: WindowRef;
       readonly command: RenderCommand;
+      /** Only for a synchronous worker `measure` / `measure-layout` read. */
+      readonly sync?: SharedArrayBuffer;
     }
   /** A window frame command. */
   | {
@@ -177,14 +196,17 @@ export type MainMessage =
       readonly entry: string;
       readonly environment: InitEnvironment;
     }
-  /** An immutable widget event, posted ONCE per kernel dispatch with the
-   *  route main captured (root → target); the worker propagates it (§ 2.2). */
+  /** The immutable widget events main dispatched in one task, each ONCE per
+   *  kernel dispatch with the route main captured (root → target); the worker
+   *  propagates each (§ 2.2), then flushes once. A task's events travel
+   *  together: a viewport's hundreds of visibility entries would otherwise be
+   *  as many flushes, patch batches and acks. */
   | {
       readonly seq: number;
-      readonly kind: "event";
+      readonly kind: "events";
       readonly window: WindowRef;
-      readonly event: WidgetEvent;
-      readonly route: readonly RouteEntry[];
+      readonly events: readonly RelayedEvent[];
+      readonly trace?: Pick<InputRoundTrace, "relayAt" | "postedAt">;
     }
   /** A key the window led, as the Window's own `onKey` hears it. */
   | {
@@ -273,3 +295,5 @@ export function wallMs(): number {
 
 /** The persistent flag that turns on the `[apps-worker]` trace, both threads. */
 export const APP_WORKER_DEBUG = "yore.apps.workerDebug";
+/** Adds in-page input stage marks without the per-message console trace. */
+export const APP_WORKER_TRACE_DEBUG = "yore.apps.workerTraceDebug";

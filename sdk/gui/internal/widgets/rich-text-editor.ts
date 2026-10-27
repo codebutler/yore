@@ -5,6 +5,7 @@ import type { StyledDocument } from "../../styled-document.ts";
 import { fromRichTextBlocks, toRichTextBlocks } from "../document-blocks.ts";
 import type {
   RichTextDocumentSnapshot,
+  RichTextInputSample,
   RichTextTreeNode,
 } from "../../../platform/renderer/rich-text-contract.ts";
 import type {
@@ -167,8 +168,11 @@ export class RichTextEditor extends Widget {
         case "cut":
           if (selection && selection.to > selection.from && this.#editable) {
             const text = this.selectedText();
-            if ((await writeEditClipboard(text)) && this.lifecycle === "mounted")
-              this.replaceRange({ from: selection.from, to: selection.to }, "");
+            if (!(await writeEditClipboard(text)) || this.lifecycle !== "mounted") break;
+            // `replaceRanges`, not `replaceRange`: a shared editing session
+            // refuses the browser-only single-range write.
+            await this.replaceRanges([{ from: selection.from, to: selection.to }], "");
+            this.#reportCommandInput({ inputType: "deleteByCut", data: null, composing: false });
           }
           break;
         case "paste": {
@@ -185,7 +189,9 @@ export class RichTextEditor extends Widget {
           if (verdict === "cancel") break;
           const text =
             typeof verdict === "object" && "insertText" in verdict ? verdict.insertText : clipboard;
-          if (text !== null) await this.pasteText({ from: selection.from, to: selection.to }, text);
+          if (text === null) break;
+          await this.pasteText({ from: selection.from, to: selection.to }, text);
+          this.#reportCommandInput({ inputType: "insertFromPaste", data: text, composing: false });
           break;
         }
       }
@@ -193,6 +199,17 @@ export class RichTextEditor extends Widget {
       console.error(`[edit-commands] ${operation} failed on the rich-text editor`, error);
     }
     textEditsChanged(this);
+  }
+
+  /** The program's input handlers (`onInput`). */
+  readonly #inputHandlers: ((sample: RichTextInputSample) => void)[] = [];
+
+  /** A Cut or Paste the editor ran as a command changed the text: tell the
+   *  program as the keys' edits do, so it records and saves it. The renderer
+   *  reports no input for a command's write (`pasteText`, `replaceRanges`). */
+  #reportCommandInput(sample: RichTextInputSample): void {
+    if (this.lifecycle !== "mounted") return;
+    for (const handler of this.#inputHandlers) handler(sample);
   }
 
   #result(action: RichTextAction): RichTextResult {
@@ -574,6 +591,7 @@ export class RichTextEditor extends Widget {
   onInput(
     handler: (sample: Extract<WidgetEvent, { type: "rich-text-input" }>["sample"]) => void,
   ): this {
+    this.#inputHandlers.push(handler);
     return this.onRichTextInputEvent((event) => handler(event.sample));
   }
 

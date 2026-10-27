@@ -362,3 +362,68 @@ test("Paste as a command asks the paste policy, which can replace or refuse the 
   expect(await pasteCommand(null, (sample) => void empty.push(sample.text))).toEqual([]);
   expect(empty).toEqual([""]);
 });
+
+// Cut and Paste run as commands (a context-menu row, the palette) write through
+// the shared-session-safe range API and report the edit as input, so the
+// program records and saves it as it does the keys' edits. Page's Cut row
+// copied without deleting (the single-range write is refused once a shared
+// session owns the document) and its Paste row was never saved.
+async function editCommand(operation: "cut" | "paste") {
+  const written: string[] = [];
+  const unbind = bindClipboardHost({
+    readText: async () => "pasted",
+    writeText: async (text) => {
+      written.push(text);
+      return true;
+    },
+    readImage: async () => null,
+    writeImage: async () => false,
+  });
+  try {
+    const renderer = new RecordingRenderer();
+    const editor = new RichTextEditor("word-processor");
+    const inputs: unknown[] = [];
+    editor.onInput((sample) => inputs.push(sample));
+    editor.mount(renderer, "page");
+    renderer.emit({
+      type: "rich-text-selection",
+      id: editor.id,
+      selection: { from: 2, to: 4, direction: "forward" },
+    } as never);
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+    });
+    if (operation === "cut")
+      renderer.commandResults.push({ type: "rich-text", result: { type: "string", value: "ta" } });
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string-task", value: Promise.resolve("receipt") },
+    });
+    runEditOperation(editor, operation);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const actions = renderer.commands.flatMap((command) =>
+      command.type === "rich-text" ? [command.action] : [],
+    );
+    return { written, inputs, actions };
+  } finally {
+    unbind();
+  }
+}
+
+test("Cut as a command copies the selection, removes it and reports the input", async () => {
+  const { written, inputs, actions } = await editCommand("cut");
+  expect(written).toEqual(["ta"]);
+  expect(actions).toContainEqual({
+    type: "replace-ranges",
+    ranges: [{ from: 2, to: 4 }],
+    text: "",
+  });
+  expect(actions.some((action) => action.type === "replace-range")).toBe(false);
+  expect(inputs).toEqual([{ inputType: "deleteByCut", data: null, composing: false }]);
+});
+
+test("Paste as a command reports the pasted text as input", async () => {
+  const { inputs } = await editCommand("paste");
+  expect(inputs).toEqual([{ inputType: "insertFromPaste", data: "pasted", composing: false }]);
+});

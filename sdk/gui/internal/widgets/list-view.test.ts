@@ -129,6 +129,8 @@ test("packed keys preserve Unicode and separators", () => {
   expect(list.keyAt(0)).toBe("a:\n🎵");
   expect(list.keyAt(1)).toBe("other");
   expect(() => list.keysPacked(encoder.encode("3:a"))).toThrow("bad length");
+  for (const frame of ["0x10:a0:", "1e1:a0:", " 1:a0:", "+1:a0:", "2:a0:"])
+    expect(() => list.keysPacked(encoder.encode(frame))).toThrow("bad length");
 });
 
 test("building a list of a program's rows inside an effect leaves that effect alone", () => {

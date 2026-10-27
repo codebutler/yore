@@ -20,8 +20,14 @@ let vm: WrenEngine | null = null;
 let nextCall = 0;
 let traceRuns = false;
 let traceBridge = false;
-type BridgeTrace = { calls: Record<string, number>; posts: Record<string, number>; waitMs: number };
+type BridgeTrace = {
+  calls: Record<string, number>;
+  posts: Record<string, number>;
+  waitMs: number;
+  started: number;
+};
 let activeBridge: BridgeTrace | null = null;
+const runningBridges: BridgeTrace[] = [];
 const pending = new Map<
   number,
   {
@@ -134,7 +140,6 @@ scope.onmessage = ({ data }) => {
     return;
   }
   const started = wallMs();
-  const previousBridge = activeBridge;
   let bridge: BridgeTrace | null = null;
   void (async () => {
     try {
@@ -218,7 +223,11 @@ scope.onmessage = ({ data }) => {
       } else {
         if (!vm) throw new Error("wren: worker not initialized");
         await surfaces.ready();
-        if (traceBridge) activeBridge = bridge = { calls: {}, posts: {}, waitMs: 0 };
+        if (traceBridge) {
+          bridge = { calls: {}, posts: {}, waitMs: 0, started: wallMs() };
+          runningBridges.push(bridge);
+          activeBridge = bridge;
+        }
         result = await vm.interpret(data.source, {
           debug: data.debug,
           debugOffset: data.debugOffset,
@@ -234,15 +243,19 @@ scope.onmessage = ({ data }) => {
         ...(traceRuns ? { ran: [started, wallMs()] as [number, number] } : {}),
         ...(bridge ? { bridge: { ...bridge, runMs: wallMs() - started } } : {}),
       });
-      activeBridge = previousBridge;
     } catch (error) {
-      activeBridge = previousBridge;
       scope.postMessage({
         type: "result",
         id: data.id,
         error: errorMessage(error),
         ...(await committedSurfaces()),
       });
+    } finally {
+      if (bridge) {
+        const index = runningBridges.indexOf(bridge);
+        if (index >= 0) runningBridges.splice(index, 1);
+        activeBridge = runningBridges.at(-1) ?? null;
+      }
     }
   })();
 };

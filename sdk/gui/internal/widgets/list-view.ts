@@ -429,7 +429,9 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
    *
    * @example
    * ```wren
-   * var list = ListView.new().onRowNeeded {|e| e.row.child(Text.new(e.key)) }
+   * import "gui/toolkit" for Text
+   * import "gui/lists" for ListView
+   * var list = ListView.new().onRowNeeded {|e| e.row.child(Text.new("%(e.key)")) }
    * list.keys(["ada", "grace"], ["Ada Lovelace", "Grace Hopper"])
    * ``` */
   keys(values: readonly string[], versions?: readonly string[]): this {
@@ -444,32 +446,47 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
    *  strings: `<key length>:<key><version length>:<version>`. The framing
    *  admits any string, including newlines and separators. Wren can join
    *  these frames and send them over its binary binding without stringifying
-   *  a large List as JSON.
+   *  a large List as JSON. This is a stop-gap until the Wren binding layer
+   *  can marshal large string lists cheaply; prefer `keys` for smaller lists.
    *
    * @example
    * ```wren
+   * import "gui/lists" for ListView
+   * var keys = ["a", "b"]
+   * var list = ListView.new()
    * var frames = []
    * for (key in keys) frames.add("%(key.bytes.count):%(key)0:")
    * list.keysPacked(frames.join(""))
    * ``` */
   keysPacked(data: Uint8Array): this {
-    const decoder = new TextDecoder();
+    // Decode the payload once. The frame lengths count UTF-8 bytes, so walk
+    // code points while consuming each part rather than decoding each slice.
+    const decoded = new TextDecoder("utf-8", { fatal: true }).decode(data);
     const values: string[] = [];
     const versions: string[] = [];
     let at = 0;
     const part = (): string => {
+      let length = 0;
       const start = at;
-      while (at < data.length && data[at] !== 58) at++;
-      if (at === data.length || at === start) throw new Error("ListView.keysPacked: bad length");
-      const length = Number(decoder.decode(data.subarray(start, at)));
-      if (!Number.isSafeInteger(length) || length < 0 || at + 1 + length > data.length)
-        throw new Error("ListView.keysPacked: bad length");
+      while (at < decoded.length && decoded.charCodeAt(at) !== 58) {
+        const digit = decoded.charCodeAt(at++) - 48;
+        if (digit < 0 || digit > 9) throw new Error("ListView.keysPacked: bad length");
+        length = length * 10 + digit;
+        if (!Number.isSafeInteger(length)) throw new Error("ListView.keysPacked: bad length");
+      }
+      if (at === decoded.length || at === start) throw new Error("ListView.keysPacked: bad length");
       at++;
-      const text = decoder.decode(data.subarray(at, at + length));
-      at += length;
-      return text;
+      const content = at;
+      let bytes = 0;
+      while (bytes < length && at < decoded.length) {
+        const point = decoded.codePointAt(at)!;
+        bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+        at += point > 0xffff ? 2 : 1;
+      }
+      if (bytes !== length) throw new Error("ListView.keysPacked: bad length");
+      return decoded.slice(content, at);
     };
-    while (at < data.length) {
+    while (at < decoded.length) {
       values.push(part());
       versions.push(part());
     }

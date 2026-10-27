@@ -74,6 +74,7 @@ export type Response =
         posts: Record<string, number>;
         waitMs: number;
         runMs: number;
+        started: number;
       };
     }
   | { type: "result"; id: number; error: string; committed?: number[] }

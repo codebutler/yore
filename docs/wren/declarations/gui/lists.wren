@@ -588,7 +588,8 @@ class ListView is Widget {
   // strings: `<key length>:<key><version length>:<version>`. The framing
   // admits any string, including newlines and separators. Wren can join these
   // frames and send them over its binary binding without stringifying a large
-  // List as JSON.
+  // List as JSON. This is a stop-gap until the Wren binding layer can marshal
+  // large string lists cheaply; prefer `keys` for smaller lists.
   keysPacked(data as Bytes) as ListView
 
   // The rows' items.

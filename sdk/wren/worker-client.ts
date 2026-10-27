@@ -228,6 +228,10 @@ export async function createWorkerVM(
             );
           }
           if ("bridge" in data && data.bridge) {
+            performance.mark(`wren-bridge:${data.id}:worker-start`, {
+              startTime: data.bridge.started - performance.timeOrigin,
+            });
+            performance.mark(`wren-bridge:${data.id}:result`);
             console.log(
               "[wren-bridge]",
               `interpret #${data.id}`,

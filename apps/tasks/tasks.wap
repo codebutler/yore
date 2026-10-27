@@ -212,7 +212,8 @@ forms:
           filterTabs.variant("pill-xs").value("All")
           _store.start()
           _store.onChange { refresh_() }
-          taskList.virtual({"estimateSize": 24, "overscan": 8})
+          // ListViewRow with a checkbox measures 26 px; match its virtual frame.
+          taskList.virtual({"estimateSize": 26, "overscan": 8})
           taskList.onRowNeeded {|request| buildRow_(request) }
           Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})
           Tray.onClick("tasks") {|click| this.show() }
@@ -275,7 +276,7 @@ forms:
           var chunks = []
           var frames = []
           for (task in rows) {
-            var id = task["id"]
+            var id = "%(task["id"])"
             var version = "%(task["text"])|%(task["due"])|%(task["done"])|%(todayKey)"
             frames.add("%(id.bytes.count):%(id)%(version.bytes.count):%(version)")
             // Wren's long List.join copies its growing result repeatedly.
@@ -580,6 +581,7 @@ modules:
             var read = Fiber.new { task = JSON.parse(Files.readText(entry.path)) }
             read.try()
             if (read.error != null || !(task is Map) || !task.containsKey("id")) continue
+            task["id"] = "%(task["id"])"
             fresh[task["id"]] = {"inode": entry.id, "task": task}
           }
           _slots = fresh

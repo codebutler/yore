@@ -18,6 +18,7 @@ const FLAG = "yore.canvas.clockDebug";
 /** A 60 Hz frame is 16.7 ms; anything past this is a stall worth recording. */
 const STALL_MS = 250;
 const KEEP = 200;
+const KEEP_FRAMES = 1000;
 
 interface Stall {
   /** The gap ran from `from` to `at` on the performance clock. */
@@ -46,6 +47,7 @@ export function installFrameClockDebug(): void {
   if (installed || !frameClockDebugEnabled()) return;
   installed = true;
   const stalls: Stall[] = [];
+  const frames: number[] = [];
   // A long task's report can land before OR after the frame that notices the
   // gap, so match in both directions: keep recent tasks for stalls recorded
   // later, and patch stalls already recorded.
@@ -75,6 +77,8 @@ export function installFrameClockDebug(): void {
   const tick = (now: number) => {
     const gapMs = now - previous;
     previous = now;
+    frames.push(now);
+    if (frames.length > KEEP_FRAMES) frames.shift();
     if (gapMs >= STALL_MS) {
       const stall: Stall = {
         from: Math.round(now - gapMs),
@@ -100,8 +104,13 @@ export function installFrameClockDebug(): void {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-  (globalThis as { yoreFrameClock?: { dump(): void; stalls: readonly Stall[] } }).yoreFrameClock = {
+  (
+    globalThis as {
+      yoreFrameClock?: { dump(): void; stalls: readonly Stall[]; frames: readonly number[] };
+    }
+  ).yoreFrameClock = {
     stalls,
+    frames,
     dump: () => console.table(stalls),
   };
   console.info(`[canvas-clock] watching for frame gaps over ${STALL_MS}ms`);

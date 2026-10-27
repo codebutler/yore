@@ -2,12 +2,14 @@
 // including) its Load, returning what each bound row holds — what the
 // designer paints on its canvas in place of the formula.
 
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { GENERATED_BINDINGS } from "../generated/host.ts";
 import { startProgramHost } from "./testing/program-host.ts";
+import { setWindowPresenter } from "../../gui/internal/window-presenter.ts";
 import { previewBoundValues } from "./design-preview.ts";
 import { addControl, blankForm, setBind, setCode, type FormDoc } from "./form-model.ts";
-import { blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
+import { blankProject, parseProject, replaceForm, type ProjectDoc } from "./project-model.ts";
 import { createFakes } from "./testing/fakes.ts";
 import { wireByName } from "./test-wiring.ts";
 
@@ -189,32 +191,68 @@ while (true) {}
     expect(out.values.size).toBe(0);
   });
 
-  test("a formula can use std/ and gui/ bindings: Color and a toolkit widget", async () => {
-    let doc = setBind(form(), "c_label", "text", { formula: "Pure.colour" });
-    doc = setBind(doc, "c_other", "text", { formula: "Pure.widgetText" });
+  test("a formula can use Color (std, answered in the VM)", async () => {
+    const doc = setBind(form(), "c_label", "text", { formula: "Pure.colour" });
     const p = project(doc, [
       {
         name: "Pure",
         code: `import "std/color" for Color
-import "gui/toolkit" for Text
-class Pure {
-  static colour { Color.hex("#336699").toString }
-  static widgetText { Text.new("from a widget").text }
-}
+class Pure { static colour { Color.hex("#336699").toString } }
 `,
       },
     ]);
     const out = await previewBoundValues(p, "Form1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")?.text).toMatch(/336699/i);
-    expect(out.values.get("c_other")).toEqual({ text: "from a widget" });
+  });
+
+  test("a form with a Timer component bound into a row boots (std/timers is faked)", async () => {
+    let doc = form();
+    doc = {
+      ...doc,
+      tray: [
+        { id: "t_timer", kind: "Timer", name: "ticker", props: { interval: 100, enabled: false } },
+      ],
+    } as FormDoc;
+    doc = setBind(doc, "c_label", "text", { formula: "ticker.interval.toString" });
+    const out = await previewBoundValues(project(doc), "Form1", {});
+    expect(out.error).toBeUndefined();
+    expect(out.values.get("c_label")).toBeDefined();
+  });
+
+  // Calc as it ships: the display reads 0; a `pending` that starts as "+"
+  // paints the + key selected.
+  test("Calc: the display previews 0, and a pending + selects the + key", async () => {
+    const calc = parseProject(readFileSync("apps/calc/calc.wap", "utf8"));
+    const out = await previewBoundValues(calc, "CalcForm", {});
+    expect(out.error).toBeUndefined();
+    expect(out.values.get("c_resulttext")).toEqual({ text: "0" });
+    expect(out.values.get("c_keyadd")).toEqual({ selected: false });
+    const pending = {
+      ...calc,
+      modules: calc.modules.map((m) =>
+        m.name === "CalcState"
+          ? {
+              ...m,
+              code: `${m.code}\nCalcState.pendingSignal.set("+")\n`,
+            }
+          : m,
+      ),
+    };
+    expect(pending.modules.find((m) => m.name === "CalcState")!.code).toContain(
+      "pendingSignal.set",
+    );
+    const plus = await previewBoundValues(pending, "CalcForm", {});
+    expect(plus.error).toBeUndefined();
+    expect(plus.values.get("c_keyadd")).toEqual({ selected: true });
+    expect(plus.values.get("c_keysubtract")).toEqual({ selected: false });
   });
 });
 
-// The sandbox fails closed: a system/ or net/ service no fake replaces never
-// reaches its real adapter. The spy stands where the real adapter is called
-// (the generated binding's impl), on the page thread.
-describe("previewBoundValues refuses services nothing fakes", () => {
+// The sandbox fails closed: every generated binding no fake replaces is
+// refused unless it is std/ (stdlib.ts has the rule). Spies stand where the
+// real adapter or service would be reached.
+describe("previewBoundValues refuses everything nothing fakes", () => {
   function spyOnReal(service: string, member: string) {
     const binding = GENERATED_BINDINGS.find((b) => b.desc.name === service)!;
     const impl = binding.impl as Record<string, (...a: unknown[]) => unknown>;
@@ -226,13 +264,12 @@ describe("previewBoundValues refuses services nothing fakes", () => {
     };
     return { calls, restore: () => void (impl[member] = original) };
   }
-  function moduleCalling(line: string) {
+  function moduleCalling(imports: string, line: string) {
     const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
     return project(doc, [
       {
         name: "Data",
-        code: `import "system/appearance" for Appearance
-import "system/screensaver" for Screensaver
+        code: `${imports}
 class Data { static greeting { "hi" } }
 ${line}
 `,
@@ -240,21 +277,19 @@ ${line}
     ]);
   }
 
-  test("Appearance.setAccent at a module's top level errors naming it; the real adapter is not called", async () => {
+  test("Appearance.setAccent at a module's top level: the exact message, the real adapter not called", async () => {
     const spy = spyOnReal("Appearance", "setAccent");
+    const p = moduleCalling(
+      'import "system/appearance" for Appearance',
+      'Appearance.setAccent("blue")',
+    );
     try {
-      const out = await previewBoundValues(
-        moduleCalling('Appearance.setAccent("blue")'),
-        "Form1",
-        {},
-      );
-      expect(out.error).toContain("Appearance.setAccent is not available in a design preview");
+      const out = await previewBoundValues(p, "Form1", {});
+      expect(out.error).toBe("Appearance.setAccent is not available in a design preview");
       expect(out.values.size).toBe(0);
       expect(spy.calls).toEqual([]);
       // The spy is live: without the option the same program reaches it.
-      const host = await startProgramHost(moduleCalling('Appearance.setAccent("blue")'), {
-        startup: { form: "Form1" },
-      });
+      const host = await startProgramHost(p, { startup: { form: "Form1" } });
       await host.dispose();
       expect(spy.calls.length).toBe(1);
     } finally {
@@ -265,12 +300,59 @@ ${line}
   test("Screensaver.lockScreen likewise", async () => {
     const spy = spyOnReal("Screensaver", "lockScreen");
     try {
-      const out = await previewBoundValues(moduleCalling("Screensaver.lockScreen()"), "Form1", {});
-      expect(out.error).toContain("Screensaver.lockScreen is not available in a design preview");
+      const out = await previewBoundValues(
+        moduleCalling('import "system/screensaver" for Screensaver', "Screensaver.lockScreen()"),
+        "Form1",
+        {},
+      );
+      expect(out.error).toBe("Screensaver.lockScreen is not available in a design preview");
       expect(spy.calls).toEqual([]);
     } finally {
       spy.restore();
     }
+  });
+
+  test("a window made and shown in code never reaches the real presenter", async () => {
+    const shown: unknown[] = [];
+    const undo = setWindowPresenter({ present: (...a: unknown[]) => void shown.push(a) });
+    try {
+      const out = await previewBoundValues(
+        moduleCalling('import "gui/toolkit" for Window', 'Window.new().title("Hi").show()'),
+        "Form1",
+        {},
+      );
+      expect(out.error).toBe("Window.new is not available in a design preview");
+      expect(shown).toEqual([]);
+    } finally {
+      undo();
+    }
+  });
+
+  test("printing a document is refused, the real printer untouched", async () => {
+    const spy = spyOnReal("Printer", "print");
+    try {
+      const out = await previewBoundValues(
+        moduleCalling(
+          'import "gui/printer" for Printer, PrintDocument',
+          'var d = PrintDocument.new()\nd.line("x")\nPrinter.print(d)',
+        ),
+        "Form1",
+        {},
+      );
+      expect(out.error).toBe("PrintDocument.new is not available in a design preview");
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("lib/ is refused too (markdown is harmless, but nothing is allowed by default)", async () => {
+    const out = await previewBoundValues(
+      moduleCalling('import "lib/markdown" for Markdown', 'Markdown.toHtml("# x")'),
+      "Form1",
+      {},
+    );
+    expect(out.error).toBe("Markdown.toHtml is not available in a design preview");
   });
 
   test("a service the fakes replace (Files) still works", async () => {

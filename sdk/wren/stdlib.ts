@@ -118,17 +118,29 @@ type VmRefLike = {
   drawing?: DrawingThread | null;
 };
 
-/** `VMHosts.refuseUnfaked`'s rule, by tier and never by service name: a
- *  generated module under `system/` (the machine's services: appearance,
- *  prefs, screensaver, packages, identity, mail, ...) or `net/` (rooms, chat,
- *  sockets, ...) acts on the desktop or the network, so unless an embedder's
- *  fake replaces it, it is refused. `std/` (pure), `gui/` (the toolkit: widgets
- *  only act once a renderer mounts them, colours, fonts, drawing) and `lib/`
- *  (archive, markdown: pure transforms of bytes and text) stay. A new
- *  `system/` or `net/` module is refused with no list to update. */
-function refusedByTier(module: string): boolean {
-  return module.startsWith("system/") || module.startsWith("net/");
+/** `VMHosts.refuseUnfaked`'s rule, deny by default and by tier, never by
+ *  service name: under it a generated binding that no `hosts.bindings` entry
+ *  replaces is refused unless its Wren module is under `std/` (pure: time,
+ *  timers, number formats; no effect outside the calling program) or it is
+ *  in `ALLOWED_UNFAKED`. Everything else acts on the desktop or the network
+ *  (`system/`, `net/`) or opens things on it: windows, popovers, printing,
+ *  shares (`gui/`), and markdown/archive (`lib/`) are refused too, harmless
+ *  as the last two are. A module answered in the VM's own thread
+ *  (`@wren-thread vm`: gui/drawing, std/color, std/font) has no host binding
+ *  and so is not affected. A new module is refused with no list to update.
+ *
+ *  Handle classes need no rule of their own: an instance of a refused
+ *  module's class can only come from one of its (refused) constructors or
+ *  service functions, or be the embedder's own object (a form's controls,
+ *  unmounted in a preview), so their members run only on those. */
+function refusedUnfaked(desc: { readonly module: string; readonly name: string }): boolean {
+  if (desc.module.startsWith("std/")) return false;
+  return !ALLOWED_UNFAKED.has(`${desc.module}:${desc.name}`);
 }
+
+/** The refuse rule's exceptions: `<module>:<Class>` of generated bindings the
+ *  form boot provably needs, each justified. */
+const ALLOWED_UNFAKED: ReadonlySet<string> = new Set<string>([]);
 
 /** The generated classes' host methods for one VM (JSON and binary): every
  *  generated module's adapter, plus the embedder's `hosts`. A host binding
@@ -150,7 +162,7 @@ export async function stdlibBindings(
     (b) => !replaced.has(b.desc),
   );
   const refused = opts.hosts?.refuseUnfaked
-    ? new Set<object>(defaults.filter((b) => refusedByTier(b.desc.module)).map((b) => b.desc))
+    ? new Set<object>(defaults.filter((b) => refusedUnfaked(b.desc)).map((b) => b.desc))
     : null;
   const bindings = bindHost([...defaults, ...own], {
     ...(refused

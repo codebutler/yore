@@ -575,7 +575,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const refused = refusing;
     const body = refused
       ? () => {
-          throw new Error(`${refused.cls}.${wire.slice(wire.indexOf(".") + 1)} ${refused.reason}`);
+          throw new Error(
+            `${refused.cls}.${wire.slice(wire.lastIndexOf(".") + 1)} ${refused.reason}`,
+          );
         }
       : allowed;
     const run = async (raw: Record<string, unknown>, a: Record<string, unknown>) => {

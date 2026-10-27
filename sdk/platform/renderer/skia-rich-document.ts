@@ -1,7 +1,9 @@
+import { awaitRichEditingGeometry, EditingGeometryPending } from "./skia-editing-proxy.ts";
+import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { skiaRichParagraphPlan, type RichParagraphPlacement } from "./skia-rich-plan.ts";
 import type { RichStyleFlow } from "./rich-style-flow.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
-import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
+import { SkiaRichParagraph, type SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
 import { richTextStep } from "./rich-text-words.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
@@ -178,17 +180,103 @@ function release(blocks: readonly Block[], errors: unknown[] = []): void {
 export class SkiaRichDocument {
   readonly #retired = new Error("Rich document layout is retired");
   #disposed = false;
+  readonly #lifetime = new AbortController();
+  #geometryRevision = 0;
+  #composedRevision = 0;
+  #unwatchParagraphs: (() => void)[] = [];
+  #recompose: ((signal: AbortSignal) => Promise<void>) | null = null;
+  #reflow: EditingGeometryPending | null = null;
+  #reflowError: unknown;
+  #watchParagraphs(): void {
+    for (const unwatch of this.#unwatchParagraphs) unwatch();
+    this.#unwatchParagraphs = this.blocks.map(({ paragraph }) =>
+      paragraph.onGeometryReplacement(() => {
+        this.#geometryRevision++;
+      }),
+    );
+  }
+  #ensureGeometry(): void {
+    this.#check();
+    if (this.#reflowError) throw this.#reflowError;
+    if (this.#reflow) throw this.#reflow;
+    if (this.#geometryRevision === this.#composedRevision || !this.#recompose) return;
+    this.#composedRevision = this.#geometryRevision;
+    // A reflow may reshape float neighbours. Keep the old paint alive until
+    // the new placements commit, including when disposal interrupts the work.
+    const retained = this.blocks.map(({ paragraph }) => paragraph.retain());
+    const ready = this.#recompose(this.#lifetime.signal)
+      .then(() => {
+        textMeasureTrace("rich-reflow", { height: this.height });
+      })
+      .catch((error: unknown) => {
+        this.#reflowError = error;
+      })
+      .finally(() => {
+        for (const paragraph of retained) paragraph.dispose();
+        this.#reflow = null;
+        if (this.#disposed) this.#release();
+      });
+    this.#reflow = new EditingGeometryPending(ready);
+    throw this.#reflow;
+  }
+
+  /** Find is a decoration: failed prefetch must never reject document install. */
+  async prepareRanges(
+    selections: readonly RichTextTreeSelection[],
+    signal: AbortSignal,
+  ): Promise<readonly (readonly Rect[])[]> {
+    const result: (readonly Rect[])[] = [];
+    // Each worker reply yields a task. Bound both request construction and
+    // retained replies when Find matches most words in a large paragraph.
+    for (let start = 0; start < selections.length; start += 256) {
+      result.push(
+        ...(await Promise.all(
+          selections.slice(start, start + 256).map(async (selection) => {
+            try {
+              return await awaitRichEditingGeometry(() => this.treeRanges(selection), signal);
+            } catch (error) {
+              if (signal.aborted) throw signal.reason;
+              textMeasureTrace("rich-highlight-unavailable", { error: String(error) });
+              return [];
+            }
+          }),
+        )),
+      );
+    }
+    return result;
+  }
+
+  paintReady(viewport: { top: number; bottom: number }): boolean {
+    return (
+      this.blocks.every(
+        (block) =>
+          block.height === 0 ||
+          block.top > viewport.bottom ||
+          block.top + block.height < viewport.top ||
+          block.paragraph.paintReady,
+      ) &&
+      this.paints.every(
+        (paint) =>
+          paint.kind !== "text" ||
+          paint.top > viewport.bottom ||
+          paint.top + paint.paragraph.height < viewport.top ||
+          paint.paragraph.paintReady,
+      )
+    );
+  }
 
   private constructor(
-    readonly width: number,
-    readonly height: number,
-    private readonly blocks: readonly Block[],
+    public width: number,
+    public height: number,
+    private blocks: readonly Block[],
     private readonly source?: RichDocumentSource,
     readonly missingFamilies: readonly string[] = Object.freeze([]),
-    private readonly paints: readonly RichBoxPaint[] = Object.freeze([]),
+    private paints: readonly RichBoxPaint[] = Object.freeze([]),
     /** The embedded objects' art boxes, in document order. */
-    readonly objects: readonly RichObjectBox[] = Object.freeze([]),
-  ) {}
+    public objects: readonly RichObjectBox[] = Object.freeze([]),
+  ) {
+    this.#watchParagraphs();
+  }
 
   /** Compile an admitted styled tree before allocating shapes. Block placement
    * is supplied by document layout, with ancestry intact; there is no default
@@ -257,6 +345,7 @@ export class SkiaRichDocument {
        * released); `shaped` then holds the new one. */
       reshape: (index: number, bands: readonly WrapBand[]) => Promise<SkiaRichParagraph>,
     ) => Promise<RichArrangement>,
+    cache?: SkiaRichParagraphCache,
   ): Promise<SkiaRichDocument> {
     if (signal.aborted) throw signal.reason;
     if (!Number.isFinite(width) || width < 0) throw new RangeError("Invalid rich document width");
@@ -314,7 +403,7 @@ export class SkiaRichDocument {
     let paints: readonly RichBoxPaint[] = [];
     try {
       for (const plan of captured) {
-        const paragraph = await SkiaRichParagraph.prepare(
+        const paragraph = await (cache ?? SkiaRichParagraph).prepare(
           text,
           plan.source,
           plan.style,
@@ -332,89 +421,132 @@ export class SkiaRichDocument {
         shaped.push({ paragraph, plan });
       }
       if (signal.aborted) throw signal.reason;
-      let tops: number[];
-      let heights: number[];
-      let height: number;
-      let areas: readonly (AreaRect | null)[] = [];
-      let objects: readonly RichObjectBox[] = [];
-      let arranged = 0;
-      if (arrange) {
-        const reshape = async (index: number, bands: readonly WrapBand[]) => {
-          const { plan, paragraph: old } = shaped[index];
-          const paragraph = await SkiaRichParagraph.prepare(
-            text,
-            plan.source,
-            plan.style,
-            boxWidth(plan),
-            plan.color,
-            plan.ranges,
-            paint,
-            signal,
-            plan.whitespace,
-            plan.hardBreaks,
-            plan.backgrounds,
-            bands,
-            plan.outOfFlow,
-          );
-          shaped[index] = { paragraph, plan };
-          old.dispose();
-          return paragraph;
-        };
-        const arrangement = await arrange(shaped, signal, reshape);
-        paints = arrangement.paints;
-        if (signal.aborted) throw signal.reason;
-        if (
-          arrangement.tops.length !== shaped.length ||
-          arrangement.lineBoxes.length !== shaped.length ||
-          ![...arrangement.tops, arrangement.height].every(Number.isFinite)
-        )
-          throw new RangeError("Invalid rich document arrangement");
-        tops = [...arrangement.tops];
-        areas = arrangement.areas ?? [];
-        objects = arrangement.objects ?? [];
-        arranged = Number.isFinite(arrangement.width) ? arrangement.width! : 0;
-        heights = shaped.map(({ paragraph }, index) =>
-          arrangement.lineBoxes[index] ? paragraph.height : 0,
-        );
-        height = arrangement.height;
-      } else {
-        tops = [];
-        heights = [];
-        let top = 0;
-        for (const { paragraph, plan } of shaped) {
-          top += plan.gapBefore;
-          const value = plan.collapseEmpty && !paragraph.offsets.text.length ? 0 : paragraph.height;
-          tops.push(top);
-          heights.push(value);
-          top += value + (plan.gapAfter ?? 0);
+      const compose = async (layoutSignal: AbortSignal) => {
+        let paints: readonly RichBoxPaint[] = [];
+        try {
+          let tops: number[];
+          let heights: number[];
+          let height: number;
+          let areas: readonly (AreaRect | null)[] = [];
+          let objects: readonly RichObjectBox[] = [];
+          let arranged = 0;
+          if (arrange) {
+            const reshape = async (index: number, bands: readonly WrapBand[]) => {
+              const { plan, paragraph: old } = shaped[index];
+              if (old.unavailable) return old;
+              const paragraph = await (cache ?? SkiaRichParagraph).prepare(
+                text,
+                plan.source,
+                plan.style,
+                boxWidth(plan),
+                plan.color,
+                plan.ranges,
+                paint,
+                layoutSignal,
+                plan.whitespace,
+                plan.hardBreaks,
+                plan.backgrounds,
+                bands,
+                plan.outOfFlow,
+              );
+              shaped[index] = { paragraph, plan };
+              old.dispose();
+              return paragraph;
+            };
+            const arrangement = await arrange(shaped, layoutSignal, reshape);
+            paints = arrangement.paints;
+            if (layoutSignal.aborted) throw layoutSignal.reason;
+            if (
+              arrangement.tops.length !== shaped.length ||
+              arrangement.lineBoxes.length !== shaped.length ||
+              ![...arrangement.tops, arrangement.height].every(Number.isFinite)
+            )
+              throw new RangeError("Invalid rich document arrangement");
+            tops = [...arrangement.tops];
+            areas = arrangement.areas ?? [];
+            objects = arrangement.objects ?? [];
+            arranged = Number.isFinite(arrangement.width) ? arrangement.width! : 0;
+            heights = shaped.map(({ paragraph }, index) =>
+              arrangement.lineBoxes[index] ? paragraph.height : 0,
+            );
+            height = arrangement.height;
+          } else {
+            tops = [];
+            heights = [];
+            let top = 0;
+            for (const { paragraph, plan } of shaped) {
+              top += plan.gapBefore;
+              const value =
+                plan.collapseEmpty && !paragraph.offsets.text.length ? 0 : paragraph.height;
+              tops.push(top);
+              heights.push(value);
+              top += value + (plan.gapAfter ?? 0);
+            }
+            height = top;
+          }
+          let contentWidth = Math.max(width, arranged);
+          const blocks = shaped.map(({ paragraph, plan }, index) => {
+            contentWidth = Math.max(
+              contentWidth,
+              plan.insetLeft + Math.max(paragraph.width, boxWidth(plan)) + plan.insetRight,
+            );
+            return {
+              paragraph,
+              left: plan.insetLeft,
+              top: tops[index],
+              end: plan.source.length,
+              height: heights[index],
+              width: boxWidth(plan),
+              area: areas[index] ?? null,
+            };
+          });
+          return {
+            width: contentWidth,
+            height,
+            blocks,
+            paints: Object.freeze([...paints]),
+            objects: Object.freeze([...objects]),
+          };
+        } catch (error) {
+          for (const item of paints) if (item.kind === "text") item.paragraph.dispose();
+          throw error;
         }
-        height = top;
-      }
-      let contentWidth = Math.max(width, arranged);
-      const blocks = shaped.map(({ paragraph, plan }, index) => {
-        contentWidth = Math.max(
-          contentWidth,
-          plan.insetLeft + Math.max(paragraph.width, boxWidth(plan)) + plan.insetRight,
-        );
-        return {
-          paragraph,
-          left: plan.insetLeft,
-          top: tops[index],
-          end: plan.source.length,
-          height: heights[index],
-          width: boxWidth(plan),
-          area: areas[index] ?? null,
-        };
-      });
-      return new SkiaRichDocument(
-        contentWidth,
-        height,
-        blocks,
+      };
+      const initial = await compose(signal);
+      paints = initial.paints;
+      const document = new SkiaRichDocument(
+        initial.width,
+        initial.height,
+        initial.blocks,
         source,
         capturedMissing,
-        Object.freeze([...paints]),
-        Object.freeze([...objects]),
+        initial.paints,
+        initial.objects,
       );
+      document.#recompose = async (layoutSignal) => {
+        const original = [...shaped];
+        try {
+          const next = await compose(layoutSignal);
+          for (const item of document.paints) if (item.kind === "text") item.paragraph.dispose();
+          document.width = next.width;
+          document.height = next.height;
+          document.blocks = next.blocks;
+          document.paints = next.paints;
+          document.objects = next.objects;
+          document.#watchParagraphs();
+        } catch (error) {
+          for (let i = 0; i < shaped.length; i++)
+            if (shaped[i].paragraph !== original[i].paragraph) {
+              shaped[i].paragraph.dispose();
+              shaped[i] = {
+                ...original[i],
+                paragraph: original[i].paragraph.retain(),
+              };
+            }
+          throw error;
+        }
+      };
+      return document;
     } catch (error) {
       const errors: unknown[] = [error];
       for (const item of paints)
@@ -440,6 +572,15 @@ export class SkiaRichDocument {
     }
   }
 
+  assertExportable(): void {
+    this.#check();
+    const index = this.blocks.findIndex(({ paragraph }) => paragraph.unavailable);
+    if (index >= 0)
+      throw new Error(
+        `Cannot export: paragraph ${index + 1} is displayed as an excerpt. The full source is preserved; reduce the paragraph or export its source instead.`,
+      );
+  }
+
   #check(): void {
     if (this.#disposed) throw this.#retired;
   }
@@ -453,7 +594,10 @@ export class SkiaRichDocument {
     for (const block of this.blocks)
       for (let index = 0; index < block.paragraph.lineCount; index++) {
         const line = block.paragraph.lineBox(index);
-        spans.push({ top: block.top + line.top, bottom: block.top + line.bottom });
+        spans.push({
+          top: block.top + line.top,
+          bottom: block.top + line.bottom,
+        });
       }
     for (const object of this.objects)
       spans.push({ top: object.top, bottom: object.top + object.height });
@@ -461,7 +605,7 @@ export class SkiaRichDocument {
   }
 
   #block(position: RichParagraphPosition): Block {
-    this.#check();
+    this.#ensureGeometry();
     const block = Number.isInteger(position.block) ? this.blocks[position.block] : undefined;
     if (!block) throw new RangeError("Rich paragraph position is outside the document");
     block.paragraph.offsets.toDisplay(position.offset);
@@ -541,7 +685,10 @@ export class SkiaRichDocument {
       throw new RangeError("Invalid rich pointer position");
     const index = this.#blockAt(x, y);
     const block = this.blocks[index];
-    return { block: index, offset: block.paragraph.hit(x - block.left, y - block.top, affinity) };
+    return {
+      block: index,
+      offset: block.paragraph.hit(x - block.left, y - block.top, affinity),
+    };
   }
 
   ranges(anchor: RichParagraphPosition, focus: RichParagraphPosition): readonly Rect[] {
@@ -566,7 +713,7 @@ export class SkiaRichDocument {
   }
 
   #treeSource(): RichDocumentSource {
-    this.#check();
+    this.#ensureGeometry();
     if (!this.source) throw new Error("Rich document layout has no tree source");
     return this.source;
   }
@@ -811,6 +958,13 @@ export class SkiaRichDocument {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#lifetime.abort(this.#retired);
+    if (!this.#reflow) this.#release();
+  }
+
+  #release(): void {
+    for (const unwatch of this.#unwatchParagraphs) unwatch();
+    this.#unwatchParagraphs = [];
     const errors: unknown[] = [];
     for (const item of this.paints)
       if (item.kind === "text")

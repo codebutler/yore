@@ -4,14 +4,18 @@ import { storageHost } from "../storage-host.ts";
 import type { WidgetId } from "./types.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
 
-type Outcome = "recorded" | "reused" | "direct" | "allocationFailed";
+type Outcome = "recorded" | "reused" | "damaged" | "direct" | "allocationFailed";
 let enabled: boolean | undefined;
+let verifyDamage = false;
 let caching = true;
 const records = new Map<WidgetId, Record<Outcome, number>>();
 export function installPictureDebug(): void {
   if (enabled !== undefined) return;
   try {
     enabled = storageHost().local.get("yore.skia.pictureDebug") === "1";
+    // Each partial repaint of a cached window raster is checked against a
+    // full one, pixel for pixel, and a difference is logged (#2026).
+    verifyDamage = storageHost().local.get("yore.skia.damageVerify") === "1";
   } catch {
     return;
   }
@@ -33,12 +37,21 @@ export function installPictureDebug(): void {
     },
   };
 }
+export function damageVerifyEnabled(): boolean {
+  return verifyDamage;
+}
 export function pictureCachingEnabled(): boolean {
   return caching;
 }
 export function noteWindowPicture(id: WidgetId, outcome: Outcome): void {
   if (!enabled) return;
-  const counts = records.get(id) ?? { recorded: 0, reused: 0, direct: 0, allocationFailed: 0 };
+  const counts = records.get(id) ?? {
+    recorded: 0,
+    reused: 0,
+    damaged: 0,
+    direct: 0,
+    allocationFailed: 0,
+  };
   counts[outcome]++;
   records.set(id, counts);
 }

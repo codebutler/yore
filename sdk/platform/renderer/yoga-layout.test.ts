@@ -526,3 +526,49 @@ test("content invalidation replaces the JS measurement memo at unchanged constra
     root.dispose();
   }
 });
+
+test("re-applying an unchanged style leaves the tree clean; a changed track list dirties it", () => {
+  // Yoga's track-list setters mark a node dirty whatever they are given, so
+  // a restyle that re-applied a box (a hover, after a containing-size change
+  // the box does not read) once recalculated the whole tree (#2014).
+  const at = (containingWidth: number): LayoutMetrics => ({ ...metrics, containingWidth });
+  const layouts = [
+    { width: { unit: "px" as const, value: 32 }, height: { unit: "px" as const, value: 32 } },
+    {},
+    { mode: "row" as const, wrap: true, grow: 1 },
+    { mode: "grid" as const, columns: 3 },
+  ];
+  for (const layout of layouts) {
+    const root = new YogaLayoutBox(),
+      box = new YogaLayoutBox();
+    try {
+      root.children([box]);
+      root.update(
+        { width: { unit: "px", value: 300 }, height: { unit: "px", value: 300 } },
+        {},
+        at(640),
+      );
+      box.update(layout, {}, at(640));
+      root.calculate();
+      box.update(layout, { background: { token: "accent" } }, at(500));
+      expect({ layout, dirty: root.dirty }).toEqual({ layout, dirty: false });
+    } finally {
+      root.children([]);
+      box.dispose();
+      root.dispose();
+    }
+  }
+  const root = new YogaLayoutBox(),
+    box = new YogaLayoutBox();
+  try {
+    root.children([box]);
+    box.update({ mode: "grid", columns: 2 }, {}, metrics);
+    root.calculate();
+    box.update({ mode: "grid", columns: 3 }, {}, metrics);
+    expect(root.dirty).toBe(true);
+  } finally {
+    root.children([]);
+    box.dispose();
+    root.dispose();
+  }
+});

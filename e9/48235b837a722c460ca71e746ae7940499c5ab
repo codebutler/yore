@@ -1,0 +1,25 @@
+blog/2026-10-26-video-without-a-dom-window.md
+  s_a5d6b504da3798::t_76ab294127b976 106-119
+sdk/platform/renderer/widget-huge-input.test.ts
+  s_a5d6b504da3798::t_6d5d419b845411 9,12,362-363,365-388,390-393,395-428,430-454,456-496,498-499,501-516,519-524,526,528
+  s_a5d6b504da3798::t_d7dd582ce32527 364,394,497,500
+  s_a5d6b504da3798::t_0bed73fcec92d6 389
+sdk/platform/renderer/widget-huge-input-exemptions.ts
+  s_a5d6b504da3798::t_6d5d419b845411 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e948235b837a722c460ca71e746ae7940499c5ab",
+  "prompts": {},
+  "sessions": {
+    "s_a5d6b504da3798": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a45-d34b-7bc0-a564-daec35d32626",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

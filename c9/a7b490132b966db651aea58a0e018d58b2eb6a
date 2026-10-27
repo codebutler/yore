@@ -1,0 +1,30 @@
+docs/repros/dom-rich-capacity-check.mjs
+  s_cf97d94310459e::t_e14bd9c874cb6a 89-105
+sdk/platform/renderer/dom/rich-text-clipboard.test.ts
+  s_cf97d94310459e::t_f6b28fbe1d2bee 33-37
+  s_cf97d94310459e::t_89c7347da35907 1-32,38-52
+sdk/platform/renderer/dom/rich-text-projection.test.ts
+  s_cf97d94310459e::t_89c7347da35907 1,3-29
+  s_cf97d94310459e::t_f6b28fbe1d2bee 2
+sdk/platform/renderer/dom/rich-text-projection.ts
+  s_cf97d94310459e::t_f6b28fbe1d2bee 44
+  s_cf97d94310459e::t_35e3e4e2c59b06 24-43,45-52,140-142
+sdk/platform/renderer/dom/rich-text-clipboard.ts
+  s_cf97d94310459e::t_c9a928284c7dc0 7-17,85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9a7b490132b966db651aea58a0e018d58b2eb6a",
+  "prompts": {},
+  "sessions": {
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

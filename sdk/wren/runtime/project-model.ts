@@ -3,7 +3,7 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   version: 12
+//   version: 13
 //   project:
 //     name: Tip Calculator
 //     description: ""
@@ -92,7 +92,7 @@ import {
 /** The project format. A breaking change to the stored shape changes this
  * number; the parser refuses every other one (it never branches on it).
  * Optional text resources are a compatible spelling of resource bytes. */
-export const PROJECT_VERSION = 12 as const;
+export const PROJECT_VERSION = 13 as const;
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
   "This project was made by a different version of Wrench and can't be opened.";

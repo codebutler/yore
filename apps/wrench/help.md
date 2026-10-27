@@ -211,6 +211,16 @@ selected control — or on the form itself when nothing is selected.
   mobile form size and overrides. Select a control and edit its **Mobile**
   rows in Properties. The mobile canvas is a preview; dragging and resizing
   there do not change the desktop layout.
+- Give a control a look for when it is hovered, pressed, selected or focused:
+  right-click it on the canvas and check a look under **State Looks**. The
+  look gets its own **Hover**, **Pressed**, **Selected** or **Focused** section
+  in Properties. Rows you have not changed are dimmed, which means they follow
+  the control's normal look; set a row to change it only in that state. Choose
+  **State** in the designer toolbar to see the look on the canvas, as if the
+  selected controls were in that state; choose **Normal** to go back. Styles
+  your code sets on the control later (`.hover`, `.selectedStyle`, and so on)
+  merge over the looks you designed here. Uncheck the look in **State Looks**,
+  or right-click one of its rows and choose **Remove … Look**, to take it away.
 - **Font** sets the face, size, bold, italic and underline together: press
   the button at the end of the row. **Options** (ListView, Select) opens a
   box where you type one option per line. **Picture** (Image)

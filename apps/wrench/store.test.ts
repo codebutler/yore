@@ -31,6 +31,73 @@ describe("createWrenchStore", () => {
     expect(store.sections.get()[0]?.specs?.map((spec) => spec.key)).not.toContain("mobile:text");
   });
 
+  test("state looks: add, edit, remove are named undo steps; a multi-selection edits all", () => {
+    let seed = seeded();
+    for (const id of ["c_b", "c_c", "c_d"])
+      seed = addControl(seed, "Button", { rect: { x: 40, y: 100 }, id }).doc;
+    const store = createWrenchStore(seed);
+    const labels = () => store.history.timeline().steps.map((s) => s.label);
+    store.selection.set(["c_a"]);
+    expect(store.hasStateLook("selected")).toBe(false);
+    expect(store.setStateLook("selected", true)).toBeNull();
+    expect(store.hasStateLook("selected")).toBe(true);
+    expect(labels().at(-1)).toBe("Add Selected Look");
+    expect(store.sections.get().some((s) => s.id === "state:selected")).toBe(true);
+    expect(
+      store.editProperty({
+        key: "state:selected:background",
+        value: "accent@0.28",
+        phase: "commit",
+      }),
+    ).toBeNull();
+    expect(labels().at(-1)).toBe("Selected Background → accent@0.28");
+    expect(store.doc.get().controls[0]!.states?.selected?.background).toBe("accent@0.28");
+    const steps = labels().length;
+    expect(store.setStateLook("selected", false)).toBeNull();
+    expect(labels()).toHaveLength(steps + 1);
+    expect(labels().at(-1)).toBe("Remove Selected Look");
+    expect(store.doc.get().controls[0]!.states).toBeUndefined();
+    expect(store.history.undo()).toBe(true);
+    expect(store.hasStateLook("selected")).toBe(true);
+
+    const all = ["c_a", "c_b", "c_c", "c_d"];
+    store.selection.set(all);
+    expect(store.hasStateLook("selected")).toBe(false);
+    expect(store.sections.get().some((s) => s.id === "state:selected")).toBe(false);
+    expect(store.setStateLook("selected", true)).toBeNull();
+    expect(labels().at(-1)).toBe("Add Selected Look");
+    expect(store.hasStateLook("selected")).toBe(true);
+    expect(store.sections.get().some((s) => s.id === "state:selected")).toBe(true);
+    expect(
+      store.editProperty({ key: "state:selected:opacity", value: 0.5, phase: "commit" }),
+    ).toBeNull();
+    expect(labels().at(-1)).toBe("Selected Opacity → 0.5");
+    for (const c of store.doc.get().controls) expect(c.states?.selected?.opacity).toBe(0.5);
+    // One undo step takes back the whole edit, one more the whole add.
+    expect(store.history.undo()).toBe(true);
+    for (const c of store.doc.get().controls) expect(c.states?.selected?.opacity).toBeUndefined();
+    expect(store.history.undo()).toBe(true);
+    expect(store.doc.get().controls.filter((c) => c.states).length).toBe(1);
+    expect(store.history.redo()).toBe(true);
+    expect(store.setStateLook("selected", false)).toBeNull();
+    expect(store.doc.get().controls.every((c) => c.states === undefined)).toBe(true);
+    expect(labels().at(-1)).toBe("Remove Selected Look");
+    expect(store.history.undo()).toBe(true);
+    expect(store.doc.get().controls.every((c) => c.states?.selected)).toBe(true);
+  });
+
+  test("state looks are refused while read-only or running, or with nothing selected", () => {
+    const store = createWrenchStore(seeded());
+    expect(store.setStateLook("hover", true)).toMatch(/Select/);
+    store.selection.set(["c_a"]);
+    store.running.set(true);
+    expect(store.setStateLook("hover", true)).toMatch(/running/);
+    store.running.set(false);
+    store.readOnly.set(true);
+    expect(store.setStateLook("hover", true)).toMatch(/read-only/);
+    expect(store.doc.get().controls[0]!.states).toBeUndefined();
+  });
+
   test("click-to-place creates at the default size, selects it, and returns to the pointer", () => {
     const store = createWrenchStore(blankForm());
     const edits: FormDoc[] = [];

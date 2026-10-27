@@ -4,9 +4,18 @@
 import { describe, expect, onTestFinished, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
-import { addControl, blankForm, setProp } from "./form-model.ts";
+import { addControl, blankForm, setProp, setStateValue } from "./form-model.ts";
 import { buildRunView } from "./run-view.ts";
-import { Button, ListDetail, SplitView, TabbedPane, type Widget } from "../../gui/toolkit.ts";
+import {
+  Button,
+  Color,
+  ListDetail,
+  SplitView,
+  Style,
+  TabbedPane,
+  type Widget,
+} from "../../gui/toolkit.ts";
+import { colorThemeValue } from "../../platform/renderer/color-value.ts";
 
 class LayoutRenderer extends RecordingRenderer {
   readonly rects = new Map<number, { left: number; top: number; width: number; height: number }>();
@@ -377,5 +386,41 @@ describe("run view: containers built in code", () => {
     view.addControl(made("b3", "Button", third), "t", "Two");
     expect(third.parent?.parent).toBe(tabs.panes);
     expect(third.parent?.isVisible()).toBe(false);
+  });
+});
+
+describe("run view state looks", () => {
+  const accent = (opacity: number) => colorThemeValue(Color.parse(`accent@${opacity}`)!);
+
+  function selectedForm() {
+    return setStateValue(flowForm(), "c_btn", "selected", "background", "accent@0.28");
+  }
+
+  test("a control's Selected look is its widget's selected style", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, selectedForm());
+    const button = view.controls.get("c_btn")!.instance.widget;
+    expect(button.state.paint.states?.selected?.background).toEqual(accent(0.28));
+    // Another control, and a state not designed, are untouched.
+    expect(
+      view.controls.get("c_lbl")!.instance.widget.state.paint.states?.selected,
+    ).toBeUndefined();
+    expect(button.state.paint.states?.hover).toBeUndefined();
+    view.dispose();
+  });
+
+  test("a selectedStyle from code merges over the designed look", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, selectedForm());
+    const button = view.controls.get("c_btn")!.instance.widget;
+    button.selectedStyle(new Style().foreground(Color.parse("#112233")!));
+    const selected = button.state.paint.states?.selected;
+    expect(selected?.background).toEqual(accent(0.28));
+    expect(selected?.foreground).toEqual(colorThemeValue(Color.parse("#112233")!));
+    view.dispose();
+  });
+
+  test("a form with no looks builds with no state styles of its own", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, flowForm());
+    expect(view.controls.get("c_lbl")!.instance.widget.state.paint.states).toBeUndefined();
+    view.dispose();
   });
 });

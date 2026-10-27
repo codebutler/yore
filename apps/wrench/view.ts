@@ -164,9 +164,17 @@ import {
   basePropertyKey,
   canOverrideOnMobile,
   eventOfKey,
+  parseStatePropertyKey,
   specsFor,
   unsetDerivedValues,
 } from "./props.ts";
+import {
+  STATE_LABELS,
+  STATE_NAMES,
+  stateDebug,
+  stateField,
+  type StateName,
+} from "../../sdk/wren/runtime/state-looks.ts";
 import {
   buildCodeView,
   type CodeCollaboration,
@@ -223,7 +231,7 @@ import { buildMenuEditor } from "./menu-editor.ts";
 import { menuTree, type MenuNode } from "../../sdk/wren/runtime/menu-model.ts";
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
-import { tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
+import { stateLooksOf, tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
 import {
   REPEATER_GHOST_ROWS,
   REPEATER_ROWS_KEY,
@@ -569,6 +577,22 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  desktop's own mode. Design-time only: a run follows the desktop. */
   const designScheme = signal<"light" | "dark" | null>(null);
   const mobilePreview = signal(false);
+  /** The state the designer shows the selected controls in (null: Normal):
+   *  their state look for it paints on the canvas, as if each were hovered,
+   *  pressed, selected or focused. Design-time only, and per Design tab: a
+   *  different form starts at Normal. */
+  const designState = signal<StateName | null>(null);
+  const setDesignState = (state: StateName | null) => {
+    if (designState.get() === state) return;
+    stateDebug(`picker: ${designState.get() ?? "normal"} -> ${state ?? "normal"}`);
+    designState.set(state);
+  };
+  window.own(
+    effect(() => {
+      project.activeForm.get();
+      untrack(() => setDesignState(null));
+    }),
+  );
 
   // ── Actions (menus, keys and scripting all dispatch these) ───────────────
   // Delete with a cord's label selected unbinds it (F16 § 8.1).
@@ -1246,6 +1270,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindBound(store.bound)
     .onEditFormula((request) => openFormulaPopover(request))
     .onRowContext((key, x, y) => {
+      const stateRow = parseStatePropertyKey(key);
+      if (stateRow) {
+        // A state look's row: put the field back to the control's own, or
+        // take the whole look away (its section has no header buttons).
+        if (store.readOnly.get() || store.running.get() || store.selectedTray.get() !== null)
+          return;
+        const label = STATE_LABELS[stateRow.state];
+        const items = [
+          new Menu(`Reset ${stateField(stateRow.field)?.label ?? stateRow.field}`).onClick(() => {
+            const message = store.editProperty({ key, value: "", phase: "commit" });
+            if (message) opts.onRejected(message);
+          }),
+          new Menu(`Remove ${label} Look`).onClick(() => {
+            const message = store.setStateLook(stateRow.state, false);
+            if (message) opts.onRejected(message);
+          }),
+        ];
+        openContextMenu(x, y, new Menu().replaceItems(items), environment());
+        return;
+      }
       if (
         store.readOnly.get() ||
         store.running.get() ||
@@ -1285,6 +1329,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindSelectedKey(store.propertyKey)
     .onSelect((key) => store.propertyKey.set(key))
     .onEdit((edit) => {
+      // Editing a state look's row shows that state on the canvas.
+      const stateRow = parseStatePropertyKey(edit.key);
+      if (stateRow && edit.phase !== "cancel") setDesignState(stateRow.state);
       // Events ▸ New handler…: ask for the method's name, hand the event to
       // it, and open its stub.
       const event = eventOfKey(edit.key);
@@ -1827,6 +1874,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // Every control built so far, by id: a Label's access key underlines
     // once it is pointed at the control after it in Tab order.
     const built = new Map<string, AnyControlInstance>();
+    /** A control's widget shows the picker's state while the control is
+     *  selected (a design item's own scope ends the effect with the item). */
+    const showPreviewState = (id: string, instance: AnyControlInstance) => {
+      effect(() => {
+        const state = designState.get();
+        instance.previewState(state !== null && form.selection.get().includes(id) ? state : null);
+      });
+    };
     /** A placed UserControl's design image (F15): its surface's controls,
      *  built again whenever the project's UserControls change (each build
      *  handed to `place`), its forwarded properties previewed as Properties
@@ -1872,7 +1927,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             instance.set(key, value);
           stored = new Set(Object.keys(control.props));
           preview?.update(designProps(control));
+          instance.setStates(stateLooksOf(control));
         });
+        showPreviewState(id, instance);
       });
     };
     /** A Repeater's design-time rows, inside its widget (above). */
@@ -1975,6 +2032,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           ))
             instance.set(key, value);
           stored = new Set(Object.keys(control.props));
+          instance.setStates(stateLooksOf(control));
           if (instance.widget instanceof DataTable) {
             const spec = control.table ?? newDataTableSpec();
             instance.widget.columns(
@@ -1998,6 +2056,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           }
           if (placed) untrack(() => registerSlots(control));
         });
+        showPreviewState(item.id, instance);
         if (isSurface && instance.widget instanceof Canvas) {
           const own = untrack(() =>
             project.project.get().userControls.find((u) => u.id === formId),
@@ -3369,6 +3428,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         new ToolbarSeparator(),
         layoutButton(),
         schemeButton(),
+        stateButton(),
       ]);
   }
 
@@ -3387,6 +3447,27 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .bindText(computed(() => `Layout: ${mobilePreview.get() ? "Mobile" : "Desktop"}`))
       .tooltip("Preview mobile layout and overrides; edit values in Properties")
       .menu(new Menu().replaceItems([choice(false), choice(true)]));
+  }
+
+  /** Show the selected controls in one of their states (Hover, Pressed,
+   *  Selected, Focused), to edit its look against the canvas. */
+  function stateButton(): Button {
+    const choice = (state: StateName | null): Menu =>
+      new Menu(state ? STATE_LABELS[state] : "Normal")
+        .indicator("radio")
+        .bindChecked(computed(() => designState.get() === state))
+        .onClick(() => setDesignState(state));
+    return new Button()
+      .look("tool")
+      .dropdown()
+      .bindText(
+        computed(() => {
+          const state = designState.get();
+          return `State: ${state ? STATE_LABELS[state] : "Normal"}`;
+        }),
+      )
+      .tooltip("Show the selected controls in a state, to design its look")
+      .menu(new Menu().replaceItems([choice(null), ...STATE_NAMES.map(choice)]));
   }
 
   /** Preview the forms in light or dark mode, whatever the desktop is in. */
@@ -5091,6 +5172,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       lockRow(),
     ];
   }
+  /** Hover / Pressed / Selected / Focused looks for the selected controls:
+   *  checked while every one has the look; a click adds or removes it for all. */
+  function stateLookRows(): Menu[] {
+    const blocked =
+      store.selected.get().length === 0 || store.running.get() || store.readOnly.get();
+    return STATE_NAMES.map((state) => {
+      const has = store.hasStateLook(state);
+      return new Menu(STATE_LABELS[state])
+        .indicator("check")
+        .checked(has)
+        .enabled(!blocked)
+        .onClick(() => {
+          const message = store.setStateLook(state, !has);
+          if (message) opts.onRejected(message);
+        });
+    });
+  }
   function orderMenuItems(): Menu[] {
     const none = store.selected.get().length === 0;
     return [
@@ -5123,6 +5221,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       menuRow("Wrap in Vertical Box", "wrap-vertical", { disabled: cannotWrap }),
       new Menu().separator(),
       liveMenu("Order", orderMenuItems).icon("wrench-bring-front"),
+      liveMenu("State Looks", stateLookRows),
       ...formatMenuItems(),
       new Menu().separator(),
       menuRow("Tab Order", "tab-order", {

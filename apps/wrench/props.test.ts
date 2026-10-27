@@ -9,6 +9,9 @@ import {
   setBind,
   setProp,
   setMobileOverride,
+  setStateLook,
+  setStateValue,
+  stateLooksOf,
   removeMobileOverride,
   withMobileOverrides,
   serializeForm,
@@ -34,6 +37,9 @@ import {
   traySpecsFor,
   valuesFor,
   mobileKeysFor,
+  sharedStates,
+  statePropertyKey,
+  parseStatePropertyKey,
 } from "./props.ts";
 
 test("a mobile property sits below its base row, persists, and affects only mobile", () => {
@@ -754,5 +760,150 @@ describe("a placed UserControl's defaults are its own", () => {
     // The inner tool Button with a glyph reads 0, not Box's null.
     expect(defaults.gap).toBe(0);
     expect(values.gap).toBe(0);
+  });
+});
+
+describe("state look sections", () => {
+  const withLook = (d: FormDoc, ids: string[], state: "hover" | "selected" = "selected") =>
+    ids.reduce((acc, id) => setStateLook(acc, id, state, true), d);
+  const sectionsOf = (d: FormDoc, ids: string[]) =>
+    sectionsFor(specsFor(BUILTIN_CONTROLS, d, ids), mobileKeysFor(d, ids), sharedStates(d, ids));
+
+  test("keys round-trip and reject unknown states and fields", () => {
+    expect(statePropertyKey("hover", "background")).toBe("state:hover:background");
+    expect(parseStatePropertyKey("state:focus:opacity")).toEqual({
+      state: "focus",
+      field: "opacity",
+    });
+    expect(parseStatePropertyKey("state:nope:opacity")).toBeNull();
+    expect(parseStatePropertyKey("state:hover:nope")).toBeNull();
+    expect(parseStatePropertyKey("text")).toBeNull();
+  });
+
+  test("a look adds a labelled section with the eight rows, before Events", () => {
+    const d = withLook(doc(), ["c_a"]);
+    const sections = sectionsOf(d, ["c_a"]);
+    const ids = sections.map((s) => s.id);
+    expect(ids.indexOf("state:selected")).toBeGreaterThan(ids.indexOf("all"));
+    if (ids.includes("events"))
+      expect(ids.indexOf("state:selected")).toBeLessThan(ids.indexOf("events"));
+    const section = sections.find((s) => s.id === "state:selected")!;
+    expect(section.label).toBe("Selected");
+    expect(section.specs?.map((s) => s.key)).toEqual(
+      [
+        "background",
+        "foreground",
+        "border",
+        "opacity",
+        "weight",
+        "underline",
+        "shadow",
+        "cursor",
+      ].map((f) => `state:selected:${f}`),
+    );
+    expect(section.tools).toBeUndefined();
+    expect(section.content).toBeUndefined();
+    expect(sectionsOf(doc(), ["c_a"]).some((s) => s.id.startsWith("state:"))).toBe(false);
+  });
+
+  test("sections follow STATE_NAMES order", () => {
+    const d = setStateLook(withLook(doc(), ["c_a"], "selected"), "c_a", "hover", true);
+    expect(
+      sectionsOf(d, ["c_a"])
+        .filter((s) => s.id.startsWith("state:"))
+        .map((s) => s.id),
+    ).toEqual(["state:hover", "state:selected"]);
+  });
+
+  test("the Normal value is the default; an unset field reads it", () => {
+    const base = setProp(doc(), "c_a", "background", "#336699");
+    const d = withLook(base, ["c_a"]);
+    const key = "state:selected:background";
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["c_a"])[key]).toBe("#336699");
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["c_a"]).values[key]).toBe("#336699");
+    const defaults = defaultsFor(BUILTIN_CONTROLS, d, ["c_a"]);
+    expect(defaults["state:selected:opacity"]).toBe(1);
+    expect(defaults["state:selected:border"]).toBe("");
+    expect(defaults["state:selected:shadow"]).toBe("");
+    expect(defaults["state:selected:underline"]).toBe(false);
+    expect(defaults["state:selected:cursor"]).toBe("default");
+    expect(defaults["state:selected:weight"]).toBe("normal");
+    const bold = setProp(d, "c_a", "font", "default 14px bold");
+    expect(defaultsFor(BUILTIN_CONTROLS, bold, ["c_a"])["state:selected:weight"]).toBe("bold");
+  });
+
+  test("editing stores the value; clearing removes the field", () => {
+    let d = withLook(doc(), ["c_a"]);
+    d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:background", "accent@0.28");
+    expect(stateLooksOf(controlById(d, "c_a")!).selected).toEqual({ background: "accent@0.28" });
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["c_a"]).values["state:selected:background"]).toBe(
+      "accent@0.28",
+    );
+    d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:opacity", 0.5);
+    d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:underline", true);
+    d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:weight", "bold");
+    expect(stateLooksOf(controlById(d, "c_a")!).selected).toEqual({
+      background: "accent@0.28",
+      opacity: 0.5,
+      underline: true,
+      weight: "bold",
+    });
+    d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:background", "");
+    expect(stateLooksOf(controlById(d, "c_a")!).selected).not.toHaveProperty("background");
+  });
+
+  test("bad values are refused as property errors", () => {
+    const d = withLook(doc(), ["c_a"]);
+    expect(() =>
+      applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:background", "nonsense"),
+    ).toThrow(PropertyEditError);
+    // A commit lands inside the range; a half-typed preview outside it throws.
+    expect(
+      stateLooksOf(
+        controlById(
+          applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:opacity", 3),
+          "c_a",
+        )!,
+      ).selected?.opacity,
+    ).toBe(1);
+    expect(() =>
+      applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:opacity", 3, "preview"),
+    ).toThrow(PropertyEditError);
+    expect(() =>
+      applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:cursor", "wobble"),
+    ).toThrow(PropertyEditError);
+  });
+
+  test("a multi-selection shows only looks every control has, edits all, and mixes", () => {
+    const four = ["c_a", "c_c"];
+    let d = withLook(doc(), four);
+    expect(sectionsOf(d, four).some((s) => s.id === "state:selected")).toBe(true);
+    d = setStateValue(d, "c_a", "selected", "opacity", 0.4);
+    const { mixed } = valuesFor(BUILTIN_CONTROLS, d, four);
+    expect(mixed).toContain("state:selected:opacity");
+    d = applyPropertyEdit(BUILTIN_CONTROLS, d, four, "state:selected:background", "danger");
+    for (const id of four)
+      expect(stateLooksOf(controlById(d, id)!).selected?.background).toBe("danger");
+    const lacking = withLook(doc(), ["c_a"]);
+    expect(sectionsOf(lacking, four).some((s) => s.id.startsWith("state:"))).toBe(false);
+    expect(sharedStates(lacking, four)).toEqual([]);
+    expect(sharedStates(lacking, ["c_a"])).toEqual(["selected"]);
+  });
+
+  test("the signature changes when a look is added", () => {
+    const d = doc();
+    expect(sectionsSignature(withLook(d, ["c_a"]), ["c_a"])).not.toBe(
+      sectionsSignature(d, ["c_a"]),
+    );
+  });
+
+  test("a state row is not a mobile row", () => {
+    const d = withLook(doc(), ["c_a"]);
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["c_a"]).values).not.toHaveProperty(
+      "mobile:state:selected:background",
+    );
+    expect(
+      applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "mobile:state:selected:background", "danger"),
+    ).toBe(d);
   });
 });

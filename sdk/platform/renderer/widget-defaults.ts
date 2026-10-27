@@ -6,6 +6,7 @@ import type {
   PaintRecipe,
   PaintRefinementState,
   PaintState,
+  PreviewState,
   ThemeColor,
   WidgetKind,
   WidgetState,
@@ -1024,8 +1025,18 @@ export function widgetPaintContext(
     firstSibling: relations.firstSibling,
     lastSibling: relations.lastSibling,
     directIconChild: state.paint.recipe === "tool-button" && relations.iconChild,
+    ...PREVIEW_CONTEXT[state.paint.previewState ?? "none"],
   };
 }
+
+/** The flags a forced preview state sets, over what the renderer observed. */
+const PREVIEW_CONTEXT: Record<PreviewState | "none", WidgetPaintContext> = {
+  none: {},
+  hover: { hovered: true },
+  pressed: { hovered: true, pressed: true },
+  selected: { selected: true, semanticSelected: true },
+  focus: { focused: true, focusVisible: true },
+};
 
 // An explicitly cleared authored field reveals the recipe beneath it, just as
 // removing an inline declaration does in the DOM renderer.

@@ -41,6 +41,11 @@ import {
   setFormHandler,
   setHandler,
   changedProps,
+  setStateLook,
+  setStateValue,
+  stateLooksOf,
+  withMobileOverrides,
+  setMobileOverride,
 } from "./form-model.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import { readYaml, writeYaml } from "./project-yaml.ts";
@@ -172,6 +177,27 @@ describe("blankForm / parse / serialize", () => {
       foreground: "accent",
     });
     expect(parseForm(serializeForm(doc))).toEqual(doc);
+  });
+
+  test("an adaptive colour's opacity is an `opacity` key in the file, for props and the form", () => {
+    const doc = setFormProp(
+      setProp(twoControls(), "c_b", "background", "#336699/#88aadd@0.5"),
+      "backColor",
+      "#336699/#88aadd@0.25",
+    );
+    const record = readFile(serializeForm(doc));
+    expect(record.controls[1].props.background).toEqual({
+      light: "#336699",
+      dark: "#88aadd",
+      opacity: 0.5,
+    });
+    expect(record.form.backColor).toEqual({ light: "#336699", dark: "#88aadd", opacity: 0.25 });
+    expect(parseForm(serializeForm(doc))).toEqual(doc);
+    // A bad opacity is a bad colour: the default.
+    const bad = parseForm(
+      writeYaml({ form: { backColor: { light: "#336699", dark: "#88AADD", opacity: 3 } } }),
+    );
+    expect(bad.form.backColor).toBeNull();
   });
 
   test("a form's Text left out is its name; a Text that differs is written", () => {
@@ -1074,5 +1100,153 @@ describe("derived rows are saved against their own default (Button padding)", ()
     const tool = button({ look: "tool", iconName: "play", padX: 0 });
     expect(changedProps(controlById(tool, "b1")!)).not.toHaveProperty("padX");
     expect(padX(parseForm(serializeForm(tool)))).toBe(0);
+  });
+});
+
+describe("state looks (the `states` map)", () => {
+  /** The two-control form with `states` (YAML text) written on c_a, parsed. */
+  const withStates = (states: string): FormDoc => {
+    const record = readFile(serializeForm(twoControls())) as Record<string, unknown> & {
+      controls: Array<Record<string, unknown>>;
+    };
+    record.controls[0]!.states = readFile(states);
+    return parseFormRecord(record);
+  };
+
+  test("parse → serialize round-trips, states in state order and fields sorted", () => {
+    const doc = withStates(
+      "selected:\n  background: accent@0.28\nhover:\n  underline: true\n  foreground: accent",
+    );
+    expect(controlById(doc, "c_a")!.states).toEqual({
+      hover: { foreground: "accent", underline: true },
+      selected: { background: "accent@0.28" },
+    });
+    const text = serializeForm(doc);
+    expect(text.indexOf("hover:")).toBeLessThan(text.indexOf("selected:"));
+    expect(text.indexOf("foreground: accent")).toBeLessThan(text.indexOf("underline: true"));
+    expect(parseForm(text)).toEqual(doc);
+    expect(serializeForm(parseForm(text))).toBe(text);
+  });
+
+  test("every field kind round-trips; an adaptive colour is a { light, dark } map in the file", () => {
+    let doc = twoControls();
+    const set = (field: string, value: string | number | boolean) => {
+      doc = setStateValue(doc, "c_a", "pressed", field, value);
+    };
+    set("background", "#336699/#88aadd");
+    set("border", "accent");
+    set("shadow", "accent@0.5");
+    set("opacity", 0.55);
+    set("weight", "bold");
+    set("underline", true);
+    set("cursor", "pointer");
+    const text = serializeForm(doc);
+    expect(text).toContain("light:");
+    expect(text).toContain("dark:");
+    expect(text).not.toContain("#336699/");
+    expect(parseForm(text)).toEqual(doc);
+  });
+
+  test("an unknown state or field, or a wrong-typed value, is a parse error naming it", () => {
+    const bad = (states: string, what: string) =>
+      expect(() => withStates(states)).toThrow(new RegExp(what.replace(/\./g, "\\.")));
+    bad("disabled:\n  opacity: 0.5", "states.disabled");
+    bad("hover:\n  sparkle: true", "states.hover.sparkle");
+    bad("hover:\n  opacity: x", "states.hover.opacity");
+    bad("hover:\n  opacity: 2", "states.hover.opacity");
+    bad("hover:\n  weight: heavy", "states.hover.weight");
+    bad("hover:\n  underline: 1", "states.hover.underline");
+    bad("hover:\n  cursor: spinning", "states.hover.cursor");
+    bad("hover: 3", "states.hover");
+  });
+
+  test("a bad colour drops that field and the file still opens; a null value is ignored", () => {
+    const doc = withStates(
+      "hover:\n  background: not-a-colour\n  foreground: accent\n  border: null\nfocus:\n  shadow: 7\n  cursor: null",
+    );
+    // Focus lost its only field but is still a look (an empty one).
+    expect(controlById(doc, "c_a")!.states).toEqual({ hover: { foreground: "accent" }, focus: {} });
+  });
+
+  test("setStateLook / setStateValue refuse what the file would refuse", () => {
+    const doc = twoControls();
+    expect(() => setStateValue(doc, "c_a", "hover", "sparkle", 1)).toThrow(/sparkle/);
+    expect(() => setStateValue(doc, "c_a", "disabled" as never, "opacity", 1)).toThrow(/disabled/);
+    expect(() => setStateLook(doc, "c_a", "disabled" as never, true)).toThrow(/disabled/);
+    expect(() => setStateValue(doc, "c_a", "hover", "opacity", 7)).toThrow(/Opacity/);
+    expect(() => setStateValue(doc, "c_a", "hover", "weight", "heavy")).toThrow(/Weight/);
+    expect(() => setStateValue(doc, "c_a", "hover", "background", "not-a-colour")).toThrow(
+      /Background/,
+    );
+    expect(() => setStateValue(doc, "c_a", "hover", "underline", "yes")).toThrow(/Underline/);
+    const ok = setStateValue(doc, "c_a", "hover", "background", "#336699/#88aadd");
+    expect(stateLooksOf(controlById(ok, "c_a")!).hover).toEqual({ background: "#336699/#88aadd" });
+    expect(parseForm(serializeForm(ok))).toEqual(ok);
+    expect(
+      stateLooksOf(controlById(setStateValue(ok, "c_a", "hover", "background", undefined), "c_a")!),
+    ).toEqual({ hover: {} });
+  });
+
+  test("a look left empty after parsing is kept: it exists once added", () => {
+    const doc = withStates("hover:\n  background: not-a-colour\nfocus:\n  opacity: null");
+    expect(controlById(doc, "c_a")!.states).toEqual({ hover: {}, focus: {} });
+  });
+
+  test("an empty look is written as `{}` and survives save → reopen", () => {
+    const added = setStateLook(twoControls(), "c_a", "hover", true);
+    const text = serializeForm(added);
+    expect(text).toContain("states:");
+    expect(text).toMatch(/hover: \{\}/);
+    const reopened = parseForm(text);
+    expect(controlById(reopened, "c_a")!.states).toEqual({ hover: {} });
+    expect(reopened).toEqual(added);
+    expect(serializeForm(reopened)).toBe(text);
+    expect(serializeForm(twoControls())).not.toContain("states");
+    expect(controlById(withStates("hover: {}"), "c_a")!.states).toEqual({ hover: {} });
+  });
+
+  test("an adaptive colour keeps its opacity through the file", () => {
+    let doc = twoControls();
+    doc = setStateValue(doc, "c_a", "hover", "background", "#336699/#88aadd@0.5");
+    doc = setStateValue(doc, "c_a", "hover", "border", "#336699/#88aadd");
+    const text = serializeForm(doc);
+    expect(text).toContain("opacity: 0.5");
+    expect(text.match(/opacity:/g)!.length).toBe(1);
+    const back = parseForm(text);
+    expect(controlById(back, "c_a")!.states).toEqual(controlById(doc, "c_a")!.states);
+    expect(back).toEqual(doc);
+  });
+
+  test("withMobileOverrides passes states through untouched", () => {
+    let doc = setStateValue(twoControls(), "c_a", "hover", "foreground", "accent");
+    doc = setMobileOverride(doc, "c_a", "width", 99);
+    const mobile = withMobileOverrides(doc);
+    expect(controlById(mobile, "c_a")!.width).toBe(99);
+    expect(controlById(mobile, "c_a")!.states).toBe(controlById(doc, "c_a")!.states);
+  });
+
+  test("setStateLook adds and removes a look; setStateValue adds, edits and removes a field", () => {
+    const base = twoControls();
+    const on = setStateLook(base, "c_a", "hover", true);
+    expect(stateLooksOf(controlById(on, "c_a")!)).toEqual({ hover: {} });
+    expect(setStateLook(on, "c_a", "hover", true)).toBe(on);
+    expect(controlById(on, "c_b")).toBe(controlById(base, "c_b"));
+    const set = setStateValue(on, "c_a", "hover", "opacity", 0.5);
+    expect(stateLooksOf(controlById(set, "c_a")!)).toEqual({ hover: { opacity: 0.5 } });
+    expect(setStateValue(set, "c_a", "hover", "opacity", 0.5)).toBe(set);
+    const edited = setStateValue(set, "c_a", "hover", "opacity", 0.75);
+    expect(stateLooksOf(controlById(edited, "c_a")!)).toEqual({ hover: { opacity: 0.75 } });
+    const cleared = setStateValue(edited, "c_a", "hover", "opacity", undefined);
+    expect(stateLooksOf(controlById(cleared, "c_a")!)).toEqual({ hover: {} });
+    expect(setStateValue(cleared, "c_a", "hover", "opacity", undefined)).toBe(cleared);
+    // A field set on a state with no look adds the look.
+    const implicit = setStateValue(base, "c_a", "selected", "underline", true);
+    expect(stateLooksOf(controlById(implicit, "c_a")!)).toEqual({ selected: { underline: true } });
+    // Removing the last look leaves the control without a `states` key.
+    const off = setStateLook(on, "c_a", "hover", false);
+    expect(controlById(off, "c_a")).toEqual(controlById(base, "c_a"));
+    expect("states" in controlById(off, "c_a")!).toBe(false);
+    expect(setStateLook(off, "c_a", "hover", false)).toBe(off);
+    expect(stateLooksOf(controlById(base, "c_a")!)).toEqual({});
   });
 });

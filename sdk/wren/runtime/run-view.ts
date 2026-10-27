@@ -42,6 +42,7 @@ import {
   flowOfControl,
   parentMap,
   slotNames,
+  stateLooksOf,
   type ControlSpec,
   type FormDoc,
   type Rect,
@@ -408,6 +409,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       group: `wrench-${doc.form.name}-${parent ?? "form"}`,
       controlId: spec.id,
     });
+    instance.setStates(stateLooksOf(spec));
     const control: RunControl = {
       spec,
       instance,

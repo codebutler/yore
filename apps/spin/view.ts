@@ -21,7 +21,6 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import {
   Menu,
   Box,
-  Icon,
   Input,
   TextArea,
   Select,
@@ -33,7 +32,6 @@ import {
   dockLayout,
   dockSplit,
   dockTabs,
-  Toolbar,
   WebView,
   Tree,
   Badge,
@@ -50,6 +48,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { DocumentLayout, type DocumentLayoutTab } from "../../sdk/gui/document-layout.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
@@ -338,9 +337,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .child(code('Req.query("…")'))
     .child(new Text().style("inline").text(" / "))
     .child(code('Req.post("…")'))
-    .child(new Text().style("inline").text(". Persistence (toolbar above) decides whether "))
+    .child(new Text().style("inline").text(". The preview runs in a sandbox, so "))
     .child(code("Store.set"))
-    .child(new Text().style("inline").text(" writes hit the real store."));
+    .child(new Text().style("inline").text(" writes stay in the Store tab."));
   const requestPane = devViewBox()
     .child(reqRow("Method", reqMethod))
     .child(reqRow("Path", reqPath))
@@ -447,25 +446,42 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     }
   });
 
-  // ── Toolbar ─────────────────────────────────────────────────────────
+  // ── Commands and the toolbar slot ───────────────────────────────────
+  // Delete / F2 / Enter on the focused tree stay in `tree.onKeys` above: they
+  // act on the tree's selection, not the window.
   const publishingSig = signal(false);
-  // Standard toolbar button (ToolButton = the shared .yore-toolbar-btn face).
-  const publishBtn = new Button()
-    .look("tool")
-    .tooltip("Publish to the live site")
-    .bindEnabled(computed(() => !publishingSig.get()))
-    .child(new Icon("upload"))
-    .child(new Text().style("inline").size(12).letterSpacing(0.02).text("Publish"))
-    .onClick(() => void publishSite());
-  const toolBtn = (icon: string, tip: string, onClick: () => void) =>
-    new Button().look("tool").icon(icon).tooltip(tip).onClick(onClick);
-  const toolbar = new Toolbar()
-    .flexNone()
-    .child(toolBtn("plus", "New page", () => void newPage(targetDir())))
-    .child(toolBtn("folder", "New folder", () => void newFolder(targetDir())))
-    .child(new Spacer())
-    .child(publishBtn)
-    .child(toolBtn("external-link", "Open in Surf", () => void viewInSurf()));
+  const win = cx.window;
+  win.addCommand(
+    new Command("spin.new-page", "New Page")
+      .icon("plus")
+      .group("Pages")
+      .onRun(() => void newPage(targetDir())),
+  );
+  win.addCommand(
+    new Command("spin.new-folder", "New Folder")
+      .icon("folder")
+      .group("Pages")
+      .onRun(() => void newFolder(targetDir())),
+  );
+  win.addCommand(
+    new Command("spin.publish", "Publish")
+      .icon("upload")
+      .group("Site")
+      .tooltip("Publish to the live site")
+      .bindEnabled(computed(() => !publishingSig.get()))
+      .onRun(() => void publishSite()),
+  );
+  win.addCommand(
+    new Command("spin.open-in-surf", "Open in Surf")
+      .icon("external-link")
+      .group("Site")
+      .onRun(() => void viewInSurf()),
+  );
+  win.titleCommands([]);
+  win.toolbar(
+    ["spin.new-page", "spin.new-folder", "flexible-space", "spin.publish", "spin.open-in-surf"],
+    { id: "main" },
+  );
 
   // ── Statusbar ───────────────────────────────────────────────────────
   const dock = new DockLayout({ persistKey: "spin.dock", defaultLayout: SPIN_DOCK_LAYOUT })
@@ -494,7 +510,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   // ── Assembly ────────────────────────────────────────────────────────
   const root = cx.window;
-  root.fill().minW(360).minH(240).child(toolbar).child(dock).child(status);
+  root.fill().minW(360).minH(240).child(dock).child(status);
 
   // previewStore mutations (render.js's overlay writes during a render, the
   // Store tab's edit/delete/clear/reseed) fire here. Coalesce into one

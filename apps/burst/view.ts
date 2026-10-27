@@ -280,6 +280,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   // window's history answers Undo and Redo elsewhere. Both are the same
   // history, and an Edit command goes to exactly one of them.
   canvas
+    .takeFocusOnPress()
     .bindEditOperations(
       computed(() => {
         const operations: EditOperation[] = [];
@@ -353,6 +354,17 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   // View has the same list).
   const statusbar = new StatusBar().items("center").child(status).child(coords);
   statusbar.child(shareStatus).child(dock.panelsButton());
+
+  // Select All also works with the focus in a docked panel or the banner
+  // (the Layers list, a Properties field's neighbours): they only route the
+  // command — neither becomes a Tab stop — and the canvas, nearest the focus
+  // when it has it, answers with its own.
+  for (const around of [banner, dock])
+    around
+      .bindEditOperations(computed(() => (editable.get() ? ["select-all" as const] : [])))
+      .onEditCommand((operation) => {
+        if (editable.get() && operation === "select-all") opts.onSelectAll();
+      });
 
   const root = window;
   root.flexCol().fill().background(bgWindow()).foreground(fg()).children([banner, dock, statusbar]);

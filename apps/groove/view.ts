@@ -274,31 +274,40 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
   effect(() => canvas.scene(roll.scene()));
   // Undo, Redo, the clipboard and Select All act on the piano roll while it
   // has the focus. Undo and Redo are the document history the window answers
-  // for elsewhere, so each press goes to exactly one of them.
+  // for elsewhere, so each press goes to exactly one of them. The clipboard
+  // and Select All also act on the notes from anywhere else in the body (a
+  // track row's button just pressed): the body declares them too, and the
+  // roll, nearer the focus, wins while it has it.
   const historyTick = signal(0);
   onCleanup(e.history.subscribe(() => historyTick.set(historyTick.get() + 1)));
+  const noteOperations = computed(() => {
+    const operations: EditOperation[] = ["select-all", "paste"];
+    if (hasSelection.get()) operations.push("cut", "copy");
+    return operations;
+  });
+  const runEdit = (operation: EditOperation) => {
+    if (operation === "undo") e.history.undo();
+    else if (operation === "redo") e.history.redo();
+    else if (operation === "select-all")
+      e.selection.set(e.active.get()?.notes.map((n) => n.id) ?? []);
+    else if (operation === "copy") e.copy();
+    else if (operation === "cut") {
+      e.copy();
+      e.remove();
+    } else if (operation === "paste") e.paste();
+  };
   canvas
+    .takeFocusOnPress()
     .bindEditOperations(
       computed(() => {
         historyTick.get();
-        const operations: EditOperation[] = ["select-all", "paste"];
-        if (hasSelection.get()) operations.push("cut", "copy");
+        const operations = [...noteOperations.get()];
         if (e.history.canUndo()) operations.push("undo");
         if (e.history.canRedo()) operations.push("redo");
         return operations;
       }),
     )
-    .onEditCommand((operation) => {
-      if (operation === "undo") e.history.undo();
-      else if (operation === "redo") e.history.redo();
-      else if (operation === "select-all")
-        e.selection.set(e.active.get()?.notes.map((n) => n.id) ?? []);
-      else if (operation === "copy") e.copy();
-      else if (operation === "cut") {
-        e.copy();
-        e.remove();
-      } else if (operation === "paste") e.paste();
-    });
+    .onEditCommand(runEdit);
   canvas.onRightClick((event) => {
     openContextMenu(
       event.x,
@@ -433,6 +442,8 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
     .items("stretch")
     .grow()
     .minH(0)
+    .bindEditOperations(noteOperations)
+    .onEditCommand(runEdit)
     .child(sidebar)
     .child(
       new Box()

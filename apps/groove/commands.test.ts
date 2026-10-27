@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
@@ -204,6 +204,45 @@ test("with the piano roll focused, Copy and Paste run once and Undo uses the his
     expect(editor.selection.get().length).toBe(2);
     win.command("edit.cut")!.run();
     expect(notes()).toBe(0);
+  } finally {
+    remove();
+    host.environment.dispose();
+  }
+});
+
+function descendants(root: WidgetNode): WidgetNode[] {
+  return [root, ...root.childNodes.flatMap(descendants)];
+}
+
+test("after a track row is pressed, Copy, Paste and Select All still act on the notes once", () => {
+  const host = recordingEnvironment(800);
+  const win = new Window({ frame: { name: "groove-track-edit" } });
+  const { editor, view } = build(win);
+  host.environment.mount(win);
+  win.setVisibility(true).activate();
+  const remove = addEditCommands(win);
+  try {
+    editor.add(0, 60);
+    const notes = () => editor.active.get()!.notes.length;
+    editor.selection.set(editor.active.get()!.notes.map((n) => n.id));
+    // A track row is a button with the track's name in it.
+    const trackButton = descendants(view.root).find(
+      (node) =>
+        node.kind === "button" &&
+        descendants(node).some((child) => child.state.content.text === "CH 1 · Acoustic Grand Piano"),
+    );
+    expect(trackButton).toBeDefined();
+    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: trackButton!.id, focused: true });
+    editor.selection.set([]);
+    win.command("edit.select-all")!.run();
+    expect(editor.selection.get().length).toBe(1);
+    win.command("edit.copy")!.run();
+    win.command("edit.paste")!.run();
+    expect(notes()).toBe(2);
+    // The roll keeps its own answer while it has the focus: one paste.
+    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: view.canvas.id, focused: true });
+    win.command("edit.paste")!.run();
+    expect(notes()).toBe(3);
   } finally {
     remove();
     host.environment.dispose();

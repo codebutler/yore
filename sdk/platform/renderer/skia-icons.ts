@@ -24,6 +24,8 @@ type Artwork =
 
 /** Owns decoded icon artwork and its native drawing resources. */
 export class SkiaIcons {
+  /** Retained window pictures use stable source rasters across partial paints. */
+  atlasAllowed = true;
   readonly #paths = new Map<string, Path>();
   readonly #artwork = new Map<string, Artwork>();
   readonly #loading = new Map<string, Promise<void>>();
@@ -172,7 +174,7 @@ export class SkiaIcons {
     if (!luminance && asset.startsWith("img/icons/pixelarticons/") && asset.endsWith(".svg")) {
       if (!this.#masks.has(asset) && !this.#failed.has(asset))
         void this.load(asset).catch(() => {});
-      else this.#masks.draw(asset, canvas, rect, color);
+      else this.#masks.draw(asset, canvas, rect, color, this.atlasAllowed);
       return;
     }
     const artwork = this.#artwork.get(asset);

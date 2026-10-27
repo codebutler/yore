@@ -716,7 +716,9 @@ export class SkiaMasks<TKey = WidgetId> {
         this.invalidate(id);
       }
   }
-  draw(id: TKey, canvas: SkiaCanvas, rect: Rect, color: RgbColor): void {
+  /** A retained picture opts out of atlas sprites so a later atlas snapshot
+   * cannot change pixels outside the next bounded damage region. */
+  draw(id: TKey, canvas: SkiaCanvas, rect: Rect, color: RgbColor, atlas = true): void {
     if (this.#disposed || rect.width <= 0 || rect.height <= 0) return;
     const source = this.#sources.get(id);
     if (!source) return;
@@ -767,6 +769,7 @@ export class SkiaMasks<TKey = WidgetId> {
       if (
         (!mask || mask.kind === "vector") &&
         cache.atlasEnabled &&
+        atlas &&
         canvas.drawAtlas &&
         pixelWidth <= 128 &&
         pixelHeight <= 128

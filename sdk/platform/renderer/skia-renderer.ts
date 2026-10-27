@@ -2048,7 +2048,8 @@ export class SkiaTree {
       const paper = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette;
       return paper ? { thumb: paper.thumb, active: this.active } : null;
     };
-    this.painter.drawMask = (id, canvas, rect, color) => this.masks.draw(id, canvas, rect, color);
+    this.painter.drawMask = (id, canvas, rect, color, atlas) =>
+      this.masks.draw(id, canvas, rect, color, atlas);
     this.painter.scrollMetrics = (id) => {
       const offset = this.scrollPosition(id);
       return { ...this.scrollMetrics(id), scrollLeft: offset.left, scrollTop: offset.top };

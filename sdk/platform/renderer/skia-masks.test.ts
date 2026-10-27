@@ -134,6 +134,33 @@ test("the atlas uses the painted size and not an authored width hint", async () 
   }
 });
 
+test("a retained picture keeps source masks while direct paints may use the atlas", async () => {
+  const asset = "img/icons/pixelarticons/picture-source.svg";
+  const masks = new SkiaMasks<string>(kit, async () => svg);
+  const icons = new SkiaIcons(kit, async () => svg);
+  const surface = kit.MakeSurface(24, 24)!;
+  try {
+    expect((await masks.set(asset, asset)).state).toBe("ready");
+    await icons.load(asset);
+    masks.draw(asset, surface.getCanvas(), rect, color);
+    for (let i = 0; i < 100 && !masks.cache.atlas(asset, 24, 24, 1); i++) await Bun.sleep(5);
+    expect(masks.cache.atlas(asset, 24, 24, 1)?.sprite(asset, true)).not.toBeNull();
+    const hits = masks.cache.stats.atlasHits;
+    masks.draw(asset, surface.getCanvas(), rect, color, false);
+    icons.atlasAllowed = false;
+    icons.drawAsset(surface.getCanvas(), asset, rect, color);
+    expect(masks.cache.stats.atlasHits).toBe(hits);
+    masks.draw(asset, surface.getCanvas(), rect, color);
+    icons.atlasAllowed = true;
+    icons.drawAsset(surface.getCanvas(), asset, rect, color);
+    expect(masks.cache.stats.atlasHits).toBe(hits + 2);
+  } finally {
+    masks.dispose();
+    icons.dispose();
+    surface.dispose();
+  }
+});
+
 test("an evicted source rebuilds in the sliced queue while its atlas sprite remains visible", async () => {
   const masks = new SkiaMasks(kit, async () => svg);
   const surface = kit.MakeSurface(24, 24)!;

@@ -182,7 +182,8 @@ export class SkiaPainter {
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
   scrollbarHover: (id: WidgetId) => SkiaScrollbarHover | null = () => null;
   /** Paint a source-shared mask after the widget's own box/background. */
-  drawMask: (id: WidgetId, canvas: Canvas, rect: Rect, color: RgbColor) => void = () => {};
+  drawMask: (id: WidgetId, canvas: Canvas, rect: Rect, color: RgbColor, atlas: boolean) => void =
+    () => {};
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating || this.#controlAnimating;
   }
@@ -1310,7 +1311,7 @@ export class SkiaPainter {
           // opaque: the image contained and centred in the border box, as
           // the DOM's `mask: url() center/contain` over `currentColor`.
           if (style.maskImage) {
-            this.drawMask(id, canvas, rect, foreground);
+            this.drawMask(id, canvas, rect, foreground, !cacheRootOpacity);
           }
           if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);
           if (node.kind === "vector-canvas" && node.state.content.vectorCanvas)
@@ -1955,20 +1956,26 @@ export class SkiaPainter {
         canvas.restore();
       }
     };
-    if (scene.has(scene.rootId)) {
-      const palette = this.#themePalette();
-      visit(
-        scene.rootId,
-        resolveThemeColor(WINDOW_FOREGROUND, palette, palette.foreground, this.colorScheme()),
-      );
+    const previousAtlas = this.#icons.atlasAllowed;
+    this.#icons.atlasAllowed = !cacheRootOpacity;
+    try {
+      if (scene.has(scene.rootId)) {
+        const palette = this.#themePalette();
+        visit(
+          scene.rootId,
+          resolveThemeColor(WINDOW_FOREGROUND, palette, palette.foreground, this.colorScheme()),
+        );
+      }
+      if (cull) {
+        this.#progressAnimating ||= progressAnimating;
+        return;
+      }
+      for (const id of this.#spins.keys()) if (!activeSpins.has(id)) this.#spins.delete(id);
+      for (const id of this.#controlScalars.keys())
+        if (!seenControls.has(id)) this.#controlScalars.delete(id);
+      this.#progressAnimating = progressAnimating;
+    } finally {
+      this.#icons.atlasAllowed = previousAtlas;
     }
-    if (cull) {
-      this.#progressAnimating ||= progressAnimating;
-      return;
-    }
-    for (const id of this.#spins.keys()) if (!activeSpins.has(id)) this.#spins.delete(id);
-    for (const id of this.#controlScalars.keys())
-      if (!seenControls.has(id)) this.#controlScalars.delete(id);
-    this.#progressAnimating = progressAnimating;
   }
 }

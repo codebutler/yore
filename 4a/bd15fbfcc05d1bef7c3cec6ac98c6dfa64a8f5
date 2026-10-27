@@ -1,0 +1,111 @@
+shell/desktop/contrast.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 1-65
+shell/desktop/contrast.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 1-64
+sdk/platform/native/image-scaling.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 4,27-29,55
+docs/wren/SIGNATURES.md
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 2437-2438
+sdk/wren/types.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 347-352
+apps/wrench/view.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 143-144,217-225,369-375,629-642,1775-1784,1788-1873,1953-1954,2339,4324
+apps/wrench/live-preview.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 1-255
+apps/wrench/index.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 31,947-948
+sdk/wren/runtime/design-preview-debug.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 1-11
+scripts/native/worker-surface-gpu.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 55,144
+sdk/platform/native/image-scaling.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 8-45
+sdk/wren/stdlib.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 252-295
+sdk/wren/runtime/prelude.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 875-878,895,904,907-908,1522-1529
+docs/superpowers/plans/2026-10-01-f16-reactive-binding-design.md
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 101-105,653-657
+  s_e1bf340060c888::t_213183ff129dfb 658
+shell/desktop/surface.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 3,69-107
+  s_e1bf340060c888::t_2b1c1d4b411bd4 108-109
+sdk/wren/runtime/design-preview.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 1-222
+apps/wrench/live-preview.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 1-194
+sdk/gui/internal/widgets/icon.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 147-152
+sdk/platform/native/webgl/webgl1.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 3,25-32,36-39,56-61,480-481,838-873
+apps/wrench/help.md
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 2062-2090
+apps/surf/tab-view.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 3,11-13,73,92,114,122,132,154
+scripts/check-public-imports.mjs
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 64-65
+docs/superpowers/plans/2026-09-30-wrench-f15.md
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 82-86
+docs/superpowers/plans/2026-10-27-wrench-live-preview.md
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 1-72
+sdk/gui/internal/widgets/engine-surface.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 255-263
+sdk/gui/internal/widgets/pdf-pages.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 229-240
+sdk/gui/internal/widgets/web-view.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 148-154
+sdk/platform/browser-image-scaling.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 4-20
+sdk/wren/generated/gui/pictures/Icon.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 154-159
+shell/desktop/surface.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 3-8,37,51-68,88-110,116-129,133-177,214-220,222,330-331,338-339,343,353,445,455
+sdk/wren/stdlib.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 121-219,234-238,242-249,251-256
+sdk/platform/native/webgl/webgl1.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 114,527,879,881-882,1282-1284,1363,1447,1488-1494,1616,1641-1664
+sdk/wren/runtime/testing/program-host.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 2,17-21,73-149
+  s_e1bf340060c888::t_2a788d3312ab30 150
+sdk/gui/internal/widgets/pdf-pages.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 13-14,192-207
+  s_e1bf340060c888::t_d1734703e83743 208
+docs/wren/declarations/gui/pictures.wren
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 177-182
+sdk/gui/internal/widgets/web-view.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 153-155,237-239,249-267
+  s_e1bf340060c888::t_a8d9b213e84dc2 268
+sdk/wren/bindings/dispatch.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 64-72,567-572,577,581-588,646-655,657-669,695-699,708,710-714
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 3,31-33,88,142,175,191,221,243,254,280,296-310
+  s_e1bf340060c888::t_0d0d3d6c1dd49c 311
+sdk/wren/generated/gui/pictures/host.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 114-116
+sdk/platform/blob.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 24-31,55-60
+  s_e1bf340060c888::t_0905eaf3d88428 61
+sdk/wren/runtime/design-preview.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 1-696
+sdk/wren/runtime/testing/program-host.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 94-99,422-437,576-577,681,683-688,1414-1421,1511,1536-1538,2097-2100
+  s_e1bf340060c888::t_b41e7ef668b27b 93
+apps/wrench/view.test.ts
+  s_e1bf340060c888::t_e9ec2fdd9b6fa5 12-13,55-80,119-120,234,1749-1965
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4abd15fbfcc05d1bef7c3cec6ac98c6dfa64a8f5",
+  "prompts": {},
+  "sessions": {
+    "s_e1bf340060c888": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ef4-73c4-7b82-bb51-8eb16a6cb286",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

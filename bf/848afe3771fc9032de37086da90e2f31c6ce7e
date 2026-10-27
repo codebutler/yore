@@ -1,0 +1,20 @@
+blog/2026-10-26-the-membership-walk-on-every-row.md
+  s_a7350821f7cd63::t_8a3f9bc3fd566e 45-47
+  s_a7350821f7cd63::t_6676aefa0255f4 42-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf848afe3771fc9032de37086da90e2f31c6ce7e",
+  "prompts": {},
+  "sessions": {
+    "s_a7350821f7cd63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b1d-d5ea-77d1-8e1b-50e4cf2350db",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

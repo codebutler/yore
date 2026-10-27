@@ -1,0 +1,23 @@
+apps/mail/commands.test.ts
+  s_6832e8f142d46c::t_ad6fcdfac4376d 1-120,123-125
+  s_6832e8f142d46c::t_8f943c01226af4 121-122
+apps/mail/view.ts
+  s_6832e8f142d46c::t_17bb0054b5ddef 2,12,76-81,83,85-89,91-109,111-115,294,310,314
+  s_6832e8f142d46c::t_ad6fcdfac4376d 90,275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2e6ac9029d5901fa2a9a5ab3248da89917e64f2",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

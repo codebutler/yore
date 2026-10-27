@@ -57,13 +57,17 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
     modeCommand("pan", "Pan & Zoom", "globe"),
     modeCommand("pin", "Drop Pushpin", "flag"),
     modeCommand("route", "Plan Route", "target"),
+    // Plain + and - (= is + without Shift), as in Viewer; the browser's own
+    // ⌘+/⌘- page zoom is left alone.
     new Command("atlas.zoom-in", "Zoom In")
       .icon("plus")
       .group("Map")
+      .shortcut("+", "=")
       .onRun(() => engine.zoomAt("in")),
     new Command("atlas.zoom-out", "Zoom Out")
       .icon("minus")
       .group("Map")
+      .shortcut("-")
       .onRun(() => engine.zoomAt("out")),
     new Command("atlas.clear", "Clear Pins & Route")
       .icon("trash")

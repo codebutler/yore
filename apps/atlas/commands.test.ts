@@ -19,9 +19,9 @@ beforeAll(() =>
 );
 afterAll(() => providePainterWorkers(null));
 
-function recordingWindow(): Window {
+function recordingWindow(renderer = new RecordingRenderer()): Window {
   const root = new Window({ frame: { name: "atlas-commands", noTitlebar: true, noResize: true } });
-  const mounted = root.mount(new RecordingRenderer(), "atlas-commands");
+  const mounted = root.mount(renderer, "atlas-commands");
   root.own(() => mounted.unmount());
   windowSystem(root).reveal(false);
   return root;
@@ -82,5 +82,55 @@ test("Map Layers is a submenu whose Roads radios and Overlays checks fill as it 
   // One road source is the active radio; overlays are checks.
   expect(rows.filter((r) => r.getIndicator() === "radio" && r.isChecked())).toHaveLength(1);
   expect(rows.some((r) => r.getIndicator() === "check")).toBe(true);
+  view.onQuit();
+});
+
+function press(
+  renderer: RecordingRenderer,
+  id: number,
+  key: string,
+  shift = false,
+  inText = false,
+) {
+  return renderer.emit({
+    type: "key",
+    id,
+    kind: "down",
+    inText,
+    key,
+    code: key,
+    modifiers: { shift, ctrl: false, meta: false, alt: false },
+    repeat: false,
+    composing: false,
+  });
+}
+
+test("+ (or =) and - zoom the map; typed into the search field they stay text", () => {
+  const renderer = new RecordingRenderer();
+  const view = buildAtlasView(recordingWindow(renderer));
+  const win = view.root;
+  expect(win.command("atlas.zoom-in")!.getShortcuts()).toEqual(["+", "="]);
+  expect(win.command("atlas.zoom-out")!.getShortcuts()).toEqual(["-"]);
+  const calls: string[] = [];
+  for (const id of ["atlas.zoom-in", "atlas.zoom-out"]) {
+    win.command(id)!.run = () => {
+      calls.push(id);
+      return true;
+    };
+  }
+  press(renderer, win.id, "+", true);
+  press(renderer, win.id, "=");
+  press(renderer, win.id, "-");
+  expect(calls).toEqual(["atlas.zoom-in", "atlas.zoom-in", "atlas.zoom-out"]);
+  calls.length = 0;
+  press(renderer, win.id, "-", false, true);
+  expect(calls).toEqual([]);
+  // No other command in the window shares a chord.
+  const seen = new Map<string, string>();
+  for (const command of win.commands())
+    for (const chord of command.getShortcuts()) {
+      expect([chord, seen.get(chord)]).toEqual([chord, undefined]);
+      seen.set(chord, command.id);
+    }
   view.onQuit();
 });

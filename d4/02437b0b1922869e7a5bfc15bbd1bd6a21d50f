@@ -1,0 +1,61 @@
+sdk/platform/renderer/skia-text.ts
+  s_cf97d94310459e::t_5b2d459792742b 6,142,466,473-477,479,481-482,575-578,666
+sdk/platform/renderer/skia-editing-proxy.test.ts
+  s_cf97d94310459e::t_5b2d459792742b 7,120-147
+  s_cf97d94310459e::t_f69e560345e83d 148
+sdk/platform/renderer/skia-text-raster.ts
+  s_cf97d94310459e::t_5b2d459792742b 1,118,211
+sdk/platform/renderer/skia-rich-surface.ts
+  s_cf97d94310459e::t_5b2d459792742b 1,12-16,46-47,55,57,59-77,470-475,480,526-530,535-541
+sdk/platform/renderer/skia-rich-profile.ts
+  s_cf97d94310459e::t_5b2d459792742b 23,309,753,1082,1200
+docs/repros/skia-rich-long-paragraph.mjs
+  s_cf97d94310459e::t_5b2d459792742b 90,102-107,110-111,117
+blog/2026-10-26-rich-paragraphs-in-the-text-worker.md
+  s_cf97d94310459e::t_5b2d459792742b 5-6,57-60,97-120
+sdk/platform/renderer/skia-text-raster-thread.ts
+  s_cf97d94310459e::t_5b2d459792742b 1,145,157
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_cf97d94310459e::t_4af715a78d549d 132
+  s_cf97d94310459e::t_5b2d459792742b 16-17,45-50,53-56,67,70-105,130,256-258,267,273-293,316-319,341,346,366-374,385-392,397,399-407,435-446,460,465-468,487,489,549-565,568,571,573,590,595,599-604,616-671
+  s_6832e8f142d46c::t_1dade87aeec3da 672
+sdk/platform/renderer/skia-rich-worker.test.ts
+  s_cf97d94310459e::t_5b2d459792742b 11,16,36,61-62,74-80,140-142,320,387-514
+sdk/platform/renderer/skia-rich-text.ts
+  s_cf97d94310459e::t_5b2d459792742b 1-2,162-167,169-171,193,233-255,270-271,705-706,1075,1087-1088,1097-1100,1607-1611,1633,1680,1962
+sdk/platform/renderer/skia-text-raster-worker.ts
+  s_cf97d94310459e::t_5b2d459792742b 1,51-56
+sdk/platform/renderer/rich-paragraph-capacity.test.ts
+  s_cf97d94310459e::t_f56833ff0caa58 10
+sdk/platform/renderer/skia-rich-presentation.ts
+  s_cf97d94310459e::t_5b2d459792742b 21
+sdk/platform/renderer/skia-editing-proxy.ts
+  s_cf97d94310459e::t_5b2d459792742b 50-51,55,58,67-88,93-94,101,113-115,123-135,138-139,144-158,165,171,181,237
+sdk/platform/renderer/skia-rich-document.ts
+  s_cf97d94310459e::t_5b2d459792742b 4,279,337,364,463-469
+  s_cf97d94310459e::t_2ca1e4b30f3b9d 470-471
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d402437b0b1922869e7a5bfc15bbd1bd6a21d50f",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

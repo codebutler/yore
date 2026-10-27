@@ -147,8 +147,17 @@ export class ShadowTree {
   #contentId: WidgetId | null = null;
   #disposed = false;
   readonly #cleanups: Dispose[] = [];
-  /** Statistics for the instrument (§ 8.4). */
-  readonly stats = { batches: 0, patches: 0, applyMs: 0, worstApplyMs: 0, events: 0 };
+  /** Statistics for the instrument (§ 8.4): `patchMs` is the kernel's
+   *  state application, `flushMs` the renderer's `apply` behind it. */
+  readonly stats = {
+    batches: 0,
+    patches: 0,
+    applyMs: 0,
+    patchMs: 0,
+    flushMs: 0,
+    worstApplyMs: 0,
+    events: 0,
+  };
 
   constructor(options: ShadowTreeOptions) {
     this.window = options.window;
@@ -197,11 +206,14 @@ export class ShadowTree {
     // (a label's access target) translates to a main id that exists.
     for (const patch of batch) if (patch.type === "children") this.#allocate(patch);
     for (const patch of batch) this.#applyPatch(patch, controlRevision);
+    const patched = performance.now();
     this.window.flush();
     const ms = performance.now() - started;
     this.stats.batches++;
     this.stats.patches += batch.length;
     this.stats.applyMs += ms;
+    this.stats.patchMs += patched - started;
+    this.stats.flushMs += ms - (patched - started);
     if (ms > this.stats.worstApplyMs) this.stats.worstApplyMs = ms;
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main apply", seq, batch.length, `${ms.toFixed(2)}ms`);
     this.#post({ kind: "ack", handled: seq, applied: wallMs() });

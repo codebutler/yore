@@ -34,6 +34,7 @@ import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { TabStripOverflow } from "./tab-strip-overflow.ts";
+import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Widget, buttonColor, ch, foregroundColor, INHERIT_PAINT, inputColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -196,6 +197,7 @@ export class DocumentTabs extends Widget {
   /** The app's tab list. Rows are kept by id, so a new list with a changed
    *  record for an id updates that tab in place. */
   tabs(list: readonly DocumentTab[]): this {
+    structuralLimit("DocumentTabs", list.length, 128);
     this.#tabs.set(list);
     return this;
   }

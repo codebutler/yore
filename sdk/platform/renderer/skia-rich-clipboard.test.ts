@@ -160,7 +160,7 @@ async function pasteBy(route: "key" | "command") {
   });
   const unbind = bindClipboardHost({
     readText: async () => "A marked new word Term Def",
-    readHtml: async () => FOREIGN,
+    readRich: async () => ({ text: "A marked new word Term Def", html: FOREIGN }),
     writeText: async () => false,
     readImage: async () => null,
     writeImage: async () => false,

@@ -309,7 +309,12 @@ async function pasteCommand(
 ) {
   const unbind = bindClipboardHost({
     readText: async () => clipboardText,
-    ...(clipboardHtml === undefined ? {} : { readHtml: async () => clipboardHtml }),
+    ...(clipboardHtml === undefined
+      ? {}
+      : {
+          readRich: async () =>
+            clipboardText === null ? null : { text: clipboardText, html: clipboardHtml },
+        }),
     writeText: async () => true,
     readImage: async () => null,
     writeImage: async () => false,
@@ -355,7 +360,7 @@ async function richPasteActions(
 ) {
   const unbind = bindClipboardHost({
     readText: async () => text,
-    readHtml: async () => html,
+    readRich: async () => ({ text, html }),
     writeText: async () => true,
     readImage: async () => null,
     writeImage: async () => false,

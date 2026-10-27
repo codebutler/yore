@@ -8,12 +8,23 @@ export const browserClipboard: ClipboardHost = {
       return null;
     }
   },
-  async readHtml() {
+  // One read() for both forms: Safari and Firefox confirm each clipboard
+  // read with the user, and a second read after an await may be refused.
+  async readRich() {
     try {
-      for (const item of await navigator.clipboard.read()) {
-        if (item.types.includes("text/html")) return await (await item.getType("text/html")).text();
+      if (!navigator.clipboard.read) {
+        const text = await navigator.clipboard.readText();
+        return { text, html: "" };
       }
-      return null;
+      let text: string | null = null;
+      let html = "";
+      for (const item of await navigator.clipboard.read()) {
+        if (text === null && item.types.includes("text/plain"))
+          text = await (await item.getType("text/plain")).text();
+        if (!html && item.types.includes("text/html"))
+          html = await (await item.getType("text/html")).text();
+      }
+      return text === null ? null : { text, html };
     } catch {
       return null;
     }

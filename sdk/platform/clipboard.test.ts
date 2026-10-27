@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   bindClipboardHost,
-  readClipboardHtml,
+  readClipboardRich,
   readClipboardText,
   writeClipboardText,
   installPortableLinkClipboard,
@@ -50,20 +50,41 @@ test("clipboard calls reach the actual host and stale disposal cannot release it
   try {
     expect(await writeClipboardText("text")).toBe(false);
     expect(await readClipboardText()).toBeNull();
-    // A host that reads text only has no rich form to give.
-    expect(await readClipboardHtml()).toBeNull();
+    // A host that reads text only, and gives none, has nothing to paste.
+    expect(await readClipboardRich()).toBeNull();
   } finally {
     failed();
   }
-  const rich = bindClipboardHost({
+  // A text-only host gives its text and no html.
+  const plain = bindClipboardHost({
     readText: async () => "beta",
-    readHtml: async () => "<b>beta</b>",
     readImage: async () => null,
     writeImage: async () => false,
     writeText: async () => true,
   });
   try {
-    expect(await readClipboardHtml()).toBe("<b>beta</b>");
+    expect(await readClipboardRich()).toEqual({ text: "beta", html: "" });
+  } finally {
+    plain();
+  }
+  // A rich host is asked ONCE for both forms, never its readText too.
+  const reads: string[] = [];
+  const rich = bindClipboardHost({
+    readText: async () => {
+      reads.push("text");
+      return "beta";
+    },
+    readRich: async () => {
+      reads.push("rich");
+      return { text: "beta", html: "<b>beta</b>" };
+    },
+    readImage: async () => null,
+    writeImage: async () => false,
+    writeText: async () => true,
+  });
+  try {
+    expect(await readClipboardRich()).toEqual({ text: "beta", html: "<b>beta</b>" });
+    expect(reads).toEqual(["rich"]);
   } finally {
     rich();
   }

@@ -16,7 +16,7 @@ import {
   clipboardHostBound,
   prepareCopiedText,
   preparePastedText,
-  readClipboardHtml,
+  readClipboardRich,
   readClipboardText,
   writeClipboardText,
 } from "../../platform/clipboard.ts";
@@ -110,14 +110,13 @@ export async function readEditClipboard(): Promise<string | null> {
  *  host gave no text. As with the paste key, a text that pasting rewrites (a
  *  web link to a desktop address) drops the rich form, so the rewrite wins. */
 export async function readEditClipboardRich(): Promise<{ text: string; html: string } | null> {
-  const raw = await readClipboardText();
-  if (raw === null) {
+  const clipboard = await readClipboardRich();
+  if (clipboard === null) {
     console.warn("[edit-commands] the clipboard gave no text to paste");
     return null;
   }
-  const text = preparePastedText(raw);
-  const html = text === raw ? ((await readClipboardHtml()) ?? "") : "";
-  return { text, html };
+  const text = preparePastedText(clipboard.text);
+  return { text, html: text === clipboard.text ? clipboard.html : "" };
 }
 
 /** What a text widget with a toolkit editing session offers: Undo and Redo

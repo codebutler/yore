@@ -1,9 +1,11 @@
 /** OS clipboard mechanism. Permission refusals are values; unbound hosts are errors. */
 export interface ClipboardHost {
   readText(): Promise<string | null>;
-  /** The clipboard's rich (text/html) form, or null when it has none. A host
-   *  that cannot read it leaves this out, and a Paste command pastes text. */
-  readHtml?(): Promise<string | null>;
+  /** The clipboard's text and its rich (text/html) form, "" when it has
+   *  none, read in ONE request (a browser may ask the user per read); null
+   *  when the host would not give the text up. A host that cannot read the
+   *  rich form leaves this out, and a Paste command pastes text. */
+  readRich?(): Promise<{ readonly text: string; readonly html: string } | null>;
   writeText(text: string): Promise<boolean>;
   readImage(): Promise<Uint8Array | null>;
   writeImage(png: Uint8Array): Promise<boolean>;
@@ -35,10 +37,17 @@ export async function writeClipboardText(text: string): Promise<boolean> {
 export async function readClipboardText(): Promise<string | null> {
   return host().readText();
 }
-/** The clipboard's text/html, or null (none, refused, or a host that reads text only). */
-export async function readClipboardHtml(): Promise<string | null> {
+/** The clipboard's text and text/html ("" when it has none) in one read;
+ *  a host that reads text only gives its text and no html. Null when the
+ *  host would not give the text up. */
+export async function readClipboardRich(): Promise<{
+  readonly text: string;
+  readonly html: string;
+} | null> {
   const bound = host();
-  return bound.readHtml ? bound.readHtml() : null;
+  if (bound.readRich) return bound.readRich();
+  const text = await bound.readText();
+  return text === null ? null : { text, html: "" };
 }
 export async function writeClipboardImage(png: Uint8Array): Promise<boolean> {
   return host().writeImage(png);

@@ -69,6 +69,13 @@ function environment(state: {
       focusVisible: false,
       focusWithin: false,
     }),
+    // Only a hovered node answers other than at rest; the scroll offsets are
+    // the inputs a flush cannot see change node by node.
+    changes: {
+      unrested: state.hovered,
+      measuredOutside: new Set(state.scroll.keys()),
+      inputs: [...state.scroll],
+    },
   };
 }
 
@@ -96,11 +103,14 @@ test("a hover restyles the hovered tile, not the tree", () => {
     const hovered = layout.lastFlushStyled;
     console.log(
       `[scene-layout-incremental] ${scene.size} nodes: cold ${coldMs.toFixed(1)} ms ` +
-        `(${cold} styled), hover ${hoverMs.toFixed(1)} ms (${hovered} styled)`,
+        `(${cold} styled), hover ${hoverMs.toFixed(1)} ms (${hovered} styled, ` +
+        `${layout.lastFlushVisited} visited)`,
     );
     expect(cold).toBeGreaterThanOrEqual(scene.size);
     // The tile and the text inheriting its paint, per pass.
     expect(hovered).toBeLessThanOrEqual(2 * 2 * layout.lastFlushPasses);
+    // And nothing else is visited: the hover is found, not searched for.
+    expect(layout.lastFlushVisited).toBeLessThanOrEqual(2 * 2 * layout.lastFlushPasses);
   } finally {
     layout.dispose();
   }
@@ -260,8 +270,18 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     active: true,
     glyphWidth: 0.5,
   };
+  // Most flushes say what changed (and may visit only that); some do not,
+  // so a full flush follows a sparse one and the other way round.
+  let told = true;
   const env = (): SceneLayoutEnvironment => ({
     ...environment(state),
+    changes: told
+      ? {
+          unrested: state.hovered,
+          measuredOutside: new Set([...state.scroll.keys(), image.id]),
+          inputs: [[...state.scroll], state.image],
+        }
+      : undefined,
     typography: { family: "ui", size: state.typography },
     frameActive: state.active,
     measureText: (text, style, width) => ({
@@ -497,7 +517,8 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
   ];
   const ran = new Map<string, number>();
   let reused = 0,
-    mixed = 0;
+    mixed = 0,
+    sparse = 0;
   try {
     layout.flush(scene, env());
     for (let step = 0; step < 320; step++) {
@@ -513,8 +534,10 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
       }
       const name = names.join(" + ");
       if (count > 1) mixed++;
+      told = random(5) > 0;
       layout.flush(scene, env());
       if (layout.lastFlushStyled < scene.size) reused++;
+      if (layout.lastFlushVisited < scene.size) sparse++;
       const fresh = new SceneLayout();
       try {
         fresh.flush(scene, env());
@@ -532,6 +555,7 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     // Not vacuous: most steps reused most styles, and many mixed kinds.
     expect(reused).toBeGreaterThan(160);
     expect(mixed).toBeGreaterThan(60);
+    expect(sparse).toBeGreaterThan(60);
   } finally {
     layout.dispose();
   }

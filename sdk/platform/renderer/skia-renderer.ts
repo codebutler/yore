@@ -1847,6 +1847,18 @@ export class SkiaTree {
     const focusWithin = new Set<WidgetId>();
     for (let id = this.focus; id !== null && this.scene.has(id); id = this.scene.get(id).parent)
       focusWithin.add(id);
+    // Every node `interaction` may answer other than at rest for: the hover
+    // path and its children (parentHovered), what is pressed, the focus and
+    // its ancestors. With the scene's change log, a flush visits only what
+    // changed instead of every node (#2014).
+    const unrested = new Set<WidgetId>(focusWithin);
+    for (const id of presentationPath) {
+      unrested.add(id);
+      if (this.scene.has(id)) for (const child of this.scene.get(id).children) unrested.add(child);
+    }
+    for (const id of [this.pressed, this.keyPressed]) if (id !== null) unrested.add(id);
+    for (const id of this.checkPressed) unrested.add(id);
+    for (const id of this.sliderActive) unrested.add(id);
     // Text measurement is a detail kind: only the debug flag splits it out of
     // `layout` (a clock pair per measured paragraph otherwise).
     const budget = windowBudget();
@@ -1962,6 +1974,23 @@ export class SkiaTree {
         };
       },
       motionActive: () => this.widgetMotion.active,
+      changes: {
+        unrested,
+        measuredOutside: new Set([
+          ...this.images.keys(),
+          ...this.scrollOffsets.keys(),
+          ...this.editors.keys(),
+        ]),
+        // What imageSize, scrollOffset and scrollExtent answer from.
+        inputs: [
+          this.images.revision,
+          [...this.scrollOffsets],
+          [...this.editors.keys()].map((id) => [
+            id,
+            this.documentScroller(id)?.scrollExtent ?? null,
+          ]),
+        ],
+      },
     };
     // A collapsed (shaded) window lays out twice, expanded then presented;
     // a threaded one does both here rather than show the expanded layout

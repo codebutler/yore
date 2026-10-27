@@ -13,8 +13,7 @@ export const FLUSH = "__wren.flush";
 
 export function hostSource(stdlib = false): string {
   return `
-// Host primitives: strings and raw bytes in both directions.
-// RawHost_ is the C bridge; Host turns rejected calls into Wren errors.
+// RawHost_ bridges strings and bytes; Host turns rejected calls into Wren errors.
 // Host.callJSON adds the stdlib's JSON envelope without changing the wire.
 // Kept at the old host.wren length so other stdlib stack lines stay stable.
 class RawHost_ {

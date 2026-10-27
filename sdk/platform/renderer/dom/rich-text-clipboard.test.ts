@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
-import { buildRichClipboardPayload } from "../rich-clipboard-payload-worker.ts";
+import { hasModuleWorkerFactory } from "../../make-worker.ts";
+import { buildRichClipboardPayload } from "../rich-clipboard-serialize.ts";
 import { mapRichClipboardTree, prepareRichClipboardPayload } from "../rich-clipboard-payload.ts";
 import type { RichTextTreeNode } from "../rich-text-contract.ts";
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
 
 test("copy and cut payloads retain the full ten-megabyte source", async () => {
+  expect(hasModuleWorkerFactory()).toBe(false);
   const source = `${"x".repeat(10 * 1024 * 1024)}END`;
   const text: RichTextTreeNode = {
     nodeType: 3,
@@ -31,6 +33,7 @@ test("copy and cut payloads retain the full ten-megabyte source", async () => {
   for (const mode of ["dom", "skia"] as const) {
     const payload = await prepareRichClipboardPayload(root, mode);
     expect(payload.text).toBe(source);
+    expect(typeof payload.html).toBe("string");
     expect(typeof payload.html === "string" ? payload.html : await payload.html.text()).toBe(
       `<p>${source}</p>`,
     );
@@ -76,7 +79,7 @@ test("clipboard tree maps resolved attributes without touching full text", async
   );
 });
 
-test("worker sends rendered text when it differs from resident source", async () => {
+test("fallback renders text when it differs from resident source", async () => {
   const root: RichTextTreeNode = {
     nodeType: 11,
     namespace: null,
@@ -101,7 +104,7 @@ test("worker sends rendered text when it differs from resident source", async ()
   };
   const payload = await prepareRichClipboardPayload(root, "dom");
   expect(payload.text).toBe("a b & c");
-  expect(await (payload.html as Blob).text()).toBe("<p>a  b &amp; c</p>");
+  expect(payload.html).toBe("<p>a  b &amp; c</p>");
   const plain = await prepareRichClipboardPayload(root, "text");
   expect(plain.text).toBe("a b & c");
   expect(plain.html).toBe("");

@@ -1,6 +1,12 @@
 // In a SW-controlled desktop, call run() through agent-browser eval. Measures
 // clipboard capture, including the full-source payload, without loading Page.
 export async function run(strategy = "worker", renderer = "dom") {
+  const { bindModuleWorkerFactory, hasModuleWorkerFactory } =
+    await import("/sdk/platform/make-worker.ts");
+  const unbind =
+    strategy === "worker" && !hasModuleWorkerFactory()
+      ? bindModuleWorkerFactory((url) => new Worker(url, { type: "module" }))
+      : null;
   const { writeRichClipboard } = await import("/sdk/platform/renderer/dom/rich-text-clipboard.ts");
   const { buildRichTextProjection } =
     await import("/sdk/platform/renderer/dom/rich-text-projection.ts");
@@ -191,6 +197,7 @@ export async function run(strategy = "worker", renderer = "dom") {
       }
     }
   } finally {
+    unbind?.();
     wrapper.remove();
     if (descriptor) Object.defineProperty(navigator, "clipboard", descriptor);
     else delete navigator.clipboard;

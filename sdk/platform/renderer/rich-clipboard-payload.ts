@@ -1,4 +1,5 @@
-import { createModuleWorker, terminateWorker } from "../make-worker.ts";
+import { createModuleWorker, hasModuleWorkerFactory, terminateWorker } from "../make-worker.ts";
+import { buildRichClipboardPayload } from "./rich-clipboard-serialize.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
 
 export interface RichClipboardPayload {
@@ -96,6 +97,9 @@ export async function prepareRichClipboardPayload(
   signal?: AbortSignal,
 ): Promise<RichClipboardPayload> {
   if (signal?.aborted) throw signal.reason;
+  // Native Skia hosts may deliberately omit the browser worker factory. Keep
+  // copy/cut functional there; the old serializer is the supported fallback.
+  if (!hasModuleWorkerFactory()) return buildRichClipboardPayload(root, mode);
   const worker = createModuleWorker(new URL("./rich-clipboard-payload-worker.ts", import.meta.url));
   try {
     return await new Promise<RichClipboardPayload>((resolve, reject) => {

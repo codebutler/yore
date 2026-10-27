@@ -399,6 +399,11 @@ export interface ProgramHostOptions extends TestRunOptions {
   readonly watchdog?: WrenWatchdogOptions;
   /** Boot this form (by name) instead of the project's startup object. */
   readonly startup?: { readonly form: string };
+  /** Boot the `startup` form as far as its bound rows and stop: its
+   *  UserControls and tray are made and `bindings_()` has run, but its Load
+   *  never does and the form is never shown (design-preview.ts reads the
+   *  bound rows from there). Needs `startup`. */
+  readonly stopBeforeLoad?: boolean;
   /** Attach a `Main.run()` startup to the fakes' terminal (a terminal
    *  project under the test runner): its args are the terminal's, what it
    *  writes is the terminal's output, and `Terminal.readLine` waits for a
@@ -1982,7 +1987,10 @@ export async function startProgramHost(
     if (attached) mainRunning = true;
     const before = vm.errors().length;
     const startRun = engine.interpret(
-      startSource(startFormId === null ? "main" : { form: startFormId }),
+      startSource(
+        startFormId === null ? "main" : { form: startFormId },
+        opts.stopBeforeLoad === true,
+      ),
       {
         ...debugOptions({ library: true }),
         ...(stepInto ? { debug: true, stepInto: true } : {}),

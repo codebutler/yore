@@ -65,6 +65,35 @@ describe("startProgramHost", () => {
     await host.dispose();
   });
 
+  test("stopBeforeLoad boots through the bound rows and stops: no Load, never shown", async () => {
+    const withLoad = () =>
+      wireByName(
+        replaceForm(
+          blankProject(),
+          "f_1",
+          setCode(
+            blankProject().forms[0]!.doc,
+            `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() { System.print("loaded") }
+}
+`,
+          ),
+        ),
+      );
+    const stopped = await startProgramHost(withLoad(), {
+      startup: { form: "Form1" },
+      stopBeforeLoad: true,
+    });
+    expect(stopped.vm.output()).toBe("");
+    expect(stopped.shown()).toEqual([]);
+    await stopped.dispose();
+    const normal = await startProgramHost(withLoad(), { startup: { form: "Form1" } });
+    expect(normal.vm.output()).toBe("loaded\n");
+    expect(normal.shown()).toEqual(["Form1"]);
+    await normal.dispose();
+  });
+
   test("a handler that never yields is ended by the watchdog and reported as the interpret's failure", async () => {
     const p = wireByName(
       replaceForm(

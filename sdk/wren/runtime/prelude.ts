@@ -871,7 +871,10 @@ class WrenchParts_ {
 // runs the method the form's handlers: wire it to. A dialog waits on the
 // parked call (WrenchHost_.wait_).
 class WrenchForm_ {
-  static load_(form, arg) {
+  static load_(form, arg) { load_(form, arg, true) }
+  // run is false for a design-time preview (design-preview.ts): everything
+  // a load builds -- the parts, the tray, the bound rows -- but no Load.
+  static load_(form, arg, run) {
     var fid = form.fid_
     if (WrenchForms_.loaded_(fid)) return
     WrenchForms_.loaded_(fid, true)
@@ -888,7 +891,7 @@ class WrenchForm_ {
       for (p in parts) {
         var part = WrenchForms_.byId_(p[0])
         var was = WrenchHost_.enter_(p[0])
-        lifecycle_(part, "Load", {"arg": null})
+        if (run) lifecycle_(part, "Load", {"arg": null})
         WrenchHost_.leave_(was)
       }
     }
@@ -897,9 +900,11 @@ class WrenchForm_ {
     // its Load runs.
     form.tray_()
     form.bindings_()
-    lifecycle_(form, "Load", {"arg": arg})
+    if (run) lifecycle_(form, "Load", {"arg": arg})
     WrenchHost_.leave_(outer)
   }
+  // A load that stops where Load would start (see load_ above).
+  static preview_(form) { load_(form, null, false) }
   // The form's Load or Unload, through its wiring, with its event value.
   static lifecycle_(form, event, fields) {
     var method = Host.callJSON("wrench.form", [form.fid_, "route", event])
@@ -1510,10 +1515,14 @@ export function exportCallSource(serial: number, format: string, value: unknown)
 }
 
 /** The startup object: show a form (by id), or run `Main.run()`. */
-export function startSource(startup: { readonly form: string } | "main"): string {
-  return startup === "main"
-    ? "Main.run()"
-    : `WrenchForms_.byId_(${wrenString(startup.form)}).show()`;
+export function startSource(
+  startup: { readonly form: string } | "main",
+  stopBeforeLoad = false,
+): string {
+  if (startup === "main") return "Main.run()";
+  const form = `WrenchForms_.byId_(${wrenString(startup.form)})`;
+  // Loaded as show() loads it, up to its bound rows: no Load, never shown.
+  return stopBeforeLoad ? `WrenchForm_.preview_(${form})` : `${form}.show()`;
 }
 
 /** A new copy of a form, shown (a made app launched again with Launch set

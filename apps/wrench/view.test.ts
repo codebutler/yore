@@ -9,6 +9,7 @@ import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import type { CodeHistory } from "./code-view.ts";
 import { formAppProject } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
+import type { BoundPreview } from "../../sdk/wren/runtime/design-preview.ts";
 import { buildWrenchView } from "./view.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
@@ -48,7 +49,9 @@ function hiddenIn(node: WidgetNode, root: WidgetNode): boolean {
   return false;
 }
 
-function setup() {
+type PreviewFn = Parameters<typeof buildWrenchView>[2]["previewBoundValues"];
+
+function setup(previewBoundValues: PreviewFn = async () => ({ values: new Map() })) {
   const values = new Map<string, string>();
   releaseStorage();
   releaseStorage = bindTestStorage(values);
@@ -83,6 +86,7 @@ function setup() {
     onDebugTest: (filter) =>
       calls.push(`debug-test:${filter.file}:${(filter.path ?? []).join("/")}`),
     tests,
+    previewBoundValues,
     library: signal(null),
     watchLibraries: () => ({ resolved: signal(null), dispose: () => {} }),
     watchControlPacks: () => ({ packs: signal([]), dispose: () => {} }),
@@ -1166,4 +1170,87 @@ test("a test row's output: its own lines as printed, the program's marked", () =
     { kind: "info", text: "program: clicked" },
   ]);
   expect(testRowName(row)).toBe("T");
+});
+
+// ── The designer paints bound rows' live values (the headless preview) ───────
+
+const afterDebounce = () => new Promise((resolve) => setTimeout(resolve, 380));
+
+test("a bound Text row shows its formula until the preview lands, then its previewed value", async () => {
+  const requests: string[] = [];
+  let answer: BoundPreview = { values: new Map() };
+  const s = setup(async (_project, form) => {
+    requests.push(form);
+    return answer;
+  });
+  s.store.armCreate("Text");
+  s.pointer("down", 20, 30);
+  s.pointer("up", 20, 30);
+  const control = s.store.doc.get().controls[0]!;
+  s.store.selectOnly(control.id);
+  expect(s.store.bindFormula("text", "Data.greeting", false)).toBeNull();
+  answer = { values: new Map([[control.id, { text: "hi there" }]]) };
+  // Before the preview: the formula, as today.
+  expect(texts(s.wrappers()[0]!)).toContain("= Data.greeting");
+  await afterDebounce();
+  expect(requests).toEqual(["Form1"]);
+  expect(texts(s.wrappers()[0]!)).toContain("hi there");
+  expect(texts(s.wrappers()[0]!)).not.toContain("= Data.greeting");
+  // The document is untouched, so Properties still shows the row as bound.
+  const stored = s.store.doc.get().controls[0]!;
+  expect(stored.binds?.text?.formula).toBe("Data.greeting");
+  expect(stored.props.text).not.toBe("hi there");
+  s.view.dispose();
+});
+
+test("a bound boolean row paints the previewed value", async () => {
+  // The preview names the control by the id it finds in the project it is given.
+  const s = setup(async (project) => ({
+    values: new Map([[project.forms[0]!.doc.controls[0]!.id, { checked: true }]]),
+  }));
+  s.store.armCreate("Checkbox");
+  s.pointer("down", 20, 30);
+  s.pointer("up", 20, 30);
+  s.store.selectOnly(s.store.doc.get().controls[0]!.id);
+  expect(s.store.bindFormula("checked", "S.on", false)).toBeNull();
+  const checked = () =>
+    descendants(s.wrappers()[0]!).some((n) => n.state.semantics.checked === true);
+  expect(checked()).toBe(false);
+  await afterDebounce();
+  expect(checked()).toBe(true);
+  s.view.dispose();
+});
+
+test("no preview boots while the program runs, and one follows when it ends", async () => {
+  const requests: number[] = [];
+  const s = setup(async () => {
+    requests.push(Date.now());
+    return { values: new Map() };
+  });
+  s.runState.set("running");
+  s.store.armCreate("Text");
+  s.pointer("down", 20, 30);
+  s.pointer("up", 20, 30);
+  await afterDebounce();
+  expect(requests).toHaveLength(0);
+  s.runState.set("ended");
+  await afterDebounce();
+  expect(requests).toHaveLength(1);
+  s.view.dispose();
+});
+
+test("a preview error is one Output line per distinct message", async () => {
+  const s = setup(async () => ({ values: new Map(), error: "Data is not defined" }));
+  s.view.dock.show("output").activatePanel("output");
+  s.store.armCreate("Text");
+  s.pointer("down", 20, 30);
+  s.pointer("up", 20, 30);
+  await afterDebounce();
+  s.store.armCreate("Text");
+  s.pointer("down", 120, 130);
+  s.pointer("up", 120, 130);
+  await afterDebounce();
+  const lines = texts(s.view.root).filter((t) => t.includes("Data is not defined"));
+  expect(lines).toHaveLength(1);
+  s.view.dispose();
 });

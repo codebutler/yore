@@ -62,8 +62,21 @@ test("production network log rows share all six columns in headless layout", () 
       { left: 0, width: 720 },
     ]);
     for (const row of rowRects) expect(row.height).toBeCloseTo(21.9, 5);
-    expect(cells[0].map((cell) => cell.left)).toEqual(cells[1].map((cell) => cell.left));
-    expect(cells[0].map((cell) => cell.width)).toEqual(cells[1].map((cell) => cell.width));
+    // The rows share their columns. Yoga sizes each row's tracks in float32,
+    // so one calculation may leave them a couple of ulps apart (87.36000061
+    // and 87.36001587, measured once no restyle forced a second one).
+    const aligned = (a: readonly number[], b: readonly number[]) => {
+      expect(a).toHaveLength(b.length);
+      a.forEach((value, index) => expect(value).toBeCloseTo(b[index]!, 4));
+    };
+    aligned(
+      cells[0].map((cell) => cell.left),
+      cells[1].map((cell) => cell.left),
+    );
+    aligned(
+      cells[0].map((cell) => cell.width),
+      cells[1].map((cell) => cell.width),
+    );
     expect(cells[0][0].width).toBe(56);
     expect(cells[0][1].width).toBe(16);
     expect(cells[0][4].width).toBe(64);

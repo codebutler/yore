@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="306" viewBox="0 0 660 306" font-family="monospace" font-size="12">
+<rect width="100%" height="100%" fill="#f4f6fa"/>
+<text x="16" y="22" font-size="13" fill="#223">Main-thread ms, Glyphs (5,493 widgets), browser Skia, synchronous layout</text>
+<text x="16" y="64" fill="#223">Typing 'a': longest task</text>
+<rect x="200" y="50" width="400.0" height="16" fill="#b4553c"/>
+<text x="606.0" y="63" fill="#223">1,022 ms before</text>
+<rect x="200" y="72" width="134.2" height="16" fill="#3c6db4"/>
+<text x="340.2" y="85" fill="#223">343 ms after</text>
+<text x="16" y="128" fill="#223">Typing 'r': longest task</text>
+<rect x="200" y="114" width="171.4" height="16" fill="#b4553c"/>
+<text x="377.4" y="127" fill="#223">438 ms before</text>
+<rect x="200" y="136" width="85.7" height="16" fill="#3c6db4"/>
+<text x="291.7" y="149" fill="#223">219 ms after</text>
+<text x="16" y="192" fill="#223">30 hovers: flush</text>
+<rect x="200" y="178" width="86.5" height="16" fill="#b4553c"/>
+<text x="292.5" y="191" fill="#223">221 ms before</text>
+<rect x="200" y="200" width="33.3" height="16" fill="#3c6db4"/>
+<text x="239.3" y="213" fill="#223">85 ms after</text>
+<text x="16" y="256" fill="#223">Glyphs launch: layout</text>
+<rect x="200" y="242" width="84.1" height="16" fill="#b4553c"/>
+<text x="290.1" y="255" fill="#223">215 ms before</text>
+<rect x="200" y="264" width="53.2" height="16" fill="#3c6db4"/>
+<text x="259.2" y="277" fill="#223">136 ms after</text>
+</svg>

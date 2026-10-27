@@ -1,0 +1,24 @@
+sdk/gui/widget-kernel.test.ts
+  s_b728a7805eb190::t_64eef7657389ca 3989,3992-3995,3997,3999-4003,4007-4010
+sdk/gui/widget-kernel.ts
+  s_b728a7805eb190::t_e750dd7ae2ca6c 804
+  s_b728a7805eb190::t_74b92b30b54802 363-377,381-384,801-803,816-818
+sdk/gui/internal/widgets/split-view.test.ts
+  s_b728a7805eb190::t_df60ecbe3e0266 358-386
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5475947afc830dda1a68029727a0b104b416507",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

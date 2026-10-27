@@ -1,0 +1,33 @@
+sdk/gui/widget-kernel.ts
+  s_8e3a4c3b309d8c::t_d5c96c2e85c8de 299,302,314,1937,1960-1961
+  s_8e3a4c3b309d8c::t_15725d91ac18bd 525-530
+sdk/platform/renderer/widget-huge-input-exemptions.ts
+  s_8e3a4c3b309d8c::t_15725d91ac18bd 14-24,27,29,31-32
+sdk/platform/renderer/widget-huge-input.test.ts
+  s_8e3a4c3b309d8c::t_15725d91ac18bd 20-25,57-79,146-147,235-237,239-248,250-267,270-280,287-289,296-297,299-301,303-332,375,383-392,394-448,471-474
+blog/feed.xml
+  s_8e3a4c3b309d8c::t_15725d91ac18bd 42-55
+  s_8e3a4c3b309d8c::t_273690093a7443 41
+blog/2026-10-26-when-the-gate-got-a-real-host.md
+  s_8e3a4c3b309d8c::t_15725d91ac18bd 1-23
+sdk/gui/internal/remote-root.ts
+  s_8e3a4c3b309d8c::t_15725d91ac18bd 282-300
+apps/help/sdk-index.json
+  s_8e3a4c3b309d8c::t_55526192cf9352 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "69beac13242701c1662d08c4e64ad350a17646ee",
+  "prompts": {},
+  "sessions": {
+    "s_8e3a4c3b309d8c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e242-7082-b90a-e2cceab50744",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

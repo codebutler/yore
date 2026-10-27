@@ -64,6 +64,7 @@ import {
 import type { Track } from "./amp-model.ts";
 import { createAmpStore } from "./store.ts";
 import { createAmpDriver } from "./amp-window.ts";
+import { routeClusterKey } from "./milkdrop-playlist.ts";
 import { buildControlsView, buildPlaylistView, buildSequencerView, buildVizView } from "./view.ts";
 import type { PanelId } from "./store.ts";
 import {
@@ -165,28 +166,35 @@ export function create() {
 
   const isAudioMode = (): boolean => !!audioEl;
 
-  const driver = createAmpDriver(store, {
-    onSeek: (sec) => seekTo(sec),
-    onPlayTrack: (track) => void openAndPlay(track),
-    onReorder: () => {
-      const cur = store.currentItem.get();
-      if (cur) driver.highlightPlaylist(cur.file);
-    },
-    onVizFrame: () => {
-      refreshTrayPlayingState();
-      updateTrayEqBars();
-    },
-    onBackendMenu: (x, y) => openBackendMenu(x, y),
-    onMuteToggle: (_trackIdx, channel, muted) => {
-      if (backend?.setChannelMuted && channel >= 0) {
-        try {
-          backend.setChannelMuted(channel, muted);
-        } catch {
-          /* best-effort */
+  // Whether the Viz had MilkDrop's keys before the latest press on it (set
+  // from the cluster's pointer-down below, read by the driver at the click).
+  let vizHadKeysAtPress = false;
+  const driver = createAmpDriver(
+    store,
+    {
+      onSeek: (sec) => seekTo(sec),
+      onPlayTrack: (track) => void openAndPlay(track),
+      onReorder: () => {
+        const cur = store.currentItem.get();
+        if (cur) driver.highlightPlaylist(cur.file);
+      },
+      onVizFrame: () => {
+        refreshTrayPlayingState();
+        updateTrayEqBars();
+      },
+      onBackendMenu: (x, y) => openBackendMenu(x, y),
+      onMuteToggle: (_trackIdx, channel, muted) => {
+        if (backend?.setChannelMuted && channel >= 0) {
+          try {
+            backend.setChannelMuted(channel, muted);
+          } catch {
+            /* best-effort */
+          }
         }
-      }
+      },
     },
-  });
+    { vizHadFocus: () => vizHadKeysAtPress },
+  );
 
   // ── library ────────────────────────────────────────────────────────────────
   async function loadLibraryFromVFS(): Promise<void> {
@@ -699,6 +707,8 @@ export function create() {
       const open = !!win && !win.isMinimized() && !win.isClosed();
       store.panelOpen[id].set(open);
     }
+    // A closed Viz window ends MilkDrop's engine; opening it starts a fresh one.
+    driver.setVizClosed(!vizWin || vizWin.isClosed());
   }
 
   // ── keyboard ────────────────────────────────────────────────────────────
@@ -850,8 +860,31 @@ export function create() {
     // (drag/resize end) — the platform handle's onGeometryChange replaced the
     // yore-window-geom-changed CustomEvent (#874 W2).
     seqWin.onGeometryChange(() => driver.seqRelayout());
+    // A Viz window nobody can see (minimized, hidden, another desktop) parks
+    // MilkDrop: a worker on its own clock does not stop by itself
+    // (.claude/rules/workers.md). The handler reports changes only, so seed it.
+    driver.setVizSuspended(vizWin.isSuspended());
+    vizWin.onSuspendedChange((suspended) => driver.setVizSuspended(suspended));
+    // The cluster's keys all reach its lead (the window system routes a
+    // group's keys to the group lead; the other members' onKey never runs),
+    // so Amp remembers which of its windows the user pressed last. MilkDrop's
+    // preset keys (Space, H, Backspace, R, Scroll Lock, L) apply while the
+    // Viz was pressed last and is open; the player's keys otherwise.
+    let vizPressedLast = false;
+    // Closed, or nobody can see it (minimized, hidden, another desktop): the
+    // player has the keys. (A collapsed Viz has no public state to read; its
+    // session still takes them.)
+    const vizFocused = () =>
+      vizPressedLast && !!vizWin && !vizWin.isClosed() && !vizWin.isSuspended();
+    for (const member of [leadWin, vizWin, playlistWin, seqWin])
+      member.onPointer((e) => {
+        if (e.phase !== "down") return;
+        // Before this press counts: a first click on MilkDrop only focuses it.
+        if (member === vizWin) vizHadKeysAtPress = vizFocused();
+        vizPressedLast = member === vizWin;
+      });
     leadWin.onKey((e) => {
-      if (onPlayerKey(e)) e.consume();
+      if (routeClusterKey(e, vizFocused(), driver.milkdropKey, onPlayerKey)) e.consume();
     });
 
     const { restoreClusterDocks, restoreClusterOpenState } =

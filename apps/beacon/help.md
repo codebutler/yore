@@ -11,20 +11,23 @@ the feed points at).
 
 ## Reading
 
-- The left sidebar lists the feeds you follow.
+- The Feeds panel lists the feeds you follow. Like any dock panel it can
+  be moved, floated, pinned to the edge or closed; reopen it from the
+  panels button at the right end of the status bar.
 - The middle column shows headlines from the selected feed; click one to
   read it in the reading pane.
-- The toolbar search filters headlines by full text (title + body) across
+- The search field at the right of the toolbar filters headlines by full text (title + body) across
   the selected feed.
 - Posts from people you follow arrive while you're online, and are
   backfilled when an offline peer reconnects. RSS feeds refresh on launch
-  and on the Refresh button.
+  and on the Refresh button; a spinner in the status bar shows while they
+  load.
 
 ## Following
 
 - Subscribe to a peer feed by its owner's key or follow link, or to an RSS
   feed by its URL, via the Follow toolbar button.
-- Unsubscribe at any time from the sidebar context menu.
+- Unsubscribe at any time from the feed's right-click menu in the Feeds panel.
 
 ## Publishing
 

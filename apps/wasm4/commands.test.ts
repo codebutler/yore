@@ -13,7 +13,7 @@ function build() {
   root.own(() => mounted.unmount());
   windowSystem(root).reveal(false);
   const view = buildWasm4View(root);
-  createWasm4Driver(view);
+  createWasm4Driver(view, root);
   return { win: root, view, renderer };
 }
 

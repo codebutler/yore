@@ -349,15 +349,20 @@ test("with nothing inside focused, the window's frame runs the commands", () => 
     });
   f5();
   expect(runs).toBe(1);
-  // The app's own key handler is asked first, and may keep the key.
+  // The content hears the key as its own stroke (rootKey), so the commands
+  // run first, as they do for a focused widget's key; the app's own key
+  // handler hears only a key no command took.
+  const heard: string[] = [];
   win.onKey((key) => {
-    if (key.key === "F5") key.consume();
+    heard.push(key.key);
   });
   f5();
-  expect(runs).toBe(1);
-  win.onKey(null);
+  expect(runs).toBe(2);
+  expect(heard).toEqual([]);
+  win.command("go")!.enabled(false);
   f5();
   expect(runs).toBe(2);
+  expect(heard).toEqual(["F5"]);
   void renderer;
   environment.dispose?.();
 });

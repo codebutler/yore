@@ -3,8 +3,8 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { SegmentedChangeEvent } from "./SegmentedChangeEvent.ts";
+import { Widget } from "../toolkit/Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const Segmented = defineClass("Segmented", {
@@ -13,7 +13,7 @@ export const Segmented = defineClass("Segmented", {
   description:
     "A control that picks one of a few values: filter buttons (All / Active / Completed), a tab strip over a body the caller owns, or the icon buttons that switch a list between views. Its `value` is the selected segment's; a click (or, on a tab strip, an arrow key) changes it and reports the new one through `onChange`. A strip over panes that should read as one framed control is a `TabbedPane`.",
   docs: '```wren\nimport "gui/bars" for Segmented\nvar filter = Segmented.new([{"value": "all", "label": "All"}, {"value": "done", "label": "Done"}])\nSystem.print(filter.value) //> all\nvar views = Segmented.new([{"value": "all", "label": "All"}, {"value": "mine", "label": "Mine"}], {"variant": "strip"})\nviews.value = "mine"\nSystem.print(views.value) //> mine\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       {

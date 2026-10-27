@@ -71,6 +71,9 @@ export interface GlyphsView {
   park(): void;
   unpark(): void;
   dispose(): void;
+  /** The icon corpus has populated the reactive grid. HMR waits for this
+   *  before replacing the previous worker's already populated view. */
+  ready: Promise<void>;
 }
 
 function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> {
@@ -83,7 +86,13 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   // Load manifest + dotto emoji map + noun-project attribution (store);
   // everything renders reactively once `data` lands.
-  void loadGlyphData().then((d) => data.set(d));
+  const ready = loadGlyphData()
+    .then((d) => data.set(d))
+    .catch((error: unknown) => {
+      // A missing or malformed corpus leaves an empty browser, but a cold
+      // open and an HMR handoff can still finish mounting the window.
+      console.warn("[glyphs] could not load icon corpus:", error);
+    });
 
   // ── derived (the join/filter logic lives in the store) ──
   const pairs = computed<Pair[]>(() => joinPairs(data.get(), active.get()));
@@ -204,6 +213,12 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     .alignContent("start")
     .justify("start")
     .containLayout();
+  // The grid's width, kept from its own resize samples: the keyboard's column
+  // count reads it, so it is right from the first frame wherever the program runs.
+  let gridWidth = 0;
+  grid.onResize((e) => {
+    if (e.id === grid.id) gridWidth = e.width;
+  });
   scrollPane.child(grid);
   scrollPane.child(
     new EmptyState(undefined, { variant: "padded-overlay" })
@@ -294,10 +309,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   function navGrid(step: "left" | "right" | "up" | "down" | "home" | "end"): void {
     const list = visible.get();
     if (!list.length) return;
-    const cols = Math.max(
-      1,
-      Math.floor((grid.measure().width + TILE_GAP) / (TILE_SIZE + TILE_GAP)),
-    );
+    const cols = Math.max(1, Math.floor((gridWidth + TILE_GAP) / (TILE_SIZE + TILE_GAP)));
     const sel = activeSelection.get();
     let idx = sel ? list.findIndex((p) => p.set.id === sel.setId && p.file === sel.file) : -1;
     if (idx < 0) {
@@ -346,10 +358,11 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     root,
     park: () => parked.set(true),
     unpark: () => parked.set(false),
+    ready,
   };
 }
 
 export function buildGlyphsView(window: Window): GlyphsView {
-  const { park, unpark, dispose } = mountView(window, glyphsView);
-  return { park, unpark, dispose };
+  const { park, unpark, dispose, ready } = mountView(window, glyphsView);
+  return { park, unpark, dispose, ready };
 }

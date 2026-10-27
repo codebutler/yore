@@ -16,6 +16,19 @@ function recordingWindow(renderer: RecordingRenderer): Window {
   return root;
 }
 
+// The path bar measures its crumbs to keep the last one in view; answer
+// every measurement with an empty box.
+class MeasuringRenderer extends RecordingRenderer {
+  override command(...args: Parameters<RecordingRenderer["command"]>) {
+    const result = super.command(...args);
+    if (args[1].type !== "measure" || result.type !== "none") return result;
+    return {
+      type: "rect" as const,
+      rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
+    };
+  }
+}
+
 function build(calls: string[]) {
   const file = {
     kind: "file",
@@ -37,47 +50,58 @@ function build(calls: string[]) {
     canExtract: computed(() => selected.get() !== null),
     canView: computed(() => selected.get()?.kind === "file"),
     canGoUp: computed(() => cwd.get().length > 0),
+    canGoBack: computed(() => cwd.get().length > 0),
+    canGoForward: computed(() => false),
+    viewMode: signal("list"),
+    setViewMode() {},
+    rowsAt: () => [file],
+    isFolder: (at: string[]) => at.length === 0,
+    folderNames: () => [],
     crumbs: signal<string[]>([]),
     iconVersion: signal(0),
     navigate() {},
     goUp: () => calls.push("up"),
+    goBack: () => calls.push("back"),
+    goForward: () => calls.push("forward"),
     selectRow: (row: ArcRow | null) => selected.set(row),
     openView: async (entry: { path: string }) => void calls.push(`view:${entry.path}`),
     closePreview() {},
-    openViaPicker: async () => void calls.push("open"),
     doExtract: async () => void calls.push("extract"),
     iconSpecFor: () => "file",
   } as unknown as ArchiverStore;
   return {
-    view: buildArchiverView(recordingWindow(new RecordingRenderer()), store),
+    view: buildArchiverView(recordingWindow(new MeasuringRenderer()), store),
     selected,
     cwd,
     file,
   };
 }
 
-test("Archiver declares its four commands, no title list, and the old toolbar as default", () => {
+test("Archiver declares its commands, no title list, and its toolbar as default", () => {
   const { view } = build([]);
   const win = view.root;
   const spec: Array<[string, string, string]> = [
-    ["archiver.open", "Open…", "folder"],
     ["archiver.extract", "Extract", "download"],
     ["archiver.view", "View", "eye"],
+    ["archiver.back", "Back", "arrow-left"],
+    ["archiver.forward", "Forward", "arrow-right"],
     ["archiver.up", "Up", "arrow-up"],
   ];
   for (const [id, label, icon] of spec) {
     const command = win.command(id)!;
     expect([command.getLabel(), command.getIcon()]).toEqual([label, icon]);
   }
-  expect(win.commands().filter((c) => c.id.startsWith("archiver.")).length).toBe(4);
+  expect(win.commands().filter((c) => c.id.startsWith("archiver.")).length).toBe(5);
   expect(win.getTitleCommands()).toEqual([]);
+  // The path bar (Back/Forward/Up and the crumbs) and the view switch are
+  // toolbar items; opening another archive is the document's Open….
   expect(win.toolbarEntries()).toEqual([
-    "archiver.open",
+    "archiver.path",
+    "archiver.mode",
     "archiver.extract",
     "archiver.view",
-    "separator",
-    "archiver.up",
   ]);
+  expect(win.toolbarItems().map((i) => i.id)).toEqual(["archiver.path", "archiver.mode"]);
   view.dispose();
 });
 
@@ -85,8 +109,6 @@ test("the commands follow the store's state and drive it", async () => {
   const calls: string[] = [];
   const { view, selected, cwd, file } = build(calls);
   const win = view.root;
-  win.command("archiver.open")!.run();
-  expect(calls).toEqual(["open"]);
 
   const extract = win.command("archiver.extract")!;
   const viewCommand = win.command("archiver.view")!;
@@ -107,6 +129,7 @@ test("the commands follow the store's state and drive it", async () => {
   viewCommand.run();
   up.run();
   await Promise.resolve();
-  expect(calls).toEqual(["open", "extract", "view:a.txt", "up"]);
+  win.command("archiver.back")!.run();
+  expect(calls).toEqual(["extract", "view:a.txt", "up", "back"]);
   view.dispose();
 });

@@ -1,9 +1,8 @@
 // Retained StatTile widget (#950).
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
-import { Box } from "./box.ts";
 import { Text } from "./text.ts";
-import { foregroundColor } from "./widget.ts";
+import { Widget, foregroundColor } from "./widget.ts";
 
 /**
  * A small figure with its caption above it — a status panel's "RX bytes /
@@ -20,13 +19,13 @@ import { foregroundColor } from "./widget.ts";
  * @wren-control icon=chart-bar-big size=120x44 min=40x30 event=Click
  * @wren-category Status
  */
-export class StatTile extends Box {
+export class StatTile extends Widget {
   /** The figure's label, for styling it. */
   readonly valueWidget: Text;
 
   /** Makes a tile with its caption and figure. */
   constructor(label = "Label", value = "") {
-    super();
+    super("box");
     this.flexCol().gap(2).padY(6).padX(8).paintBackground(foregroundColor(0.04));
     this.valueWidget = new Text().tabularNums().size(16).text(value);
     this.child(

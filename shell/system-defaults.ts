@@ -785,11 +785,28 @@ async function seedDocuments(assets: SeedAssets) {
 
 // Seed the bundled homebrew ROM starter pack into /Home/Games from
 // roms/manifest.json (provenance + licensing: roms/SOURCE.md). Two row
-// kinds: "rom" (opens in Retro via file-opener's ROM ext routing) and
-// "text" (the game's license/readme — Anguna's license requires the
-// text to ship alongside the binary, so they're real files in the
-// folder, not just repo paperwork).
+// kinds: "rom" (creator "retro", so it opens in Retro) and "text" (the
+// game's license/readme — Anguna's license requires the text to ship
+// alongside the binary, so they're real files in the folder, not just
+// repo paperwork).
+//
+// A ROM's extension alone is not enough to route it: Text also claims
+// `.md` (Markdown) and is registered first, so the Mega Drive game
+// "Bottled.md" opened as a 3 MB Markdown document and froze the desktop.
+// The seed knows each row is a ROM, so it says so with a creator, which
+// the file opener honours before any extension.
 async function seedGames(assets: SeedAssets) {
+  // Records seeded before the creator existed: patch them in place
+  // (seedFromManifest never rewrites a record that already exists).
+  try {
+    const entries = await list("/Home/Games").catch(() => []);
+    for (const e of entries) {
+      if (e.type !== "file" || e.kind !== "rom" || e.creator) continue;
+      await patch(e.path!, { creator: "retro" });
+    }
+  } catch (err) {
+    console.warn("[system-defaults] ROM creator migration failed:", err);
+  }
   await seedFromManifest({
     assets,
     url: "roms/manifest.json",
@@ -818,6 +835,7 @@ async function seedGames(assets: SeedAssets) {
               type: "file",
               mime: "application/octet-stream",
               kind: "rom",
+              creator: "retro",
               file: row.file,
               origName: row.name,
               title: row.title,

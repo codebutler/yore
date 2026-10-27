@@ -2,7 +2,6 @@
 
 import { Style } from "../style.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../std/signal.ts";
-import { Box } from "./box.ts";
 import type { Length } from "../../../platform/renderer/types.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
@@ -33,14 +32,14 @@ export interface SearchFieldOptions {
  * @wren-control icon=search size=180x28 min=60x20 event=Input
  * @wren-category Common
  */
-export class SearchField extends Box {
+export class SearchField extends Widget {
   readonly #input: Input;
   readonly #value = signal("");
   readonly #onInput: ((value: string) => void)[] = [];
 
   /** An empty search box; `placeholder` is its hint (default "Find"). */
   constructor(opts: SearchFieldOptions = {}) {
-    super();
+    super("box");
     const placeholder = opts.placeholder ?? "Find";
     this.flexRow().gap(6).padX(8).padY(4).items("center");
     this.child(new Icon("search").w(14).h(14).opacity(0.6));

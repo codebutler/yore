@@ -25,19 +25,17 @@ export class EmptyNote {
   set(text: string): void {
     this.#text.set(text);
     if (text === "" || this.#widget) return;
-    // The note's bindings live as long as the note, not as long as the
-    // reactive scope that first gave it text: a `bindEmpty` effect that runs
-    // again (a palette's search changing) would otherwise end them, leaving
-    // the note frozen shown or hidden.
-    const widget = root((dispose) => {
+    // The note's bindings get a root of their own, ended with the note: the
+    // first `set` usually runs inside a caller's effect (`bindEmpty`), whose
+    // next run would otherwise dispose them and freeze the note.
+    this.#widget = root((dispose) => {
       const shown = computed(() => this.#isEmpty() && this.#text.get() !== "");
       return new EmptyState(undefined, { variant: "overlay" })
         .bindText(this.#text)
         .bindVisible(shown)
         .own(dispose);
     });
-    this.#widget = widget;
-    this.#attach(widget);
+    this.#attach(this.#widget);
   }
 
   get(): string {

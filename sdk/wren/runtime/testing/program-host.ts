@@ -104,6 +104,7 @@ import {
   outlineTree,
   slotOf,
   type CommandSpec,
+  stateLooksOf,
   type ControlSpec,
   type FormDoc,
   type OutlineEntry,
@@ -614,6 +615,7 @@ export async function startProgramHost(
     for (const c of doc.controls) {
       const kind = kinds.type(c.type);
       const instance = kind.build("run", c.props, { group: c.parent ?? "form", controlId: c.id });
+      instance.setStates(stateLooksOf(c));
       instance.widget.absolute().move(c.x, c.y, c.width, c.height);
       built.set(c.id, instance.widget);
       instances.set(c.id, instance);

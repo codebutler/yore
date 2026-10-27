@@ -211,6 +211,16 @@ selected control — or on the form itself when nothing is selected.
   mobile form size and overrides. Select a control and edit its **Mobile**
   rows in Properties. The mobile canvas is a preview; dragging and resizing
   there do not change the desktop layout.
+- Give a control a look for when it is hovered, pressed, selected or focused:
+  right-click it on the canvas and check a look under **State Looks**. The
+  look gets its own **Hover**, **Pressed**, **Selected** or **Focused** section
+  in Properties. Rows you have not changed are dimmed, which means they follow
+  the control's normal look; set a row to change it only in that state. Choose
+  **State** in the designer toolbar to see the look on the canvas, as if the
+  selected controls were in that state; choose **Normal** to go back. Styles
+  your code sets on the control later (`.hover`, `.selectedStyle`, and so on)
+  merge over the looks you designed here. Uncheck the look in **State Looks**,
+  or right-click one of its rows and choose **Remove … Look**, to take it away.
 - **Font** sets the face, size, bold, italic and underline together: press
   the button at the end of the row. **Options** (ListView, Select) opens a
   box where you type one option per line. **Picture** (Image)
@@ -2560,8 +2570,10 @@ class Exports {
 
 ## New Project
 
-The **New Project** dialog opens when Wrench starts with no drafts to bring
-back, and from **New…** in the title palette. Its tabs:
+The desktop's document dialog is Wrench's New Project dialog. It opens on
+**New** when you launch Wrench with no drafts to bring back (or while
+projects are already open), and from **New…** in the title palette; **Open…**
+opens it on **Recent** (or **Existing** when there are none). Its tabs:
 
 - **New** — **Blank Project**: no forms or modules; **Form App**: one empty
   form; **Code Only**: no forms, a `Main` module whose `run()` builds its
@@ -2571,18 +2583,18 @@ back, and from **New…** in the title palette. Its tabs:
 - **Installed Apps** — Wrench apps under `/Apps`. Opening a bundled app asks
   you to save an editable copy in Home. Opening one you made returns to its
   Home project.
-- **Existing** — browse for a saved project. Double-click a folder to go into
-  it (the arrow goes up), a project to open it.
+- **Existing** — browse for a saved project, with the file picker's places,
+  path bar and views. Only `.wrench` and `.wap` files can be picked.
 - **Recent** — projects you opened or saved lately.
 
 Double-click a tile, or pick one and press **Open** or Enter; the arrow keys
 move between tiles. The line under the grid says what the selected tile is.
 **Help** opens this page.
 
-**Show this dialog at startup** (also in **Options**) decides whether a
-plain launch asks at all; off, Wrench opens a blank project straight away.
-Cancel at startup opens a blank project too — Wrench never starts with no
-window.
+Cancel at a launch leaves no window, and Wrench quits: there is never an
+empty project you did not ask for. **Show the New Project dialog at startup**
+in **Options** decides whether a plain launch asks at all; off, Wrench opens
+a blank project straight away.
 
 ## Installed apps and libraries
 

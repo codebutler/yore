@@ -1,3 +1,4 @@
+import { watchWindowResponsiveness } from "./not-responding.ts";
 import { windowGeometryKey } from "../../../gui/internal/window-frame/geometry-key.ts";
 import {
   initializeWindowSize,
@@ -74,6 +75,7 @@ export function createDesktopWindowMounts(
       async mountWindow(win, manifest) {
         const mounted = await dependencies.root.mountWindow(win, manifest);
         state.mountedWindows.add(win);
+        win.own(watchWindowResponsiveness(win, dependencies.environment.services.scheduler));
         win.own(() => {
           state.mountedWindows.delete(win);
         });

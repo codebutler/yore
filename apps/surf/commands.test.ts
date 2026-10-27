@@ -70,7 +70,6 @@ test("Surf declares its commands, a title list and the old toolbar as the defaul
     "surf.back",
     "surf.forward",
     "surf.reload",
-    "surf.console",
     "surf.address",
     "surf.go",
     "surf.activity",

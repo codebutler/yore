@@ -1,3 +1,4 @@
+import { browserVideoSurfaces } from "./browser-video-surface.ts";
 import { createBrowserCanvasKitLoader, createCanvasPresentation } from "./canvas-presentation.ts";
 import {
   onRemoteDesktopControlChange,
@@ -363,6 +364,7 @@ export async function createBrowserSkiaDesktop(
       workerSurfaces,
       pointerLockHost,
       audioMedia: createAudioMedia,
+      videoMedia: browserVideoSurfaces(kit, () => presentation?.gpu === true),
       effects: canvasKitEffectMeshBackend(kit, () => !contextLost && presentation?.gpu === true),
       editingHost: {
         keyboardPlatform,

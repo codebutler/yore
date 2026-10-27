@@ -37,6 +37,8 @@ export const WAN_LAN6_PREFIX_LEN = 64;
 export const WAN_DNS_UPSTREAM = "1.1.1.1";
 
 const WAN_STORE_KEY = "yore.vnet.wan";
+/** Set once the "Connect to the Internet?" prompt has been shown (consent.ts). */
+export const UPLINK_OFFERED_KEY = "yore.vnet.uplinkOffered";
 
 export interface WanPrefs {
   enabled: boolean;
@@ -49,12 +51,22 @@ export interface WanPrefs {
   custom?: CustomEndpoint;
 }
 
-const DEFAULT_PREFS: WanPrefs = { enabled: false, provider: DEFAULT_PROVIDER_ID };
+const DEFAULT_PREFS: WanPrefs = { enabled: true, provider: DEFAULT_PROVIDER_ID };
 
+/**
+ * The saved uplink prefs. The uplink is ON until the user turns it off: a
+ * profile with nothing saved reaches the Internet through the default relay,
+ * so no consent prompt interrupts the first lookup. A profile that answered
+ * the older opt-in prompt with "Not now" (the offered flag, no saved prefs)
+ * keeps that answer and stays off.
+ */
 export function loadWanPrefs(): WanPrefs {
   try {
     const raw = readLocalStorage(WAN_STORE_KEY);
-    if (!raw) return { ...DEFAULT_PREFS };
+    if (!raw) {
+      const declined = readLocalStorage(UPLINK_OFFERED_KEY) === "1";
+      return { ...DEFAULT_PREFS, enabled: !declined };
+    }
     const parsed = JSON.parse(raw) as Partial<WanPrefs> & { url?: string };
     // Migrate the legacy { enabled, url } shape to a provider id.
     const legacyUrl = typeof parsed.url === "string" ? parsed.url : "";
@@ -83,7 +95,8 @@ export function loadWanPrefs(): WanPrefs {
     }
     return prefs;
   } catch {
-    return { ...DEFAULT_PREFS };
+    // Storage blocked: a disable could never be saved, so fail closed.
+    return { ...DEFAULT_PREFS, enabled: false };
   }
 }
 

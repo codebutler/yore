@@ -58,8 +58,10 @@ export function buildConsoleView(
       .grow()
       .minH(0)
       .onSubmit(({ line }) => onSubmit(line));
+    // SplitView sizes only its fixed pane; the other must grow to fill.
     const consolePane = new Box()
       .flexCol()
+      .grow()
       .minW(0)
       .minH(0)
       .children([new Text("Console").style("section").p(8), transcript]);
@@ -105,11 +107,12 @@ export function buildConsoleView(
       },
       setInspector(value) {
         if (typeof value === "string") {
-          note.text(value);
+          note.text(value).visible(value !== "");
           inspector.nodes([]);
           return;
         }
-        note.text(value.length ? "" : "No globals yet.");
+        // An empty note still takes its padding and a line, so hide it.
+        note.text("No globals yet.").visible(value.length === 0);
         const nodes: TreeNode[] = value.map((item, index) => ({
           id: String(index),
           label: `${item.name}: ${item.type}`,

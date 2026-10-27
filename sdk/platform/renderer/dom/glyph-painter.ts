@@ -39,6 +39,17 @@ const LAYER_ANCHOR = {
   overlay: [1, 1],
 } as const;
 
+function haloFilter(halo: string, distance: number): string {
+  return [
+    [distance, 0],
+    [-distance, 0],
+    [0, distance],
+    [0, -distance],
+  ]
+    .map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${halo})`)
+    .join(" ");
+}
+
 // The inline values glyphBoxStyle last wrote, per element. An authored
 // layout value (the widget's own width, position…) is never overwritten, as
 // scene-layout lets the widget's layout win over the glyph's box.
@@ -76,6 +87,9 @@ export function glyphBoxStyle(style: CSSStyleDeclaration, glyph: GlyphState | un
 export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
   const spec = glyph.spec;
   if (!spec) return;
+  container.style.filter = glyph.shadow
+    ? `drop-shadow(${GLYPH_DEFAULTS.shadowOffset}px ${GLYPH_DEFAULTS.shadowOffset}px ${GLYPH_DEFAULTS.shadowBlur}px ${color(glyph.shadow)})`
+    : "";
   const bounds: Rect = {
     left: 0,
     top: 0,
@@ -111,27 +125,17 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
     container.appendChild(element);
   }
   for (const layer of glyphIconLayers(glyph, bounds)) {
+    const name = layer.icon.replace(/^px-/, "");
     const icon = document.createElement("span");
     // The role class is a marker for probes; nothing styles it.
     const role = layer.role === "base" ? "" : ` yore-glyph-${layer.role}`;
-    icon.className = `px-icon px-${layer.icon.replace(/^px-/, "")}${role}`;
+    icon.className = `px-icon px-${name}${role}`;
     const [x, y] = LAYER_ANCHOR[layer.role];
     place(icon, layer.rect, glyph.metrics.box, x, y);
-    paintIconMask(icon, layer.icon.replace(/^px-/, ""), { display: false, align: false });
+    paintIconMask(icon, name, { display: false, align: false });
     if (layer.role !== "base") icon.style.color = color({ token: "accent", opacity: 1 });
-    if (layer.role === "overlay") {
-      // A halo in the window colour keeps the overlay legible on the base.
-      const halo = color({ token: "window" });
-      const h = GLYPH_DEFAULTS.overlayHalo;
-      icon.style.filter = [
-        [h, 0],
-        [-h, 0],
-        [0, h],
-        [0, -h],
-      ]
-        .map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${halo})`)
-        .join(" ");
-    }
+    if (layer.role === "overlay")
+      icon.style.filter = haloFilter(color({ token: "window" }), GLYPH_DEFAULTS.overlayHalo);
     container.appendChild(icon);
   }
   const badge = glyphBadge(glyph, bounds);

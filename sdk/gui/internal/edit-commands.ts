@@ -75,7 +75,7 @@ export function addEditCommands(win: Window): Dispose {
       const owner = scope.focus.watchCurrent();
       untrack(() => {
         const root = win._root;
-        if (owner && root && owner.root === root) {
+        if (owner && root && Object.is(owner.root, root)) {
           focused.set(findInWindow(win, owner.id));
           return;
         }

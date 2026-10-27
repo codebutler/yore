@@ -29,7 +29,6 @@ import {
   windowColor as bgWindow,
   type KeyStrokeSample,
   Window,
-  Style,
 } from "../../gui/toolkit.ts";
 import { colorOf } from "./controls/appearance.ts";
 import {
@@ -43,6 +42,7 @@ import {
   flowOfControl,
   parentMap,
   slotNames,
+  stateLooksOf,
   type ControlSpec,
   type FormDoc,
   type Rect,
@@ -58,7 +58,7 @@ import {
   type ControlModes,
   type FlowProps,
 } from "./layout.ts";
-import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
+import { applyFlow, flowHost, gridSpan, placedHost } from "./flow-host.ts";
 import { pointLabels } from "./label-targets.ts";
 
 export interface RunControl {
@@ -130,8 +130,6 @@ export interface RunView {
   parentOf(id: string): string | null;
   /** Whether every container around the control is visible and enabled. */
   reachable(id: string): boolean;
-  /** Give the form itself the focus (no control can take it). */
-  focusForm(): void;
   /** `this.add(b)` / `group1.add(b)`: place a control code made (or took off
    *  a form) on this form, in `parent` (null = the form), at its rect, on
    *  top of its siblings. */
@@ -178,7 +176,8 @@ function liveAnchors(control: RunControl) {
 /** A flowing Box's flow props as the running control has them now. */
 function liveFlowProps(control: RunControl): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
-  for (const key of ["gap", "padding", "justify", "items"]) out[key] = control.instance.get(key);
+  for (const key of ["gridColumns", "gridRowSizes", "gap", "padding", "justify", "items"])
+    out[key] = control.instance.get(key);
   return out;
 }
 
@@ -216,9 +215,6 @@ function route(widget: Widget, to: InputRoute): void {
 
 export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   let window: Window | Widget | null = null;
-  // The form itself can hold the focus (never by Tab): when no control can,
-  // the keys still reach the form's KeyDown, as a VB6 form with no enabled
-  // control gets them.
   const form = new Box()
     .relative()
     .flexNone()
@@ -227,9 +223,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     .clip()
     // Its own stacking context: sendToBack gives a control a negative z-index,
     // which must stay above the form's background.
-    .z(0)
-    .tabIndex(-1)
-    .focusStyle(new Style().outline(transparentColor(), 0));
+    .z(0);
   // The form's BackColor is its window's background (the Form's own, which
   // code sets with `this.background = …`): the form box is transparent.
   /** Each placed control's widget. */
@@ -370,8 +364,10 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     const flow = parentFlow(spec.id);
     const host = instance.widget.z(z);
     zs.set(spec.id, z);
-    if (flow) flowHost(host, control.rect, liveModes(control));
-    else placedHost(host, control.rect, liveModes(control));
+    if (flow) {
+      flowHost(host, control.rect, liveModes(control));
+      if (flow.direction === "grid") gridSpan(host, instance.get("colSpan"));
+    } else placedHost(host, control.rect, liveModes(control));
     const own = flows.get(spec.id);
     if (own) {
       // A Row or Box is the flow box its controls go in; a Toolbar
@@ -423,6 +419,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       group: `wrench-${doc.form.name}-${parent ?? "form"}`,
       controlId: spec.id,
     });
+    instance.setStates(stateLooksOf(spec));
     const control: RunControl = {
       spec,
       instance,
@@ -591,6 +588,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       if (!control || !layer || !direction) return;
       const flow = flowOf(direction, {
         gridColumns: control.instance.get("gridColumns"),
+        gridRowSizes: control.instance.get("gridRowSizes"),
         gap: control.instance.get("gap"),
         padding: control.instance.get("padding"),
         justify: control.instance.get("justify"),
@@ -634,9 +632,6 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
         if (!c || !c.instance.widget.isVisible() || !c.instance.widget.isEnabled()) return false;
       }
       return true;
-    },
-    focusForm() {
-      form.focus();
     },
     addControl(control, parent, slot) {
       const { spec } = control;

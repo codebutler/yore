@@ -24,7 +24,11 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(() => {
     localStorage.removeItem("yore.vnet.uplinkOffered");
-    localStorage.removeItem("yore.vnet.wan");
+    // The uplink is on by default; the prompt only follows an explicit disable.
+    localStorage.setItem(
+      "yore.vnet.wan",
+      JSON.stringify({ enabled: false, provider: "demo-mercury" }),
+    );
     globalThis.__retainedWanConsent = import("/sdk/system/vnet/internal/wan/consent.ts").then(
       (module) => module.promptUplinkConsent("example.com"),
     );

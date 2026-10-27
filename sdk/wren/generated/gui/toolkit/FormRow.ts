@@ -3,8 +3,8 @@
 
 import { ctor, defineClass, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "./Box.ts";
 import { Text } from "./Text.ts";
+import { Widget } from "./Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const FormRow = defineClass("FormRow", {
@@ -12,7 +12,7 @@ export const FormRow = defineClass("FormRow", {
   wire: "gui/toolkit.FormRow",
   description: "A form row: a fixed-width, right-aligned label beside one or more controls.",
   docs: '```wren\nimport "gui/toolkit" for FormRow, Input\nvar row = FormRow.new("Name", Input.new())\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       {

@@ -22,6 +22,17 @@ export const EmptyStateDesign: DesignerControl = {
   slots: [],
   rows: [
     {
+      key: "ariaLabel",
+      label: "Accessible Name",
+      description:
+        "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
+      kind: "text",
+      setter: "ariaLabel",
+      reader: "getAriaLabel",
+      default: "",
+      derived: true,
+    },
+    {
       key: "allowDrop",
       label: "Allow Drop",
       description:
@@ -116,6 +127,18 @@ export const EmptyStateDesign: DesignerControl = {
       setter: "foreground",
       reader: "getForeground",
       default: null,
+    },
+    {
+      key: "lineHeight",
+      label: "Line Height",
+      description:
+        'Sets the height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.',
+      kind: "number",
+      min: 0,
+      step: 0.05,
+      setter: "lineHeight",
+      reader: "getLineHeight",
+      default: 1.2,
     },
     {
       key: "style",

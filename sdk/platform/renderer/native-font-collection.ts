@@ -41,6 +41,10 @@ export class NativeFontCollection {
   #collection: SkiaFontCollection | null = null;
   readonly #stacks = new Map<FontFamily, readonly string[]>();
   readonly #registered = new Set<string>();
+  /** Faces the host bundled, registered on first use. */
+  readonly #faces: NativeFontAssets<FontFamily>["faces"];
+  /** Host-loaded fallbacks, kept after every role's own faces. */
+  readonly #fallbacks: string[] = [];
   readonly #systemFamilies = new Map<string, readonly string[] | null>();
   /** Document families bound to bundled faces (a host without system fonts). */
   readonly #documentFamilies: Map<string, readonly string[]> | null;
@@ -48,23 +52,10 @@ export class NativeFontCollection {
 
   constructor(kit: CanvasKit, assets: NativeFontAssets<FontFamily>) {
     this.#kit = kit;
+    this.#faces = assets.faces;
     const entries: [FontFamily, readonly string[]][] = [];
-    const faceFiles = (id: string): readonly ArrayBuffer[] => {
-      const files = assets.faces[id];
-      const list: readonly ArrayBuffer[] =
-        files === undefined ? [] : Array.isArray(files) ? files : [files as ArrayBuffer];
-      if (!list.length || list.some((file) => !file))
-        throw new Error(`Native font face ${id} is unavailable`);
-      return list;
-    };
-    const checkStack = (what: string, stack: readonly string[] | undefined) => {
-      if (!stack) throw new Error(`Native font stack ${what} is unavailable`);
-      if (!stack.length) throw new Error(`Native font stack ${what} is empty`);
-      if (new Set(stack).size !== stack.length)
-        throw new Error(`Native font stack ${what} contains duplicate faces`);
-      for (const id of stack) faceFiles(id);
-      return stack;
-    };
+    const checkStack = (what: string, stack: readonly string[] | undefined) =>
+      this.#checkStack(what, stack);
     for (const [role, stack] of Object.entries(assets.stacks)) {
       if (!isFontFamily(role)) throw new Error(`Unknown native font role ${role}`);
       entries.push([role, checkStack(role, stack)]);
@@ -77,19 +68,7 @@ export class NativeFontCollection {
     this.#documentFamilies = assets.documentFamilies ? new Map() : null;
     this.provider = kit.TypefaceFontProvider.Make();
     try {
-      const registered = this.#registered;
-      // One family per face id: its first file adds the family, any further
-      // style file (a bold cut) joins it.
-      const register = (id: string) => {
-        if (registered.has(id)) return;
-        faceFiles(id).forEach((file, index) => {
-          const count = this.provider.countFamilies();
-          this.provider.registerFont(file, id);
-          if (this.provider.countFamilies() !== count + (index === 0 ? 1 : 0))
-            throw new Error(`Unable to load native font face ${id}`);
-        });
-        registered.add(id);
-      };
+      const register = (id: string) => this.#register(id);
       for (const [role, stack] of entries) {
         for (const id of stack) register(id);
         this.#stacks.set(role, Object.freeze([...stack]));
@@ -102,6 +81,52 @@ export class NativeFontCollection {
       this.dispose();
       throw error;
     }
+  }
+
+  #faceFiles(id: string): readonly ArrayBuffer[] {
+    const files = this.#faces[id];
+    const list: readonly ArrayBuffer[] =
+      files === undefined ? [] : Array.isArray(files) ? files : [files as ArrayBuffer];
+    if (!list.length || list.some((file) => !file))
+      throw new Error(`Native font face ${id} is unavailable`);
+    return list;
+  }
+
+  #checkStack(what: string, stack: readonly string[] | undefined): readonly string[] {
+    if (!stack) throw new Error(`Native font stack ${what} is unavailable`);
+    if (!stack.length) throw new Error(`Native font stack ${what} is empty`);
+    if (new Set(stack).size !== stack.length)
+      throw new Error(`Native font stack ${what} contains duplicate faces`);
+    for (const id of stack) this.#faceFiles(id);
+    return stack;
+  }
+
+  /** One family per face id: its first file adds the family, any further
+   *  style file (a bold cut) joins it. */
+  #register(id: string): void {
+    if (this.#registered.has(id)) return;
+    this.#faceFiles(id).forEach((file, index) => {
+      const count = this.provider.countFamilies();
+      this.provider.registerFont(file, id);
+      if (this.provider.countFamilies() !== count + (index === 0 ? 1 : 0))
+        throw new Error(`Unable to load native font face ${id}`);
+    });
+    this.#registered.add(id);
+  }
+
+  /** Point a registered role at other bundled faces (the system monospace
+   *  choice), keeping host-loaded fallbacks after them. Text shaped before
+   *  must be measured again: see `SkiaText.replaceFontStacks`. */
+  replaceStack(role: FontFamily, stack: readonly string[]): void {
+    if (this.#disposed) throw new Error("Native font collection is disposed");
+    if (!this.#stacks.has(role)) throw new Error(`Native font stack ${role} is not registered`);
+    this.#checkStack(role, stack);
+    for (const id of stack) this.#register(id);
+    this.#retireCollection();
+    this.#stacks.set(
+      role,
+      Object.freeze([...stack, ...this.#fallbacks.filter((id) => !stack.includes(id))]),
+    );
   }
 
   /** The Skia collection paragraphs are built with. Held, not made per
@@ -154,6 +179,7 @@ export class NativeFontCollection {
     if (this.provider.countFamilies() !== before + 1)
       throw new Error(`Unable to load native fallback font ${id}`);
     this.#registered.add(id);
+    this.#fallbacks.push(id);
     // Lookups cached before the face existed must not outlive it.
     this.#retireCollection();
     for (const [role, stack] of this.#stacks) this.#stacks.set(role, Object.freeze([...stack, id]));

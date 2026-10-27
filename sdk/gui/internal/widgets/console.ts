@@ -7,14 +7,18 @@ import { Box } from "./box.ts";
 import { CodeEditor } from "./code-editor.ts";
 import { ListView } from "./list-view.ts";
 import {
+  Widget,
   accentColor,
   foregroundColor,
   inputColor,
+  px,
   transparentColor,
   warningColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Icon } from "./icon.ts";
+import { onCoreCodeFontChange } from "../../../platform/font-assets.ts";
+import { codeEditorType } from "../../../platform/renderer/code-editor-presentation.ts";
 
 /** What a transcript line is: printed output, a result, an error, the echoed input, or a note. */
 export type ConsoleEntryKind = "stdout" | "result" | "error" | "input" | "info";
@@ -72,7 +76,7 @@ const ROW_ESTIMATE = 19.5;
  * @wren-control icon=terminal size=320x120 min=80x40 event=Submit
  * @wren-category Content
  */
-export class Console extends Box {
+export class Console extends Widget {
   readonly #entries: ConsoleEntry[] = [];
   #pending: ConsoleEntry[] = [];
   #pendingIndex = 0;
@@ -105,12 +109,13 @@ export class Console extends Box {
   /** Measured row heights aligned with `#entries`, before and after virtualization. */
   #rowHeights: number[] = [];
   readonly #padY: number;
+  #stopCodeType: (() => void) | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #followTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** A transcript with a prompt, unless `prompt` is null (a print sink). */
   constructor(options: ConsoleOptions = {}) {
-    super();
+    super("box");
     this.#options = options;
     const transcript = options.appearance === "transcript";
     this.#padY = transcript ? 6 : 8;
@@ -123,14 +128,17 @@ export class Console extends Box {
         .selectable()
         .padX(transcript ? 8 : 10)
         .padY(this.#padY)
-        .size(transcript ? 15 : 13)
-        .lineHeight(transcript ? 1.3 : 1.5)
         .preWrap()
         .wordBreak("break-word")
         .foreground(foregroundColor()),
     ).semantics({ label: "Console output" });
-    if (transcript) this.#output.background(inputColor());
-    else this.#output.codeFont();
+    if (transcript) this.#output.background(inputColor()).size(15).lineHeight(1.3);
+    else {
+      // A code console uses the editor's code face and follows its changes.
+      this.#output.codeFont();
+      this.#applyCodeType();
+      this.#stopCodeType = onCoreCodeFontChange(() => this.#applyCodeType());
+    }
     this.#observeScroll(this.#output);
     widgetKernel(this.#output).onContextPressEvent(({ clientX, clientY }) => {
       void this.#openCopyMenu(clientX, clientY);
@@ -306,6 +314,19 @@ export class Console extends Box {
     this.#rowHeights = [];
     if (this.lifecycle === "mounted") this.#output.scrollTo(0, 0);
     return this;
+  }
+
+  #applyCodeType(): void {
+    const { size, lineHeight } = codeEditorType(false);
+    this.#output
+      .size(size)
+      .lineHeight(typeof lineHeight === "number" ? lineHeight : px(lineHeight.value));
+  }
+
+  override dispose(): void {
+    this.#stopCodeType?.();
+    this.#stopCodeType = null;
+    super.dispose();
   }
 
   /** Drop the current transcript widgets. `replaceChildren` only detaches

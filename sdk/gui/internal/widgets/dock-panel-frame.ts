@@ -7,7 +7,7 @@ import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Button } from "./button.ts";
 import { Text } from "./text.ts";
-import { type PointerSample, type Widget, buttonColor, foregroundColor } from "./widget.ts";
+import { type PointerSample, Widget, buttonColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 export interface DockPanelFrameItem {
@@ -72,7 +72,7 @@ export function dockPanelMenuButton(menu: Menu): Button {
  *  A right-click on the grip asks the owner for the panel's menu (`onMenu`)
  *  — where DockLayout offers the panel's own rows, then Float, Auto Hide, and
  *  Close. The ⋯ button carries only the panel's own rows (`menu`). */
-export class DockPanelFrame extends Box {
+export class DockPanelFrame extends Widget {
   readonly body: Box;
 
   #items: DockPanelFrameItem[];
@@ -97,7 +97,7 @@ export class DockPanelFrame extends Box {
   #gripPanel = "";
 
   constructor(items: readonly DockPanelFrameItem[], active: string) {
-    super();
+    super("box");
     if (!items.length) throw new Error("DockPanelFrame needs at least one panel");
     this.#items = items.map((item) => ({ ...item }));
     this.#active = signal(items.some((item) => item.id === active) ? active : items[0]!.id);

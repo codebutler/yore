@@ -112,7 +112,10 @@ test("with no movie loaded only Open and About are available", () => {
 
 test("open-recent lists recents and Clear Recent empties it", async () => {
   local.clear();
-  local.set("yore.flash.recent", JSON.stringify(["/Home/Games/pong.swf", "/Home/Games/snake.swf"]));
+  local.set(
+    "yore.document.recents:Flash",
+    JSON.stringify(["/Home/Games/pong.swf", "/Home/Games/snake.swf"]),
+  );
   const { win, done } = build();
   const recent = win.command("flash.open-recent")!;
   expect(recent.isEnabled()).toBe(true);
@@ -125,7 +128,7 @@ test("open-recent lists recents and Clear Recent empties it", async () => {
     "Clear Recent Movies",
   ]);
   menu.items().at(-1)!.click();
-  expect(JSON.parse(local.get("yore.flash.recent")!)).toEqual([]);
+  expect(JSON.parse(local.get("yore.document.recents:Flash")!)).toEqual([]);
   expect(recent.isEnabled()).toBe(false);
   await sourceRows(menu);
   expect(menu.items()).toHaveLength(0);

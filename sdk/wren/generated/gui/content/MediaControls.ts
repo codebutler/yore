@@ -3,9 +3,9 @@
 
 import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { MediaControlsDownloadEvent } from "./MediaControlsDownloadEvent.ts";
 import { MediaPlayer } from "./MediaPlayer.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const MediaControls = defineClass("MediaControls", {
   module: "gui/content",
@@ -13,7 +13,7 @@ export const MediaControls = defineClass("MediaControls", {
   description:
     "Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns playback; disposing the controls releases only their subscriptions. Space toggles playback, Left/Right seek five seconds, Up/Down adjust volume. The volume slider keeps its own standard slider keyboard behavior.",
   docs: "",
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       { player: t.optional(t.handle(MediaPlayer)) },

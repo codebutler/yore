@@ -4,6 +4,9 @@ import {
   pageInputLabel,
   pathLabel,
   countDoc,
+  pageCountSnapshot,
+  pageCountInserted,
+  pageCountDeleted,
   wordsLabel,
   charsLabel,
   readTimeLabel,
@@ -26,6 +29,27 @@ test("countDoc counts words + chars, empty → zero", () => {
   expect(countDoc("   \n ")).toEqual({ words: 0, chars: 0 });
   expect(countDoc("hello world")).toEqual({ words: 2, chars: 11 });
   expect(countDoc("  one   two  three ")).toEqual({ words: 3, chars: 16 });
+});
+
+test("plain typing updates large Page counts from the caret without rendering its text", () => {
+  const large = "x".repeat(1_000_000);
+  const initial = pageCountSnapshot(large, `${large}\n`);
+  const inserted = pageCountInserted(initial, `${large}q\n`, "q", large.length + 1);
+  expect(inserted).toMatchObject({ words: 1, chars: large.length + 1, last: large.length + 1 });
+  expect(pageCountInserted(initial, `${large} \n`, " ", large.length + 1)).toBeNull();
+  expect(
+    pageCountDeleted(initial, `${large.slice(0, -1)}\n`, "deleteContentBackward", large.length - 1),
+  ).toMatchObject({
+    words: 1,
+    chars: large.length - 1,
+  });
+
+  const blocks = pageCountSnapshot("alpha\n\nbeta", "alpha\nbeta\n");
+  expect(pageCountInserted(blocks, "alpha\nbeta!\n", "!", 11)).toMatchObject({
+    words: 2,
+    chars: 12,
+  });
+  expect(pageCountInserted(blocks, "alpha\nbeta \n", " ", 11)).toBeNull();
 });
 
 test("label formatters pluralize", () => {

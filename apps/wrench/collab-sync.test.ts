@@ -526,6 +526,104 @@ describe("Wrench collaboration — the model", () => {
       expect(fields["handlers:GotFocus"]).toBe("Digit_Focus");
     }
   });
+
+  test("a control's state looks sync as one blob per state, and two peers' different states both stick", () => {
+    const store = createProjectStore(blankProject());
+    const button = place(form(store), "Button");
+    const base = store.snapshot();
+    const withStates = (states: ProjectDoc["forms"][number]["doc"]["controls"][number]["states"]) =>
+      ({
+        ...base,
+        forms: base.forms.map((f) => ({
+          id: f.id,
+          doc: { ...f.doc, controls: f.doc.controls.map((c) => ({ ...c, states })) },
+        })),
+      }) as ProjectDoc;
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    writeProject(a, null, base);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    writeProject(a, base, withStates({ hover: { foreground: "accent", underline: true } }));
+    writeProject(b, base, withStates({ selected: { background: "accent@0.28" } }));
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    for (const doc of [a, b]) {
+      expect(formTypes(doc, "f_1")!.controls.get(button.id)!.toJSON()).toMatchObject({
+        "states:hover": { foreground: "accent", underline: true },
+        "states:selected": { background: "accent@0.28" },
+      });
+      const control = readProject(doc)!.forms[0]!.doc.controls[0]!;
+      expect(control.states).toEqual({
+        hover: { foreground: "accent", underline: true },
+        selected: { background: "accent@0.28" },
+      });
+    }
+  });
+
+  test("a look with no field yet reaches the peer, survives the peer's other edits, and is an undo step", () => {
+    const { host, peer, hostSync } = session();
+    const button = place(form(host), "Button");
+    const other = place(form(host), "Text", 100, 60);
+    form(host).selection.set([button.id]);
+    expect(form(host).setStateLook("hover", true)).toBeNull();
+    expect(control(form(host), "button1").states).toEqual({ hover: {} });
+    expect(control(form(peer), "button1").states).toEqual({ hover: {} });
+    // The peer moves an unrelated control; the host's empty look stays.
+    form(peer).applyChange({ type: "move", ids: [other.id], dx: 10, dy: 0 });
+    expect(control(form(host), "button1").states).toEqual({ hover: {} });
+    expect(control(form(peer), "button1").states).toEqual({ hover: {} });
+    converged(host, peer);
+    // The shared history named the step, and undoing it reaches the peer.
+    const labels = hostSync
+      .history("f_1")!
+      .timeline()
+      .steps.map((s) => s.label);
+    expect(labels).toContain("Add Hover Look");
+    form(host).history.undo();
+    expect(control(form(host), "button1").states).toBeUndefined();
+    expect(control(form(peer), "button1").states).toBeUndefined();
+  });
+
+  test("an adaptive state colour and the removal of a look reach the peer", () => {
+    const store = createProjectStore(blankProject());
+    const button = place(form(store), "Button");
+    const base = store.snapshot();
+    const withStates = (
+      states: ProjectDoc["forms"][number]["doc"]["controls"][number]["states"],
+    ): ProjectDoc =>
+      ({
+        ...base,
+        forms: base.forms.map((f) => ({
+          id: f.id,
+          doc: { ...f.doc, controls: f.doc.controls.map((c) => ({ ...c, states })) },
+        })),
+      }) as ProjectDoc;
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    writeProject(a, null, base);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    const both = withStates({
+      hover: { background: "#336699/#88aadd" },
+      selected: { underline: true },
+    });
+    writeProject(a, base, both);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    expect(readProject(b)!.forms[0]!.doc.controls[0]!.states).toEqual(
+      both.forms[0]!.doc.controls[0]!.states,
+    );
+    // The host removes the Selected look; the peer sees the key go.
+    const without = withStates({ hover: { background: "#336699/#88aadd" } });
+    writeProject(a, both, without);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    const fields = formTypes(b, "f_1")!.controls.get(button.id)!.toJSON();
+    expect("states:selected" in fields).toBe(false);
+    expect(readProject(b)!.forms[0]!.doc.controls[0]!.states).toEqual({
+      hover: { background: "#336699/#88aadd" },
+    });
+    writeProject(a, without, base);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    expect(readProject(b)!.forms[0]!.doc.controls[0]!.states).toBeUndefined();
+  });
 });
 
 describe("Wrench collaboration — commands, toolbar, title list, popups", () => {

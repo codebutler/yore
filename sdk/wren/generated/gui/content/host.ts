@@ -18,7 +18,6 @@ import type { SlideObject as S_SlideObject } from "../../../../gui/internal/slid
 import type { Block as U_Block } from "../../../../gui/styled-document.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/types.ts";
-import { membersBox } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
@@ -277,7 +276,7 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
 };
 export const wrapCodeEditor = handleClass(D.CodeEditor, M.CodeEditor, membersCodeEditor);
 export const membersConsole = (o: M.Console): ClassImpl<typeof D.Console> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
@@ -345,11 +344,14 @@ export const membersConsole = (o: M.Console): ClassImpl<typeof D.Console> => {
 };
 export const wrapConsole = handleClass(D.Console, M.Console, membersConsole);
 export const membersMarkdownView = (o: M.MarkdownView): ClassImpl<typeof D.MarkdownView> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      virtualizeIn: (a, _c) => {
+        o.virtualizeIn(a.scroller == null ? null : wrapWidget.unwrap(a.scroller));
+      },
       document: (a, _c) => {
         o.document(in_StyledDocument(a.document) as never);
       },
@@ -608,7 +610,7 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
 };
 export const wrapWebView = handleClass(D.WebView, M.WebView, membersWebView);
 export const membersMediaControls = (o: M.MediaControls): ClassImpl<typeof D.MediaControls> => {
-  const base = membersBox(o);
+  const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {

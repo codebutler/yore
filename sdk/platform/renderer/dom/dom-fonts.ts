@@ -1,4 +1,5 @@
 import {
+  CODE_FONT_STACK,
   CORE_FONT_FACES,
   coreFontStackNames,
   fauxBold,
@@ -12,6 +13,14 @@ import type { TypographyState } from "../types.ts";
  *  (inherited). */
 export function fauxBoldFaceCss(family: TypographyState["family"]): [string, string][] {
   if (family === undefined) return [];
+  // Both chosen faces can change while text is shown.
+  if (family === "mono" || family === "code") {
+    const prefix = family === "code" ? "code" : "mono";
+    return [
+      ["--yore-faux-bold", `var(--${prefix}-faux-bold, 0)`],
+      ["--yore-font-synthesis", `var(--${prefix}-font-synthesis, auto)`],
+    ];
+  }
   const faux = fauxBold(family);
   return [
     ["--yore-faux-bold", faux ? "1" : "0"],
@@ -40,10 +49,10 @@ export function domFontFamily(
   switch (family) {
     case "ui":
       return ui;
-    // One monospace face: "code" is the programming-text spelling of it.
     case "mono":
+      return `var(--font-mono, ${MONO_FONT_STACK})`;
     case "code":
-      return MONO_FONT_STACK;
+      return `var(--font-code, ${CODE_FONT_STACK})`;
     case "classic-mono":
       return "'Courier','Courier New',monospace";
     case "serif":

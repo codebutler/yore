@@ -1,10 +1,9 @@
 // Retained ShareStatus widget (#950).
 
 import { Style } from "../style.ts";
-import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
-import { autoLength, shareColor, warningColor } from "./widget.ts";
+import { Widget, autoLength, shareColor, warningColor } from "./widget.ts";
 import type { WindowDocument } from "../document.ts";
 
 /** What a YoreLink chip says: who shares, where the session is, how many are here. */
@@ -37,14 +36,14 @@ export interface ShareStatusInfo {
  * @wren-control icon=handshake size=120x20 min=40x16 event=Click
  * @wren-category Status
  */
-export class ShareStatus extends Box {
+export class ShareStatus extends Widget {
   readonly #label = new Text().style("inline").size(12);
 
   #document: WindowDocument | null = null;
 
   /** A YoreLink chip, hidden until something is shared. */
   constructor() {
-    super();
+    super("box");
     this.inlineFlex()
       .gap(5)
       .padY(1)

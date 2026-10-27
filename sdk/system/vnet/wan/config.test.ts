@@ -29,8 +29,18 @@ test("macBytes / ipBytes parse the wan addressing", () => {
   expect([...ipBytes(WAN_ROUTER_IP)]).toEqual([10, 0, 2, 2]);
 });
 
-test("loadWanPrefs defaults to disabled + the default provider", () => {
+test("loadWanPrefs defaults to enabled + the default provider", () => {
+  expect(loadWanPrefs()).toEqual({ enabled: true, provider: DEFAULT_PROVIDER_ID });
+});
+
+test("loadWanPrefs keeps an earlier 'Not now' to the consent prompt", () => {
+  store.set("yore.vnet.uplinkOffered", "1");
   expect(loadWanPrefs()).toEqual({ enabled: false, provider: DEFAULT_PROVIDER_ID });
+});
+
+test("loadWanPrefs keeps an explicit disable", () => {
+  saveWanPrefs({ enabled: false, provider: DEFAULT_PROVIDER_ID });
+  expect(loadWanPrefs().enabled).toBe(false);
 });
 
 test("saveWanPrefs round-trips provider + credentials", () => {

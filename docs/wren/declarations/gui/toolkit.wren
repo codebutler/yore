@@ -511,6 +511,14 @@ class Widget is WidgetNode {
   // surface with no native focus (a drawing) also calls `takeFocusOnPress`.
   editOperations=(value as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all") or Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")))
 
+  // Sets the name a screen reader says for the widget, whatever its own text
+  // or title (empty: back to the name the widget works out for itself).
+  ariaLabel as String
+
+  // Sets the name a screen reader says for the widget, whatever its own text
+  // or title (empty: back to the name the widget works out for itself).
+  ariaLabel=(value as String)
+
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
   items as "start" or "center" or "end" or "stretch" or "baseline"
@@ -567,6 +575,18 @@ class Widget is WidgetNode {
   // Sets the padding on all four sides, in pixels (the same as p).
   padding=(value as Num)
 
+  // Sets the padding on the left and right, in pixels.
+  padX as Num
+
+  // Sets the padding on the left and right, in pixels.
+  padX=(value as Num)
+
+  // Sets the padding on the top and bottom, in pixels.
+  padY as Num
+
+  // Sets the padding on the top and bottom, in pixels.
+  padY=(value as Num)
+
   // Where this box's content — its text and inline pieces — sits between its
   // top and bottom edges; `textAlign` is the horizontal half. A row/column
   // box places its children with `items`/`justify` instead.
@@ -576,6 +596,12 @@ class Widget is WidgetNode {
   // top and bottom edges; `textAlign` is the horizontal half. A row/column
   // box places its children with `items`/`justify` instead.
   verticalAlignment=(value as "top" or "middle" or "bottom")
+
+  // Rounds the widget's corners, by a radius in pixels.
+  rounded as Num
+
+  // Rounds the widget's corners, by a radius in pixels.
+  rounded=(value as Num)
 
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
@@ -606,6 +632,24 @@ class Widget is WidgetNode {
   // Marks the widget pressed in (a toggle that is on): it takes its
   // selectedStyle.
   pressed=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
+
+  // The height of a line of text: a multiple of the text size (0 is
+  // "normal"), a length, or a CSS value.
+  lineHeight as String or Num or Length
+
+  // The height of a line of text: a multiple of the text size (0 is
+  // "normal"), a length, or a CSS value.
+  lineHeight=(value as String or Num or Length)
+
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
+  nowrap as Bool
+
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
+  nowrap=(value as Bool)
 
   // Hides the widget (or shows it again, given false). A hidden widget takes
   // no space.
@@ -775,8 +819,13 @@ class Widget is WidgetNode {
   // Follows a signal with the widget's tooltip.
   bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Widget
 
-  // Sets the name a screen reader says for the widget.
+  // Sets the name a screen reader says for the widget, whatever its own text
+  // or title (empty: back to the name the widget works out for itself).
   ariaLabel(value as String) as Widget
+
+  // The name a screen reader says for the widget: the one given, else its
+  // own, or "" when it has none.
+  getAriaLabel() as String
 
   // What the widget is to a screen reader ("list", "link", "grid",
   // "checkbox"…) when its kind does not already say: a Box laid out as a
@@ -1075,8 +1124,16 @@ class Widget is WidgetNode {
   // Sets the padding on the left and right, in pixels.
   padX(value as Num) as Widget
 
+  // The padding left and right, in pixels (the left side's, where the sides
+  // differ).
+  getPadX() as Num
+
   // Sets the padding on the top and bottom, in pixels.
   padY(value as Num) as Widget
+
+  // The padding above and below, in pixels (the top side's, where the sides
+  // differ).
+  getPadY() as Num
 
   // The padding above the content, in pixels.
   padT(value as Num) as Widget
@@ -1148,7 +1205,8 @@ class Widget is WidgetNode {
   // Follows a signal with the grid's column widths.
   bindGridTracks(signal as Signal(of List(of Length)) or Computed(of List(of Length)) or (Fn() as List(of Length))) as Widget
 
-  // The grid's row heights (`px(24)`, `fr(1)`…).
+  // The grid's row heights (`px(24)`, `fr(1)`…); none puts automatic rows
+  // back.
   gridRows(tracks as List(of Length)) as Widget
 
   // The height of rows the grid makes as it needs them.
@@ -1220,6 +1278,10 @@ class Widget is WidgetNode {
 
   // Rounds the widget's corners, by a radius in pixels.
   rounded(value as Num) as Widget
+
+  // The corner radius in pixels (the top-left corner's, where they differ;
+  // the widget's own look supplies one where none was set).
+  getRounded() as Num
 
   // Draws a border in a colour, `width` pixels wide (1 by default), "solid",
   // "dashed" or "dotted".
@@ -1630,12 +1692,26 @@ class Widget is WidgetNode {
   // focus.
   focusWithin(style as Style) as Widget
 
-  // The height of a line of text: a multiple of the text size, a length, or a
-  // CSS value.
+  // The height of a line of text: a multiple of the text size (0 is
+  // "normal"), a length, or a CSS value.
   lineHeight(value as String or Num or Length) as Widget
 
-  // Keeps the widget's text on one line.
+  // The line height as a multiple of the text size; 0 for "normal" or a line
+  // height that is not a multiple.
+  getLineHeight() as Num
+
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
   nowrap() as Widget
+
+  // Keeps the widget's text on one line. A widget that keeps its spaces and
+  // line breaks (pre-wrap) keeps them without wrapping (pre). Given false,
+  // the text wraps again, with the whitespace mode it had before.
+  nowrap(value as Bool) as Widget
+
+  // Whether the widget keeps its text on one line.
+  isNowrap() as Bool
 
   // Explicitly use ordinary whitespace, overriding an inherited pre mode.
   normalWhitespace() as Widget
@@ -1984,8 +2060,12 @@ class Widget is WidgetNode {
   // The user right-clicked the widget (or pressed the menu key on it).
   onRightClick(fn as Fn(RightClickSample))
 
-  // The widget scrolled: where its content is scrolled to, and its size.
+  // A scroll in this widget or a descendant changed: its content offset and
+  // size. Scroll events bubble; use `onOwnScroll` for this widget alone.
   onScroll(fn as Fn(ScrollSample))
+
+  // This widget's own scroll changed. Descendant scrolls are ignored.
+  onOwnScroll(fn as Fn(ScrollSample))
 
   // A pointer entered, moved over, pressed, released or left the widget.
   onPointer(fn as Fn(WidgetPointerEvent))
@@ -2099,6 +2179,18 @@ class Box is Widget {
   // The number of equal columns a grid box has (1 by default).
   gridColumns=(value as Num)
 
+  // The heights of a grid box's rows, as relative shares: "1 1 2" is three
+  // rows, the last twice as tall. Empty (the default) sizes the rows by their
+  // content. A grid's rows only; kept, and unused, while the flow is
+  // something else.
+  gridRowSizes as String
+
+  // The heights of a grid box's rows, as relative shares: "1 1 2" is three
+  // rows, the last twice as tall. Empty (the default) sizes the rows by their
+  // content. A grid's rows only; kept, and unused, while the flow is
+  // something else.
+  gridRowSizes=(value as String)
+
   // Draws a thin border around the box (or, given false, none).
   bordered as Bool
 
@@ -2113,6 +2205,16 @@ class Box is Widget {
 
   // The number of equal columns a grid box has (1 by default).
   gridColumns(value as Num) as Box
+
+  // The heights of a grid box's rows, as relative shares: "1 1 2" is three
+  // rows, the last twice as tall. Empty (the default) sizes the rows by their
+  // content. A grid's rows only; kept, and unused, while the flow is
+  // something else.
+  gridRowSizes(value as String) as Box
+
+  // The rows a grid box has, as relative shares ("" for rows sized by
+  // content).
+  getGridRowSizes() as String
 
   // The number of columns a grid box has.
   getGridColumns() as Num
@@ -2427,7 +2529,7 @@ class TextControl is Widget {
 }
 
 // A form row: a fixed-width, right-aligned label beside one or more controls.
-class FormRow is Box {
+class FormRow is Widget {
   // Makes a row of `labelText` beside the control (or controls).
   construct new()
 
@@ -2564,7 +2666,7 @@ class Style {
 // A search box: a magnifier, a bare text field and a clear button. It keeps
 // its own text (`value`); `onInput` reports every change, the clear button's
 // included.
-class SearchField is Box {
+class SearchField is Widget {
   // An empty search box; `placeholder` is its hint (default "Find").
   construct new()
 
@@ -2612,13 +2714,13 @@ class SearchField is Box {
 }
 
 // Empty space that grows to push its neighbours apart in a row or column.
-class Spacer is Box {
+class Spacer is Widget {
   // Makes a spacer.
   construct new()
 }
 
 // A tab control: a strip of tabs over the pages they show, one widget.
-class TabbedPane is Box {
+class TabbedPane is Widget {
   // Makes a strip of the tabs `options`, the first selected, over their empty
   // pages.
   construct new()
@@ -3153,56 +3255,6 @@ class Window is Widget {
   onContextMenu(fn as Fn(WindowContextSample))
 }
 
-// A search the Command Palette offers besides its commands: a query that
-// starts with its prefix searches its items (Wrench's symbols, a file list),
-// and a pick reports the item's id. Give it to `Window.addPaletteSearch`. A
-// search whose prefix is empty takes every plain query; the commands are then
-// typed after `>`.
-class PaletteSearch {
-  // A search a query starting with `prefix` ("@") reaches; `placeholder` is
-  // the field's hint while it is in use.
-  construct new(prefix as String, placeholder as String)
-
-  // Sets the rows the search offers; an open palette follows.
-  items as List(of QuickOpenItem)
-
-  // Sets the rows the search offers; an open palette follows.
-  items=(value as List(of QuickOpenItem))
-
-  // Sets what the list says when nothing matches; null for the default.
-  empty as String or Null
-
-  // Sets what the list says when nothing matches; null for the default.
-  empty=(value as String or Null)
-
-  // What a query starts with to reach the search.
-  getPrefix() as String
-
-  // The field's hint while the search is in use.
-  getPlaceholder() as String
-
-  // Sets the rows the search offers; an open palette follows.
-  items(rows as List(of QuickOpenItem)) as PaletteSearch
-
-  // The rows the search offers.
-  getItems() as List(of QuickOpenItem)
-
-  // Sets what the list says when nothing matches; null for the default.
-  empty() as PaletteSearch
-
-  // Sets what the list says when nothing matches; null for the default.
-  empty(text as String) as PaletteSearch
-
-  // What the list says when nothing matches, or null for the default.
-  getEmpty() as String or Null
-
-  // The palette began using the search: set its items now if they change.
-  onItemsNeeded(fn as Fn(PaletteSearchItemsNeededEvent))
-
-  // A row was picked: its id. The palette has closed.
-  onPick(fn as Fn(QuickOpenPick))
-}
-
 // A menu item — and, through its items, a menu: text, a check mark, a key
 // hint, a submenu. Click handlers run when the user picks it. Build one in
 // code and pop it up with a window's `popupMenu(menu)`.
@@ -3632,15 +3684,6 @@ class Listbox is Widget {
   onDismiss(fn as Fn(ListboxDismissEvent))
 }
 
-// A quick-open palette: a query field over a list that narrows as it is typed
-// (fuzzy, best first), hung from the top of a box. Picking a row closes it
-// and reports `onPick`; Escape or a press outside closes it too (`onDismiss`,
-// after a pick as well). Open one with `openQuickOpen`.
-class QuickOpen is Popover {
-  // A row was picked (Enter, or a click): its id. The palette has closed.
-  onPick(fn as Fn(QuickOpenPick))
-}
-
 // A floating panel hung from a rectangle — a picker, a note, a small form. It
 // closes on Escape and on a press outside it, and reports that with
 // `onDismiss`. Open it with `openOverlay()` (or `openPopover`).
@@ -3672,7 +3715,7 @@ class Popover is Widget {
 // shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit
 // target. Pixel widths keep the legacy `yore-splitter.*` persistence
 // namespace while ratio splits keep their historical raw key.
-class SplitView is Box {
+class SplitView is Widget {
   // Makes a split of two panes (empty boxes when none are given).
   construct new()
 
@@ -4519,43 +4562,6 @@ class WindowContextSample(of T as Window) {
   preventDefault()
 }
 
-// One row of a quick-open palette.
-class QuickOpenItem {
-  // The row's id: `onPick` reports it.
-  id as String
-
-  // What the query matches, and the row's text.
-  label as String
-
-  // Dim text after it (a symbol's class and file).
-  detail as String or Null
-
-  // A glyph before it (the symbol's kind).
-  icon as String or Null
-
-  // The key that runs it too, at the row's end (a command's "F5").
-  shortcut as String or Null
-
-  // A checkmark at the row's end: a toggle that is on.
-  checked as Bool or Null
-
-  // How `checked` shows: a check mark ("check", the default) or a radio dot
-  // ("radio", the chosen one of a set).
-  indicator as "check" or "radio" or Null
-
-  // Dims the row: it is listed but cannot be picked.
-  disabled as Bool or Null
-
-  // A chevron at the row's end: picking it opens a list.
-  opens as Bool or Null
-}
-
-// A row of a quick-open palette was picked.
-class QuickOpenPick {
-  // The row's id.
-  id as String
-}
-
 // A row of a listbox, by its index.
 class ListboxRowSample(of T as Listbox) {
   // The row's index, from 0.
@@ -4931,12 +4937,6 @@ class WindowActiveChangeEvent(of T as Window) {
   // it (false): another window was clicked, or it was minimized or closed.
   active as Bool
 
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a PaletteSearch's ItemsNeeded event carries.
-class PaletteSearchItemsNeededEvent(of T as PaletteSearch) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

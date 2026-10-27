@@ -206,7 +206,7 @@ test("a drag on the page selects text, and Ctrl+C copies it", async () => {
     host.renderer.pointer(host.tree, { type: "down", x: 21, y: 5, pointerId: 1, button: 0 });
     host.renderer.pointer(host.tree, { type: "move", x: 61, y: 25, pointerId: 1, buttons: 1 });
     host.renderer.pointer(host.tree, { type: "up", x: 61, y: 25, pointerId: 1, button: 0 });
-    expect(host.tree.pdfPages.selectedText()).toBe("bcdefg");
+    expect(host.tree.textSelection.selectedText()).toBe("bcdefg");
     expect(isGreen(host.pixel(50, 5))).toBe(false); // "c" is selected
     expect(isGreen(host.pixel(70, 30))).toBe(true); // "h" is not
     expect(
@@ -216,7 +216,7 @@ test("a drag on the page selects text, and Ctrl+C copies it", async () => {
     // A press with no drag clears it.
     host.renderer.pointer(host.tree, { type: "down", x: 90, y: 90, pointerId: 1, button: 0 });
     host.renderer.pointer(host.tree, { type: "up", x: 90, y: 90, pointerId: 1, button: 0 });
-    expect(host.tree.pdfPages.selectedText()).toBe("");
+    expect(host.tree.textSelection.selectedText()).toBe("");
   } finally {
     host.dispose();
   }

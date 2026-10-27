@@ -5,7 +5,8 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // backfilled to offline ones on reconnect. RSS feeds: a "feed" is a URL
 // polled over plain fetch (the dev blog ships as the built-in
 // "Development Blog" Atom subscription at blog/feed.xml). Three-pane reader:
-// subscription sidebar, headline list, reading pane. You can also publish
+// a Feeds dock panel, then the headline list and reading pane in a
+// SplitView. You can also publish
 // to your own (P2P) feed.
 //
 // The sidebar drives the OS yore-sidebar-* window through the toolkit's Sidebar
@@ -27,7 +28,6 @@ import {
   MarkdownView,
   markdownDocument,
   EmptyState,
-  Icon,
   Input,
   TextArea,
   StatusBar,
@@ -50,6 +50,16 @@ import {
   ListView,
   type ListViewRow,
   Segmented,
+  SearchField,
+  Spacer,
+  Throbber,
+  Progress,
+  DockLayout,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  inputColor,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -72,7 +82,7 @@ import {
   getReadIds,
   getMeta,
   setMeta,
-  putSeen,
+  putManySeen,
   markRead as storeMarkRead,
   markUnread as storeMarkUnread,
   markManyRead,
@@ -106,6 +116,11 @@ import { toExternalLink } from "../../sdk/system/urls.ts";
 import * as tray from "../../sdk/system/tray.ts";
 
 const TRAY_ID = "beacon";
+
+/** The feeds rail docked left of the headline list, at the old rail's width. */
+const BEACON_DEFAULT_LAYOUT = dockLayout(
+  dockSplit("x", [dockTabs(["feeds"]), dockCenter()], [180, 1]),
+);
 
 // Post bodies render in a sandboxed iframe — they arrive from untrusted peers
 // and arbitrary feeds, so raw-HTML passthrough must never execute. `sandbox`
@@ -192,6 +207,9 @@ function beaconView(
   const statusText = signal("offline");
   // Toolbar full-text filter over the headline list (title + body).
   const searchQuery = signal("");
+  // RSS feeds being fetched right now (subscription ids). A feed's first
+  // import shows a loading state instead of an empty list.
+  const rssLoading = signal<readonly string[]>([]);
 
   // ---- identity / naming helpers ------------------------------------
   function myPubkey(): string | null {
@@ -398,10 +416,12 @@ function beaconView(
   async function refreshRssFeeds(): Promise<number> {
     let added = 0;
     for (const sub of subs.filter((s) => s.kind === "rss")) {
+      rssLoading.set([...rssLoading.get(), sub.id]);
       try {
         const feed = await fetchRssFeed(sub.id);
         // Adopt the channel title when the subscription doesn't have one yet.
         if (feed.title && !sub.title) await doSubscribe(sub.id, feed.title, "rss");
+        const changed: BeaconEvent[] = [];
         for (const item of feed.items) {
           // A stable guid can carry edited content (the blog's guid is the
           // post slug) — update in place when anything changed. Read state
@@ -419,13 +439,19 @@ function beaconView(
             continue;
           }
           knownEvents.set(item.id, item);
-          await putSeen(item);
-          added++;
+          changed.push(item);
         }
-        // Paint per feed — a big first import shouldn't wait for slower feeds.
-        if (added) refresh();
+        added += changed.length;
+        // Paint per feed, before persisting — a big first import shouldn't
+        // wait for the cache write or for slower feeds.
+        if (changed.length) refresh();
+        await putManySeen(changed);
       } catch (err) {
         console.warn("[beacon] rss refresh failed", sub.id, err);
+      } finally {
+        const loading = rssLoading.get();
+        const at = loading.indexOf(sub.id);
+        if (at >= 0) rssLoading.set([...loading.slice(0, at), ...loading.slice(at + 1)]);
       }
     }
     if (added) refresh();
@@ -549,43 +575,31 @@ function beaconView(
   cx.window.titleCommands(["beacon.share-feed"]);
 
   // ---- toolbar --------------------------------------------------------
-  const searchInput = new Input()
-    .grow()
-    .minW(0)
-    .h(24)
-    .minH(24)
-    .padY(4)
-    .padX(6)
-    .size(14)
-    .foreground(fg(0.9))
-    .autocomplete("off")
-    .spellcheck(false)
-    .placeholder("Search posts…");
-  searchInput.onInput((v) => searchQuery.set(v));
+  // Search sits at the trailing edge of the toolbar, after a flexible space.
+  const searchField = new SearchField({ placeholder: "Search posts…" })
+    .bindValue(searchQuery)
+    .onInput((v) => searchQuery.set(v))
+    .w(240)
+    .minW(120)
+    .h(22)
+    .padY(0)
+    .background(inputColor())
+    .border(fg(0.25))
+    .spellcheck(false);
   // The search field is a toolbar item beside the commands.
   cx.window.addToolbarItem(
-    new ToolbarItem("beacon.search", "Search")
-      .icon("search")
-      .content(
-        new Box()
-          .grow()
-          .minW(0)
-          .flexRow()
-          .items("center")
-          .gap(6)
-          .padX(8)
-          .child(new Icon("search").w(14).h(14).opacity(0.55).flexNone())
-          .child(searchInput),
-      ),
+    new ToolbarItem("beacon.search", "Search").icon("search").content(searchField),
   );
   cx.window.toolbar(
     [
       "beacon.refresh",
       "beacon.compose",
       "beacon.follow",
-      "beacon.search",
+      "separator",
       "beacon.mark-all-read",
       "beacon.share-feed",
+      "flexible-space",
+      "beacon.search",
     ],
     { id: "main" },
   );
@@ -619,37 +633,17 @@ function beaconView(
   function mkItem(value: string, label: string, count: number): SidebarItemSpec {
     return {
       id: value,
-      label: new Text(label).style("inline").clip().ellipsis().nowrap(),
-      trailing:
-        count > 0
-          ? new Badge()
-              .tabularNums()
-              .background(accent(0.2))
-              .foreground(accent(1))
-              .padX(6)
-              .size(em(0.85))
-              .text(String(count))
-          : undefined,
+      label,
+      badgeCount: count > 0 ? count : undefined,
     };
   }
   function mkDiscoverItem(f: { pubkey: string; online: boolean }): SidebarItemSpec {
-    const name = new Text().style("inline").clip().ellipsis().nowrap();
-    if (f.online) {
-      name.child(
-        new Badge()
-          .dot(6)
-          .inlineFlex()
-          .mR(5)
-          .lineAlign("middle")
-          .background(accent(1))
-          .tooltip("online now"),
-      );
-    }
-    name.child(new Text(nameForAuthor(f.pubkey)).style("inline"));
     return {
       id: "discover:" + f.pubkey,
-      label: name,
-      trailing: new Icon("plus").w(14).h(14).opacity(0.6),
+      label: nameForAuthor(f.pubkey),
+      leadingDot: f.online,
+      leadingDotTooltip: f.online ? "online now" : undefined,
+      trailingIcon: "plus",
     };
   }
 
@@ -686,13 +680,9 @@ function beaconView(
     // pick logic runs off `onChange` (fires on every click, even a re-click,
     // matching the classic's unconditional sidebar-change → onSidebarPick).
     const railValue = signal(active);
-    // The rail itself carries the classic .bc-sidebar full-height scroll.
-    // yore-sidebar's own component CSS always paints a 1px border-right
-    // (sdk/platform/renderer/dom/styles/yore-sidebar.css) — the classic app overrode its color via an
-    // inline .borderRight(fg(0.15)) rather than removing it. .noBorder()
-    // kills that built-in border so there isn't a second (1px-narrower-
-    // content) line underneath the outer SplitView's divider (see the
-    // `main` assembly below), which is now the boundary line.
+    // The rail fills the Feeds dock panel and scrolls inside it. .noBorder()
+    // drops yore-sidebar's own 1px border-right: the panel frame and the
+    // dock's splitter draw the edges.
     return (
       new Sidebar(groups)
         .bindValue(railValue)
@@ -702,12 +692,15 @@ function beaconView(
         .onItemContextMenu((context) => {
           if (!context.id.startsWith("discover:")) feedContextMenu(context.id)(context);
         })
-        .wFull()
-        .h(percent(100))
+        .grow()
+        .minH(0)
         .scrollY()
         .noBorder()
     );
-  });
+  })
+    .flexCol()
+    .grow()
+    .minH(0);
 
   async function onSidebarPick(value: string): Promise<void> {
     if (value.startsWith("discover:")) {
@@ -790,24 +783,52 @@ function beaconView(
         ? "No public posts seen yet. They'll appear here as peers broadcast."
         : "No posts yet. Subscribe to a feed or wait for posts to arrive.";
   });
-  const listEmptyBox = new Box()
-    .p(12)
-    .opacity(0.6)
-    .bindText(emptyMessage)
-    .bindHidden(computed(() => !listEmpty.get()));
+  // A first import of a feed (the dev blog is hundreds of posts) shows a
+  // loading state rather than an empty list.
+  const loadingTitle = computed(() => {
+    const loading = rssLoading.get();
+    if (!loading.length || !listEmpty.get()) return null;
+    const feed = selectedFeed.get();
+    if (feed !== "all" && !loading.includes(feed)) return null;
+    dataTick.get(); // a feed's title can land while it loads
+    return nameForAuthor(feed === "all" ? loading[0]! : feed);
+  });
   const listRows = new ListView<string>()
-
+    // Rows are a program's two-line posts, so the list windows only when
+    // asked: without it every post's row was built and laid out, and each
+    // splitter drag re-measured all of them (~200 ms a frame under Skia).
+    .virtual({ estimateSize: 40, measureRows: true })
+    // The compact scroll bar, like the Feeds panel's rail beside it.
+    .thinScrollbar()
+    .bindEmpty(emptyMessage)
     .bindValue(selectedPostId)
     .onChange((id) => void openPost(id))
     .onRowNeeded(({ index, row }) => {
       const ev = feedEvents.get()[index];
       if (ev) renderRow(ev, row);
     })
-    .bindRows(computed(() => feedEvents.get().map((ev) => ({ id: ev.id, label: ev.title || "" }))));
-  const list = new Box()
-    .scrollY() // no border-right — the inner SplitView's divider replaces it
-    .child(listEmptyBox)
-    .child(listRows);
+    .bindRows(computed(() => feedEvents.get().map((ev) => ({ id: ev.id, label: ev.title || "" }))))
+    .grow()
+    .minH(0)
+    .bindVisible(computed(() => loadingTitle.get() === null));
+  const listLoading = new Box()
+    .grow()
+    .minH(0)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(12)
+    .p(12)
+    .child(new Progress().w(160))
+    .child(
+      new Text()
+        .opacity(0.7)
+        .textAlign("center")
+        .bindText(computed(() => `Loading ${loadingTitle.get() ?? ""}…`)),
+    )
+    .bindVisible(computed(() => loadingTitle.get() !== null));
+  // no border-right — the SplitView's divider replaces it
+  const list = new Box().flexCol().minH(0).child(listLoading).child(listRows);
 
   // ---- reader pane ----------------------------------------------------
   function articlePane(ev: BeaconEvent): Widget {
@@ -1052,25 +1073,40 @@ function beaconView(
   void startNetwork().catch((e: unknown) => console.warn("[beacon] start:", e));
 
   // ---- assembly ---------------------------------------------------------
-  // Two nested SplitViews (rail outer, list inner) replace the classic's
-  // fixed 3-column grid ("180px 240px 1fr"); `slotPx` is each old grid track,
-  // divider included.
+  // The headline list and reader share a plain SplitView (`slotPx` is the
+  // classic 240px grid track, divider included); the feeds rail is a dock
+  // panel beside them that can move, float, auto-hide or close.
   const listSplit = new SplitView(list, reader, {
     persistKey: "beacon.list.w",
     slotPx: 240,
     min: 180,
     max: 520,
   });
-  const mainSplit = new SplitView(sidebar, listSplit, {
-    persistKey: "beacon.sidebar.w",
-    slotPx: 180,
-    min: 140,
-    max: 340,
-  });
+  const dock = new DockLayout({ persistKey: "beacon.dock", defaultLayout: BEACON_DEFAULT_LAYOUT })
+    .panel({ id: "feeds", title: "Feeds", icon: "rss-square", minWidth: 140, content: sidebar })
+    .floating()
+    .center(listSplit)
+    .grow()
+    .minW(0)
+    .minH(0);
+
+  const rssBusy = computed(() => rssLoading.get().length > 0);
+  const status = new StatusBar()
+    .child(new Text().selectable().bindText(statusText))
+    .child(
+      new Throbber()
+        .flexNone()
+        .mL(6)
+        .bindLoading(rssBusy)
+        .bindVisible(rssBusy)
+        .tooltip("Updating feeds…")
+        .ariaLabel("Updating feeds"),
+    )
+    .child(new Spacer())
+    .child(dock.panelsButton());
 
   const root = cx.window;
-  root.fill();
-  root.child(mainSplit).child(new StatusBar().selectable().child(new Text().bindText(statusText)));
+  root.fill().minH(0).child(dock).child(status);
 
   let cleaned = false;
   function cleanup(): void {

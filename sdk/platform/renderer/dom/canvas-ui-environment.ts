@@ -8,6 +8,7 @@ import { createBrowserUiServices } from "./browser-ui-services.ts";
 import type { BrowserKeyboardComposition } from "../browser-keyboard-composition.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { SkiaText } from "../skia-text.ts";
+import { interactionKeyIsLocal } from "../../local-keys.ts";
 import { printCanvasSnapshot } from "./print.ts";
 import { canvasPrintCrop } from "../canvas-print-crop.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "../skia-renderer.ts";
@@ -87,14 +88,14 @@ export function createCanvasUiEnvironment(
       canvas.style.setProperty("outline-style", previousOutlineStyle, previousOutlinePriority);
     else canvas.style.removeProperty("outline-style");
   };
-  const keyboard = options.keyboard.bindLocal(canvas, () => ({
+  const keyboard = options.keyboard.bindLocal(canvas, (event) => ({
     // Editable widgets are not supported by this initial presentation host.
     inText: false,
     inLocalControl:
       tree?.focus !== null &&
       tree?.focus !== undefined &&
       tree.scene.has(tree.focus) &&
-      tree.scene.get(tree.focus).state.interactions.keyboard === true,
+      interactionKeyIsLocal(tree.scene.get(tree.focus).state.interactions, event.key),
   }));
   let browser: ReturnType<typeof createBrowserUiServices>;
   try {

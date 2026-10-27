@@ -1,5 +1,6 @@
 import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
+import { interactionKeyIsLocal } from "../local-keys.ts";
 import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import type { TypographyState } from "./types.ts";
 import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
@@ -6486,7 +6487,7 @@ export class SkiaWidgetRenderer
       inText: false,
       inLocalControl:
         tree.focus !== null && tree.scene.has(tree.focus)
-          ? tree.scene.get(tree.focus).state.interactions.keyboard === true
+          ? interactionKeyIsLocal(tree.scene.get(tree.focus).state.interactions, sample.key)
           : false,
       preventDefault: () => {},
       consume: () => {},

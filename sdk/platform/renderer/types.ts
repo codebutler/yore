@@ -1243,6 +1243,9 @@ export interface InteractionState {
   readonly pointer?: boolean;
   readonly wheel?: boolean;
   readonly keyboard?: boolean;
+  /** The keys (`KeyboardEvent.key` values) a keyboard control handles itself.
+   *  Absent: every key. Plain-key shortcuts step aside only for these. */
+  readonly localKeys?: readonly string[];
   /** Focused canvas accepts committed text and IME preedit values. */
   readonly textInput?: boolean;
   readonly focus?: boolean;

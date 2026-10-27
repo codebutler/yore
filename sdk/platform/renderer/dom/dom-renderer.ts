@@ -114,6 +114,7 @@ import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
 import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
 import { keyContextFromPath } from "../../browser-key-input.ts";
+import { localKeysAttribute } from "../../local-keys.ts";
 import { isDesktopBackgroundTarget } from "./chrome-hit.ts";
 import { wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
@@ -2042,13 +2043,14 @@ function applyInteractions(
       requestAnimationFrame(emit);
     } else tree.resizeObserver.unobserve(attachment.element);
   }
-  if ("keyboard" in changes)
+  if ("keyboard" in changes || "localKeys" in changes) {
     // Window-wide observers (menus, modifier tracking) do not make every
     // descendant a local keyboard control. Only the controls themselves do.
-    attachment.element.toggleAttribute(
-      "data-yore-local-keys",
-      attachment.kind !== "window-body" && (changes.keyboard ?? false),
-    );
+    const keys =
+      attachment.kind === "window-body" ? null : localKeysAttribute(attachment.interactions);
+    if (keys === null) attachment.element.removeAttribute("data-yore-local-keys");
+    else attachment.element.setAttribute("data-yore-local-keys", keys);
+  }
   if ("dragBlock" in changes)
     attachment.element.toggleAttribute(DRAG_BLOCK_ATTRIBUTE, changes.dragBlock === true);
   if ("fileDragSource" in changes) {

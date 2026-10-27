@@ -127,6 +127,17 @@ export interface ToolPaletteOptions {
 }
 
 /** Button edge, the gap between buttons, and the palette's own padding. */
+/** The keys a palette cell handles itself: roving and activating. */
+const TOOL_PALETTE_KEYS: readonly string[] = [
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "Enter",
+  " ",
+];
 const CELL = 32;
 const GAP = 2;
 const PAD = 4;
@@ -662,6 +673,9 @@ export class ToolPalette<T extends string = string> extends Box {
       if (this.#lockable && run.selection === null) this.#lockFace(face, id);
     }
 
+    // The keys a cell handles itself (roving, activating); every other key,
+    // a tool's letter or Delete, still reaches the commands that own it.
+    widgetKernel(face).interactions({ localKeys: TOOL_PALETTE_KEYS });
     widgetKernel(
       face.onClick((sample) => {
         if (suppressClick) {

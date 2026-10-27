@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Box, Input, Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { buildBurstView, type BurstViewOpts } from "./view.ts";
 
 function recordingWindow(renderer = new RecordingRenderer()): Window {
@@ -237,4 +239,34 @@ test("the YoreLink command follows whether the document is shared", () => {
   expect(share.getLabel()).toBe("Stop YoreLink");
   view.setSharing(false);
   expect(share.getLabel()).toBe("YoreLink…");
+});
+
+test("with the canvas focused, Undo and Redo run the canvas operation once, not the document fallback", () => {
+  const host = recordingEnvironment(800);
+  const calls: string[] = [];
+  const win = new Window({ frame: { name: "burst-edit" } });
+  const view = buildBurstView(win, opts(calls));
+  // The document window's history answers the standard commands at window level.
+  win.editOperations(["undo", "redo"]).onEditCommand((operation) => calls.push(`doc:${operation}`));
+  host.environment.mount(win);
+  win.setVisibility(true).activate();
+  const remove = addEditCommands(win);
+  try {
+    view.setHistoryState(true, true);
+    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: view.canvas.id, focused: true });
+    win.command("edit.undo")!.run();
+    expect(calls).toEqual(["undo"]);
+    calls.length = 0;
+    win.command("edit.redo")!.run();
+    expect(calls).toEqual(["redo"]);
+    calls.length = 0;
+    win.command("edit.select-all")!.run();
+    expect(calls).toEqual(["select-all"]);
+    // Read-only: the canvas declines Select All.
+    view.setEditable(false);
+    expect(win.command("edit.select-all")!.isEnabled()).toBe(false);
+  } finally {
+    remove();
+    host.environment.dispose();
+  }
 });

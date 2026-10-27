@@ -175,6 +175,8 @@ export type WorkerMessage =
       /** When it was posted, on the shared wall clock. */
       readonly sent: number;
       readonly trace?: InputRoundTrace;
+      /** The input being handled when this batch was flushed. */
+      readonly inputRound?: number;
     }
   /** A fire-and-forget renderer command (focus, scroll, clipboard…). */
   | {
@@ -277,6 +279,8 @@ export type MainMessage =
       readonly app: string;
       readonly entry: string;
       readonly environment: InitEnvironment;
+      /** One bounded optional fast path per worker; the port still owns order. */
+      readonly framePatchMailbox?: SharedArrayBuffer;
     }
   /** The immutable widget events main dispatched in one task, each ONCE per
    *  kernel dispatch with the route main captured (root → target); the worker

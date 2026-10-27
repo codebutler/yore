@@ -1,8 +1,11 @@
 import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
+import { holdWindowPresentation, ownFrameEndPatchDrain } from "../window-work.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -10,6 +13,83 @@ import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+test("a completed held-window patch is repainted before the same surface presents", () => {
+  const surface = kit.MakeSurface(260, 180)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      metrics: {
+        viewportWidth: 260,
+        viewportHeight: 180,
+        containingWidth: 260,
+        containingHeight: 180,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui" as const, size: 14 },
+    },
+  };
+  const box = new Box()
+    .w(80)
+    .h(60)
+    .background(Color.rgb(255, 0, 0));
+  const win = new Window({ frame: { name: "Patch", width: 120, height: 100 } }).child(box);
+  const mounted = win.mount(renderer, target);
+  const frameId = windowSystem(win).frameId();
+  const tree = renderer.tree(frameId);
+  tree.visible = true;
+  const pixel = () => {
+    const shot = surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        shot.readPixels(5, 30, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      );
+    } finally {
+      shot.delete();
+    }
+  };
+  try {
+    tree.flush();
+    renderer.drawSurface(target, [tree]);
+    expect(pixel()[0]).toBeGreaterThan(240);
+    expect(pixel()[2]).toBeLessThan(40);
+    const release = holdWindowPresentation(frameId, performance.now() + 100);
+    const stop = ownFrameEndPatchDrain(frameId, () => {
+      box.background(Color.rgb(0, 0, 255));
+      win.flush();
+      release();
+      return true;
+    });
+    try {
+      renderer.drawSurface(target, [tree]);
+      expect(pixel()[0]).toBeLessThan(40);
+      expect(pixel()[2]).toBeGreaterThan(240);
+    } finally {
+      stop();
+      release();
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
 });
 
 test("surface composition preserves lower roots and follows explicit stacking and visibility", () => {

@@ -414,6 +414,25 @@ test("a worker input holds only its window picture through the worker ack", asyn
   h.dispose();
 });
 
+test("a complete frame-end patch releases only its own pending input round", async () => {
+  const h = harness();
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  h.emit(press(h.shadowOf(tile.id).id));
+  h.shadow.flushPendingEvents();
+  const round = h.lastMainSeq();
+  const frame = windowFrameNode(h.real).id;
+  expect(windowPresentationHeld(frame)).toBe(true);
+  expect(h.shadow.workerPatchPresented(round - 1)).toBe(false);
+  expect(windowPresentationHeld(frame)).toBe(true);
+  expect(h.shadow.workerPatchPresented(round)).toBe(true);
+  expect(windowPresentationHeld(frame)).toBe(false);
+  await h.settle();
+  expect(windowPresentationHeld(frame)).toBe(false);
+  h.dispose();
+});
+
 test("main-owned typing, wheel and button state never acquire a picture hold", async () => {
   const h = harness();
   const field = new SearchField({ placeholder: "Find" });
@@ -594,6 +613,7 @@ test("a timeout latches until a later input ack covers the pending watermark", a
     expect(windowPresentationHeld(id)).toBe(true);
     jest.advanceTimersByTime(APP_WORKER_PRESENTATION_HOLD_MS);
     expect(windowPresentationHeld(id)).toBe(false);
+    expect(h.shadow.workerPatchPresented(h.lastMainSeq())).toBe(false);
     h.emit(press(target));
     h.shadow.flushPendingEvents();
     expect(windowPresentationHeld(id)).toBe(false);

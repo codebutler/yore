@@ -149,6 +149,7 @@ import {
 } from "./skia-picture-debug.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
 import {
+  drainHeldWindowPatch,
   onWindowPresentationResumed,
   windowPresentationHeld,
   windowWorkDeferred,
@@ -4334,6 +4335,11 @@ export class SkiaWidgetRenderer
       });
       return false;
     };
+    // If the worker finished before observation, use its patch in the one
+    // ordinary composition. The end-of-frame read below catches later posts.
+    for (const tree of trees)
+      if (current(tree) && tree.visible) drainHeldWindowPatch(tree.scene.rootId);
+    for (const tree of trees) if (!current(tree)) return changed(tree, "frame-start patch");
     const budget = windowBudget();
     try {
       for (const tree of trees) {
@@ -4394,17 +4400,38 @@ export class SkiaWidgetRenderer
     try {
       for (const text of new Set(trees.map((tree) => tree.target.text))) text.beginFrame();
       const canvas = surface.getCanvas();
-      canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
-      if (effects) {
-        effects.paint(
-          canvas,
-          trees,
-          scale,
-          surface.width() / scale,
-          surface.height() / scale,
-          paint,
-        );
-      } else for (const tree of trees) if (tree.visible) paint(tree, canvas);
+      const compose = () => {
+        canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+        if (effects) {
+          effects.paint(
+            canvas,
+            trees,
+            scale,
+            surface.width() / scale,
+            surface.height() / scale,
+            paint,
+          );
+        } else for (const tree of trees) if (tree.visible) paint(tree, canvas);
+      };
+      compose();
+      // The worker can finish while we compose other windows. A completed
+      // patch in its shared mailbox can still make this same frame. Repaint
+      // once, before the surface flush/present, only if an ordered patch won.
+      let drained = false;
+      for (const tree of trees)
+        if (current(tree) && tree.visible && drainHeldWindowPatch(tree.scene.rootId))
+          drained = true;
+      if (drained) {
+        for (const tree of trees) if (!current(tree)) return changed(tree, "frame-end patch");
+        presented.clear();
+        for (const tree of this.#trees.values()) tree.presentedCanvases.clear();
+        for (const tree of trees) {
+          tree.flush();
+          this.#preparePointerPresentation(tree);
+          if (!current(tree)) return changed(tree, "frame-end observation");
+        }
+        compose();
+      }
       surface.flush();
     } finally {
       this.#presented = null;

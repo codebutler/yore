@@ -1,0 +1,271 @@
+import { windowSystem } from "../../gui/internal/window-system.ts";
+import { windowPictures } from "./skia-picture-budget.ts";
+import { ownWindowWork } from "../window-work.ts";
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { themePalette } from "../theme-palette.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+test("unchanged window pixels are reused and invalidation replaces the owned raster", () => {
+  let surface = kit.MakeSurface(400, 240)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  let measurementChanged: (() => void) | undefined;
+  const measure = text.measure.bind(text);
+  text.measure = (...args) => {
+    measurementChanged = args[5]?.changed;
+    return measure(...args);
+  };
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Window({ frame: { name: "Cache", labelSuffix: " *", width: 240, height: 180 } });
+  const caption = new Box().text("First");
+  root.child(caption);
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: 400,
+        viewportHeight: 240,
+        containingWidth: 400,
+        containingHeight: 240,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  };
+  const mounted = root.mount(renderer, target);
+  const tree = renderer.tree(root.frameId());
+  root.reveal(false);
+  let walks = 0;
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (...args) => {
+    walks++;
+    paint(...args);
+  };
+  const draw = () => {
+    tree.flush();
+    renderer.draw(tree);
+    return surface.getCanvas().readPixels(0, 0, {
+      width: 400,
+      height: 240,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    });
+  };
+  try {
+    const first = draw();
+    expect(tree.cachedPicture).not.toBeNull();
+    expect(draw()).toEqual(first);
+    expect(walks).toBe(1);
+    caption.text("Second");
+    mounted.flush();
+    expect(draw()).not.toEqual(first);
+    expect(walks).toBe(2);
+    draw();
+    expect(walks).toBe(2);
+    // Native async producers (caret, image decode, canvas commits) notify only
+    // their own tree. No scene patch is needed to invalidate its raster.
+    tree.invalidate();
+    draw();
+    expect(walks).toBe(3);
+    target.palette = themePalette("dark");
+    const dark = draw();
+    expect(walks).toBe(4);
+    expect(dark).not.toEqual(first);
+    draw();
+    expect(walks).toBe(4);
+    target.scale = 2;
+    draw();
+    expect(walks).toBe(5);
+    root.setActive(true);
+    draw();
+    expect(walks).toBe(6);
+    draw(); // settle the consecutive-miss bypass
+    const old = tree.cachedPicture;
+    const replacement = kit.MakeSurface(400, 240)!;
+    target.surface = replacement;
+    surface.dispose();
+    surface = replacement;
+    draw();
+    expect(tree.cachedPicture).not.toBeNull();
+    expect(tree.cachedPicture).not.toBe(old);
+    windowSystem(root).applyFrameState({ minimized: true });
+    expect(tree.cachedPicture).toBeNull();
+    expect(windowPictures.bytes).toBe(0);
+    windowSystem(root).applyFrameState({ minimized: false });
+    draw();
+    draw();
+    expect(tree.cachedPicture).not.toBeNull();
+    windowSystem(root).applyFrameState({ offDesktop: true });
+    expect(tree.cachedPicture).toBeNull();
+    windowSystem(root).applyFrameState({ offDesktop: false });
+    draw();
+    draw();
+    expect(tree.cachedPicture).not.toBeNull();
+    // A changing producer stops allocating/copying and settles back into the
+    // cache on its first unchanged frame.
+    for (let i = 0; i < 8; i++) {
+      caption.text(`Frame ${i}`);
+      mounted.flush();
+      draw();
+    }
+    const stale = tree.cachedPicture;
+    draw();
+    expect(tree.cachedPicture).not.toBe(stale);
+    for (const scale of [1.25, 1.5]) {
+      target.scale = scale;
+      root.move(17.3, 13.7);
+      draw();
+      const cached = draw()!;
+      const method = tree.paintCached;
+      tree.paintCached = (canvas) =>
+        tree.painter.paint(
+          canvas,
+          tree.scene,
+          tree.layout,
+          tree.pendingSliderProjections,
+          tree.progressStarts,
+        );
+      let direct;
+      try {
+        direct = draw()!;
+      } finally {
+        tree.paintCached = method;
+      }
+      let maxDifference = 0;
+      for (let i = 0; i < cached.length; i++)
+        maxDifference = Math.max(maxDifference, Math.abs(cached[i]! - direct[i]!));
+      // RGBA8 intermediate premultiplication differs by up to three code
+      // values; a half-pixel displacement produces much larger edge errors.
+      expect(maxDifference).toBeLessThanOrEqual(3);
+    }
+    const canvas = surface.getCanvas();
+    const allocate = canvas.makeSurface;
+    tree.releasePicture();
+    canvas.makeSurface = () => null;
+    try {
+      tree.paintCached(canvas);
+      expect(tree.cachedPicture).toBeNull();
+      expect(windowPictures.bytes).toBe(0);
+    } finally {
+      canvas.makeSurface = allocate;
+    }
+    draw();
+    const stable = tree.cachedPicture;
+    draw();
+    expect(tree.cachedPicture).toBe(stable);
+    expect(measurementChanged).toBeDefined();
+    const beforeCompletion = walks;
+    measurementChanged!();
+    // Resource completion must dirty the picture even before the next layout.
+    tree.paintCached(surface.getCanvas());
+    expect(walks).toBe(beforeCompletion + 1);
+    const beforeSuspension = walks;
+    const work = ownWindowWork(root.frameId());
+    try {
+      work.set(true);
+      windowSystem(root).applyFrameState({ notResponding: true });
+      const layout = tree.layout.flush.bind(tree.layout);
+      tree.layout.flush = () => {
+        throw new Error("Suspended layout ran");
+      };
+      caption.text("Pending while suspended");
+      mounted.flush();
+      root.title("renamed.txt");
+      const labels: string[] = [];
+      const textDraw = text.draw.bind(text);
+      text.draw = (...args) => {
+        labels.push(args[1]);
+        return textDraw(...args);
+      };
+      const stalled = draw();
+      text.draw = textDraw;
+      expect(labels).toContain("renamed.txt * (Not Responding)");
+      expect(walks).toBe(beforeSuspension);
+      expect(stalled).not.toEqual(dark);
+      tree.layout.flush = layout;
+      work.set(false);
+      windowSystem(root).applyFrameState({ notResponding: false });
+      expect(draw()).not.toEqual(stalled);
+      expect(walks).toBe(beforeSuspension + 1);
+    } finally {
+      work.dispose();
+    }
+  } finally {
+    mounted.dispose();
+    expect(tree.cachedPicture).toBeNull();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("deferred chrome uses compact title metrics and leaves titleless content free of a title band", () => {
+  for (const noTitlebar of [false, true]) {
+    const surface = kit.MakeSurface(300, 180)!;
+    const text = new SkiaText(kit, { ui: face, mono: face });
+    const root = new Window({
+      frame: { name: "Compact", utility: true, noTitlebar, width: 220, height: 120 },
+    });
+    const renderer = new SkiaWidgetRenderer();
+    const mounted = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      scale: 1,
+      palette: themePalette("light"),
+      environment: {
+        typography: { family: "ui", size: 14 },
+        metrics: {
+          viewportWidth: 300,
+          viewportHeight: 180,
+          containingWidth: 300,
+          containingHeight: 180,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+        },
+      },
+    });
+    const tree = renderer.tree(root.frameId());
+    root.reveal(false);
+    tree.flush();
+    renderer.draw(tree);
+    const work = ownWindowWork(root.frameId());
+    try {
+      work.set(true);
+      windowSystem(root).applyFrameState({ notResponding: true });
+      const labels: { text: string; size: unknown }[] = [];
+      const draw = text.draw.bind(text);
+      text.draw = (...args) => {
+        labels.push({ text: args[1], size: args[2].size });
+        return draw(...args);
+      };
+      renderer.draw(tree);
+      expect(labels).toEqual(noTitlebar ? [] : [{ text: "Compact (Not Responding)", size: 11 }]);
+    } finally {
+      work.dispose();
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    }
+  }
+});

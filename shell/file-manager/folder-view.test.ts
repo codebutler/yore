@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import {
-  columnArrowIndex,
   columnPlainClick,
   columnSaveFolder,
   columnStripReusable,
@@ -22,24 +21,6 @@ test("a selectable row becomes the selection", () => {
   const next = columnPlainClick({ type: "folder" }, true, "/Home/Projects", new Set(["/Home"]));
   expect(next?.focus).toBe("/Home/Projects");
   expect([...(next?.selection ?? [])]).toEqual(["/Home/Projects"]);
-});
-
-test("column arrows skip unselectable files and still land on folders", () => {
-  const rows = [
-    { type: "folder", selectable: true },
-    { type: "file", selectable: false },
-    { type: "file", selectable: false },
-    { type: "file", selectable: true },
-  ];
-  expect(columnArrowIndex(rows, 0, 1)).toBe(3);
-  expect(columnArrowIndex(rows, 3, -1)).toBe(0);
-  expect(columnArrowIndex(rows, -1, 1)).toBe(0);
-  const folders = [
-    { type: "file", selectable: false },
-    { type: "folder", selectable: false },
-  ];
-  expect(columnArrowIndex(folders, -1, 1)).toBe(1);
-  expect(columnArrowIndex(rows, 3, 1)).toBeNull();
 });
 
 test("leaving columns drops a selection the current folder does not show", () => {

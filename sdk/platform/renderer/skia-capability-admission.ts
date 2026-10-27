@@ -64,6 +64,7 @@ function unsupportedRequirement(
 export function admitSkiaSnapshots(
   snapshots: readonly RenderSnapshot[],
   phase: SkiaAdmissionPhase,
+  videoMedia = false,
 ): SkiaAdmissionResult {
   const visit = (snapshot: RenderSnapshot): SkiaAdmissionIssue | null => {
     const canvas = snapshot.state.content.canvasSurface;
@@ -115,10 +116,12 @@ export function admitSkiaSnapshots(
         (snapshot.state.content.richTextProfile === "word-processor" ||
           snapshot.state.content.richTextProfile === "text-box"));
     // An audio player has no picture: the renderer realizes its transport
-    // over the host's audio media (skia-media.ts). Video needs a surface
-    // Skia does not have.
+    // over the host's audio media (skia-media.ts). Video needs an explicitly
+    // bound host surface; native hosts without a decoder still refuse it.
     const supportedMedia =
-      snapshot.kind === "media-player" && snapshot.state.content.mediaType === "audio";
+      snapshot.kind === "media-player" &&
+      (snapshot.state.content.mediaType === "audio" ||
+        (snapshot.state.content.mediaType === "video" && videoMedia));
     const requirement =
       snapshot.kind === "canvas" || supportedEditor || supportedMedia
         ? null
@@ -163,8 +166,9 @@ export class SkiaCapabilityAdmissionError extends Error {
 export function requireSkiaSnapshots(
   snapshots: readonly RenderSnapshot[],
   phase: SkiaAdmissionPhase,
+  videoMedia = false,
 ): void {
-  const result = admitSkiaSnapshots(snapshots, phase);
+  const result = admitSkiaSnapshots(snapshots, phase, videoMedia);
   if (result.type === "rejected") throw new SkiaCapabilityAdmissionError(result.issue);
 }
 

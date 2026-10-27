@@ -79,6 +79,10 @@ class Sheet is Widget {
   // Whether the user can edit the sheet.
   isEditable() as Bool
 
+  // Ends an open cell edit and keeps what was typed (`onCellCommit`), as
+  // Enter does without moving.
+  commitEdit() as Sheet
+
   // The active cell or the selection moved (the sheet keeps it already).
   onSelectionChange(fn as Fn(SheetSelectionChange))
 

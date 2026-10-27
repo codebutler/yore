@@ -24,40 +24,44 @@ forms:
         KeyUp: formKeyUp
         Load: formLoad
     controls:
+      - id: c_toolbar
+        type: Toolbar
+        name: toolbar
+        x: 0
+        y: 0
+        width: 640
+        height: 34
+        tabIndex: 0
+        props:
+          widthSizing: fill
       - id: c_new
         type: Button
         name: newButton
-        x: 8
-        y: 4
-        width: 90
+        width: 30
         height: 26
-        tabIndex: 0
+        tabIndex: 1
+        parent: c_toolbar
         handlers:
           Click: newClick
         props:
-          text: New Game
+          text: ""
+          iconName: reload
+          look: tool
+          tooltip: New Game
       - id: c_pause
         type: Button
         name: pauseButton
-        x: 104
-        y: 4
-        width: 70
+        width: 30
         height: 26
-        tabIndex: 1
+        tabIndex: 2
+        parent: c_toolbar
         handlers:
           Click: pauseClick
         props:
-          text: Pause
-      - id: c_score
-        type: Text
-        name: scoreText
-        x: 184
-        y: 9
-        width: 440
-        height: 20
-        tabIndex: 2
-        props:
-          text: Score 0
+          text: ""
+          iconName: pause
+          look: tool
+          tooltip: Pause
       - id: c_board
         type: Canvas
         name: board
@@ -72,6 +76,46 @@ forms:
         props:
           heightSizing: fill
           widthSizing: fill
+      - id: c_status
+        type: StatusBar
+        name: statusBar
+        x: 0
+        y: 454
+        width: 640
+        height: 26
+        tabIndex: 4
+        props:
+          widthSizing: fill
+      - id: c_score
+        type: Text
+        name: scoreText
+        width: 140
+        height: 20
+        tabIndex: 5
+        parent: c_status
+        props:
+          text: SCORE 0
+          verticalAlignment: middle
+      - id: c_lives
+        type: Text
+        name: livesText
+        width: 100
+        height: 20
+        tabIndex: 6
+        parent: c_status
+        props:
+          text: LIVES 3
+          verticalAlignment: middle
+      - id: c_level
+        type: Text
+        name: levelText
+        width: 100
+        height: 20
+        tabIndex: 7
+        parent: c_status
+        props:
+          text: LEVEL 1
+          verticalAlignment: middle
     menus: []
     code: |
       import "gui/form" for Form
@@ -86,8 +130,13 @@ forms:
           this.onBlur {|e as Any| _game.clearKeys() }
         }
         sync_() {
-          scoreText.text = "SCORE %(_game.score)   LIVES %(_game.lives)   LEVEL %(_game.level)"
-          pauseButton.text = _game.phase == "gameover" ? "New Game" : (_game.phase == "paused" ? "Resume" : "Pause")
+          scoreText.text = "SCORE %(_game.score)"
+          livesText.text = "LIVES %(_game.lives)"
+          levelText.text = "LEVEL %(_game.level)"
+          var over = _game.phase == "gameover"
+          var paused = _game.phase == "paused"
+          pauseButton.iconName = over || paused ? "play" : "pause"
+          pauseButton.tooltip = over ? "New Game" : (paused ? "Resume" : "Pause")
         }
         newClick(e as Any) {
           _game.reset()
@@ -118,6 +167,7 @@ modules:
       import "gui/drawing" for Paint, Painter
       import "std/color" for Color
       import "std/font" for Font
+      import "system/audio" for Audio
       import "random" for Random
 
       class AsteroidsGame {
@@ -279,6 +329,30 @@ modules:
           if (!_keys.contains(key)) _keys.add(key)
         }
         keyUp(key as String) { _keys.remove(key) }
+        // Each cue is a few synthesized tones on the desktop's sound.
+        sound_(cue as String) { sound_(cue, 0) }
+        sound_(cue as String, tier as Num) {
+          var at = Audio.now()
+          if (cue == "fire") {
+            Audio.tone({"freq": 1800, "endFreq": 500, "duration": 0.08, "volume": 0.05, "type": "square"})
+          } else if (cue == "rock") {
+            // Big rocks boom low; small ones crack high.
+            Audio.tone({"freq": [300, 900, 2400][tier], "decay": [0.5, 0.3, 0.15][tier],
+              "volume": 0.1, "type": "noise"})
+          } else if (cue == "ufo") {
+            Audio.tone({"freq": 1600, "endFreq": 200, "duration": 0.3, "volume": 0.08, "type": "square"})
+          } else if (cue == "die") {
+            Audio.tone({"freq": 200, "decay": 0.9, "volume": 0.13, "type": "noise"})
+          } else if (cue == "hyperspace") {
+            Audio.tone({"freq": 200, "endFreq": 2000, "duration": 0.2, "volume": 0.06, "type": "sine"})
+          } else if (cue == "life") {
+            for (i in 0...3) Audio.tone({"freq": 1319, "duration": 0.05, "volume": 0.06,
+              "type": "square", "at": at + i * 0.08})
+          } else if (cue == "level") {
+            Audio.tone({"freq": 392, "duration": 0.08, "volume": 0.06, "type": "triangle"})
+            Audio.tone({"freq": 587, "duration": 0.12, "volume": 0.06, "type": "triangle", "at": at + 0.09})
+          }
+        }
         clearKeys() { _keys.clear() }
         held_(a as String, b as String, c as String) {
           return _keys.contains(a) || _keys.contains(b) || _keys.contains(c)
@@ -286,6 +360,7 @@ modules:
         fire_() {
           if (_fireTimer > 0 || _bullets.count >= 4) return
           _fireTimer = 0.18
+          sound_("fire")
           var angle = _ship["angle"]
           _bullets.add({"x": _ship["x"] + angle.cos * 9,
             "y": _ship["y"] + angle.sin * 9,
@@ -299,6 +374,7 @@ modules:
           _ship["y"] = random_(20, (_height - 20).max(20))
           _ship["vx"] = 0
           _ship["vy"] = 0
+          sound_("hyperspace")
           if (_random.float() < 0.1) die_()
         }
         score_(points as Num) {
@@ -306,6 +382,7 @@ modules:
           while (_score >= _nextLife) {
             _lives = _lives + 1
             _nextLife = _nextLife + 10000
+            sound_("life")
           }
         }
         explode_(x as Num, y as Num, count as Num, speed as Num, duration as Num) {
@@ -320,6 +397,7 @@ modules:
         die_() {
           if (_phase != "play") return
           explode_(_ship["x"], _ship["y"], 18, 130, 0.9)
+          sound_("die")
           _phase = "dying"
           _phaseTimer = 1.6
           _lives = _lives - 1
@@ -329,6 +407,7 @@ modules:
           var tier = rock["tier"]
           score_([20, 50, 100][tier])
           explode_(rock["x"], rock["y"], 8 + tier * 2, 70 + tier * 30, 0.5 + tier * 0.1)
+          sound_("rock", tier)
           if (tier == 2) return
           for (sign in [-1, 1]) {
             var base = rock["vy"] / (rock["vx"].abs + rock["vy"].abs).max(1)
@@ -473,6 +552,7 @@ modules:
               _bullets.removeAt(i)
               score_(_ufo["tier"] == 0 ? 200 : 1000)
               explode_(_ufo["x"], _ufo["y"], 14, 140, 0.8)
+              sound_("ufo")
               _ufo = null
               _ufoTimer = random_(9, 18)
             }
@@ -515,6 +595,7 @@ modules:
             if (_phaseTimer <= 0) {
               levelStart_()
               _phase = "play"
+              sound_("level")
             }
           }
         }
@@ -631,8 +712,11 @@ tests:
           form.press("Shift")
           form.click("newButton")
           form.click("pauseButton")
-          Expect.value(form["pauseButton"].text).toEqual("Resume")
+          Expect.value(form["pauseButton"].iconName).toEqual("play")
+          Expect.value(form["pauseButton"].tooltip).toEqual("Resume")
           form.click("newButton")
-          Expect.value(form["scoreText"].text).toEqual("SCORE 0   LIVES 3   LEVEL 1")
+          Expect.value(form["scoreText"].text).toEqual("SCORE 0")
+          Expect.value(form["livesText"].text).toEqual("LIVES 3")
+          Expect.value(form["levelText"].text).toEqual("LEVEL 1")
         }
       }

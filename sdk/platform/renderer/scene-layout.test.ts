@@ -88,6 +88,37 @@ test("inline children of a plain block share a line", () => {
   }
 });
 
+test("an inline run in a block hugs its content and follows the block's text alignment", () => {
+  // Amp's now-playing marquee measures its strip against the clipped box: a
+  // strip stretched to the box would never overflow, so it never scrolled.
+  const strip = new Text("A long title that overflows").style("inline").inlineBlock();
+  const clipped = new Box().w(100).nowrap().clip().child(strip);
+  const label = new Text("Hi").style("inline");
+  const centered = new Box().w(100).align("center").child(label);
+  const root = new Box().flexCol().children([clipped, centered]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    // An unwrapped run is as long as its text, as Skia's paragraphs measure it.
+    layout.flush(scene, {
+      ...environment,
+      measureText: (text, style, width) => ({
+        width: Math.min(
+          style.nowrap ? Infinity : (width ?? Infinity),
+          (text.length * Number(style.size)) / 2,
+        ),
+        height: Number(style.size),
+      }),
+    });
+    expect(layout.get(strip.id).rect.width).toBeGreaterThan(100);
+    const labelRect = layout.get(label.id).rect;
+    expect(labelRect.width).toBe(20);
+    expect(labelRect.left).toBe(40);
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("an inline icon keeps its parent's line box and authored alignment", () => {
   const plainIcon = new Icon("gear").w(14).h(14);
   const plain = new Box()

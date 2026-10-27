@@ -18,6 +18,7 @@ import type { Window } from "./internal/widgets/window.ts";
 import type { Command } from "./commands.ts";
 import { formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
+import { declareWindowKeymap } from "./internal/window-keymap.ts";
 
 export { formatShortcut } from "./shortcuts.ts";
 
@@ -115,7 +116,13 @@ export interface ViewCx {
 export type ViewRoot = Window;
 export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
 
-function chordMatches(c: Chord, e: WindowKeySample): boolean {
+/** Whether a parsed chord matches a window key sample: the keymap's rule,
+ *  shared with the main-thread shadow of a worker app's window, which answers
+ *  a declared chord before the worker hears the key (#1973 § 5.3). */
+export function chordMatches(
+  c: Chord,
+  e: Pick<WindowKeySample, "key" | "ctrl" | "meta" | "alt" | "shift" | "inText" | "inLocalControl">,
+): boolean {
   if (c.key !== e.key.toLowerCase()) return false;
   const hasModifier = c.ctrl || c.meta || c.mod;
   // Typing wins: plain bindings step aside while a text input has focus.
@@ -176,6 +183,7 @@ export function mountView<H extends { root: ViewRoot }>(
       for (const [chord, action] of Object.entries(map)) {
         bindings.push({ chord: parseChord(chord), action, source: chord });
       }
+      declareWindowKeymap(window, Object.keys(map));
       if (keysBound) return;
       keysBound = true;
       window.onKey((e) => {

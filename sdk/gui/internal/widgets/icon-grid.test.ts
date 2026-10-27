@@ -53,6 +53,120 @@ test("IconGrid exposes stable semantic tile widgets", () => {
   expect(renderer.mounts[0].root.children[0].state.interactions.fileDragSource).toBe(true);
 });
 
+test("large icon grids realize nearby tiles and reveal keyboard selection", () => {
+  const grid = new IconGrid().w(320).h(200);
+  for (let index = 0; index < 1000; index++) grid.tile(new Box(), { id: String(index) });
+  const mounted = grid.mount(new RecordingRenderer(), "large-grid");
+  const spacer = grid.childNodes[0]!;
+  expect(spacer.childNodes.length).toBeLessThan(35);
+  grid.value(["997"]);
+  expect(grid.handleKey({ key: "ArrowRight" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["998"]);
+  expect(grid.tileWidget("998")?.lifecycle).toBe("mounted");
+  expect(grid.handleKey({ key: "End" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["999"]);
+  expect(grid.handleKey({ key: "Home" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["0"]);
+  expect(grid.handleKey({ key: "PageDown" })).toBe(true);
+  expect(grid.selectedIds()).not.toEqual(["0"]);
+  expect(spacer.childNodes.length).toBeLessThan(35);
+  mounted.dispose();
+});
+
+test("virtual icon navigation skips disabled Home, stays in a row, and scrolls minimally", () => {
+  const grid = new IconGrid().w(320).h(200);
+  for (let index = 0; index < 200; index++)
+    grid.tile(new Box(), { id: String(index), selectable: index !== 0 });
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "virtual-navigation");
+  grid.value(["50"]);
+  expect(grid.handleKey({ key: "Home" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["1"]);
+  grid.value(["2"]);
+  expect(grid.handleKey({ key: "ArrowRight" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["2"]);
+  grid.value(["17"]);
+  expect(grid.handleKey({ key: "ArrowDown" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["20"]);
+  expect(renderer.commands.filter((command) => command.type === "scroll-to").at(-1)).toMatchObject({
+    type: "scroll-to",
+    top: 24,
+  });
+  mounted.dispose();
+});
+
+test("virtual icon wrappers retire offscreen while tile content survives", () => {
+  const content = Array.from({ length: 1000 }, () => new Box());
+  const grid = new IconGrid().w(320).h(200);
+  const needed: string[] = [];
+  grid.onTileNeeded((id) => needed.push(id));
+  content.forEach((widget, index) => grid.tile(widget, { id: String(index) }));
+  const mounted = grid.mount(new RecordingRenderer(), "virtual-lifecycle");
+  const first = grid.tileWidget("0")!;
+  expect(grid.revealTile("500")).toBe(true);
+  expect(first.lifecycle).toBe("disposed");
+  expect(content[0]!.lifecycle).not.toBe("disposed");
+  expect(grid.revealTile("0")).toBe(true);
+  expect(grid.tileWidget("0")).not.toBe(first);
+  expect(needed.filter((id) => id === "0").length).toBeGreaterThan(1);
+  const pending = grid.tileWidget("700")!;
+  for (let index = 701; index < 850; index++) grid.tileWidget(String(index));
+  expect(pending.lifecycle).toBe("disposed");
+  expect(content[700]!.lifecycle).not.toBe("disposed");
+  mounted.dispose();
+  grid.dispose();
+  expect(content[700]!.lifecycle).toBe("disposed");
+});
+
+test("virtual icon tiles handle press, context press, and marquee", () => {
+  const grid = new IconGrid().w(320).h(200);
+  for (let index = 0; index < 1000; index++) grid.tile(new Box(), { id: String(index) });
+  const contexts: string[] = [];
+  grid.onTileContextMenu(({ id }) => contexts.push(id));
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "virtual-interactions");
+  const tile = grid.tileWidget("0")!;
+  renderer.emit({
+    type: "press",
+    id: tile.id,
+    button: 0,
+    clientX: 500,
+    clientY: 350,
+    clickCount: 1,
+    bounds: { left: 500, top: 350, right: 580, bottom: 410, width: 80, height: 60 },
+    modifiers,
+  });
+  expect(grid.selectedIds()).toEqual(["0"]);
+  renderer.emit({ type: "context-press", id: tile.id, clientX: 500, clientY: 350, modifiers });
+  expect(contexts).toEqual(["0"]);
+  grid.value([]);
+  renderer.emit(drag(grid.id, "start", { x: 313, y: 333 }));
+  const visible = grid.childNodes[0]!.childNodes.length;
+  renderer.commandResults.push(
+    measured({ left: 290, top: 142, right: 759, bottom: 494, width: 469, height: 352 }),
+    ...Array.from({ length: visible }, (_, index) =>
+      measured(
+        index === 0
+          ? { left: 500, top: 350, right: 580, bottom: 410, width: 80, height: 60 }
+          : { left: 100, top: 100, right: 180, bottom: 160, width: 80, height: 60 },
+      ),
+    ),
+  );
+  renderer.emit(drag(grid.id, "move", { x: 607, y: 451 }));
+  expect(grid.selectedIds()).toEqual(["0"]);
+  renderer.emit(drag(grid.id, "end", { x: 607, y: 451 }));
+  mounted.dispose();
+});
+
+test("IconGrid typeahead selects a matching label", () => {
+  const grid = new IconGrid()
+    .iconTile({ id: "a", icon: "file", label: "Alpha" })
+    .iconTile({ id: "b", icon: "file", label: "Beta" });
+  grid.mount(new RecordingRenderer(), "typeahead-grid");
+  expect(grid.handleKey({ key: "B" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["b"]);
+});
+
 test("IconGrid can keep a navigation-only tile visually enabled", () => {
   const grid = new IconGrid().tile(new Box(), {
     id: "/Home/Folder",

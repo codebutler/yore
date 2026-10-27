@@ -1,11 +1,12 @@
-// Archiver's window — toolbar, in-archive path bar, entry table, status bar,
+// Archiver's window — a one-row toolbar (the shared path bar over the
+// archive's folders, Filer's view switch, Extract and View), the entries in
+// Filer's icon, list or column view, status bar,
 // and the preview overlay — built on the retained sdk/gui toolkit. All state comes
 // from store.ts; this file only builds widgets and wires clicks/signals.
 
 import {
   Box,
   Toolbar,
-  ToolbarSeparator,
   DataTable,
   StatusBar,
   Icon,
@@ -14,23 +15,34 @@ import {
   MediaControls,
   VideoPlayer,
   PdfPages,
-  each,
   foregroundColor as fg,
   buttonColor as bgButton,
   inputColor as bgInput,
   windowColor as bgWindow,
   percent,
-  transparentColor as transparent,
   Style,
   Text,
   Button,
+  ColumnBrowser,
+  IconGrid,
+  Segmented,
+  type ColumnBrowserItem,
+  type IconSpec,
 } from "../../sdk/gui/toolkit.ts";
-import { computed } from "../../sdk/std/signal.ts";
+import { computed, effect, untrack } from "../../sdk/std/signal.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { saveMediaSource } from "../../sdk/system/media-save.ts";
 import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
-import type { ArchiverStore, ArcRow } from "./store.ts";
+import { PathBar, type PathBarFolders } from "../../sdk/system/files/path-bar.ts";
+import {
+  rowKey,
+  rowPath,
+  type IconSpec as StoreIconSpec,
+  type ArchiverStore,
+  type ArchiverViewMode,
+  type ArcRow,
+} from "./store.ts";
 import { formatSize, entryVisual, formatDate } from "./tree.ts";
 
 export interface ArchiverViewHandle {
@@ -39,28 +51,15 @@ export interface ArchiverViewHandle {
 }
 
 function toolButton(icon: string, label: string, onClick: () => void): Button {
-  return new Button(label).look("iconLabel").iconName(icon).onClick(onClick);
+  return new Button().look("tool").icon(icon).tooltip(label).ariaLabel(label).onClick(onClick);
 }
 
-function crumbButton(label: string, icon: string | null, onClick: () => void): Button {
-  const b = new Button()
-    .look("ghost")
-    .inlineFlex()
-    .items("center")
-    .gap(4)
-    .padX(6)
-    .padY(1)
-    .lineHeight(18 / 14)
-    .rounded(4)
-    .border(transparent())
-    .foreground(fg(0.9))
-    .minW(0)
-    .cursor("pointer")
-    .hover(new Style().background(fg(0.08)))
-    .onClick(onClick);
-  if (icon) b.child(new Icon(icon).w(14).h(14));
-  b.child(new Text(label).style("inline"));
-  return b;
+// In-archive folders as the path bar's slash paths ("/docs/img").
+function archivePath(crumbs: readonly string[]): string {
+  return "/" + crumbs.join("/");
+}
+function archiveCrumbs(path: string): string[] {
+  return path.split("/").filter(Boolean);
 }
 
 export function buildArchiverView(window: Window, store: ArchiverStore): ArchiverViewHandle {
@@ -69,147 +68,293 @@ export function buildArchiverView(window: Window, store: ArchiverStore): Archive
 
 function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   // ── Toolbar ──────────────────────────────────────────────────────
-  const openBtn = toolButton("folder", "Open", () => void store.openViaPicker());
+  // One row, like Filer's: the shared path bar (Back/Forward/Up and the
+  // in-archive breadcrumb) and the archive's own tools. Opening another
+  // archive is the titlebar menu's Open….
+  const folders: PathBarFolders = {
+    isFolder: async (path) => store.isFolder(archiveCrumbs(path)),
+    list: async (path) => {
+      const at = archiveCrumbs(path);
+      return store
+        .folderNames(at)
+        .map((name) => ({ path: archivePath([...at, name]), label: name }));
+    },
+  };
+  // Rebuilt when the folder or the history changes (Filer does the same):
+  // its nav buttons read their enabled state as it is built.
+  const pathBar = bindWidget(
+    () =>
+      new PathBar({
+        path: archivePath(store.crumbs.get()),
+        variant: "toolbar",
+        folders,
+        rootLabel: store.archiveName.get() || "/",
+        onNavigate: (path) => store.navigate(archiveCrumbs(path)),
+        goBack: () => store.goBack(),
+        goForward: () => store.goForward(),
+        goUp: () => store.goUp(),
+        canGoBack: () => store.canGoBack.get(),
+        canGoForward: () => store.canGoForward.get(),
+        canGoUp: () => store.canGoUp.get(),
+      }),
+  )
+    .grow()
+    .minW(0);
+
   const extractBtn = toolButton("download", "Extract", () => void store.doExtract());
   const viewBtn = toolButton("eye", "View", () => {
     const sel = store.selected.get();
     if (sel && sel.kind === "file") void store.openView(sel.entry);
   });
-  const sep = new ToolbarSeparator();
-  const upBtn = toolButton("arrow-up", "Up", () => store.goUp());
   extractBtn.bindEnabled(computed(() => store.canExtract.get()));
   viewBtn.bindEnabled(computed(() => store.canView.get()));
-  upBtn.bindEnabled(computed(() => store.canGoUp.get()));
+
+  // ── Entries: Filer's three views ─────────────────────────────────
+  // The glyph for a row. Files resolve through the store, which serves the
+  // entry's real classic-Mac icon (a { fileImg } raster decoded from its
+  // resource fork) once ready, else a type glyph.
+  function rowSpec(r: ArcRow): StoreIconSpec {
+    return r.kind === "folder" ? "folder" : store.iconSpecFor(r.entry);
+  }
+  // The same glyph as a file tile's picture.
+  function tileSpec(r: ArcRow): IconSpec {
+    const spec = rowSpec(r);
+    return typeof spec === "string" ? `px-${spec}` : spec;
+  }
+  function rowIcon(r: ArcRow, px = 16): Icon | Image {
+    const spec = rowSpec(r);
+    return typeof spec === "string"
+      ? new Icon(spec).w(px).h(px)
+      : new Image(spec.fileImg, "").w(px).h(px).inlineFlex();
+  }
+
+  // Every row any view has shown, by id (`rowKey`: its path in the archive).
+  const known = new Map<string, ArcRow>();
+  function remember(rows: readonly ArcRow[]): void {
+    for (const r of rows) known.set(rowKey(r), r);
+  }
+  const selectedKey = computed(() => {
+    const sel = store.selected.get();
+    return sel ? rowKey(sel) : null;
+  });
+  // Double-click or Enter: into a folder, or a quick look at a file.
+  function activate(r: ArcRow): void {
+    if (r.kind === "folder") store.navigate(r.path);
+    else void store.openView(r.entry);
+  }
+
+  const viewToggle = new Segmented<ArchiverViewMode>(
+    [
+      { value: "list", icon: "bulletlist", label: "List view" },
+      { value: "icons", icon: "grid-2x2", label: "Icon view" },
+      { value: "columns", icon: "view-columns", label: "Column view" },
+    ],
+    { variant: "icons" },
+  )
+    .bindValue(store.viewMode)
+    .onChange((value) => store.setViewMode(value));
 
   const toolbar = new Toolbar()
-    .child(openBtn)
+    .items("stretch")
+    .child(pathBar)
+    .child(viewToggle)
     .child(extractBtn)
-    .child(viewBtn)
-    .child(sep)
-    .child(upBtn);
+    .child(viewBtn);
 
-  // ── Path bar (in-archive breadcrumb) ────────────────────────────────
-  // Rebuilt as a whole whenever the archive/folder changes — a handful of
-  // crumb widgets, not a list worth `each()`-style identity retention.
-  interface Crumb {
-    key: string;
-    label: string;
-    icon: string | null;
-    onClick: () => void;
-  }
-  const crumbItems = computed<Crumb[]>(() => {
-    if (!store.archiveOpen.get()) return [];
-    const out: Crumb[] = [
-      {
-        key: "root",
-        label: store.archiveName.get(),
-        icon: "archive",
-        onClick: () => store.navigate([]),
-      },
-    ];
-    const crumbs = store.crumbs.get();
-    crumbs.forEach((seg, i) => {
-      out.push({
-        key: `c${i}`,
-        label: seg,
-        // A leading chevron folded into the crumb button itself (rather than
-        // a separate non-interactive separator widget between crumbs) — a
-        // small simplification from the classic markup's standalone
-        // `.arc-crumb-sep` span; visually equivalent, slightly larger hit
-        // target per crumb.
-        icon: "chevron-right",
-        onClick: () => store.navigate(crumbs.slice(0, i + 1)),
+  function listBody(): Widget {
+    // Rebuilt when the listing, the selection or a decoded icon changes (the
+    // Name cell's glyph upgrades from a type glyph to the classic-Mac icon).
+    const tableRows = computed(() => {
+      const sel = selectedKey.get();
+      store.iconVersion.get();
+      const rows = store.rows.get();
+      remember(rows);
+      return rows.map((r) => {
+        const type = r.kind === "folder" ? "Folder" : entryVisual(r.entry).type;
+        return {
+          id: rowKey(r),
+          cells: [
+            new Box()
+              .inlineFlex()
+              .items("center")
+              .gap(6)
+              .child(rowIcon(r))
+              .child(new Text(r.name).style("inline")),
+            formatSize(r.size || 0),
+            type,
+            r.kind === "file" ? formatDate(r.mtime) : "",
+          ],
+          sortKeys: [r.name, r.size || 0, type, r.kind === "file" ? r.mtime || 0 : 0],
+          selected: rowKey(r) === sel,
+        };
       });
     });
-    return out;
-  });
-  const pathBar = each(
-    crumbItems,
-    (item) => crumbButton(item.label, item.icon, item.onClick),
-    new Box()
-      .flexRow()
-      .items("center")
-      .gap(2)
-      .padX(8)
-      .padY(4)
-      .minH(26)
-      .flexNone()
-      .borderTop(fg(0.15))
-      .borderBottom(fg(0.15))
-      .background(bgInput()),
-  );
-
-  // ── Entry table ──────────────────────────────────────────────────
-  // The Name-column glyph. Files resolve through the store, which serves the
-  // entry's real classic-Mac icon (a { fileImg } raster decoded from its
-  // resource fork) once ready, else a type glyph; ".."/folders are fixed.
-  function rowIcon(r: ArcRow): Icon | Image {
-    if (r.kind === "up") return new Icon("arrow-up").w(16).h(16);
-    if (r.kind === "folder") return new Icon("folder").w(16).h(16);
-    const spec = store.iconSpecFor(r.entry);
-    return typeof spec === "string"
-      ? new Icon(spec).w(16).h(16)
-      : new Image(spec.fileImg, "").w(16).h(16).inlineFlex();
+    return new DataTable()
+      .persist("archiver.list")
+      .columns([
+        { id: "name", header: "Name", sortable: true, width: 300 },
+        { id: "size", header: "Size", sortable: true, width: 90, align: "right" },
+        { id: "type", header: "Type", sortable: true, width: 110 },
+        { id: "modified", header: "Modified", sortable: true, width: 140 },
+      ])
+      .bindData(tableRows)
+      .rowSelection()
+      .onRowClick(({ id }) => {
+        const r = known.get(id);
+        if (r) store.selectRow(r);
+      })
+      .onRowDblClick((id) => {
+        const r = known.get(id);
+        if (r) activate(r);
+      });
   }
 
-  const rowId = (r: ArcRow): string => `${r.kind}:${r.name}`;
-  const rowsById = new Map<string, ArcRow>();
-  // Rebuilt when the listing, the selection or a decoded icon changes (the
-  // Name cell's glyph upgrades from a type glyph to the classic-Mac icon).
-  const tableRows = computed(() => {
-    const sel = store.selected.get();
-    store.iconVersion.get();
-    rowsById.clear();
-    return store.rows.get().map((r) => {
-      rowsById.set(rowId(r), r);
-      const type =
-        r.kind === "folder" ? "Folder" : r.kind === "up" ? "" : entryVisual(r.entry).type;
-      return {
-        id: rowId(r),
-        cells: [
-          new Box()
-            .inlineFlex()
-            .items("center")
-            .gap(6)
-            .child(rowIcon(r))
-            .child(new Text(r.name).style("inline")),
-          r.kind === "up" ? "" : formatSize(r.size || 0),
-          type,
-          r.kind === "file" ? formatDate(r.mtime) : "",
-        ],
-        sortKeys: [
-          r.name,
-          r.kind === "up" ? -1 : r.size || 0,
-          type,
-          r.kind === "file" ? r.mtime || 0 : 0,
-        ],
-        selected: !!sel && r.kind === sel.kind && r.name === sel.name,
-      };
-    });
-  });
+  // The icon and column views hand their arrow keys to the window (below).
+  let keyTarget: IconGrid | ColumnBrowser | null = null;
 
-  const table = new DataTable()
-    .persist("archiver.list")
-    .columns([
-      { id: "name", header: "Name", sortable: true, width: 300 },
-      { id: "size", header: "Size", sortable: true, width: 90, align: "right" },
-      { id: "type", header: "Type", sortable: true, width: 110 },
-      { id: "modified", header: "Modified", sortable: true, width: 140 },
-    ])
-    .bindData(tableRows)
-    .rowSelection()
-    .onRowClick(({ id }) => {
-      const r = rowsById.get(id);
-      if (!r || r.kind === "up") return;
-      store.selectRow(r);
+  function iconBody(): Widget {
+    // A fresh grid per listing (Filer's icon view does the same); a decoded
+    // icon swaps into its tile in place.
+    return bindWidget(() => {
+      const rows = store.rows.get();
+      return untrack(() => {
+        remember(rows);
+        const grid = new IconGrid();
+        keyTarget = grid;
+        const tiles = rows.map((r) => {
+          const tile = grid.fileTile({ id: rowKey(r), title: r.name }, tileSpec(r));
+          return { r, tile };
+        });
+        grid
+          .onOpen((id) => {
+            const r = known.get(id);
+            if (r) activate(r);
+          })
+          .onSelectionChange((ids) => store.selectRow(known.get(ids[0] ?? "") ?? null));
+        grid.own(
+          effect(() => {
+            const key = selectedKey.get();
+            grid.value(key ? [key] : []);
+          }),
+        );
+        grid.own(
+          effect(() => {
+            store.iconVersion.get();
+            untrack(() => {
+              for (const { r, tile } of tiles) if (r.kind === "file") tile.spec(tileSpec(r));
+            });
+          }),
+        );
+        return grid;
+      });
     })
-    .onRowDblClick((id) => {
-      const r = rowsById.get(id);
-      if (!r) return;
-      if (r.kind === "up") store.goUp();
-      else if (r.kind === "folder") store.navigate([...store.crumbs.get(), r.name]);
-      else void store.openView(r.entry);
+      .flexCol()
+      .grow()
+      .minH(0);
+  }
+
+  function columnBody(): Widget {
+    const browser = new ColumnBrowser();
+    keyTarget = browser;
+    const itemsFor = new WeakMap<ArcRow[], ColumnBrowserItem[]>();
+    function items(rows: ArcRow[]): ColumnBrowserItem[] {
+      let list = itemsFor.get(rows);
+      if (!list) {
+        remember(rows);
+        list = rows.map((r) => ({
+          id: rowKey(r),
+          label: r.name,
+          branch: r.kind === "folder",
+        }));
+        itemsFor.set(rows, list);
+      }
+      return list;
+    }
+    const folderKey = (at: readonly string[]) => `folder:${at.join("/")}`;
+    // The stack: the current folder, every folder between it and the
+    // selection, and a selected folder's own contents.
+    browser.own(
+      effect(() => {
+        const cwd = store.crumbs.get();
+        const sel = store.selected.get();
+        store.rows.get();
+        untrack(() => {
+          const chain = [cwd];
+          const path = sel ? rowPath(sel) : [];
+          const below = path.length > cwd.length && cwd.every((segment, i) => path[i] === segment);
+          if (below) {
+            const end = sel!.kind === "folder" ? path.length : path.length - 1;
+            for (let n = cwd.length + 1; n <= end; n++) chain.push(path.slice(0, n));
+          }
+          browser
+            .columns(
+              chain.map((at) => ({
+                id: folderKey(at),
+                label: at.length ? at[at.length - 1]! : store.archiveName.get(),
+                items: items(store.rowsAt(at)),
+              })),
+            )
+            .selectedItems(sel ? [rowKey(sel)] : [])
+            .focusedItem(sel ? rowKey(sel) : null);
+        });
+      }),
+    );
+    browser
+      .onRowNeeded(({ item, row }) => {
+        const r = known.get(item.id);
+        if (!r) return;
+        row
+          .leading(rowIcon(r, 18).flexNone())
+          .child(new Text(r.name).style("inline").grow().minW(0).nowrap().ellipsis());
+      })
+      .onItemPress(({ id, clickCount }) => {
+        const r = known.get(id);
+        if (!r) return;
+        if (clickCount > 1) activate(r);
+        else store.selectRow(r);
+      })
+      // A column's empty space backs the selection out to that column's folder.
+      .onColumnPress((id) => {
+        const r = known.get(id);
+        store.selectRow(r && id !== folderKey(store.crumbs.get()) ? r : null);
+      })
+      .onFocusRequest((id) => store.selectRow(known.get(id) ?? null));
+    return browser;
+  }
+
+  const entriesBody = bindWidget(() => {
+    const mode = store.viewMode.get();
+    return untrack(() => {
+      keyTarget = null;
+      if (mode === "list") return listBody();
+      if (mode === "columns") return columnBody();
+      return iconBody();
     });
+  })
+    .flexCol()
+    .grow()
+    .minH(0);
+
+  // Keys the window hears with nothing else taking them: Enter opens the
+  // selection; arrows move through the icon or column view (the list view's
+  // table takes its own).
+  window.onKey((key) => {
+    if (key.inText) return;
+    const sel = store.selected.get();
+    if (key.key === "Enter" && !key.meta && !key.ctrl && !key.alt && !key.shift && sel) {
+      activate(sel);
+      key.consume();
+      return;
+    }
+    const used = keyTarget?.handleKey({
+      key: key.key,
+      metaKey: key.meta,
+      ctrlKey: key.ctrl,
+      altKey: key.alt,
+      shiftKey: key.shift,
+    });
+    if (used) key.consume();
+  });
 
   const emptyState = new Box()
     .flexCol()
@@ -224,9 +369,15 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     // A window always has an archive: this shows only while it opens.
     .child(new Text().text("Opening archive…"));
   emptyState.bindVisible(computed(() => !store.archiveOpen.get()));
-  table.bindVisible(store.archiveOpen);
+  entriesBody.bindVisible(store.archiveOpen);
 
-  const listArea = new Box().grow().minH(0).relative().child(table).child(emptyState);
+  const listArea = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .relative()
+    .child(entriesBody)
+    .child(emptyState);
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar().selectable();
@@ -365,15 +516,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   preview.bindVisible(computed(() => store.preview.get().kind !== "none"));
 
   const root = window;
-  root
-    .fill()
-    .minH(0)
-    .relative()
-    .child(toolbar)
-    .child(pathBar)
-    .child(listArea)
-    .child(status)
-    .child(preview);
+  root.fill().minH(0).relative().child(toolbar).child(listArea).child(status).child(preview);
 
   return { root };
 }

@@ -1,0 +1,28 @@
+blog/2026-10-27-the-route-through-five-thousand-widgets.md
+  s_bc36baa8c3f452::t_a70394a2bcda44 1-26,28-29
+  s_bc36baa8c3f452::t_f4bbb8424ef01a 27
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_f4bbb8424ef01a 1431-1432,1443
+  s_bc36baa8c3f452::t_0d817aa57ff9e7 1422-1430,1433-1442,1444-1475
+blog/assets/glyphs-relay-route/paired-latency.svg
+  s_bc36baa8c3f452::t_f4bbb8424ef01a 3,12-13
+  s_bc36baa8c3f452::t_a70394a2bcda44 1-2,4-11,14-16
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_74d063e55ea291 457-458,465,467-469
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fdd1e328e3ef3a37a46d91f2e911599a31d81eb6",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": null
+    }
+  }
+}

@@ -1,0 +1,23 @@
+apps/glyphs/probe-main.ts
+  s_bc36baa8c3f452::t_2445eee97f17aa 1-36
+scripts/diagnose-glyphs-passive.js
+  s_bc36baa8c3f452::t_1faae52cd8404c 1-516
+shell/app-table.ts
+  s_bc36baa8c3f452::t_35748e8fc4158b 121-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "921d52bee465457bfaac35ddbe114ffde3f3edf6",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

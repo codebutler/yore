@@ -54,7 +54,7 @@ import {
   frameRootOverride,
   isFrameChromeKind,
 } from "../frame-chrome-style.ts";
-import { type InteractionEvents, trackInteractions } from "./interaction-events.ts";
+import { focusDebug, type InteractionEvents, trackInteractions } from "./interaction-events.ts";
 
 import type {
   CodeEditorAction,
@@ -1446,6 +1446,14 @@ function restyle(attachment: Attachment): void {
     attachment.resolvedLayout = nextLayout;
   }
   const paintChanges = styleChanges(attachment.resolvedPaint, elementPaint, PAINT_GROUPS);
+  if (paintChanges && focusDebug())
+    console.debug(
+      "[dom-focus] restyle",
+      `${attachment.kind}#${attachment.id}`,
+      `set=${Object.keys(paintChanges.set).join(",")}`,
+      `removed=${Object.keys(paintChanges.removed).join(",")}`,
+      `focused=${context.focused} visible=${context.focusVisible}`,
+    );
   if (paintChanges) {
     applyPaint(element, paintChanges.removed);
     applyPaint(element, paintChanges.set);
@@ -4318,6 +4326,10 @@ function installEventRouting(
     };
   listen(tree, root, "focusin", focus(true));
   listen(tree, root, "focusout", focus(false));
+  // The document never hears a focus move between two elements of a shadow
+  // root, so the interaction tracker listens inside each one too.
+  if (root instanceof ShadowRoot && interactionEvents)
+    disposers.push(interactionEvents.watchRoot(root));
 
   listen(
     tree,

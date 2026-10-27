@@ -37,15 +37,57 @@ const TEXT_INPUT_TYPES = new Set([
   "week",
 ]);
 
+/** The event's composed path, continued past a shadow root it was clipped
+ *  at. Chromium (and the DOM spec) end the path of an event that carries a
+ *  `relatedTarget` at the shadow root the target shares with it: a focus move
+ *  between two elements of one window body never reaches the document, and
+ *  nor does a `pointerover` between two of its widgets. The ancestors still
+ *  matter to the tracker (`focusWithin` of the window, hover of its frame),
+ *  so the path is walked on through the hosts. */
+function fullPath(event: Event): EventTarget[] {
+  const nodes = [...event.composedPath()];
+  const last = nodes[nodes.length - 1];
+  let node: Node | null = last instanceof ShadowRoot ? last : null;
+  if (node) nodes.pop();
+  while (node) {
+    nodes.push(node);
+    node =
+      node instanceof ShadowRoot ? node.host : ((node as Element).assignedSlot ?? node.parentNode);
+  }
+  return nodes;
+}
+
 function takesText(target: EventTarget | undefined): boolean {
   if (target instanceof HTMLTextAreaElement) return true;
   if (target instanceof HTMLInputElement) return TEXT_INPUT_TYPES.has(target.type);
   return target instanceof HTMLElement && target.isContentEditable;
 }
 
+// `localStorage["yore.dom.focusDebug"] = "1"` → `[dom-focus]` lines for every
+// focus event the tracker hears and what it made of it.
+let focusDebugFlag: boolean | null = null;
+export function focusDebug(): boolean {
+  if (focusDebugFlag === null) {
+    try {
+      focusDebugFlag = localStorage.getItem("yore.dom.focusDebug") === "1";
+    } catch {
+      focusDebugFlag = false;
+    }
+  }
+  return focusDebugFlag;
+}
+
+function describe(node: EventTarget | null | undefined): string {
+  if (!(node instanceof Element)) return String(node);
+  return `${node.tagName.toLowerCase()}${node.textContent ? `"${node.textContent.slice(0, 8)}"` : ""}`;
+}
+
 export interface InteractionEvents {
   /** The next focus change was asked for with or without a ring. */
   expectFocus(visible: boolean | undefined): void;
+  /** Hear focus moves inside a shadow root: the document never sees a move
+   *  between two of its elements (see `fullPath`). Returns the stop. */
+  watchRoot(root: EventTarget): () => void;
   dispose(): void;
 }
 
@@ -55,7 +97,7 @@ export function trackInteractions<K>(
   doc: Document = document,
 ): InteractionEvents {
   const widgets = (event: Event): { path: K[]; self: boolean } => {
-    const nodes = event.composedPath();
+    const nodes = fullPath(event);
     const path: K[] = [];
     let self = false;
     nodes.forEach((node, index) => {
@@ -78,6 +120,44 @@ export function trackInteractions<K>(
   };
   let focusedWidget: K | null = null;
   let requested: boolean | undefined;
+  // A focus event is heard at the document and at the root it happened in;
+  // the first to see it counts.
+  const heard = new WeakSet<Event>();
+  function onFocusIn(event: Event): void {
+    if (heard.has(event)) return;
+    heard.add(event);
+    const { path, self } = widgets(event);
+    focusedWidget = self ? (path[0] ?? null) : null;
+    const visible = requested;
+    requested = undefined;
+    const textField = takesText(event.composedPath()[0]);
+    const changed = tracker.focus(path, {
+      self,
+      textField,
+      visible: visible === undefined ? undefined : visible || textField,
+    });
+    if (focusDebug())
+      console.debug(
+        "[dom-focus] focusin",
+        describe(event.composedPath()[0]),
+        `widgets=${path.length} self=${self} requested=${visible} changed=${changed.size}`,
+      );
+    report(changed);
+  }
+  function onFocusOut(event: Event): void {
+    if (heard.has(event)) return;
+    heard.add(event);
+    const related = (event as FocusEvent).relatedTarget;
+    if (focusDebug())
+      console.debug(
+        "[dom-focus] focusout",
+        describe(event.composedPath()[0]),
+        `related=${describe(related)} ${related === null ? "clears" : "skipped"}`,
+      );
+    if (related !== null) return;
+    focusedWidget = null;
+    report(tracker.focus([], { self: false, textField: false }));
+  }
   const listeners: Array<[EventTarget, string, (event: Event) => void]> = [
     [doc, "pointerover", hoverAt],
     // Chromium sends no boundary events after the element under the pointer
@@ -129,33 +209,8 @@ export function trackInteractions<K>(
         if ((event as KeyboardEvent).key === " ") report(tracker.release());
       },
     ],
-    [
-      doc,
-      "focusin",
-      (event) => {
-        const { path, self } = widgets(event);
-        focusedWidget = self ? (path[0] ?? null) : null;
-        const visible = requested;
-        requested = undefined;
-        const textField = takesText(event.composedPath()[0]);
-        report(
-          tracker.focus(path, {
-            self,
-            textField,
-            visible: visible === undefined ? undefined : visible || textField,
-          }),
-        );
-      },
-    ],
-    [
-      doc,
-      "focusout",
-      (event) => {
-        if ((event as FocusEvent).relatedTarget !== null) return;
-        focusedWidget = null;
-        report(tracker.focus([], { self: false, textField: false }));
-      },
-    ],
+    [doc, "focusin", onFocusIn],
+    [doc, "focusout", onFocusOut],
   ];
   const view = doc.defaultView;
   const release = () => report(tracker.release());
@@ -165,6 +220,14 @@ export function trackInteractions<K>(
   return {
     expectFocus(visible) {
       requested = visible;
+    },
+    watchRoot(root) {
+      root.addEventListener("focusin", onFocusIn, { capture: true });
+      root.addEventListener("focusout", onFocusOut, { capture: true });
+      return () => {
+        root.removeEventListener("focusin", onFocusIn, { capture: true });
+        root.removeEventListener("focusout", onFocusOut, { capture: true });
+      };
     },
     dispose() {
       for (const [target, type, listener] of listeners)

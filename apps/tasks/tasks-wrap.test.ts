@@ -88,6 +88,27 @@ System.print(TaskDates.label(TaskDates.tomorrow))`,
   }
 });
 
+test("Tasks sorts five thousand records by due date then creation time", async () => {
+  const vm = await tasksVM();
+  try {
+    const started = performance.now();
+    expect(
+      await output(
+        vm,
+        `var tasks = []
+for (i in 0...5000) tasks.add({"id": i, "due": null, "createdAt": 5000 - i})
+tasks.add({"id": "later", "due": "2027-01-01", "createdAt": 0})
+tasks.add({"id": "earlier", "due": "2026-01-01", "createdAt": 0})
+var sorted = TaskDates.sortedTasks(tasks)
+System.print("%(sorted.count) %(sorted[0]["id"]) %(sorted[1]["id"]) %(sorted[2]["id"]) %(sorted[sorted.count - 1]["id"])")`,
+      ),
+    ).toBe("5002 earlier later 4999 0\n");
+    expect(performance.now() - started).toBeLessThan(5000);
+  } finally {
+    vm.dispose();
+  }
+});
+
 test("Tasks WAP verbs reject malformed dates and preserve pending/completion behavior", async () => {
   const vm = await tasksVM();
   try {

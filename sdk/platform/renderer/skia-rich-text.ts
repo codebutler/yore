@@ -121,8 +121,10 @@ export interface SkiaRichTextServices {
     write(text: string): boolean;
     /** The clipboard's HTML, when the host clipboard carries it. */
     readHtml?(): string | null;
-    /** Offer plain text and HTML together, when the host clipboard can. */
-    writeRich?(text: string, html: string): boolean;
+    /** Offer plain text and HTML together, when the host clipboard can. A
+     *  host whose clipboard confirms writes later (the browser's) answers
+     *  with a promise; a cut deletes only once it is true. */
+    writeRich?(text: string, html: string): boolean | Promise<boolean>;
   };
   /** Whether a blinking caret should hold still. */
   reducedMotion(): boolean;
@@ -828,9 +830,9 @@ export class SkiaRichText {
     const write = async (fragment: RichSelectionFragment) => {
       if (!fragment.offsetText) return;
       const text = richRenderedText(fragment.root, isRichEmbed);
-      const written = clipboard.writeRich
+      const written = await (clipboard.writeRich
         ? clipboard.writeRich(text, await this.#clipboardHtml(fragment.root))
-        : clipboard.write(text);
+        : clipboard.write(text));
       if (!written) throw new Error("The host clipboard refused the copied content");
     };
     this.#observe(

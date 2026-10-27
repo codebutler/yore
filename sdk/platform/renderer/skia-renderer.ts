@@ -220,8 +220,9 @@ export interface SkiaTarget {
     writeClipboard(text: string): boolean;
     /** The clipboard's HTML, where the host clipboard carries more than text. */
     readClipboardHtml?(): string | null;
-    /** Offer plain text and HTML together. */
-    writeClipboardRich?(text: string, html: string): boolean;
+    /** Offer plain text and HTML together. A host whose clipboard confirms
+     *  writes later answers with a promise of whether it took them. */
+    writeClipboardRich?(text: string, html: string): boolean | Promise<boolean>;
     textInput(rect: Rect | null, active?: boolean): void;
   };
   /** Presentation hosts print a widget by snapshotting their canvas. Headless

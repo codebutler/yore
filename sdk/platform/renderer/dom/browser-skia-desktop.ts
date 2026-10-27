@@ -348,6 +348,31 @@ export async function createBrowserSkiaDesktop(
           });
           return false;
         },
+        // A rich editor's Copy and Cut (a key or a menu row) offer text and
+        // HTML. With a key, the browser's copy event carries the text as
+        // above. Otherwise the write is asynchronous and its promise is the
+        // answer, so a menu's Cut deletes once the browser has taken the
+        // content, and never when it refused it.
+        writeClipboardRich(text, html) {
+          if (clipboardChord && document.activeElement === field) return this.writeClipboard(text);
+          const clipboard = view.navigator.clipboard;
+          if (!clipboard?.write || typeof ClipboardItem === "undefined")
+            return this.writeClipboard(text);
+          return clipboard
+            .write([
+              new ClipboardItem({
+                "text/plain": new Blob([text], { type: "text/plain" }),
+                "text/html": new Blob([html], { type: "text/html" }),
+              }),
+            ])
+            .then(
+              () => true,
+              (error: unknown) => {
+                console.warn("[skia-desktop] clipboard write failed", error);
+                return false;
+              },
+            );
+        },
         textInput: () => syncEditing(),
       },
       text: { ownership: "supplied", value: text },

@@ -170,6 +170,12 @@ export class YogaLayoutBox {
    * equal values is not free in Yoga: some setters mark the node dirty
    * unconditionally, which re-measures a text leaf on every flush.
    */
+  /** The track lists last given to Yoga. */
+  #tracks: {
+    readonly columns: readonly Track[];
+    readonly rows: readonly Track[];
+    readonly autoRows: readonly Track[];
+  } | null = null;
   #applied: {
     readonly layout: LayoutState;
     readonly borders: readonly (number | undefined)[];
@@ -387,33 +393,42 @@ export class YogaLayoutBox {
       layout.mode === "grid" ? (autoFillWidth ?? null) : null,
       layout.autoFillColumnWidth === undefined && layout.autoColumnsMin !== undefined,
     );
-    node.setGridTemplateColumns(
-      layout.mode === "grid"
-        ? (layout.columnTracks?.map((value) => track(value, metrics, "x")) ??
+    // Yoga's track-list setters mark the node dirty whatever they are
+    // given, so a list is set only when it changed: a restyle that keeps
+    // every Yoga input (a hover) must leave the tree clean (#2014).
+    const tracks = {
+      columns:
+        layout.mode === "grid"
+          ? (layout.columnTracks?.map((value) => track(value, metrics, "x")) ??
             Array.from({ length: columns }, () => ({
               type: GridTrackType.Minmax,
               min: { type: GridTrackType.Points, value: 0 },
               max: { type: GridTrackType.Fr, value: 1 },
             })))
-        : [],
-    );
-    node.setGridTemplateColumnsSubgrid(layout.mode === "grid" && layout.columnSubgrid === true);
-    node.setGridTemplateRows(layout.rowTracks?.map((value) => track(value, metrics, "y")) ?? []);
-    node.setGridAutoRows(
-      layout.autoRowTrack === "min-content"
-        ? [{ type: GridTrackType.MinContent }]
-        : layout.autoRowTrack
-          ? [
-              track(
-                layout.autoRowTrack === "max-content"
-                  ? { unit: "max-content" }
-                  : layout.autoRowTrack,
-                metrics,
-                "y",
-              ),
-            ]
           : [],
-    );
+      rows: layout.rowTracks?.map((value) => track(value, metrics, "y")) ?? [],
+      autoRows:
+        layout.autoRowTrack === "min-content"
+          ? [{ type: GridTrackType.MinContent }]
+          : layout.autoRowTrack
+            ? [
+                track(
+                  layout.autoRowTrack === "max-content"
+                    ? { unit: "max-content" }
+                    : layout.autoRowTrack,
+                  metrics,
+                  "y",
+                ),
+              ]
+            : [],
+    };
+    const set = this.#tracks;
+    if (!set || !plainEqual(set.columns, tracks.columns))
+      node.setGridTemplateColumns(tracks.columns);
+    node.setGridTemplateColumnsSubgrid(layout.mode === "grid" && layout.columnSubgrid === true);
+    if (!set || !plainEqual(set.rows, tracks.rows)) node.setGridTemplateRows(tracks.rows);
+    if (!set || !plainEqual(set.autoRows, tracks.autoRows)) node.setGridAutoRows(tracks.autoRows);
+    this.#tracks = tracks;
     if (layout.columnSpan) node.setGridColumnEndSpan(layout.columnSpan);
     else node.setGridColumnEndAuto();
     node.setAspectRatio(layout.aspectRatio);

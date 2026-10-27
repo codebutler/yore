@@ -506,7 +506,18 @@ export class ThreadedSceneLayout implements LaidOutScene {
     }
     if (applies && verifyLayouts && this.current) this.#verify();
     this.stats.mainMs += performance.now() - started;
-    if (applies) this.#host.laidOut();
+    if (applies) {
+      const probe: unknown = Reflect.get(globalThis, "__glyphsLayoutProbe");
+      if (Array.isArray(probe))
+        probe.push({
+          at: performance.timeOrigin + performance.now(),
+          root: this.#scene.rootId,
+          scene: this.#scene.revision,
+          shown: this.#shown?.revision,
+          changed: message.changed.length,
+        });
+      this.#host.laidOut();
+    }
   }
 
   #failed(reason: string): void {

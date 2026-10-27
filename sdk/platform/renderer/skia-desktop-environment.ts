@@ -19,6 +19,7 @@ import type { TypographyState } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
 import { windowBudget } from "../window-budget.ts";
+import { anyWindowPresentationHeld, windowPresentationHeld } from "../window-work.ts";
 
 export type SkiaDesktopResource<T> =
   | { readonly ownership: "supplied"; readonly value: T }
@@ -367,7 +368,14 @@ export async function createSkiaDesktopEnvironment(
     if (disposed || cancelFrame !== null || drawing) return;
     cancelFrame = services.scheduler.frame(() => {
       cancelFrame = null;
-      if (!disposed) drawFrame();
+      if (disposed) return;
+      if (Reflect.get(globalThis, "__debugDeferFrame") && anyWindowPresentationHeld()) {
+        const timer = setTimeout(() => {
+          cancelFrame = null;
+          if (!disposed) drawFrame();
+        }, 5);
+        cancelFrame = () => clearTimeout(timer);
+      } else drawFrame();
     });
   };
   const invalidate = () => {
@@ -661,6 +669,7 @@ export async function createSkiaDesktopEnvironment(
     if (drawing) throw new Error("Skia desktop drawing is already in progress");
     if (disposed) throw new Error("Skia desktop environment is disposed");
     const trees = currentTrees();
+    const probeStart = performance.timeOrigin + performance.now();
     const frame = activeFrame;
     const geometry = presentationGeometry;
     invalidated = false;
@@ -721,6 +730,20 @@ export async function createSkiaDesktopEnvironment(
           try {
             options.postDraw?.(receipt);
             if (receipt.current()) acquired?.present();
+            const probe: unknown = Reflect.get(globalThis, "__glyphsFrameProbe");
+            if (Array.isArray(probe))
+              probe.push({
+                start: probeStart,
+                presented: performance.timeOrigin + performance.now(),
+                roots: trees.map((tree) => ({
+                  id: tree.scene.rootId,
+                  scene: tree.scene.revision,
+                  picture: tree.probePictureRevision,
+                  layoutReady:
+                    "current" in tree.layout ? Boolean(Reflect.get(tree.layout, "current")) : true,
+                  held: windowPresentationHeld(tree.scene.rootId),
+                })),
+              });
           } catch (error) {
             presentationFailure = error;
           } finally {

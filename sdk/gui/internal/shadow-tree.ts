@@ -502,6 +502,7 @@ export class ShadowTree {
         }),
       };
     this.#pendingEvents.push({ event: relayed, route });
+    if (interactive && Reflect.get(globalThis, "__debugImmediateRelay")) this.#postEvents();
     if (interactive && !this.#inputFlushScheduled) {
       // Interactive callbacks are few and need the worker message before a
       // browser frame. Visibility observers still use the task boundary to

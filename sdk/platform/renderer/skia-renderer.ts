@@ -1053,6 +1053,11 @@ export class SkiaTree {
   #pictureFullLayoutRevision = 0;
   #pictureSnapshotGeneration = 0;
 
+  // Experiment-only presentation correlation for the Glyphs probe.
+  get probePictureRevision(): number {
+    return (this.#pictureInputs as { scene?: number } | null)?.scene ?? -1;
+  }
+
   /** Index the completed picture before the next input or worker-message
    * task. A timer may run after that task, leaving a new picture without any
    * extent snapshot and forcing repeated full records. */

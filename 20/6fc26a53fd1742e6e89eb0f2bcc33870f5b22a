@@ -1,0 +1,36 @@
+sdk/platform/renderer/rich-clipboard-serialize.ts
+  s_cf97d94310459e::t_c177cb0049fcb5 1-24
+sdk/platform/renderer/dom/rich-text-clipboard.ts
+  s_cf97d94310459e::t_393c42e0cddc85 11,23,60,79,81
+sdk/platform/renderer/rich-clipboard-payload.ts
+  s_cf97d94310459e::t_c177cb0049fcb5 1-2,100-102
+sdk/platform/renderer/dom/rich-clipboard-publication.test.ts
+  s_cf97d94310459e::t_b59ecae81cc625 1-19,21-67,69,102-122,128-143,149-154
+  s_cf97d94310459e::t_724cd0161e4b32 68,70-76,78-101
+  s_cf97d94310459e::t_91a33c07bcf124 20,77,123-127,144-148
+docs/repros/rich-copy-perf.mjs
+  s_cf97d94310459e::t_98bc5dba2c69b0 4-9,200
+sdk/platform/renderer/dom/rich-text-clipboard.test.ts
+  s_cf97d94310459e::t_98bc5dba2c69b0 2,10,36,82,107
+  s_cf97d94310459e::t_c177cb0049fcb5 3
+sdk/platform/renderer/rich-clipboard-payload-worker.ts
+  s_cf97d94310459e::t_c177cb0049fcb5 1,3
+sdk/platform/renderer/dom/rich-clipboard-publication.ts
+  s_cf97d94310459e::t_393c42e0cddc85 1-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "206fc26a53fd1742e6e89eb0f2bcc33870f5b22a",
+  "prompts": {},
+  "sessions": {
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

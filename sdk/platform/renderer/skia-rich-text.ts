@@ -1387,12 +1387,14 @@ export class SkiaRichText {
         return {
           type: "string-task",
           value: this.#ranges([range]).then(() =>
-            action.text
+            action.text || action.html
               ? this.#apply({
                   type: "replace",
                   range,
                   label: "Paste",
-                  content: { type: "paste-text", text: action.text },
+                  content: action.html
+                    ? { type: "html", html: action.html }
+                    : { type: "paste-text", text: action.text },
                 })
               : this.#presented().current.source,
           ),

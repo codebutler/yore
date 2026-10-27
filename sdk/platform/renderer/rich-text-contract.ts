@@ -312,7 +312,14 @@ export type RichTextAction =
       readonly text: string;
     }
   | { readonly type: "replace-range"; readonly range: RichTextRange; readonly text: string }
-  | { readonly type: "paste-text"; readonly range: RichTextRange; readonly text: string }
+  | {
+      readonly type: "paste-text";
+      readonly range: RichTextRange;
+      readonly text: string;
+      /** The clipboard's rich form; when given it is pasted as the paste key
+       *  pastes it (the session sanitizes it), and `text` is the fallback. */
+      readonly html?: string;
+    }
   | { readonly type: "read-selected-embed" }
   | { readonly type: "read-embed-rect"; readonly embedId: string }
   | { readonly type: "read-embed-layout"; readonly embedId: string }

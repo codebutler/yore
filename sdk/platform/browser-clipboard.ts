@@ -8,6 +8,16 @@ export const browserClipboard: ClipboardHost = {
       return null;
     }
   },
+  async readHtml() {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        if (item.types.includes("text/html")) return await (await item.getType("text/html")).text();
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
   async writeText(text) {
     try {
       await navigator.clipboard.writeText(text);

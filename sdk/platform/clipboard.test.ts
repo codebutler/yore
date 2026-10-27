@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   bindClipboardHost,
+  readClipboardHtml,
   readClipboardText,
   writeClipboardText,
   installPortableLinkClipboard,
@@ -49,8 +50,22 @@ test("clipboard calls reach the actual host and stale disposal cannot release it
   try {
     expect(await writeClipboardText("text")).toBe(false);
     expect(await readClipboardText()).toBeNull();
+    // A host that reads text only has no rich form to give.
+    expect(await readClipboardHtml()).toBeNull();
   } finally {
     failed();
+  }
+  const rich = bindClipboardHost({
+    readText: async () => "beta",
+    readHtml: async () => "<b>beta</b>",
+    readImage: async () => null,
+    writeImage: async () => false,
+    writeText: async () => true,
+  });
+  try {
+    expect(await readClipboardHtml()).toBe("<b>beta</b>");
+  } finally {
+    rich();
   }
 });
 

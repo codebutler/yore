@@ -1,6 +1,9 @@
 /** OS clipboard mechanism. Permission refusals are values; unbound hosts are errors. */
 export interface ClipboardHost {
   readText(): Promise<string | null>;
+  /** The clipboard's rich (text/html) form, or null when it has none. A host
+   *  that cannot read it leaves this out, and a Paste command pastes text. */
+  readHtml?(): Promise<string | null>;
   writeText(text: string): Promise<boolean>;
   readImage(): Promise<Uint8Array | null>;
   writeImage(png: Uint8Array): Promise<boolean>;
@@ -31,6 +34,11 @@ export async function writeClipboardText(text: string): Promise<boolean> {
 }
 export async function readClipboardText(): Promise<string | null> {
   return host().readText();
+}
+/** The clipboard's text/html, or null (none, refused, or a host that reads text only). */
+export async function readClipboardHtml(): Promise<string | null> {
+  const bound = host();
+  return bound.readHtml ? bound.readHtml() : null;
 }
 export async function writeClipboardImage(png: Uint8Array): Promise<boolean> {
   return host().writeImage(png);

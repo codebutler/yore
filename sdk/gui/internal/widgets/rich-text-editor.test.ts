@@ -305,9 +305,11 @@ test("editability can be configured before the editor is mounted", () => {
 async function pasteCommand(
   clipboardText: string | null,
   policy: Parameters<RichTextEditor["onPaste"]>[0] | null,
+  clipboardHtml?: string,
 ) {
   const unbind = bindClipboardHost({
     readText: async () => clipboardText,
+    ...(clipboardHtml === undefined ? {} : { readHtml: async () => clipboardHtml }),
     writeText: async () => true,
     readImage: async () => null,
     writeImage: async () => false,
@@ -342,6 +344,66 @@ async function pasteCommand(
     unbind();
   }
 }
+
+// Page's menu Paste dropped the formatting a menu Copy had just written: the
+// command read the clipboard's text only, where the paste key reads text/html
+// too. It now hands the renderer both, and the renderer pastes the html.
+async function richPasteActions(
+  text: string,
+  html: string,
+  policy: Parameters<RichTextEditor["onPaste"]>[0] | null = null,
+) {
+  const unbind = bindClipboardHost({
+    readText: async () => text,
+    readHtml: async () => html,
+    writeText: async () => true,
+    readImage: async () => null,
+    writeImage: async () => false,
+  });
+  try {
+    const renderer = new RecordingRenderer();
+    const editor = new RichTextEditor("word-processor");
+    if (policy) editor.onPaste(policy);
+    editor.mount(renderer, "page");
+    renderer.emit({
+      type: "rich-text-selection",
+      id: editor.id,
+      selection: { from: 2, to: 4, direction: "forward" },
+    } as never);
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+    });
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string-task", value: Promise.resolve("receipt") },
+    });
+    runEditOperation(editor, "paste");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return renderer.commands.flatMap((command) =>
+      command.type === "rich-text" && command.action.type === "paste-text" ? [command.action] : [],
+    );
+  } finally {
+    unbind();
+  }
+}
+
+test("Paste as a command pastes the clipboard's rich form, as the paste key does", async () => {
+  const seen: unknown[] = [];
+  expect(await richPasteActions("beta", "<b>beta</b>", (sample) => void seen.push(sample))).toEqual(
+    [{ type: "paste-text", range: { from: 2, to: 4 }, text: "beta", html: "<b>beta</b>" }],
+  );
+  // The program's paste policy sees the rich form too.
+  expect(seen).toEqual([{ text: "beta", html: "<b>beta</b>", shift: false, command: true }]);
+  // A policy that answers with text pastes text: the html is dropped.
+  expect(await richPasteActions("beta", "<b>beta</b>", () => ({ insertText: "BETA" }))).toEqual([
+    { type: "paste-text", range: { from: 2, to: 4 }, text: "BETA", html: "" },
+  ]);
+  // One that answers with html pastes that html.
+  expect(await richPasteActions("beta", "<b>beta</b>", () => ({ insertHtml: "<i>b</i>" }))).toEqual(
+    [{ type: "paste-text", range: { from: 2, to: 4 }, text: "beta", html: "<i>b</i>" }],
+  );
+});
 
 test("Paste as a command pastes the clipboard text when the program has no policy", async () => {
   expect(await pasteCommand("hello", null)).toEqual(["hello"]);

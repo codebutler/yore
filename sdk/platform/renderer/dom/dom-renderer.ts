@@ -3210,7 +3210,10 @@ function richTextCommand(
     case "paste-text":
       return {
         type: "rich-text",
-        result: { type: "string-task", value: surface.pasteText(action.text, action.range) },
+        result: {
+          type: "string-task",
+          value: surface.pasteText(action.text, action.range, action.html),
+        },
       };
     case "read-selected-embed": {
       const embed = surface.selectedEmbed();

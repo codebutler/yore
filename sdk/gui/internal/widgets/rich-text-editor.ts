@@ -32,7 +32,7 @@ import { signal, untrack } from "../../../std/signal.ts";
 import {
   clipboardAvailable,
   claimEditingKeys,
-  readEditClipboard,
+  readEditClipboardRich,
   textEditsChanged,
   watchTextEdits,
 } from "../edit-operations.ts";
@@ -173,20 +173,36 @@ export class RichTextEditor extends Widget {
           break;
         case "paste": {
           if (!selection || !this.#editable) break;
-          const clipboard = await readEditClipboard();
+          // The rich form too, so a Paste command keeps the formatting a
+          // Copy command (or the copy key) put there, as the paste key does.
+          const clipboard = await readEditClipboardRich();
           if (this.lifecycle !== "mounted") break;
-          // The same verdict the paste key gets; the clipboard here is text.
+          // The same verdict the paste key gets (an empty clipboard still
+          // asks, so the program can explain itself).
           const verdict = this.#pasteHandler?.({
-            text: clipboard ?? "",
-            html: "",
+            text: clipboard?.text ?? "",
+            html: clipboard?.html ?? "",
             shift: false,
             command: true,
           });
           if (verdict === "cancel") break;
-          const text =
-            typeof verdict === "object" && "insertText" in verdict ? verdict.insertText : clipboard;
-          if (text === null) break;
-          await this.pasteText({ from: selection.from, to: selection.to }, text);
+          let text = clipboard?.text ?? "";
+          let html = clipboard?.html ?? "";
+          if (typeof verdict === "object") {
+            if ("insertText" in verdict) {
+              text = verdict.insertText;
+              html = "";
+            } else html = verdict.insertHtml;
+          } else if (!clipboard) break;
+          const result = this.#result({
+            type: "paste-text",
+            range: { from: selection.from, to: selection.to },
+            text,
+            html,
+          });
+          if (result.type !== "string-task")
+            throw new Error("renderer returned no rich paste receipt");
+          await result.value;
           this.#reportCommandInput({ inputType: "insertFromPaste", data: text, composing: false });
           break;
         }

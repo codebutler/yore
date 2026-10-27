@@ -1,0 +1,44 @@
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_16dda16768f175 745-761,783
+  s_bc36baa8c3f452::t_efe7fcf3dd5f97 771-773,911-913
+  s_bc36baa8c3f452::t_bd4e499f9d2c86 44-50,117-118,178-179,226-227,242-243,258-287,292-301,308-316,324
+  s_bc36baa8c3f452::t_ffbadbb6b07f02 54,288-291,302-307
+  s_bc36baa8c3f452::t_1a3f2526648d0f 518,884
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_adcd886335f782 504,531
+  s_bc36baa8c3f452::t_b818aef9d4a148 505
+sdk/system/apps/internal/worker/patch-ring.ts
+  s_bc36baa8c3f452::t_265e2304ec3249 29
+  s_bc36baa8c3f452::t_9bcd0ff0e2f582 1-28,30-56,64-72,74-85,88-103
+  s_bc36baa8c3f452::t_6a5fecc4298f7a 57-63
+  s_bc36baa8c3f452::t_069ae9ab8eeba4 73,86-87
+sdk/system/apps/internal/worker/patch-ring.test.ts
+  s_bc36baa8c3f452::t_eb3d61a63753d7 59-67
+  s_bc36baa8c3f452::t_d934b55d30c379 1-40,42-50,55-58
+  s_bc36baa8c3f452::t_d03ec6f34808fb 41,51-54
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_870b0549cd4d8c 767-782
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_26a7242bd61b5d 216
+  s_bc36baa8c3f452::t_ef3ea9702fca49 199-205
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_104ee540bd2398 39,64-65,77-80,379-381,441
+  s_bc36baa8c3f452::t_b1f662c3f7e37f 68,73-74,76
+  s_bc36baa8c3f452::t_1b703494068bdb 430
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e29ab18abce37b55fb46b2be61cae9a503983ea",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

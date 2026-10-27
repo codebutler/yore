@@ -12,6 +12,7 @@ import type { NativeFontAssets } from "../font-assets.ts";
 import type { ThemePalette } from "../theme-palette.ts";
 import type { LayoutMetrics } from "./yoga-layout.ts";
 import type { LaidOutDelta } from "./layout-delta.ts";
+import { packedLayoutBytes, type PackedLayoutDeltaMessage } from "./layout-result-packet.ts";
 import type { SceneLayoutEnvironment } from "./scene-layout.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
 import type { RenderPatch, RenderSnapshot, TypographyState, WidgetId } from "./types.ts";
@@ -69,6 +70,7 @@ export type LayoutToWorker =
       /** The generation of the layout main holds (0: none). The worker diffs
        *  against its previous answer only when that answer was `base`. */
       readonly base: number;
+      readonly packed: boolean;
       readonly values: LayoutRequestValues;
     }
   | { readonly type: "dispose"; readonly window: WidgetId };
@@ -96,11 +98,12 @@ export type LayoutFromWorker =
   | { readonly type: "loaded" }
   | { readonly type: "ready"; readonly kitMs: number; readonly fontsMs: number }
   | LayoutDeltaMessage
+  | PackedLayoutDeltaMessage
   | { readonly type: "error"; readonly window?: WidgetId; readonly error: string };
 
 /** What a window's threaded layout hears back. */
 export interface LayoutThreadClient {
-  delta(message: LayoutDeltaMessage): void;
+  delta(message: LayoutDeltaMessage | PackedLayoutDeltaMessage): void;
   /** The worker died or refused this window: lay out on the main thread. */
   failed(reason: string): void;
 }
@@ -176,6 +179,7 @@ class LayoutWorker {
 
   #received(data: LayoutFromWorker): void {
     if (this.#dead) return;
+    const receivedAt = performance.now();
     switch (data.type) {
       case "loaded": {
         this.#loaded = true;
@@ -192,9 +196,29 @@ class LayoutWorker {
         );
         return;
       case "laid-out":
+      case "laid-out-packed": {
+        const packed = data.type === "laid-out-packed" ? data : null;
+        const ordinary = packed ? null : (data as LayoutDeltaMessage);
+        if (layoutThreadTracing())
+          performance.mark(
+            `yore-layout-result:${data.window}:${data.seq}:${data.full ? "full" : "delta"}:${packed ? "packed" : "object"}`,
+          );
         this.inFlight = Math.max(0, this.inFlight - 1);
         this.windows.get(data.window)?.delta(data);
+        if (layoutThreadTracing()) {
+          const counted = packed
+            ? { bytes: packedLayoutBytes(packed), objects: 17 }
+            : countLayoutMessage(data);
+          layoutThreadTrace(
+            `result window #${data.window} seq ${data.seq} full=${data.full} changed=${packed ? packed.ids.length : ordinary!.changed.length} ` +
+              `removed=${data.removed.length} bytes${packed ? "=" : "~"}${counted.bytes} objects${packed ? "~" : "="}${counted.objects} ` +
+              `packed=${!!packed} ` +
+              `${packed ? `encode=${round(packed.encodeMs)} ms ` : ""}` +
+              `handler=${round(performance.now() - receivedAt)} ms`,
+          );
+        }
         return;
+      }
       case "error":
         if (data.window !== undefined) {
           const client = this.windows.get(data.window);
@@ -243,6 +267,20 @@ class LayoutWorker {
       this.onEnded(this);
     }, IDLE_MS);
   }
+}
+
+function countLayoutMessage(value: unknown): { bytes: number; objects: number } {
+  const seen = new Set<object>();
+  let objects = 0;
+  const visit = (item: unknown): void => {
+    if (!item || typeof item !== "object" || seen.has(item)) return;
+    seen.add(item);
+    objects++;
+    if (Array.isArray(item)) for (const child of item) visit(child);
+    else for (const child of Object.values(item)) visit(child);
+  };
+  visit(value);
+  return { bytes: new TextEncoder().encode(JSON.stringify(value)).byteLength, objects };
 }
 
 const pool: LayoutWorker[] = [];
@@ -297,7 +335,16 @@ export function attachLayoutThread(
       if (!disposed) worker.post({ type: "patches", window, batch });
     },
     layout(seq, base, values) {
-      if (!disposed) worker.post({ type: "layout", window, seq, base, values });
+      if (!disposed)
+        worker.post({
+          type: "layout",
+          window,
+          seq,
+          base,
+          values,
+          packed:
+            (globalThis as { __layoutPackedResults?: boolean }).__layoutPackedResults !== false,
+        });
     },
     dispose() {
       if (disposed) return;

@@ -1,0 +1,302 @@
+[
+  {
+    "trace": "layout-object-trace.json",
+    "mark": "yore-layout-result:513:3:full:object",
+    "events": [
+      {
+        "name": "RunTask",
+        "startRelativeMs": -29.29,
+        "durationMs": 2.226,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -27.06,
+        "durationMs": 0.008,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -27.051,
+        "durationMs": 0.003,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -27.048,
+        "durationMs": 0.003,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -27.043,
+        "durationMs": 0.006,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -27.035,
+        "durationMs": 68.597,
+        "function": null
+      },
+      {
+        "name": "HandlePostMessage",
+        "startRelativeMs": -27.03,
+        "durationMs": 66.399,
+        "function": null
+      },
+      {
+        "name": "FunctionCall",
+        "startRelativeMs": -27.02,
+        "durationMs": 50.724,
+        "function": "LayoutWorker.#worker.onmessage"
+      },
+      {
+        "name": "SerializedScriptValueFactory::deserialize",
+        "startRelativeMs": -27.01,
+        "durationMs": 26.98,
+        "function": null
+      }
+    ]
+  },
+  {
+    "trace": "layout-packed-trace.json",
+    "mark": "yore-layout-result:6016:6:full:packed",
+    "events": [
+      {
+        "name": "RunTask",
+        "startRelativeMs": -25.206,
+        "durationMs": 0.022,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -18.822,
+        "durationMs": 2.157,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -16.661,
+        "durationMs": 0.008,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -16.652,
+        "durationMs": 0.003,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -16.649,
+        "durationMs": 0.003,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -16.644,
+        "durationMs": 0.008,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -16.636,
+        "durationMs": 0.012,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -13.266,
+        "durationMs": 0.106,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -2.357,
+        "durationMs": 2.27,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -0.082,
+        "durationMs": 0.008,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -0.073,
+        "durationMs": 0.003,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -0.069,
+        "durationMs": 0.002,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -0.064,
+        "durationMs": 17.85,
+        "function": null
+      },
+      {
+        "name": "HandlePostMessage",
+        "startRelativeMs": -0.055,
+        "durationMs": 17.767,
+        "function": null
+      },
+      {
+        "name": "FunctionCall",
+        "startRelativeMs": -0.044,
+        "durationMs": 17.731,
+        "function": "LayoutWorker.#worker.onmessage"
+      },
+      {
+        "name": "SerializedScriptValueFactory::deserialize",
+        "startRelativeMs": -0.03,
+        "durationMs": 0.017,
+        "function": null
+      }
+    ]
+  },
+  {
+    "trace": "layout-tips-click-trace.json",
+    "mark": "yore-layout-result:11519:4:delta:object",
+    "events": [
+      {
+        "name": "RunTask",
+        "startRelativeMs": -25.355,
+        "durationMs": 0.189,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -25.165,
+        "durationMs": 0.004,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -15.297,
+        "durationMs": 0.028,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -15.073,
+        "durationMs": 3.128,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -11.943,
+        "durationMs": 0.026,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -11.916,
+        "durationMs": 0.013,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -11.902,
+        "durationMs": 0.009,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -11.55,
+        "durationMs": 0.462,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -11.087,
+        "durationMs": 0.5,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -10.585,
+        "durationMs": 0.206,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -10.377,
+        "durationMs": 0.597,
+        "function": null
+      },
+      {
+        "name": "HandlePostMessage",
+        "startRelativeMs": -10.374,
+        "durationMs": 0.588,
+        "function": null
+      },
+      {
+        "name": "SerializedScriptValueFactory::deserialize",
+        "startRelativeMs": -10.365,
+        "durationMs": 0.017,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -9.777,
+        "durationMs": 0.059,
+        "function": null
+      },
+      {
+        "name": "HandlePostMessage",
+        "startRelativeMs": -9.776,
+        "durationMs": 0.055,
+        "function": null
+      },
+      {
+        "name": "SerializedScriptValueFactory::deserialize",
+        "startRelativeMs": -9.771,
+        "durationMs": 0.007,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -9.717,
+        "durationMs": 0.066,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -9.651,
+        "durationMs": 0.005,
+        "function": null
+      },
+      {
+        "name": "RunTask",
+        "startRelativeMs": -0.294,
+        "durationMs": 2.396,
+        "function": null
+      },
+      {
+        "name": "HandlePostMessage",
+        "startRelativeMs": -0.286,
+        "durationMs": 2.361,
+        "function": null
+      },
+      {
+        "name": "FunctionCall",
+        "startRelativeMs": -0.273,
+        "durationMs": 2.337,
+        "function": "LayoutWorker.#worker.onmessage"
+      },
+      {
+        "name": "SerializedScriptValueFactory::deserialize",
+        "startRelativeMs": -0.049,
+        "durationMs": 0.033,
+        "function": null
+      }
+    ]
+  }
+]

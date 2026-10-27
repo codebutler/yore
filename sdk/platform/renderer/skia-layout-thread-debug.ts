@@ -58,6 +58,8 @@ export function layoutThreadDebug(): boolean {
       dropped: stats.dropped,
       full: stats.full,
       avgChanged: stats.deltas ? Math.round(stats.changedNodes / stats.deltas) : 0,
+      decodedNodes: stats.decodedNodes,
+      decodeMs: round(stats.decodeMs),
       workerMedMs: round(percentile(stats.workerMs, 0.5)),
       workerP95Ms: round(percentile(stats.workerMs, 0.95)),
       workerWorstMs: round(Math.max(0, ...stats.workerMs)),
@@ -89,6 +91,7 @@ export function layoutThreadDebug(): boolean {
       for (const stats of windows) {
         stats.requests = stats.waited = stats.deltas = stats.dropped = stats.full = 0;
         stats.changedNodes = stats.settles = stats.verified = stats.mismatches = 0;
+        stats.decodedNodes = stats.decodeMs = 0;
         stats.mainMs = 0;
         stats.settleReasons.clear();
         stats.workerMs.length = 0;

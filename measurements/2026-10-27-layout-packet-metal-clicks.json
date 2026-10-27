@@ -1,0 +1,4002 @@
+[
+  {
+    "arm": "object",
+    "clickToPresent": 99.15499997138976,
+    "clickToUpdate": 62.60499978065491,
+    "flushToReceive": 40.735107421875,
+    "frameWindowMs": 63.75500011444092,
+    "index": 0,
+    "inputAt": 83892.47500014305,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 58.355000019073486,
+    "clickToUpdate": 18.05999994277954,
+    "flushToReceive": null,
+    "frameWindowMs": 20.915000200271606,
+    "index": 1,
+    "inputAt": 84093.80500006676,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 114.53999996185304,
+    "clickToUpdate": 18.52500009536743,
+    "flushToReceive": null,
+    "frameWindowMs": 59.355000257492065,
+    "index": 2,
+    "inputAt": 84303.77999997139,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 86.5699999332428,
+    "clickToUpdate": 50.06499981880188,
+    "flushToReceive": 27.68505859375,
+    "frameWindowMs": 10.035000085830688,
+    "index": 3,
+    "inputAt": 84509.52500009537,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 198.625,
+    "clickToUpdate": 134.5900001525879,
+    "flushToReceive": 112.554931640625,
+    "frameWindowMs": 36.91000032424927,
+    "index": 4,
+    "inputAt": 84758.66499996185,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 91.72000002861024,
+    "clickToUpdate": 18.210000038146973,
+    "flushToReceive": null,
+    "frameWindowMs": 22.06000018119812,
+    "index": 5,
+    "inputAt": 85095.70000004768,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.11500000953674,
+    "clickToUpdate": 18.414999961853027,
+    "flushToReceive": null,
+    "frameWindowMs": 20.15499973297119,
+    "index": 6,
+    "inputAt": 85290.99500012398,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 149.56000018119812,
+    "clickToUpdate": 113.63499999046326,
+    "flushToReceive": 93.735107421875,
+    "frameWindowMs": 4.529999732971191,
+    "index": 7,
+    "inputAt": 85560.8299999237,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 188.5699999332428,
+    "clickToUpdate": 100.68499994277954,
+    "flushToReceive": 86.005126953125,
+    "frameWindowMs": 30.52999997138977,
+    "index": 8,
+    "inputAt": 85893.82500004768,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 64.7649998664856,
+    "clickToUpdate": 18.66999983787537,
+    "flushToReceive": null,
+    "frameWindowMs": 25.58999991416931,
+    "index": 9,
+    "inputAt": 86121.72500014305,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 145.54500007629397,
+    "clickToUpdate": 17.21500015258789,
+    "flushToReceive": null,
+    "frameWindowMs": 101.23000001907349,
+    "index": 10,
+    "inputAt": 86310.71499991417,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 188.7850000858307,
+    "clickToUpdate": 152.04500007629397,
+    "flushToReceive": 131.894775390625,
+    "frameWindowMs": 5.759999513626099,
+    "index": 11,
+    "inputAt": 86503,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 131.77999997138977,
+    "clickToUpdate": 64.27999997138977,
+    "flushToReceive": 48.35986328125,
+    "frameWindowMs": 35.94499969482422,
+    "index": 12,
+    "inputAt": 86750.3900001049,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 52.78999996185303,
+    "clickToUpdate": 17.264999866485596,
+    "flushToReceive": null,
+    "frameWindowMs": 18.77500057220459,
+    "index": 13,
+    "inputAt": 87010.57500004768,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 56.27499985694885,
+    "clickToUpdate": 17.96499991416931,
+    "flushToReceive": null,
+    "frameWindowMs": 19.74499988555908,
+    "index": 14,
+    "inputAt": 87157.80500006676,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 185.6399998664856,
+    "clickToUpdate": 149.17999982833862,
+    "flushToReceive": 129.344970703125,
+    "frameWindowMs": 5.53499960899353,
+    "index": 15,
+    "inputAt": 87330.48500013351,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 130.17000007629397,
+    "clickToUpdate": 72.85999989509583,
+    "flushToReceive": 57.054931640625,
+    "frameWindowMs": 35.35000038146973,
+    "index": 16,
+    "inputAt": 87617.80500006676,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.49000000953674,
+    "clickToUpdate": 16.740000009536743,
+    "flushToReceive": null,
+    "frameWindowMs": 19.46000027656555,
+    "index": 17,
+    "inputAt": 87882.75,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.40000009536743,
+    "clickToUpdate": 17.740000009536743,
+    "flushToReceive": null,
+    "frameWindowMs": 19.195000171661377,
+    "index": 18,
+    "inputAt": 88031.57500004768,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 173.02999997138977,
+    "clickToUpdate": 131.53999996185303,
+    "flushToReceive": 109.669921875,
+    "frameWindowMs": 5.7049994468688965,
+    "index": 19,
+    "inputAt": 88274.74000000954,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 164.42000007629397,
+    "clickToUpdate": 79.3050000667572,
+    "flushToReceive": 64.155029296875,
+    "frameWindowMs": 44.62500023841858,
+    "index": 20,
+    "inputAt": 88601.41499996185,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.230000019073486,
+    "clickToUpdate": 17.78499984741211,
+    "flushToReceive": null,
+    "frameWindowMs": 21.209999799728394,
+    "index": 21,
+    "inputAt": 88822.03500008583,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 58.06500005722046,
+    "clickToUpdate": 18.22000002861023,
+    "flushToReceive": null,
+    "frameWindowMs": 20.209999799728394,
+    "index": 22,
+    "inputAt": 88972.48000001907,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 163.29500007629397,
+    "clickToUpdate": 126.8899998664856,
+    "flushToReceive": 106.02978515625,
+    "frameWindowMs": 4.619999647140503,
+    "index": 23,
+    "inputAt": 89205.05500006676,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 196.77999997138977,
+    "clickToUpdate": 106.47000002861024,
+    "flushToReceive": 90.949951171875,
+    "frameWindowMs": 31.350000143051147,
+    "index": 24,
+    "inputAt": 89544.50500011444,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 65.59500002861023,
+    "clickToUpdate": 19.139999866485596,
+    "flushToReceive": null,
+    "frameWindowMs": 26.079999923706055,
+    "index": 25,
+    "inputAt": 89782.41000008583,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 153.8199999332428,
+    "clickToUpdate": 18.514999866485596,
+    "flushToReceive": null,
+    "frameWindowMs": 107.26500010490416,
+    "index": 26,
+    "inputAt": 89975.2950000763,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 193.24499988555908,
+    "clickToUpdate": 156.18499994277954,
+    "flushToReceive": 133.3349609375,
+    "frameWindowMs": 4.869999408721924,
+    "index": 27,
+    "inputAt": 90176.12000012398,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 156.19999980926514,
+    "clickToUpdate": 75.05999994277954,
+    "flushToReceive": 59.815185546875,
+    "frameWindowMs": 41.41499996185303,
+    "index": 28,
+    "inputAt": 90497.23500013351,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 53.46499991416931,
+    "clickToUpdate": 17.744999885559082,
+    "flushToReceive": null,
+    "frameWindowMs": 20.74000024795532,
+    "index": 29,
+    "inputAt": 90704.90000009535,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.359999895095825,
+    "clickToUpdate": 17.044999837875366,
+    "flushToReceive": null,
+    "frameWindowMs": 18.824999809265137,
+    "index": 30,
+    "inputAt": 90853.6400001049,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 184.5550000667572,
+    "clickToUpdate": 147.43500018119812,
+    "flushToReceive": 128.244873046875,
+    "frameWindowMs": 5.810000419616699,
+    "index": 31,
+    "inputAt": 91031.05999994278,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 82.09500002861023,
+    "clickToUpdate": 49.170000076293945,
+    "flushToReceive": 33.35986328125,
+    "frameWindowMs": 35.1949999332428,
+    "index": 32,
+    "inputAt": 91350.76999998093,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 60.88499999046326,
+    "clickToUpdate": 16.93500018119812,
+    "flushToReceive": null,
+    "frameWindowMs": 23.634999990463257,
+    "index": 33,
+    "inputAt": 91536.44499993324,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 141.1050000190735,
+    "clickToUpdate": 18.31500005722046,
+    "flushToReceive": null,
+    "frameWindowMs": 97.0450005531311,
+    "index": 34,
+    "inputAt": 91689.5799999237,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 236.6600000858307,
+    "clickToUpdate": 176.80999994277954,
+    "flushToReceive": 156.2900390625,
+    "frameWindowMs": 28.03500008583069,
+    "index": 35,
+    "inputAt": 91890.74000000954,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 82.20000004768372,
+    "clickToUpdate": 48.105000019073486,
+    "flushToReceive": 31.56494140625,
+    "frameWindowMs": 36.30999994277954,
+    "index": 36,
+    "inputAt": 92301.19499993324,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.50999999046326,
+    "clickToUpdate": 17.93499994277954,
+    "flushToReceive": null,
+    "frameWindowMs": 21.05999994277954,
+    "index": 37,
+    "inputAt": 92512.93000006676,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 60.35000014305115,
+    "clickToUpdate": 19.44000005722046,
+    "flushToReceive": null,
+    "frameWindowMs": 21.079999685287476,
+    "index": 38,
+    "inputAt": 92669.30999994278,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 149.73499989509585,
+    "clickToUpdate": 113.4449999332428,
+    "flushToReceive": 91.494873046875,
+    "frameWindowMs": 5.625,
+    "index": 39,
+    "inputAt": 92855.0950000286,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 141.6949999332428,
+    "clickToUpdate": 81.27499985694885,
+    "flushToReceive": 65.324951171875,
+    "frameWindowMs": 38.02500033378601,
+    "index": 40,
+    "inputAt": 93066.48500013351,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.144999980926514,
+    "clickToUpdate": 19.024999856948853,
+    "flushToReceive": null,
+    "frameWindowMs": 22.019999742507935,
+    "index": 41,
+    "inputAt": 93351.7650001049,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 60.8050000667572,
+    "clickToUpdate": 19.66000008583069,
+    "flushToReceive": null,
+    "frameWindowMs": 21.945000410079956,
+    "index": 42,
+    "inputAt": 93509.00999999046,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 161.54499983787537,
+    "clickToUpdate": 123.77999997138976,
+    "flushToReceive": 101.880126953125,
+    "frameWindowMs": 7.679999828338623,
+    "index": 43,
+    "inputAt": 93729.85000014304,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 162.21999979019165,
+    "clickToUpdate": 78.6399998664856,
+    "flushToReceive": 61.809814453125,
+    "frameWindowMs": 42.28500008583069,
+    "index": 44,
+    "inputAt": 94057.36000013351,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.545000076293945,
+    "clickToUpdate": 17.430000066757202,
+    "flushToReceive": null,
+    "frameWindowMs": 20.67500042915344,
+    "index": 45,
+    "inputAt": 94276.4049999714,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 60.204999923706055,
+    "clickToUpdate": 19.230000019073486,
+    "flushToReceive": null,
+    "frameWindowMs": 21.354999780654907,
+    "index": 46,
+    "inputAt": 94430.06500005722,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 221.45499992370603,
+    "clickToUpdate": 182.25,
+    "flushToReceive": 155.635009765625,
+    "frameWindowMs": 5.715000152587891,
+    "index": 47,
+    "inputAt": 94612.78500008585,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 86.45000004768372,
+    "clickToUpdate": 50.28500008583069,
+    "flushToReceive": 34.89501953125,
+    "frameWindowMs": 38.4399995803833,
+    "index": 48,
+    "inputAt": 94978.86500000954,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 58.954999923706055,
+    "clickToUpdate": 19.414999961853027,
+    "flushToReceive": null,
+    "frameWindowMs": 22.57500052452087,
+    "index": 49,
+    "inputAt": 95177.70000004768,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 62.10000014305115,
+    "clickToUpdate": 20.360000133514404,
+    "flushToReceive": null,
+    "frameWindowMs": 22.3849995136261,
+    "index": 50,
+    "inputAt": 95339.51999998093,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 162.91999983787537,
+    "clickToUpdate": 124.81499981880188,
+    "flushToReceive": 102.375,
+    "frameWindowMs": 6.230000257492065,
+    "index": 51,
+    "inputAt": 95561.27500009535,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 135.65000009536743,
+    "clickToUpdate": 74.5550000667572,
+    "flushToReceive": 59.304931640625,
+    "frameWindowMs": 36.99999952316284,
+    "index": 52,
+    "inputAt": 95878.50999999046,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.54999995231629,
+    "clickToUpdate": 17.305000066757202,
+    "flushToReceive": null,
+    "frameWindowMs": 20.99999976158142,
+    "index": 53,
+    "inputAt": 96123.88499999046,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 60.52999997138977,
+    "clickToUpdate": 19.299999952316284,
+    "flushToReceive": null,
+    "frameWindowMs": 20.839999675750732,
+    "index": 54,
+    "inputAt": 96278.49500012398,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 167.97000002861023,
+    "clickToUpdate": 131.82999992370603,
+    "flushToReceive": 109.72998046875,
+    "frameWindowMs": 5.515000104904175,
+    "index": 55,
+    "inputAt": 96476.73000001907,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 128.57500004768372,
+    "clickToUpdate": 69.96500015258789,
+    "flushToReceive": 54.719970703125,
+    "frameWindowMs": 36.69000029563904,
+    "index": 56,
+    "inputAt": 96797.29999995232,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.43499994277954,
+    "clickToUpdate": 17.5,
+    "flushToReceive": null,
+    "frameWindowMs": 20.43500065803528,
+    "index": 57,
+    "inputAt": 97060.75,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.6399998664856,
+    "clickToUpdate": 17.25499987602234,
+    "flushToReceive": null,
+    "frameWindowMs": 19.845000505447388,
+    "index": 58,
+    "inputAt": 97209.31500005722,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 150.8550000190735,
+    "clickToUpdate": 115.15499997138976,
+    "flushToReceive": 93.929931640625,
+    "frameWindowMs": 4.805000066757202,
+    "index": 59,
+    "inputAt": 97441.71000003816,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 153.2300000190735,
+    "clickToUpdate": 73.74500012397766,
+    "flushToReceive": 59.369873046875,
+    "frameWindowMs": 40.290000200271606,
+    "index": 60,
+    "inputAt": 97739.98000001907,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.06500005722046,
+    "clickToUpdate": 16.365000009536743,
+    "flushToReceive": null,
+    "frameWindowMs": 20.635000228881836,
+    "index": 61,
+    "inputAt": 97946.04999995232,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.61500000953674,
+    "clickToUpdate": 17.019999980926514,
+    "flushToReceive": null,
+    "frameWindowMs": 18.674999952316284,
+    "index": 62,
+    "inputAt": 98098.71000003816,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 145.82000017166138,
+    "clickToUpdate": 108.88000011444092,
+    "flushToReceive": 88.98974609375,
+    "frameWindowMs": 5.465000152587891,
+    "index": 63,
+    "inputAt": 98270.28999996184,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 161.59500002861023,
+    "clickToUpdate": 103.52999997138976,
+    "flushToReceive": 86.009765625,
+    "frameWindowMs": 34.860000133514404,
+    "index": 64,
+    "inputAt": 98476.28999996184,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 52.6949999332428,
+    "clickToUpdate": 17.30999994277954,
+    "flushToReceive": null,
+    "frameWindowMs": 19.295000791549683,
+    "index": 65,
+    "inputAt": 98750.32500004768,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.28999996185303,
+    "clickToUpdate": 17.75,
+    "flushToReceive": null,
+    "frameWindowMs": 19.300000190734863,
+    "index": 66,
+    "inputAt": 98898.0450000763,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 150.0900001525879,
+    "clickToUpdate": 114.03500008583067,
+    "flushToReceive": 92.94482421875,
+    "frameWindowMs": 4.934999942779541,
+    "index": 67,
+    "inputAt": 99127.06999993324,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 155.0900001525879,
+    "clickToUpdate": 74.36500000953674,
+    "flushToReceive": 58.77001953125,
+    "frameWindowMs": 40.605000019073486,
+    "index": 68,
+    "inputAt": 99422.33999991415,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 51.33999991416931,
+    "clickToUpdate": 16.41000008583069,
+    "flushToReceive": null,
+    "frameWindowMs": 19.03999972343445,
+    "index": 69,
+    "inputAt": 99629.4700000286,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.84000015258789,
+    "clickToUpdate": 17.605000019073486,
+    "flushToReceive": null,
+    "frameWindowMs": 19.15499973297119,
+    "index": 70,
+    "inputAt": 99775.88499999046,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 153.80999994277954,
+    "clickToUpdate": 117.66499996185304,
+    "flushToReceive": 97.5849609375,
+    "frameWindowMs": 4.659999847412109,
+    "index": 71,
+    "inputAt": 100000.7650001049,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 194.5899999141693,
+    "clickToUpdate": 104.95499992370604,
+    "flushToReceive": 89.454833984375,
+    "frameWindowMs": 32.60499978065491,
+    "index": 72,
+    "inputAt": 100316.45000004768,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 70.43500018119812,
+    "clickToUpdate": 17.125,
+    "flushToReceive": null,
+    "frameWindowMs": 25.079999923706055,
+    "index": 73,
+    "inputAt": 100538.17499995232,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 157.75499987602234,
+    "clickToUpdate": 18.575000047683716,
+    "flushToReceive": null,
+    "frameWindowMs": 111.1500005722046,
+    "index": 74,
+    "inputAt": 100722.71000003816,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 185.25,
+    "clickToUpdate": 150.32500004768372,
+    "flushToReceive": 130.26513671875,
+    "frameWindowMs": 5.650000095367432,
+    "index": 75,
+    "inputAt": 100930.79999995232,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 160.125,
+    "clickToUpdate": 98.95000004768372,
+    "flushToReceive": 83.514892578125,
+    "frameWindowMs": 35.65500044822693,
+    "index": 76,
+    "inputAt": 101175.93000006676,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 51.5699999332428,
+    "clickToUpdate": 16.375,
+    "flushToReceive": null,
+    "frameWindowMs": 18.889999628067017,
+    "index": 77,
+    "inputAt": 101440.63000011444,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 56.78500008583069,
+    "clickToUpdate": 18.759999990463257,
+    "flushToReceive": null,
+    "frameWindowMs": 20.43499970436096,
+    "index": 78,
+    "inputAt": 101584.25999999046,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 181.42000007629397,
+    "clickToUpdate": 145.17000007629397,
+    "flushToReceive": 125.3349609375,
+    "frameWindowMs": 5.545000076293945,
+    "index": 79,
+    "inputAt": 101761.06500005722,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 81.28999996185303,
+    "clickToUpdate": 47.4300000667572,
+    "flushToReceive": 33.02001953125,
+    "frameWindowMs": 36.265000343322754,
+    "index": 80,
+    "inputAt": 102079.81500005722,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 51.605000019073486,
+    "clickToUpdate": 16.27500009536743,
+    "flushToReceive": null,
+    "frameWindowMs": 18.89000034332275,
+    "index": 81,
+    "inputAt": 102266.125,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.519999980926514,
+    "clickToUpdate": 18.600000143051147,
+    "flushToReceive": null,
+    "frameWindowMs": 20.09999966621399,
+    "index": 82,
+    "inputAt": 102413.26999998093,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 148.95499992370603,
+    "clickToUpdate": 113.23499989509584,
+    "flushToReceive": 93.224853515625,
+    "frameWindowMs": 4.699999809265137,
+    "index": 83,
+    "inputAt": 102642.19000005722,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 156.3399999141693,
+    "clickToUpdate": 75.58500003814697,
+    "flushToReceive": 61.02001953125,
+    "frameWindowMs": 41.394999980926514,
+    "index": 84,
+    "inputAt": 102938.4200000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 52.67499995231629,
+    "clickToUpdate": 17.18999981880188,
+    "flushToReceive": null,
+    "frameWindowMs": 19.94999957084656,
+    "index": 85,
+    "inputAt": 103146.50500011444,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.91000008583069,
+    "clickToUpdate": 17.985000133514404,
+    "flushToReceive": null,
+    "frameWindowMs": 19.030000686645508,
+    "index": 86,
+    "inputAt": 103293.86500000954,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 190.9950001239777,
+    "clickToUpdate": 135.17500019073486,
+    "flushToReceive": 115.125,
+    "frameWindowMs": 26.49499988555908,
+    "index": 87,
+    "inputAt": 103551.30999994278,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 125.95000004768372,
+    "clickToUpdate": 67.83000016212463,
+    "flushToReceive": 53.10986328125,
+    "frameWindowMs": 37.30999994277954,
+    "index": 88,
+    "inputAt": 103914.51999998093,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.47500014305115,
+    "clickToUpdate": 17.770000219345093,
+    "flushToReceive": null,
+    "frameWindowMs": 20.365000009536743,
+    "index": 89,
+    "inputAt": 104172.96499991415,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.12000012397766,
+    "clickToUpdate": 17.984999895095825,
+    "flushToReceive": null,
+    "frameWindowMs": 19.825000286102295,
+    "index": 90,
+    "inputAt": 104319.35500001907,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 151.20499992370603,
+    "clickToUpdate": 116.93999981880188,
+    "flushToReceive": 97.5048828125,
+    "frameWindowMs": 4.8500001430511475,
+    "index": 91,
+    "inputAt": 104551.47500014304,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 152.1949999332428,
+    "clickToUpdate": 73.5699999332428,
+    "flushToReceive": 59.205078125,
+    "frameWindowMs": 38.61499977111816,
+    "index": 92,
+    "inputAt": 104878.50500011444,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 51.13499999046326,
+    "clickToUpdate": 15.84500002861023,
+    "flushToReceive": null,
+    "frameWindowMs": 18.584999799728394,
+    "index": 93,
+    "inputAt": 105083.06999993324,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.50999999046326,
+    "clickToUpdate": 16.97499990463257,
+    "flushToReceive": null,
+    "frameWindowMs": 18.74500036239624,
+    "index": 94,
+    "inputAt": 105228.00500011444,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 184.7300000190735,
+    "clickToUpdate": 148.1599998474121,
+    "flushToReceive": 128.610107421875,
+    "frameWindowMs": 5.490000247955322,
+    "index": 95,
+    "inputAt": 105397.49500012398,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 84.73999977111816,
+    "clickToUpdate": 50.80499982833862,
+    "flushToReceive": 34.159912109375,
+    "frameWindowMs": 37.55500030517578,
+    "index": 96,
+    "inputAt": 105725.97500014304,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 63.56499981880188,
+    "clickToUpdate": 16.710000038146973,
+    "flushToReceive": null,
+    "frameWindowMs": 23.979999780654907,
+    "index": 97,
+    "inputAt": 105919.6400001049,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 149,
+    "clickToUpdate": 18.425000190734863,
+    "flushToReceive": null,
+    "frameWindowMs": 101.65500020980836,
+    "index": 98,
+    "inputAt": 106079.17499995232,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 226.20499992370603,
+    "clickToUpdate": 168.25,
+    "flushToReceive": 148.074951171875,
+    "frameWindowMs": 26.725000143051147,
+    "index": 99,
+    "inputAt": 106290.06500005722,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 81.57000017166138,
+    "clickToUpdate": 49.06500005722046,
+    "flushToReceive": 34.800048828125,
+    "frameWindowMs": 35.09999990463257,
+    "index": 100,
+    "inputAt": 106691.18499994278,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 59.454999923706055,
+    "clickToUpdate": 15.795000076293944,
+    "flushToReceive": null,
+    "frameWindowMs": 22.4900004863739,
+    "index": 101,
+    "inputAt": 106870.95000004768,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 177.01500010490415,
+    "clickToUpdate": 17.515000104904175,
+    "flushToReceive": null,
+    "frameWindowMs": 126.34500002861024,
+    "index": 102,
+    "inputAt": 107022.30999994278,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 239.5899999141693,
+    "clickToUpdate": 180.0699999332428,
+    "flushToReceive": 158.244873046875,
+    "frameWindowMs": 27.614999771118164,
+    "index": 103,
+    "inputAt": 107239.8900001049,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 81.5699999332428,
+    "clickToUpdate": 48.99500012397766,
+    "flushToReceive": 32.68505859375,
+    "frameWindowMs": 34.99500036239624,
+    "index": 104,
+    "inputAt": 107669.89499998093,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.834999799728394,
+    "clickToUpdate": 17.669999837875366,
+    "flushToReceive": null,
+    "frameWindowMs": 20.3199999332428,
+    "index": 105,
+    "inputAt": 107858.10000014304,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.83500003814697,
+    "clickToUpdate": 18.480000019073486,
+    "flushToReceive": null,
+    "frameWindowMs": 19.960000038146973,
+    "index": 106,
+    "inputAt": 108006.83999991415,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 154.3949999809265,
+    "clickToUpdate": 118.61500000953674,
+    "flushToReceive": 96.705078125,
+    "frameWindowMs": 4.925000190734863,
+    "index": 107,
+    "inputAt": 108237.75999999046,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 152.61500000953674,
+    "clickToUpdate": 73.33000016212463,
+    "flushToReceive": 58.969970703125,
+    "frameWindowMs": 41.36499977111816,
+    "index": 108,
+    "inputAt": 108539.43499994278,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.40999984741211,
+    "clickToUpdate": 18.394999980926514,
+    "flushToReceive": null,
+    "frameWindowMs": 20.15999960899353,
+    "index": 109,
+    "inputAt": 108772.8900001049,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 34.5699999332428,
+    "clickToUpdate": 18,
+    "flushToReceive": null,
+    "frameWindowMs": 20.68499994277954,
+    "index": 110,
+    "inputAt": 108879.69000005722,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 145.53999996185303,
+    "clickToUpdate": 110.04499983787537,
+    "flushToReceive": 87.78515625,
+    "frameWindowMs": 5.569999933242798,
+    "index": 111,
+    "inputAt": 109030.85000014304,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 138.8400001525879,
+    "clickToUpdate": 79.53500008583069,
+    "flushToReceive": 63.474853515625,
+    "frameWindowMs": 37.23999977111816,
+    "index": 112,
+    "inputAt": 109237.51999998093,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.25500011444092,
+    "clickToUpdate": 17.704999923706055,
+    "flushToReceive": null,
+    "frameWindowMs": 20.62500047683716,
+    "index": 113,
+    "inputAt": 109515.88499999046,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.669999837875366,
+    "clickToUpdate": 17.734999895095825,
+    "flushToReceive": null,
+    "frameWindowMs": 19.94499969482422,
+    "index": 114,
+    "inputAt": 109667.0450000763,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 152.60000014305115,
+    "clickToUpdate": 116.66000008583067,
+    "flushToReceive": 96.22509765625,
+    "frameWindowMs": 5.115000486373901,
+    "index": 115,
+    "inputAt": 109902.29999995232,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 158.41999983787537,
+    "clickToUpdate": 76.97499990463257,
+    "flushToReceive": 61.85498046875,
+    "frameWindowMs": 40.89500045776367,
+    "index": 116,
+    "inputAt": 110203.25500011444,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 52.55999994277954,
+    "clickToUpdate": 16.18499994277954,
+    "flushToReceive": null,
+    "frameWindowMs": 20.15499973297119,
+    "index": 117,
+    "inputAt": 110415.23500013351,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 56.05999994277954,
+    "clickToUpdate": 17.394999980926514,
+    "flushToReceive": null,
+    "frameWindowMs": 19.22499942779541,
+    "index": 118,
+    "inputAt": 110563.36500000954,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 182.82500004768372,
+    "clickToUpdate": 145.40000009536743,
+    "flushToReceive": 126.124755859375,
+    "frameWindowMs": 5.579999923706055,
+    "index": 119,
+    "inputAt": 110733.7799999714,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 128.42000007629397,
+    "clickToUpdate": 69.83000016212463,
+    "flushToReceive": 54.074951171875,
+    "frameWindowMs": 35.47000002861023,
+    "index": 120,
+    "inputAt": 111022.94499993324,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 62.63499999046326,
+    "clickToUpdate": 17.644999980926514,
+    "flushToReceive": null,
+    "frameWindowMs": 24.41999983787537,
+    "index": 121,
+    "inputAt": 111285.03500008585,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 142.1449999809265,
+    "clickToUpdate": 19.454999923706055,
+    "flushToReceive": null,
+    "frameWindowMs": 97.68000078201294,
+    "index": 122,
+    "inputAt": 111440.99000000954,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 227.5899999141693,
+    "clickToUpdate": 168.25999999046326,
+    "flushToReceive": 147.4951171875,
+    "frameWindowMs": 27.605000495910645,
+    "index": 123,
+    "inputAt": 111643.61500000954,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 84.0699999332428,
+    "clickToUpdate": 48.69000005722046,
+    "flushToReceive": 33.93994140625,
+    "frameWindowMs": 37.84500026702881,
+    "index": 124,
+    "inputAt": 112076.31500005722,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 50.644999980926514,
+    "clickToUpdate": 15.680000066757202,
+    "flushToReceive": null,
+    "frameWindowMs": 18.4399995803833,
+    "index": 125,
+    "inputAt": 112263.1700000763,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.92499995231629,
+    "clickToUpdate": 17.944999933242798,
+    "flushToReceive": null,
+    "frameWindowMs": 19.394999742507935,
+    "index": 126,
+    "inputAt": 112406.60000014304,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 211.49000000953671,
+    "clickToUpdate": 171.14999985694885,
+    "flushToReceive": 144.9248046875,
+    "frameWindowMs": 5.870000123977661,
+    "index": 127,
+    "inputAt": 112581.55500006676,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 88.50999999046326,
+    "clickToUpdate": 52.85499978065491,
+    "flushToReceive": 35.3798828125,
+    "frameWindowMs": 38.10000014305115,
+    "index": 128,
+    "inputAt": 112949.22500014304,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 65.8199999332428,
+    "clickToUpdate": 18.454999923706055,
+    "flushToReceive": null,
+    "frameWindowMs": 25.74000024795532,
+    "index": 129,
+    "inputAt": 113152.68000006676,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 150.8899998664856,
+    "clickToUpdate": 20.18499994277954,
+    "flushToReceive": null,
+    "frameWindowMs": 101.46499991416933,
+    "index": 130,
+    "inputAt": 113318.69000005722,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 240.3349997997284,
+    "clickToUpdate": 179.35999989509585,
+    "flushToReceive": 157.025146484375,
+    "frameWindowMs": 28.65499997138977,
+    "index": 131,
+    "inputAt": 113532.74500012398,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 81.35500001907349,
+    "clickToUpdate": 47.8050000667572,
+    "flushToReceive": 31.534912109375,
+    "frameWindowMs": 36.03999996185303,
+    "index": 132,
+    "inputAt": 113948.6700000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 52.125,
+    "clickToUpdate": 16.079999923706055,
+    "flushToReceive": null,
+    "frameWindowMs": 18.669999599456787,
+    "index": 133,
+    "inputAt": 114130.86500000954,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 58.35499978065491,
+    "clickToUpdate": 18.984999895095825,
+    "flushToReceive": null,
+    "frameWindowMs": 20.290000200271606,
+    "index": 134,
+    "inputAt": 114278.10000014304,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 151.40499997138977,
+    "clickToUpdate": 114.64499998092651,
+    "flushToReceive": 94.735107421875,
+    "frameWindowMs": 4.509999752044678,
+    "index": 135,
+    "inputAt": 114455.23500013351,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 190.31000018119812,
+    "clickToUpdate": 102.48000001907349,
+    "flushToReceive": 87.659912109375,
+    "frameWindowMs": 33.71000027656555,
+    "index": 136,
+    "inputAt": 114767.31999993324,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 63.84999990463257,
+    "clickToUpdate": 17.170000076293945,
+    "flushToReceive": null,
+    "frameWindowMs": 23.77500033378601,
+    "index": 137,
+    "inputAt": 114996.82500004768,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 150.45000004768372,
+    "clickToUpdate": 18.34000015258789,
+    "flushToReceive": null,
+    "frameWindowMs": 103.80999970436096,
+    "index": 138,
+    "inputAt": 115185.17499995232,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 195.7699999809265,
+    "clickToUpdate": 157.42999982833862,
+    "flushToReceive": 134.5400390625,
+    "frameWindowMs": 5.355000257492065,
+    "index": 139,
+    "inputAt": 115383.73500013351,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 158.31499981880188,
+    "clickToUpdate": 76.3199999332428,
+    "flushToReceive": 60.119873046875,
+    "frameWindowMs": 40.704999923706055,
+    "index": 140,
+    "inputAt": 115709.99500012398,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 53.28999996185303,
+    "clickToUpdate": 16.34000015258789,
+    "flushToReceive": null,
+    "frameWindowMs": 19.019999504089355,
+    "index": 141,
+    "inputAt": 115921.9049999714,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.75999999046326,
+    "clickToUpdate": 17.58999991416931,
+    "flushToReceive": null,
+    "frameWindowMs": 19.72499990463257,
+    "index": 142,
+    "inputAt": 116073.07500004768,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 189.7849998474121,
+    "clickToUpdate": 120.73499989509584,
+    "flushToReceive": 100.43994140625,
+    "frameWindowMs": 4.789999961853027,
+    "index": 143,
+    "inputAt": 116247.48500013351,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 83.31499981880188,
+    "clickToUpdate": 50.18999981880188,
+    "flushToReceive": 33.499755859375,
+    "frameWindowMs": 36.47500038146973,
+    "index": 144,
+    "inputAt": 116504.61000013351,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.47499990463257,
+    "clickToUpdate": 16.53500008583069,
+    "flushToReceive": null,
+    "frameWindowMs": 19.324999809265137,
+    "index": 145,
+    "inputAt": 116694.31500005722,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.2649998664856,
+    "clickToUpdate": 17.899999856948853,
+    "flushToReceive": null,
+    "frameWindowMs": 19.68999934196472,
+    "index": 146,
+    "inputAt": 116845.0150001049,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 152.3399999141693,
+    "clickToUpdate": 116.07999992370604,
+    "flushToReceive": 95.75,
+    "frameWindowMs": 4.9750001430511475,
+    "index": 147,
+    "inputAt": 117072.40000009535,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 155.45499992370603,
+    "clickToUpdate": 75.15000009536743,
+    "flushToReceive": 60.429931640625,
+    "frameWindowMs": 41.39999985694885,
+    "index": 148,
+    "inputAt": 117372.96000003816,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 53.35000014305115,
+    "clickToUpdate": 17.485000133514404,
+    "flushToReceive": null,
+    "frameWindowMs": 19.22499990463257,
+    "index": 149,
+    "inputAt": 117580.31999993324,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.80999994277954,
+    "clickToUpdate": 18.52999997138977,
+    "flushToReceive": null,
+    "frameWindowMs": 20.240000009536743,
+    "index": 150,
+    "inputAt": 117727.71000003816,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 186.41999983787537,
+    "clickToUpdate": 148.42499995231628,
+    "flushToReceive": 124.26513671875,
+    "frameWindowMs": 5.750000238418579,
+    "index": 151,
+    "inputAt": 117924.10000014304,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 133.34499979019165,
+    "clickToUpdate": 73,
+    "flushToReceive": 57.110107421875,
+    "frameWindowMs": 36.84499979019165,
+    "index": 152,
+    "inputAt": 118267.48500013351,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.65500020980835,
+    "clickToUpdate": 17.765000104904175,
+    "flushToReceive": null,
+    "frameWindowMs": 20.50499963760376,
+    "index": 153,
+    "inputAt": 118566.58999991415,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 59.5149998664856,
+    "clickToUpdate": 19.37999987602234,
+    "flushToReceive": null,
+    "frameWindowMs": 20.394999980926514,
+    "index": 154,
+    "inputAt": 118718.72500014304,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 159.5899999141693,
+    "clickToUpdate": 123.46499991416933,
+    "flushToReceive": 102.454833984375,
+    "frameWindowMs": 4.9700000286102295,
+    "index": 155,
+    "inputAt": 118950.4200000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 157.1650002002716,
+    "clickToUpdate": 75.87000012397766,
+    "flushToReceive": 61.22998046875,
+    "frameWindowMs": 41.984999895095825,
+    "index": 156,
+    "inputAt": 119260.7049999237,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.44000005722046,
+    "clickToUpdate": 18.15000009536743,
+    "flushToReceive": null,
+    "frameWindowMs": 19.49500012397766,
+    "index": 157,
+    "inputAt": 119470.89499998093,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.609999895095825,
+    "clickToUpdate": 18.789999961853027,
+    "flushToReceive": null,
+    "frameWindowMs": 20.52500009536743,
+    "index": 158,
+    "inputAt": 119621.35500001907,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 181.125,
+    "clickToUpdate": 145.55000019073486,
+    "flushToReceive": 125.5400390625,
+    "frameWindowMs": 5.495000600814819,
+    "index": 159,
+    "inputAt": 119797.5799999237,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 83.57500004768372,
+    "clickToUpdate": 48.72500014305115,
+    "flushToReceive": 33.824951171875,
+    "frameWindowMs": 37.359999656677246,
+    "index": 160,
+    "inputAt": 120117.33999991415,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.20000004768371,
+    "clickToUpdate": 16.619999885559082,
+    "flushToReceive": null,
+    "frameWindowMs": 19.535000324249268,
+    "index": 161,
+    "inputAt": 120307.44000005722,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.75,
+    "clickToUpdate": 18.670000076293945,
+    "flushToReceive": null,
+    "frameWindowMs": 20.11500024795532,
+    "index": 162,
+    "inputAt": 120455.9549999237,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 155.75999999046326,
+    "clickToUpdate": 118.71500015258788,
+    "flushToReceive": 98.349853515625,
+    "frameWindowMs": 6.460000276565552,
+    "index": 163,
+    "inputAt": 120689.78999996184,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 156.9449999332428,
+    "clickToUpdate": 74.84500002861023,
+    "flushToReceive": 59.974853515625,
+    "frameWindowMs": 41.57999968528747,
+    "index": 164,
+    "inputAt": 120994.1400001049,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.21999979019165,
+    "clickToUpdate": 17.334999799728394,
+    "flushToReceive": null,
+    "frameWindowMs": 20.144999980926514,
+    "index": 165,
+    "inputAt": 121205.12000012398,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.355000019073486,
+    "clickToUpdate": 18.009999990463257,
+    "flushToReceive": null,
+    "frameWindowMs": 19.65500044822693,
+    "index": 166,
+    "inputAt": 121355.21000003816,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 166.79999995231628,
+    "clickToUpdate": 130.06500005722046,
+    "flushToReceive": 107.849853515625,
+    "frameWindowMs": 5.74500036239624,
+    "index": 167,
+    "inputAt": 121545.83500003816,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 130.13000011444092,
+    "clickToUpdate": 70.00999999046326,
+    "flushToReceive": 55.239990234375,
+    "frameWindowMs": 38.6100001335144,
+    "index": 168,
+    "inputAt": 121867.875,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.18999981880188,
+    "clickToUpdate": 17.579999923706055,
+    "flushToReceive": null,
+    "frameWindowMs": 19.335000038146973,
+    "index": 169,
+    "inputAt": 122134.37000012398,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 58.58500003814697,
+    "clickToUpdate": 18.69000005722046,
+    "flushToReceive": null,
+    "frameWindowMs": 20.03000044822693,
+    "index": 170,
+    "inputAt": 122285.41499996184,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 186.0599999427795,
+    "clickToUpdate": 150.25499987602234,
+    "flushToReceive": 129.58984375,
+    "frameWindowMs": 5.860000133514404,
+    "index": 171,
+    "inputAt": 122461.88000011444,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 161.60999989509585,
+    "clickToUpdate": 100.48000001907349,
+    "flushToReceive": 84.255126953125,
+    "frameWindowMs": 36.355000019073486,
+    "index": 172,
+    "inputAt": 122708.98000001907,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 52.71500015258789,
+    "clickToUpdate": 17.21500015258789,
+    "flushToReceive": null,
+    "frameWindowMs": 19.824999809265137,
+    "index": 173,
+    "inputAt": 122978.58999991415,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.13499999046326,
+    "clickToUpdate": 18.480000019073486,
+    "flushToReceive": null,
+    "frameWindowMs": 20.080000400543213,
+    "index": 174,
+    "inputAt": 123126.625,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 201.38000011444092,
+    "clickToUpdate": 144.36500000953674,
+    "flushToReceive": 124.545166015625,
+    "frameWindowMs": 26.725000619888306,
+    "index": 175,
+    "inputAt": 123392.66499996184,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 132.86500000953674,
+    "clickToUpdate": 73.95000004768372,
+    "flushToReceive": 58.10498046875,
+    "frameWindowMs": 35.62000036239624,
+    "index": 176,
+    "inputAt": 123771.80999994278,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.65000009536743,
+    "clickToUpdate": 17.43500018119812,
+    "flushToReceive": null,
+    "frameWindowMs": 20.37500047683716,
+    "index": 177,
+    "inputAt": 124070.96499991415,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 58.34999990463257,
+    "clickToUpdate": 18.59999990463257,
+    "flushToReceive": null,
+    "frameWindowMs": 21.20500016212463,
+    "index": 178,
+    "inputAt": 124222.3900001049,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 179.28999996185303,
+    "clickToUpdate": 141.07499980926514,
+    "flushToReceive": 120.5048828125,
+    "frameWindowMs": 5.049999952316284,
+    "index": 179,
+    "inputAt": 124455.61000013351,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 168.41999983787537,
+    "clickToUpdate": 82.18499994277954,
+    "flushToReceive": 65.179931640625,
+    "frameWindowMs": 43.77499985694885,
+    "index": 180,
+    "inputAt": 124793.90000009535,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 58.94000005722046,
+    "clickToUpdate": 19.085000038146973,
+    "flushToReceive": null,
+    "frameWindowMs": 22.0550000667572,
+    "index": 181,
+    "inputAt": 125050.25,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 64.44500017166138,
+    "clickToUpdate": 22.13000011444092,
+    "flushToReceive": null,
+    "frameWindowMs": 23.545000076293945,
+    "index": 182,
+    "inputAt": 125213.29999995232,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 184,
+    "clickToUpdate": 148.04500007629397,
+    "flushToReceive": 125.679931640625,
+    "frameWindowMs": 6.0350000858306885,
+    "index": 183,
+    "inputAt": 125404.58500003816,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 84.15499997138977,
+    "clickToUpdate": 49.72500014305115,
+    "flushToReceive": 34.094970703125,
+    "frameWindowMs": 36.75,
+    "index": 184,
+    "inputAt": 125729.55999994278,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.25,
+    "clickToUpdate": 18.545000076293945,
+    "flushToReceive": null,
+    "frameWindowMs": 21.725000143051147,
+    "index": 185,
+    "inputAt": 125925.54999995232,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 60.875,
+    "clickToUpdate": 19.920000076293945,
+    "flushToReceive": null,
+    "frameWindowMs": 21.804999828338623,
+    "index": 186,
+    "inputAt": 126082.45000004768,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 163.27999997138977,
+    "clickToUpdate": 125.24500012397766,
+    "flushToReceive": 102.71484375,
+    "frameWindowMs": 5.174999952316284,
+    "index": 187,
+    "inputAt": 126330.89499998093,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 159.66499996185303,
+    "clickToUpdate": 77.55000019073486,
+    "flushToReceive": 61.445068359375,
+    "frameWindowMs": 41.68499994277954,
+    "index": 188,
+    "inputAt": 126680.54999995232,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.81500005722046,
+    "clickToUpdate": 16.825000047683716,
+    "flushToReceive": null,
+    "frameWindowMs": 19.890000104904175,
+    "index": 189,
+    "inputAt": 126895.2799999714,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 58.72000002861023,
+    "clickToUpdate": 19.015000104904175,
+    "flushToReceive": null,
+    "frameWindowMs": 21.014999628067017,
+    "index": 190,
+    "inputAt": 127047.96000003816,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 190.65499997138977,
+    "clickToUpdate": 152.09499979019165,
+    "flushToReceive": 131.5,
+    "frameWindowMs": 5.849999666213989,
+    "index": 191,
+    "inputAt": 127228.47500014304,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 87.47499990463257,
+    "clickToUpdate": 51.1949999332428,
+    "flushToReceive": 35.1298828125,
+    "frameWindowMs": 38.62000012397766,
+    "index": 192,
+    "inputAt": 127568.1700000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.42500019073486,
+    "clickToUpdate": 17.16000008583069,
+    "flushToReceive": null,
+    "frameWindowMs": 20.24999976158142,
+    "index": 193,
+    "inputAt": 127767.3299999237,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 61.80999994277954,
+    "clickToUpdate": 19.769999980926514,
+    "flushToReceive": null,
+    "frameWindowMs": 21.424999952316284,
+    "index": 194,
+    "inputAt": 127923.99500012398,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 160.45499992370603,
+    "clickToUpdate": 124.20000004768372,
+    "flushToReceive": 103.195068359375,
+    "frameWindowMs": 5.295000076293945,
+    "index": 195,
+    "inputAt": 128168.86500000954,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 157,
+    "clickToUpdate": 76.57500004768372,
+    "flushToReceive": 61.51513671875,
+    "frameWindowMs": 39.79500031471253,
+    "index": 196,
+    "inputAt": 128482.79999995232,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.88499999046326,
+    "clickToUpdate": 17.94000005722046,
+    "flushToReceive": null,
+    "frameWindowMs": 20.62500047683716,
+    "index": 197,
+    "inputAt": 128692.9200000763,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 62.170000076293945,
+    "clickToUpdate": 19.515000104904175,
+    "flushToReceive": null,
+    "frameWindowMs": 21.69499969482422,
+    "index": 198,
+    "inputAt": 128846.125,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 166.32999992370603,
+    "clickToUpdate": 129.60999989509585,
+    "flushToReceive": 107.68994140625,
+    "frameWindowMs": 5.880000114440918,
+    "index": 199,
+    "inputAt": 129046.2200000286,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 130.63000011444092,
+    "clickToUpdate": 70.35500001907349,
+    "flushToReceive": 55.5400390625,
+    "frameWindowMs": 38.28500008583069,
+    "index": 200,
+    "inputAt": 129369.3450000286,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 64.5,
+    "clickToUpdate": 18.54499983787537,
+    "flushToReceive": null,
+    "frameWindowMs": 24.315000772476196,
+    "index": 201,
+    "inputAt": 129635.86000013351,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 146.72499990463257,
+    "clickToUpdate": 19.039999961853027,
+    "flushToReceive": null,
+    "frameWindowMs": 99.5449995994568,
+    "index": 202,
+    "inputAt": 129795.9700000286,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 239.7850000858307,
+    "clickToUpdate": 179.4800000190735,
+    "flushToReceive": 159.385009765625,
+    "frameWindowMs": 29.02000069618225,
+    "index": 203,
+    "inputAt": 130006.50999999046,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 82.93999981880188,
+    "clickToUpdate": 48.72499990463257,
+    "flushToReceive": 33.60986328125,
+    "frameWindowMs": 36.66000008583069,
+    "index": 204,
+    "inputAt": 130423.50500011444,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.484999895095825,
+    "clickToUpdate": 17.619999885559082,
+    "flushToReceive": null,
+    "frameWindowMs": 20.484999895095825,
+    "index": 205,
+    "inputAt": 130609.94000005722,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 58.209999799728394,
+    "clickToUpdate": 18.75,
+    "flushToReceive": null,
+    "frameWindowMs": 19.87500023841858,
+    "index": 206,
+    "inputAt": 130763.60000014304,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 183.60999989509585,
+    "clickToUpdate": 145.99499988555908,
+    "flushToReceive": 125.920166015625,
+    "frameWindowMs": 5.805000305175781,
+    "index": 207,
+    "inputAt": 130943.00500011444,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 131.14000010490415,
+    "clickToUpdate": 71.57500004768372,
+    "flushToReceive": 55.27490234375,
+    "frameWindowMs": 37.3800003528595,
+    "index": 208,
+    "inputAt": 131229.8299999237,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 56.75500011444092,
+    "clickToUpdate": 18.085000038146973,
+    "flushToReceive": null,
+    "frameWindowMs": 20.764999866485596,
+    "index": 209,
+    "inputAt": 131519.61500000954,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 58.42999982833862,
+    "clickToUpdate": 18.490000009536743,
+    "flushToReceive": null,
+    "frameWindowMs": 19.87499952316284,
+    "index": 210,
+    "inputAt": 131679.02500009537,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 156.1650002002716,
+    "clickToUpdate": 119.72000002861024,
+    "flushToReceive": 97.41015625,
+    "frameWindowMs": 5.235000133514404,
+    "index": 211,
+    "inputAt": 131914.94499993324,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 158.0550000667572,
+    "clickToUpdate": 76.09500002861023,
+    "flushToReceive": 60.89990234375,
+    "frameWindowMs": 42.920000076293945,
+    "index": 212,
+    "inputAt": 132219.08500003815,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 53.015000104904175,
+    "clickToUpdate": 16.600000143051147,
+    "flushToReceive": null,
+    "frameWindowMs": 19.55999970436096,
+    "index": 213,
+    "inputAt": 132431.26999998093,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.94000005722046,
+    "clickToUpdate": 18.005000114440918,
+    "flushToReceive": null,
+    "frameWindowMs": 20.03499984741211,
+    "index": 214,
+    "inputAt": 132587.71499991417,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 181.11999988555908,
+    "clickToUpdate": 143.7699999809265,
+    "flushToReceive": 121.47998046875,
+    "frameWindowMs": 5.8500001430511475,
+    "index": 215,
+    "inputAt": 132785.06500005722,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 130.07500004768372,
+    "clickToUpdate": 71.74000000953674,
+    "flushToReceive": 56.51513671875,
+    "frameWindowMs": 35.9449999332428,
+    "index": 216,
+    "inputAt": 133125.53999996185,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.3050000667572,
+    "clickToUpdate": 17.079999923706055,
+    "flushToReceive": null,
+    "frameWindowMs": 19.74499988555908,
+    "index": 217,
+    "inputAt": 133393.61500000954,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 60.27499985694885,
+    "clickToUpdate": 19.490000009536743,
+    "flushToReceive": null,
+    "frameWindowMs": 20.86500024795532,
+    "index": 218,
+    "inputAt": 133544.7950000763,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 202.7450001239777,
+    "clickToUpdate": 163.69000005722046,
+    "flushToReceive": 142.744873046875,
+    "frameWindowMs": 6.080000162124634,
+    "index": 219,
+    "inputAt": 133725.125,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 162.25999999046326,
+    "clickToUpdate": 101.22499990463255,
+    "flushToReceive": 84.02490234375,
+    "frameWindowMs": 36.92500019073486,
+    "index": 220,
+    "inputAt": 133994.00500011444,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 53.75999999046326,
+    "clickToUpdate": 16.81500005722046,
+    "flushToReceive": null,
+    "frameWindowMs": 19.66000008583069,
+    "index": 221,
+    "inputAt": 134264.69499993324,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.6800000667572,
+    "clickToUpdate": 18.74500012397766,
+    "flushToReceive": null,
+    "frameWindowMs": 20.33000016212463,
+    "index": 222,
+    "inputAt": 134415.43499994278,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 185.8099999427795,
+    "clickToUpdate": 149.25999999046326,
+    "flushToReceive": 128.9599609375,
+    "frameWindowMs": 5.755000114440918,
+    "index": 223,
+    "inputAt": 134592.0450000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 82.10499978065491,
+    "clickToUpdate": 48.18999981880188,
+    "flushToReceive": 33.40478515625,
+    "frameWindowMs": 36.355000019073486,
+    "index": 224,
+    "inputAt": 134917.4850001335,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.86500000953674,
+    "clickToUpdate": 17.84999990463257,
+    "flushToReceive": null,
+    "frameWindowMs": 20.610000133514404,
+    "index": 225,
+    "inputAt": 135100.91000008583,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 33.77500009536743,
+    "clickToUpdate": 14.890000104904177,
+    "flushToReceive": null,
+    "frameWindowMs": 16.884999990463257,
+    "index": 226,
+    "inputAt": 135246.31999993324,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 38.27999997138977,
+    "clickToUpdate": 24.81000018119812,
+    "flushToReceive": 4.284912109375,
+    "frameWindowMs": 10.43500018119812,
+    "index": 227,
+    "inputAt": 135302.41499996185,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.644999980926514,
+    "clickToUpdate": 19.980000019073486,
+    "flushToReceive": 2.39013671875,
+    "frameWindowMs": 32.47500014305115,
+    "index": 228,
+    "inputAt": 135376.7950000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.2649998664856,
+    "clickToUpdate": 17.359999895095825,
+    "flushToReceive": null,
+    "frameWindowMs": 20.08500027656555,
+    "index": 229,
+    "inputAt": 135519.66000008583,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 34.17500019073486,
+    "clickToUpdate": 15.789999961853027,
+    "flushToReceive": null,
+    "frameWindowMs": 17.820000171661377,
+    "index": 230,
+    "inputAt": 135667.17499995232,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 37.15000009536743,
+    "clickToUpdate": 23.27999997138977,
+    "flushToReceive": 2.68994140625,
+    "frameWindowMs": 10.960000038146973,
+    "index": 231,
+    "inputAt": 135728.3450000286,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.65999984741211,
+    "clickToUpdate": 18.774999856948853,
+    "flushToReceive": 2.669921875,
+    "frameWindowMs": 32.670000076293945,
+    "index": 232,
+    "inputAt": 135797.78500008583,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.40000009536743,
+    "clickToUpdate": 18.36999988555908,
+    "flushToReceive": null,
+    "frameWindowMs": 21.039999961853027,
+    "index": 233,
+    "inputAt": 135944.8450000286,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 36.644999980926514,
+    "clickToUpdate": 16.174999952316284,
+    "flushToReceive": null,
+    "frameWindowMs": 18.94499969482422,
+    "index": 234,
+    "inputAt": 136094.46000003815,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 39.72500014305115,
+    "clickToUpdate": 25.63000011444092,
+    "flushToReceive": 3.239990234375,
+    "frameWindowMs": 10.69499945640564,
+    "index": 235,
+    "inputAt": 136161.5,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 59.41000008583069,
+    "clickToUpdate": 21.515000104904175,
+    "flushToReceive": 2.21484375,
+    "frameWindowMs": 33.739999771118164,
+    "index": 236,
+    "inputAt": 136236.1549999714,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.955000162124634,
+    "clickToUpdate": 18.175000190734863,
+    "flushToReceive": null,
+    "frameWindowMs": 21.210000038146973,
+    "index": 237,
+    "inputAt": 136384.5799999237,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 36.015000104904175,
+    "clickToUpdate": 16.81000018119812,
+    "flushToReceive": null,
+    "frameWindowMs": 18.31500029563904,
+    "index": 238,
+    "inputAt": 136536.3299999237,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 36.579999923706055,
+    "clickToUpdate": 23.5,
+    "flushToReceive": 3.099853515625,
+    "frameWindowMs": 10.079999923706056,
+    "index": 239,
+    "inputAt": 136594.41000008583,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.81500005722046,
+    "clickToUpdate": 18.3199999332428,
+    "flushToReceive": 2.02490234375,
+    "frameWindowMs": 33.71000027656555,
+    "index": 240,
+    "inputAt": 136663.88499999046,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.69999980926514,
+    "clickToUpdate": 17.994999885559082,
+    "flushToReceive": null,
+    "frameWindowMs": 21.03999948501587,
+    "index": 241,
+    "inputAt": 136816.0150001049,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 35.72499990463257,
+    "clickToUpdate": 15.494999885559082,
+    "flushToReceive": null,
+    "frameWindowMs": 17.795000553131104,
+    "index": 242,
+    "inputAt": 136967.83500003815,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 39.015000104904175,
+    "clickToUpdate": 25.21500015258789,
+    "flushToReceive": 2.85498046875,
+    "frameWindowMs": 10.724999904632568,
+    "index": 243,
+    "inputAt": 137029.7799999714,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.53999996185303,
+    "clickToUpdate": 20.40499997138977,
+    "flushToReceive": 2.2099609375,
+    "frameWindowMs": 33.415000200271606,
+    "index": 244,
+    "inputAt": 137103.7200000286,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.52999997138977,
+    "clickToUpdate": 17.985000133514404,
+    "flushToReceive": null,
+    "frameWindowMs": 21.04499983787537,
+    "index": 245,
+    "inputAt": 137251.42499995232,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 35.609999895095825,
+    "clickToUpdate": 15.87999987602234,
+    "flushToReceive": null,
+    "frameWindowMs": 17.944999933242798,
+    "index": 246,
+    "inputAt": 137404.6400001049,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 36.765000104904175,
+    "clickToUpdate": 23.509999990463257,
+    "flushToReceive": 3.22509765625,
+    "frameWindowMs": 10.149999856948853,
+    "index": 247,
+    "inputAt": 137460.91499996185,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 56.66499996185303,
+    "clickToUpdate": 18.75499987602234,
+    "flushToReceive": 2.284912109375,
+    "frameWindowMs": 34.144999980926514,
+    "index": 248,
+    "inputAt": 137532.0150001049,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.87999987602234,
+    "clickToUpdate": 18.269999980926514,
+    "flushToReceive": null,
+    "frameWindowMs": 21.10999965667725,
+    "index": 249,
+    "inputAt": 137684.19000005722,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 35.84999990463257,
+    "clickToUpdate": 15.93499994277954,
+    "flushToReceive": null,
+    "frameWindowMs": 18.045000076293945,
+    "index": 250,
+    "inputAt": 137833.99000000954,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 37.77499985694885,
+    "clickToUpdate": 24.324999809265137,
+    "flushToReceive": 2.574951171875,
+    "frameWindowMs": 10.464999914169312,
+    "index": 251,
+    "inputAt": 137895.74500012398,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.644999980926514,
+    "clickToUpdate": 19.38000011444092,
+    "flushToReceive": 2.22998046875,
+    "frameWindowMs": 34.56499981880188,
+    "index": 252,
+    "inputAt": 137968.42499995232,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 52.82500004768371,
+    "clickToUpdate": 17.03499984741211,
+    "flushToReceive": null,
+    "frameWindowMs": 19.62999987602234,
+    "index": 253,
+    "inputAt": 138114.80500006676,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 32.40000009536743,
+    "clickToUpdate": 14.755000114440918,
+    "flushToReceive": null,
+    "frameWindowMs": 16.55999994277954,
+    "index": 254,
+    "inputAt": 138259.23000001907,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 35.114999771118164,
+    "clickToUpdate": 22.625,
+    "flushToReceive": 3.06982421875,
+    "frameWindowMs": 9.735000133514404,
+    "index": 255,
+    "inputAt": 138310.47500014305,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.29999995231629,
+    "clickToUpdate": 19.204999923706055,
+    "flushToReceive": 2.574951171875,
+    "frameWindowMs": 32.85499978065491,
+    "index": 256,
+    "inputAt": 138378.13000011444,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.11999988555908,
+    "clickToUpdate": 17.769999980926514,
+    "flushToReceive": null,
+    "frameWindowMs": 20.295000076293945,
+    "index": 257,
+    "inputAt": 138525.53500008583,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 27.08999991416931,
+    "clickToUpdate": 14.619999885559082,
+    "flushToReceive": null,
+    "frameWindowMs": 16.55999994277954,
+    "index": 258,
+    "inputAt": 138656.10000014305,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 53.8199999332428,
+    "clickToUpdate": 29.97000002861023,
+    "flushToReceive": 3.684814453125,
+    "frameWindowMs": 19.77999973297119,
+    "index": 259,
+    "inputAt": 138710.9200000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.730000019073486,
+    "clickToUpdate": 19.949999809265137,
+    "flushToReceive": 2.6650390625,
+    "frameWindowMs": 32.40499997138977,
+    "index": 260,
+    "inputAt": 138805.49500012398,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.56500005722046,
+    "clickToUpdate": 17.71500015258789,
+    "flushToReceive": null,
+    "frameWindowMs": 20.414999961853027,
+    "index": 261,
+    "inputAt": 138978.29999995232,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 28.72000002861023,
+    "clickToUpdate": 15.75499987602234,
+    "flushToReceive": null,
+    "frameWindowMs": 17.69499969482422,
+    "index": 262,
+    "inputAt": 139081.70000004768,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 37.38499999046326,
+    "clickToUpdate": 24.52500009536743,
+    "flushToReceive": 2.955078125,
+    "frameWindowMs": 10.014999866485596,
+    "index": 263,
+    "inputAt": 139134.21000003815,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.00999999046326,
+    "clickToUpdate": 18.389999866485596,
+    "flushToReceive": 2.31494140625,
+    "frameWindowMs": 32.46499967575073,
+    "index": 264,
+    "inputAt": 139206.3600001335,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54,
+    "clickToUpdate": 17.960000038146973,
+    "flushToReceive": null,
+    "frameWindowMs": 20.645000219345093,
+    "index": 265,
+    "inputAt": 139352.5950000286,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 33.85000014305115,
+    "clickToUpdate": 14.75,
+    "flushToReceive": null,
+    "frameWindowMs": 16.649999618530273,
+    "index": 266,
+    "inputAt": 139500.63499999046,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 37.875,
+    "clickToUpdate": 24.835000038146973,
+    "flushToReceive": 2.669921875,
+    "frameWindowMs": 10.134999752044678,
+    "index": 267,
+    "inputAt": 139559.8450000286,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.11999988555908,
+    "clickToUpdate": 19.59999990463257,
+    "flushToReceive": 2.375,
+    "frameWindowMs": 32.24000000953674,
+    "index": 268,
+    "inputAt": 139631.15000009537,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 52.96000003814697,
+    "clickToUpdate": 17.09500002861023,
+    "flushToReceive": null,
+    "frameWindowMs": 19.669999599456787,
+    "index": 269,
+    "inputAt": 139771.0799999237,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 33.264999866485596,
+    "clickToUpdate": 14.90499997138977,
+    "flushToReceive": null,
+    "frameWindowMs": 16.855000257492065,
+    "index": 270,
+    "inputAt": 139917.06500005722,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 36.670000076293945,
+    "clickToUpdate": 22.515000104904175,
+    "flushToReceive": 2.514892578125,
+    "frameWindowMs": 10.99500012397766,
+    "index": 271,
+    "inputAt": 139977.58500003815,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.8199999332428,
+    "clickToUpdate": 18.014999866485596,
+    "flushToReceive": 2.409912109375,
+    "frameWindowMs": 32.639999866485596,
+    "index": 272,
+    "inputAt": 140047.82500004768,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.75499987602234,
+    "clickToUpdate": 17.994999885559082,
+    "flushToReceive": null,
+    "frameWindowMs": 20.68499994277954,
+    "index": 273,
+    "inputAt": 140192.72500014305,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 28.149999856948853,
+    "clickToUpdate": 14.804999828338625,
+    "flushToReceive": null,
+    "frameWindowMs": 17.079999923706055,
+    "index": 274,
+    "inputAt": 140323.6100001335,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 36.56500005722046,
+    "clickToUpdate": 23.1800000667572,
+    "flushToReceive": 2.5849609375,
+    "frameWindowMs": 10.40500020980835,
+    "index": 275,
+    "inputAt": 140379.43000006676,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.19500017166138,
+    "clickToUpdate": 18.790000200271606,
+    "flushToReceive": 1.994873046875,
+    "frameWindowMs": 33.790000200271606,
+    "index": 276,
+    "inputAt": 140450.55999994278,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.0550000667572,
+    "clickToUpdate": 18.710000038146973,
+    "flushToReceive": null,
+    "frameWindowMs": 21.365000009536743,
+    "index": 277,
+    "inputAt": 140593.96000003815,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 35.950000047683716,
+    "clickToUpdate": 15.865000009536743,
+    "flushToReceive": null,
+    "frameWindowMs": 17.919999837875366,
+    "index": 278,
+    "inputAt": 140745.95000004768,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 38.70000004768371,
+    "clickToUpdate": 25.740000009536743,
+    "flushToReceive": 1.619873046875,
+    "frameWindowMs": 9.924999952316284,
+    "index": 279,
+    "inputAt": 140810.74000000954,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.21499991416931,
+    "clickToUpdate": 20.049999952316284,
+    "flushToReceive": 2.135009765625,
+    "frameWindowMs": 33.59999990463257,
+    "index": 280,
+    "inputAt": 140882.85000014305,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.045000076293945,
+    "clickToUpdate": 16.860000133514404,
+    "flushToReceive": null,
+    "frameWindowMs": 19.52500009536743,
+    "index": 281,
+    "inputAt": 141035.5,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 32.799999952316284,
+    "clickToUpdate": 14.824999809265137,
+    "flushToReceive": null,
+    "frameWindowMs": 16.545000076293945,
+    "index": 282,
+    "inputAt": 141180.97500014305,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 35.60000014305115,
+    "clickToUpdate": 22.56500005722046,
+    "flushToReceive": 2.85009765625,
+    "frameWindowMs": 10.115000247955322,
+    "index": 283,
+    "inputAt": 141231.7799999714,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.05999994277954,
+    "clickToUpdate": 17.769999980926514,
+    "flushToReceive": 2.074951171875,
+    "frameWindowMs": 32.794999837875366,
+    "index": 284,
+    "inputAt": 141301.75,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.66000008583069,
+    "clickToUpdate": 18.235000133514404,
+    "flushToReceive": null,
+    "frameWindowMs": 21.105000019073486,
+    "index": 285,
+    "inputAt": 141442.67499995232,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 33.580000162124634,
+    "clickToUpdate": 14.75,
+    "flushToReceive": null,
+    "frameWindowMs": 16.565000295639038,
+    "index": 286,
+    "inputAt": 141586.8299999237,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 36.355000019073486,
+    "clickToUpdate": 23.8050000667572,
+    "flushToReceive": 2.655029296875,
+    "frameWindowMs": 9.569999933242798,
+    "index": 287,
+    "inputAt": 141646.3450000286,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.49000000953674,
+    "clickToUpdate": 19.15000009536743,
+    "flushToReceive": 2.02490234375,
+    "frameWindowMs": 31.924999952316284,
+    "index": 288,
+    "inputAt": 141716.7200000286,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.875,
+    "clickToUpdate": 17.259999990463257,
+    "flushToReceive": null,
+    "frameWindowMs": 20.019999980926514,
+    "index": 289,
+    "inputAt": 141863.56999993324,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 32.950000047683716,
+    "clickToUpdate": 15.09500002861023,
+    "flushToReceive": null,
+    "frameWindowMs": 16.869999885559082,
+    "index": 290,
+    "inputAt": 142008.75,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 36.15999984741211,
+    "clickToUpdate": 23.109999895095825,
+    "flushToReceive": 2.885009765625,
+    "frameWindowMs": 10.115000247955322,
+    "index": 291,
+    "inputAt": 142060.0450000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 53.205000162124634,
+    "clickToUpdate": 18.0550000667572,
+    "flushToReceive": 2.39013671875,
+    "frameWindowMs": 32.03000020980835,
+    "index": 292,
+    "inputAt": 142130.18499994278,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 53.170000076293945,
+    "clickToUpdate": 17.77999997138977,
+    "flushToReceive": null,
+    "frameWindowMs": 20.34500002861023,
+    "index": 293,
+    "inputAt": 142270.76999998093,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 33.640000104904175,
+    "clickToUpdate": 15.009999990463257,
+    "flushToReceive": null,
+    "frameWindowMs": 16.72000026702881,
+    "index": 294,
+    "inputAt": 142416.44499993324,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 36.88000011444092,
+    "clickToUpdate": 22.605000019073486,
+    "flushToReceive": 2.929931640625,
+    "frameWindowMs": 11.06499981880188,
+    "index": 295,
+    "inputAt": 142469.1549999714,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.040000200271606,
+    "clickToUpdate": 20.615000009536743,
+    "flushToReceive": 2.4150390625,
+    "frameWindowMs": 33.15500020980835,
+    "index": 296,
+    "inputAt": 142541.8299999237,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.53999996185303,
+    "clickToUpdate": 18.0699999332428,
+    "flushToReceive": null,
+    "frameWindowMs": 21.22000002861023,
+    "index": 297,
+    "inputAt": 142696.10000014305,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 36.144999980926514,
+    "clickToUpdate": 16.205000162124634,
+    "flushToReceive": null,
+    "frameWindowMs": 18.464999675750732,
+    "index": 298,
+    "inputAt": 142846.01999998093,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 36.625,
+    "clickToUpdate": 23.34499979019165,
+    "flushToReceive": 2.830078125,
+    "frameWindowMs": 10.40999984741211,
+    "index": 299,
+    "inputAt": 142901.72500014305,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.5550000667572,
+    "clickToUpdate": 18.65000009536743,
+    "flushToReceive": 2.380126953125,
+    "frameWindowMs": 33.515000104904175,
+    "index": 300,
+    "inputAt": 142974.375,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.105000019073486,
+    "clickToUpdate": 18.62999987602234,
+    "flushToReceive": null,
+    "frameWindowMs": 21.399999618530273,
+    "index": 301,
+    "inputAt": 143118.32500004768,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 35.36500000953674,
+    "clickToUpdate": 15.524999856948853,
+    "flushToReceive": null,
+    "frameWindowMs": 17.734999895095825,
+    "index": 302,
+    "inputAt": 143266.9200000763,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 37.27500009536743,
+    "clickToUpdate": 24.28500008583069,
+    "flushToReceive": 2.75,
+    "frameWindowMs": 9.80999994277954,
+    "index": 303,
+    "inputAt": 143328.11500000954,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.5550000667572,
+    "clickToUpdate": 19.18500018119812,
+    "flushToReceive": 2.034912109375,
+    "frameWindowMs": 31.99500012397766,
+    "index": 304,
+    "inputAt": 143399.68499994278,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.125,
+    "clickToUpdate": 17.194999933242798,
+    "flushToReceive": null,
+    "frameWindowMs": 19.68999981880188,
+    "index": 305,
+    "inputAt": 143547.72500014305,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 32.55499982833862,
+    "clickToUpdate": 14.759999990463257,
+    "flushToReceive": null,
+    "frameWindowMs": 16.50499987602234,
+    "index": 306,
+    "inputAt": 143693.2350001335,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 35.390000104904175,
+    "clickToUpdate": 22.730000019073486,
+    "flushToReceive": 2.97998046875,
+    "frameWindowMs": 9.81000018119812,
+    "index": 307,
+    "inputAt": 143744.03999996185,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.50500011444092,
+    "clickToUpdate": 18.55999994277954,
+    "flushToReceive": 2.27490234375,
+    "frameWindowMs": 34.540000200271606,
+    "index": 308,
+    "inputAt": 143812.25,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.02999997138977,
+    "clickToUpdate": 17.640000104904175,
+    "flushToReceive": null,
+    "frameWindowMs": 22.740000009536743,
+    "index": 309,
+    "inputAt": 143954.66499996185,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 28.20500016212463,
+    "clickToUpdate": 15.225000143051147,
+    "flushToReceive": null,
+    "frameWindowMs": 16.72000026702881,
+    "index": 310,
+    "inputAt": 144085.81999993324,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 36.67499995231629,
+    "clickToUpdate": 22.36999988555908,
+    "flushToReceive": 2.46484375,
+    "frameWindowMs": 9.81499981880188,
+    "index": 311,
+    "inputAt": 144143.4200000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.34500002861023,
+    "clickToUpdate": 20.539999961853027,
+    "flushToReceive": 2.52001953125,
+    "frameWindowMs": 33.59499979019165,
+    "index": 312,
+    "inputAt": 144215.1700000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 61.4449999332428,
+    "clickToUpdate": 20.299999952316284,
+    "flushToReceive": null,
+    "frameWindowMs": 23.56000018119812,
+    "index": 313,
+    "inputAt": 144369.4850001335,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 30.355000019073486,
+    "clickToUpdate": 16.28499984741211,
+    "flushToReceive": null,
+    "frameWindowMs": 18.520000457763672,
+    "index": 314,
+    "inputAt": 144513.93000006676,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 38.05999994277954,
+    "clickToUpdate": 24.3199999332428,
+    "flushToReceive": 3.33984375,
+    "frameWindowMs": 10.574999809265137,
+    "index": 315,
+    "inputAt": 144568.28500008583,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 58.50999999046326,
+    "clickToUpdate": 20.52999997138977,
+    "flushToReceive": 2.544921875,
+    "frameWindowMs": 34.325000047683716,
+    "index": 316,
+    "inputAt": 144642.0450000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 58.080000162124634,
+    "clickToUpdate": 17.540000200271606,
+    "flushToReceive": null,
+    "frameWindowMs": 23.489999532699585,
+    "index": 317,
+    "inputAt": 144788.5799999237,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 29.77999997138977,
+    "clickToUpdate": 16.140000104904175,
+    "flushToReceive": null,
+    "frameWindowMs": 18.225000143051147,
+    "index": 318,
+    "inputAt": 144919.68499994278,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 38.74000000953674,
+    "clickToUpdate": 24.86999988555908,
+    "flushToReceive": 2.635009765625,
+    "frameWindowMs": 10.680000066757202,
+    "index": 319,
+    "inputAt": 144978.81500005722,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.09500002861023,
+    "clickToUpdate": 18.454999923706055,
+    "flushToReceive": 1.989990234375,
+    "frameWindowMs": 32.950000286102295,
+    "index": 320,
+    "inputAt": 145053.80500006676,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 58.58500003814697,
+    "clickToUpdate": 17.259999990463257,
+    "flushToReceive": null,
+    "frameWindowMs": 22.80500030517578,
+    "index": 321,
+    "inputAt": 145205.6400001049,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 28.94000005722046,
+    "clickToUpdate": 16.03499984741211,
+    "flushToReceive": null,
+    "frameWindowMs": 17.880000114440918,
+    "index": 322,
+    "inputAt": 145336.93000006676,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 37.420000076293945,
+    "clickToUpdate": 24.390000104904175,
+    "flushToReceive": 2.659912109375,
+    "frameWindowMs": 10.144999980926514,
+    "index": 323,
+    "inputAt": 145395.04999995232,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.93500018119812,
+    "clickToUpdate": 19.13000011444092,
+    "flushToReceive": 2.114990234375,
+    "frameWindowMs": 33.09999990463257,
+    "index": 324,
+    "inputAt": 145467.19499993324,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.42499995231629,
+    "clickToUpdate": 17.74500012397766,
+    "flushToReceive": null,
+    "frameWindowMs": 20.62500023841858,
+    "index": 325,
+    "inputAt": 145610.36500000954,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 36.12000012397766,
+    "clickToUpdate": 16.66000008583069,
+    "flushToReceive": null,
+    "frameWindowMs": 18.62000012397766,
+    "index": 326,
+    "inputAt": 145761.18499994278,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 38.81499981880188,
+    "clickToUpdate": 24.09999990463257,
+    "flushToReceive": 2.804931640625,
+    "frameWindowMs": 11.490000247955322,
+    "index": 327,
+    "inputAt": 145827.6100001335,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.59500002861023,
+    "clickToUpdate": 18.890000104904175,
+    "flushToReceive": 1.659912109375,
+    "frameWindowMs": 34.80000042915344,
+    "index": 328,
+    "inputAt": 145900.94499993324,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 60.45000004768371,
+    "clickToUpdate": 18.80999994277954,
+    "flushToReceive": null,
+    "frameWindowMs": 24.24999976158142,
+    "index": 329,
+    "inputAt": 146054.6549999714,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 31.475000143051147,
+    "clickToUpdate": 16.91000008583069,
+    "flushToReceive": null,
+    "frameWindowMs": 18.9449999332428,
+    "index": 330,
+    "inputAt": 146195.81999993324,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 36.43499994277954,
+    "clickToUpdate": 23.299999952316284,
+    "flushToReceive": 3.030029296875,
+    "frameWindowMs": 10.204999923706056,
+    "index": 331,
+    "inputAt": 146251.22500014305,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.37999987602234,
+    "clickToUpdate": 18.6949999332428,
+    "flushToReceive": 2.31982421875,
+    "frameWindowMs": 33.30999970436096,
+    "index": 332,
+    "inputAt": 146323.0150001049,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.74500012397766,
+    "clickToUpdate": 19.09000015258789,
+    "flushToReceive": null,
+    "frameWindowMs": 21.975000143051147,
+    "index": 333,
+    "inputAt": 146464.39499998093,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 33.78500008583069,
+    "clickToUpdate": 15.025000095367432,
+    "flushToReceive": null,
+    "frameWindowMs": 16.830000162124634,
+    "index": 334,
+    "inputAt": 146611.93499994278,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 46.1100001335144,
+    "clickToUpdate": 31.020000219345093,
+    "flushToReceive": 6.449951171875,
+    "frameWindowMs": 11.675000190734863,
+    "index": 335,
+    "inputAt": 146662.96499991417,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.1800000667572,
+    "clickToUpdate": 20.115000009536743,
+    "flushToReceive": 2.625,
+    "frameWindowMs": 32.364999532699585,
+    "index": 336,
+    "inputAt": 146749.28999996185,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.17499995231629,
+    "clickToUpdate": 18.81500005722046,
+    "flushToReceive": null,
+    "frameWindowMs": 21.55500030517578,
+    "index": 337,
+    "inputAt": 146903.45000004768,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 37.52999997138977,
+    "clickToUpdate": 16.055000066757202,
+    "flushToReceive": null,
+    "frameWindowMs": 18.195000171661377,
+    "index": 338,
+    "inputAt": 147055.53999996185,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 41.40499997138977,
+    "clickToUpdate": 26.77999997138977,
+    "flushToReceive": 3.079833984375,
+    "frameWindowMs": 11.394999980926514,
+    "index": 339,
+    "inputAt": 147115.77500009537,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.3050000667572,
+    "clickToUpdate": 20.90499997138977,
+    "flushToReceive": 2.655029296875,
+    "frameWindowMs": 33.02999973297119,
+    "index": 340,
+    "inputAt": 147193.1549999714,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.22499990463257,
+    "clickToUpdate": 17.59999990463257,
+    "flushToReceive": null,
+    "frameWindowMs": 20.25999975204468,
+    "index": 341,
+    "inputAt": 147337.49000000954,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 34.59500002861023,
+    "clickToUpdate": 15.899999856948853,
+    "flushToReceive": null,
+    "frameWindowMs": 17.06499981880188,
+    "index": 342,
+    "inputAt": 147485.53500008583,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 37.18500018119812,
+    "clickToUpdate": 23.009999990463257,
+    "flushToReceive": 2.550048828125,
+    "frameWindowMs": 11.15500020980835,
+    "index": 343,
+    "inputAt": 147545.80999994278,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.40000009536743,
+    "clickToUpdate": 18.295000076293945,
+    "flushToReceive": 2.130126953125,
+    "frameWindowMs": 33.44999980926514,
+    "index": 344,
+    "inputAt": 147618.26999998093,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.81500005722046,
+    "clickToUpdate": 18.429999828338623,
+    "flushToReceive": null,
+    "frameWindowMs": 21.08999991416931,
+    "index": 345,
+    "inputAt": 147769.78500008583,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 36.084999799728394,
+    "clickToUpdate": 15.724999904632568,
+    "flushToReceive": null,
+    "frameWindowMs": 18.74500012397766,
+    "index": 346,
+    "inputAt": 147920.97500014305,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 37.77499985694885,
+    "clickToUpdate": 24.91999983787537,
+    "flushToReceive": 3.044921875,
+    "frameWindowMs": 10.019999980926514,
+    "index": 347,
+    "inputAt": 147980.50500011444,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.545000076293945,
+    "clickToUpdate": 20.175000190734863,
+    "flushToReceive": 2.52490234375,
+    "frameWindowMs": 33.885000228881836,
+    "index": 348,
+    "inputAt": 148054.4549999237,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.954999923706055,
+    "clickToUpdate": 18.304999828338623,
+    "flushToReceive": null,
+    "frameWindowMs": 21.33000016212463,
+    "index": 349,
+    "inputAt": 148202.6400001049,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 34.625,
+    "clickToUpdate": 15.575000047683716,
+    "flushToReceive": null,
+    "frameWindowMs": 17.12500023841858,
+    "index": 350,
+    "inputAt": 148352.64499998093,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 37.230000019073486,
+    "clickToUpdate": 23.429999828338623,
+    "flushToReceive": 3.320068359375,
+    "frameWindowMs": 10.640000104904177,
+    "index": 351,
+    "inputAt": 148410.53500008583,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.045000076293945,
+    "clickToUpdate": 18.49500012397766,
+    "flushToReceive": 2.369873046875,
+    "frameWindowMs": 33.25499963760376,
+    "index": 352,
+    "inputAt": 148480.98000001907,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.390000104904175,
+    "clickToUpdate": 18.44000005722046,
+    "flushToReceive": null,
+    "frameWindowMs": 21.28500008583069,
+    "index": 353,
+    "inputAt": 148628.2049999237,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 34.44000005722046,
+    "clickToUpdate": 15.555000066757202,
+    "flushToReceive": null,
+    "frameWindowMs": 17.429999828338623,
+    "index": 354,
+    "inputAt": 148777.125,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 38.109999895095825,
+    "clickToUpdate": 23.05999994277954,
+    "flushToReceive": 2.97998046875,
+    "frameWindowMs": 11.789999723434448,
+    "index": 355,
+    "inputAt": 148834.10500001907,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.50499987602234,
+    "clickToUpdate": 19.894999980926514,
+    "flushToReceive": 2.47509765625,
+    "frameWindowMs": 33.36500000953674,
+    "index": 356,
+    "inputAt": 148908.3600001335,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 53.49499988555908,
+    "clickToUpdate": 17.244999885559082,
+    "flushToReceive": null,
+    "frameWindowMs": 19.88499927520752,
+    "index": 357,
+    "inputAt": 149050.99500012398,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 33.8050000667572,
+    "clickToUpdate": 15.569999933242798,
+    "flushToReceive": null,
+    "frameWindowMs": 17.380000114440918,
+    "index": 358,
+    "inputAt": 149196.6700000763,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 35.485000133514404,
+    "clickToUpdate": 22.600000143051147,
+    "flushToReceive": 2.89990234375,
+    "frameWindowMs": 9.900000095367432,
+    "index": 359,
+    "inputAt": 149249.875,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.50500011444092,
+    "clickToUpdate": 17.980000019073486,
+    "flushToReceive": 2.284912109375,
+    "frameWindowMs": 32.36999988555908,
+    "index": 360,
+    "inputAt": 149322.26999998093,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 59.769999980926514,
+    "clickToUpdate": 18.514999866485596,
+    "flushToReceive": null,
+    "frameWindowMs": 23.81499981880188,
+    "index": 361,
+    "inputAt": 149469.5150001049,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 28.74500012397766,
+    "clickToUpdate": 15.5,
+    "flushToReceive": null,
+    "frameWindowMs": 17.52500009536743,
+    "index": 362,
+    "inputAt": 149601.94499993324,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 37.6949999332428,
+    "clickToUpdate": 23.384999990463257,
+    "flushToReceive": 2.5849609375,
+    "frameWindowMs": 11.294999837875366,
+    "index": 363,
+    "inputAt": 149660.70000004768,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.734999895095825,
+    "clickToUpdate": 19.759999990463257,
+    "flushToReceive": 2.56494140625,
+    "frameWindowMs": 34.545000076293945,
+    "index": 364,
+    "inputAt": 149733.25500011444,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.61500000953674,
+    "clickToUpdate": 18.225000143051147,
+    "flushToReceive": null,
+    "frameWindowMs": 21.109999895095825,
+    "index": 365,
+    "inputAt": 149878.71499991417,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 33.40499997138977,
+    "clickToUpdate": 14.74500012397766,
+    "flushToReceive": null,
+    "frameWindowMs": 16.614999771118164,
+    "index": 366,
+    "inputAt": 150024.7799999714,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 36.765000104904175,
+    "clickToUpdate": 23.09999990463257,
+    "flushToReceive": 2.949951171875,
+    "frameWindowMs": 10.660000085830688,
+    "index": 367,
+    "inputAt": 150076.60500001907,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 55.97499990463257,
+    "clickToUpdate": 19.649999856948853,
+    "flushToReceive": 2.385009765625,
+    "frameWindowMs": 32.985000133514404,
+    "index": 368,
+    "inputAt": 150146.10000014305,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 53.34999990463257,
+    "clickToUpdate": 17.294999837875366,
+    "flushToReceive": null,
+    "frameWindowMs": 20.104999780654907,
+    "index": 369,
+    "inputAt": 150293.7650001049,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 35.144999980926514,
+    "clickToUpdate": 15.855000019073486,
+    "flushToReceive": null,
+    "frameWindowMs": 18.130000829696655,
+    "index": 370,
+    "inputAt": 150440.50500011444,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 36.53500008583069,
+    "clickToUpdate": 23.299999952316284,
+    "flushToReceive": 2.905029296875,
+    "frameWindowMs": 10.255000352859495,
+    "index": 371,
+    "inputAt": 150494.28999996185,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.99000000953674,
+    "clickToUpdate": 19.264999866485596,
+    "flushToReceive": 2.340087890625,
+    "frameWindowMs": 33.515000104904175,
+    "index": 372,
+    "inputAt": 150564.32500004768,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.17500019073486,
+    "clickToUpdate": 18.34500002861023,
+    "flushToReceive": null,
+    "frameWindowMs": 21.035000324249268,
+    "index": 373,
+    "inputAt": 150708.31999993324,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 27.725000143051147,
+    "clickToUpdate": 15.12000012397766,
+    "flushToReceive": null,
+    "frameWindowMs": 17.050000190734863,
+    "index": 374,
+    "inputAt": 150839.33999991417,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 35.49000000953674,
+    "clickToUpdate": 22.835000038146973,
+    "flushToReceive": 2.64501953125,
+    "frameWindowMs": 9.765000104904177,
+    "index": 375,
+    "inputAt": 150894.69000005722,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.94000005722046,
+    "clickToUpdate": 18.265000104904175,
+    "flushToReceive": 2.034912109375,
+    "frameWindowMs": 32.980000019073486,
+    "index": 376,
+    "inputAt": 150963.48000001907,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 56.06500005722046,
+    "clickToUpdate": 18.515000104904175,
+    "flushToReceive": null,
+    "frameWindowMs": 21.335000038146973,
+    "index": 377,
+    "inputAt": 151112.08999991417,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 34.55999994277954,
+    "clickToUpdate": 15.37000012397766,
+    "flushToReceive": null,
+    "frameWindowMs": 17.175000190734863,
+    "index": 378,
+    "inputAt": 151261.76999998093,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 39.125,
+    "clickToUpdate": 24.43499994277954,
+    "flushToReceive": 3.224853515625,
+    "frameWindowMs": 11.680000066757202,
+    "index": 379,
+    "inputAt": 151319.5,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 57.14999985694885,
+    "clickToUpdate": 20.53499984741211,
+    "flushToReceive": 2.465087890625,
+    "frameWindowMs": 33.39999985694885,
+    "index": 380,
+    "inputAt": 151394.99500012398,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 55.329999923706055,
+    "clickToUpdate": 18.25499987602234,
+    "flushToReceive": null,
+    "frameWindowMs": 20.914999961853027,
+    "index": 381,
+    "inputAt": 151564.97500014305,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 29.290000200271606,
+    "clickToUpdate": 15.53000020980835,
+    "flushToReceive": null,
+    "frameWindowMs": 18.08999991416931,
+    "index": 382,
+    "inputAt": 151668.9549999237,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 37.105000019073486,
+    "clickToUpdate": 23.22000002861023,
+    "flushToReceive": 2.5400390625,
+    "frameWindowMs": 10.84000015258789,
+    "index": 383,
+    "inputAt": 151728.0450000763,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 57.71499991416931,
+    "clickToUpdate": 20.304999828338623,
+    "flushToReceive": 2.384765625,
+    "frameWindowMs": 33.609999895095825,
+    "index": 384,
+    "inputAt": 151800.7650001049,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 60.86500000953674,
+    "clickToUpdate": 18.855000019073486,
+    "flushToReceive": null,
+    "frameWindowMs": 24.3100004196167,
+    "index": 385,
+    "inputAt": 151954.71499991417,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 28.58999991416931,
+    "clickToUpdate": 15.625,
+    "flushToReceive": null,
+    "frameWindowMs": 17.115000009536743,
+    "index": 386,
+    "inputAt": 152088.0950000286,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 39.03500008583069,
+    "clickToUpdate": 24.06000018119812,
+    "flushToReceive": 3.074951171875,
+    "frameWindowMs": 10.84000015258789,
+    "index": 387,
+    "inputAt": 152143.46499991417,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.77499985694885,
+    "clickToUpdate": 18.449999809265137,
+    "flushToReceive": 2.3349609375,
+    "frameWindowMs": 33.07499980926514,
+    "index": 388,
+    "inputAt": 152217.2350001335,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 56.66000008583069,
+    "clickToUpdate": 19.24500012397766,
+    "flushToReceive": null,
+    "frameWindowMs": 22.519999980926514,
+    "index": 389,
+    "inputAt": 152359.79999995232,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 36.59999990463257,
+    "clickToUpdate": 16.52999997138977,
+    "flushToReceive": null,
+    "frameWindowMs": 18.639999866485596,
+    "index": 390,
+    "inputAt": 152510.24000000954,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 38.65000009536743,
+    "clickToUpdate": 25.52500009536743,
+    "flushToReceive": 3.10009765625,
+    "frameWindowMs": 10.05500030517578,
+    "index": 391,
+    "inputAt": 152576.14499998093,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 56.25499987602234,
+    "clickToUpdate": 20.009999990463257,
+    "flushToReceive": 2.440185546875,
+    "frameWindowMs": 32.950000047683716,
+    "index": 392,
+    "inputAt": 152648.90000009537,
+    "mode": "worker"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 54.36499977111816,
+    "clickToUpdate": 17.43499994277954,
+    "flushToReceive": null,
+    "frameWindowMs": 20.1949999332428,
+    "index": 393,
+    "inputAt": 152797.10000014305,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 33.4300000667572,
+    "clickToUpdate": 15.359999895095823,
+    "flushToReceive": null,
+    "frameWindowMs": 17.020000219345093,
+    "index": 394,
+    "inputAt": 152945.18000006676,
+    "mode": "main"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 36.35000014305115,
+    "clickToUpdate": 23.31500005722046,
+    "flushToReceive": 2.71484375,
+    "frameWindowMs": 10.065000295639038,
+    "index": 395,
+    "inputAt": 153000.64499998093,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 53.480000019073486,
+    "clickToUpdate": 17.725000143051147,
+    "flushToReceive": 2.14990234375,
+    "frameWindowMs": 32.55999994277954,
+    "index": 396,
+    "inputAt": 153072.39499998093,
+    "mode": "worker"
+  },
+  {
+    "arm": "packed",
+    "clickToPresent": 54.919999837875366,
+    "clickToUpdate": 18.1949999332428,
+    "flushToReceive": null,
+    "frameWindowMs": 20.855000019073486,
+    "index": 397,
+    "inputAt": 153213.65000009537,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 33.575000047683716,
+    "clickToUpdate": 14.77999997138977,
+    "flushToReceive": null,
+    "frameWindowMs": 16.680000066757202,
+    "index": 398,
+    "inputAt": 153361.4200000763,
+    "mode": "main"
+  },
+  {
+    "arm": "object",
+    "clickToPresent": 37.795000076293945,
+    "clickToUpdate": 23.5,
+    "flushToReceive": 3.164794921875,
+    "frameWindowMs": 11.195000171661375,
+    "index": 399,
+    "inputAt": 153417.58999991417,
+    "mode": "worker"
+  }
+]

@@ -16,6 +16,7 @@ import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
 import { diffLaidOut } from "./layout-delta.ts";
+import { packLayoutDelta } from "./layout-result-packet.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
 import type {
   LayoutDeltaMessage,
@@ -39,7 +40,7 @@ interface WindowLayout {
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<LayoutToWorker>) => void) | null;
-  postMessage(message: LayoutFromWorker): void;
+  postMessage(message: LayoutFromWorker, transfer?: Transferable[]): void;
 };
 const windows = new Map<WidgetId, WindowLayout>();
 let text: SkiaText | null = null;
@@ -144,7 +145,11 @@ async function handle(data: LayoutToWorker): Promise<void> {
       const measure = text;
       const entry = windows.get(data.window);
       if (!entry || !measure) return;
-      scope.postMessage(layOut(data.window, entry, measure, data));
+      const result = layOut(data.window, entry, measure, data);
+      if (data.packed && result.changed.length >= 64) {
+        const { packet, transferables } = packLayoutDelta(result);
+        scope.postMessage(packet, transferables);
+      } else scope.postMessage(result);
       return;
     }
   }

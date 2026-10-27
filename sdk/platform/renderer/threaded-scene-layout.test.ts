@@ -97,8 +97,11 @@ function same(scene: RetainedScene, a: { get(id: WidgetId): unknown }, b: SceneL
   return mismatches;
 }
 
-function sampleScene() {
-  const rows = Array.from({ length: 30 }, (_, i) => new Text(`Row ${i}: some words to shape`));
+function sampleScene(rowCount = 30) {
+  const rows = Array.from(
+    { length: rowCount },
+    (_, i) => new Text(`Row ${i}: some words to shape`),
+  );
   const list = new Box().w(percent(100)).h(120).scrollY().children(rows);
   const target = new Box().w(50).h(20);
   const root = new Box()
@@ -172,6 +175,24 @@ test("a worker's layout matches a synchronous one node for node", async () => {
     expect(layout.stats.full).toBe(1);
     expect(layout.lastDelta).toBeNull();
     expect(layout.fullDamageRevision).toBeGreaterThan(0);
+  } finally {
+    layout.dispose();
+    sync.dispose();
+  }
+}, 60_000);
+
+test("a packed full result stays sparse until read and agrees with synchronous layout", async () => {
+  const { scene } = sampleScene(100);
+  const { layout, next } = threaded(scene);
+  const sync = new SceneLayout();
+  try {
+    const landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    sync.flush(scene, environment());
+    expect(layout.size).toBeGreaterThan(64);
+    expect(same(scene, layout, sync)).toBe(0);
+    expect(layout.stats.full).toBe(1);
   } finally {
     layout.dispose();
     sync.dispose();

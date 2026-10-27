@@ -16,6 +16,7 @@
 // Design: docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
 import { plainEqual } from "./plain-equal.ts";
 import { scrollShift, shiftLaidOut, shiftRect } from "./layout-delta.ts";
+import { unpackLayoutNode, type PackedLayoutDeltaMessage } from "./layout-result-packet.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import {
   SceneLayout,
@@ -86,6 +87,8 @@ export interface ThreadedLayoutStats {
   dropped: number;
   full: number;
   changedNodes: number;
+  decodedNodes: number;
+  decodeMs: number;
   settles: number;
   readonly settleReasons: Map<string, number>;
   readonly workerMs: number[];
@@ -124,7 +127,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
   #thread: LayoutThreadWindow | null;
   readonly #stopObserving: () => void;
   /** The worker's (or the fallback's) scroll-free output. */
-  #store = new Map<WidgetId, LaidOutNode>();
+  #store = new Map<WidgetId, LaidOutNode | { packet: PackedLayoutDeltaMessage; index: number }>();
   #viewports = new Map<WidgetId, Rect>();
   /** Nodes placed under their scrolled ancestors, until offsets change. */
   readonly #placed = new Map<WidgetId, LaidOutNode>();
@@ -189,6 +192,8 @@ export class ThreadedSceneLayout implements LaidOutScene {
       dropped: 0,
       full: 0,
       changedNodes: 0,
+      decodedNodes: 0,
+      decodeMs: 0,
       settles: 0,
       settleReasons: new Map(),
       workerMs: [],
@@ -260,6 +265,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       node = this.#store.get(id);
     }
     if (!node) throw new Error(`Node ${id} is not laid out`);
+    node = this.#resolve(id, node);
     if (!this.#scroll.size) return node;
     const placed = this.#placed.get(id);
     if (placed) return placed;
@@ -267,6 +273,21 @@ export class ThreadedSceneLayout implements LaidOutScene {
     const shifted = shiftLaidOut(node, dx, dy);
     this.#placed.set(id, shifted);
     return shifted;
+  }
+
+  #resolve(
+    id: WidgetId,
+    value: LaidOutNode | { packet: PackedLayoutDeltaMessage; index: number },
+  ): LaidOutNode {
+    if (!("packet" in value)) return value;
+    const started = layoutThreadTracing() ? performance.now() : 0;
+    const decoded = unpackLayoutNode(value.packet, value.index);
+    if (started) {
+      this.stats.decodedNodes++;
+      this.stats.decodeMs += performance.now() - started;
+    }
+    this.#store.set(id, decoded);
+    return decoded;
   }
 
   windowBodyViewport(id: WidgetId): Rect {
@@ -440,9 +461,13 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#thread!.layout(seq, this.#generation, request.values);
   }
 
-  #delta(message: LayoutDeltaMessage): void {
+  #delta(message: LayoutDeltaMessage | PackedLayoutDeltaMessage): void {
     if (this.#disposed) return;
     const started = performance.now();
+    const packed = message.type === "laid-out-packed" ? message : null;
+    const ordinary = packed ? null : (message as LayoutDeltaMessage);
+    const changedCount = packed ? packed.ids.length : ordinary!.changed.length;
+    const viewportCount = packed ? packed.viewportIds.length : ordinary!.viewports.length;
     let answered: LayoutRequest | null = null;
     if (this.#inFlight?.seq === message.seq) {
       push(this.stats.roundTripMs, started - this.#inFlight.posted);
@@ -466,38 +491,59 @@ export class ThreadedSceneLayout implements LaidOutScene {
       let moved =
         message.full ||
         message.removed.length > 0 ||
-        message.viewports.length > 0 ||
+        viewportCount > 0 ||
         message.removedViewports.length > 0;
       let hitChanged = moved;
-      for (const id of message.removed) {
+      for (const rawId of message.removed) {
+        const id = rawId as WidgetId;
         this.#store.delete(id);
         this.#placed.delete(id);
       }
-      for (const node of message.changed) {
-        const before = this.#store.get(node.id);
+      for (let index = 0; index < changedCount; index++) {
+        const id = packed ? (packed.ids[index] as WidgetId) : ordinary!.changed[index]!.id;
+        const before = this.#store.get(id);
         if (!before) moved = hitChanged = true;
         else if (!moved) {
-          const geometryChanged = geometryDiffers(before, node);
+          const node = packed ? unpackLayoutNode(packed, index) : ordinary!.changed[index]!;
+          const previous = this.#resolve(id, before);
+          const geometryChanged = geometryDiffers(previous, node);
           moved ||= geometryChanged;
-          if (!hitChanged) hitChanged = hitDiffers(before, node, geometryChanged);
+          if (!hitChanged) hitChanged = hitDiffers(previous, node, geometryChanged);
         }
-        this.#store.set(node.id, node);
-        this.#placed.delete(node.id);
+        this.#store.set(id, packed ? { packet: packed, index } : ordinary!.changed[index]!);
+        this.#placed.delete(id);
       }
       if (moved) this.#geometryRevision++;
       if (hitChanged) this.#hitRevision++;
-      for (const id of message.removedViewports) this.#viewports.delete(id);
-      for (const [id, rect] of message.viewports) this.#viewports.set(id, rect);
+      for (const rawId of message.removedViewports) this.#viewports.delete(rawId as WidgetId);
+      if (packed) {
+        for (let i = 0; i < packed.viewportIds.length; i++) {
+          const at = i * 6;
+          this.#viewports.set(packed.viewportIds[i] as WidgetId, {
+            left: packed.viewportGeometry[at]!,
+            top: packed.viewportGeometry[at + 1]!,
+            right: packed.viewportGeometry[at + 2]!,
+            bottom: packed.viewportGeometry[at + 3]!,
+            width: packed.viewportGeometry[at + 4]!,
+            height: packed.viewportGeometry[at + 5]!,
+          });
+        }
+      } else for (const [id, rect] of ordinary!.viewports) this.#viewports.set(id, rect);
       this.#generation = message.seq;
       this.#shown = answered;
       this.#shownFromFallback = false;
       this.#passes = message.passes;
       this.#motionActive = message.motionActive;
       this.stats.deltas++;
-      this.stats.changedNodes += message.changed.length;
+      this.stats.changedNodes += changedCount;
       this.#lastDelta = message.full
         ? null
-        : new Set([...message.removed, ...message.changed.map((node) => node.id)]);
+        : new Set([
+            ...[...message.removed].map((id) => id as WidgetId),
+            ...(packed
+              ? ([...packed.ids] as WidgetId[])
+              : ordinary!.changed.map((node) => node.id)),
+          ]);
     } else this.stats.dropped++;
     if (this.#waiting && !this.#inFlight) {
       const waiting = this.#waiting;
@@ -584,7 +630,8 @@ export class ThreadedSceneLayout implements LaidOutScene {
       let mismatches = 0;
       let first: string | null = null;
       this.#scene.walk((node) => {
-        const ours = this.#store.get(node.id);
+        const stored = this.#store.get(node.id);
+        const ours = stored ? this.#resolve(node.id, stored) : undefined;
         const theirs = check.has(node.id) ? check.get(node.id) : undefined;
         if (ours === theirs || (ours && theirs && plainEqual(ours, theirs))) return;
         mismatches++;

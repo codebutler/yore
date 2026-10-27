@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { singleFaceFontAssets } from "../font-assets.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import { runEditOperation } from "../../gui/internal/widgets/widget.ts";
+import { bindClipboardHost } from "../clipboard.ts";
 import { RichTextEditor } from "../../gui/internal/widgets/rich-text-editor.ts";
 import { createSkiaDesktopEnvironment } from "./skia-desktop-environment.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -104,4 +107,115 @@ test("a Cut the clipboard refuses, now or later, keeps the selection", async () 
     expect(html).toBe("<p>keep <b>gone</b></p>");
     expect(inputs).toEqual([]);
   }
+});
+
+// The paste key and a Paste command (menu row, palette) land foreign HTML the
+// same way: both are the session's paste, which says it in Page's vocabulary.
+const FOREIGN =
+  '<article class="post"><p class="lede" style="font-size:18px;letter-spacing:.02em">A <mark>marked</mark> <ins>new</ins> word</p><dl><dt>Term</dt><dd>Def</dd></dl></article>';
+
+async function pasteBy(route: "key" | "command") {
+  const text = new SkiaText(kit, {
+    ...singleFaceFontAssets({ ui: face, mono: face }),
+    documentFamilies: { "Times New Roman": ["single-ui"] },
+  });
+  const scheduler = new ManualUiScheduler();
+  const keyboard = new UiKeyboard();
+  const surface = kit.MakeSurface(320, 200)!;
+  const host = await createSkiaDesktopEnvironment({
+    kit,
+    editingHost: {
+      readClipboard: () => "A marked new word Term Def",
+      readClipboardHtml: () => FOREIGN,
+      writeClipboard: () => false,
+      textInput: () => {},
+    },
+    frame: {
+      surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
+      surfacePixels: { width: 320, height: 200 },
+      geometry: { width: 320, height: 200, scale: 1 },
+    },
+    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    services: {
+      ownership: "owned",
+      value: {
+        preferences: {
+          read: () => ({
+            palette: themePalette("light"),
+            colorScheme: "light",
+            reducedMotion: true,
+          }),
+          subscribe: () => () => {},
+        },
+        scheduler,
+        keyboard,
+        assets: { read: async () => new Uint8Array() },
+        fonts: { ready: async () => {} },
+      },
+      dispose: () => {
+        scheduler.dispose();
+        keyboard.dispose();
+      },
+    },
+  });
+  const unbind = bindClipboardHost({
+    readText: async () => "A marked new word Term Def",
+    readHtml: async () => FOREIGN,
+    writeText: async () => false,
+    readImage: async () => null,
+    writeImage: async () => false,
+  });
+  const editor = new RichTextEditor("word-processor").grow().minH(0);
+  const frame = new Window({
+    frame: { name: "rich-paste", width: 320, height: 200, noTitlebar: true, noResize: true },
+  }).child(editor);
+  const mount = host.environment.mount(frame);
+  frame.reveal(false).selectInputLead(true);
+  try {
+    scheduler.advance(0);
+    host.drawNow();
+    await editor.loadHtml("<p>Start here.</p>");
+    editor.focus();
+    editor.select({ from: 5, to: 5 });
+    await editor.checkpointHtml();
+    if (route === "key")
+      keyboard.dispatch({
+        kind: "down",
+        key: "v",
+        code: "KeyV",
+        keyCode: 0,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: true,
+        meta: false,
+        inText: true,
+        composing: false,
+        preventDefault() {},
+        stopPropagation() {},
+        consume() {},
+      });
+    else runEditOperation(editor, "paste");
+    const start = await editor.checkpointHtml();
+    let html = start;
+    for (let wait = 0; wait < 100 && html === "<p>Start here.</p>"; wait++) {
+      await Bun.sleep(5);
+      html = await editor.checkpointHtml();
+    }
+    return html;
+  } finally {
+    unbind();
+    mount.dispose();
+    host.dispose();
+    await host.environment.retirement.settled();
+  }
+}
+
+test("foreign HTML pasted by a Paste command lands as the paste key lands it", async () => {
+  const key = await pasteBy("key");
+  const command = await pasteBy("command");
+  expect(key).not.toBe("<p>Start here.</p>");
+  expect(command).toBe(key);
+  expect(command).not.toMatch(/<(article|mark|ins|dl)\b|class=/);
 });

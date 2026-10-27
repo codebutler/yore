@@ -1390,10 +1390,10 @@ export class SkiaRichText {
           type: "string-task",
           value: this.#ranges([range]).then(() =>
             action.text || action.html
-              ? this.#apply({
-                  type: "replace",
+              ? // The paste key's command (one normalization for both).
+                this.#apply({
+                  type: "paste",
                   range,
-                  label: "Paste",
                   content: action.html
                     ? { type: "html", html: action.html }
                     : { type: "paste-text", text: action.text },

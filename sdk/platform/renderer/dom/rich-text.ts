@@ -1505,10 +1505,11 @@ export class RichTextSurface {
       const result = await this.sharedOwner!.apply({
         session: this.sharedOwner!.session,
         baseRevision: snapshot.state.revision,
+        // The paste key's command: the session says foreign HTML in the
+        // document's vocabulary and splits blocks, the same for both.
         command: {
-          type: "replace",
+          type: "paste",
           range: { ...at },
-          label: "Paste",
           content: html ? { type: "html", html } : { type: "paste-text", text },
         },
       });

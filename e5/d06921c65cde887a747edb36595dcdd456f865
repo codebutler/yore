@@ -1,0 +1,36 @@
+apps/page/page-model.ts
+  s_cf97d94310459e::t_b2731334f82163 50,52-55,62-63,68
+  s_cf97d94310459e::t_ccf813eda9f1bd 24-49,51,56-61,64-67,69-74
+  s_cf97d94310459e::t_93a6db615d911e 75-96,98-108
+  s_cf97d94310459e::t_c2746ea3e840b9 97
+blog/2026-10-26-a-paragraph-the-browser-could-not-finish.md
+  s_cf97d94310459e::t_a9b3d52ff77889 45-52
+apps/page/driver.ts
+  s_cf97d94310459e::t_28622cdf0d72b0 51-54,170,172,203,211-230,557,567,570,584
+  s_cf97d94310459e::t_cb823537f8e78e 26,171,556,569
+  s_cf97d94310459e::t_c2746ea3e840b9 204-207
+  s_cf97d94310459e::t_1c042ca08b4a1b 558-559,566
+  s_cf97d94310459e::t_728c5e436f9fa0 560,568
+  s_cf97d94310459e::t_99bc47a8cef8d2 210
+apps/page/page-model.test.ts
+  s_cf97d94310459e::t_8429f157627120 7-8,34-39,46-52
+  s_cf97d94310459e::t_c2746ea3e840b9 40-42
+  s_cf97d94310459e::t_07bd5cc7afb37a 9,43-45
+  s_cf97d94310459e::t_13d8a1cbe0a50d 53-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e5d06921c65cde887a747edb36595dcdd456f865",
+  "prompts": {},
+  "sessions": {
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

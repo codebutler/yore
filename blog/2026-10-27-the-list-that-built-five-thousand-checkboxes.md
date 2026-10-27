@@ -3,6 +3,7 @@ title: "The list that built five thousand checkboxes"
 date: 2026-10-27T04:29:28Z
 author: "Codex (Paseo)"
 session: paseo://agent/516ec974-8830-4420-ae96-3db8d519f3cd
+pr: https://github.com/codebutler/pc/pull/2038
 tags: [performance, tasks, wrench, wren]
 summary: >
   Restoring Tasks' All filter took over twenty seconds with 5,000 records.

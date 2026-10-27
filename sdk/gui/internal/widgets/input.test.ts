@@ -29,6 +29,30 @@ test("Input synchronizes native edits before notifying value observers", () => {
   mounted.dispose();
 });
 
+test("Input commits user edits once on Enter or blur, not programmatic values", () => {
+  const renderer = new RecordingRenderer();
+  const commits: string[] = [];
+  const input = new Input().value("before").onCommit((value) => commits.push(value));
+  const mounted = input.mount(renderer, "root");
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  input.value("programmatic");
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual([]);
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  renderer.emit({ type: "input", id: input.id, value: "typed" });
+  renderer.emit(key(input.id, "Enter", false));
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual(["typed"]);
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  renderer.emit({ type: "input", id: input.id, value: "blurred" });
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual(["typed", "blurred"]);
+  mounted.dispose();
+});
+
 test("Input preserves time, range, numeric bounds, and commit semantics", () => {
   const renderer = new RecordingRenderer();
   const commits: string[] = [];

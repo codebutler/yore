@@ -15,7 +15,7 @@ export const TextControlCommitEvent = defineValue("TextControlCommitEvent", {
     source: t.typeParam("T", t.optional(t.handle(classRef("TextControl")))),
   },
   fieldDocs: {
-    value: "Commit a native editing gesture (`change`), distinct from live input.",
+    value: "A changed value was committed by Enter (single line) or focus loss.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

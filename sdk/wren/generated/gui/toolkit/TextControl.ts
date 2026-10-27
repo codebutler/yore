@@ -154,7 +154,7 @@ export const TextControl = defineClass("TextControl", {
     ),
     Commit: event(
       { e: t.value(TextControlCommitEvent) },
-      "Commit a native editing gesture (`change`), distinct from live input.",
+      "A changed value was committed by Enter (single line) or focus loss.",
     ),
     BlurValue: event(
       { e: t.value(TextControlBlurValueEvent) },

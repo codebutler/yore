@@ -51,6 +51,9 @@ export interface TextRange {
  */
 export class TextControl extends Widget {
   readonly #inputHandlers: Array<(value: string) => void> = [];
+  readonly #commitHandlers: Array<(value: string) => void> = [];
+  #commitBaseline: string | null = null;
+  #editedSinceCommit = false;
 
   protected constructor(
     kind: "text-field" | "text-area",
@@ -64,11 +67,47 @@ export class TextControl extends Widget {
       // synchronously read getValue() from their input callback (Butler,
       // dialogs, formula bars), so update before notifying observers.
       this.control({ value: event.value });
+      this.#editedSinceCommit = true;
       for (const handler of this.#inputHandlers) handler(event.value);
     });
     this.onChangeEvent((event) => {
       this.control({ value: event.value });
+      // Non-text native controls can still report a committed change.
+      this.#commitBaseline = event.value;
+      this.#editedSinceCommit = false;
+      for (const handler of this.#commitHandlers) handler(event.value);
     });
+    this.onFocusEvent((event) => {
+      if (event.focused) {
+        this.#commitBaseline = this.getValue();
+        this.#editedSinceCommit = false;
+      } else {
+        this.#commitChangedValue();
+        this.#commitBaseline = null;
+        this.#editedSinceCommit = false;
+      }
+    });
+    this.onKeyEvent((event) => {
+      if (
+        this.kind === "text-field" &&
+        event.kind === "down" &&
+        event.key === "Enter" &&
+        !event.composing &&
+        !event.repeat
+      )
+        this.#commitChangedValue();
+    });
+  }
+
+  #commitChangedValue(): void {
+    const value = this.getValue();
+    if (!this.#editedSinceCommit || this.#commitBaseline === null || value === this.#commitBaseline)
+      return;
+    this.#commitBaseline = value;
+    this.#editedSinceCommit = false;
+    for (const handler of this.#commitHandlers) handler(value);
+    // A commit callback may normalize the field's value synchronously.
+    this.#commitBaseline = this.getValue();
   }
 
   /**
@@ -192,6 +231,7 @@ export class TextControl extends Widget {
   /** Replaces the characters from start up to end with value, as an edit the user can undo. */
   editValue(value: string, start: number, end = start): this {
     this.value(value).setSelectionRange(start, end);
+    this.#editedSinceCommit = true;
     for (const handler of this.#inputHandlers) handler(value);
     return this;
   }
@@ -235,12 +275,10 @@ export class TextControl extends Widget {
     });
   }
 
-  /** Commit a native editing gesture (`change`), distinct from live input. */
+  /** A changed value was committed by Enter (single line) or focus loss. */
   onCommit(handler: (value: string) => void): this {
-    return this.onChangeEvent((event) => {
-      this.control({ value: event.value });
-      handler(event.value);
-    });
+    this.#commitHandlers.push(handler);
+    return this;
   }
 
   /** The field lost the focus: its text. */

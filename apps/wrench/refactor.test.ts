@@ -1,5 +1,5 @@
 // Wrench's rename engine over a real project store: the designer's renames
-// (the (Name) row, a menu item, a module) and a Code tab's F2 go through one
+// (the (Name) row, a command, a module) and a Code tab's F2 go through one
 // engine, every reference follows, and ONE undo restores all of it — solo and
 // between two peers of a YoreLink session.
 

@@ -674,7 +674,7 @@ evaluate(() => {
   localStorage["yore.print.hold"] = "1";
 });
 await start("address-book.wrench");
-async function titleMenuItem(label) {
+async function paletteCommand(label) {
   // The title opens the window's Command Palette; typing the row's label
   // finds it (the form's File ▸ commands are searchable as "File ▸ Print …"), Enter runs it.
   ab("click", '.yore-window[label="Address Book"] .yore-title');
@@ -685,7 +685,7 @@ async function titleMenuItem(label) {
   await sleep(200);
 }
 for (const label of ["Print Directory", "Print Contact"]) {
-  await titleMenuItem(label);
+  await paletteCommand(label);
   assert.equal(
     evaluate(() => window.yorePrint?.held()),
     true,

@@ -1,8 +1,8 @@
 import { MeshView } from "../../sdk/gui/mesh.ts";
 // Wrench IDE body — the toolkit tree for ONE project window: a main toolbar
 // (Run, Project Preferences, Make App and a search field that is
-// also the command palette; no menubar — the window's titlebar document menu
-// is Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
+// also the command palette; no menubar — the title palette holds every
+// command), a DockLayout with the Toolbox and Outline (left), the
 // Project Explorer and Properties (right) and the
 // Output / Immediate / Watches / Locals / Call Stack group (bottom) around a
 // DocumentLayout well: a `Form1 [Design]` tab per open form (a DesignSurface
@@ -13,7 +13,7 @@ import { MeshView } from "../../sdk/gui/mesh.ts";
 // code pane is bound to its own form or module. While a Run is live the
 // designers are read-only and say so. Format and edit commands come from one
 // table (format.ts) whether they are reached from a toolbar, the designer's
-// right-click menu, or the document menu.
+// right-click menu, or the title palette.
 // The debugger (F18): breakpoints in every Code tab, Break / Step / Run To
 // Cursor / Set Next Statement / Quick Watch as toolbar buttons, keys and
 // document-menu rows, and the Locals and Call Stack panels, all acting on
@@ -572,8 +572,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     store.pointerTool();
   });
   // Focus decides which undo a command drives: in the Code tab, the code
-  // editor's own history; in the designer, the model's. The document menu
-  // reads the same object (wired in index.ts); it must not call the model
+  // editor's own history; in the designer, the model's. The window's Undo
+  // and Redo read the same object (wired in index.ts); it must not call the model
   // history directly or a Code-tab Undo rewinds a hidden design change.
   const codeActive = () => parseTabId(project.activeTab.get() ?? "")?.kind === "code";
   let history!: ReadSignal<CodeHistory>;
@@ -3502,7 +3502,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   // ── Find All References and Rename Symbol ──────────────────────────────
   // Every rename in the project — F2 in a Code tab, the (Name) row, the
-  // Outline's and Explorer's F2, a menu item's Name — goes through one engine
+  // Outline's and Explorer's F2, a command's or popup's Name — goes through one engine
   // (refactor.ts). Its pieces land in each file's own history, linked, so
   // one undo from any tab restores all of them (the window history below).
   const linked = createLinkedSteps({
@@ -3861,7 +3861,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     ]);
   // The window's history: the Code tab in front has its editor's (named
   // typing steps, or the session's per-peer undo); otherwise the active
-  // form's model history. The document menu, the History panel and the
+  // form's model history. Undo and Redo, the History panel and the
   // toolbar all read this one object — never the model's directly, or a
   // Code-tab Undo would rewind a hidden design change.
   history = computed<CodeHistory>(() => {
@@ -4963,7 +4963,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // place at the end, shrinking towards minW before buttons overflow.
   window.addToolbarItem(new ToolbarItem("wrench.search", "Search").icon("search").content(search));
 
-  // ── Menus: the Format submenu (right-click + document menu), the Order
+  // ── Menus: the Format submenu (right-click + title palette), the Order
   // and Edit rows, and the designer's right-click menu. Built on open, so
   // enablement is current. ──────────────────────────────────────────────────
   function formatRows(group: FormatGroup, long = false): Menu[] {
@@ -5103,7 +5103,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     icon: "archive",
     enabled: computed(() => hasRunTargets.get() && !(running.get() || opts.isPeer)),
   });
-  // The document menu has no Save row once the project has a file.
+  // The document commands have no Save once the project has a file.
   declare("save", "Save Now", "Project", { icon: "save" });
   declare("print", "Print…", "Project", { icon: "printer" });
   declare("print-setup", "Print Setup…", "Project", { run: () => opts.onPrintSetup() });

@@ -110,7 +110,7 @@ export const DOCUMENT_STEP_MS = 1000;
 /** The document's Undo history: every `set` is a step, named by its label. */
 export type DocumentHistory = ReturnType<typeof createHistory<JsonValue>>;
 
-/** The document menu's Revert to ▸ policy for one document (the shape
+/** The Revert to ▸ (doc.revert) policy for one document (the shape
  *  `setWindowRevert` takes). */
 export interface DocumentRevert {
   enabled(): boolean;
@@ -118,7 +118,7 @@ export interface DocumentRevert {
   apply(): Promise<void>;
 }
 
-/** What the embedder does when the program (or the document menu) asks to
+/** What the embedder does when the program (or YoreLink…) asks to
  *  share, stop sharing, or show the share sheet: host the session and show
  *  its invite. It calls `attachSession` with the session it made. */
 export interface DocumentShareHooks {
@@ -483,7 +483,7 @@ export interface DocumentExportDeps {
 
 /**
  * The payload of exporting the document's `value` as `format` (the
- * document menu's Export ▸ row): the program's `Exports.<format>(value)`,
+ * Export ▸ command's rows): the program's `Exports.<format>(value)`,
  * which answers text. A text document is its own plain text and Markdown;
  * a PDF lays out `Exports.pdf`'s text, else `Exports.txt`'s, else a text
  * document's own (`exportNeedsMethod` in project-model.ts is the same rule,

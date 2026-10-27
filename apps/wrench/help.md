@@ -1146,7 +1146,7 @@ wherever the form puts it:
   its own rows at the top, ahead of the system's Toolbar and Window
   commands. Typing searches every command of the form, in submenus too.
 - **the toolbar slot**: the strip under the titlebar, drawn only while it
-  holds a command. It is the same strip every pc app has, so the user can
+  holds a command. It is the same strip every Yore app has, so the user can
   right-click it to hide it, show labels, or **Customize Toolbar…**.
 - **popup menus** you design and pop up in code.
 - **keys**: a command with a **Shortcut** runs from its key while the

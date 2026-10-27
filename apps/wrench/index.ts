@@ -406,7 +406,7 @@ export function create() {
     // desktop New entry both start empty and the manifest stays import-light.
     draftBody: { ...WRENCH_RECORD, body: "" },
     open: (p: string) => openProject(p),
-    // The document menu's New… is the New Project dialog, a sheet here.
+    // The document's New… (doc.new) is the New Project dialog, a sheet here.
     newDocument: (win: WinHandle) => void newProjectFromDialog(win),
   };
 
@@ -1202,7 +1202,7 @@ export function create() {
     return openProject(target);
   }
 
-  /** New Project… from the document menu. */
+  /** New Project… from the document's New… command. */
   async function newProjectFromDialog(parent: WinHandle | null): Promise<void> {
     const result = await askNewProject(parent);
     if (result.action === "help") void openHelp();
@@ -1603,14 +1603,14 @@ export function create() {
       // change reaches a running program only when this peer applies it.
       if (entry.run && !info.remote) scheduleApply(entry);
     });
-    // Document menu Undo/Redo and the History panel. The Code tab in front
+    // The window's Undo/Redo and the History panel. The Code tab in front
     // owns its editor's history; the designer the active form's model
     // history. The view reports each swap (onWindowHistory); this installs
     // the one it has now.
     setWindowHistory(entry.win, entry.view.history.get());
-    // History is a dock panel here: the document menu shows it in place.
+    // History is a dock panel here: doc.history shows it in place.
     setDocumentHistoryHost(entry.win, () => void entry.view.dock.show("history"));
-    // Document menu "Revert to ▸" / the History panel's Restore (VFS version
+    // "Revert to ▸" (doc.revert) / the History panel's Restore (VFS version
     // history): the chrome has recorded the step; reload through the same
     // parse path as an open and take it as that step's change. Off while
     // running (the forms are locked) and while shared (a whole-project
@@ -1750,7 +1750,7 @@ export function create() {
     entry.shareInfo.open();
   }
 
-  /** Join a session: a fresh window with no file and no document menu, read
+  /** Join a session: a fresh window with no file and no doc.* commands, read
    *  only until the host is verified. */
   async function mountPeerWindow(descriptor: {
     roomId: string;

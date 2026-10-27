@@ -38,7 +38,7 @@ Drag a panel header or tab to dock it on another edge or combine it with
 another panel as tabs. Drag outside the window to float it. Right-click
 its header for **Float**, **Auto Hide**, or **Close**. Your arrangement is
 remembered; **Reset Layout** in the Panels or View menu restores the defaults.
-The document menu's **History** command opens the dockable History panel.
+**History** in the title palette opens the dockable History panel.
 
 ## Code navigation
 

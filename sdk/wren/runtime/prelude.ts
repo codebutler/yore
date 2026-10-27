@@ -1468,7 +1468,7 @@ export interface VerbMethod {
 
 /** The static methods of every `class <className>` (`Verbs`, or a document
  *  app's `Exports`) in the project's forms and modules: what
- *  `Apps.tell(app, verb, args)` and the document menu's Export can reach. */
+ *  `Apps.tell(app, verb, args)` and the document's Export ▸ can reach. */
 export function verbMethods(
   units: readonly { readonly code: string }[],
   className = "Verbs",

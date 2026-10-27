@@ -706,7 +706,7 @@ export function projectPropertiesBody(
       docContent.set(value);
       setDoc({ content: value === "json" ? "json" : "text" });
     });
-  // The document menu's Export ▸ rows: the program's Exports.<format>(value)
+  // The Export ▸ rows (doc.export): the program's Exports.<format>(value)
   // answers each (a text document is its own text, Markdown and PDF).
   const EXPORT_LABELS: Record<(typeof EXPORT_FORMATS)[number], string> = {
     pdf: "PDF",
@@ -733,7 +733,7 @@ export function projectPropertiesBody(
           }),
       ),
     );
-  // The document menu's YoreLink… row: a document shared live (G7.3).
+  // The YoreLink… command: a document shared live (G7.3).
   const docShare = new Checkbox(
     "Share documents live: YoreLink… in the title palette, and this.document.share()",
     current.app.document?.share ?? false,
@@ -762,7 +762,7 @@ export function projectPropertiesBody(
       row("Export", docExports),
       row("YoreLink", docShare),
       note(
-        "Each format is a row of the document menu's Export. A class Exports answers it: static html(value) returns the file's text. A text document is its own plain text, Markdown and PDF.",
+        "Each format is a row of Export ▸ in the title palette. A class Exports answers it: static html(value) returns the file's text. A text document is its own plain text, Markdown and PDF.",
       ),
       note(
         "A shared document's invite opens with the app's URL scheme (Manifest ▸ URL scheme). Everyone who opens it gets a window of the document form; theirs is read only until you are connected.",

@@ -546,8 +546,8 @@ applied by the service.
   converts). Scribe and Slide apply their one unit; Wrench's engine
   (`apps/wrench/refactor.ts`) applies every file plus the designer's half
   and is the ONLY rename path in a project — (Name), the Outline's and
-  Explorer's F2 and a menu item's Name (Text edits that carry the name
-  along included) go through it via `ProjectStore.setRenameEngine`.
+  Explorer's F2 and a command's or popup's Name (Text edits that carry
+  the name along included) go through it via `ProjectStore.setRenameEngine`.
 - **One undo across files:** `sdk/lib/history/linked.ts` links the step each
   history got; `wrap(h)` moves the group from the window's Undo/History
   panel, and every member is subscribed, so a code editor's own ⌘Z (which
@@ -957,7 +957,8 @@ is the runner's handle on the suites it registered.
 
 **Descriptors below the generator.** The DSL the generated files use lives
 in `sdk/wren/bindings/`. Nothing authors descriptors by hand any more:
-Wrench's controls, forms and menus are the generated toolkit classes, and
+Wrench's controls, forms, commands and popups are the generated toolkit
+classes, and
 Help documents them in the API Reference (there is no Wrench Object Model
 section).
 
@@ -996,7 +997,7 @@ Wren members emitted verbatim into its class (constructors a class builds
 itself, operators, helpers). Bodies rely on the storage emit-wren.ts
 documents: a class's `_id`, a value's `toMap_`/`setMap_(m)`.
 
-**Embedder-owned classes** (Wrench's controls, forms, menu items):
+**Embedder-owned classes** (Wrench's controls and forms):
 `listeners: "vm"` keeps the on<Event> blocks in the VM (the fragment's
 `on_(event, fn)`; the embedder runs them in its own order), `idGetter: false`
 lets the fragment's `id_` run a preamble before every host member (a control

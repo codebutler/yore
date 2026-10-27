@@ -54,7 +54,7 @@ test("Mail declares its five commands, an empty title list and the old toolbar a
     ["mail.compose", "New Message", "pen-square", ["mod+n"]],
     ["mail.reply", "Reply", "undo", ["mod+r"]],
     ["mail.forward", "Forward", "forward", []],
-    ["mail.delete", "Delete", "delete", ["delete"]],
+    ["mail.delete", "Delete", "delete", ["delete", "backspace"]],
     ["mail.view-signature", "View Signature", "lock", []],
   ];
   for (const [id, label, icon, chords] of spec) {
@@ -120,6 +120,19 @@ test("Delete typed into a text field is text, not a command", () => {
   expect(calls).toEqual([]);
   // The same key from the message list (not text) deletes.
   press(renderer, view.root.id, "Delete");
+  expect(calls).toEqual(["delete"]);
+  view.dispose();
+});
+
+test("Backspace (the Mac delete key) deletes too, and stays text in a field", () => {
+  const calls: string[] = [];
+  const { renderer, view } = build(calls);
+  const input = new Input();
+  view.root.child(input);
+  view.setSelected("a");
+  press(renderer, input.id, "Backspace", {}, true);
+  expect(calls).toEqual([]);
+  press(renderer, view.root.id, "Backspace");
   expect(calls).toEqual(["delete"]);
   view.dispose();
 });

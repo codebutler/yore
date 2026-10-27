@@ -84,28 +84,32 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     .tooltip("Compose new message")
     .shortcut("mod+n")
     .onRun(() => opts.onCompose());
-  const messageCommands: Array<[string, string, string, string, string | null, () => void]> = [
-    ["mail.reply", "Reply", "undo", "Reply", "mod+r", opts.onReply],
-    ["mail.forward", "Forward", "forward", "Forward", null, opts.onForward],
-    ["mail.delete", "Delete", "delete", "Delete", "delete", opts.onDelete],
+  // Delete answers Backspace too: the Mac key labelled delete reports
+  // Backspace (Burst, Groove and Brush bind both). It is a plain-key command,
+  // so it also runs from the folder rail; it moves the selected message to
+  // the Trash, which is recoverable.
+  const messageCommands: Array<[string, string, string, string, string[], () => void]> = [
+    ["mail.reply", "Reply", "undo", "Reply", ["mod+r"], opts.onReply],
+    ["mail.forward", "Forward", "forward", "Forward", [], opts.onForward],
+    ["mail.delete", "Delete", "delete", "Delete", ["delete", "backspace"], opts.onDelete],
     [
       "mail.view-signature",
       "View Signature",
       "lock",
       "View Signature",
-      null,
+      [],
       opts.onInspectSignature,
     ],
   ];
   window.addCommand(compose);
-  for (const [id, label, icon, tip, chord, run] of messageCommands) {
+  for (const [id, label, icon, tip, chords, run] of messageCommands) {
     const command = new Command(id, label)
       .icon(icon)
       .group("Message")
       .tooltip(tip)
       .bindEnabled(hasSelection)
       .onRun(() => run());
-    if (chord) command.shortcut(chord);
+    if (chords.length) command.shortcut(chords[0]!, ...chords.slice(1));
     window.addCommand(command);
   }
   window.titleCommands([]);

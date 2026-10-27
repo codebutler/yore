@@ -2473,7 +2473,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       this.#inputScope.claimDelivery("direct");
     }
     const eventSink = this.#charged("event", (event: WidgetEvent): WidgetEventResponse => {
-      if (event.type !== "pointer") return this.#dispatch(event);
+      if (event.type !== "pointer") {
+        const response = this.#dispatch(event);
+        // A scroll handler may replace a virtual window. The renderer can
+        // paint in this same turn, so retire old rows before returning.
+        if (event.type === "scroll" && !this.#stopped) this.flush();
+        return response;
+      }
       const response = this.#dispatch(event);
       return this.#stopped ? response : strongerEventResponse(response, this.#drags.pointer(event));
     });

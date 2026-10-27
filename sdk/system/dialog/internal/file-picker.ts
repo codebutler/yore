@@ -433,17 +433,24 @@ export async function pickPath({
   if (description) wrap.child(new tk.Text().text(description).flexNone().padX(8).padY(4));
   if (fileAccept) wrap.child(new tk.Text().text(`File types: ${fileAccept}`).padX(8).padY(4));
 
-  // Arrow keys navigate tiles in the listing (icon mode). Pushed onto
+  // Navigation and prefix keys navigate tiles in the listing. Pushed onto
   // the keyboard broker BEFORE customDialog opens, so the dialog's own
   // handler (Enter=confirm / Escape=cancel) sits above us and wins those
   // keys; we only claim the arrows it leaves unhandled.
   const keyNavHandler = (e: KeySample) => {
     if (isTextInput(e)) return false;
     if (
-      e.key !== "ArrowUp" &&
-      e.key !== "ArrowDown" &&
-      e.key !== "ArrowLeft" &&
-      e.key !== "ArrowRight"
+      ![
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "Home",
+        "End",
+        "PageUp",
+        "PageDown",
+      ].includes(e.key) &&
+      !(e.key.length === 1 && !e.ctrl && !e.alt && !e.meta && /\S/.test(e.key))
     )
       return false;
     return view.handleArrowKey({

@@ -932,13 +932,29 @@ The protocol and the migration landed as designed, with these findings:
   refuses access. `catalog.list()`, `lifecycle.onSuspend`,
   `storage.onLocalChange` and the system bus (`markBusUnavailable`) refuse
   instead of appearing to work.
-- **The Skia measurement found a cost the DOM one did not.** Same in-page
-  clicks, Tips on main versus in the worker, on `?renderer=skia`: the
-  worker adds ~1.7 ms median and ~4–6 ms p95 to click → update (two runs:
-  3.4/7.2–9.3 ms against 1.6–1.8/3.1 ms), outside § 8.2's budget, while
-  click → next frame p95 is equal (~23 ms) and the hop itself is 1.1 ms
-  median. Where the time goes on Skia is not measured yet; it is the first
-  task of the next migration, not an explanation.
+- **The Skia cost was attributed, and half of it fixed (#2013).** The first
+  Tips measurement on `?renderer=skia` showed the worker adding ~1.7 ms
+  median and ~4–6 ms p95 to click → update. A per-click trace and a CPU
+  profile split it: the worker itself is idle 97% of the time and its
+  protocol costs ~1.5 ms per 40 clicks; the reply waited on main, which was
+  (a) drawing a frame that took 3.3 ms, of which 1.9 ms was three
+  non-window roots — the desktop's icon layer, the taskbar, a surface —
+  painted through the JS painter on every frame because only windows had a
+  raster cache, and (b) laying the window out synchronously inside every
+  `apply` (`#reconcileInput`), 0.3 ms of a 0.5 ms apply for a text change.
+  (a) is fixed as shared renderer policy: a non-window root is replayed from
+  a recorded SkPicture (no bounds, so a root that paints outside its layout
+  is fine) until an input it depends on changes; the frame fell from 3.3 ms
+  to 2.6. (b) was tried — skip the reconcile for a batch that cannot change
+  admission — and reverted: four Skia tests encode that layout is current
+  after `apply` (paragraph and visibility tests read it without flushing),
+  so that contract stays; the lever is a cheaper incremental layout for a
+  text change, not a skipped one. After the display list alone, load 8–13:
+  worker click → update 3.5–4.0 ms median / 6.4–9.3 p95 against main's
+  1.8–1.9 / 3.2–3.4; hop 0.8–1.9 median. With both changes in, the medians
+  had matched (2.0 against 2.1). Skia is therefore still outside § 8.2 by
+  ~2 ms at the median, frame-bound: the press schedules a frame and the
+  reply, 0.3 ms behind, waits it out when the frame runs first.
 - **Not in this cut:** the dialog, menu, tray, bus and audio proxies (§ 6),
   `catalog.list()` and `lifecycle.onSuspend` mirrors, `files.watch`, held
   defaults (§ 5.3's "held" rows — every hook is declared or async in Tips),

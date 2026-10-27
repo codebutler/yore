@@ -30,6 +30,8 @@ A music player with a library, playlists, and a built-in visualizer.
 Three toggle buttons show or hide extra panels:
 
 - **VZ** — the visualizer, an animated display driven by the audio.
+  Right-click it to pick a visualizer (Wave, Circle, Bars or MilkDrop) and
+  see the current one's options.
 - **PL** — the playlist, an ordered list of the loaded tracks. Click a row
   to play that track.
 - **SQ** — the sequencer view.
@@ -63,11 +65,11 @@ Keys, while the visualizer window has focus (the last Amp window you clicked):
 | Scroll Lock | Lock the current preset (no auto-advance) |
 | L           | Choose Preset…                           |
 
-Right-click the picture for the same commands: **Next Preset**, **Previous
-Preset**, **Hard Cut**, **Shuffle Presets**, **Lock Preset** and **Choose
-Preset…**, which lists every preset by name. Type to narrow the list, then
-pick one to load it. In the other modes, the right-click menu still picks the
-MIDI synth.
+Right-click the picture to switch visualizer, or for the same commands:
+**Next Preset**, **Previous Preset**, **Hard Cut**, **Shuffle Presets**,
+**Lock Preset** and **Choose Preset…**, which lists every preset by name.
+Type to narrow the list, then pick one to load it. Right-click the
+now-playing title to pick the MIDI synth.
 
 If your computer has no WebGL2, the panel says MilkDrop is unavailable
 instead of drawing.

@@ -463,18 +463,50 @@ test("an unavailable MilkDrop takes no keys", async () => {
   expect(h.driver.milkdropKey("l")).toBe(false);
 });
 
-test("right-click in milkdrop opens the preset menu", async () => {
+test("right-click on the Viz offers the visualizers, the current one checked", () => {
+  const h = harness(async () => fakeSession().session);
+  h.rightClick();
+  expect(h.backendMenus).toBe(0);
+  const rows = h.menus[0]!.items();
+  expect(rows.map((r) => r.getText())).toEqual(["Wave", "Circle", "Bars", "MilkDrop"]);
+  expect(rows.map((r) => r.isChecked())).toEqual([true, false, false, false]);
+});
+
+test("choosing a visualizer from the menu switches to it", async () => {
+  const fake = fakeSession();
+  let starts = 0;
+  const h = harness(async () => {
+    starts++;
+    return fake.session;
+  });
+  h.rightClick();
+  h.menus[0]!.items()[2]!.click();
+  expect(h.store.vizMode.get()).toBe("bars");
+  h.rightClick();
+  h.menus[1]!.items()[3]!.click();
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  await settle();
+  expect(starts).toBe(1);
+  h.rightClick();
+  h.menus[2]!.items()[0]!.click();
+  expect(h.store.vizMode.get()).toBe("wave");
+  expect(fake.disposed).toBe(true);
+});
+
+test("right-click in milkdrop adds the preset options", async () => {
   const fake = fakeSession();
   const h = harness(async () => fake.session);
-  h.rightClick();
-  expect(h.backendMenus).toBe(1);
-  expect(h.menus).toHaveLength(0);
   toMilkdrop(h);
   await settle();
   h.rightClick();
-  expect(h.backendMenus).toBe(1);
+  expect(h.backendMenus).toBe(0);
   const rows = h.menus[0]!.items();
   expect(rows.map((r) => (r.isSeparator() ? "-" : r.getText()))).toEqual([
+    "Wave",
+    "Circle",
+    "Bars",
+    "MilkDrop",
+    "-",
     "Next Preset",
     "Previous Preset",
     "Hard Cut",
@@ -484,7 +516,13 @@ test("right-click in milkdrop opens the preset menu", async () => {
     "-",
     "Choose Preset…",
   ]);
+  expect(rows[3]!.isChecked()).toBe(true);
   expect(rows.map((r) => r.getShortcutHint())).toEqual([
+    null,
+    null,
+    null,
+    null,
+    null,
     "Space",
     "Backspace",
     "H",
@@ -494,8 +532,8 @@ test("right-click in milkdrop opens the preset menu", async () => {
     null,
     "L",
   ]);
-  expect(rows[4]!.isChecked()).toBe(true);
-  expect(rows[5]!.isChecked()).toBe(false);
+  expect(rows[9]!.isChecked()).toBe(true);
+  expect(rows[10]!.isChecked()).toBe(false);
 });
 
 test("the frame loop rests while milkdrop has no session", async () => {

@@ -54,6 +54,12 @@ const STEP_MS = 350;
 /** How long a preset's name (or a shuffle/lock note) shows over MilkDrop. */
 const MILKDROP_LABEL_MS = 2500;
 const VIZ_CYCLE: readonly VizMode[] = ["wave", "circle", "bars", "milkdrop"];
+const VIZ_LABELS: Readonly<Record<VizMode, string>> = {
+  wave: "Wave",
+  circle: "Circle",
+  bars: "Bars",
+  milkdrop: "MilkDrop",
+};
 
 export interface AmpDriverCallbacks {
   onSeek: (sec: number) => void;
@@ -407,20 +413,19 @@ export function createAmpDriver(
     vizCanvas = canvas;
     vizWorker = canvasPainterWorker(canvas, new URL("./viz-worker.ts", import.meta.url));
     canvas.onClick(() => cycleVizMode());
-    // MilkDrop mode has its own menu here; the marquee keeps the backend menu.
-    host.onRightClick((event) => {
-      if (store.vizMode.get() === "milkdrop") {
-        openMilkdropMenu(event.x, event.y);
-        return;
-      }
-      if (store.audioMode.get()) return;
-      cb.onBackendMenu(event.x, event.y);
-    });
+    // The Viz's own menu: which visualizer, then the current one's options.
+    // The marquee and the sequencer keep the backend menu.
+    host.onRightClick((event) => openVizMenu(event.x, event.y));
   }
 
   function cycleVizMode(): void {
     const before = store.vizMode.get();
-    const next = VIZ_CYCLE[(VIZ_CYCLE.indexOf(before) + 1) % VIZ_CYCLE.length] as VizMode;
+    setVizMode(VIZ_CYCLE[(VIZ_CYCLE.indexOf(before) + 1) % VIZ_CYCLE.length] as VizMode);
+  }
+
+  function setVizMode(next: VizMode): void {
+    const before = store.vizMode.get();
+    if (next === before) return;
     store.vizMode.set(next);
     if (before === "milkdrop") leaveMilkdrop();
     clearVizForModeSwitch();
@@ -897,13 +902,25 @@ export function createAmpDriver(
     return true;
   }
 
-  function openMilkdropMenu(x: number, y: number): void {
+  function openVizMenu(x: number, y: number): void {
     const host = vizHost;
     if (!host) return;
+    const mode = store.vizMode.get();
+    const modes = VIZ_CYCLE.map((value) =>
+      new Menu(VIZ_LABELS[value])
+        .indicator("radio")
+        .checked(value === mode)
+        .onClick(() => setVizMode(value)),
+    );
+    const options = mode === "milkdrop" ? [new Menu().separator(), ...milkdropMenuItems()] : [];
+    openMenu(x, y, new Menu().replaceItems([...modes, ...options]), host);
+  }
+
+  function milkdropMenuItems(): Menu[] {
     const running = !!milkdrop?.session;
     const row = (text: string, hint: string, action: MilkdropKeyAction) =>
       new Menu(text).shortcutHint(hint).onClick(() => milkdropAction(action));
-    const menu = new Menu().replaceItems([
+    return [
       row("Next Preset", "Space", "next").enabled(running),
       row("Previous Preset", "Backspace", "previous").enabled(running),
       row("Hard Cut", "H", "hard").enabled(running),
@@ -916,8 +933,7 @@ export function createAmpDriver(
         .checked(store.milkdropLocked.get()),
       new Menu().separator(),
       row("Choose Preset…", "L", "choose").enabled(running),
-    ]);
-    openMenu(x, y, menu, host);
+    ];
   }
 
   function openPresetChooser(): void {

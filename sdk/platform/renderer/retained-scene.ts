@@ -34,6 +34,37 @@ function copyState(state: WidgetState): WidgetState {
   };
 }
 
+/** Whether a snapshot's state holds the values a node already has. Content
+ *  can carry large payloads (pixels, documents): each value must be the same
+ *  one. The other states are small plain values, compared structurally. */
+function sameState(current: WidgetState, next: WidgetState): boolean {
+  if (
+    !plainEqual(current.layout, next.layout) ||
+    !plainEqual(current.paint, next.paint) ||
+    !plainEqual(current.control, next.control) ||
+    !plainEqual(current.semantics, next.semantics) ||
+    !plainEqual(current.interactions, next.interactions)
+  )
+    return false;
+  // An `undefined` value counts as absent, as plainEqual has it.
+  const a = current.content as Readonly<Record<string, unknown>>,
+    b = next.content as Readonly<Record<string, unknown>>;
+  let count = 0;
+  for (const key in b) {
+    if (b[key] === undefined) continue;
+    count++;
+    // The scene keeps its own copy of a paper appearance (copyState).
+    if (key === "windowPaper" ? !plainEqual(a[key], b[key]) : !Object.is(a[key], b[key]))
+      return false;
+  }
+  for (const key in a) if (a[key] !== undefined) count--;
+  return count === 0;
+}
+
+function sameIds(a: readonly WidgetId[], b: readonly RenderSnapshot[]): boolean {
+  return a.length === b.length && b.every((child, index) => a[index] === child.id);
+}
+
 /** Owned semantic scene shared by layout, paint, and input. No native handles. */
 export class RetainedScene {
   readonly #nodes = new Map<WidgetId, MutableNode>();
@@ -135,7 +166,10 @@ export class RetainedScene {
       this.#nodes.set(node.id, node);
     } else {
       this.#detach(node);
-      node.state = copyState(snapshot.state);
+      // A children patch re-sends every child it keeps, unchanged or not.
+      // Keeping the state object of an unchanged one keeps everything that
+      // remembers it by identity — a layout's styles above all (#2014).
+      if (!sameState(node.state, snapshot.state)) node.state = copyState(snapshot.state);
       for (const id of node.children) {
         const child = this.#nodes.get(id);
         if (child?.parent === node.id) child.parent = null;
@@ -143,7 +177,8 @@ export class RetainedScene {
     }
     node.parent = parent;
     for (const child of snapshot.children) this.#realize(child, node.id);
-    node.children = snapshot.children.map((child) => child.id);
+    if (!sameIds(node.children, snapshot.children))
+      node.children = snapshot.children.map((child) => child.id);
     return node;
   }
 

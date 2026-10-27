@@ -102,3 +102,49 @@ test("the revision advances only when a patch changes the scene", () => {
   expect(scene.revision).toBe(revision + 3);
   scene.dispose();
 });
+
+test("a re-sent unchanged child keeps its state and children objects; a changed one does not", () => {
+  const root = new WidgetNode("column"),
+    a = new WidgetNode("row"),
+    leaf = new WidgetNode("label").content({ text: "A" }),
+    b = new WidgetNode("label").content({ text: "B" });
+  a.append(leaf);
+  root.append(a);
+  root.append(b);
+  const scene = new RetainedScene(root.snapshot());
+  const aState = scene.get(a.id).state,
+    aChildren = scene.get(a.id).children,
+    leafState = scene.get(leaf.id).state,
+    bState = scene.get(b.id).state;
+  // A children patch re-sends every child it keeps: a layout remembers
+  // styles by state identity, so an unchanged child must keep its objects.
+  const sentB = b.snapshot();
+  const changedB = {
+    ...sentB,
+    state: { ...sentB.state, content: { ...sentB.state.content, text: "B2" } },
+  };
+  scene.apply([{ type: "children", id: root.id, children: [changedB, a.snapshot()] }]);
+  expect(scene.get(root.id).children).toEqual([b.id, a.id]);
+  expect(scene.get(a.id).state).toBe(aState);
+  expect(scene.get(a.id).children).toBe(aChildren);
+  expect(scene.get(leaf.id).state).toBe(leafState);
+  expect(scene.get(b.id).state).not.toBe(bState);
+  expect(scene.get(b.id).state.content.text).toBe("B2");
+  // An undefined content value is as absent as a missing one.
+  const sentA = a.snapshot();
+  scene.apply([
+    {
+      type: "children",
+      id: root.id,
+      children: [
+        b.snapshot(),
+        {
+          ...sentA,
+          state: { ...sentA.state, content: { ...sentA.state.content, icon: undefined } },
+        },
+      ],
+    },
+  ]);
+  expect(scene.get(a.id).state).toBe(aState);
+  scene.dispose();
+});

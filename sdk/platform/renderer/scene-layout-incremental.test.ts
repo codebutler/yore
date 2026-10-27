@@ -14,7 +14,7 @@ import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { plainEqual } from "./plain-equal.ts";
 import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
 import { themePalette } from "../theme-palette.ts";
-import { percent } from "../../gui/internal/widgets/widget.ts";
+import { calculatedLength, fillLength, percent } from "../../gui/internal/widgets/widget.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
 import type { RenderSnapshot, WidgetId } from "./types.ts";
 
@@ -106,6 +106,60 @@ test("a hover restyles the hovered tile, not the tree", () => {
   }
 });
 
+test("a filter restyles what it changes, not the tiles it keeps", () => {
+  // Glyphs' search: the kernel re-sends every kept tile's snapshot with the
+  // grid's children patch and disposes the rest. The grid shrinks, so every
+  // kept tile's containing block changes, but no tile has a length that
+  // reads it (#2014).
+  const { scene, cells, scroller } = grid(2000);
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const layout = new SceneLayout();
+  const env = () => environment(state);
+  const exact = (name: string) => {
+    const fresh = new SceneLayout();
+    try {
+      fresh.flush(scene, env());
+      expect({ name, differ: differences(scene, layout, fresh) }).toEqual({ name, differ: [] });
+    } finally {
+      fresh.dispose();
+    }
+  };
+  try {
+    layout.flush(scene, env());
+    const kept = cells.filter((_, i) => i % 3 === 0);
+    scene.apply([
+      { type: "children", id: scroller.id, children: kept.map((cell) => cell.snapshot()) },
+      ...cells
+        .filter((_, i) => i % 3 !== 0)
+        .map((cell) => ({ type: "dispose" as const, id: cell.id })),
+    ]);
+    layout.flush(scene, env());
+    const filtered = layout.lastFlushStyled;
+    exact("filtered");
+    // A second filter on what is left: the same, from the other side.
+    scene.apply([
+      {
+        type: "children",
+        id: scroller.id,
+        children: kept.slice(100).map((cell) => cell.snapshot()),
+      },
+    ]);
+    layout.flush(scene, env());
+    const narrowed = layout.lastFlushStyled;
+    exact("narrowed");
+    console.log(
+      `[scene-layout-incremental] filter ${cells.length} → ${kept.length} tiles: ${filtered} styled; ` +
+        `→ ${kept.length - 100}: ${narrowed} styled`,
+    );
+    // The grid, the sidebar's neighbour it is, and the first and last kept
+    // tiles (their sibling flags), per pass.
+    expect(filtered).toBeLessThanOrEqual(8 * layout.lastFlushPasses);
+    expect(narrowed).toBeLessThanOrEqual(8 * layout.lastFlushPasses);
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("an incremental layout equals a fresh one after every kind of change", () => {
   const { scene, cells, scroller } = grid(300);
   const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
@@ -180,7 +234,21 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
       .child(new Text(`B${i}`)),
   );
   const row = new Box().flexRow().children(buttons);
-  const outer = new Box().flexCol().grow().scrollY().children([paragraph, flow, image, inner, row]);
+  // Lengths that resolve against the containing block — a calculation the
+  // layout resolves itself, a percentage and a fill Yoga resolves — inside a
+  // container whose width changes, beside one that reads nothing.
+  const sizedChildren = [
+    new Box().w(calculatedLength(percent(50), "subtract", { unit: "px", value: 10 })).h(10),
+    new Box().w(percent(30)).h(10),
+    new Box().w(fillLength()).h(percent(50)),
+    new Text("fixed").w(40),
+  ];
+  const sized = new Box().w(200).h(40).flexRow().wrap().children(sizedChildren);
+  const outer = new Box()
+    .flexCol()
+    .grow()
+    .scrollY()
+    .children([paragraph, flow, image, inner, row, sized]);
   const window = new Window({ frame: { name: "Mixed", width: 360, height: 300 } }).child(outer);
   const scene = new RetainedScene(frameOf(window).snapshot());
   const state = {
@@ -353,6 +421,37 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
       },
     ],
     [
+      "container width",
+      () => {
+        const before = scene.revision;
+        const width = scene.get(sized.id).state.layout.width;
+        const value = width?.unit === "px" ? width.value : 200;
+        scene.apply([
+          {
+            type: "layout",
+            id: sized.id,
+            changes: {
+              width: { unit: "px", value: 120 + ((value - 120 + 1 + random(140)) % 160) },
+            },
+          },
+        ]);
+        return scene.revision !== before;
+      },
+    ],
+    [
+      "filter",
+      () => {
+        // The kernel's filter: a children patch that re-sends every button it
+        // keeps (fresh snapshots of unchanged widgets) and drops the rest.
+        const before = scene.revision;
+        const kept = buttons.slice(0, 5).filter(() => random(3) > 0);
+        if (!kept.length) kept.push(buttons[random(5)]!);
+        if (rowChildren().includes(buttons[5]!.id)) kept.push(buttons[5]!);
+        scene.apply([{ type: "children", id: row.id, children: kept.map((b) => b.snapshot()) }]);
+        return scene.revision !== before;
+      },
+    ],
+    [
       "reorder",
       () => {
         const before = scene.revision;
@@ -397,14 +496,23 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     ],
   ];
   const ran = new Map<string, number>();
-  let reused = 0;
+  let reused = 0,
+    mixed = 0;
   try {
     layout.flush(scene, env());
-    for (let step = 0; step < 240; step++) {
-      // Every kind once, in order, then at random.
-      const [name, change] = kinds[step < kinds.length ? step : random(kinds.length)]!;
-      expect({ name, changed: change() }).toEqual({ name, changed: true });
-      ran.set(name, (ran.get(name) ?? 0) + 1);
+    for (let step = 0; step < 320; step++) {
+      // Every kind once, in order, then at random: one kind a flush, or two
+      // to four together (structural and style changes in one flush).
+      const count = step < kinds.length || random(3) > 0 ? 1 : 2 + random(3);
+      const names: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const [name, change] = kinds[step < kinds.length ? step : random(kinds.length)]!;
+        expect({ name, changed: change() }).toEqual({ name, changed: true });
+        ran.set(name, (ran.get(name) ?? 0) + 1);
+        names.push(name);
+      }
+      const name = names.join(" + ");
+      if (count > 1) mixed++;
       layout.flush(scene, env());
       if (layout.lastFlushStyled < scene.size) reused++;
       const fresh = new SceneLayout();
@@ -421,8 +529,9 @@ test("a window with inline runs, a float, an image and nested scrollers stays ex
     }
     for (const [name] of kinds)
       expect({ name, ran: (ran.get(name) ?? 0) >= 5 }).toEqual({ name, ran: true });
-    // Not vacuous: most steps reused most styles.
-    expect(reused).toBeGreaterThan(120);
+    // Not vacuous: most steps reused most styles, and many mixed kinds.
+    expect(reused).toBeGreaterThan(160);
+    expect(mixed).toBeGreaterThan(60);
   } finally {
     layout.dispose();
   }

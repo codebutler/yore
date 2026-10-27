@@ -7,6 +7,7 @@ import { RetainedScene, type SceneNode } from "./retained-scene.ts";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
+import { storageHost } from "../storage-host.ts";
 import {
   NO_SCROLLBAR_GUTTER,
   clientBoxRect,
@@ -208,6 +209,50 @@ const IDENTITY_PAINT_TRANSFORM: PaintTransform = Object.freeze([1, 0, 0, 1, 0, 0
  * pointer event) then costs a clean `calculate`, not a relayout of every box
  * and a re-measure of every string.
  */
+/** `localStorage["yore.skia.layoutMemoDebug"]="1"`: every flush that
+ *  restyles a node logs `[skia-layoutMemo]` with what broke each remembered
+ *  style, so a change that restyles more than it touched names the input that
+ *  did it (#2014). Off where no storage is bound (a layout worker, a test). */
+function layoutMemoDebug(): boolean {
+  try {
+    return storageHost().local.get("yore.skia.layoutMemoDebug") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a style holds a length that resolves against its containing
+ *  block: a percentage or `fill`, directly or inside a calculation. Only then
+ *  does a node's placement read the containing block's size, so a grid that
+ *  shrinks under a filter keeps its tiles' remembered styles (#2014). */
+function readsContainingBlock(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  if (Array.isArray(value)) return value.some(readsContainingBlock);
+  const unit = (value as { readonly unit?: unknown }).unit;
+  if (unit === "percent" || unit === "fill") return true;
+  for (const key in value)
+    if (readsContainingBlock((value as Record<string, unknown>)[key])) return true;
+  return false;
+}
+
+/** The first input a remembered placement read that differs now. */
+function placedMissReason(before: PlacedStyleDeps, now: PlacedStyleDeps): string {
+  for (const key of Object.keys(now) as (keyof PlacedStyleDeps)[]) {
+    if (
+      (key === "containingWidth" || key === "containingHeight") &&
+      !before.readsContaining &&
+      !now.readsContaining
+    )
+      continue;
+    const a = before[key],
+      b = now[key];
+    if (Array.isArray(a) && Array.isArray(b)) {
+      if (a.length !== b.length || a.some((value, index) => value !== b[index])) return key;
+    } else if (!Object.is(a, b)) return key;
+  }
+  return "none";
+}
+
 /** Two containing blocks of one size, as the stability check reads them. */
 function sameSize(a: Rect | undefined, b: Rect | undefined): boolean {
   if (!a || !b) return a === b;
@@ -407,6 +452,8 @@ export class SceneLayout implements LaidOutScene {
       this.#environmentKey = plainClone(environmentKey);
     }
     this.#styled = 0;
+    const misses = layoutMemoDebug() ? new Map<string, number>() : null;
+    const miss = (reason: string) => misses?.set(reason, (misses.get(reason) ?? 0) + 1);
     for (let pass = 0; pass < 8; pass++) {
       this.#passes = pass + 1;
       const styles = new Map<WidgetId, Omit<LaidOutNode, "rect" | "contentRect" | "transform">>();
@@ -462,6 +509,19 @@ export class SceneLayout implements LaidOutScene {
           sameInteraction(remembered.interaction, interaction);
         if (resolvedHit) resolved = { layout: remembered!.layout, paint: remembered!.paint };
         else {
+          if (misses)
+            miss(
+              !remembered
+                ? "resolve:new"
+                : remembered.state !== node.state
+                  ? "resolve:state"
+                  : remembered.iconChild !== iconChild
+                    ? "resolve:iconChild"
+                    : remembered.firstSibling !== firstSibling ||
+                        remembered.lastSibling !== lastSibling
+                      ? "resolve:siblings"
+                      : "resolve:interaction",
+            );
           const bareCheck =
             (node.kind === "checkbox" || node.kind === "radio") &&
             node.state.content.text === undefined;
@@ -583,8 +643,9 @@ export class SceneLayout implements LaidOutScene {
           Object.is(placed.deps.inlineHeight, previousInlineHeights.get(id)) &&
           placed.deps.barV === shown?.vertical &&
           placed.deps.barH === shown?.horizontal &&
-          Object.is(placed.deps.containingWidth, containingWidth) &&
-          Object.is(placed.deps.containingHeight, containingHeight) &&
+          (!placed.deps.readsContaining ||
+            (Object.is(placed.deps.containingWidth, containingWidth) &&
+              Object.is(placed.deps.containingHeight, containingHeight))) &&
           placed.deps.hovered === interaction?.hovered &&
           placed.deps.pressed === interaction?.pressed &&
           placed.deps.focusVisible === interaction?.focusVisible &&
@@ -637,6 +698,8 @@ export class SceneLayout implements LaidOutScene {
               inlineHeight: previousInlineHeights.get(id),
               barV: shown?.vertical,
               barH: shown?.horizontal,
+              readsContaining:
+                readsContainingBlock(resolved.layout) || readsContainingBlock(resolved.paint),
               containingWidth,
               containingHeight,
               hovered: interaction?.hovered,
@@ -647,6 +710,14 @@ export class SceneLayout implements LaidOutScene {
               imageHeight: imageSize?.height,
             }
           : null;
+        if (misses)
+          miss(
+            !placedDeps
+              ? "place:flow"
+              : !placed
+                ? "place:new"
+                : `place:${placedMissReason(placed.deps, placedDeps)}`,
+          );
         const metrics = { ...environment.metrics, containingWidth, containingHeight };
         let measureSpec: MeasureSpec | null = null;
         // DOM block boxes establish an inline formatting context when their
@@ -1457,6 +1528,11 @@ export class SceneLayout implements LaidOutScene {
       previousFloatBottoms = floatBottoms;
       previousInlineHeights = inlineHeights;
       if (stable) {
+        if (misses?.size)
+          console.info(
+            `[skia-layoutMemo] root ${scene.rootId}: ${order.length} nodes, ${this.#passes} passes, ${this.#styled} styled`,
+            Object.fromEntries([...misses].sort((a, b) => b[1] - a[1])),
+          );
         for (const id of this.#inlineCache.keys())
           if (!inlineContexts.has(id)) this.#inlineCache.delete(id);
         if (movedAny(this.#output, projected, this.#windowBodyViewportRects, viewportRects))
@@ -2173,6 +2249,9 @@ interface PlacedStyleDeps {
   readonly inlineHeight: number | undefined;
   readonly barV: boolean | undefined;
   readonly barH: boolean | undefined;
+  /** Whether its style resolves a length against the containing block:
+   *  the containing size is an input only then. */
+  readonly readsContaining: boolean;
   readonly containingWidth: number;
   readonly containingHeight: number;
   readonly hovered: boolean | undefined;

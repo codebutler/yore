@@ -2,8 +2,10 @@
 // A query matches a text when its characters appear in it in order, case
 // ignored; the score rewards what a person typing a name means: characters
 // at word starts (`gtd` → getThemeData, `NH` → newHandler), runs of
-// consecutive characters, a match at the very start, and short texts. The
-// matched characters come back so a list can mark them.
+// consecutive characters, a match at the very start, and short texts. A query
+// found whole, as one run (`dancer` in "Fractical_dancer"), ranks above every
+// scattered match however many word starts those hit. The matched characters
+// come back so a list can mark them.
 
 export interface FuzzyMatch {
   readonly score: number;
@@ -22,6 +24,30 @@ function wordStart(text: string, i: number): boolean {
   return /[0-9]/.test(ch) && !/[0-9]/.test(prev);
 }
 
+/** What a match found as one run of the text scores above any scattered
+ *  match, so a typed word always beats letters strewn across word starts. */
+const RUN_TIER = 100;
+
+/** The query as one run of the text: the occurrence at a word start, else
+ *  the first; null when the text does not contain it. */
+function runMatch(q: string, lq: string, text: string, lt: string): FuzzyMatch | null {
+  let at = -1;
+  for (let i = lt.indexOf(lq); i >= 0; i = lt.indexOf(lq, i + 1)) {
+    if (at < 0) at = i;
+    if (wordStart(text, i)) {
+      at = i;
+      break;
+    }
+  }
+  if (at < 0) return null;
+  const m = q.length;
+  let score = RUN_TIER + m * 6 - 5 - Math.min(at, 10) * 0.2;
+  if (wordStart(text, at)) score += 8;
+  if (at === 0) score += 6;
+  for (let i = 0; i < m; i++) if (text[at + i] === q[i]) score += 0.5;
+  return { score, marks: Array.from({ length: m }, (_, i) => at + i) };
+}
+
 /** How well `query` matches `text`, or null when it does not. An empty
  *  query matches everything with score 0. */
 export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
@@ -32,6 +58,10 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   if (m > n) return null;
   const lq = q.toLowerCase();
   const lt = text.toLowerCase();
+  const exact = lt === lq ? 20 : 0;
+  const run = runMatch(q, lq, text, lt);
+  // Shorter texts first among equals; an exact name wins outright.
+  if (run) return { score: run.score + exact - n * 0.05, marks: run.marks };
   // Quick reject: not a subsequence.
   for (let i = 0, j = 0; i < m; i++, j++) {
     j = lt.indexOf(lq[i]!, j);
@@ -79,9 +109,7 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
     marks.unshift(j);
     j = from[i]![j]!;
   }
-  // Shorter texts first among equals; an exact name wins outright.
-  const exact = lt === lq ? 20 : 0;
-  return { score: top + exact - n * 0.05, marks };
+  return { score: top - n * 0.05, marks };
 }
 
 /** `items` that match `query`, best first (ties keep their order), with

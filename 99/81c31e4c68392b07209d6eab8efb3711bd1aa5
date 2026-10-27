@@ -1,0 +1,48 @@
+sdk/wren/generated/gui/commands/Command.ts
+  s_6832e8f142d46c::t_743cd9cf7e2808 31-34,77-81
+docs/wren/declarations/gui/sheet.wren
+  s_6832e8f142d46c::t_80ce6e12531e78 38
+docs/wren/SIGNATURES.md
+  s_6832e8f142d46c::t_80ce6e12531e78 130,134,138,142,399,1668,1730,1738,1740,1813,1815,1894,1924,2283,2285,2316,2318,2435,2791,2793,2922,2924,3615,3619,3636,3712,3735,3741,3743,3745,3753,3755,3820,4568,4613,4615,4845,4878,5285,5647
+docs/wren/declarations/gui/commands.wren
+  s_6832e8f142d46c::t_80ce6e12531e78 27,41,53,71
+sdk/wren/bindings/signatures.ts
+  s_6832e8f142d46c::t_b063609015f483 153-155
+  s_6832e8f142d46c::t_80ce6e12531e78 152
+docs/wren/declarations/gui/toolbar-item.wren
+  s_6832e8f142d46c::t_80ce6e12531e78 27,39
+docs/wren/declarations/gui/widget-kernel.wren
+  s_6832e8f142d46c::t_80ce6e12531e78 20
+docs/wren/declarations/gui/toolkit.wren
+  s_6832e8f142d46c::t_80ce6e12531e78 628,634,2784,2806,2884-2885,3171,3235,3257,3265,3273,3303,3313,3526
+docs/wren/declarations/gui/tools.wren
+  s_6832e8f142d46c::t_80ce6e12531e78 268,425,433,1152,1264
+docs/wren/declarations/gui/lists.wren
+  s_6832e8f142d46c::t_80ce6e12531e78 273,448,472,478,697,703,988,1075
+sdk/gui/commands.ts
+  s_6832e8f142d46c::t_743cd9cf7e2808 102-112
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_6832e8f142d46c::t_80ce6e12531e78 210
+docs/wren/declarations/gui/values.wren
+  s_6832e8f142d46c::t_80ce6e12531e78 28
+docs/wren/declarations/gui/content.wren
+  s_6832e8f142d46c::t_80ce6e12531e78 910
+docs/wren/declarations/gui/pictures.wren
+  s_6832e8f142d46c::t_80ce6e12531e78 197,203,296,302
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9981c31e4c68392b07209d6eab8efb3711bd1aa5",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

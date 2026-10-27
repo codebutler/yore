@@ -209,9 +209,11 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const shadows = new Map<WindowRef, ShadowTree>();
   const shadowsByWindow = new Map<Window, ShadowTree>();
   const beforeClose = new Map<WindowRef, () => void>();
+  let lastRelayed: ShadowTree | null = null;
   let nextRef = 0;
 
   const post = (message: Unsequenced<MainMessage>): number => {
+    if (message.kind !== "events") lastRelayed?.flushPendingEvents();
     const next = ++seq;
     if (!worker) return next;
     const full = { ...message, seq: next } as MainMessage;
@@ -361,7 +363,15 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         setup: (win) => {
           fresh = true;
           const ref = ++nextRef;
-          const shadow = new ShadowTree({ window: win, ref, post: postWithRoster });
+          const shadow = new ShadowTree({
+            window: win,
+            ref,
+            post: postWithRoster,
+            beforeRelay: (tree) => {
+              if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
+              lastRelayed = tree;
+            },
+          });
           shadows.set(ref, shadow);
           shadowsByWindow.set(win, shadow);
           win.own(() => {

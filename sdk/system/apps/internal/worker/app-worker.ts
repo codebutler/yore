@@ -46,6 +46,7 @@ import type {
 } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
+import { deliverWorkerInput } from "./app-worker-input.ts";
 
 const scope = self as unknown as {
   postMessage(message: WorkerMessage): void;
@@ -400,7 +401,10 @@ function handleMessage(message: MainMessage): void {
       let response: WidgetEventResponse = { type: "ignored" };
       if (remote)
         for (const { event, route } of message.events)
-          response = remote.root.deliverEvent(event, route);
+          response = deliverWorkerInput(
+            () => remote.root.deliverEvent(event, route),
+            (error) => console.warn("[apps-worker] input handler aborted", error),
+          );
       remote?.root.flush();
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;
@@ -409,7 +413,11 @@ function handleMessage(message: MainMessage): void {
       const remote = windows.get(message.window);
       const started = wallMs();
       let response: WidgetEventResponse = { type: "ignored" };
-      if (remote) response = remote.root.deliverWindowKey(message.sample);
+      if (remote)
+        response = deliverWorkerInput(
+          () => remote.root.deliverWindowKey(message.sample),
+          (error) => console.warn("[apps-worker] window key handler aborted", error),
+        );
       remote?.root.flush();
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;

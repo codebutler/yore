@@ -56,6 +56,8 @@ export interface ShadowTreeOptions {
   readonly window: Window;
   readonly ref: WindowRef;
   readonly post: ShadowPost;
+  /** Preserve one input order across every window owned by a worker. */
+  readonly beforeRelay?: (tree: ShadowTree) => void;
 }
 
 /** The kinds whose accepted state main's controllers own (§ 4.5). */
@@ -154,6 +156,7 @@ export class ShadowTree {
   readonly window: Window;
   readonly ref: WindowRef;
   readonly #post: ShadowPost;
+  readonly #beforeRelay?: (tree: ShadowTree) => void;
   /** The worker's id → main's node (the content root maps to the real Window). */
   readonly #byWorker = new Map<WidgetId, WidgetNode>();
   /** Main's id → the worker's. */
@@ -188,6 +191,7 @@ export class ShadowTree {
     this.window = options.window;
     this.ref = options.ref;
     this.#post = options.post;
+    this.#beforeRelay = options.beforeRelay;
     this.#relay("change");
     this.#relay("input");
     this.#installWindowKey();
@@ -458,6 +462,7 @@ export class ShadowTree {
     if (workerId === undefined) return;
     const route = this.#routeFor(event.id);
     if (!route) return;
+    this.#beforeRelay?.(this);
     if (event.type === "change" || event.type === "input") this.#observeControls(false);
     this.stats.events++;
     let relayed = { ...event, id: workerId } as WidgetEvent;
@@ -491,6 +496,11 @@ export class ShadowTree {
     const events = this.#pendingEvents;
     this.#pendingEvents = [];
     this.#post({ kind: "events", window: this.ref, events });
+  }
+
+  /** Flush this window's pending batch before another window or control posts. */
+  flushPendingEvents(): void {
+    this.#postEvents();
   }
 
   /** Preserve the dispatch order across event batches and every other

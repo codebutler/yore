@@ -35,7 +35,6 @@ import {
   readEditClipboard,
   textEditsChanged,
   watchTextEdits,
-  writeEditClipboard,
 } from "../edit-operations.ts";
 
 /** A key the rich-text editor reports to its `onKeys` handler (a key-down,
@@ -161,19 +160,16 @@ export class RichTextEditor extends Widget {
         case "select-all":
           this.select({ from: 0, to: this.length() });
           break;
+        // Copy and Cut go through the renderer's own clipboard path, the one
+        // the keys take: it writes the rich clipboard (text/plain and
+        // text/html, theme colours resolved) and, for Cut, removes the
+        // selection and reports `deleteByCut` as input. A plain
+        // `selectedText()` write would lose the formatting.
         case "copy":
-          if (selection && selection.to > selection.from)
-            await writeEditClipboard(this.selectedText());
+          if (selection && selection.to > selection.from) this.format("copy");
           break;
         case "cut":
-          if (selection && selection.to > selection.from && this.#editable) {
-            const text = this.selectedText();
-            if (!(await writeEditClipboard(text)) || this.lifecycle !== "mounted") break;
-            // `replaceRanges`, not `replaceRange`: a shared editing session
-            // refuses the browser-only single-range write.
-            await this.replaceRanges([{ from: selection.from, to: selection.to }], "");
-            this.#reportCommandInput({ inputType: "deleteByCut", data: null, composing: false });
-          }
+          if (selection && selection.to > selection.from && this.#editable) this.format("cut");
           break;
         case "paste": {
           if (!selection || !this.#editable) break;

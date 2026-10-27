@@ -363,12 +363,11 @@ test("Paste as a command asks the paste policy, which can replace or refuse the 
   expect(empty).toEqual([""]);
 });
 
-// Cut and Paste run as commands (a context-menu row, the palette) write through
-// the shared-session-safe range API and report the edit as input, so the
-// program records and saves it as it does the keys' edits. Page's Cut row
-// copied without deleting (the single-range write is refused once a shared
-// session owns the document) and its Paste row was never saved.
-async function editCommand(operation: "cut" | "paste") {
+// Cut and Paste run as commands (a context-menu row, the palette). Paste
+// reports the edit as input, so the program records and saves it as it does
+// the keys' edits (its row was never saved). Copy and Cut take the renderer's
+// own clipboard path, as the keys do.
+async function editCommand(operation: "copy" | "cut" | "paste") {
   const written: string[] = [];
   const unbind = bindClipboardHost({
     readText: async () => "pasted",
@@ -394,12 +393,11 @@ async function editCommand(operation: "cut" | "paste") {
       type: "rich-text",
       result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
     });
-    if (operation === "cut")
-      renderer.commandResults.push({ type: "rich-text", result: { type: "string", value: "ta" } });
-    renderer.commandResults.push({
-      type: "rich-text",
-      result: { type: "string-task", value: Promise.resolve("receipt") },
-    });
+    if (operation === "paste")
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "string-task", value: Promise.resolve("receipt") },
+      });
     runEditOperation(editor, operation);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const actions = renderer.commands.flatMap((command) =>
@@ -411,16 +409,28 @@ async function editCommand(operation: "cut" | "paste") {
   }
 }
 
-test("Cut as a command copies the selection, removes it and reports the input", async () => {
+// Page's menu and palette Cut and Copy wrote `selectedText()` as plain text,
+// where the keys (and the renderer's format("copy")) write text/plain AND
+// text/html. The widget cannot see the clipboard formats (the renderer owns
+// them, and builds the html from the formatted selection), so the guard is the
+// route: the command asks the renderer to copy or cut, and writes nothing of
+// its own.
+test("Copy as a command takes the renderer's rich clipboard path, not a plain write", async () => {
+  const { written, inputs, actions } = await editCommand("copy");
+  expect(actions).toContainEqual({ type: "format", command: "copy" });
+  expect(actions.some((action) => action.type === "read-selected-text")).toBe(false);
+  expect(written).toEqual([]);
+  expect(inputs).toEqual([]);
+});
+
+test("Cut as a command takes the renderer's rich clipboard path, which removes the selection", async () => {
   const { written, inputs, actions } = await editCommand("cut");
-  expect(written).toEqual(["ta"]);
-  expect(actions).toContainEqual({
-    type: "replace-ranges",
-    ranges: [{ from: 2, to: 4 }],
-    text: "",
-  });
-  expect(actions.some((action) => action.type === "replace-range")).toBe(false);
-  expect(inputs).toEqual([{ inputType: "deleteByCut", data: null, composing: false }]);
+  expect(actions).toContainEqual({ type: "format", command: "cut" });
+  expect(actions.some((action) => action.type === "read-selected-text")).toBe(false);
+  // The renderer deletes the range and reports `deleteByCut` itself.
+  expect(actions.some((action) => action.type.startsWith("replace-range"))).toBe(false);
+  expect(written).toEqual([]);
+  expect(inputs).toEqual([]);
 });
 
 test("Paste as a command reports the pasted text as input", async () => {

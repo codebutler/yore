@@ -61,6 +61,8 @@ const PUBLIC_WREN = new Set(
     "runtime/controls/types",
     "runtime/controls/appearance",
     "runtime/control-preview",
+    "runtime/design-preview",
+    "runtime/design-preview-debug",
     "runtime/testing/runner",
     "runtime/testing/protocol",
     "runtime/testing/test-outline",

@@ -248,9 +248,10 @@ export const bindings: readonly ServiceBinding[] = [
           ((r) =>
             r == null
               ? undefined
-              : { ...compact(r), halo: r.halo == null ? undefined : revive(T_Color, r.halo) })(
-            a.options,
-          ),
+              : {
+                  ...compact(r),
+                  shadow: r.shadow == null ? undefined : revive(T_Color, r.shadow),
+                })(a.options),
         ),
       ),
   }),

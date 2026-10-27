@@ -217,14 +217,14 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     views.clear();
     for (const model of nextModels) {
       models.set(model.id, model);
-      // A one-pixel silhouette separates the artwork from any desktop visual.
+      // A small theme-aware shadow separates the artwork from desktop visuals.
       const glyph = new Icon(model.glyph || "px-file", {
         box: 32,
         icon: 28,
         overlay: 14,
         isAlias: model.isAlias,
         isShared: model.isShared,
-        halo: Color.button,
+        shadow: Color.button.withOpacity(0.9),
       });
       const label = new IconGridLabel(model.name)
         .maxW(88)

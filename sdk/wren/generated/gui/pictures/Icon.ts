@@ -38,7 +38,7 @@ export const Icon = defineClass("Icon", {
               isAlias: t.optional(t.bool),
               isShared: t.optional(t.bool),
               isSyncing: t.optional(t.bool),
-              halo: t.optional(t.value(Color)),
+              shadow: t.optional(t.value(Color)),
               box: t.num,
               icon: t.num,
               overlay: t.optional(t.num),

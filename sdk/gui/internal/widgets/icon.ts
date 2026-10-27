@@ -32,8 +32,8 @@ export interface IconOptions extends IconMetrics {
   readonly isAlias?: boolean;
   readonly isShared?: boolean;
   readonly isSyncing?: boolean;
-  /** Paint a thin silhouette behind the icon on busy backgrounds. */
-  readonly halo?: Color;
+  /** Paint a subtle shadow behind the icon on busy backgrounds. */
+  readonly shadow?: Color;
 }
 
 function iconName(value: string): string {
@@ -68,7 +68,7 @@ export class Icon extends Widget {
         isAlias: options?.isAlias ?? false,
         isShared: options?.isShared ?? false,
         isSyncing: options?.isSyncing ?? false,
-        halo: options?.halo ? colorPaint(options.halo) : undefined,
+        shadow: options?.shadow ? colorPaint(options.shadow) : undefined,
       };
       this.content({ glyph: this.#glyph });
     } else {

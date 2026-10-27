@@ -1186,13 +1186,19 @@ export class SkiaPainter {
               const filters = [];
               const layerPaint = new this.kit.Paint();
               try {
-                const halo =
-                  layer.role === "overlay"
-                    ? { token: "window" as const }
-                    : layer.role === "base"
-                      ? glyph.halo
-                      : null;
-                if (halo) {
+                if (layer.role === "base" && glyph.shadow) {
+                  const shadow = this.kit.ImageFilter.MakeDropShadow(
+                    GLYPH_DEFAULTS.shadowOffset,
+                    GLYPH_DEFAULTS.shadowOffset,
+                    GLYPH_DEFAULTS.shadowBlur,
+                    GLYPH_DEFAULTS.shadowBlur,
+                    this.#color(glyph.shadow, foreground),
+                    null,
+                  );
+                  filters.push(shadow);
+                  layerPaint.setImageFilter(shadow);
+                }
+                if (layer.role === "overlay") {
                   const h = GLYPH_DEFAULTS.overlayHalo;
                   for (const [dx, dy] of [
                     [h, 0],
@@ -1205,7 +1211,7 @@ export class SkiaPainter {
                       dy,
                       0,
                       0,
-                      this.#color(halo, foreground),
+                      this.#color({ token: "window" }, foreground),
                       filters.at(-1) ?? null,
                     );
                     filters.push(filter);
@@ -1262,28 +1268,18 @@ export class SkiaPainter {
               ? this.kit.ColorFilter.MakeMatrix([...BLUEPRINT_FILTERS[this.colorScheme()]])
               : null;
             if (filter) imagePaint.setColorFilter(filter);
-            const haloFilters = [];
-            const rasterHalo = rasterGlyph && node.state.content.glyph?.halo;
-            if (rasterHalo) {
-              const h = GLYPH_DEFAULTS.overlayHalo;
-              for (const [dx, dy] of [
-                [h, 0],
-                [-h, 0],
-                [0, h],
-                [0, -h],
-              ]) {
-                const shadow = this.kit.ImageFilter.MakeDropShadow(
-                  dx,
-                  dy,
-                  0,
-                  0,
-                  this.#color(rasterHalo, foreground),
-                  haloFilters.at(-1) ?? null,
-                );
-                haloFilters.push(shadow);
-              }
-              imagePaint.setImageFilter(haloFilters.at(-1)!);
-            }
+            const rasterShadow = rasterGlyph && node.state.content.glyph?.shadow;
+            const shadow = rasterShadow
+              ? this.kit.ImageFilter.MakeDropShadow(
+                  GLYPH_DEFAULTS.shadowOffset,
+                  GLYPH_DEFAULTS.shadowOffset,
+                  GLYPH_DEFAULTS.shadowBlur,
+                  GLYPH_DEFAULTS.shadowBlur,
+                  this.#color(rasterShadow, foreground),
+                  null,
+                )
+              : null;
+            if (shadow) imagePaint.setImageFilter(shadow);
             canvas.save();
             try {
               canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
@@ -1306,7 +1302,7 @@ export class SkiaPainter {
               canvas.restore();
               imagePaint.delete();
               filter?.delete();
-              for (const haloFilter of haloFilters.reverse()) haloFilter.delete();
+              shadow?.delete();
             }
           }
           // A mask paints the widget in its foreground wherever the image is

@@ -39,6 +39,7 @@ export class RetainedScene {
   readonly #nodes = new Map<WidgetId, MutableNode>();
   #disposed = false;
   #revision = 0;
+  #structureRevision = 0;
   readonly #appliedListeners = new Set<(patches: readonly RenderPatch[]) => void>();
   readonly rootId: WidgetId;
 
@@ -56,6 +57,11 @@ export class RetainedScene {
   }
   get size(): number {
     return this.#nodes.size;
+  }
+  /** Advances when a patch changes which nodes there are or who holds whom
+   *  (children, release, dispose): what a layout's box tree mirrors. */
+  get structureRevision(): number {
+    return this.#structureRevision;
   }
 
   get(id: WidgetId): SceneNode {
@@ -175,6 +181,7 @@ export class RetainedScene {
         if (patch.type === "dispose") {
           this.#forget(patch.id);
           changed = true;
+          this.#structureRevision++;
           continue;
         }
         const node = this.#nodes.get(patch.id);
@@ -182,6 +189,7 @@ export class RetainedScene {
         if (patch.type === "release") {
           this.#detach(node);
           changed = true;
+          this.#structureRevision++;
           continue;
         }
         if (patch.type === "children") {
@@ -193,6 +201,7 @@ export class RetainedScene {
           }
           this.#validate(patch.children, ancestors);
           changed = true;
+          this.#structureRevision++;
           // Detach first, without destroying nodes: later patches in this same
           // batch may move one to a different owner.
           for (const id of node.children) {

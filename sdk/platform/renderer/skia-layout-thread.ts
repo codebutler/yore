@@ -206,6 +206,11 @@ class LayoutWorker {
     }
   }
 
+  /** End this worker: its windows fall back to the main thread. */
+  end(reason: string): void {
+    this.#die(reason);
+  }
+
   #die(reason: string): void {
     if (this.#dead) return;
     this.#dead = reason;
@@ -300,6 +305,14 @@ export function attachLayoutThread(
       worker.detach(window);
     },
   };
+}
+
+/** End every layout worker now; their windows lay out on the main thread
+ *  from their next flush. A desktop's teardown, and a test's isolation
+ *  (the pool outlives any one caller). */
+export function endLayoutThreads(reason = "layout threads ended"): void {
+  // A copy: each worker leaves the pool as it ends.
+  for (const worker of pool.slice()) worker.end(reason);
 }
 
 /** How many layout workers are alive (the debug dump). */

@@ -74,3 +74,64 @@ test("observed widgets hear whether they meet the scroller's viewport, grown by 
     surface.delete();
   }
 });
+
+// A transform transition moves a box without moving its rect, and asks for no
+// scene patch per frame: the observers must still see it (#1991's
+// geometryRevision counts transforms).
+test("a transform transition that carries an observed box out of view reports it hidden", async () => {
+  const root = new Box().w(100).h(100);
+  const seen: string[] = [];
+  const box = new Box()
+    .w(20)
+    .h(20)
+    .absolute()
+    .motion(["transform"], 100, "linear")
+    .observeVisibility(
+      root,
+      0,
+      () => seen.push("show"),
+      () => seen.push("hide"),
+    );
+  root.child(box);
+  const surface = kit.MakeSurface(100, 100)!;
+  const renderer = new SkiaWidgetRenderer();
+  const clock = { time: 1000, now: () => clock.time };
+  root.mount(renderer, {
+    kit,
+    surface,
+    text: new SkiaText(kit, {}),
+    palette: themePalette("light"),
+    scale: 1,
+    clock,
+    reducedMotion: false,
+    environment: {
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 100,
+        containingWidth: 100,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    tree.flush();
+    await Promise.resolve();
+    expect(seen).toEqual(["show"]);
+    box.translate(200, 0);
+    tree.flush(); // the transition starts where the box was
+    await Promise.resolve();
+    expect(seen).toEqual(["show"]);
+    clock.time += 100;
+    tree.flush(); // the transition's end: x 200..220, outside the root
+    await Promise.resolve();
+    expect(seen).toEqual(["show", "hide"]);
+  } finally {
+    renderer.dispose?.();
+    surface.delete();
+  }
+});

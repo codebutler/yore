@@ -1,3 +1,4 @@
+import { SkiaVideos, type SkiaVideoProvider } from "./skia-video.ts";
 import type { TextMeasureScope } from "./skia-deferred-measure.ts";
 import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
@@ -123,6 +124,7 @@ import {
   validateGridAutoFillSnapshot,
 } from "./layout-contract.ts";
 import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
+import type { WidgetPaintContext } from "./widget-defaults.ts";
 import {
   ESCALATE_FLUSH_MS,
   ESCALATE_NODES,
@@ -249,6 +251,7 @@ export interface SkiaTarget {
   readonly pointerLockHost?: SkiaPointerLockHost;
   /** The host's audio transport for AudioPlayers (`createAudioMedia`). */
   readonly audioMedia?: () => AudioMedia;
+  readonly videoMedia?: SkiaVideoProvider;
   readonly editingHost?: {
     readonly keyboardPlatform?: EditorKeyboardPlatform;
     readClipboard(): string | null;
@@ -1187,6 +1190,7 @@ export class SkiaTree {
     readonly events: WidgetEventSink,
     readonly inputs: WidgetHostInputSink,
     progressStart?: number,
+    readonly videos = new SkiaVideos(),
   ) {
     this.target = target;
     const clipboard = target.editingHost;
@@ -1271,6 +1275,7 @@ export class SkiaTree {
       () => target.scale,
       (id) => {
         const image =
+          this.videos.get(this, id)?.image() ??
           this.drawingImage(id) ??
           this.canvasSurfaces.get(id)?.image() ??
           this.workerCanvases.get(id)?.image ??
@@ -1349,11 +1354,17 @@ export class SkiaTree {
     const live = new Set<WidgetId>();
     const pdfPages = new Set<WidgetId>();
     const media = new Set<WidgetId>();
+    const videos = new Set<WidgetId>();
     this.scene.walk((node) => {
       if (node.kind === "pdf-page") pdfPages.add(node.id);
       if (node.kind === "media-player") {
-        media.add(node.id);
-        this.media.sync(node.id, node.state.content);
+        if (node.state.content.mediaType === "video") {
+          videos.add(node.id);
+          this.videos.sync(this, node.id, node.state.content, this.target.videoMedia?.create);
+        } else {
+          media.add(node.id);
+          this.media.sync(node.id, node.state.content);
+        }
       }
       const source =
         node.kind === "image"
@@ -1396,6 +1407,7 @@ export class SkiaTree {
     this.#syncMasks();
     for (const id of this.pdfPages.ids()) if (!pdfPages.has(id)) this.pdfPages.forget(id);
     this.textSelection.prune();
+    this.videos.release(this, videos);
     for (const id of this.media.ids()) if (!media.has(id)) this.media.forget(id);
     for (const id of this.imageSources.keys()) {
       if (live.has(id)) continue;
@@ -1710,8 +1722,7 @@ export class SkiaTree {
     if (this.stopped || !this.scene.has(this.scene.rootId)) return;
     if (this.layout.has(this.scene.rootId)) {
       this.expandedFrame = this.layout.get(this.scene.rootId).rect;
-      this.#observeSizes();
-      this.#observeVisibility();
+      this.#observeLayout();
     }
     const pending = this.pendingTextInput;
     if (pending) {
@@ -1940,19 +1951,28 @@ export class SkiaTree {
       },
       interaction: (id) => {
         const parent = this.scene.has(id) ? this.scene.get(id).parent : null;
-        return {
-          hovered: presentationPath.has(id),
-          parentHovered: parent !== null && presentationPath.has(parent),
-          pressed:
+        const hovered = presentationPath.has(id),
+          parentHovered = parent !== null && presentationPath.has(parent),
+          pressed =
             this.pressed === id ||
             this.keyPressed === id ||
             this.checkPressed.has(id) ||
             this.sliderActive.has(id),
-          focused: this.focus === id,
-          focusVisible: this.focus === id && this.focusVisible,
-          focusWithin: focusWithin.has(id),
+          focused = this.focus === id,
+          within = focusWithin.has(id);
+        // Nearly every node is at rest: one shared value, which a layout's
+        // remembered style compares by identity (#1991).
+        if (!hovered && !parentHovered && !pressed && !focused && !within) return AT_REST;
+        return {
+          hovered,
+          parentHovered,
+          pressed,
+          focused,
+          focusVisible: focused && this.focusVisible,
+          focusWithin: within,
         };
       },
+      motionActive: () => this.widgetMotion.active,
     };
     // A collapsed (shaded) window lays out twice, expanded then presented;
     // a threaded one does both here rather than show the expanded layout
@@ -1972,8 +1992,9 @@ export class SkiaTree {
       return;
     }
     this.expandedFrame = this.layout.get(this.scene.rootId).rect;
-    this.#observeSizes();
-    this.#observeVisibility();
+    // Sizes and visibility follow geometry and the scene's watch flags: a
+    // restyle that moved nothing (a hover) has nothing new to report.
+    this.#observeLayout();
     if (!this.collapsed || expandedOnly) return;
     const body = attachedWindowBody(this, this.scene.rootId);
     if (!body) return;
@@ -1986,6 +2007,33 @@ export class SkiaTree {
         expandedWidth: this.expandedFrame.width,
       },
     });
+  }
+
+  /** The layout geometry and scene revision observers last reported on. */
+  #observedLayout: {
+    readonly layout: SceneLayout | ThreadedSceneLayout;
+    readonly geometry: number;
+    readonly scene: number;
+  } | null = null;
+
+  /** Sizes and visibility follow geometry (transforms included) and the
+   *  scene's watch flags: a restyle that moved nothing (a hover) has nothing
+   *  new to report (#1991). */
+  #observeLayout(): void {
+    const seen = this.#observedLayout;
+    if (
+      seen?.layout === this.layout &&
+      seen.geometry === this.layout.geometryRevision &&
+      seen.scene === this.scene.revision
+    )
+      return;
+    this.#observedLayout = {
+      layout: this.layout,
+      geometry: this.layout.geometryRevision,
+      scene: this.scene.revision,
+    };
+    this.#observeSizes();
+    this.#observeVisibility();
   }
 
   /** Last padding-box size reported to each widget watching its size. */
@@ -2323,6 +2371,15 @@ export class SkiaTree {
 }
 
 const modifiers: EventModifiers = { shift: false, ctrl: false, alt: false, meta: false };
+/** A widget no pointer, press or focus is on. */
+const AT_REST: WidgetPaintContext = Object.freeze({
+  hovered: false,
+  parentHovered: false,
+  pressed: false,
+  focused: false,
+  focusVisible: false,
+  focusWithin: false,
+});
 /** Kinds an assistive technology may focus without a declared focusability. */
 const ASSISTIVE_FOCUSABLE_KINDS: ReadonlySet<WidgetKind> = new Set([
   "button",
@@ -2494,6 +2551,7 @@ export class SkiaWidgetRenderer
 {
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
+  readonly #videos = new SkiaVideos();
   readonly #degradations: SkiaDegradationReporter;
   #fileDrag: SkiaFileDrag | null = null;
   /** Optional host transport. Ordinary in-desktop moves remain shared policy. */
@@ -2620,6 +2678,7 @@ export class SkiaWidgetRenderer
     requireSkiaSnapshots(
       request.type === "initial-snapshot" ? [request.root] : request.subtrees,
       request.type === "initial-snapshot" ? "initial-snapshot" : "inserted-subtree",
+      request.target.videoMedia?.available() === true,
     );
   }
 
@@ -2634,7 +2693,7 @@ export class SkiaWidgetRenderer
     events: WidgetEventSink,
     inputs: WidgetHostInputSink,
   ): SkiaTree {
-    requireSkiaSnapshots([root], "initial-snapshot");
+    requireSkiaSnapshots([root], "initial-snapshot", target.videoMedia?.available() === true);
     if (!Number.isFinite(target.scale) || target.scale <= 0)
       throw new Error("Surface scale must be positive");
     if (target.left !== undefined && !Number.isFinite(target.left))
@@ -2647,7 +2706,7 @@ export class SkiaWidgetRenderer
     validateGridAutoFillSnapshot(admittedRoot);
     if (this.#trees.has(root.id)) throw new Error("Root is already mounted");
     const progressStart = admitProgress(target, [admittedRoot]);
-    const tree = new SkiaTree(admittedRoot, target, events, inputs, progressStart);
+    const tree = new SkiaTree(admittedRoot, target, events, inputs, progressStart, this.#videos);
     tree.painter.paintMirror = (canvas, id, rect) => this.#paintMirror(tree, canvas, id, rect);
     tree.painter.vectorTextFailed = (id) =>
       this.#degradations.report([skiaPaintDegradation(id, "vector-canvas", "vector-text")]);
@@ -2664,7 +2723,11 @@ export class SkiaWidgetRenderer
   apply(tree: SkiaTree, patches: readonly RenderPatch[]): void {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const inserted = patches.flatMap((patch) => (patch.type === "children" ? patch.children : []));
-    requireSkiaSnapshots(inserted, "inserted-subtree");
+    requireSkiaSnapshots(
+      inserted,
+      "inserted-subtree",
+      tree.target.videoMedia?.available() === true,
+    );
     patches = patches.map((patch): RenderPatch => {
       if (patch.type === "children")
         return { ...patch, children: patch.children.map(copyWindowFramePaperSnapshot) };
@@ -3094,6 +3157,8 @@ export class SkiaWidgetRenderer
       budget.end(shared);
     }
     this.#deliverWorkerFrames(presented, trees);
+    for (const tree of presented)
+      for (const id of tree.presentedCanvases) tree.videos.get(tree, id)?.presented();
     return true;
   }
 
@@ -3619,7 +3684,9 @@ export class SkiaWidgetRenderer
         return result ? { type: "rich-text", result } : { type: "none" };
       }
       case "media-player": {
-        tree.media.command(command.id, command.action);
+        const video = tree.videos.get(tree, command.id);
+        if (video) video.command(command.action);
+        else tree.media.command(command.id, command.action);
         return { type: "none" };
       }
       case "terminal-surface": {
@@ -7878,6 +7945,7 @@ export class SkiaWidgetRenderer
     tree.richDrag = null;
     tree.pdfPages.dispose();
     tree.media.dispose();
+    tree.videos.release(tree, new Set());
     tree.images.dispose();
     tree.masks.dispose();
     forgetWindowPicture(tree.scene.rootId);

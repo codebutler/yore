@@ -15,6 +15,7 @@ import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { SkiaText } from "./skia-text.ts";
 import { ThreadedSceneLayout } from "./threaded-scene-layout.ts";
+import { endLayoutThreads } from "./skia-layout-thread.ts";
 import { plainEqual } from "./plain-equal.ts";
 import type { SkiaApi } from "./skia-api.ts";
 import type { WidgetId } from "./types.ts";
@@ -24,13 +25,19 @@ import type { WidgetId } from "./types.ts";
 let unbind = () => {};
 const workers: Worker[] = [];
 beforeAll(() => {
+  // Workers another test file started are still pooled: start from none, so
+  // every worker here is one this file made (and can kill).
+  endLayoutThreads();
   unbind = bindModuleWorkerFactory((url) => {
     const worker = new Worker(url, { type: "module" });
     workers.push(worker);
     return worker;
   });
 });
-afterAll(() => unbind());
+afterAll(() => {
+  endLayoutThreads();
+  unbind();
+});
 
 const kit = (await init({
   locateFile: (name) =>

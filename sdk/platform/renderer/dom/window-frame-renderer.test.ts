@@ -192,6 +192,45 @@ test("a press on the title icon gives the focus back to what had it", () => {
   expect(focused).toEqual(["field"]);
 });
 
+test("a title-icon press released off the titlebar still ends the hold", () => {
+  const focused: string[] = [];
+  const field = {
+    isConnected: true,
+    shadowRoot: null,
+    focus: () => {
+      focused.push("field");
+      doc.activeElement = field;
+    },
+  };
+  const body = { shadowRoot: null, isConnected: true, focus: () => {} };
+  const listeners = new Map<string, () => void>();
+  const doc = {
+    activeElement: field as unknown,
+    addEventListener: (type: string, listener: () => void) => void listeners.set(type, listener),
+    removeEventListener: (type: string, listener: () => void) => {
+      if (listeners.get(type) === listener) listeners.delete(type);
+    },
+  };
+  const asDoc = doc as unknown as Parameters<PressFocusKeeper["hold"]>[0];
+  const keeper = new PressFocusKeeper();
+  keeper.hold(asDoc);
+  expect([...listeners.keys()].sort()).toEqual(["pointercancel", "pointerup"]);
+  doc.activeElement = body;
+  // The release lands elsewhere on the page: the document hears it.
+  listeners.get("pointerup")!();
+  expect(focused).toEqual(["field"]);
+  expect(listeners.size).toBe(0);
+  // Nothing is held any more: a later titlebar release puts nothing back.
+  doc.activeElement = body;
+  keeper.restore(asDoc);
+  expect(focused).toEqual(["field"]);
+  // A cancelled press ends the hold as well.
+  doc.activeElement = field;
+  keeper.hold(asDoc);
+  listeners.get("pointercancel")!();
+  expect(listeners.size).toBe(0);
+});
+
 test("the frame keeps the focus across a title-icon press without cancelling its drag", async () => {
   const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
   // The icon's pointerdown is never preventDefaulted (that cancels the native

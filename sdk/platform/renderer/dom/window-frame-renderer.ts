@@ -100,6 +100,12 @@ const DOCUMENT_TITLE_MULTI_CLICK_MS = 400;
  *  has it, through open shadow roots. */
 interface FocusDocument {
   readonly activeElement: Element | null;
+  addEventListener?(type: "pointerup" | "pointercancel", listener: () => void, capture: true): void;
+  removeEventListener?(
+    type: "pointerup" | "pointercancel",
+    listener: () => void,
+    capture: true,
+  ): void;
 }
 
 /** The element that has the focus, inside shadow roots (a window body's). */
@@ -120,13 +126,28 @@ export function deepActiveElement(document: FocusDocument): Element | null {
  */
 export class PressFocusKeeper {
   #held: (Element & { focus(options?: FocusOptions): void }) | null = null;
+  #stopWatching: (() => void) | null = null;
 
   hold(document: FocusDocument): void {
+    this.#stopWatching?.();
     const active = deepActiveElement(document);
     this.#held = active && "focus" in active ? (active as HTMLElement) : null;
+    // The press may end anywhere — a release off the titlebar never reaches
+    // the titlebar's own listeners — so the document hears its end too, and
+    // a stale hold can never be put back by some later press.
+    if (!this.#held || !document.addEventListener) return;
+    const end = () => this.restore(document);
+    document.addEventListener("pointerup", end, true);
+    document.addEventListener("pointercancel", end, true);
+    this.#stopWatching = () => {
+      this.#stopWatching = null;
+      document.removeEventListener?.("pointerup", end, true);
+      document.removeEventListener?.("pointercancel", end, true);
+    };
   }
 
   restore(document: FocusDocument): void {
+    this.#stopWatching?.();
     const held = this.#held;
     this.#held = null;
     if (!held || !held.isConnected || deepActiveElement(document) === held) return;

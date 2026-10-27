@@ -1051,6 +1051,8 @@ export interface SurfaceState {
 
 export interface GlyphState {
   readonly spec: GlyphSpec | null;
+  /** Optional theme-aware silhouette behind the main picture. */
+  readonly halo?: ThemeColor;
   readonly metrics: {
     readonly box: number;
     readonly icon: number;

@@ -17,6 +17,7 @@ record IconOptions {
   isAlias as Bool or Null
   isShared as Bool or Null
   isSyncing as Bool or Null
+  halo as Color or Null
   box as Num
   icon as Num
   overlay as Num or Null

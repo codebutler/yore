@@ -217,19 +217,19 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     views.clear();
     for (const model of nextModels) {
       models.set(model.id, model);
-      // Solid theme backing keeps icons legible over pictures and live wallpapers;
-      // it blends into the button-coloured blueprint otherwise.
+      // A one-pixel silhouette separates the artwork from any desktop visual.
       const glyph = new Icon(model.glyph || "px-file", {
         box: 32,
         icon: 28,
         overlay: 14,
         isAlias: model.isAlias,
         isShared: model.isShared,
-      }).background(Color.button);
+        halo: Color.button,
+      });
       const label = new IconGridLabel(model.name)
         .maxW(88)
         .textAlign("center")
-        .background(Color.button)
+        .background(Color.button.withOpacity(0.85))
         .padX(3);
       const tile = new Box("desktop-icon")
         .absolute()

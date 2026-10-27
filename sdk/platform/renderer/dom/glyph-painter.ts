@@ -15,7 +15,7 @@ import {
 import type { GlyphState, Rect } from "../types.ts";
 import { cssColor as color } from "./css-color.ts";
 import { spinKeyframes } from "./paint-css.ts";
-import { paintIconMask } from "./icon-mask.ts";
+import { iconMaskUrl, paintIconMask } from "./icon-mask.ts";
 
 // glyph-layout's geometry is laid out on a nominal box; Skia runs it on the
 // glyph's laid-out box. A layer keeps the edge or centre it hangs from (an
@@ -38,6 +38,17 @@ const LAYER_ANCHOR = {
   inside: [0.5, GLYPH_DEFAULTS.insideTop],
   overlay: [1, 1],
 } as const;
+
+function haloFilter(halo: string, distance: number): string {
+  return [
+    [distance, 0],
+    [-distance, 0],
+    [0, distance],
+    [0, -distance],
+  ]
+    .map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${halo})`)
+    .join(" ");
+}
 
 // The inline values glyphBoxStyle last wrote, per element. An authored
 // layout value (the widget's own width, position…) is never overwritten, as
@@ -98,6 +109,11 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
       element.className = "yore-blueprint-img";
       element.style.filter = "var(--blueprint-filter)";
     }
+    if (glyph.halo)
+      element.style.filter = `${element.style.filter} ${haloFilter(
+        color(glyph.halo),
+        GLYPH_DEFAULTS.overlayHalo,
+      )}`.trim();
     Object.assign(element.style, {
       position: "absolute",
       inset: "0",
@@ -111,27 +127,37 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
     container.appendChild(element);
   }
   for (const layer of glyphIconLayers(glyph, bounds)) {
+    const name = layer.icon.replace(/^px-/, "");
+    const hasMask = iconMaskUrl(name) !== null;
     const icon = document.createElement("span");
     // The role class is a marker for probes; nothing styles it.
     const role = layer.role === "base" ? "" : ` yore-glyph-${layer.role}`;
-    icon.className = `px-icon px-${layer.icon.replace(/^px-/, "")}${role}`;
+    icon.className = `px-icon px-${name}${role}`;
     const [x, y] = LAYER_ANCHOR[layer.role];
     place(icon, layer.rect, glyph.metrics.box, x, y);
-    paintIconMask(icon, layer.icon.replace(/^px-/, ""), { display: false, align: false });
+    paintIconMask(icon, name, { display: false, align: false });
     if (layer.role !== "base") icon.style.color = color({ token: "accent", opacity: 1 });
-    if (layer.role === "overlay") {
-      // A halo in the window colour keeps the overlay legible on the base.
-      const halo = color({ token: "window" });
-      const h = GLYPH_DEFAULTS.overlayHalo;
-      icon.style.filter = [
-        [h, 0],
-        [-h, 0],
-        [0, h],
-        [0, -h],
-      ]
-        .map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${halo})`)
-        .join(" ");
+    // A CSS filter on this masked span is itself clipped by the mask. Draw
+    // shifted masks underneath so the silhouette reaches beyond the artwork.
+    if (layer.role === "base" && glyph.halo && hasMask) {
+      const distance = GLYPH_DEFAULTS.overlayHalo;
+      for (const [dx, dy] of [
+        [distance, 0],
+        [-distance, 0],
+        [0, distance],
+        [0, -distance],
+      ]) {
+        const shadow = icon.cloneNode(false) as HTMLElement;
+        shadow.className = "yore-glyph-halo";
+        shadow.style.color = color(glyph.halo);
+        shadow.style.transform = `translate(${dx}px, ${dy}px)`;
+        container.appendChild(shadow);
+      }
     }
+    if (layer.role === "base" && glyph.halo && !hasMask)
+      icon.style.filter = haloFilter(color(glyph.halo), GLYPH_DEFAULTS.overlayHalo);
+    if (layer.role === "overlay")
+      icon.style.filter = haloFilter(color({ token: "window" }), GLYPH_DEFAULTS.overlayHalo);
     container.appendChild(icon);
   }
   const badge = glyphBadge(glyph, bounds);

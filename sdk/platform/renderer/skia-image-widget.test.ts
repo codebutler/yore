@@ -300,6 +300,26 @@ test("raster Glyph uses the full slot with contain sizing and releases replaced 
   }
 });
 
+test("a raster Glyph's halo follows its pixels without replacing the image", async () => {
+  const glyph = new Icon(
+    { avatarImg: "stripes" },
+    {
+      box: 8,
+      icon: 2,
+      halo: Color.rgb(0, 0, 0),
+    },
+  );
+  const host = fixture(glyph);
+  try {
+    await host.tree.imageJobs.get(glyph.id);
+    expect(host.pixel(3, 1)).toEqual([0, 0, 0, 255]);
+    expect(host.pixel(3, 2)).toEqual([0, 255, 0, 255]);
+    expect(host.pixel(3, 0)).toEqual([255, 255, 255, 255]);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("blueprint glyph filters preserve the browser's light and dark matrices", async () => {
   for (const [scheme, expected] of [
     ["light", [103, 117, 159, 255]],

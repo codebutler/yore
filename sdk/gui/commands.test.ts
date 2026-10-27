@@ -22,6 +22,25 @@ describe("Command", () => {
     expect(log).toEqual(["go", "go"]);
   });
 
+  test("binding enabled or checked again replaces the earlier binding", () => {
+    const first = signal(true);
+    const second = signal(false);
+    const command = new Command("go", "Go").bindEnabled(first).bindChecked(first);
+    expect(command.isEnabled()).toBe(true);
+    command.bindEnabled(second).bindChecked(second);
+    expect(command.isEnabled()).toBe(false);
+    expect(command.isChecked()).toBe(false);
+    // The first signal no longer reaches the command.
+    first.set(true);
+    first.set(false);
+    first.set(true);
+    expect(command.isEnabled()).toBe(false);
+    expect(command.isChecked()).toBe(false);
+    second.set(true);
+    expect(command.isEnabled()).toBe(true);
+    expect(command.isChecked()).toBe(true);
+  });
+
   test("tooltip and hint derive from label and first chord", () => {
     const command = new Command("go", "Go");
     expect(command.getTooltip()).toBe("Go");

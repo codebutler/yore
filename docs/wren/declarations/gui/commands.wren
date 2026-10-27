@@ -128,7 +128,8 @@ class Command {
   // Whether the command can run.
   isEnabled() as Bool
 
-  // `enabled()` that follows a signal.
+  // `enabled()` that follows a signal; binding again replaces the earlier
+  // signal.
   bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Command
 
   // Marks the command on or off, as a toggle; null makes it no toggle.
@@ -140,7 +141,8 @@ class Command {
   // Whether the command is on; null when it is no toggle.
   isChecked() as Bool or Null
 
-  // `checked()` that follows a signal.
+  // `checked()` that follows a signal; binding again replaces the earlier
+  // signal.
   bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Command
 
   // Shows the checked state as a check mark ("check", the default: a toggle)

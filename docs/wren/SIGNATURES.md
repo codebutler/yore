@@ -158,11 +158,11 @@ One command an app declares once and shows on any surface.
 - `shortcutHint()` → `gui/commands.Command.shortcutHint` — `shortcutHint() as String or Null`. The first chord as display text ("Ctrl+P", "⌘P" on a Mac), or null.
 - `enabled(_)` → `gui/commands.Command.enabled` — `enabled(value as Bool)`. Lets the command run, or greys it out.
 - `isEnabled()` → `gui/commands.Command.isEnabled` — `isEnabled() as Bool`. Whether the command can run.
-- `bindEnabled(_)` (Wren) — `bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `enabled()` that follows a signal.
+- `bindEnabled(_)` (Wren) — `bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `enabled()` that follows a signal; binding again replaces the earlier signal.
 - `checked()` → `gui/commands.Command.checked` — `checked()`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `checked(_)` → `gui/commands.Command.checked` — `checked(value as Bool)`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `isChecked()` → `gui/commands.Command.isChecked` — `isChecked() as Bool or Null`. Whether the command is on; null when it is no toggle.
-- `bindChecked(_)` (Wren) — `bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `checked()` that follows a signal.
+- `bindChecked(_)` (Wren) — `bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `checked()` that follows a signal; binding again replaces the earlier signal.
 - `indicator(_)` → `gui/commands.Command.indicator` — `indicator(value as "check" or "radio")`. Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.
 - `getIndicator()` → `gui/commands.Command.getIndicator` — `getIndicator() as "check" or "radio"`. How the command shows its checked state: "check" or "radio".
 - `submenu()` → `gui/commands.Command.submenu` — `submenu()`. Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.

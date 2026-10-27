@@ -123,7 +123,7 @@ export const Command = defineClass("Command", {
     bindEnabled: method(
       { signal: t.follows(t.bool) },
       t.void,
-      "`enabled()` that follows a signal.",
+      "`enabled()` that follows a signal; binding again replaces the earlier signal.",
       { wren: "Signal.bind_(this, signal) {|v| this.enabled(v) }\nreturn this", fluent: true },
     ),
     checked: method(
@@ -140,7 +140,7 @@ export const Command = defineClass("Command", {
     bindChecked: method(
       { signal: t.follows(t.bool) },
       t.void,
-      "`checked()` that follows a signal.",
+      "`checked()` that follows a signal; binding again replaces the earlier signal.",
       { wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this", fluent: true },
     ),
     indicator: method(

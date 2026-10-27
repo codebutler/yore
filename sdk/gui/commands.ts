@@ -81,6 +81,9 @@ export class Command {
   readonly #indicator = signal<CommandIndicator>("check");
   readonly #submenu = signal<readonly Command[] | Menu | null>(null);
   readonly #handlers: ((e: CommandRunEvent) => void)[] = [];
+  // The effects that follow a bound signal; binding again replaces them.
+  #enabledBinding: Dispose | null = null;
+  #checkedBinding: Dispose | null = null;
 
   /** Makes a command named `id` that shows `label`. */
   constructor(id: string, label: string = "") {
@@ -185,9 +188,10 @@ export class Command {
     return this.#enabled.get();
   }
 
-  /** `enabled()` that follows a signal. */
+  /** `enabled()` that follows a signal; binding again replaces the earlier signal. */
   bindEnabled(value: ReadSignal<boolean>): this {
-    effect(() => this.enabled(value.get()));
+    this.#enabledBinding?.();
+    this.#enabledBinding = effect(() => this.enabled(value.get()));
     return this;
   }
 
@@ -202,9 +206,10 @@ export class Command {
     return this.#checked.get();
   }
 
-  /** `checked()` that follows a signal. */
+  /** `checked()` that follows a signal; binding again replaces the earlier signal. */
   bindChecked(value: ReadSignal<boolean | null>): this {
-    effect(() => this.checked(value.get()));
+    this.#checkedBinding?.();
+    this.#checkedBinding = effect(() => this.checked(value.get()));
     return this;
   }
 

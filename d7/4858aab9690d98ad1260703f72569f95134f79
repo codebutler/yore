@@ -1,0 +1,27 @@
+sdk/platform/renderer/paint-extent.ts
+  s_b651f3ce5be8bc::t_6ecdab2c623d5c 11,64-66,68,99-109,111
+sdk/platform/renderer/skia-damage-repaint.test.ts
+  s_b651f3ce5be8bc::t_f3cfee88ab448c 147-159
+  s_b651f3ce5be8bc::t_a45f0f969bec49 52
+sdk/platform/renderer/skia-renderer.ts
+  s_b651f3ce5be8bc::t_58f72edf428aa4 1149,1151-1153,1155,1159-1168,1189,1192,1197-1198
+  s_b651f3ce5be8bc::t_bb66875ffd8231 160,162-167,1022-1038,1040-1051,1054,1061-1066,1068-1069,1071,1150,1154,1156-1158,1190-1191,1301
+  s_b651f3ce5be8bc::t_6ecdab2c623d5c 161,1039,1052-1053,1055-1060,1067,1070,1169
+  s_b651f3ce5be8bc::t_81a8077d01cd84 1072
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d74858aab9690d98ad1260703f72569f95134f79",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

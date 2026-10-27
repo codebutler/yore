@@ -569,7 +569,8 @@ export interface WidgetRoot {
   editing(id: WidgetId, request: EditingRequest): EditingPresentation;
   selectInputLead(selected: boolean): void;
   pressAccessKey(key: string): boolean;
-  cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): void;
+  /** True when cancellation can run a focus or editor callback. */
+  cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): boolean;
   admitSubtrees(nodes: readonly WidgetNode[]): void;
   hasSnapshotAdmission(): boolean;
   updateCheckState<A extends PatchArea>(
@@ -1529,7 +1530,7 @@ export class WidgetNode {
     if (!live(this)) return false;
     const index = this.childNodes.indexOf(child);
     if (index < 0) return false;
-    (this._root ?? this._detachedRoot)?.cancelInput(child);
+    if ((this._root ?? this._detachedRoot)?.cancelInput(child)) this.#childBatch?.admitted.clear();
     // Focus-loss callbacks may synchronously remove or reparent this child.
     // Recheck the relationship before applying the original mutation.
     if (child.parent !== this) return true;
@@ -4087,7 +4088,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.#inputScope.selectLead(this, selected);
   }
 
-  cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): void {
+  cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): boolean {
     const nodes: WidgetNode[] = [];
     const visit = (current: WidgetNode): void => {
       nodes.push(current);
@@ -4095,6 +4096,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     };
     visit(node);
     const ids = new Set(nodes.map((current) => current.id));
+    let mayRunCallbacks = nodes.some((current) => this.#editors.has(current.id));
     for (const id of ids) this.#retiringInput.add(id);
     try {
       let releasedFocus: WidgetId | null = null;
@@ -4107,6 +4109,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           !isMigratedInputKind(this.#find(requested.id)?.kind),
         );
         if (requested?.root === this && ids.has(requested.id) && !preserveRequested) {
+          mayRunCallbacks = true;
           if (this.#focusRequest?.owner?.root === this && ids.has(this.#focusRequest.owner.id))
             this.#focusRequest = null;
           this.#commitFocus(this.#inputScope.focus.observe(requested, false));
@@ -4119,6 +4122,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           !isMigratedInputKind(this.#find(current.id)?.kind),
         );
         if (current?.root === this && ids.has(current.id) && !preserveCurrent) {
+          mayRunCallbacks = true;
           releasedFocus = current.id;
           this.#commitFocus(this.#inputScope.focus.observe(current, false));
         }
@@ -4159,6 +4163,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         this.#retiringInput.delete(current.id);
       }
     }
+    return mayRunCallbacks;
   }
 
   #releaseHostFocus(id: WidgetId): void {

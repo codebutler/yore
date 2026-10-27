@@ -1130,6 +1130,22 @@ describe("widget kernel", () => {
     mounted.dispose();
   });
 
+  test("replaceChildren re-admits incoming state changed by a removed child's focus callback", () => {
+    const renderer = new DomainAdmissionRecordingRenderer();
+    const incoming = new WidgetNode("button");
+    const old = new WidgetNode("button").onFocusEvent((event) => {
+      if (!event.focused) incoming.append(new WidgetNode("media-player"));
+    });
+    const parent = new WidgetNode("column").append(old);
+    const mounted = parent.mount(renderer, "destination");
+    renderer.mounts[0].inputs.observeFocus({ id: old.id, focused: true });
+
+    expect(() => parent.replaceChildren([incoming])).toThrow(SkiaCapabilityAdmissionError);
+    expect(incoming.parent).toBeNull();
+    expect(parent.childNodes).toEqual([]);
+    mounted.dispose();
+  });
+
   test("coalesces typed state by area and flushes before commands", () => {
     const renderer = new RecordingRenderer();
     const field = new WidgetNode("text-field");

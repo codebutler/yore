@@ -59,6 +59,7 @@ for (const file of files) {
   try {
     out = transform(src, {
       transforms: file.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
+      disableESTransforms: true,
       jsxImportSource: "/js/ui",
       production: true,
     }).code;

@@ -1,0 +1,279 @@
+import { expect, test } from "bun:test";
+import { bindModuleWorkerFactory } from "../make-worker.ts";
+import { SkiaTextRasterThread } from "./skia-text-raster-thread.ts";
+const input = {
+  text: "word ".repeat(1000),
+  style: { size: 14 },
+  width: 180,
+  color: [0, 0, 0, 1],
+  colors: {},
+  styled: null,
+  wrap: null,
+};
+const tile = { left: 0, top: 0, width: 180, height: 128, scale: 1 };
+function fixture(timeout = () => 1000, constructionFailures = 0) {
+  const workers: {
+    onmessage: ((event: unknown) => void) | null;
+    onerror: ((event: unknown) => void) | null;
+    onmessageerror: (() => void) | null;
+    messages: unknown[];
+    terminated: boolean;
+    postMessage(value: unknown): void;
+    terminate(): void;
+  }[] = [];
+  const unbind = bindModuleWorkerFactory(() => {
+    if (constructionFailures-- > 0) throw new Error("worker construction failed");
+    const worker = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      messages: [] as unknown[],
+      terminated: false,
+      postMessage(value: unknown) {
+        this.messages.push(value);
+      },
+      terminate() {
+        this.terminated = true;
+      },
+    };
+    workers.push(worker);
+    return worker as unknown as Worker;
+  });
+  const thread = new SkiaTextRasterThread({ faces: {}, stacks: {} }, timeout);
+  return {
+    thread,
+    workers,
+    dispose() {
+      thread.dispose();
+      unbind();
+    },
+  };
+}
+test("raster transport initializes lazily and returns pixels by request ID", async () => {
+  const f = fixture();
+  try {
+    expect(f.workers).toHaveLength(0);
+    const pending = f.thread.raster(input, tile, null);
+    expect(f.workers[0].messages[0]).toMatchObject({ type: "init" });
+    expect(f.workers[0].messages[1]).toMatchObject({ type: "raster", id: 1, input, tile });
+    const result = {
+      pixels: new Uint8Array(4),
+      width: 1,
+      height: 1,
+      metrics: {
+        width: 1,
+        height: 1,
+        baseline: 1,
+        minContentWidth: 1,
+        maxContentWidth: 1,
+        lines: 1,
+      },
+      icons: [],
+      glyphs: [],
+    };
+    f.workers[0].onmessage!({ data: { id: 1, result } });
+    expect(await pending).toEqual(result);
+  } finally {
+    f.dispose();
+  }
+});
+for (const failure of ["load", "messageerror", "timeout", "error"] as const)
+  test(`raster ${failure} retires the worker; stale events cannot kill its replacement`, async () => {
+    const f = fixture(failure === "timeout" ? () => 10 : undefined);
+    try {
+      const pending = f.thread.raster(input, tile, null);
+      const rejected = pending.catch((error: Error) => error);
+      if (failure === "load")
+        f.workers[0].onmessage!({ data: { id: 1, error: "CanvasKit load failed", fatal: true } });
+      if (failure === "messageerror") f.workers[0].onmessageerror!();
+      if (failure === "error") f.workers[0].onerror!({ message: "crashed" });
+      const error = await rejected;
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toContain(
+        failure === "load"
+          ? "CanvasKit load failed"
+          : failure === "messageerror"
+            ? "Invalid text raster message"
+            : failure === "error"
+              ? "crashed"
+              : "exceeded",
+      );
+      expect(f.workers[0].terminated).toBe(true);
+      const next = f.thread.raster(input, tile, null);
+      f.workers[0].onerror!({ message: "late" });
+      expect(f.workers[1].terminated).toBe(false);
+      f.thread.dispose();
+      await expect(next).rejects.toThrow("disposed");
+    } finally {
+      f.dispose();
+    }
+  });
+
+test("measure and paint use one worker, and drops are forwarded in order", async () => {
+  const f = fixture();
+  try {
+    const request = {
+      text: input.text,
+      style: input.style,
+      width: input.width,
+      styled: input.styled,
+      wrap: input.wrap,
+    };
+    const pending = f.thread.measure(request, input);
+    expect(f.workers[0].messages[1]).toMatchObject({ type: "measure", request, input });
+    const metrics = {
+      width: 180,
+      height: 100,
+      baseline: 14,
+      minContentWidth: 10,
+      maxContentWidth: 1000,
+      lines: 6,
+    };
+    f.workers[0].onmessage!({ data: { id: 1, result: metrics } });
+    expect(await pending).toEqual(metrics);
+    f.thread.drop(input);
+    expect(f.workers[0].messages[2]).toEqual({ type: "drop", input });
+    expect(f.workers).toHaveLength(1);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("malformed successful responses retire the worker before cache admission", async () => {
+  const f = fixture();
+  try {
+    const pending = f.thread.raster(input, tile, null);
+    const rejected = pending.catch((error: Error) => error);
+    f.workers[0].onmessage!({ data: { id: 1, result: { pixels: new Uint8Array(4) } } });
+    expect(((await rejected) as Error).message).toBe("Invalid text raster worker response");
+    expect(f.workers[0].terminated).toBe(true);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("editing geometry shares the raster worker, including null hit results and failure", async () => {
+  const f = fixture();
+  try {
+    const request = { ...input, editing: true };
+    const hit = f.thread.query(request, "hitRange", [999, 1]);
+    expect(f.workers).toHaveLength(1);
+    expect(f.workers[0].messages[1]).toMatchObject({
+      type: "editing-query",
+      id: 1,
+      calls: [{ method: "hitRange", args: [999, 1] }],
+    });
+    f.workers[0].onmessage!({ data: { id: 1, result: [null] } });
+    expect(await hit).toBeNull();
+    const caret = f.thread.query(request, "caret", [10000, -1, 0]);
+    f.workers[0].onmessage!({
+      data: { id: 2, result: [{ left: 50000, top: 0, width: 1, height: 20 }] },
+    });
+    expect(await caret).toMatchObject({ left: 50000 });
+    expect(f.workers[0].messages[2]).toMatchObject({ layoutId: 1, input: undefined });
+    const bad = f.thread.query(request, "hit", [0, 0]);
+    f.workers[0].onmessage!({ data: { id: 3 } });
+    await expect(bad).rejects.toThrow("Invalid editing geometry response");
+    expect(f.workers[0].terminated).toBe(true);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("aborting an editor query releases only that request and ignores its late failure", async () => {
+  const f = fixture();
+  try {
+    const controller = new AbortController(),
+      reason = { cancelled: true };
+    const cancelled = f.thread.query(
+      { ...input, editing: true },
+      "caret",
+      [0, 0, 0],
+      controller.signal,
+    );
+    const active = f.thread.query({ ...input, editing: true }, "hit", [0, 0]);
+    controller.abort(reason);
+    try {
+      await cancelled;
+      throw new Error("accepted cancelled geometry");
+    } catch (error) {
+      expect(error).toBe(reason);
+    }
+    f.workers[0].onmessage!({ data: { id: 1, error: "late obsolete job failure" } });
+    expect(f.workers[0].terminated).toBe(false);
+    f.workers[0].onmessage!({ data: { id: 2, result: [0] } });
+    expect(await active).toBe(0);
+    await expect(f.thread.query(input, "hit", [0, 0], controller.signal)).rejects.toBe(reason);
+    expect(f.workers[0].messages).toHaveLength(3);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("one failed editing job leaves unrelated requests alive", async () => {
+  const f = fixture();
+  try {
+    const bad = f.thread.query(input, "hit", [1, 0]);
+    const good = f.thread.query({ ...input, text: "other" }, "hit", [2, 0]);
+    f.workers[0].onmessage!({ data: { id: 1, error: "bad paragraph" } });
+    await expect(bad).rejects.toThrow("bad paragraph");
+    expect(f.workers[0].terminated).toBe(false);
+    f.workers[0].onmessage!({ data: { id: 2, result: [2] } });
+    expect(await good).toBe(2);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("cancelled unanswered jobs release their timers as well as their promises", async () => {
+  const f = fixture(() => 10),
+    controller = new AbortController();
+  try {
+    const job = f.thread.query(input, "hit", [0, 0], controller.signal);
+    controller.abort(new Error("cancelled"));
+    await expect(job).rejects.toThrow("cancelled");
+    await Bun.sleep(25);
+    expect(f.workers[0].terminated).toBe(false);
+    f.workers[0].onmessage!({ data: { id: 1, result: [0] } });
+    expect(f.workers[0].terminated).toBe(false);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("registration survives failed creation and is resent after worker replacement", async () => {
+  const f = fixture(undefined, 1);
+  try {
+    await expect(f.thread.query(input, "hit", [0, 0])).rejects.toThrow("construction failed");
+    const retry = f.thread.query(input, "hit", [0, 0]);
+    expect(f.workers[0].messages[1]).toMatchObject({ input });
+    f.workers[0].onmessage!({ data: { id: 2, result: [0] } });
+    expect(await retry).toBe(0);
+    const next = f.thread.query(input, "hit", [1, 0]);
+    expect(f.workers[0].messages[2]).toMatchObject({ input: undefined });
+    f.workers[0].onerror!({ message: "transport failed" });
+    await expect(next).rejects.toThrow("transport failed");
+    const replacement = f.thread.query(input, "hit", [2, 0]);
+    expect(f.workers[1].messages[1]).toMatchObject({ input });
+    f.workers[1].onmessage!({ data: { id: 4, result: [2] } });
+    expect(await replacement).toBe(2);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("a failed measurement does not restart the worker or reject unrelated work", async () => {
+  const f = fixture();
+  try {
+    const failed = f.thread.measure(input, input);
+    const active = f.thread.query({ ...input, text: "unrelated" }, "hit", [0, 0]);
+    f.workers[0].onmessage!({ data: { id: 1, error: "bad paragraph" } });
+    await expect(failed).rejects.toThrow("bad paragraph");
+    expect(f.workers[0].terminated).toBe(false);
+    f.workers[0].onmessage!({ data: { id: 2, result: [0] } });
+    expect(await active).toBe(0);
+    expect(f.workers).toHaveLength(1);
+  } finally {
+    f.dispose();
+  }
+});

@@ -76,3 +76,121 @@ test("shared seams retain authored padding through mutations", () => {
   b.noBorder();
   expect(a.state.layout.paddingRight).toBe(10);
 });
+
+// ── Windowing (#1994) ──────────────────────────────────────────────────────
+
+import { RecordingRenderer } from "../../widget-kernel.ts";
+import { Text } from "./text.ts";
+import { withTableUpdates } from "./table.ts";
+
+const texts = (table: Table) =>
+  table
+    .body()
+    .childNodes.map((row) => row.childNodes[0]?.state.content.text)
+    .filter((text): text is string => !!text);
+
+function fill(table: Table, count: number) {
+  withTableUpdates(table, () => {
+    for (let i = 0; i < count; i++) table.body().row().cell(`r${i}`);
+  });
+}
+
+test("a batch of rows joins the body in order when it ends (no windowing at 400 rows)", () => {
+  const table = new Table().scrollY();
+  table.head().row().headerCell("Name");
+  fill(table, 400);
+  expect(texts(table)).toHaveLength(400);
+  expect(texts(table)[399]).toBe("r399");
+  expect(table.state.layout.columnTracks).toHaveLength(1);
+});
+
+test("a table that does not scroll itself keeps every row, however many", () => {
+  const table = new Table();
+  fill(table, 1000);
+  expect(table.body().childNodes).toHaveLength(1000);
+});
+
+test("past 400 rows a scrolling table realizes only the rows near its view", () => {
+  const table = new Table().scrollY();
+  fill(table, 5000);
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  renderer.emit({ type: "resize", id: table.id, width: 300, height: 240 });
+  const body = table.body();
+  expect(texts(table)[0]).toBe("r0");
+  expect(body.childNodes.length).toBeLessThan(40);
+  expect(body.childNodes.at(-1)!.state.layout.height).toEqual({
+    unit: "px",
+    value: (5000 - texts(table).length) * 24,
+  });
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 24 * 4000, width: 300, height: 240 });
+  expect(texts(table)).toContain("r4000");
+  expect(texts(table)).not.toContain("r0");
+  expect(body.childNodes.length).toBeLessThan(40);
+  // Spacers are not grid rows: the columns still come from the cells.
+  expect(table.state.layout.columnTracks).toHaveLength(1);
+  mounted.dispose();
+});
+
+test("a held row keeps its cells, and anything else put in it, in order", () => {
+  const table = new Table().scrollY();
+  let row!: ReturnType<ReturnType<Table["body"]>["row"]>;
+  withTableUpdates(table, () => {
+    for (let i = 0; i < 1000; i++) {
+      const made = table.body().row();
+      if (i === 900) row = made;
+      made.cell(`r${i}`);
+    }
+  });
+  expect(row.parent).toBeNull();
+  row.cell("second");
+  row.child(new Text("third"));
+  row.cell("fourth");
+  expect(row.childNodes.map((node) => node.state.content.text)).toEqual([
+    "r900",
+    "second",
+    "third",
+    "fourth",
+  ]);
+});
+
+test("rows added one at a time to a windowed body join its model, not its children", () => {
+  const table = new Table().scrollY();
+  fill(table, 1000);
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  renderer.emit({ type: "resize", id: table.id, width: 300, height: 240 });
+  const before = table.body().childNodes.length;
+  const spacer = () => table.body().childNodes.at(-1)!.state.layout.height;
+  const height = spacer();
+  const extra = table.body().row();
+  extra.cell("late");
+  expect(extra.parent).toBeNull();
+  expect(table.body().childNodes).toHaveLength(before);
+  expect(spacer()).toEqual({ unit: "px", value: (height as { value: number }).value + 24 });
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 1e9, width: 300, height: 240 });
+  expect(texts(table).at(-1)).toBe("late");
+  mounted.dispose();
+});
+
+test("a row the caller removes from a windowed body stays removed after scrolling", () => {
+  const table = new Table().scrollY();
+  fill(table, 500);
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  renderer.emit({ type: "resize", id: table.id, width: 300, height: 240 });
+  const body = table.body();
+  const row = body.childNodes.find((node) => node.childNodes[0]?.state.content.text === "r5")!;
+  expect(body.remove(row)).toBe(true);
+  expect(texts(table)).not.toContain("r5");
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 1000, width: 300, height: 240 });
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 0, width: 300, height: 240 });
+  expect(texts(table)).not.toContain("r5");
+  expect(texts(table)).toContain("r4");
+  expect(texts(table)).toContain("r6");
+  // Cleared by the caller: nothing comes back.
+  body.clearChildren();
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 2000, width: 300, height: 240 });
+  expect(texts(table)).toEqual([]);
+  mounted.dispose();
+});

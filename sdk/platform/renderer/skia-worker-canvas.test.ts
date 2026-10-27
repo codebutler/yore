@@ -340,6 +340,50 @@ test("command streams commit once and get a callback only after their tree is pr
   }
 });
 
+test("a painter-capable host leases the drawing thread a surface instead of a command stream", async () => {
+  const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
+  const frames: SkiaImage[] = [];
+  const log: string[] = [];
+  let notify = () => {};
+  const host: SkiaWorkerSurfaces = {
+    painterSurfaces: true,
+    open(width, height, context, onFrame) {
+      log.push(`open ${width}x${height} ${context}`);
+      notify = onFrame;
+      return {
+        transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
+        take: () => frames.shift() ?? null,
+        close: () => void log.push("close"),
+      };
+    },
+  };
+  const current = fixture(host);
+  const mode = canvasModes(current.canvas);
+  try {
+    expect(mode.beginDrawing(4, 3)).toEqual({
+      type: "canvas-worker-transfer",
+      width: 4,
+      height: 3,
+      displayPaced: true,
+    });
+    expect(log).toEqual(["open 4x3 offscreen"]);
+    expect(current.tree.drawingCanvases.size).toBe(0);
+    // The thread commits its frame; its snapshot can arrive after.
+    mode.workerFrameCommitted();
+    current.pixel();
+    frames.push(solid([35, 140, 220, 255]));
+    notify();
+    expect(current.pixel()).toEqual([35, 140, 220, 255]);
+    await Promise.resolve();
+    expect(current.due.length).toBeGreaterThan(0);
+    current.root.remove(current.canvas);
+    current.root.flush();
+    expect(log).toEqual(["open 4x3 offscreen", "close"]);
+  } finally {
+    current.dispose();
+  }
+});
+
 for (const transport of ["stream", "webgl"] as const) {
   test(`${transport} callbacks wait for the individual canvas to escape hiding and clipping`, async () => {
     const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");

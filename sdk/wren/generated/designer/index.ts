@@ -13,6 +13,7 @@ import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeEditorDesign } from "./CodeEditor.ts";
 import { ColorPickerDesign } from "./ColorPicker.ts";
 import { ColorPickerPanelDesign } from "./ColorPickerPanel.ts";
+import { ColumnBrowserDesign } from "./ColumnBrowser.ts";
 import { ConsoleDesign } from "./Console.ts";
 import { DataTableDesign } from "./DataTable.ts";
 import { DockLayoutDesign } from "./DockLayout.ts";
@@ -84,6 +85,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   CodeEditorDesign,
   ColorPickerDesign,
   ColorPickerPanelDesign,
+  ColumnBrowserDesign,
   ConsoleDesign,
   DataTableDesign,
   DockLayoutDesign,

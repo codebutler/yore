@@ -509,6 +509,7 @@ describe("F3 controls", () => {
       "spacer1",
       "splitView1",
       "tabbedPane1",
+      "columnBrowser1",
       "dataTable1",
       "iconGrid1",
       "propertyGrid1",
@@ -623,6 +624,7 @@ describe("presentation", () => {
       "Spacer",
       "SplitView",
       "TabbedPane",
+      "ColumnBrowser",
       "DataTable",
       "IconGrid",
       "PropertyGrid",
@@ -691,6 +693,7 @@ describe("presentation", () => {
       Slide: "PlayLink",
       TerminalSurface: "Data",
       Repeater: "SelectionChange",
+      ColumnBrowser: "ItemPress",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

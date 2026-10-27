@@ -10,6 +10,7 @@
 
 import type * as Surfaces from "./canvaskit-surface.ts";
 import { registerSurface, unregisterSurface } from "./surfaces.ts";
+import { workerFramePublisher } from "../worker-frame-publisher.ts";
 import type { SurfaceRequest, DrawingPicture } from "./thread.ts";
 import type { PixelsSpec } from "./surfaces.ts";
 
@@ -66,6 +67,7 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
               ...(data.software ? { software: true } : {}),
             },
             (value) => events.picture(data.surface, value),
+            data.canvas ? workerFramePublisher(data, "canvas", data.canvas) : null,
           );
         else if (data.op === "resize") s.resizeSurface(data.surface, data.size);
         else if (data.op === "appearance") s.setSurfaceAppearance(data.surface, data.appearance);

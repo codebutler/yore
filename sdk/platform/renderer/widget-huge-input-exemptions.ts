@@ -11,28 +11,6 @@ export interface HugeInputExemption {
   readonly reviewBy: string;
 }
 export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
-  ...[
-    "ColumnBrowser",
-    "IconGrid",
-    "Repeater",
-    "DockLayout",
-    "Segmented",
-    "Sidebar",
-    "TabbedPane",
-    "DocumentTabs",
-    "PropertyGrid",
-    "ToolPalette",
-  ].map(
-    (widget): HugeInputExemption => ({
-      widget,
-      cases: ["rows"],
-      budget: "nodes",
-      issue: 1994,
-      reason:
-        "Eager collection realization crosses the 256-node budget (384 for DockLayout) before mounting; the watchdog stops construction before 100K rows exhaust CI.",
-      reviewBy: "2026-11-26",
-    }),
-  ),
   {
     widget: "RichTextEditor",
     cases: ["line", "text"],

@@ -13,6 +13,7 @@ import { Button, setButtonRecipe } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { tabStripRecipe } from "./tab.ts";
 import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
+import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
 
 /** How a segmented control is drawn: filter buttons on a flat bar ("tabs",
@@ -141,6 +142,7 @@ export class Segmented<T extends string = string> extends Widget {
     this.#compact = opts.compact ?? false;
     const given =
       options ?? (variant === "icons" ? (LIST_AND_ICONS as readonly SegmentedOption<T>[]) : []);
+    structuralLimit("Segmented", given.length, 128);
     this.#current = signal<T>((given[0]?.value ?? "") as T);
     this.#look(given);
   }
@@ -186,6 +188,7 @@ export class Segmented<T extends string = string> extends Widget {
 
   /** Builds the current variant's look over `options`. */
   #look(options: readonly SegmentedOption<T>[]): void {
+    structuralLimit("Segmented", options.length, 128);
     const variant = this.#variant;
     if (variant === "strip" || variant === "subtle") {
       this.semantics({ role: "tablist" });
@@ -229,6 +232,7 @@ export class Segmented<T extends string = string> extends Widget {
   }
 
   #build(options: readonly SegmentedOption<T>[]): void {
+    structuralLimit("Segmented", options.length, 128);
     const current = this.#current;
     for (const button of this.#buttons) button.dispose();
     this.#options = options;

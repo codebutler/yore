@@ -213,11 +213,24 @@ export async function showDocumentDialog(
     },
   });
   panes.set("existing", new Box().flexCol().grow().minH(0).child(browse.root));
-  // The picker's arrow keys, only while Existing is in front. Pushed before
+  // The picker's navigation and prefix keys, only while Existing is in front. Pushed before
   // the dialog opens, so its Enter/Escape handler sits above and wins those.
   const offKeyNav = pushHandler("document-dialog-nav", (e: KeySample) => {
     if (tab.get() !== "existing" || isTextInput(e)) return false;
-    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return false;
+    if (
+      ![
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "Home",
+        "End",
+        "PageUp",
+        "PageDown",
+      ].includes(e.key) &&
+      !(e.key.length === 1 && !e.ctrl && !e.alt && !e.meta && /\S/.test(e.key))
+    )
+      return false;
     return browse.handleArrowKey({
       key: e.key,
       shiftKey: e.shift,

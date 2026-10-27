@@ -114,6 +114,7 @@ export interface AppWorkerStats {
    *  ms: the part of a hop spent waiting for main (a frame being drawn, a
    *  long task), as against `apply`. The last `SAMPLE_HISTORY`. */
   readonly queueWaits: number[];
+  readonly workerFlushes: number[];
   /** Flag-gated cross-thread input phases, on one wall clock. */
   readonly inputTraces: Array<
     InputRoundTrace & { receivedAt: number; applyStart: number; applyEnd: number }
@@ -225,6 +226,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     hops: [],
     eventHops: [],
     queueWaits: [],
+    workerFlushes: [],
     inputTraces: [],
     worstApplyMs: 0,
     applyMs: 0,
@@ -705,6 +707,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         );
         return;
       case "ack": {
+        if (message.flushMs !== undefined) sample(stats.workerFlushes, message.flushMs);
         const sent = sentEvents.get(message.handled);
         if (sent !== undefined) {
           sentEvents.delete(message.handled);

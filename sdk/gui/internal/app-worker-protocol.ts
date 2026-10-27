@@ -245,6 +245,8 @@ export type WorkerMessage =
       readonly kind: "ack";
       readonly handled: number;
       readonly ran: readonly [number, number];
+      /** Worker time in root.flush plus optional mailbox publication. */
+      readonly flushMs?: number;
       readonly response?: WidgetEventResponse;
     }
   /** The answer to a `ping`, sent from the message handler itself. */

@@ -498,6 +498,7 @@ function handleMessage(message: MainMessage): void {
       currentInputRound = message.seq;
       currentFastWindow = message.window;
       currentFastMessages = [];
+      let flushStarted = wallMs();
       try {
         if (remote)
           for (const { event, route } of message.events)
@@ -505,13 +506,20 @@ function handleMessage(message: MainMessage): void {
               () => remote.root.deliverEvent(event, route),
               (error) => console.warn("[apps-worker] input handler aborted", error),
             );
+        flushStarted = wallMs();
         remote?.root.flush();
       } finally {
         currentTrace = null;
         currentInputRound = null;
       }
       publishCompletedInputRound(message.seq, message.window);
-      post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
+      post({
+        kind: "ack",
+        handled: message.seq,
+        ran: [started, wallMs()],
+        response,
+        flushMs: wallMs() - flushStarted,
+      });
       return;
     }
     case "window-key": {
@@ -521,18 +529,26 @@ function handleMessage(message: MainMessage): void {
       currentInputRound = message.seq;
       currentFastWindow = message.window;
       currentFastMessages = [];
+      let flushStarted = wallMs();
       try {
         if (remote)
           response = deliverWorkerInput(
             () => remote.root.deliverWindowKey(message.sample),
             (error) => console.warn("[apps-worker] window key handler aborted", error),
           );
+        flushStarted = wallMs();
         remote?.root.flush();
       } finally {
         currentInputRound = null;
       }
       publishCompletedInputRound(message.seq, message.window);
-      post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
+      post({
+        kind: "ack",
+        handled: message.seq,
+        ran: [started, wallMs()],
+        response,
+        flushMs: wallMs() - flushStarted,
+      });
       return;
     }
     case "run-command": {

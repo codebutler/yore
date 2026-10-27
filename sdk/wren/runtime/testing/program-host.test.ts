@@ -296,6 +296,50 @@ class Form1 is Form {
     }
   });
 
+  test("floating surfaces the program opens are mounted in its sandbox", async () => {
+    const desktop = installSpiedDesktop();
+    try {
+      const withButton = addControl(blankProject().forms[0]!.doc, "Button", {
+        rect: { x: 10, y: 10, width: 80, height: 24 },
+        name: "go",
+      }).doc;
+      const p = wireByName(
+        replaceForm(
+          blankProject(),
+          "f_1",
+          setCode(
+            withButton,
+            `import "gui/form" for Form
+import "gui/toolkit" for Toolkit, Surface, Popover, Text, Window
+class Form1 is Form {
+  Form_Click() {
+    var anchor = Text.new("anchor")
+    Window.new().title("A").children([anchor]).show()
+    var at = {"left": 0, "top": 0, "right": 1, "bottom": 1}
+    Surface.new().open()
+    Toolkit.openPopover({"anchor": at, "content": Text.new("p")})
+    Popover.new({"anchor": at, "content": Text.new("o")}).openOverlay()
+    Toolkit.openListbox({"anchor": anchor})
+    Toolkit.openQuickOpen({"anchor": at, "items": [], "placeholder": "Go"})
+  }
+}
+`,
+          ),
+        ),
+      );
+      const host = await startProgramHost(p, { refuseUnfaked: "desktop" });
+      const before = host.environment.mountedRoots;
+      expect(await host.fire("Form", "Click")).toBe(0);
+      // The window, and five floating surfaces, each a root of the sandbox.
+      expect(host.environment.mountedRoots).toBe(before + 6);
+      expect(desktop.renderer.mounts).toEqual([]);
+      expect(desktop.touched()).toEqual([]);
+      await host.dispose();
+    } finally {
+      desktop.dispose();
+    }
+  });
+
   test("a start refused for its options or an unknown startup form puts nothing in place", async () => {
     await expect(startProgramHost(project(), { startup: { form: "Nope" } })).rejects.toThrow(
       "no form Nope",

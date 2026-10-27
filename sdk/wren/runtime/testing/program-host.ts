@@ -140,6 +140,7 @@ import { buildFormMenus, menuMethod, type FormMenus } from "../run-menus.ts";
 import { menuRows, type Menu } from "../../../gui/internal/menu-tree.ts";
 import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
 import { runSandbox } from "./sandbox.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { answeringMeasures } from "../../../gui/internal/sandbox-environment.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
@@ -469,6 +470,9 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
   shownStop(events: readonly WrenErrorEvent[]): RunPause | null;
   /** The desktop services the program sees. */
   readonly fakes: Fakes;
+  /** The program's own UI environment (testing/sandbox.ts): what it shows
+   *  and opens is mounted there, never on the page's desktop. */
+  readonly environment: UiEnvironment;
   /** The name of the control a driver last touched (`click`, `input`,
    *  `type`, `fire` on a control); null before any. */
   focusedControl(): string | null;
@@ -2203,6 +2207,7 @@ export async function startProgramHost(
     },
     prevented,
     windows,
+    environment: sandbox,
     async emit(event) {
       const shown = windows.find((w) => contains(w.window, event.id));
       if (!shown) throw new Error(`no shown window holds widget ${event.id}`);

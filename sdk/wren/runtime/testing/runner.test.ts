@@ -3483,12 +3483,16 @@ Testie.test("T") {|it|
       const results = await runWren(
         codeOnlyProject(),
         String.raw`import "wren-testie/testie" for Testie, Expect
-import "gui/toolkit" for Toolkit, Surface, Text
+import "gui/toolkit" for Toolkit, Surface, Popover, Text, Window
 import "gui/values" for ColorPickerPanel
 Testie.test("Floats") {|it|
   it.should("open them") {
+    var anchor = Text.new("anchor")
+    Window.new().title("A").children([anchor]).show()
     Surface.new().open()
     Toolkit.openPopover({"anchor": {"left": 0, "top": 0, "right": 1, "bottom": 1}, "content": Text.new("hi")})
+    Popover.new({"anchor": {"left": 0, "top": 0, "right": 1, "bottom": 1}, "content": Text.new("o")}).openOverlay()
+    Toolkit.openListbox({"anchor": anchor})
     Toolkit.openQuickOpen({"anchor": {"left": 0, "top": 0, "right": 1, "bottom": 1}, "items": [], "placeholder": "Go"})
     ColorPickerPanel.new()
     Expect.value(Toolkit.recentColors()).toEqual([])

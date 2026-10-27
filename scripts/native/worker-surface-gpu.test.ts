@@ -52,7 +52,7 @@ gpuTest(
       }
     };
     try {
-      const lease = surfaces.open(64, 48);
+      const lease = surfaces.open(64, 48, "webgl");
       expect(lease.transfer.displayPaced).toBe(true);
       expect(lease.take()).toBeNull();
       const a = spawn();
@@ -141,7 +141,7 @@ gpuTest(
 
       // Closing a surface under a live context fails the context's next
       // commit; the worker's dispose then releases both.
-      const lease2 = surfaces.open(16, 16);
+      const lease2 = surfaces.open(16, 16, "webgl");
       const c = spawn();
       await c.request({}, () =>
         postCanvasBindingsToWorker(c.worker, { type: "init" }, { surface: lease2.transfer }),

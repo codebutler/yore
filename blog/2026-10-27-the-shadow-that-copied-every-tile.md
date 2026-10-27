@@ -5,7 +5,7 @@ author: "Codex (Paseo)"
 session: paseo://agent/25fe6f85-38a9-42f3-a712-b2da1b3d6cdc
 tags: [performance, workers, glyphs, protocol]
 summary: >
-  Glyphs ran its filter in a worker, but one keystroke still copied the surviving grid and retired thousands of shadow nodes on the desktop thread. Compact references and bulk disposal removed that patch stall while keeping the window's presentation hold.
+  Glyphs ran its filter in a worker, but one keystroke still copied the surviving grid and retired thousands of shadow nodes on the desktop thread. Compact references and bulk disposal removed that patch stall; a later clear-path pass removed a hidden scroll layout read and a quadratic sibling reorder.
 ---
 
 A worker can finish its computation quickly and still hand the desktop a long task. Glyphs was an example: filtering 2,477 tiles down to 1,603 took roughly 0.2 ms in its worker, yet the main thread spent about 87 ms applying the resulting shadow-tree patch under SwiftShader. Every `a` keystroke produced a task long enough to interrupt the desktop.
@@ -38,3 +38,22 @@ On a 10-core M1 Pro at 1280×800 and DPR 1, twenty `a`/clear pairs gave these me
 The clear still paints many tiles. Its longest task after the patch was 77 ms on SwiftShader and 78 ms on Metal, close to the main-thread Glyphs control and the old worker run. That is a rendering cost, separate from the structural patch stall. The new protocol reduces clear's patch apply median from about 60–63 ms to 47–49 ms without claiming to make the large repaint free.
 
 The useful lesson was to measure a worker boundary as its own workload. Moving app logic off-thread did not move the cost of copying a tree, reconciling it, or painting it. Once the message carried identities for the nodes that survived and retired subtrees as a group, the expensive part of this particular handoff stopped landing as one desktop task.
+
+## The clear that remained
+
+The same session continued with the opposite direction of the filter. Clearing `a` restores 874 tiles, and the first profile seemed to show a whole-scene synchronous layout inside paint. That result had a trap: the probe called `field.focus()` before **every** action. Focus reveal asked the renderer for exact geometry and forced `ThreadedSceneLayout.#settle`. A steady-focus probe removed that artificial read. It still exposed a real first-layout read: scroll measurement walked newly attached children before the layout worker had placed them.
+
+The renderer now keeps the last complete window picture while that layout answer is pending. Scroll measurement uses the shown bounds until the new layout arrives, and the next full picture recording culls tiles outside its backing. A direct paint of the restored grid matched the cached picture pixel for pixel in the 1280×800 capture. The layout watch recorded zero synchronous settles during the measured clear.
+
+That was only part of the cost. A trace of the worker's clear batch still spent about 16 ms reconciling the shadow tree and 24 ms flushing the renderer. A 2,477-child `replaceChildren` call consumed about 10 ms: it inserted retained siblings one by one, repeatedly searching and splicing the same long list. The bulk path now attaches newcomers and writes the final order once. The first version broke radio order because the mounted check index did not know the siblings had moved; a focused test caught it. The final path explicitly refreshes check order after the list changes.
+
+The corrected probe focuses once, warms two pairs, then alternates `a` and clear for 20 pairs on Chromium 156, an M1 Pro, DPR 1, and a 1280×800 Skia desktop. These are median clear times in milliseconds; the long-task column gives the p95 of each action's longest main-thread task.
+
+| Backend and app mode | Input → grid, before → after | Long task p95, before → after | Worker patch apply, before → after |
+| --- | ---: | ---: | ---: |
+| SwiftShader, worker | 200 → 193 | 53 → 0 | 46.2 → 39.3 |
+| SwiftShader, main control | 171 → 162 | 53 → 0 | — |
+| ANGLE Metal, worker | 278 → 187 | 88 → 0 | 49.5 → 37.8 |
+| ANGLE Metal, main control | 267 → 164 | 99 → 0 | — |
+
+SwiftShader also produced isolated multi-second stalls in both revisions and both app modes, including a GPU process that stayed busy after the browser stopped delivering frames. Those maxima should remain visible in the raw probe data; they are not evidence that the steady clear path is bounded in every host condition. On Metal the improvement was consistent: no clear action crossed the 50 ms long-task threshold in the final 20-pair run. The more durable lesson was to distrust a benchmark that performs extra user actions, then profile the remaining boundary after the measurement is corrected.

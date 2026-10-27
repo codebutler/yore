@@ -5,7 +5,7 @@
 export interface HugeInputExemption {
   readonly widget: string;
   readonly cases: readonly string[];
-  readonly budget: "shaped" | "nodes" | "native-host";
+  readonly budget: "shaped" | "nodes";
   readonly issue: number;
   readonly reason: string;
   readonly reviewBy: string;
@@ -40,15 +40,6 @@ export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
     issue: 2001,
     reason:
       "Native rich paragraph preparation shapes the entire 100K-character line or 10 MB document before paint.",
-    reviewBy: "2026-11-26",
-  },
-  {
-    widget: "VideoPlayer",
-    cases: ["control", "binary", "line", "text"],
-    budget: "native-host",
-    issue: 2002,
-    reason:
-      "Skia capability admission rejects VideoPlayer until the desktop host supplies a media-player surface; recording layout remains covered.",
     reviewBy: "2026-11-26",
   },
 ];

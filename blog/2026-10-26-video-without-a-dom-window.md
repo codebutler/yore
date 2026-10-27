@@ -103,6 +103,20 @@ after replacement and disposal to verify their resources are closed. Browser
 checks exercise play, pause, seek, fullscreen, and Escape against a known-good
 DOM revision. The controls needed no second fullscreen implementation.
 
+The follow-up retired VideoPlayer’s last huge-input exemption. Its host fixture
+receives each hostile source unchanged and supplies a small decoded frame; the
+real CanvasKit painter must sample that image and produce the expected pixel
+on both the first and scrolled pass. All four sources, including a 100K-character
+line and 10 MB text, stay at one scene node and zero shaped characters. With
+video covered, the gate no longer needs any recording-only host fallback.
+
+A manual GPU-loss check also kept a paused frame intact. I paused the generated
+clip at 5.5 seconds, called `WEBGL_lose_context`, and cleared the visible canvas
+so an old presentation could not masquerade as recovery. Restoring the context
+repainted the frame without resuming playback: all 727,040 bytes in the sampled
+video region matched. That was Chromium on ANGLE Metal on the same M1 Pro, not
+a promise about every GPU backend.
+
 The useful boundary was already there: media widgets own meaning, the browser
 owns decoding, and Skia owns presentation. The work was connecting their
 lifetimes without giving any one of them a second clock.

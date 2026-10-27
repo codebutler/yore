@@ -746,10 +746,11 @@ with the environment (renderer, GL backend, cores, dpr, load). This mirrors
   plausible early case (hundreds, windowed). Measured per app in the A/B.
 - **Over-consume from a stale keymap** (§ 5.3). Bounded by shipping the
   action set with the bindings.
-- **Latency under load.** The measured hop is tens of microseconds idle and a
-  few milliseconds under a load average of 25. A worker app will feel a loaded
-  machine slightly more than a main one; the budget is per frame, so this is
-  acceptable, and the instrument shows it.
+- **Latency under load.** The idle microbenchmark does not predict Skia click
+  latency. Glyphs still adds about 15 ms at p50 and 20 ms at p95 versus main
+  in quiet-host 100-click pairs (§ 13), exceeding the ≤1 / ≤3 ms budget.
+  Worker mode stays opt-in while the renderer scheduling question in § 15
+  remains open.
 - **Transferables and object URLs.** A `readURL` string minted on main must be
   revoked on main; the VFS owns that lifecycle already.
 - **Worker import graph.** `sdk/gui/toolkit.ts` and the app's modules load in
@@ -1325,3 +1326,66 @@ retirement as `[apps-worker]` entries. The new worker must still respawn;
 the in-worker swap in § 7.6 remains future work. Multi-window and
 instance-keyed windows need their own handoff protocol before they can keep
 their frames across edits.
+
+## 15. Open questions: Skia worker reply scheduling (#2013)
+
+The 100-click Glyphs runs in § 13 found a median relay → post wait around
+9 ms and worker patch flush → main receipt around 7 ms. A second experiment
+tested whether the reply is delayed by the shared worker port. It ran on
+2026-10-27 in visible, cross-origin-isolated Chrome 155 with SwiftShader Skia,
+10 cores and dpr 1. Each transport was compared with the ordinary worker port
+in **100 adjacent A/B pairs**, split into four 50-click batches. The order
+reversed every other pair (`normal, candidate, candidate, normal`). `uptime`
+load was below 10 before every included batch: SAB loads 7.87, 9.32, 8.91,
+9.83; channel loads 9.35, 8.35, 8.73, 9.53. Batches starting above 10 were
+excluded. Each click read the exact selected setter; stage marks and a
+per-sample long-task observer used the same probe as § 13. A single 200-click
+browser evaluation timed out under rising host load and contributed no data.
+
+| 100-pair experiment | Delivery | Click → update p50 / p95 / max | Flush → receipt p50 / p95 | Matched stage samples |
+| --- | --- | ---: | ---: | ---: |
+| SharedArrayBuffer | ordinary worker port | 77.90 / 116.35 / 211.67 ms | 7.50 / 38.14 ms | 100 |
+| SharedArrayBuffer | atomic wakeup + frame/input drain | 78.10 / 116.08 / 122.73 ms | 7.41 / 39.49 ms | 94 |
+| Per-window MessageChannel | ordinary worker port | 75.61 / 131.88 / 396.85 ms | 7.02 / 44.91 ms | 86 |
+| Per-window MessageChannel | dedicated patch port | 74.98 / 132.94 / 277.82 ms | 6.94 / 59.21 ms | 87 |
+
+The SAB pairs took 40.15 s overall, with 204 main long tasks (longest 298
+ms) and a worst heartbeat gap of 527 ms. The channel pairs took 38.50 s,
+with 176 long tasks (longest 334 ms) and a worst gap of 451 ms. These are
+whole-batch observations shared by both variants. The unmatched stage marks
+are excluded from stage quantiles, while all 100 clicks per variant remain in
+the click quantiles. Neither transport has a repeatable p50 or p95 gain.
+
+The SAB prototype used a 1 MiB slot per window. The worker wrote a JSON
+copy of each traced patch batch, notified `Atomics.waitAsync`, and still sent
+the original structured-clone message as fallback. Main checked the slot
+after input dispatch, at frame start, and on the atomic wakeup. In the
+interleaved run, the slot won the race for each candidate click but its
+median receipt time stayed around 7 ms. The port prototype sent patch batches
+on a transferred per-window `MessagePort`; it likewise made no material
+difference. Neither prototype shipped: JSON is not a lossless codec for every
+render patch, and splitting patches from commands and acknowledgements over
+two channels requires a cross-channel ordering protocol. Adding that risk
+without a measured benefit would be unjustified.
+
+To locate the main task, a focused 50-click pair marked the entire Skia
+`drawFrame` callback and its presentation call. During the reply wait,
+ordinary-port medians were **7.07 ms flush → receipt**, **6.70 ms for the
+overlapping frame callback**, **5.60 ms inside `acquired.present()`**, and
+**1.29 ms from frame return to receipt**; `drawSurface` itself took 1.03 ms.
+The dedicated port showed 7.13, 6.77, 5.64, 1.28, and 1.05 ms respectively.
+Most replies are posted while an already-running Skia frame is flushing and
+presenting, then delivered after that callback returns. This explains why a
+frame-start SAB check and a separate channel did not remove the median wait.
+The larger tails also include frames and heartbeat gaps without an equally
+long JavaScript task; browser-native presentation/scheduling remains a
+candidate, not a proven sole cause. The near-identical port and atomic
+results do not support worker-message coalescing as the main explanation.
+
+**Still open:** determine whether the renderer can avoid or defer presenting
+an old worker-window picture when its input response is imminent, while
+continuing to paint other windows and main-owned typing/scroll/hover state.
+Recheck for a completed patch immediately before presentation if a safe
+ordered transport exists. Then repeat the exact main/worker Glyphs and Tips
+100-click gates. Both apps remain worker opt-in until added click → update
+latency is ≤1 ms at p50 and ≤3 ms at p95 on repeatable quiet-host pairs.

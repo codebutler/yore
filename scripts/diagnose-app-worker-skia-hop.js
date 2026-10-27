@@ -75,6 +75,7 @@
         start,
         end: performance.now(),
         selected: batch.some((patch) => patch.type === "semantics" && "selected" in patch.changes),
+        patchTypes: batch.map((patch) => patch.type),
       });
     }
   };
@@ -152,6 +153,14 @@
             entry.applyStart <= selectedWall &&
             selectedWall <= entry.applyEnd,
         );
+      const drawsDuringReply = trace
+        ? events.filter(
+            (event) =>
+              event.kind === "draw" &&
+              performance.timeOrigin + event.start < trace.receivedAt &&
+              performance.timeOrigin + event.end > trace.flushAt,
+          )
+        : [];
       const present = trace
         ? events.find(
             (event) =>
@@ -203,7 +212,13 @@
         preUpdateDrawMs: events
           .filter((event) => event.kind === "draw" && (!update || event.start < update.start))
           .reduce((sum, event) => sum + event.end - event.start, 0),
+        replyDrawMs: drawsDuringReply.reduce((sum, event) => sum + event.end - event.start, 0),
+        replyDrawCount: drawsDuringReply.length,
+        replyAfterLastDrawMs: drawsDuringReply.length
+          ? trace.receivedAt - (performance.timeOrigin + drawsDuringReply.at(-1).end)
+          : null,
         updateApplyMs: update ? update.end - update.start : null,
+        updatePatchTypes: update?.patchTypes ?? null,
         order: events.map((event) => event.kind + (event.selected ? "-selected" : "")),
         trace: trace ? { round: trace.round, ...phase } : null,
       });
@@ -255,15 +270,40 @@
     .filter((sample) => sample.clickToUpdate !== null)
     .sort((a, b) => b.clickToUpdate - a.clickToUpdate)
     .slice(0, 3)
-    .map((sample) => ({
-      ...sample,
-      overlappingLongTasks: longTasks.filter(
-        (task) => task.start < sample.selectedAt && task.end > sample.inputAt,
-      ),
-      overlappingHeartbeatGaps: heartbeatGaps.filter(
-        (gap) => gap.start < sample.selectedAt && gap.end > sample.inputAt,
-      ),
-    }));
+    .map((sample) => {
+      const trace = sample.trace;
+      const flushAt = trace
+        ? sample.inputAt +
+          trace.inputToRelay +
+          trace.relayToPost +
+          trace.postToWorker +
+          trace.workerToFlush
+        : null;
+      const receivedAt = flushAt === null ? null : flushAt + trace.flushToReceive;
+      return {
+        ...sample,
+        // Draw intervals inside the flush-to-receipt wait distinguish frame
+        // work from a queued worker message with no JS frame in its way.
+        drawsDuringReply:
+          flushAt === null || receivedAt === null
+            ? []
+            : timeline
+                .filter(
+                  (event) =>
+                    event.kind === "draw" && event.start < receivedAt && event.end > flushAt,
+                )
+                .map((event) => ({
+                  startAfterFlush: event.start - flushAt,
+                  duration: event.end - event.start,
+                })),
+        overlappingLongTasks: longTasks.filter(
+          (task) => task.start < sample.selectedAt && task.end > sample.inputAt,
+        ),
+        overlappingHeartbeatGaps: heartbeatGaps.filter(
+          (gap) => gap.start < sample.selectedAt && gap.end > sample.inputAt,
+        ),
+      };
+    });
   const sampleLongTasks = samples.map((sample) => ({
     index: sample.index,
     clickToUpdate: sample.clickToUpdate,
@@ -294,6 +334,15 @@
     firstFive: samples.slice(0, 5),
     slowest,
     sampleLongTasks,
+    perClick: samples.map((sample) => ({
+      index: sample.index,
+      clickToUpdate: sample.clickToUpdate,
+      flushToReceive: sample.trace?.flushToReceive ?? null,
+      replyDrawMs: sample.replyDrawMs,
+      replyDrawCount: sample.replyDrawCount,
+      replyAfterLastDrawMs: sample.replyAfterLastDrawMs,
+      updatePatchTypes: sample.updatePatchTypes,
+    })),
     traced: samples.filter((sample) => sample.trace).length,
     phaseSummary,
     env: {

@@ -15,6 +15,7 @@ import {
   remoteNativeTextPreedit,
 } from "./remote-native-text.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
+import { settlesNatively } from "../text-control-commit.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
 import { FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE, WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
@@ -3986,7 +3987,7 @@ function installEventRouting(
     // arrives only on this renderer and must not create a second route.
     if (
       (target.kind === "text-field" || target.kind === "text-area") &&
-      !["date", "time", "range"].includes(target.controlState.inputType ?? "")
+      !settlesNatively(target.controlState.inputType)
     )
       return;
     respond(event, tree.events({ type: "change", id: target.id, value, checked }));

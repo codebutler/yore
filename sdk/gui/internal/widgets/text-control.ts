@@ -1,6 +1,7 @@
 // Retained TextControl widget infrastructure (#950).
 
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
+import { settlesNatively } from "../../../platform/renderer/text-control-commit.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
@@ -57,7 +58,7 @@ export class TextControl extends Widget {
   readonly #inputHandlers: Array<(value: string) => void> = [];
   readonly #commitHandlers: Array<(value: string) => void> = [];
   #commitBaseline = "";
-  #cancelled = false;
+  #dirty = false;
 
   protected constructor(
     kind: "text-field" | "text-area",
@@ -71,14 +72,15 @@ export class TextControl extends Widget {
       // synchronously read getValue() from their input callback (Butler,
       // dialogs, formula bars), so update before notifying observers.
       this.control({ value: event.value });
+      this.#dirty = true;
       for (const handler of this.#inputHandlers) handler(event.value);
     });
     this.onFocusEvent((event) => {
       if (event.focused) {
         this.#commitBaseline = this.getValue();
-        this.#cancelled = false;
+        this.#dirty = false;
         commitDebug("focus", this.id, this.#commitBaseline);
-      } else if (!this.#cancelled) {
+      } else {
         commitDebug("blur", this.id, this.getValue());
         this.#commitEdit();
       }
@@ -86,7 +88,7 @@ export class TextControl extends Widget {
     this.onKeyEvent((event) => {
       if (event.kind !== "down" || event.composing) return;
       if (event.key === "Escape") {
-        this.#cancelled = true;
+        this.#dirty = false;
         commitDebug("cancel", this.id);
       } else if (event.key === "Enter" && kind === "text-field") {
         commitDebug("enter", this.id, this.getValue());
@@ -96,14 +98,16 @@ export class TextControl extends Widget {
     this.onChangeEvent((event) => {
       // Native pickers can settle before blur. Ordinary text never reaches
       // this route; its input and focus observations own the edit session.
-      if (!["date", "time", "range"].includes(this.state.control.inputType ?? "")) return;
+      if (!settlesNatively(this.state.control.inputType)) return;
       this.control({ value: event.value });
+      this.#dirty = true;
       this.#commitEdit();
     });
   }
 
   #commitEdit(): void {
-    if (this.#cancelled) return;
+    if (!this.#dirty) return;
+    this.#dirty = false;
     const value = this.getValue();
     if (value === this.#commitBaseline) return;
     this.#commitBaseline = value;

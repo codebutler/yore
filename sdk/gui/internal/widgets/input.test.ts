@@ -29,23 +29,49 @@ test("Input synchronizes native edits before notifying value observers", () => {
   mounted.dispose();
 });
 
-test("Input preserves time, range, numeric bounds, and commit semantics", () => {
+test("Input preserves native time settlement and numeric bounds", () => {
   const renderer = new RecordingRenderer();
   const commits: string[] = [];
-  const time = new Input().type("time");
-  const range = new Input()
-    .type("range")
-    .numericBounds({ min: 1, max: 20, step: 2 })
-    .onCommit((value) => commits.push(value));
-  const root = new Box().child(time).child(range);
+  const time = new Input().type("time").onCommit((value) => commits.push(value));
+  const number = new Input().type("number").numericBounds({ min: 1, max: 20, step: 2 });
+  const root = new Box().child(time).child(number);
   const mounted = root.mount(renderer, "root");
 
-  renderer.emit({ type: "change", id: range.id, value: "9", checked: null });
+  renderer.emit({ type: "change", id: time.id, value: "09:30", checked: null });
+  renderer.emit({ type: "focus", id: time.id, focused: false });
 
   expect(time.state.control.inputType).toBe("time");
-  expect(range.state.control).toMatchObject({ inputType: "range", min: 1, max: 20, step: 2 });
-  expect(range.getValue()).toBe("9");
-  expect(commits).toEqual(["9"]);
+  expect(number.state.control).toMatchObject({ inputType: "number", min: 1, max: 20, step: 2 });
+  expect(time.getValue()).toBe("09:30");
+  expect(commits).toEqual(["09:30"]);
+  mounted.dispose();
+});
+
+test("typing after Escape can still commit within the same focus session", () => {
+  const renderer = new RecordingRenderer();
+  const commits: string[] = [];
+  const input = new Input().value("before").onCommit((value) => commits.push(value));
+  const mounted = input.mount(renderer, "root");
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  renderer.emit({ type: "input", id: input.id, value: "draft" });
+  renderer.emit(key(input.id, "Escape", false));
+  renderer.emit({ type: "input", id: input.id, value: "after" });
+  renderer.emit(key(input.id, "Enter", false));
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual(["after"]);
+  mounted.dispose();
+});
+
+test("a programmatic value push during focus does not commit on blur", () => {
+  const renderer = new RecordingRenderer();
+  const commits: string[] = [];
+  const input = new Input().value("before").onCommit((value) => commits.push(value));
+  const mounted = input.mount(renderer, "root");
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  input.value("external");
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(input.getValue()).toBe("external");
+  expect(commits).toEqual([]);
   mounted.dispose();
 });
 

@@ -123,9 +123,10 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     id: editor!.id,
     selection: { line: 2, col: 4 },
   });
-  // The preview toggle is a command now (the toolbar slot draws it), not a
-  // button in the content.
-  expect(nodes.some((node) => node.state.content.tooltip === "Hide preview")).toBe(false);
+  // The statusbar's eye is the Preview command's button.
+  expect(descendants(view.root).some((node) => node.state.content.tooltip === "Hide preview")).toBe(
+    true,
+  );
   expect(view.root.command("text.preview")?.run()).toBe(true);
   const share = nodes.find((node) =>
     node.childNodes.some((child) => child.state.content.icon === "handshake"),

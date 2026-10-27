@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
-import { Menu, Window } from "../../sdk/gui/toolkit.ts";
+import { Button, Menu, Window, type Widget } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { isReadingAloud } from "./text-model.ts";
@@ -35,7 +35,7 @@ function opts(calls: string[], over: Partial<TextViewOpts> = {}): TextViewOpts {
   };
 }
 
-test("Text declares its commands, a title list and a default toolbar", () => {
+test("Text declares its commands, a title list and an empty default toolbar", () => {
   const view = buildTextView(recordingWindow(new RecordingRenderer()), opts([]));
   const win = view.root;
   const ids = win.commands().map((c) => c.id);
@@ -52,7 +52,9 @@ test("Text declares its commands, a title list and a default toolbar", () => {
     "separator",
     "text.yorelink",
   ]);
-  expect(win.toolbarEntries()).toEqual(["text.preview"]);
+  // An empty toolbar by default (Customize Toolbar… adds to it): a fresh
+  // profile's Text window looks as it did.
+  expect(win.toolbarEntries()).toEqual([]);
   expect(win.command("text.word-wrap")?.getGroup()).toBe("View");
   expect(win.command("text.voice")?.getGroup()).toBe("Speech");
   expect(win.command("text.preview")?.getIcon()).toBe("eye");
@@ -91,6 +93,37 @@ test("the commands follow and drive the view's state", () => {
   expect(preview.getTooltip()).toBe("Show preview");
   preview.run();
   expect(calls).toEqual(["wrap", "preview"]);
+  view.dispose();
+});
+
+test("the statusbar's eye is the Preview command's button, shown for a previewable file", () => {
+  const calls: string[] = [];
+  const renderer = new RecordingRenderer();
+  const view = buildTextView(recordingWindow(renderer), opts(calls));
+  const all = (node: Widget): Widget[] => [
+    node,
+    ...node.childNodes.flatMap((child) => all(child as Widget)),
+  ];
+  const eye = all(view.root).find(
+    (node) =>
+      node instanceof Button && node.childNodes.some((child) => child.state.content.icon === "eye"),
+  ) as Button;
+  expect(eye).toBeDefined();
+  expect(eye.isHidden()).toBe(true);
+  view.setPreviewToggleVisible(true);
+  expect(eye.isHidden()).toBe(false);
+  expect(eye.state.content.tooltip).toBe("Hide preview");
+  renderer.emit({
+    type: "press",
+    id: eye.id,
+    button: 0,
+    clientX: 1,
+    clientY: 1,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 2, bottom: 2, width: 2, height: 2 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(calls).toEqual(["preview"]);
   view.dispose();
 });
 

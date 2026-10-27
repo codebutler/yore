@@ -347,16 +347,18 @@ export function create() {
         isolated: true,
       },
       (window) =>
+        // The editor starts with the file's text: setting it after mount
+        // would make the load an undoable step (Undo emptied the document).
         buildTextView(
           window,
-          viewOpts(() => entryRef),
+          viewOpts(() => entryRef, initial),
         ),
     );
     const mountedWin = win;
 
     // First mount only (cache hits skip straight through — the registry is set).
     if (!getWindowInstance(mountedWin, textWindowInstanceKey)) {
-      view.editor.setValue(initial);
+      if (view.editor.getValue() !== initial) view.editor.setValue(initial);
       const entry: TextEntry = {
         win: mountedWin,
         view,
@@ -381,9 +383,9 @@ export function create() {
 
   // The view callbacks resolve the entry lazily off the (later-assigned) win, so
   // they no-op cleanly until the entry exists and fire against the live one.
-  function viewOpts(getEntry: () => TextEntry | undefined): TextViewOpts {
+  function viewOpts(getEntry: () => TextEntry | undefined, initialDoc = ""): TextViewOpts {
     return {
-      initialDoc: "",
+      initialDoc,
       language: null,
       readOnly: false,
       wordWrap,

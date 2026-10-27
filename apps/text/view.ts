@@ -2,8 +2,9 @@
 // read-only / session banner, the CodeMirror editor split against a live
 // markdown/html preview, and the yore-statusbar (line/col + word/char counts and
 // the collab share-status chip). The window's commands (Preview, Word Wrap,
-// Voice, Speak, YoreLink), its title list and its toolbar are declared here
-// too; the toolbar slot draws the preview toggle. Everything ELSE about
+// Voice, Speak, YoreLink), its title list and its (empty by default) toolbar
+// are declared here too; the statusbar's eye is the Preview command's button,
+// shown only for a file that can be previewed. Everything ELSE about
 // a Text window (file load/save, document-window window, collab session, peer
 // windows, followById) is lifecycle driven by index.ts over this file's small
 // imperative handle. Pure filename→kind / counting logic lives in text-model.ts.
@@ -169,13 +170,12 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .child(words)
     .child(sep())
     .child(chars)
-    .child(new Spacer())
-    .child(shareStatus);
+    .child(new Spacer());
 
   // ── Commands ──────────────────────────────────────────────────────────
   // What the titlebar menu's rows and the statusbar's eye used to be: each is
-  // a command the title palette lists (the title list below) and the toolbar
-  // can show.
+  // a command the title palette lists (the title list below) and a customized
+  // toolbar can show.
   const sharing = signal(false);
   const speaking = computed(() => opts.speaking());
   // A file that cannot be previewed has no preview to be on: the row is
@@ -213,7 +213,13 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     "separator",
     "text.yorelink",
   ]);
-  window.toolbar(["text.preview"], { id: "main" });
+  // No buttons by default: the user may add any command with Customize
+  // Toolbar…. The eye stays in the statusbar, as Text's own content, while
+  // the file can be previewed.
+  window.toolbar([], { id: "main" });
+  statusbar
+    .child(previewCommand.toolButton().bindHidden(computed(() => !previewToggleVisible.get())))
+    .child(shareStatus);
 
   window.flexCol().fill().background(bgWindow());
   const root = window.child(banner).child(split).child(statusbar);

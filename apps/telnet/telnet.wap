@@ -231,7 +231,7 @@ forms:
           Click: connect
         props:
           text: "&Connect"
-          default: true
+          defaultButton: true
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent

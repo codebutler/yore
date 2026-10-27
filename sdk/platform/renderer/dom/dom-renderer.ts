@@ -15,7 +15,6 @@ import {
   remoteNativeTextPreedit,
 } from "./remote-native-text.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
-import { settlesNatively } from "../text-control-commit.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
 import { FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE, WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
@@ -3983,13 +3982,8 @@ function installEventRouting(
       settleNativeSlider(tree, target, pending.operation, "change", event);
       return;
     }
-    // Text controls commit from shared focus/key policy. Native `change`
-    // arrives only on this renderer and must not create a second route.
-    if (
-      (target.kind === "text-field" || target.kind === "text-area") &&
-      !settlesNatively(target.controlState.inputType)
-    )
-      return;
+    // Text editing commits from the toolkit's shared Enter/focus policy.
+    if (target.kind === "text-field" || target.kind === "text-area") return;
     respond(event, tree.events({ type: "change", id: target.id, value, checked }));
   });
   const key =
@@ -5860,7 +5854,9 @@ export function domRemoteDesktopKey(sample: DesktopKeySample): boolean {
           node instanceof HTMLInputElement ||
           node instanceof HTMLTextAreaElement ||
           node.hasAttribute("contenteditable"),
-        inMultilineText: node instanceof HTMLTextAreaElement,
+        inMultilineText:
+          node instanceof HTMLTextAreaElement ||
+          (node instanceof HTMLElement && node.isContentEditable),
         preventDefault() {},
         stopPropagation() {},
         consume() {},

@@ -2208,6 +2208,24 @@ class Button is Widget {
   // `standard` button shows it before its caption.
   iconName=(value as String)
 
+  // Makes the button its window's default button: Enter presses it when
+  // nothing else took the key (a button or a multi-line field with the focus
+  // keeps its own Enter). One per window; the first one wins.
+  defaultButton as Bool
+
+  // Makes the button its window's default button: Enter presses it when
+  // nothing else took the key (a button or a multi-line field with the focus
+  // keeps its own Enter). One per window; the first one wins.
+  defaultButton=(value as Bool)
+
+  // Makes the button its window's cancel button: Escape presses it when
+  // nothing else took the key. One per window; the first one wins.
+  cancelButton as Bool
+
+  // Makes the button its window's cancel button: Escape presses it when
+  // nothing else took the key. One per window; the first one wins.
+  cancelButton=(value as Bool)
+
   // Pressing the button (click, Enter, Space or Down) opens this menu's
   // items, anchored under it; pressing it again closes it. The menu is live:
   // bind its items' state, or fill it from its `onOpen`, and the open menu
@@ -2235,6 +2253,21 @@ class Button is Widget {
   // borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a
   // `standard` button shows it before its caption.
   iconName(name as String) as Button
+
+  // Makes the button its window's default button: Enter presses it when
+  // nothing else took the key (a button or a multi-line field with the focus
+  // keeps its own Enter). One per window; the first one wins.
+  defaultButton(on as Bool) as Button
+
+  // Whether Enter presses the button (`defaultButton`).
+  isDefaultButton() as Bool
+
+  // Makes the button its window's cancel button: Escape presses it when
+  // nothing else took the key. One per window; the first one wins.
+  cancelButton(on as Bool) as Button
+
+  // Whether Escape presses the button (`cancelButton`).
+  isCancelButton() as Bool
 
   // The glyph it shows ("" for none).
   getIconName() as String
@@ -2459,7 +2492,8 @@ class TextControl is Widget {
   // by default, `consume()` keeps it from the widgets around.
   onKeys(fn as Fn(TextControlKeySample))
 
-  // The field's changed value was committed by Enter or loss of focus.
+  // A changed user value commits on Enter in Input, or on focus loss in Input
+  // or TextArea.
   onCommit(fn as Fn(TextControlCommitEvent))
 
   // The field lost the focus: its text.
@@ -4731,7 +4765,8 @@ class TextControlEscapeEvent(of T as TextControl) {
 
 // What a TextControl's Commit event carries.
 class TextControlCommitEvent(of T as TextControl) {
-  // The field's changed value was committed by Enter or loss of focus.
+  // A changed user value commits on Enter in Input, or on focus loss in Input
+  // or TextArea.
   value as String
 
   // The object the event happened to: the one whose handler or block it is.

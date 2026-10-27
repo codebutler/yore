@@ -183,6 +183,8 @@ export type {
 // Shared with the Tree's selection trace (sdk/gui/internal/widgets/tree.ts).
 const SELECT_DEBUG = "yore.tree.selectDebug";
 const PATCH_DEBUG = "yore.gui.patchDebug";
+// `localStorage["yore.gui.textCommitDebug"]="1"` traces shared edit settlement.
+const TEXT_COMMIT_DEBUG = "yore.gui.textCommitDebug";
 // Reload after enabling: localStorage["yore.kernel.disposeDebug"] = "1".
 const DISPOSE_DEBUG = readPersistentValue("yore.kernel.disposeDebug") === "1";
 const DETACH_FOR_DISPOSAL = Symbol("widget.detachForDisposal");
@@ -567,8 +569,11 @@ export interface WidgetRoot {
   command(command: RenderCommand): RenderResult;
   whenReady(id: WidgetId): Promise<void>;
   editing(id: WidgetId, request: EditingRequest): EditingPresentation;
+  /** Mark an explicit user-style text edit before its eventual Enter/blur commit. */
+  textUserEdit(id: WidgetId): void;
   selectInputLead(selected: boolean): void;
   pressAccessKey(key: string): boolean;
+  pressWindowAction(action: "default" | "cancel"): boolean;
   /** True when cancellation can run a focus or editor callback. */
   cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): boolean;
   admitSubtrees(nodes: readonly WidgetNode[]): void;
@@ -1765,6 +1770,15 @@ export class WidgetNode {
     return this._root.pressAccessKey(key);
   }
 
+  /** Presses the widget's window's default button ("default", Enter's) or
+   *  cancel button ("cancel", Escape's), as the key does when nothing else
+   *  takes it — for a host that held the key while its own handler
+   *  decided. True when there was one to press. */
+  pressWindowAction(action: "default" | "cancel"): boolean {
+    if (!live(this) || !this._root) return false;
+    return this._root.pressWindowAction(action);
+  }
+
   /** Where the widget is on the screen and how big, in pixels (it must be on screen). */
   measure(): Rect {
     if (!live(this)) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
@@ -2325,6 +2339,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     WidgetId,
     { generation: number; authored: string; session: TextEditingSession }
   >();
+  readonly #textCommits = new WeakMap<WidgetNode, { baseline: string; edited: boolean }>();
   readonly #richEditors = new Map<
     WidgetId,
     { generation: number; controller: RichEditingController }
@@ -4347,6 +4362,58 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return true;
   };
 
+  /** Press the first eligible button in this root (a window) that declares
+   *  `windowAction: action`. False when there is none. */
+  pressWindowAction = (action: "default" | "cancel"): boolean => {
+    const visit = (node: WidgetNode): WidgetNode | null => {
+      const state = widgetKernel(node).state;
+      if (
+        node.kind === "button" &&
+        state.control.windowAction === action &&
+        this.#eligible(node) &&
+        state.semantics.disabled !== true &&
+        state.semantics.hidden !== true
+      )
+        return node;
+      for (const child of node.childNodes) {
+        const found = visit(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    const target = visit(this.node);
+    if (!target) return false;
+    target.activate();
+    return true;
+  };
+
+  /** Enter or Escape that nothing handled: the window's default or cancel
+   *  button. Enter on a focused button is that button's, and in a
+   *  multi-line field it is a new line; Escape that armed a Tab escape from
+   *  an editor is the editor's. */
+  #windowActionDefault(
+    focused: WidgetId | null,
+    input: KeyInput,
+    response: WidgetEventResponse,
+    shortcutConsumed: boolean,
+  ): KeyRoutingResult | null {
+    if (input.kind !== "down" || input.repeat || input.composing) return null;
+    if (input.ctrl || input.meta || input.alt || input.shift) return null;
+    if (response.type === "prevent-default" || response.type === "consume" || shortcutConsumed)
+      return null;
+    let action: "default" | "cancel";
+    if (input.key === "Enter") {
+      if (input.inMultilineText) return null;
+      if (focused !== null && ["button", "link"].includes(this.#find(focused)?.kind ?? ""))
+        return null;
+      action = "default";
+    } else if (input.key === "Escape") {
+      if (this.#tabEscapeArmed !== null) return null;
+      action = "cancel";
+    } else return null;
+    return this.pressWindowAction(action) ? this.#keyResult(true, "suppress", response) : null;
+  }
+
   /** Alt+letter (or digit) that nothing handled: the window's access key. */
   #accessKeyDefault(
     input: KeyInput,
@@ -4390,6 +4457,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         tabDbg("arm", { key: input.key, focused: id, armed });
       this.#tabEscapeArmed = armed;
     }
+    const windowAction = this.#windowActionDefault(id, input, response, shortcutConsumed);
+    if (windowAction) return windowAction;
     if (input.key === "Tab") {
       tabDbg("broker", {
         phase: input.kind,
@@ -4627,6 +4696,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (!this.#windowRootInputAvailable()) return this.#keyResult();
     const accessKey = this.#accessKeyDefault(input, response, false);
     if (accessKey) return accessKey;
+    const windowAction = this.#windowActionDefault(null, input, response, false);
+    if (windowAction) return windowAction;
     if (response.type !== "consume" && response.type !== "prevent-default") {
       const unfocused = this.renderer.unfocusedKeyDefault?.(this.#tree, {
         kind: input.kind,
@@ -5417,6 +5488,14 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       (event.type === "input" || event.type === "change")
     )
       return { type: "ignored" };
+    // Text controls have no native change route. Only the shared edit policy
+    // below can publish their committed value.
+    if (
+      updateFromRenderer &&
+      event.type === "change" &&
+      (target.kind === "text-field" || target.kind === "text-area")
+    )
+      return { type: "ignored" };
 
     if (updateFromRenderer && event.type === "input")
       widgetKernel(target).updateControlFromRenderer({ value: event.value });
@@ -5430,6 +5509,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
             },
       );
     }
+
+    if (event.type !== "key") this.#observeTextCommit(target, event);
 
     const { path, isCurrent: pathIsCurrent } = this.#captureRoute(event.id);
     if (!pathIsCurrent()) return { type: "ignored" };
@@ -5478,6 +5559,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           : response;
       if (stopsPropagation(response)) return pressDefault();
     }
+    // Capture handlers may claim a key before it reaches the text control.
+    // Commit at the start of its bubble path, where its old local handler ran.
+    if (event.type === "key") this.#observeTextCommit(target, event);
     // pointerenter/pointerleave are boundary events: native DOM dispatches a
     // distinct event for each entered/left element, but they do not bubble.
     // Preserve that contract so a child's leave cannot clear an ancestor's
@@ -5515,6 +5599,74 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       return { type: "consume" };
     }
     return response;
+  }
+
+  textUserEdit(id: WidgetId): void {
+    const target = this.#find(id);
+    if (!target || target._root !== this) return;
+    if (
+      (target.kind !== "text-field" && target.kind !== "text-area") ||
+      widgetKernel(target).state.interactions.textCommit !== true
+    )
+      return;
+    const state = this.#textCommits.get(target);
+    if (state) state.edited = true;
+  }
+
+  #observeTextCommit(target: WidgetNode, event: WidgetEvent): void {
+    if (
+      (target.kind !== "text-field" && target.kind !== "text-area") ||
+      widgetKernel(target).state.interactions.textCommit !== true
+    )
+      return;
+    if (event.type === "focus") {
+      if (event.focused) {
+        this.#textCommits.set(target, {
+          baseline: widgetKernel(target).state.control.value ?? "",
+          edited: false,
+        });
+        flagLog(TEXT_COMMIT_DEBUG, "gui-text-commit", "focus", target.id);
+      } else {
+        const state = this.#textCommits.get(target);
+        flagLog(TEXT_COMMIT_DEBUG, "gui-text-commit", "blur", target.id, state?.edited ?? false);
+        this.#commitText(target);
+        if (state && this.#textCommits.get(target) === state) this.#textCommits.delete(target);
+      }
+    } else if (event.type === "input") {
+      const state = this.#textCommits.get(target);
+      if (state) {
+        state.edited = true;
+        flagLog(TEXT_COMMIT_DEBUG, "gui-text-commit", "input", target.id);
+      }
+    } else if (
+      event.type === "key" &&
+      event.kind === "down" &&
+      !event.composing &&
+      event.keyCode !== 229 &&
+      !event.repeat
+    ) {
+      if (event.key === "Escape") {
+        const state = this.#textCommits.get(target);
+        if (state) state.edited = false;
+        flagLog(TEXT_COMMIT_DEBUG, "gui-text-commit", "cancel", target.id);
+      } else if (event.key === "Enter" && target.kind === "text-field") {
+        this.#commitText(target);
+      }
+    }
+  }
+
+  #commitText(target: WidgetNode): void {
+    const state = this.#textCommits.get(target);
+    if (!state || !state.edited) return;
+    const value = widgetKernel(target).state.control.value ?? "";
+    if (value === state.baseline) return;
+    state.baseline = value;
+    state.edited = false;
+    flagLog(TEXT_COMMIT_DEBUG, "gui-text-commit", "commit", target.id);
+    this.#dispatch({ type: "change", id: target.id, value, checked: null }, false);
+    // A callback can synchronously normalize the committed value.
+    if (this.#textCommits.get(target) === state)
+      state.baseline = widgetKernel(target).state.control.value ?? "";
   }
 
   #userInteractionEligible(ownerId: WidgetId, targetWidgets: readonly WidgetId[]): boolean {

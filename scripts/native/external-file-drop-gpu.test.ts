@@ -25,6 +25,22 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
     JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
     { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
   );
+  const screenshot = async () => {
+    const deadline = performance.now() + 1000;
+    while (true) {
+      try {
+        return desktop.renderer.screenshot();
+      } catch (error) {
+        if (
+          !(error instanceof Error) ||
+          !error.message.includes("presentation backpressure") ||
+          performance.now() >= deadline
+        )
+          throw error;
+        await Bun.sleep(16);
+      }
+    }
+  };
   const fixtures = [
     {
       name: "drop-proof-é.bin",
@@ -201,7 +217,7 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
       await Bun.sleep(600);
     }
     if (process.env.YORE_NATIVE_DROP_SCREENSHOT && process.argv[2] === "child")
-      await writeFile(process.env.YORE_NATIVE_DROP_SCREENSHOT, desktop.renderer.screenshot());
+      await writeFile(process.env.YORE_NATIVE_DROP_SCREENSHOT, await screenshot());
     if (process.argv[2] === "child") {
       for (const mode of ["Icon view", "Column view", "List view"]) {
         let point: { x: number; y: number } | undefined;
@@ -229,16 +245,16 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
         }
         assert.ok(switched, `${mode} must become selected`);
         // Paint every switched mode, including paragraph-backed icon labels.
-        const screenshot = desktop.renderer.screenshot();
+        const image = await screenshot();
         if (process.env.YORE_NATIVE_DROP_SCREENSHOT)
           await writeFile(
             process.env.YORE_NATIVE_DROP_SCREENSHOT.replace(/\.png$/, `-${mode.split(" ")[0]}.png`),
-            screenshot,
+            image,
           );
       }
       assert.ok(filerWindow);
       filerWindow.setGeometry({ left: 40, top: 80, width: 900, height: 440 });
-      const wide = desktop.renderer.screenshot();
+      const wide = await screenshot();
       const filerTree = desktop.renderer.host.inputRoots
         .snapshot()
         .roots.map((root) => desktop.renderer.host.renderer.tree(root.rootId))

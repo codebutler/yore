@@ -3396,11 +3396,19 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 - `look=(_)` (Wren) — `look=(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel")`. Sets the button's look: "standard", "ghost", "tool", "icon" or "iconLabel". A look's own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.
 - `iconName` (Wren) — `iconName as String`. The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a `standard` button shows it before its caption.
 - `iconName=(_)` (Wren) — `iconName=(value as String)`. The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a `standard` button shows it before its caption.
+- `defaultButton` (Wren) — `defaultButton as Bool`. Makes the button its window's default button: Enter presses it when nothing else took the key (a button or a multi-line field with the focus keeps its own Enter). One per window; the first one wins.
+- `defaultButton=(_)` (Wren) — `defaultButton=(value as Bool)`. Makes the button its window's default button: Enter presses it when nothing else took the key (a button or a multi-line field with the focus keeps its own Enter). One per window; the first one wins.
+- `cancelButton` (Wren) — `cancelButton as Bool`. Makes the button its window's cancel button: Escape presses it when nothing else took the key. One per window; the first one wins.
+- `cancelButton=(_)` (Wren) — `cancelButton=(value as Bool)`. Makes the button its window's cancel button: Escape presses it when nothing else took the key. One per window; the first one wins.
 - `menu` (Wren) — `menu as Menu`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.
 - `menu=(_)` (Wren) — `menu=(value as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.
 - `look(_)` → `gui/toolkit.Button.look` — `look(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel")`. Sets the button's look: "standard", "ghost", "tool", "icon" or "iconLabel". A look's own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.
 - `getLook()` → `gui/toolkit.Button.getLook` — `getLook() as "standard" or "ghost" or "tool" or "icon" or "iconLabel"`. The button's look.
 - `iconName(_)` → `gui/toolkit.Button.iconName` — `iconName(name as String)`. The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a `standard` button shows it before its caption.
+- `defaultButton(_)` → `gui/toolkit.Button.defaultButton` — `defaultButton(on as Bool)`. Makes the button its window's default button: Enter presses it when nothing else took the key (a button or a multi-line field with the focus keeps its own Enter). One per window; the first one wins.
+- `isDefaultButton()` → `gui/toolkit.Button.isDefaultButton` — `isDefaultButton() as Bool`. Whether Enter presses the button (`defaultButton`).
+- `cancelButton(_)` → `gui/toolkit.Button.cancelButton` — `cancelButton(on as Bool)`. Makes the button its window's cancel button: Escape presses it when nothing else took the key. One per window; the first one wins.
+- `isCancelButton()` → `gui/toolkit.Button.isCancelButton` — `isCancelButton() as Bool`. Whether Escape presses the button (`cancelButton`).
 - `getIconName()` → `gui/toolkit.Button.getIconName` — `getIconName() as String`. The glyph it shows ("" for none).
 - `iconSize(_)` → `gui/toolkit.Button.iconSize` — `iconSize(px as Num)`. Sets the glyph's size in pixels (the look's own size by default).
 - `icon(_)` → `gui/toolkit.Button.icon` — `icon(name as String)`. Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a `standard` one becomes a tinted row of the glyph and `label`.
@@ -3478,7 +3486,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onEnter(_)` → `gui/toolkit.TextControl.onEnter` — `onEnter(fn as Fn(TextControlEnterEvent))`. The user pressed Enter: the text.
 - `onEscape(_)` → `gui/toolkit.TextControl.onEscape` — `onEscape(fn as Fn(TextControlEscapeEvent))`. The user pressed Escape.
 - `onKeys(_)` → `gui/toolkit.TextControl.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. A key went down or up in the field: `preventDefault()` stops what it does by default, `consume()` keeps it from the widgets around.
-- `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. The field's changed value was committed by Enter or loss of focus.
+- `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. A changed user value commits on Enter in Input, or on focus loss in Input or TextArea.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn as Fn(TextControlBlurValueEvent))`. The field lost the focus: its text.
 
 ## FormRow (class is Widget, import "gui/toolkit")
@@ -4420,7 +4428,7 @@ What a TextControl's Escape event carries.
 
 What a TextControl's Commit event carries.
 
-- `value` — `value as String`. The field's changed value was committed by Enter or loss of focus.
+- `value` — `value as String`. A changed user value commits on Enter in Input, or on focus loss in Input or TextArea.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TextControlBlurValueEvent (value, import "gui/toolkit")
@@ -5641,6 +5649,7 @@ The root of every widget: a node of the retained tree the renderer draws. Its ow
 - `blur()` → `gui/widget-kernel.WidgetNode.blur` — `blur()`. Takes the keyboard focus away from the widget.
 - `activate()` → `gui/widget-kernel.WidgetNode.activate` — `activate()`. Makes the widget the active one in its window (a window: brings it to the front).
 - `pressAccessKey(_)` → `gui/widget-kernel.WidgetNode.pressAccessKey` — `pressAccessKey(key as String) as Bool`. Presses an access key (the letter or digit of an `&x` caption) in the widget's window, as Alt+that key does when nothing handles it — for a host that held the key while its own handler decided. True when a control answered it.
+- `pressWindowAction(_)` → `gui/widget-kernel.WidgetNode.pressWindowAction` — `pressWindowAction(action as "default" or "cancel") as Bool`. Presses the widget's window's default button ("default", Enter's) or cancel button ("cancel", Escape's), as the key does when nothing else takes it — for a host that held the key while its own handler decided. True when there was one to press.
 - `measure()` → `gui/widget-kernel.WidgetNode.measure` — `measure() as Rect`. Where the widget is on the screen and how big, in pixels (it must be on screen).
 - `measureLayout()` → `gui/widget-kernel.WidgetNode.measureLayout` — `measureLayout() as Rect`. Where layout put the widget and how big, in pixels, before any visual transform.
 - `scrollIntoView()` → `gui/widget-kernel.WidgetNode.scrollIntoView` — `scrollIntoView()`. Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".

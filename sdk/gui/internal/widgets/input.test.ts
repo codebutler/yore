@@ -4,7 +4,7 @@ import { Box } from "./box.ts";
 import { Input } from "./input.ts";
 import { TextArea } from "./text-area.ts";
 
-const key = (id: number, value: "Enter" | "Escape", composing: boolean) => ({
+const key = (id: number, value: "Enter" | "Escape", composing: boolean, keyCode = 0) => ({
   type: "key" as const,
   id,
   kind: "down" as const,
@@ -12,6 +12,7 @@ const key = (id: number, value: "Enter" | "Escape", composing: boolean) => ({
   code: value,
   repeat: false,
   composing,
+  keyCode,
   modifiers: { shift: false, alt: false, ctrl: false, meta: false },
 });
 
@@ -29,76 +30,80 @@ test("Input synchronizes native edits before notifying value observers", () => {
   mounted.dispose();
 });
 
-test("Input preserves native time settlement and numeric bounds", () => {
-  const renderer = new RecordingRenderer();
-  const commits: string[] = [];
-  const time = new Input().type("time").onCommit((value) => commits.push(value));
-  const number = new Input().type("number").numericBounds({ min: 1, max: 20, step: 2 });
-  const root = new Box().child(time).child(number);
-  const mounted = root.mount(renderer, "root");
-
-  renderer.emit({ type: "change", id: time.id, value: "09:30", checked: null });
-  renderer.emit({ type: "focus", id: time.id, focused: false });
-
-  expect(time.state.control.inputType).toBe("time");
-  expect(number.state.control).toMatchObject({ inputType: "number", min: 1, max: 20, step: 2 });
-  expect(time.getValue()).toBe("09:30");
-  expect(commits).toEqual(["09:30"]);
-  mounted.dispose();
-});
-
-test("typing after Escape can still commit within the same focus session", () => {
+test("Input commits user edits once on Enter or blur, not programmatic values", () => {
   const renderer = new RecordingRenderer();
   const commits: string[] = [];
   const input = new Input().value("before").onCommit((value) => commits.push(value));
   const mounted = input.mount(renderer, "root");
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  input.value("programmatic");
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual([]);
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  renderer.emit({ type: "input", id: input.id, value: "typed" });
+  renderer.emit(key(input.id, "Enter", false, 229));
+  expect(commits).toEqual([]);
+  renderer.emit(key(input.id, "Enter", false));
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual(["typed"]);
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  renderer.emit({ type: "input", id: input.id, value: "blurred" });
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual(["typed", "blurred"]);
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  input.editValue("manual", 6);
+  renderer.emit(key(input.id, "Enter", false));
+  expect(commits).toEqual(["typed", "blurred", "manual"]);
+  mounted.dispose();
+});
+
+test("Escape cancels only the current text draft", () => {
+  const renderer = new RecordingRenderer();
+  const commits: string[] = [];
+  const input = new Input().value("before").onCommit((value) => commits.push(value));
+  const mounted = input.mount(renderer, "root");
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  renderer.emit({ type: "input", id: input.id, value: "discard" });
+  renderer.emit(key(input.id, "Escape", false));
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(commits).toEqual([]);
+
   renderer.emit({ type: "focus", id: input.id, focused: true });
   renderer.emit({ type: "input", id: input.id, value: "draft" });
   renderer.emit(key(input.id, "Escape", false));
   renderer.emit({ type: "input", id: input.id, value: "after" });
   renderer.emit(key(input.id, "Enter", false));
-  renderer.emit({ type: "focus", id: input.id, focused: false });
   expect(commits).toEqual(["after"]);
   mounted.dispose();
 });
 
-test("a programmatic value push during focus does not commit on blur", () => {
+test("Input preserves time and numeric bounds with shared commits", () => {
   const renderer = new RecordingRenderer();
   const commits: string[] = [];
-  const input = new Input().value("before").onCommit((value) => commits.push(value));
-  const mounted = input.mount(renderer, "root");
-  renderer.emit({ type: "focus", id: input.id, focused: true });
-  input.value("external");
-  renderer.emit({ type: "focus", id: input.id, focused: false });
-  expect(input.getValue()).toBe("external");
-  expect(commits).toEqual([]);
-  mounted.dispose();
-});
+  const time = new Input().type("time").onCommit((value) => commits.push(value));
+  const number = new Input()
+    .type("number")
+    .numericBounds({ min: 1, max: 20, step: 2 })
+    .onCommit((value) => commits.push(value));
+  const root = new Box().child(time).child(number);
+  const mounted = root.mount(renderer, "root");
 
-test("shared text commits once on Enter or blur and Escape cancels the draft", () => {
-  const renderer = new RecordingRenderer();
-  const input = new Input().value("original");
-  const area = new TextArea().value("line");
-  const commits: string[] = [];
-  input.onCommit((value) => commits.push(`input:${value}`));
-  area.onCommit((value) => commits.push(`area:${value}`));
-  const mounted = new Box().child(input).child(area).mount(renderer, "root");
+  renderer.emit({ type: "focus", id: time.id, focused: true });
+  renderer.emit({ type: "input", id: time.id, value: "12:30" });
+  renderer.emit({ type: "focus", id: time.id, focused: false });
+  renderer.emit({ type: "focus", id: number.id, focused: true });
+  renderer.emit({ type: "input", id: number.id, value: "9" });
+  renderer.emit(key(number.id, "Enter", false));
 
-  renderer.emit({ type: "focus", id: input.id, focused: true });
-  renderer.emit({ type: "input", id: input.id, value: "entered" });
-  renderer.emit(key(input.id, "Enter", false));
-  renderer.emit({ type: "change", id: input.id, value: "entered", checked: null });
-  renderer.emit({ type: "focus", id: input.id, focused: false });
-  renderer.emit({ type: "focus", id: input.id, focused: true });
-  renderer.emit({ type: "input", id: input.id, value: "discard" });
-  renderer.emit(key(input.id, "Escape", false));
-  renderer.emit({ type: "focus", id: input.id, focused: false });
-  renderer.emit({ type: "focus", id: area.id, focused: true });
-  renderer.emit({ type: "input", id: area.id, value: "line\nmore" });
-  renderer.emit(key(area.id, "Enter", false));
-  renderer.emit({ type: "focus", id: area.id, focused: false });
-
-  expect(commits).toEqual(["input:entered", "area:line\nmore"]);
+  expect(time.state.control.inputType).toBe("time");
+  expect(number.state.control).toMatchObject({ inputType: "number", min: 1, max: 20, step: 2 });
+  expect(number.getValue()).toBe("9");
+  expect(commits).toEqual(["12:30", "9"]);
   mounted.dispose();
 });
 
@@ -114,6 +119,8 @@ test("text controls leave composing Enter and Escape to the native input method"
 
     expect(renderer.emit(key(control.id, "Enter", true))).toEqual({ type: "ignored" });
     expect(renderer.emit(key(control.id, "Escape", true))).toEqual({ type: "ignored" });
+    expect(renderer.emit(key(control.id, "Enter", false, 229))).toEqual({ type: "ignored" });
+    expect(renderer.emit(key(control.id, "Escape", false, 229))).toEqual({ type: "ignored" });
     expect(actions).toEqual([]);
 
     expect(renderer.emit(key(control.id, "Enter", false))).toEqual({ type: "consume" });

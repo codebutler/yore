@@ -544,6 +544,12 @@ export class RemoteRoot implements WidgetRoot {
     return { type: "none" };
   }
 
+  textUserEdit(id: WidgetId): void {
+    this.flush();
+    if (!this.#stopped && !this.#frameOnly.has(id))
+      this.#post({ kind: "command", window: this.window, command: { type: "text-user-edit", id } });
+  }
+
   whenReady(_id: WidgetId): Promise<void> {
     this.flush();
     if (this.#stopped) return Promise.resolve();
@@ -563,6 +569,10 @@ export class RemoteRoot implements WidgetRoot {
   selectInputLead(): void {}
 
   pressAccessKey(): boolean {
+    return false;
+  }
+
+  pressWindowAction(): boolean {
     return false;
   }
 

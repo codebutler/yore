@@ -41,7 +41,7 @@ export interface StatusToggleLook {
  *   .onToggle((on) => shown.set(on));
  * ```
  *
- * @wren-control icon=square-dashed-cursor size=22x18 min=16x14 omit=text event=Toggle
+ * @wren-control icon=square-dashed-cursor size=22x18 min=16x14 omit=text,defaultButton,cancelButton event=Toggle
  * @wren-category Bars
  */
 export class StatusToggle extends Button {

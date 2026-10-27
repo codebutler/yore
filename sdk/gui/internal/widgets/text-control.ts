@@ -1,15 +1,12 @@
 // Retained TextControl widget infrastructure (#950).
 
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
-import { settlesNatively } from "../../../platform/renderer/text-control-commit.ts";
-import { flagLog } from "../../../platform/perf-debug.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
 
 type TextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
-// `localStorage["yore.gui.textCommitDebug"]="1"` traces shared edit settlement.
-const commitDebug = (...values: unknown[]) =>
-  flagLog("yore.gui.textCommitDebug", "gui-text-commit", ...values);
+
+const composingKey = (event: TextKeyEvent): boolean => event.composing || event.keyCode === 229;
 
 /** A key stroke in a text field: the key, its code, and the modifier keys held. */
 export type TextControlKeySample = TextKeyEvent & {
@@ -56,10 +53,6 @@ export interface TextRange {
  */
 export class TextControl extends Widget {
   readonly #inputHandlers: Array<(value: string) => void> = [];
-  readonly #commitHandlers: Array<(value: string) => void> = [];
-  #commitBaseline = "";
-  #dirty = false;
-  #commitPolicyBound = false;
 
   protected constructor(
     kind: "text-field" | "text-area",
@@ -73,55 +66,8 @@ export class TextControl extends Widget {
       // synchronously read getValue() from their input callback (Butler,
       // dialogs, formula bars), so update before notifying observers.
       this.control({ value: event.value });
-      this.#dirty = true;
       for (const handler of this.#inputHandlers) handler(event.value);
     });
-  }
-
-  #bindCommitPolicy(kind: "text-field" | "text-area"): void {
-    if (this.#commitPolicyBound) return;
-    this.#commitPolicyBound = true;
-    this.#commitBaseline = this.getValue();
-    this.onFocusEvent((event) => {
-      if (event.focused) {
-        this.#commitBaseline = this.getValue();
-        this.#dirty = false;
-        commitDebug("focus", this.id, this.#commitBaseline);
-      } else {
-        commitDebug("blur", this.id, this.getValue());
-        this.#commitEdit();
-      }
-    });
-    this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.composing) return;
-      if (event.key === "Escape") {
-        this.#dirty = false;
-        commitDebug("cancel", this.id);
-      } else if (event.key === "Enter" && kind === "text-field") {
-        commitDebug("enter", this.id, this.getValue());
-        this.#commitEdit();
-      }
-    });
-    this.onChangeEvent((event) => {
-      // Native pickers can settle before blur. Ordinary text never reaches
-      // this route; its input and focus observations own the edit session.
-      if (!settlesNatively(this.state.control.inputType)) return;
-      this.control({ value: event.value });
-      this.#dirty = true;
-      this.#commitEdit();
-    });
-  }
-
-  #commitEdit(): void {
-    if (!this.#dirty) return;
-    this.#dirty = false;
-    const value = this.getValue();
-    if (value === this.#commitBaseline) return;
-    this.#commitBaseline = value;
-    commitDebug("commit", this.id, value);
-    for (const handler of this.#commitHandlers) handler(value);
-    // A commit callback can normalize the value before the next gesture.
-    this.#commitBaseline = this.getValue();
   }
 
   /**
@@ -245,6 +191,7 @@ export class TextControl extends Widget {
   /** Replaces the characters from start up to end with value, as an edit the user can undo. */
   editValue(value: string, start: number, end = start): this {
     this.value(value).setSelectionRange(start, end);
+    this._root?.textUserEdit(this.id);
     for (const handler of this.#inputHandlers) handler(value);
     return this;
   }
@@ -252,7 +199,7 @@ export class TextControl extends Widget {
   /** The user pressed Enter: the text. */
   onEnter(handler: (value: string) => void): this {
     return this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.key !== "Enter" || event.composing) return;
+      if (event.kind !== "down" || event.key !== "Enter" || composingKey(event)) return;
       handler(this.state.control.value ?? "");
       return { type: "consume" };
     });
@@ -261,7 +208,7 @@ export class TextControl extends Widget {
   /** The user pressed Escape. */
   onEscape(handler: () => void): this {
     return this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.key !== "Escape" || event.composing) return;
+      if (event.kind !== "down" || event.key !== "Escape" || composingKey(event)) return;
       handler();
       return { type: "consume" };
     });
@@ -288,11 +235,10 @@ export class TextControl extends Widget {
     });
   }
 
-  /** The field's changed value was committed by Enter or loss of focus. */
+  /** A changed user value commits on Enter in Input, or on focus loss in Input or TextArea. */
   onCommit(handler: (value: string) => void): this {
-    this.#bindCommitPolicy(this.kind === "text-field" ? "text-field" : "text-area");
-    this.#commitHandlers.push(handler);
-    return this;
+    this.interactions({ textCommit: true });
+    return this.onChangeEvent((event) => handler(event.value));
   }
 
   /** The field lost the focus: its text. */

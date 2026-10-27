@@ -390,6 +390,155 @@ test("native paragraph paints a resolved text shadow behind transparent labels",
   }
 });
 
+test("an unresolved themed text shadow fails by name", () => {
+  const { fonts, text } = makeText();
+  const surface = kit.MakeSurface(80, 40)!;
+  try {
+    // Layout runs before theme resolution. It must retain the label's metrics.
+    expect(
+      text.measure("Home", {
+        family: "ui",
+        size: 20,
+        textShadow: { color: { token: "accent", opacity: 1 }, offsetX: 2, offsetY: 2, blur: 1 },
+      }).width,
+    ).toBeGreaterThan(0);
+    expect(() =>
+      text.draw(
+        surface.getCanvas(),
+        "Home",
+        {
+          family: "ui",
+          size: 20,
+          textShadow: { color: { token: "accent", opacity: 1 }, offsetX: 2, offsetY: 2, blur: 1 },
+        },
+        0,
+        0,
+        80,
+        kit.BLACK,
+      ),
+    ).toThrow("textShadow");
+  } finally {
+    surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("painted paragraph rejects a textShadow it cannot realize", () => {
+  const { fonts, text } = makeText();
+  const surface = kit.MakeSurface(80, 40)!;
+  const paint = new kit.Paint();
+  try {
+    expect(() =>
+      text.drawPainted(
+        surface.getCanvas(),
+        "Home",
+        {
+          family: "ui",
+          size: 20,
+          textShadow: { color: { token: "accent", opacity: 1 }, offsetX: 2, offsetY: 2, blur: 1 },
+          resolvedTextShadow: kit.RED,
+        },
+        0,
+        0,
+        80,
+        { paint, everyRun: true },
+      ),
+    ).toThrow("textShadow");
+  } finally {
+    paint.delete();
+    surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("prepared raster refuses a textShadow without a paint-time color", () => {
+  const { fonts, text } = makeText();
+  try {
+    expect(() =>
+      text.preparePaint(
+        "Home",
+        {
+          family: "ui",
+          size: 20,
+          textShadow: { color: { token: "accent", opacity: 1 }, offsetX: 2, offsetY: 2, blur: 1 },
+        },
+        80,
+        kit.BLACK,
+      ),
+    ).toThrow("textShadow");
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("plain and bold styled text repaint a themed shadow in its current color", () => {
+  const { fonts, text } = makeText();
+  const surface = kit.MakeSurface(100, 40)!;
+  const value = "Home";
+  const typography = {
+    family: "ui" as const,
+    size: 20,
+    lineHeight: 1,
+    textShadow: {
+      color: { token: "accent", opacity: 1 },
+      offsetX: 4,
+      offsetY: 2,
+      blur: 0,
+    },
+  };
+  const countTint = (red: boolean, styled: boolean): number => {
+    const canvas = surface.getCanvas();
+    canvas.clear(kit.BLACK);
+    text.draw(
+      canvas,
+      value,
+      { ...typography, resolvedTextShadow: red ? kit.RED : kit.BLUE },
+      0,
+      0,
+      100,
+      kit.WHITE,
+      styled
+        ? {
+            state: {
+              text: value,
+              ranges: [{ start: 0, end: 4, format: { weight: "bold" } }],
+              links: [],
+            },
+          }
+        : null,
+    );
+    const image = surface.makeImageSnapshot();
+    try {
+      const pixels = image.readPixels(0, 0, {
+        width: 100,
+        height: 40,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      let tinted = 0;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (red ? pixels[i]! > pixels[i + 2]! + 80 : pixels[i + 2]! > pixels[i]! + 80) tinted++;
+      return tinted;
+    } finally {
+      image.delete();
+    }
+  };
+  try {
+    expect(countTint(true, false)).toBeGreaterThan(5);
+    expect(countTint(false, false)).toBeGreaterThan(5);
+    expect(countTint(true, true)).toBeGreaterThan(5);
+    expect(countTint(false, true)).toBeGreaterThan(5);
+  } finally {
+    surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
 test("paragraph failures release transient native handles", () => {
   const { fonts, text } = makeText();
   try {

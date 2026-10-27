@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   accessKeyOf,
-  canActivateControl,
   buttonName,
   buttonNames,
   errorReports,
@@ -139,14 +138,6 @@ describe("events (M1.7)", () => {
     expect(windowKey(key())).toBe(false);
     expect(genericKeyDefault(key())).toBe("native");
     expect(genericKeyDefault(key({ key: "Enter" }))).toBe("none");
-  });
-  test("keyboard activation needs the control and its containers", () => {
-    const on = { visible: true, enabled: true, reachable: true };
-    expect(canActivateControl(on)).toBe(true);
-    expect(canActivateControl({ ...on, visible: false })).toBe(false);
-    expect(canActivateControl({ ...on, enabled: false })).toBe(false);
-    expect(canActivateControl({ ...on, reachable: false })).toBe(false);
-    expect(canActivateControl({ ...on, enabled: null })).toBe(true);
   });
   test("access keys read the physical key", () => {
     const s = { kind: "down" as const, code: "KeyS", alt: true, ctrl: false, meta: false };

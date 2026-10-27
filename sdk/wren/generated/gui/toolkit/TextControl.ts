@@ -154,7 +154,7 @@ export const TextControl = defineClass("TextControl", {
     ),
     Commit: event(
       { e: t.value(TextControlCommitEvent) },
-      "The field's changed value was committed by Enter or loss of focus.",
+      "A changed user value commits on Enter in Input, or on focus loss in Input or TextArea.",
     ),
     BlurValue: event(
       { e: t.value(TextControlBlurValueEvent) },

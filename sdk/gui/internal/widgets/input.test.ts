@@ -69,16 +69,54 @@ test("Escape cancels only the current text draft", () => {
 
   renderer.emit({ type: "focus", id: input.id, focused: true });
   renderer.emit({ type: "input", id: input.id, value: "discard" });
+  renderer.emit(key(input.id, "Escape", true));
+  expect(input.getValue()).toBe("discard");
+  renderer.emit(key(input.id, "Escape", false, 229));
+  expect(input.getValue()).toBe("discard");
   renderer.emit(key(input.id, "Escape", false));
+  expect(input.getValue()).toBe("before");
   renderer.emit({ type: "focus", id: input.id, focused: false });
   expect(commits).toEqual([]);
 
   renderer.emit({ type: "focus", id: input.id, focused: true });
   renderer.emit({ type: "input", id: input.id, value: "draft" });
   renderer.emit(key(input.id, "Escape", false));
+  expect(input.getValue()).toBe("before");
   renderer.emit({ type: "input", id: input.id, value: "after" });
   renderer.emit(key(input.id, "Enter", false));
   expect(commits).toEqual(["after"]);
+  mounted.dispose();
+});
+
+test("Escape restores the latest program value without an input event", () => {
+  const renderer = new RecordingRenderer();
+  const inputs: string[] = [];
+  const commits: string[] = [];
+  const input = new Input()
+    .value("before")
+    .onInput((value) => inputs.push(value))
+    .onCommit((value) => commits.push(value));
+  const mounted = input.mount(renderer, "root");
+
+  renderer.emit({ type: "focus", id: input.id, focused: true });
+  input.value("program");
+  renderer.emit({ type: "input", id: input.id, value: "draft" });
+  renderer.emit(key(input.id, "Escape", false));
+  renderer.emit({ type: "focus", id: input.id, focused: false });
+  expect(input.getValue()).toBe("program");
+  expect(inputs).toEqual(["draft"]);
+  expect(commits).toEqual([]);
+  mounted.dispose();
+});
+
+test("Escape leaves multiline text alone", () => {
+  const renderer = new RecordingRenderer();
+  const area = new TextArea().value("before").onCommit(() => {});
+  const mounted = area.mount(renderer, "root");
+  renderer.emit({ type: "focus", id: area.id, focused: true });
+  renderer.emit({ type: "input", id: area.id, value: "draft" });
+  renderer.emit(key(area.id, "Escape", false));
+  expect(area.getValue()).toBe("draft");
   mounted.dispose();
 });
 

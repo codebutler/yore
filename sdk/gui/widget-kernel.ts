@@ -571,6 +571,8 @@ export interface WidgetRoot {
   editing(id: WidgetId, request: EditingRequest): EditingPresentation;
   /** Mark an explicit user-style text edit before its eventual Enter/blur commit. */
   textUserEdit(id: WidgetId): void;
+  /** A programmatic text value supersedes the draft's restore point. */
+  textProgramValue(id: WidgetId, value: string): void;
   selectInputLead(selected: boolean): void;
   pressAccessKey(key: string): boolean;
   pressWindowAction(action: "default" | "cancel"): boolean;
@@ -5684,6 +5686,16 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (state) state.edited = true;
   }
 
+  textProgramValue(id: WidgetId, value: string): void {
+    const target = this.#find(id);
+    if (!target || target._root !== this) return;
+    const state = this.#textCommits.get(target);
+    if (state) {
+      state.baseline = value;
+      state.edited = false;
+    }
+  }
+
   #observeTextCommit(target: WidgetNode, event: WidgetEvent): void {
     if (
       (target.kind !== "text-field" && target.kind !== "text-area") ||
@@ -5713,7 +5725,11 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     ) {
       if (event.key === "Escape") {
         const state = this.#textCommits.get(target);
-        if (state) state.edited = false;
+        if (state && target.kind === "text-field") {
+          state.edited = false;
+          if ((widgetKernel(target).state.control.value ?? "") !== state.baseline)
+            widgetKernel(target).control({ value: state.baseline });
+        }
       } else if (event.key === "Enter" && target.kind === "text-field") {
         this.#commitText(target);
       }

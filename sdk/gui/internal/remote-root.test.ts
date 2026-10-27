@@ -508,6 +508,34 @@ test("a worker text control receives one main-owned commit without relaying its 
   h.dispose();
 });
 
+test("a worker text field restores its latest program value on Escape", async () => {
+  const h = harness();
+  const commits: string[] = [];
+  const field = new Input().value("before").onCommit((value) => commits.push(value));
+  h.remote.child(field);
+  await h.settle();
+  const shadow = h.shadowOf(field.id);
+  h.emit({ type: "focus", id: shadow.id, focused: true });
+  field.value("program");
+  await h.settle();
+  h.emit({ type: "input", id: shadow.id, value: "draft" });
+  h.emit({
+    type: "key",
+    id: shadow.id,
+    kind: "down",
+    key: "Escape",
+    code: "Escape",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(shadow.state.control.value).toBe("program");
+  h.emit({ type: "focus", id: shadow.id, focused: false });
+  await h.settle();
+  expect(commits).toEqual([]);
+  h.dispose();
+});
+
 test("a worker that never acknowledges cannot hold a picture past its deadline", async () => {
   const h = harness(CALC_FRAME_OPTIONS, false);
   const tile = new Box().onClick(() => {});

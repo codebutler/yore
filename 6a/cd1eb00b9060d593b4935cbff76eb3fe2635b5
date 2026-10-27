@@ -1,0 +1,26 @@
+blog/2026-10-27-a-patch-before-its-message.md
+  s_bc36baa8c3f452::t_f35babb13e922a 26-30,42,51,56-64
+  s_bc36baa8c3f452::t_f56fb96023a227 39-40
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_81d5618a896dc3 84-87
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_eb5ff80cfc7dee 1911-1914
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_6da640721a8dba 44,69,83,193,540-542
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6acd1eb00b9060d593b4935cbff76eb3fe2635b5",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

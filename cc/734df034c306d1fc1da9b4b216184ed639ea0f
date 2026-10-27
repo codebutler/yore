@@ -1,0 +1,19 @@
+scripts/native/worker-surface-gpu.test.ts
+  s_b03ca95b95d02d::t_7ad321c927a98c 55,144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc734df034c306d1fc1da9b4b216184ed639ea0f",
+  "prompts": {},
+  "sessions": {
+    "s_b03ca95b95d02d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-2090-7d80-8b5e-ce6438f9ed57",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

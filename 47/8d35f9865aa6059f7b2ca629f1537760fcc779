@@ -1,0 +1,21 @@
+sdk/gui/internal/remote-root.ts
+  s_6832e8f142d46c::t_707946721ae1ba 282-300
+sdk/gui/widget-kernel.ts
+  s_6832e8f142d46c::t_ed162bb1485f7e 525-530
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "478d35f9865aa6059f7b2ca629f1537760fcc779",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

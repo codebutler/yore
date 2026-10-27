@@ -1,7 +1,7 @@
 # Appearance
 
 The Appearance control panel has three tabs: **Theme** (light/dark mode, accent
-color and monospace font), **Desktop** (the desktop picture) and **Windows** (window effects and
+color and fonts), **Desktop** (the desktop picture) and **Windows** (window effects and
 window placement).
 
 ## Theme
@@ -15,10 +15,13 @@ window placement).
 
 ## Typography
 
-- **Monospace** — choose Spleen (the default, an old-school console font),
-  Departure Mono, Iosevka Term Slab or Monaspace Krypton for terminals,
-  code editors, consoles, tables, and code blocks. The choice persists in this
-  browser, and open windows change to the new font at once.
+- **Terminal** — open the font picker to choose a face and size for terminals
+  and general monospace text. Spleen at 16 px is the default.
+- **Code editor** — choose a separate face and size for code editors and code
+  consoles. Departure Mono at 13 px is the default.
+
+Both pickers offer Spleen, Departure Mono, Iosevka Term Slab, and Monaspace
+Krypton. Changes apply to open windows and persist in this browser.
 
 ## Desktop picture
 

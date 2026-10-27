@@ -347,7 +347,10 @@ main measures the current shadow. Main never waits. A first gesture read
 cannot return a fabricated zero rect; moves and scrolls cannot leave stale
 position in a cache; `measure()` does not subscribe the node to `resize` or
 change which handlers run. The wait is bounded at 5 s and an unavailable node
-fails loudly. The exceptional SAB is only a reply cell for this synchronous
+throws. During delivered input, the worker catches that failure per event,
+warns, acknowledges the batch and keeps the app alive; the gesture aborts.
+During staged `show()`, the failure rejects handoff and takes the relaunch path.
+The exceptional SAB is only a reply cell for this synchronous
 API; patches, events and service calls still use ordered messages. 29 call
 sites in 12 apps read `.measure(` / `measureLayout(` / `.rect()` (`apps/glyphs/view.ts`,
 `apps/page/float.ts`, `apps/wrench/view.ts`, `apps/amp/*`, the engine hosts).
@@ -863,7 +866,7 @@ The apps explicitly excluded above also have individual reasons:
 | ClassiCube | Its game engine is already isolated; main owns canvas transfer and pointer lock. |
 | Tux Racer | Its game engine is already isolated; main owns canvas transfer and pointer lock. |
 | Cam | The camera is a main-owned system service without a worker capability. |
-| Butler | Its model loader uses the Cache API through a main-only path; that access is not proxied. |
+| Butler | Package installation, tray, speech, awareness and its secondary window need main-only services or multi-window handoff. |
 
 Wallpaper and saver manifests use `desktopVisual`'s existing painting worker;
 their main pieces are the obstacle mask and key policy. Wrench-hosted `.wap`
@@ -1132,9 +1135,14 @@ The protocol and the migration landed as designed, with these findings:
   one exceeds it by 0.58 ms at host load ~18. The direct reply hop similarly
   ranges from 2.67 to 3.36 ms p95. Pair C ran at load about 19, with zero
   long tasks, and its added p95 was 2.88 ms. Thus the old ~2 ms *median* penalty was a
-  timer-polling artifact, but the strict **idle-machine p95 criterion is not
-  yet established**. It needs the exact probe on a quiet host (and a fix if
-  that run still exceeds 3 ms). Glyphs' older click numbers used the same
+  timer-polling artifact. A subsequent quiet-host pair with `uptime` load
+  **6.12** (worker) and **7.32** (main) measured Skia Tips at **2.09 / 4.86 ms**
+  worker and **1.09 / 1.91 ms** main (p50 / p95, 40 clicks each): added
+  **1.00 / 2.95 ms**, at the § 8.2 limits of ≤1 / ≤3 ms. Wall time was
+  2899.8 / 2782.9 ms, worst frame gap 37.6 / 104.8 ms, with zero long tasks
+  in both runs. Chrome 155, SwiftShader, 10 cores, dpr 1, visible page,
+  cross-origin isolated. This establishes one passing quiet-host pair, close
+  enough to the thresholds that future changes should rerun it. Glyphs' older click numbers used the same
   polling loop and are upper bounds, not exact click latencies; its large
   scene's `apply` cost remains a separate renderer question.
 - **Attribute the remaining Glyphs Skia wait (2026-10-27).** The exact
@@ -1184,9 +1192,11 @@ The protocol and the migration landed as designed, with these findings:
   safe fix: a busy worker could postpone unrelated windows. The next renderer
   change needs a bounded, per-window way to reuse its last picture while the
   reply is due, or a cheaper first paint. The artificial hold still left
-  about 12 ms above main control C's 60.13 ms median; the remaining
+  roughly 72 ms absolute click latency. The same-page ABA comparison is
+  107.22 → 72.44 → 71.93 ms; no main control was run inside that sequence,
+  so it does not establish an added-over-main figure. The remaining
   dispatch/worker/apply path must be measured after the first change. The
-  exact main/worker gate and Tips' quiet-host p95 also remain.
+  exact main/worker Glyphs gate also remains.
   Glyphs therefore stays opt-in; this is not a passing Skia budget.
 - **Minimize does not park** — on either thread. Glyphs parks on `onHide`,
   which `toolkitApp` fires for `hide`, not for a minimize; after minimize →

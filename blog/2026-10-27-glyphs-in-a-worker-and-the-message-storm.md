@@ -186,8 +186,9 @@ until the selected patch arrived: normal 107.22 ms median became 72.44 ms,
 then 71.93 ms on a second withheld run. The probe skipped the whole desktop
 frame and is not a production fix; a slow worker could hold unrelated
 windows. It did prove the first frame is the main lever. A bounded way to
-reuse just the worker window's previous picture, plus further work on the
-remaining roughly 12 ms over main, is the next step. Ordinary Glyphs
+reuse just the worker window's previous picture, plus phase measurements of
+the remaining roughly 72 ms absolute click latency, is the next step. The
+held ABA sequence had no main control, so it does not quantify added latency. Ordinary Glyphs
 launches stay on main until the strict budget passes.
 
 ## The freeze, again

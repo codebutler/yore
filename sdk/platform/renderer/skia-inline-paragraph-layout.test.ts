@@ -108,6 +108,48 @@ test("a plain block shares one wrapping paragraph across nested inline text and 
   }
 });
 
+test("an empty Text groups its styled children in one Skia paragraph", () => {
+  const surface = kit.MakeSurface(320, 100)!;
+  const text = new SkiaText(kit, { ui: font, mono: font });
+  const renderer = new SkiaWidgetRenderer();
+  const plain = new Text("Add ").style("inline");
+  const bold = new Text("Form").style("inline").weight("bold");
+  const label = new Text().style("inline").text("").w(200).children([plain, bold]);
+  const root = new Window({ frame: { name: "runs", noTitlebar: true, width: 320, height: 100 } });
+  root.child(label);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 320,
+        viewportHeight: 100,
+        containingWidth: 320,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  try {
+    root.reveal(false);
+    const layout = renderer.tree(root.frameId()).layout;
+    expect(layout.get(label.id).inlineParagraph?.text).toBe("Add Form");
+    expect(layout.get(bold.id).rect.left).toBeGreaterThan(layout.get(plain.id).rect.left);
+    expect(layout.get(bold.id).rect.top).toBe(layout.get(plain.id).rect.top);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
 // Butler's reply pane: a `pre-wrap` block scroller whose inline runs wrap as
 // one paragraph. A pre-wrap run used to be one unbreakable box as wide as its
 // unwrapped text, and a line's hanging space counted as overflow, so the pane

@@ -882,7 +882,11 @@ core, run in the VM and named after `sdk/std/signal.ts` export for export
 none per widget: a TypeScript `bind<Stem>(value: ReadSignal<T>)` becomes a
 VM `bind<Stem>(signal)` calling the fluent setter its body calls with
 `value.get()` (or its negation) — a bind whose body writes a slot directly
-fails generation, so write it through its setter; a class with a fluent
+fails generation, so write it through its setter. A Wren bind REPLACES the
+object's earlier bind of that property (`Signal.bind_`, keyed per object and
+property, released with the scope that made it), where TypeScript's
+`Widget.bind*` stacks a second effect (only `Command.bindEnabled`/
+`bindChecked` replace there); a class with a fluent
 `children(list)` gets `each(signal) {|item| … }` (keyed by identity,
 `replaceChildren` on the host, a removed row disposed); and a
 reader-backed property that an event of its class reports (`Slider.value`

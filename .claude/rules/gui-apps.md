@@ -245,16 +245,19 @@ Options…, Help…, YoreLink…, Word Wrap, Card ▸, Start. An entry is a comm
 or `"separator"`: a list of ids the app chooses, never raw `Menu` rows. There
 is no hook for appending rows, so the junk drawer cannot come back. The rows
 the document apps once appended to their titlebar menu are title lists now:
-Page `page.print, separator, page.share`; Sheet, Brush and Burst their
-`<app>.share`; Slide `slide.print, slide.card` (New / Duplicate / Delete Card),
-then `slide.share`; Scribe `scribe.save-as-droplet`; Groove `groove.library`;
-Viewer `viewer.open`. Surf's own titlebar menu became `surf.new-tab`,
-`surf.new-window`, `surf.close-tab`, `surf.next-tab`, `surf.previous-tab`,
-`surf.console`; its View ▸ rows, like Burst's guest window's, are the
-`view.panel.*` commands a `DockLayout` registers (search, All Commands).
-YoreLink is always `<app>.share` (group Share, "YoreLink…" / "Stop YoreLink");
-a peer or guest window builds the same view, so it has the same commands and
-slot, minus `doc.*`.
+Text `text.word-wrap, separator, text.speak, text.voice, separator,
+text.share`; Page `page.print, separator, page.share`; Sheet, Brush and Burst
+their `<app>.share`; Slide `slide.print, slide.card` (New / Duplicate /
+Delete Card), then `slide.share`; Scribe `scribe.save-as-droplet`; Groove
+`groove.library`; Viewer none (Open PDF… stays the `viewer.open` command,
+reached by search, beside the document's Open). Surf's own titlebar menu
+became `surf.new-tab`, `surf.new-window`, `surf.close-tab`, `surf.next-tab`,
+`surf.previous-tab`, `surf.console`; Burst's View ▸ rows are the
+`view.panel.*` commands its `DockLayout` registers (search, All Commands).
+YoreLink is `<app>.share` in every app, Text included (group Share, glyph
+`handshake`, "YoreLink…" / "Stop YoreLink"). A peer or guest window builds the
+same view, so it has the same commands and slot, minus `doc.*` and minus
+`<app>.share` and its title row: a peer leaves a session by closing.
 
 **System commands the app does not declare:** `window.*` on every window
 (Minimize, Maximize/Restore, Roll Up, Tile ▸, Move to Desktop ▸, Close — the
@@ -268,6 +271,46 @@ widget, or its nearest ancestor that declares `editOperations`/
 own undo/redo; the window is the fallback); and `doc.*` on document windows.
 `Widget.keepFocusOnPress()` makes a control (every toolbar button) not take
 focus when pressed, so Copy from the toolbar acts on the field still focused.
+
+**Edit routing, press focus and local keys.** `editOperations` (and
+`bindEditOperations`/`onEditCommand`) only ROUTES the `edit.*` commands: the
+nearest declaring widget around the focus answers. Declaring them never makes
+a widget focusable, so a container may answer for what is focused inside it
+without joining the Tab order (Groove's body answers the clipboard and Select
+All for the notes after a track row is pressed; Burst's dock and banner answer
+Select All). A LEAF editing surface that nothing native focuses — a
+`VectorCanvas` used as a drawing (Groove's piano roll, Burst's canvas) — also
+calls `takeFocusOnPress()`: it becomes a focus stop that a primary press on it
+focuses, so its operations and keys reach it; the nearest declaring widget
+wins, so the leaf's own list beats its container's. `DesignSurface` focuses
+itself on press already and needs neither. A widget with a key handler claims
+every plain key, so a plain-key command (Viewer's `+`, Groove's Space) steps
+aside while it is focused, unless the widget names the keys it handles:
+`interactions.localKeys` (a closed `KeyboardEvent.key` list; protected
+`localKeys(keys)` on a `Widget` subclass). `Tree` (arrows, Home/End,
+PageUp/PageDown, F2, Enter — Space instead when multi-select), `ListView`
+(arrows, Home/End, PageUp/PageDown, while its rows are choices),
+`ToolPalette` cells and Viewer's thumbnail strip (Enter, Space) declare
+theirs. Chord spellings: `"space"` names the space bar (its key is " ") and
+`"mod++"` the plus key; `edit.redo` answers both `mod+shift+z` and `mod+y`.
+
+**More window and panel commands.** `window.bindToolbarVisible(signal)` (or
+`toolbarVisible(on)`) hides the toolbar slot while the app needs it gone
+(Slide during Play), without touching the user's own Hide Toolbar.
+`registerFindCommands(window, editor)` (`sdk/gui/code-editor-commands.ts`)
+gives a window with `CodeEditor`s one `find.find` / `find.next` /
+`find.previous` set (group Edit, "Find…", ⌘F, F3, ⇧F3) acting on the editor
+that last had the focus; an app's own Find reads the same ("Find…", group
+Edit: `page.find`, `viewer.find`). A `DockLayout` registers
+`view.panel.<id>` for each CLOSABLE panel (its title and glyph, checked while
+open, toggling it) plus `view.reset-layout`; a panel with `closable: false`
+has none.
+
+**Bindings stack in TypeScript, replace in Wren.** A TypeScript
+`Widget.bind*(signal)` adds one more effect each call: binding a property
+twice leaves both running, so bind once. `Command.bindEnabled`/`bindChecked`
+replace the previous binding, and so does every Wren `bind*` (one binding per
+object and property; a script that binds again changes what it follows).
 
 **The toolbar is a window slot, curated, customizable and optional.**
 `window.toolbar(defaults, { id, labels })` declares the top-level toolbar the

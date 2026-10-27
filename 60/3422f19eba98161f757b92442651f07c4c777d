@@ -1,0 +1,27 @@
+blog/2026-10-27-the-route-through-five-thousand-widgets.md
+  s_bc36baa8c3f452::t_c0f27290267c7f 17,25,27-29
+blog/assets/glyphs-relay-route/paired-latency.svg
+  s_bc36baa8c3f452::t_87dc02df30c743 15
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_9e6451714ef43c 542-544,547-548,550-551
+  s_bc36baa8c3f452::t_91214301100359 545-546,549,553,563
+  s_bc36baa8c3f452::t_58fc5787325c2e 534-535,552,554,561-562,564
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_a19d2049f8f043 1450-1465
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "603422f19eba98161f757b92442651f07c4c777d",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

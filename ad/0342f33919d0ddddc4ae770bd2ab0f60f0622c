@@ -1,0 +1,50 @@
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_e1bf340060c888::t_a483ea4c707090 693
+apps/filer/view.ts
+  s_e1bf340060c888::t_46292c18ea94f2 176-179,181-183,237
+  s_e1bf340060c888::t_f93e0e4670d688 180
+apps/usage/commands.test.ts
+  s_e1bf340060c888::t_3c16332311b605 55,61
+sdk/gui/internal/widgets/data-table.ts
+  s_e1bf340060c888::t_46292c18ea94f2 227
+apps/filer/commands.test.ts
+  s_e1bf340060c888::t_3c16332311b605 67,102-106
+  s_bc36baa8c3f452::t_62cc0dd174396c 107
+sdk/gui/internal/widgets/rich-text-editor.test.ts
+  s_e1bf340060c888::t_5c7e39a8adfa5c 337,342-346,392,397
+  s_e1bf340060c888::t_4eae4f5ed3a2fa 398-401,483,492-495,500
+  s_e1bf340060c888::t_ad2592e74b3084 338-341,393-396,484-491
+apps/mail/commands.test.ts
+  s_e1bf340060c888::t_20beede6d06ecc 3,139-153
+  s_bc36baa8c3f452::t_cc88ee1c2135ee 154-156
+apps/executor/hub-view.ts
+  s_e1bf340060c888::t_46292c18ea94f2 249,252
+apps/usage/view.ts
+  s_e1bf340060c888::t_46292c18ea94f2 129
+sdk/platform/renderer/skia-renderer.ts
+  s_e1bf340060c888::t_a483ea4c707090 8329-8333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad0342f33919d0ddddc4ae770bd2ab0f60f0622c",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e1bf340060c888": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ef4-73c4-7b82-bb51-8eb16a6cb286",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

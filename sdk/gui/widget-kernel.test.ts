@@ -72,6 +72,90 @@ class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
 }
 
 describe("widget kernel", () => {
+  test("a slider appended after mount is admitted and its active input is cancelled on removal", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const mounted = root.mount(renderer, "sliders");
+    const slider = new WidgetNode("slider").control({ value: "20", min: 0, max: 100, step: 1 });
+    expect(renderer.sliderProjections).toHaveLength(0);
+
+    root.append(slider);
+    expect(renderer.sliderProjections.at(-1)?.value.id).toBe(slider.id);
+    const inputs = renderer.mounts[0].inputs;
+    const operation = inputs.beginSliderOperation(slider.id, "pointer");
+    inputs.slider({
+      type: "slider-pointer",
+      id: slider.id,
+      operation,
+      phase: "down",
+      pointerId: 1,
+      fraction: 0.3,
+      onThumb: false,
+      streamCapture: "confirmed",
+      sample: {
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: 1,
+        detail: 1,
+        clientX: 30,
+        clientY: 0,
+        movementX: 0,
+        movementY: 0,
+        pressure: 0.5,
+        bounds: { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      },
+    });
+    expect(renderer.projectedSliderActive.at(-1)).toEqual({ id: slider.id, active: true });
+
+    root.remove(slider);
+    expect(renderer.projectedSliderActive.at(-1)).toEqual({ id: slider.id, active: false });
+    mounted.dispose();
+  });
+
+  test("a late radio joins and leaves the mounted projection without revising ordinary siblings", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const mounted = root.mount(renderer, "radios");
+    const radio = new WidgetNode("radio").control({ group: "choice", checked: true });
+    expect(renderer.checkProjections).toHaveLength(0);
+
+    root.append(radio);
+    expect(renderer.checkProjections.at(-1)?.values).toEqual([
+      { id: radio.id, group: "choice", checked: true },
+    ]);
+    const revisions = renderer.checkProjections.length;
+    root.append(new WidgetNode("text"));
+    expect(renderer.checkProjections).toHaveLength(revisions);
+
+    root.remove(radio);
+    expect(renderer.checkProjections).toHaveLength(revisions + 1);
+    expect(renderer.checkProjections.at(-1)?.values).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("a cross-root move retires the old radio membership before its parent reconciles", () => {
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const radio = new WidgetNode("radio").control({ group: "choice", checked: true });
+    const first = new WidgetNode("column").append(radio);
+    const second = new WidgetNode("column");
+    const firstMount = first.mount(firstRenderer, "first");
+    const secondMount = second.mount(secondRenderer, "second");
+    const oldRevisions = firstRenderer.checkProjections.length;
+
+    second.append(radio);
+    expect(firstRenderer.checkProjections).toHaveLength(oldRevisions + 1);
+    expect(firstRenderer.checkProjections.at(-1)?.values).toEqual([]);
+    expect(secondRenderer.checkProjections.at(-1)?.values).toEqual([
+      { id: radio.id, group: "choice", checked: true },
+    ]);
+    firstMount.dispose();
+    secondMount.dispose();
+  });
+
   test("incremental check and slider membership matches a full walk across random tree edits", () => {
     // beforeEach enables the kernel's DFS/index equality assertion. Exercise
     // both roots so a transfer must retire the old membership before admission.

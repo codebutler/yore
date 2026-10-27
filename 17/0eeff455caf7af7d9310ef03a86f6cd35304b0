@@ -1,0 +1,40 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_c79216ab249303 1587,1589-1604
+  s_bc36baa8c3f452::t_9c7fd5e941ec27 1056-1057,1066,1080
+  s_bc36baa8c3f452::t_2c6a68a00ded7c 1516-1519,1522-1527
+  s_bc36baa8c3f452::t_8ca869a6059fee 1083,1258,1429,1441-1442,1468,1480,1528-1530,1605-1607,1671,2076
+sdk/platform/renderer/skia-masks.ts
+  s_bc36baa8c3f452::t_396c04ec1c3c5d 105,169,183,251-252,396-401
+  s_bc36baa8c3f452::t_61202d66435d29 402-407,731
+sdk/platform/renderer/skia-masks.test.ts
+  s_bc36baa8c3f452::t_ed78491e36b7ff 137,143,146-154
+sdk/platform/renderer/skia-bounded-threaded.test.ts
+  s_bc36baa8c3f452::t_7acf4a1b1b2795 9
+  s_bc36baa8c3f452::t_41779edaa1cce5 291-294
+  s_bc36baa8c3f452::t_693849ae65f233 188-196,199,204-213,215-221
+  s_bc36baa8c3f452::t_bdc9f18b6421c7 39,200-203
+  s_bc36baa8c3f452::t_d06b731a8526bd 86,104,214
+  s_bc36baa8c3f452::t_c072d1740e2725 27-33,54-59,62-70,92-98,107-117,127-140,148-149,153-154,159-166,168-171,183-185,223-230,236-239,244-246,250-263,265-270,274-277,279-288,290,295-323,325-329
+  s_bc36baa8c3f452::t_065dc9caf17976 197-198
+  s_bc36baa8c3f452::t_92d553bbbc59ed 1-8,10-26,34-38,40-53,60-61,71-85,87-91,99-103,105-106,118-126,141-147,150-152,155-158,167,172-182,186-187,222,231-235,240-243,247-249,264,271-273,278,289,324,330
+sdk/platform/renderer/skia-painter.ts
+  s_bc36baa8c3f452::t_ccc59f551fc092 185,1313,1958-1967,1969-1972
+sdk/platform/renderer/skia-icons.ts
+  s_bc36baa8c3f452::t_631e559b785283 175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "170eeff455caf7af7d9310ef03a86f6cd35304b0",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1028,27 +1028,6 @@ export function unsetDerivedValues(
   return out;
 }
 
-/** What to put back into a LIVE widget for the derived rows that were stored
- *  (`previous` holds the keys) and are not any more: an unset text row is
- *  empty (the widget's own value shows through), another reads what the
- *  control's other rows give it. */
-export function unsetDerivedValues(
-  types: ControlRegistry,
-  control: ControlSpec,
-  previous: ReadonlySet<string>,
-): Record<string, PropValue> {
-  const out: Record<string, PropValue> = {};
-  if (!types.has(control.type)) return out;
-  const kind = types.type(control.type);
-  const defaults = effectiveDefaults(kind, control.props, control.name);
-  for (const row of kind.design.rows) {
-    if (!row.derived || !previous.has(row.key) || row.key in control.props) continue;
-    out[row.key] =
-      row.kind === "text" || row.kind === "multiline" ? "" : (defaults[row.key] ?? null);
-  }
-  return out;
-}
-
 export class PropertyEditError extends Error {
   override readonly name = "PropertyEditError";
 }

@@ -1,0 +1,52 @@
+sdk/gui/internal/app-worker-protocol.ts
+  s_745b3ddd2e4742::t_542af1de8105ba 108-112,131
+sdk/gui/internal/widgets/text-control.ts
+  s_745b3ddd2e4742::t_231cbd46ff8eb5 240-241
+  s_745b3ddd2e4742::t_82cdfa3e6d84af 194
+sdk/gui/internal/remote-root.ts
+  s_745b3ddd2e4742::t_82cdfa3e6d84af 547,551-552
+  s_745b3ddd2e4742::t_542af1de8105ba 548-550
+sdk/platform/renderer/types.ts
+  s_745b3ddd2e4742::t_231cbd46ff8eb5 1251-1252
+sdk/gui/internal/shadow-tree.ts
+  s_745b3ddd2e4742::t_542af1de8105ba 51,761
+  s_745b3ddd2e4742::t_82cdfa3e6d84af 797-799
+  s_745b3ddd2e4742::t_231cbd46ff8eb5 87
+sdk/gui/widget-kernel.ts
+  s_745b3ddd2e4742::t_82cdfa3e6d84af 568-569
+  s_745b3ddd2e4742::t_8c4228e0847bee 2302,5384-5391,5507-5553
+  s_745b3ddd2e4742::t_7376e7c6cb772b 5406-5407,5455-5457
+  s_745b3ddd2e4742::t_2a4d2dda30fcc3 5497-5506
+  s_6832e8f142d46c::t_671c94812ba902 5554
+sdk/gui/internal/remote-root.test.ts
+  s_745b3ddd2e4742::t_37b10376f2dfda 21,410-420,422-437,439-442,444-448
+  s_745b3ddd2e4742::t_8785f6eeaeab62 421,438,443
+  s_745b3ddd2e4742::t_aab659751b34ad 449-464
+  s_6832e8f142d46c::t_abb72f38ca62e2 465-467
+sdk/gui/internal/widgets/input.test.ts
+  s_745b3ddd2e4742::t_aab659751b34ad 56-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c5f36b562417b158cda9ab78f594fcfbfef65e8",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_745b3ddd2e4742": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17eb9-6a81-7001-952d-4a90c065f9e5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

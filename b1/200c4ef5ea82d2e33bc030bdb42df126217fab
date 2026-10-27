@@ -1,0 +1,22 @@
+sdk/gui/internal/widgets/command-palette.test.ts
+  s_6832e8f142d46c::t_20bd6eda7bbcd6 551-569
+  s_6832e8f142d46c::t_f97c932325ace4 570-571
+sdk/gui/internal/widgets/quick-open.ts
+  s_6832e8f142d46c::t_976fba72c56290 221-227,234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1200c4ef5ea82d2e33bc030bdb42df126217fab",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

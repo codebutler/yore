@@ -1285,7 +1285,7 @@ test("no preview boots while the program runs, and one follows when it ends", as
   s.view.dispose();
 });
 
-test("leaving the Design tab aborts the preview in flight; coming back asks only if something changed", async () => {
+test("leaving the Design tab aborts the preview in flight; coming back asks again for the answer still owed", async () => {
   const flights: { form: string; signal: AbortSignal | undefined }[] = [];
   const s = setup(
     (_project, form, opts) =>

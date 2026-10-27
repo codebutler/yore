@@ -217,3 +217,15 @@ test("stale() is set by a request, kept by cancel(), and cleared when a result l
   await flush();
   expect(s.preview.stale()).toBe(false);
 });
+
+test("a result that lands while a newer request waits in its debounce leaves stale() set", async () => {
+  const s = setup();
+  s.preview.request();
+  s.timers.fire();
+  s.preview.request();
+  s.calls[0]!.resolve({ values: values("first") });
+  await flush();
+  expect(s.preview.stale()).toBe(true);
+  s.preview.cancel();
+  expect(s.preview.stale()).toBe(true);
+});

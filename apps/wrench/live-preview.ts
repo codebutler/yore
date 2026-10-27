@@ -124,7 +124,9 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
           return;
         }
         controller = null;
-        dirty = false;
+        // Only the answer to the latest request settles it: a newer one still
+        // in its debounce window is owed.
+        if (timer === null) dirty = false;
         if (result.error !== undefined) {
           dbg("kept last good values:", result.error);
           if (result.error !== reported) {
@@ -142,7 +144,9 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
         // An aborted boot (superseded, cancelled, disposed) is no failure.
         if (disposed || mine !== generation || mineController.signal.aborted) return;
         controller = null;
-        dirty = false;
+        // Only the answer to the latest request settles it: a newer one still
+        // in its debounce window is owed.
+        if (timer === null) dirty = false;
         const message = error instanceof Error ? error.message : String(error);
         dbg("failed:", message);
         if (message !== reported) {

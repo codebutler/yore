@@ -1,0 +1,19 @@
+sdk/platform/renderer/skia-text-field-layout.test.ts
+  s_b41e2f3cbcc0e3::t_d0e313e8b18039 158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4f6564b4614278e7ed6e30adf2123255c6015936",
+  "prompts": {},
+  "sessions": {
+    "s_b41e2f3cbcc0e3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-17ea-7191-b461-441c97c7a2d3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

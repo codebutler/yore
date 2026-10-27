@@ -548,3 +548,24 @@ test("a window opens on its plain search with an empty query, else on the comman
     host.environment.dispose();
   }
 });
+
+test("a query that matches nothing shows its note, in a list with room for it", () => {
+  const { host, open } = fixture([cmd("window.close", "Close", "Window")]);
+  try {
+    const palette = open();
+    palette.type("zzzz");
+    expect(labels(palette)).toEqual([]);
+    const list = palette.childNodes[0]!.childNodes[0]!.childNodes[1]!;
+    // The note is laid over the list: an empty list of no height hid it.
+    const minHeight = list.state.layout.minHeight as { unit: string; value: number };
+    expect(minHeight.unit).toBe("px");
+    expect(minHeight.value).toBeGreaterThanOrEqual(24);
+    const note = list.childNodes.find(
+      (child) => child.state.content.text === "No matching commands",
+    );
+    expect(note).toBeDefined();
+    expect(note!.state.layout.hidden).not.toBe(true);
+  } finally {
+    host.environment.dispose();
+  }
+});

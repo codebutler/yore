@@ -511,13 +511,7 @@ export class ShadowTree {
         }),
       };
     this.#pendingEvents.push({ event: relayed, route });
-    if (interactive && !this.#inputFlushScheduled) {
-      // Interactive callbacks are few and need the worker message before a
-      // browser frame. Visibility observers still use the task boundary to
-      // coalesce thousands of callbacks from one notification task.
-      this.#inputFlushScheduled = true;
-      queueMicrotask(() => this.#postEvents());
-    }
+    if (interactive) this.#postEvents();
     if (!this.#eventsScheduled) {
       this.#eventsScheduled = true;
       // A task boundary, not a microtask: the browser runs a microtask

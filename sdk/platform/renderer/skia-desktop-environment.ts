@@ -19,6 +19,7 @@ import type { TypographyState } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
 import { windowBudget } from "../window-budget.ts";
+import { anyWindowPresentationHeld } from "../window-work.ts";
 
 export type SkiaDesktopResource<T> =
   | { readonly ownership: "supplied"; readonly value: T }
@@ -367,7 +368,16 @@ export async function createSkiaDesktopEnvironment(
     if (disposed || cancelFrame !== null || drawing) return;
     cancelFrame = services.scheduler.frame(() => {
       cancelFrame = null;
-      if (!disposed) drawFrame();
+      if (disposed) return;
+      // EXPERIMENT #2046: this postpones even main-owned visuals, so it must
+      // not ship without a source-aware exemption and a repeatable p95 win.
+      if ((globalThis as any).__debugDeferFrame && anyWindowPresentationHeld()) {
+        const timer = setTimeout(() => {
+          cancelFrame = null;
+          if (!disposed) drawFrame();
+        }, 5);
+        cancelFrame = () => clearTimeout(timer);
+      } else drawFrame();
     });
   };
   const invalidate = () => {

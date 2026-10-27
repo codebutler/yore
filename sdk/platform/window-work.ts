@@ -29,6 +29,11 @@ export function windowPresentationHeld(id: WidgetId, now = performance.now()): b
   return false;
 }
 
+export function anyWindowPresentationHeld(now = performance.now()): boolean {
+  for (const id of presentationHolds.keys()) if (windowPresentationHeld(id, now)) return true;
+  return false;
+}
+
 export function holdWindowPresentation(id: WidgetId, expiresAt: number): () => void {
   let holds = presentationHolds.get(id);
   if (!holds) presentationHolds.set(id, (holds = new Map()));

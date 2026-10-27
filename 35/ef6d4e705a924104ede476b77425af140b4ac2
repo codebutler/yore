@@ -1,0 +1,140 @@
+sdk/system/apps/internal/app-runtime.ts
+  s_bc36baa8c3f452::t_509109ba043dfd 1194-1203,1221,1225
+  s_bc36baa8c3f452::t_3aae76e2b4f84f 5-6,1118-1122,1178-1185,1187-1193,1204-1210,1212-1220,1222-1224,1226-1248,1252-1253
+  s_bc36baa8c3f452::t_34912690d40847 1211
+  s_bc36baa8c3f452::t_49d7d48e18fb7e 1254
+  s_bc36baa8c3f452::t_7e8d498f75013d 1186,1249-1251
+  s_bc36baa8c3f452::t_169caf43bf4934 1406-1411
+sdk/system/apps/internal/worker/app-worker-runtime.test.ts
+  s_bc36baa8c3f452::t_fbad714b4b1070 228,230-237,239,272-275
+  s_bc36baa8c3f452::t_6497af37524ff7 238
+  s_bc36baa8c3f452::t_2e26ff89fcc1d6 133,141
+  s_bc36baa8c3f452::t_2d03b8eba43785 121-132,134-140,142-148,203-206
+  s_bc36baa8c3f452::t_a8433ca5411f49 207,209-218,224-227
+  s_bc36baa8c3f452::t_d3181d798a4f1e 160-170,172-182
+  s_bc36baa8c3f452::t_abe9a3b48e70c9 155-158,188-207
+  s_bc36baa8c3f452::t_f92e25130109d2 15,149-154,208,219-223,229,240-244
+  s_bc36baa8c3f452::t_b3ab180d4d6c2c 171
+  s_bc36baa8c3f452::t_fbb71604494c49 16,25,32
+  s_a703a116a488d7::t_f5c68b085c2192 159
+apps/glyphs/view.ts
+  s_bc36baa8c3f452::t_b604858674bcf5 73-75,351,356-357
+  s_bc36baa8c3f452::t_4d17dd7f05e13f 88-94,217
+sdk/system/apps/internal/worker/app-worker-hang.fixture.ts
+  s_bc36baa8c3f452::t_6497af37524ff7 1-5
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_bc36baa8c3f452::t_2e26ff89fcc1d6 13-16
+  s_bc36baa8c3f452::t_a2b76fb65a6525 12,17
+  s_bc36baa8c3f452::t_b6d936292abee8 19-31
+shell/dev-hmr.ts
+  s_bc36baa8c3f452::t_7a9ba899cbe694 11-13,15,22
+  s_bc36baa8c3f452::t_97d4425b9c7e78 14
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_248349ad8281a4 501-508
+  s_bc36baa8c3f452::t_0c7d8886923297 742-745,747-751,754,756,758,768,771,773-777,779-780,784-786,799-801,805
+  s_bc36baa8c3f452::t_d2620f18f8b7d9 664-666
+  s_bc36baa8c3f452::t_d7167507cedd67 28,73-75,122,124-125
+  s_bc36baa8c3f452::t_a2b76fb65a6525 123,225,356-357,367-368,371,401,740-741,746,755,757,769-770,772,778
+  s_bc36baa8c3f452::t_4a650da9cc1dd9 358,363,369-370,372-375
+  s_bc36baa8c3f452::t_bd4813f3903b0b 448,453,457-458,460-463,474,601
+  s_bc36baa8c3f452::t_9a763f56281bf1 221-224,226-227,233
+  s_bc36baa8c3f452::t_5e9d2e35ec8dd3 396-400,402-406
+  s_bc36baa8c3f452::t_9a140c60c299b8 376,533,574-589,600
+  s_bc36baa8c3f452::t_cda577ec12462e 377
+  s_bc36baa8c3f452::t_2e9a06a4c56817 126-127
+  s_bc36baa8c3f452::t_95d0f6a29f4379 228-229,388-395,409,590-599,734-736,752,781-783
+  s_bc36baa8c3f452::t_972f9448d27fed 753
+  s_bc36baa8c3f452::t_727bad668c8757 218,247-248,628-629,796
+shell/dev-hmr-client.ts
+  s_bc36baa8c3f452::t_7a9ba899cbe694 22
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_f63dd2c1548ce1 1210-1217,1224-1245
+  s_bc36baa8c3f452::t_1f63d5fd84fb33 632-642,649-650,656-659,980-984
+  s_bc36baa8c3f452::t_bb70737930b60c 1100-1115,1117-1127,1130-1133,1135,1146-1147
+  s_bc36baa8c3f452::t_9f8779e3b81a11 809-815,819-868,870-874
+  s_bc36baa8c3f452::t_f9ab9ca74fa28c 1218-1223
+  s_bc36baa8c3f452::t_3a54831465675c 762-764,1151-1160,1163,1168-1170
+  s_bc36baa8c3f452::t_229b6e0a6484bb 1128-1129,1134,1136-1137
+  s_bc36baa8c3f452::t_9b8264b65b826a 816-818,1148-1150,1200
+  s_bc36baa8c3f452::t_39e83c5d9d2830 1176-1194,1198
+  s_bc36baa8c3f452::t_25d1ce095ff1b8 1116
+  s_bc36baa8c3f452::t_0534abc0788941 1161-1162,1164-1167,1171-1175
+blog/2026-10-27-worker-handoff-without-a-blank-frame.md
+  s_bc36baa8c3f452::t_baa502449b9cf6 28-29
+  s_bc36baa8c3f452::t_6fdcf00aa9bf69 1-27,30-90
+apps/glyphs/index.ts
+  s_bc36baa8c3f452::t_b604858674bcf5 28-31
+scripts/measure-app-worker-tips.js
+  s_bc36baa8c3f452::t_e3b04eb90caa79 1,3-34,45-141,145-153,162-191
+  s_bc36baa8c3f452::t_760c3e9b93c4bb 35-44
+  s_bc36baa8c3f452::t_0cbcccf82c223c 142-144
+  s_bc36baa8c3f452::t_5ba4dbcb3c0c58 2
+  s_bc36baa8c3f452::t_98fc9a6500322c 154-161,192
+sdk/system/apps/internal/worker/app-worker-delayed.fixture.ts
+  s_bc36baa8c3f452::t_b6d936292abee8 1-11,13-15
+  s_bc36baa8c3f452::t_d3181d798a4f1e 12
+sdk/system/apps/internal/worker/app-worker-onclose.fixture.ts
+  s_bc36baa8c3f452::t_fbb71604494c49 1-14
+blog/2026-10-27-glyphs-in-a-worker-and-the-message-storm.md
+  s_bc36baa8c3f452::t_cb7a34b4a9586d 183-188,192
+  s_bc36baa8c3f452::t_e681c860e72cbe 168-171,173-176,193
+  s_bc36baa8c3f452::t_34369720c5ab20 27-36
+  s_bc36baa8c3f452::t_74e3f036c10a54 172,177-182
+scripts/diagnose-app-worker-skia-hop.js
+  s_bc36baa8c3f452::t_58df5e06ef5988 118,133-134,168-169
+  s_bc36baa8c3f452::t_cbcfb6b004d93e 2-5,31-32,50-53,108-111,116,123,161
+  s_bc36baa8c3f452::t_b9a061c29a426d 167
+  s_bc36baa8c3f452::t_71c7cd0fdc6dd5 6-8,130,135,159,176-181
+  s_bc36baa8c3f452::t_993899c4652d89 33-47,91,145-147,162-165
+  s_bc36baa8c3f452::t_98fc9a6500322c 69,154-156,184
+  s_bc36baa8c3f452::t_241560db500943 1,25,160,182
+  s_bc36baa8c3f452::t_e93d7550a878e4 9-24,26-30,48-49,54-68,70-90,92-107,112-115,117,119-122,124-129,131-132,136-144,148-153,157-158,166,170-175,183
+sdk/platform/window-work.ts
+  s_bc36baa8c3f452::t_fd561115131001 5-6,23-54
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_15e1326103e14f 24,62-63,66-70,350,352,413-419,424-427
+  s_bc36baa8c3f452::t_fbdbb4dc6b0ae8 20,351
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_a89adb0f60af10 38-47,108,209,298-299
+sdk/platform/window-work.test.ts
+  s_bc36baa8c3f452::t_70747e0b92e0da 1-26
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_24423d0e97210e 146-150,2722,2883-2888,3291-3295,8098-8099
+  s_bc36baa8c3f452::t_8788fbd54aac74 1006-1009
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_6628a84d7fee98 15-16,60,103-105,127-136,140-149
+  s_bc36baa8c3f452::t_43b88e22fb9637 249,253,263,265
+  s_bc36baa8c3f452::t_76fdb47899aaf8 243-248,250-252,254-262,264,266-268
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_ee4f94bd5991f5 37,196-202,239-240,500-502,544-545,552-556,558-561,563-581
+  s_bc36baa8c3f452::t_43b88e22fb9637 38,557
+  s_bc36baa8c3f452::t_00dbbe5c7442e2 63,178,195,223,499,546-551
+  s_bc36baa8c3f452::t_ecf90d38de44c5 158-169,172
+  s_bc36baa8c3f452::t_68039e7a720577 194,497-498,517-523,540
+  s_bc36baa8c3f452::t_7b91090d786510 638-640
+  s_bc36baa8c3f452::t_b6f6c0575b6122 170-171,562
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "35ef6d4e705a924104ede476b77425af140b4ac2",
+  "prompts": {},
+  "sessions": {
+    "s_a703a116a488d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "556edeb6-9cb0-4556-907c-cce598ee6735",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

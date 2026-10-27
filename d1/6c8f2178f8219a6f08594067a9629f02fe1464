@@ -1,0 +1,19 @@
+blog/2026-10-27-the-filter-that-rebuilt-everything.md
+  s_b651f3ce5be8bc::t_c13ff289470df7 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d16c8f2178f8219a6f08594067a9629f02fe1464",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

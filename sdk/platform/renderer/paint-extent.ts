@@ -21,6 +21,8 @@ export type PaintExtent = Rect | null;
 export interface PaintCull {
   readonly rect: Rect;
   extent(id: WidgetId): PaintExtent | undefined;
+  /** Sparse child candidates, in paint order, when a cached index exists. */
+  children?(id: WidgetId): readonly WidgetId[] | null;
 }
 
 /** Antialiasing and glyph overhang at a box's edge. */
@@ -111,6 +113,23 @@ function frameBodyOf(scene: RetainedScene, id: WidgetId): WidgetId | undefined {
     (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === id,
   );
   return bodies.length === 1 ? bodies[0] : undefined;
+}
+
+/** A node's own paint before accounting for descendants. Used by incremental
+ * window damage; old subtree extents supply unchanged children. */
+export function ownPaintExtent(
+  scene: RetainedScene,
+  layout: LaidOutScene,
+  id: WidgetId,
+): PaintExtent | undefined {
+  if (!scene.has(id) || !layout.has(id)) return undefined;
+  const node = scene.get(id),
+    item = layout.get(id),
+    style = item.paint;
+  if (item.layout.hidden || style.visibility === "hidden") return undefined;
+  return !identity(item.transform) || style.animation !== undefined
+    ? null
+    : expand(item.rect, overhang(node.kind, style));
 }
 
 /** Every painted node's extent, in the painter's (window) coordinates. */

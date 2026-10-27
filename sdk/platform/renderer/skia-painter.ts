@@ -929,6 +929,9 @@ export class SkiaPainter {
      *  descendants, `paint-extent.ts`) misses it is skipped whole. A caller
      *  repainting part of a cached raster clips to the same rect (#2026). */
     cull?: PaintCull,
+    /** A cached window raster keeps root opacity at one; composition applies
+     *  the current window opacity without repainting its body on activation. */
+    cacheRootOpacity = false,
   ): void {
     void progressStarts;
     let sampledControlTime: number | undefined;
@@ -959,6 +962,8 @@ export class SkiaPainter {
       const node = scene.get(id),
         item = layout.get(id);
       let style = item.paint;
+      if (cacheRootOpacity && id === scene.rootId && node.kind === "application-window")
+        style = { ...style, opacity: 1 };
       if (item.layout.hidden || style.visibility === "hidden") return;
       const rect = item.rect,
         content = item.contentRect;
@@ -1760,7 +1765,7 @@ export class SkiaPainter {
               false,
             );
           }
-          for (const child of scene.paintChildren(id)) {
+          for (const child of cull?.children?.(id) ?? scene.paintChildren(id)) {
             const childNode = scene.get(child);
             if (childNode.kind === "window-body" && isFrameBody(id, child)) {
               const viewport = layout.windowBodyViewport(child);

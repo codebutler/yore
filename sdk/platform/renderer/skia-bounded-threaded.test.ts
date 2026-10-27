@@ -1,0 +1,340 @@
+// Pixel parity for the sparse damage path used by layout-worker windows.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Color } from "../../std/color.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { CodeEditor } from "../../gui/internal/widgets/code-editor.ts";
+import { Style } from "../../gui/internal/style.ts";
+import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
+import { bindModuleWorkerFactory } from "../make-worker.ts";
+import { bindTestStorage } from "../storage-test-fixture.ts";
+import { themePalette } from "../theme-palette.ts";
+import type { WindowFramePaperAppearance } from "./types.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { ThreadedSceneLayout } from "./threaded-scene-layout.ts";
+import { endLayoutThreads } from "./skia-layout-thread.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+const palette = themePalette("light");
+const pixels = {
+  width: 320,
+  height: 240,
+  colorType: kit.ColorType.RGBA_8888,
+  alphaType: kit.AlphaType.Premul,
+  colorSpace: kit.ColorSpace.SRGB,
+};
+
+let release: Array<() => void> = [];
+beforeAll(() => {
+  endLayoutThreads();
+  release = [
+    bindTestStorage(new Map([["yore.skia.layoutThread", "always"]])),
+    bindModuleWorkerFactory((url) => new Worker(url, { type: "module" })),
+  ];
+});
+afterAll(() => {
+  endLayoutThreads();
+  for (const undo of release) undo();
+});
+
+function fixture(root: Window) {
+  const surface = kit.MakeSurface(320, 240)!;
+  const scratch = kit.MakeSurface(320, 240)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette,
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 320,
+        viewportHeight: 240,
+        containingWidth: 320,
+        containingHeight: 240,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(windowSystem(root).frameId());
+  root.reveal(false);
+  expect(tree.layout).toBeInstanceOf(ThreadedSceneLayout);
+  const draw = async () => {
+    mounted.flush();
+    tree.flush();
+    const layout = tree.layout as ThreadedSceneLayout;
+    for (let i = 0; i < 200 && !layout.current; i++) await Bun.sleep(5);
+    expect(layout.current).toBe(true);
+    renderer.draw(tree);
+    await Bun.sleep(0); // The full-record extent index is built off the frame.
+    expect(tree.cachedPicture).not.toBeNull();
+  };
+  const compare = (tolerance = 2) => {
+    const cached = surface.getCanvas().readPixels(0, 0, pixels)!;
+    const canvas = scratch.getCanvas();
+    canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+    canvas.save();
+    canvas.translate(tree.left, tree.top);
+    tree.painter.paint(
+      canvas,
+      tree.scene,
+      tree.layout,
+      tree.pendingSliderProjections,
+      tree.progressStarts,
+    );
+    canvas.restore();
+    const direct = canvas.readPixels(0, 0, pixels)!;
+    let maximum = 0;
+    for (let i = 0; i < cached.length; i++)
+      maximum = Math.max(maximum, Math.abs(cached[i]! - direct[i]!));
+    expect(maximum).toBeLessThanOrEqual(tolerance);
+  };
+  return {
+    root,
+    tree,
+    renderer,
+    draw,
+    compare,
+    dispose: () => {
+      mounted.dispose();
+      text.dispose();
+      scratch.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+function activate(host: ReturnType<typeof fixture>, active: boolean): void {
+  const tree = host.tree;
+  const projection = host.renderer.prepareWindowFrameProjection(tree, {
+    id: tree.scene.rootId,
+    revision: tree.frameProjectionIssuedRevision + 1,
+    expectedAcceptedRevision: tree.frameProjectionAcceptedRevision,
+    state: {
+      visible: true,
+      minimized: false,
+      active,
+      closed: false,
+      collapsed: false,
+      maximized: false,
+      attention: false,
+      notResponding: false,
+      offDesktop: false,
+      taskButtonHidden: false,
+      pinned: false,
+      unsaved: false,
+    },
+  });
+  projection.commit();
+  projection.publish();
+}
+
+const paper: WindowFramePaperAppearance = {
+  colorId: "paper",
+  palette: {
+    accent: { rgb: [180, 20, 30], opacity: 1 },
+    paper: { rgb: [250, 240, 200], opacity: 1 },
+    ink: { rgb: [40, 30, 20], opacity: 1 },
+    lineColor: { rgb: [180, 20, 30], opacity: 0.25 },
+    thumb: { rgb: [180, 20, 30], opacity: 1 },
+  },
+};
+
+test("threaded paper scrollbar activation re-records the cached picture and matches a full paint", async () => {
+  const scroller = new Box().w(150).h(70).scrollY().flexCol();
+  for (let i = 0; i < 12; i++)
+    scroller.child(
+      new Box()
+        .w(130)
+        .h(20)
+        .flexNone()
+        .background(Color.rgb(220 - i * 5, 190, 130)),
+    );
+  const root = new Window({ frame: { name: "Paper", width: 220, height: 175 } }).child(scroller);
+  root.setPaperAppearance(paper);
+  const host = fixture(root);
+  try {
+    await host.draw();
+    host.compare();
+    activate(host, true);
+    await host.draw();
+    for (let i = 0; i < 3; i++) {
+      await Bun.sleep(5);
+      await host.draw();
+    }
+    const records: boolean[] = [];
+    const original = host.tree.painter.paint.bind(host.tree.painter);
+    host.tree.painter.paint = (...args) => {
+      records.push(args[6] === true);
+      return original(...args);
+    };
+    for (const active of [false, true]) {
+      records.length = 0;
+      activate(host, active);
+      await host.draw();
+      expect(records).toContain(true); // cached full record, not a direct paint
+      host.compare();
+      await host.draw(); // reset the cache miss counter before the next activation
+    }
+  } finally {
+    host.dispose();
+  }
+}, 60_000);
+
+test("threaded focused editor activation repaints its extent in an ordinary window", async () => {
+  const editor = new CodeEditor().doc("caret\nselection").w(150).h(80);
+  const root = new Window({
+    frame: { name: "Editor", width: 220, height: 150, noTitlebar: true },
+  }).child(editor);
+  const host = fixture(root);
+  try {
+    await host.draw();
+    editor.focus();
+    await host.draw();
+    activate(host, true);
+    await host.draw();
+    for (let i = 0; i < 3; i++) {
+      await Bun.sleep(5);
+      await host.draw();
+    }
+    const culls: boolean[] = [];
+    const original = host.tree.painter.paint.bind(host.tree.painter);
+    host.tree.painter.paint = (...args) => {
+      culls.push(args[5] !== undefined);
+      return original(...args);
+    };
+    for (const active of [false, true]) {
+      culls.length = 0;
+      activate(host, active);
+      await host.draw();
+      host.compare(3);
+      expect(culls).toContain(true);
+    }
+  } finally {
+    host.dispose();
+  }
+}, 60_000);
+
+test("threaded empty damage reuses the picture while compositing opacity", async () => {
+  const root = new Window({
+    frame: { name: "Plain", width: 210, height: 140, noTitlebar: true },
+  }).child(
+    new Box()
+      .w(80)
+      .h(60)
+      .background(Color.rgb(190, 40, 70)),
+  );
+  const host = fixture(root);
+  try {
+    await host.draw();
+    let paints = 0;
+    const original = host.tree.painter.paint.bind(host.tree.painter);
+    host.tree.painter.paint = (...args) => {
+      paints++;
+      return original(...args);
+    };
+    activate(host, false);
+    await host.draw();
+    expect(paints).toBe(0);
+    host.compare();
+  } finally {
+    host.dispose();
+  }
+}, 60_000);
+
+test("threaded sparse changes preserve pixels across order, lifetime and geometry changes", async () => {
+  const a = new Box()
+    .absolute()
+    .left(10)
+    .top(10)
+    .w(55)
+    .h(45)
+    .background(Color.rgb(210, 30, 50))
+    .hover(new Style().background(Color.rgb(250, 190, 30)));
+  const b = new Box()
+    .absolute()
+    .left(35)
+    .top(25)
+    .w(45)
+    .h(40)
+    .background(Color.rgb(30, 70, 220));
+  const c = new Box()
+    .absolute()
+    .left(60)
+    .top(8)
+    .w(35)
+    .h(35)
+    .background(Color.rgb(30, 190, 80));
+  const first = new Box().relative().w(135).h(100).children([a, b, c]);
+  const second = new Box().relative().w(135).h(100);
+  const root = new Window({ frame: { name: "Changes", width: 220, height: 180 } }).children([
+    first,
+    second,
+  ]);
+  const host = fixture(root);
+  const culls: boolean[] = [];
+  const original = host.tree.painter.paint.bind(host.tree.painter);
+  host.tree.painter.paint = (...args) => {
+    culls.push(args[5] !== undefined);
+    return original(...args);
+  };
+  const check = async () => {
+    await host.draw();
+    host.compare();
+  };
+  try {
+    await check();
+    for (let i = 0; i < 3; i++) {
+      await Bun.sleep(5);
+      await check();
+    }
+    culls.length = 0;
+    const hoverRect = host.tree.layout.get(a.id).rect;
+    host.renderer.pointer(host.tree, {
+      type: "move",
+      x: hoverRect.left + 10,
+      y: hoverRect.top + 10,
+      pointerId: 21,
+    });
+    await check();
+    expect(culls).toContain(true);
+    host.renderer.pointerLeave(host.tree, 21);
+    await check();
+    first.remove(a);
+    first.append(a);
+    await check(); // reorder
+    first.remove(b);
+    await check();
+    first.append(b);
+    await check();
+    b.hidden();
+    await check();
+    b.hidden(false);
+    await check();
+    a.z(3);
+    b.z(5);
+    await check();
+    b.shadow(Color.rgb(0, 0, 0), 3, 3, 6, 1)
+      .left(55)
+      .w(55);
+    await check();
+    second.append(b);
+    await check(); // reparent
+  } finally {
+    host.dispose();
+  }
+}, 60_000);

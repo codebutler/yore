@@ -146,6 +146,8 @@ export class ThreadedSceneLayout implements LaidOutScene {
   #passes = 0;
   #geometryRevision = 0;
   #hitRevision = 0;
+  #lastDelta: ReadonlySet<WidgetId> | null = null;
+  #fullDamageRevision = 0;
   #motionActive = false;
   #exact = 0;
   #disposed = false;
@@ -214,6 +216,14 @@ export class ThreadedSceneLayout implements LaidOutScene {
   /** Advances when a shown delta can change point-hit eligibility or bounds. */
   get hitRevision(): number {
     return this.#hitRevision;
+  }
+  /** IDs changed by the last shown layout; null means a full replacement. */
+  get lastDelta(): ReadonlySet<WidgetId> | null {
+    return this.#lastDelta;
+  }
+  /** A full replacement or scroll invalidates sparse paint-extent updates. */
+  get fullDamageRevision(): number {
+    return this.#fullDamageRevision;
   }
   /** The worker's widget motion is running: request a layout each frame. */
   get motionActive(): boolean {
@@ -395,6 +405,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       this.#placed.clear();
       this.#geometryRevision++;
       this.#hitRevision++;
+      this.#fullDamageRevision++;
     }
     const presentation = environment.presentationValues?.();
     return {
@@ -450,6 +461,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
         this.#viewports = new Map();
         this.#placed.clear();
         this.stats.full++;
+        this.#fullDamageRevision++;
       }
       let moved =
         message.full ||
@@ -483,6 +495,9 @@ export class ThreadedSceneLayout implements LaidOutScene {
       this.#motionActive = message.motionActive;
       this.stats.deltas++;
       this.stats.changedNodes += message.changed.length;
+      this.#lastDelta = message.full
+        ? null
+        : new Set([...message.removed, ...message.changed.map((node) => node.id)]);
     } else this.stats.dropped++;
     if (this.#waiting && !this.#inFlight) {
       const waiting = this.#waiting;
@@ -535,6 +550,8 @@ export class ThreadedSceneLayout implements LaidOutScene {
 
   /** Show `layout`'s output, read with `offset` and stored scroll-free. */
   #adopt(layout: SceneLayout, offset: SceneLayoutEnvironment["scrollOffset"]): void {
+    this.#lastDelta = null;
+    this.#fullDamageRevision++;
     const store = new Map<WidgetId, LaidOutNode>();
     const viewports = new Map<WidgetId, Rect>();
     const parent = (id: WidgetId) => (this.#scene.has(id) ? this.#scene.get(id).parent : null);

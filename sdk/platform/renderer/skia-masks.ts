@@ -93,6 +93,9 @@ class MaskAtlas implements PictureOwner {
   readonly sideX: number;
   readonly sideY: number;
   nextSlot = 0;
+  /** Slots captured by the immutable image; later slots use their source until
+   * the next snapshot, while earlier slots keep drawing the old image. */
+  snapshotSlots = 0;
   surface: SkiaSurface | null = null;
   image: SkiaImage | null = null;
   dirty = false;
@@ -101,7 +104,9 @@ class MaskAtlas implements PictureOwner {
     readonly kit: SkiaApi,
     readonly width: number,
     readonly height: number,
-    readonly onEvict: () => void,
+    readonly onEvict: (sources: readonly string[]) => void,
+    readonly onChange: () => void,
+    readonly onSnapshot: (sources: readonly string[]) => void,
   ) {
     this.strideX = width + 2;
     this.strideY = height + 2;
@@ -115,14 +120,16 @@ class MaskAtlas implements PictureOwner {
   }
   releasePicture(): void {
     const hadResources = !!this.image || !!this.surface;
+    const sources = [...this.slots.keys()];
     this.image?.delete();
     this.surface?.dispose();
     this.image = null;
     this.surface = null;
     this.slots.clear();
     this.nextSlot = 0;
+    this.snapshotSlots = 0;
     this.dirty = false;
-    if (hadResources) this.onEvict();
+    if (hadResources) this.onEvict(sources);
   }
   add(entry: Entry): boolean {
     if (this.slots.has(entry.source)) return true;
@@ -147,10 +154,8 @@ class MaskAtlas implements PictureOwner {
     const slot = this.nextSlot;
     const left = (slot % this.columns) * this.strideX + 1;
     const top = Math.floor(slot / this.columns) * this.strideY + 1;
-    // Release the previous immutable snapshot before writing to its surface,
-    // otherwise a copy-on-write snapshot would retain the old atlas texture.
-    this.image?.delete();
-    this.image = null;
+    // Keep the previous immutable image for sprites already captured by it.
+    // The bounded atlas budget reserves both the surface and a COW snapshot.
     const canvas = this.surface.getCanvas();
     if (!canvas.drawPicture) return false;
     canvas.save();
@@ -165,19 +170,32 @@ class MaskAtlas implements PictureOwner {
     this.nextSlot++;
     this.dirty = true;
     this.lastAddAt = performance.now();
+    this.onChange();
     return true;
   }
-  sprite(source: string, forceSnapshot = false): { image: SkiaImage; sourceRect: number[] } | null {
+  sprite(
+    source: string,
+    forceSnapshot = false,
+    freezeSnapshot = false,
+  ): { image: SkiaImage; sourceRect: number[] } | null {
     const slot = this.slots.get(source);
     if (slot === undefined || !this.surface) return null;
     // An immutable snapshot after every incoming icon would upload the whole
     // atlas repeatedly during cold open. Keep using the per-source image until
     // the additions have been idle for one short interval.
-    if (!forceSnapshot && this.dirty && performance.now() - this.lastAddAt < 200) return null;
-    if (!this.image || this.dirty) {
+    if (freezeSnapshot) {
+      if (!this.image || slot >= this.snapshotSlots) return null;
+    } else if (!forceSnapshot && this.dirty && performance.now() - this.lastAddAt < 200) {
+      if (!this.image || slot >= this.snapshotSlots) return null;
+    } else if (!this.image || this.dirty) {
+      const added = [...this.slots.keys()].slice(this.snapshotSlots);
       this.image?.delete();
       this.image = this.surface.makeImageSnapshot();
+      if (!this.image) return null;
+      this.snapshotSlots = this.nextSlot;
       this.dirty = false;
+      this.onChange();
+      this.onSnapshot(added);
     }
     if (!this.image) return null;
     iconAtlasPictures.touch(this);
@@ -245,6 +263,11 @@ class SharedMasks {
   readonly idleIcons = new Map<string, number>();
   idleBytes = 0;
   readonly atlasEnabled: boolean;
+  /** A retained window picture must not mix atlas generations. */
+  atlasRevision = 0;
+  readonly atlasVersions = new Map<string, number>();
+  #atlasCollector: Set<string> | null = null;
+  #atlasSnapshotFreeze = 0;
   readonly atlases = new Map<string, MaskAtlas[]>();
   readonly atlasJobs = new Map<string, Promise<void>>();
   readonly atlasFailures = new Set<string>();
@@ -324,6 +347,35 @@ class SharedMasks {
     const pages = this.atlases.get(key);
     return pages?.find((page) => page.slots.has(source)) ?? null;
   }
+  atlasVariant(source: string, width: number, height: number, dpr: number): string {
+    return `${source}|${width}x${height}@${dpr}`;
+  }
+  atlasVersion(variant: string): number {
+    return this.atlasVersions.get(variant) ?? 0;
+  }
+  collectAtlasVariants<T>(collector: Set<string>, draw: () => T): T {
+    const previous = this.#atlasCollector;
+    this.#atlasCollector = collector;
+    try {
+      return draw();
+    } finally {
+      this.#atlasCollector = previous;
+    }
+  }
+  noteAtlasVariant(variant: string): void {
+    this.#atlasCollector?.add(variant);
+  }
+  get atlasSnapshotsFrozen(): boolean {
+    return this.#atlasSnapshotFreeze > 0;
+  }
+  withoutAtlasChanges<T>(draw: () => T): T {
+    this.#atlasSnapshotFreeze++;
+    try {
+      return draw();
+    } finally {
+      this.#atlasSnapshotFreeze--;
+    }
+  }
   retain(source: string): void {
     this.references.set(source, (this.references.get(source) ?? 0) + 1);
     const idleSize = this.idleIcons.get(source);
@@ -388,11 +440,28 @@ class SharedMasks {
     }
     let page = pages.find((candidate) => candidate.hasRoom);
     if (!page) {
-      page = new MaskAtlas(this.kit, width, height, () => {
-        this.stats.atlasEvictions++;
-        this.atlasFailures.clear();
-        this.#removePage(key, page!);
-      });
+      page = new MaskAtlas(
+        this.kit,
+        width,
+        height,
+        (sources) => {
+          this.stats.atlasEvictions++;
+          this.atlasRevision++;
+          for (const source of sources) {
+            const variant = this.atlasVariant(source, width, height, dpr);
+            this.atlasVersions.set(variant, this.atlasVersion(variant) + 1);
+          }
+          this.atlasFailures.clear();
+          this.#removePage(key, page!);
+        },
+        () => this.atlasRevision++,
+        (sources) => {
+          for (const source of sources) {
+            const variant = this.atlasVariant(source, width, height, dpr);
+            this.atlasVersions.set(variant, this.atlasVersion(variant) + 1);
+          }
+        },
+      );
       if (!page.capacity) {
         if (!pages.length) this.atlases.delete(key);
         return null;
@@ -629,6 +698,7 @@ class SharedMasks {
     this.idleIcons.clear();
     this.idleBytes = 0;
     this.atlases.clear();
+    this.atlasVersions.clear();
     this.atlasFailures.clear();
   }
 }
@@ -756,6 +826,15 @@ export class SkiaMasks<TKey = WidgetId> {
     const dpr = this.rasterScale();
     const pixelWidth = Math.max(1, Math.round(drawWidth * dpr));
     const pixelHeight = Math.max(1, Math.round(drawHeight * dpr));
+    const atlasVariant =
+      (!mask || mask.kind === "vector") &&
+      cache.atlasEnabled &&
+      canvas.drawAtlas &&
+      pixelWidth <= 128 &&
+      pixelHeight <= 128
+        ? cache.atlasVariant(source, pixelWidth, pixelHeight, dpr)
+        : null;
+    if (atlasVariant) cache.noteAtlasVariant(atlasVariant);
     const filter = this.kit.ColorFilter.MakeBlend(
       this.kit.Color(...color.rgb, color.opacity),
       this.kit.BlendMode.SrcIn,
@@ -764,21 +843,15 @@ export class SkiaMasks<TKey = WidgetId> {
     paint.setColorFilter(filter);
     let painted = false;
     try {
-      if (
-        (!mask || mask.kind === "vector") &&
-        cache.atlasEnabled &&
-        canvas.drawAtlas &&
-        pixelWidth <= 128 &&
-        pixelHeight <= 128
-      ) {
+      if (atlasVariant && canvas.drawAtlas) {
         const atlas = cache.atlas(source, pixelWidth, pixelHeight, dpr);
         if (!atlas && cache.drawMisses.length < 5)
           cache.drawMisses.push({ source, width: pixelWidth, height: pixelHeight, dpr });
         if (atlas) {
-          const needsSnapshot = atlas.dirty || !atlas.image;
-          const sprite = atlas.sprite(source);
+          const imageBefore = atlas.image;
+          const sprite = atlas.sprite(source, false, cache.atlasSnapshotsFrozen);
           if (sprite) {
-            if (needsSnapshot) cache.stats.atlasSnapshots++;
+            if (atlas.image !== imageBefore) cache.stats.atlasSnapshots++;
             canvas.drawAtlas(
               sprite.image,
               sprite.sourceRect,

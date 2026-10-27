@@ -48,6 +48,7 @@ import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
+import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Menu } from "../menu-tree.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
@@ -281,6 +282,11 @@ export class ToolPalette<T extends string = string> extends Widget {
    *  button; the value, the toggles and each group's value and visibility
    *  are kept by id. */
   groups(list: readonly ToolPaletteGroup[]): this {
+    structuralLimit(
+      "ToolPalette",
+      list.reduce((count, group) => count + group.items.length, 0),
+      128,
+    );
     for (const old of this.#groupsHost.childNodes) old.dispose();
     this.#cells = [];
     this.#runs = [];

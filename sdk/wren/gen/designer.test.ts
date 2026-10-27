@@ -39,6 +39,7 @@ describe("designer metadata", () => {
       "CodeEditor",
       "ColorPicker",
       "ColorPickerPanel",
+      "ColumnBrowser",
       "Console",
       "DataTable",
       "DockLayout",

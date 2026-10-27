@@ -149,6 +149,7 @@ export function openDialog({
   extraButtons,
   mode,
   parent,
+  owner,
   cancel: showCancel = true,
   growBody = false,
   edgeToEdge = false,
@@ -166,6 +167,7 @@ export function openDialog({
   extraButtons?: DialogExtraButton[];
   mode?: string;
   parent?: DialogParent;
+  owner?: DialogParent;
   cancel?: boolean;
   growBody?: boolean;
   edgeToEdge?: boolean;
@@ -420,7 +422,7 @@ export function openDialog({
             ? { sheet: parentWin }
             : floating
               ? // Above ordinary windows, so working on behind it never buries it.
-                { center: true, alwaysOnTop: true }
+                { center: true, alwaysOnTop: !owner }
               : { modal: true }),
           body: [bodyBox, btnsBox],
         });
@@ -429,6 +431,7 @@ export function openDialog({
     void mounting
       .then((w) => {
         win = w;
+        if (owner && floating && !settled) w.owner(owner);
         if (readLocalStorage("yore.window.presentationDebug") === "1")
           console.debug("[window-presentation] dialog mounted", {
             title,
@@ -534,6 +537,8 @@ export interface CustomDialogOptions {
   extraButtons?: DialogExtraButton[];
   /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
+  /** Ordinary floating owner; does not make this dialog a sheet. */
+  owner?: DialogParent;
   /** Whether there is a Cancel button (default true). */
   cancel?: boolean;
   /** Whether the body fills a resizable dialog. */
@@ -629,6 +634,7 @@ export function customDialog({
   cancelLabel,
   extraButtons,
   parent = null,
+  owner,
   cancel,
   growBody,
   edgeToEdge,
@@ -646,6 +652,7 @@ export function customDialog({
       cancelLabel,
       extraButtons,
       parent,
+      owner,
       cancel,
       growBody,
       edgeToEdge,

@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import type { WidgetNode, WindowKeyHandler } from "../../widget-kernel.ts";
 import type { MountedWindowStateTransition } from "../mounted-window-state.ts";
 import type {
@@ -55,9 +56,22 @@ export class WindowFrameNode extends Widget {
     const result = read
       ? this.invokeRendererResult({ type: "window-frame", id: this.id, command })
       : this.invokeRenderer({ type: "window-frame", id: this.id, command });
+    if (command.type === "set-title") this.#publishResponsiveness();
     if (result.type === "none") return result;
     if (result.type !== "window-frame") throw new Error("renderer returned no window-frame result");
     return result.result;
+  }
+
+  #content: WidgetNode | null = null;
+
+  /** The window's content: it hears the keys typed into the window while
+   *  nothing inside it has the focus, as it hears its children's. */
+  setContent(content: WidgetNode): void {
+    this.#content = content;
+  }
+
+  override _rootKeyTarget(): WidgetNode | null {
+    return this.#content;
   }
 
   /** The handler that hears the window's keys before its content (null: none). */
@@ -85,7 +99,30 @@ export class WindowFrameNode extends Widget {
     return this.mountedWindowStateRevision();
   }
 
+  #publishResponsiveness(): void {
+    const busy = this.readState().notResponding;
+    const nodes = [...this.childNodes];
+    let title = "";
+    for (const node of nodes) {
+      if (node.kind === "window-title-label") {
+        title = widgetKernel(node).state.content.windowTitleLabel ?? "";
+        title += node.childNodes
+          .map((child) => widgetKernel(child).state.content.text ?? "")
+          .join("");
+        break;
+      }
+      if (node.kind !== "window-body") nodes.push(...node.childNodes);
+    }
+    this.semantics({
+      busy,
+      label: busy
+        ? `${title || this.state.content.windowFrame?.name || "Window"} (Not Responding)`
+        : undefined,
+    });
+  }
+
   override _publishWindowFrameState(revision: number): void {
+    this.#publishResponsiveness();
     this.#hooks.publishState(revision);
   }
 }

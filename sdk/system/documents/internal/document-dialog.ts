@@ -110,7 +110,12 @@ export async function showDocumentDialog(
       .children([
         new Box().flexCol().grow().minH(0).child(grid),
         // Two lines' room, so a longer line wraps instead of being cut.
-        new Text().h(40).lineHeight(1.25).foreground(fg(0.8)).bindText(computed(description)),
+        new Text()
+          .h(40)
+          .padX(8)
+          .lineHeight(1.25)
+          .foreground(fg(0.8))
+          .bindText(computed(description)),
       ]);
   }
 
@@ -208,11 +213,24 @@ export async function showDocumentDialog(
     },
   });
   panes.set("existing", new Box().flexCol().grow().minH(0).child(browse.root));
-  // The picker's arrow keys, only while Existing is in front. Pushed before
+  // The picker's navigation and prefix keys, only while Existing is in front. Pushed before
   // the dialog opens, so its Enter/Escape handler sits above and wins those.
   const offKeyNav = pushHandler("document-dialog-nav", (e: KeySample) => {
     if (tab.get() !== "existing" || isTextInput(e)) return false;
-    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return false;
+    if (
+      ![
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "Home",
+        "End",
+        "PageUp",
+        "PageDown",
+      ].includes(e.key) &&
+      !(e.key.length === 1 && !e.ctrl && !e.alt && !e.meta && /\S/.test(e.key))
+    )
+      return false;
     return browse.handleArrowKey({
       key: e.key,
       shiftKey: e.shift,
@@ -252,7 +270,8 @@ export async function showDocumentDialog(
 
   // ── Tabs ──────────────────────────────────────────────────────────────
   // Connected tabs: the panes' frame is the only border around each tab's
-  // content, so the grids and lists inside it carry none of their own.
+  // content, so the grids and lists inside it carry none of their own, and
+  // sit flush against it.
   const pane = new TabbedPane<DocumentDialogTab>(tabs, { variant: "connected" })
     .bindValue(tab)
     .onChange((value) => tab.set(value));
@@ -260,7 +279,6 @@ export async function showDocumentDialog(
     const widget = panes.get(value);
     if (widget) pane.pane(value, widget);
   }
-  pane.panes.p(8);
   const body = new Box().flexCol().grow().minH(0).child(pane);
 
   dialog = customDialog({

@@ -66,6 +66,14 @@ Machines' v86 — and all three were dead on production for two weeks.
   see `.claude/rules/sdl-emscripten.md` § off-thread.
 - `sdk/system/files/internal/chunk-worker.ts` — VFS version chunking (FastCDC +
   SHA-256 + deflate-raw) for the content-addressed version store.
+- `sdk/platform/renderer/skia-layout-worker.ts` (client `skia-layout-thread.ts`,
+  main side `threaded-scene-layout.ts`) — browser Skia's scene layout for an
+  expensive window (≥ 1,500 widgets, or a ≥ 33 ms flush): a replica scene fed
+  by the same patch batches, answering with changed `LaidOutNode`s. Pooled
+  (≤ 2). `localStorage["yore.skia.layoutThread"]` = `auto`/`always`/`off`;
+  `yore.skia.layoutThreadDebug` → `yoreSkiaLayout.dump()`. A worker whose
+  module graph has a top-level `await` (Yoga) drops messages posted before it
+  settles: it must post a ready message first, and the client must queue.
 
 - `canvasPainterWorker(canvas, url)` (`sdk/gui/canvas-surface.ts`; the
   worker side is `sdk/gui/drawing-worker.ts`) — a TypeScript
@@ -108,11 +116,17 @@ Wayland-shaped pair:
   desktop: 60 commits/s, 43 shown; with callbacks 60/60).
 
 Painter canvases negotiate a `DrawingTarget`: DOM keeps the transferred
-OffscreenCanvas fast path; other renderers receive complete `PictureCommand`
-frames, replayed on their own surfaces during presentation. Both the app painter
-worker and Wren use this transport. A command stream always says
-`displayPaced: true`: its commit invalidates the renderer and its next frame
-callback follows presentation. It must never start an independent worker clock.
+OffscreenCanvas fast path; browser Skia leases the thread an OffscreenCanvas
+(its `workerSurfaces` declare `painterSurfaces`), so the worker draws there and
+publishes each flushed frame as an `ImageBitmap`, like an engine worker; a
+host whose leases a thread's CanvasKit cannot draw on (native pixel buffers)
+receives complete `PictureCommand` frames, replayed on its own surfaces during
+presentation. The replay runs on the renderer's thread, so it is the slow
+path: Amp's waveform trail replayed there held the browser desktop at 12 fps
+(#1959). Both the app painter worker and Wren use these transports. A command
+stream always says `displayPaced: true`: its commit invalidates the renderer
+and its next frame callback follows presentation. It must never start an
+independent worker clock.
 
 Both apply only when the drawing target or transfer token says `displayPaced: true` (a
 compositing renderer shows the surface). When it is `false` the browser

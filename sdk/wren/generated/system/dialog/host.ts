@@ -76,6 +76,7 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.messageDialog(a.message, {
         ...((r) => ({ ...compact(r) }))(a.opts),
         parent: c.window,
+        owner: c.window,
         signal: c.signal,
       });
       return nul(r);
@@ -178,6 +179,7 @@ export const bindings: readonly ServiceBinding[] = [
           initialFocus: r?.initialFocus == null ? undefined : wrapWidgetNode.unwrap(r.initialFocus),
         }))(a.options),
         parent: c.window,
+        owner: c.window,
         signal: c.signal,
       });
       return wrapCustomDialog.wrap(r);

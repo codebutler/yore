@@ -1,0 +1,49 @@
+blog/2026-10-27-eleven-failures-behind-one-switch.md
+  s_b03ca95b95d02d::t_1a423ae5e7ad54 1-21
+docs/repros/page-persistence.mjs
+  s_b03ca95b95d02d::t_790f0c3cb5f319 14-15,44-45
+scripts/native/filer-workflows-gpu.test.ts
+  s_b03ca95b95d02d::t_40e9455e7b5223 50
+  s_b03ca95b95d02d::t_92605ea4bea6f2 89-104,111-117
+scripts/native/task-previews-gpu.test.ts
+  s_b03ca95b95d02d::t_c8f77939527078 66
+  s_b03ca95b95d02d::t_01929f47667e03 151-152
+scripts/native/shared-filesystem-gpu.test.ts
+  s_b03ca95b95d02d::t_993bf4bdf3a233 68-69,121
+  s_b03ca95b95d02d::t_515d5b68ad8439 70-72
+docs/repros/page-owner-retirement.mjs
+  s_b03ca95b95d02d::t_54c02b9db38c23 12-13,27-29
+scripts/native/minimize-anchors-gpu.test.ts
+  s_b03ca95b95d02d::t_01929f47667e03 126-127
+  s_b03ca95b95d02d::t_c8f77939527078 41,43,46
+docs/repros/page-shared-production.mjs
+  s_b03ca95b95d02d::t_4bfe5c4d9944e7 34-35,41-43
+scripts/native/external-file-drop-gpu.test.ts
+  s_b03ca95b95d02d::t_a6ab80ababa5b5 28-43,220,248,252,257
+scripts/native/arkanoid-obstacle-gpu.test.ts
+  s_b03ca95b95d02d::t_be2df100b5ed7e 34-39
+  s_b03ca95b95d02d::t_a2844ce6d0d1d2 40
+  s_b03ca95b95d02d::t_e2d6cf98b77966 41-44
+docs/repros/page-checkpoint.mjs
+  s_b03ca95b95d02d::t_0d68e6d1bb032f 10-13,24,28,41,43,46,49,61,64
+scripts/native/cam-fake-gpu.test.ts
+  s_b03ca95b95d02d::t_c8f77939527078 156
+scripts/native/boot-policy-gpu.test.ts
+  s_b03ca95b95d02d::t_c8f77939527078 91-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2141bd4bddc1177a5911ac1d1279823e391db02e",
+  "prompts": {},
+  "sessions": {
+    "s_b03ca95b95d02d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ebc-2090-7d80-8b5e-ce6438f9ed57",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

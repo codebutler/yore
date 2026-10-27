@@ -196,6 +196,20 @@ export type MainMessage =
       readonly entry: string;
       readonly environment: InitEnvironment;
     }
+  /** Experimental per-window patch delivery path. */
+  | {
+      readonly seq: number;
+      readonly kind: "patch-port";
+      readonly window: WindowRef;
+      readonly port: MessagePort;
+    }
+  /** Experimental per-window early patch slot. */
+  | {
+      readonly seq: number;
+      readonly kind: "patch-ring";
+      readonly window: WindowRef;
+      readonly buffer: SharedArrayBuffer;
+    }
   /** The immutable widget events main dispatched in one task, each ONCE per
    *  kernel dispatch with the route main captured (root → target); the worker
    *  propagates each (§ 2.2), then flushes once. A task's events travel
@@ -207,6 +221,7 @@ export type MainMessage =
       readonly window: WindowRef;
       readonly events: readonly RelayedEvent[];
       readonly trace?: Pick<InputRoundTrace, "relayAt" | "postedAt">;
+      readonly probeTransport?: "normal" | "sab" | "port";
     }
   /** A key the window led, as the Window's own `onKey` hears it. */
   | {

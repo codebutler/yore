@@ -60,6 +60,12 @@ const scope = self as unknown as {
 let seq = 0;
 let debug = false;
 let traceEnabled = false;
+let patchPortExperiment = false;
+let patchRingExperiment = false;
+let currentUseRing = true;
+let currentUsePort = true;
+const patchPorts = new Map<WindowRef, MessagePort>();
+const patchRings = new Map<WindowRef, { header: Int32Array; bytes: Uint8Array }>();
 let currentTrace: Omit<InputRoundTrace, "flushAt"> | null = null;
 const post = (message: Unsequenced<WorkerMessage>): number => {
   const next = ++seq;
@@ -67,6 +73,28 @@ const post = (message: Unsequenced<WorkerMessage>): number => {
     message.kind === "patches" && currentTrace
       ? { ...message, seq: next, trace: { ...currentTrace, flushAt: wallMs() } }
       : { ...message, seq: next };
+  if (patchPortExperiment && currentUsePort && full.kind === "patches") {
+    const port = patchPorts.get(full.window);
+    if (port) {
+      port.postMessage(full);
+      return next;
+    }
+  }
+  if (patchRingExperiment && currentUseRing && full.kind === "patches" && full.trace) {
+    const ring = patchRings.get(full.window);
+    if (ring) {
+      const encoded = new TextEncoder().encode(JSON.stringify(full));
+      if (
+        encoded.length <= ring.bytes.length &&
+        Atomics.compareExchange(ring.header, 0, 0, 2) === 0
+      ) {
+        ring.bytes.set(encoded);
+        Atomics.store(ring.header, 1, encoded.length);
+        Atomics.store(ring.header, 0, 1);
+        Atomics.notify(ring.header, 0);
+      }
+    }
+  }
   scope.postMessage(full as WorkerMessage);
   return next;
 };
@@ -350,6 +378,12 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   traceEnabled = message.environment.storage.some(
     ([key, value]) => key === APP_WORKER_TRACE_DEBUG && value === "1",
   );
+  patchPortExperiment = message.environment.storage.some(
+    ([key, value]) => key === "yore.apps.workerPatchTransport" && value === "port",
+  );
+  patchRingExperiment = message.environment.storage.some(
+    ([key, value]) => key === "yore.apps.workerPatchTransport" && value === "sab",
+  );
   const context = remoteContext(message.app, message.environment.vfsMethods);
   bindSeams(message.environment, context);
   const started = performance.now();
@@ -366,6 +400,16 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
 
 function handleMessage(message: MainMessage): void {
   switch (message.kind) {
+    case "patch-port":
+      patchPorts.get(message.window)?.close();
+      patchPorts.set(message.window, message.port);
+      return;
+    case "patch-ring":
+      patchRings.set(message.window, {
+        header: new Int32Array(message.buffer, 0, 2),
+        bytes: new Uint8Array(message.buffer, 8),
+      });
+      return;
     case "ping":
       post({ kind: "pong", to: message.seq });
       return;
@@ -410,6 +454,8 @@ function handleMessage(message: MainMessage): void {
       const remote = windows.get(message.window);
       const started = wallMs();
       let response: WidgetEventResponse = { type: "ignored" };
+      currentUseRing = message.probeTransport !== "normal";
+      currentUsePort = message.probeTransport !== "normal";
       currentTrace =
         traceEnabled && message.trace
           ? { round: message.seq, ...message.trace, workerAt: started }
@@ -424,6 +470,8 @@ function handleMessage(message: MainMessage): void {
         remote?.root.flush();
       } finally {
         currentTrace = null;
+        currentUseRing = true;
+        currentUsePort = true;
       }
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;

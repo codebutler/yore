@@ -106,6 +106,8 @@ export interface AppWorkerStats {
   readonly inputTraces: Array<
     InputRoundTrace & { receivedAt: number; applyStart: number; applyEnd: number }
   >;
+  patchPortWins: number;
+  patchRingWins: number;
   worstApplyMs: number;
   /** Totals over the app's windows: main `apply` time, split into the
    *  kernel's state application and the renderer's flush behind it. */
@@ -165,6 +167,8 @@ const registry: Registry = {
         hopMaxMs: s.hops.length ? Math.max(...s.hops) : null,
         queueWaitMedianMs: quantile(s.queueWaits, 0.5),
         queueWaitP95Ms: quantile(s.queueWaits, 0.95),
+        patchPortWins: s.patchPortWins,
+        patchRingWins: s.patchRingWins,
         eventHopMedianMs: quantile(s.eventHops, 0.5),
         eventHopP95Ms: quantile(s.eventHops, 0.95),
         worstApplyMs: s.worstApplyMs,
@@ -196,6 +200,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const budget = options.budgetMs ?? APP_WORKER_BUDGET_MS;
   const debug = readLocalStorage(APP_WORKER_DEBUG) === "1";
   const traceEnabled = readLocalStorage(APP_WORKER_TRACE_DEBUG) === "1";
+  const patchPortExperiment = readLocalStorage("yore.apps.workerPatchTransport") === "port";
+  const patchRingExperiment = readLocalStorage("yore.apps.workerPatchTransport") === "sab";
   const dbg = (...values: unknown[]): void => {
     if (debug) console.log("[apps-worker]", wallMs().toFixed(1), app, ...values);
   };
@@ -211,6 +217,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     eventHops: [],
     queueWaits: [],
     inputTraces: [],
+    patchPortWins: 0,
+    patchRingWins: 0,
     worstApplyMs: 0,
     applyMs: 0,
     patchMs: 0,
@@ -225,6 +233,9 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   const sentEvents = new Map<number, { sent: number; window: WindowRef }>();
   const shadows = new Map<WindowRef, ShadowTree>();
+  const patchPorts = new Map<WindowRef, MessagePort>();
+  const patchRings = new Map<WindowRef, { header: Int32Array; bytes: Uint8Array }>();
+  const receivedPatches = new Set<number>();
   const shadowsByWindow = new Map<Window, ShadowTree>();
   type WindowUpdate = Extract<
     WorkerMessage,
@@ -239,13 +250,51 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   let lastRelayed: ShadowTree | null = null;
   let nextRef = 0;
   let retired = false;
+  const drainPatchRings = (): void => {
+    for (const ring of patchRings.values()) {
+      if (Atomics.compareExchange(ring.header, 0, 1, 2) !== 1) continue;
+      const length = Atomics.load(ring.header, 1);
+      const payload = ring.bytes.slice(0, length);
+      Atomics.store(ring.header, 0, 0);
+      const message = JSON.parse(new TextDecoder().decode(payload)) as WorkerMessage;
+      if (!receivedPatches.has(message.seq)) {
+        stats.patchRingWins++;
+        handle(message);
+      }
+    }
+  };
+  if (patchRingExperiment)
+    (globalThis as { __drainWorkerPatchRings?: () => void }).__drainWorkerPatchRings =
+      drainPatchRings;
 
-  const post = (message: Unsequenced<MainMessage>): number => {
+  const watchPatchRing = async (ring: { header: Int32Array; bytes: Uint8Array }): Promise<void> => {
+    const waitAsync = (
+      Atomics as typeof Atomics & {
+        waitAsync(array: Int32Array, index: number, value: number): { async: boolean; value: Promise<string> | string };
+      }
+    ).waitAsync;
+    while (Atomics.load(ring.header, 0) !== 3) {
+      drainPatchRings();
+      const wait = waitAsync(ring.header, 0, 0);
+      if (wait.async) await wait.value;
+    }
+  };
+
+  const post = (message: Unsequenced<MainMessage>, transfer?: Transferable[]): number => {
     if (message.kind !== "events") lastRelayed?.flushPendingEvents();
     const next = ++seq;
     if (!worker) return next;
-    const full = { ...message, seq: next } as MainMessage;
-    worker.postMessage(full);
+    const probeTransport = (globalThis as { __workerPatchRingSample?: "normal" | "sab" | "port" })
+      .__workerPatchRingSample;
+    const full = {
+      ...message,
+      seq: next,
+      ...((patchRingExperiment || patchPortExperiment) && message.kind === "events" && probeTransport
+        ? { probeTransport }
+        : {}),
+    } as MainMessage;
+    worker.postMessage(full, transfer ?? []);
+    if (patchRingExperiment && full.kind === "events") drainPatchRings();
     stats.messagesOut++;
     stats.kindsOut[full.kind] = (stats.kindsOut[full.kind] ?? 0) + 1;
     if (debug) {
@@ -439,9 +488,35 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
           });
           shadows.set(ref, shadow);
           shadowsByWindow.set(win, shadow);
+          if (patchPortExperiment) {
+            const channel = new MessageChannel();
+            channel.port1.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
+              if (data.kind === "patches") {
+                if (!receivedPatches.has(data.seq)) stats.patchPortWins++;
+                handle(data);
+              }
+            };
+            patchPorts.set(ref, channel.port1);
+            post({ kind: "patch-port", window: ref, port: channel.port2 }, [channel.port2]);
+          }
+          if (patchRingExperiment) {
+            const buffer = new SharedArrayBuffer(1024 * 1024);
+            const ring = { header: new Int32Array(buffer, 0, 2), bytes: new Uint8Array(buffer, 8) };
+            patchRings.set(ref, ring);
+            post({ kind: "patch-ring", window: ref, buffer });
+            void watchPatchRing(ring);
+          }
           win.own(() => {
             shadows.delete(ref);
             shadowsByWindow.delete(win);
+            patchPorts.get(ref)?.close();
+            patchPorts.delete(ref);
+            const ring = patchRings.get(ref);
+            if (ring) {
+              Atomics.store(ring.header, 0, 3);
+              Atomics.notify(ring.header, 0);
+              patchRings.delete(ref);
+            }
             beforeClose.get(ref)?.();
             beforeClose.delete(ref);
             postRoster();
@@ -591,6 +666,12 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   };
 
   const handle = (message: WorkerMessage): void => {
+    if (message.kind === "patches") {
+      if (receivedPatches.has(message.seq)) return;
+      receivedPatches.add(message.seq);
+      if (receivedPatches.size > SAMPLE_HISTORY * 2)
+        receivedPatches.delete(receivedPatches.values().next().value!);
+    }
     stats.messagesIn++;
     stats.kindsIn[message.kind] = (stats.kindsIn[message.kind] ?? 0) + 1;
     if (debug) {

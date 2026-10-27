@@ -658,6 +658,10 @@ export async function createSkiaDesktopEnvironment(
   };
 
   drawFrame = () => {
+    const frameProbeStart = performance.now();
+    let frameProbePresentMs = 0;
+    let frameProbePostDrawMs = 0;
+    (globalThis as { __drainWorkerPatchRings?: () => void }).__drainWorkerPatchRings?.();
     if (drawing) throw new Error("Skia desktop drawing is already in progress");
     if (disposed) throw new Error("Skia desktop environment is disposed");
     const trees = currentTrees();
@@ -719,8 +723,14 @@ export async function createSkiaDesktopEnvironment(
         if (receipt.current()) {
           presenting = true;
           try {
+            const postDrawAt = performance.now();
             options.postDraw?.(receipt);
-            if (receipt.current()) acquired?.present();
+            frameProbePostDrawMs = performance.now() - postDrawAt;
+            if (receipt.current()) {
+              const presentAt = performance.now();
+              acquired?.present();
+              frameProbePresentMs = performance.now() - presentAt;
+            }
           } catch (error) {
             presentationFailure = error;
           } finally {
@@ -772,6 +782,21 @@ export async function createSkiaDesktopEnvironment(
     }
     if (presentationFailure !== undefined && failure === undefined) failure = presentationFailure;
     if (!disposed && !unavailable && (invalidated || animate)) schedule();
+    (
+      globalThis as {
+        __workerFrameSpans?: Array<{
+          start: number;
+          end: number;
+          presentMs: number;
+          postDrawMs: number;
+        }>;
+      }
+    ).__workerFrameSpans?.push({
+      start: frameProbeStart,
+      end: performance.now(),
+      presentMs: frameProbePresentMs,
+      postDrawMs: frameProbePostDrawMs,
+    });
     if (failure !== undefined) throw failure;
   };
 

@@ -1951,17 +1951,42 @@ export class SceneLayout implements LaidOutScene {
       staleViewports.length > 0 ||
       [...wanted].some(([box, children]) => !sameChildren(this.#attached.get(box), children));
     if (restructured) {
-      this.#rootContainingBox.children([]);
-      // Detach before destroying old owners, so nodes transferred elsewhere in
-      // the same patch batch retain their native realization (and a leaf that
-      // gains children sheds its measure function first).
-      for (const box of [...this.#boxes.values(), ...this.#windowBodyViewports.values()]) {
+      // Only the boxes whose children changed are touched (#2014): the rest
+      // keep their Yoga cache, their leaf measures and their remembered
+      // styles (which check children, parents and containing blocks for
+      // themselves). Detach every changed box first, so a box moving
+      // elsewhere in the same batch — even to a former descendant — is free
+      // before it is attached (and a leaf that gains children sheds its
+      // measure function first).
+      const changed = [...wanted].filter(
+        ([box, children]) => !sameChildren(this.#attached.get(box), children),
+      );
+      const idOf = new Map<YogaLayoutBox, WidgetId>();
+      for (const [id, box] of this.#boxes) idOf.set(box, id);
+      for (const [box, children] of changed) {
+        if (children.length) {
+          const id = idOf.get(box);
+          if (id !== undefined && this.#measures.delete(id)) box.measure(null);
+        }
+        box.children([]);
+        this.#attached.set(box, []);
+      }
+      for (const [id, box] of staleBoxes) {
         box.measure(null);
         box.children([]);
+        this.#attached.delete(box);
+        this.#measures.delete(id);
+        this.#resolvedStyles.delete(id);
+        this.#placedStyles.delete(id);
       }
-      this.#attached.clear();
-      this.#measures.clear();
-      this.#forgetStyles();
+      for (const [, box] of staleViewports) {
+        box.children([]);
+        this.#attached.delete(box);
+      }
+      for (const [box, children] of changed) {
+        box.children(children);
+        this.#attached.set(box, children);
+      }
       for (const [id, box] of staleBoxes) {
         box.dispose();
         this.#boxes.delete(id);
@@ -1969,10 +1994,6 @@ export class SceneLayout implements LaidOutScene {
       for (const [id, box] of staleViewports) {
         box.dispose();
         this.#windowBodyViewports.delete(id);
-      }
-      for (const [box, children] of wanted) {
-        box.children(children);
-        this.#attached.set(box, children);
       }
     }
   }

@@ -2415,12 +2415,16 @@ const frameIntents = {
 const isCheckKind = (kind: WidgetKind | undefined): boolean =>
   kind === "checkbox" || kind === "radio";
 
+/** The node, if it is attached: its parent chain reaches the root. A walk of
+ *  the whole scene per call made staging a filter's thousands of inserted
+ *  rows quadratic (#2014); the chain is the tree's depth. */
 function attachedSceneNode(tree: SkiaTree, id: WidgetId) {
-  let attached: ReturnType<RetainedScene["get"]> | undefined;
-  tree.scene.walk((node) => {
-    if (node.id === id) attached = node;
-  });
-  return attached;
+  if (!tree.scene.has(id)) return undefined;
+  for (let current: WidgetId | null = id; current !== null; ) {
+    if (current === tree.scene.rootId) return tree.scene.get(id);
+    current = tree.scene.has(current) ? tree.scene.get(current).parent : null;
+  }
+  return undefined;
 }
 
 function attachedWindowBody(tree: SkiaTree, rootId: WidgetId) {
@@ -2815,22 +2819,40 @@ export class SkiaWidgetRenderer
       readonly progress: number | null | undefined;
       readonly layoutHidden: boolean;
     };
+    // The Progress widgets this batch can touch: those in the scene now, and
+    // any a children patch inserts. Each observation walks up from them, not
+    // down the whole scene: observing once per patch was a scene walk per
+    // patch, quadratic in a filter that disposes thousands of nodes (#2014).
+    const progressIds = new Set<WidgetId>();
+    tree.scene.walk((node) => {
+      if (node.kind === "progress") progressIds.add(node.id);
+    });
+    const collectProgress = (snapshot: RenderSnapshot): void => {
+      if (snapshot.kind === "progress") progressIds.add(snapshot.id);
+      for (const child of snapshot.children) collectProgress(child);
+    };
+    for (const snapshot of inserted) collectProgress(snapshot);
     const observeProgress = (): Map<WidgetId, ProgressObservation> => {
       const result = new Map<WidgetId, ProgressObservation>();
-      const visit = (id: WidgetId, path: readonly WidgetId[], ancestorHidden: boolean): void => {
-        if (!tree.scene.has(id)) return;
-        const node = tree.scene.get(id);
-        const hidden = ancestorHidden || node.state.layout.hidden === true;
-        const nodePath = [...path, id];
-        if (node.kind === "progress")
-          result.set(id, {
-            path: nodePath,
-            progress: node.state.control.progress,
-            layoutHidden: hidden,
-          });
-        for (const child of node.children) visit(child, nodePath, hidden);
-      };
-      visit(tree.scene.rootId, [], false);
+      for (const id of progressIds) {
+        if (!tree.scene.has(id)) continue;
+        const path: WidgetId[] = [];
+        let hidden = false;
+        for (let current: WidgetId | null = id; current !== null; ) {
+          const node = tree.scene.get(current);
+          path.push(current);
+          if (node.state.layout.hidden === true) hidden = true;
+          current = node.parent;
+        }
+        // Attached only: a released subtree is not shown.
+        if (path[path.length - 1] !== tree.scene.rootId) continue;
+        path.reverse();
+        result.set(id, {
+          path,
+          progress: tree.scene.get(id).state.control.progress,
+          layoutHidden: hidden,
+        });
+      }
       return result;
     };
     let progressBefore = observeProgress();

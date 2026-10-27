@@ -1656,6 +1656,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const designerFocused = signal(false);
   const contentFocused = signal(false);
   window.onFocusChange((focused) => contentFocused.set(focused));
+  /** The Outline has the focus: it shows the designer's selection, so the
+   *  selection's commands (its right-click Delete, Duplicate) act there too. */
+  const outlineFocused = signal(false);
+  outlineTree.onFocusChange((focused) => outlineFocused.set(focused));
   /** A control's props as the design surface paints them (F16 § 5.5): a
    *  bound text-shaped row shows its formula (`= left.value`); every other
    *  bound row paints its default, which the bind already stored. */
@@ -4974,6 +4978,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const designerKeys = computed(
     () => designActive.get() && (designerFocused.get() || !contentFocused.get()),
   );
+  /** The selected controls' commands (Delete, Duplicate): the designer's, and
+   *  the Outline's, which lists the same selection (its own Delete key is
+   *  its `onKeys`, so a press there runs once). Any other panel's focus —
+   *  an Explorer folder row, the Watches list — leaves them alone. */
+  const selectionKeys = computed(
+    () => designerKeys.get() || (designActive.get() && outlineFocused.get()),
+  );
   const selectedAny = computed(() => store.selected.get().length > 0);
   const testsBusy = computed(() => {
     const phase = opts.tests.phase.get();
@@ -5070,15 +5081,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Edit: the designer's own rows beside the window's edit.* commands.
   declare("duplicate", "Duplicate", "Edit", {
     icon: "section-copy",
-    enabled: computed(() => designerKeys.get() && selectedAny.get()),
+    enabled: computed(() => selectionKeys.get() && selectedAny.get()),
   });
   // Delete removes what deleteSelection acts on: the selected controls or
   // tray component — or unbinds a selected cord label, whose target is
-  // always selected with it.
+  // always selected with it. Like Duplicate it acts only while the designer
+  // or the Outline (or nothing) has the focus: a plain Delete from a panel
+  // that does not use it (an Explorer folder row, the Watches list) must not
+  // delete the controls selected in the designer.
   declare("delete", "Delete", "Edit", {
     icon: "delete",
     enabled: computed(
-      () => designActive.get() && (selectedAny.get() || store.selectedTray.get() !== null),
+      () => selectionKeys.get() && (selectedAny.get() || store.selectedTray.get() !== null),
     ),
   });
   declare("wrap-horizontal", "Wrap in Horizontal Box", "Edit", {

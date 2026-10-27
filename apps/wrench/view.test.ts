@@ -411,6 +411,56 @@ test("move, resize, and the form's Artboard handle commit one change each and ke
   s.view.dispose();
 });
 
+test("Delete from a panel that does not handle it leaves the designer's selection alone", () => {
+  const s = setup();
+  s.store.armCreate("Text");
+  s.pointer("down", 20, 20);
+  s.pointer("up", 20, 20);
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  expect(s.store.selected.get()).toHaveLength(1);
+  // The Project Explorer with its Forms folder picked: Delete and Backspace
+  // are not its keys there, so they reach the window, whose Delete is the
+  // designer's only while the designer (or nothing) has the focus.
+  const explorer = descendants(s.view.root).find(
+    (node) => node.kind === "tree" && node.state.semantics.label === "Project Explorer",
+  )!;
+  const pickForms = () =>
+    s.renderer.emit({
+      type: "press",
+      id: explorer.childNodes.find((row) => row.state.semantics.label === "Forms")!.id,
+      button: 0,
+      clientX: 5,
+      clientY: 5,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  for (const key of ["Delete", "Backspace"]) {
+    pickForms();
+    s.focus(explorer.id);
+    expect(s.view.root.command("wrench.delete")!.isEnabled()).toBe(false);
+    s.key(key);
+    expect({ key, controls: s.store.doc.get().controls.length }).toEqual({ key, controls: 1 });
+  }
+  expect(s.calls.filter((call) => call.startsWith("remove:"))).toEqual([]);
+  // The Outline lists the same selection: its right-click Delete stays on,
+  // and its own Delete key deletes once.
+  const name = s.store.doc.get().controls[0]!.name;
+  const outline = descendants(s.view.root).find(
+    (node) =>
+      node.kind === "tree" && node.childNodes.some((row) => row.state.semantics.label === name),
+  )!;
+  expect(outline).toBeDefined();
+  s.focus(outline.id);
+  expect(s.view.root.command("wrench.delete")!.isEnabled()).toBe(true);
+  expect(s.view.root.command("wrench.duplicate")!.isEnabled()).toBe(true);
+  // Back on the designer, Delete deletes.
+  s.focus(s.view.surface()!.id);
+  expect(s.key("Delete").handled).toBe(true);
+  expect(s.store.doc.get().controls).toHaveLength(0);
+  s.view.dispose();
+});
+
 test("keymap: Delete removes the selection, mod+A selects all, Escape returns to the pointer, typing wins", () => {
   const s = setup();
   s.store.armCreate("Text");

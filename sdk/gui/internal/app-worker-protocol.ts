@@ -64,11 +64,22 @@ export interface RouteEntry {
 export interface ChildrenPatch {
   readonly type: "children";
   readonly id: WidgetId;
-  readonly children: readonly RenderSnapshot[];
+  /** An unchanged, still-attached node needs only its id. A newly attached
+   * subtree carries a snapshot so detached edits are not lost. */
+  readonly children: readonly (RenderSnapshot | { readonly id: WidgetId })[];
   readonly generations: readonly (readonly [WidgetId, number])[];
 }
 
-export type WorkerPatch = Exclude<RenderPatch, { type: "children" }> | ChildrenPatch;
+/** Dense disposal ids avoid thousands of separately cloned patch objects. */
+export interface DisposeManyPatch {
+  readonly type: "dispose-many";
+  readonly ids: Float64Array;
+}
+
+export type WorkerPatch =
+  | Exclude<RenderPatch, { type: "children" }>
+  | ChildrenPatch
+  | DisposeManyPatch;
 
 /** The frame command types that cross; the rest carry callables and are
  *  declared policy main keeps (`on-context-menu`, `set-drag-clamp`,

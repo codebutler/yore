@@ -16,6 +16,7 @@ import type {
   RenderCommand,
   RenderPatch,
   RenderResult,
+  RenderSnapshot,
   WidgetEvent,
   WidgetEventResponse,
   WidgetId,
@@ -30,6 +31,7 @@ import type {
   WindowFrameProjectionState,
 } from "../../platform/renderer/window-frame-contract.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
+import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
 import type { Dispose, PatchArea, WidgetRoot, WindowKeyInfo } from "../widget-kernel.ts";
 import { attachRemoteRoot, WidgetNode } from "../widget-kernel.ts";
 import type { MountedWindowStateTransition } from "./mounted-window-state.ts";
@@ -60,8 +62,18 @@ const REMOTE_FRAME_COMMANDS: ReadonlySet<WindowFrameCommand["type"]> = new Set([
   "set-carried",
 ]);
 
+const PATCH_AREAS = [
+  "children",
+  "layout",
+  "paint",
+  "content",
+  "control",
+  "semantics",
+  "interactions",
+] as const;
+
 /** What the root posts with; the runtime stamps `seq` and sends. */
-export type RemotePost = (message: Unsequenced<WorkerMessage>) => number;
+export type RemotePost = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]) => number;
 
 export interface RemoteRootOptions {
   readonly window: WindowRef;
@@ -106,6 +118,10 @@ export class RemoteRoot implements WidgetRoot {
   #childrenSources = new Map<WidgetId, WidgetNode>();
   #coalesced = new Map<string, RenderPatch>();
   #ordered: RenderPatch[] = [];
+  #knownGenerations = new Map<WidgetId, number>();
+  // Only the last flush's snapshots: a matching follow-up state patch is
+  // redundant. Any later divergence queues before the next flush clears it.
+  #snapshotStates = new Map<WidgetId, RenderSnapshot["state"]>();
   #scheduled = false;
   #flushing = false;
   #stopped = false;
@@ -181,6 +197,8 @@ export class RemoteRoot implements WidgetRoot {
     this.#coalesced.clear();
     this.#ordered = [];
     this.#childrenSources.clear();
+    this.#knownGenerations.clear();
+    this.#snapshotStates.clear();
     for (const waiters of this.#readyWaiters.values()) for (const resolve of waiters) resolve();
     this.#readyWaiters.clear();
     this.#detach?.();
@@ -322,12 +340,14 @@ export class RemoteRoot implements WidgetRoot {
   queue(patch: RenderPatch): void {
     if (this.#stopped || this.#frameOnly.has(patch.id)) return;
     if (patch.type === "dispose") {
+      this.#knownGenerations.delete(patch.id);
+      this.#snapshotStates.delete(patch.id);
       this.#childrenSources.delete(patch.id);
-      for (const key of this.#coalesced.keys())
-        if (key.startsWith(`${patch.id}:`)) this.#coalesced.delete(key);
-      this.#ordered = this.#ordered.filter(
-        (queued) => queued.id !== patch.id || queued.type === "dispose",
-      );
+      // The patch vocabulary is fixed: remove this node's coalesced entries
+      // directly instead of scanning the entire map for every disposed tile.
+      for (const area of PATCH_AREAS) this.#coalesced.delete(`${patch.id}:${area}`);
+      // A preceding release remains ordered. Main treats it as a no-op, and
+      // dropping it here would require a per-dispose scan of #ordered.
       this.#ordered.push(patch);
     } else if (patch.type === "children") {
       this.#coalesced.set(`${patch.id}:children`, patch);
@@ -335,6 +355,25 @@ export class RemoteRoot implements WidgetRoot {
       this.#ordered.push(patch);
     } else {
       const key = `${patch.id}:${patch.type}`;
+      const state = this.#snapshotStates.get(patch.id);
+      if (
+        !this.#coalesced.has(key) &&
+        state &&
+        Object.entries(patch.changes).every(([key, value]) => {
+          const previous = (state[patch.type] as Record<string, unknown>)[key];
+          if (Object.is(previous, value)) return true;
+          if (typeof previous !== "object" || typeof value !== "object") return false;
+          try {
+            // WidgetState areas contain plain value data. Serialization may
+            // miss an equality when key order differs, but must not hide a
+            // real change; non-plain objects do not belong in this protocol.
+            return JSON.stringify(previous) === JSON.stringify(value);
+          } catch {
+            return false;
+          }
+        })
+      )
+        return;
       const previous = this.#coalesced.get(key);
       this.#coalesced.set(
         key,
@@ -364,6 +403,7 @@ export class RemoteRoot implements WidgetRoot {
       const ordered = this.#ordered;
       this.#coalesced = new Map();
       this.#ordered = [];
+      this.#snapshotStates = new Map();
       const batch: WorkerPatch[] = [];
       for (const patch of coalesced.values()) {
         if (patch.type !== "children") {
@@ -380,34 +420,92 @@ export class RemoteRoot implements WidgetRoot {
         ];
         const collect = (node: WidgetNode): void => {
           generations.push([node.id, node._attachmentGeneration]);
+          this.#knownGenerations.set(node.id, node._attachmentGeneration);
           for (const child of node.childNodes) collect(child);
         };
-        for (const child of parent.childNodes) collect(child);
+        const childEntries = parent.childNodes.map((child) => {
+          const known = this.#knownGenerations.get(child.id) === child._attachmentGeneration;
+          collect(child);
+          if (known) return { id: child.id };
+          const snapshot = widgetKernel(child).snapshot();
+          const remember = (node: RenderSnapshot): void => {
+            this.#snapshotStates.set(node.id, node.state);
+            for (const descendant of node.children) remember(descendant);
+          };
+          remember(snapshot);
+          return snapshot;
+        });
         const children: ChildrenPatch = {
           type: "children",
           id: patch.id,
-          children: parent.childNodes.map((child) => widgetKernel(child).snapshot()),
+          children: childEntries,
           generations,
         };
         batch.push(children);
       }
-      batch.push(...(ordered as Exclude<RenderPatch, { type: "children" }>[]));
+      let disposals: number[] = [];
+      const flushDisposals = (): void => {
+        if (disposals.length)
+          batch.push({ type: "dispose-many", ids: Float64Array.from(disposals) });
+        disposals = [];
+      };
+      for (const patch of ordered) {
+        if (patch.type === "dispose") disposals.push(patch.id);
+        else {
+          flushDisposals();
+          batch.push(patch as Exclude<RenderPatch, { type: "children" }>);
+        }
+      }
+      flushDisposals();
       if (!batch.length) return;
-      const seq = this.#post({
-        kind: "patches",
-        window: this.window,
-        batch,
-        controlRevision: this.#controlRevision,
-        sent: wallMs(),
-      });
-      this.#lastSeq = seq;
-      flagLog(
-        APP_WORKER_DEBUG,
-        "apps-worker",
-        "worker patches",
-        seq,
-        batch.map((patch) => `${patch.type}:${patch.id}`),
+      const bulkDebug = readPersistentValue("yore.apps.patchBulkDebug") === "1";
+      const workerDebug = readPersistentValue(APP_WORKER_DEBUG) === "1";
+      const summary =
+        bulkDebug || workerDebug
+          ? {
+              patches: batch.length,
+              snapshots: batch.reduce(
+                (count, patch) =>
+                  count +
+                  (patch.type === "children"
+                    ? patch.children.filter((child) => "kind" in child).length
+                    : 0),
+                0,
+              ),
+              references: batch.reduce(
+                (count, patch) =>
+                  count +
+                  (patch.type === "children"
+                    ? patch.children.filter((child) => !("kind" in child)).length
+                    : 0),
+                0,
+              ),
+              disposals: batch.reduce(
+                (count, patch) => count + (patch.type === "dispose-many" ? patch.ids.length : 0),
+                0,
+              ),
+              types: batch.reduce<Record<string, number>>((counts, patch) => {
+                counts[patch.type] = (counts[patch.type] ?? 0) + 1;
+                return counts;
+              }, {}),
+            }
+          : null;
+      const seq = this.#post(
+        {
+          kind: "patches",
+          window: this.window,
+          batch,
+          controlRevision: this.#controlRevision,
+          sent: wallMs(),
+        },
+        batch.flatMap((patch) =>
+          patch.type === "dispose-many" ? [patch.ids.buffer as ArrayBuffer] : [],
+        ),
       );
+      if (bulkDebug)
+        flagLog("yore.apps.patchBulkDebug", "apps-patch", "worker batch", seq, summary);
+      this.#lastSeq = seq;
+      if (workerDebug) flagLog(APP_WORKER_DEBUG, "apps-worker", "worker patches", seq, summary);
     } finally {
       this.#flushing = false;
     }

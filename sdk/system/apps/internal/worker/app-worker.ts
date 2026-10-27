@@ -52,7 +52,7 @@ import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
 import { deliverWorkerInput } from "./app-worker-input.ts";
 
 const scope = self as unknown as {
-  postMessage(message: WorkerMessage): void;
+  postMessage(message: WorkerMessage, transfer?: ArrayBuffer[]): void;
   onmessage: ((event: MessageEvent<MainMessage>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
   onunhandledrejection: ((event: PromiseRejectionEvent) => void) | null;
@@ -64,13 +64,13 @@ let traceEnabled = false;
 let currentInputRound = false;
 const patchRings = new Map<WindowRef, PatchRing>();
 let currentTrace: Omit<InputRoundTrace, "flushAt"> | null = null;
-const post = (message: Unsequenced<WorkerMessage>): number => {
+const post = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]): number => {
   const next = seq + 1;
   const full =
     message.kind === "patches" && currentTrace
       ? { ...message, seq: next, trace: { ...currentTrace, flushAt: wallMs() } }
       : { ...message, seq: next };
-  if (full.kind === "patches" && currentInputRound) {
+  if (full.kind === "patches" && currentInputRound && !transfer?.length) {
     const ring = patchRings.get(full.window);
     if (ring) writePatchRing(ring, full as Extract<WorkerMessage, { kind: "patches" }>);
   }
@@ -78,7 +78,7 @@ const post = (message: Unsequenced<WorkerMessage>): number => {
   // serializer only accepts cloneable values; the port stays the ordered
   // fallback. A failed structured clone (for example a show() returning a
   // view) is retried by its caller. Only sent messages get a seq.
-  scope.postMessage(full as WorkerMessage);
+  scope.postMessage(full as WorkerMessage, transfer);
   seq = next;
   return next;
 };

@@ -425,6 +425,10 @@ export interface WrenchViewHandle {
   /** The designer's right-click menu rows (Edit, Wrap, Order, Format,
    *  Tab Order…), made fresh from the window's commands. */
   designerMenuItems(): Menu[];
+  /** The Project explorer's right-click rows for the row `id` (a unit, a
+   *  library or a resource); Add and Project Preferences are the window's
+   *  commands' own rows. */
+  explorerMenuItems(id: string): Menu[];
   /** The stack frame Locals, the Immediate window and Watches look at. */
   selectedFrame(): number;
   dispose(): void;
@@ -1605,7 +1609,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                     .onClick(() => showMenuHandler(project.activeForm.get(), item.id)),
                 ]
               : []),
-            new Menu("Menu Editor").icon("menu").onClick(() => dock.show("menus")),
+            command("commands-editor").menuItem(),
           ]),
           environment(),
         );
@@ -4602,18 +4606,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             new Menu().separator(),
           ]
         : []),
-      new Menu("Add Form")
-        .icon("window-frame")
-        .enabled(!running.get())
-        .onClick(() => cx.dispatch("add-form")),
-      new Menu("Add Module")
-        .icon("file-text")
-        .enabled(!running.get())
-        .onClick(() => cx.dispatch("add-module")),
-      new Menu("Add Test")
-        .icon("check-double")
-        .enabled(!running.get())
-        .onClick(() => cx.dispatch("add-test")),
+      command("add-form").menuItem(),
+      command("add-module").menuItem(),
+      command("add-test").menuItem(),
       new Menu("Add UserControl")
         .icon("package")
         .enabled(!running.get())
@@ -4636,10 +4631,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           ]
         : []),
       new Menu().separator(),
-      new Menu("Project Preferences")
-        .icon("settings-cog")
-        .enabled(!running.get())
-        .onClick(() => project.openPreferences()),
+      command("project-preferences").menuItem(),
     ];
   }
   const explorerTool = (icon: string, tip: string, run: () => void) =>
@@ -5065,6 +5057,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   declare("project-preferences", "Project Preferences", "Project", {
     icon: "settings-cog",
+    enabled: designable,
     run: () => project.openPreferences(),
   });
   declare("make-app", "Make App…", "Project", {
@@ -5471,6 +5464,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     tabs,
     grid,
     designerMenuItems,
+    explorerMenuItems,
     output(entry: RunOutput) {
       output.appendEntries({
         kind: entry.kind,

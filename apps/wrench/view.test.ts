@@ -1549,3 +1549,48 @@ test("Delete removes a selected tray component, and unbinds a tray cord's label"
   expect(tray.find((t) => t.id === target)?.formula ?? "").toBe("");
   s.view.dispose();
 });
+
+test("the explorer's right-click rows for Add and Project Preferences are the commands' own", () => {
+  const s = setup();
+  const win = s.view.root;
+  const rows = s.view.explorerMenuItems("f_1");
+  expect(labels(rows)).toEqual([
+    "View Code",
+    "View Object",
+    "—",
+    "Add Form",
+    "Add Module",
+    "Add Test",
+    "Add UserControl",
+    "Add Record",
+    "—",
+    "Rename",
+    "Remove Form1",
+    "—",
+    "Project Preferences",
+  ]);
+  const byId = [
+    ["wrench.add-form", 3],
+    ["wrench.add-module", 4],
+    ["wrench.add-test", 5],
+    ["wrench.project-preferences", 12],
+  ] as const;
+  for (const [id, index] of byId) {
+    const command = win.command(id)!;
+    expect(rows[index]!.getText()).toBe(command.getLabel());
+    expect(rows[index]!.getIcon()).toBe(command.getIcon());
+    expect(rows[index]!.isEnabled()).toBe(command.isEnabled());
+  }
+  // A running program greys the commands, and so their rows.
+  s.runState.set("running");
+  for (const [id, index] of byId) {
+    expect(win.command(id)!.isEnabled()).toBe(false);
+    expect(rows[index]!.isEnabled()).toBe(false);
+  }
+  s.runState.set("idle");
+  // Choosing a row runs its command once.
+  const before = s.project.modules.get().length;
+  rows[4]!.click();
+  expect(s.project.modules.get().length).toBe(before + 1);
+  s.view.dispose();
+});

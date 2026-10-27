@@ -355,7 +355,12 @@ row to a `Command` in `titleCommands`.
 
 **Right-click menus** reuse commands: a row that does what a command does (Undo,
 Copy, New Card, Delete, Run…) is `command.menuItem()`, and the object's own rows
-("Open link in new tab") stay as they are. The desktop, Filer's icon menu, the
+("Open link in new tab") stay as they are. The standard Edit rows are
+`window.command("edit.undo")?.menuItem()` and so on: they act on the window's
+last focus owner, so the right-click must leave the clicked surface as that
+owner (a canvas calls `takeFocusOnPress()`; Page focuses its editor first). A
+command acts on the selection, so a menu over a list or tree selects the clicked
+row before it builds the command rows. The desktop, Filer's icon menu, the
 taskbar, tray, Start menu and engine apps' own menus are out of scope.
 
 **The document icon is a file proxy.** Dragging it is Filer's file drag (Alt/

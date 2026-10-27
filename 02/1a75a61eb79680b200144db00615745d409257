@@ -1,0 +1,25 @@
+scripts/compare-worker-main-revisions.js
+  s_bc36baa8c3f452::t_960c2189df61d5 1-496
+measurements/2026-10-27-layout-worker-packet-outcome.md
+  s_bc36baa8c3f452::t_ae3493051b22d5 3-4
+measurements/2026-10-27-layout-worker-revision-check.md
+  s_bc36baa8c3f452::t_c99089abbec350 1-30
+measurements/2026-10-27-layout-worker-revision-pairs.json
+  s_bc36baa8c3f452::t_26cffed41b1f0a 1-1755
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "021a75a61eb79680b200144db00615745d409257",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

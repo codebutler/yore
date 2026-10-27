@@ -1,0 +1,19 @@
+blog/2026-10-27-the-clipboard-reply-was-the-next-pause.md
+  s_cf97d94310459e::t_a1b6b60fec9360 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74389e1f2318cf07b1cc7ebf82c03ba9f07686b4",
+  "prompts": {},
+  "sessions": {
+    "s_cf97d94310459e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a89-b67d-7b80-8b43-e51339886db0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

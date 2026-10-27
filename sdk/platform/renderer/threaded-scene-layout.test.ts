@@ -170,6 +170,8 @@ test("a worker's layout matches a synchronous one node for node", async () => {
     expect(layout.current).toBe(true);
     expect(same(scene, layout, sync)).toBe(0);
     expect(layout.stats.full).toBe(1);
+    expect(layout.lastDelta).toBeNull();
+    expect(layout.fullDamageRevision).toBeGreaterThan(0);
   } finally {
     layout.dispose();
     sync.dispose();
@@ -192,6 +194,7 @@ test("paint-only deltas keep hit revision while hit style changes advance it", a
     await landed;
     expect(layout.hitRevision).toBe(initial);
     expect(layout.geometryRevision).toBe(geometry);
+    expect(layout.lastDelta?.has(target.id)).toBe(true);
 
     scene.apply([{ type: "paint", id: target.id, changes: { pointerEvents: "none" } }]);
     landed = next();
@@ -199,6 +202,7 @@ test("paint-only deltas keep hit revision while hit style changes advance it", a
     await landed;
     expect(layout.hitRevision).toBeGreaterThan(initial);
     expect(layout.geometryRevision).toBe(geometry);
+    expect(layout.lastDelta?.has(target.id)).toBe(true);
   } finally {
     layout.dispose();
   }
@@ -217,6 +221,7 @@ test("a scroll while a layout is in flight is placed on read and needs no reques
     );
     await landed;
     // A change goes to the worker; the list scrolls before the answer.
+    const fullBeforeScroll = layout.fullDamageRevision;
     scene.apply([
       { type: "layout", id: target.id, changes: { height: { unit: "px", value: 30 } } },
     ]);
@@ -234,6 +239,7 @@ test("a scroll while a layout is in flight is placed on read and needs no reques
     );
     expect(layout.stats.requests).toBe(requests); // the scroll asked nothing
     expect(layout.hitRevision).toBeGreaterThan(hitBeforeScroll);
+    expect(layout.fullDamageRevision).toBeGreaterThan(fullBeforeScroll);
     await landed;
     sync.flush(
       scene,

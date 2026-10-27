@@ -1804,10 +1804,65 @@ choosing the crossover. Keep DOM's stable CSS mask URL and browser cache;
 do not create per-tile data URLs. The source-cache work is tracked in
 [#2051](https://github.com/codebutler/pc/issues/2051).
 
-The next #2046 latency experiment should separate active-window chrome from
-the content picture, use #1974's changed-node delta rather than scanning all
-2,477 layout nodes for a small patch, and retain the main-owned hover/press,
-typing, scroll and caret layer described in § 16. Then measure damage area,
-paint ms, flush → receipt, apply → present, long tasks, and paired click →
-update on both Skia backends. Keep Glyphs worker opt-in until the existing
-≤1.5 / ≤4 ms added budget is repeatably met.
+The next experiment separated active-window chrome from the content picture
+and used #1974's changed-node delta; its results follow. Keep Glyphs worker
+opt-in until the existing ≤1.5 / ≤4 ms added budget is repeatably met.
+
+## 18. Bounded worker-window damage (#2046)
+
+The full repaint had several independent triggers. Activation changed the
+window root's opacity, invalidating its cached body even though the pixels
+inside it were otherwise unchanged. Hover, press and focus changed the
+picture inputs, so a one-tile interaction could not reuse the picture. A
+worker scene patch and the ensuing layout generation then invalidated it
+again. The earlier bounded-damage attempt still scanned all 2,477 layout
+nodes to find changed extents and scanned large sibling lists while painting
+each clipped region. The combined cost dominated the click.
+
+The candidate on `perf/worker-window-bounded-damage` applies root opacity
+when compositing the cached window, damages the old and new extents for
+hover/focus/press and changed scene/layout IDs, and indexes painted extents
+spatially so each clipped region visits only nearby children. The threaded
+layout sends a changed-node set; full replacements and scroll fall back to a
+full record. An eight-region and half-window-area limit also falls back to a
+full record. This keeps filtering and other large changes bounded in work.
+The picture snapshot is prepared in a microtask before the next input task,
+avoiding a timer that had often left the first subsequent patch without an
+extent snapshot.
+
+#2054's shared icon atlas landed while this candidate was being measured.
+An atlas update changed mask pixels outside a partial repaint: with the
+atlas-enabled retained picture, 110 of 117 ANGLE Metal damage verification
+comparisons differed. Retained window pictures now draw from the stable
+source masks; direct paints can still use the atlas. After that change,
+**103 of 103** partial-versus-full comparisons matched pixel-for-pixel on
+each of SwiftShader and ANGLE Metal (maximum channel difference zero).
+Verified partial areas ranged from 728 to 24,785 logical px², with a
+5,824 px² median, versus 345,600 px² for the whole 640×540 window.
+
+The final probe used Chrome 155 on an Apple M1 Pro (10 cores), dpr 1, a
+visible 1280×577 Skia desktop with two 640×540 Glyphs windows, and a fixed
+tile-position click probe reading the selected semantic update. Each row is
+four 25-pair ABBA batches (100 adjacent worker/main pairs), with 1.2 s
+settling before each batch. One-minute host load was checked below 10 before
+every batch. The two rows for each backend are separate sessions; the
+same-run main window is the control for each paired added number.
+
+| Backend and code | Loads before batches | Worker p50 / p95 | Same-run main p50 / p95 | Paired added p50 / p95 | 200-click wall | Main long tasks / longest | Worst heartbeat gap |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SwiftShader, main `9fba38fc4` | 6.47, 8.02, 9.01, 8.69 | 77.05 / 82.08 ms | 17.58 / 20.04 ms | **+60.28 / +65.51 ms** | 30.289 s | 379 / 161 ms | 256.6 ms |
+| SwiftShader, bounded damage | 3.98, 4.80, 4.96, 5.69 | 20.16 / 27.82 ms | 16.57 / 18.40 ms | **+4.94 / +12.46 ms** | 11.585 s | 2 / 64 ms | 146.7 ms |
+| ANGLE Metal, main `9fba38fc4` | 6.73, 7.32, 6.71, 6.03 | 69.26 / 74.85 ms | 15.74 / 17.86 ms | **+54.74 / +60.29 ms** | 28.805 s | 278 / 72 ms | 156.6 ms |
+| ANGLE Metal, bounded damage | 3.88, 3.69, 3.67, 3.94 | 22.85 / 26.84 ms | 16.13 / 19.02 ms | **+6.74 / +12.51 ms** | 11.699 s | 1 / 50 ms | 97.6 ms |
+
+The candidate removes most of the heavy-window repaint cost, but **does not
+meet** the ≤1.5 ms median / ≤4 ms p95 added budget. Glyphs stays opt-in.
+A 25-pair SwiftShader diagnostic on the final source (load 4.55) places the
+remaining worker path at median 2.65 ms relay→post, 1.21 ms worker→patch
+flush, and 2.57 ms flush→main receipt (7.64 ms p95 for that last stage);
+post→worker and receive→apply were 0.15 ms and below 0.01 ms at median.
+That short diagnostic attributes a substantial part of the residual tail to
+message scheduling, but is not a new budget run. Further work should measure
+how often an arrived patch misses the current presentation frame and whether
+the relay batch or frame scheduling can be shortened without weakening the
+12 ms presentation deadline or the main-owned typing/scroll/hover path.

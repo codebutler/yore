@@ -7,6 +7,7 @@ import { windowPictures } from "./skia-picture-budget.ts";
 type Outcome = "recorded" | "reused" | "damaged" | "direct" | "allocationFailed";
 let enabled: boolean | undefined;
 let verifyDamage = false;
+let damageDebug = false;
 let caching = true;
 const records = new Map<WidgetId, Record<Outcome, number>>();
 export function installPictureDebug(): void {
@@ -16,6 +17,7 @@ export function installPictureDebug(): void {
     // Each partial repaint of a cached window raster is checked against a
     // full one, pixel for pixel, and a difference is logged (#2026).
     verifyDamage = storageHost().local.get("yore.skia.damageVerify") === "1";
+    damageDebug = storageHost().local.get("yore.skia.damageDebug") === "1";
   } catch {
     return;
   }
@@ -39,6 +41,12 @@ export function installPictureDebug(): void {
 }
 export function damageVerifyEnabled(): boolean {
   return verifyDamage;
+}
+export function damageDebugEnabled(): boolean {
+  return damageDebug;
+}
+export function noteDamageDebug(id: WidgetId, event: string, detail?: unknown): void {
+  if (damageDebug) console.info(`[skia-damage-debug] window #${id}: ${event}`, detail);
 }
 export function pictureCachingEnabled(): boolean {
   return caching;

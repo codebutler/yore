@@ -96,6 +96,41 @@ test("a row is asked for again only when its item says something new", () => {
   expect(list.childNodes[1]!.childNodes[0]!.state.content.text).toBe("Blueberry");
 });
 
+test("keys publish a large on-request list and refresh visible content for unchanged keys", () => {
+  let label = "first";
+  let asks = 0;
+  const list = new ListView<string>().virtual({ estimateSize: 24 }).onRowNeeded(({ key, row }) => {
+    asks++;
+    row.child(new Text(`${key}: ${label}`));
+  });
+  const keys = Array.from({ length: 5000 }, (_, i) => `task-${i}`);
+  list.keys(keys, keys);
+  expect(list.getRows()).toHaveLength(5000);
+  expect(list.keyAt(4999)).toBe("task-4999");
+  expect(asks).toBeLessThan(100);
+  const before = asks;
+  label = "updated";
+  list.keys(
+    keys,
+    keys.map((key) => `${key}: ${label}`),
+  );
+  expect(asks).toBeGreaterThan(before);
+  expect(list.childNodes[0]!.childNodes[0]!.childNodes[0]!.childNodes[0]!.state.content.text).toBe(
+    "task-0: updated",
+  );
+});
+
+test("packed keys preserve Unicode and separators", () => {
+  const encoder = new TextEncoder();
+  const frame = (key: string, version: string) =>
+    `${encoder.encode(key).length}:${key}${encoder.encode(version).length}:${version}`;
+  const list = new ListView<string>().onRowNeeded(({ key, row }) => row.child(new Text(key)));
+  list.keysPacked(encoder.encode(frame("a:\n🎵", "v\n1") + frame("other", "")));
+  expect(list.keyAt(0)).toBe("a:\n🎵");
+  expect(list.keyAt(1)).toBe("other");
+  expect(() => list.keysPacked(encoder.encode("3:a"))).toThrow("bad length");
+});
+
 test("building a list of a program's rows inside an effect leaves that effect alone", () => {
   // A program's view effect that builds the list must not come to depend on
   // the list's own signals (its items landing re-ran the Installer's page

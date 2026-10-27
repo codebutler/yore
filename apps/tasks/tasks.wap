@@ -191,7 +191,7 @@ forms:
           text: ''
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
-      import "gui/toolkit" for Button, Checkbox, PressSample
+      import "gui/toolkit" for Button, Checkbox, PressSample, Text
       import "gui/bars" for SegmentedChangeEvent
       import "gui/lists" for ListViewChangeEvent, ListViewItemDoubleClickEvent
       import "std/color" for Color
@@ -212,6 +212,8 @@ forms:
           filterTabs.variant("pill-xs").value("All")
           _store.start()
           _store.onChange { refresh_() }
+          taskList.virtual({"estimateSize": 24, "overscan": 8})
+          taskList.onRowNeeded {|request| buildRow_(request) }
           Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})
           Tray.onClick("tasks") {|click| this.show() }
           _tick = Timers.every(60000) {
@@ -269,23 +271,22 @@ forms:
               !completed && TaskDates.upcoming(when, todayKey)
             if (include) rows.add(task)
           }
-          rows.sort {|a, b|
-            var ad = TaskDates.sortKey(a["due"])
-            var bd = TaskDates.sortKey(b["due"])
-            ad == bd ? a["createdAt"] < b["createdAt"] : ad < bd
-          }
-          var items = []
+          rows = TaskDates.sortedTasks(rows)
+          var chunks = []
+          var frames = []
           for (task in rows) {
             var id = task["id"]
-            var check = Checkbox.new("", task["done"] == true)
-              .ariaLabel(task["done"] == true ? "Reopen task" : "Complete task")
-              .onChange {|change| _store.setDone(id, change.checked) }
-            items.add({"id": id, "label": task["text"], "leading": check,
-                       "detail": task["due"] == null ? "" : TaskDates.label(task["due"]),
-                       "muted": task["done"] == true})
+            var version = "%(task["text"])|%(task["due"])|%(task["done"])|%(todayKey)"
+            frames.add("%(id.bytes.count):%(id)%(version.bytes.count):%(version)")
+            // Wren's long List.join copies its growing result repeatedly.
+            if (frames.count == 128) {
+              chunks.add(frames.join(""))
+              frames = []
+            }
           }
+          if (frames.count > 0) chunks.add(frames.join(""))
           var selected = taskList.value
-          taskList.rows = items
+          taskList.keysPacked(chunks.join(""))
           taskList.value = selected != null && taskList.indexOfKey(selected) >= 0 ? selected : null
           taskList.empty = _filter == "today" ? "Nothing due today. Enjoy the breathing room." :
             _filter == "upcoming" ? "Nothing upcoming. Add a due date to plan ahead." :
@@ -298,6 +299,22 @@ forms:
           Tray.update("tasks", {"attention": due > 0,
             "label": due > 0 ? "Tasks — %(due) due" : active > 0 ? "Tasks — %(active) to do" : "Tasks"})
           Awareness.setTasksDueToday(due)
+        }
+
+        buildRow_(request) {
+          var task = _store.get(request.key)
+          if (task == null) return
+          var id = task["id"]
+          var completed = task["done"] == true
+          var check = Checkbox.new("", completed)
+            .ariaLabel(completed ? "Reopen task" : "Complete task")
+            .onChange {|change| _store.setDone(id, change.checked) }
+          request.row.leading(check)
+            .child(Text.new(task["text"]).style("inline").grow().minW(0).ellipsis())
+          if (task["due"] != null) {
+            request.row.trailing(Text.new(TaskDates.label(task["due"])).style("inline").size(12).opacity(0.5))
+          }
+          if (completed) request.row.opacity(0.45)
         }
 
         updateActions_() {
@@ -460,6 +477,48 @@ modules:
         static sortKey(due) {
           var whenKey = key(due)
           return whenKey == 0 ? 99991231 : whenKey
+        }
+        // Wren's List.sort does quadratic work for a sorted list. Merge the
+        // precomputed keys so a large collection costs O(n log n).
+        static sortedTasks(tasks) {
+          var source = []
+          for (task in tasks) source.add({"task": task, "due": sortKey(task["due"]), "created": task["createdAt"]})
+          var width = 1
+          while (width < source.count) {
+            var merged = []
+            var start = 0
+            while (start < source.count) {
+              var middle = start + width < source.count ? start + width : source.count
+              var end = start + width * 2 < source.count ? start + width * 2 : source.count
+              var left = start
+              var right = middle
+              while (left < middle && right < end) {
+                var a = source[left]
+                var b = source[right]
+                if (a["due"] < b["due"] || (a["due"] == b["due"] && a["created"] <= b["created"])) {
+                  merged.add(a)
+                  left = left + 1
+                } else {
+                  merged.add(b)
+                  right = right + 1
+                }
+              }
+              while (left < middle) {
+                merged.add(source[left])
+                left = left + 1
+              }
+              while (right < end) {
+                merged.add(source[right])
+                right = right + 1
+              }
+              start = end
+            }
+            source = merged
+            width = width * 2
+          }
+          var result = []
+          for (entry in source) result.add(entry["task"])
+          return result
         }
         static today { fromDate(Date.now()) }
         static tomorrow {

@@ -19,6 +19,9 @@ let vm: WrenEngine | null = null;
 
 let nextCall = 0;
 let traceRuns = false;
+let traceBridge = false;
+type BridgeTrace = { calls: Record<string, number>; posts: Record<string, number>; waitMs: number };
+let activeBridge: BridgeTrace | null = null;
 const pending = new Map<
   number,
   {
@@ -29,8 +32,20 @@ const pending = new Map<
 
 function call(name: string, arg: string | Uint8Array): Promise<string | Uint8Array> {
   const id = nextCall++;
+  const trace = activeBridge;
+  if (trace) trace.calls[name] = (trace.calls[name] ?? 0) + 1;
+  const started = trace ? performance.now() : 0;
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
+    pending.set(id, {
+      resolve: (value) => {
+        if (trace) trace.waitMs += performance.now() - started;
+        resolve(value);
+      },
+      reject: (error) => {
+        if (trace) trace.waitMs += performance.now() - started;
+        reject(error);
+      },
+    });
     if (typeof arg === "string") scope.postMessage({ type: "call", id, name, arg });
     else {
       const bytes = transferableBytes(arg);
@@ -119,6 +134,8 @@ scope.onmessage = ({ data }) => {
     return;
   }
   const started = wallMs();
+  const previousBridge = activeBridge;
+  let bridge: BridgeTrace | null = null;
   void (async () => {
     try {
       let result = 0;
@@ -147,6 +164,7 @@ scope.onmessage = ({ data }) => {
       }
       if (data.type === "init") {
         traceRuns = data.watchdogTrace === true;
+        traceBridge = data.bridgeTrace === true;
         // `@wren-thread vm` modules are answered here, in the program's own
         // thread: no trip to the page. Each loads on its first call
         // (local-loader.ts), so a program that never uses one loads nothing.
@@ -175,7 +193,10 @@ scope.onmessage = ({ data }) => {
               scope.postMessage({ type: "error", kind, module, line, message }),
             call: async (name, arg) => (await call(name, arg)) as string,
             callBin: async (name, arg) => (await call(name, arg)) as Uint8Array,
-            post: (name, arg) => scope.postMessage({ type: "post", name, arg }),
+            post: (name, arg) => {
+              if (activeBridge) activeBridge.posts[name] = (activeBridge.posts[name] ?? 0) + 1;
+              scope.postMessage({ type: "post", name, arg });
+            },
           },
           data.bootstrap,
           data.debug &&
@@ -197,6 +218,7 @@ scope.onmessage = ({ data }) => {
       } else {
         if (!vm) throw new Error("wren: worker not initialized");
         await surfaces.ready();
+        if (traceBridge) activeBridge = bridge = { calls: {}, posts: {}, waitMs: 0 };
         result = await vm.interpret(data.source, {
           debug: data.debug,
           debugOffset: data.debugOffset,
@@ -210,8 +232,11 @@ scope.onmessage = ({ data }) => {
         result,
         ...(await committedSurfaces()),
         ...(traceRuns ? { ran: [started, wallMs()] as [number, number] } : {}),
+        ...(bridge ? { bridge: { ...bridge, runMs: wallMs() - started } } : {}),
       });
+      activeBridge = previousBridge;
     } catch (error) {
+      activeBridge = previousBridge;
       scope.postMessage({
         type: "result",
         id: data.id,

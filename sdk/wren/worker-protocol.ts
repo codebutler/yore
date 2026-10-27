@@ -27,6 +27,8 @@ export type Request =
       watchdog?: boolean;
       /** Stamp each result with `ran` (yore.wren.watchdogDebug). */
       watchdogTrace?: boolean;
+      /** Count worker-to-page host crossings for each interpret. */
+      bridgeTrace?: boolean;
       /** Answer `@wren-thread vm` modules in the worker (a stdlib VM). */
       local?: boolean;
       /** Report each VM-thread module load (yore.wren.localDebug). */
@@ -67,6 +69,12 @@ export type Response =
       /** When the worker started and finished the request, on the shared
        *  wall clock (watchdog-debug.ts); only when init asked for it. */
       ran?: [number, number];
+      bridge?: {
+        calls: Record<string, number>;
+        posts: Record<string, number>;
+        waitMs: number;
+        runMs: number;
+      };
     }
   | { type: "result"; id: number; error: string; committed?: number[] }
   | { type: "write"; text: string }

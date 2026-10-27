@@ -421,6 +421,61 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     return this;
   }
 
+  /** Replaces the list by string keys for a program that fills visible rows
+   *  with `onRowNeeded`. A parallel version string changes when the program's
+   *  data for a row changes, so that row is requested again. The two string
+   *  lists cross a scripting bridge in one call instead of one item map per
+   *  row.
+   *
+   * @example
+   * ```wren
+   * var list = ListView.new().onRowNeeded {|e| e.row.child(Text.new(e.key)) }
+   * list.keys(["ada", "grace"], ["Ada Lovelace", "Grace Hopper"])
+   * ``` */
+  keys(values: readonly string[], versions?: readonly string[]): this {
+    if (versions && versions.length !== values.length)
+      throw new Error("ListView.keys: versions must match keys");
+    this.#items.set(values.map((id, i) => ({ id: id as K, label: versions?.[i] ?? id })));
+    return this;
+  }
+
+  /** Publishes keys and version strings as one byte string for a Wren list
+   *  with thousands of rows. Each pair is two UTF-8 byte-length-prefixed
+   *  strings: `<key length>:<key><version length>:<version>`. The framing
+   *  admits any string, including newlines and separators. Wren can join
+   *  these frames and send them over its binary binding without stringifying
+   *  a large List as JSON.
+   *
+   * @example
+   * ```wren
+   * var frames = []
+   * for (key in keys) frames.add("%(key.bytes.count):%(key)0:")
+   * list.keysPacked(frames.join(""))
+   * ``` */
+  keysPacked(data: Uint8Array): this {
+    const decoder = new TextDecoder();
+    const values: string[] = [];
+    const versions: string[] = [];
+    let at = 0;
+    const part = (): string => {
+      const start = at;
+      while (at < data.length && data[at] !== 58) at++;
+      if (at === data.length || at === start) throw new Error("ListView.keysPacked: bad length");
+      const length = Number(decoder.decode(data.subarray(start, at)));
+      if (!Number.isSafeInteger(length) || length < 0 || at + 1 + length > data.length)
+        throw new Error("ListView.keysPacked: bad length");
+      at++;
+      const text = decoder.decode(data.subarray(at, at + length));
+      at += length;
+      return text;
+    };
+    while (at < data.length) {
+      values.push(part());
+      versions.push(part());
+    }
+    return this.keys(values, versions);
+  }
+
   /** The rows' items. */
   getRows(): readonly ListViewItem<K>[] {
     return this.#items.get() as readonly ListViewItem<K>[];

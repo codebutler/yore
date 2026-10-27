@@ -364,9 +364,7 @@ function helpView(
       ),
   );
   win.addToolbarItem(
-    new ToolbarItem("help.language", "Reference language")
-      .icon("languages")
-      .content(languageSwitch),
+    new ToolbarItem("help.language", "Reference language").icon("script").content(languageSwitch),
   );
   win.toolbar(
     ["help.back", "help.forward", "help.home", "help.locator", "flexible-space", "help.language"],

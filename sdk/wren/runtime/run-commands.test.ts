@@ -724,6 +724,43 @@ class Form2 is Form {
   }
 });
 
+test("a command of the form under a waiting dialog does not run (its window is inert)", async () => {
+  let p = addForm(blankProject(), "f_2").project;
+  let one = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
+  one = addCommand(one, { parent: null, index: 0, text: "Go", id: "c_go" }).doc;
+  one = setCommandProp(one, "c_go", "handler", "goRun");
+  p = replaceForm(
+    p,
+    "f_1",
+    setCode(
+      one,
+      `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {
+    Forms.Form2.showDialog()
+    System.print("closed")
+  }
+  goRun(e) { System.print("go") }
+}
+`,
+    ),
+  );
+  const run = await startTestRun(p);
+  try {
+    run.modalDo(() => run.formWindow("Form1").command("go")!.run());
+    run.modalClose("Form2");
+    await run.fire("button1", "Click");
+    await run.settled();
+    expect(run.vm.errors()).toEqual([]);
+    expect(run.vm.output()).toBe("closed\n");
+    // With no dialog up it runs.
+    expect(await run.command("go")).toBe(0);
+    expect(run.vm.output()).toBe("closed\ngo\n");
+  } finally {
+    run.vm.dispose();
+  }
+});
+
 test("a tray Store's change on the VM enables the window's Undo, which steps the Store", async () => {
   let doc = setCode(
     blankForm(),

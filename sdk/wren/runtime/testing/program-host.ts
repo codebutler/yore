@@ -873,8 +873,12 @@ export async function startProgramHost(
     trays.set(formId, tray);
     return tray;
   };
-  /** runtime.ts's runCommand: the command's handler, as its Run event. */
+  /** runtime.ts's runCommand: the command's handler, as its Run event —
+   *  refused, as there, while another form's dialog waits (its window is
+   *  inert under the modal one: runtime.ts's activeModalBlocks). */
   function runCommand(formId: string, command: Command, spec: CommandSpec): void {
+    const waiting = [...dialogWaits.keys()].at(-1);
+    if (waiting !== undefined && waiting !== formId) return;
     const method = commandMethod(spec, handlers.get(formId)!);
     if (!method) return;
     currentForm = formId;

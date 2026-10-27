@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
-import { Window } from "../../sdk/gui/toolkit.ts";
+import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { Tree, Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { windowFrameNode } from "../../sdk/gui/internal/window-frame/frame-node.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import {
+  bindFileSystem,
+  type FileSystemHost,
+} from "../../sdk/system/files/internal/files-binding.ts";
 import { spinTreeMenu } from "./context-menu.ts";
 import { newItemDir, surfTargetPage } from "./store.ts";
 import { SITE_ROOT } from "../../sdk/system/web/config.ts";
@@ -34,6 +41,10 @@ function setup() {
     };
   }
   return { win, view, calls, rows };
+}
+
+function descendants(root: WidgetNode): WidgetNode[] {
+  return [root, ...root.childNodes.flatMap(descendants)];
 }
 
 const label = (item: { isSeparator(): boolean; getText(): string }) =>
@@ -120,4 +131,52 @@ test("New Page and New Folder land in the selected folder, else beside the open 
   expect(newItemDir(null, null)).toBe(SITE_ROOT);
   // The empty area's menu selects the site root itself.
   expect(newItemDir(SITE_ROOT, "/Home/Site/docs/a.md")).toBe(SITE_ROOT);
+});
+
+test("right-clicking a page selects its row but leaves the open page alone", async () => {
+  // Every page the view asks the filesystem about is recorded: opening a page
+  // stats it, so a right-click that opened the page would show here.
+  const statted: string[] = [];
+  const unbindFs = bindFileSystem({
+    list: async () => [],
+    stat: async (path: string) => {
+      statted.push(path);
+      return { path, name: path.slice(path.lastIndexOf("/") + 1), type: "note", body: "# A" };
+    },
+    watch: () => ({ cancel() {} }),
+    invalidate() {},
+  } as unknown as FileSystemHost);
+  const host = recordingEnvironment(800);
+  const uninstall = installDesktopEnvironment(host.environment);
+  const win = new Window({ frame: { name: "spin-right-click" } });
+  const view = buildSpinView(win);
+  host.environment.mount(win);
+  win.setVisibility(true).activate();
+  try {
+    const tree = descendants(windowFrameNode(win)).find(
+      (node): node is Tree => node instanceof Tree,
+    )!;
+    tree.nodes([{ id: "/Home/Site/a.md", label: "a.md", icon: "px-file-text" }]);
+    const row = descendants(tree).find(
+      (node) => node.state.semantics.role === "treeitem" && node.state.semantics.label === "a.md",
+    )!;
+    expect(row.state.semantics.selected).toBe(false);
+    host.renderer.emit({
+      type: "context-press",
+      id: row.id,
+      clientX: 5,
+      clientY: 5,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    // The right-click selected the page's row…
+    expect(row.state.semantics.selected).toBe(true);
+    // …and nothing opened it: no stat, so no editor tab and no save of the open page.
+    expect(statted).not.toContain("/Home/Site/a.md");
+  } finally {
+    view.dispose();
+    host.environment.dispose();
+    uninstall();
+    unbindFs();
+  }
 });

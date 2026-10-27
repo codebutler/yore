@@ -816,7 +816,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   // Right-click menu, tailored to what was clicked (page / folder / empty).
   // New Page, New Folder and Open in Surf are the window's commands, which act
-  // on the selection, so the click selects first, as a click would.
+  // on the selection, so the click selects the row first — but it does not
+  // OPEN a page: those commands read the selection (`treeSel`,
+  // `selectedFolder`), and a right-click that opened the page would save the
+  // open one and switch tabs before the user picked Rename or Delete.
   function openTreeMenu(d: { kind: string; id: string; x: number; y: number }): void {
     const kind = d.kind === "leaf" || d.kind === "branch" ? d.kind : "root";
     if (kind === "root") {
@@ -826,10 +829,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     } else {
       treeSel = d.id;
       tree.value(d.id);
-      if (kind === "leaf") {
-        selectedFolder = null;
-        void selectPage(d.id);
-      } else selectedFolder = d.id;
+      selectedFolder = kind === "leaf" ? null : d.id;
     }
     const menu = spinTreeMenu(cx.window, kind, {
       rename: () => renameItem(d.id),

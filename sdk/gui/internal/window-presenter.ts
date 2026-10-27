@@ -1,8 +1,9 @@
-// The seam a window built in code goes through to reach the desktop.
-// `Window.show()` lives in sdk/gui, which cannot mount a window (the window
-// system is sdk/system's); the system installs the presenter at load
-// (sdk/system/windows/mount.ts), the way a DockLayout's float host is
-// supplied by the shell. One per desktop, like the window system itself.
+// What a window built in code asks for when it is shown, and the windows a
+// lifetime keeps open. `Window.show()` lives in sdk/gui, which cannot mount a
+// window (the window system is sdk/system's): it hands the request to the
+// window host of the environment it is shown in (`WindowHost`,
+// sdk/gui/internal/host-services.ts) — the desktop's on the desktop, a
+// sandbox's in a test run.
 
 import type { Window } from "./widgets/window.ts";
 import type { Menu } from "./menu-tree.ts";
@@ -31,32 +32,6 @@ export interface WindowShowRequest {
   readonly closeRequest?: (() => void) | null;
   /** Its titlebar menu (`Window.menu`), set before it was shown; null: none. */
   readonly menu?: Menu | null;
-}
-
-export interface WindowPresenter {
-  /** Put `win` on the desktop (asynchronously) and show it. */
-  present(win: Window, request: WindowShowRequest): void;
-  /** Make `menu` the shown window's titlebar menu (its title opens it);
-   *  null takes it away. The titlebar is the window system's. */
-  titleMenu?(win: Window, menu: Menu | null): void;
-}
-
-let presenter: WindowPresenter | null = null;
-
-/** Install the desktop's presenter (the window system does, once). */
-export function setWindowPresenter(value: WindowPresenter): () => void {
-  presenter = value;
-  let active = true;
-  return () => {
-    if (!active) return;
-    active = false;
-    if (presenter === value) presenter = null;
-  };
-}
-
-/** The desktop's presenter, or null where there is no desktop (a test). */
-export function windowPresenter(): WindowPresenter | null {
-  return presenter;
 }
 
 // ── The windows a lifetime keeps open ────────────────────────────────────

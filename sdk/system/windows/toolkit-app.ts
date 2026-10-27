@@ -24,7 +24,7 @@ import type {
   DocumentLayoutTab,
   DocumentTearOffRequest,
 } from "../../gui/document-layout.ts";
-import { setDockFloatHost, type DockFloatHost } from "../../gui/internal/dock-float-host.ts";
+import type { DockFloatHost } from "../../gui/internal/dock-float-host.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { effect, untrack, type ReadSignal } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
@@ -348,13 +348,15 @@ export async function presentToolkitWindow(
 // minimized, hidden, or on another desktop, and destroyed when the owner
 // closes. The DockLayout fills the window with the panel's live content and
 // owns everything about its arrangement; this seam knows nothing about which
-// app or panel it is hosting. It is installed below as the desktop's float
-// host, which a DockLayout with `floating()` uses.
+// app or panel it is hosting. The desktop's `dockFloat` host service
+// (shell/desktop-host-services.ts) floats through it, so a DockLayout with
+// `floating()` on the desktop uses it; the document History panel uses it
+// directly.
 
 const floatTeardown = new WeakMap<Window, () => void>();
 let floatSerial = 0;
 
-export const floatDockPanel: DockFloatHost = {
+export const floatDockPanel: Pick<DockFloatHost, "open" | "close"> = {
   async open(request) {
     const { owner, rect } = request;
     const { win } = await mountToolkitWindow(
@@ -553,5 +555,3 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
   }
   return (request) => void open(request);
 }
-
-setDockFloatHost(floatDockPanel);

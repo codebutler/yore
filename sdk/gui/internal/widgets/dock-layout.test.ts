@@ -23,14 +23,27 @@ import { computed, signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { DOCK_DEFAULT_MODE, DockLayout, dockPanelMenuRows } from "./dock-layout.ts";
 import { Window } from "./window.ts";
-import { setDockFloatHost, type DockFloatHost, type DockFloatRequest } from "../dock-float-host.ts";
+import type { DockFloatHost, DockFloatRequest } from "../dock-float-host.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { environmentOf } from "../../environment.ts";
 
-/** Floats through `host`, as the desktop's float host would. */
-function useFloatHost(dock: DockLayout, host: DockFloatHost): void {
-  setDockFloatHost(host);
+/** What a test floats through: the float host's windows, without its say on
+ *  whether it can float (the environment's slot answers that). */
+type TestFloat = Pick<DockFloatHost, "open" | "close">;
+
+/** Each test environment's float host, set by `useFloatHost` (none: it
+ *  cannot float). */
+const floatSlots = new WeakMap<UiEnvironment, { host: TestFloat | null }>();
+
+/** Floats through `host` in the environment `dock` is mounted in, as the
+ *  desktop's float host would. */
+function useFloatHost(dock: DockLayout, host: TestFloat): void {
+  const environment = environmentOf(dock);
+  const slot = environment && floatSlots.get(environment);
+  if (!slot) throw new Error("useFloatHost: mount the dock in a hostEnvironment() first");
+  slot.host = host;
   dock.floating();
 }
-afterEach(() => setDockFloatHost(null));
 import { DockPanelFrame } from "./dock-panel-frame.ts";
 import { toolButtonMenuRow, Button } from "./button.ts";
 import { Menu, sourceRows } from "../menu-tree.ts";
@@ -68,9 +81,21 @@ function store() {
 
 /** A recording environment whose widget state is the current `values`. */
 function hostEnvironment(width = 320, reducedMotion = true) {
-  return recordingEnvironment(width, reducedMotion, {
-    host: { windows: recordingWindowHost().host, widgetState: memoryWidgetState(values) },
+  const slot: { host: TestFloat | null } = { host: null };
+  const dockFloat: DockFloatHost = {
+    available: () => slot.host !== null,
+    open: (request) => slot.host!.open(request),
+    close: (win) => slot.host?.close(win),
+  };
+  const env = recordingEnvironment(width, reducedMotion, {
+    host: {
+      windows: recordingWindowHost().host,
+      widgetState: memoryWidgetState(values),
+      dockFloat,
+    },
   });
+  floatSlots.set(env.environment, slot);
+  return env;
 }
 
 afterEach(() => {
@@ -1156,7 +1181,7 @@ function floatHost(env: ReturnType<typeof recordingEnvironment>) {
   const requests: DockFloatRequest[] = [];
   const windows: Window[] = [];
   const closed: Window[] = [];
-  const host: DockFloatHost = {
+  const host: TestFloat = {
     open(request) {
       requests.push(request);
       const win = new Window({ frame: { name: `float-${requests.length}` } });
@@ -1540,8 +1565,12 @@ test("a restored float outside the viewport is clamped and the correction is sav
   }
 });
 
-test("the header menu offers Float only once a float host is set", () => {
+test("the header menu offers Float only while its environment's float host can float", () => {
+  const env = hostEnvironment();
   const { dock } = fixture();
+  env.environment.mount(new Window({ frame: { name: "menu-owner" } }).child(dock));
+  dock.floating();
+  // The float host says it cannot float yet.
   expect(dockPanelMenuRows(dock, "props").map((item) => item.label)).toEqual([
     "Auto Hide",
     "Close",
@@ -1549,6 +1578,23 @@ test("the header menu offers Float only once a float host is set", () => {
   useFloatHost(dock, { open: () => new Promise(() => {}), close: () => {} });
   expect(dockPanelMenuRows(dock, "props").map((item) => item.label)).toEqual([
     "Float",
+    "Auto Hide",
+    "Close",
+  ]);
+});
+
+test("a layout in an environment with no float host, or detached, never floats", () => {
+  const detached = fixture().dock.floating();
+  expect(dockPanelMenuRows(detached, "props").map((item) => item.label)).toEqual([
+    "Auto Hide",
+    "Close",
+  ]);
+  const env = recordingEnvironment();
+  const { dock } = fixture();
+  env.environment.mount(new Window({ frame: { name: "no-float" } }).child(dock));
+  dock.floating().float("layers", floatRect);
+  expect(dock.value().floating).toEqual([]);
+  expect(dockPanelMenuRows(dock, "props").map((item) => item.label)).toEqual([
     "Auto Hide",
     "Close",
   ]);

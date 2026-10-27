@@ -695,10 +695,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Do not invent a mode to have one: Burst has none (its symbol-edit state
   wants the same panels). **Floating tool windows (D2)** are one call,
   `dock.floating()` (Burst's view). `sdk/gui` cannot mount a window, so the
-  window system installs the desktop's float host at load
-  (`sdk/system/windows/toolkit-app.ts`'s `floatDockPanel`, through
-  `sdk/gui/internal/dock-float-host.ts`, as it installs the window presenter).
-  Then a panel dragged out
+  float host is a host service of the environment the layout is mounted in
+  (`dockFloat`, `sdk/gui/internal/host-services.ts`): the desktop's mounts
+  `sdk/system/windows/toolkit-app.ts`'s `floatDockPanel`
+  (`shell/desktop-host-services.ts`), and Float is offered only while the
+  host says it can (`available()`); a sandbox has none. Then a panel dragged out
   past the layout's edge, or floated from its header's right-click menu (Float /
   Auto Hide / Close), moves into a utility tool window
   with the SAME live content re-parented in (the DOM renderer adopts the live

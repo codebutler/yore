@@ -5,8 +5,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
-import { windowPresenter } from "../sdk/gui/internal/window-presenter.ts";
+import { recordingWindowEnvironment } from "../sdk/gui/test-environment.ts";
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
@@ -30,10 +29,11 @@ async function fixture(hostServices?: UiHostServices | null) {
   const directory = await mkdtemp(join(tmpdir(), "yore-desktop-owner-"));
   const vfs = createNativeVfs({ rootDirectory: directory, catalog: {} });
   await vfs.init();
+  // Windows mounted here read back their authored geometry.
   const host =
     hostServices === undefined
-      ? recordingEnvironment()
-      : recordingEnvironment(320, true, { host: hostServices });
+      ? recordingWindowEnvironment()
+      : recordingWindowEnvironment(320, 240, { host: hostServices });
   return {
     host,
     options: {
@@ -62,7 +62,6 @@ test("common runtime owns the actual catalog/public bindings, and late shell own
     expect(verticalScrollOffset()).toBe(0);
     expect(desktopEnvironment()).toBe(f.host.environment);
     expect(desktopWindowSystem()).toBe(owner.windows);
-    expect(windowPresenter()).not.toBeNull();
     owner.ownShell(() => {
       calls.push("first");
     });
@@ -90,7 +89,6 @@ test("common runtime owns the actual catalog/public bindings, and late shell own
     expect(() => listRunningProcesses()).toThrow("not been composed");
     expect(() => desktopWindowSystem()).toThrow("not initialized");
     expect(() => desktopEnvironment()).toThrow("not been initialized");
-    expect(windowPresenter()).toBeNull();
     expect(viewport()).toEqual({ width: 0, height: 0 });
     expect(f.host.environment.disposed).toBe(false);
     const next = await createDesktopRuntime({ ...f.options, scrollY: () => 17 });
@@ -222,6 +220,17 @@ test("the desktop attaches its host services to an environment that has none", a
   const owner = await createDesktopRuntime(f.options);
   try {
     const services = hostServicesOf(f.host.environment);
+    // Panels float while the desktop's window system is up.
+    expect(services.dockFloat!.available()).toBe(true);
+    // A window built in code and shown in this environment goes on the
+    // desktop, as a window of its program.
+    const built = new Window().title("Built");
+    built.show(null, undefined, undefined, { app: "notes" }, f.host.environment);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(built.lifecycle).toBe("mounted");
+    expect(built.app()).toBe("notes");
+    expect(built.getTitle()).toBe("Built");
+    built.dispose();
     expect(Object.keys(services).sort()).toEqual([
       "dockFloat",
       "files",
@@ -264,12 +273,24 @@ test("the desktop attaches its host services to an environment that has none", a
   const services = hostServicesOf(f.host.environment);
   expect(services.widgetState!.read("yore-splitter.mail")).toBeNull();
   expect(() => services.widgetState!.write("yore-splitter.mail", "1")).not.toThrow();
-  // Windows go to the presenter the runtime installs; with the runtime gone
-  // there is none, and presenting says so.
+  // Windows go on the desktop the runtime composes; with the runtime gone
+  // there is none, and presenting (or a titlebar menu) says so.
   const win = new Window();
   expect(() =>
     services.windows!.present(win, { owner: null, title: "x", bodySize: null, position: null }),
   ).toThrow("there is no desktop");
+  expect(() => services.windows!.titleMenu!(win, null)).toThrow("there is no desktop");
+  // Nor can a panel float.
+  expect(services.dockFloat!.available()).toBe(false);
+  await expect(
+    services.dockFloat!.open({
+      owner: win,
+      panel: "p",
+      title: "P",
+      rect: { x: 0, y: 0, width: 100, height: 100 },
+      onClose: () => {},
+    }),
+  ).rejects.toThrow("there is no desktop");
   win.dispose();
 });
 

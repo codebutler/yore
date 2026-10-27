@@ -53,7 +53,7 @@ import {
   type DockTree,
   type DropTarget,
 } from "../dock-layout-model.ts";
-import { dockFloatHost, type DockFloatHost } from "../dock-float-host.ts";
+import type { DockFloatHost } from "../dock-float-host.ts";
 import type { Dispose } from "../../widget-kernel.ts";
 import { openContextMenu, type MenuItem } from "../menu-engine.ts";
 import { Z_BANDS } from "../floating-layer.ts";
@@ -402,8 +402,9 @@ export function dockPanelMenuRows(dock: DockLayout, panel: string): MenuItem[] {
  *  where it was. Named modes (`options.modes` + `mode`) keep one
  *  arrangement each.
  *
- *  Floating: with `floating()` (the desktop's float host is
- *  sdk/system/windows/toolkit-app.ts's `floatDockPanel`), a panel dragged out past the layout's edge — or floated
+ *  Floating: with `floating()`, and a float host in the environment the
+ *  layout is in (the desktop's mounts sdk/system/windows/toolkit-app.ts's
+ *  `floatDockPanel`), a panel dragged out past the layout's edge — or floated
  *  from its header menu — moves into its own tool window, the same live
  *  content re-parented in. Dragging that window's titlebar back over the
  *  layout brings up the compass; dropping on a guide docks it there. Its close
@@ -726,9 +727,13 @@ export class DockLayout extends Widget {
     return this.#floating;
   }
 
-  /** The desktop's float host, while floating is on. */
+  /** The float host of the environment the layout is in, while floating is
+   *  on and the host says it can float. Resolved at each use: a layout moved
+   *  to another environment floats with that one's. */
   get #floatHost(): DockFloatHost | null {
-    return this.#floating ? dockFloatHost() : null;
+    if (!this.#floating) return null;
+    const host = this.hostServices?.dockFloat;
+    return host?.available() ? host : null;
   }
 
   // ── Commands ──────────────────────────────────────────────────────────────

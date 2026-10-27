@@ -6,11 +6,8 @@ import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
 import { Button } from "../../../gui/toolkit.ts";
 import { Window } from "../../../gui/internal/widgets/window.ts";
-import {
-  setWindowPresenter,
-  windowPresenter,
-  type WindowShowRequest,
-} from "../../../gui/internal/window-presenter.ts";
+import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { installDesktopEnvironment } from "../../../system/environment/internal/ui-environment.ts";
 
 // `go_Click` / `Form_Click` are wired by name (test-wiring.ts), as the
 // runtime's own tests do.
@@ -173,19 +170,15 @@ class Form1 is Form {
     await host.dispose();
   }, 10000);
 
-  test("a project that fails to start leaves no presenter, timer host or VM behind", async () => {
-    const page = { present() {} };
-    const before = windowPresenter();
-    const undo = setWindowPresenter(page);
-    try {
-      const fakes = createFakes();
-      const p = wireByName(
-        replaceForm(
-          blankProject(),
-          "f_1",
-          setCode(
-            blankProject().forms[0]!.doc,
-            `import "gui/form" for Form
+  test("a project that fails to start leaves no timer host or VM behind", async () => {
+    const fakes = createFakes();
+    const p = wireByName(
+      replaceForm(
+        blankProject(),
+        "f_1",
+        setCode(
+          blankProject().forms[0]!.doc,
+          `import "gui/form" for Form
 import "std/timers" for Timers
 class Form1 is Form {
   Form_Load() {
@@ -194,35 +187,24 @@ class Form1 is Form {
   }
 }
 `,
-          ),
         ),
-      );
-      await expect(startProgramHost(p, { fakes })).rejects.toThrow("start failed");
-      expect(windowPresenter()).toBe(page);
-      // The timer the Load armed went with the host.
-      expect(fakes.timers.list()).toEqual([]);
-      const broken = replaceForm(
-        blankProject(),
-        "f_1",
-        setCode(blankProject().forms[0]!.doc, "class Form1 is {"),
-      );
-      await expect(startProgramHost(broken, { fakes })).rejects.toThrow("did not compile");
-      expect(windowPresenter()).toBe(page);
-    } finally {
-      undo();
-      if (before) setWindowPresenter(before);
-    }
+      ),
+    );
+    await expect(startProgramHost(p, { fakes })).rejects.toThrow("start failed");
+    // The timer the Load armed went with the host.
+    expect(fakes.timers.list()).toEqual([]);
+    const broken = replaceForm(
+      blankProject(),
+      "f_1",
+      setCode(blankProject().forms[0]!.doc, "class Form1 is {"),
+    );
+    await expect(startProgramHost(broken, { fakes })).rejects.toThrow("did not compile");
   });
 
-  test("windows of other programs reach the page's presenter; dispose puts it back", async () => {
-    const seen: WindowShowRequest[] = [];
-    const page = {
-      present(_win: Window, request: WindowShowRequest) {
-        seen.push(request);
-      },
-    };
-    const before = windowPresenter();
-    const undo = setWindowPresenter(page);
+  test("the program's windows are shown in its own environment, never the desktop's", async () => {
+    // A desktop is up, with a window host that records what it shows.
+    const desktop = recordingEnvironment();
+    const uninstall = installDesktopEnvironment(desktop.environment);
     try {
       const p = wireByName(
         replaceForm(
@@ -240,62 +222,47 @@ class Form1 is Form {
         ),
       );
       const host = await startProgramHost(p);
-      expect(windowPresenter()).not.toBe(page);
-      // Another program's window goes to the page.
-      new Window().title("Theirs").show(null, undefined, undefined, { app: "other" });
-      expect(seen.map((r) => r.title)).toEqual(["Theirs"]);
-      // The program's own is the host's.
+      // Another program's window, shown on the desktop, is the desktop's.
+      new Window().title("Theirs").show(null, undefined, undefined, undefined, desktop.environment);
+      expect(desktop.windows.presented.map((w) => w.request.title)).toEqual(["Theirs"]);
+      // The program's own is the host's, and never reaches the desktop.
       expect(await host.fire("Form", "Click")).toBe(0);
       expect(host.windows.map((w) => w.request.title)).toEqual(["Mine"]);
-      expect(seen.map((r) => r.title)).toEqual(["Theirs"]);
+      expect(desktop.windows.presented.map((w) => w.request.title)).toEqual(["Theirs"]);
       await host.dispose();
-      expect(windowPresenter()).toBe(page);
     } finally {
-      undo();
-      if (before) setWindowPresenter(before);
+      uninstall();
+      desktop.environment.dispose();
     }
   });
 
-  test("hosts that end out of order never leave an ended host's presenter installed", async () => {
-    const page = { present() {} };
-    const before = windowPresenter();
-    const undo = setWindowPresenter(page);
-    try {
-      const first = await startProgramHost(project());
-      const second = await startProgramHost(project());
-      // The first ends while the second (which saved the first's) still runs.
-      await first.dispose();
-      expect(windowPresenter()).not.toBe(page);
-      await second.dispose();
-      expect(windowPresenter()).toBe(page);
-    } finally {
-      undo();
-      if (before) setWindowPresenter(before);
-    }
+  test("hosts that end out of order each end cleanly", async () => {
+    const first = await startProgramHost(project());
+    const second = await startProgramHost(project());
+    // The first ends while the second still runs.
+    await first.dispose();
+    expect(await second.fire("c_b", "Click")).toBe(0);
+    await second.dispose();
   });
 
   test("an abort ends a host whose startup is parked, and one already running", async () => {
-    const page = { present() {} };
-    const before = windowPresenter();
-    const undo = setWindowPresenter(page);
-    try {
-      let entered!: () => void;
-      const parkedInHostCall = new Promise<void>((resolve) => {
-        entered = resolve;
-      });
-      const fakes = createFakes({
-        apps: () => {
-          entered();
-          return new Promise(() => {});
-        },
-      });
-      const parked = wireByName(
-        replaceForm(
-          blankProject(),
-          "f_1",
-          setCode(
-            blankProject().forms[0]!.doc,
-            `import "gui/form" for Form
+    let entered!: () => void;
+    const parkedInHostCall = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const fakes = createFakes({
+      apps: () => {
+        entered();
+        return new Promise(() => {});
+      },
+    });
+    const parked = wireByName(
+      replaceForm(
+        blankProject(),
+        "f_1",
+        setCode(
+          blankProject().forms[0]!.doc,
+          `import "gui/form" for Form
 import "std/timers" for Timers
 import "system/scripting/apps" for Apps
 class Form1 is Form {
@@ -305,50 +272,42 @@ class Form1 is Form {
   }
 }
 `,
-          ),
         ),
-      );
-      const lifetime = new AbortController();
-      // On a worker, as the runner boots it: disposing a main-thread VM
-      // parked in a host call does not free the page's main-thread Wren.
-      const booting = startProgramHost(parked, {
-        fakes,
-        signal: lifetime.signal,
-        thread: "worker",
-      });
-      let settled = false;
-      void booting.catch(() => {}).finally(() => (settled = true));
-      await parkedInHostCall;
-      // Still parked in the Load's host call.
-      expect(settled).toBe(false);
-      expect(windowPresenter()).not.toBe(page);
-      lifetime.abort();
-      await expect(booting).rejects.toThrow("the program was ended before it started");
-      expect(windowPresenter()).toBe(page);
-      // Its timer and its timer host went with it: a timer made now is no form's.
-      expect(fakes.timers.list()).toEqual([]);
-      fakes.timers.make("after", 10, null);
-      expect(fakes.timers.list()[0]!.formId).toBeNull();
+      ),
+    );
+    const lifetime = new AbortController();
+    // On a worker, as the runner boots it: disposing a main-thread VM
+    // parked in a host call does not free the page's main-thread Wren.
+    const booting = startProgramHost(parked, {
+      fakes,
+      signal: lifetime.signal,
+      thread: "worker",
+    });
+    let settled = false;
+    void booting.catch(() => {}).finally(() => (settled = true));
+    await parkedInHostCall;
+    // Still parked in the Load's host call.
+    expect(settled).toBe(false);
+    lifetime.abort();
+    await expect(booting).rejects.toThrow("the program was ended before it started");
+    // Its timer and its timer host went with it: a timer made now is no form's.
+    expect(fakes.timers.list()).toEqual([]);
+    fakes.timers.make("after", 10, null);
+    expect(fakes.timers.list()[0]!.formId).toBeNull();
 
-      // Aborted before it starts: nothing is put in place.
-      const early = new AbortController();
-      early.abort();
-      await expect(startProgramHost(project(), { signal: early.signal })).rejects.toThrow(
-        "the program was ended before it started",
-      );
-      expect(windowPresenter()).toBe(page);
+    // Aborted before it starts: nothing is put in place.
+    const early = new AbortController();
+    early.abort();
+    await expect(startProgramHost(project(), { signal: early.signal })).rejects.toThrow(
+      "the program was ended before it started",
+    );
 
-      // Running: the abort disposes it.
-      const running = new AbortController();
-      const host = await startProgramHost(project(), { signal: running.signal });
-      expect(host.shown()).toEqual(["Form1"]);
-      running.abort();
-      await host.dispose();
-      expect(windowPresenter()).toBe(page);
-    } finally {
-      undo();
-      if (before) setWindowPresenter(before);
-    }
+    // Running: the abort disposes it.
+    const running = new AbortController();
+    const host = await startProgramHost(project(), { signal: running.signal });
+    expect(host.shown()).toEqual(["Form1"]);
+    running.abort();
+    await host.dispose();
   }, 10000);
 
   test("formSnapshot: the window colour, each Canvas frame and Shape at its place, hidden ones left out", async () => {

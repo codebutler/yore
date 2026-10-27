@@ -50,7 +50,8 @@ import { menuForShortcut, type Menu } from "../menu-tree.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
-import { keepWindow, windowPresenter } from "../window-presenter.ts";
+import { keepWindow } from "../window-presenter.ts";
+import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { documentOf, type WindowDocument } from "../document.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
@@ -249,6 +250,20 @@ export function bindWindowOwnerPolicy(
   return () => {
     if (windowOwnerPolicy === policy) windowOwnerPolicy = null;
   };
+}
+
+/** The window host a window shown on `owner` (or none) in `environment` (or
+ *  none) goes to: the environment's, else the one its owner is shown in.
+ *  Never another environment's: with neither, there is none, and it throws. */
+function windowHostFor(owner: Window | null, environment: UiEnvironment | undefined): WindowHost {
+  const services = environment
+    ? environment.hostServices
+    : owner
+      ? widgetKernel(owner).hostServices
+      : null;
+  const host = services?.windows;
+  if (!host) throw new Error("no window host: the window was shown with no desktop to go on");
+  return host;
 }
 
 /** The content size a window built in code gets when none is given. */
@@ -572,7 +587,9 @@ export class Window extends WindowBody {
         return { type: "consume" };
       });
     }
-    if (this.#frame.lifecycle === "mounted") windowPresenter()?.titleMenu?.(this, menu);
+    // The titlebar is the window system's: the host of the environment the
+    // window is shown in (a window no host put up has none to tell).
+    if (this.#frame.lifecycle === "mounted") this.hostServices?.windows?.titleMenu?.(this, menu);
     return this;
   }
 
@@ -590,7 +607,10 @@ export class Window extends WindowBody {
    * the program `owner` belongs to (a script's own window, supplied for it);
    * after that it comes back where it was. Given a lifetime (a script's,
    * supplied for it), the window closes when the lifetime ends. Its
-   * canvases paint in that program's drawing thread (supplied for it).
+   * canvases paint in that program's drawing thread (supplied for it). It
+   * is put up by the window host of `environment` (the program's, supplied
+   * for it), else of the environment `owner` is shown in; with neither
+   * there is no window host, and showing it throws.
    *
    * @example
    * ```wren
@@ -603,18 +623,28 @@ export class Window extends WindowBody {
     signal?: AbortSignal,
     drawing?: DrawingThread,
     program?: ProgramContext,
+    environment?: UiEnvironment,
   ): this {
-    return this.present(owner, { sheet: false, center: false }, signal, drawing, program);
+    return this.present(
+      owner,
+      { sheet: false, center: false },
+      signal,
+      drawing,
+      program,
+      environment,
+    );
   }
 
   /** Puts the window on the desktop the first time (a subclass's dialog
-   *  shows as a sheet on its owner); after that brings it back. */
+   *  shows as a sheet on its owner); after that brings it back. The window
+   *  host is `environment`'s, else the one `owner` is shown in. */
   protected present(
     owner: Window | null,
     how: { readonly sheet: boolean; readonly center: boolean },
     signal?: AbortSignal,
     drawing?: DrawingThread,
     program?: ProgramContext,
+    environment?: UiEnvironment,
   ): this {
     if (drawing) setWindowDrawing(this, drawing);
     if (signal && this.#frame.lifecycle !== "mounted") {
@@ -623,9 +653,7 @@ export class Window extends WindowBody {
     }
     if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
-    const presenter = windowPresenter();
-    if (!presenter) throw new Error("there is no desktop to show the window on");
-    presenter.present(this, {
+    windowHostFor(owner, environment).present(this, {
       owner,
       ...(program ? { program } : {}),
       title: this.#label,

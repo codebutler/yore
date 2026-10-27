@@ -13,6 +13,7 @@ import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Input } from "./input.ts";
 import { Window, windowSystem } from "./window.ts";
+import { Menu } from "../menu-tree.ts";
 
 /** The frame realized around a Window's content — what these tests assert on. */
 const frameOf = (win: Window) => windowFrameNode(win);
@@ -1007,4 +1008,54 @@ test("Not Responding semantics follow the live title and recover in shared code"
   } finally {
     mounted.dispose();
   }
+});
+
+// ── Window.show(): the window host comes from the environment ──────────────
+
+test("show() presents through the explicit environment's window host", () => {
+  const host = recordingEnvironment();
+  const win = new Window().title("Mine");
+  win.show(null, undefined, undefined, undefined, host.environment);
+  expect(host.windows.presented.map((p) => [p.window, p.request.title])).toEqual([[win, "Mine"]]);
+});
+
+test("show() with no environment presents through the owner window's host", () => {
+  const host = recordingEnvironment();
+  const owner = new Window({ frame: { name: "owner" } });
+  host.environment.mount(owner);
+  const win = new Window().title("Owned");
+  win.show(owner);
+  expect(host.windows.presented.map((p) => [p.window, p.request.owner])).toEqual([[win, owner]]);
+});
+
+test("the explicit environment wins over the owner's", () => {
+  const ownerHost = recordingEnvironment();
+  const owner = new Window({ frame: { name: "owner" } });
+  ownerHost.environment.mount(owner);
+  const host = recordingEnvironment();
+  new Window().show(owner, undefined, undefined, undefined, host.environment);
+  expect(host.windows.presented).toHaveLength(1);
+  expect(ownerHost.windows.presented).toHaveLength(0);
+});
+
+test("show() with neither an environment nor a hosted owner throws: no window host", () => {
+  expect(() => new Window().show()).toThrow("no window host");
+  // A detached owner has no host either.
+  expect(() => new Window().show(new Window())).toThrow("no window host");
+  // An environment without a window host says so; it never falls back.
+  const bare = recordingEnvironment(320, true, { host: null });
+  expect(() => new Window().show(null, undefined, undefined, undefined, bare.environment)).toThrow(
+    "no window host",
+  );
+});
+
+test("menu() on a shown window goes to its host's titlebar", () => {
+  const host = recordingEnvironment();
+  const win = new Window({ frame: { name: "menu" } });
+  host.environment.mount(win);
+  const menu = new Menu();
+  win.menu(menu);
+  expect(host.windows.menus.get(win)).toBe(menu);
+  win.menu(null);
+  expect(host.windows.menus.get(win)).toBeNull();
 });

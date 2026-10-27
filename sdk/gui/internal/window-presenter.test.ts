@@ -3,17 +3,18 @@
 
 import { expect, test } from "bun:test";
 import { Window } from "./widgets/window.ts";
-import { onKeptWindowClosed, setWindowPresenter, windowsKeptOpen } from "./window-presenter.ts";
+import { onKeptWindowClosed, windowsKeptOpen } from "./window-presenter.ts";
+import { recordingEnvironment } from "../test-environment.ts";
 
-setWindowPresenter({ present: () => {} });
+const env = recordingEnvironment().environment;
 
 test("a window shown with a lifetime is counted until it closes", () => {
   const life = new AbortController();
   const closed: string[] = [];
   onKeptWindowClosed(life.signal, () => closed.push("closed"));
-  const a = new Window().title("A").show(null, life.signal);
-  const b = new Window().title("B").show(null, life.signal);
-  new Window().title("Not kept").show(null);
+  const a = new Window().title("A").show(null, life.signal, undefined, undefined, env);
+  const b = new Window().title("B").show(null, life.signal, undefined, undefined, env);
+  new Window().title("Not kept").show(null, undefined, undefined, undefined, env);
   expect(windowsKeptOpen(life.signal)).toBe(2);
   // The user closes one: its owner hears it.
   a.dispose();
@@ -29,5 +30,5 @@ test("a window shown with a lifetime is counted until it closes", () => {
 test("a lifetime that has already ended shows nothing", () => {
   const life = new AbortController();
   life.abort();
-  expect(() => new Window().show(null, life.signal)).toThrow(/ended/);
+  expect(() => new Window().show(null, life.signal, undefined, undefined, env)).toThrow(/ended/);
 });

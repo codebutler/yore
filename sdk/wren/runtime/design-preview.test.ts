@@ -7,7 +7,6 @@ import { REPEATER_GHOST_ROWS } from "./repeater-model.ts";
 import { describe, expect, test } from "bun:test";
 import { GENERATED_BINDINGS } from "../generated/host.ts";
 import { startProgramHost } from "./testing/program-host.ts";
-import { setWindowPresenter } from "../../gui/internal/window-presenter.ts";
 import { recordingEnvironment } from "../../gui/test-environment.ts";
 import type { SessionHost } from "../../gui/internal/host-services.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
@@ -320,9 +319,10 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
     }
   });
 
-  test("a window made and shown in code never reaches the real presenter", async () => {
-    const shown: unknown[] = [];
-    const undo = setWindowPresenter({ present: (...a: unknown[]) => void shown.push(a) });
+  test("a window made and shown in code never reaches the desktop's window host", async () => {
+    const host = recordingEnvironment();
+    const shown = host.windows.presented;
+    const undo = installDesktopEnvironment(host.environment);
     try {
       const out = await previewBoundValues(
         moduleCalling('import "gui/toolkit" for Window', 'Window.new().title("Hi").show()'),
@@ -333,6 +333,7 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
       expect(shown).toEqual([]);
     } finally {
       undo();
+      host.environment.dispose();
     }
   });
 

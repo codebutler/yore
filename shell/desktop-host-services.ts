@@ -4,28 +4,85 @@
 // engines are its own (shell/engines.ts). Every other member looks up what
 // the host has bound when it is CALLED, never when the set is attached: the
 // file system (sdk/system/files.ts), the PDF engine (shell/bootstrap-pdf.ts,
-// or the native host's) and the window system bind after the desktop
-// environment is built.
+// or the native host's) and the window system and its mounts
+// (shell/desktop-runtime.ts) bind after the desktop environment is built,
+// and go when the desktop runtime does — a window shown then has no desktop
+// to go on, and says so.
 
-import type { UiHostServices } from "../sdk/gui/internal/host-services.ts";
-import { windowPresenter } from "../sdk/gui/internal/window-presenter.ts";
-import { dockFloatHost } from "../sdk/gui/internal/dock-float-host.ts";
+import type {
+  DockFloatHost,
+  UiHostServices,
+  WindowHost,
+} from "../sdk/gui/internal/host-services.ts";
+import type { Window } from "../sdk/gui/toolkit.ts";
 import { list, readURL } from "../sdk/system/files.ts";
+import { mountBuiltWindow } from "../sdk/system/windows/mount.ts";
+import { setTitleMenu } from "../sdk/system/windows/internal/browser-window-mounts.ts";
+import { hasDesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-binding.ts";
 import { pdfEngine, type PdfEngine } from "../sdk/platform/pdf.ts";
 import { DESKTOP_ENGINES, DESKTOP_WEB_CONTENT } from "./engines.ts";
 import { storageHost } from "../sdk/platform/storage-host.ts";
 
-function presenter() {
-  const current = windowPresenter();
-  if (!current) throw new Error("there is no desktop to show the window on");
-  return current;
+/** Throws unless the desktop's window system is up to take a window. */
+function requireDesktop(): void {
+  if (!hasDesktopWindowSystem()) throw new Error("there is no desktop to show the window on");
 }
 
-function floatHost() {
-  const current = dockFloatHost();
-  if (!current) throw new Error("this desktop has no float host for dock panels");
-  return current;
-}
+/** Windows built in code (`Window.show()`) go on the desktop as windows of
+ *  their owner's program (or the program that made them), mounted by the
+ *  desktop's window mounts. */
+const desktopWindows: WindowHost = {
+  present(win, { owner, program, title, bodySize, position, sheet, center, closeRequest, menu }) {
+    requireDesktop();
+    void mountBuiltWindow(
+      {
+        app: owner?.app() ?? program?.app ?? "system",
+        title: win.name(),
+        label: title,
+        ...(bodySize
+          ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
+          : { width: 600, height: 420 }),
+        ...(sheet && owner ? { sheet: owner } : {}),
+        ...(center ? { center: true } : {}),
+        ...(closeRequest ? { onClose: () => closeRequest() } : {}),
+        ...(menu ? { titleMenu: true } : {}),
+      },
+      win,
+    ).then(
+      () => {
+        // Its frame was made before it knew its title (and the title may
+        // have changed while it was being mounted).
+        win.title(win.getTitle());
+        if (position) win.setGeometry(position);
+        const current = win.getMenu();
+        if (current) setTitleMenu(win, current);
+      },
+      (error: unknown) =>
+        console.warn("[mountWindow] a window built in code failed to show:", error),
+    );
+  },
+  titleMenu(win, menu) {
+    requireDesktop();
+    setTitleMenu(win, menu);
+  },
+};
+
+/** The desktop's float host (D2): sdk/system/windows/toolkit-app.ts's
+ *  `floatDockPanel`, loaded with the first float. It can float while the
+ *  desktop's window system is up. */
+let floats: Pick<DockFloatHost, "open" | "close"> | null = null;
+const desktopFloats: DockFloatHost = {
+  available: () => hasDesktopWindowSystem(),
+  async open(request) {
+    requireDesktop();
+    floats ??= (await import("../sdk/system/windows/toolkit-app.ts")).floatDockPanel;
+    return floats.open(request);
+  },
+  close(win: Window) {
+    // Only a float this host opened is closed, so the module is loaded.
+    floats?.close(win);
+  },
+};
 
 function boundPdfEngine(): PdfEngine | null {
   try {
@@ -38,14 +95,8 @@ function boundPdfEngine(): PdfEngine | null {
 /** The desktop's services, each a delegate to what is installed at call time. */
 export function desktopHostServices(): UiHostServices {
   const services: UiHostServices = {
-    windows: {
-      present: (win, request) => presenter().present(win, request),
-      titleMenu: (win, menu) => windowPresenter()?.titleMenu?.(win, menu),
-    },
-    dockFloat: {
-      open: (request) => floatHost().open(request),
-      close: (win) => floatHost().close(win),
-    },
+    windows: desktopWindows,
+    dockFloat: desktopFloats,
     // The bound file system; a reader treats a rejection (none bound, a file
     // that is gone) as nothing.
     files: {

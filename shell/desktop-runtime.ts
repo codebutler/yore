@@ -3,7 +3,6 @@ import { shellViewport } from "../sdk/platform/viewport.ts";
 import { installWindowStack } from "../sdk/platform/window-stack.ts";
 import { frontmostAt, stackedWindow } from "../sdk/system/windows/internal/window-stack-query.ts";
 import { bindWindowMounts } from "../sdk/system/windows/mount.ts";
-import { setWindowPresenter } from "../sdk/gui/internal/window-presenter.ts";
 import { attachHostServices } from "../sdk/gui/internal/host-services.ts";
 import { desktopHostServices } from "./desktop-host-services.ts";
 import { bindAppRuntime } from "../sdk/system/apps.ts";
@@ -14,10 +13,7 @@ import {
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
 } from "../sdk/system/apps/internal/app-runtime-events.ts";
-import {
-  createDesktopWindowMounts,
-  setTitleMenu,
-} from "../sdk/system/windows/internal/browser-window-mounts.ts";
+import { createDesktopWindowMounts } from "../sdk/system/windows/internal/browser-window-mounts.ts";
 import { emit as busEmit, on as busOn } from "../sdk/system/bus.ts";
 import { createDesktopAppRuntime } from "../sdk/system/apps/internal/desktop-runtime-composition.ts";
 import { createDesktopUiDisposer } from "./desktop-ui-disposal.ts";
@@ -234,45 +230,6 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     cleanup.splice(1, 0, unbindAppRuntime);
     const unbindMounts = bindWindowMounts(windowMounts);
     cleanup.splice(2, 0, unbindMounts);
-    const unsetPresenter = setWindowPresenter({
-      present(
-        win,
-        { owner, program, title, bodySize, position, sheet, center, closeRequest, menu },
-      ) {
-        const app = owner?.app() ?? program?.app ?? "system";
-        void windowMounts
-          .mountExistingWindow(
-            win,
-            {
-              app,
-              title: win.name(),
-              label: title,
-              ...(bodySize
-                ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
-                : { width: 600, height: 420 }),
-              ...(sheet && owner ? { sheet: owner } : {}),
-              ...(center ? { center: true } : {}),
-              ...(closeRequest ? { onClose: () => closeRequest() } : {}),
-              ...(menu ? { titleMenu: true } : {}),
-            },
-            runtime.captureProcessScope(app),
-          )
-          .then(
-            () => {
-              // Its frame was made before it knew its title (and the title
-              // may have changed while it was being mounted).
-              win.title(win.getTitle());
-              if (position) win.setGeometry(position);
-              const current = win.getMenu();
-              if (current) setTitleMenu(win, current);
-            },
-            (error: unknown) =>
-              console.warn("[mountWindow] a window built in code failed to show:", error),
-          );
-      },
-      titleMenu: (win, menu) => setTitleMenu(win, menu),
-    });
-    cleanup.splice(2, 0, unsetPresenter);
     cleanup.splice(2, 0, registerDesktopAppProviders());
 
     const shellStops: Array<() => void | Promise<void>> = [];

@@ -138,12 +138,8 @@ import { wrapForm } from "../../generated/gui/form/host.ts";
 import { designTypeOf } from "../controls/widget-control.ts";
 import { buildFormMenus, menuMethod, type FormMenus } from "../run-menus.ts";
 import { menuRows, type Menu } from "../../../gui/internal/menu-tree.ts";
-import {
-  setWindowPresenter,
-  windowPresenter,
-  type WindowPresenter,
-  type WindowShowRequest,
-} from "../../../gui/internal/window-presenter.ts";
+import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
+import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
 import type { RefuseUnfaked } from "../../types.ts";
@@ -158,16 +154,6 @@ let nextRecordingSurface = 1_000_000;
 /** Each host's program is an app of its own (`droplet:test-<n>`), so the
  *  windows it shows are told from other programs'. */
 let nextHost = 0;
-
-/** Each ended host's presenter → the presenter it had saved. Hosts may end
- *  in any order (a boot that outlives its test ends after the next test's
- *  host started), so a presenter saved by a live host may have ended since:
- *  restoring or forwarding goes through to the first one still live. */
-const endedPresenters = new WeakMap<WindowPresenter, WindowPresenter | null>();
-function livePresenter(p: WindowPresenter | null): WindowPresenter | null {
-  while (p && endedPresenters.has(p)) p = endedPresenters.get(p)!;
-  return p;
-}
 
 export interface TestRunOptions {
   /** Input and arguments for a terminal project under the in-memory runner. */
@@ -531,7 +517,7 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
    *  program made at run time (the designed controls are walked; their
    *  places and visibility are live). */
   formSnapshot(formName: string): Promise<PaintedFrame>;
-  /** End the program: the VM, its timers, its window presenter. */
+  /** End the program: the VM, its timers, its UI environment. */
   dispose(): Promise<void>;
 }
 
@@ -1173,6 +1159,33 @@ export async function startProgramHost(
   };
   const chunks: string[] = [];
   const errors: WrenErrorEvent[] = [];
+  // Windows code builds (`Window.new()…show()`) are shown in the program's
+  // own UI environment, never on the page's desktop: its window host puts
+  // each on a RecordingRenderer of its own, so a test can read the tree and
+  // send it input (`emit`).
+  const windows: {
+    window: Window;
+    request: WindowShowRequest;
+    renderer: RecordingRenderer;
+    /** Closed by the user (`closeWindow`): it stays closed. */
+    closed: boolean;
+  }[] = [];
+  let ended = false;
+  const sandbox = recordingEnvironment(320, true, {
+    host: {
+      windows: {
+        present(window, request) {
+          if (ended) throw new Error("the program has ended: there is no window host");
+          const renderer = new RecordingRenderer();
+          widgetKernel(window).mount(renderer, "desktop");
+          // Shown on the desktop, as the window system shows it (a hidden
+          // window takes no input).
+          window.setVisibility(true);
+          windows.push({ window, request, renderer, closed: false });
+        },
+      },
+    },
+  }).environment;
   const engine = await createVM({
     thread: opts.thread ?? (stepInto || debugging || opts.watchdog ? "worker" : "main"),
     modules: resolved.modules,
@@ -1441,8 +1454,9 @@ export async function startProgramHost(
       onBindings: (made) => {
         bindings = made;
       },
-      // The program Program answers for, so a test can hand it launches.
-      caller: () => ({ program }),
+      // The program Program answers for, so a test can hand it launches; the
+      // environment its windows are shown in.
+      caller: () => ({ program, environment: sandbox }),
       callbacks: {
         fire: (id, json) => {
           const fid = blockForm ?? currentForm;
@@ -1460,6 +1474,7 @@ export async function startProgramHost(
     },
   }).catch((e: unknown) => {
     fakes.timers.detach(timerHost);
+    sandbox.dispose();
     throw e;
   });
   // The VM is up (its worker spawned, its stdlib loaded): what follows is the
@@ -1500,16 +1515,6 @@ export async function startProgramHost(
   // input into the widget, so both run as they would in a window.
   const runs: Promise<number>[] = [];
 
-  // Windows code builds (`Window.new()…show()`): the desktop's presenter
-  // mounts them; here each goes on a RecordingRenderer of its own, so a test
-  // can read the tree and send it input (`emit`).
-  const windows: {
-    window: Window;
-    request: WindowShowRequest;
-    renderer: RecordingRenderer;
-    /** Closed by the user (`closeWindow`): it stays closed. */
-    closed: boolean;
-  }[] = [];
   /** A window code showed that its user can still see. */
   const windowOpen = (index: number): boolean => {
     const shown = windows[index];
@@ -1522,35 +1527,9 @@ export async function startProgramHost(
    *  last window ends
    *  the program (`endWhenClosed`). */
   let booted = false;
-  // Only this program's windows: the page's presenter (the desktop's, or an
-  // earlier host's) keeps every other program's, and is put back when the
-  // host goes. With none (a bun test) the host takes every window, as the
-  // only desktop there is.
-  const pagePresenter = livePresenter(windowPresenter());
-  let ended = false;
-  const presenter: WindowPresenter = {
-    present(window, request) {
-      const page = livePresenter(pagePresenter);
-      if (ended || (page && request.program?.app !== programApp)) {
-        if (!page) throw new Error("there is no desktop to show the window on");
-        page.present(window, request);
-        return;
-      }
-      const renderer = new RecordingRenderer();
-      widgetKernel(window).mount(renderer, "desktop");
-      // Shown on the desktop, as the window system shows it (a hidden
-      // window takes no input).
-      window.setVisibility(true);
-      windows.push({ window, request, renderer, closed: false });
-    },
-    titleMenu(window, menu) {
-      if (windows.some((w) => w.window === window)) return;
-      livePresenter(pagePresenter)?.titleMenu?.(window, menu);
-    },
-  };
-  const unsetPresenter = setWindowPresenter(presenter);
-  /** Undo everything the host put in place: its timers, its presenter, its
-   *  VM. Once, however often it is asked (dispose, an abort, a failed boot). */
+  /** Undo everything the host put in place: its timers, its UI environment,
+   *  its VM. Once, however often it is asked (dispose, an abort, a failed
+   *  boot). */
   let tearingDown: Promise<void> | null = null;
   /** Each Canvas's recording surface (`paint`), by control id. */
   const recorded = new Map<string, Recorder>();
@@ -1560,13 +1539,7 @@ export async function startProgramHost(
       fakes.timers.detach(timerHost);
       // An attached Main.run() parked in readLine never comes back by itself.
       endMain("the program was ended");
-      // Never reinstate an ended host's presenter: go through to a live one.
-      endedPresenters.set(presenter, pagePresenter);
-      if (windowPresenter() === presenter) {
-        const page = livePresenter(pagePresenter);
-        if (page) setWindowPresenter(page);
-        else unsetPresenter();
-      }
+      sandbox.dispose();
       // The Canvases' recording surfaces leave their registry (the page's
       // outlives the program; a worker's is told before the worker ends).
       for (const rec of recorded.values()) rec.dispose();

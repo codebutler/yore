@@ -10,6 +10,8 @@ import {
   type PdfDocumentId,
   type PdfOpenOptions,
 } from "../../../platform/pdf.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
 import { PdfPages, type PdfFindResults, type PdfLoadError } from "./pdf-pages.ts";
 
 let release: (() => void) | null = null;
@@ -186,4 +188,21 @@ test("page dimensions and preview are available without exposing the document", 
 
 test("with no engine bound, opening says so", () => {
   expect(() => new PdfPages().open(new Uint8Array([1]))).toThrow(/No PDF engine is bound/);
+});
+
+test("a surface mounted with no UI environment never reaches the engine, and reports a load error", async () => {
+  const opened = engine(fakeDocument(["a"]));
+  const errors: PdfLoadError[] = [];
+  const pdf = new PdfPages().onLoadError((error) => errors.push(error));
+  pdf.mount(new RecordingRenderer(), "recording");
+  pdf.open(new Uint8Array([1]));
+  await settle();
+  expect(opened).toHaveLength(0);
+  expect(errors).toEqual([{ reason: "invalid", message: "A PDF needs a desktop to open in." }]);
+  // In a UI environment it opens.
+  const hosted = new PdfPages();
+  hosted.mount(new RecordingRenderer(), "recording", recordingEnvironment().environment);
+  hosted.open(new Uint8Array([1]));
+  await settle();
+  expect(opened).toHaveLength(1);
 });

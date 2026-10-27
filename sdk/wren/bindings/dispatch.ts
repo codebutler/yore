@@ -61,6 +61,15 @@ export interface BindContext {
    *  the signal that ends what the call starts. Default: no window, and a
    *  signal aborted when these bindings are disposed (the VM ends). */
   readonly caller?: () => Partial<Caller>;
+  /** Fail closed for some bindings: for a descriptor this answers with a
+   *  reason, every host member of its binding throws `<Class>.<member>
+   *  <reason>` instead of running (a design-time sandbox refuses the services
+   *  nothing fakes). Null/absent: the binding runs. */
+  readonly refuse?: (desc: ServiceBinding["desc"]) => string | null;
+  /** For a descriptor this answers with a reason, every host member the
+   *  binding LEAVES OUT (a partial stub) throws `<Class>.<member> <reason>`
+   *  instead of answering nothing (which the VM reports as bad JSON). */
+  readonly refuseOmitted?: (desc: ServiceBinding["desc"]) => string | null;
   /** The program these bindings serve, when the per-call caller does not
    *  name one. Default: a nameless program whose end() disposes the
    *  bindings. */
@@ -555,14 +564,28 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   // ── Tables ─────────────────────────────────────────────────────────────
 
+  /** Set while one refused binding is bound (see `BindContext.refuse`):
+   *  its class and why. */
+  let refusing: { readonly cls: string; readonly reason: string } | null = null;
+  /** Set while one binding is bound whose omitted host members are refused. */
+  let omitting: { readonly cls: string; readonly reason: string } | null = null;
+
   function register(
     wire: string,
     params: Params,
     returns: WrenType,
-    body: (raw: Record<string, unknown>, args: Record<string, unknown>) => unknown,
+    allowed: (raw: Record<string, unknown>, args: Record<string, unknown>) => unknown,
   ): void {
     if (methods[wire] || binMethods[wire])
       throw new Error(`wren bindings: two bindings claim host method ${wire}.`);
+    const refused = refusing;
+    const body = refused
+      ? () => {
+          throw new Error(
+            `${refused.cls}.${wire.slice(wire.lastIndexOf(".") + 1)} ${refused.reason}`,
+          );
+        }
+      : allowed;
     const run = async (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       try {
         return await body(raw, a);
@@ -620,7 +643,30 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
   }
 
+  /** A host member the binding being bound leaves out: refused loudly when
+   *  the context asks (`refuseOmitted`); else left to the VM, as a stub does. */
+  function omit(wire: string, params: Params, returns: WrenType): void {
+    const o = omitting;
+    if (!o) return;
+    register(wire, params, returns, () => {
+      throw new Error(`${o.cls}.${wire.slice(wire.lastIndexOf(".") + 1)} ${o.reason}`);
+    });
+  }
+
   function bindService(b: ServiceBinding): void {
+    const reason = ctx.refuse?.(b.desc) ?? null;
+    refusing = reason === null ? null : { cls: b.desc.name, reason };
+    const omitted = ctx.refuseOmitted?.(b.desc) ?? null;
+    omitting = omitted === null ? null : { cls: b.desc.name, reason: omitted };
+    try {
+      bindOne(b);
+    } finally {
+      refusing = null;
+      omitting = null;
+    }
+  }
+
+  function bindOne(b: ServiceBinding): void {
     if (b.desc.kind === "class") {
       // A class's host constructors: the new instance is the script's handle.
       const c = b.desc;
@@ -646,7 +692,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // A stub leaves the member to whatever the VM already has; a VM
       // member has no host side.
       const fn = group[name] as ErasedMethod | undefined;
-      if (!fn || m.where !== "host") continue;
+      if (m.where !== "host") continue;
+      if (!fn) {
+        omit(`${b.desc.wire}.${name}`, m.params, m.returns);
+        continue;
+      }
       register(`${b.desc.wire}.${name}`, m.params, m.returns, (_raw, a) => fn(a, caller()));
     }
     if (b.desc.kind === "value") {
@@ -655,8 +705,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
     for (const [name, p] of Object.entries(b.desc.props)) {
       const accessor = impl.props?.[name];
-      if (!accessor || p.where !== "host") continue;
+      if (p.where !== "host") continue;
       const wire = `${b.desc.wire}.${name}`;
+      if (!accessor) {
+        omit(wire, {}, p.type);
+        if (!p.readOnly) omit(`${wire}=`, { value: p.type }, { type: "void" });
+        continue;
+      }
       register(wire, {}, p.type, () => accessor.get());
       if (!p.readOnly)
         register(`${wire}=`, { value: p.type }, { type: "void" }, async (_raw, a) => {

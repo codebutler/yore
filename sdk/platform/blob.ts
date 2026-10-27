@@ -21,6 +21,14 @@ export interface ImageScalingHost {
     source: Blob,
     options: { maxDim: number; type?: string; quality?: number },
   ): Promise<ScaledImage>;
+  /** A small RGBA copy for host-neutral image contrast decisions. */
+  sampleImage?(source: Blob, maxDim: number): Promise<ImageSample>;
+}
+
+export interface ImageSample {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8ClampedArray;
 }
 
 let scalingHost: ImageScalingHost | null = null;
@@ -43,4 +51,11 @@ export function scaleImage(
 ): Promise<ScaledImage> {
   if (!scalingHost) return Promise.reject(new Error("Image scaling host is not bound"));
   return scalingHost.scaleImage(source, options);
+}
+
+/** Decode an image to at most `maxDim` pixels on its longest side. */
+export function sampleImage(source: Blob, maxDim: number): Promise<ImageSample> {
+  if (!scalingHost?.sampleImage)
+    return Promise.reject(new Error("Image sampling host is not bound"));
+  return scalingHost.sampleImage(source, maxDim);
 }

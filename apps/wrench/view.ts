@@ -140,6 +140,8 @@ import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
 import { controlPreview, paintControlPreview } from "../../sdk/wren/runtime/control-preview.ts";
 import {
   projectResource,
+  serializeProject,
+  type ProjectDoc,
   testById,
   userControlsPlacing,
   validateModuleName,
@@ -212,7 +214,15 @@ import { NEW_HANDLER_COMMAND } from "../../sdk/wren/language/actions.ts";
 import { FORM_OBJECT, suggestedHandlerName } from "../../sdk/wren/runtime/code-model.ts";
 import { navDebug } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../sdk/wren/code-outline-view.ts";
-import { MAIN_WINDOW, parseTabId, type ProjectStore, type ProjectTab } from "./project-store.ts";
+import {
+  MAIN_WINDOW,
+  designTabId,
+  parseTabId,
+  type ProjectStore,
+  type ProjectTab,
+} from "./project-store.ts";
+import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
+import { createLivePreview, samePreview, type LivePreviewOptions } from "./live-preview.ts";
 import { editorWindowTearOff } from "../../sdk/system/windows/toolkit-app.ts";
 import { customizeToolbar } from "../../sdk/system/windows/toolbar.ts";
 import type { RunOutput, RunPause, RunState, WatchValue } from "../../sdk/wren/runtime/runtime.ts";
@@ -356,6 +366,13 @@ export interface WrenchViewOpts {
   projectTitle: ReadSignal<string>;
   /** A YoreLink peer's window (no Make App: the project is the host's). */
   isPeer: boolean;
+  /** The headless preview of a form's bound values (the designer paints
+   *  them in place of the formulas; sdk/wren/runtime/design-preview.ts). */
+  previewBoundValues: NonNullable<LivePreviewOptions["preview"]>;
+  /** The project file's path, for resolving its libraries in a preview. */
+  projectPath?: ReadSignal<string>;
+  /** The preview's debounce timer (default: setTimeout); a seam for tests. */
+  previewTimers?: LivePreviewOptions["timers"];
   /** Make App (the sheet lives in index.ts). */
   onMakeApp: () => void;
   /** Remove a form or module (index.ts asks first). */
@@ -609,6 +626,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("copy", () => void store.copy());
   cx.action("paste", () => void store.paste());
   cx.action("duplicate", () => void store.duplicate());
+  /** Whether a tab is the shown one of some group in some window: a Design |
+   *  Code split keeps the Design tab shown while the Code tab has the focus
+   *  (`project.activeTab` is the focused group's only). Reads the layouts'
+   *  groups, so a computed over it follows splits and tab switches; the
+   *  window in front is a dependency so a new window's layout is picked up. */
+  const layoutsChanged = signal(0);
+  const tabShown = (id: string): boolean => {
+    layoutsChanged.get();
+    project.frontWindow.get();
+    project.activeTab.get();
+    for (const layout of layouts.values())
+      for (const group of layout.groups()) if (group.active === id) return true;
+    return false;
+  };
   cx.action("wrap-horizontal", () => void store.wrapSelection("row"));
   cx.action("wrap-vertical", () => void store.wrapSelection("column"));
   cx.action("bring-front", () => void store.bringToFront());
@@ -1741,23 +1772,105 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  selection's commands (its right-click Delete, Duplicate) act there too. */
   const outlineFocused = signal(false);
   outlineTree.onFocusChange((focused) => outlineFocused.set(focused));
-  /** A control's props as the design surface paints them (F16 § 5.5): a
-   *  bound text-shaped row shows its formula (`= left.value`); every other
-   *  bound row paints its default, which the bind already stored. */
-  function designProps(control: ControlSpec): Readonly<Record<string, PropValue>> {
-    const binds = Object.entries(control.binds ?? {});
-    if (!binds.length) return control.props;
-    const rows = types.get().has(control.type) ? types.get().type(control.type).props : [];
-    const out: Record<string, PropValue> = { ...control.props };
-    for (const [key, bind] of binds) {
-      const kind = rows.find((p) => p.key === key)?.kind;
-      if (kind === "text" || kind === "multiline") out[key] = `= ${bind.formula}`;
-    }
-    return out;
+  // A preview error goes to the Output console like a UserControl preview's,
+  // but without raising the panel (a half-typed project errors at every other
+  // keystroke). Shared by every designer of this view: one line per distinct
+  // message, not one per form. (A Console only appends, so a new message adds
+  // a line rather than replacing the last.)
+  let lastPreviewError: string | null = null;
+  function reportPreviewError(message: string): void {
+    if (message === lastPreviewError) return;
+    lastPreviewError = message;
+    output.appendEntries({ kind: "error", text: `Design preview: ${message}` });
   }
-
   function buildDesigner(formId: string, form: WrenchStore): Box {
     const resizing = signal<DesignSize | null>(null);
+    // ── The live preview (headless; sdk/wren/runtime/design-preview.ts): the
+    // form's bound rows as a boot of the project reads them. Only the form
+    // whose Design tab is in front is previewed, and not while a Run is live
+    // (its VM is the one that matters; two must not boot at once). A UserControl's
+    // surface is not a form the preview can boot, so it keeps the formulas.
+    const previewable = untrack(() => project.forms.get().some((entry) => entry.id === formId));
+    const previewed = signal<ReadonlyMap<string, Readonly<Record<string, PropValue>>>>(new Map());
+    const livePreview = createLivePreview({
+      project: () => project.project.get(),
+      form: () =>
+        previewable
+          ? (project.project.get().forms.find((f) => f.id === formId)?.doc.form.name ?? null)
+          : null,
+      options: () => {
+        const resolved = libraries.get();
+        const path = opts.projectPath?.get();
+        return {
+          ...(path ? { file: path } : {}),
+          ...(resolved
+            ? {
+                libraries: new Map(
+                  [...resolved.libraries].map(([at, lib]) => [at, serializeProject(lib.project)]),
+                ),
+              }
+            : {}),
+        };
+      },
+      onValues: (values) => {
+        lastPreviewError = null;
+        // The same values again repaint nothing: leave the canvas alone.
+        if (!samePreview(previewed.get(), values)) previewed.set(values);
+      },
+      onError: reportPreviewError,
+      preview: opts.previewBoundValues,
+      ...(opts.previewTimers ? { timers: opts.previewTimers } : {}),
+    });
+    // A form with nothing bound has nothing to read: it never boots.
+    const hasBinds = computed(() =>
+      form.doc.get().controls.some((c) => c.binds !== undefined && Object.keys(c.binds).length > 0),
+    );
+    const previewWanted = computed(
+      () => previewable && hasBinds.get() && tabShown(designTabId(formId)) && !running.get(),
+    );
+    let askedDoc: ProjectDoc | null = null;
+    let askedLibraries: ResolvedLibraries | null = null;
+    effect(() => {
+      // Any change to the project (the document, a module's or the form's
+      // code) or to its libraries asks again; leaving the tab, or a Run
+      // starting, stops asking until it is back, and coming back asks only
+      // if the project changed meanwhile or an answer is still owed.
+      const doc = project.project.get();
+      const resolved = libraries.get();
+      const wanted = previewWanted.get();
+      untrack(() => {
+        if (!wanted) {
+          livePreview.cancel();
+          return;
+        }
+        if (doc === askedDoc && resolved === askedLibraries && !livePreview.stale()) return;
+        askedDoc = doc;
+        askedLibraries = resolved;
+        livePreview.request();
+      });
+    });
+    /** A control's props as the design surface paints them (F16 § 5.5): a
+     *  bound row the preview read shows that value; before it lands (or when
+     *  it failed on a row), a bound text-shaped row shows its formula
+     *  (`= left.value`) and every other bound row paints its default, which
+     *  the bind already stored. The document is never written. */
+    function designProps(control: ControlSpec): Readonly<Record<string, PropValue>> {
+      const binds = Object.entries(control.binds ?? {});
+      if (!binds.length) return control.props;
+      const rows = types.get().has(control.type) ? types.get().type(control.type).props : [];
+      const read = previewed.get().get(control.id);
+      const out: Record<string, PropValue> = { ...control.props };
+      for (const [key, bind] of binds) {
+        const value = read?.[key];
+        if (value !== undefined) {
+          out[key] = value;
+          continue;
+        }
+        const kind = rows.find((p) => p.key === key)?.kind;
+        if (kind === "text" || kind === "multiline") out[key] = `= ${bind.formula}`;
+      }
+      return out;
+    }
     const visibleDoc = computed(() =>
       mobilePreview.get() ? withMobileOverrides(form.doc.get()) : form.doc.get(),
     );
@@ -1837,6 +1950,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const doc = visibleDoc.get();
         const control = controlById(doc, id);
         if (!control) return;
+        // A preview that lands redraws the rows (their templates' bound rows).
+        previewed.get();
         untrack(() => {
           for (const ghost of ghosts) ghost.dispose();
           const count = Math.max(
@@ -2221,6 +2336,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     designers.set(formId, surface);
     stage.own(() => {
       if (designers.get(formId) === surface) designers.delete(formId);
+      livePreview.dispose();
     });
     const chips = new Map<string, Widget>();
     const cords = buildCordsLayer(formId, form, surface, stage, chips);
@@ -4205,6 +4321,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .onActivate(() => project.focusWindow(win));
     layout.onPaneNeeded((id) => layout.paneContent(id, buildPane(id)));
     layouts.set(win, layout);
+    layoutsChanged.set(untrack(() => layoutsChanged.get()) + 1);
     return layout;
   }
   /** Fill an editor window: the document grid, Wrench's keys, and a press

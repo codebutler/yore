@@ -150,7 +150,9 @@ test("without web content of its own, a WebView shows its page with the register
       .onForm((verb, fields, action) => seen.push([verb, fields, action]))
       .onLoad(() => seen.push(["load"]))
       .onMessage((message) => seen.push(["message", message]));
-    view.mount(renderer, "preview");
+    const host = recordingEnvironment();
+    view.mount(renderer, "preview", host.environment);
+    host.scheduler.flush();
     // Skia admits it: the page is drawn on a Canvas inside the view.
     expect(admitSkiaSnapshots([view.snapshot()], "initial-snapshot").type).toBe(
       "admitted-for-current-checks",
@@ -232,7 +234,9 @@ test("a renderer with web content of its own never starts the engine", async () 
 
 test("with no engine registered, the view says so instead of drawing nothing", async () => {
   const view = new WebView().document("<p>Nowhere</p>");
-  view.mount(new EngineWebRenderer(), "none");
+  const host = recordingEnvironment();
+  view.mount(new EngineWebRenderer(), "none", host.environment);
+  host.scheduler.flush();
   const error = console.error;
   console.error = () => {};
   try {
@@ -241,4 +245,24 @@ test("with no engine registered, the view says so instead of drawing nothing", a
     console.error = error;
   }
   expect(JSON.stringify(view.snapshot())).toContain("This desktop has no web engine.");
+});
+
+test("a view mounted with no UI environment never starts the engine, and says so", async () => {
+  let started = 0;
+  const stop = provideWebContentSession({
+    label: "Test",
+    async start() {
+      started++;
+      throw new Error("unexpected");
+    },
+  });
+  try {
+    const view = new WebView().document("<p>Headless</p>");
+    view.mount(new EngineWebRenderer(), "recording");
+    await settle();
+    expect(started).toBe(0);
+    expect(JSON.stringify(view.snapshot())).toContain("This view needs a desktop to show a page.");
+  } finally {
+    stop();
+  }
 });

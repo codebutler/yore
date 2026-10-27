@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import {
   provideEngineSession,
   type EngineSessionEvents,
 } from "../../sdk/gui/internal/engine-sessions.ts";
 import type { RenderCommand, RenderResult } from "../../sdk/platform/renderer/types.ts";
 import { createSurfTab } from "./tab-view.ts";
+
+/** A UI environment to mount in: an engine session starts only for a hosted surface. */
+const hosted = () => recordingEnvironment().environment;
 
 /** A renderer that answers layout measurements (the engine's canvas reads one). */
 class MeasuringRenderer extends RecordingRenderer {
@@ -66,7 +70,7 @@ function tab() {
 
 test("a page opened while its tab is hidden loads when the tab is first shown", async () => {
   const { view, renderer } = tab();
-  view.pane.mount(renderer, "root");
+  view.pane.mount(renderer, "root", hosted());
   await view.navigate("http://example.test/");
   expect(loads()).toHaveLength(0);
   expect(view.loading.get()).toBe(true);
@@ -85,7 +89,7 @@ test("a shown tab whose pane is not mounted yet holds its load", async () => {
 
 test("a shown, mounted tab loads straight away; hiding parks the engine", async () => {
   const { view, renderer } = tab();
-  view.pane.mount(renderer, "root");
+  view.pane.mount(renderer, "root", hosted());
   view.setShown(true);
   await view.navigate("http://example.test/");
   expect(loads()).toHaveLength(1);
@@ -107,7 +111,7 @@ test("a blank tab reads New Tab, and its title follows the page", async () => {
 
 test("disposing the pane disposes the tab", () => {
   const { view, renderer } = tab();
-  view.pane.mount(renderer, "root");
+  view.pane.mount(renderer, "root", hosted());
   view.pane.dispose();
   view.setShown(true);
   expect(view.pane.lifecycle).toBe("disposed");
@@ -115,7 +119,7 @@ test("disposing the pane disposes the tab", () => {
 
 test("a bare web domain loads as HTTPS", async () => {
   const { view, renderer } = tab();
-  view.pane.mount(renderer, "root");
+  view.pane.mount(renderer, "root", hosted());
   view.setShown(true);
   await view.navigate("google.com");
   expect(view.currentUrl()).toBe("https://google.com");
@@ -125,7 +129,7 @@ test("a bare web domain loads as HTTPS", async () => {
 
 test("history lists a tab's pages and selecting an entry uses engine session navigation", async () => {
   const { view, renderer } = tab();
-  view.pane.mount(renderer, "root");
+  view.pane.mount(renderer, "root", hosted());
   view.setShown(true);
   for (const path of ["one", "two", "three"]) {
     await view.navigate(`https://example.test/${path}`);
@@ -147,7 +151,7 @@ test("history lists a tab's pages and selecting an entry uses engine session nav
 
 test("Gecko location updates preserve the peer key separately from the friendly address", async () => {
   const { view, renderer } = tab();
-  view.pane.mount(renderer, "root");
+  view.pane.mount(renderer, "root", hosted());
   view.setShown(true);
   await view.navigate("https://example.test/");
   await settle();

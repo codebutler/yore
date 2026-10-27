@@ -90,7 +90,13 @@ import {
   type EventRoute,
   type ObjectRef,
 } from "../prelude.ts";
-import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "../repeater-model.ts";
+import {
+  REPEATER_GHOST_ROWS,
+  rowDoc,
+  rowSuffix,
+  templateExtent,
+  withoutTemplates,
+} from "../repeater-model.ts";
 import {
   STARTUP_MAIN,
   projectSource,
@@ -413,6 +419,22 @@ export interface ProgramHostOptions extends TestRunOptions {
   readonly watchdog?: WrenWatchdogOptions;
   /** Boot this form (by name) instead of the project's startup object. */
   readonly startup?: { readonly form: string };
+  /** Boot the `startup` form as far as its bound rows and stop: its
+   *  UserControls and tray are made and `bindings_()` has run, but its Load
+   *  never does and the form is never shown (design-preview.ts reads the
+   *  bound rows from there). Needs `startup` (it throws without). */
+  readonly stopBeforeLoad?: boolean;
+  /** Fail closed: a `system/` or `net/` service the fakes do not replace
+   *  answers every member with an error rather than reaching the real
+   *  service (`VMHosts.refuseUnfaked`). Off by default: the test runner
+   *  and Tests panel keep today's behaviour. */
+  readonly refuseUnfaked?: boolean;
+  /** The VM exists and is initialised (its worker spawn and stdlib load are
+   *  over), before any of the project's code compiles or runs. */
+  readonly onVmReady?: () => void;
+  /** A bound row's formula failed: the designer's form id and the binding's
+   *  label (`status.Text`), before the formula's error is the run's. */
+  readonly onBindingFailed?: (formId: string, label: string) => void;
   /** Attach a `Main.run()` startup to the fakes' terminal (a terminal
    *  project under the test runner): its args are the terminal's, what it
    *  writes is the terminal's output, and `Terminal.readLine` waits for a
@@ -551,6 +573,8 @@ export async function startProgramHost(
   p: ProjectDoc,
   opts: ProgramHostOptions = {},
 ): Promise<ProgramHost> {
+  if (opts.stopBeforeLoad && !opts.startup)
+    throw new Error("stopBeforeLoad needs the form to stop at: pass `startup: { form }`.");
   const terminalLines = [...(opts.terminal?.lines ?? [])];
   // runtime.ts's start refuses the same project.
   const circular = selfPlacingUserControl(p);
@@ -654,8 +678,14 @@ export async function startProgramHost(
   function repeaterRows(
     formId: string,
     designed: string,
-    keys: readonly number[],
+    allKeys: readonly number[],
   ): [number, Record<string, ObjectRef>][] {
+    // A design-time preview reads bound rows and paints nothing of a
+    // Repeater's: building a widget row per item would cost main-thread time
+    // growing with the data (140 ms at 1,000 items), so only the rows the
+    // designer itself shows (its ghost rows) are built. The VM still counts
+    // every item; it simply has no row for the rest.
+    const keys = opts.stopBeforeLoad ? allKeys.slice(0, REPEATER_GHOST_ROWS) : allKeys;
     const id = copyObjectId(formId, designed);
     const repeater = all.get(id);
     const doc = forms.get(formId)?.doc;
@@ -1381,6 +1411,14 @@ export async function startProgramHost(
         return null;
       }),
       "wrench.hostStep": json(() => null),
+      // A bound row's formula failed (F16 § 8.1): the run turns it into the
+      // amber cord; here it is told to `onBindingFailed` (a preview names the
+      // binding in its error). Unanswered, it surfaced as the VM's first error
+      // ("no host method answers this call"), hiding the formula's own.
+      "wrench.bindingFailed": json((fid: string, label: string) => {
+        opts.onBindingFailed?.(docFormId(fid), label);
+        return null;
+      }),
       // A tray Store's history timeline (F16 § 10.5): kept per form and tray
       // item, for a test to read (storeHistory).
       "wrench.storeHistory": json((fid: string, id: string, timeline: unknown) => {
@@ -1470,6 +1508,7 @@ export async function startProgramHost(
     },
     hosts: {
       bindings: fakes.bindings,
+      ...(opts.refuseUnfaked ? { refuseUnfaked: true } : {}),
       onBindings: (made) => {
         bindings = made;
       },
@@ -1494,6 +1533,9 @@ export async function startProgramHost(
     fakes.timers.detach(timerHost);
     throw e;
   });
+  // The VM is up (its worker spawned, its stdlib loaded): what follows is the
+  // program's own time.
+  opts.onVmReady?.();
   const vm: ProgramVM = {
     id: engine.id,
     // While Main.run() runs, an interpret a driver awaits would queue
@@ -2052,7 +2094,10 @@ export async function startProgramHost(
     if (attached) mainRunning = true;
     const before = vm.errors().length;
     const startRun = engine.interpret(
-      startSource(startFormId === null ? "main" : { form: startFormId }),
+      startSource(
+        startFormId === null ? "main" : { form: startFormId },
+        opts.stopBeforeLoad === true,
+      ),
       {
         ...debugOptions({ library: true }),
         ...(stepInto ? { debug: true, stepInto: true } : {}),

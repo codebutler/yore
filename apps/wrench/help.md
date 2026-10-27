@@ -2059,6 +2059,35 @@ Bindings made with the picker reopen with their source and transform
 selected. **OK** saves, **Cancel** leaves the binding unchanged, and
 **Unbind** restores the property's default.
 
+#### The design canvas shows the current value
+
+On the Design tab a bound property paints the value it has right now, not
+its formula: a Label bound to `CalcState.display` reads `0`, and a key bound
+to `pending == "+"` looks selected when `pending` starts as `"+"`.
+Properties still shows the formula, and the preview never changes the
+form.
+
+To get the values, Wrench briefly boots a private copy of the project in
+the background after you stop editing: every module's top-level code, the
+form's components and its bindings. It does not run Load, show the form or
+call any handler, and it is discarded as soon as the values are read. A
+Repeater builds only a few sample rows there, however long its list is.
+
+The copy runs on stand-ins, not on your desktop. The common services
+(files, clipboard, dialogs, timers and the clock, audio, Http, mail,
+Nostr, chat, rooms, YoreLink, packages, sync, sharing, identity, printing
+and scripted apps) answer from stand-ins that start empty; every other
+desktop service is refused. Nothing changes your real files, network,
+settings or other windows (picture and folder widgets may still read real
+files, read only). A call that is refused, or that a stand-in does not
+answer, fails the preview ("not available in a design preview" or "has no
+stand-in") and the canvas keeps its last values. Computing for longer than
+half a second is stopped, and so is a preview that takes longer than three
+seconds in all once it is under way, whatever it is waiting on. Any error
+is reported once on a "Design preview" line in
+Output, naming the binding when a formula failed; fix the code and the
+values return. Previews pause while the program is running.
+
 ### Components (the tray)
 
 The strip under the form holds the form's **components** — objects it

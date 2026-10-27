@@ -98,6 +98,11 @@ out (§ 13); the old F16 text's `Table` value and `validate` block are gone
   Run (§ 5.5). The cords' graph at design time is *static* (what formulas
   name), not a live engine.
 
+  > **2026-10-27 note:** reversed for bound-row previews. A one-shot,
+  > sandboxed headless boot now supplies each bound property's current
+  > value to the canvas (see `2026-10-27-wrench-live-preview.md`).
+  > Nothing stays running, and Load and handlers never run.
+
 ## 2. The reactive model
 
 ### 2.1 Vocabulary
@@ -644,6 +649,12 @@ No code runs in the designer. A bound text-shaped property paints its
 formula in muted italics on the surface (`= left.value …`); every other
 bound property paints its default. The `=` badge and the cords say the
 rest. *(Open question 9.)*
+
+> **2026-10-27 note:** superseded. The canvas now paints a bound property's
+> current value, computed by a one-shot sandboxed headless boot of the
+> project's module code, components and bindings; the formula stays in
+> Properties. Until a first preview lands, or when one fails, the formula
+> and defaults above still show. See `2026-10-27-wrench-live-preview.md`.
 
 ## 6. Repeater
 

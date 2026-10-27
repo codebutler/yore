@@ -226,6 +226,18 @@ export class PdfPages extends Widget {
 
   /** Opens a document: a `.pdf` file's bytes. */
   open(bytes: Uint8Array): this {
+    // The host's engine (a worker, the rasterizer) belongs to a desktop: a
+    // surface mounted with no UI environment (a design-time preview's
+    // recording mount) must not reach it. One not mounted at all yet may open
+    // (an app opens a file while it builds its window).
+    if (this.lifecycle === "mounted" && !this.environment) {
+      const failure: PdfLoadError = {
+        reason: "invalid",
+        message: "A PDF needs a desktop to open in.",
+      };
+      for (const handler of this.#loadErrorHandlers) handler(failure);
+      return this;
+    }
     const engine = pdfEngine();
     const seq = ++this.#loadSeq;
     this.#teardown();

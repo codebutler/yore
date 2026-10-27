@@ -513,7 +513,9 @@ export class Tree extends Widget {
         let prevented = false;
         const sample: TreeKey = { key: event.key, preventDefault: () => void (prevented = true) };
         for (const callback of this.#keyCallbacks) callback(sample);
-        if (prevented) return { type: "prevent-default" };
+        // The app acted on the key (Delete removes the selected row): it stops
+        // here, so a window command on the same plain chord does not act too.
+        if (prevented) return { type: "consume" };
         if (event.composing) return;
         const { shift, alt, ctrl, meta } = event.modifiers;
         if (event.key === "F2" && !shift && !alt && !ctrl && !meta && this.#selected !== null)

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Command } from "../../gui/commands.ts";
 import { mountView } from "../../gui/view.ts";
 import { ListView } from "../../gui/internal/widgets/list-view.ts";
 import { ToolPalette } from "../../gui/internal/widgets/tool-palette.ts";
@@ -89,7 +90,12 @@ const uiFont = new Uint8Array(
 
 /** Mounts `content` in a Skia window with plain `+`, Delete and ArrowDown
  *  commands, focuses `focus`, presses `keys` and returns what ran. */
-function pressInSkia(content: Widget, focus: () => Widget, keys: readonly string[]): string[] {
+function pressInSkia(
+  content: Widget,
+  focus: () => Widget,
+  keys: readonly string[],
+  setup?: (root: Window, invoked: string[]) => void,
+): string[] {
   const surface = kit.MakeSurface(200, 160)!;
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
@@ -122,6 +128,7 @@ function pressInSkia(content: Widget, focus: () => Widget, keys: readonly string
     cx.action("delete", () => invoked.push("delete"));
     cx.action("down", () => invoked.push("down"));
     cx.bindKeys({ "+": "zoom-in", delete: "delete", arrowdown: "down" });
+    setup?.(root, invoked);
     return { root };
   });
   try {
@@ -172,6 +179,14 @@ test("a key a tree's onKeys handler takes does not also run the window's command
         removed.push("a");
       }
     });
-  expect(pressInSkia(tree, () => tree, ["Delete", "+"])).toEqual(["+"]);
+  // A window command on the plain Delete chord (Burst's and Wrench's delete
+  // commands are) must not run as well.
+  const withCommand = (root: Window, invoked: string[]) =>
+    void root.addCommand(
+      new Command("t.delete", "Delete")
+        .shortcut("delete")
+        .onRun(() => void invoked.push("cmd-delete")),
+    );
+  expect(pressInSkia(tree, () => tree, ["Delete", "+"], withCommand)).toEqual(["+"]);
   expect(removed).toEqual(["a"]);
 });

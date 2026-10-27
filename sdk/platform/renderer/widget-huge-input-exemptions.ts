@@ -12,9 +12,6 @@ export interface HugeInputExemption {
 }
 export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
   ...[
-    "DataTable",
-    "Table",
-    "Tree",
     "ColumnBrowser",
     "IconGrid",
     "Repeater",

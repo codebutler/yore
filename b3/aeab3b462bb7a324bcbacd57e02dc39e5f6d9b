@@ -1,0 +1,19 @@
+shell/file-manager/folder-view.test.ts
+  s_8e3a4c3b309d8c::t_67bdf96ba6a66e 48,75-77,84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3aeab3b462bb7a324bcbacd57e02dc39e5f6d9b",
+  "prompts": {},
+  "sessions": {
+    "s_8e3a4c3b309d8c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e242-7082-b90a-e2cceab50744",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

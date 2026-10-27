@@ -23,10 +23,11 @@ for at most 50 ms. The ordinary port still carried every message in order.
 That mattered: a shared slot can outrun an earlier worker message, and
 applying it out of sequence would corrupt the shadow tree.
 
-My first safety ordering posted the ordinary message **before** filling the
-slot. It was too safe to be useful. In a warm browser run, the port arrived
-first on every click and the slot won zero times. Reversing those two lines
-let the slot win, but exposed a stricter problem: the patch objects contained
+My first safety ordering posted the ordinary message **before** encoding the
+slot. In a warm browser run, the port arrived first on every click and the
+slot won zero times. Preparing the bytes before the port send and publishing
+them as soon as `postMessage` succeeds preserves the failed-clone guarantee
+while the port task is still queued. The patch objects also contained
 explicit `undefined` fields. A normal `JSON.stringify` drops them. My
 validator rejected the batch and correctly fell back to the port. I then
 made a temporary diagnostic log read the wrong field name; the log itself
@@ -35,10 +36,10 @@ out. Removing that log and encoding `undefined` exactly restored the gesture.
 
 Then main moved. Patch compaction in #2058 made every Glyphs selection send
 a `dispose-many` list as a transferred `Float64Array`. The slot fell back to
-zero wins again. The fix was narrow: copy that disposal list into the slot
-before the original transfer detaches its buffer. Other typed buffers,
+zero wins again. The fix was narrow: encode that disposal list into independent
+bytes before the original transfer detaches its buffer. Other typed buffers,
 cycles, oversized batches and values the codec cannot preserve still use
-the ordinary port. A test detaches the source buffer after the slot write
+the ordinary port. A test detaches the source buffer after preparation
 and verifies that main reads the original IDs.
 
 I also tried replacing the one-millisecond priority poll with
@@ -47,14 +48,20 @@ p95 added latency were **+4.88 / +56.02 ms**, versus **+2.24 / +8.11 ms**
 for polling. The wait woke too late for this browser's task scheduling, so
 it stayed out of the patch.
 
-The final quiet-host comparison used adjacent worker/main Glyphs clicks,
+The first quiet-host comparison used adjacent worker/main Glyphs clicks,
 with the ordinary and slot arms interleaved in one visible Skia session.
 On ANGLE Metal, 100 pairs per arm went from **+39.44 / +55.87 ms** median/p95
 added latency to **+4.19 / +10.28 ms**; the slot won all 100 candidate
 clicks. On SwiftShader, 200 pairs per arm changed **+5.11 / +52.52 ms** to
-**+4.71 / +52.61 ms**. The fast path was a real Metal improvement and
-effectively neutral on SwiftShader. Neither met Glyphs' **≤1.5 / ≤4 ms**
-budget, so Glyphs remains worker opt-in.
+**+4.71 / +52.61 ms**. Those were **semantic-update** measurements. Review
+caught that the 12 ms presentation hold still waited for the port
+acknowledgment, so the earlier selected-value gain did not establish when
+the changed pixels reached Skia. The worker now labels its final input
+flush; main releases the hold after applying that batch. A gap on the port
+buffers later messages, a stale slot is retired, and worker close drops its
+slot. The next paired probe also measures the first completed Skia frame
+containing the update and runs a priority-only arm to isolate the effect of
+`scheduler.postTask`.
 
 The remaining tail is no longer a single transport bottleneck. Metal's
 ordinary message often waited about 30–35 ms to reach main; the slot brought

@@ -1908,6 +1908,10 @@ The temporary control app, per-click stage probe and A/B switches are on
 [`experiment/worker-patch-pump-ab` at `9dba69d28`](https://github.com/codebutler/pc/commit/9dba69d28).
 The 12 quiet-host batches, their loads and paired samples are preserved at
 [`32b98ec6c`](https://github.com/codebutler/pc/blob/32b98ec6c/measurements/2026-10-27-worker-patch-pump.json).
+Those loads (4.84–8.58 on 10 cores) still reflect substantial host activity,
+and this first probe sampled only before each batch. Its absolute Metal
+baseline should not be compared with another session as if load were held
+fixed. The within-session paired arm comparison is the supported result.
 
 | Backend | Pairs per arm | Loads before batches | Ordinary added p50 / p95 | Slot added p50 / p95 | Slot wins | Combined wall, main long tasks, worst heartbeat |
 | --- | ---: | --- | ---: | ---: | ---: | --- |

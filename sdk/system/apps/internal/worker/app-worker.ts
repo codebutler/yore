@@ -81,7 +81,10 @@ const post = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]): nu
       ? { ...traced, inputRound: currentInputRound.seq }
       : traced;
   const ringWindow = full.kind === "patches" ? full.window : null;
-  const ring = ringWindow !== null && currentInputRound ? patchRings.get(ringWindow) : null;
+  const ring =
+    ringWindow !== null && currentInputRound?.window === ringWindow
+      ? patchRings.get(ringWindow)
+      : null;
   if (ring && patchRingClosed(ring) && ringWindow !== null) patchRings.delete(ringWindow);
   const encoded =
     ring && !patchRingClosed(ring)

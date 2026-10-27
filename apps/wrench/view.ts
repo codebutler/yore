@@ -2039,7 +2039,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // titlebar selects the form.
     // The title is drawn as a real window of this look draws it (its palette
     // chevron included), and the form's toolbar is drawn in its slot, from the
-    // form's default arrangement. A press on the strip opens the Customize
+    // form's default arrangement (a wallpaper's never shows, so it is not). A press on the strip opens the Customize
     // sheet over the form's model, as Form Toolbar… does.
     if (!isSurface)
       stage
@@ -2054,10 +2054,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   (entry) => entry.startup === formId && entry.category === "wallpaper",
                 )
               : info.app.kind === "wallpaper" && info.startup === formId;
+            // A wallpaper runs on the desktop with no frame and no toolbar
+            // strip (its commands sit on an unshown host): draw neither.
             return {
               ...formFrameLook(doc.form),
-              toolbar: previewToolbar(doc),
-              ...(wallpaper ? { border: "none" as const } : {}),
+              ...(wallpaper ? { border: "none" as const } : { toolbar: previewToolbar(doc) }),
               ...(documentConfig?.form === formId
                 ? {
                     document: true,

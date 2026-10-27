@@ -1609,3 +1609,27 @@ test("the explorer's right-click rows for Add and Project Preferences are the co
   expect(s.project.modules.get().length).toBe(before + 1);
   s.view.dispose();
 });
+
+test("the designer draws a form's toolbar strip, but not a wallpaper's", () => {
+  const s = setup();
+  const id = s.store.addCommand(null, 0)!;
+  s.store.setCommandProp(id, "text", "Frobnicate");
+  s.store.setCommandProp(id, "icon", "zap");
+  const name = s.store.commands.get().find((c) => c.id === id)!.name;
+  s.store.setToolbar({ entries: [name], labels: "icons" });
+  const strip = () =>
+    descendants(frameOf(s)).filter(
+      (node) => node.kind === "button" && node.state.semantics.label === "Frobnicate",
+    );
+  expect(strip()).toHaveLength(1);
+  s.project.setInfo({
+    app: {
+      ...s.project.project.get().project.app,
+      entries: [
+        { id: "wall", label: "Wall", kind: "wallpaper", category: "wallpaper", startup: "f_1" },
+      ],
+    },
+  });
+  expect(strip()).toHaveLength(0);
+  s.view.dispose();
+});

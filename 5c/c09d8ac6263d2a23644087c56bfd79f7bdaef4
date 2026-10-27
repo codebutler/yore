@@ -1,0 +1,47 @@
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_ba9eebc1570211 19,452-454,467-534,536-543,545
+  s_bc36baa8c3f452::t_7cdd511dc6da4e 420,438-451
+  s_bc36baa8c3f452::t_7bf5e3cea5dee1 22,535
+  s_bc36baa8c3f452::t_15d38744cee377 14,82-86,105
+  s_bc36baa8c3f452::t_8da7154aaabede 455-466
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_263506bb65a954 105-106
+sdk/system/apps/internal/app-runtime.ts
+  s_bc36baa8c3f452::t_d2fce17b247cca 693-695,787
+docs/superpowers/specs/2026-10-26-native-apps-in-workers-design.md
+  s_bc36baa8c3f452::t_e9290736472dc3 341-353,727-730,976-993
+sdk/system/apps/internal/app-registry-types.ts
+  s_bc36baa8c3f452::t_d2fce17b247cca 166-168
+sdk/gui/internal/app-worker-sync-read.ts
+  s_bc36baa8c3f452::t_dbe80add18105f 1-45
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_1e49bb68e819f0 31-34,127-136
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_4f8ff72b657098 37,610-623,625-628,639-640
+  s_bc36baa8c3f452::t_cd1b9b9787b8bf 496-502
+  s_bc36baa8c3f452::t_744de0eea787d0 245,522,545,563,568,573
+sdk/gui/internal/remote-root.ts
+  s_bc36baa8c3f452::t_f5dcacd72c35a1 435-439
+  s_bc36baa8c3f452::t_263506bb65a954 70-73,100,122
+  s_bc36baa8c3f452::t_c72d135b4f0959 6-7
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_d67cacd8b21668 34,477-483,485
+apps/glyphs/manifest.ts
+  s_bc36baa8c3f452::t_d2fce17b247cca 13-14,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5cc09d8ac6263d2a23644087c56bfd79f7bdaef4",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

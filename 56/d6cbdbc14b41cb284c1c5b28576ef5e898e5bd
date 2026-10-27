@@ -1,0 +1,67 @@
+sdk/gui/internal/widgets/sidebar.test.ts
+  s_8e3a4c3b309d8c::t_37527e834e123c 79-86
+  s_8e3a4c3b309d8c::t_6d55f0f70356b7 76-78,87-97
+sdk/gui/internal/widgets/repeater.ts
+  s_8e3a4c3b309d8c::t_590408f1457463 238-253,255-256,258-265
+  s_8e3a4c3b309d8c::t_826135d35d11d7 25-30,75,237
+  s_8e3a4c3b309d8c::t_f4a0665ee72fe0 444
+scripts/e2e/fixtures/filer-100k-probe.mjs
+  s_8e3a4c3b309d8c::t_8bd9df22212b77 152,154,159-161,173
+  s_8e3a4c3b309d8c::t_500354a42d6ad0 132-142,150-151,153,155-158,162-165,167,169-171,174-177,180-184,191-193,195-196
+  s_8e3a4c3b309d8c::t_2c15bf006a70af 143
+  s_8e3a4c3b309d8c::t_446a35b08988b2 168,172
+  s_8e3a4c3b309d8c::t_c50c20d7213784 166,178-179,194
+  s_8e3a4c3b309d8c::t_77ab0a6095a978 144-149,185-190
+sdk/gui/internal/widgets/sidebar.ts
+  s_8e3a4c3b309d8c::t_655526de99352f 323
+sdk/wren/gen/not-generated.ts
+  s_8e3a4c3b309d8c::t_f4a0665ee72fe0 53-72
+shell/file-manager/folder-view.ts
+  s_8e3a4c3b309d8c::t_37527e834e123c 45-49,523-527,532-537
+  s_8e3a4c3b309d8c::t_f8098141e366c0 50,490,505-506,510-511,519-522,529-531,539-545
+sdk/wren/gen/not-generated.test.ts
+  s_8e3a4c3b309d8c::t_ab68ce7cd60743 4-5,22-25
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_8e3a4c3b309d8c::t_c2d067d0ac9b91 164,178
+  s_8e3a4c3b309d8c::t_e7a8d2a1282e03 193-215
+  s_8e3a4c3b309d8c::t_37527e834e123c 172-177,179
+  s_8e3a4c3b309d8c::t_9154c666022c3b 151-163,165-171,180-192
+sdk/gui/internal/widgets/repeater.test.ts
+  s_8e3a4c3b309d8c::t_c2d067d0ac9b91 163,175
+  s_8e3a4c3b309d8c::t_d89e0985d4b5d8 149-162,164-168,177-183
+  s_8e3a4c3b309d8c::t_37527e834e123c 169-174,176
+blog/2026-10-27-only-build-the-files-in-view.md
+  s_8e3a4c3b309d8c::t_36584e2b804e14 20-23,28
+  s_8e3a4c3b309d8c::t_c70117ad2ea02e 30-32
+  s_8e3a4c3b309d8c::t_c082519a0074d0 29
+sdk/gui/internal/widgets/icon-grid.ts
+  s_8e3a4c3b309d8c::t_05bd826f7ec8d0 209,414,417,468-478,480,483-488,491-496,507-513,582-584,586-594
+  s_8e3a4c3b309d8c::t_a07d8af5a27e08 147-152,205,413,466-467
+  s_8e3a4c3b309d8c::t_f4a0665ee72fe0 341,575,580
+  s_8e3a4c3b309d8c::t_318574bee98efb 457
+  s_8e3a4c3b309d8c::t_39429620dc5bc1 267-272
+shell/file-manager/folder-view.test.ts
+  s_8e3a4c3b309d8c::t_8bc90a315670f6 4,85
+  s_8e3a4c3b309d8c::t_b5454beb0a0d50 2-3,5,7,14-30,35-43,45-49,64-65,74-76,78-84,86-88
+  s_8e3a4c3b309d8c::t_37527e834e123c 31-34,50-63,66-71,73
+  s_8e3a4c3b309d8c::t_c6a933d1de583d 44,72,77
+  s_8e3a4c3b309d8c::t_e3195a9de4d65b 89
+sdk/system/sync/internal/status.ts
+  s_8e3a4c3b309d8c::t_3132533e200e22 86-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "56d6cbdbc14b41cb284c1c5b28576ef5e898e5bd",
+  "prompts": {},
+  "sessions": {
+    "s_8e3a4c3b309d8c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e242-7082-b90a-e2cceab50744",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

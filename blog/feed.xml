@@ -17,7 +17,7 @@
     <category term="workers"/>
     <category term="glyphs"/>
     <category term="protocol"/>
-    <summary>Glyphs ran its filter in a worker, but one keystroke still copied the surviving grid and retired thousands of shadow nodes on the desktop thread. Compact references and bulk disposal removed that patch stall while keeping the window&#39;s presentation hold.</summary>
+    <summary>Glyphs ran its filter in a worker, but one keystroke still copied the surviving grid and retired thousands of shadow nodes on the desktop thread. Compact references and bulk disposal removed that patch stall; a later clear-path pass removed a hidden scroll layout read and a quadratic sibling reorder.</summary>
     <link rel="related" href="paseo://agent/25fe6f85-38a9-42f3-a712-b2da1b3d6cdc" title="Session"/>
     <content type="text/markdown" src="2026-10-27-the-shadow-that-copied-every-tile.md"/>
   </entry>

@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { Y } from "../../vendor/yjs/yjs.mjs";
 import { bindProjectSync } from "./collab-sync.ts";
-import { formTypes, readProject, writeProject } from "./collab-model.ts";
+import { formTypes, readProject, uniqueNames, writeProject } from "./collab-model.ts";
 import {
   addForm,
   addTest,
@@ -528,7 +528,7 @@ describe("Wrench collaboration — the model", () => {
   });
 });
 
-describe("Wrench collaboration — menus (F6)", () => {
+describe("Wrench collaboration — commands, toolbar, title list, popups", () => {
   const menu = (s: WrenchStore, name: string) => s.doc.get().commands.find((m) => m.name === name)!;
   /** File ▸ New, Open; View. */
   function fileMenu(s: WrenchStore) {
@@ -543,7 +543,7 @@ describe("Wrench collaboration — menus (F6)", () => {
     return file;
   }
 
-  test("a menu built on one peer arrives on the other, submenus included", () => {
+  test("a command tree built on one peer arrives on the other, submenus included", () => {
     const { host, peer } = session();
     fileMenu(form(host));
     expect(
@@ -598,6 +598,162 @@ describe("Wrench collaboration — menus (F6)", () => {
       .commands.map((m) => m.name);
     expect(new Set(names).size).toBe(2);
     converged(host, peer);
+  });
+
+  test("two peers each adding a command at once both keep theirs", () => {
+    const { host, peer, net } = session();
+    net.offline();
+    const a = form(host).addCommand(null, 0)!;
+    form(host).setCommandProp(a, "text", "Alpha");
+    const b = form(peer).addCommand(null, 0)!;
+    form(peer).setCommandProp(b, "text", "Beta");
+    net.online();
+    for (const s of [form(host), form(peer)])
+      expect(
+        s.doc
+          .get()
+          .commands.map((m) => m.text)
+          .sort(),
+      ).toEqual(["Alpha", "Beta"]);
+    converged(host, peer);
+  });
+
+  test("the title list, toolbar and popups reach the other peer and a fresh reader", () => {
+    const { host, peer, hostDoc } = session();
+    const f = form(host);
+    for (const text of ["Save", "Open"]) f.setCommandProp(f.addCommand(null, 9)!, "text", text);
+    expect(f.setTitleCommands(["save", "separator", "open"])).toBe(true);
+    expect(f.setToolbar({ entries: ["open", "space", "save"], labels: "icons-and-text" })).toBe(
+      true,
+    );
+    const pop = f.addPopup()!;
+    expect(f.setPopupItems(pop, ["save", "separator", "open"])).toBe(true);
+    const there = form(peer).doc.get();
+    expect(there.titleCommands).toEqual(["save", "separator", "open"]);
+    expect(there.toolbar).toEqual({ entries: ["open", "space", "save"], labels: "icons-and-text" });
+    expect(there.popups.map((p) => p.items)).toEqual([["save", "separator", "open"]]);
+    // A peer joining later reads the same from the Y.Doc alone.
+    const doc = readProject(hostDoc)!.forms[0]!.doc;
+    expect(doc.toolbar).toEqual(there.toolbar);
+    expect(doc.popups).toEqual(there.popups);
+    expect(doc.titleCommands).toEqual(there.titleCommands);
+    converged(host, peer);
+  });
+
+  test("a toolbar edit while the other peer renames the command converges with the new name", () => {
+    const { host, peer, net } = session();
+    const f = form(host);
+    for (const text of ["Save", "Open"]) f.setCommandProp(f.addCommand(null, 9)!, "text", text);
+    f.setToolbar({ entries: ["save", "open"], labels: "icons" });
+    f.setTitleCommands(["save"]);
+    const popup = f.addPopup()!;
+    f.setPopupItems(popup, ["save"]);
+    net.offline();
+    // The peer renames Save; the host reorders the toolbar around it and
+    // edits the title list and the popup.
+    form(peer).setCommandProp(menu(form(peer), "save").id, "name", "store");
+    f.setToolbar({ entries: ["open", "space", "save"], labels: "icons" });
+    f.setTitleCommands(["open", "save"]);
+    f.setPopupItems(popup, ["open", "save"]);
+    net.online();
+    for (const s of [form(host), form(peer)]) {
+      const d = s.doc.get();
+      expect(d.commands.map((m) => m.name)).toEqual(["store", "open"]);
+      expect(d.toolbar.entries).toEqual(["open", "space", "store"]);
+      expect(d.titleCommands).toEqual(["open", "store"]);
+      expect(d.popups[0]!.items).toEqual(["open", "store"]);
+    }
+    converged(host, peer);
+  });
+
+  test("a command deleted by one peer leaves no dangling reference on the other", () => {
+    const { host, peer, net } = session();
+    const f = form(host);
+    for (const text of ["Save", "Open"]) f.setCommandProp(f.addCommand(null, 9)!, "text", text);
+    f.setToolbar({ entries: ["save", "open"], labels: "icons" });
+    net.offline();
+    form(peer).deleteCommands([menu(form(peer), "save").id]);
+    f.setToolbar({ entries: ["open", "save"], labels: "icons" });
+    net.online();
+    for (const s of [form(host), form(peer)]) expect(s.doc.get().toolbar.entries).toEqual(["open"]);
+    converged(host, peer);
+  });
+
+  test("two clashing commands keep their own toolbar entries when the host renames one", () => {
+    const { host, peer, net } = session();
+    net.offline();
+    const a = form(host).addCommand(null, 0)!;
+    form(host).setToolbar({ entries: ["newCommand"], labels: "icons" });
+    const b = form(peer).addCommand(null, 0)!;
+    form(peer).setToolbar({ entries: ["newCommand"], labels: "icons" });
+    net.online();
+    const lower = a < b ? a : b;
+    for (const s of [form(host), form(peer)]) {
+      const d = s.doc.get();
+      expect(d.commands.find((m) => m.id === lower)!.name).toBe("newCommand");
+      expect(d.toolbar.entries.slice().sort()).toEqual(["newCommand", "newCommand1"]);
+      // Each entry still points at the command it was added for.
+      const higher = d.commands.find((m) => m.id !== lower)!;
+      expect(higher.name).toBe("newCommand1");
+    }
+    converged(host, peer);
+  });
+
+  test("uniqueNames on a one-step merge renames a clashing command's references with it", () => {
+    // Both peers added "newCommand" and put it in their toolbar, title list
+    // and a popup; the merge arrives as ONE update, so no read ever sees the
+    // commands apart from the references.
+    const store = createProjectStore(blankProject());
+    const base = store.snapshot();
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    writeProject(a, null, base);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    const withCommand = (id: string): ProjectDoc => ({
+      ...base,
+      forms: base.forms.map((f) => ({
+        id: f.id,
+        doc: {
+          ...f.doc,
+          commands: [
+            {
+              id,
+              name: "newCommand",
+              text: "New Command",
+              icon: null,
+              group: "",
+              shortcut: null,
+              toggle: false,
+              checked: false,
+              enabled: true,
+              handler: null,
+            },
+          ],
+          titleCommands: ["newCommand"],
+          toolbar: { entries: ["newCommand"], labels: "icons" as const },
+          popups: [{ id: `p_${id}`, name: `popup_${id}`, items: ["newCommand"] }],
+        },
+      })),
+    });
+    writeProject(a, base, withCommand("m_a"));
+    writeProject(b, base, withCommand("m_b"));
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    const merged = readProject(a)!;
+    const fixed = uniqueNames(merged, a);
+    const d = fixed.forms[0]!.doc;
+    const nameOf = (id: string) => d.commands.find((m) => m.id === id)!.name;
+    expect(nameOf("m_a")).toBe("newCommand");
+    expect(nameOf("m_b")).toBe("newCommand1");
+    expect(d.titleCommands.slice().sort()).toEqual(["newCommand", "newCommand1"]);
+    expect(d.toolbar.entries.slice().sort()).toEqual(["newCommand", "newCommand1"]);
+    // Each popup lists the command that was added next to it.
+    const items = (pid: string) => d.popups.find((q) => q.id === pid)!.items;
+    expect(items("p_m_a")).toEqual(["newCommand"]);
+    expect(items("p_m_b")).toEqual(["newCommand1"]);
+    // Written back, the stored references still point at the same commands.
+    writeProject(a, merged, fixed);
+    expect(readProject(a)!.forms[0]!.doc.toolbar).toEqual(d.toolbar);
+    expect(readProject(a)!.forms[0]!.doc.popups).toEqual(d.popups);
   });
 
   test("a menu edit is this peer's undo step", () => {

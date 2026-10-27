@@ -12,10 +12,19 @@
 //                  controls: Y.Map   control id → Y.Map (one key per field;
 //                                    props as "props:<key>")
 //                  order:    Y.Array control ids, the z-order
-//                  menus:    Y.Map   menu item id → Y.Map (one key per
+//                  commands: Y.Map   command id → Y.Map (one key per
 //                                    field; `parent` names its submenu's
 //                                    owner, as a control's names its container)
-//                  menuOrder: Y.Array menu item ids, siblings' order
+//                  commandOrder: Y.Array command ids, siblings' order
+//                  titleCommands: Y.Array the title list's entries
+//                  toolbar:  Y.Map   { entries: Y.Array, labels }
+//                  popups:   Y.Map   popup id → Y.Map { name, items: Y.Array }
+//                  popupOrder: Y.Array popup ids
+//                  (The title list, toolbar and popup items refer to commands
+//                  BY ID — `id:<commandId>` — so a rename on one peer never
+//                  races a reference another peer adds; separators and the
+//                  toolbar's fillers are stored as written, and a name no
+//                  command has is kept as written too.)
 //                  code:     Y.Text  the form's Wren module }
 //   moduleOrder Y.Array  module ids
 //   modules     Y.Map    module id → Y.Map { name, code: Y.Text }
@@ -36,7 +45,7 @@
 // The SAME field changed by two peers at once is last-writer-wins (Yjs picks
 // one deterministically, every peer agrees). Code is character-merged text.
 //
-// Controls, the form's spec and menu items are stored as their FILE records
+// Controls, the form's spec and commands are stored as their FILE records
 // (form-model's controlRecord / formSpecRecord / commandRecord), which hold only
 // what differs from the defaults: a value set back to its default deletes its
 // key, and an absent key reads as the default. One trade-off follows: a
@@ -65,6 +74,7 @@ import {
   absoluteRect,
   controlRecord,
   formCodeMembers,
+  DEFAULT_FORM_TOOLBAR,
   formSpecRecord,
   commandRecord,
   parseFormRecord,
@@ -151,9 +161,17 @@ export interface FormTypes {
   /** The component tray (F16): item id → Y.Map (one key per field). */
   readonly tray: Y.Map<Field>;
   readonly trayOrder: Y.Array<string>;
-  /** The titlebar menu (F6). */
-  readonly menus: Y.Map<Field>;
-  readonly menuOrder: Y.Array<string>;
+  /** The form's commands (Plan 4). */
+  readonly commands: Y.Map<Field>;
+  readonly commandOrder: Y.Array<string>;
+  /** The title list: command references (see REF_PREFIX). */
+  readonly titleCommands: Y.Array<string>;
+  /** The toolbar: `entries` (command references) and `labels`. */
+  readonly toolbar: Y.Map<unknown>;
+  readonly toolbarEntries: Y.Array<string>;
+  /** Designed popup menus: id → { name, items }. */
+  readonly popups: Y.Map<Field>;
+  readonly popupOrder: Y.Array<string>;
 }
 
 export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
@@ -163,8 +181,13 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
   const controls = fy.get("controls");
   const order = fy.get("order");
   const code = fy.get("code");
-  const menus = fy.get("menus");
-  const menuOrder = fy.get("menuOrder");
+  const commands = fy.get("commands");
+  const commandOrder = fy.get("commandOrder");
+  const titleCommands = fy.get("titleCommands");
+  const toolbar = fy.get("toolbar");
+  const toolbarEntries = toolbar instanceof Y.Map ? toolbar.get("entries") : undefined;
+  const popups = fy.get("popups");
+  const popupOrder = fy.get("popupOrder");
   const tray = fy.get("tray");
   const trayOrder = fy.get("trayOrder");
   if (
@@ -172,8 +195,13 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
     !(controls instanceof Y.Map) ||
     !(order instanceof Y.Array) ||
     !(code instanceof Y.Text) ||
-    !(menus instanceof Y.Map) ||
-    !(menuOrder instanceof Y.Array) ||
+    !(commands instanceof Y.Map) ||
+    !(commandOrder instanceof Y.Array) ||
+    !(titleCommands instanceof Y.Array) ||
+    !(toolbar instanceof Y.Map) ||
+    !(toolbarEntries instanceof Y.Array) ||
+    !(popups instanceof Y.Map) ||
+    !(popupOrder instanceof Y.Array) ||
     !(tray instanceof Y.Map) ||
     !(trayOrder instanceof Y.Array)
   )
@@ -183,8 +211,13 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
     controls: controls as Y.Map<Field>,
     order: order as Y.Array<string>,
     code,
-    menus: menus as Y.Map<Field>,
-    menuOrder: menuOrder as Y.Array<string>,
+    commands: commands as Y.Map<Field>,
+    commandOrder: commandOrder as Y.Array<string>,
+    titleCommands: titleCommands as Y.Array<string>,
+    toolbar,
+    toolbarEntries: toolbarEntries as Y.Array<string>,
+    popups: popups as Y.Map<Field>,
+    popupOrder: popupOrder as Y.Array<string>,
     tray: tray as Y.Map<Field>,
     trayOrder: trayOrder as Y.Array<string>,
   };
@@ -192,7 +225,20 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
 
 /** Every type a form's undo manager watches. */
 export function formScope(t: FormTypes): ConstructorParameters<typeof Y.UndoManager>[0] {
-  return [t.spec, t.controls, t.order, t.code, t.menus, t.menuOrder, t.tray, t.trayOrder];
+  return [
+    t.spec,
+    t.controls,
+    t.order,
+    t.code,
+    t.commands,
+    t.commandOrder,
+    t.titleCommands,
+    t.toolbar,
+    t.popups,
+    t.popupOrder,
+    t.tray,
+    t.trayOrder,
+  ];
 }
 
 /** A form's, module's or test file's code text (the code editor binds to it). */
@@ -343,17 +389,99 @@ function newForm(forms: Y.Map<Field>, id: string): Field {
   fy.set("spec", new Y.Map());
   fy.set("controls", new Y.Map());
   fy.set("order", new Y.Array<string>());
-  fy.set("menus", new Y.Map());
-  fy.set("menuOrder", new Y.Array<string>());
+  fy.set("commands", new Y.Map());
+  fy.set("commandOrder", new Y.Array<string>());
+  fy.set("titleCommands", new Y.Array<string>());
+  const toolbar = new Y.Map<unknown>();
+  fy.set("toolbar", toolbar);
+  toolbar.set("entries", new Y.Array<string>());
+  toolbar.set("labels", DEFAULT_FORM_TOOLBAR.labels);
+  fy.set("popups", new Y.Map());
+  fy.set("popupOrder", new Y.Array<string>());
   fy.set("code", new Y.Text());
   fy.set("tray", new Y.Map());
   fy.set("trayOrder", new Y.Array<string>());
   return fy;
 }
 
-/** A menu item as it is stored: its file record (parent included). */
-function menuFields(m: CommandSpec): object {
+/** A command as it is stored: its file record (parent included). */
+function commandFields(m: CommandSpec): object {
   return commandRecord(m);
+}
+
+// ── References ──────────────────────────────────────────────────────────────
+// The title list, toolbar and popups name commands. Stored by name, a rename
+// on one peer would race another peer's concurrent edit of the same list (an
+// entry it moved keeps the old name). Stored by id it cannot: the name is
+// looked up on read and written back by the command it belongs to.
+
+/** What marks a stored entry as a command's id rather than a literal. */
+const REF_PREFIX = "id:";
+
+/** One stored entry as the document reads it: its text, and the command it
+ *  refers to (null for a separator, a filler or a name no command has). */
+interface Ref {
+  readonly name: string;
+  readonly id: string | null;
+}
+
+/** Entries as stored: a command's name becomes `id:<id>` (the lowest id when
+ *  a clash briefly gives two commands one name); anything else stays. */
+function encodeRefs(names: readonly string[], commands: readonly CommandSpec[]): string[] {
+  const byName = new Map<string, string>();
+  for (const c of [...commands].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)))
+    if (!byName.has(c.name)) byName.set(c.name, c.id);
+  return names.map((n) => {
+    const id = byName.get(n);
+    return id === undefined ? n : REF_PREFIX + id;
+  });
+}
+
+/** Stored entries as the document reads them; an id no command has is gone. */
+function decodeRefs(stored: readonly string[], names: ReadonlyMap<string, string>): Ref[] {
+  const out: Ref[] = [];
+  for (const raw of stored) {
+    if (!raw.startsWith(REF_PREFIX)) {
+      out.push({ name: raw, id: null });
+      continue;
+    }
+    const id = raw.slice(REF_PREFIX.length);
+    const name = names.get(id);
+    if (name !== undefined) out.push({ name, id });
+  }
+  return out;
+}
+
+/** command id → name, as stored (what the parser will read). */
+function commandNames(t: FormTypes): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [id, cy] of t.commands) {
+    const name = cy.get("name");
+    if (typeof name === "string") out.set(id, name);
+  }
+  return out;
+}
+
+/** A form's references with the commands they point at, in the order the
+ *  document reads them. */
+interface FormRefs {
+  readonly titleCommands: readonly Ref[];
+  readonly toolbar: readonly Ref[];
+  readonly popups: ReadonlyMap<string, readonly Ref[]>;
+}
+
+function readRefs(t: FormTypes): FormRefs {
+  const names = commandNames(t);
+  const popups = new Map<string, readonly Ref[]>();
+  for (const [pid, py] of t.popups) {
+    const items = py.get("items");
+    popups.set(pid, items instanceof Y.Array ? decodeRefs(items.toArray(), names) : []);
+  }
+  return {
+    titleCommands: decodeRefs(t.titleCommands.toArray(), names),
+    toolbar: decodeRefs(t.toolbarEntries.toArray(), names),
+    popups,
+  };
 }
 
 function writeForm(
@@ -386,23 +514,53 @@ function writeForm(
       );
   }
   if (!prev || prev.commands !== next.commands) {
-    const { menus, menuOrder } = t;
+    const { commands, commandOrder } = t;
     const before = new Map((prev?.commands ?? []).map((m) => [m.id, m]));
     for (const m of next.commands) {
       const was = before.get(m.id);
-      let my = menus.get(m.id);
+      let my = commands.get(m.id);
       if (!my) {
         my = new Y.Map<unknown>();
-        menus.set(m.id, my);
-        writeRecord(my, undefined, menuFields(m));
-      } else if (was !== m) writeRecord(my, was ? menuFields(was) : undefined, menuFields(m));
+        commands.set(m.id, my);
+        writeRecord(my, undefined, commandFields(m));
+      } else if (was !== m) writeRecord(my, was ? commandFields(was) : undefined, commandFields(m));
       before.delete(m.id);
     }
-    for (const gone of before.keys()) menus.delete(gone);
+    for (const gone of before.keys()) commands.delete(gone);
     if (!prev || !sameIds(prev.commands, next.commands))
       writeOrder(
-        menuOrder,
+        commandOrder,
         next.commands.map((m) => m.id),
+      );
+  }
+  if (!prev || prev.titleCommands !== next.titleCommands)
+    writeOrder(t.titleCommands, encodeRefs(next.titleCommands, next.commands));
+  if (!prev || prev.toolbar !== next.toolbar) {
+    writeOrder(t.toolbarEntries, encodeRefs(next.toolbar.entries, next.commands));
+    if (t.toolbar.get("labels") !== next.toolbar.labels)
+      t.toolbar.set("labels", next.toolbar.labels);
+  }
+  if (!prev || prev.popups !== next.popups) {
+    const before = new Map((prev?.popups ?? []).map((p) => [p.id, p]));
+    for (const p of next.popups) {
+      const was = before.get(p.id);
+      let py = t.popups.get(p.id);
+      if (!py) {
+        py = new Y.Map<unknown>();
+        t.popups.set(p.id, py);
+        py.set("name", p.name);
+        py.set("items", new Y.Array<string>());
+      } else if (was !== p && py.get("name") !== p.name) py.set("name", p.name);
+      const items = py.get("items");
+      if (items instanceof Y.Array && (!was || was.items !== p.items))
+        writeOrder(items as Y.Array<string>, encodeRefs(p.items, next.commands));
+      before.delete(p.id);
+    }
+    for (const gone of before.keys()) t.popups.delete(gone);
+    if (!prev || !sameIds(prev.popups, next.popups))
+      writeOrder(
+        t.popupOrder,
+        next.popups.map((p) => p.id),
       );
   }
   if (!prev || prev.tray !== next.tray) {
@@ -592,15 +750,32 @@ function readForm(ydoc: Y.Doc, id: string, userControl = false): FormDoc | null 
   const t = formTypes(ydoc, id);
   if (!t) return null;
   const ids = orderedIds(t.order, [...t.controls.keys()]);
-  const menus = t.menus;
-  const menuIds = orderedIds(t.menuOrder, [...menus.keys()]);
+  const commandIds = orderedIds(t.commandOrder, [...t.commands.keys()]);
+  const refs = readRefs(t);
+  const popupIds = orderedIds(t.popupOrder, [...t.popups.keys()]);
   const trayIds = orderedIds(t.trayOrder, [...t.tray.keys()]);
   return parseFormRecord(
     {
       form: unflatten(t.spec),
       controls: ids.map((cid) => readControl(cid, t.controls.get(cid)!)),
       ...(trayIds.length ? { tray: trayIds.map((tid) => readControl(tid, t.tray.get(tid)!)) } : {}),
-      commands: menuIds.map((mid) => readControl(mid, menus.get(mid)!)),
+      commands: commandIds.map((cid) => readControl(cid, t.commands.get(cid)!)),
+      ...(refs.titleCommands.length
+        ? { titleCommands: refs.titleCommands.map((r) => r.name) }
+        : {}),
+      toolbar: {
+        entries: refs.toolbar.map((r) => r.name),
+        labels: t.toolbar.get("labels") ?? DEFAULT_FORM_TOOLBAR.labels,
+      },
+      ...(popupIds.length
+        ? {
+            popups: popupIds.map((pid) => ({
+              id: pid,
+              name: t.popups.get(pid)!.get("name"),
+              items: (refs.popups.get(pid) ?? []).map((r) => r.name),
+            })),
+          }
+        : {}),
       code: t.code.toString(),
     },
     `forms[${id}].`,
@@ -790,13 +965,20 @@ export function rescueOrphans(before: ProjectDoc, after: ProjectDoc): ProjectDoc
  * Two peers each added a control at once and both took the next free name
  * (`button3`). The host — the one writer every session has — keeps the name
  * on the lower id and gives each other one the next free name. Controls and
- * menu items clash only on their own form (M2: they are the form's getters;
- * two peers may add `button1` to different forms); forms and modules clash
+ * commands and popups clash only on their own form (M2: they are the form's
+ * getters; two peers may add `button1` to different forms); forms and modules clash
  * across the project (one Wren module's classes), and a form's or module's
  * class line follows. A control's handlers are left alone: both controls'
  * would be `button3_…`, and nothing says which is whose.
+ *
+ * The title list, toolbar and popups refer to commands by NAME in the
+ * document, so two commands named alike are indistinguishable there. Given
+ * the shared document (`ydoc`), the references are read back with the ids
+ * they are stored under, and a renamed command's entries are renamed with it
+ * — each entry keeps the command it was added for. Without it (or when the
+ * lists no longer line up) the references are left as they are.
  */
-export function uniqueNames(p: ProjectDoc): ProjectDoc {
+export function uniqueNames(p: ProjectDoc, ydoc?: Y.Doc): ProjectDoc {
   type Owner = { id: string };
   const renamed = new Map<string, string>(); // owner id → new name
   /** Rename every owner of a clashing name but the lowest id. */
@@ -830,11 +1012,16 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
       [
         ...f.doc.controls.map((c) => ({ id: c.id, name: c.name })),
         ...f.doc.commands.map((m) => ({ id: m.id, name: m.name })),
+        ...f.doc.popups.map((q) => ({ id: q.id, name: q.name })),
       ],
       (name) => !members.has(name),
     );
   }
   if (!renamed.size) return p;
+  const refsOf = (f: ProjectForm): FormRefs | null => {
+    const t = ydoc && formTypes(ydoc, f.id);
+    return t ? readRefs(t) : null;
+  };
   return {
     ...p,
     forms: p.forms.map((f) => {
@@ -847,10 +1034,29 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
         const name = renamed.get(m.id);
         return name ? { ...m, name } : m;
       });
+      const popups = f.doc.popups.map((q) => {
+        const name = renamed.get(q.id);
+        return name ? { ...q, name } : q;
+      });
+      const refs = commands.some((m, i) => m !== f.doc.commands[i]) ? refsOf(f) : null;
+      const follow = (names: readonly string[], list: readonly Ref[] | undefined) =>
+        refs && list ? followRenames(names, list, renamed) : names;
+      const titleCommands = follow(f.doc.titleCommands, refs?.titleCommands);
+      const toolbarEntries = follow(f.doc.toolbar.entries, refs?.toolbar);
+      const toolbar =
+        toolbarEntries === f.doc.toolbar.entries
+          ? f.doc.toolbar
+          : { ...f.doc.toolbar, entries: toolbarEntries };
+      const popupsFollowed = popups.map((q) => {
+        const items = follow(q.items, refs?.popups.get(q.id));
+        return items === q.items ? q : { ...q, items };
+      });
       const changed =
         formName !== undefined ||
         controls.some((c, i) => c !== f.doc.controls[i]) ||
-        commands.some((m, i) => m !== f.doc.commands[i]);
+        commands.some((m, i) => m !== f.doc.commands[i]) ||
+        popupsFollowed.some((q, i) => q !== f.doc.popups[i]) ||
+        titleCommands !== f.doc.titleCommands;
       if (!changed) return f;
       return {
         id: f.id,
@@ -859,6 +1065,9 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
           form: formName ? { ...f.doc.form, name: formName } : f.doc.form,
           controls,
           commands,
+          titleCommands,
+          toolbar,
+          popups: popupsFollowed,
           code: formName ? renameFormClass(f.doc.code, f.doc.form.name, formName) : f.doc.code,
         },
       };
@@ -872,6 +1081,25 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
       return name ? { ...t, name, code: renameFormClass(t.code, t.name, name) } : t;
     }),
   };
+}
+
+/** `names` with the entries of renamed commands read under their new
+ *  names; `names` itself when `refs` does not line up with it (the document
+ *  moved on) or nothing changes. */
+function followRenames(
+  names: readonly string[],
+  refs: readonly Ref[],
+  renamed: ReadonlyMap<string, string>,
+): readonly string[] {
+  if (refs.length !== names.length || refs.some((r, i) => r.name !== names[i])) return names;
+  let changed = false;
+  const out = names.map((n, i) => {
+    const to = refs[i]!.id === null ? undefined : renamed.get(refs[i]!.id!);
+    if (to === undefined) return n;
+    changed = true;
+    return to;
+  });
+  return changed ? out : names;
 }
 
 /** A new control's text is its name (button3) — every prop its descriptor
@@ -888,9 +1116,14 @@ function renameText(c: ControlSpec, name: string): ControlSpec["props"] {
  * Every repair this peer should write after `before` became `after` by
  * someone else's change. The host also keeps names unique.
  */
-export function repairMerge(before: ProjectDoc, after: ProjectDoc, host: boolean): ProjectDoc {
+export function repairMerge(
+  before: ProjectDoc,
+  after: ProjectDoc,
+  host: boolean,
+  ydoc?: Y.Doc,
+): ProjectDoc {
   let out = repairRenames(before, after);
   out = rescueOrphans(before, out);
-  if (host) out = uniqueNames(out);
+  if (host) out = uniqueNames(out, ydoc);
   return out;
 }

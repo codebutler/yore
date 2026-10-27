@@ -10,6 +10,8 @@ export interface TextMeasureScope {
   version(): unknown;
   active(): boolean;
   changed(): void;
+  /** A recovered raster also supplies exact dimensions to its owning layout. */
+  measured?(): void;
 }
 interface Entry {
   metrics: ParagraphMetrics;
@@ -48,6 +50,34 @@ export class SkiaDeferredMeasure {
     this.#defaultScope = { version: () => 0, active: () => !this.#disposed, changed };
   }
 
+  complete(request: TextMeasureRequest, metrics: ParagraphMetrics): boolean {
+    if (this.#disposed) return false;
+    const identity = request.styled?.state.text ?? request.text;
+    const context = JSON.stringify([request.style, request.styled?.state.ranges, request.wrap]);
+    const width = String(request.width);
+    this.#failures.delete(identity, context, width);
+    const existing = this.#cache.peek(identity, context, width);
+    if (existing?.exact) return false;
+    const entry = existing ?? {
+      identity,
+      context,
+      width,
+      owners: new Map<TextMeasureScope, unknown>(),
+      metrics,
+      exact: false,
+    };
+    textMeasureTrace("raster-measure-complete", {
+      length: request.text.length,
+      heightDelta: metrics.height - entry.metrics.height,
+    });
+    entry.metrics = Object.freeze(metrics);
+    entry.exact = true;
+    this.#cache.set(identity, context, width, entry);
+    for (const owner of this.#owners(entry)) owner.changed();
+    entry.owners.clear();
+    return true;
+  }
+
   measure(request: TextMeasureRequest, scope = this.#defaultScope): ParagraphMetrics {
     if (this.#disposed) throw new Error("Deferred text measurement is disposed");
     const { text, style, width, styled, wrap } = request;
@@ -60,7 +90,10 @@ export class SkiaDeferredMeasure {
       if (!hit.exact) hit.owners.set(scope, scope.version());
       return hit.metrics;
     }
-    const sample = text.slice(0, 256);
+    // Estimates must not cold-load fallback glyph paths for a binary/Unicode
+    // paragraph on the main thread. A same-length Latin proxy keeps styled
+    // offsets and hard breaks; the worker still measures the original text.
+    const sample = text.slice(0, 256).replace(/[^\x20-\x7e\t\n\r]/g, "x");
     const measured = this.sync({
       text: sample,
       style: style.vertical ? { ...style, vertical: false } : style,
@@ -165,6 +198,10 @@ export class SkiaDeferredMeasure {
   #prune(): void {
     for (let i = this.#queue.length - 1; i >= 0; i--) {
       const work = this.#queue[i];
+      if (work.entry.exact) {
+        this.#queue.splice(i, 1);
+        continue;
+      }
       if (this.#retained(work.entry) && this.#owners(work.entry).length) continue;
       this.#queue.splice(i, 1);
       this.#drop(work.entry);
@@ -201,7 +238,8 @@ export class SkiaDeferredMeasure {
           // Transport/initialization failures never become layout exceptions.
           // Remove the failed estimate; its next live measure may retry, at most
           // three times while this bounded retry history retains the identity.
-          if (this.#retained(next.entry)) this.#cache.delete(identity, context, width);
+          if (this.#retained(next.entry) && !next.entry.exact)
+            this.#cache.delete(identity, context, width);
           textMeasureTrace("failure", { length: identity.length, attempts, error: String(error) });
         },
       )

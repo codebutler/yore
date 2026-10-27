@@ -857,3 +857,106 @@ declared-keymap path) and `bindSelected` patches.
   on and its dump in the PR.
 - Every number with its environment and its control, per
   `.claude/rules/freeze-diagnosis.md`.
+
+## 13. What the first implementation changed (the Tips PR)
+
+The protocol and the migration landed as designed, with these findings:
+
+- **`manifest.worker` is the entry's URL, not `true`.** The worker imports
+  the app by URL, and a `module: () => import("./index.ts")` thunk's URL is
+  not recoverable at runtime without parsing the function's text. So the
+  manifest says `worker: new URL("./index.ts", import.meta.url).href`
+  (`apps/tips/manifest.ts`); `module` stays the main-thread entry the
+  dev-loop and the control (§ 8.5) use. The control switch is
+  `localStorage["yore.apps.workerApps"]="0"`.
+- **The content root's generation rides each `children` patch** (§ 3). The
+  semantic Window is the frame's child, so it is in no snapshot, yet every
+  route starts at it; a `children` patch now carries its parent's own
+  generation with its subtree's.
+- **A `children` snapshot never rewrites a node main already holds.** Every
+  state change has its own patch, so for a kept node the snapshot is only
+  its place in the list; this is what keeps main's accepted control state
+  (§ 4.5) from being put back by a reorder, with the revision stamp
+  refusing the one patch that could still be stale.
+- **Accepted control state is observed, not hooked.** The check controller
+  merges accepted values into the node directly (`#applyCheckValues`), not
+  through `updateControlFromRenderer`, so main diffs every control's state
+  against what the worker last heard when it relays a `change` or `input`
+  and posts the difference first. The `change` relay is registered on every
+  shadow window whether or not the worker declared it, which is what makes
+  the stream unconditional.
+- **The liveness probe runs for the worker's whole life**, not only while
+  the app has a window: the registry ends the worker with the record, so a
+  window-less app costs one ping per half budget until its sweep.
+- **A lifecycle RPC's value stays in the worker when it cannot cross.**
+  `toolkitApp.show()` resolves to the built view (closures included); the
+  reply then carries no result. The registry never read it.
+- **Reads (§ 4.4) are unanswered rather than mirrored** in this cut:
+  `measure` / `measure-layout` / `scroll-metrics` / `read-text-selection`
+  return `none` and trace under the debug flag; `read-frame` answers from
+  the frame mirror. No first target measures.
+- **HMR is the relaunch fallback** (§ 7.6's first cut without the two-worker
+  handoff): a worker app's edit quits it and launches a fresh worker from
+  the entry URL into a frame at the old one's place. Verified under `bun run
+  dev` once the Vite plugin's `APP_TABLE` regex was fixed to match the
+  frozen table (it had reached no entry for any app).
+- **Not Responding is the typed frame state** #1986 added (`notResponding`
+  on `WindowFrameProjectionState`), set on every window of the app by the
+  worker watchdog and rendered by the frame ("(Not Responding)" in the
+  title), with the window system's own `ResponsivenessPrompt` (Wait / Quit
+  App, non-modal, over the frontmost window). The two detectors do not
+  overlap in trigger — #1986's watches a window's main-thread budget, which
+  a spinning worker never touches — and where #1986 has already flagged the
+  window, this watchdog only sets the state, so one prompt shows. Quit App
+  is `killApp`: a hung program cannot answer onQuit.
+- **A retired worker is fenced** (§ 7.3). `maybeQuit` and the HMR fallback
+  sweep the record at once while the old worker's `onQuit` still runs; a
+  service call from it that acts by app id (`apps.*`, storage, content,
+  URLs) is refused once its generation is gone, so a late `killApp(appId)`
+  cannot end the replacement. Its files and windows were fenced by the
+  process context already. A load settles only after the worker's `created`
+  handshake, so published intent methods exist when `loadAppModule` returns.
+- **Not Responding prompts on every budget the stall outlasts**, so Wait keeps
+  its Quit App; the stalled state itself flips once and clears on the pong.
+- **A kept node reconciles its snapshot** when a `children` patch names it:
+  a widget edited while detached has no root to patch through, so its
+  snapshot is the only word on that state. The accepted-control revision
+  rule still refuses a stale control area.
+- **Widget references inside state cross as main's ids** (`accessTarget`,
+  `controls`, `activeDescendant`, `describedBy`, `visibility.root`), and an
+  `outside-press`'s `targetWidgets` cross back as the worker's; every node a
+  batch's snapshots name is allocated before any state is applied.
+- **The worker's app runtime keeps its synchronous reads synchronous**
+  (`appWindows`, `isAppWindowVisible`, `isAppActive` — the app's own,
+  mirrored) and throws by name for every member it does not proxy; `APPS`
+  refuses access. `catalog.list()`, `lifecycle.onSuspend`,
+  `storage.onLocalChange` and the system bus (`markBusUnavailable`) refuse
+  instead of appearing to work.
+- **The Skia cost was attributed, and half of it fixed (#2013).** The first
+  Tips measurement on `?renderer=skia` showed the worker adding ~1.7 ms
+  median and ~4–6 ms p95 to click → update. A per-click trace and a CPU
+  profile split it: the worker itself is idle 97% of the time and its
+  protocol costs ~1.5 ms per 40 clicks; the reply waited on main, which was
+  (a) drawing a frame that took 3.3 ms, of which 1.9 ms was three
+  non-window roots — the desktop's icon layer, the taskbar, a surface —
+  painted through the JS painter on every frame because only windows had a
+  raster cache, and (b) laying the window out synchronously inside every
+  `apply` (`#reconcileInput`), 0.3 ms of a 0.5 ms apply for a text change.
+  (a) is fixed as shared renderer policy: a non-window root is replayed from
+  a recorded SkPicture (no bounds, so a root that paints outside its layout
+  is fine) until an input it depends on changes; the frame fell from 3.3 ms
+  to 2.6. (b) was tried — skip the reconcile for a batch that cannot change
+  admission — and reverted: four Skia tests encode that layout is current
+  after `apply` (paragraph and visibility tests read it without flushing),
+  so that contract stays; the lever is a cheaper incremental layout for a
+  text change, not a skipped one. After the display list alone, load 8–13:
+  worker click → update 3.5–4.0 ms median / 6.4–9.3 p95 against main's
+  1.8–1.9 / 3.2–3.4; hop 0.8–1.9 median. With both changes in, the medians
+  had matched (2.0 against 2.1). Skia is therefore still outside § 8.2 by
+  ~2 ms at the median, frame-bound: the press schedules a frame and the
+  reply, 0.3 ms behind, waits it out when the frame runs first.
+- **Not in this cut:** the dialog, menu, tray, bus and audio proxies (§ 6),
+  `catalog.list()` and `lifecycle.onSuspend` mirrors, `files.watch`, held
+  defaults (§ 5.3's "held" rows — every hook is declared or async in Tips),
+  and the per-request `ack` for held events. Each is the next migrated
+  app's finding.

@@ -306,6 +306,8 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   }
 
   function applyStyle(cmd: string): void {
+    // A toolbar button leaves the focus in an open cell edit: keep the edit.
+    sheet.commitEdit();
     const mutators: Record<string, (cell: SheetCell) => void> = {
       bold: (cell) => {
         cell.bold = !cell.bold;
@@ -327,6 +329,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   }
 
   function applyFmt(fmt: string): void {
+    sheet.commitEdit();
     applyCellMutation(`Format ${fmt}`, (cell) => {
       cell.fmt = cell.fmt === fmt ? undefined : (fmt as SheetCell["fmt"]);
     });
@@ -336,6 +339,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   // as many as it covers. One history step; a refused insert changes nothing.
   function editStructure(axis: SheetAxis, kind: SheetStructureKind): void {
     if (!entry.writable) return;
+    sheet.commitEdit();
     const range = activeRange();
     const edit = {
       axis,

@@ -77,6 +77,7 @@ export class MountedWindowStateController {
         collapsed: patch.collapsed ?? accepted.collapsed,
         maximized: patch.maximized ?? accepted.maximized,
         attention: patch.attention ?? accepted.attention,
+        notResponding: patch.notResponding ?? accepted.notResponding,
         offDesktop: patch.offDesktop ?? accepted.offDesktop,
         taskButtonHidden: patch.taskButtonHidden ?? accepted.taskButtonHidden,
         pinned: patch.pinned ?? accepted.pinned,

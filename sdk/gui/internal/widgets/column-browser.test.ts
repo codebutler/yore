@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { ColumnBrowser, columnArrowIndex, type ColumnBrowserColumn } from "./column-browser.ts";
+import { ListView } from "./list-view.ts";
 
 test("column arrows skip entries they may not land on", () => {
   const rows = [{}, { landable: false }, { landable: false }, { landable: true }];
@@ -61,4 +62,46 @@ test("a column whose list stays the same keeps its widget; arrows move through t
   expect(second.lifecycle).toBe("disposed");
   expect(descendants(browser).some((node) => node === first)).toBe(true);
   mounted.unmount();
+});
+
+test("a large column keeps only nearby rows and reveals distant keyboard targets", () => {
+  const items = Array.from({ length: 100_000 }, (_, index) => ({
+    id: String(index),
+    label: `Item ${index}`,
+  }));
+  items[80_000] = { id: "80000", label: "Zebra" };
+  const browser = new ColumnBrowser();
+  const renderer = new RecordingRenderer();
+  const mounted = browser.mount(renderer, "large-column");
+  const focused: string[] = [];
+  browser.onFocusRequest((id) => focused.push(id));
+  browser.columns([{ id: "root", label: "Root", items }]);
+  const list = browser.columnWidget("root")!.childNodes[0] as ListView<string>;
+  expect(list.visibleRange().end).toBeLessThan(40);
+  browser.revealItem("99999");
+  expect(list.visibleRange().start).toBeGreaterThan(99_900);
+  browser.focusedItem("99999");
+  expect(browser.handleKey({ key: "Home" })).toBe(true);
+  expect(focused).toEqual(["0"]);
+  expect(list.visibleRange().start).toBe(0);
+  browser.focusedItem("0");
+  renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 0, top: 0, right: 200, bottom: 240, width: 200, height: 240 },
+  });
+  expect(browser.handleKey({ key: "PageDown" })).toBe(true);
+  const pageTarget = Number(focused.at(-1));
+  expect(pageTarget).toBeGreaterThan(0);
+  browser.focusedItem(String(pageTarget));
+  renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 0, top: 0, right: 200, bottom: 240, width: 200, height: 240 },
+  });
+  expect(browser.handleKey({ key: "PageUp" })).toBe(true);
+  expect(focused.at(-1)).toBe("0");
+  expect(browser.handleKey({ key: "Z" })).toBe(true);
+  expect(focused.at(-1)).toBe("80000");
+  expect(list.visibleRange().start).toBeGreaterThan(79_900);
+  expect(browser.handleKey({ key: "Q" })).toBe(false);
+  mounted.dispose();
 });

@@ -5,6 +5,7 @@ import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { tabStripRecipe } from "./tab.ts";
 import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
+import { structuralLimit } from "./structural-input-limit-error.ts";
 import type { TabOption, TabsOptions, TabsVariant } from "./tabs-types.ts";
 import { Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -70,6 +71,7 @@ export class TabbedPane<T extends string = string> extends Widget {
   constructor(options: readonly TabOption<NoInfer<T>>[] = [], opts: TabsOptions = {}) {
     const variant: TabsVariant = opts.subtle === true ? "subtle" : (opts.variant ?? "strip");
     super("box");
+    structuralLimit("TabbedPane", options.length, 128);
     this.strip = new Box(tabStripRecipe(variant)).flexNone();
     this.panes = new Box(
       variant === "connected"
@@ -102,6 +104,7 @@ export class TabbedPane<T extends string = string> extends Widget {
    * @wren-design label=Tabs
    */
   tabLabels(labels: readonly string[]): this {
+    structuralLimit("TabbedPane", labels.length, 128);
     const options = labels.map((label) => ({ value: label as T, label }));
     this.#fill.set(options);
     this.#none.set(options.length === 0);
@@ -143,6 +146,7 @@ export class TabbedPane<T extends string = string> extends Widget {
    * @wren-slot widget value=tabLabels Page
    */
   pane(value: T, widget: Widget): this {
+    structuralLimit("TabbedPane pages", this.panes.childNodes.length + 1, 128);
     widget.bindVisible({ get: () => this.#current.get() === value });
     this.panes.child(widget);
     return this;

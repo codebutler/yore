@@ -1,3 +1,4 @@
+import { mediaElementPlayer } from "./media-element-player.ts";
 import { prepareCopiedText } from "../../clipboard.ts";
 import { InsetBackground } from "./inset-background.ts";
 import { paintIconMask } from "./icon-mask.ts";
@@ -1750,21 +1751,7 @@ function applyContent(
     if ("imageDeferred" in changes) element.loading = changes.imageDeferred ? "lazy" : "eager";
   }
   if (element instanceof HTMLMediaElement) {
-    if ("mediaSource" in changes) {
-      // Cross-root adoption reprojects the complete snapshot. Reassigning an
-      // unchanged src restarts native playback even though the peer survived.
-      if (changes.mediaSource === undefined) {
-        if (element.hasAttribute("src")) {
-          element.removeAttribute("src");
-          element.load();
-        }
-      } else if (element.getAttribute("src") !== changes.mediaSource) {
-        element.src = changes.mediaSource;
-      }
-    }
-    if ("mediaVolume" in changes) element.volume = changes.mediaVolume ?? 1;
-    if ("mediaPlaybackRate" in changes) element.playbackRate = changes.mediaPlaybackRate ?? 1;
-    if ("mediaMuted" in changes) element.muted = changes.mediaMuted ?? false;
+    mediaElementPlayer(element).sync(changes);
     if ("mediaFit" in changes) element.style.objectFit = changes.mediaFit ?? "";
     if ("mediaPixelated" in changes)
       element.style.imageRendering = changes.mediaPixelated ? "pixelated" : "auto";
@@ -2659,45 +2646,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     }
   }
   if (snapshot.kind === "media-player" && attachment.element instanceof HTMLMediaElement) {
-    const media = attachment.element;
-    const finite = (value: number): number => (Number.isFinite(value) ? value : 0);
-    const reportTime = () => {
-      tree.events({
-        type: "media-time",
-        id: attachment.id,
-        currentTime: finite(media.currentTime),
-        duration: finite(media.duration),
-      });
-    };
-    const reportLoaded = () => {
-      tree.events({ type: "media-loaded", id: attachment.id });
-      reportTime();
-    };
-    const reportPlaying = () => {
-      tree.events({ type: "media-playing", id: attachment.id, playing: true });
-    };
-    const reportStopped = () => {
-      tree.events({ type: "media-playing", id: attachment.id, playing: false });
-    };
-    media.addEventListener("loadedmetadata", reportLoaded);
-    media.addEventListener("timeupdate", reportTime);
-    media.addEventListener("durationchange", reportTime);
-    media.addEventListener("emptied", reportTime);
-    media.addEventListener("play", reportPlaying);
-    media.addEventListener("pause", reportStopped);
-    media.addEventListener("ended", reportStopped);
-    attachment.capabilityDisposers.push(() => {
-      media.removeEventListener("loadedmetadata", reportLoaded);
-      media.removeEventListener("timeupdate", reportTime);
-      media.removeEventListener("durationchange", reportTime);
-      media.removeEventListener("emptied", reportTime);
-      media.removeEventListener("play", reportPlaying);
-      media.removeEventListener("pause", reportStopped);
-      media.removeEventListener("ended", reportStopped);
-      media.pause();
-      media.removeAttribute("src");
-    });
+    const player = mediaElementPlayer(attachment.element);
+    player.bind(attachment.id, (event) => tree.events(event));
+    attachment.capabilityDisposers.push(() => player.dispose());
   }
+
   if (snapshot.kind === "image" && attachment.element instanceof HTMLImageElement) {
     const image = attachment.element;
     const onLoad = () => tree.events({ type: "image-load", id: attachment.id });
@@ -3515,6 +3468,25 @@ function installEventRouting(
   };
   listen(tree, root, "pointerdown", recordPress, true);
   listen(tree, root, "pointerup", recordPress, true);
+  // A control that keeps the focus when pressed (ControlState.pressFocus, a
+  // toolbar button): the browser focuses a native button on mousedown, and
+  // only cancelling the mousedown stops it. The click still follows.
+  listen(
+    tree,
+    root,
+    "mousedown",
+    (event) => {
+      for (let at = pathAttachment(tree, event); at; ) {
+        const press = at.controlState.pressFocus;
+        if (press !== undefined) {
+          if (press === "keep") event.preventDefault();
+          return;
+        }
+        at = at.parent === null ? null : (tree.attachments.get(at.parent) ?? null);
+      }
+    },
+    true,
+  );
   const clickPointerType = (event: MouseEvent): "mouse" | "touch" | "pen" | "unknown" =>
     typeof PointerEvent !== "undefined" && event instanceof PointerEvent
       ? pointerType(event.pointerType)
@@ -5335,37 +5307,7 @@ export class DomWidgetRenderer
         if (!(element instanceof HTMLMediaElement)) {
           throw new Error("media-player command requires a media element");
         }
-        if (command.action.type === "play") {
-          const requestId = command.action.requestId;
-          void element.play().then(
-            () => {
-              tree.events({
-                type: "media-play-result",
-                id: command.id,
-                requestId,
-                error: null,
-              });
-            },
-            (error: unknown) => {
-              tree.events({
-                type: "media-play-result",
-                id: command.id,
-                requestId,
-                error: error instanceof Error ? error.message : String(error),
-              });
-            },
-          );
-        } else if (command.action.type === "pause") {
-          element.pause();
-        } else {
-          element.currentTime = Math.max(0, command.action.seconds);
-          tree.events({
-            type: "media-time",
-            id: command.id,
-            currentTime: Number.isFinite(element.currentTime) ? element.currentTime : 0,
-            duration: Number.isFinite(element.duration) ? element.duration : 0,
-          });
-        }
+        mediaElementPlayer(element).command(command.action);
         return { type: "none" };
       }
     }

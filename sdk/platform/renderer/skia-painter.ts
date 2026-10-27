@@ -1,3 +1,4 @@
+import type { TextMeasureScope } from "./skia-deferred-measure.ts";
 import { animationSample, pulseBackground } from "./animation-frames.ts";
 import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
@@ -59,7 +60,7 @@ import type {
   PaintState,
 } from "./types.ts";
 import { RetainedScene } from "./retained-scene.ts";
-import { SceneLayout } from "./scene-layout.ts";
+import type { LaidOutScene } from "./scene-layout.ts";
 import type { SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import type { ParagraphSelection } from "./skia-paragraph.ts";
@@ -216,6 +217,7 @@ export class SkiaPainter {
     if (now < state.start + duration && state.from !== state.target) this.#controlAnimating = true;
     return controlScalarValue(state, now, duration, easing);
   }
+  textPaintScope: (id: WidgetId) => TextMeasureScope | undefined = () => undefined;
   constructor(
     readonly kit: CanvasKit,
     readonly text: SkiaText,
@@ -919,7 +921,7 @@ export class SkiaPainter {
   paint(
     canvas: Canvas,
     scene: RetainedScene,
-    layout: SceneLayout,
+    layout: LaidOutScene,
     pendingSliders?: ReadonlySet<WidgetId>,
     progressStarts?: Map<WidgetId, number>,
   ): void {
@@ -939,6 +941,9 @@ export class SkiaPainter {
       if (bodies.length === 1) frameBodies.add(bodies[0]);
     });
     const visit = (id: typeof scene.rootId, inherited: RgbColor) => {
+      // A threaded window's node with no layout yet is drawn when its
+      // layout lands (#1974); a synchronous layout has every attached node.
+      if (!layout.has(id)) return;
       const node = scene.get(id),
         item = layout.get(id);
       let style = item.paint;
@@ -1217,7 +1222,7 @@ export class SkiaPainter {
             this.paintMirror?.(canvas, id, content);
           const rasterGlyph = node.kind === "icon" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
-            node.kind === "canvas"
+            node.kind === "canvas" || node.kind === "media-player"
               ? content.width > 0 && content.height > 0 && !canvas.quickReject(this.#rect(content))
                 ? (this.canvasImage?.(id) ?? null)
                 : null
@@ -1229,7 +1234,10 @@ export class SkiaPainter {
               height = raster.height();
             const fit = rasterGlyph
               ? "contain"
-              : (node.state.content.imageFit ?? style.objectFit ?? "fill");
+              : (node.state.content.mediaFit ??
+                node.state.content.imageFit ??
+                style.objectFit ??
+                "fill");
             let scaleX = content.width / width,
               scaleY = content.height / height;
             if (fit !== "fill") {
@@ -1258,6 +1266,7 @@ export class SkiaPainter {
                 (node.kind === "canvas" &&
                   node.state.content.canvasSurface?.profile === "drawing") ||
                   rasterGlyph ||
+                  node.state.content.mediaPixelated ||
                   style.imageRendering === "pixelated" ||
                   style.imageRendering === "crisp-edges"
                   ? this.kit.FilterMode.Nearest
@@ -1679,6 +1688,7 @@ export class SkiaPainter {
                 },
                 null,
                 this.#selectionFill(id, foreground),
+                this.textPaintScope(id),
               );
             } finally {
               canvas.restore();
@@ -1722,6 +1732,7 @@ export class SkiaPainter {
                   : null,
                 item.textWrap ?? null,
                 this.#selectionFill(id, foreground),
+                this.textPaintScope(id),
               );
             } finally {
               canvas.restore();

@@ -1140,6 +1140,17 @@ export interface ControlState {
    *  peer's focus gained/lost is reported back as an ordinary focus
    *  observation on this control. */
   readonly focusStop?: boolean;
+  /** What a pointer press does to the keyboard focus.
+   *
+   *  "focus" (the default) — the pressed control takes the focus, as a form
+   *  button does.
+   *
+   *  "keep" — the press activates the control and the focus stays where it
+   *  was: a toolbar button, which acts on what the keyboard is already on
+   *  (a document, a game board) and never takes it. The control is still a
+   *  Tab stop. Shared policy reads this before its pointer-down focus
+   *  request; the DOM renderer stops the native press from focusing. */
+  readonly pressFocus?: "focus" | "keep";
 }
 
 export interface SemanticsState {

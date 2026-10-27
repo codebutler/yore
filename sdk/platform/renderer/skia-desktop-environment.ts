@@ -76,7 +76,10 @@ interface SkiaDesktopEnvironmentCommonOptions {
   readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
   readonly pointerLockHost?: SkiaTarget["pointerLockHost"];
   readonly audioMedia?: SkiaTarget["audioMedia"];
+  readonly videoMedia?: SkiaTarget["videoMedia"];
   readonly kit: CanvasKit;
+  /** Stable native GPU owner across transient presentation drawables. */
+  readonly pictureContext?: object;
   readonly effects?: SkiaEffectMeshBackend;
   readonly text: SkiaDesktopResource<SkiaText>;
   readonly services: SkiaDesktopResource<Omit<UiEnvironmentServices, "geometry">>;
@@ -560,7 +563,9 @@ export async function createSkiaDesktopEnvironment(
     workerSurfaces: options.workerSurfaces,
     pointerLockHost: options.pointerLockHost,
     audioMedia: options.audioMedia,
+    videoMedia: options.videoMedia,
     kit: options.kit,
+    pictureContext: options.pictureContext,
     get surface() {
       if (disposed) throw new Error("Skia desktop environment is disposed");
       const surface = acquiredFrame?.surface ?? activeFrame?.snapshot.surface;
@@ -709,7 +714,7 @@ export async function createSkiaDesktopEnvironment(
           !!effects?.animating ||
           trees.some(
             (tree) =>
-              !tree.stopped && tree.visible && (tree.painter.animating || tree.widgetMotion.active),
+              !tree.stopped && tree.visible && (tree.painter.animating || tree.motionActive),
           );
         if (receipt.current()) {
           presenting = true;

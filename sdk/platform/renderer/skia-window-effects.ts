@@ -327,6 +327,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         this.#finish(run, false);
         continue;
       }
+      // A window whose layout worker has not answered yet has nothing to
+      // capture: its effect starts with its first layout (#1974).
+      if (run.trees.some((tree) => !tree.layout.has(tree.scene.rootId))) continue;
       run.start = now;
       run.onFrame?.(0);
       if (!this.#runs.has(run) || this.#disposed) continue;

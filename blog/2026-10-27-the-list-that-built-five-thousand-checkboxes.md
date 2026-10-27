@@ -27,6 +27,6 @@ The first keyed-list implementation still took 3–4 seconds. The host call itse
 
 ![The All list after the change, with all 5,000 tasks visible on request](./assets/tasks-worker-large-lists/ready.png)
 
-On the same SwiftShader browser, Today → All fell from **20.9 s to 214 ms of Wren worker time in DOM** and from **24.0 s to 226 ms in Skia**. The first DOM screenshot taken after the click showed the repainted list by 1.14 s. Neither renderer reported a page long task in the measured return transition. Clicking a checkbox removed that task and updated the footer to 4,999 remaining.
+On the same SwiftShader browser, Today → All fell from **20.9 s to 255 ms of Wren worker time in DOM** and from **24.0 s to 281 ms in Skia**, with 5,000 records in both final runs. The first sampled screenshots showed the repainted list by 1.18 s in DOM and 2.19 s in Skia. Neither renderer reported a page long task in the measured return transition. Clicking a checkbox removed that task and updated the footer to 4,999 remaining.
 
 The worker bridge keeps a flag-gated trace (`yore.wren.bridgeDebug`) of each interpret's host calls, posts, wait time, and run time. The larger lesson was to count *every* growing operation in the worker. A windowed renderer cannot save a program that sorts, constructs, and serializes all 5,000 rows before the renderer gets a chance to ask for twenty.

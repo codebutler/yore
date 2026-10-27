@@ -354,6 +354,16 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   const statusbar = new StatusBar().items("center").child(status).child(coords);
   statusbar.child(shareStatus).child(dock.panelsButton());
 
+  // Select All works wherever the focus is in the window, not only on the
+  // canvas: the panels, the banner and the status bar answer it too (the
+  // canvas, nearest the focus when it has it, answers with its own history).
+  for (const around of [banner, dock, statusbar])
+    around
+      .bindEditOperations(computed(() => (editable.get() ? ["select-all" as const] : [])))
+      .onEditCommand((operation) => {
+        if (editable.get() && operation === "select-all") opts.onSelectAll();
+      });
+
   const root = window;
   root.flexCol().fill().background(bgWindow()).foreground(fg()).children([banner, dock, statusbar]);
   return {

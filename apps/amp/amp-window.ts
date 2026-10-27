@@ -948,6 +948,7 @@ export function createAmpDriver(
           id: String(i),
           label: preset.name,
           detail: preset.folder,
+          keywords: preset.folder,
         })),
         placeholder: "Find a preset",
       },

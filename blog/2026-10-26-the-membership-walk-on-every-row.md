@@ -39,12 +39,12 @@ browser path does none of those verification walks. A separate membership flag
 logs real check and slider reconciliations when a future case needs tracing.
 
 On this Mac's browser Skia renderer, with SwiftShader, 10 reported cores, and
-DPR 1, the `a` filter's longest main-thread task went from 984 ms to 666 ms;
-the matching frame gap went from 933 ms to 683 ms. The idle control had no
-frame stalls. In a second cold launch on each revision, the time from the
-field's input event to the first frame with 1,603 filtered tiles fell from
-1,124 ms to 860 ms. There is still a substantial filter stall, but the measured
-membership work no longer scales with the number of ordinary tile changes.
+DPR 1, the `a` filter's longest main-thread task went from 968 ms to 719 ms;
+the matching frame gap went from 933 ms to 717 ms. The idle control had no
+frame stalls. The time from the field's input event to the first frame with
+1,603 filtered tiles fell from 1,160 ms to 872 ms. There is still a substantial
+filter stall, but the measured membership work no longer scales with the number
+of ordinary tile changes.
 
 The broader lesson was to use a structural lifecycle already maintained by
 the kernel, and to assert it against the slow definition in tests. That made

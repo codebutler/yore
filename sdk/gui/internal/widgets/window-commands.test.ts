@@ -56,6 +56,19 @@ test("a chord runs its command once", () => {
   mounted.dispose();
 });
 
+test("a submenu child's chord runs it", () => {
+  const { renderer, button, win, mounted } = setup();
+  const ran: string[] = [];
+  const left = new Command("tile-left", "Left")
+    .shortcut("ctrl+alt+shift+arrowleft")
+    .onRun(() => void ran.push("left"));
+  win.addCommand(new Command("tile", "Tile").submenu([left]));
+  const response = press(renderer, button.id, "ArrowLeft", { ctrl: true, alt: true, shift: true });
+  expect(ran).toEqual(["left"]);
+  expect(response).toMatchObject({ type: "consume" });
+  mounted.dispose();
+});
+
 test("a plain-key chord does not fire while typing", () => {
   const renderer = new RecordingRenderer();
   const input = new Button("x");

@@ -76,8 +76,9 @@ const FUNCTION_KEY = /^f([1-9]|1[0-9]|2[0-4])$/;
  *  physical digit while Shift or Alt changes the character it types. */
 export function chordMatches(c: Chord, e: ChordSample): boolean {
   // Only the Mac's ⌥: Ctrl+Alt is Windows' AltGr, whose character (AltGr+B
-  // types "{" on a Hungarian keyboard) must not become a Ctrl+Alt chord.
-  const macAlt = e.alt && !e.ctrl;
+  // types "{" on a Hungarian keyboard) must not become a Ctrl+Alt chord. A
+  // Mac has no AltGr, so there ⌃⌥W (whose key is "∑") is the W chord too.
+  const macAlt = e.alt && (!e.ctrl || platform === "mac");
   const letter = macAlt && /^[a-z]$/.test(c.key) && e.code === `Key${c.key.toUpperCase()}`;
   // Shift+1 types "!" and ⌥1 "¡": the digit is the physical key. Only when
   // the chord names the Shift held, so Ctrl+Shift+1 never runs Ctrl+1, and

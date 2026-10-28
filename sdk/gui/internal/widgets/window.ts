@@ -1092,10 +1092,23 @@ export class Window extends WindowBody {
     // A chord that names the Shift a press has beats one that leaves it
     // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
     // never Undo's ⌘Z, even while there is nothing to redo.
+    // A submenu's children run by their keys too (Tile ▸ Left), so the key
+    // a palette row or menu row shows always works.
+    const keyed: Command[] = [];
+    const seen = new Set<Command>();
+    const walk = (commands: readonly Command[]) => {
+      for (const command of commands) {
+        if (seen.has(command)) continue;
+        seen.add(command);
+        keyed.push(command);
+        walk(command.getChildren());
+      }
+    };
+    untrack(() => walk(this.#commands.get()));
     let exactMatch = false;
     for (const exact of [true, false]) {
       if (!exact && exactMatch) break;
-      for (const command of untrack(() => this.#commands.get())) {
+      for (const command of keyed) {
         for (const chord of command.getShortcuts()) {
           const parsed = parseChord(chord);
           if (exact !== (parsed.shift === sample.shift)) continue;

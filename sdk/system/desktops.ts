@@ -192,7 +192,8 @@ export function initVirtualDesktops() {
   updatePager();
 
   const stopKeys = pushHandler("virtual-desktops", (e) => {
-    if (!e.ctrl || !e.alt || e.meta) return false;
+    // ⌃⌥⇧←/→ tile the active window (its Window commands), not this.
+    if (!e.ctrl || !e.alt || e.meta || e.shift) return false;
     if (isTextInput(e)) return false;
     if (e.key === "ArrowRight") {
       nextDesktop();

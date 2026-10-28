@@ -118,6 +118,15 @@ test("every mounted window has the Window commands", async () => {
     const frame = app.commands().filter((command) => command.id.startsWith("window."));
     expect(frame.every((command) => command.getGroup() === "Window")).toBe(true);
     expect(frame.every((command) => command.isEnabled())).toBe(true);
+    // Each has a key (Tile's are on its rows), shown on its palette row.
+    expect(frame.map((command) => command.getShortcut())).toEqual([
+      "ctrl+alt+arrowdown",
+      "ctrl+alt+arrowup",
+      "ctrl+alt+r",
+      null,
+      "ctrl+alt+w",
+      "mod+shift+p",
+    ]);
     // Nothing has the focus to act on yet.
     const edit = app.commands().filter((command) => command.id.startsWith("edit."));
     expect(edit.every((command) => command.getGroup() === "Edit")).toBe(true);
@@ -169,6 +178,17 @@ test("tile left snaps the window", async () => {
       "Bottom Right",
     ]);
     expect(children[0].getIcon()).toBe("snap-left");
+    // The halves have keys; the corners have none.
+    expect(children.map((child) => child.getShortcut())).toEqual([
+      "ctrl+alt+shift+arrowleft",
+      "ctrl+alt+shift+arrowright",
+      "ctrl+alt+shift+arrowup",
+      "ctrl+alt+shift+arrowdown",
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(children[0].run()).toBe(true);
     expect(calls).toEqual(["snap:left"]);
     // The current tile is marked.

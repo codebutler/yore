@@ -36,6 +36,35 @@ export interface CordSpec {
   readonly unit: string;
 }
 
+/** The cords whose bound row the design preview could not read, with the
+ *  error, from the preview's failed rows (control id → key → error). Their
+ *  labels are marked stale: the canvas shows the row's last good value. */
+export function staleCords(
+  cords: readonly CordSpec[],
+  failed: ReadonlyMap<string, Readonly<Record<string, string>>>,
+): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  if (!failed.size) return out;
+  for (const cord of cords) {
+    if (cord.target.kind !== "control") continue;
+    const message = failed.get(cord.target.id)?.[cord.key];
+    if (message !== undefined) out.set(cord.id, message);
+  }
+  return out;
+}
+
+/** A cord label's tooltip: its label, and why it is marked. */
+export function cordTooltip(
+  label: string,
+  mark: { readonly cycle: boolean; readonly failed: boolean; readonly stale: string | null },
+): string {
+  if (mark.cycle) return `${label} — on a cycle`;
+  if (mark.failed) return `${label} — failed in the last run`;
+  if (mark.stale !== null)
+    return `${label} — the design preview could not read it (${mark.stale}); the canvas shows its last value`;
+  return label;
+}
+
 /** Names a row's formula may use that are no source on the form. */
 const ROW_NAMES: ReadonlySet<string> = new Set(["item", "index"]);
 

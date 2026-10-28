@@ -3950,6 +3950,47 @@ describe("whenHostServices", () => {
     expect(runs).toBe(0);
   });
 
+  test("a tree with no host reports `absent` once per root it joins, and a host later still resolves", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const child = new WidgetNode("box");
+    root.append(child);
+    let runs = 0;
+    let absent = 0;
+    child.whenHostServices(
+      () => runs++,
+      () => absent++,
+    );
+    expect(absent).toBe(0); // detached: nothing to say yet
+    root.mount(renderer, "root");
+    expect(absent).toBe(1);
+    // Inserted into a mounted tree with no host: reported at once.
+    const late = new WidgetNode("box");
+    let lateAbsent = 0;
+    late.whenHostServices(
+      () => runs++,
+      () => lateAbsent++,
+    );
+    root.append(late);
+    expect(lateAbsent).toBe(1);
+    // A widget already on such a root reports when it asks.
+    let asked = 0;
+    widgetKernel(late).whenHostServices(
+      () => runs++,
+      () => asked++,
+    );
+    expect(asked).toBe(1);
+    expect(runs).toBe(0);
+    // Moved onto a hosted root, the waiting hooks still run.
+    const { environment, renderer: hosted } = recordingEnvironment();
+    const other = new WidgetNode("column");
+    other.mount(hosted, "other", environment);
+    other.append(child);
+    expect(runs).toBe(1);
+    expect(absent).toBe(1);
+    environment.dispose();
+  });
+
   test("runs once, even when the widget moves to another environment", () => {
     const first = recordingEnvironment();
     const second = recordingEnvironment();

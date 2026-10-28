@@ -74,6 +74,7 @@ record PropertyBinding {
   key as String
   formula as String
   twoWay as Bool or Null
+  stale as String or Null
 }
 
 record PropertyGridOptions {

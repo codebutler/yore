@@ -221,7 +221,14 @@ import {
   type ProjectTab,
 } from "./project-store.ts";
 import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
-import { createLivePreview, samePreview, type LivePreviewOptions } from "./live-preview.ts";
+import {
+  createLivePreview,
+  previewNeeded,
+  samePreview,
+  staleBindings,
+  type LivePreviewOptions,
+  type PreviewFailures,
+} from "./live-preview.ts";
 import { editorWindowTearOff } from "../../sdk/system/windows/toolkit-app.ts";
 import { customizeToolbar } from "../../sdk/system/windows/toolbar.ts";
 import type { RunOutput, RunPause, RunState, WatchValue } from "../../sdk/wren/runtime/runtime.ts";
@@ -258,8 +265,10 @@ import {
   catenary,
   CORD_CAP,
   cordsFor,
+  cordTooltip,
   defaultRowLabel,
   labelPoint,
+  staleCords,
   type CordEnd,
   type CordSpec,
   type Point,
@@ -278,6 +287,9 @@ import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.t
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { parseTypeText } from "../../sdk/wren/runtime/record-model.ts";
 import type { LangClass, LangMember, Type } from "../../sdk/wren/language/types.ts";
+
+/** No preview has failed a row of this form. */
+const NO_PREVIEW_FAILURES: PreviewFailures = new Map();
 
 /** A key stroke as a window's keymap sees it. */
 type WindowKeySample = Parameters<NonNullable<Parameters<Window["onKey"]>[0]>>[0];
@@ -1136,6 +1148,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .border(transparentColor())
     .borderBottom(fg(0.22))
     .rounded(0);
+  /** Per form, the bound rows its last design preview could not read. */
+  const previewFailures = signal<ReadonlyMap<string, PreviewFailures>>(new Map());
   const grid = new PropertyGrid({ persistKey: "wrench.properties" })
     .onPickPath(({ key, current }) => {
       void opts.pickPath(key, current).then((path) => {
@@ -1156,7 +1170,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindValues(store.values)
     .bindDefaults(store.defaults)
     .bindMixed(store.mixed)
-    .bindBound(store.bound)
+    .bindBound(
+      computed(() =>
+        staleBindings(
+          store.bound.get(),
+          store.selected.get(),
+          previewFailures.get().get(project.activeForm.get()),
+        ),
+      ),
+    )
     .onEditFormula((request) => openFormulaPopover(request))
     .onRowContext((key, x, y) => {
       const stateRow = parseStatePropertyKey(key);
@@ -1791,6 +1813,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // surface is not a form the preview can boot, so it keeps the formulas.
     const previewable = untrack(() => project.forms.get().some((entry) => entry.id === formId));
     const previewed = signal<ReadonlyMap<string, Readonly<Record<string, PropValue>>>>(new Map());
+    /** The bound rows whose formula failed in the last preview: they keep
+     *  their last good value, and their Properties row and cord's label are
+     *  marked stale. */
+    const previewFailed = computed(
+      (): PreviewFailures => previewFailures.get().get(formId) ?? NO_PREVIEW_FAILURES,
+    );
     const livePreview = createLivePreview({
       project: () => project.project.get(),
       form: () =>
@@ -1811,8 +1839,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             : {}),
         };
       },
-      onValues: (values) => {
-        lastPreviewError = null;
+      onValues: (values, failed) => {
+        if (!failed.size) lastPreviewError = null;
+        if (failed.size || previewFailed.get().size)
+          previewFailures.set(new Map([...previewFailures.get(), [formId, failed]]));
         // The same values again repaint nothing: leave the canvas alone.
         if (!samePreview(previewed.get(), values)) previewed.set(values);
       },
@@ -1843,9 +1873,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           return;
         }
         if (doc === askedDoc && resolved === askedLibraries && !livePreview.stale()) return;
+        // Moving or resizing a control cannot change what the preview reads
+        // (unless code reads geometry): keep the values, skip the ~0.5 s boot.
+        const needed =
+          resolved !== askedLibraries || livePreview.stale() || previewNeeded(askedDoc, doc);
         askedDoc = doc;
         askedLibraries = resolved;
-        livePreview.request();
+        if (needed) livePreview.request();
       });
     });
     /** A control's props as the design surface paints them (F16 § 5.5): a
@@ -2319,7 +2353,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       livePreview.dispose();
     });
     const chips = new Map<string, Widget>();
-    const cords = buildCordsLayer(formId, form, surface, stage, chips);
+    const cords = buildCordsLayer(formId, form, surface, stage, chips, previewFailed);
     const area = new Box()
       .flexCol()
       .grow()
@@ -2391,6 +2425,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     surface: DesignSurface<WrenchDesignItem>,
     stage: Artboard,
     chips: ReadonlyMap<string, Widget>,
+    previewFailed: ReadSignal<PreviewFailures>,
   ): {
     canvas: Canvas;
     labels: Box;
@@ -2486,6 +2521,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       () => new Set(bindingCycles(formId, form.doc.get()).flatMap((c) => c.units)),
     );
     const failed = signal<ReadonlySet<string>>(new Set());
+    /** Cords whose row the design preview could not read, with its error. */
+    const stale = computed(() => staleCords(all.get(), previewFailed.get()));
     const selectedCord = signal<string | null>(null);
     const shown = computed((): CordSpec[] => {
       const list = all.get();
@@ -2559,6 +2596,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (!base || !base.width || !base.height) return;
       const cycles = onCycle.get();
       const failedIds = failed.get();
+      const staleIds = stale.get();
       const drawn: CordInput[] = [];
       const seen = new Set<string>();
       // Cords between the same two ends share a midpoint: their labels stack.
@@ -2579,7 +2617,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         anchors.set(cord.id, { from, to });
         const state: CordState = cycles.has(cord.unit)
           ? "cycle"
-          : failedIds.has(cord.id)
+          : failedIds.has(cord.id) || staleIds.has(cord.id)
             ? "failed"
             : "rest";
         drawn.push({ id: cord.id, from, to, state, twoWay: cord.twoWay });
@@ -2630,6 +2668,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       shown.get();
       onCycle.get();
       failed.get();
+      stale.get();
       layoutTick.get();
       if (placing !== null) clearTimeout(placing);
       placing = setTimeout(place, 16);
@@ -2667,6 +2706,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     function buildLabel(cord: CordSpec): Text {
       const onCycleNow = computed(() => onCycle.get().has(cord.unit));
       const failedNow = computed(() => failed.get().has(cord.id));
+      const staleNow = computed(() => stale.get().get(cord.id) ?? null);
       const picked = computed(() => selectedCord.get() === cord.id);
       const label = new Text(cord.label)
         .absolute()
@@ -2677,16 +2717,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .rounded(4)
         .bindBackground(
           computed(() =>
-            onCycleNow.get() ? danger(0.14) : failedNow.get() ? warningColor(0.2) : accent(0.14),
+            onCycleNow.get()
+              ? danger(0.14)
+              : failedNow.get() || staleNow.get() !== null
+                ? warningColor(0.2)
+                : accent(0.14),
           ),
         )
         .foreground(fg(0.9))
         .ellipsis()
         .maxW(220)
         .bindTooltip(
-          computed(
-            () =>
-              `${cord.label}${onCycleNow.get() ? " — on a cycle" : failedNow.get() ? " — failed in the last run" : ""}`,
+          computed(() =>
+            cordTooltip(cord.label, {
+              cycle: onCycleNow.get(),
+              failed: failedNow.get(),
+              stale: staleNow.get(),
+            }),
           ),
         )
         .cursor("pointer")

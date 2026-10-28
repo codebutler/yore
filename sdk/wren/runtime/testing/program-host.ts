@@ -425,8 +425,10 @@ export interface ProgramHostOptions extends TestRunOptions {
    *  over), before any of the project's code compiles or runs. */
   readonly onVmReady?: () => void;
   /** A bound row's formula failed: the designer's form id and the binding's
-   *  label (`status.Text`), before the formula's error is the run's. */
-  readonly onBindingFailed?: (formId: string, label: string) => void;
+   *  label (`status.Text`), before the formula's error is the run's. A
+   *  preview's isolated bindings (`stopBeforeLoad`) also give the error's
+   *  text, and the boot goes on. */
+  readonly onBindingFailed?: (formId: string, label: string, message?: string) => void;
   /** Attach a `Main.run()` startup to the fakes' terminal (a terminal
    *  project under the test runner): its args are the terminal's, what it
    *  writes is the terminal's output, and `Terminal.readLine` waits for a
@@ -1436,8 +1438,8 @@ export async function startProgramHost(
       // amber cord; here it is told to `onBindingFailed` (a preview names the
       // binding in its error). Unanswered, it surfaced as the VM's first error
       // ("no host method answers this call"), hiding the formula's own.
-      "wrench.bindingFailed": json((fid: string, label: string) => {
-        opts.onBindingFailed?.(docFormId(fid), label);
+      "wrench.bindingFailed": json((fid: string, label: string, message?: string) => {
+        opts.onBindingFailed?.(docFormId(fid), label, message);
         return null;
       }),
       // A tray Store's history timeline (F16 § 10.5): kept per form and tray

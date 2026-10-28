@@ -285,6 +285,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Fields whose entries are records of their own, stored one key per LEAF —
+ *  "states:hover:background" — so two peers changing different fields of one
+ *  entry (a state look's Background and Foreground) merge. An entry with no
+ *  fields is kept as its own key ("states:hover" → {}) so it still exists. */
+const DEEP_FIELDS: ReadonlySet<string> = new Set(["states"]);
+
 /** The keys a record is stored under, with their values. `id` is the key of
  *  the map the record sits in, so it is not stored again. */
 function flatten(record: object): Map<string, unknown> {
@@ -293,24 +299,39 @@ function flatten(record: object): Map<string, unknown> {
     if (key === "id" || value === undefined) continue;
     if (isPlainObject(value))
       for (const [entry, v] of Object.entries(value)) {
-        if (v !== undefined) out.set(key + SEP + entry, v);
+        if (v === undefined) continue;
+        if (DEEP_FIELDS.has(key) && isPlainObject(v)) {
+          const leaves = Object.entries(v).filter(([, leaf]) => leaf !== undefined);
+          if (!leaves.length) out.set(key + SEP + entry, {});
+          for (const [leaf, lv] of leaves) out.set(key + SEP + entry + SEP + leaf, lv);
+        } else out.set(key + SEP + entry, v);
       }
     else out.set(key, value);
   }
   return out;
 }
 
-/** The inverse of flatten: "props:text" → { props: { text } }. */
+/** The inverse of flatten: "props:text" → { props: { text } },
+ *  "states:hover:background" → { states: { hover: { background } } }. A deep
+ *  field's whole entry under one key (as a peer before leaf keys wrote it)
+ *  merges with its leaves. */
 function unflatten(map: Field): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  const bagOf = (into: Record<string, unknown>, field: string): Record<string, unknown> =>
+    (isPlainObject(into[field]) ? into[field] : (into[field] = {})) as Record<string, unknown>;
   for (const [key, value] of map.entries()) {
     const at = key.indexOf(SEP);
-    if (at < 0) out[key] = value;
-    else {
-      const field = key.slice(0, at);
-      const bag = isPlainObject(out[field]) ? out[field] : (out[field] = {});
-      (bag as Record<string, unknown>)[key.slice(at + 1)] = value;
+    if (at < 0) {
+      out[key] = value;
+      continue;
     }
+    const field = key.slice(0, at);
+    const rest = key.slice(at + 1);
+    const bag = bagOf(out, field);
+    const deep = DEEP_FIELDS.has(field) ? rest.indexOf(SEP) : -1;
+    if (deep >= 0) bagOf(bag, rest.slice(0, deep))[rest.slice(deep + 1)] = value;
+    else if (DEEP_FIELDS.has(field) && isPlainObject(value)) Object.assign(bagOf(bag, rest), value);
+    else bag[rest] = value;
   }
   return out;
 }
@@ -324,6 +345,28 @@ function writeRecord(map: Field, prev: object | undefined, next: object): void {
   for (const [key, value] of after)
     if (!before.has(key) || !sameValue(before.get(key), value)) map.set(key, value);
   for (const key of before.keys()) if (!after.has(key)) map.delete(key);
+  // A deep field's whole entry under one key (a peer before leaf keys wrote
+  // it) is replaced by the leaves just written. A copy: the loop deletes.
+  for (const [key, value] of Array.from(map.entries())) {
+    if (!wholeDeepEntry(key, value) || after.has(key)) continue;
+    map.delete(key);
+    // The leaves `before` already had (read out of the blob) were not
+    // written above: write them now.
+    for (const [leaf, v] of after)
+      if (leaf.startsWith(key + SEP) && !map.has(leaf)) map.set(leaf, v);
+  }
+}
+
+/** Whether `key` holds a deep field's entry as one blob ("states:hover" →
+ *  { background }), not as leaves or the empty-entry marker. */
+function wholeDeepEntry(key: string, value: unknown): boolean {
+  const parts = key.split(SEP);
+  return (
+    parts.length === 2 &&
+    DEEP_FIELDS.has(parts[0]!) &&
+    isPlainObject(value) &&
+    Object.keys(value).length > 0
+  );
 }
 
 function sameValue(a: unknown, b: unknown): boolean {

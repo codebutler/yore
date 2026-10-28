@@ -26,7 +26,7 @@ import { dbg } from "./design-preview-debug.ts";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import type { PropValue } from "./controls/types.ts";
 import type { ProjectDoc } from "./project-model.ts";
-import { programErrorText } from "./prelude.ts";
+import { formBindings, programErrorText } from "./prelude.ts";
 import { startProgramHost, type ProgramHost } from "./testing/program-host.ts";
 import type { Fakes } from "./testing/fakes.ts";
 
@@ -46,6 +46,10 @@ export interface BoundPreview {
   /** Why the boot failed (a compile error, a runtime error, the watchdog),
    *  one line of text. The values are empty or partial then. */
   readonly error?: string;
+  /** Per control id, the bound rows (by key) whose formula failed, each with
+   *  its error as one line naming the binding (`status.Text: kaboom`). A failed row is isolated: it has no value here, and every
+   *  other row still reads. Absent: none failed. */
+  readonly failed?: ReadonlyMap<string, Readonly<Record<string, string>>>;
 }
 
 export interface BoundPreviewOptions {
@@ -161,6 +165,8 @@ export async function previewBoundValues(
   let ended = false;
   /** The first bound row whose formula failed (its label, `status.Text`). */
   let failedBinding: string | null = null;
+  /** The isolated bound rows whose formula failed, by label, with the error. */
+  const failedRows = new Map<string, string>();
   let host: ProgramHost | null = null;
   try {
     host = await startProgramHost(project, {
@@ -178,16 +184,29 @@ export async function previewBoundValues(
       },
       startup: { form: formName },
       onVmReady: startDeadline,
-      onBindingFailed: (_form, label) => void (failedBinding ??= label),
+      onBindingFailed: (_form, label, message) => {
+        // An isolated row (the preview's) gives its error and the boot goes
+        // on; a row that aborted the boot names it in the error.
+        if (message !== undefined) failedRows.set(label, `${label}: ${programErrorText(message)}`);
+        else failedBinding ??= label;
+      },
       stopBeforeLoad: true,
       refuseUnfaked: "all",
     });
     const doc = project.forms.find((f) => f.doc.form.name === formName)?.doc;
     const values = new Map<string, Record<string, PropValue>>();
+    const failed = new Map<string, Record<string, string>>();
+    for (const binding of formBindings(doc?.controls ?? [])) {
+      const message = failedRows.get(binding.label);
+      if (message === undefined) continue;
+      const row = failed.get(binding.id) ?? {};
+      row[binding.key] = message;
+      failed.set(binding.id, row);
+    }
     for (const control of doc?.controls ?? []) {
       if (!control.binds) continue;
       for (const key of Object.keys(control.binds)) {
-        if (!scalarRow(control.type, key)) continue;
+        if (!scalarRow(control.type, key) || failed.get(control.id)?.[key] !== undefined) continue;
         let read: unknown;
         try {
           read = host.get(control.id, key);
@@ -202,7 +221,8 @@ export async function previewBoundValues(
       }
     }
     dbg("values", `${Math.round(performance.now() - started)}ms`, Object.fromEntries(values));
-    return { values };
+    if (failed.size) dbg("failed rows", Object.fromEntries(failed));
+    return { values, ...(failed.size ? { failed } : {}) };
   } catch (e) {
     if (signal?.aborted) throw abort();
     const error = timedOut

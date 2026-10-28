@@ -201,3 +201,39 @@ test("layout: a Fill child of a Hug row Hugs instead of collapsing", () => {
   expect(t!.w).toBe(50);
   expect(r!.w).toBe(50);
 });
+
+test("layout: a Hug child of a stretching grid keeps its content height, as in a column", () => {
+  // Wrench's designer and run window disagreed here: the run window's Hug
+  // Button is the grid item and was stretched to its `fr` row, while the
+  // designer's wrapper kept the Button at its content height.
+  const hug = new Text("one").widthSizing("fill").heightSizing("hug");
+  const fill = new Text("two").widthSizing("fill").heightSizing("fill");
+  const leftover = new Text("three").widthSizing("fill").heightSizing("fill");
+  const grid = new Box().flow("grid").gridColumns(1).gridRowSizes("1 1").items("stretch").w(100);
+  grid.h(200);
+  grid.children([hug, fill, leftover]);
+  const root = new Box().flexRow().items("start").w(300).h(300);
+  root.child(grid);
+  const [h, f, l] = laidOut(root, [hug, fill, leftover]);
+  // Two `fr` rows share what the leftover (content-sized) row leaves.
+  expect(l).toMatchObject({ y: 180, h: 20 });
+  expect(f).toMatchObject({ y: 90, h: 90 });
+  // The Hug item sits at its row's start at its own height.
+  expect(h).toMatchObject({ y: 0, h: 20 });
+});
+
+test("resolveSizing: Hug across a stretching grid's rows starts instead of stretching", () => {
+  expect(
+    resolveSizing({ height: Sizing.hug() }, { container: "grid", align: "stretch" }),
+  ).toMatchObject({
+    alignSelf: "start",
+    height: { unit: "auto" },
+  });
+  expect(
+    resolveSizing({ height: Sizing.hug() }, { container: "grid", align: "center" }).alignSelf,
+  ).toBe("auto");
+  expect(resolveSizing({ height: Sizing.fill() }, { container: "grid" }).minHeight).toEqual({
+    unit: "px",
+    value: 0,
+  });
+});

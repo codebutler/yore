@@ -247,12 +247,21 @@ export class PdfPages extends Widget {
       this.#pendingOpen = bytes;
       if (!this.#hooked) {
         this.#hooked = true;
-        this.whenHostServices((joined) => {
-          this.#hooked = false;
-          const pending = this.#pendingOpen;
-          this.#pendingOpen = null;
-          if (pending) this.#openWith(joined, pending, this.#loadSeq);
-        });
+        this.whenHostServices(
+          (joined) => {
+            this.#hooked = false;
+            const pending = this.#pendingOpen;
+            this.#pendingOpen = null;
+            if (pending) this.#openWith(joined, pending, this.#loadSeq);
+          },
+          // Mounted on a root with no host (a recording mount): the same
+          // report as an open there.
+          () => {
+            if (!this.#pendingOpen) return;
+            this.#pendingOpen = null;
+            this.#loadFailed("A PDF needs a desktop to open in.");
+          },
+        );
       }
     }
     return this;

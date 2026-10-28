@@ -3755,6 +3755,14 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
    *  effect that runs after the rows were re-parented). */
   queueChildren(parent: WidgetNode): void {
     if (this.#stopped) return;
+    // Already queued for this parent in this generation: flush reads its
+    // live list, so another copy only costs (a copy per hook-bearing child
+    // inserted in one batch was quadratic).
+    if (
+      this.#coalesced.has(`${parent.id}:children`) &&
+      this.#childrenSources.get(parent.id) === parent
+    )
+      return;
     this.#childrenSources.set(parent.id, parent);
     // Deep snapshots are taken when the patch is read, not here: a live
     // parent's are taken again at flush anyway, and snapshotting every

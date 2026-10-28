@@ -4159,6 +4159,31 @@ describe("whenHostServices", () => {
     environment.dispose();
   });
 
+  test("a batch of hook-bearing children queues their parent's list once, not per child", () => {
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const children = Array.from({ length: 1000 }, () => {
+      const child = new WidgetNode("box");
+      child.whenHostServices(() => void child.layout({ grow: 1 }));
+      return child;
+    });
+    // Count copies of the parent's child list (a copy per child is quadratic).
+    let copies = 0;
+    const list = root.childNodes as WidgetNode[] & { slice: WidgetNode[]["slice"] };
+    const slice = list.slice;
+    list.slice = function (this: WidgetNode[], ...args: Parameters<typeof slice>) {
+      copies++;
+      return slice.apply(this, args);
+    };
+    root.replaceChildren(children);
+    expect(copies).toBeLessThan(5);
+    scheduler.flush();
+    expect(unknownTargets(renderer)).toEqual([]);
+    expect(children[999]!.state.layout.grow).toBe(1);
+    environment.dispose();
+  });
+
   test("a hook a hook registers during a root mount still runs", () => {
     const { environment, renderer } = recordingEnvironment();
     const root = new WidgetNode("column");

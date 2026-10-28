@@ -145,8 +145,27 @@ class Form1 is Form {
       { name: "Data", code: 'class Data { static boom { Fiber.abort("kaboom") } }\n' },
     ]);
     const out = await previewBoundValues(p, "Form1", {});
-    expect(out.error).toBe("status.Text: kaboom");
+    expect(out.error).toBeUndefined();
+    expect(out.failed?.get("c_label")).toEqual({ text: "status.Text: kaboom" });
     expect(out.values.size).toBe(0);
+  });
+
+  test("one failing formula leaves the other bound rows' values (isolated per binding)", async () => {
+    let doc = setBind(form(), "c_label", "text", { formula: "Data.boom" });
+    doc = setBind(doc, "c_other", "text", { formula: "Data.greeting" });
+    doc = setBind(doc, "c_btn", "text", { formula: "Data.boom" });
+    const p = project(doc, [
+      {
+        name: "Data",
+        code: 'class Data {\n  static greeting { "hi" }\n  static boom { Fiber.abort("kaboom") }\n}\n',
+      },
+    ]);
+    const out = await previewBoundValues(p, "Form1", {});
+    expect(out.error).toBeUndefined();
+    expect(out.values.get("c_other")).toEqual({ text: "hi" });
+    expect(out.values.has("c_label")).toBe(false);
+    expect(out.failed?.get("c_label")).toEqual({ text: "status.Text: kaboom" });
+    expect(out.failed?.get("c_btn")).toEqual({ text: "go.Text: kaboom" });
   });
 
   test("a module writing a file at top level hits the fakes, not the real files", async () => {

@@ -6,6 +6,7 @@ import {
   createLivePreview,
   previewNeeded,
   samePreview,
+  staleBindings,
   type LivePreviewOptions,
 } from "./live-preview.ts";
 
@@ -44,12 +45,16 @@ function setup(over: Partial<LivePreviewOptions> = {}) {
   const timers = clock();
   const calls: Call[] = [];
   const got: Values[] = [];
+  const failures: unknown[] = [];
   const errors: string[] = [];
   const project = formAppProject();
   const preview = createLivePreview({
     project: () => project,
     form: () => "Form1",
-    onValues: (v) => got.push(v),
+    onValues: (v, failed) => {
+      got.push(v);
+      failures.push(failed);
+    },
     onError: (m) => errors.push(m),
     preview: (p, form, opts) =>
       new Promise<BoundPreview>((resolve, reject) => {
@@ -58,7 +63,7 @@ function setup(over: Partial<LivePreviewOptions> = {}) {
     timers,
     ...over,
   });
-  return { preview, timers, calls, got, errors, project };
+  return { preview, timers, calls, got, failures, errors, project };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -76,6 +81,34 @@ test("three requests inside the debounce boot once", async () => {
   s.calls[0]!.resolve({ values: values("a") });
   await flush();
   expect(s.got).toHaveLength(1);
+  expect(s.preview.values().get("c1")).toEqual({ text: "a" });
+});
+
+test("a row whose formula failed keeps its last good value; the other rows update", async () => {
+  const s = setup();
+  s.preview.request();
+  s.timers.fire();
+  s.calls[0]!.resolve({
+    values: new Map([
+      ["c1", { text: "a" }],
+      ["c2", { text: "b" }],
+    ]),
+  });
+  await flush();
+  s.preview.request();
+  s.timers.fire();
+  const failed = new Map([["c1", { text: "status.Text: kaboom" }]]);
+  s.calls[1]!.resolve({ values: new Map([["c2", { text: "B" }]]), failed });
+  await flush();
+  expect(s.preview.values().get("c1")).toEqual({ text: "a" });
+  expect(s.preview.values().get("c2")).toEqual({ text: "B" });
+  expect(s.failures.at(-1)).toBe(failed);
+  // Told once, not on every preview that fails the same way.
+  s.preview.request();
+  s.timers.fire();
+  s.calls[2]!.resolve({ values: new Map([["c2", { text: "C" }]]), failed });
+  await flush();
+  expect(s.errors).toEqual(["status.Text: kaboom"]);
   expect(s.preview.values().get("c1")).toEqual({ text: "a" });
 });
 
@@ -353,4 +386,19 @@ describe("previewNeeded: a geometry-only edit does not boot the preview", () => 
       ),
     ).toBe(true);
   });
+});
+
+test("staleBindings marks the one selected control's failed rows for Properties", () => {
+  const bound = [
+    { key: "text", formula: "Data.boom" },
+    { key: "visible", formula: "Data.on" },
+  ];
+  const failed = new Map([["c1", { text: "status.Text: kaboom" }]]);
+  expect(staleBindings(bound, [{ id: "c1" }], failed)).toEqual([
+    { key: "text", formula: "Data.boom", stale: "status.Text: kaboom" },
+    { key: "visible", formula: "Data.on" },
+  ]);
+  expect(staleBindings(bound, [{ id: "c2" }], failed)).toBe(bound);
+  expect(staleBindings(bound, [{ id: "c1" }, { id: "c2" }], failed)).toBe(bound);
+  expect(staleBindings(bound, [{ id: "c1" }], undefined)).toBe(bound);
 });

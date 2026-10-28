@@ -292,7 +292,12 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       {
         bindings: t.list(
           t.record(
-            { key: t.string, formula: t.string, twoWay: t.optional(t.bool) },
+            {
+              key: t.string,
+              formula: t.string,
+              twoWay: t.optional(t.bool),
+              stale: t.optional(t.string),
+            },
             "PropertyBinding",
           ),
         ),
@@ -306,7 +311,12 @@ export const PropertyGrid = defineClass("PropertyGrid", {
         signal: t.follows(
           t.list(
             t.record(
-              { key: t.string, formula: t.string, twoWay: t.optional(t.bool) },
+              {
+                key: t.string,
+                formula: t.string,
+                twoWay: t.optional(t.bool),
+                stale: t.optional(t.string),
+              },
               "PropertyBinding",
             ),
           ),

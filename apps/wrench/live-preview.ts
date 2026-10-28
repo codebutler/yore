@@ -10,7 +10,10 @@
 //     arrives for anything but the newest is dropped, so a slow old project
 //     never paints over a newer one.
 //   - Last good: a failed preview (compile error, runtime error, watchdog)
-//     keeps the values of the last good one.
+//     keeps the values of the last good one. A bound row whose own formula
+//     failed (the boot isolates each binding) keeps its last good value
+//     too, and is reported as failed so the designer can mark it stale;
+//     the other rows take their new values.
 //   - Quiet: an error is reported once per distinct message, not once per
 //     keystroke; it can be reported again after a preview has succeeded.
 //
@@ -18,6 +21,7 @@
 // without a worker (live-preview.test.ts). Debug: the same
 // `localStorage["yore.wrench.previewDebug"]="1"` as the preview, `[wrench-preview]`.
 
+import type { PropertyBinding } from "../../sdk/gui/toolkit.ts";
 import type { BoundPreview, BoundPreviewOptions } from "../../sdk/wren/runtime/design-preview.ts";
 import { dbg } from "../../sdk/wren/runtime/design-preview-debug.ts";
 import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
@@ -26,6 +30,9 @@ import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 export const PREVIEW_DEBOUNCE_MS = 300;
 
 type PreviewValues = BoundPreview["values"];
+/** Per control id, the bound rows whose formula failed, with the error. */
+export type PreviewFailures = NonNullable<BoundPreview["failed"]>;
+const NO_FAILURES: PreviewFailures = new Map();
 
 export interface LivePreviewOptions {
   /** The project as it is now (read when the boot starts). */
@@ -34,8 +41,9 @@ export interface LivePreviewOptions {
   form: () => string | null;
   /** What else the boot needs: the project file and its libraries. */
   options?: () => Pick<BoundPreviewOptions, "file" | "libraries">;
-  /** A new set of values has landed. */
-  onValues: (values: PreviewValues) => void;
+  /** A new set of values has landed, with the rows whose formula failed
+   *  (they hold their last good value, when there was one). */
+  onValues: (values: PreviewValues, failed: PreviewFailures) => void;
   /** A preview failed with a message not just reported. */
   onError: (message: string) => void;
   /** The preview (default: the real one, loaded on first use). */
@@ -135,10 +143,16 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
           }
           return;
         }
-        reported = null;
-        good = result.values;
-        dbg("landed", `${Date.now() - started}ms`);
-        opts.onValues(good);
+        const failed = result.failed ?? NO_FAILURES;
+        good = keepLastGood(result.values, failed, good);
+        dbg("landed", `${Date.now() - started}ms`, failed.size ? `${failed.size} failed` : "");
+        // A failed row is told once, like a failed boot.
+        const message = failureText(failed);
+        if (message !== reported) {
+          reported = message;
+          if (message !== null) opts.onError(message);
+        }
+        opts.onValues(good, failed);
       },
       (error) => {
         // An aborted boot (superseded, cancelled, disposed) is no failure.
@@ -177,6 +191,42 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
       abortFlight();
     },
   };
+}
+
+/** `values`, with each failed row's value from `last` where it had one. */
+export function keepLastGood(
+  values: PreviewValues,
+  failed: PreviewFailures,
+  last: PreviewValues,
+): PreviewValues {
+  if (!failed.size) return values;
+  const out = new Map(values);
+  for (const [id, rows] of failed)
+    for (const key of Object.keys(rows)) {
+      const kept = last.get(id)?.[key];
+      if (kept !== undefined) out.set(id, { ...out.get(id), [key]: kept });
+    }
+  return out;
+}
+
+/** The selection's bound rows, each marked stale with the reason when the
+ *  last preview could not read it (Properties dims the row and names the
+ *  error in its tooltip). One control selected only: a mixed selection
+ *  shows no bindings. */
+export function staleBindings(
+  bound: readonly PropertyBinding[],
+  selected: readonly { readonly id: string }[],
+  failed: PreviewFailures | undefined,
+): readonly PropertyBinding[] {
+  const rows = selected.length === 1 ? failed?.get(selected[0]!.id) : undefined;
+  if (!rows) return bound;
+  return bound.map((b) => (rows[b.key] === undefined ? b : { ...b, stale: rows[b.key]! }));
+}
+
+/** The failed rows as one line (`status.Text: kaboom; …`), or null for none. */
+function failureText(failed: PreviewFailures): string | null {
+  const lines = [...failed.values()].flatMap((rows) => Object.values(rows));
+  return lines.length ? lines.join("; ") : null;
 }
 
 /** Whether two previews read the same values (structurally: a boot returns

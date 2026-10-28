@@ -1810,6 +1810,27 @@ test("a bound Text row shows its formula until the preview lands, then its previ
   s.view.dispose();
 });
 
+test("a row whose formula fails keeps its last previewed value on the canvas", async () => {
+  let answer: BoundPreview = { values: new Map() };
+  const s = setup(async () => answer);
+  const source = s.store.addControlBelow("Input");
+  if ("error" in source) throw new Error(source.error);
+  const sourceName = s.store.doc.get().controls.find((c) => c.id === source.id)!.name;
+  const id = bindOne(s, "Text", "text", `${sourceName}.text`);
+  answer = { values: new Map([[id, { text: "hi there" }]]) };
+  s.clock.fire();
+  await settle();
+  const wrapper = () => s.wrappers().find((w) => texts(w).includes("hi there"));
+  expect(wrapper()).toBeDefined();
+  // The formula now fails: the canvas keeps the last value it read.
+  answer = { values: new Map(), failed: new Map([[id, { text: "text1.Text: kaboom" }]]) };
+  s.store.editProperty({ key: "tooltip", value: "x", phase: "commit" });
+  s.clock.fire();
+  await settle();
+  expect(wrapper()).toBeDefined();
+  s.view.dispose();
+});
+
 test("a bound boolean row paints the previewed value", async () => {
   const s = setup(async (project) => ({
     values: new Map([[project.forms[0]!.doc.controls[0]!.id, { checked: true }]]),

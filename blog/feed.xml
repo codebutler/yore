@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-28T00:56:47Z</updated>
+  <updated>2026-10-28T03:35:37Z</updated>
+  <entry>
+    <title>The palette that led with Minimize</title>
+    <id>2026-10-28-command-palette-app-first</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-28-command-palette-app-first.md"/>
+    <published>2026-10-28T03:35:37Z</published>
+    <updated>2026-10-28T03:35:37Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="command-palette"/>
+    <category term="keyboard"/>
+    <category term="ui-polish"/>
+    <summary>Five fixes to the Command Palette: open on the app&#39;s own commands, put the window controls under All Commands, slide between lists, drop the frame&#39;s padding and the field&#39;s border, and give every Window command a key to show.</summary>
+    <content type="text/markdown" src="2026-10-28-command-palette-app-first.md"/>
+  </entry>
   <entry>
     <title>The scrollbar measured the whole grid</title>
     <id>2026-10-28-scrollbars-measured-the-whole-grid</id>
@@ -575,7 +589,7 @@
     <category term="toolkit"/>
     <category term="renderer"/>
     <category term="design"/>
-    <summary>Wrench&#39;s own sample Calc spent 25 lines of code styling itself, so its designer canvas showed an unstyled calculator. Sorting those lines led to a plan for designable state looks, and to a first PR that teaches buttons to keep their hover over a tint.</summary>
+    <summary>Wrench&#39;s own sample Calc spent 25 lines of code styling itself, so its designer canvas showed an unstyled calculator. Sorting those lines led to designable state looks, then to a design canvas that runs the project in a sandbox to show bound values, and to moving the toolkit&#39;s host services off page globals when that sandbox leaked.</summary>
     <link rel="related" href="paseo://agent/4d7d59d8-15f0-4640-93dd-b91318595a16" title="Session"/>
     <content type="text/markdown" src="2026-10-26-the-calculator-that-styled-itself.md"/>
   </entry>

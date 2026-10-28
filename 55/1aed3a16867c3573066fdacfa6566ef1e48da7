@@ -1,0 +1,19 @@
+blog/2026-10-28-command-palette-app-first.md
+  s_e8d282f6df13f2::t_07e757f5851af5 1-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "551aed3a16867c3573066fdacfa6566ef1e48da7",
+  "prompts": {},
+  "sessions": {
+    "s_e8d282f6df13f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "03c104f8-c1da-49e6-9899-37f42221e09f",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

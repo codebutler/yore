@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { Window } from "../../../gui/toolkit.ts";
-import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { Input, Window } from "../../../gui/toolkit.ts";
+import { recordingEnvironment, recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import type { WindowClosedSettlement } from "./window-close-events.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
@@ -310,6 +310,72 @@ describe("DesktopWindowSystem", () => {
       expect(text.released()).toBe(before.text + 1);
       expect(tools.released()).toBe(before.tools + 1);
       expect(calc.released()).toBe(before.calc + 1);
+    } finally {
+      system.dispose();
+    }
+  });
+
+  test("activating a group member releases a sibling's focus and reselecting it restores its lead", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const lead = fakeWindow({ app: "cluster", group: "g", lead: true });
+    const sibling = fakeWindow({ app: "cluster", group: "g", left: 220 });
+    system.register(lead.window);
+    system.register(sibling.window);
+    try {
+      system.bringToFront(sibling.window);
+      const released = sibling.released();
+      system.bringToFront(lead.window);
+      expect(sibling.released()).toBe(released + 1);
+      system.bringToFront(sibling.window);
+      expect(sibling.selected).toEqual([true, false, true]);
+      expect(sibling.fallbacks.at(-1)).toBe(lead.window);
+    } finally {
+      system.dispose();
+    }
+  });
+
+  test("a group member restores its previously focused control when reselected", () => {
+    const recording = recordingWindowEnvironment();
+    const system = new DesktopWindowSystem(recording.scheduler, callbacks().value);
+    const lead = new Window({ frame: { name: "lead", group: "g", groupLead: true } });
+    const field = new Input();
+    const member = new Window({ frame: { name: "member", group: "g" } }).child(field);
+    recording.environment.mount(lead);
+    recording.environment.mount(member);
+    lead.configure({ app: "cluster" });
+    member.configure({ app: "cluster" });
+    lead.setVisibility(true);
+    member.setVisibility(true);
+    system.register(lead);
+    system.register(member);
+    try {
+      system.bringToFront(member);
+      recording.renderer.mounts[1]!.inputs.observeFocus({ id: field.id, focused: true });
+      system.bringToFront(lead);
+      expect(recording.renderer.focusRequests.at(-1)?.id).toBeNull();
+      recording.renderer.mounts[1]!.inputs.observeFocus({ id: field.id, focused: false });
+      recording.renderer.focusRequests.length = 0;
+      system.bringToFront(member);
+      recording.scheduler.advance(0);
+      expect(recording.renderer.focusRequests.map((request) => request.id)).toEqual([field.id]);
+    } finally {
+      system.dispose();
+      recording.environment.dispose?.();
+    }
+  });
+
+  test("reaffirming the selected window releases focus held by a background window", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const selected = fakeWindow({ app: "front" });
+    const background = fakeWindow({ app: "back", left: 220 });
+    system.register(selected.window);
+    system.register(background.window);
+    try {
+      system.bringToFront(selected.window);
+      const released = background.released();
+      system.bringToFront(selected.window);
+      expect(background.released()).toBe(released + 1);
+      expect(selected.selected).toEqual([true, true]);
     } finally {
       system.dispose();
     }

@@ -1133,32 +1133,32 @@ export class Window extends WindowBody {
     return this.#runCommandKeys(sample, focusId)?.type === "consume";
   }
 
-  /** The frame's key handler: the app's (`onKey`), then — when nothing in
-   *  the window has the focus — the commands. Only the fallback path reaches
-   *  this first: normally the content hears the key as a root stroke and a
-   *  command on the chord runs before `onKey` (and consumes the key). */
+  /** The frame's key handler: a command's chord runs before the app's `onKey`.
+   *  A focused widget in this window has already offered the chord to its
+   *  command listener, so only a fallback route scans commands here. */
   #frameKeys(handler: WindowKeyHandler | null): WindowKeyHandler | null {
     if (!this.#commandKeys) return handler;
     return (info) => {
-      const response = handler?.(info);
-      if (response) return response;
       const environment = widgetKernel(this).environment;
       const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
       // (A focus route and a widget root are one object for a mounted root.)
-      if (owner && Object.is(owner.root, this._root)) return;
-      return this.#runCommandKeys(
-        {
-          key: info.key,
-          ...(info.code !== undefined ? { code: info.code } : {}),
-          ctrl: info.ctrl,
-          meta: info.meta,
-          alt: info.alt,
-          shift: info.shift,
-          inText: info.inText,
-          inLocalControl: info.inLocalControl ?? false,
-        },
-        null,
-      );
+      if (!owner || !Object.is(owner.root, this._root)) {
+        const response = this.#runCommandKeys(
+          {
+            key: info.key,
+            ...(info.code !== undefined ? { code: info.code } : {}),
+            ctrl: info.ctrl,
+            meta: info.meta,
+            alt: info.alt,
+            shift: info.shift,
+            inText: info.inText,
+            inLocalControl: info.inLocalControl ?? false,
+          },
+          null,
+        );
+        if (response) return response;
+      }
+      return handler?.(info);
     };
   }
 

@@ -1064,18 +1064,17 @@ export class DesktopWindowSystem {
     } else this.#releaseFocusOutside(win);
   }
 
-  /** The keys now go to `lead`: a window outside its group and owner tree
-   *  gives up the keyboard focus it holds. A native press usually moves the
-   *  focus by itself, but a press that keeps it (a toolbar button, a
-   *  calculator key — `focusOnPress(false)`) or a titlebar drag moves none,
-   *  and the next key would go to the window left behind. A floating tool
-   *  window and its owner, a sheet and its parent, share the keyboard. */
+  /** The keys now go to `lead`: a window outside its owner tree gives up the
+   *  keyboard focus it holds, including another member of the same group.
+   *  A native press usually moves focus by itself. A toolbar button or
+   *  calculator key with `focusOnPress(false)`, or a titlebar drag, leaves it
+   *  behind. A floating tool window and its owner, or a sheet and its parent,
+   *  share the keyboard. */
   #releaseFocusOutside(lead: Window): void {
     const treeOf = (win: Window): Window => this.#ownerChain(win)[0] ?? win;
     const tree = treeOf(lead);
-    const group = this.members(lead);
     for (const other of this.windows())
-      if (!group.includes(other) && treeOf(other) !== tree) windowSystem(other).releaseInputFocus();
+      if (treeOf(other) !== tree) windowSystem(other).releaseInputFocus();
   }
 
   #clearInputLead(win: Window): void {

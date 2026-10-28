@@ -1,4 +1,4 @@
-// keepFocusOnPress(): a pointer press on a control that declares
+// focusOnPress(false): a pointer press on a control that declares
 // `pressFocus: "keep"` requests no focus in shared control policy (the Skia
 // path, whose button and check executors are shared), and the DOM's native
 // peer is told to keep its default focus off.
@@ -27,7 +27,7 @@ const sample = (down: boolean) => ({
 function pressButton(keep: boolean) {
   const renderer = new RecordingRenderer();
   const button = new Button("Copy");
-  if (keep) button.keepFocusOnPress();
+  if (keep) button.focusOnPress(false);
   let presses = 0;
   button.onClick(() => presses++);
   const mounted = button.mount(renderer, "desktop");
@@ -47,10 +47,67 @@ function pressButton(keep: boolean) {
   return { requested, presses, id: button.id };
 }
 
-test("keepFocusOnPress declares pressFocus keep", () => {
-  const button = new Button("Copy").keepFocusOnPress();
+test("focusOnPress(false) declares pressFocus keep, and true takes it back", () => {
+  const button = new Button("Copy").focusOnPress(false);
   expect(widgetKernel(button).state.control.pressFocus).toBe("keep");
+  expect(button.isFocusOnPress()).toBe(false);
   expect(widgetKernel(new Button("Copy")).state.control.pressFocus).toBeUndefined();
+  expect(new Button("Copy").isFocusOnPress()).toBe(true);
+  button.focusOnPress(true);
+  expect(widgetKernel(button).state.control.pressFocus).toBeUndefined();
+  expect(button.isFocusOnPress()).toBe(true);
+});
+
+test("focusOnPress(true) leaves a surface that takes the press focus alone", () => {
+  const surface = new Box().takeFocusOnPress().focusOnPress(true);
+  expect(widgetKernel(surface).state.control.pressFocus).toBe("take");
+  expect(surface.isFocusOnPress()).toBe(true);
+});
+
+// A calculator's keypad: a key the mouse presses is activated, the focus
+// stays on what had it (the window's keys still reach the form), and Tab
+// still reaches the key for a keyboard user.
+test("a key that does not take the focus on press is pressed, and Tab still focuses it", () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const key = new Button("7").focusOnPress(false);
+  let presses = 0;
+  key.onClick(() => presses++);
+  const root = new Box().child(field).child(key);
+  const mounted = root.mount(renderer, "keypad");
+  mounted.selectInputLead(true);
+  const inputs = renderer.mounts[0].inputs;
+  inputs.observeFocus({ id: field.id, focused: true });
+  const pointer = (phase: "down" | "up") => ({
+    type: "button-pointer" as const,
+    id: key.id,
+    operation: 1,
+    phase,
+    inside: true,
+    sample: sample(phase === "down"),
+  });
+  inputs.button(pointer("down"));
+  inputs.button(pointer("up"));
+  expect(presses).toBe(1);
+  expect(renderer.focusRequests).toEqual([]);
+  inputs.key({
+    kind: "down",
+    key: "Tab",
+    code: "Tab",
+    keyCode: 9,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault() {},
+    consume() {},
+  });
+  expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: key.id });
+  mounted.dispose();
 });
 
 test("a pressed button takes the focus by default", () => {
@@ -184,7 +241,7 @@ test("a press on a canvas that declares editing operations requests its focus", 
 
 test("a button inside an editing surface keeps its own press", () => {
   const renderer = new RecordingRenderer();
-  const button = new Button("Go").keepFocusOnPress();
+  const button = new Button("Go").focusOnPress(false);
   const surface = new Box().takeFocusOnPress().editOperations(["copy"]).child(button);
   const mounted = surface.mount(renderer, "edit-surface-button");
   renderer.mounts[0].inputs.event({

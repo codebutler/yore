@@ -221,7 +221,7 @@ export class SlideObjectView extends Widget {
         .icon(glyph)
         .tooltip(label)
         .ariaLabel(label)
-        .keepFocusOnPress()
+        .focusOnPress(false)
         .onClick(() => {
           if (this.#editor === editor && this.#editorReady) editor.format(command);
         });

@@ -368,7 +368,7 @@ export class Command {
    * the focus where it was, so the command acts on the focused editor.
    */
   toolButton(look: ToolButtonLook = "tool"): Button {
-    const button = new Button().look(look).keepFocusOnPress();
+    const button = new Button().look(look).focusOnPress(false);
     const submenu = untrack(() => this.#submenu.get());
     let picker = false;
     button.own(

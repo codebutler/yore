@@ -1,0 +1,23 @@
+scripts/bench-glyphs-real-paired-setup.js
+  s_bc36baa8c3f452::t_7c887d09f32293 8,52-55,57-67,69-81,199,202-207,213,231-233,249
+  s_bc36baa8c3f452::t_a4e6170930a793 49-51,56,68,82,85,87,90,107,209-212,228-230,234,248
+docs/experiments/worker-tail-immediate-relay.md
+  s_bc36baa8c3f452::t_faa42ba814e914 212-217
+  s_bc36baa8c3f452::t_3c2cc239cea9c0 218-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "993d30bdb1ecc71d136f5791c4e2a2b105ba177a",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

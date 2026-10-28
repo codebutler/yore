@@ -1051,6 +1051,7 @@ export class DesktopWindowSystem {
     // and remounted since the last activation.
     if (this.#selectedInputLead === win) {
       windowSystem(win).selectInputLead(true, nextFallback ?? undefined);
+      if (current()) this.#releaseFocusOutside(win);
       return;
     }
     const previous = this.#selectedInputLead;
@@ -1060,7 +1061,21 @@ export class DesktopWindowSystem {
     windowSystem(win).selectInputLead(true, nextFallback ?? undefined);
     if (!current() && this.#selectedInputLead === win) {
       this.#selectedInputLead = null;
-    }
+    } else this.#releaseFocusOutside(win);
+  }
+
+  /** The keys now go to `lead`: a window outside its group and owner tree
+   *  gives up the keyboard focus it holds. A native press usually moves the
+   *  focus by itself, but a press that keeps it (a toolbar button, a
+   *  calculator key — `focusOnPress(false)`) or a titlebar drag moves none,
+   *  and the next key would go to the window left behind. A floating tool
+   *  window and its owner, a sheet and its parent, share the keyboard. */
+  #releaseFocusOutside(lead: Window): void {
+    const treeOf = (win: Window): Window => this.#ownerChain(win)[0] ?? win;
+    const tree = treeOf(lead);
+    const group = this.members(lead);
+    for (const other of this.windows())
+      if (!group.includes(other) && treeOf(other) !== tree) windowSystem(other).releaseInputFocus();
   }
 
   #clearInputLead(win: Window): void {

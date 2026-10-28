@@ -233,6 +233,7 @@ function fakeWindow(frameId: WidgetId, app: string) {
     },
     selectInputLead: () => window,
     notePointerActivation: () => {},
+    releaseInputFocus: () => window,
   } as unknown as Window;
   return { window, hooks };
 }

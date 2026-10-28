@@ -50,6 +50,8 @@ import { installCrashScreen, type FaultHost } from "./bsod.ts";
 export interface DesktopHostPlatform {
   /** Shortcut hints spell keys for this keyboard ("⇧⌘Z" on a Mac). */
   readonly isApple: boolean;
+  /** Browser chrome can take window/tab keys before a page receives keydown. */
+  readonly browserTab?: boolean;
   /** Web deployment opened by a portable link copied from this desktop. */
   readonly portableLinkBase: string;
   /** Uncaught faults the crash screen reports, and how it starts over. */
@@ -129,7 +131,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     cleanup.push(uninstall);
     // The crash screen draws through the environment just installed.
     cleanup.unshift(installCrashScreen(options.platform.faults));
-    setShortcutPlatform(options.platform.isApple ? "mac" : "other");
+    setShortcutPlatform(options.platform.isApple ? "mac" : "other", options.platform.browserTab);
     cleanup.unshift(() => setShortcutPlatform("other"));
     // A clicked link in styled text opens through the URL registry.
     cleanup.unshift(bindPortableLinkBase(options.platform.portableLinkBase));

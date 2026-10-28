@@ -784,6 +784,8 @@ export class RemoteRoot implements WidgetRoot {
 
   noteWindowPressActivation(): void {}
 
+  releaseInputFocus(): void {}
+
   pressAccessKey(): boolean {
     return false;
   }

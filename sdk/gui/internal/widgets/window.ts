@@ -82,7 +82,13 @@ import {
 } from "../../../platform/renderer/persistent-storage.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
 import { Box } from "./box.ts";
-import { chordMatches, parseChord, shortcutPlatform, type ChordSample } from "../../shortcuts.ts";
+import {
+  availableShortcuts,
+  chordMatches,
+  parseChord,
+  shortcutPlatform,
+  type ChordSample,
+} from "../../shortcuts.ts";
 import { inputRoutingScopeFor } from "../input-routing-scope.ts";
 import { claimsEditingKeys, isEditingChord } from "../edit-operations.ts";
 import { WindowBody } from "./window-body.ts";
@@ -294,6 +300,9 @@ export interface WindowSystem {
   selectInputLead(selected: boolean, fallback?: Window): Window;
   /** Record whether a pointer press made this window the key target. */
   notePointerActivation(pointerId: number, activated: boolean): void;
+  /** Host window policy: the window is no longer where keys go (another
+   *  window was activated), so it gives up the keyboard focus it holds. */
+  releaseInputFocus(): Window;
   /** Read the renderer's complete authored geometry without resolving percentages. */
   authoredGeometry(): WindowFrameAuthoredGeometry;
   /** Moves and sizes the frame in frame lengths (percentages of the desktop included). */
@@ -529,6 +538,7 @@ export class Window extends WindowBody {
         selectInputLead: (selected, fallback) => w.selectInputLead(selected, fallback),
         notePointerActivation: (pointerId, activated) =>
           widgetKernel(w.#frame).noteWindowPressActivation(pointerId, activated),
+        releaseInputFocus: () => w.releaseInputFocus(),
         authoredGeometry: () => w.authoredGeometry(),
         setFrameGeometry: (geometry) => w.#setFrameGeometry(geometry),
         beginTitleEdit: (edit) => w.beginTitleEdit(edit),
@@ -1100,7 +1110,7 @@ export class Window extends WindowBody {
     for (const exact of [true, false]) {
       if (!exact && exactMatch) break;
       for (const command of untrack(() => this.#commands.get())) {
-        for (const chord of command.getShortcuts()) {
+        for (const chord of availableShortcuts(command.getShortcuts())) {
           const parsed = parseChord(chord);
           if (exact !== (parsed.shift === sample.shift)) continue;
           if (!chordMatches(parsed, sample)) continue;
@@ -2118,6 +2128,12 @@ export class Window extends WindowBody {
   /** Host window/group policy selects which semantic root receives shortcuts. */
   private selectInputLead(selected: boolean, fallback?: Window): this {
     widgetKernel(this.#frame).setInputRouteLead(selected, fallback ? fallback.#frame : undefined);
+    return this;
+  }
+
+  /** Host window policy: give up the keyboard focus held inside the window. */
+  private releaseInputFocus(): this {
+    widgetKernel(this.#frame).releaseInputRouteFocus();
     return this;
   }
 

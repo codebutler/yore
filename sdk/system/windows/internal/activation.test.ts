@@ -52,6 +52,7 @@ function fakeWindow(options: {
   const selected: boolean[] = [];
   const fallbacks: Array<Window | undefined> = [];
   const pressActivations: Array<{ pointerId: number; activated: boolean }> = [];
+  let released = 0;
   const hooks: {
     apply?: (patch: Partial<FrameState>) => void;
     geometry?: () => void;
@@ -96,6 +97,10 @@ function fakeWindow(options: {
     notePointerActivation: (pointerId: number, activated: boolean) => {
       pressActivations.push({ pointerId, activated });
     },
+    releaseInputFocus: () => {
+      released++;
+      return window;
+    },
     dispose: () => {
       if (lifecycle === "disposed") return;
       lifecycle = "disposed";
@@ -108,6 +113,7 @@ function fakeWindow(options: {
     selected,
     fallbacks,
     pressActivations,
+    released: () => released,
     state: () => state,
     zIndex: () => zIndex,
     dispose: () => window.dispose(),
@@ -274,6 +280,36 @@ describe("DesktopWindowSystem", () => {
       system.bringToFront(owner.window);
       expect(owner.zIndex()).toBeLessThan(dialog.zIndex()!);
       expect(owner.state().active).toBe(true);
+    } finally {
+      system.dispose();
+    }
+  });
+
+  // A press that keeps the focus (a calculator key, a toolbar button) or a
+  // titlebar drag moves no native focus: activating another window must
+  // take the keyboard from the one left behind, or the next key goes there.
+  // A floating tool window and its owner share the keyboard.
+  test("activation releases the keyboard focus of windows outside the new lead's owner tree", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const text = fakeWindow({ app: "text", left: 0 });
+    const tools = fakeWindow({ app: "text", left: 220 });
+    const calc = fakeWindow({ app: "calc", left: 440 });
+    system.register(text.window);
+    system.register(tools.window);
+    system.register(calc.window);
+    system.setOwner(tools.window, text.window);
+    try {
+      system.bringToFront(text.window);
+      const before = { text: text.released(), tools: tools.released(), calc: calc.released() };
+      // The owner's floating tool window: the owner keeps its focus.
+      system.bringToFront(tools.window);
+      expect(text.released()).toBe(before.text);
+      expect(calc.released()).toBe(before.calc + 1);
+      // Another app's window: the owner and its tool window both let go.
+      system.bringToFront(calc.window);
+      expect(text.released()).toBe(before.text + 1);
+      expect(tools.released()).toBe(before.tools + 1);
+      expect(calc.released()).toBe(before.calc + 1);
     } finally {
       system.dispose();
     }

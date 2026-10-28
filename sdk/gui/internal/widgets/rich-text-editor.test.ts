@@ -47,6 +47,15 @@ test("RichTextEditor routes document commands through its mounted renderer", () 
   expect(editor.getHtml()).toBe("<p>Hello</p>");
 });
 
+test("the recording renderer presents seeded rich text before the editor reads it", async () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("text-box").setHtml("<p>First frame</p>");
+  editor.mount(renderer, "slide");
+
+  await editor.whenPresented();
+  expect(editor.getHtml()).toBe("<p>First frame</p>");
+});
+
 test("RichTextEditor converts renderer events into typed domain callbacks", () => {
   const renderer = new RecordingRenderer();
   const editor = new RichTextEditor("word-processor");

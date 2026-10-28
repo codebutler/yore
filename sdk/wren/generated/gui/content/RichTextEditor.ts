@@ -41,6 +41,11 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       t.string,
       "Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.",
     ),
+    whenPresented: method(
+      {},
+      t.void,
+      "Resolve after the editor's initial document has been admitted and presented.",
+    ),
     checkpointStandaloneHtml: method(
       {},
       t.string,

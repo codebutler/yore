@@ -16,6 +16,7 @@ import {
   type SlideLayer,
   type SlidePaintTool,
   type SlideTextEdit,
+  type RichTextContextMenuRequest,
   type EditOperation,
   type ReadSignal,
   type Widget,
@@ -56,6 +57,7 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
   const selection = signal<string[]>([]);
   let paintChanged: (layer: SlideLayer, paint: string) => void = () => {};
   let textEdited: (layer: SlideLayer, edit: SlideTextEdit) => void = () => {};
+  let textContextMenu: (request: RichTextContextMenuRequest) => void = () => {};
   let stackResized: (change: ArtboardResize) => void = () => {};
   const size = computed(() => state.get().size);
   const root = new Artboard();
@@ -80,6 +82,7 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
     const content =
       item.kind === "object"
         ? new SlideObjectView(item.object)
+            .onTextContextMenu((request) => textContextMenu(request))
             .bindEditing(
               computed(() => {
                 const tool = state.get().tool;
@@ -150,6 +153,9 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
     },
     onTextEdit: (fn: (layer: SlideLayer, edit: SlideTextEdit) => void) => {
       textEdited = fn;
+    },
+    onTextContextMenu: (fn: (request: RichTextContextMenuRequest) => void) => {
+      textContextMenu = fn;
     },
     onStackResize: (fn: (change: ArtboardResize) => void) => {
       stackResized = fn;

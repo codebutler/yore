@@ -775,11 +775,38 @@ export class Widget extends WidgetNode {
     return this.control({ focusStop: true });
   }
 
-  /** Leaves the focus where it is when the widget is pressed: a toolbar
-   *  button that acts on the focused editor does not take the focus from it.
-   *  Tab still reaches it. */
-  keepFocusOnPress(): this {
-    return this.control({ pressFocus: "keep" });
+  /**
+   * Sets whether a pointer press moves the keyboard focus to the widget
+   * (true, the default for a control). With false the press still activates
+   * it but the focus stays where it was, as a Mac's buttons take the focus
+   * only from the keyboard: a toolbar button acting on the focused editor, a
+   * calculator's keys, an on-screen keyboard. Tab still reaches it.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Button
+   * var seven = Button.new("7").focusOnPress(false)
+   * System.print(seven.focusOnPress) //> false
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Button } from "../../sdk/gui/toolkit.ts";
+   * // A keypad key: clicking it leaves the focus where the keys go.
+   * const seven = new Button("7").focusOnPress(false);
+   * ```
+   */
+  focusOnPress(on: boolean): this {
+    if (!on) return this.control({ pressFocus: "keep" });
+    // Only undo a "keep": a surface that takes the press focus stays one.
+    return this.state.control.pressFocus === "keep"
+      ? this.control({ pressFocus: undefined })
+      : this;
+  }
+
+  /** Whether a pointer press moves the focus to the widget (`focusOnPress`). */
+  isFocusOnPress(): boolean {
+    return this.state.control.pressFocus !== "keep";
   }
 
   /**

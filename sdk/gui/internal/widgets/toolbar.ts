@@ -107,7 +107,7 @@ export class Toolbar extends Widget {
     // A toolbar button acts on what the keyboard is on and never takes the
     // focus from it (Win32's toolbars, a Mac's): a game's Pause clicked and
     // then Space pressed would otherwise press Pause again.
-    if (child instanceof Button) child.keepFocusOnPress();
+    if (child instanceof Button) child.focusOnPress(false);
     return this;
   }
 
@@ -132,7 +132,7 @@ export class Toolbar extends Widget {
           .tooltip("More")
           .ariaLabel("More")
           // Its rows act on the focused editor, as the buttons they stand for do.
-          .keepFocusOnPress()
+          .focusOnPress(false)
           .hidden(),
         () => this.#overflowItems(),
       );

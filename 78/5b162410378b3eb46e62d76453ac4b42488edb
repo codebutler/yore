@@ -1,0 +1,19 @@
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_b728a7805eb190::t_1df20c9c54630f 435,437-443,449-450,467-471,475
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "785b162410378b3eb46e62d76453ac4b42488edb",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -16,8 +16,15 @@ import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { Command } from "../../../gui/commands.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import {
+  availableShortcuts,
+  setShortcutPlatform,
+  shortcutPlatform,
+  shortcutsInBrowserTab,
+} from "../../../gui/shortcuts.ts";
+import {
   addWindowCommands,
   TILE_REGIONS,
+  WINDOW_COMMAND_CHORDS,
   windowFrameMenu,
   windowSnapMenu,
   windowToolbarMenu,
@@ -107,6 +114,34 @@ const EDIT_IDS = [
   "edit.select-all",
 ];
 
+test("Window keys do not overlap browser-tab command alternates", () => {
+  const beforePlatform = shortcutPlatform();
+  const beforeBrowserTab = shortcutsInBrowserTab();
+  const windowChords = Object.values(WINDOW_COMMAND_CHORDS);
+  try {
+    for (const platform of ["mac", "other"] as const) {
+      setShortcutPlatform(platform, true);
+      for (const chord of [
+        "mod+n",
+        "mod+t",
+        "mod+w",
+        "mod+shift+n",
+        "mod+shift+t",
+        "mod+shift+w",
+      ]) {
+        for (const alternate of availableShortcuts([chord]).filter((value) => value !== chord)) {
+          const resolved = alternate.replace(/^mod\+/, platform === "mac" ? "meta+" : "ctrl+");
+          expect(windowChords).not.toContain(resolved);
+        }
+      }
+      // Close Window reserves the would-be non-Mac alternate of mod+shift+w.
+      expect(availableShortcuts(["mod+shift+w"])).toEqual(["mod+shift+w"]);
+    }
+  } finally {
+    setShortcutPlatform(beforePlatform, beforeBrowserTab);
+  }
+});
+
 test("every mounted window has the Window commands", async () => {
   const host = fixture(true);
   try {
@@ -118,6 +153,15 @@ test("every mounted window has the Window commands", async () => {
     const frame = app.commands().filter((command) => command.id.startsWith("window."));
     expect(frame.every((command) => command.getGroup() === "Window")).toBe(true);
     expect(frame.every((command) => command.isEnabled())).toBe(true);
+    // Each has a key (Tile's are on its rows), shown on its palette row.
+    expect(frame.map((command) => command.getShortcut())).toEqual([
+      "ctrl+alt+arrowdown",
+      "ctrl+alt+arrowup",
+      "ctrl+alt+r",
+      null,
+      "ctrl+alt+shift+w",
+      "mod+shift+p",
+    ]);
     // Nothing has the focus to act on yet.
     const edit = app.commands().filter((command) => command.id.startsWith("edit."));
     expect(edit.every((command) => command.getGroup() === "Edit")).toBe(true);
@@ -169,6 +213,17 @@ test("tile left snaps the window", async () => {
       "Bottom Right",
     ]);
     expect(children[0].getIcon()).toBe("snap-left");
+    // The halves have keys; the corners have none.
+    expect(children.map((child) => child.getShortcut())).toEqual([
+      "ctrl+alt+shift+arrowleft",
+      "ctrl+alt+shift+arrowright",
+      "ctrl+alt+shift+arrowup",
+      "ctrl+alt+shift+arrowdown",
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(children[0].run()).toBe(true);
     expect(calls).toEqual(["snap:left"]);
     // The current tile is marked.

@@ -102,7 +102,7 @@ test("pressing any window's title opens the palette anchored under it", () => {
     // It opens at once, with no delay.
     const palette = windowSystem(win).commandPalette();
     expect(palette).not.toBeNull();
-    expect(palette!.entries().map((entry) => entry.label)).toEqual(["Close"]);
+    expect(palette!.entries().map((entry) => entry.label)).toEqual(["Window", "Close"]);
     // Hung just under the title.
     const top = widgetKernel(palette!).snapshot().state.layout.top;
     expect(top).toEqual({ unit: "px", value: titleBox.bottom + 2 });

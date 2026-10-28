@@ -225,6 +225,12 @@ and fullscreen displays keep the original hint. These alternates have known
 gaps: Ctrl+Alt+T is commonly configured to launch a GNOME terminal and is [Crosh on ChromeOS](https://www.chromium.org/chromium-os/developer-library/reference/device/crosh/),
 and Ctrl+Alt+letter is a character on AltGr layouts, which `chordMatches`
 correctly leaves to typing. The title palette remains available in every case.
+The Window chord family uses Ctrl+Alt+Shift+W for Close, leaving non-Mac
+Ctrl+Alt+W to an app's `mod+w` browser-tab alternate. No Window command uses
+Ctrl+Alt+N or Ctrl+Alt+T, so those alternates remain unambiguous.
+On non-Mac browser tabs, Ctrl+Alt+Shift+W would also be the alternate for
+`mod+shift+w`; it belongs to Close Window, so `availableShortcuts` does not
+offer that alternate and apps must not bind `mod+shift+w`.
 ⌘/Ctrl+R reaches the page: a command handling it must consume keydown to
 prevent reload. Avoid bare Alt+letter as above.
 
@@ -241,12 +247,14 @@ during its view's build leaves with that view.
 under the title; `window.openCommandPalette({ query?, anchor? })` opens it from
 code. The chevron shows on hover, on the active window and always on touch. A
 document window keeps its icon; double-click renames a document and rolls up a
-plain window. The curated empty view is, in order: **Document** (`edit.undo`/
-`edit.redo` + the `doc.*` commands, document windows only), **the app's title
-list**, **Toolbar**, **Window**, then **All Commands
-▸** when those leave out a command other than an `edit.*` one (those are
-always a search away, so Calc shows no All Commands row; a child of a listed
-submenu is reached through it). The curated view
+plain window. The curated empty view is what the app itself offers:
+**Document** (`edit.undo`/`edit.redo` + the `doc.*` commands, document windows
+only), then **the app's title list**, then **All Commands ▸**, which holds the
+rest — the Window and Toolbar commands among it — when those leave out a
+command other than an `edit.*` one (those are always a search away; a child
+of a listed submenu is reached through it). A window with no Document section
+and no title list opens straight on All Commands' grouped rows. Pushing a
+list slides it in from the right, Back from the left. The curated view
 chooses no row: Enter does nothing until the user types (which chooses the
 best match) or arrows, so an accidental Enter never runs Undo. Typing searches
 every command ("Parent ▸ Child"), disabled ones dimmed and inert, toggles
@@ -288,7 +296,10 @@ same view, so it has the same commands and slot, minus `doc.*` and minus
 
 **System commands the app does not declare:** `window.*` on every window
 (Minimize, Maximize/Restore, Roll Up, Tile ▸, Move to Desktop ▸, Close — the
-same list the Maximize button's and the titlebar's right-click menus draw);
+same list the Maximize button's and the titlebar's right-click menus draw),
+keyed ⌃⌥ (Ctrl+Alt) like the desktop's ⌃⌥←/→: ⌃⌥↓ Minimize, ⌃⌥↑
+Maximize/Restore, ⌃⌥R Roll Up, ⌃⌥⇧←/→/↑/↓ Tile halves, ⌃⌥⇧W Close
+(`WINDOW_COMMAND_CHORDS`; a submenu child's chord runs it, as Tile's do);
 `toolbar.show`/`toolbar.customize` on a window that declared a toolbar
 (`window.toolbar`, even an empty one — never otherwise, in the palette or the
 titlebar's right-click menu); `edit.undo`, `edit.redo`, `edit.cut`,

@@ -27,7 +27,13 @@ import { Popover, type PopoverOptions } from "./popover.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
 import type { ListViewRow } from "./list-view-row.ts";
 import { Text } from "./text.ts";
-import { accentColor, foregroundColor, windowColor, type Widget } from "./widget.ts";
+import {
+  accentColor,
+  foregroundColor,
+  transparentColor,
+  windowColor,
+  type Widget,
+} from "./widget.ts";
 
 /** One row of a quick-open palette. */
 export interface QuickOpenItem {
@@ -176,11 +182,14 @@ export function fillQuickOpenRow(
         .flexNone()
         .nowrap(),
     );
+  // A Mac hint's ⌘⌃⌥ come from a fallback face whose taller line would make
+  // a row with a key taller than one without: the hint keeps one line height.
   if (item.shortcut)
     row.child(
       new Text(item.shortcut)
         .style("inline")
         .size(12)
+        .lineHeight(1)
         .foreground(foregroundColor(0.55))
         .flexNone()
         .nowrap()
@@ -222,18 +231,38 @@ export function quickOpenListItem(
   };
 }
 
-/** The palette's frame: a field over its list, in a bordered window-coloured box. */
+/** The palette's query field: borderless, its frame's full width. */
+export function quickOpenInput(placeholder: string): Input {
+  // The base input face draws a border and a focus ring through a bare
+  // field too; this field is the frame's, which draws the only edge.
+  return new Input({ bare: true })
+    .placeholder(placeholder)
+    .ariaLabel(placeholder)
+    .autocomplete("off")
+    .spellcheck(false)
+    .wFull()
+    .padX(10)
+    .padY(8)
+    .boxBorder()
+    .background(transparentColor())
+    .noBorder()
+    .foreground(foregroundColor())
+    .focusStyle(new Style().outline(transparentColor(), 0));
+}
+
+/** The palette's frame: a field over its list, a rule between them, edge to
+ *  edge in a bordered window-coloured box. It clips, so a list sliding in
+ *  (a pushed submenu) stays inside it. */
 export function quickOpenFrame(width: number, label: string, input: Input, list: Widget): Box {
   return new Box()
     .flexCol()
-    .gap(4)
-    .p(6)
     .w(width)
+    .clip()
     .background(windowColor())
     .border(foregroundColor(0.35))
     .shadow(foregroundColor(0.3), 0, 4, 14)
     .ariaLabel(label)
-    .children([input, list]);
+    .children([input, new Box().h(1).flexNone().background(foregroundColor(0.15)), list]);
 }
 
 /** The least height of a palette's list: room for its empty note ("No
@@ -249,6 +278,7 @@ export function quickOpenList(fill: (index: number, row: ListViewRow) => void): 
     .size(16)
     .maxH(320)
     .scrollY()
+    .thinScrollbar()
     .minH(QUICK_OPEN_LIST_MIN_HEIGHT);
 }
 
@@ -340,12 +370,7 @@ export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironm
     .bindValue(computed(() => rows.get()[chosen.get() ?? -1]?.id ?? null))
     .onChange((key) => pick(list.indexOfKey(key)))
     .bindEmpty(empty);
-  const input = new Input()
-    .placeholder(options.placeholder)
-    .ariaLabel(options.placeholder)
-    .autocomplete("off")
-    .spellcheck(false)
-    .wFull()
+  const input = quickOpenInput(options.placeholder)
     .value(initial)
     .onInput((value) => {
       query.set(value);

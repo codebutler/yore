@@ -34,12 +34,15 @@ export function availableShortcuts(chords: readonly string[]): string[] {
   const result: string[] = [];
   for (const chord of chords) {
     const parsed = parseChord(chord);
+    // Ctrl+Alt+Shift+W belongs to Close Window on non-Mac browser tabs.
     if (
       parsed.mod &&
       !parsed.ctrl &&
       !parsed.meta &&
       !parsed.alt &&
-      (parsed.key === "n" || parsed.key === "t" || (parsed.key === "w" && platform !== "mac"))
+      (parsed.key === "n" ||
+        parsed.key === "t" ||
+        (parsed.key === "w" && !parsed.shift && platform !== "mac"))
     ) {
       const alternate = `mod+alt+${parsed.shift ? "shift+" : ""}${parsed.key}`;
       if (!result.includes(alternate)) result.push(alternate);
@@ -105,8 +108,9 @@ const FUNCTION_KEY = /^f([1-9]|1[0-9]|2[0-4])$/;
  *  physical digit while Shift or Alt changes the character it types. */
 export function chordMatches(c: Chord, e: ChordSample): boolean {
   // Only the Mac's ⌥: Ctrl+Alt is Windows' AltGr, whose character (AltGr+B
-  // types "{" on a Hungarian keyboard) must not become a Ctrl+Alt chord.
-  const macAlt = e.alt && !e.ctrl;
+  // types "{" on a Hungarian keyboard) must not become a Ctrl+Alt chord. A
+  // Mac has no AltGr, so there ⌃⌥W (whose key is "∑") is the W chord too.
+  const macAlt = e.alt && (!e.ctrl || platform === "mac");
   const letter = macAlt && /^[a-z]$/.test(c.key) && e.code === `Key${c.key.toUpperCase()}`;
   // Shift+1 types "!" and ⌥1 "¡": the digit is the physical key. Only when
   // the chord names the Shift held, so Ctrl+Shift+1 never runs Ctrl+1, and

@@ -226,3 +226,38 @@ case. Thus the counter agrees with the main control while excluding input-only
 ledger rows and draws that painted before an update. Raw stamps:
 `data/worker-tail-immediate/frame-eligibility-paint-check.json.gz`. The earlier
 draw-only diagnostic is retained as `frame-eligibility-draw-check.json.gz`.
+
+## Revised #2046 acceptance on shipped main
+
+Exact `origin/main` at `2cf466b80`, Chrome 156 / ANGLE Metal, Apple M1 Pro,
+1920×700, DPR 1. The temporary app aliases all use the same Glyphs view;
+the two worker aliases are identical shipped workers and the third is main.
+Each fresh browser session ran 50 warmup + 100 measured trusted-CDP triplets
+at three windows, then opened seven ordinary windows and ran the same 100
+triplets again. All six orders were balanced. The probe passively observed
+selection, target paint and the presented draw; it made no exact layout read.
+One-minute host load was below 10 at both ends and stayed below the 12 abort
+threshold at every ten-triplet check. No measured main long tasks occurred.
+
+Revised acceptance: worker added median ≤1.5 ms; worker absolute p95 ≤ main
+absolute p95 *in the same run*; first eligible frame ≥95%; other-window frame
+charge not increased at ten windows. Times below are milliseconds. Slash-
+separated worker values are the two identical worker aliases, not different
+production configurations.
+
+| Windows / load start→end | Added p50, workers | Absolute p95, workers / main | First eligible, workers / main | Other-window frame p95, workers / main |
+| --- | ---: | ---: | ---: | ---: |
+| 3a / 4.99→4.88 | +1.02 / +0.79 | 37.82 / 37.87 / 20.20 | 100 / 100 / 100 | 5.64 / 5.44 / 4.40 |
+| 3b / 5.31→5.35 | +0.52 / +0.99 | 37.50 / 37.86 / 20.64 | 100 / 100 / 100 | 5.64 / 5.67 / 4.07 |
+| 10a / 5.13→6.10 | +1.66 / +2.07 | 22.63 / 22.78 / 20.80 | 100 / 100 / 100 | 6.66 / 6.75 / 4.59 |
+| 10b / 4.91→5.96 | +1.43 / +1.52 | 23.14 / 22.54 / 21.13 | 100 / 100 / 100 | 7.55 / 4.87 / 4.70 |
+
+The absolute-p95 condition fails in every row, by roughly 17 ms at three
+windows and 1.4–2.0 ms at ten. The ten-window added-median and other-window
+charge conditions also fail in at least one worker alias/run. The first-
+eligible condition holds in all rows. The earlier paired-added-p95 gate was
+below this harness's variance: even a shipped 3-window arm changed from
++8.45 to +5.98 ms on an unchanged build, and the two current 10-window
+control paired p95s are +11.81 and +7.22 ms. Thus paired p95 is reported as
+a diagnostic, not used as the revised gate. Glyphs stays worker opt-in and
+#2046 remains open. Raw vectors: `accept-main-{3a,3b,10a,10b}.json.gz` here.

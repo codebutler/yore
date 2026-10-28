@@ -90,6 +90,14 @@ for (let pair = 0; pair < warmupPairs + pairs; pair++) {
   }
   if (pair >= warmupPairs) samples.push(triplet);
   if ((pair + 1) % 25 === 0) console.error(`Completed ${pair + 1} triplets`);
+  if ((pair + 1) % 10 === 0 && hostLoad() > 12) {
+    const loadAbort = hostLoad();
+    await Bun.write(
+      output,
+      JSON.stringify({ session, pairs, loadBefore, loadAbort, samples }, null, 1),
+    );
+    throw new Error(`Host load rose to ${loadAbort}; discarded this batch`);
+  }
 }
 const loadAfter = hostLoad();
 await Bun.write(
@@ -111,7 +119,7 @@ const byMode = Object.fromEntries(
       frameTotalMs: metrics(samples.map((triplet) => triplet[mode].frameTotalMs)),
       frameWindowMs: metrics(samples.map((triplet) => triplet[mode].frameWindowMs)),
       otherWindowMs: metrics(samples.map((triplet) => triplet[mode].otherWindowMs)),
-      firstEligibleFrame: samples.filter((triplet) => triplet[mode].budgetFramesToPresent === 1)
+      firstEligibleFrame: samples.filter((triplet) => triplet[mode].firstEligibleFrame === true)
         .length,
       ringWins: samples.reduce((sum, triplet) => sum + triplet[mode].ringWins, 0),
       midFrameWins: samples.reduce((sum, triplet) => sum + triplet[mode].midFrameWins, 0),

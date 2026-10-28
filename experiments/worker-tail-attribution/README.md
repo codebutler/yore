@@ -25,3 +25,16 @@ After the fix, the quiet-host sequential runs were:
 | 10 | 7.50→6.90 | +0.33 / +8.07 | 95/100 | 43.22 | 45.10 | 35.17 / 29.95 |
 
 The before/after runs were separate sessions with same-session main controls, so these figures establish the correctness fix and direction, not an isolated causal p95 estimate. With the fix, the 3-window p95 paired click was a first-frame mailbox win: worker selection at 26.81 ms versus main at 16.71 ms, then update→present 10.62 versus 12.21 ms. The remaining paired p95 is therefore chiefly the earlier main selection versus later worker patch, with heavy shared-frame timing. The worker's *absolute* p95 was below the main control's in both fixed runs, but paired p95 still exceeds the design's ≤4 ms added budget. Glyphs stays worker opt-in. Raw records: `offset-before-10.json`, `offset-fixed-3.json`, `offset-fixed-10.json`.
+
+## Validation after #2090 merged
+
+While this investigation ran, #2090 merged. The final production patch is `b55809ea3` on top of main `5e444f007`. On the same browser and same ten-window layout, I ran the fixed code first, then reloaded the unmodified `5e444f007` renderer for baseline. Each page load had 50 warmup triplets before the 100 measured triplets; the ten-window baseline had a second 50-triplet warmup because its first warmup remained unsettled. All measured batches began and ended below host one-minute load 10 and had no long tasks. These are **separate page loads**, not an interleaved code-version A/B; each batch contains an interleaved main control.
+
+| Windows | Code | Host load before→after | Paired added p50/p95 ms | First eligible frame | Worker absolute p95 ms | Main absolute p95 ms | Worker/main frame-ledger p50 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | main | 7.97→9.23 | −0.52 / +8.86 | 95/100 | 40.37 | 43.92 | 33.64 / 30.71 |
+| 3 | fix | 7.63→7.32 | +2.20 / +6.42 | 99/100 | 37.17 | 38.90 | 31.08 / 26.33 |
+| 10 | main | 8.63→8.50 | +6.90 / +17.61 | 55/100 | 55.74 | 44.90 | 30.02 / 34.17 |
+| 10 | fix | 7.18→7.36 | +0.76 / +8.72 | 97/100 | 42.04 | 42.45 | 33.48 / 30.10 |
+
+The large ten-window first-frame difference is consistent with the deterministic pixel failure, but host and page-load variation mean the latency difference is supporting evidence, not a controlled causal estimate. The changed pixel test fails against the current main renderer and passes against the fix. The final 3-window fixed frame-ledger p50/p95 is 31.08/33.70 ms for the worker and 26.33/30.69 ms for main; with ten windows it is 33.48/36.66 versus 30.10/35.20 ms. Both arms' charged frames remain above 16.7 ms. Raw per-click records are `latest-baseline3.json`, `latest-baseline10.json`, `latest-fixed3.json`, and `latest-fixed10.json`.

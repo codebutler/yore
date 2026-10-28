@@ -27,7 +27,7 @@ import {
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { perfPhase } from "../../../platform/perf-debug.ts";
 import { Sizing, type AxisSizing, type SizingMode } from "../../sizing.ts";
-import { frTracksOrNone } from "../grid-tracks.ts";
+import { applyFlowLayout } from "../flow-layout.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Text } from "./text.ts";
@@ -614,18 +614,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
           wrapper.flexCol();
           this.#contents.get(wrapper)?.absolute().inset(0);
         }
-        const flow = item.flow;
-        (flow.direction === "grid"
-          ? layer.gridCols(flow.columns ?? 1)
-          : flow.direction === "row"
-            ? layer.flexRow()
-            : layer.flexCol()
-        )
-          .items(flow.align)
-          .justify(flow.justify)
-          .gridRows(flow.direction === "grid" && flow.rowSizes ? frTracksOrNone(flow.rowSizes) : [])
-          .gap(flow.gap)
-          .p(flow.padding);
+        applyFlowLayout(layer, item.flow);
       }
       const frameHosts = this.#frameHosts;
       const home = (item: DesignItem): Widget => {

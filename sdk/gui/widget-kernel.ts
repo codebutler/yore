@@ -939,7 +939,7 @@ export class WidgetNode {
     if (!parent) return { container: "block" };
     const { mode, align } = parent.state.layout;
     return {
-      container: mode === "row" || mode === "column" ? mode : "block",
+      container: mode === "row" || mode === "column" || mode === "grid" ? mode : "block",
       ...(align !== undefined ? { align } : {}),
       ...(parent.#sizing ? { containerSizing: parent.#sizing } : {}),
     };

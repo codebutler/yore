@@ -42,6 +42,8 @@ import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { holdForCommandKey } from "./run-bridge.ts";
 import { wireByName } from "./test-wiring.ts";
+import { setShortcutPlatform } from "../../gui/shortcuts.ts";
+import { Command } from "../../gui/commands.ts";
 
 /** The fixtures name their handlers; test-wiring.ts wires `<name>Run`. */
 const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
@@ -317,6 +319,26 @@ describe("a form's commands on its window", () => {
     expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(true);
     expect(desktopVisualTakesKey(false, true, host.commands(), key("s", true))).toBe(false);
     expect(desktopVisualTakesKey(true, true, host.commands(), key("Enter"))).toBe(true);
+  });
+
+  test("live Wren commands match browser-tab alternates without changing their declared chords", () => {
+    setShortcutPlatform("mac", true);
+    try {
+      const command = new Command("new").shortcut("mod+n");
+      const sample = {
+        key: "n",
+        code: "KeyN",
+        ctrl: false,
+        meta: true,
+        alt: true,
+        shift: false,
+        inText: false,
+      };
+      expect(command.getShortcuts()).toEqual(["mod+n"]);
+      expect(matchesLiveCommandKey([command], sample)).toBe(true);
+    } finally {
+      setShortcutPlatform("other");
+    }
   });
 
   test("the toolbar's arrangement is kept under the id the run gives (a project's own)", () => {

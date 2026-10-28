@@ -268,6 +268,7 @@ export interface InitEnvironment {
   readonly mobile: boolean;
   readonly touch: boolean;
   readonly shortcutPlatform: "mac" | "other";
+  readonly browserTab: boolean;
   readonly siteRoot: string;
   /** A snapshot of the desktop's local storage, for synchronous reads. */
   readonly storage: readonly (readonly [string, string])[];

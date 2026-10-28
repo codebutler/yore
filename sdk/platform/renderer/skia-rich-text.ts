@@ -135,6 +135,8 @@ export interface SkiaRichTextServices {
      *  host whose clipboard confirms writes later (the browser's) answers
      *  with a promise; a cut deletes only once it is true. */
     writeRich?(text: string, html: string): boolean | Promise<boolean>;
+    /** Reject a browser's promised write when a copy finds no selection. */
+    emptyRichSelection?(): void;
   };
   /** Whether a blinking caret should hold still. */
   reducedMotion(): boolean;
@@ -910,7 +912,10 @@ export class SkiaRichText {
     // deferred write is rejected), and so does this one. The key is still the
     // editor's, so it does nothing else either.
     const write = async (fragment: RichSelectionFragment, signal: AbortSignal) => {
-      if (!fragment.offsetText) return;
+      if (!fragment.offsetText) {
+        clipboard.emptyRichSelection?.();
+        return;
+      }
       if (!clipboard.writeRich) {
         const text = richClipboardShouldOffload(fragment.offsetText.length)
           ? (await prepareRichClipboardPayload(fragment.root, "text", signal)).text

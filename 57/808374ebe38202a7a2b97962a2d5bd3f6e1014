@@ -1,0 +1,110 @@
+sdk/platform/renderer/dom/rich-context-menu-admission.ts
+  s_cd0b88d5326f31::t_441a8571a0f813 1-10
+sdk/system/apps/internal/worker/app-worker.ts
+  s_cd0b88d5326f31::t_af7ccdd6f8f864 339
+docs/wren/declarations/gui/content.wren
+  s_cd0b88d5326f31::t_aa440439492cba 669-672
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_cd0b88d5326f31::t_af7ccdd6f8f864 28,825
+sdk/net/remote-desktop-client.test.ts
+  s_cd0b88d5326f31::t_4571cd16d4c931 1,50-54,78
+  s_cd0b88d5326f31::t_bc0bbe2f5047fb 2-35,42-43,48-49,55-77,79-80
+  s_cd0b88d5326f31::t_5b9acb6aee34e5 36-41,44-47
+sdk/wren/generated/gui/content/host.ts
+  s_cd0b88d5326f31::t_aa440439492cba 399-401
+sdk/platform/renderer/dom/rich-context-menu-admission.test.ts
+  s_cd0b88d5326f31::t_441a8571a0f813 1-12
+docs/wren/SIGNATURES.md
+  s_cd0b88d5326f31::t_aa440439492cba 321
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_cd0b88d5326f31::t_4919db89bc4017 336-337,342,429-433
+  s_b728a7805eb190::t_5989d7b9cb2a14 434
+sdk/gui/commands.test.ts
+  s_cd0b88d5326f31::t_80fe91a525825e 7,76,78-82,85,89,93-94
+sdk/gui/internal/widgets/slide-object-view.ts
+  s_cd0b88d5326f31::t_5b9acb6aee34e5 283-292
+  s_cd0b88d5326f31::t_06f4c44441e2c5 218-219,281-282
+shell/browser-host-platform.ts
+  s_cd0b88d5326f31::t_60aaea8516c72b 14,20
+sdk/platform/renderer/dom/rich-text.ts
+  s_cd0b88d5326f31::t_2f9634828eaf10 14
+  s_cd0b88d5326f31::t_441a8571a0f813 2186
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_cd0b88d5326f31::t_aa440439492cba 44-48
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_cd0b88d5326f31::t_9066cdbfd20345 52-55
+sdk/platform/renderer/skia-rich-text.ts
+  s_cd0b88d5326f31::t_4919db89bc4017 138-139,915-918
+sdk/gui/commands.ts
+  s_cd0b88d5326f31::t_a762fec58aa2e2 179,184
+sdk/wren/runtime/run-commands.ts
+  s_cd0b88d5326f31::t_5b9acb6aee34e5 20-25
+  s_cd0b88d5326f31::t_a762fec58aa2e2 323-325
+sdk/gui/internal/widgets/slide-content.test.ts
+  s_cd0b88d5326f31::t_5b9acb6aee34e5 140-142
+  s_cd0b88d5326f31::t_8f288976654d41 107,144
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_cd0b88d5326f31::t_9066cdbfd20345 20,25-41,43-52
+  s_cd0b88d5326f31::t_bea63d74245b8b 42
+  s_b728a7805eb190::t_4ee2088fd41737 53
+sdk/platform/browser-system-info.test.ts
+  s_cd0b88d5326f31::t_ba0f2738a6aa65 1-8
+sdk/gui/shortcuts.ts
+  s_cd0b88d5326f31::t_a762fec58aa2e2 25-28,37-43
+sdk/gui/internal/app-worker-protocol.ts
+  s_cd0b88d5326f31::t_af7ccdd6f8f864 271
+sdk/platform/renderer/skia-rich-clipboard.test.ts
+  s_cd0b88d5326f31::t_02dd6dce823cb0 29-32,38,48,87,89-91,93,110-114
+  s_f3f0911d7736e9::t_3913d96c449722 115-116
+sdk/gui/internal/widgets/window.ts
+  s_cd0b88d5326f31::t_8ec9599befaf7b 85-91
+  s_cd0b88d5326f31::t_a762fec58aa2e2 1087
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_cd0b88d5326f31::t_06f4c44441e2c5 261-265
+.claude/rules/gui-apps.md
+  s_cd0b88d5326f31::t_64ad0dba3d7d88 225
+  s_cd0b88d5326f31::t_0a9e7cf22523ed 219-224,226-229
+sdk/wren/runtime/run-commands.test.ts
+  s_cd0b88d5326f31::t_fa8fcc0687db2b 46
+  s_cd0b88d5326f31::t_9e661d44961a31 45,324-341
+  s_f3f0911d7736e9::t_7259c4ce3f17ee 342-343
+sdk/platform/browser-system-info.ts
+  s_cd0b88d5326f31::t_ba0f2738a6aa65 43-45
+  s_cd0b88d5326f31::t_5b9acb6aee34e5 46-47
+  s_cd0b88d5326f31::t_60aaea8516c72b 48
+sdk/platform/renderer/skia-renderer.ts
+  s_cd0b88d5326f31::t_4919db89bc4017 349,1012-1013
+  s_b728a7805eb190::t_1c3821ce2a2c27 1014
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57808374ebe38202a7a2b97962a2d5bd3f6e1014",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_cd0b88d5326f31": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18044-59fe-7473-8039-92ae7d359f7a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_f3f0911d7736e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18069-6f6a-7020-bb90-321eb598fa5f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

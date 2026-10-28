@@ -176,6 +176,8 @@ export type WorkerMessage =
       /** When it was posted, on the shared wall clock. */
       readonly sent: number;
       readonly trace?: InputRoundTrace;
+      /** The input being handled when this batch was flushed. */
+      readonly inputRound?: number;
     }
   /** A fire-and-forget renderer command (focus, scroll, clipboard…). */
   | {
@@ -244,6 +246,8 @@ export type WorkerMessage =
       readonly kind: "ack";
       readonly handled: number;
       readonly ran: readonly [number, number];
+      /** Worker time in root.flush plus optional mailbox publication. */
+      readonly flushMs?: number;
       readonly response?: WidgetEventResponse;
     }
   /** The answer to a `ping`, sent from the message handler itself. */
@@ -279,6 +283,7 @@ export type MainMessage =
       readonly entry: string;
       readonly environment: InitEnvironment;
     }
+  | { readonly seq: number; readonly kind: "frame-mailbox"; readonly buffer: SharedArrayBuffer }
   /** The immutable widget events main dispatched in one task, each ONCE per
    *  kernel dispatch with the route main captured (root → target); the worker
    *  propagates each (§ 2.2), then flushes once. A task's events travel

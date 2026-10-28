@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import type { WidgetId } from "./renderer/types.ts";
 import {
+  drainHeldWindowPatch,
   holdWindowPresentation,
   onWindowPresentationResumed,
+  ownFrameEndPatchDrain,
   windowPresentationHeld,
 } from "./window-work.ts";
 
@@ -24,6 +26,26 @@ test("presentation holds are per window and resume only after the last lease", (
   expect(windowPresentationHeld(first)).toBe(false);
   expect(resumed).toBe(1);
   stop();
+});
+
+test("frame-end patch drains are scoped to an active hold and their owner", () => {
+  const first = 1004 as WidgetId;
+  const second = 1005 as WidgetId;
+  let calls = 0;
+  const stop = ownFrameEndPatchDrain(first, () => {
+    calls++;
+    return true;
+  });
+  const release = holdWindowPresentation(first, performance.now() + 100);
+  expect(drainHeldWindowPatch(first)).toBe(true);
+  expect(drainHeldWindowPatch(second)).toBe(false);
+  release();
+  expect(drainHeldWindowPatch(first)).toBe(false);
+  stop();
+  const another = holdWindowPresentation(first, performance.now() + 100);
+  expect(drainHeldWindowPatch(first)).toBe(false);
+  expect(calls).toBe(1);
+  another();
 });
 
 test("an expired lease is ignored at paint time even before its timer runs", () => {

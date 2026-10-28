@@ -94,6 +94,15 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   get animating(): boolean {
     return this.#runs.size > 0 || this.#wobbles.size > 0;
   }
+  /** A settled composition can be redrawn inside a clipped damage region. */
+  get canRepaintRegion(): boolean {
+    return (
+      !this.animating &&
+      this.#closeCaptures.size === 0 &&
+      this.#preparedClose.size === 0 &&
+      this.#minimized.size === 0
+    );
+  }
   #members(ids: readonly WidgetId[]): SkiaTree[] {
     return this.trees().filter((tree) => ids.includes(tree.scene.rootId));
   }

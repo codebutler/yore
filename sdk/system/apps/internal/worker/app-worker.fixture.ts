@@ -63,6 +63,12 @@ export function create(context: AppFactoryContext) {
       }, 5);
       return "scheduled";
     },
+    crash: () => {
+      setTimeout(() => {
+        throw new Error("fixture worker death");
+      }, 0);
+      return "scheduled";
+    },
     /** The synchronous reads about the app's own windows keep their types. */
     visibility: () => ({
       visibleType: typeof isAppWindowVisible(context.appId),

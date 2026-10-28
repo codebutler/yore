@@ -1,0 +1,167 @@
+sdk/wren/generated/designer/Button.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 133-141
+  s_8dfcefa3464b96::t_7f2d5f160342ba 132
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 44-48
+sdk/system/apps/internal/worker/app-worker.fixture.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 73-76
+docs/wren/SIGNATURES.md
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 278,3014-3015,3090-3091
+sdk/system/windows/internal/desktop-window-system.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 1047-1061
+sdk/gui/internal/app-worker-protocol.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 271
+sdk/system/windows/internal/activation.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 53,94-97,108,280-304
+  s_8dfcefa3464b96::t_4f381ba9acad89 305-309
+docs/wren/declarations/gui/content.wren
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 669-672
+sdk/net/remote-desktop-client.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 1-80
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 28,825
+sdk/gui/shortcuts.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 13,16,18,25-50
+  s_8dfcefa3464b96::t_cf1127d90bdb82 51
+sdk/platform/renderer/dom/rich-context-menu-admission.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 1-12
+sdk/gui/commands.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 36,174,184,371
+apps/slide/slide-window.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 120,398
+.claude/rules/gui-apps.md
+  s_8dfcefa3464b96::t_6d1c1c8169107a 228-230,298
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 218-227,231-233,307-310
+shell/file-manager/places-tree.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 1-104
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 60-67,319-320,322-332
+sdk/gui/internal/widgets/widget.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 771-802
+sdk/platform/renderer/dom/rich-context-menu-admission.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 1-10
+sdk/gui/internal/widgets/rich-text-editor.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 50-58
+docs/wren/declarations/gui/toolkit.wren
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 497-510,806-814
+sdk/platform/renderer/skia-rich-clipboard.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 29-32,38,48,87,89-91,93,110-114
+  s_8dfcefa3464b96::t_e3de006d1f4c9f 115-116
+shell/browser-host-platform.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 14,20
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 20,26-53
+  s_8dfcefa3464b96::t_31a7fe3c45d969 54
+sdk/wren/runtime/run-commands.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 45-46,324-341
+  s_8dfcefa3464b96::t_6c1bd670632b39 342-343
+blog/2026-10-28-command-palette-app-first.md
+  s_8dfcefa3464b96::t_6d1c1c8169107a 48,56
+  s_e8d282f6df13f2::t_86cf496cfa1e8e 57
+sdk/gui/internal/widgets/toolbar.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 110,135
+apps/slide/context-menu.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 17-27,29,36-44
+sdk/system/windows.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 109
+sdk/wren/generated/gui/content/host.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 399-401
+shell/file-manager/places-tree.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 37-43,152-166,255-259,262-264,279,293,301,344,400-406,412,448,453-456
+apps/slide/slide-design-view.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 19,60,85,157-158
+  s_8dfcefa3464b96::t_d992ed25c52fe6 159
+sdk/gui/internal/widgets/window.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 85-91,301-303,537,1122,2142-2144
+  s_e8d282f6df13f2::t_f438b89634481b 2145-2147
+sdk/gui/internal/remote-root.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 781-782
+apps/calc/calc.wap
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 135,157,179,204,231,253,275,300,327,349,371,396,423,445,467,492,520,542,565
+apps/slide/slide-window.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 28,771-774
+  s_8dfcefa3464b96::t_55b580cf36679f 775-777
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 127-147
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 336-337,429-433
+  s_8dfcefa3464b96::t_9c5b577b72c372 434
+sdk/wren/runtime/run-commands.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 20-25,323-325
+sdk/gui/internal/widgets/slide-content.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 76-77,101-186
+  s_8dfcefa3464b96::t_72a4f49aecb034 187
+sdk/platform/renderer/dom/rich-text.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 14,2183-2186
+sdk/platform/renderer/skia-renderer.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 349,1012-1013
+  s_8dfcefa3464b96::t_1117bfc2a094b1 1014
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 261-265
+sdk/gui/internal/press-focus.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 1,30,50-51,53,55-110,244,292-369
+sdk/wren/generated/gui/toolkit/host.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 135-136,138
+sdk/system/windows/internal/window-commands.ts
+  s_8dfcefa3464b96::t_6d1c1c8169107a 36-37,46
+sdk/gui/internal/widget-kernel-access.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 67
+sdk/gui/internal/widgets/window-commands.test.ts
+  s_8dfcefa3464b96::t_9108d25909e064 3,73-83,85-96
+  s_8dfcefa3464b96::t_052fdbc7d4d5a6 84
+  s_8dfcefa3464b96::t_f43f99d9a112e1 97-98
+apps/calc/calc-wrap.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 111-125
+apps/slide/context-menu.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 5,75-92
+  s_8dfcefa3464b96::t_239beafa61755f 93-99
+shell/desktop-runtime.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 53-54,134
+sdk/gui/internal/widgets/button.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 109
+sdk/gui/widget-kernel.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 651-654,741,2115-2122,2535-2538,4289-4324,6047-6049,6335-6341,6350,6357-6365,6370-6386
+sdk/gui/commands.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 7,73-97
+  s_8dfcefa3464b96::t_aeff5e0e7f7a63 98-99
+sdk/platform/browser-system-info.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 1-8
+sdk/platform/browser-system-info.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 42-49
+sdk/platform/renderer/skia-rich-text.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 138-139,915-918
+sdk/gui/internal/widgets/slide-object-view.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 20,100,203-208,218,220-227,239,280-292
+sdk/system/apps/internal/worker/app-worker.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 357
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_8dfcefa3464b96::t_ba8c6d85ad3b34 235
+sdk/system/windows/internal/window-commands.test.ts
+  s_8dfcefa3464b96::t_6d1c1c8169107a 127
+apps/help/sdk-index.json
+  s_8dfcefa3464b96::t_bb410e041e418b 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f04257af9afb30f251052379f903e519d6a9e95",
+  "prompts": {},
+  "sessions": {
+    "s_8dfcefa3464b96": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1823f-2187-7dd3-ba8c-6e269e674c4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e8d282f6df13f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "03c104f8-c1da-49e6-9899-37f42221e09f",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

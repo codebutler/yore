@@ -1,7 +1,8 @@
 // Builds vendor/projectm/cream-of-the-crop.pack: every *.milk of the Cream of
 // the Crop collection (curated by Jason Fletcher, ISOSCELES), plus the MilkDrop
 // texture pack when it packs to <= TEXTURE_BUDGET, in the sdk/lib/milkdrop
-// preset-pack layout, gzipped at level 9.
+// preset-pack layout, gzipped at level 9. Presets that are the same preset
+// under two names (a "(1)" copy, a rename, a truncated name) ship once.
 //
 //   bun vendor/projectm/build-presets.mjs
 //
@@ -10,6 +11,7 @@
 // PRESETS_REF / TEXTURES_REF (a full commit SHA), or reuse a checkout with
 // PRESETS_DIR / TEXTURES_DIR.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -80,11 +82,47 @@ const presetsDir =
 const texturesDir =
   process.env.TEXTURES_DIR ?? clone(TEXTURES_URL, process.env.TEXTURES_REF ?? TEXTURES_SHA);
 
-const presets = walk(presetsDir, (n) => n.endsWith(".milk")).map((file) => ({
-  path: posix(presetsDir, file),
-  kind: "preset",
-  bytes: new Uint8Array(readFileSync(file)),
-}));
+const allPresets = walk(presetsDir, (n) => n.endsWith(".milk"))
+  .map((file) => ({
+    path: posix(presetsDir, file),
+    kind: "preset",
+    bytes: new Uint8Array(readFileSync(file)),
+  }))
+  .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
+/** What projectM reads from a preset: its lines trimmed, blanks, the
+ *  `[preset00]` header and the `fRating` line (a rating, not a look) left out. */
+function presetContent(bytes) {
+  return new TextDecoder()
+    .decode(bytes)
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !/^\[preset/i.test(line) && !/^fRating=/i.test(line))
+    .join("\n");
+}
+
+const baseName = (path) => path.replace(/^.*\//, "").replace(/\.milk$/i, "");
+
+/** Which of two names for one preset to keep: not a "(1)"-style copy, then
+ *  the longer name (the shorter is usually a truncation), then path order. */
+function betterName(a, b) {
+  const copy = (p) => (/\(\d+\)$/.test(baseName(p).trim()) ? 1 : 0);
+  if (copy(a.path) !== copy(b.path)) return copy(a.path) < copy(b.path) ? a : b;
+  if (baseName(a.path).length !== baseName(b.path).length)
+    return baseName(a.path).length > baseName(b.path).length ? a : b;
+  return a.path < b.path ? a : b;
+}
+
+const byContent = new Map();
+for (const preset of allPresets) {
+  const key = createHash("sha256").update(presetContent(preset.bytes)).digest("hex");
+  const kept = byContent.get(key);
+  byContent.set(key, kept ? betterName(kept, preset) : preset);
+}
+const keptPaths = new Set([...byContent.values()].map((p) => p.path));
+const presets = allPresets.filter((p) => keptPaths.has(p.path));
+const duplicates = allPresets.filter((p) => !keptPaths.has(p.path)).map((p) => p.path);
 
 const textureFiles = walk(texturesDir, (n) => /\.(jpe?g|png|tga|bmp|dds)$/i.test(n)).map(
   (file) => ({
@@ -134,7 +172,8 @@ writeFileSync(
 );
 
 const mb = (n) => `${(n / 1024 / 1024).toFixed(2)} MB`;
-console.log(`${presets.length} presets`);
+console.log(`${presets.length} presets (${duplicates.length} duplicates dropped)`);
+for (const path of duplicates) console.log(`  dropped duplicate: ${path}`);
 console.log(
   `${withTextures} presets sample a named texture; ${missing} sample one the texture pack lacks`,
 );

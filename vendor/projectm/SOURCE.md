@@ -126,14 +126,21 @@ The build is deterministic (same pins, same bytes).
   reproduced in `PRESETS-LICENSE.md`. The texture pack carries no licence
   file of its own; it is the textures MilkDrop released plus ones its presets use.
 
-Contents (built 2026-10-25):
+Contents (built 2026-10-28):
 
 | | |
 |---|---|
-| Presets | 9795 (`*.milk`, sorted by path; `name` = file name without `.milk`, `folder` = its directory) |
+| Presets | 9779 of the collection's 9795 (`*.milk`, sorted by path; `name` = file name without `.milk`, `folder` = its directory); 16 duplicates dropped, see below |
 | Textures | 67 JPEGs from the texture pack, 3.53 MB raw / 3.30 MB packed |
-| Pack, raw | 116.10 MB |
-| Pack, gzipped (`cream-of-the-crop.pack`) | 12.85 MB (13,469,248 bytes) |
+| Pack, raw | 115.94 MB |
+| Pack, gzipped (`cream-of-the-crop.pack`) | 12.84 MB (13,462,362 bytes) |
+
+**Duplicates dropped.** 16 presets in the collection are the same preset as
+another under a second name: a `(1)`/`(2)` copy, a rename, or a truncated
+name. They match once lines are trimmed and blank lines, the `[preset00]` header
+and the `fRating` line are ignored. The builder keeps one copy of each, the
+name without a copy suffix, else the longer one (the shorter is usually
+truncated), and prints every dropped path when it runs.
 
 **Texture decision: included.** The rule was to include the texture pack when
 it packs to 10 MB or less; it packs to 3.30 MB. The builder re-checks this on
@@ -146,7 +153,7 @@ shader lines the builder collects every `sampler_<name>`, strips a
 filter/wrap prefix (`fw_` `pw_` `fc_` `pc_`), drops the engine's own samplers
 (`main`, `noise_lq`, `noise_lq_lite`, `noise_mq`, `noise_hq`, `noisevol_lq`,
 `noisevol_hq`, `blur1`..`blur3`, and anything starting `randNN`), and treats the
-rest as a texture file name (lowercased, no extension). Result: **1682 of 9795
+rest as a texture file name (lowercased, no extension). Result: **1680 of 9779
 presets sample a named texture; 361 of those sample one the texture pack does
 not contain** (e.g. `pic` 86, `rose` 76, `shub1` 59, `state` 55, `grad3` 47,
 `portal1` 14, `test` 9, `skull` 8). Those presets are in the pack and load,

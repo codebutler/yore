@@ -291,10 +291,29 @@ export function beginExternalDropImports(): () => Promise<void> {
 
 /** Files dropped from outside Yore on a widget that takes file drops (not on
  *  a folder): imported to the Desktop, their paths for the widget. The
- *  desktop's `externalFiles` host service (shell/desktop-host-services.ts);
- *  nothing once the desktop has ended. */
+ *  desktop's `externalFiles` host service (shell/desktop-host-services.ts).
+ *  Once the desktop has ended nothing is imported, and that is reported. */
 export function importOutsideDrop(files: readonly ExternalDropFile[]): Promise<string[]> {
-  return importSession.import(files, OUTSIDE_DROP_FOLDER).catch(() => []);
+  const session = importSession;
+  if (session.closing) {
+    reportEndedDrop(files.length);
+    return Promise.resolve([]);
+  }
+  // A failed import is reported where it fails (reportFileOperation); the
+  // widget is given no paths.
+  return session.import(files, OUTSIDE_DROP_FOLDER).catch(() => []);
+}
+
+/** A drop that arrived after the desktop ended: said in the console always,
+ *  and as a notification where one can still be shown. */
+function reportEndedDrop(count: number): void {
+  const message = `the desktop has ended: ${count} dropped file${count === 1 ? " was" : "s were"} not imported`;
+  console.warn(`[external-drop] ${message}`);
+  try {
+    reportOutsideDropError(new Error(message));
+  } catch {
+    // No desktop to notify on any more; the console line stands.
+  }
 }
 
 /** The dropped files could not be read at all. */

@@ -41,7 +41,7 @@ export interface WrenLibrary {
   /** Every library class by name. */
   readonly classes: ReadonlyMap<string, LangClass>;
   /** Every record the bindings take or give, by name (T9): a program
-   *  writes one in an annotation with no import (`opts as NavGroupOptions`). */
+   *  writes one in an annotation with no import (`opts as MessageBoxOptions`). */
   readonly records: ReadonlyMap<string, Type>;
   /** The apps' own modules (`import "buzz" for Chat`), each module's classes
    *  by name. Kept apart from `classes`: a name here may also be a library

@@ -2,12 +2,11 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/bars.ts";
 import * as D from "./index.ts";
 import { membersButton } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
-import { wrapButton } from "../toolkit/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
 export const membersStatusToggle = (o: M.StatusToggle): ClassImpl<typeof D.StatusToggle> => {
@@ -26,47 +25,6 @@ export const membersStatusToggle = (o: M.StatusToggle): ClassImpl<typeof D.Statu
   };
 };
 export const wrapStatusToggle = handleClass(D.StatusToggle, M.StatusToggle, membersStatusToggle);
-export const membersNavGroup = (o: M.NavGroup): ClassImpl<typeof D.NavGroup> => {
-  const base = membersWidget(o);
-  return {
-    props: {
-      ...base.props,
-      backBtn: { get: () => wrapButton.wrap(o.backBtn) },
-      forwardBtn: { get: () => wrapButton.wrap(o.forwardBtn) },
-      homeBtn: { get: () => (o.homeBtn == null ? null : wrapButton.wrap(o.homeBtn)) },
-    },
-    methods: {
-      ...base.methods,
-      backEnabled: (a, _c) => {
-        o.backEnabled(opt(a.on));
-      },
-      isBackEnabled: (_a, _c) => o.isBackEnabled(),
-      forwardEnabled: (a, _c) => {
-        o.forwardEnabled(opt(a.on));
-      },
-      isForwardEnabled: (_a, _c) => o.isForwardEnabled(),
-    },
-    events: {
-      ...base.events,
-      Back: (fire) => {
-        o.onBack(() => {
-          fire({ e: {} });
-        });
-      },
-      Forward: (fire) => {
-        o.onForward(() => {
-          fire({ e: {} });
-        });
-      },
-      Home: (fire) => {
-        o.onHome(() => {
-          fire({ e: {} });
-        });
-      },
-    },
-  };
-};
-export const wrapNavGroup = handleClass(D.NavGroup, M.NavGroup, membersNavGroup);
 export const membersToolbarSeparator = (
   o: M.ToolbarSeparator,
 ): ClassImpl<typeof D.ToolbarSeparator> => {
@@ -132,22 +90,6 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapStatusToggle.wrap(
         new M.StatusToggle(((r) => (r == null ? undefined : { ...compact(r) }))(a.look)),
-      ),
-  }),
-  constructorsOf(D.NavGroup, {
-    new: (a, _c) =>
-      wrapNavGroup.wrap(
-        new M.NavGroup(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  back: r.back == null ? undefined : ((r) => ({ ...compact(r) }))(r.back),
-                  forward: r.forward == null ? undefined : ((r) => ({ ...compact(r) }))(r.forward),
-                  home: r.home == null ? undefined : ((r) => ({ ...compact(r) }))(r.home),
-                })(a.opts),
-        ),
       ),
   }),
   constructorsOf(D.ToolbarSeparator, {

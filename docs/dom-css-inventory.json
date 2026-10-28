@@ -2007,7 +2007,6 @@
         "sdk/gui/internal/widgets/key-stroke.test.ts",
         "sdk/gui/internal/widgets/media-controls.test.ts",
         "sdk/gui/internal/widgets/media-controls.ts",
-        "sdk/gui/internal/widgets/nav-group.ts",
         "sdk/gui/internal/widgets/property-grid.ts",
         "sdk/gui/internal/widgets/search-field.ts",
         "sdk/gui/internal/widgets/segmented.ts",

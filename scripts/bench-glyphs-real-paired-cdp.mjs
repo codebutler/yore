@@ -9,6 +9,16 @@ if (!session || !output)
     "Usage: bun scripts/bench-glyphs-real-paired-cdp.mjs <session> <output.json> [pairs]",
   );
 const pairs = Number(countText ?? "100");
+const hostLoad = () => {
+  const report = spawnSync("uptime", { encoding: "utf8" });
+  if (report.status !== 0) throw new Error(report.stderr || report.stdout);
+  const value = report.stdout.match(/load averages?:\s*([\d.]+)/)?.[1];
+  if (!value) throw new Error(`Could not read one-minute host load: ${report.stdout}`);
+  return Number(value);
+};
+const loadBefore = hostLoad();
+if (loadBefore >= 10 && process.env.ALLOW_BUSY !== "1")
+  throw new Error(`Host load ${loadBefore} is not quiet enough to measure`);
 const run = spawnSync("bunx", ["agent-browser", "--session", session, "get", "cdp-url"], {
   encoding: "utf8",
 });
@@ -81,7 +91,11 @@ for (let pair = 0; pair < warmupPairs + pairs; pair++) {
   if (pair >= warmupPairs) samples.push(triplet);
   if ((pair + 1) % 25 === 0) console.error(`Completed ${pair + 1} triplets`);
 }
-await Bun.write(output, JSON.stringify({ session, pairs, samples }, null, 1));
+const loadAfter = hostLoad();
+await Bun.write(
+  output,
+  JSON.stringify({ session, pairs, loadBefore, loadAfter, samples }, null, 1),
+);
 const percentile = (values, fraction) => {
   if (values.some((value) => typeof value !== "number" || !Number.isFinite(value)))
     throw new Error("A measured click missed its semantic update or presented frame");
@@ -113,6 +127,9 @@ const paired = {
     samples.map((x) => x.candidate.clickToPresent - x.control.clickToPresent),
   ),
 };
-await Bun.write(output, JSON.stringify({ session, pairs, byMode, paired, samples }, null, 1));
-console.log(JSON.stringify({ pairs, byMode, paired }, null, 2));
+await Bun.write(
+  output,
+  JSON.stringify({ session, pairs, loadBefore, loadAfter, byMode, paired, samples }, null, 1),
+);
+console.log(JSON.stringify({ pairs, loadBefore, loadAfter, byMode, paired }, null, 2));
 ws.close();

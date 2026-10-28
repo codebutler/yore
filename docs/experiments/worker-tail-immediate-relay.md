@@ -185,3 +185,27 @@ and other-window frame p95 fell 6.39→4.83 ms. One-minute host load at the
 start/end was below 10. These diagnostic checks are separate from the four
 production-diff runs above; their raw vectors are
 `pr-2097-main-{3,3-repeat,10}.json.gz` beside the other data.
+
+## Drain alone after PR review
+
+Review noted the candidate above combined immediate relay with the mid-frame
+drain. The split experiment kept immediate relay **off** in both worker arms
+and chose mid-frame eligibility once per window at registration. A 100-triplet
+interleaved A/B (50 warmup triplets, six orders, trusted CDP input, ANGLE
+Metal) gave these absolute click→present and frame p95s in milliseconds:
+
+| Windows / one-minute load start→end | Shipped worker p50/p95 | Drain-only worker p50/p95 | Shipped→drain-only other-window frame p95 | Status |
+| --- | ---: | ---: | ---: | --- |
+| 3 / 8.79→10.65 | 16.32/36.85 | 17.66/37.22 | 5.36→5.21 | Ending load above quiet limit |
+| 3 / 8.55→9.88 | 17.39/37.36 | 18.10/37.67 | 5.26→5.13 | Quiet |
+| 10 / 17.82→21.80 | 18.02/23.16 | 18.75/23.60 | 7.59→6.85 | Busy-host diagnostic |
+| 10 / 21.02→20.57 | 18.59/22.09 | 19.39/23.01 | 6.68→6.24 | Busy-host diagnostic |
+
+The 10-window drain-only arm has no latency win in either diagnostic repeat;
+the 3-window quiet run also regresses p50/p95. The smaller other-window frame
+tail is insufficient to ship a worker-latency change. Host contention blocked
+quiet 10-window confirmation, so this is a conservative no-ship decision, not
+a claim about its best possible quiet-host result. The four raw vectors are
+`drain-alone-{3a,3b,10a,10b}.json.gz` here. PR #2097 was closed without
+merging. The experiment code remains on
+`experiment/worker-midframe-drain-alone`.

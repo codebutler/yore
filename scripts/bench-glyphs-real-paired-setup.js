@@ -159,8 +159,8 @@
       const row = frame?.windows.find((item) => item.id === click.control.frameId);
       const eligibleFrames = frames.filter(
         (entry) =>
-          click.inputAt !== null &&
-          entry.at >= click.inputAt &&
+          changedAt !== null &&
+          entry.at >= changedAt &&
           entry.windows.some((item) => item.id === click.control.frameId),
       );
       const sample = {

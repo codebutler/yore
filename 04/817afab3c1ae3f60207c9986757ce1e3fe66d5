@@ -1,0 +1,21 @@
+vendor/projectm/SOURCE.md
+  s_7f3554450b605a::t_020b633fd5687f 129,133,135-143,156
+vendor/projectm/build-presets.mjs
+  s_7f3554450b605a::t_bfbb67e87c6ebe 4-5,14,85-125,175-176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "04817afab3c1ae3f60207c9986757ce1e3fe66d5",
+  "prompts": {},
+  "sessions": {
+    "s_7f3554450b605a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d8f40c53-a374-407d-8341-7a02c28e2546",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

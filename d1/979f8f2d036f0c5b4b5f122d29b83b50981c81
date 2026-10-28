@@ -1,0 +1,27 @@
+experiments/worker-tail-attribution/latest-fixed10.json
+  s_bc36baa8c3f452::t_ae7ef915ed8dd3 1
+experiments/worker-tail-attribution/latest-fixed3.json
+  s_bc36baa8c3f452::t_ae7ef915ed8dd3 1
+experiments/worker-tail-attribution/README.md
+  s_bc36baa8c3f452::t_57e7eb14d76422 28-40
+experiments/worker-tail-attribution/latest-baseline3.json
+  s_bc36baa8c3f452::t_ae7ef915ed8dd3 1
+experiments/worker-tail-attribution/latest-baseline10.json
+  s_bc36baa8c3f452::t_ae7ef915ed8dd3 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d1979f8f2d036f0c5b4b5f122d29b83b50981c81",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

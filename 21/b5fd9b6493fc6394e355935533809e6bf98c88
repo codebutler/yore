@@ -1,0 +1,23 @@
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_a610bd7e020ea6 423-440,442
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_1421a8790be0f5 4746-4752
+sdk/platform/renderer/skia-composition.test.ts
+  s_bc36baa8c3f452::t_00b04d426104d9 143-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21b5fd9b6493fc6394e355935533809e6bf98c88",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

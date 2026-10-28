@@ -15,9 +15,8 @@
 // (`onTitlebarPress`) so a designer can select the form, as Visual Studio's
 // does. The client stays fully interactive.
 //
-// The title is drawn as a real window of the look draws it, chevron included:
-// a window's title opens its Command Palette, and the picture shows that it
-// would. A window's toolbar is not in the palette but in a slot between the
+// The title is drawn as a real window at rest draws it. A window's toolbar is
+// not in the palette but in a slot between the
 // titlebar and the client, so the preview draws the slot too, with the same
 // builder (`WindowToolbar`, inert) and only while it has something to show —
 // the rule a real window follows. A press on it is `onToolbarPress`.
@@ -40,7 +39,6 @@ import {
   windowTitlebarHeight,
   type WindowChrome,
 } from "../window-frame/application-window.ts";
-import { WindowTitleChevron } from "../window-frame/title-chevron.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
@@ -314,9 +312,6 @@ export class WindowFramePreview extends Widget {
         if (CONTROL_KINDS.has(part.kind)) part.noPointer();
         if (look.active === false && part.kind === "window-title")
           widgetKernel(part).paint(FRAME_INACTIVE_PAINT);
-        // The chevron shows on an active window (nothing hovers a picture):
-        // every window's title opens its palette.
-        if (part instanceof WindowTitleChevron) part.shown(look.active !== false);
       }
       if (look.active === false) widgetKernel(titlebar).paint(FRAME_INACTIVE_PAINT);
       titlebar.onClick((sample) => this.#onTitlebarPress?.(sample));

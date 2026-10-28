@@ -114,6 +114,13 @@ test("document titles can distinguish clicks from native frame drags", () => {
       { clientX: 90, clientY: 10 },
     ),
   ).toBe(false);
+  // A plain title's inline arrow grows the pill to the right on hover.
+  expect(
+    documentTitleContainsPoint(
+      { left: 10, right: 96, top: 4, bottom: 20 },
+      { clientX: 88, clientY: 10 },
+    ),
+  ).toBe(true);
   expect(documentTitleClickDetail(null, 1000)).toBe(1);
   expect(documentTitleClickDetail({ timeStamp: 1000 }, 1300)).toBe(2);
   expect(documentTitleClickDetail({ timeStamp: 1000 }, 1500)).toBe(1);

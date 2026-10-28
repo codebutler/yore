@@ -3,7 +3,8 @@
 // Move to Desktop ▸, Close and Command Palette (⌘/Ctrl+Shift+P, which neither
 // the palette nor the titlebar menu lists) are ordinary `Command`s in group "Window", so the
 // title palette, the Maximize button's right-click menu and the titlebar's
-// right-click menu all list the same rows. The window system registers them
+// right-click menu all list the same rows. Each has a ⌃⌥ key
+// (`WINDOW_COMMAND_CHORDS`), so every row shows one. The window system registers them
 // when it mounts an app window (never a dialog, sheet or alert), through
 // `windowSystem(win).addCommand`, so no content generation takes them away —
 // a view rebuild keeps them, Move to Desktop ▸ added later included.
@@ -29,6 +30,21 @@ export const TOOLBAR_COMMAND_GROUP = "Toolbar";
  * rule between groups.
  */
 export const FRAME_MENU_GROUPS: readonly string[] = [WINDOW_COMMAND_GROUP, TOOLBAR_COMMAND_GROUP];
+
+/** The keys of the Window commands: ⌃⌥ (Ctrl+Alt), like the desktop's own
+ *  ⌃⌥←/→ (next and previous desktop). A browser keeps ⌘W/Ctrl+W and ⌘M for
+ *  itself, so those can never be ours. Shift keeps Close separate from the
+ *  non-Mac browser-tab alternate Ctrl+Alt+W for an app's mod+w. */
+export const WINDOW_COMMAND_CHORDS: Readonly<Record<string, string>> = {
+  "window.minimize": "ctrl+alt+arrowdown",
+  "window.maximize": "ctrl+alt+arrowup",
+  "window.roll-up": "ctrl+alt+r",
+  "window.tile-left": "ctrl+alt+shift+arrowleft",
+  "window.tile-right": "ctrl+alt+shift+arrowright",
+  "window.tile-top": "ctrl+alt+shift+arrowup",
+  "window.tile-bottom": "ctrl+alt+shift+arrowdown",
+  "window.close": "ctrl+alt+shift+w",
+};
 
 /** The tile regions, with their labels and glyphs. One set of labels for
  *  Tile ▸ and the Maximize button's menu (the spec's: the row above says
@@ -75,6 +91,8 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
   const commands: Command[] = [];
   const add = (command: Command) => {
     command.group(WINDOW_COMMAND_GROUP);
+    const chord = WINDOW_COMMAND_CHORDS[command.id];
+    if (chord) command.shortcut(chord);
     commands.push(command);
   };
 
@@ -112,6 +130,7 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
     const tile = new Command(`window.tile-${region}`, label)
       .icon(icon)
       .group(WINDOW_COMMAND_GROUP)
+      .shortcut(WINDOW_COMMAND_CHORDS[`window.tile-${region}`] ?? null)
       .enabled(win.canMaximize())
       .onRun(() => actions.snap(win, region));
     stops.push(effect(() => void tile.checked(actions.snapRegion(win) === region)));

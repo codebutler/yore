@@ -726,8 +726,8 @@ export class Window extends WindowBody {
   // under it, on the first press of a click — with no delay — and closes it
   // when it is open. A double-click's second press closes it and rolls a
   // plain window up (a document window renames in place: its handler hears
-  // the same press after this one). The chevron after it shows on hover, on
-  // the active window and on touch. A document's title icon is a proxy for
+  // the same press after this one). The chevron after it shows on hover,
+  // while the palette is open, and on touch. A document's title icon is a proxy for
   // its file (#wireTitleIcon).
   #wireTitle(): void {
     let title: WindowTitle | null = null;
@@ -776,15 +776,18 @@ export class Window extends WindowBody {
       this.#frameStateTick.get();
       return titleChevronShown({
         hovered: hovered.get(),
-        active: this.#active.get(),
         touch: this.environment?.services.pointer?.coarse?.() ?? false,
+        paletteOpen: this.#paletteOpen.get(),
       });
     });
     // Painted only when it changes, not on every frame-state publication.
     this.own(
       effect(() => {
         const on = shown.get();
-        untrack(() => arrow.shown(on));
+        untrack(() => {
+          arrow.shown(on);
+          if (!arrow.reserveSpace) pill.mR(on ? -arrow.slotWidth : 0);
+        });
       }),
     );
   }
@@ -1106,10 +1109,23 @@ export class Window extends WindowBody {
     // A chord that names the Shift a press has beats one that leaves it
     // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
     // never Undo's ⌘Z, even while there is nothing to redo.
+    // A submenu's children run by their keys too (Tile ▸ Left), so the key
+    // a palette row or menu row shows always works.
+    const keyed: Command[] = [];
+    const seen = new Set<Command>();
+    const walk = (commands: readonly Command[]) => {
+      for (const command of commands) {
+        if (seen.has(command)) continue;
+        seen.add(command);
+        keyed.push(command);
+        walk(command.getChildren());
+      }
+    };
+    untrack(() => walk(this.#commands.get()));
     let exactMatch = false;
     for (const exact of [true, false]) {
       if (!exact && exactMatch) break;
-      for (const command of untrack(() => this.#commands.get())) {
+      for (const command of keyed) {
         for (const chord of availableShortcuts(command.getShortcuts())) {
           const parsed = parseChord(chord);
           if (exact !== (parsed.shift === sample.shift)) continue;
@@ -1545,6 +1561,7 @@ export class Window extends WindowBody {
   #titlePill: WindowTitle | null = null;
   readonly #titleBlocks = new Set<() => boolean>();
   #palette: CommandPalette | null = null;
+  readonly #paletteOpen = signal(false);
 
   /**
    * Adds a search to the window's Command Palette: a query that starts with
@@ -1662,6 +1679,7 @@ export class Window extends WindowBody {
       environment,
     );
     this.#palette = palette;
+    this.#paletteOpen.set(true);
     // A window that goes away (closed, hidden, minimized, off its desktop)
     // takes its palette with it: nothing may run on a window nobody sees.
     const stopWatch = root((dispose) => {
@@ -1672,7 +1690,10 @@ export class Window extends WindowBody {
     });
     palette.onDismiss(() => {
       stopWatch();
-      if (this.#palette === palette) this.#palette = null;
+      if (this.#palette === palette) {
+        this.#palette = null;
+        this.#paletteOpen.set(false);
+      }
     });
     return this;
   }
@@ -1682,6 +1703,7 @@ export class Window extends WindowBody {
     const palette = this.#palette;
     this.#palette = null;
     if (!palette) return false;
+    this.#paletteOpen.set(false);
     palette.close();
     return true;
   }

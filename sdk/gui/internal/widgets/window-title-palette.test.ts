@@ -67,9 +67,9 @@ function fixture(options: { coarse?: boolean; frame?: Record<string, unknown> } 
       bounds: titleBox,
       modifiers,
     });
-  // The chevron is the title's last part; hidden keeps its space.
+  // A plain title's chevron takes space only while shown.
   const chevronShown = () =>
-    widgetKernel(title).snapshot().children.at(-1)!.state.paint.visibility !== "hidden";
+    widgetKernel(title).snapshot().children.at(-1)!.state.layout.hidden === false;
   // The pointer going down on the title: an open palette hears it as outside
   // unless the title is its trigger.
   let presses = 0;
@@ -102,7 +102,7 @@ test("pressing any window's title opens the palette anchored under it", () => {
     // It opens at once, with no delay.
     const palette = windowSystem(win).commandPalette();
     expect(palette).not.toBeNull();
-    expect(palette!.entries().map((entry) => entry.label)).toEqual(["Close"]);
+    expect(palette!.entries().map((entry) => entry.label)).toEqual(["Window", "Close"]);
     // Hung just under the title.
     const top = widgetKernel(palette!).snapshot().state.layout.top;
     expect(top).toEqual({ unit: "px", value: titleBox.bottom + 2 });
@@ -112,18 +112,22 @@ test("pressing any window's title opens the palette anchored under it", () => {
   }
 });
 
-test("the chevron shows on hover and on the active window, always on touch", () => {
+test("the chevron shows on hover, including an inactive window, and always on touch", () => {
   const mouse = fixture({ coarse: false });
   try {
     // Not active, not hovered: hidden.
     expect(mouse.chevronShown()).toBe(false);
+    expect(widgetKernel(mouse.title).snapshot().state.layout.margin?.right).toBe(0);
     mouse.hover("enter");
     expect(mouse.chevronShown()).toBe(true);
+    // The newly inline arrow adds width to the pill but not its flex footprint.
+    expect(widgetKernel(mouse.title).snapshot().state.layout.margin?.right).toBe(-16);
     mouse.hover("leave");
     expect(mouse.chevronShown()).toBe(false);
-    // The window system made it the active window.
+    expect(widgetKernel(mouse.title).snapshot().state.layout.margin?.right).toBe(0);
+    // Activation alone must not reveal it.
     windowSystem(mouse.win).applyFrameState({ visible: true, active: true });
-    expect(mouse.chevronShown()).toBe(true);
+    expect(mouse.chevronShown()).toBe(false);
     windowSystem(mouse.win).applyFrameState({ active: false });
     expect(mouse.chevronShown()).toBe(false);
   } finally {
@@ -134,6 +138,26 @@ test("the chevron shows on hover and on the active window, always on touch", () 
     expect(touch.chevronShown()).toBe(true);
   } finally {
     touch.host.environment.dispose();
+  }
+});
+
+test("an open palette keeps the arrow visible after hover ends", () => {
+  const { host, win, hover, chevronShown } = fixture();
+  try {
+    win.setVisibility(true).activate();
+    hover("enter");
+    windowSystem(win).openCommandPalette();
+    hover("leave");
+    expect(chevronShown()).toBe(true);
+    windowSystem(win).closeCommandPalette();
+    expect(chevronShown()).toBe(false);
+    // The shortcut takes the same opening path as a title click.
+    win.openCommandPalette();
+    expect(chevronShown()).toBe(true);
+    windowSystem(win).commandPalette()!.close();
+    expect(chevronShown()).toBe(false);
+  } finally {
+    host.environment.dispose();
   }
 });
 

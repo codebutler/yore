@@ -9,7 +9,11 @@ import {
   type Placement,
   type ZBand,
 } from "../floating-layer.ts";
-import { Widget } from "./widget.ts";
+import { Widget, px } from "./widget.ts";
+
+/** How far a popover slides as it opens and closes, and for how long. */
+const SLIDE_PX = 8;
+const SLIDE_MS = 120;
 
 /** What a popover shows and where it hangs. */
 export interface PopoverOptions {
@@ -56,6 +60,8 @@ export class Popover extends Widget {
   #closed = false;
   #unmountOverlay: (() => void) | null = null;
   readonly #dismiss: ((reason: "escape" | "outside" | "close") => void)[] = [];
+  // Where it slides in from and back to: toward the anchor it hangs from.
+  #from: { x: number; y: number } = { x: 0, y: 0 };
 
   /** A popover showing `options.content`, hung from `options.anchor`. */
   constructor(options: PopoverOptions) {
@@ -66,7 +72,6 @@ export class Popover extends Widget {
       .z(Z_BANDS[options.band ?? "modal"])
       .opacity(0)
       .inert()
-      .transformOrigin("left", options.placement === "top-start" ? "bottom" : "top")
       .child(options.content)
       .interactions({ outsidePress: true })
       .onOutsidePressEvent((event) => {
@@ -125,8 +130,11 @@ export class Popover extends Widget {
     const environment = this.environment;
     if (!environment || environment.services.preferences.read().reducedMotion) finalize();
     else {
-      this.motion(["opacity", "transform"], 100, "ease").opacity(0).scale(0.94);
-      this.own(environment.services.scheduler.delay(100, finalize));
+      // It goes back the way it came: toward its anchor, fading.
+      this.motion(["opacity", "transform"], SLIDE_MS, "ease-in")
+        .opacity(0)
+        .translate(this.#from.x, this.#from.y);
+      this.own(environment.services.scheduler.delay(SLIDE_MS, finalize));
     }
     for (const handler of this.#dismiss) handler(reason);
   }
@@ -172,16 +180,32 @@ export class Popover extends Widget {
         : viewport,
       boundary ? 4 : undefined,
     );
-    this.left(placed.left + (boundary?.left ?? 0))
-      .top(placed.top + (boundary?.top ?? 0))
-      .inert(false);
-    if (!animate || this.requireEnvironment().services.preferences.read().reducedMotion) {
-      this.scale(1).opacity(1);
-      return;
-    }
-    this.motion(["opacity", "transform"], 100, "ease").scale(0.94).flush();
-    this.measure();
-    this.scale(1).opacity(1);
+    const left = placed.left + (boundary?.left ?? 0);
+    const top = placed.top + (boundary?.top ?? 0);
+    this.left(left).top(top).inert(false);
+    // The side it opened on, after any flip: below its anchor it drops down,
+    // above it rises, beside it slides out sideways; centred, it only fades.
+    this.#from =
+      this.#options.placement === "center"
+        ? { x: 0, y: 0 }
+        : top >= anchor.bottom - 1
+          ? { x: 0, y: -SLIDE_PX }
+          : top + size.height <= anchor.top + 1
+            ? { x: 0, y: SLIDE_PX }
+            : left >= anchor.right - 1
+              ? { x: -SLIDE_PX, y: 0 }
+              : left + size.width <= anchor.left + 1
+                ? { x: SLIDE_PX, y: 0 }
+                : { x: 0, y: 0 };
+    // Only the first placement shows it: a later one (a resize, a moving
+    // anchor) must not cut short the slide in flight.
+    if (!animate) return;
+    this.opacity(1).translate(0, 0);
+    // `enter` keeps still under reduced motion.
+    this.enter(
+      { opacity: 0, translateX: px(this.#from.x), translateY: px(this.#from.y) },
+      SLIDE_MS,
+    );
   }
 
   #wireEscape(): void {

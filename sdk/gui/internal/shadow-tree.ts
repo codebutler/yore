@@ -1034,6 +1034,9 @@ export class ShadowTree {
       case "text-user-edit":
         node._root?.textUserEdit(node.id);
         break;
+      case "text-program-value":
+        node._root?.textProgramValue(node.id, command.value);
+        break;
       case "activate":
         node.activate();
         break;

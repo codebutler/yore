@@ -741,6 +741,16 @@ export class RemoteRoot implements WidgetRoot {
       this.#post({ kind: "command", window: this.window, command: { type: "text-user-edit", id } });
   }
 
+  textProgramValue(id: WidgetId, value: string): void {
+    this.flush();
+    if (!this.#stopped && !this.#frameOnly.has(id))
+      this.#post({
+        kind: "command",
+        window: this.window,
+        command: { type: "text-program-value", id, value },
+      });
+  }
+
   whenReady(_id: WidgetId): Promise<void> {
     this.flush();
     if (this.#stopped) return Promise.resolve();

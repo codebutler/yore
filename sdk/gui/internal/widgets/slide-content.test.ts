@@ -73,8 +73,8 @@ test("only a text object edits; leaving the edit reports it and shows the text a
   expect(editor.kind).toBe("rich-text-editor");
   expect(editor.state.content.richTextProfile).toBe("text-box");
   editing.set(false);
-  // The editor never became ready under the recording renderer: the edit
-  // still arrives, with the text unchanged, before the setter returns.
+  // Leaving immediately precedes the asynchronous presentation barrier:
+  // the unchanged edit still arrives before the setter returns.
   expect(edits).toEqual(["t:Hi"]);
   expect(view.snapshot().children.map((child) => child.kind)).toEqual(["box"]);
   editing.set(true);
@@ -95,6 +95,35 @@ test("the text box's format buttons leave the focus in the editor", () => {
   const buttons = all(view).filter((node) => node.state.control.buttonType !== undefined);
   expect(buttons.map((b) => b.state.semantics.label)).toEqual(["Bold", "Italic", "Underline"]);
   for (const button of buttons) expect(button.state.control.pressFocus).toBe("keep");
+  mounted.dispose();
+});
+
+test("a mounted Slide text box becomes ready after the recording renderer presents it", async () => {
+  const renderer = new RecordingRenderer();
+  const view = new SlideObjectView({ ...base, id: "t", kind: "text", text: "Hi" });
+  const mounted = view.mount(renderer, "test");
+  view.editing(true);
+  await Bun.sleep(0);
+
+  const editor = view.snapshot().children.find((child) => child.kind === "rich-text-editor")!;
+  expect(editor.state.content.richTextHtml).toBe("<p>Hi</p>");
+  const all = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(all)];
+  const bold = all(view).find((node) => node.state.semantics.label === "Bold")!;
+  renderer.emit({
+    type: "press",
+    id: bold.id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+  });
+  expect(renderer.commands).toContainEqual({
+    type: "rich-text",
+    id: editor.id,
+    action: { type: "format", command: "bold" },
+  });
   mounted.dispose();
 });
 

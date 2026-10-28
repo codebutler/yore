@@ -6276,6 +6276,13 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     RecordingTree<TTarget>,
     Map<WidgetId, { issued: number; accepted: WindowFrameProjectionInput | null }>
   >();
+  readonly #richTextHtml = new Map<WidgetId, string>();
+
+  #recordRichText(snapshot: RenderSnapshot): void {
+    if (snapshot.kind === "rich-text-editor")
+      this.#richTextHtml.set(snapshot.id, snapshot.state.content.richTextHtml ?? "");
+    for (const child of snapshot.children) this.#recordRichText(child);
+  }
 
   mount(
     root: RenderSnapshot,
@@ -6284,17 +6291,43 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     inputs: WidgetHostInputSink,
   ): RecordingTree<TTarget> {
     const tree = { root, target, events, inputs };
+    this.#recordRichText(root);
     this.mounts.push(tree);
     return tree;
   }
 
   apply(_tree: RecordingTree<TTarget>, patches: readonly RenderPatch[]): void {
     this.batches.push([...patches]);
+    for (const patch of patches) {
+      if (patch.type === "children") {
+        for (const child of patch.children) this.#recordRichText(child);
+      } else if (patch.type === "content" && patch.changes.richTextHtml !== undefined) {
+        this.#richTextHtml.set(patch.id, patch.changes.richTextHtml);
+      } else if (patch.type === "dispose") {
+        this.#richTextHtml.delete(patch.id);
+      }
+    }
   }
 
   command(_tree: RecordingTree<TTarget>, command: RenderCommand): RenderResult {
     this.commands.push(command);
-    return this.commandResults.shift() ?? { type: "none" };
+    const queued = this.commandResults.shift();
+    if (queued) return queued;
+    if (command.type === "rich-text") {
+      const { id, action } = command;
+      if (action.type === "set-html") this.#richTextHtml.set(id, action.html);
+      if (action.type === "read-html")
+        return {
+          type: "rich-text",
+          result: { type: "string", value: this.#richTextHtml.get(id) ?? "" },
+        };
+      if (action.type === "checkpoint-html")
+        return {
+          type: "rich-text",
+          result: { type: "string-task", value: Promise.resolve(this.#richTextHtml.get(id) ?? "") },
+        };
+    }
+    return { type: "none" };
   }
 
   keyDefault(

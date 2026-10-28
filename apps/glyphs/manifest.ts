@@ -14,4 +14,5 @@ export const manifest = {
   // interaction budget is still under review (#2013).
   worker: new URL("./index.ts", import.meta.url).href,
   workerOptIn: true,
+  workerFrameMailbox: true,
 };

@@ -38,7 +38,7 @@ import {
 import { chordMatches, parseChord, type Chord } from "../shortcuts.ts";
 import { isEditingChord } from "./edit-operations.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
-import { holdWindowPresentation } from "../../platform/window-work.ts";
+import { holdWindowPresentation, windowPresentationHeld } from "../../platform/window-work.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
 import { answerSyncRectRead } from "./app-worker-sync-read.ts";
 import { windowSystem, type Window, type WorkerChromeIntent } from "./widgets/window.ts";
@@ -842,6 +842,28 @@ export class ShadowTree {
     if (this.#presentationHold)
       flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold answered", this.ref);
     this.#releasePresentationHold();
+  }
+
+  /** The mailbox's patch was the last worker update for this input, proven
+   * by the worker's completion watermark. Keep the port ack for all other
+   * rounds and for eventual accounting. */
+  workerPatchPresented(round: number): boolean {
+    if (
+      this.#disposed ||
+      this.#presentationTimedOut ||
+      !this.#presentationHold ||
+      this.#unpostedInput ||
+      round !== this.#latestInputRound
+    )
+      return false;
+    if (!windowPresentationHeld(windowFrameNode(this.window).id)) {
+      this.#presentationTimedOut = true;
+      this.#releasePresentationHold();
+      return false;
+    }
+    this.#acknowledgedInputRound = Math.max(this.#acknowledgedInputRound, round);
+    this.#releasePresentationHold();
+    return true;
   }
 
   /** Flush this window's pending batch before another window or control posts. */

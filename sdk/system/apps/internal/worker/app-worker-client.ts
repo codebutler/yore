@@ -19,6 +19,10 @@
 // app's messages, bytes, hop latency and stalls (§ 8.4).
 
 import { createModuleWorker, terminateWorker } from "../../../../platform/make-worker.ts";
+import {
+  canDrainHeldWindowPatch,
+  ownFrameEndPatchDrain,
+} from "../../../../platform/window-work.ts";
 import { storageHost } from "../../../../platform/storage-host.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
 import { shortcutPlatform } from "../../../../gui/shortcuts.ts";
@@ -34,6 +38,7 @@ import {
   type WorkerMessage,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import { ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
+import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import { answerSyncRectRead } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { isMobile, isTouch } from "../../../environment.ts";
@@ -41,6 +46,14 @@ import { messageDialog } from "../../../dialog.ts";
 import { ResponsivenessPrompt } from "../../../windows/internal/responsiveness-prompt.ts";
 import type { AppFactoryContext, AppInstance, AppModule } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
+import {
+  closeFramePatchMailbox,
+  createFramePatchMailbox,
+  framePatchReady,
+  takeFramePatch,
+  takeWindowFramePatch,
+} from "./frame-patch-mailbox.ts";
+import { OrderedWorkerMessages } from "./ordered-worker-messages.ts";
 
 /** The watchdog's budget: a `pong` later than this is a stall (§ 7.5). */
 export const APP_WORKER_BUDGET_MS = 5000;
@@ -66,6 +79,8 @@ export interface AppWorkerOptions {
   readonly label?: string;
   /** The entry module's URL (the manifest's `worker`). */
   readonly entry: string;
+  /** This app benefits from same-frame Skia patch publication. */
+  readonly frameMailbox?: boolean;
   readonly context: AppFactoryContext;
   /** Whether the process generation that spawned this worker is still the
    *  app's: a retired worker (its record swept, its onQuit still running)
@@ -102,6 +117,7 @@ export interface AppWorkerStats {
    *  ms: the part of a hop spent waiting for main (a frame being drawn, a
    *  long task), as against `apply`. The last `SAMPLE_HISTORY`. */
   readonly queueWaits: number[];
+  readonly workerFlushes: number[];
   /** Flag-gated cross-thread input phases, on one wall clock. */
   readonly inputTraces: Array<
     InputRoundTrace & { receivedAt: number; applyStart: number; applyEnd: number }
@@ -115,6 +131,8 @@ export interface AppWorkerStats {
   stalls: number;
   notResponding: boolean;
   alive: boolean;
+  frameMailboxWins: number;
+  frameMailboxEnabled: boolean;
 }
 
 export interface AppWorkerHandle {
@@ -172,6 +190,7 @@ const registry: Registry = {
         patchMs: s.patchMs,
         flushMs: s.flushMs,
         stalls: s.stalls,
+        frameMailboxWins: s.frameMailboxWins,
         notResponding: s.notResponding,
       };
     });
@@ -196,6 +215,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const budget = options.budgetMs ?? APP_WORKER_BUDGET_MS;
   const debug = readLocalStorage(APP_WORKER_DEBUG) === "1";
   const traceEnabled = readLocalStorage(APP_WORKER_TRACE_DEBUG) === "1";
+  const mailboxDebug = readLocalStorage("yore.apps.frameMailboxDebug") === "1";
   const dbg = (...values: unknown[]): void => {
     if (debug) console.log("[apps-worker]", wallMs().toFixed(1), app, ...values);
   };
@@ -210,6 +230,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     hops: [],
     eventHops: [],
     queueWaits: [],
+    workerFlushes: [],
     inputTraces: [],
     worstApplyMs: 0,
     applyMs: 0,
@@ -218,14 +239,35 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     stalls: 0,
     notResponding: false,
     alive: true,
+    frameMailboxWins: 0,
+    frameMailboxEnabled: false,
   };
   let worker: Worker | null = createModuleWorker(new URL("./app-worker.ts", import.meta.url));
+  let frameMailbox: ReturnType<typeof createFramePatchMailbox> | null = null;
   let seq = 0;
   let death: Error | null = null;
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   const sentEvents = new Map<number, { sent: number; window: WindowRef }>();
   const shadows = new Map<WindowRef, ShadowTree>();
   const shadowsByWindow = new Map<Window, ShadowTree>();
+  const frameDrainOwners = new Map<WindowRef, () => void>();
+  let drainFramePatch: (ref: WindowRef) => boolean = () => false;
+  let enableFrameMailbox: () => boolean = () => false;
+  const ownFrameDrain = (ref: WindowRef, win: Window): void => {
+    if (!canDrainHeldWindowPatch(windowFrameNode(win).id) || !enableFrameMailbox()) return;
+    frameDrainOwners.get(ref)?.();
+    const release = ownFrameEndPatchDrain(windowFrameNode(win).id, () => drainFramePatch(ref));
+    frameDrainOwners.set(ref, release);
+    win.own(() => {
+      release();
+      if (frameDrainOwners.get(ref) === release) frameDrainOwners.delete(ref);
+    });
+  };
+  const closeFrameDrains = (): void => {
+    for (const release of frameDrainOwners.values()) release();
+    frameDrainOwners.clear();
+    if (frameMailbox) closeFramePatchMailbox(frameMailbox.mailbox);
+  };
   type WindowUpdate = Extract<
     WorkerMessage,
     {
@@ -264,6 +306,20 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     if (full.kind === "events" || full.kind === "window-key")
       sentEvents.set(next, { sent: wallMs(), window: full.window });
     return next;
+  };
+  enableFrameMailbox = () => {
+    if (frameMailbox) return true;
+    if (
+      !options.frameMailbox ||
+      typeof SharedArrayBuffer === "undefined" ||
+      !globalThis.crossOriginIsolated ||
+      readLocalStorage("yore.apps.frameMailbox") === "0"
+    )
+      return false;
+    frameMailbox = createFramePatchMailbox();
+    stats.frameMailboxEnabled = true;
+    post({ kind: "frame-mailbox", buffer: frameMailbox.buffer });
+    return true;
   };
 
   const rpc = <T>(method: string, args: readonly unknown[] = []): Promise<T> =>
@@ -449,6 +505,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
           shadows.set(ref, shadow);
           shadowsByWindow.set(win, shadow);
           win.own(() => {
+            frameDrainOwners.get(ref)?.();
+            frameDrainOwners.delete(ref);
             shadows.delete(ref);
             shadowsByWindow.delete(win);
             beforeClose.get(ref)?.();
@@ -459,6 +517,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       });
       const shadow = shadowsByWindow.get(mounted);
       if (!shadow) throw new Error(`${app}'s window was mounted without a shadow`);
+      ownFrameDrain(shadow.ref, mounted);
       postRoster();
       return { ref: shadow.ref, mirror: shadow.frameMirror(), fresh };
     },
@@ -655,6 +714,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         );
         return;
       case "ack": {
+        if (message.flushMs !== undefined) sample(stats.workerFlushes, message.flushMs);
         const sent = sentEvents.get(message.handled);
         if (sent !== undefined) {
           sentEvents.delete(message.handled);
@@ -682,12 +742,58 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     }
   };
 
+  // A mailbox patch may overtake its port copy, but never an earlier worker
+  // message. Buffer any future port message until the missing sequence lands.
+  const orderedMessages = new OrderedWorkerMessages<WorkerMessage>();
+  const deliver = (message: WorkerMessage): boolean => {
+    if (!worker) return false;
+    return orderedMessages.deliver(message, (next) => {
+      if (mailboxDebug) console.log("[apps-mailbox] delivered", next.seq, next.kind);
+      handle(next);
+      if (
+        frameMailbox &&
+        (framePatchReady(frameMailbox.mailbox)?.seq ?? Infinity) < orderedMessages.expected
+      )
+        takeFramePatch(frameMailbox.mailbox, orderedMessages.expected);
+    });
+  };
+
+  drainFramePatch = (ref) => {
+    const mailbox = frameMailbox?.mailbox;
+    const shadow = shadows.get(ref);
+    if (!mailbox || !shadow || retired || !worker) return false;
+    const ready = framePatchReady(mailbox);
+    if (!ready) {
+      if (mailboxDebug) console.log("[apps-mailbox] frame drain empty", app, ref);
+      return false;
+    }
+    const expected = orderedMessages.expected;
+    if (mailboxDebug)
+      console.log(
+        "[apps-mailbox] frame drain",
+        JSON.stringify({
+          app,
+          ref,
+          ready,
+          expected,
+        }),
+      );
+    const bundle = takeWindowFramePatch(mailbox, expected, ref);
+    if (!bundle) return false;
+    for (const message of bundle.messages) if (!deliver(message)) return false;
+    if (!shadow.workerPatchPresented(bundle.round)) return false;
+    stats.frameMailboxWins++;
+    return true;
+  };
+
   const die = (error: Error): void => {
     if (!worker) return;
     death = error;
     stats.alive = false;
     const dying = worker;
     worker = null;
+    closeFrameDrains();
+    orderedMessages.clear();
     stopProbe();
     for (const waiting of pending.values()) waiting.reject(error);
     pending.clear();
@@ -700,7 +806,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     options.onDeath(error);
   };
 
-  worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => handle(data);
+  worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => deliver(data);
   worker.onerror = (event) => {
     die(new Error(`${app}'s worker errored: ${event.message}`));
   };
@@ -774,6 +880,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       const shadow = shadowsByWindow.get(win);
       if (!shadow) throw new Error(`${app}'s old shadow is unavailable for HMR`);
       retired = true;
+      frameDrainOwners.get(shadow.ref)?.();
+      frameDrainOwners.delete(shadow.ref);
       shadow.dispose();
       shadows.delete(shadow.ref);
       shadowsByWindow.delete(win);
@@ -801,7 +909,10 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       });
       shadows.set(ref, shadow);
       shadowsByWindow.set(win, shadow);
+      ownFrameDrain(ref, win);
       win.own(() => {
+        frameDrainOwners.get(ref)?.();
+        frameDrainOwners.delete(ref);
         shadows.delete(ref);
         shadowsByWindow.delete(win);
         beforeClose.get(ref)?.();
@@ -822,6 +933,8 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       if (!worker) return;
       const dying = worker;
       worker = null;
+      closeFrameDrains();
+      orderedMessages.clear();
       stats.alive = false;
       stopProbe();
       death ??= new Error(`${app}'s worker was terminated`);

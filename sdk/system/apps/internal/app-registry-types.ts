@@ -166,6 +166,9 @@ export interface AppManifest {
   /** Keep this migration on main unless the developer explicitly enables
    * `yore.apps.workerOptIn.<app-id>`; the global workerApps=0 still wins. */
   workerOptIn?: boolean;
+  /** Opt into same-frame Skia patch publication for a worker app whose
+   *  presented update benefits enough to pay the extra worker encoding. */
+  workerFrameMailbox?: boolean;
   opens?: string[];
   openMimes?: string[];
   openExts?: string[];

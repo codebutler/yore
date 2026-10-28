@@ -1,0 +1,18 @@
+[
+  {
+    "count": 100,
+    "enabled": false,
+    "flushP50": 0,
+    "flushP95": 0.005,
+    "mailboxEnabled": false,
+    "mailboxWins": 0
+  },
+  {
+    "count": 100,
+    "enabled": true,
+    "flushP50": 0.005,
+    "flushP95": 0.01,
+    "mailboxEnabled": false,
+    "mailboxWins": 0
+  }
+]

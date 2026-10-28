@@ -60,14 +60,13 @@
   if (globalThis.yoreAppWorkers?.handles.has("glyphs-main-control"))
     throw new Error("Main control unexpectedly has a worker");
   const longTasks = [];
-  const ringWinsBefore =
-    globalThis.yoreAppWorkers.handles.get("glyphs-mailbox-candidate")?.stats.frameMailboxWins ?? 0;
   const frames = [];
   const previousWindowKinds = new Map();
   const stopBudget = windowBudget().subscribe((frame) => {
     frames.push({
       at: frame.at,
       desktopMs: frame.desktopMs,
+      totalMs: frame.chargedMs + frame.desktopMs,
       windows: frame.windows.map((row) => {
         const previous = previousWindowKinds.get(row.frameId) ?? {};
         const kinds = Object.fromEntries(
@@ -228,6 +227,7 @@
         applyToSelected: trace ? selectedWall - trace.applyStart : null,
         applyMs: trace ? trace.applyEnd - trace.applyStart : null,
         frameWindowMs: null,
+        frameTotalMs: null,
         frameLayoutMs: null,
         framePaintMs: null,
         desktopPresentMs: null,
@@ -302,6 +302,7 @@
         .reduce((sum, row) => sum + row.ms, 0) ?? null;
     sample.updateToPresent = frame ? frame.at - sample.changedAt : null;
     sample.frameWindowMs = windowFrame?.ms ?? null;
+    sample.frameTotalMs = frame?.totalMs ?? null;
     sample.frameLayoutMs = windowFrame?.kinds.layout ?? null;
     sample.framePaintMs = windowFrame?.kinds.paint ?? null;
     sample.desktopPresentMs = frame?.desktopMs ?? null;
@@ -341,6 +342,16 @@
             ),
             p95: q(
               rows.map((row) => row.frameWindowMs),
+              0.95,
+            ),
+          },
+          frameTotalMs: {
+            p50: q(
+              rows.map((row) => row.frameTotalMs),
+              0.5,
+            ),
+            p95: q(
+              rows.map((row) => row.frameTotalMs),
               0.95,
             ),
           },

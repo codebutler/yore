@@ -57,7 +57,8 @@
   if (!workerOnly && globalThis.yoreAppWorkers?.handles.has("glyphs-main-control"))
     throw new Error("Glyphs main control unexpectedly has a worker");
   const longTasks = [];
-  const ringWinsBefore = globalThis.yoreAppWorkers.handles.get("glyphs")?.stats.frameMailboxWins ?? 0;
+  const ringWinsBefore =
+    globalThis.yoreAppWorkers.handles.get("glyphs")?.stats.frameMailboxWins ?? 0;
   const frames = [];
   const previousWindowKinds = new Map();
   const stopBudget = windowBudget().subscribe((frame) => {
@@ -280,8 +281,10 @@
     );
     const windowFrame = frame?.windows.find((row) => row.id === sample.frameId);
     sample.clickToPresent = frame ? frame.at - sample.inputAt : null;
-    const windowFrames = frames.filter((entry) =>
-      entry.at >= sample.inputAt && entry.windows.some((row) => row.id === sample.frameId));
+    const windowFrames = frames.filter(
+      (entry) =>
+        entry.at >= sample.inputAt && entry.windows.some((row) => row.id === sample.frameId),
+    );
     sample.budgetFramesToPresent = frame ? windowFrames.indexOf(frame) + 1 : null;
     const otherId = controls[sample.mode === "worker" ? "main" : "worker"]?.frameId;
     sample.otherWindowMs = frame?.windows.find((row) => row.id === otherId)?.ms ?? null;
@@ -407,7 +410,8 @@
   );
   const result = {
     ringWins:
-      (globalThis.yoreAppWorkers.handles.get("glyphs")?.stats.frameMailboxWins ?? 0) - ringWinsBefore,
+      (globalThis.yoreAppWorkers.handles.get("glyphs")?.stats.frameMailboxWins ?? 0) -
+      ringWinsBefore,
     pairs: paired.length,
     samples: samples.length,
     misses: samples.filter((sample) => sample.clickToUpdate === null).length,
@@ -497,7 +501,16 @@
     },
     perClick: samples,
     frameTicks: [...(globalThis.yoreFrameClock?.frames ?? [])],
-    budgetFrames: frames.map((frame) => ({ at: frame.at, desktopMs: frame.desktopMs, windows: frame.windows.map((row) => ({ id: row.id, ms: row.ms, held: row.held, kinds: row.kinds })) })),
+    budgetFrames: frames.map((frame) => ({
+      at: frame.at,
+      desktopMs: frame.desktopMs,
+      windows: frame.windows.map((row) => ({
+        id: row.id,
+        ms: row.ms,
+        held: row.held,
+        kinds: row.kinds,
+      })),
+    })),
     clockStalls: globalThis.yoreFrameClock?.stalls ?? [],
     byArm,
     pairDeltas: pairRecords.map((record) => ({
@@ -515,10 +528,22 @@
     mailboxWins: result.ringWins,
     firstFrame: result.firstFrame,
     otherWindowMs: {
-      workerClickP50: q(worker.map((sample) => sample.otherWindowMs), 0.5),
-      workerClickP95: q(worker.map((sample) => sample.otherWindowMs), 0.95),
-      mainClickP50: q(main.map((sample) => sample.otherWindowMs), 0.5),
-      mainClickP95: q(main.map((sample) => sample.otherWindowMs), 0.95),
+      workerClickP50: q(
+        worker.map((sample) => sample.otherWindowMs),
+        0.5,
+      ),
+      workerClickP95: q(
+        worker.map((sample) => sample.otherWindowMs),
+        0.95,
+      ),
+      mainClickP50: q(
+        main.map((sample) => sample.otherWindowMs),
+        0.5,
+      ),
+      mainClickP95: q(
+        main.map((sample) => sample.otherWindowMs),
+        0.95,
+      ),
     },
     byArm: Object.fromEntries(
       Object.entries(result.byArm).map(([arm, row]) => [

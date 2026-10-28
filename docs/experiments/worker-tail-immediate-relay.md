@@ -86,3 +86,33 @@ script is `scripts/bench-glyphs-mailbox-interleaved.js`. Set
 `globalThis.__glyphsPairedPairs=100` in the page, then pass that script to
 `agent-browser eval --stdin`. The aliases and app-table registrations on this
 experiment branch supply the three arms.
+
+## Real input correction
+
+The earlier `input→relay` and `input→selection` stages began before a
+synthetic pointermove/down/up triplet. A click is delivered on release; the
+move/down work and any time the button is held do not measure how long the
+release waits for app code. The harness now starts its input clock immediately
+before pointerup. The tables above retain their original clock for historical
+comparison and must not be interpreted as real release→handler latency.
+
+The separate `bench-real-input-stages-cdp.mjs` driver used raw trusted
+`Input.dispatchMouseEvent` press/release commands on the same agent-browser
+session, with 10 warmup clicks and 50 measured clicks per renderer. The setup
+script wrapped the public router and kernel delivery, and recorded page event
+timestamps and handler entry. No synthetic page event was used. Its compressed
+per-click vectors are beside the other data.
+
+| Real click stage, p50/p95 | Skia | DOM |
+| --- | ---: | ---: |
+| Release event timestamp → page capture | 2.61 / 5.13 ms | 0.43 / 9.80 ms |
+| Release capture → router entry | 0.03 / 0.04 ms | Native DOM admission runs before document capture |
+| Router release entry → kernel press | 1.32 / 3.61 ms | 0.21 / 0.28 ms (native admission) |
+| Kernel press → app handler | 0.26 / 0.29 ms | 0.08 / 0.09 ms |
+| Release capture → app handler | 1.61 / 3.95 ms | 0.22 / 0.28 ms |
+| Release event timestamp → app handler | 4.90 / 6.55 ms | 0.65 / 8.66 ms |
+
+Every sampled event was `isTrusted`. Skia pointerdown routing itself took
+6.79/7.78 ms before release; the two CDP commands and that down processing
+explain most of the elapsed down→handler interval. Neither renderer held the
+release for an animation frame before app code.

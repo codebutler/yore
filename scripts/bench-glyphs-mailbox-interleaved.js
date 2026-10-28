@@ -97,9 +97,10 @@
     if (beating) setTimeout(beat, 16);
   };
   setTimeout(beat, 16);
-  const click = (x, y) => {
+  const click = (x, y, beforeRelease) => {
     const timings = [];
     for (const type of ["pointermove", "pointerdown", "pointerup"]) {
+      if (type === "pointerup") beforeRelease();
       const start = performance.now();
       canvas.dispatchEvent(
         new PointerEvent(type, {
@@ -176,9 +177,14 @@
       const stopHold = onWindowPresentationResumed(control.frameId, () => {
         holdReleasedAt = performance.now();
       });
-      const inputAt = performance.now();
-      performance.mark(`glyphs-input-${i}-${arm}-${mode}`);
-      const eventTimings = click(control.left + 185 + tileIndex * 36, control.top + 82);
+      // A click handler runs on release. The synthetic move/down are setup
+      // work, not input-to-handler scheduling time; a real user can hold the
+      // button for an arbitrary duration between them and the release.
+      let inputAt = 0;
+      const eventTimings = click(control.left + 185 + tileIndex * 36, control.top + 82, () => {
+        inputAt = performance.now();
+        performance.mark(`glyphs-input-${i}-${arm}-${mode}`);
+      });
       const dispatchEnd = performance.now();
       const changedAt = await Promise.race([
         answer,

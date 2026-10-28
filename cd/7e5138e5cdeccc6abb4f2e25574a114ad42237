@@ -1,0 +1,22 @@
+shell/file-manager/external-drop.ts
+  s_b728a7805eb190::t_ba6c9f7cdde94b 294-295,297-316
+shell/file-manager/external-drop.test.ts
+  s_b728a7805eb190::t_77f17e0b383bee 12,121-136
+  s_b728a7805eb190::t_91112137c3556f 137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd7e5138e5cdeccc6abb4f2e25574a114ad42237",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -11,6 +11,7 @@ import {
 } from "../../../gui/internal/sandbox-environment.ts";
 import type { FileHost } from "../../../gui/internal/host-services.ts";
 import type { FakeFilesApi } from "./fakes.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 
 /** The MIME types a fake file's URL is given, by extension; any other is
  *  `application/octet-stream`. */
@@ -66,4 +67,15 @@ export function runSandbox(files: FakeFilesApi, onWindow?: (shown: SandboxWindow
     files: fakeFileHost(files),
     ...(onWindow ? { onWindow } : {}),
   });
+}
+
+/** End a run's sandbox. A widget that fails to dispose is reported, never
+ *  an error of the run: it must not replace the error that ended it, nor
+ *  stop the rest of the teardown (the VM, the recorders). */
+export function endSandbox(environment: UiEnvironment): void {
+  try {
+    environment.dispose();
+  } catch (error) {
+    console.warn("[wren-tests] the sandbox's teardown failed:", error);
+  }
 }

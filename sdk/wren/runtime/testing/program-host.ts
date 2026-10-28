@@ -139,7 +139,7 @@ import { designTypeOf } from "../controls/widget-control.ts";
 import { buildFormMenus, menuMethod, type FormMenus } from "../run-menus.ts";
 import { menuRows, type Menu } from "../../../gui/internal/menu-tree.ts";
 import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
-import { runSandbox } from "./sandbox.ts";
+import { endSandbox, runSandbox } from "./sandbox.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { answeringMeasures } from "../../../gui/internal/sandbox-environment.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
@@ -842,7 +842,7 @@ export async function startProgramHost(
   try {
     for (const f of p.forms) buildForm(f);
   } catch (e) {
-    sandbox.dispose();
+    endSandbox(sandbox);
     throw e;
   }
   let madeSerial = 0;
@@ -1479,7 +1479,7 @@ export async function startProgramHost(
     },
   }).catch((e: unknown) => {
     fakes.timers.detach(timerHost);
-    sandbox.dispose();
+    endSandbox(sandbox);
     throw e;
   });
   // The VM is up (its worker spawned, its stdlib loaded): what follows is the
@@ -1543,12 +1543,16 @@ export async function startProgramHost(
       fakes.timers.detach(timerHost);
       // An attached Main.run() parked in readLine never comes back by itself.
       endMain("the program was ended");
-      sandbox.dispose();
-      // The Canvases' recording surfaces leave their registry (the page's
-      // outlives the program; a worker's is told before the worker ends).
-      for (const rec of recorded.values()) rec.dispose();
-      recorded.clear();
-      await vm.dispose();
+      try {
+        endSandbox(sandbox);
+        // The Canvases' recording surfaces leave their registry (the page's
+        // outlives the program; a worker's is told before the worker ends).
+        for (const rec of recorded.values()) rec.dispose();
+        recorded.clear();
+      } finally {
+        // Whatever else failed, the program's VM (its worker) ends.
+        await vm.dispose();
+      }
     })());
   // Aborted while booting, a startup interpret parked in a host call never
   // comes back: disposing the VM ends it (its interpret rejects).

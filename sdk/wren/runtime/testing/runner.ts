@@ -78,7 +78,7 @@ import { createFakes, DEFAULT_RANDOM_SEED, type Fakes } from "./fakes.ts";
 import { createFormDriver, createWindowDriver } from "./form-driver.ts";
 import { startProgramHost, type ProgramDebug, type ProgramHost } from "./program-host.ts";
 import { ProgramFailure } from "./program-failure.ts";
-import { runSandbox } from "./sandbox.ts";
+import { endSandbox, runSandbox } from "./sandbox.ts";
 import { createRasterizer, type Rasterizer } from "../../../platform/drawing/raster.ts";
 import { checkSnapshotName, matchSnapshot, type SnapshotStore } from "./snapshots.ts";
 import {
@@ -321,17 +321,6 @@ interface TestScope {
   /** Debug: the program's breakpoints changed (its program reads them when
    *  it compiles, and takes edits from then on). */
   setBreakpoints(byUnit: ReadonlyMap<string, readonly number[]>): void;
-}
-
-/** End a test's (or a file's) sandbox. A widget that fails to dispose is
- *  reported, never a failure of the run: the test's result stands and the
- *  next one runs. */
-function disposeSandbox(sandbox: ReturnType<typeof runSandbox>): void {
-  try {
-    sandbox.environment.dispose();
-  } catch (error) {
-    console.warn("[wren-tests] the sandbox's teardown failed:", error);
-  }
 }
 
 /** A stopped VM (debug): what break mode shows, and where to resume it. */
@@ -636,7 +625,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         },
       },
     }).catch((e: unknown) => {
-      disposeSandbox(fileSandbox);
+      endSandbox(fileSandbox.environment);
       throw e;
     });
     if (opts.debug) {
@@ -931,7 +920,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       stoppedAt = null;
       // Not awaited: the next file need not wait for this thread to exit.
       vm.dispose().catch(() => {});
-      disposeSandbox(fileSandbox);
+      endSandbox(fileSandbox.environment);
     }
   }
 
@@ -1098,7 +1087,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         // booting one tears down at its next step. Waited for (bounded), so
         // the next test starts on a clean desktop.
         return (disposing ??= (booting ? ended(booting) : Promise.resolve()).then(() =>
-          disposeSandbox(environment),
+          endSandbox(environment.environment),
         ));
       },
     };

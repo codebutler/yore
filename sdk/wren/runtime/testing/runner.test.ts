@@ -19,7 +19,7 @@ import { createTestVM, tick } from "../../test-vm.ts";
 import type { TestResult } from "./protocol.ts";
 import type { SnapshotStore } from "./snapshots.ts";
 import type { RunPause } from "../runtime.ts";
-import type { WrenDebugAction } from "../../types.ts";
+import type { WrenDebugAction, WrenVM } from "../../types.ts";
 import { createRasterizer } from "../../../platform/drawing/raster.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 import { GENERATED_BINDINGS } from "../../generated/host.ts";
@@ -3455,21 +3455,36 @@ Testie.test("T") {|it|
     const warn = console.warn;
     console.warn = () => {};
     try {
-      const results = await runWren(
+      const program = setModuleCode(
         codeOnlyProject(),
+        "m_main",
+        `import "gui/toolkit" for Window\nclass Main {\n  static run() { Window.new().title("P").show() }\n}\n`,
+      );
+      const vms: WrenVM[] = [];
+      const results = await runWren(
+        program,
         String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
 import "gui/toolkit" for Window
 Testie.test("T") {|it|
   it.should("one") { Window.new().title("A").show() }
-  it.should("two") { Window.new().title("B").show() }
+  it.should("two") {
+    Window.new().title("B").show()
+    TestRun.start()
+  }
 }
 `,
+        { onVM: (vm) => vms.push(vm) },
       );
       expect(results.map((r) => [r.path.at(-1), r.status])).toEqual([
         ["one", "pass"],
         ["two", "pass"],
       ]);
       expect(failed).toBeGreaterThan(0);
+      // The test VM ended all the same (its file's sandbox failed too).
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(vms).toHaveLength(1);
+      await expect(vms[0]!.interpret('System.print("alive")')).rejects.toThrow();
     } finally {
       UiEnvironment.prototype.dispose = dispose;
       console.warn = warn;

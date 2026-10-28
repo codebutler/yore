@@ -10,6 +10,7 @@ import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../../system/environment/internal/ui-environment.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { installSpiedDesktop } from "./spied-desktop.ts";
+import { UiEnvironment } from "../../../platform/ui-environment.ts";
 
 // `go_Click` / `Form_Click` are wired by name (test-wiring.ts), as the
 // runtime's own tests do.
@@ -337,6 +338,41 @@ class Form1 is Form {
       await host.dispose();
     } finally {
       desktop.dispose();
+    }
+  });
+
+  test("a sandbox whose teardown fails still ends the VM, and never hides a start error", async () => {
+    const dispose = UiEnvironment.prototype.dispose;
+    UiEnvironment.prototype.dispose = function (this: UiEnvironment) {
+      dispose.call(this);
+      throw new AggregateError([new Error("boom")], "UI environment teardown failed");
+    };
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      // A start that fails reports its own error.
+      const failing = wireByName(
+        replaceForm(
+          blankProject(),
+          "f_1",
+          setCode(
+            blankProject().forms[0]!.doc,
+            `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() { Fiber.abort("load broke") }
+}
+`,
+          ),
+        ),
+      );
+      await expect(startProgramHost(failing)).rejects.toThrow("start failed");
+      // A running program's dispose still ends its VM.
+      const host = await startProgramHost(project());
+      await host.dispose();
+      await expect(host.vm.interpret('System.print("alive")')).rejects.toThrow();
+    } finally {
+      UiEnvironment.prototype.dispose = dispose;
+      console.warn = warn;
     }
   });
 

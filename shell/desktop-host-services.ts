@@ -34,7 +34,9 @@ function requireDesktop(): void {
 const desktopWindows: WindowHost = {
   present(win, { owner, program, title, bodySize, position, sheet, center, closeRequest, menu }) {
     requireDesktop();
-    void mountBuiltWindow(
+    // Settles once it is mounted, or has failed to be: until then the window
+    // is opening on the desktop (window-presenter.ts).
+    return mountBuiltWindow(
       {
         app: owner?.app() ?? program?.app ?? "system",
         title: win.name(),

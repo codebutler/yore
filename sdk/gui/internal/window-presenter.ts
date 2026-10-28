@@ -10,7 +10,6 @@ import type { Menu } from "./menu-tree.ts";
 import type { ProgramContext } from "../../std/program-context.ts";
 import { onAbort } from "../../std/internal/abort.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
-import { widgetKernel } from "./widget-kernel-access.ts";
 
 /** What a window asks for when it is shown the first time. */
 export interface WindowShowRequest {
@@ -89,20 +88,22 @@ export function onKeptWindowClosed(signal: AbortSignal, fn: () => void): () => v
 
 const opening = new WeakMap<UiEnvironment, Set<Window>>();
 
-/** `win` was handed to `environment`'s window host. */
+/** `win` was handed to `environment`'s window host and is not mounted yet.
+ *  The window takes itself off (`windowSettled`) when it mounts, closes, or
+ *  its host's answer settles without mounting it. */
 export function markWindowOpening(environment: UiEnvironment, win: Window): void {
-  if (widgetKernel(win).environment) return;
   let set = opening.get(environment);
   if (!set) opening.set(environment, (set = new Set()));
   set.add(win);
 }
 
-/** The windows handed to `environment`'s window host that are not mounted
- *  yet (and not closed). */
+/** `win` is no longer opening in `environment`. */
+export function windowSettled(environment: UiEnvironment, win: Window): void {
+  opening.get(environment)?.delete(win);
+}
+
+/** The windows handed to `environment`'s window host that have not mounted,
+ *  closed or failed yet. */
 export function windowsOpeningIn(environment: UiEnvironment): readonly Window[] {
-  const set = opening.get(environment);
-  if (!set) return [];
-  for (const win of set)
-    if (win.lifecycle === "disposed" || widgetKernel(win).environment) set.delete(win);
-  return [...set];
+  return [...(opening.get(environment) ?? [])];
 }

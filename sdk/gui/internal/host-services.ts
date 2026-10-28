@@ -26,8 +26,10 @@ export type { WindowShowRequest } from "./window-presenter.ts";
 
 /** Puts windows built in code on the host's desktop (`Window.show()`). */
 export interface WindowHost {
-  /** Put `win` on the desktop (asynchronously) and show it. */
-  present(win: Window, request: WindowShowRequest): void;
+  /** Put `win` on the desktop and show it. A host that mounts it later
+   *  answers with a promise that settles once it has, or has failed to: the
+   *  window is "opening" (window-presenter.ts) until then. */
+  present(win: Window, request: WindowShowRequest): void | Promise<unknown>;
   /** Make `menu` the shown window's titlebar menu (its title opens it);
    *  null takes it away. The titlebar is the window system's. */
   titleMenu?(win: Window, menu: Menu | null): void;

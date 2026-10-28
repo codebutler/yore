@@ -50,7 +50,7 @@ import { menuForShortcut, type Menu } from "../menu-tree.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
-import { keepWindow, markWindowOpening } from "../window-presenter.ts";
+import { keepWindow, markWindowOpening, windowSettled } from "../window-presenter.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
@@ -658,10 +658,7 @@ export class Window extends WindowBody {
       if (signal.aborted) throw new Error("the program that showed the window has ended");
       keepWindow(signal, this, () => this.dispose());
     }
-    // The environment it joins: what is inside it belongs there meanwhile.
-    const joining = environment ?? (owner ? widgetKernel(owner).environment : null);
-    if (joining) markWindowOpening(joining, this);
-    host.present(this, {
+    const shown = host.present(this, {
       owner,
       ...(program ? { program } : {}),
       title: this.#label,
@@ -672,6 +669,19 @@ export class Window extends WindowBody {
       closeRequest: this.#closeRequest,
       menu: this.#menu,
     });
+    // Not mounted yet: it is opening in the environment it joins, and what is
+    // inside it belongs there meanwhile — until it mounts, closes, or its
+    // host gives up on it.
+    const joining = environment ?? (owner ? widgetKernel(owner).environment : null);
+    // (Read afresh: a host may have mounted it while it was being shown.)
+    const frame: WidgetNode = this.#frame;
+    if (joining && frame.lifecycle === "detached") {
+      markWindowOpening(joining, this);
+      const settled = () => windowSettled(joining, this);
+      this.own(settled);
+      this.afterMount(settled);
+      if (shown instanceof Promise) void shown.then(settled, settled);
+    }
     return this;
   }
 

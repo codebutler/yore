@@ -414,6 +414,8 @@ import { recordingEnvironment } from "../../test-environment.ts";
 import { installWindowStack } from "../../../platform/window-stack.ts";
 import { Window } from "./window.ts";
 import { createSandboxEnvironment } from "../sandbox-environment.ts";
+import { attachHostServices } from "../host-services.ts";
+import { windowsOpeningIn } from "../window-presenter.ts";
 import type { DocumentAdoptRequest, DocumentTearOffRequest } from "./document-layout.ts";
 
 interface Side {
@@ -820,6 +822,33 @@ test("a pane is never handed into another environment's opening window", async (
   expect(paneX.lifecycle).toBe("disposed");
   sandbox.environment.dispose();
   t.dispose();
+});
+
+test("a released pane is never given to a layout whose window failed to mount", async () => {
+  // An environment whose window host never mounts what it is shown: its
+  // answer settles (the desktop logs the failure) with nothing mounted.
+  const host = recordingEnvironment(320, true, { host: null });
+  let settle!: () => void;
+  attachHostServices(host.environment, {
+    windows: { present: () => new Promise<void>((resolve) => (settle = resolve)) },
+  });
+  const holder = sandboxLayout(["x"]);
+  host.environment.mount(new Window().child(holder.layout));
+  host.scheduler.flush();
+  const paneX = holder.layout.paneFor("x")!;
+  const fresh = sandboxLayout(["x"]);
+  new Window().child(fresh.layout).show(null, undefined, undefined, undefined, host.environment);
+  expect(windowsOpeningIn(host.environment)).toHaveLength(1);
+  settle();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(windowsOpeningIn(host.environment)).toEqual([]);
+  holder.list.set([]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(fresh.layout.paneFor("x")).not.toBe(paneX);
+  expect(paneX.lifecycle).toBe("disposed");
+  host.environment.dispose();
 });
 
 test("an unmounted layout builds a tab no other layout holds once it is mounted", () => {

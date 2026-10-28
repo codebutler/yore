@@ -215,6 +215,19 @@ commands answer a key before `Window.onKey` and before unlabeled `cx.bindKeys`
 bindings, whether or not anything is focused, so a command and a raw key
 binding must not share a chord.
 
+In a normal browser tab Chromium takes ⌘/Ctrl+N, +T and +W before the page
+receives keydown; a key handler cannot prevent them. The host-level rule in
+`sdk/gui/shortcuts.ts` offers `mod+alt+n/t` while matching keys and building
+hints, without changing a command's declared chords. Non-Mac tabs also offer
+`mod+alt+w`; on Mac, [Apple reserves ⌥⌘W to close all app windows](https://support.apple.com/en-ie/102650),
+so no W alternate is claimed. Standalone, minimal-UI, window-controls-overlay
+and fullscreen displays keep the original hint. These alternates have known
+gaps: Ctrl+Alt+T is commonly configured to launch a GNOME terminal and is [Crosh on ChromeOS](https://www.chromium.org/chromium-os/developer-library/reference/device/crosh/),
+and Ctrl+Alt+letter is a character on AltGr layouts, which `chordMatches`
+correctly leaves to typing. The title palette remains available in every case.
+⌘/Ctrl+R reaches the page: a command handling it must consume keydown to
+prevent reload. Avoid bare Alt+letter as above.
+
 **System commands are the window system's.** The window system registers its
 commands (`window.*`, `edit.*`, `toolbar.*`, `doc.*`) with
 `windowSystem(win).addCommand`, so no content generation takes them away: a

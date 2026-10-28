@@ -25,7 +25,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { SlideTextEdit, SlideLayer } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
-import { slideContextMenu } from "./context-menu.ts";
+import { slideContextMenu, slideTextContextMenu } from "./context-menu.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../sdk/system/files.ts";
@@ -765,6 +765,13 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     author.surface.focus();
     openMenu(
       { x: sample.x, y: sample.y, menu: slideContextMenu(entry.view.root) },
+      desktopEnvironment(),
+    );
+  });
+  author.onTextContextMenu((request) => {
+    if (!entry.stack || entry.playState || presentationActive || !editingId) return;
+    openMenu(
+      { x: request.x, y: request.y, menu: slideTextContextMenu(entry.view.root) },
       desktopEnvironment(),
     );
   });

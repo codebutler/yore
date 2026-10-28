@@ -258,6 +258,11 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Resolve after the editor's initial document has been admitted and presented. */
+  async whenPresented(): Promise<void> {
+    await this.checkpointHtml();
+  }
+
   /** Await the accepted export snapshot, resolving live theme colors in the host. */
   async checkpointStandaloneHtml(): Promise<string> {
     const result = this.#result({ type: "checkpoint-html", standalone: true });

@@ -26,12 +26,16 @@ const face = new Uint8Array(
   readFileSync(new URL("../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
 ).buffer;
 
-async function cutWith(answer: (text: string, html: string) => boolean | Promise<boolean>) {
+async function cutWith(
+  answer: (text: string, html: string) => boolean | Promise<boolean>,
+  selected = true,
+) {
   const text = new SkiaText(kit, singleFaceFontAssets({ ui: face, mono: face }));
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
   const surface = kit.MakeSurface(320, 200)!;
   const written: Array<[string, string]> = [];
+  let emptySelections = 0;
   const host = await createSkiaDesktopEnvironment({
     kit,
     editingHost: {
@@ -41,6 +45,7 @@ async function cutWith(answer: (text: string, html: string) => boolean | Promise
         written.push([plain, html]);
         return answer(plain, html);
       },
+      emptyRichSelection: () => emptySelections++,
       textInput: () => {},
     },
     frame: {
@@ -79,12 +84,13 @@ async function cutWith(answer: (text: string, html: string) => boolean | Promise
     await editor.loadHtml("<p>keep <b>gone</b></p>");
     const inputs: string[] = [];
     editor.onInput((sample) => inputs.push(sample.inputType));
-    editor.select({ from: 5, to: 9 });
+    if (selected) editor.select({ from: 5, to: 9 });
     await editor.checkpointHtml();
-    editor.format("cut");
-    for (let wait = 0; wait < 100 && written.length === 0; wait++) await Bun.sleep(5);
+    editor.format(selected ? "cut" : "copy");
+    for (let wait = 0; wait < 100 && written.length === 0 && emptySelections === 0; wait++)
+      await Bun.sleep(5);
     await Bun.sleep(20);
-    return { html: await editor.checkpointHtml(), written, inputs };
+    return { html: await editor.checkpointHtml(), written, inputs, emptySelections };
   } finally {
     mount.dispose();
     host.dispose();
@@ -99,6 +105,13 @@ test("a Cut the browser's clipboard confirms later deletes the selection", async
   expect(html).toContain("keep ");
   expect(html).not.toContain("gone");
   expect(inputs).toEqual(["deleteByCut"]);
+});
+
+test("an empty rich copy refuses the browser's pending write immediately", async () => {
+  const { html, written, emptySelections } = await cutWith(() => true, false);
+  expect(html).toBe("<p>keep <b>gone</b></p>");
+  expect(written).toEqual([]);
+  expect(emptySelections).toBe(1);
 });
 
 test("a Cut the clipboard refuses, now or later, keeps the selection", async () => {

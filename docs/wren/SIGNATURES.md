@@ -275,6 +275,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `static new()` (Wren) — `new()`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `static new(_)` (Wren) — `new(profile as "word-processor" or "text-box")`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `checkpointHtml()` → `gui/content.RichTextEditor.checkpointHtml` — `checkpointHtml() as String`. Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.
+- `whenPresented()` → `gui/content.RichTextEditor.whenPresented` — `whenPresented()`. Resolve after the editor's initial document has been admitted and presented.
 - `checkpointStandaloneHtml()` → `gui/content.RichTextEditor.checkpointStandaloneHtml` — `checkpointStandaloneHtml() as String`. Await the accepted export snapshot, resolving live theme colors in the host.
 - `checkpointTree()` → `gui/content.RichTextEditor.checkpointTree` — `checkpointTree() as RichTextTreeNode`. Capture the accepted shared document tree for renderer-neutral export.
 - `checkpointDocument()` → `gui/content.RichTextEditor.checkpointDocument` — `checkpointDocument() as RichTextDocumentSnapshot`. One accepted revision for both the interoperable HTML channel and tree.

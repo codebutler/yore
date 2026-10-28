@@ -117,6 +117,7 @@ function authorDouble(stack: () => SlideStack) {
     onTextEdit(fn: (layer: "card" | "background", edit: SlideTextEdit) => void) {
       textEdited = fn;
     },
+    onTextContextMenu() {},
     onPaintChange() {},
     onStackResize() {},
     answerEditCommands(
@@ -394,6 +395,7 @@ function recordingAuthor() {
       updates.push(value);
     },
     onTextEdit() {},
+    onTextContextMenu() {},
     onPaintChange() {},
     onStackResize(fn: (change: ArtboardResize) => void) {
       onResize = fn;

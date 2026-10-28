@@ -82,7 +82,13 @@ import {
 } from "../../../platform/renderer/persistent-storage.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
 import { Box } from "./box.ts";
-import { chordMatches, parseChord, shortcutPlatform, type ChordSample } from "../../shortcuts.ts";
+import {
+  availableShortcuts,
+  chordMatches,
+  parseChord,
+  shortcutPlatform,
+  type ChordSample,
+} from "../../shortcuts.ts";
 import { inputRoutingScopeFor } from "../input-routing-scope.ts";
 import { claimsEditingKeys, isEditingChord } from "../edit-operations.ts";
 import { WindowBody } from "./window-body.ts";
@@ -1096,7 +1102,7 @@ export class Window extends WindowBody {
     for (const exact of [true, false]) {
       if (!exact && exactMatch) break;
       for (const command of untrack(() => this.#commands.get())) {
-        for (const chord of command.getShortcuts()) {
+        for (const chord of availableShortcuts(command.getShortcuts())) {
           const parsed = parseChord(chord);
           if (exact !== (parsed.shift === sample.shift)) continue;
           if (!chordMatches(parsed, sample)) continue;

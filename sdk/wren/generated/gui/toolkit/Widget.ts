@@ -57,6 +57,14 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
       bind: "bindTooltip",
     }),
+    focusOnPress: prop(
+      t.bool,
+      "Sets whether a pointer press moves the keyboard focus to the widget (true, the default for a control). With false the press still activates it but the focus stays where it was, as a Mac's buttons take the focus only from the keyboard: a toolbar button acting on the focused editor, a calculator's keys, an on-screen keyboard. Tab still reaches it.",
+      {
+        wren: { get: "return this.isFocusOnPress()", set: "this.focusOnPress(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Button\nvar seven = Button.new("7").focusOnPress(false)\nSystem.print(seven.focusOnPress) //> false\n```',
+      },
+    ),
     editOperations: prop(
       t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])),
       "Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.",
@@ -308,11 +316,20 @@ export const Widget = defineClass("Widget", {
       "Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.",
       { fluent: true },
     ),
-    keepFocusOnPress: method(
-      {},
+    focusOnPress: method(
+      { on: t.bool },
       t.void,
-      "Leaves the focus where it is when the widget is pressed: a toolbar button that acts on the focused editor does not take the focus from it. Tab still reaches it.",
-      { fluent: true },
+      "Sets whether a pointer press moves the keyboard focus to the widget (true, the default for a control). With false the press still activates it but the focus stays where it was, as a Mac's buttons take the focus only from the keyboard: a toolbar button acting on the focused editor, a calculator's keys, an on-screen keyboard. Tab still reaches it.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Button\nvar seven = Button.new("7").focusOnPress(false)\nSystem.print(seven.focusOnPress) //> false\n```',
+      },
+    ),
+    isFocusOnPress: method(
+      {},
+      t.bool,
+      "Whether a pointer press moves the focus to the widget (`focusOnPress`).",
     ),
     takeFocusOnPress: method(
       {},

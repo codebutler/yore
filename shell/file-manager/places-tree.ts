@@ -34,6 +34,13 @@ import {
 } from "../../sdk/system/files/internal/host-mount.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
+
+// localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
+// rebuild and change the Locations tree store makes ([places-tree]).
+function dbg(...args: unknown[]): void {
+  if (readLocalStorage("yore.files.placesDebug") === "1") console.log("[places-tree]", ...args);
+}
 
 export interface TreeNodeData {
   id: string;
@@ -142,6 +149,21 @@ export function createTreeStore(opts: {
   let currentRoots: TreeNodeData[] = [rootNode];
   let destroyed = false;
 
+  // Loads, reveals, expands and rebuilds run ONE AT A TIME. They all mutate
+  // the same node map, and a rebuild throws it away and refills it with fresh
+  // node objects: interleaved, a reveal's listing of "/Home" landed on a node
+  // the rebuild had already replaced, "/Home" was marked loaded and expanded,
+  // and the tree showed Home open with nothing under it (the file picker
+  // opening on /Home/Documents/Wrench, and Filer, both reveal while the boot
+  // rebuild is still listing). In order, every step sees the nodes the step
+  // before it left.
+  let queue: Promise<unknown> = Promise.resolve();
+  function serialized<T>(run: () => Promise<T>): Promise<T> {
+    const next = queue.then(run);
+    queue = next.catch(() => {});
+    return next;
+  }
+
   function isPromotedFromRoot(childPath: string): boolean {
     return promotedPaths().some((p) => p === childPath || p.startsWith(childPath + "/"));
   }
@@ -230,9 +252,16 @@ export function createTreeStore(opts: {
 
   async function ensureLoaded(path: string): Promise<void> {
     const node = nodesById.get(path);
-    if (!node || loaded.has(path) || !Array.isArray(node.children)) return;
+    if (!node || loaded.has(path) || !Array.isArray(node.children)) {
+      dbg("ensureLoaded skip", path, { node: !!node, loaded: loaded.has(path) });
+      return;
+    }
+    dbg("ensureLoaded fetch", path);
     const kids = await fetchChildren(path);
     if (destroyed) return;
+    // sameNode=false: the node was replaced while its children loaded.
+    const sameNode = nodesById.get(path) === node;
+    dbg("ensureLoaded done", path, kids.map((k) => k.id).join(","), { sameNode });
     node.children = kids;
     for (const k of kids) nodesById.set(k.id, k);
     loaded.add(path);
@@ -247,6 +276,7 @@ export function createTreeStore(opts: {
   }
 
   async function reveal(path: string): Promise<void> {
+    dbg("reveal", path, ancestorsOf(path));
     for (const anc of ancestorsOf(path)) {
       await ensureLoaded(anc);
       if (destroyed) return;
@@ -260,6 +290,7 @@ export function createTreeStore(opts: {
     const changed = p !== currentPath;
     currentPath = p;
     await reveal(p);
+    dbg("setCurrentPath", p, { changed }, describe());
     if (!destroyed && changed) opts.onChange();
   }
 
@@ -267,6 +298,7 @@ export function createTreeStore(opts: {
   // previously-expanded subtrees. Runs at boot and on every mount/unmount.
   async function rebuild(): Promise<void> {
     const keepExpanded = new Set(expanded);
+    dbg("rebuild start", [...keepExpanded]);
     nodesById.clear();
     loaded.clear();
     rootNode.children = [];
@@ -309,6 +341,7 @@ export function createTreeStore(opts: {
       }
     }
     for (const id of Array.from(expanded)) if (!nodesById.has(id)) expanded.delete(id);
+    dbg("rebuild done", describe());
     if (!destroyed) opts.onChange();
   }
 
@@ -364,12 +397,19 @@ export function createTreeStore(opts: {
     });
   }
 
+  // The loaded forest as one line per expanded node: what the tree is given.
+  function describe(): string {
+    return [...expanded]
+      .map((id) => `${id}→[${(nodesById.get(id)?.children ?? []).map((c) => c.label).join(",")}]`)
+      .join(" ");
+  }
+
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;
   function scheduleReload(): void {
     if (reloadTimer || destroyed) return;
     reloadTimer = setTimeout(() => {
       reloadTimer = null;
-      rebuild();
+      void serialized(rebuild);
     }, 120);
   }
 
@@ -405,15 +445,15 @@ export function createTreeStore(opts: {
   }
 
   // Initial population — build PC + promoted roots, expand PC.
-  void rebuild();
+  void serialized(rebuild);
 
   return {
     roots: () => currentRoots,
     expanded: () => expanded,
-    ensureLoaded,
-    toggle,
-    reveal,
-    setCurrentPath,
+    ensureLoaded: (path) => serialized(() => ensureLoaded(path)),
+    toggle: (path, expand) => serialized(() => toggle(path, expand)),
+    reveal: (path) => serialized(() => reveal(path)),
+    setCurrentPath: (path) => serialized(() => setCurrentPath(path)),
     activate,
     openNodeMenu,
     destroy,

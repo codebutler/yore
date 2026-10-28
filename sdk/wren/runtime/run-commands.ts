@@ -17,7 +17,12 @@ import type { CommandSpec, FormDoc } from "./form-model.ts";
 import { commandChildren } from "./command-model.ts";
 import { parseShortcut } from "./command-shortcut.ts";
 import { editChords } from "../../gui/internal/edit-operations.ts";
-import { chordMatches, parseChord, type ChordSample } from "../../gui/shortcuts.ts";
+import {
+  availableShortcuts,
+  chordMatches,
+  parseChord,
+  type ChordSample,
+} from "../../gui/shortcuts.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import type { WindowHistory } from "../../system/windows/internal/window-policy-state.ts";
 
@@ -315,7 +320,9 @@ export function matchesLiveCommandKey(commands: readonly Command[], sample: Chor
   return commands.some(
     (command) =>
       command.isEnabled() &&
-      command.getShortcuts().some((chord) => chordMatches(parseChord(chord), sample)),
+      availableShortcuts(command.getShortcuts()).some((chord) =>
+        chordMatches(parseChord(chord), sample),
+      ),
   );
 }
 

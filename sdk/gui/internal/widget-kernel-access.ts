@@ -65,6 +65,7 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   beginContentGeneration(): Dispose;
   setInputRouteLead(selected: boolean, fallback?: WidgetNode): N;
   noteWindowPressActivation(pointerId: number, activated: boolean): void;
+  releaseInputRouteFocus(): N;
   whenReady(): Promise<void>;
   mount<TTarget, TTree>(
     renderer: WidgetRenderer<TTarget, TTree>,

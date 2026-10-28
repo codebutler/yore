@@ -124,6 +124,27 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
       );
   });
 
+  test("a Button has a Focus On Press row (default on) that reaches the press policy", () => {
+    const kind = BUILTIN_CONTROLS.type("Button");
+    const row = kind.props.find((spec) => spec.key === "focusOnPress");
+    expect(row).toMatchObject({ label: "Focus On Press", kind: "boolean" });
+    expect(kind.defaultProps("button1").focusOnPress).toBe(true);
+    const button = kind.build("run", { ...kind.defaultProps("button1"), focusOnPress: false });
+    try {
+      expect(button.get("focusOnPress")).toBe(false);
+      expect(widgetKernel(button.widget).state.control.pressFocus).toBe("keep");
+      button.set("focusOnPress", true);
+      expect(button.get("focusOnPress")).toBe(true);
+      expect(widgetKernel(button.widget).state.control.pressFocus).toBeUndefined();
+    } finally {
+      button.dispose();
+    }
+    for (const other of ["Text", "Checkbox", "Box"])
+      expect(BUILTIN_CONTROLS.type(other).props.some((spec) => spec.key === "focusOnPress")).toBe(
+        false,
+      );
+  });
+
   test("every event a control lists is one it can raise", () => {
     for (const kind of CONTROL_TYPES) {
       const instance = kind.build("run", kind.defaultProps("x1"));

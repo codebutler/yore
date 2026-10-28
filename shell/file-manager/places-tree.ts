@@ -34,6 +34,13 @@ import {
 } from "../../sdk/system/files/internal/host-mount.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
+
+// localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
+// rebuild and change the Locations tree store makes ([places-tree]).
+function dbg(...args: unknown[]): void {
+  if (readLocalStorage("yore.files.placesDebug") === "1") console.log("[places-tree]", ...args);
+}
 
 export interface TreeNodeData {
   id: string;
@@ -230,9 +237,16 @@ export function createTreeStore(opts: {
 
   async function ensureLoaded(path: string): Promise<void> {
     const node = nodesById.get(path);
-    if (!node || loaded.has(path) || !Array.isArray(node.children)) return;
+    if (!node || loaded.has(path) || !Array.isArray(node.children)) {
+      dbg("ensureLoaded skip", path, { node: !!node, loaded: loaded.has(path) });
+      return;
+    }
+    dbg("ensureLoaded fetch", path);
     const kids = await fetchChildren(path);
     if (destroyed) return;
+    // sameNode=false: the node was replaced while its children loaded.
+    const sameNode = nodesById.get(path) === node;
+    dbg("ensureLoaded done", path, kids.map((k) => k.id).join(","), { sameNode });
     node.children = kids;
     for (const k of kids) nodesById.set(k.id, k);
     loaded.add(path);
@@ -247,6 +261,7 @@ export function createTreeStore(opts: {
   }
 
   async function reveal(path: string): Promise<void> {
+    dbg("reveal", path, ancestorsOf(path));
     for (const anc of ancestorsOf(path)) {
       await ensureLoaded(anc);
       if (destroyed) return;
@@ -260,6 +275,7 @@ export function createTreeStore(opts: {
     const changed = p !== currentPath;
     currentPath = p;
     await reveal(p);
+    dbg("setCurrentPath", p, { changed }, describe());
     if (!destroyed && changed) opts.onChange();
   }
 
@@ -267,6 +283,7 @@ export function createTreeStore(opts: {
   // previously-expanded subtrees. Runs at boot and on every mount/unmount.
   async function rebuild(): Promise<void> {
     const keepExpanded = new Set(expanded);
+    dbg("rebuild start", [...keepExpanded]);
     nodesById.clear();
     loaded.clear();
     rootNode.children = [];
@@ -309,6 +326,7 @@ export function createTreeStore(opts: {
       }
     }
     for (const id of Array.from(expanded)) if (!nodesById.has(id)) expanded.delete(id);
+    dbg("rebuild done", describe());
     if (!destroyed) opts.onChange();
   }
 
@@ -362,6 +380,13 @@ export function createTreeStore(opts: {
       onOpen: () => onOpen(value.path),
       parent: opts.parent?.() ?? null,
     });
+  }
+
+  // The loaded forest as one line per expanded node: what the tree is given.
+  function describe(): string {
+    return [...expanded]
+      .map((id) => `${id}→[${(nodesById.get(id)?.children ?? []).map((c) => c.label).join(",")}]`)
+      .join(" ");
   }
 
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;

@@ -1,0 +1,49 @@
+shell/app-table.ts
+  s_bc36baa8c3f452::t_3bd97ba1b2e44d 121-141
+scripts/bench-glyphs-real-paired-setup.js
+  s_ead696f1f7c97e::t_af836de6761675 135
+  s_ead696f1f7c97e::t_63cd6605581185 1-69,73-134,136,140-248,257-279
+  s_ead696f1f7c97e::t_a08d5c992bc5f6 70-72,137-139,249-256
+  s_ead696f1f7c97e::t_191a164d840272 280-286
+scripts/bench-glyphs-real-paired-cdp.mjs
+  s_bc36baa8c3f452::t_891631f8e93f55 1-140
+  s_ead696f1f7c97e::t_3d973a848b1396 141-143
+docs/experiments/worker-three-window-tail.md
+  s_ead696f1f7c97e::t_744cc3e3eb381f 1-14,16-94
+  s_ead696f1f7c97e::t_07a1052dc71633 15
+sdk/gui/internal/shadow-tree.ts
+  s_ead696f1f7c97e::t_01b95a1d680234 32,819
+  s_ead696f1f7c97e::t_57768bbfd2b4d1 820-821,827
+apps/glyphs/probe-mailbox-candidate.ts
+  s_bc36baa8c3f452::t_dce9eec4d155fa 1-36
+apps/glyphs/probe-mailbox-control.ts
+  s_bc36baa8c3f452::t_dd1d2f07006b34 1-36
+apps/glyphs/probe-main.ts
+  s_bc36baa8c3f452::t_2cbd395343afa7 1-36
+scripts/bench-glyphs-real-paired-background.js
+  s_ead696f1f7c97e::t_1328bc78e36c3b 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "94de93c96bf4a390aa2b346d7635dc85804faba4",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ead696f1f7c97e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1809b-9fa7-76c0-b711-971cc2238a4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { storageHost } from "../storage-host.ts";
 
 interface HitStats {
   reused: number;
+  spatialReused: number;
   walked: number;
   visited: number;
   walkMs: number;
@@ -11,8 +12,14 @@ interface HitStats {
 
 let stats: HitStats | null | undefined;
 
+/** @internal Test-only hook: re-read the flag after scoped storage changes. */
+export function resetHitDebugForTests(): void {
+  stats = undefined;
+  delete (globalThis as { yoreSkiaHits?: unknown }).yoreSkiaHits;
+}
+
 function fresh(): HitStats {
-  return { reused: 0, walked: 0, visited: 0, walkMs: 0 };
+  return { reused: 0, spatialReused: 0, walked: 0, visited: 0, walkMs: 0 };
 }
 
 export function hitDebugEnabled(): boolean {
@@ -41,8 +48,11 @@ export function hitDebugEnabled(): boolean {
   return stats !== null;
 }
 
-export function noteHitReuse(): void {
-  if (stats) stats.reused++;
+export function noteHitReuse(spatial = false): void {
+  if (stats) {
+    stats.reused++;
+    if (spatial) stats.spatialReused++;
+  }
 }
 
 export function noteHitWalk(visited: number, elapsedMs: number): void {

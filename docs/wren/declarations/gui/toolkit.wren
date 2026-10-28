@@ -4068,11 +4068,11 @@ class DragEndSample(of T as Widget) {
 // A click: where it happened (x, y), the widget's bounds, and the modifier
 // keys held.
 class PressSample(of T as Widget) {
-  // The kind of event.
-  type as String
-
   // The widget's id.
   id as Num
+
+  // The kind of event.
+  type as String
 
   // Which mouse button: 0 the main one, 1 the middle, 2 the secondary.
   button as Num
@@ -4086,11 +4086,7 @@ class PressSample(of T as Widget) {
   // How many clicks in a row this one completes (2 for a double-click).
   clickCount as Num
 
-  // Physical pointer that began this click; absent for keyboard or assistive
-  // presses.
-  pointerId as Num or Null
-
-  // Whether this press selected a different window as the key target.
+  // True when this pointer press made the owning window the key target.
   activatedWindow as Bool
 
   // What pointed: "mouse", "pen" or "touch".

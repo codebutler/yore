@@ -1032,13 +1032,12 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onClick((p0) => {
           fire({
             e: {
-              type: p0.type,
               id: p0.id,
+              type: p0.type,
               button: p0.button,
               clientX: p0.clientX,
               clientY: p0.clientY,
               clickCount: p0.clickCount,
-              pointerId: nul(p0.pointerId),
               activatedWindow: p0.activatedWindow,
               pointerType: nul(p0.pointerType),
               bounds: p0.bounds,
@@ -1063,13 +1062,12 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onDoubleClick((p0) => {
           fire({
             e: {
-              type: p0.type,
               id: p0.id,
+              type: p0.type,
               button: p0.button,
               clientX: p0.clientX,
               clientY: p0.clientY,
               clickCount: p0.clickCount,
-              pointerId: nul(p0.pointerId),
               activatedWindow: p0.activatedWindow,
               pointerType: nul(p0.pointerType),
               bounds: p0.bounds,
@@ -1387,13 +1385,12 @@ export const membersOverlay = (o: M.Overlay): ClassImpl<typeof D.Overlay> => {
         o.onBackdropPress((p0) => {
           fire({
             e: {
-              type: p0.type,
               id: p0.id,
+              type: p0.type,
               button: p0.button,
               clientX: p0.clientX,
               clientY: p0.clientY,
               clickCount: p0.clickCount,
-              pointerId: nul(p0.pointerId),
               activatedWindow: p0.activatedWindow,
               pointerType: nul(p0.pointerType),
               bounds: p0.bounds,

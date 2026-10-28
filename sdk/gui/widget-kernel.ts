@@ -2539,7 +2539,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #disposeQueueCount = 0;
   #disposeQueueMs = 0;
   #inputScope: InputRoutingScope | null = null;
-  readonly #windowPressActivations = new Map<number, boolean>();
+  #windowPressActivation: { pointerId: number; activated: boolean } | null = null;
   #buttonOperations = 0;
   #buttonStates = new Map<WidgetId, ButtonBehaviorState>();
   #buttonKeyOperations = new Map<WidgetId, number>();
@@ -4287,7 +4287,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
 
   noteWindowPressActivation(pointerId: number, activated: boolean): void {
     if (this.#stopped) return;
-    this.#windowPressActivations.set(pointerId, activated);
+    // The click follows pointer-up, and some pointers never produce one. Keep
+    // only the latest admission so an unclicked pointer cannot accumulate.
+    this.#windowPressActivation = { pointerId, activated };
   }
 
   cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): boolean {
@@ -5712,8 +5714,11 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       const activatedWindow =
         event.pointerId === undefined
           ? (event.activatedWindow ?? false)
-          : (this.#windowPressActivations.get(event.pointerId) ?? false);
-      if (event.pointerId !== undefined) this.#windowPressActivations.delete(event.pointerId);
+          : this.#windowPressActivation?.pointerId === event.pointerId
+            ? this.#windowPressActivation.activated
+            : false;
+      if (this.#windowPressActivation?.pointerId === event.pointerId)
+        this.#windowPressActivation = null;
       event = { ...event, activatedWindow };
     }
     const target = this.#find(event.id);

@@ -777,6 +777,71 @@ test("selected Window shortcut routing follows accepted root availability", () =
   mounted.dispose();
 });
 
+test("a click reports whether its pointer press activated the window", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "press-activation" } });
+  const picture = new Box();
+  const activations: boolean[] = [];
+  const publicPointerIds: boolean[] = [];
+  picture.onClick((sample) => {
+    activations.push(sample.activatedWindow);
+    publicPointerIds.push("pointerId" in sample);
+  });
+  root.child(picture);
+  const mounted = root.mount(renderer, "desktop");
+  windowSystem(root).reveal(false);
+  const press = () =>
+    renderer.emit({
+      type: "press",
+      id: picture.id,
+      pointerId: 7,
+      button: 0,
+      clientX: 20,
+      clientY: 20,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  windowSystem(root).notePointerActivation(7, true);
+  press();
+  windowSystem(root).notePointerActivation(7, false);
+  press();
+  expect(activations).toEqual([true, false]);
+  expect(publicPointerIds).toEqual([false, false]);
+  mounted.dispose();
+});
+
+test("an unclicked pointer activation cannot accumulate behind the latest pointer", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "press-activation" } });
+  const picture = new Box();
+  const activations: boolean[] = [];
+  picture.onClick((sample) => {
+    activations.push(sample.activatedWindow);
+  });
+  root.child(picture);
+  const mounted = root.mount(renderer, "desktop");
+  windowSystem(root).reveal(false);
+  const press = (pointerId: number) =>
+    renderer.emit({
+      type: "press",
+      id: picture.id,
+      pointerId,
+      button: 0,
+      clientX: 20,
+      clientY: 20,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  windowSystem(root).notePointerActivation(7, true);
+  windowSystem(root).notePointerActivation(8, true);
+  press(7);
+  press(8);
+  expect(activations).toEqual([false, true]);
+  mounted.dispose();
+});
+
 test("Window content generation rebuilds content and clears the key handler without touching the frame", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame });

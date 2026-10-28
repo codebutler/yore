@@ -297,7 +297,9 @@ export interface WindowSystem {
   /** The key the window is cached under in its app (a file's inode, a peer). */
   instanceKey(): string | number | null;
   /** Host window/group policy selects which semantic root receives shortcuts. */
-  selectInputLead(selected: boolean): Window;
+  selectInputLead(selected: boolean, fallback?: Window): Window;
+  /** Record whether a pointer press made this window the key target. */
+  notePointerActivation(pointerId: number, activated: boolean): void;
   /** Host window policy: the window is no longer where keys go (another
    *  window was activated), so it gives up the keyboard focus it holds. */
   releaseInputFocus(): Window;
@@ -533,7 +535,9 @@ export class Window extends WindowBody {
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         instanceKey: () => w.instanceKey(),
-        selectInputLead: (selected) => w.selectInputLead(selected),
+        selectInputLead: (selected, fallback) => w.selectInputLead(selected, fallback),
+        notePointerActivation: (pointerId, activated) =>
+          widgetKernel(w.#frame).noteWindowPressActivation(pointerId, activated),
         releaseInputFocus: () => w.releaseInputFocus(),
         authoredGeometry: () => w.authoredGeometry(),
         setFrameGeometry: (geometry) => w.#setFrameGeometry(geometry),
@@ -1129,32 +1133,32 @@ export class Window extends WindowBody {
     return this.#runCommandKeys(sample, focusId)?.type === "consume";
   }
 
-  /** The frame's key handler: the app's (`onKey`), then — when nothing in
-   *  the window has the focus — the commands. Only the fallback path reaches
-   *  this first: normally the content hears the key as a root stroke and a
-   *  command on the chord runs before `onKey` (and consumes the key). */
+  /** The frame's key handler: a command's chord runs before the app's `onKey`.
+   *  A focused widget in this window has already offered the chord to its
+   *  command listener, so only a fallback route scans commands here. */
   #frameKeys(handler: WindowKeyHandler | null): WindowKeyHandler | null {
     if (!this.#commandKeys) return handler;
     return (info) => {
-      const response = handler?.(info);
-      if (response) return response;
       const environment = widgetKernel(this).environment;
       const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
       // (A focus route and a widget root are one object for a mounted root.)
-      if (owner && Object.is(owner.root, this._root)) return;
-      return this.#runCommandKeys(
-        {
-          key: info.key,
-          ...(info.code !== undefined ? { code: info.code } : {}),
-          ctrl: info.ctrl,
-          meta: info.meta,
-          alt: info.alt,
-          shift: info.shift,
-          inText: info.inText,
-          inLocalControl: info.inLocalControl ?? false,
-        },
-        null,
-      );
+      if (!owner || !Object.is(owner.root, this._root)) {
+        const response = this.#runCommandKeys(
+          {
+            key: info.key,
+            ...(info.code !== undefined ? { code: info.code } : {}),
+            ctrl: info.ctrl,
+            meta: info.meta,
+            alt: info.alt,
+            shift: info.shift,
+            inText: info.inText,
+            inLocalControl: info.inLocalControl ?? false,
+          },
+          null,
+        );
+        if (response) return response;
+      }
+      return handler?.(info);
     };
   }
 
@@ -2025,9 +2029,10 @@ export class Window extends WindowBody {
   #keyHandler: WindowKeyHandler | null = null;
 
   /**
-   * Hears every key pressed while the window is active that its content and
-   * the window's commands did not take (a command's chord runs first, focused
-   * or not); `consume()` takes the key. null removes the handler. A view's
+   * Hears keys left by this window's content and commands while it is
+   * activated (a command's chord runs first, focused or not). In a group,
+   * unconsumed keys from the activated member also reach the group's lead.
+   * `consume()` takes the key. null removes the handler. A view's
    * `cx.bindKeys` keymap is usually what you want; this is the raw hook.
    *
    * @example
@@ -2121,8 +2126,8 @@ export class Window extends WindowBody {
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
-  private selectInputLead(selected: boolean): this {
-    widgetKernel(this.#frame).setInputRouteLead(selected);
+  private selectInputLead(selected: boolean, fallback?: Window): this {
+    widgetKernel(this.#frame).setInputRouteLead(selected, fallback ? fallback.#frame : undefined);
     return this;
   }
 

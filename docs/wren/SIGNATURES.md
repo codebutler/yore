@@ -3856,7 +3856,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `onShowingChange(_)` → `gui/toolkit.Window.onShowingChange` — `onShowingChange(fn as Fn(WindowShowingChangeEvent))`. The window started (true) or stopped (false) showing on the desktop.
 - `onSuspendedChange(_)` → `gui/toolkit.Window.onSuspendedChange` — `onSuspendedChange(fn as Fn(WindowSuspendedChangeEvent))`. Nobody can see the window any more (true), or somebody can again (false).
 - `onActiveChange(_)` → `gui/toolkit.Window.onActiveChange` — `onActiveChange(fn as Fn(WindowActiveChangeEvent))`. The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.
-- `onKey(_)` → `gui/toolkit.Window.onKey` — `onKey(fn as Fn(WindowKeySample))`. Hears every key pressed while the window is active that its content and the window's commands did not take (a command's chord runs first, focused or not); `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.
+- `onKey(_)` → `gui/toolkit.Window.onKey` — `onKey(fn as Fn(WindowKeySample))`. Hears keys left by this window's content and commands while it is activated (a command's chord runs first, focused or not). In a group, unconsumed keys from the activated member also reach the group's lead. `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.
 - `onGeometryChange(_)` → `gui/toolkit.Window.onGeometryChange` — `onGeometryChange(fn as Fn(WindowFrameRect))`. The user finished moving or resizing the window: its new place and size.
 - `onContextMenu(_)` → `gui/toolkit.Window.onContextMenu` — `onContextMenu(fn as Fn(WindowContextSample))`. The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away.
 
@@ -4158,12 +4158,13 @@ A drag of the widget ended.
 
 A click: where it happened (x, y), the widget's bounds, and the modifier keys held.
 
-- `type` — `type as String`. The kind of event.
 - `id` — `id as Num`. The widget's id.
+- `type` — `type as String`. The kind of event.
 - `button` — `button as Num`. Which mouse button: 0 the main one, 1 the middle, 2 the secondary.
 - `clientX` — `clientX as Num`. Where the pointer was, in pixels from the left of the window.
 - `clientY` — `clientY as Num`. Where the pointer was, in pixels from the top of the window.
 - `clickCount` — `clickCount as Num`. How many clicks in a row this one completes (2 for a double-click).
+- `activatedWindow` — `activatedWindow as Bool`. True when this pointer press made the owning window the key target.
 - `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown" or Null`. What pointed: "mouse", "pen" or "touch".
 - `bounds` — `bounds as Rect`. The widget's rectangle when it happened.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.

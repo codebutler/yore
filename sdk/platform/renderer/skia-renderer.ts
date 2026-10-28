@@ -6497,6 +6497,7 @@ export class SkiaWidgetRenderer
         clientX: x,
         clientY: y,
         clickCount,
+        ...(pointerId === undefined ? {} : { pointerId }),
         pointerType: "mouse",
         bounds: tree.visualRect(id),
         modifiers: keys,

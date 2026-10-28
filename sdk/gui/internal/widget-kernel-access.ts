@@ -64,7 +64,8 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   fileDropTarget(target: FileDropTarget | null): N;
   updateControlFromRenderer(changes: Partial<ControlState>): void;
   beginContentGeneration(): Dispose;
-  setInputRouteLead(selected: boolean): N;
+  setInputRouteLead(selected: boolean, fallback?: WidgetNode): N;
+  noteWindowPressActivation(pointerId: number, activated: boolean): void;
   releaseInputRouteFocus(): N;
   whenReady(): Promise<void>;
   mount<TTarget, TTree>(

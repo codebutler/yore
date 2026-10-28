@@ -5,7 +5,6 @@ import {
   createClickArbiter,
   createPresetPlaylist,
   milkdropKeyAction,
-  routeClusterKey,
 } from "./milkdrop-playlist.ts";
 
 /** mulberry32: a small seeded generator so shuffles are reproducible. */
@@ -355,48 +354,5 @@ describe("click arbiter", () => {
     h.arbiter.press(1);
     h.fire();
     expect(h.singles()).toBe(2);
-  });
-});
-
-describe("routeClusterKey", () => {
-  const key = (
-    k: string,
-    mods: Partial<Record<"ctrl" | "meta" | "alt" | "inText", boolean>> = {},
-  ) => ({
-    key: k,
-    ctrl: false,
-    meta: false,
-    alt: false,
-    inText: false,
-    ...mods,
-  });
-  const route = (vizFocused: boolean, milkdropTakes: boolean, k = key(" ")) => {
-    const heard: string[] = [];
-    const taken = routeClusterKey(
-      k,
-      vizFocused,
-      (name) => (heard.push(`milkdrop ${name}`), milkdropTakes),
-      (e) => (heard.push(`player ${e.key}`), true),
-    );
-    return { taken, heard };
-  };
-
-  // The cluster's keys reach its lead whichever member was pressed; Amp
-  // tells it which one the user last pressed.
-  test("the Viz last pressed: MilkDrop takes its keys", () => {
-    expect(route(true, true)).toEqual({ taken: true, heard: ["milkdrop  "] });
-  });
-
-  test("the player last pressed: Space pauses", () => {
-    expect(route(false, true)).toEqual({ taken: true, heard: ["player  "] });
-  });
-
-  test("the Viz closed or MilkDrop not running: the player hears the key", () => {
-    expect(route(true, false)).toEqual({ taken: true, heard: ["milkdrop  ", "player  "] });
-  });
-
-  test("chords and typing never reach MilkDrop", () => {
-    for (const mods of [{ ctrl: true }, { meta: true }, { alt: true }, { inText: true }])
-      expect(route(true, true, key("h", mods)).heard).toEqual(["player h"]);
   });
 });

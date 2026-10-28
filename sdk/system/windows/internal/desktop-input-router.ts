@@ -169,7 +169,7 @@ export class DesktopInputRouter {
     if (sample.type === "down" || sample.type === "up") pointerDebug("sample", sample);
     if (this.#native) {
       const target = this.#native.target();
-      return this.#admitNativeTarget(target, sample.type === "down", admission);
+      return this.#admitNativeTarget(target, sample.type === "down", admission, pointerId(sample));
     }
     if (sample.type === "down" && sample.background) this.#deactivateBackground();
     const id = pointerId(sample);
@@ -207,10 +207,11 @@ export class DesktopInputRouter {
     target: ReturnType<DesktopNativeInput["target"]>,
     press: boolean,
     admission: DesktopInputAdmission,
+    pointerId = 1,
   ): boolean {
     this.#assertLive();
     if (!this.#native || this.#blocked || !admission.current()) return false;
-    return this.#admitNativeTarget(target, press, admission);
+    return this.#admitNativeTarget(target, press, admission, pointerId);
   }
 
   key(
@@ -422,6 +423,7 @@ export class DesktopInputRouter {
     target: ReturnType<DesktopNativeInput["target"]>,
     press: boolean,
     admission: DesktopInputAdmission,
+    pointerId = 1,
   ): boolean {
     if (!admission.current()) return false;
     const win =
@@ -433,7 +435,7 @@ export class DesktopInputRouter {
     if (target.windowId !== null && !win) return false;
     if (win) {
       if (!this.#windows.acceptsWindowInput(win)) return false;
-      if (press && !this.#windows.bringToFront(win)?.current()) return false;
+      if (press && !this.#windows.activateFromPress(win, pointerId)?.current()) return false;
       return admission.current() && this.#windows.acceptsWindowInput(win);
     }
     if (this.#windows.modalityState().modalOpen) return false;
@@ -455,7 +457,7 @@ export class DesktopInputRouter {
     const target = hit.status === "hit" ? hit.target : null;
     pointerDebug("begin", { hit: hit.status, root: target?.root.rootId, x: sample.x, y: sample.y });
     if (target) {
-      const activation = target.window ? this.#windows.bringToFront(target.window) : null;
+      const activation = target.window ? this.#windows.activateFromPress(target.window, id) : null;
       if (
         (target.window !== null && !activation?.current()) ||
         !this.#targetCurrent(target) ||

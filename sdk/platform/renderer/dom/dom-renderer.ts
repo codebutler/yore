@@ -3553,6 +3553,10 @@ function installEventRouting(
         : lastPressPointerType;
   listen(tree, root, "click", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
+    const pointerId =
+      event.detail > 0 && "pointerId" in event && typeof event.pointerId === "number"
+        ? event.pointerId
+        : undefined;
     const retainedPath = retainedEventPath(tree, event);
     // A link in styled text (dom-styled-text.ts) is never a navigation: it
     // reports the owning widget's link event, handled or not.
@@ -3628,6 +3632,7 @@ function installEventRouting(
           clientX: event.clientX,
           clientY: event.clientY,
           clickCount: event.detail,
+          ...(pointerId === undefined ? {} : { pointerId }),
           pointerType: clickPointerType(event),
           bounds: rect(target.element),
           modifiers: modifiers(event),
@@ -3689,6 +3694,7 @@ function installEventRouting(
           clientX: event.clientX,
           clientY: event.clientY,
           clickCount: event.detail,
+          ...(pointerId === undefined ? {} : { pointerId }),
           pointerType: clickPointerType(event),
           bounds: rect(target.element),
           modifiers: modifiers(event),
@@ -3711,6 +3717,7 @@ function installEventRouting(
         clientX: event.clientX,
         clientY: event.clientY,
         clickCount: event.detail,
+        ...(pointerId === undefined ? {} : { pointerId }),
         pointerType: clickPointerType(event),
         bounds: rect(target.element),
         modifiers: modifiers(event),
@@ -5797,6 +5804,7 @@ export function domRemoteDesktopPointer(sample: DesktopPointerSample): boolean {
     clientX: sample.x,
     clientY: sample.y,
     clickCount: 1,
+    pointerId: id,
     pointerType: pointer.pointerType,
     bounds: rect(activation.element),
     modifiers: pointer.modifiers,

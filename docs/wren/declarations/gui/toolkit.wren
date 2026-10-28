@@ -3299,9 +3299,10 @@ class Window is Widget {
   // it (false): another window was clicked, or it was minimized or closed.
   onActiveChange(fn as Fn(WindowActiveChangeEvent))
 
-  // Hears every key pressed while the window is active that its content and
-  // the window's commands did not take (a command's chord runs first, focused
-  // or not); `consume()` takes the key. null removes the handler. A view's
+  // Hears keys left by this window's content and commands while it is
+  // activated (a command's chord runs first, focused or not). In a group,
+  // unconsumed keys from the activated member also reach the group's lead.
+  // `consume()` takes the key. null removes the handler. A view's
   // `cx.bindKeys` keymap is usually what you want; this is the raw hook.
   onKey(fn as Fn(WindowKeySample))
 
@@ -4086,11 +4087,11 @@ class DragEndSample(of T as Widget) {
 // A click: where it happened (x, y), the widget's bounds, and the modifier
 // keys held.
 class PressSample(of T as Widget) {
-  // The kind of event.
-  type as String
-
   // The widget's id.
   id as Num
+
+  // The kind of event.
+  type as String
 
   // Which mouse button: 0 the main one, 1 the middle, 2 the secondary.
   button as Num
@@ -4103,6 +4104,9 @@ class PressSample(of T as Widget) {
 
   // How many clicks in a row this one completes (2 for a double-click).
   clickCount as Num
+
+  // True when this pointer press made the owning window the key target.
+  activatedWindow as Bool
 
   // What pointed: "mouse", "pen" or "touch".
   pointerType as "mouse" or "touch" or "pen" or "unknown" or Null

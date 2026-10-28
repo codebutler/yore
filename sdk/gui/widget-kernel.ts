@@ -666,7 +666,9 @@ export interface WidgetRoot {
   textUserEdit(id: WidgetId): void;
   /** A programmatic text value supersedes the draft's restore point. */
   textProgramValue(id: WidgetId, value: string): void;
-  selectInputLead(selected: boolean): void;
+  selectInputLead(selected: boolean, fallback?: WidgetRoot): void;
+  keyRoute(): RootKeyRoute | null;
+  noteWindowPressActivation(pointerId: number, activated: boolean): void;
   /** Give up the keyboard focus a widget of this root holds: its window is
    *  no longer where the keys go. The root gives it back when it next leads
    *  (`selectInputLead(true)`) and nothing else in it took the focus. */
@@ -756,7 +758,9 @@ export class WidgetNode {
           fileDropTarget: (target) => node.fileDropTarget(target),
           updateControlFromRenderer: (changes) => node.updateControlFromRenderer(changes),
           beginContentGeneration: () => node.beginContentGeneration(),
-          setInputRouteLead: (selected) => node.setInputRouteLead(selected),
+          setInputRouteLead: (selected, fallback) => node.setInputRouteLead(selected, fallback),
+          noteWindowPressActivation: (pointerId, activated) =>
+            node.noteWindowPressActivation(pointerId, activated),
           releaseInputRouteFocus: () => node.releaseInputRouteFocus(),
           whenReady: () => node.whenReady(),
           mount: (renderer, target, environment, options) =>
@@ -1875,10 +1879,15 @@ export class WidgetNode {
 
   /** @internal Synchronous semantic window/group selection for the shared
    * environment keyboard route. */
-  protected setInputRouteLead(selected: boolean): this {
+  protected setInputRouteLead(selected: boolean, fallback?: WidgetNode): this {
     if (!this._root) return this;
-    this._root.selectInputLead(selected);
+    this._root.selectInputLead(selected, fallback?._root ?? undefined);
     return this;
+  }
+
+  /** @internal One physical press's accepted window activation. */
+  protected noteWindowPressActivation(pointerId: number, activated: boolean): void {
+    this._root?.noteWindowPressActivation(pointerId, activated);
   }
 
   /** Run once after attachment, with commands flushing the realized renderer tree.
@@ -2583,6 +2592,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #disposeQueueCount = 0;
   #disposeQueueMs = 0;
   #inputScope: InputRoutingScope | null = null;
+  #windowPressActivation: { pointerId: number; activated: boolean } | null = null;
   #buttonOperations = 0;
   #buttonStates = new Map<WidgetId, ButtonBehaviorState>();
   #buttonKeyOperations = new Map<WidgetId, number>();
@@ -4319,12 +4329,23 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     complete?.(confirmed);
   }
 
-  selectInputLead(selected: boolean): void {
+  keyRoute(): RootKeyRoute {
+    return this;
+  }
+
+  selectInputLead(selected: boolean, fallback: WidgetRoot | null = null): void {
     if (!this.#inputScope || this.#stopped) return;
-    this.#inputScope.selectLead(this, selected);
+    this.#inputScope.selectLead(this, selected, fallback?.keyRoute() ?? null);
     this.#cancelLeadRestore?.();
     this.#cancelLeadRestore = null;
     if (selected && this.#releasedFocus !== null) this.#scheduleLeadRestore();
+  }
+
+  noteWindowPressActivation(pointerId: number, activated: boolean): void {
+    if (this.#stopped) return;
+    // The click follows pointer-up, and some pointers never produce one. Keep
+    // only the latest admission so an unclicked pointer cannot accumulate.
+    this.#windowPressActivation = { pointerId, activated };
   }
 
   releaseInputFocus(): void {
@@ -5778,6 +5799,17 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   }
 
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
+    if (event.type === "press") {
+      const activatedWindow =
+        event.pointerId === undefined
+          ? (event.activatedWindow ?? false)
+          : this.#windowPressActivation?.pointerId === event.pointerId
+            ? this.#windowPressActivation.activated
+            : false;
+      if (this.#windowPressActivation?.pointerId === event.pointerId)
+        this.#windowPressActivation = null;
+      event = { ...event, activatedWindow };
+    }
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
     if (this.environment) {

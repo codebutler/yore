@@ -4,7 +4,7 @@ import { Box } from "./internal/widgets/box.ts";
 import { RecordingRenderer } from "./widget-kernel.ts";
 import { Menu, sourceRows } from "./internal/menu-tree.ts";
 import { signal } from "../std/signal.ts";
-import { formatShortcut } from "./shortcuts.ts";
+import { formatShortcut, setShortcutPlatform } from "./shortcuts.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { MENU_CARET_TRAILING } from "../platform/renderer/widget-defaults.ts";
 
@@ -68,6 +68,26 @@ describe("Command", () => {
     expect(command.getShortcuts()).toEqual([]);
     expect(command.getGroup()).toBe("");
     expect(new Command("x").getLabel()).toBe("");
+  });
+
+  test("browser tab hints and handlers use an available alternate for reserved chords", () => {
+    setShortcutPlatform("mac", true);
+    try {
+      for (const key of ["n", "t", "w"]) {
+        const command = new Command(`new-${key}`).shortcut(`mod+${key}`);
+        expect(command.getShortcuts()).toEqual([`mod+alt+${key}`, `mod+${key}`]);
+        expect(command.shortcutHint()).toBe(`⌥⌘${key.toUpperCase()}`);
+      }
+      expect(new Command("reply").shortcut("mod+r").getShortcuts()).toEqual(["mod+r"]);
+      expect(new Command("other").shortcut("mod+n", "mod+alt+n").getShortcuts()).toEqual([
+        "mod+alt+n",
+        "mod+n",
+      ]);
+      setShortcutPlatform("mac");
+      expect(new Command("native").shortcut("mod+n").getShortcuts()).toEqual(["mod+n"]);
+    } finally {
+      setShortcutPlatform("other");
+    }
   });
 
   test("menuItem follows label, enabled and checked", async () => {

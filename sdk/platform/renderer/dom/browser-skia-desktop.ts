@@ -339,7 +339,7 @@ export async function createBrowserSkiaDesktop(
         if (pendingRich !== entry) return;
         pendingRich = null;
         refuse(new Error("No rich content arrived for this copy"));
-      }, 5000);
+      }, 1000);
     };
     // The pointer's last place, so a frame can re-read the cursor under it:
     // content (a guest program's cursor) may change it with no motion.

@@ -2179,6 +2179,13 @@ export class RichTextSurface {
   onContextMenu(fn: (sample: ContextMenuSample) => boolean): Dispose {
     return this.listen(this.editor, "contextmenu", (evt) => {
       const e = evt as MouseEvent;
+      // A mounted receiver can precede the shared worker's first presented
+      // document. Its selection is not readable yet; an early right-click
+      // must not crash the desktop while that document opens.
+      if (this.sharedOwned && !this.sharedOwner?.presented) {
+        e.preventDefault();
+        return;
+      }
       const target = e.target instanceof Element ? e.target : null;
       const embedEl = this.embedSelector ? target?.closest(this.embedSelector) : null;
       // A keyboard-invoked menu reports (0, 0) or the focus point; only a

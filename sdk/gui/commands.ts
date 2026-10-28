@@ -33,7 +33,7 @@ import type { JsonValue } from "../std/json-value.ts";
 import { effect, signal, untrack, type Dispose, type ReadSignal } from "../std/signal.ts";
 import { Menu, menuOpening } from "./internal/menu-tree.ts";
 import { Button } from "./internal/widgets/button.ts";
-import { formatShortcut } from "./shortcuts.ts";
+import { availableShortcuts, formatShortcut } from "./shortcuts.ts";
 
 /** How a command's toolbar button looks: "tool", a glyph (or its label when
  *  it has none), or "iconLabel", its glyph over its label. */
@@ -171,12 +171,12 @@ export class Command {
 
   /** The first chord that runs the command, or null. */
   getShortcut(): string | null {
-    return this.#chords.get()[0] ?? null;
+    return this.getShortcuts()[0] ?? null;
   }
 
   /** Every chord that runs the command. */
   getShortcuts(): string[] {
-    return this.#chords.get().slice();
+    return availableShortcuts(this.#chords.get());
   }
 
   /** The first chord as display text ("Ctrl+P", "⌘P" on a Mac), or null. */

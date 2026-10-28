@@ -39,3 +39,7 @@ export const browserSystemInfo: SystemInfoHost = {
     return /Mac|iPhone|iPad|iPod/i.test(name);
   },
 };
+
+export function isStandaloneBrowserDisplay(): boolean {
+  return window.matchMedia?.("(display-mode: standalone)").matches ?? false;
+}

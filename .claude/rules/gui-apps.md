@@ -215,6 +215,15 @@ commands answer a key before `Window.onKey` and before unlabeled `cx.bindKeys`
 bindings, whether or not anything is focused, so a command and a raw key
 binding must not share a chord.
 
+In a normal browser tab Chromium takes ⌘/Ctrl+N, +T and +W before the page
+receives keydown; a key handler cannot prevent them. `Command` gives every
+such `mod` chord a `mod+alt` alternate and shows that usable chord in palette,
+menu and tooltip hints. It also keeps the original chord for installed apps,
+native hosts and fullscreen keyboard lock. This is one host-level rule in
+`sdk/gui/shortcuts.ts`, not an app-specific choice. ⌘/Ctrl+R does reach the
+page: a command that handles it must consume the keydown (and thereby prevent
+the browser reload). Avoid bare Alt+letter as above.
+
 **System commands are the window system's.** The window system registers its
 commands (`window.*`, `edit.*`, `toolbar.*`, `doc.*`) with
 `windowSystem(win).addCommand`, so no content generation takes them away: a

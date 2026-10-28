@@ -98,6 +98,61 @@ test("the text box's format buttons leave the focus in the editor", () => {
   mounted.dispose();
 });
 
+test("a Slide text box waits for its first rich presentation before taking focus", async () => {
+  let admit!: (html: string) => void;
+  const admitted = new Promise<string>((resolve) => (admit = resolve));
+  class DeferredRenderer extends RecordingRenderer {
+    override command(...args: Parameters<RecordingRenderer["command"]>) {
+      const command = args[1];
+      if (command.type === "rich-text" && command.action.type === "load-html") {
+        this.commands.push(command);
+        return {
+          type: "rich-text" as const,
+          result: { type: "string-task" as const, value: admitted },
+        };
+      }
+      if (command.type === "rich-text" && command.action.type === "read-html") {
+        return {
+          type: "rich-text" as const,
+          result: { type: "string" as const, value: "<p>Hi</p>" },
+        };
+      }
+      return super.command(...args);
+    }
+  }
+  const renderer = new DeferredRenderer();
+  const view = new SlideObjectView({ ...base, id: "t", kind: "text", text: "Hi" }).editing(true);
+  const mounted = view.mount(renderer, "test");
+  await Bun.sleep(0);
+  const all = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(all)];
+  const bold = all(view).find((node) => node.state.semantics.label === "Bold")!;
+  const pressBold = () =>
+    renderer.emit({
+      type: "press",
+      id: bold.id,
+      button: 0,
+      clientX: 5,
+      clientY: 5,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+      modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+    });
+  expect(renderer.commands.filter((command) => command.type === "rich-text")).toMatchObject([
+    { action: { type: "load-html", html: "<p>Hi</p>" } },
+  ]);
+  pressBold();
+  const formats = () =>
+    renderer.commands.filter(
+      (command) => command.type === "rich-text" && command.action.type === "format",
+    );
+  expect(formats()).toHaveLength(0);
+  admit("<p>Hi</p>");
+  await Bun.sleep(0);
+  pressBold();
+  expect(formats()).toMatchObject([{ action: { command: "bold" } }]);
+  mounted.dispose();
+});
+
 test("a button object reports presses", () => {
   const presses: string[] = [];
   const view = new SlideObjectView({ ...base, id: "b", kind: "button", label: "Go" }).onPress(() =>

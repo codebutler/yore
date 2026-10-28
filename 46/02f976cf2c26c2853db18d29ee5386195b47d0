@@ -1,0 +1,77 @@
+apps/amp/amp-window.ts
+  s_f3f0911d7736e9::t_66ec1f78422392 384,398,549-552,582,593,599,601,614
+sdk/gui/internal/widgets/window.test.ts
+  s_f3f0911d7736e9::t_799ea032c770a7 789-800
+  s_f3f0911d7736e9::t_837c6b52b6e17c 780-788,801-808
+apps/amp/amp-window.test.ts
+  s_f3f0911d7736e9::t_9ac61bba1e0f82 104,192,202,926-934,936
+  s_b728a7805eb190::t_04582f0b2ce42f 935,937-939
+sdk/system/windows/internal/activation.test.ts
+  s_f3f0911d7736e9::t_837c6b52b6e17c 53-54,90,92,96-98,109-110,307,312-340
+  s_b728a7805eb190::t_d667963b72fdfd 341
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_f3f0911d7736e9::t_56032d05a33a25 3556-3559,3635,3697,3720,5807
+sdk/system/windows/internal/desktop-input-router.ts
+  s_f3f0911d7736e9::t_799ea032c770a7 460
+  s_f3f0911d7736e9::t_e5185900ddcd48 172,210,214,426,438
+sdk/gui/internal/widgets/widget.ts
+  s_f3f0911d7736e9::t_0b17c5fb2cc228 61-62,2977,3014
+sdk/gui/internal/widgets/window.ts
+  s_f3f0911d7736e9::t_d9461f00bb4aec 295-296,530-531
+sdk/gui/internal/remote-root.ts
+  s_f3f0911d7736e9::t_d9461f00bb4aec 785-786
+sdk/platform/renderer/skia-renderer.ts
+  s_f3f0911d7736e9::t_56032d05a33a25 6496
+sdk/system/windows/internal/desktop-window-system.ts
+  s_f3f0911d7736e9::t_e5185900ddcd48 297-298,300-305,1050-1055
+  s_f3f0911d7736e9::t_799ea032c770a7 299
+sdk/platform/renderer/types.ts
+  s_f3f0911d7736e9::t_0b17c5fb2cc228 1645-1648
+sdk/gui/widget-kernel.ts
+  s_f3f0911d7736e9::t_d9461f00bb4aec 1852,2542,4288-4292,5711-5713,5715-5718
+  s_f3f0911d7736e9::t_0b17c5fb2cc228 652,739-740,1849-1851
+  s_f3f0911d7736e9::t_9ac61bba1e0f82 5714
+  s_b728a7805eb190::t_d92dd8332dd364 1853
+shell/bootstrap-ui.ts
+  s_f3f0911d7736e9::t_e5185900ddcd48 55
+sdk/gui/internal/widget-kernel-access.ts
+  s_f3f0911d7736e9::t_d9461f00bb4aec 67
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_f3f0911d7736e9::t_3350f134978669 235
+apps/amp/help.md
+  s_f3f0911d7736e9::t_66ec1f78422392 51-52
+docs/wren/SIGNATURES.md
+  s_f3f0911d7736e9::t_d47a54369c38fb 4206-4207
+docs/wren/declarations/gui/toolkit.wren
+  s_f3f0911d7736e9::t_3ee70913cf0f27 4089-4095
+sdk/wren/generated/gui/toolkit/PressSample.ts
+  s_f3f0911d7736e9::t_89cf820ab4949c 23-24,49-50
+sdk/wren/generated/gui/toolkit/host.ts
+  s_f3f0911d7736e9::t_6c19d36354079f 1041-1042,1072-1073,1396-1397
+sdk/wren/generated/gui/tools/host.ts
+  s_f3f0911d7736e9::t_4a1415d8e7a670 347-348,378-379
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4602f976cf2c26c2853db18d29ee5386195b47d0",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_f3f0911d7736e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18069-6f6a-7020-bb90-321eb598fa5f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

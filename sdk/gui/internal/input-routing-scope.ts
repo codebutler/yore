@@ -9,6 +9,7 @@ import type {
   WidgetEventResponse,
   WidgetId,
 } from "../../platform/renderer/types.ts";
+import { keyDbg } from "../../platform/tab-routing-debug.ts";
 import { windowBudget } from "../../platform/window-budget.ts";
 import { FocusScope, type FocusOwner, type FocusReceipt } from "./focus-scope.ts";
 
@@ -293,6 +294,7 @@ export class InputRoutingScope {
       if (!record.valid || !this.#capturedCurrent(record)) {
         record.valid = false;
         record.retirementPending = true;
+        keyDbg("broker", { ...sequenceTrace(record), stale: true, ...routeTrace(input, stale()) });
         this.#applyResult(input, stale());
       } else {
         const result = this.#dispatchCaptured(
@@ -301,6 +303,7 @@ export class InputRoutingScope {
           record.journal,
           () => record.valid && this.#capturedCurrent(record),
         );
+        keyDbg("broker", { ...sequenceTrace(record), ...routeTrace(input, result) });
         this.#applyResult(input, result);
         if (!this.#capturedCurrent(record)) {
           record.valid = false;
@@ -505,6 +508,15 @@ export function routeTrace(input: KeyInput, routed: KeyRoutingResult): Record<st
     handled: routed.handled,
     response: routed.response.type,
     nativeDefault: routed.nativeDefault,
+  };
+}
+
+/** Who a captured key sequence was routed to: the focused widget, else the
+ *  lead window (by frame id) that hears keys with nothing focused. */
+function sequenceTrace(route: CapturedRoute): Record<string, unknown> {
+  return {
+    owner: route.focus.owner ? String(route.focus.owner.id) : null,
+    lead: route.lead.root ? String(route.lead.root.budgetFrame ?? "unframed") : null,
   };
 }
 

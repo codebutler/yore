@@ -494,6 +494,20 @@ class Widget is WidgetNode {
   // Sets the text shown when the pointer rests on the widget.
   tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // Sets whether a pointer press moves the keyboard focus to the widget
+  // (true, the default for a control). With false the press still activates
+  // it but the focus stays where it was, as a Mac's buttons take the focus
+  // only from the keyboard: a toolbar button acting on the focused editor, a
+  // calculator's keys, an on-screen keyboard. Tab still reaches it.
+  focusOnPress as Bool
+
+  // Sets whether a pointer press moves the keyboard focus to the widget
+  // (true, the default for a control). With false the press still activates
+  // it but the focus stays where it was, as a Mac's buttons take the focus
+  // only from the keyboard: a toolbar button acting on the focused editor, a
+  // calculator's keys, an on-screen keyboard. Tab still reaches it.
+  focusOnPress=(value as Bool)
+
   // Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
   // All) this widget performs now. Every app window has those commands: each
   // goes to the focused widget, or the nearest widget around it, that
@@ -789,10 +803,15 @@ class Widget is WidgetNode {
   // so the widget, not its internals, is the stop.
   focusStop() as Widget
 
-  // Leaves the focus where it is when the widget is pressed: a toolbar button
-  // that acts on the focused editor does not take the focus from it. Tab
-  // still reaches it.
-  keepFocusOnPress() as Widget
+  // Sets whether a pointer press moves the keyboard focus to the widget
+  // (true, the default for a control). With false the press still activates
+  // it but the focus stays where it was, as a Mac's buttons take the focus
+  // only from the keyboard: a toolbar button acting on the focused editor, a
+  // calculator's keys, an on-screen keyboard. Tab still reaches it.
+  focusOnPress(on as Bool) as Widget
+
+  // Whether a pointer press moves the focus to the widget (`focusOnPress`).
+  isFocusOnPress() as Bool
 
   // Makes the widget a focus stop that takes the focus when pressed (a
   // primary press on it or on anything inside it that has no focus of its

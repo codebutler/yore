@@ -167,9 +167,10 @@ export class RemoteRoot implements WidgetRoot {
   /** Attach the frame tree; the first flush carries the content snapshot. */
   attach(): void {
     if (this.#detach) throw new Error("remote root is already attached");
-    this.#detach = attachRemoteRoot(this.#frame, this);
     // The mount: main holds the real Window already, so its content is what
-    // crosses, as a children patch of the content root.
+    // crosses, as a children patch of the content root. Queued before the
+    // attach, whose host-service hooks may queue patches for those nodes:
+    // the patch that introduces them must cross first.
     this.queueChildren(this.#content as unknown as WidgetNode);
     this.queue({
       type: "layout",
@@ -196,6 +197,7 @@ export class RemoteRoot implements WidgetRoot {
       id: this.#content.id,
       changes: { ...widgetKernel(this.#content).state.interactions },
     });
+    this.#detach = attachRemoteRoot(this.#frame, this);
   }
 
   dispose(): void {

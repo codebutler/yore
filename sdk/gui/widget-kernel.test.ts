@@ -4096,6 +4096,69 @@ describe("whenHostServices", () => {
     environment.dispose();
   });
 
+  /** Replay a recording as a retained scene does (Skia's RetainedScene):
+   *  every patch must target a node the scene already holds, or one an
+   *  earlier children patch in the same batch introduced. */
+  function unknownTargets(renderer: RecordingRenderer): string[] {
+    const known = new Set<number>();
+    const add = (snapshot: RenderSnapshot) => {
+      known.add(snapshot.id);
+      snapshot.children.forEach(add);
+    };
+    for (const mount of renderer.mounts) add(mount.root);
+    const unknown: string[] = [];
+    for (const batch of renderer.batches)
+      for (const patch of batch) {
+        if (patch.type === "dispose") continue;
+        if (!known.has(patch.id)) unknown.push(`${patch.type}:${patch.id}`);
+        if (patch.type === "children") patch.children.forEach(add);
+      }
+    return unknown;
+  }
+
+  test("state a hook sets on an inserted subtree never reaches the scene before the subtree", () => {
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    // One insert, and the batched replaceChildren path.
+    for (const place of [
+      (node: WidgetNode) => root.append(node),
+      (node: WidgetNode) => root.replaceChildren([...root.childNodes, node]),
+    ]) {
+      const outer = new WidgetNode("box");
+      const inner = new WidgetNode("box");
+      outer.append(inner);
+      inner.whenHostServices(() => {
+        inner.layout({ grow: 1 });
+        outer.semantics({ label: "restored" });
+      });
+      place(outer);
+      scheduler.flush();
+      expect(inner.state.layout.grow).toBe(1);
+    }
+    expect(unknownTargets(renderer)).toEqual([]);
+    environment.dispose();
+  });
+
+  test("a hook that inserts more of the subtree keeps every patch after what introduces it", () => {
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const outer = new WidgetNode("box");
+    outer.whenHostServices(() => {
+      const late = new WidgetNode("box");
+      const leaf = new WidgetNode("box");
+      late.append(leaf);
+      leaf.whenHostServices(() => leaf.layout({ grow: 2 }));
+      outer.append(late);
+      late.layout({ grow: 1 });
+    });
+    root.append(outer);
+    scheduler.flush();
+    expect(unknownTargets(renderer)).toEqual([]);
+    environment.dispose();
+  });
+
   test("a hook a hook registers during a root mount still runs", () => {
     const { environment, renderer } = recordingEnvironment();
     const root = new WidgetNode("column");

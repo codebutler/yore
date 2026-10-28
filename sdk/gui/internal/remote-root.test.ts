@@ -917,6 +917,13 @@ test("a worker root runs its widgets' host-service hooks with its own services, 
   await h.settle();
   // Restored before the first flush: the shadow never saw "early".
   expect(h.shadowOf(early.id).state.content.text).toBe("restored");
+  // And it crossed in order: the content's children patch introduces
+  // "early" before any patch that targets it.
+  const first = h.batches[0]!.map((patch) => `${patch.type}:${patch.id}`);
+  const introduced = first.indexOf(`children:${remote.id}`);
+  expect(introduced).toBeGreaterThanOrEqual(0);
+  const targets = first.flatMap((entry, at) => (entry.endsWith(`:${early.id}`) ? [at] : []));
+  expect(targets.every((at) => at > introduced)).toBe(true);
   expect(widgetKernel(early).hostServices).toBe(services);
   // A widget inserted later runs its hook on insert.
   const late = new Text("late");

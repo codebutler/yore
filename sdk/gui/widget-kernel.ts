@@ -1576,9 +1576,15 @@ export class WidgetNode {
       const services = newRoot.hostServices;
       const pending: WidgetNode[] | undefined = services ? [] : undefined;
       setRoot(child, newRoot, pending);
-      // Before the queued children patch below is read (its snapshots are
-      // taken at flush), so the hooks' state is in the subtree's first frame.
-      if (pending?.length) runEnvironmentHooks(pending, services!);
+      if (pending?.length) {
+        // The patch that introduces the subtree goes first, even inside a
+        // replaceChildren batch: a hook's state changes queue patches for
+        // these nodes, and a retained scene (Skia's) refuses a patch for a
+        // node it has not been given yet. The children snapshots are taken
+        // at flush, so the hooks' state is in the subtree's first frame.
+        newRoot.queueChildren(this);
+        runEnvironmentHooks(pending, services!);
+      }
       setLifecycle(child, this.lifecycle === "mounted" ? "mounted" : "detached");
     } else {
       setDetachedRoot(child, oldRoot);

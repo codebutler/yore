@@ -1,0 +1,39 @@
+sdk/system/apps/internal/worker/frame-patch-mailbox.ts
+  s_ead696f1f7c97e::t_5ea1e6a8819824 189
+sdk/system/apps/internal/worker/ordered-worker-messages.test.ts
+  s_ead696f1f7c97e::t_5ea1e6a8819824 13-19,69-110
+sdk/platform/window-work.ts
+  s_ead696f1f7c97e::t_e03d2d59abce48 72,81-85
+  s_ead696f1f7c97e::t_93555450bbe57a 20-23
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_ead696f1f7c97e::t_deea541fef51f3 25,783-786,790-799
+  s_ead696f1f7c97e::t_731fdbf2358f38 787
+  s_ead696f1f7c97e::t_5f65762166d289 788,800
+sdk/platform/window-work.test.ts
+  s_ead696f1f7c97e::t_8f0c796d770282 4,31,40-41,43-47,50-51
+sdk/platform/renderer/skia-composition.test.ts
+  s_ead696f1f7c97e::t_4b85c0812ae100 33,86
+  s_ead696f1f7c97e::t_8ca5dde48756c5 109-112,115-117
+blog/2026-10-28-the-patch-after-the-hold.md
+  s_ead696f1f7c97e::t_f769b5eb418c26 1-21
+sdk/platform/renderer/skia-renderer.ts
+  s_ead696f1f7c97e::t_814e84bc98b3c1 163,4710,4824
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_ead696f1f7c97e::t_1ad87edc32341a 13,464
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06a2b49ac505155ae6fc5228e3000af8fb231cc4",
+  "prompts": {},
+  "sessions": {
+    "s_ead696f1f7c97e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1809b-9fa7-76c0-b711-971cc2238a4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

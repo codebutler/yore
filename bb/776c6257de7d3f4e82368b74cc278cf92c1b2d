@@ -1,0 +1,40 @@
+experiments/worker-frame-end-mailbox/review-final-3-window-100.json
+  s_bc36baa8c3f452::t_7ed8acf59e48e9 1
+scripts/bench-tips-mailbox-flush.js
+  s_bc36baa8c3f452::t_b37ee08ac92846 22
+  s_bc36baa8c3f452::t_e4ef3cc4cff688 52
+  s_bc36baa8c3f452::t_25f6c10cab8892 49
+  s_bc36baa8c3f452::t_19ea7994a7fee9 29
+  s_bc36baa8c3f452::t_5a3083618ec8e3 30
+  s_bc36baa8c3f452::t_0c41be3417acdd 1-21,23-28,31-48,50-51,53-54
+experiments/worker-frame-end-mailbox/review-final-tips-flush-100.json
+  s_bc36baa8c3f452::t_df8646804313f4 1-18
+experiments/worker-frame-end-mailbox/README.md
+  s_bc36baa8c3f452::t_1188f20d3be400 47
+  s_bc36baa8c3f452::t_e712c254fad724 29-46
+scripts/bench-glyphs-mailbox-interleaved.js
+  s_bc36baa8c3f452::t_6ff1ed3a19c9a5 348
+  s_bc36baa8c3f452::t_03b5a14078ea23 349-354,356
+  s_bc36baa8c3f452::t_6cf7ea60de1cf4 69,230,305
+  s_bc36baa8c3f452::t_7d150e204e416c 355,357
+scripts/bench-glyphs-frame-mailbox.js
+  s_bc36baa8c3f452::t_17db9f93899449 60-61,284-287,413-414,504-513,531-546
+experiments/worker-frame-end-mailbox/review-final-10-window-100.json
+  s_bc36baa8c3f452::t_7ed8acf59e48e9 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb776c6257de7d3f4e82368b74cc278cf92c1b2d",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

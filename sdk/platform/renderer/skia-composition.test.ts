@@ -93,7 +93,7 @@ test("a completed held-window patch is repainted before the same surface present
       return true;
     });
     try {
-      renderer.drawSurface(target, [tree]);
+      withinFrameBudget(() => renderer.drawSurface(target, [tree]));
       expect(calls).toBe(2);
       expect(pixel()[0]).toBeLessThan(40);
       expect(pixel()[2]).toBeGreaterThan(240);

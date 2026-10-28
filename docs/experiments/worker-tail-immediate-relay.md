@@ -209,3 +209,20 @@ a claim about its best possible quiet-host result. The four raw vectors are
 `drain-alone-{3a,3b,10a,10b}.json.gz` here. PR #2097 was closed without
 merging. The experiment code remains on
 `experiment/worker-midframe-drain-alone`.
+
+## First eligible frame counter
+
+The initial counter treated every `windowBudget` row after selection as an
+eligible frame. A row can contain input work but no target paint, so it
+reported only 25–55% even for main-thread Glyphs. The corrected passive probe
+records `SkiaWidgetRenderer.drawSurface` and the target's
+`SkiaTree.paintCached` start/end. The first eligible draw begins after the
+semantic update, or contains a target paint that begins after the update. A
+busy-host 20-triplet diagnostic (load 39.92→40.75, **not** budget data)
+yielded 20/20 first-eligible for main and both worker arms. Main's 20 updates
+all preceded draw start; 14 and 18 worker updates occurred during their
+presented draw, and the target paint began *after* the update in every such
+case. Thus the counter agrees with the main control while excluding input-only
+ledger rows and draws that painted before an update. Raw stamps:
+`data/worker-tail-immediate/frame-eligibility-paint-check.json.gz`. The earlier
+draw-only diagnostic is retained as `frame-eligibility-draw-check.json.gz`.

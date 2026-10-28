@@ -5,6 +5,7 @@
   const { windowFrameNode } = await import("/sdk/gui/internal/window-frame/frame-node.ts");
   const { windowBudget } = await import("/sdk/platform/window-budget.ts");
   const { windowPresentationHeld } = await import("/sdk/platform/window-work.ts");
+  const { SkiaWidgetRenderer, SkiaTree } = await import("/sdk/platform/renderer/skia-renderer.ts");
   if (!document.querySelector("#yore-skia-desktop")) throw new Error("Skia canvas missing");
   const find = (node, test) => {
     if (test(node)) return node;
@@ -45,11 +46,48 @@
     };
   }
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const draws = [];
+  const rendererPrototype = SkiaWidgetRenderer.prototype;
+  const originalDrawSurface = rendererPrototype.drawSurface;
+  const treePrototype = SkiaTree.prototype;
+  const originalPaintCached = treePrototype.paintCached;
+  let activeDraw = null;
+  treePrototype.paintCached = function (...args) {
+    const start = performance.now();
+    try {
+      return originalPaintCached.apply(this, args);
+    } finally {
+      activeDraw?.paints.push({ root: this.scene.rootId, start, end: performance.now() });
+    }
+  };
+  rendererPrototype.drawSurface = function (...args) {
+    const draw = {
+      start: performance.now(),
+      end: null,
+      result: null,
+      roots: args[1].map((tree) => tree.scene.rootId),
+      paints: [],
+    };
+    const previous = activeDraw;
+    activeDraw = draw;
+    try {
+      draw.result = originalDrawSurface.apply(this, args);
+      return draw.result;
+    } finally {
+      draw.end = performance.now();
+      activeDraw = previous;
+      draws.push(draw);
+      if (draws.length > 1000) draws.splice(0, 500);
+    }
+  };
   const frames = [];
   const previousKinds = new Map();
+  let lastBudgetAt = performance.now();
   const stopBudget = windowBudget().subscribe((frame) => {
+    const lastDraw = draws.at(-1);
     frames.push({
       at: frame.at,
+      draw: lastDraw && lastDraw.end > lastBudgetAt ? lastDraw : null,
       totalMs: frame.chargedMs + frame.desktopMs,
       desktopMs: frame.desktopMs,
       windows: frame.windows.map((row) => {
@@ -66,6 +104,7 @@
         };
       }),
     });
+    lastBudgetAt = frame.at;
     if (frames.length > 1000) frames.splice(0, 500);
   });
   const longTasks = [];
@@ -157,12 +196,21 @@
         await new Promise((resolve) => setTimeout(resolve, 8));
       const frame = presented();
       const row = frame?.windows.find((item) => item.id === click.control.frameId);
-      const eligibleFrames = frames.filter(
+      const firstEligibleDraw = draws.find(
         (entry) =>
           changedAt !== null &&
-          entry.at >= changedAt &&
-          entry.windows.some((item) => item.id === click.control.frameId),
+          entry.result === true &&
+          entry.roots.includes(click.control.frameId) &&
+          (entry.start >= changedAt ||
+            entry.paints.some(
+              (paint) => paint.root === click.control.frameId && paint.start >= changedAt,
+            )),
       );
+      const presentDraw = frame?.draw;
+      const ringWins =
+        (globalThis.yoreAppWorkers?.handles.get(`glyphs-mailbox-${click.mode}`)?.stats
+          .frameMailboxWins ?? 0) - click.ringStart;
+      const firstEligibleFrame = !!presentDraw && presentDraw === firstEligibleDraw;
       const sample = {
         mode: click.mode,
         index: click.index,
@@ -177,10 +225,13 @@
         frameTotalMs: frame?.totalMs ?? null,
         frameWindowMs: row?.ms ?? null,
         otherWindowMs: frame && row ? frame.totalMs - row.ms - frame.desktopMs : null,
-        budgetFramesToPresent: frame ? eligibleFrames.indexOf(frame) + 1 : null,
-        ringWins:
-          (globalThis.yoreAppWorkers?.handles.get(`glyphs-mailbox-${click.mode}`)?.stats
-            .frameMailboxWins ?? 0) - click.ringStart,
+        firstEligibleFrame,
+        presentDrawStart: presentDraw?.start ?? null,
+        presentDrawEnd: presentDraw?.end ?? null,
+        firstEligibleDrawStart: firstEligibleDraw?.start ?? null,
+        presentDrawTargetPaints:
+          presentDraw?.paints.filter((paint) => paint.root === click.control.frameId) ?? [],
+        ringWins,
         midFrameWins: (globalThis.__midFramePatchDrainCount ?? 0) - click.midStart,
         longTasks: longTasks.filter(
           (task) =>
@@ -194,6 +245,8 @@
       return sample;
     },
     stop() {
+      rendererPrototype.drawSurface = originalDrawSurface;
+      treePrototype.paintCached = originalPaintCached;
       stopBudget();
       observer.disconnect();
       document.removeEventListener("pointerup", onUp, true);

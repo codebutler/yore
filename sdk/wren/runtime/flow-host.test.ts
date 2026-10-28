@@ -67,22 +67,24 @@ const children: Child[] = [
 const SIZE = { width: 60, height: 30 };
 
 /** The run window's shape: the bordered Box is the flow box (run-view.ts). */
-function runRects(flow: FlowProps) {
+function runRects(flow: FlowProps, kids = children, boxModes = FIXED) {
   const box = applyFlow(new Box().bordered().absolute().left(10).top(10), flow);
-  widgetKernel(box).sizing(hostSizing({ width: "fixed", height: "fixed" }, BOX));
-  const hosts = children.map((c) => flowHost(new Box(), SIZE, c.modes));
+  widgetKernel(box).sizing(hostSizing(boxModes, BOX));
+  const hosts = kids.map((c) => flowHost(new Box(), SIZE, c.modes));
   box.children(hosts);
   const root = new Box().relative().w(420).h(320).child(box);
-  return rectsWithin(root, box, hosts);
+  return rectsWithin(root, root, [box, ...hosts]);
 }
+
+const FIXED: ControlModes = { width: "fixed", height: "fixed" };
 
 const BOX = { width: 190, height: 150 };
 
 /** The designer's shape: the same Box as a DesignSurface flow container. */
-async function designRects(flow: FlowProps) {
+async function designRects(flow: FlowProps, kids = children, boxModes = FIXED) {
   const items: DesignItem[] = [
-    { id: "box", x: 10, y: 10, ...BOX, container: true, flow },
-    ...children.map((c) => ({ id: c.id, x: 0, y: 0, ...SIZE, parent: "box", sizing: c.modes })),
+    { id: "box", x: 10, y: 10, ...BOX, container: true, flow, sizing: boxModes },
+    ...kids.map((c) => ({ id: c.id, x: 0, y: 0, ...SIZE, parent: "box", sizing: c.modes })),
   ];
   const surface = makeDesignSurface();
   const contents = new Map<string, Widget>();
@@ -102,11 +104,7 @@ async function designRects(flow: FlowProps) {
   await Promise.resolve();
   const wrapperOf = (id: string) => contents.get(id)!.parent as Widget;
   try {
-    return rectsWithin(
-      surface,
-      contents.get("box")!,
-      children.map((c) => wrapperOf(c.id)),
-    );
+    return rectsWithin(surface, surface, [wrapperOf("box"), ...kids.map((c) => wrapperOf(c.id))]);
   } finally {
     mounted.dispose();
   }
@@ -117,7 +115,17 @@ for (const direction of ["grid", "column", "row"] as const) {
     const flow = flowOf(direction, { gridColumns: 2, gap: 4, padding: 6, items: "stretch" });
     const run = runRects(flow);
     // Inside the 1px border and the padding.
-    expect(run[0]).toMatchObject({ x: 7, y: 7 });
+    expect(run[1]).toMatchObject({ x: 17, y: 17 });
     expect(await designRects(flow)).toEqual(run);
   });
 }
+
+test("a bordered Box that Hugs is as big in the designer as in the run window", async () => {
+  const fixed = children.map((c) => ({ ...c, modes: FIXED }));
+  const hug: ControlModes = { width: "hug", height: "hug" };
+  for (const direction of ["grid", "column", "row"] as const) {
+    const flow = flowOf(direction, { gridColumns: 2, gap: 4, padding: 6, items: "start" });
+    const run = runRects(flow, fixed, hug);
+    expect(await designRects(flow, fixed, hug)).toEqual(run);
+  }
+});

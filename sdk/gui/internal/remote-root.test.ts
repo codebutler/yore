@@ -658,11 +658,39 @@ test("a timeout latches until a later input ack covers the pending watermark", a
     expect(windowPresentationHeld(id)).toBe(true);
     jest.advanceTimersByTime(APP_WORKER_PRESENTATION_HOLD_MS);
     expect(windowPresentationHeld(id)).toBe(false);
-    expect(h.shadow.workerPatchPresented(h.lastMainSeq())).toBe(false);
+    expect(h.shadow.workerPatchPresented(h.lastMainSeq() - 1)).toBe(false);
     h.emit(press(target));
     h.shadow.flushPendingEvents();
     expect(windowPresentationHeld(id)).toBe(false);
     h.shadow.workerAck(h.lastMainSeq());
+    h.emit(press(target));
+    expect(windowPresentationHeld(id)).toBe(true);
+  } finally {
+    jest.useRealTimers();
+    h.dispose();
+  }
+});
+
+test("an in-order patch after timeout restores the next input's presentation hold", async () => {
+  const h = harness(CALC_FRAME_OPTIONS, false);
+  const tile = new Box().onClick(() => {});
+  h.remote.child(tile);
+  await h.settle();
+  const id = windowFrameNode(h.real).id;
+  const target = h.shadowOf(tile.id).id;
+  jest.useFakeTimers();
+  try {
+    h.emit(press(target));
+    h.shadow.flushPendingEvents();
+    const round = h.lastMainSeq();
+    jest.advanceTimersByTime(APP_WORKER_PRESENTATION_HOLD_MS);
+    expect(windowPresentationHeld(id)).toBe(false);
+    expect(h.shadow.workerPatchPresented(round - 1)).toBe(false);
+    h.emit(press(target));
+    expect(windowPresentationHeld(id)).toBe(false);
+    h.shadow.flushPendingEvents();
+    expect(h.shadow.workerPatchPresented(round)).toBe(false); // older round cannot clear a newer one
+    expect(h.shadow.workerPatchPresented(h.lastMainSeq())).toBe(false);
     h.emit(press(target));
     expect(windowPresentationHeld(id)).toBe(true);
   } finally {

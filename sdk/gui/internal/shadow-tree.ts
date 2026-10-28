@@ -814,6 +814,13 @@ export class ShadowTree {
   }
 
   #beginPresentationHold(): void {
+    flagLog("yore.apps.frameMailboxDebug", "apps-mailbox", "presentation hold begin", {
+      ref: this.ref,
+      timedOut: this.#presentationTimedOut,
+      alreadyHeld: this.#presentationHold !== null,
+      latestInputRound: this.#latestInputRound,
+      acknowledgedInputRound: this.#acknowledgedInputRound,
+    });
     if (this.#presentationHold || this.#presentationTimedOut) return;
     const expiresAt = performance.now() + APP_WORKER_PRESENTATION_HOLD_MS;
     this.#presentationHold = holdWindowPresentation(windowFrameNode(this.window).id, expiresAt);
@@ -848,22 +855,16 @@ export class ShadowTree {
    * by the worker's completion watermark. Keep the port ack for all other
    * rounds and for eventual accounting. */
   workerPatchPresented(round: number): boolean {
-    if (
-      this.#disposed ||
-      this.#presentationTimedOut ||
-      !this.#presentationHold ||
-      this.#unpostedInput ||
-      round !== this.#latestInputRound
-    )
-      return false;
-    if (!windowPresentationHeld(windowFrameNode(this.window).id)) {
-      this.#presentationTimedOut = true;
-      this.#releasePresentationHold();
-      return false;
-    }
+    if (this.#disposed || this.#unpostedInput || round !== this.#latestInputRound) return false;
+    const held =
+      this.#presentationHold !== null && windowPresentationHeld(windowFrameNode(this.window).id);
     this.#acknowledgedInputRound = Math.max(this.#acknowledgedInputRound, round);
+    // A completed in-order mailbox patch is an answer to this round even if
+    // its presentation lease expired. Do not latch the next input unheld
+    // while waiting for the ordinary port copy of the same patch.
+    this.#presentationTimedOut = false;
     this.#releasePresentationHold();
-    return true;
+    return held;
   }
 
   /** Flush this window's pending batch before another window or control posts. */

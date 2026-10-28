@@ -20,7 +20,7 @@
 
 import { createModuleWorker, terminateWorker } from "../../../../platform/make-worker.ts";
 import {
-  canDrainHeldWindowPatch,
+  canDrainWindowFramePatch,
   ownFrameEndPatchDrain,
   windowPresentationHeld,
 } from "../../../../platform/window-work.ts";
@@ -252,21 +252,24 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const shadows = new Map<WindowRef, ShadowTree>();
   const shadowsByWindow = new Map<Window, ShadowTree>();
   const frameDrainOwners = new Map<WindowRef, () => void>();
+  const deferredFrameDrainLogs = new Map<WindowRef, string>();
   let drainFramePatch: (ref: WindowRef) => boolean = () => false;
   let enableFrameMailbox: () => boolean = () => false;
   const ownFrameDrain = (ref: WindowRef, win: Window): void => {
-    if (!canDrainHeldWindowPatch(windowFrameNode(win).id) || !enableFrameMailbox()) return;
+    if (!canDrainWindowFramePatch(windowFrameNode(win).id) || !enableFrameMailbox()) return;
     frameDrainOwners.get(ref)?.();
     const release = ownFrameEndPatchDrain(windowFrameNode(win).id, () => drainFramePatch(ref));
     frameDrainOwners.set(ref, release);
     win.own(() => {
       release();
       if (frameDrainOwners.get(ref) === release) frameDrainOwners.delete(ref);
+      deferredFrameDrainLogs.delete(ref);
     });
   };
   const closeFrameDrains = (): void => {
     for (const release of frameDrainOwners.values()) release();
     frameDrainOwners.clear();
+    deferredFrameDrainLogs.clear();
     if (frameMailbox) closeFramePatchMailbox(frameMailbox.mailbox);
   };
   type WindowUpdate = Extract<
@@ -764,27 +767,28 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     const shadow = shadows.get(ref);
     if (!mailbox || !shadow || retired || !worker) return false;
     const ready = framePatchReady(mailbox);
-    if (!ready) {
-      if (mailboxDebug) console.log("[apps-mailbox] frame drain empty", app, ref);
-      return false;
-    }
+    if (!ready) return false;
     const expected = orderedMessages.expected;
-    if (mailboxDebug)
-      console.log(
-        "[apps-mailbox] frame drain",
-        JSON.stringify({
-          app,
-          ref,
-          ready,
-          expected,
-        }),
-      );
     const bundle = takeWindowFramePatch(mailbox, expected, ref);
     if (!bundle) {
-      if (mailboxDebug)
-        console.log("[apps-mailbox] frame drain deferred", app, ref, ready, expected);
+      if (mailboxDebug) {
+        const reason =
+          ready.window !== ref
+            ? "other window"
+            : ready.seq > expected
+              ? "future sequence"
+              : ready.seq < expected
+                ? "stale sequence"
+                : "invalid or incomplete bundle";
+        const key = `${ready.seq}:${ready.lastSeq}:${ready.round}:${expected}:${reason}`;
+        if (deferredFrameDrainLogs.get(ref) !== key) {
+          deferredFrameDrainLogs.set(ref, key);
+          console.log("[apps-mailbox] frame drain deferred", { app, ref, ready, expected, reason });
+        }
+      }
       return false;
     }
+    deferredFrameDrainLogs.delete(ref);
     const held = mailboxDebug && windowPresentationHeld(windowFrameNode(shadow.window).id);
     for (const message of bundle.messages) if (!deliver(message)) return false;
     const releasedHold = shadow.workerPatchPresented(bundle.round);

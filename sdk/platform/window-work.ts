@@ -11,7 +11,7 @@ export function setFramePatchDrainCapable(id: WidgetId, capable: boolean): void 
   if (capable) framePatchCapable.add(id);
   else framePatchCapable.delete(id);
 }
-export function canDrainHeldWindowPatch(id: WidgetId): boolean {
+export function canDrainWindowFramePatch(id: WidgetId): boolean {
   return framePatchCapable.has(id);
 }
 export function windowWorkDeferred(id: WidgetId): boolean {

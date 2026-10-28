@@ -3,7 +3,7 @@
 // modes). Shared by the run window (run-view.ts) and the printed form image
 // (print-view.ts); the designer gets the same layout from DesignSurface.
 
-import { Box, type Widget } from "../../gui/toolkit.ts";
+import type { Widget } from "../../gui/toolkit.ts";
 import type { PropValue } from "./controls/types.ts";
 import { hostSizing, placedSizing, type ControlModes, type FlowProps } from "./layout.ts";
 import { applyFlowLayout } from "../../gui/internal/flow-layout.ts";
@@ -13,14 +13,6 @@ import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
  *  designer's rule (`applyFlowLayout`), so design and run agree. */
 export function applyFlow<W extends Widget>(layer: W, flow: FlowProps): W {
   return applyFlowLayout(layer, flow);
-}
-
-/** The box a flowing Box's controls flow in (the control's `content`).
- *  It is in flow inside the control (a column), filling it — or, when the
- *  control Hugs, sizing it to the controls (the toolkit turns Fill into Hug
- *  there). The control's own face is drawn behind it. */
-export function flowLayer(): Box {
-  return new Box().relative().boxBorder().widthSizing("fill").heightSizing("fill");
 }
 
 /** A control in a Row or Box: in the flow, sized per axis. */

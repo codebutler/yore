@@ -366,8 +366,8 @@ test("every window's title keeps the palette chevron hidden at rest", () => {
   for (const look of looks) {
     const chevrons = chevronsOf(setup(look).frame);
     expect(chevrons).toHaveLength(1);
-    expect(chevrons[0].snapshot().state.paint.visibility).toBe("hidden");
+    const chevron = chevrons[0].snapshot();
+    if (look.document) expect(chevron.state.paint.visibility).toBe("hidden");
+    else expect(chevron.state.layout.hidden).toBe(true);
   }
-  const quiet = chevronsOf(setup({ title: "Quiet", active: false }).frame);
-  expect(quiet[0].snapshot().state.paint.visibility).toBe("hidden");
 });

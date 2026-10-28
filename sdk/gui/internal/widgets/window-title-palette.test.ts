@@ -67,9 +67,9 @@ function fixture(options: { coarse?: boolean; frame?: Record<string, unknown> } 
       bounds: titleBox,
       modifiers,
     });
-  // The chevron is the title's last part, outside its layout.
+  // A plain title's chevron takes space only while shown.
   const chevronShown = () =>
-    widgetKernel(title).snapshot().children.at(-1)!.state.paint.visibility !== "hidden";
+    widgetKernel(title).snapshot().children.at(-1)!.state.layout.hidden === false;
   // The pointer going down on the title: an open palette hears it as outside
   // unless the title is its trigger.
   let presses = 0;
@@ -117,10 +117,14 @@ test("the chevron shows on hover, including an inactive window, and always on to
   try {
     // Not active, not hovered: hidden.
     expect(mouse.chevronShown()).toBe(false);
+    expect(widgetKernel(mouse.title).snapshot().state.layout.margin?.right).toBe(0);
     mouse.hover("enter");
     expect(mouse.chevronShown()).toBe(true);
+    // The newly inline arrow adds width to the pill but not its flex footprint.
+    expect(widgetKernel(mouse.title).snapshot().state.layout.margin?.right).toBe(-16);
     mouse.hover("leave");
     expect(mouse.chevronShown()).toBe(false);
+    expect(widgetKernel(mouse.title).snapshot().state.layout.margin?.right).toBe(0);
     // Activation alone must not reveal it.
     windowSystem(mouse.win).applyFrameState({ visible: true, active: true });
     expect(mouse.chevronShown()).toBe(false);
@@ -134,6 +138,26 @@ test("the chevron shows on hover, including an inactive window, and always on to
     expect(touch.chevronShown()).toBe(true);
   } finally {
     touch.host.environment.dispose();
+  }
+});
+
+test("an open palette keeps the arrow visible after hover ends", () => {
+  const { host, win, hover, chevronShown } = fixture();
+  try {
+    win.setVisibility(true).activate();
+    hover("enter");
+    windowSystem(win).openCommandPalette();
+    hover("leave");
+    expect(chevronShown()).toBe(true);
+    windowSystem(win).closeCommandPalette();
+    expect(chevronShown()).toBe(false);
+    // The shortcut takes the same opening path as a title click.
+    win.openCommandPalette();
+    expect(chevronShown()).toBe(true);
+    windowSystem(win).commandPalette()!.close();
+    expect(chevronShown()).toBe(false);
+  } finally {
+    host.environment.dispose();
   }
 });
 

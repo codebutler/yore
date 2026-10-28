@@ -239,7 +239,7 @@ during its view's build leaves with that view.
 **The title opens the Command Palette.** Every window's title (and
 ⌘/Ctrl+Shift+P, the Window command `window.command-palette`) opens it, hung
 under the title; `window.openCommandPalette({ query?, anchor? })` opens it from
-code. The chevron shows on hover (always on touch). A
+code. The chevron shows on hover or while the palette is open (always on touch). A
 document window keeps its icon; double-click renames a document and rolls up a
 plain window. The curated empty view is, in order: **Document** (`edit.undo`/
 `edit.redo` + the `doc.*` commands, document windows only), **the app's title

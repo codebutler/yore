@@ -202,7 +202,6 @@ function buildTitlebar(
   const title = widgetKernel(
     new WindowTitle()
       .inlineFlex()
-      .relative()
       .gap(compact ? 2 : 4)
       .font("'VT323', monospace")
       .size(compact ? 11 : 16)
@@ -227,14 +226,10 @@ function buildTitlebar(
     title.absolute().left("50%").noPointer();
     title.translate(percent(-50), px(0));
   }
-  // Document titles had a menu chevron before the universal title palette.
-  // Keep their icon and text on the same pixels when its inline slot goes away.
-  if (options.document && !isPaper) title.left(-8);
   if (!options.document) title.uppercase();
   // Every app window's title opens its Command Palette; a dialog's is plain.
-  // `pressable` marks the pill so the frame can synthesize a click: titlebar
-  // pointerdown preventDefaults the native click, and only that marker gets a
-  // replacement, after a press that never became a drag.
+  // `pressable` marks the pill for a title click after a press that never
+  // became a drag.
   const opensPalette = titleOpensPalette(options);
   if (opensPalette) title.pressable();
   if (options.document && options.documentIcon)
@@ -242,8 +237,9 @@ function buildTitlebar(
   title.child(
     new WindowTitleLabel(options.label ?? options.name, options.labelSuffix).minW(0).ellipsis(),
   );
-  // Shown on hover and on touch (the Window drives it); outside title layout.
-  if (opensPalette) title.child(new WindowTitleChevron());
+  // A document keeps its original inline menu slot. A plain title gains the
+  // slot only while shown, with its outside margin keeping the text in place.
+  if (opensPalette) title.child(new WindowTitleChevron(!!options.document, compact ? 2 : 4));
   bar.child(title);
   if (windowCanCollapse(options)) {
     bar.child(

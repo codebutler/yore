@@ -11,17 +11,20 @@ test("the title chevron is the chevron-down icon, not a text character", () => {
   });
 });
 
-test("the chevron shows on hover, always on touch, without moving the title", () => {
+test("the chevron shows on hover, while the palette is open, and always on touch", () => {
   const cases = [
-    [{ hovered: false, touch: false }, false],
-    [{ hovered: true, touch: false }, true],
-    [{ hovered: false, touch: true }, true],
+    [{ hovered: false, touch: false, paletteOpen: false }, false],
+    [{ hovered: true, touch: false, paletteOpen: false }, true],
+    [{ hovered: false, touch: true, paletteOpen: false }, true],
+    [{ hovered: false, touch: false, paletteOpen: true }, true],
   ] as const;
   for (const [state, shown] of cases) expect(titleChevronShown(state)).toBe(shown);
-  const hidden = new WindowTitleChevron().shown(false).snapshot();
-  expect(hidden.state.paint.visibility).toBe("hidden");
-  expect(hidden.state.layout.position).toBe("absolute");
-  expect(new WindowTitleChevron().shown(true).snapshot().state.paint.visibility).toBe("visible");
+  const plain = new WindowTitleChevron();
+  expect(plain.snapshot().state.layout.hidden).toBe(true);
+  expect(plain.shown(true).snapshot().state.layout.hidden).toBe(false);
+  const document = new WindowTitleChevron(true);
+  expect(document.snapshot().state.paint.visibility).toBe("hidden");
+  expect(document.shown(true).snapshot().state.paint.visibility).toBe("visible");
 });
 
 function texts(snapshot: RenderSnapshot): string[] {

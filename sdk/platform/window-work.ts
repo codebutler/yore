@@ -76,5 +76,11 @@ export function ownFrameEndPatchDrain(id: WidgetId, drain: () => boolean): () =>
 }
 
 export function drainHeldWindowPatch(id: WidgetId): boolean {
-  return windowPresentationHeld(id) && (frameEndPatchDrains.get(id)?.() ?? false);
+  const experimentalUnheldDrain =
+    (globalThis as typeof globalThis & { __unheldPatchDrain?: boolean }).__unheldPatchDrain ===
+    true;
+  return (
+    (windowPresentationHeld(id) || experimentalUnheldDrain) &&
+    (frameEndPatchDrains.get(id)?.() ?? false)
+  );
 }

@@ -781,7 +781,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     const bundle = takeWindowFramePatch(mailbox, expected, ref);
     if (!bundle) return false;
     for (const message of bundle.messages) if (!deliver(message)) return false;
-    if (!shadow.workerPatchPresented(bundle.round)) return false;
+    shadow.workerPatchPresented(bundle.round);
     stats.frameMailboxWins++;
     return true;
   };

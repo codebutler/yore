@@ -1,0 +1,39 @@
+sdk/wren/generated/gui/bars/host.ts
+  s_cf72862adaf28c::t_21be2ee65c304a 5
+sdk/gui/bars.ts
+  s_cf72862adaf28c::t_17a4e2efbbc938 6
+sdk/wren/gen/ir.ts
+  s_cf72862adaf28c::t_17a4e2efbbc938 38
+apps/omnia/view.ts
+  s_cf72862adaf28c::t_17a4e2efbbc938 467
+apps/help/view.ts
+  s_cf72862adaf28c::t_17a4e2efbbc938 295
+sdk/wren/language/library.ts
+  s_cf72862adaf28c::t_17a4e2efbbc938 44
+sdk/wren/gen/program.ts
+  s_cf72862adaf28c::t_17a4e2efbbc938 2532
+.claude/rules/gui-apps.md
+  s_cf72862adaf28c::t_17a4e2efbbc938 1469-1471
+sdk/wren/bindings/types.ts
+  s_cf72862adaf28c::t_17a4e2efbbc938 50
+sdk/wren/generated/gui/bars/index.ts
+  s_cf72862adaf28c::t_21be2ee65c304a 22
+apps/help/sdk-index.json
+  s_cf72862adaf28c::t_663673b68a23e0 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d3cb29b08732648cc94ec5ae4d71b19b847a032d",
+  "prompts": {},
+  "sessions": {
+    "s_cf72862adaf28c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18044-1c72-79a2-af85-6ebaec0532a2",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

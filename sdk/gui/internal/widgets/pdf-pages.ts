@@ -264,6 +264,8 @@ export class PdfPages extends Widget {
   }
 
   #openWith(services: UiHostServices, bytes: Uint8Array, seq: number): void {
+    // The Skia realization rasterizes through the host-bound pdfEngine(): the
+    // environment's engine must be that same one (skia-pdf-pages.ts).
     const engine: PdfEngine | null = services.sessions?.pdf() ?? null;
     if (!engine) {
       this.#loadFailed("This desktop has no PDF engine.");

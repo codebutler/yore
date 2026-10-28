@@ -4686,34 +4686,73 @@ export class SkiaWidgetRenderer
       // remaining shared frame budget. Otherwise the port path presents it.
       const drained: SkiaTree[] = [];
       const regional = !effects || effects.canRepaintRegion;
+      const geometryBeforeDrain = new Map<
+        SkiaTree,
+        {
+          left: number;
+          top: number;
+          width: number;
+          height: number;
+          authoredWidth: LayoutState["width"];
+          authoredHeight: LayoutState["height"];
+        }
+      >();
       for (const tree of trees)
         if (current(tree) && tree.visible) {
           const estimate =
             this.#framePatchCosts.get(tree.scene.rootId) ??
             (regional ? Math.max(2, firstComposeMs * 0.4) : firstComposeMs + 3);
           if (performance.now() - frameStarted + estimate + this.#surfaceFlushCost > 16.7) continue;
+          // A frame command in the bundle can move or resize a root without
+          // changing any content node. Save its geometry before the drain.
+          const root = tree.scene.rootId;
+          const rect = tree.layout.get(root).rect;
+          const layout = tree.scene.get(root).state.layout;
+          geometryBeforeDrain.set(tree, {
+            left: tree.left,
+            top: tree.top,
+            width: rect.right - rect.left,
+            height: rect.bottom - rect.top,
+            authoredWidth: layout.width,
+            authoredHeight: layout.height,
+          });
           if (drainHeldWindowPatch(tree.scene.rootId)) drained.push(tree);
         }
       if (drained.length) {
         const patchStarted = performance.now();
         for (const tree of trees) if (!current(tree)) return changed(tree, "frame-end patch");
-        const damage = new Map<SkiaTree, Rect[] | null>();
+        let geometryChanged = false;
         for (const tree of drained) {
           tree.presentedCanvases.clear();
           tree.flush();
           this.#preparePointerPresentation(tree);
           if (!current(tree)) return changed(tree, "frame-end observation");
-          const regions = tree.framePatchDamage();
-          damage.set(tree, regions);
+          const root = tree.scene.rootId;
+          const rect = tree.layout.get(root).rect;
+          const layout = tree.scene.get(root).state.layout;
+          const before = geometryBeforeDrain.get(tree)!;
+          if (
+            tree.left !== before.left ||
+            tree.top !== before.top ||
+            rect.right - rect.left !== before.width ||
+            rect.bottom - rect.top !== before.height ||
+            !plainEqual(layout.width, before.authoredWidth) ||
+            !plainEqual(layout.height, before.authoredHeight)
+          )
+            geometryChanged = true;
         }
-        if (regional) {
+        if (regional && !geometryChanged) {
+          const damage = new Map<SkiaTree, Rect[] | null>();
+          for (const tree of drained) damage.set(tree, tree.framePatchDamage());
           const background = new kit.Paint();
           try {
             background.setColor(kit.Color(...palette.background.rgb, palette.background.opacity));
             background.setBlendMode(kit.BlendMode.Src);
             for (const changedTree of drained) {
               const bounded = damage.get(changedTree);
-              const localRegions = bounded ?? [changedTree.rect(changedTree.scene.rootId)];
+              const localRegions = bounded ?? [
+                changedTree.layout.get(changedTree.scene.rootId).rect,
+              ];
               for (const rect of localRegions) {
                 const margin = bounded ? 4 : 40;
                 const region = {
@@ -4738,13 +4777,14 @@ export class SkiaWidgetRenderer
                   for (const tree of trees) {
                     if (!tree.visible) continue;
                     const bounds = tree.rect(tree.scene.rootId);
-                    const left = tree.left + bounds.left - 40;
-                    const top = tree.top + bounds.top - 40;
+                    // tree.rect() already includes the tree's desktop offset.
+                    const left = bounds.left - 40;
+                    const top = bounds.top - 40;
                     if (
                       left < region.right &&
                       top < region.bottom &&
-                      tree.left + bounds.right + 40 > region.left &&
-                      tree.top + bounds.bottom + 40 > region.top
+                      bounds.right + 40 > region.left &&
+                      bounds.bottom + 40 > region.top
                     )
                       paint(tree, canvas);
                   }

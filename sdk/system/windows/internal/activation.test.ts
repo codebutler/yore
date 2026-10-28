@@ -271,7 +271,7 @@ describe("DesktopWindowSystem", () => {
     }
   });
 
-  test("group activation raises an owner below the group and selects only its lead", () => {
+  test("group activation raises an owner below the group and selects the activated member", () => {
     const scheduler = new ManualUiScheduler();
     const events = callbacks();
     const system = new DesktopWindowSystem(scheduler, events.value);
@@ -294,8 +294,8 @@ describe("DesktopWindowSystem", () => {
     expect(lead.state().active).toBe(true);
     expect(sibling.state().active).toBe(true);
     expect(unrelated.state().active).toBe(false);
-    expect(lead.selected).toEqual([true]);
-    expect(sibling.selected).toEqual([]);
+    expect(lead.selected).toEqual([]);
+    expect(sibling.selected).toEqual([true]);
     system.dispose();
     scheduler.dispose();
   });

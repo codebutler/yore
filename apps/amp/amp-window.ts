@@ -78,11 +78,6 @@ export interface AmpDriverOptions {
   readonly openMenu?: (x: number, y: number, menu: Menu, host: Box) => void;
   /** Uniform [0, 1) for the preset shuffle (default: `Math.random`). */
   readonly random?: () => number;
-  /** Whether the Viz window had MilkDrop's keys before the press now being
-   *  handled (default: always). A first click on the MilkDrop picture only
-   *  gives it the keys, as a click activates a desktop window; it changes the
-   *  mode only once the Viz has them. */
-  readonly vizHadFocus?: () => boolean;
 }
 
 export interface AmpDriver {
@@ -136,7 +131,6 @@ export function createAmpDriver(
     ((x: number, y: number, menu: Menu, host: Box) =>
       void openContextMenu(x, y, menu, environmentOf(host)));
   const random = options.random ?? Math.random;
-  const vizHadFocus = options.vizHadFocus ?? (() => true);
   const scheduler = () => desktopEnvironment().services.scheduler;
 
   // Hosts / built surfaces. The marquee and playlist are ordinary retained
@@ -580,10 +574,8 @@ export function createAmpDriver(
 
   // A Canvas is transferred to a worker once, so every MilkDrop run gets a
   // fresh one. A click on it waits DOUBLE_CLICK_MS to learn it is not the
-  // first half of a double click, which toggles full screen. A click that
-  // gives the Viz the keys (the player was pressed last) changes nothing else.
+  // first half of a double click, which toggles full screen.
   function createMilkdropCanvas(): Canvas {
-    let cycleOnSingle = true;
     const canvas = new Canvas()
       .grow()
       .minH(0)
@@ -594,7 +586,7 @@ export function createAmpDriver(
     const clicks = createClickArbiter({
       delayMs: DOUBLE_CLICK_MS,
       onSingle: () => {
-        if (!fullScreen && cycleOnSingle) cycleVizMode();
+        if (!fullScreen) cycleVizMode();
       },
       setTimer: (fn, ms) => scheduler().delay(ms, fn),
     });
@@ -602,8 +594,6 @@ export function createAmpDriver(
     const pointer = {
       press(clickCount: number): void {
         if (fullScreen) return;
-        // Read at the press: by the arbiter's timer the press has given focus.
-        if (clickCount === 1) cycleOnSingle = vizHadFocus();
         clicks.press(clickCount);
       },
       doubleClick(): void {

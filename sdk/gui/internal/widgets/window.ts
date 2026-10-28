@@ -291,7 +291,7 @@ export interface WindowSystem {
   /** The key the window is cached under in its app (a file's inode, a peer). */
   instanceKey(): string | number | null;
   /** Host window/group policy selects which semantic root receives shortcuts. */
-  selectInputLead(selected: boolean): Window;
+  selectInputLead(selected: boolean, fallback?: Window): Window;
   /** Read the renderer's complete authored geometry without resolving percentages. */
   authoredGeometry(): WindowFrameAuthoredGeometry;
   /** Moves and sizes the frame in frame lengths (percentages of the desktop included). */
@@ -524,7 +524,7 @@ export class Window extends WindowBody {
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         instanceKey: () => w.instanceKey(),
-        selectInputLead: (selected) => w.selectInputLead(selected),
+        selectInputLead: (selected, fallback) => w.selectInputLead(selected, fallback),
         authoredGeometry: () => w.authoredGeometry(),
         setFrameGeometry: (geometry) => w.#setFrameGeometry(geometry),
         beginTitleEdit: (edit) => w.beginTitleEdit(edit),
@@ -2015,9 +2015,10 @@ export class Window extends WindowBody {
   #keyHandler: WindowKeyHandler | null = null;
 
   /**
-   * Hears every key pressed while the window is active that its content and
-   * the window's commands did not take (a command's chord runs first, focused
-   * or not); `consume()` takes the key. null removes the handler. A view's
+   * Hears keys left by this window's content and commands while it is
+   * activated (a command's chord runs first, focused or not). In a group,
+   * unconsumed keys from the activated member also reach the group's lead.
+   * `consume()` takes the key. null removes the handler. A view's
    * `cx.bindKeys` keymap is usually what you want; this is the raw hook.
    *
    * @example
@@ -2111,8 +2112,8 @@ export class Window extends WindowBody {
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
-  private selectInputLead(selected: boolean): this {
-    widgetKernel(this.#frame).setInputRouteLead(selected);
+  private selectInputLead(selected: boolean, fallback?: Window): this {
+    widgetKernel(this.#frame).setInputRouteLead(selected, fallback ? fallback.#frame : undefined);
     return this;
   }
 

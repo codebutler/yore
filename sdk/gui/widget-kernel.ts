@@ -647,7 +647,8 @@ export interface WidgetRoot {
   textUserEdit(id: WidgetId): void;
   /** A programmatic text value supersedes the draft's restore point. */
   textProgramValue(id: WidgetId, value: string): void;
-  selectInputLead(selected: boolean): void;
+  selectInputLead(selected: boolean, fallback?: WidgetRoot): void;
+  keyRoute(): RootKeyRoute | null;
   pressAccessKey(key: string): boolean;
   pressWindowAction(action: "default" | "cancel"): boolean;
   /** True when cancellation can run a focus or editor callback. */
@@ -733,7 +734,7 @@ export class WidgetNode {
           fileDropTarget: (target) => node.fileDropTarget(target),
           updateControlFromRenderer: (changes) => node.updateControlFromRenderer(changes),
           beginContentGeneration: () => node.beginContentGeneration(),
-          setInputRouteLead: (selected) => node.setInputRouteLead(selected),
+          setInputRouteLead: (selected, fallback) => node.setInputRouteLead(selected, fallback),
           whenReady: () => node.whenReady(),
           mount: (renderer, target, environment, options) =>
             node.mount(renderer, target, environment, options),
@@ -1836,9 +1837,9 @@ export class WidgetNode {
 
   /** @internal Synchronous semantic window/group selection for the shared
    * environment keyboard route. */
-  protected setInputRouteLead(selected: boolean): this {
+  protected setInputRouteLead(selected: boolean, fallback?: WidgetNode): this {
     if (!this._root) return this;
-    this._root.selectInputLead(selected);
+    this._root.selectInputLead(selected, fallback?._root ?? undefined);
     return this;
   }
 
@@ -4266,9 +4267,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     complete?.(confirmed);
   }
 
-  selectInputLead(selected: boolean): void {
+  keyRoute(): RootKeyRoute {
+    return this;
+  }
+
+  selectInputLead(selected: boolean, fallback: WidgetRoot | null = null): void {
     if (!this.#inputScope || this.#stopped) return;
-    this.#inputScope.selectLead(this, selected);
+    this.#inputScope.selectLead(this, selected, fallback?.keyRoute() ?? null);
   }
 
   cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): boolean {

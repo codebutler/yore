@@ -87,6 +87,7 @@ export class DesktopWindowSystem {
   readonly #hideDelays = new WeakMap<Window, Dispose>();
   #activeStack: Window[] = [];
   #selectedInputLead: Window | null = null;
+  #selectedInputFallback: Window | null = null;
   #activationOperation = 0;
   #generation = 0;
   #nextWindowZ: number = WINDOW_Z.windowBase;
@@ -785,6 +786,7 @@ export class DesktopWindowSystem {
     if (this.#selectedInputLead) {
       const selected = this.#selectedInputLead;
       this.#selectedInputLead = null;
+      this.#selectedInputFallback = null;
       try {
         windowSystem(selected).selectInputLead(false);
       } catch (error) {
@@ -1033,22 +1035,28 @@ export class DesktopWindowSystem {
 
   #syncInputLead(win: Window, current: () => boolean): void {
     win = this.inputWindow(win);
-    const lead = windowSystem(win).group()
+    const fallback = windowSystem(win).group()
       ? (this.members(win).find((candidate) => windowSystem(candidate).isGroupLead()) ?? win)
       : win;
     if (!current()) return;
-    if (this.#selectedInputLead === lead) return;
+    const nextFallback = fallback === win ? null : fallback;
+    if (this.#selectedInputLead === win && this.#selectedInputFallback === nextFallback) return;
     const previous = this.#selectedInputLead;
     if (previous) windowSystem(previous).selectInputLead(false);
     if (!current()) return;
-    this.#selectedInputLead = lead;
-    windowSystem(lead).selectInputLead(true);
-    if (!current() && this.#selectedInputLead === lead) this.#selectedInputLead = null;
+    this.#selectedInputLead = win;
+    this.#selectedInputFallback = nextFallback;
+    windowSystem(win).selectInputLead(true, nextFallback ?? undefined);
+    if (!current() && this.#selectedInputLead === win) {
+      this.#selectedInputLead = null;
+      this.#selectedInputFallback = null;
+    }
   }
 
   #clearInputLead(win: Window): void {
     if (this.#selectedInputLead !== win) return;
     this.#selectedInputLead = null;
+    this.#selectedInputFallback = null;
     windowSystem(win).selectInputLead(false);
   }
 

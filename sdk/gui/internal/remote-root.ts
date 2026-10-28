@@ -778,6 +778,10 @@ export class RemoteRoot implements WidgetRoot {
 
   selectInputLead(): void {}
 
+  keyRoute(): null {
+    return null;
+  }
+
   pressAccessKey(): boolean {
     return false;
   }

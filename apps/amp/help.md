@@ -48,8 +48,8 @@ switch to it, Amp loads the engine and its presets, which takes a moment.
 - When a preset changes, its name shows briefly over the picture.
 - It keeps moving while the music is paused or stopped.
 - Shuffle, Lock and the last preset you saw are remembered for next time.
-- A single click on the picture changes visualizer mode and gives the Viz
-  window the keys.
+- If another Amp window has the keys, the first click on the picture gives
+  them to Viz and leaves MilkDrop showing. A later click changes visualizer mode.
 - Double-click the picture to show it full screen. Double-click again, or
   press Escape, to put it back in the panel.
 

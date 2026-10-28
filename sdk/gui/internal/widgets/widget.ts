@@ -58,6 +58,8 @@ type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 /** A click: where it happened (x, y), the widget's bounds, and the modifier keys held. */
 export type PressSample = PressEvent &
   Rect & {
+    /** True when this pointer press made the owning window the key target. */
+    readonly activatedWindow: boolean;
     /** Where the pointer was, in pixels from the left of the window. */
     readonly x: number;
     /** Where the pointer was, in pixels from the top of the window. */
@@ -2972,6 +2974,7 @@ export class Widget extends WidgetNode {
       let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
         ...event,
+        activatedWindow: event.activatedWindow ?? false,
         ...event.bounds,
         x: event.clientX,
         y: event.clientY,
@@ -3008,6 +3011,7 @@ export class Widget extends WidgetNode {
       let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
         ...event,
+        activatedWindow: event.activatedWindow ?? false,
         ...event.bounds,
         x: event.clientX,
         y: event.clientY,

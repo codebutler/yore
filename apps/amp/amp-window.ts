@@ -381,7 +381,7 @@ export function createAmpDriver(
       .noPointer()
       .hidden();
     // Clickable like the picture it covers: while MilkDrop loads its clicks
-    // are the MilkDrop canvas's (focus first, the double-click wait); a panel
+    // are the MilkDrop canvas's (activation first, then the double-click wait); a panel
     // with no canvas (an unavailable MilkDrop) cycles to the next mode.
     const status = new Text("")
       .uiFont()
@@ -395,7 +395,7 @@ export function createAmpDriver(
       .cursor("pointer")
       .hidden()
       .onClick((e) => {
-        if (milkdropPointer) milkdropPointer.press(e.clickCount);
+        if (milkdropPointer) milkdropPointer.press(e.clickCount, e.activatedWindow);
         else cycleVizMode();
       })
       .onDoubleClick(() => milkdropPointer?.doubleClick());
@@ -546,7 +546,10 @@ export function createAmpDriver(
   let lastFrameTime: number | null = null;
   // The live MilkDrop canvas's click handling, which the status line over it
   // (while it loads) shares.
-  let milkdropPointer: { press(clickCount: number): void; doubleClick(): void } | null = null;
+  let milkdropPointer: {
+    press(clickCount: number, activatedWindow: boolean): void;
+    doubleClick(): void;
+  } | null = null;
   // The Viz window is suspended (nobody can see it); parked = that, unless
   // full screen shows the picture anyway.
   let vizSuspended = false;
@@ -576,6 +579,7 @@ export function createAmpDriver(
   // fresh one. A click on it waits DOUBLE_CLICK_MS to learn it is not the
   // first half of a double click, which toggles full screen.
   function createMilkdropCanvas(): Canvas {
+    let activatedOnSingle = false;
     const canvas = new Canvas()
       .grow()
       .minH(0)
@@ -586,14 +590,15 @@ export function createAmpDriver(
     const clicks = createClickArbiter({
       delayMs: DOUBLE_CLICK_MS,
       onSingle: () => {
-        if (!fullScreen) cycleVizMode();
+        if (!fullScreen && !activatedOnSingle) cycleVizMode();
       },
       setTimer: (fn, ms) => scheduler().delay(ms, fn),
     });
     // Full screen, single clicks do nothing.
     const pointer = {
-      press(clickCount: number): void {
+      press(clickCount: number, activatedWindow: boolean): void {
         if (fullScreen) return;
+        if (clickCount === 1) activatedOnSingle = activatedWindow;
         clicks.press(clickCount);
       },
       doubleClick(): void {
@@ -606,7 +611,7 @@ export function createAmpDriver(
       clicks.dispose();
       if (milkdropPointer === pointer) milkdropPointer = null;
     });
-    canvas.onClick((e) => pointer.press(e.clickCount));
+    canvas.onClick((e) => pointer.press(e.clickCount, e.activatedWindow));
     canvas.onDoubleClick(() => pointer.doubleClick());
     // onResize bubbles: only this canvas's own size is the session's.
     canvas.onResize((e) => {

@@ -4203,6 +4203,8 @@ A click: where it happened (x, y), the widget's bounds, and the modifier keys he
 - `clientX` — `clientX as Num`. Where the pointer was, in pixels from the left of the window.
 - `clientY` — `clientY as Num`. Where the pointer was, in pixels from the top of the window.
 - `clickCount` — `clickCount as Num`. How many clicks in a row this one completes (2 for a double-click).
+- `pointerId` — `pointerId as Num or Null`. Physical pointer that began this click; absent for keyboard or assistive presses.
+- `activatedWindow` — `activatedWindow as Bool`. Whether this press selected a different window as the key target.
 - `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown" or Null`. What pointed: "mouse", "pen" or "touch".
 - `bounds` — `bounds as Rect`. The widget's rectangle when it happened.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.

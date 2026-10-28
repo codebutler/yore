@@ -87,7 +87,6 @@ export class DesktopWindowSystem {
   readonly #hideDelays = new WeakMap<Window, Dispose>();
   #activeStack: Window[] = [];
   #selectedInputLead: Window | null = null;
-  #selectedInputFallback: Window | null = null;
   #activationOperation = 0;
   #generation = 0;
   #nextWindowZ: number = WINDOW_Z.windowBase;
@@ -293,6 +292,15 @@ export class DesktopWindowSystem {
       return admitted === win ? windowSystem(win).captureFrameTransition() : null;
     }
     return this.#raiseWindow(win);
+  }
+
+  /** Activate one admitted pointer press and remember whether it changed the
+   * key-receiving member. The renderer later reports the click for this pointer. */
+  activateFromPress(win: Window, pointerId: number): ReturnType<Window["applyFrameState"]> | null {
+    const activated = this.#selectedInputLead !== win;
+    const receipt = this.bringToFront(win);
+    if (receipt?.current()) windowSystem(win).notePointerActivation(pointerId, activated);
+    return receipt;
   }
 
   #raiseWindow(win: Window): ReturnType<Window["applyFrameState"]> | null {
@@ -786,7 +794,6 @@ export class DesktopWindowSystem {
     if (this.#selectedInputLead) {
       const selected = this.#selectedInputLead;
       this.#selectedInputLead = null;
-      this.#selectedInputFallback = null;
       try {
         windowSystem(selected).selectInputLead(false);
       } catch (error) {
@@ -1040,23 +1047,25 @@ export class DesktopWindowSystem {
       : win;
     if (!current()) return;
     const nextFallback = fallback === win ? null : fallback;
-    if (this.#selectedInputLead === win && this.#selectedInputFallback === nextFallback) return;
+    // Reaffirm an already selected root too: its fallback may have retired
+    // and remounted since the last activation.
+    if (this.#selectedInputLead === win) {
+      windowSystem(win).selectInputLead(true, nextFallback ?? undefined);
+      return;
+    }
     const previous = this.#selectedInputLead;
     if (previous) windowSystem(previous).selectInputLead(false);
     if (!current()) return;
     this.#selectedInputLead = win;
-    this.#selectedInputFallback = nextFallback;
     windowSystem(win).selectInputLead(true, nextFallback ?? undefined);
     if (!current() && this.#selectedInputLead === win) {
       this.#selectedInputLead = null;
-      this.#selectedInputFallback = null;
     }
   }
 
   #clearInputLead(win: Window): void {
     if (this.#selectedInputLead !== win) return;
     this.#selectedInputLead = null;
-    this.#selectedInputFallback = null;
     windowSystem(win).selectInputLead(false);
   }
 

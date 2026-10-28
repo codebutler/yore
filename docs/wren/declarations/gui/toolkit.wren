@@ -4086,6 +4086,13 @@ class PressSample(of T as Widget) {
   // How many clicks in a row this one completes (2 for a double-click).
   clickCount as Num
 
+  // Physical pointer that began this click; absent for keyboard or assistive
+  // presses.
+  pointerId as Num or Null
+
+  // Whether this press selected a different window as the key target.
+  activatedWindow as Bool
+
   // What pointed: "mouse", "pen" or "touch".
   pointerType as "mouse" or "touch" or "pen" or "unknown" or Null
 

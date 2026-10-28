@@ -649,6 +649,7 @@ export interface WidgetRoot {
   textProgramValue(id: WidgetId, value: string): void;
   selectInputLead(selected: boolean, fallback?: WidgetRoot): void;
   keyRoute(): RootKeyRoute | null;
+  noteWindowPressActivation(pointerId: number, activated: boolean): void;
   pressAccessKey(key: string): boolean;
   pressWindowAction(action: "default" | "cancel"): boolean;
   /** True when cancellation can run a focus or editor callback. */
@@ -735,6 +736,8 @@ export class WidgetNode {
           updateControlFromRenderer: (changes) => node.updateControlFromRenderer(changes),
           beginContentGeneration: () => node.beginContentGeneration(),
           setInputRouteLead: (selected, fallback) => node.setInputRouteLead(selected, fallback),
+          noteWindowPressActivation: (pointerId, activated) =>
+            node.noteWindowPressActivation(pointerId, activated),
           whenReady: () => node.whenReady(),
           mount: (renderer, target, environment, options) =>
             node.mount(renderer, target, environment, options),
@@ -1843,6 +1846,11 @@ export class WidgetNode {
     return this;
   }
 
+  /** @internal One physical press's accepted window activation. */
+  protected noteWindowPressActivation(pointerId: number, activated: boolean): void {
+    this._root?.noteWindowPressActivation(pointerId, activated);
+  }
+
   /** Run once after attachment, with commands flushing the realized renderer tree.
    * Detached widgets retain pending actions without polling a host clock. */
   protected afterMount(action: () => void): void {
@@ -2531,6 +2539,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #disposeQueueCount = 0;
   #disposeQueueMs = 0;
   #inputScope: InputRoutingScope | null = null;
+  readonly #windowPressActivations = new Map<number, boolean>();
   #buttonOperations = 0;
   #buttonStates = new Map<WidgetId, ButtonBehaviorState>();
   #buttonKeyOperations = new Map<WidgetId, number>();
@@ -4276,6 +4285,11 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.#inputScope.selectLead(this, selected, fallback?.keyRoute() ?? null);
   }
 
+  noteWindowPressActivation(pointerId: number, activated: boolean): void {
+    if (this.#stopped) return;
+    this.#windowPressActivations.set(pointerId, activated);
+  }
+
   cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): boolean {
     const nodes: WidgetNode[] = [];
     const visit = (current: WidgetNode): void => {
@@ -5694,6 +5708,14 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   }
 
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
+    if (event.type === "press") {
+      const activatedWindow =
+        event.pointerId === undefined
+          ? (event.activatedWindow ?? false)
+          : (this.#windowPressActivations.get(event.pointerId) ?? false);
+      if (event.pointerId !== undefined) this.#windowPressActivations.delete(event.pointerId);
+      event = { ...event, activatedWindow };
+    }
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
     if (this.environment) {

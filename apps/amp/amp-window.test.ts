@@ -101,7 +101,7 @@ interface Harness {
   /** Run the scheduler `ms` forward (timers, then one display frame). */
   frame(ms?: number): void;
   /** Press the picture shown (in the panel or full screen) with this click count. */
-  click(clickCount?: number): void;
+  click(clickCount?: number, activatedWindow?: boolean): void;
   /** Press it twice, as a double click. */
   doubleClick(): void;
   /** A key pressed somewhere on the desktop. */
@@ -189,7 +189,7 @@ function harness(
     );
     return live.find((tree) => tree.root.id === root.id);
   };
-  const click = (clickCount = 1): void => {
+  const click = (clickCount = 1, activatedWindow = false): void => {
     const canvas = target();
     recording.renderer.emit(
       {
@@ -199,6 +199,7 @@ function harness(
         clientX: 10,
         clientY: 10,
         clickCount,
+        activatedWindow,
         bounds: { left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 },
         modifiers: { shift: false, alt: false, ctrl: false, meta: false },
       },
@@ -917,6 +918,20 @@ test("a single click on MilkDrop cycles the visualizer", async () => {
   const h = harness(async () => fake.session);
   toMilkdrop(h);
   await settle();
+  h.click();
+  h.frame(DOUBLE_CLICK_MS);
+  expect(h.store.vizMode.get()).toBe("wave");
+});
+
+test("a click that activates the Viz leaves MilkDrop showing", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  h.click(1, true);
+  h.frame(DOUBLE_CLICK_MS);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  expect(fake.disposed).toBe(false);
   h.click();
   h.frame(DOUBLE_CLICK_MS);
   expect(h.store.vizMode.get()).toBe("wave");

@@ -292,6 +292,8 @@ export interface WindowSystem {
   instanceKey(): string | number | null;
   /** Host window/group policy selects which semantic root receives shortcuts. */
   selectInputLead(selected: boolean, fallback?: Window): Window;
+  /** Record whether a pointer press made this window the key target. */
+  notePointerActivation(pointerId: number, activated: boolean): void;
   /** Read the renderer's complete authored geometry without resolving percentages. */
   authoredGeometry(): WindowFrameAuthoredGeometry;
   /** Moves and sizes the frame in frame lengths (percentages of the desktop included). */
@@ -525,6 +527,8 @@ export class Window extends WindowBody {
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         instanceKey: () => w.instanceKey(),
         selectInputLead: (selected, fallback) => w.selectInputLead(selected, fallback),
+        notePointerActivation: (pointerId, activated) =>
+          widgetKernel(w.#frame).noteWindowPressActivation(pointerId, activated),
         authoredGeometry: () => w.authoredGeometry(),
         setFrameGeometry: (geometry) => w.#setFrameGeometry(geometry),
         beginTitleEdit: (edit) => w.beginTitleEdit(edit),

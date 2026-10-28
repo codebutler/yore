@@ -52,6 +52,7 @@ async function bootstrapBrowserUi() {
                 remoteInput.target(sample.x, sample.y, sample.pointerId),
                 sample.type === "down",
                 admission,
+                sample.pointerId,
               ) && remoteInput.pointer(sample),
         wheel: (sample) =>
           router.admitExternalTarget(remoteInput.target(sample.x, sample.y), false, admission) &&

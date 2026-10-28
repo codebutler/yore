@@ -50,6 +50,8 @@ function fakeWindow(options: {
     unsaved: false,
   };
   const selected: boolean[] = [];
+  const fallbacks: Array<Window | undefined> = [];
+  const pressActivations: Array<{ pointerId: number; activated: boolean }> = [];
   const hooks: {
     apply?: (patch: Partial<FrameState>) => void;
     geometry?: () => void;
@@ -85,10 +87,14 @@ function fakeWindow(options: {
       hooks.geometry?.();
       return window;
     },
-    selectInputLead: (value: boolean) => {
+    selectInputLead: (value: boolean, fallback?: Window) => {
       selected.push(value);
+      fallbacks.push(fallback);
       hooks.input?.(value);
       return window;
+    },
+    notePointerActivation: (pointerId: number, activated: boolean) => {
+      pressActivations.push({ pointerId, activated });
     },
     dispose: () => {
       if (lifecycle === "disposed") return;
@@ -100,6 +106,8 @@ function fakeWindow(options: {
     window,
     hooks,
     selected,
+    fallbacks,
+    pressActivations,
     state: () => state,
     zIndex: () => zIndex,
     dispose: () => window.dispose(),
@@ -296,8 +304,39 @@ describe("DesktopWindowSystem", () => {
     expect(unrelated.state().active).toBe(false);
     expect(lead.selected).toEqual([]);
     expect(sibling.selected).toEqual([true]);
+    expect(sibling.fallbacks).toEqual([lead.window]);
     system.dispose();
     scheduler.dispose();
+  });
+
+  test("reselecting a member restores a remounted group lead fallback", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const lead = fakeWindow({ app: "cluster", group: "g", lead: true });
+    const member = fakeWindow({ app: "cluster", group: "g", left: 220 });
+    const registration = system.register(lead.window);
+    system.register(member.window);
+    system.bringToFront(member.window);
+    registration.unregister();
+    system.register(lead.window);
+    system.bringToFront(member.window);
+    expect(member.fallbacks.filter(Boolean)).toEqual([lead.window, lead.window]);
+    system.dispose();
+  });
+
+  test("a pointer press records whether it selected a different input member", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const lead = fakeWindow({ app: "cluster", group: "g", lead: true });
+    const member = fakeWindow({ app: "cluster", group: "g", left: 220 });
+    system.register(lead.window);
+    system.register(member.window);
+    system.bringToFront(lead.window);
+    system.activateFromPress(member.window, 7);
+    system.activateFromPress(member.window, 7);
+    expect(member.pressActivations).toEqual([
+      { pointerId: 7, activated: true },
+      { pointerId: 7, activated: false },
+    ]);
+    system.dispose();
   });
 
   test("a reentrant activation supersedes every remaining write from the older raise", () => {

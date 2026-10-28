@@ -192,3 +192,80 @@ export function samePreview(a: PreviewValues, b: PreviewValues): boolean {
   }
   return true;
 }
+
+/** The fields of a control (and of a form's own spec, and of either's
+ *  mobile overrides) that only place or size it. */
+const GEOMETRY_FIELDS: ReadonlySet<string> = new Set(["x", "y", "width", "height"]);
+
+/** A member that reads a widget's place or size, in Wren code or a formula
+ *  (`panel.width`, `e.height`, `button.getLeft()`, `box.measure()`). */
+const READS_GEOMETRY =
+  /\.\s*(?:x|y|width|height|left|top|getWidth|getHeight|getLeft|getTop|measure\w*|bounds|rect)\b/;
+
+type Fields = Readonly<Record<string, unknown>>;
+
+/** Whether `a` and `b` differ in a field other than the geometry ones
+ *  (compared one level deep: the mobile overrides are their own record). */
+function differsBeyondGeometry(a: Fields, b: Fields): boolean {
+  if (a === b) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (GEOMETRY_FIELDS.has(key) || a[key] === b[key]) continue;
+    if (key === "mobile" && a[key] && b[key]) {
+      if (differsBeyondGeometry(a[key] as Fields, b[key] as Fields)) return true;
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** Every string the preview's boot could read: code, formulas, props. */
+function* projectText(value: unknown): Generator<string> {
+  if (typeof value === "string") yield value;
+  else if (Array.isArray(value)) for (const item of value) yield* projectText(item);
+  else if (value && typeof value === "object")
+    for (const item of Object.values(value)) yield* projectText(item);
+}
+
+/**
+ * Whether going from `before` to `after` can change what the preview reads.
+ * A change that only moves or resizes controls (or the form) cannot, unless
+ * some code or formula reads a geometry member — then any change can. Every
+ * other change, and no `before`, does. Conservative: a false "needed" costs
+ * one boot (~0.5 s); a false "not needed" would show stale values.
+ */
+export function previewNeeded(before: ProjectDoc | null, after: ProjectDoc): boolean {
+  if (before === null) return true;
+  if (before === after) return false;
+  const { forms: formsA, ...restA } = before;
+  const { forms: formsB, ...restB } = after;
+  if (formsA.length !== formsB.length) return true;
+  for (const key of new Set([...Object.keys(restA), ...Object.keys(restB)]))
+    if ((restA as Fields)[key] !== (restB as Fields)[key]) return true;
+  for (let i = 0; i < formsA.length; i++) {
+    const a = formsA[i]!;
+    const b = formsB[i]!;
+    if (a === b) continue;
+    if (a.id !== b.id) return true;
+    const { form: specA, controls: controlsA, ...docA } = a.doc;
+    const { form: specB, controls: controlsB, ...docB } = b.doc;
+    for (const key of new Set([...Object.keys(docA), ...Object.keys(docB)]))
+      if ((docA as Fields)[key] !== (docB as Fields)[key]) return true;
+    if (differsBeyondGeometry(specA as unknown as Fields, specB as unknown as Fields)) return true;
+    if (controlsA.length !== controlsB.length) return true;
+    for (let j = 0; j < controlsA.length; j++)
+      if (
+        differsBeyondGeometry(controlsA[j] as unknown as Fields, controlsB[j] as unknown as Fields)
+      )
+        return true;
+  }
+  // Only geometry moved. It matters only if something reads it.
+  for (const text of projectText([after.forms, after.userControls, after.modules, after.records]))
+    if (READS_GEOMETRY.test(text)) {
+      dbg("geometry edit; a code or formula reads geometry, so it boots");
+      return true;
+    }
+  dbg("geometry-only edit: values kept, no boot");
+  return false;
+}

@@ -1911,6 +1911,29 @@ test("coming back to a Design tab whose preview landed boots nothing", async () 
   s.view.dispose();
 });
 
+test("moving or resizing a bound control keeps its values without booting the preview", async () => {
+  const calls: string[] = [];
+  const s = setup(async (_p, form) => {
+    calls.push(form);
+    return { values: new Map() };
+  });
+  bindOne(s, "Text", "text", "Data.greeting");
+  s.clock.fire();
+  await settle();
+  expect(calls).toEqual(["Form1"]);
+  expect(s.store.editProperty({ key: "left", value: 40, phase: "commit" })).toBeNull();
+  expect(s.store.editProperty({ key: "width", value: 150, phase: "commit" })).toBeNull();
+  s.clock.fire();
+  await settle();
+  expect(calls).toEqual(["Form1"]);
+  // Anything else still asks again.
+  expect(s.store.editProperty({ key: "tooltip", value: "Hi", phase: "commit" })).toBeNull();
+  s.clock.fire();
+  await settle();
+  expect(calls).toEqual(["Form1", "Form1"]);
+  s.view.dispose();
+});
+
 test("disposing the view aborts a preview in flight", async () => {
   let signal: AbortSignal | undefined;
   const s = setup(

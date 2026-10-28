@@ -221,7 +221,12 @@ import {
   type ProjectTab,
 } from "./project-store.ts";
 import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
-import { createLivePreview, samePreview, type LivePreviewOptions } from "./live-preview.ts";
+import {
+  createLivePreview,
+  previewNeeded,
+  samePreview,
+  type LivePreviewOptions,
+} from "./live-preview.ts";
 import { editorWindowTearOff } from "../../sdk/system/windows/toolkit-app.ts";
 import { customizeToolbar } from "../../sdk/system/windows/toolbar.ts";
 import type { RunOutput, RunPause, RunState, WatchValue } from "../../sdk/wren/runtime/runtime.ts";
@@ -1843,9 +1848,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           return;
         }
         if (doc === askedDoc && resolved === askedLibraries && !livePreview.stale()) return;
+        // Moving or resizing a control cannot change what the preview reads
+        // (unless code reads geometry): keep the values, skip the ~0.5 s boot.
+        const needed =
+          resolved !== askedLibraries || livePreview.stale() || previewNeeded(askedDoc, doc);
         askedDoc = doc;
         askedLibraries = resolved;
-        livePreview.request();
+        if (needed) livePreview.request();
       });
     });
     /** A control's props as the design surface paints them (F16 § 5.5): a

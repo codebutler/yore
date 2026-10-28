@@ -124,7 +124,7 @@ test("every mounted window has the Window commands", async () => {
       "ctrl+alt+arrowup",
       "ctrl+alt+r",
       null,
-      "ctrl+alt+w",
+      "ctrl+alt+shift+w",
       "mod+shift+p",
     ]);
     // Nothing has the focus to act on yet.

@@ -215,6 +215,22 @@ commands answer a key before `Window.onKey` and before unlabeled `cx.bindKeys`
 bindings, whether or not anything is focused, so a command and a raw key
 binding must not share a chord.
 
+In a normal browser tab Chromium takes ⌘/Ctrl+N, +T and +W before the page
+receives keydown; a key handler cannot prevent them. The host-level rule in
+`sdk/gui/shortcuts.ts` offers `mod+alt+n/t` while matching keys and building
+hints, without changing a command's declared chords. Non-Mac tabs also offer
+`mod+alt+w`; on Mac, [Apple reserves ⌥⌘W to close all app windows](https://support.apple.com/en-ie/102650),
+so no W alternate is claimed. Standalone, minimal-UI, window-controls-overlay
+and fullscreen displays keep the original hint. These alternates have known
+gaps: Ctrl+Alt+T is commonly configured to launch a GNOME terminal and is [Crosh on ChromeOS](https://www.chromium.org/chromium-os/developer-library/reference/device/crosh/),
+and Ctrl+Alt+letter is a character on AltGr layouts, which `chordMatches`
+correctly leaves to typing. The title palette remains available in every case.
+The Window chord family uses Ctrl+Alt+Shift+W for Close, leaving non-Mac
+Ctrl+Alt+W to an app's `mod+w` browser-tab alternate. No Window command uses
+Ctrl+Alt+N or Ctrl+Alt+T, so those alternates remain unambiguous.
+⌘/Ctrl+R reaches the page: a command handling it must consume keydown to
+prevent reload. Avoid bare Alt+letter as above.
+
 **System commands are the window system's.** The window system registers its
 commands (`window.*`, `edit.*`, `toolbar.*`, `doc.*`) with
 `windowSystem(win).addCommand`, so no content generation takes them away: a
@@ -279,7 +295,7 @@ same view, so it has the same commands and slot, minus `doc.*` and minus
 (Minimize, Maximize/Restore, Roll Up, Tile ▸, Move to Desktop ▸, Close — the
 same list the Maximize button's and the titlebar's right-click menus draw),
 keyed ⌃⌥ (Ctrl+Alt) like the desktop's ⌃⌥←/→: ⌃⌥↓ Minimize, ⌃⌥↑
-Maximize/Restore, ⌃⌥R Roll Up, ⌃⌥⇧←/→/↑/↓ Tile halves, ⌃⌥W Close
+Maximize/Restore, ⌃⌥R Roll Up, ⌃⌥⇧←/→/↑/↓ Tile halves, ⌃⌥⇧W Close
 (`WINDOW_COMMAND_CHORDS`; a submenu child's chord runs it, as Tile's do);
 `toolbar.show`/`toolbar.customize` on a window that declared a toolbar
 (`window.toolbar`, even an empty one — never otherwise, in the palette or the
@@ -288,8 +304,10 @@ titlebar's right-click menu); `edit.undo`, `edit.redo`, `edit.cut`,
 widget, or its nearest ancestor that declares `editOperations`/
 `bindEditOperations`/`onEditCommand`, performs them; a focused field owns its
 own undo/redo; the window is the fallback); and `doc.*` on document windows.
-`Widget.keepFocusOnPress()` makes a control (every toolbar button) not take
-focus when pressed, so Copy from the toolbar acts on the field still focused.
+`Widget.focusOnPress(false)` makes a control (every toolbar button, Calc's
+keys) not take focus when pressed, so Copy from the toolbar acts on the field
+still focused; Tab still reaches it. On Button it is the designer's Focus On
+Press row (`isFocusOnPress()` reads it).
 
 **Edit routing, press focus and local keys.** `editOperations` (and
 `bindEditOperations`/`onEditCommand`) only ROUTES the `edit.*` commands: the

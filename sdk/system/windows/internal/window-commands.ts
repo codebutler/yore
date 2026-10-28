@@ -33,7 +33,8 @@ export const FRAME_MENU_GROUPS: readonly string[] = [WINDOW_COMMAND_GROUP, TOOLB
 
 /** The keys of the Window commands: ⌃⌥ (Ctrl+Alt), like the desktop's own
  *  ⌃⌥←/→ (next and previous desktop). A browser keeps ⌘W/Ctrl+W and ⌘M for
- *  itself, so those can never be ours. */
+ *  itself, so those can never be ours. Shift keeps Close separate from the
+ *  non-Mac browser-tab alternate Ctrl+Alt+W for an app's mod+w. */
 export const WINDOW_COMMAND_CHORDS: Readonly<Record<string, string>> = {
   "window.minimize": "ctrl+alt+arrowdown",
   "window.maximize": "ctrl+alt+arrowup",
@@ -42,7 +43,7 @@ export const WINDOW_COMMAND_CHORDS: Readonly<Record<string, string>> = {
   "window.tile-right": "ctrl+alt+shift+arrowright",
   "window.tile-top": "ctrl+alt+shift+arrowup",
   "window.tile-bottom": "ctrl+alt+shift+arrowdown",
-  "window.close": "ctrl+alt+w",
+  "window.close": "ctrl+alt+shift+w",
 };
 
 /** The tile regions, with their labels and glyphs. One set of labels for

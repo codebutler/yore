@@ -1,4 +1,4 @@
-// keepFocusOnPress(): a pointer press on a control that declares
+// focusOnPress(false): a pointer press on a control that declares
 // `pressFocus: "keep"` requests no focus in shared control policy (the Skia
 // path, whose button and check executors are shared), and the DOM's native
 // peer is told to keep its default focus off.
@@ -27,7 +27,7 @@ const sample = (down: boolean) => ({
 function pressButton(keep: boolean) {
   const renderer = new RecordingRenderer();
   const button = new Button("Copy");
-  if (keep) button.keepFocusOnPress();
+  if (keep) button.focusOnPress(false);
   let presses = 0;
   button.onClick(() => presses++);
   const mounted = button.mount(renderer, "desktop");
@@ -47,10 +47,67 @@ function pressButton(keep: boolean) {
   return { requested, presses, id: button.id };
 }
 
-test("keepFocusOnPress declares pressFocus keep", () => {
-  const button = new Button("Copy").keepFocusOnPress();
+test("focusOnPress(false) declares pressFocus keep, and true takes it back", () => {
+  const button = new Button("Copy").focusOnPress(false);
   expect(widgetKernel(button).state.control.pressFocus).toBe("keep");
+  expect(button.isFocusOnPress()).toBe(false);
   expect(widgetKernel(new Button("Copy")).state.control.pressFocus).toBeUndefined();
+  expect(new Button("Copy").isFocusOnPress()).toBe(true);
+  button.focusOnPress(true);
+  expect(widgetKernel(button).state.control.pressFocus).toBeUndefined();
+  expect(button.isFocusOnPress()).toBe(true);
+});
+
+test("focusOnPress(true) leaves a surface that takes the press focus alone", () => {
+  const surface = new Box().takeFocusOnPress().focusOnPress(true);
+  expect(widgetKernel(surface).state.control.pressFocus).toBe("take");
+  expect(surface.isFocusOnPress()).toBe(true);
+});
+
+// A calculator's keypad: a key the mouse presses is activated, the focus
+// stays on what had it (the window's keys still reach the form), and Tab
+// still reaches the key for a keyboard user.
+test("a key that does not take the focus on press is pressed, and Tab still focuses it", () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const key = new Button("7").focusOnPress(false);
+  let presses = 0;
+  key.onClick(() => presses++);
+  const root = new Box().child(field).child(key);
+  const mounted = root.mount(renderer, "keypad");
+  mounted.selectInputLead(true);
+  const inputs = renderer.mounts[0].inputs;
+  inputs.observeFocus({ id: field.id, focused: true });
+  const pointer = (phase: "down" | "up") => ({
+    type: "button-pointer" as const,
+    id: key.id,
+    operation: 1,
+    phase,
+    inside: true,
+    sample: sample(phase === "down"),
+  });
+  inputs.button(pointer("down"));
+  inputs.button(pointer("up"));
+  expect(presses).toBe(1);
+  expect(renderer.focusRequests).toEqual([]);
+  inputs.key({
+    kind: "down",
+    key: "Tab",
+    code: "Tab",
+    keyCode: 9,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault() {},
+    consume() {},
+  });
+  expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: key.id });
+  mounted.dispose();
 });
 
 test("a pressed button takes the focus by default", () => {
@@ -184,7 +241,7 @@ test("a press on a canvas that declares editing operations requests its focus", 
 
 test("a button inside an editing surface keeps its own press", () => {
   const renderer = new RecordingRenderer();
-  const button = new Button("Go").keepFocusOnPress();
+  const button = new Button("Go").focusOnPress(false);
   const surface = new Box().takeFocusOnPress().editOperations(["copy"]).child(button);
   const mounted = surface.mount(renderer, "edit-surface-button");
   renderer.mounts[0].inputs.event({
@@ -230,5 +287,83 @@ test("a plain button inside an editing surface keeps its own press", () => {
   } as never);
   // The surface asks for nothing; the button's own policy decides its focus.
   expect(renderer.focusRequests.some((request) => request.id === surface.id)).toBe(false);
+  mounted.dispose();
+});
+
+// When another window is activated (a key that keeps the focus was pressed
+// there, or its titlebar), the window left behind gives up the focus it
+// holds; one that holds none asks the renderer for nothing.
+test("releaseInputRouteFocus clears only a focus the root holds", () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const root = new Box().child(field);
+  const mounted = root.mount(renderer, "window");
+  widgetKernel(root).releaseInputRouteFocus();
+  expect(renderer.focusRequests).toEqual([]);
+  renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: true });
+  widgetKernel(root).releaseInputRouteFocus();
+  expect(renderer.focusRequests.map((request) => request.id)).toEqual([null]);
+  mounted.dispose();
+});
+
+// A window that gave up its focus gets it back when it leads again (its
+// titlebar or taskbar button reactivates it), as a window system returns the
+// keys to the control that last had them.
+function releasedField() {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const other = new Input();
+  const root = new Box().child(field).child(other);
+  const mounted = root.mount(renderer, "window");
+  mounted.selectInputLead(true);
+  renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: true });
+  mounted.selectInputLead(false);
+  widgetKernel(root).releaseInputRouteFocus();
+  renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: false });
+  renderer.focusRequests.length = 0;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  return { renderer, field, other, root, mounted, settle };
+}
+
+test("a window that leads again restores the focus it released", async () => {
+  const { renderer, field, mounted, settle } = releasedField();
+  mounted.selectInputLead(true);
+  expect(renderer.focusRequests).toEqual([]);
+  await settle();
+  expect(renderer.focusRequests.map((request) => request.id)).toEqual([field.id]);
+  mounted.dispose();
+});
+
+test("a released widget that is disabled or gone is not restored", async () => {
+  const disabled = releasedField();
+  disabled.field.enabled(false);
+  disabled.mounted.selectInputLead(true);
+  await disabled.settle();
+  expect(disabled.renderer.focusRequests).toEqual([]);
+  disabled.mounted.dispose();
+
+  const gone = releasedField();
+  gone.root.remove(gone.field);
+  gone.mounted.selectInputLead(true);
+  await gone.settle();
+  expect(gone.renderer.focusRequests).toEqual([]);
+  gone.mounted.dispose();
+});
+
+test("a press that focuses another widget in the window wins over the restore", async () => {
+  const { renderer, other, mounted, settle } = releasedField();
+  mounted.selectInputLead(true);
+  renderer.mounts[0].inputs.observeFocus({ id: other.id, focused: true });
+  await settle();
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+test("losing the lead again before the restore cancels it", async () => {
+  const { renderer, mounted, settle } = releasedField();
+  mounted.selectInputLead(true);
+  mounted.selectInputLead(false);
+  await settle();
+  expect(renderer.focusRequests).toEqual([]);
   mounted.dispose();
 });

@@ -14,12 +14,31 @@ const ROWS = [
   "slide.delete-card",
 ] as const;
 
-export function slideContextMenu(window: Window): Menu {
+const TEXT_ROWS = [
+  "edit.undo",
+  "edit.redo",
+  "separator",
+  "edit.cut",
+  "edit.copy",
+  "edit.paste",
+  "edit.select-all",
+] as const;
+
+function commandsMenu(window: Window, rows: readonly string[]): Menu {
   return new Menu().replaceItems(
-    ROWS.flatMap((id) => {
+    rows.flatMap((id) => {
       if (id === "separator") return [new Menu().separator()];
       const command = window.command(id);
       return command ? [command.menuItem()] : [];
     }),
   );
+}
+
+export function slideContextMenu(window: Window): Menu {
+  return commandsMenu(window, ROWS);
+}
+
+/** The active text box's edit actions; the same commands power its palette. */
+export function slideTextContextMenu(window: Window): Menu {
+  return commandsMenu(window, TEXT_ROWS);
 }

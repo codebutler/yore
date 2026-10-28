@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Command } from "../../commands.ts";
+import { setShortcutPlatform } from "../../shortcuts.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
@@ -67,6 +68,32 @@ test("a submenu child's chord runs it", () => {
   expect(ran).toEqual(["left"]);
   expect(response).toMatchObject({ type: "consume" });
   mounted.dispose();
+});
+
+test("browser-tab Close Tab and Close Window have separate keys", () => {
+  setShortcutPlatform("other", true);
+  const { renderer, button, win, mounted } = setup();
+  try {
+    const ran: string[] = [];
+    win.addCommand(
+      new Command("window.close", "Close Window")
+        .shortcut("ctrl+alt+shift+w")
+        .onRun(() => void ran.push("window")),
+    );
+    win.addCommand(
+      new Command("tab.close", "Close Tab").shortcut("mod+w").onRun(() => void ran.push("tab")),
+    );
+    expect(press(renderer, button.id, "w", { ctrl: true, alt: true })).toMatchObject({
+      type: "consume",
+    });
+    expect(press(renderer, button.id, "w", { ctrl: true, alt: true, shift: true })).toMatchObject({
+      type: "consume",
+    });
+    expect(ran).toEqual(["tab", "window"]);
+  } finally {
+    mounted.dispose();
+    setShortcutPlatform("other");
+  }
 });
 
 test("a plain-key chord does not fire while typing", () => {

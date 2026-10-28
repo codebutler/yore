@@ -23,7 +23,6 @@ import { boundFileSystem } from "../../sdk/system/files/internal/files-binding.t
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { reportFileOperation } from "./file-operations.ts";
 import { notify } from "../../sdk/system/notify.ts";
-import { setExternalFileHost } from "../../sdk/gui/internal/external-file-host.ts";
 import { pluginsFoldClaiming, loadPlugin } from "../../sdk/system/files/internal/plugins.js";
 import { sniffMagic } from "../../sdk/system/files/internal/magic.ts";
 import { SNIFF_HEAD_BYTES } from "../../sdk/system/files/internal/magic-core.ts";
@@ -287,19 +286,41 @@ export const OUTSIDE_DROP_FOLDER = "/Home/Desktop";
 export function beginExternalDropImports(): () => Promise<void> {
   if (importSession.closing) importSession = createImportSession();
   const owned = importSession;
-  // Any widget that allows file drops takes files from outside Yore too.
-  setExternalFileHost({
-    import: (files) => owned.import(files, OUTSIDE_DROP_FOLDER).catch(() => []),
-    reportError: (error) =>
-      notify(
-        `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
-      ),
-  });
-  return () => {
-    setExternalFileHost(null);
-    return owned.dispose();
-  };
+  return () => owned.dispose();
 }
+
+/** Files dropped from outside Yore on a widget that takes file drops (not on
+ *  a folder): imported to the Desktop, their paths for the widget. The
+ *  desktop's `externalFiles` host service (shell/desktop-host-services.ts).
+ *  Once the desktop has ended nothing is imported, and that is reported. */
+export function importOutsideDrop(files: readonly ExternalDropFile[]): Promise<string[]> {
+  const session = importSession;
+  if (session.closing) {
+    reportEndedDrop(files.length);
+    return Promise.resolve([]);
+  }
+  // A failed import is reported where it fails (reportFileOperation); the
+  // widget is given no paths.
+  return session.import(files, OUTSIDE_DROP_FOLDER).catch(() => []);
+}
+
+/** A drop that arrived after the desktop ended: said in the console always,
+ *  and as a notification where one can still be shown. */
+function reportEndedDrop(count: number): void {
+  const message = `the desktop has ended: ${count} dropped file${count === 1 ? " was" : "s were"} not imported`;
+  console.warn(`[external-drop] ${message}`);
+  try {
+    reportOutsideDropError(new Error(message));
+  } catch {
+    // No desktop to notify on any more; the console line stands.
+  }
+}
+
+/** The dropped files could not be read at all. */
+export function reportOutsideDropError(error: unknown): void {
+  notify(`Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`);
+}
+
 export function importDropFilesInto(files: File[], destFolder: string): Promise<string[]> {
   return importSession.import(files, destFolder);
 }

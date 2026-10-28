@@ -36,10 +36,7 @@ import { Style } from "../style.ts";
 import { computed, effect, signal } from "../../../std/signal.ts";
 import { Color, normalizeHex, type ColorMode, type ColorToken } from "../../../std/color.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import {
-  readPersistentValue,
-  writePersistentValue,
-} from "../../../platform/renderer/persistent-storage.ts";
+import { widgetStateIn, type WidgetStateStore } from "../host-services.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Checkbox } from "./checkbox.ts";
@@ -165,10 +162,15 @@ export function resolveColorHex(color: Color, environment: UiEnvironment): strin
   return `#${byte(red)}${byte(green)}${byte(blue)}`;
 }
 
-/** The most recently committed custom colours, newest first. Theme colours
- *  are never recents — the Theme row already offers every one. */
-export function recentColors(): readonly Color[] {
-  const raw = readPersistentValue(RECENTS_KEY);
+/** The most recently committed custom colours, newest first, as the colour
+ *  pickers of this UI environment keep them. Theme colours are never
+ *  recents — the Theme row already offers every one. */
+export function recentColors(environment: UiEnvironment): readonly Color[] {
+  return readRecents(widgetStateIn(environment.hostServices, "recentColors"));
+}
+
+function readRecents(store: WidgetStateStore | null): readonly Color[] {
+  const raw = store?.read(RECENTS_KEY);
   if (!raw) return [];
   const out: Color[] = [];
   for (const part of raw.split(",")) {
@@ -179,13 +181,13 @@ export function recentColors(): readonly Color[] {
   return out;
 }
 
-function rememberColor(value: Color): void {
-  if (value.isTheme) return;
-  const next = [value, ...recentColors().filter((item) => !item.equals(value))].slice(
+function rememberColor(store: WidgetStateStore | null, value: Color): void {
+  if (value.isTheme || !store) return;
+  const next = [value, ...readRecents(store).filter((item) => !item.equals(value))].slice(
     0,
     RECENTS_LIMIT,
   );
-  writePersistentValue(RECENTS_KEY, next.join(","));
+  store.write(RECENTS_KEY, next.join(","));
 }
 
 /** One navigable run of swatches. The panel keeps a flat entry list plus these
@@ -316,16 +318,26 @@ export class ColorPickerPanel extends Widget {
       ),
     );
 
-    const recents = recentColors();
-    if (recents.length) {
-      this.child(this.#caption("Recent"));
-      this.child(
+    // Recents are kept where the panel is: the environment it was given,
+    // else the one it is shown in.
+    const recentRow = new Box().flexCol().gap(5).hidden();
+    this.child(recentRow);
+    const fillRecents = (store: WidgetStateStore | null) => {
+      const recents = readRecents(store);
+      if (!recents.length) return;
+      recentRow.children([
+        this.#caption("Recent"),
         this.#grid(
           recents.map((color) => ({ color, label: color.toString() })),
           PALETTE_COLUMNS,
         ),
-      );
-    }
+      ]);
+      recentRow.hidden(false);
+    };
+    if (options.environment)
+      fillRecents(widgetStateIn(options.environment.hostServices, "ColorPickerPanel"));
+    else
+      this.whenHostServices((services) => fillRecents(widgetStateIn(services, "ColorPickerPanel")));
 
     if (!this.#fixed) {
       const opacity = widgetKernel(
@@ -637,7 +649,7 @@ export class ColorPickerPanel extends Widget {
     if (phase === "commit") {
       if (this.#settled) return;
       this.#settled = true;
-      rememberColor(value);
+      rememberColor(this.#store(), value);
     }
     this.#onChange?.({ value, phase });
   }
@@ -703,6 +715,13 @@ export class ColorPickerPanel extends Widget {
       grid.child(this.#swatch(entry, start + offset));
     });
     return grid;
+  }
+
+  /** Where recents are kept: where the panel is shown, else the environment
+   *  it was built for. */
+  #store(): WidgetStateStore | null {
+    const services = this.hostServices ?? this.#environment?.hostServices ?? null;
+    return widgetStateIn(services, "ColorPickerPanel");
   }
 
   /** Whether a swatch is the one the value (or, split, the active half) holds. */

@@ -8,10 +8,7 @@ import {
   getSortedRowModel,
 } from "../../../vendor/tanstack-table/tanstack-table.mjs";
 import type { ColumnDef, Table, TableState, Updater } from "@tanstack/table-core";
-import {
-  readPersistentValue,
-  writePersistentValue,
-} from "../../platform/renderer/persistent-storage.ts";
+import type { WidgetStateStore } from "./host-services.ts";
 
 export interface TableGridModelColumn<T> {
   readonly id: string;
@@ -66,18 +63,18 @@ interface PersistSnapshot {
   columnOrder?: TableState["columnOrder"];
 }
 
-function readPersist(key: string): PersistSnapshot | null {
+function readPersist(store: WidgetStateStore, key: string): PersistSnapshot | null {
   try {
-    const raw = readPersistentValue(PERSIST_PREFIX + key);
+    const raw = store.read(PERSIST_PREFIX + key);
     return raw ? (JSON.parse(raw) as PersistSnapshot) : null;
   } catch {
     return null;
   }
 }
 
-function writePersist(key: string, snapshot: PersistSnapshot): void {
+function writePersist(store: WidgetStateStore, key: string, snapshot: PersistSnapshot): void {
   try {
-    writePersistentValue(PERSIST_PREFIX + key, JSON.stringify(snapshot));
+    store.write(PERSIST_PREFIX + key, JSON.stringify(snapshot));
   } catch {
     // Persistence is best-effort when storage is unavailable or full.
   }
@@ -91,7 +88,12 @@ export class TableGridModel<T> {
   #persistKey: string | null = null;
   #persistLoaded = false;
 
-  constructor(private readonly onChange: () => void) {}
+  /** `store` answers where the table keeps its state now (its widget's
+   *  environment's), or null while it has none. */
+  constructor(
+    private readonly onChange: () => void,
+    private readonly store: () => WidgetStateStore | null = () => null,
+  ) {}
 
   setColumns(columns: readonly TableGridModelColumn<T>[]): void {
     this.#columns = columns;
@@ -106,7 +108,15 @@ export class TableGridModel<T> {
   setPersist(key: string): void {
     this.#persistKey = key;
     this.#persistLoaded = false;
-    this.#loadPersist();
+    this.#loadPersist(this.store());
+    this.#rebuild();
+  }
+
+  /** The table has a store now (it was shown): read what it keeps there, if
+   *  it has not read it yet. */
+  restore(store: WidgetStateStore | null): void {
+    if (!store || !this.#persistKey || this.#persistLoaded) return;
+    this.#loadPersist(store);
     this.#rebuild();
   }
 
@@ -189,9 +199,10 @@ export class TableGridModel<T> {
     return width;
   }
 
-  #loadPersist(): void {
-    if (!this.#persistKey || this.#persistLoaded) return;
-    const stored = readPersist(this.#persistKey);
+  /** Read the kept state once, from the first store there is. */
+  #loadPersist(store: WidgetStateStore | null): void {
+    if (!this.#persistKey || this.#persistLoaded || !store) return;
+    const stored = readPersist(store, this.#persistKey);
     if (stored) {
       if (Array.isArray(stored.sorting)) this.#state.sorting = stored.sorting;
       if (stored.columnSizing && typeof stored.columnSizing === "object") {
@@ -203,8 +214,9 @@ export class TableGridModel<T> {
   }
 
   #savePersist(): void {
-    if (!this.#persistKey) return;
-    writePersist(this.#persistKey, {
+    const store = this.store();
+    if (!this.#persistKey || !store) return;
+    writePersist(store, this.#persistKey, {
       sorting: this.#state.sorting,
       columnSizing: this.#state.columnSizing,
       columnOrder: this.#state.columnOrder,
@@ -218,7 +230,7 @@ export class TableGridModel<T> {
   }
 
   #rebuild(): void {
-    this.#loadPersist();
+    this.#loadPersist(this.store());
     if (this.#columns.length === 0) {
       this.#table = null;
       this.onChange();

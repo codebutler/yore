@@ -1,8 +1,8 @@
 // A controller over an engine session: the surface composes a Canvas (plus
 // any layers the session asks for) and a boot-status overlay, and starts the
-// session the composition root registered for its identity
-// (sdk/gui/internal/engine-sessions.ts, wired in shell/engines.ts). The engine
-// draws on that Canvas, so it runs on every renderer and host.
+// session its host offers for its identity (the `sessions` host service of the
+// environment it is mounted in; the desktop's are shell/engines.ts). The
+// engine draws on that Canvas, so it runs on every renderer and host.
 
 import type {
   EngineSurfaceKind,
@@ -10,11 +10,7 @@ import type {
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
 } from "../../../platform/renderer/types.ts";
-import {
-  engineSessionFactory,
-  type EngineSession,
-  type EngineSessionFactory,
-} from "../engine-sessions.ts";
+import type { EngineSession, EngineSessionFactory } from "../engine-sessions.ts";
 import { Canvas } from "./canvas.ts";
 import { Box } from "./box.ts";
 import { Widget } from "./widget.ts";
@@ -241,29 +237,35 @@ export class EngineSurface extends Widget {
    * ```
    */
   load(options: EngineSurfaceLoad): this {
-    if (this.lifecycle === "mounted") this.#loaded.set(true);
-    const factory = engineSessionFactory(this.#kind);
+    if (this.lifecycle !== "mounted") return this;
+    this.#loaded.set(true);
+    if (this.#session) {
+      this.#session.load?.(options);
+      return this;
+    }
+    if (this.#stage) {
+      this.#pendingLoad = options;
+      return this;
+    }
+    // A session is its host's (a window, a worker, a fetch): only a surface
+    // on a host starts one. A headless mount (a design-time preview's
+    // recording renderer) has none. The request is kept for a reload.
+    const services = this.hostServices;
+    if (!services) {
+      this.#lastLoad = options;
+      this.#status("Error: an engine needs a desktop to run in");
+      return this;
+    }
+    const factory = services.sessions?.engine(this.#kind) ?? null;
     if (!factory) {
-      // Reload tries again, in case the engine is registered by then.
+      // Reload tries again, in case the host offers the engine by then.
       this.#lastLoad = options;
       const message = `Error: no engine named "${this.#kind}"`;
       this.#showOverlay(message);
       this.#status(message);
       return this;
     }
-    if (this.lifecycle !== "mounted") return this;
-    // A session is the desktop's (a window, a worker, a fetch): only a surface
-    // in a UI environment starts one. A headless mount (a design-time preview's
-    // recording renderer) has none, and the page-global factory must not be
-    // reached from it. The request is kept for a reload once it is hosted.
-    if (!this.environment) {
-      this.#lastLoad = options;
-      this.#status("Error: an engine needs a desktop to run in");
-      return this;
-    }
-    if (this.#session) this.#session.load?.(options);
-    else if (this.#stage) this.#pendingLoad = options;
-    else this.#startSession(factory, options);
+    this.#startSession(factory, options);
     return this;
   }
 

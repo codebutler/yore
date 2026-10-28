@@ -28,6 +28,7 @@ import {
   type WorkerMessage,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import { RemoteRoot } from "../../../../gui/internal/remote-root.ts";
+import type { UiHostServices } from "../../../../gui/internal/host-services.ts";
 import { Window } from "../../../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import {
@@ -172,6 +173,9 @@ interface RemoteWindow {
 
 const windows = new Map<WindowRef, RemoteWindow>();
 let frontmost: WindowRef | null = null;
+/** What this worker's windows give their widgets (`bindSeams` builds it):
+ *  widget state over the mirrored storage map, and nothing else yet. */
+let hostServices: UiHostServices = Object.freeze({});
 
 function remoteWindowContext(appId: string): AppWindowContext {
   const byWindow = (win: Window): RemoteWindow => {
@@ -208,6 +212,7 @@ function remoteWindowContext(appId: string): AppWindowContext {
       });
       const root = new RemoteRoot(win, {
         window: reply.ref,
+        hostServices,
         post,
         mirror: reply.mirror,
         measure: (command) => {
@@ -323,12 +328,25 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
     entries: (prefix) =>
       [...store].filter(([key]) => prefix === undefined || key.startsWith(prefix)),
   });
+  const mirrored = memory(local, true);
   bindStorageHost({
-    local: memory(local, true),
+    local: mirrored,
     session: memory(new Map(), false),
     onLocalChange: () => {
       throw unavailable("storage.onLocalChange");
     },
+  });
+  // Widgets keep their state (a split's width, a dock's arrangement) in the
+  // same mirrored map, under the keys they use on the desktop. Windows,
+  // files, floating panels and engines are not offered in a worker yet.
+  hostServices = Object.freeze({
+    widgetState: Object.freeze({
+      read: (key: string) => mirrored.get(key),
+      write: (key: string, value: string | null) => {
+        if (value === null) mirrored.delete(key);
+        else mirrored.set(key, value);
+      },
+    }),
   });
   // The bus would be a private Map here that crosses to nothing.
   markBusUnavailable(unavailable("the system bus").message);

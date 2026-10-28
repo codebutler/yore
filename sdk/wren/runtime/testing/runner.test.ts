@@ -13,16 +13,23 @@ import {
 import { addControl, setCode } from "../form-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { currentTest, setTestingHost, testingHost } from "../../../system/testing/internal/host.ts";
-import { setWindowPresenter, windowPresenter } from "../../../gui/internal/window-presenter.ts";
 import { runTests } from "./runner.ts";
 import { createFakes } from "./fakes.ts";
 import { createTestVM, tick } from "../../test-vm.ts";
 import type { TestResult } from "./protocol.ts";
 import type { SnapshotStore } from "./snapshots.ts";
 import type { RunPause } from "../runtime.ts";
-import type { WrenDebugAction } from "../../types.ts";
+import type { WrenDebugAction, WrenVM } from "../../types.ts";
 import { createRasterizer } from "../../../platform/drawing/raster.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
+import { GENERATED_BINDINGS } from "../../generated/host.ts";
+import { installSpiedDesktop } from "./spied-desktop.ts";
+import { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { signal } from "../../../std/signal.ts";
+import { DocumentLayout } from "../../../gui/internal/widgets/document-layout.ts";
+import type { DocumentLayoutTab } from "../../../gui/internal/widgets/document-tab-row.ts";
+import { Text } from "../../../gui/internal/widgets/text.ts";
+import { Window } from "../../../gui/internal/widgets/window.ts";
 
 function withScore() {
   const { project, id } = addModule(blankProject());
@@ -837,21 +844,16 @@ Testie.test("Open") {|it|
     expect(results[1]!.failure!.message).toContain("no form Nope");
   }, 20000);
 
-  test("stop() during TestRun.start() ends the booting program; the page presenter is back", async () => {
-    const page = { present() {} };
-    const before = windowPresenter();
-    const undo = setWindowPresenter(page);
-    try {
-      let handle: ReturnType<typeof runTests> | null = null;
-      let installedAtStop: boolean | null = null;
-      const results: TestResult[] = [];
-      handle = runTests({
-        project: sample("tic-tac-toe.wrench"),
-        files: [
-          {
-            id: "t",
-            name: "T",
-            code: `import "wren-testie/testie" for Testie
+  test("stop() during TestRun.start() ends the booting program; the next run boots cleanly", async () => {
+    let handle: ReturnType<typeof runTests> | null = null;
+    const results: TestResult[] = [];
+    handle = runTests({
+      project: sample("tic-tac-toe.wrench"),
+      files: [
+        {
+          id: "t",
+          name: "T",
+          code: `import "wren-testie/testie" for Testie
 import "system/testing" for TestRun
 Testie.test("Stop") {|it|
   it.test("boots") {
@@ -861,55 +863,41 @@ Testie.test("Stop") {|it|
   }
 }
 `,
-          },
-        ],
-        methods: {
-          // Stop as soon as the program's host has put its presenter in
-          // place: while it boots (or, on a fast host, once it runs and the
-          // test is parked).
-          arm: () => {
-            const poll = setInterval(() => {
-              if (windowPresenter() === page) return;
-              clearInterval(poll);
-              installedAtStop = true;
-              handle!.stop();
-            }, 1);
-            return null;
-          },
-          park: () => new Promise(() => {}),
         },
-        onResult: (r) => results.push(r),
-      });
-      await handle.done;
-      expect(results).toEqual([]);
-      expect(installedAtStop).toBe(true);
-      // The next run's program boots and ends cleanly on the same page.
-      const { results: next } = await (async () => {
-        const out: TestResult[] = [];
-        await runTests({
-          project: sample("tic-tac-toe.wrench"),
-          files: [
-            {
-              id: "u",
-              name: "U",
-              code: `import "wren-testie/testie" for Testie, Expect
+      ],
+      methods: {
+        // Stop just after TestRun.start() is asked: while the program
+        // boots (or, on a fast host, once it runs and the test is parked).
+        arm: () => {
+          setTimeout(() => handle!.stop(), 1);
+          return null;
+        },
+        park: () => new Promise(() => {}),
+      },
+      onResult: (r) => results.push(r),
+    });
+    await handle.done;
+    expect(results).toEqual([]);
+    // The next run's program boots and ends cleanly on the same page.
+    const { results: next } = await (async () => {
+      const out: TestResult[] = [];
+      await runTests({
+        project: sample("tic-tac-toe.wrench"),
+        files: [
+          {
+            id: "u",
+            name: "U",
+            code: `import "wren-testie/testie" for Testie, Expect
 import "system/testing" for TestRun
 Testie.test("Next") {|it| it.test("boots") { Expect.value(TestRun.start().name).toEqual("Match") } }
 `,
-            },
-          ],
-          onResult: (r) => out.push(r),
-        }).done;
-        return { results: out };
-      })();
-      expect(next.map((r) => r.status)).toEqual(["pass"]);
-      // Give the stopped boot's teardown its turn, then check the page.
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(windowPresenter()).toBe(page);
-    } finally {
-      undo();
-      if (before) setWindowPresenter(before);
-    }
+          },
+        ],
+        onResult: (r) => out.push(r),
+      }).done;
+      return { results: out };
+    })();
+    expect(next.map((r) => r.status)).toEqual(["pass"]);
   }, 20000);
 
   test("afterEach after a failure still sees the test's fakes; the next test starts clean", async () => {
@@ -2055,7 +2043,7 @@ Testie.test("Net") {|it|
   it.should("refuse FakeNet to the program under test") {
     var form = TestRun.start()
     form.click("cheat")
-    Expect.value(form["said"].text).toEqual("NO_TEST: TestRun and Fake work only inside a running test.")
+    Expect.value(form["said"].text).toEqual("FakeNet.chat is not available in a test run")
   }
   it.should("start the next test with an empty network") {
     Expect.value(FakeNet.rooms.sent).toEqual([])
@@ -3121,5 +3109,417 @@ Testie.test("A") {|it|
     expect(results.map((r) => r.status)).toEqual(["fail"]);
     expect(results[0]!.failure!.message).toContain("quoted");
     expect(problems).toEqual([]);
+  }, 30000);
+});
+
+// The Tests panel's sandbox (`refuseUnfaked: "desktop"`, sdk/wren/stdlib.ts):
+// a test, or the program under test, reaches no desktop service the fakes do
+// not stand in for. The real adapters are spied on, so "refused" also means
+// "never called".
+describe("the Tests panel is sandboxed", () => {
+  function spyOnReal(service: string, member: string) {
+    const binding = GENERATED_BINDINGS.find((b) => b.desc.name === service)!;
+    // A value's module functions are its `statics`.
+    const whole = binding.impl as Record<string, unknown>;
+    const impl = (member in whole ? whole : whole.statics) as Record<
+      string,
+      (...a: unknown[]) => unknown
+    >;
+    const original = impl[member]!;
+    const calls: unknown[][] = [];
+    impl[member] = (...a: unknown[]) => {
+      calls.push(a);
+      return undefined;
+    };
+    return { calls, restore: () => void (impl[member] = original) };
+  }
+  const programCalling = (imports: string, body: string) =>
+    setModuleCode(
+      codeOnlyProject(),
+      "m_main",
+      `${imports}\nclass Main {\n  static run() {\n    ${body}\n  }\n}\n`,
+    );
+  const STARTS = String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Main") {|it| it.should("start") { TestRun.start() } }
+`;
+
+  test("a program changing the accent fails the test; the real adapter is never called", async () => {
+    const spy = spyOnReal("Appearance", "setAccent");
+    try {
+      const results = await runWren(
+        programCalling('import "system/appearance" for Appearance', 'Appearance.setAccent("blue")'),
+        STARTS,
+      );
+      expect(results.map((r) => r.status)).toEqual(["fail"]);
+      expect(results[0]!.failure?.message).toContain(
+        "Appearance.setAccent is not available in a test run",
+      );
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  }, 20000);
+
+  test("the test itself is sandboxed too", async () => {
+    const spy = spyOnReal("Appearance", "setAccent");
+    try {
+      const results = await runWren(
+        codeOnlyProject(),
+        String.raw`import "wren-testie/testie" for Testie
+import "system/appearance" for Appearance
+Testie.test("T") {|it| it.should("not reach the desktop") { Appearance.setAccent("blue") } }
+`,
+      );
+      expect(results[0]!.failure?.message).toContain(
+        "Appearance.setAccent is not available in a test run",
+      );
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  }, 20000);
+
+  test("a program writing Nostr settings is refused", async () => {
+    const spy = spyOnReal("Nostr", "setUserRelays");
+    try {
+      const results = await runWren(
+        programCalling(
+          'import "system/nostr" for Nostr',
+          'Nostr.setUserRelays(["wss://x.example"])',
+        ),
+        STARTS,
+      );
+      expect(results[0]!.failure?.message).toContain(
+        "Nostr.setUserRelays is not available in a test run",
+      );
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  }, 20000);
+
+  test("preferences, tray and notifications are private stand-ins, the real ones never called", async () => {
+    const spies = [
+      spyOnReal("Prefs", "set"),
+      spyOnReal("Tray", "add"),
+      spyOnReal("Notify", "show"),
+    ];
+    try {
+      const results = await runWren(
+        programCalling(
+          [
+            'import "system/prefs" for Prefs',
+            'import "system/tray" for Tray',
+            'import "system/notify" for Notify',
+            'import "system/program" for Program',
+          ].join("\n"),
+          [
+            'Prefs.set("demo", "best", 42)',
+            'Tray.add({"id": "t"})',
+            'Notify.show("hello")',
+            'if (Prefs.get("demo", "best") != 42 || !Tray.has("t")) Fiber.abort("not private: %(Program.title())")',
+          ].join("\n    "),
+        ),
+        String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Main") {|it|
+  it.should("find its own values") { TestRun.start() }
+  it.should("start with them empty") {
+    Expect.value(TestRun.terminal.output).toEqual("")
+  }
+}
+`,
+      );
+      expect(results[0]!.failure?.message).toContain("showed no window");
+      expect(spies.map((spy) => spy.calls)).toEqual([[], [], []]);
+    } finally {
+      for (const spy of spies) spy.restore();
+    }
+  }, 20000);
+
+  test("a program's own handle works, installing a disc is refused", async () => {
+    const spy = spyOnReal("Program", "disc");
+    try {
+      const ok = await runWren(
+        programCalling(
+          'import "system/program" for Program\nimport "gui/toolkit" for Window',
+          "Window.new().title(Program.title()).show()",
+        ),
+        STARTS,
+      );
+      expect(ok.map((r) => r.status)).toEqual(["pass"]);
+      const refused = await runWren(
+        programCalling('import "system/program" for Program', 'Program.disc("sample")'),
+        STARTS,
+      );
+      expect(refused[0]!.failure?.message).toContain("Program.disc is not available in a test run");
+      expect(spy.calls).toEqual([]);
+    } finally {
+      spy.restore();
+    }
+  }, 20000);
+
+  test("a code-built window, toolkit widgets and the fake Printer still work", async () => {
+    const project = programCalling(
+      [
+        'import "gui/toolkit" for Window, Box, Text, Button',
+        'import "gui/printer" for Printer, PrintDocument',
+        'import "gui/styled-text" for StyledText',
+        'import "std/color" for Color',
+      ].join("\n"),
+      [
+        "var doc = PrintDocument.new()",
+        'doc.line("Invoice")',
+        "Printer.print(doc)",
+        'Window.new().title("Sandboxed").setBodySize(200, 80).children([Text.new("hi"), Box.new().children([Button.new("OK")])]).show()',
+      ].join("\n    "),
+    );
+    const results = await runWren(
+      project,
+      String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Main") {|it|
+  it.should("build UI and print through the fake") {
+    var form = TestRun.start()
+    Expect.value(form.shown).toBe(true)
+    Expect.value(Fake.printer.pages).toBe(1)
+    Expect.value(Fake.printer.text).toEqual("Invoice")
+  }
+}
+`,
+    );
+    expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  }, 20000);
+});
+
+// The reviewer's probes (tests-sandbox review): a test run's widgets reach
+// windows, floating panels, widget state and files through the UI
+// environment they are shown in, which is the run's own — never the page's
+// desktop. A spied desktop is installed throughout: nothing may reach it.
+describe("a test run has its own UI environment", () => {
+  const PROBES = String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Fake
+import "gui/toolkit" for Window, Box, SplitView
+import "gui/pictures" for Image
+import "gui/tools" for DockLayout
+Testie.test("Sandbox") {|it|
+  it.should("show a window") {
+    Window.new().title("X").show()
+  }
+  it.should("not float a panel") {
+    var dock = DockLayout.new().panel({"id": "a", "title": "A", "content": Box.new()}).center(Box.new()).floating()
+    Window.new().title("D").children([dock]).show()
+    dock.float("a")
+    Expect.value(dock.isFloating("a")).toBe(false)
+  }
+  it.should("keep widget state to itself") {
+    var split = SplitView.new(Box.new(), Box.new(), {"persistKey": "probe", "persistShown": true})
+    Window.new().title("S").children([split]).show()
+    split.showA(false)
+    Expect.value(split.storedShown("a")).toBe(false)
+  }
+  it.should("read the fake's files") {
+    Fake.files.write("/Home/Documents/x.txt", "hi")
+    var image = Image.new().file("/Home/Documents/x.txt")
+    Window.new().title("I").children([image]).show()
+    Expect.value(image.getSource()).toEqual("data:text/plain;base64,aGk=")
+  }
+}
+`;
+
+  test("a test's windows, floats, widget state and files never reach the desktop", async () => {
+    const desktop = installSpiedDesktop();
+    try {
+      const results = await runWren(codeOnlyProject(), PROBES);
+      expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+        ["show a window", "pass", undefined],
+        ["not float a panel", "pass", undefined],
+        ["keep widget state to itself", "pass", undefined],
+        ["read the fake's files", "pass", undefined],
+      ]);
+      expect(desktop.touched()).toEqual([]);
+    } finally {
+      desktop.dispose();
+    }
+  }, 30000);
+
+  test("the program under test's windows, floats, widget state and files never reach the desktop", async () => {
+    const desktop = installSpiedDesktop();
+    try {
+      const program = setModuleCode(
+        codeOnlyProject(),
+        "m_main",
+        String.raw`import "gui/toolkit" for Window, Box, SplitView
+import "gui/pictures" for Image
+import "gui/tools" for DockLayout
+class Main {
+  static run() {
+    var dock = DockLayout.new().panel({"id": "a", "title": "A", "content": Box.new()}).center(Box.new()).floating()
+    var split = SplitView.new(Box.new(), Box.new(), {"persistKey": "probe", "persistShown": true})
+    __image = Image.new().file("/Home/Documents/x.txt")
+    Window.new().title("Main").children([dock, split, __image]).show()
+    dock.float("a")
+    split.showA(false)
+    System.print("floating %(dock.isFloating("a")) stored %(split.storedShown("a"))")
+  }
+}
+`,
+      );
+      const output: string[] = [];
+      const results = await runWren(
+        program,
+        String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Main") {|it|
+  it.should("stay in its sandbox") {
+    Fake.files.write("/Home/Documents/x.txt", "hi")
+    TestRun.start()
+  }
+}
+`,
+        { onOutput: (text) => output.push(text) },
+      );
+      expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+      expect(output.join("")).toContain("floating false stored false");
+      expect(desktop.touched()).toEqual([]);
+    } finally {
+      desktop.dispose();
+    }
+  }, 30000);
+
+  test("a test's document layouts never take a desktop layout's live pane, during the run or after", async () => {
+    const desktop = installSpiedDesktop();
+    try {
+      // The desktop shows a document whose pane holds something private.
+      const tabs = signal<readonly DocumentLayoutTab[]>([{ id: "f_1", title: "Secret" }]);
+      const secret = new Text("SECRET");
+      const held = new DocumentLayout({ key: "wrench-docs" }).bindTabs(tabs);
+      held.onPaneNeeded((id) => held.paneContent(id, secret));
+      desktop.environment.mount(new Window({ frame: { name: "Docs" } }).child(held));
+      desktop.scheduler.flush();
+      expect(held.paneFor("f_1")).toBe(secret);
+      const results = await runWren(
+        codeOnlyProject(),
+        String.raw`import "wren-testie/testie" for Testie, Expect
+import "gui/toolkit" for Window
+import "gui/tools" for DocumentLayout
+var Trap = DocumentLayout.new({"key": "wrench-docs"}).tabs([{"id": "f_1", "title": "x"}])
+Testie.test("T") {|it|
+  it.should("not get the pane, shown") {
+    var shown = DocumentLayout.new({"key": "wrench-docs"}).tabs([{"id": "f_1", "title": "x"}])
+    Window.new().title("W").children([shown]).show()
+    Expect.value(shown.paneFor("f_1")).toEqual(null)
+  }
+  it.should("not get the pane when the desktop lets it go") {
+    var trap = DocumentLayout.new({"key": "wrench-docs"}).tabs([{"id": "f_1", "title": "x"}])
+    Host.call("drop", "")
+    Expect.value(trap.paneFor("f_1")).toEqual(null)
+    Expect.value(Trap.paneFor("f_1")).toEqual(null)
+  }
+}
+`,
+        {
+          methods: {
+            // The desktop closes the document while the test runs.
+            drop: async () => {
+              tabs.set([]);
+              await Promise.resolve();
+              await Promise.resolve();
+              return "null";
+            },
+          },
+        },
+      );
+      expect(results.map((r) => [r.status, r.failure?.message])).toEqual([
+        ["pass", undefined],
+        ["pass", undefined],
+      ]);
+      // Nobody in the run took it: the desktop disposed it.
+      expect(secret.lifecycle).toBe("disposed");
+      expect(secret.parent).toBeNull();
+      expect(desktop.touched()).toEqual([]);
+    } finally {
+      desktop.dispose();
+    }
+  }, 30000);
+
+  test("a sandbox whose teardown fails costs nothing: every test still reports", async () => {
+    const dispose = UiEnvironment.prototype.dispose;
+    let failed = 0;
+    UiEnvironment.prototype.dispose = function (this: UiEnvironment) {
+      dispose.call(this);
+      failed++;
+      throw new AggregateError([new Error("boom")], "UI environment teardown failed");
+    };
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const program = setModuleCode(
+        codeOnlyProject(),
+        "m_main",
+        `import "gui/toolkit" for Window\nclass Main {\n  static run() { Window.new().title("P").show() }\n}\n`,
+      );
+      const vms: WrenVM[] = [];
+      const results = await runWren(
+        program,
+        String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+import "gui/toolkit" for Window
+Testie.test("T") {|it|
+  it.should("one") { Window.new().title("A").show() }
+  it.should("two") {
+    Window.new().title("B").show()
+    TestRun.start()
+  }
+}
+`,
+        { onVM: (vm) => vms.push(vm) },
+      );
+      expect(results.map((r) => [r.path.at(-1), r.status])).toEqual([
+        ["one", "pass"],
+        ["two", "pass"],
+      ]);
+      expect(failed).toBeGreaterThan(0);
+      // The test VM ended all the same (its file's sandbox failed too).
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(vms).toHaveLength(1);
+      await expect(vms[0]!.interpret('System.print("alive")')).rejects.toThrow();
+    } finally {
+      UiEnvironment.prototype.dispose = dispose;
+      console.warn = warn;
+    }
+  }, 30000);
+
+  test("floating surfaces, quick open and colour recents from a test open on its own environment", async () => {
+    const desktop = installSpiedDesktop();
+    const mounts = desktop.renderer.mounts.length;
+    try {
+      const results = await runWren(
+        codeOnlyProject(),
+        String.raw`import "wren-testie/testie" for Testie, Expect
+import "gui/toolkit" for Toolkit, Surface, Popover, Text, Window
+import "gui/values" for ColorPickerPanel
+Testie.test("Floats") {|it|
+  it.should("open them") {
+    var anchor = Text.new("anchor")
+    Window.new().title("A").children([anchor]).show()
+    Surface.new().open()
+    Toolkit.openPopover({"anchor": {"left": 0, "top": 0, "right": 1, "bottom": 1}, "content": Text.new("hi")})
+    Popover.new({"anchor": {"left": 0, "top": 0, "right": 1, "bottom": 1}, "content": Text.new("o")}).openOverlay()
+    Toolkit.openListbox({"anchor": anchor})
+    Toolkit.openQuickOpen({"anchor": {"left": 0, "top": 0, "right": 1, "bottom": 1}, "items": [], "placeholder": "Go"})
+    ColorPickerPanel.new()
+    Expect.value(Toolkit.recentColors()).toEqual([])
+  }
+}
+`,
+      );
+      expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+      expect(desktop.renderer.mounts.length).toBe(mounts);
+      expect(desktop.touched()).toEqual([]);
+    } finally {
+      desktop.dispose();
+    }
   }, 30000);
 });

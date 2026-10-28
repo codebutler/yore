@@ -1,8 +1,9 @@
-// The desktop's float host for DockLayout (D2): `sdk/gui` cannot mount a
-// window, so the window system installs one at load
-// (sdk/system/windows/toolkit-app.ts's `floatDockPanel`), the way it installs
-// the window presenter. A DockLayout with `floating()` uses it. One per
-// desktop; none in a test, where panels do not float.
+// What a DockLayout asks of its environment to float a panel (D2): `sdk/gui`
+// cannot mount a window, so the host supplies the tool windows as its
+// `dockFloat` service (sdk/gui/internal/host-services.ts) — the desktop's
+// mounts them with sdk/system/windows/toolkit-app.ts's `floatDockPanel`. A
+// DockLayout with `floating()` uses the one of the environment it is mounted
+// in; where there is none (a test, a sandbox), panels do not float.
 
 import type { DockFloatRect } from "./dock-layout-model.ts";
 import type { Window } from "./widgets/window.ts";
@@ -29,23 +30,15 @@ export interface DockFloatRequest {
 }
 
 /** Mounts and closes floating tool windows. `sdk/gui` cannot mount a window,
- *  so the window system supplies one — `floatDockPanel` in sdk/system/windows/toolkit-app.ts. */
+ *  so the host supplies one — on the desktop, over `floatDockPanel` in
+ *  sdk/system/windows/toolkit-app.ts. */
 export interface DockFloatHost {
+  /** Whether it can float a panel now. A DockLayout offers Float (and
+   *  floats) only while it can. */
+  available(): boolean;
   /** Mount an empty tool window; the DockLayout fills it. */
   open(request: DockFloatRequest): Promise<Window>;
   /** Close a tool window the DockLayout no longer needs. Its content has
    *  already moved out. */
   close(window: Window): void;
-}
-
-let host: DockFloatHost | null = null;
-
-/** Install the desktop's float host (the window system does, once). */
-export function setDockFloatHost(value: DockFloatHost | null): void {
-  host = value;
-}
-
-/** The desktop's float host, or null where there is no desktop. */
-export function dockFloatHost(): DockFloatHost | null {
-  return host;
 }

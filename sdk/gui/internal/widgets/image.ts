@@ -1,7 +1,7 @@
 // Retained Image widget (#950; toolkit consolidation PR 5 folded Img in).
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
-import { fileUrl } from "../file-source.ts";
+import type { FileHost } from "../host-services.ts";
 import { Widget } from "./widget.ts";
 
 /**
@@ -39,9 +39,10 @@ export class Image extends Widget {
 
   #file: string | null = null;
   #fileRequest = 0;
+  #fileHooked = false;
 
   /**
-   * Shows a picture file (a `/Home/…` path; null: none).
+   * Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
    *
    * @wren-design row=path label=Picture
    */
@@ -49,10 +50,24 @@ export class Image extends Widget {
     this.#file = path;
     const at = ++this.#fileRequest;
     if (!path) return this.source(null);
-    void fileUrl(path).then((url) => {
-      if (at === this.#fileRequest && this.lifecycle !== "disposed") this.source(url);
-    });
+    const services = this.hostServices;
+    if (services) this.#readFile(services.files, path, at);
+    else if (!this.#fileHooked) {
+      // Not on a host yet: the file it shows then is read when it joins one.
+      this.#fileHooked = true;
+      this.whenHostServices((joined) => {
+        this.#fileHooked = false;
+        if (this.#file) this.#readFile(joined.files, this.#file, this.#fileRequest);
+      });
+    }
     return this;
+  }
+
+  #readFile(files: FileHost | undefined, path: string, at: number): void {
+    const url = files ? files.fileUrl(path).catch(() => null) : Promise.resolve(null);
+    void url.then((value) => {
+      if (at === this.#fileRequest && this.lifecycle !== "disposed") this.source(value);
+    });
   }
 
   /** The picture file shown, or null. */

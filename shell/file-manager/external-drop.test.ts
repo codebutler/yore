@@ -9,6 +9,7 @@ import {
   beginExternalDropImports,
   importExternalDropFilesInto,
   importDropFilesInto,
+  importOutsideDrop,
 } from "./external-drop.ts";
 import { beginMagicSnifferSession } from "../../sdk/system/files/internal/magic.ts";
 import {
@@ -116,4 +117,21 @@ test("import captures its filesystem before file IO and disposal waits for the a
     await second.dispose();
     await rm(root, { recursive: true });
   }
+});
+
+test("files dropped after the desktop has ended are reported, not silently dropped", async () => {
+  const close = beginExternalDropImports();
+  await close();
+  const warnings: unknown[][] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args);
+  try {
+    const paths = await importOutsideDrop([{ name: "late.txt", children: [] }]);
+    expect(paths).toEqual([]);
+  } finally {
+    console.warn = warn;
+  }
+  expect(warnings.map((args) => args.join(" ")).join("\n")).toContain(
+    "the desktop has ended: 1 dropped file was not imported",
+  );
 });

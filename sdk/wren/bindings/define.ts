@@ -54,7 +54,8 @@ export interface Caller {
   /** The app identity of this program, for windows it creates without an owner. */
   readonly app?: ProgramContext;
   /** The desktop a floating surface (a Surface, an Overlay, a Popover) opens
-   *  on: the shell's, unless the embedder supplies another. */
+   *  on, and whose window host shows the windows the program builds
+   *  (`Window.show`): the shell's, unless the embedder supplies another. */
   readonly environment: UiEnvironment;
   /** Where the calling program draws: its VM's thread (a worker VM), which
    *  a Canvas hands its surface to for the Paint event's painter. Absent for

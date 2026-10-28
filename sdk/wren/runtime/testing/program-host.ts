@@ -149,14 +149,13 @@ import type { HistoryTimeline } from "../../../gui/internal/history-timeline.ts"
 import type { Menu } from "../../../gui/internal/menu-tree.ts";
 import { wrapCommand } from "../../generated/gui/commands/host.ts";
 import type { Command } from "../../../gui/commands.ts";
-import {
-  setWindowPresenter,
-  windowPresenter,
-  type WindowPresenter,
-  type WindowShowRequest,
-} from "../../../gui/internal/window-presenter.ts";
+import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
+import { endSandbox, runSandbox } from "./sandbox.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { answeringMeasures } from "../../../gui/internal/sandbox-environment.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
+import type { RefuseUnfaked } from "../../types.ts";
 import type { RichTextEmbedClick } from "../../../platform/renderer/rich-text-contract.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
@@ -168,16 +167,6 @@ let nextRecordingSurface = 1_000_000;
 /** Each host's program is an app of its own (`droplet:test-<n>`), so the
  *  windows it shows are told from other programs'. */
 let nextHost = 0;
-
-/** Each ended host's presenter → the presenter it had saved. Hosts may end
- *  in any order (a boot that outlives its test ends after the next test's
- *  host started), so a presenter saved by a live host may have ended since:
- *  restoring or forwarding goes through to the first one still live. */
-const endedPresenters = new WeakMap<WindowPresenter, WindowPresenter | null>();
-function livePresenter(p: WindowPresenter | null): WindowPresenter | null {
-  while (p && endedPresenters.has(p)) p = endedPresenters.get(p)!;
-  return p;
-}
 
 export interface TestRunOptions {
   /** Input and arguments for a terminal project under the in-memory runner. */
@@ -424,11 +413,14 @@ export interface ProgramHostOptions extends TestRunOptions {
    *  never does and the form is never shown (design-preview.ts reads the
    *  bound rows from there). Needs `startup` (it throws without). */
   readonly stopBeforeLoad?: boolean;
-  /** Fail closed: a `system/` or `net/` service the fakes do not replace
-   *  answers every member with an error rather than reaching the real
-   *  service (`VMHosts.refuseUnfaked`). Off by default: the test runner
-   *  and Tests panel keep today's behaviour. */
-  readonly refuseUnfaked?: boolean;
+  /** Fail closed (`VMHosts.refuseUnfaked`): a service the fakes do not
+   *  replace answers every member with an error rather than reaching the
+   *  real service. `"all"` is the design-time preview's, `"desktop"` the
+   *  Tests panel's (`system/` and `net/`; its widgets act on the host's own
+   *  UI environment whatever the option). Off by
+   *  default, so a caller that runs a program for its own sake (the engine's
+   *  own tests, the test-only `startTestRun`) is unchanged. */
+  readonly refuseUnfaked?: RefuseUnfaked;
   /** The VM exists and is initialised (its worker spawn and stdlib load are
    *  over), before any of the project's code compiles or runs. */
   readonly onVmReady?: () => void;
@@ -492,6 +484,9 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
   shownStop(events: readonly WrenErrorEvent[]): RunPause | null;
   /** The desktop services the program sees. */
   readonly fakes: Fakes;
+  /** The program's own UI environment (testing/sandbox.ts): what it shows
+   *  and opens is mounted there, never on the page's desktop. */
+  readonly environment: UiEnvironment;
   /** The name of the control a driver last touched (`click`, `input`,
    *  `type`, `fire` on a control); null before any. */
   focusedControl(): string | null;
@@ -542,7 +537,7 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
    *  program made at run time (the designed controls are walked; their
    *  places and visibility are live). */
   formSnapshot(formName: string): Promise<PaintedFrame>;
-  /** End the program: the VM, its timers, its window presenter. */
+  /** End the program: the VM, its timers, its UI environment. */
   dispose(): Promise<void>;
 }
 
@@ -575,6 +570,10 @@ export async function startProgramHost(
 ): Promise<ProgramHost> {
   if (opts.stopBeforeLoad && !opts.startup)
     throw new Error("stopBeforeLoad needs the form to stop at: pass `startup: { form }`.");
+  // Refused before anything is in place (the UI environment below included).
+  if (opts.stepInto && opts.debug)
+    throw new Error("program host: stepInto and debug are exclusive");
+  if (opts.startup) formOf(opts.startup.form);
   const terminalLines = [...(opts.terminal?.lines ?? [])];
   // runtime.ts's start refuses the same project.
   const circular = selfPlacingUserControl(p);
@@ -605,9 +604,46 @@ export async function startProgramHost(
     all.set(c.spec.id, c);
     byWidget.set(c.instance.widget, c);
   };
+  // The desktop services (files, dialogs, clock, timers, Http, audio, …) are
+  // the shared fakes; this host owns firing a timer (below).
+  const fakes =
+    opts.fakes ??
+    createFakes({
+      answers: opts.answers,
+      files: opts.files,
+      web: opts.web,
+      network: opts.network,
+      mailbox: opts.mailbox,
+      chat: opts.chat,
+      sessions: opts.sessions,
+      shelf: opts.shelf,
+      sharing: opts.sharing,
+      screenName: opts.screenName,
+      apps: opts.apps,
+      strictDialogs: false,
+      strictHttp: false,
+    });
+  // The program's own UI environment (testing/sandbox.ts): its forms'
+  // controls are mounted in it, the windows code builds (`Window.new()…show()`)
+  // are shown in it — each on a RecordingRenderer of its own, so a test can
+  // read the tree and send it input (`emit`) — and its floating surfaces open
+  // on it. Nothing it shows or keeps reaches the page's desktop.
+  const windows: {
+    window: Window;
+    request: WindowShowRequest;
+    renderer: RecordingRenderer;
+    /** Closed by the user (`closeWindow`): it stays closed. */
+    closed: boolean;
+  }[] = [];
+  const sandbox = runSandbox(fakes.files, (shown) =>
+    windows.push({ ...shown, closed: false }),
+  ).environment;
   // Each form's controls live on a recording renderer (a window with no
-  // screen), placed in their containers, so focus and the rest work.
-  const renderer = new RecordingRenderer<string>();
+  // screen), placed in their containers, so focus and the rest work. Like
+  // the sandbox's own renderers, it answers a measurement nothing was queued
+  // for with an empty box at the origin: a control's getWidth() and a
+  // code-built window's read 0 alike, never an error.
+  const renderer = answeringMeasures(new RecordingRenderer<string>());
   const trees = new Map<string, (typeof renderer.mounts)[number]>();
   const formRoots = new Map<string, Box>();
   /** One run form's controls (a designer form, or a copy its class made:
@@ -619,7 +655,7 @@ export async function startProgramHost(
     const doc = withoutTemplates(f.doc);
     buildControls(f.id, doc, root);
     if (!mount) return;
-    widgetKernel(root).mount(renderer, `form:${f.id}`);
+    sandbox.ownMount(root, widgetKernel(root).mount(renderer, `form:${f.id}`, sandbox));
     const tree = renderer.mounts.at(-1)!;
     trees.set(f.id, tree);
     // A part's controls are in its host's window.
@@ -817,7 +853,12 @@ export async function startProgramHost(
       return [f.id, table] as const;
     }),
   );
-  for (const f of p.forms) buildForm(f);
+  try {
+    for (const f of p.forms) buildForm(f);
+  } catch (e) {
+    endSandbox(sandbox);
+    throw e;
+  }
   let madeSerial = 0;
   function routeOf(formId: string, controlId: string | null, event: string): EventRoute | null {
     const table = handlers.get(formId)!;
@@ -931,25 +972,6 @@ export async function startProgramHost(
   const popups: [string, Menu, number | null, number | null][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
-  // The desktop services (files, dialogs, clock, timers, Http, audio, …) are
-  // the shared fakes; this host owns firing a timer (below).
-  const fakes =
-    opts.fakes ??
-    createFakes({
-      answers: opts.answers,
-      files: opts.files,
-      web: opts.web,
-      network: opts.network,
-      mailbox: opts.mailbox,
-      chat: opts.chat,
-      sessions: opts.sessions,
-      shelf: opts.shelf,
-      sharing: opts.sharing,
-      screenName: opts.screenName,
-      apps: opts.apps,
-      strictDialogs: false,
-      strictHttp: false,
-    });
   const messages = fakes.dialogs.shown();
   const clipboard = fakes.clipboard;
   const files = fakes.files.map;
@@ -1179,7 +1201,6 @@ export async function startProgramHost(
     };
 
   const stepInto = opts.stepInto;
-  if (stepInto && opts.debug) throw new Error("program host: stepInto and debug are exclusive");
   const debugging = opts.debug;
   /** An interpret's options under Debug Test: every interpret runs under the
    *  debugger (glue stops only in the program's own lines), and a library
@@ -1508,12 +1529,13 @@ export async function startProgramHost(
     },
     hosts: {
       bindings: fakes.bindings,
-      ...(opts.refuseUnfaked ? { refuseUnfaked: true } : {}),
+      ...(opts.refuseUnfaked ? { refuseUnfaked: opts.refuseUnfaked } : {}),
       onBindings: (made) => {
         bindings = made;
       },
-      // The program Program answers for, so a test can hand it launches.
-      caller: () => ({ program }),
+      // The program Program answers for, so a test can hand it launches; the
+      // environment its windows are shown in.
+      caller: () => ({ program, environment: sandbox }),
       callbacks: {
         fire: (id, json) => {
           const fid = blockForm ?? currentForm;
@@ -1531,6 +1553,7 @@ export async function startProgramHost(
     },
   }).catch((e: unknown) => {
     fakes.timers.detach(timerHost);
+    endSandbox(sandbox);
     throw e;
   });
   // The VM is up (its worker spawned, its stdlib loaded): what follows is the
@@ -1571,16 +1594,6 @@ export async function startProgramHost(
   // input into the widget, so both run as they would in a window.
   const runs: Promise<number>[] = [];
 
-  // Windows code builds (`Window.new()…show()`): the desktop's presenter
-  // mounts them; here each goes on a RecordingRenderer of its own, so a test
-  // can read the tree and send it input (`emit`).
-  const windows: {
-    window: Window;
-    request: WindowShowRequest;
-    renderer: RecordingRenderer;
-    /** Closed by the user (`closeWindow`): it stays closed. */
-    closed: boolean;
-  }[] = [];
   /** A window code showed that its user can still see. */
   const windowOpen = (index: number): boolean => {
     const shown = windows[index];
@@ -1593,52 +1606,27 @@ export async function startProgramHost(
    *  last window ends
    *  the program (`endWhenClosed`). */
   let booted = false;
-  // Only this program's windows: the page's presenter (the desktop's, or an
-  // earlier host's) keeps every other program's, and is put back when the
-  // host goes. With none (a bun test) the host takes every window, as the
-  // only desktop there is.
-  const pagePresenter = livePresenter(windowPresenter());
-  let ended = false;
-  const presenter: WindowPresenter = {
-    present(window, request) {
-      const page = livePresenter(pagePresenter);
-      if (ended || (page && request.program?.app !== programApp)) {
-        if (!page) throw new Error("there is no desktop to show the window on");
-        page.present(window, request);
-        return;
-      }
-      const renderer = new RecordingRenderer();
-      widgetKernel(window).mount(renderer, "desktop");
-      // Shown on the desktop, as the window system shows it (a hidden
-      // window takes no input).
-      window.setVisibility(true);
-      windows.push({ window, request, renderer, closed: false });
-    },
-  };
-  const unsetPresenter = setWindowPresenter(presenter);
-  /** Undo everything the host put in place: its timers, its presenter, its
-   *  VM. Once, however often it is asked (dispose, an abort, a failed boot). */
+  /** Undo everything the host put in place: its timers, its UI environment,
+   *  its VM. Once, however often it is asked (dispose, an abort, a failed
+   *  boot). */
   let tearingDown: Promise<void> | null = null;
   /** Each Canvas's recording surface (`paint`), by control id. */
   const recorded = new Map<string, Recorder>();
   const teardown = (): Promise<void> =>
     (tearingDown ??= (async () => {
-      ended = true;
       fakes.timers.detach(timerHost);
       // An attached Main.run() parked in readLine never comes back by itself.
       endMain("the program was ended");
-      // Never reinstate an ended host's presenter: go through to a live one.
-      endedPresenters.set(presenter, pagePresenter);
-      if (windowPresenter() === presenter) {
-        const page = livePresenter(pagePresenter);
-        if (page) setWindowPresenter(page);
-        else unsetPresenter();
+      try {
+        endSandbox(sandbox);
+        // The Canvases' recording surfaces leave their registry (the page's
+        // outlives the program; a worker's is told before the worker ends).
+        for (const rec of recorded.values()) rec.dispose();
+        recorded.clear();
+      } finally {
+        // Whatever else failed, the program's VM (its worker) ends.
+        await vm.dispose();
       }
-      // The Canvases' recording surfaces leave their registry (the page's
-      // outlives the program; a worker's is told before the worker ends).
-      for (const rec of recorded.values()) rec.dispose();
-      recorded.clear();
-      await vm.dispose();
     })());
   // Aborted while booting, a startup interpret parked in a host call never
   // comes back: disposing the VM ends it (its interpret rejects).
@@ -2297,6 +2285,7 @@ export async function startProgramHost(
     },
     prevented,
     windows,
+    environment: sandbox,
     async emit(event) {
       const shown = windows.find((w) => contains(w.window, event.id));
       if (!shown) throw new Error(`no shown window holds widget ${event.id}`);

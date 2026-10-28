@@ -2787,7 +2787,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       case "pointer": {
         f.pointer = formPoint(f, id, input.x, input.y);
         // A drag's pointer is the drag's, not a Mouse event.
-        if (dragging()) return;
+        if (dragging(f.win)) return;
         let serial: number | undefined;
         if (input.phase === "down") {
           presses.delete(id);
@@ -2825,10 +2825,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return;
       }
       case "click":
-        if (!swallowsClick()) fire(f, null, "Click", clickData(f, "Click"));
+        if (!swallowsClick(f.win)) fire(f, null, "Click", clickData(f, "Click"));
         return;
       case "dblclick":
-        if (!swallowsClick()) fire(f, null, "DoubleClick", clickData(f, "DoubleClick"));
+        if (!swallowsClick(f.win)) fire(f, null, "DoubleClick", clickData(f, "DoubleClick"));
         return;
     }
   }

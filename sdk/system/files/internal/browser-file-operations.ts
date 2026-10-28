@@ -7,7 +7,6 @@ import { getSharedPathsSync } from "../../neighbors/identity.ts";
 import { identityParticipants } from "./session-participants.ts";
 import { onPageHide } from "../../../platform/lifecycle.ts";
 import { setDevHook } from "../../../platform/dev-hooks.ts";
-import { setFileSource } from "../../../gui/internal/file-source.ts";
 import * as vfsApi from "../../files.ts";
 export type { FileEntry, FileIcon, FileRecord } from "./entries.ts";
 export type {
@@ -124,9 +123,3 @@ export const {
   mount,
 } = browserFileSystem;
 setDevHook("vfs", vfsApi);
-
-// The toolkit's FileList and FolderList read folders through this.
-setFileSource({
-  list: async (path) => (await list(path)).map((e) => ({ name: e.name ?? "", type: e.type })),
-  url: async (path) => (await readURL(path)) ?? null,
-});

@@ -2038,7 +2038,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         o.openCommandPalette(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
       show: (_a, c) => {
-        o.show(c.window, c.signal, c.drawing ?? undefined, c.app);
+        o.show(c.window, c.signal, c.drawing ?? undefined, c.app, c.environment);
       },
       isShowing: (_a, _c) => o.isShowing(),
       isSuspended: (_a, _c) => o.isSuspended(),
@@ -2477,8 +2477,8 @@ function out_WindowFrameRect(v: unknown): unknown {
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Toolkit, {
     prefersReducedMotion: (_a, c) => M.prefersReducedMotion(c.environment),
-    recentColors: (_a, _c) => {
-      const r = M.recentColors();
+    recentColors: (_a, c) => {
+      const r = M.recentColors(c.environment);
       return r.map((x) => x);
     },
     resolveColorHex: (a, c) => M.resolveColorHex(revive(T_Color, a.color), c.environment),

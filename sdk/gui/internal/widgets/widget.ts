@@ -2968,7 +2968,7 @@ export class Widget extends WidgetNode {
   onClick(handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>): this {
     return this.onPressEvent((event) => {
       // The release that ended a drag is part of the drag, not a click.
-      if (swallowsClick()) return;
+      if (swallowsClick(this)) return;
       let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
         ...event,
@@ -3004,7 +3004,7 @@ export class Widget extends WidgetNode {
     handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
     return this.onPressEvent((event) => {
-      if (event.clickCount <= 1 || swallowsClick()) return;
+      if (event.clickCount <= 1 || swallowsClick(this)) return;
       let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
         ...event,

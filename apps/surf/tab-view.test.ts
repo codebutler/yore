@@ -1,15 +1,26 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import {
-  provideEngineSession,
-  type EngineSessionEvents,
+import type {
+  EngineSessionEvents,
+  EngineSessionFactory,
 } from "../../sdk/gui/internal/engine-sessions.ts";
 import type { RenderCommand, RenderResult } from "../../sdk/platform/renderer/types.ts";
 import { createSurfTab } from "./tab-view.ts";
 
-/** A UI environment to mount in: an engine session starts only for a hosted surface. */
-const hosted = () => recordingEnvironment().environment;
+/** A UI environment to mount in, whose host offers the stand-in Gecko: an
+ *  engine session starts only for a surface whose host has the engine. */
+let gecko: EngineSessionFactory | null = null;
+const hosted = () =>
+  recordingEnvironment(320, true, {
+    host: {
+      sessions: {
+        engine: (kind) => (kind === "gecko" ? gecko : null),
+        webContent: () => null,
+        pdf: () => null,
+      },
+    },
+  }).environment;
 
 /** A renderer that answers layout measurements (the engine's canvas reads one). */
 class MeasuringRenderer extends RecordingRenderer {
@@ -30,11 +41,9 @@ let engine: {
   calls: unknown[];
   events: EngineSessionEvents | null;
 };
-let stopEngine = () => {};
-
 beforeEach(() => {
   engine = { loads: [], calls: [], events: null };
-  stopEngine = provideEngineSession("gecko", {
+  gecko = {
     label: "Gecko",
     start: async (_canvas, load, events) => {
       engine.loads.push({ url: load.url });
@@ -48,9 +57,11 @@ beforeEach(() => {
         ownsStatus: true,
       };
     },
-  });
+  };
 });
-afterEach(() => stopEngine());
+afterEach(() => {
+  gecko = null;
+});
 
 const loads = () => engine.loads;
 const settle = async () => {

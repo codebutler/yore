@@ -6,12 +6,14 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTree, type SkiaPointerSample } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { recordingEnvironment } from "../../gui/test-environment.ts";
+import type { UiEnvironment } from "../ui-environment.ts";
 
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
-function fixture(blocked = false, scale = 1) {
+function fixture(blocked = false, scale = 1, ui?: UiEnvironment, prepare?: (target: Box) => void) {
   const surface = kit.MakeSurface(300 * scale, 100 * scale)!;
   const text = new SkiaText(kit, {});
   const trees: SkiaTree[] = [];
@@ -42,28 +44,33 @@ function fixture(blocked = false, scale = 1) {
       events.push(`drop:${itemId}:${paths.join(",")}:${point.x},${point.y}`);
     },
   });
+  prepare?.(target);
   const roots = blocked ? [source, target, new Box().w(100).h(100)] : [source, target];
   const mounts = roots.map((root, index) => {
-    const mount = root.mount(renderer, {
-      kit,
-      surface,
-      text,
-      scale,
-      left: Math.min(index, 1) * 100,
-      palette: themePalette("light"),
-      environment: {
-        typography: { family: "ui", size: 14 },
-        metrics: {
-          viewportWidth: 300,
-          viewportHeight: 100,
-          containingWidth: 100,
-          containingHeight: 100,
-          fontSize: 14,
-          characterWidth: 7,
-          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+    const mount = root.mount(
+      renderer,
+      {
+        kit,
+        surface,
+        text,
+        scale,
+        left: Math.min(index, 1) * 100,
+        palette: themePalette("light"),
+        environment: {
+          typography: { family: "ui", size: 14 },
+          metrics: {
+            viewportWidth: 300,
+            viewportHeight: 100,
+            containingWidth: 100,
+            containingHeight: 100,
+            fontSize: 14,
+            characterWidth: 7,
+            safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+          },
         },
       },
-    });
+      ui,
+    );
     trees.push(renderer.tree(root.id));
     return mount;
   });
@@ -773,17 +780,21 @@ test("a changed selection cannot export an earlier asynchronous snapshot", async
 });
 
 test("a widget that allows file drops takes OS files as the paths the desktop imported", async () => {
-  const { setExternalFileHost } = await import("../../gui/internal/external-file-host.ts");
   const imported: string[][] = [];
-  setExternalFileHost({
-    import: async (files) => {
-      const paths = files.map((file) => `/Home/Desktop/${file.name}`);
-      imported.push(paths);
-      return paths;
+  // The desktop's host imports them (its externalFiles service).
+  const desktop = recordingEnvironment(320, true, {
+    host: {
+      externalFiles: {
+        import: async (files) => {
+          const paths = files.map((file) => `/Home/Desktop/${file.name}`);
+          imported.push(paths);
+          return paths;
+        },
+        reportError() {},
+      },
     },
-    reportError() {},
   });
-  const app = fixture();
+  const app = fixture(false, 1, desktop.environment);
   try {
     const drops: { paths: string[]; x: number; y: number }[] = [];
     app.target
@@ -801,14 +812,27 @@ test("a widget that allows file drops takes OS files as the paths the desktop im
     expect(drops).toEqual([{ paths: ["/Home/Desktop/a.txt"], x: 50, y: 20 }]);
   } finally {
     app.dispose();
-    setExternalFileHost(null);
   }
-  // Without a desktop to import them, outside files are refused.
-  const bare = fixture();
+  // Allowed before it was shown: it asks its host once it joins one.
+  const early = fixture(false, 1, desktop.environment, (target) =>
+    target.allowDrop().dropFilter("files"),
+  );
   try {
-    bare.target.allowDrop().dropFilter("files");
-    expect(bare.renderer.acceptExternalFileDrop(150, 20)).toBeNull();
+    expect(early.renderer.acceptExternalFileDrop(150, 20)).not.toBeNull();
   } finally {
-    bare.dispose();
+    early.dispose();
+    desktop.environment.dispose();
   }
+  // A host with no importer (a sandbox), or none at all: outside files are refused.
+  const sandbox = recordingEnvironment();
+  for (const ui of [sandbox.environment, undefined]) {
+    const bare = fixture(false, 1, ui);
+    try {
+      bare.target.allowDrop().dropFilter("files");
+      expect(bare.renderer.acceptExternalFileDrop(150, 20)).toBeNull();
+    } finally {
+      bare.dispose();
+    }
+  }
+  sandbox.environment.dispose();
 });

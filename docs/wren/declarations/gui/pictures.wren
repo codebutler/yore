@@ -203,10 +203,12 @@ class Image is Widget {
   // Sets the picture's address (null: none).
   source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
-  // Shows a picture file (a `/Home/…` path; null: none).
+  // Shows a picture file (a `/Home/…` path; null: none), read through the
+  // files of the host it is shown on.
   file as String or Null
 
-  // Shows a picture file (a `/Home/…` path; null: none).
+  // Shows a picture file (a `/Home/…` path; null: none), read through the
+  // files of the host it is shown on.
   file=(value as String or Null)
 
   // Loads the picture only once it is near the view (or, given false, at
@@ -234,10 +236,12 @@ class Image is Widget {
   // The picture's address (null: none).
   getSource() as String or Null
 
-  // Shows a picture file (a `/Home/…` path; null: none).
+  // Shows a picture file (a `/Home/…` path; null: none), read through the
+  // files of the host it is shown on.
   file() as Image
 
-  // Shows a picture file (a `/Home/…` path; null: none).
+  // Shows a picture file (a `/Home/…` path; null: none), read through the
+  // files of the host it is shown on.
   file(path as String) as Image
 
   // The picture file shown, or null.

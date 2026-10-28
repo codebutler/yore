@@ -18,6 +18,7 @@ import {
   type RowWindow,
 } from "../row-window.ts";
 import { TableGridModel, type TableGridModelHeader } from "../table-grid-model.ts";
+import { widgetStateIn } from "../host-services.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
@@ -263,7 +264,12 @@ export class DataTable extends Widget {
         });
         return { type: "consume" };
       });
-    this.#model = new TableGridModel<T>(() => this.#render());
+    this.#model = new TableGridModel<T>(
+      () => this.#render(),
+      () => widgetStateIn(this.hostServices, "DataTable"),
+    );
+    // Its columns' order, widths and sorting are kept where it is shown.
+    this.whenHostServices((services) => this.#model.restore(widgetStateIn(services, "DataTable")));
     this.own(() => {
       clearTimeout(this.#remeasure);
       // Cell widgets are the table's whether or not their row is realized.

@@ -55,9 +55,16 @@ import type { DropFilter } from "../drag-rules.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
+function publicPressEvent(event: PressEvent): Omit<PressEvent, "pointerId"> {
+  const publicEvent = { ...event };
+  delete publicEvent.pointerId;
+  return publicEvent;
+}
 /** A click: where it happened (x, y), the widget's bounds, and the modifier keys held. */
-export type PressSample = PressEvent &
+export type PressSample = Omit<PressEvent, "pointerId"> &
   Rect & {
+    /** True when this pointer press made the owning window the key target. */
+    readonly activatedWindow: boolean;
     /** Where the pointer was, in pixels from the left of the window. */
     readonly x: number;
     /** Where the pointer was, in pixels from the top of the window. */
@@ -2998,7 +3005,8 @@ export class Widget extends WidgetNode {
       if (swallowsClick(this)) return;
       let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
-        ...event,
+        ...publicPressEvent(event),
+        activatedWindow: event.activatedWindow ?? false,
         ...event.bounds,
         x: event.clientX,
         y: event.clientY,
@@ -3034,7 +3042,8 @@ export class Widget extends WidgetNode {
       if (event.clickCount <= 1 || swallowsClick(this)) return;
       let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
-        ...event,
+        ...publicPressEvent(event),
+        activatedWindow: event.activatedWindow ?? false,
         ...event.bounds,
         x: event.clientX,
         y: event.clientY,

@@ -252,33 +252,6 @@ export function milkdropKeyAction(key: string): MilkdropKeyAction | null {
   }
 }
 
-/** A key the Amp cluster heard, with the modifiers that keep it from MilkDrop. */
-export interface ClusterKey {
-  readonly key: string;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly alt: boolean;
-  /** Typing in a field. */
-  readonly inText: boolean;
-}
-
-/** Routes a key the cluster heard. A window group's keys reach its lead (the
- *  player) whichever member was pressed, so the app says whether the Viz was
- *  the member pressed last (`vizFocused`): only then is MilkDrop asked —
- *  `milkdrop` answers false unless a MilkDrop session is showing — and the
- *  player gets everything MilkDrop leaves. Chords and typing never reach
- *  MilkDrop. True when taken. */
-export function routeClusterKey<K extends ClusterKey>(
-  key: K,
-  vizFocused: boolean,
-  milkdrop: (key: string) => boolean,
-  player: (key: K) => boolean,
-): boolean {
-  const plain = !key.ctrl && !key.meta && !key.alt && !key.inText;
-  if (vizFocused && plain && milkdrop(key.key)) return true;
-  return player(key);
-}
-
 export interface ClickArbiterOptions {
   delayMs: number;
   onSingle: () => void;

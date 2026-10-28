@@ -415,3 +415,43 @@ test("a command and Window.onKey on one chord: the command runs once, onKey neve
   expect(unfocusedHeard).toEqual([]);
   environment.dispose?.();
 });
+
+test("a group lead fallback runs its command before onKey, exactly once", () => {
+  const { keyboard, environment } = brokerEnvironment();
+  const lead = new Window({ frame: { name: "group-lead" } });
+  const member = new Window({ frame: { name: "group-member" } });
+  const order: string[] = [];
+  const command = new Command("go", "Go").shortcut("f5").onRun(() => void order.push("command"));
+  lead.addCommand(command);
+  lead.onKey(() => void order.push("lead key"));
+  member.onKey(() => void order.push("member key"));
+  environment.mount(lead);
+  environment.mount(member);
+  lead.setVisibility(true);
+  member.setVisibility(true);
+  windowSystem(member).selectInputLead(true, lead);
+  const f5 = () =>
+    keyboard.dispatch({
+      kind: "down",
+      key: "F5",
+      code: "F5",
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      stopPropagation() {},
+      consume() {},
+    });
+  f5();
+  expect(order).toEqual(["member key", "command"]);
+  command.enabled(false);
+  f5();
+  expect(order).toEqual(["member key", "command", "member key", "lead key"]);
+  environment.dispose?.();
+});

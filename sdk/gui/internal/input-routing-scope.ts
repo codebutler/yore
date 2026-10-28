@@ -92,6 +92,7 @@ interface CapturedRoute {
   readonly focus: FocusReceipt<RootKeyRoute>;
   readonly focusAttachment: (() => boolean) | null;
   readonly lead: LeadReceipt;
+  readonly fallback: RootKeyRoute | null;
 }
 
 interface SequenceRoute extends CapturedRoute {
@@ -131,13 +132,14 @@ const aggregate = (primary: unknown, cleanup: readonly unknown[], message: strin
   throw new AggregateError([primary, ...cleanup], message);
 };
 
-/** One environment keyboard route: focused public event, selected group-lead
- * shortcut, then the focused renderer's closed legacy default. */
+/** One environment keyboard route: focused public event, selected member,
+ * group lead fallback, then the focused renderer's closed legacy default. */
 export class InputRoutingScope {
   readonly focus = new FocusScope<RootKeyRoute>();
   readonly #outsidePress = new Set<OutsidePressRoute>();
   #lastPress: number | null = null;
   #lead: RootKeyRoute | null = null;
+  #fallback: RootKeyRoute | null = null;
   #leadRevision = 0;
   readonly #routes = new Set<SequenceRoute>();
   #delivery: "broker" | "direct" | null = null;
@@ -156,9 +158,9 @@ export class InputRoutingScope {
     this.#delivery = delivery;
   }
 
-  selectLead(root: RootKeyRoute, selected = true): void {
+  selectLead(root: RootKeyRoute, selected = true, fallback: RootKeyRoute | null = null): void {
     if (selected) {
-      if (root.alive()) this.#setLead(root);
+      if (root.alive()) this.#setLead(root, fallback?.alive() ? fallback : null);
     } else if (this.#lead === root) this.#setLead(null);
   }
 
@@ -239,6 +241,11 @@ export class InputRoutingScope {
     this.focus.removeRoot(root);
     if (this.#lead === root) {
       this.#lead = null;
+      this.#fallback = null;
+      this.#leadRevision++;
+    }
+    if (this.#fallback === root) {
+      this.#fallback = null;
       this.#leadRevision++;
     }
     const finish = this.invalidateStaleRoutes();
@@ -246,9 +253,10 @@ export class InputRoutingScope {
     if (failures.length) throw new AggregateError(failures, "Input route removal failed");
   }
 
-  #setLead(root: RootKeyRoute | null): void {
-    if (this.#lead === root) return;
+  #setLead(root: RootKeyRoute | null, fallback: RootKeyRoute | null = null): void {
+    if (this.#lead === root && this.#fallback === fallback) return;
     this.#lead = root;
+    this.#fallback = fallback;
     this.#leadRevision++;
     const finish = this.invalidateStaleRoutes();
     const failures = finish();
@@ -261,6 +269,7 @@ export class InputRoutingScope {
       focus,
       focusAttachment: focus.owner?.root.captureRoute(focus.owner.id) ?? null,
       lead: this.#captureLead(),
+      fallback: this.#fallback,
     };
   }
 
@@ -281,7 +290,11 @@ export class InputRoutingScope {
       (!route.focusAttachment?.() || !owner.root.alive() || !owner.root.ownsFocus(owner.id))
     )
       return false;
-    return route.lead.current() && (!route.lead.root || route.lead.root.alive());
+    return (
+      route.lead.current() &&
+      (!route.lead.root || route.lead.root.alive()) &&
+      (!route.fallback || route.fallback.alive())
+    );
   }
 
   #deliver(record: SequenceRoute, input: KeyInput): boolean | void {
@@ -453,7 +466,13 @@ export class InputRoutingScope {
         : ({ type: "ignored" } as const);
     response = mergeResponse(response, shortcutResponse);
     if (!current()) return { ...stale(), handled: response.type !== "ignored", response };
-    if (!owner && suppressesDefault(shortcutResponse))
+    const fallbackResponse =
+      response.type === "ignored" && routedInput.kind === "down" && route.fallback
+        ? this.#leadShortcut(route.fallback, owner?.root ?? lead, routedInput)
+        : ({ type: "ignored" } as const);
+    response = mergeResponse(response, fallbackResponse);
+    if (!current()) return { ...stale(), handled: response.type !== "ignored", response };
+    if (!owner && (suppressesDefault(shortcutResponse) || suppressesDefault(fallbackResponse)))
       return { handled: true, response, nativeDefault: "suppress" };
     if (!owner) {
       if (lead) {
@@ -470,7 +489,7 @@ export class InputRoutingScope {
       owner.id,
       routedInput,
       response,
-      suppressesDefault(shortcutResponse),
+      suppressesDefault(shortcutResponse) || suppressesDefault(fallbackResponse),
       journal,
     );
     response = mergeResponse(response, defaultResult.response);

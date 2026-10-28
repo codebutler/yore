@@ -289,3 +289,19 @@ test("a plain button inside an editing surface keeps its own press", () => {
   expect(renderer.focusRequests.some((request) => request.id === surface.id)).toBe(false);
   mounted.dispose();
 });
+
+// When another window is activated (a key that keeps the focus was pressed
+// there, or its titlebar), the window left behind gives up the focus it
+// holds; one that holds none asks the renderer for nothing.
+test("releaseInputRouteFocus clears only a focus the root holds", () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const root = new Box().child(field);
+  const mounted = root.mount(renderer, "window");
+  widgetKernel(root).releaseInputRouteFocus();
+  expect(renderer.focusRequests).toEqual([]);
+  renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: true });
+  widgetKernel(root).releaseInputRouteFocus();
+  expect(renderer.focusRequests.map((request) => request.id)).toEqual([null]);
+  mounted.dispose();
+});

@@ -648,6 +648,9 @@ export interface WidgetRoot {
   /** A programmatic text value supersedes the draft's restore point. */
   textProgramValue(id: WidgetId, value: string): void;
   selectInputLead(selected: boolean): void;
+  /** Give up the keyboard focus a widget of this root holds: its window is
+   *  no longer where the keys go. */
+  releaseInputFocus(): void;
   pressAccessKey(key: string): boolean;
   pressWindowAction(action: "default" | "cancel"): boolean;
   /** True when cancellation can run a focus or editor callback. */
@@ -734,6 +737,7 @@ export class WidgetNode {
           updateControlFromRenderer: (changes) => node.updateControlFromRenderer(changes),
           beginContentGeneration: () => node.beginContentGeneration(),
           setInputRouteLead: (selected) => node.setInputRouteLead(selected),
+          releaseInputRouteFocus: () => node.releaseInputRouteFocus(),
           whenReady: () => node.whenReady(),
           mount: (renderer, target, environment, options) =>
             node.mount(renderer, target, environment, options),
@@ -2105,6 +2109,14 @@ export class WidgetNode {
     options?: WidgetMountOptions,
   ): MountedWidgetTree<TTarget, TTree> {
     return this.mount(renderer, target, environment, options);
+  }
+
+  /** @internal Host window policy: the window stopped being where keys go,
+   * so a focus held inside it is released (a press on a control that keeps
+   * the focus, or on a titlebar, moves no native focus by itself). */
+  protected releaseInputRouteFocus(): this {
+    this._root?.releaseInputFocus();
+    return this;
   }
 
   /** @internal The UI environment's route to `setInputRouteLead`. */
@@ -4269,6 +4281,14 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   selectInputLead(selected: boolean): void {
     if (!this.#inputScope || this.#stopped) return;
     this.#inputScope.selectLead(this, selected);
+  }
+
+  releaseInputFocus(): void {
+    if (!this.#inputScope || this.#stopped) return;
+    // Only a focus this root holds: a null request clears the scope's focus
+    // whoever owns it.
+    if (this.#inputScope.focus.current()?.root !== this) return;
+    this.#requestFocus(null, false);
   }
 
   cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): boolean {

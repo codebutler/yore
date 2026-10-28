@@ -292,6 +292,9 @@ export interface WindowSystem {
   instanceKey(): string | number | null;
   /** Host window/group policy selects which semantic root receives shortcuts. */
   selectInputLead(selected: boolean): Window;
+  /** Host window policy: the window is no longer where keys go (another
+   *  window was activated), so it gives up the keyboard focus it holds. */
+  releaseInputFocus(): Window;
   /** Read the renderer's complete authored geometry without resolving percentages. */
   authoredGeometry(): WindowFrameAuthoredGeometry;
   /** Moves and sizes the frame in frame lengths (percentages of the desktop included). */
@@ -525,6 +528,7 @@ export class Window extends WindowBody {
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         instanceKey: () => w.instanceKey(),
         selectInputLead: (selected) => w.selectInputLead(selected),
+        releaseInputFocus: () => w.releaseInputFocus(),
         authoredGeometry: () => w.authoredGeometry(),
         setFrameGeometry: (geometry) => w.#setFrameGeometry(geometry),
         beginTitleEdit: (edit) => w.beginTitleEdit(edit),
@@ -2113,6 +2117,12 @@ export class Window extends WindowBody {
   /** Host window/group policy selects which semantic root receives shortcuts. */
   private selectInputLead(selected: boolean): this {
     widgetKernel(this.#frame).setInputRouteLead(selected);
+    return this;
+  }
+
+  /** Host window policy: give up the keyboard focus held inside the window. */
+  private releaseInputFocus(): this {
+    widgetKernel(this.#frame).releaseInputRouteFocus();
     return this;
   }
 

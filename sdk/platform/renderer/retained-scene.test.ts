@@ -46,6 +46,25 @@ test("moving between parents survives disposal of the old owner", () => {
   scene.dispose();
 });
 
+test("subtree structure revisions ignore sibling edits and follow moved children", () => {
+  const root = new WidgetNode("column");
+  const left = new WidgetNode("row");
+  const right = new WidgetNode("row");
+  const leaf = new WidgetNode("label");
+  left.append(leaf);
+  root.append(left);
+  root.append(right);
+  const scene = new RetainedScene(root.snapshot());
+  const beforeLeft = scene.structureRevisionFor(left.id);
+  scene.apply([{ type: "children", id: right.id, children: [new WidgetNode("label").snapshot()] }]);
+  expect(scene.structureRevisionFor(left.id)).toBe(beforeLeft);
+  const beforeRight = scene.structureRevisionFor(right.id);
+  scene.apply([{ type: "children", id: right.id, children: [leaf.snapshot()] }]);
+  expect(scene.structureRevisionFor(left.id)).toBeGreaterThan(beforeLeft);
+  expect(scene.structureRevisionFor(right.id)).toBeGreaterThan(beforeRight);
+  scene.dispose();
+});
+
 test("detached nodes remain reusable but leave traversal until reattached", () => {
   const root = new WidgetNode("column"),
     leaf = new WidgetNode("label");

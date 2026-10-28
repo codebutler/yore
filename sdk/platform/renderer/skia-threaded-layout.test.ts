@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Color } from "../../std/color.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { CodeEditor } from "../../gui/internal/widgets/code-editor.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
 import { bindTestStorage } from "../storage-test-fixture.ts";
@@ -42,9 +43,9 @@ afterAll(() => {
   for (const undo of release) undo();
 });
 
-function mountWindow(content: Box = new Box().w(100).h(40)) {
+function mountWindow(content: Box | CodeEditor = new Box().w(100).h(40)) {
   const surface = kit.MakeSurface(640, 480)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({ frame: { name: "Threaded", width: 480, height: 300 } }).child(content);
   const mounted = root.mount(renderer, {
@@ -151,6 +152,133 @@ test("a scroll in a threaded window tells visibility observers, though no layout
     // Rows that left the viewport and rows that came in are reported.
     expect(seen).toContain("hide 0");
     expect(seen).toContain("show 5");
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);
+
+test("visibility observers survive unrelated structural updates before a threaded scroll", async () => {
+  const seen: string[] = [];
+  const scroller = new Box().w(100).h(100).scroll().flexCol();
+  for (let i = 0; i < 10; i++)
+    scroller.child(
+      new Box()
+        .w(100)
+        .h(50)
+        .flexNone()
+        .observeVisibility(
+          scroller,
+          0,
+          () => seen.push(`show ${i}`),
+          () => seen.push(`hide ${i}`),
+        ),
+    );
+  const footer = new Box().w(100).h(20);
+  const content = new Box().flexCol().children([scroller, footer]);
+  const { tree, mounted, text, surface } = mountWindow(content);
+  try {
+    await firstLayout(tree);
+    await Promise.resolve();
+    seen.length = 0;
+    for (let i = 0; i < 3; i++) {
+      footer.replaceChildren([new Box().w(10 + i).h(10)]);
+      mounted.flush();
+      tree.flush();
+      await Promise.resolve();
+    }
+    expect(seen).toEqual([]);
+    tree.scrollOffsets.set(scroller.id, { left: 0, top: 200 });
+    tree.flush();
+    await Promise.resolve();
+    expect(seen).toContain("hide 0");
+    expect(seen).toContain("show 5");
+
+    const footerSeen: string[] = [];
+    const footerWatch = new Box()
+      .w(10)
+      .h(10)
+      .observeVisibility(
+        footer,
+        0,
+        () => footerSeen.push("show"),
+        () => footerSeen.push("hide"),
+      );
+    footer.replaceChildren([footerWatch]);
+    mounted.flush();
+    tree.flush();
+    for (let i = 0; i < 400 && !tree.layout.has(footerWatch.id); i++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    await Promise.resolve();
+    expect(footerSeen).toContain("show");
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);
+
+test("paint-only threaded updates reuse scroll metrics until hit geometry changes", async () => {
+  const scroller = new Box().w(100).h(100).scroll().flexCol();
+  const child = new Box().w(100).h(150).flexNone();
+  scroller.child(child);
+  const { tree, mounted, text, surface } = mountWindow(scroller);
+  try {
+    await firstLayout(tree);
+    const before = tree.scrollMetrics(scroller.id);
+    child.background(Color.rgb(40, 50, 60));
+    mounted.flush();
+    tree.flush();
+    expect(tree.scrollMetrics(scroller.id)).toBe(before);
+    const layout = tree.layout as ThreadedSceneLayout;
+    for (let i = 0; i < 400 && !layout.current; i++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(tree.scrollMetrics(scroller.id)).toBe(before);
+
+    child.h(210);
+    mounted.flush();
+    tree.flush();
+    for (
+      let i = 0;
+      i < 400 && tree.scrollMetrics(scroller.id).scrollHeight === before.scrollHeight;
+      i++
+    )
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    const after = tree.scrollMetrics(scroller.id);
+    expect(after.scrollHeight).toBeGreaterThan(before.scrollHeight);
+    expect(after).not.toBe(before);
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);
+
+test("a threaded editor updates its cached scroll range after two document growths", async () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i}`).join("\n");
+  const editor = new CodeEditor().doc(lines(30)).grow();
+  const { renderer, tree, mounted, text, surface, root } = mountWindow(editor);
+  try {
+    await firstLayout(tree);
+    root.reveal(false);
+    renderer.draw(tree);
+    for (const count of [60, 90]) {
+      const previous = tree.documentScroller(editor.id)?.scrollExtent?.height ?? 0;
+      editor.doc(lines(count));
+      mounted.flush();
+      for (
+        let i = 0;
+        i < 400 && (tree.documentScroller(editor.id)?.scrollExtent?.height ?? 0) <= previous;
+        i++
+      ) {
+        renderer.draw(tree);
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      const extent = tree.documentScroller(editor.id)?.scrollExtent;
+      expect(extent?.height).toBeGreaterThan(previous);
+      expect(tree.scrollMetrics(editor.id).scrollHeight).toBe(extent!.height);
+    }
   } finally {
     mounted.unmount();
     text.dispose();

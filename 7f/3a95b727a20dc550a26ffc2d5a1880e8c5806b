@@ -1,0 +1,56 @@
+apps/glyphs/probe-main.ts
+  s_bc36baa8c3f452::t_3edc6796978159 1-36
+experiments/worker-tail-attribution/main-traced-10.json
+  s_bc36baa8c3f452::t_ea67213e0b61b4 1
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_2aca2a89857457 4631-4633
+  s_bc36baa8c3f452::t_320e7d557c238b 4617-4622
+  s_bc36baa8c3f452::t_3c3872741aad80 4658-4660,4664-4665
+  s_bc36baa8c3f452::t_8cc55a0a204678 4447,4572
+  s_bc36baa8c3f452::t_a42b0bdc950b3c 4445-4446,4470-4481,4570-4571,4573-4604
+apps/glyphs/probe-mailbox-control.ts
+  s_bc36baa8c3f452::t_3edc6796978159 1-36
+experiments/worker-tail-attribution/README.md
+  s_bc36baa8c3f452::t_b7a22d1c3c0c1b 1-27
+apps/glyphs/probe-mailbox-candidate.ts
+  s_bc36baa8c3f452::t_3edc6796978159 1-36
+experiments/worker-tail-attribution/offset-fixed-10.json
+  s_bc36baa8c3f452::t_ea67213e0b61b4 1
+experiments/worker-tail-attribution/budget-compare-b.json
+  s_bc36baa8c3f452::t_ea67213e0b61b4 1
+scripts/bench-glyphs-mailbox-interleaved.js
+  s_bc36baa8c3f452::t_7693b67ba772ae 141-145,208
+  s_bc36baa8c3f452::t_1bd5c6338959d2 209
+  s_bc36baa8c3f452::t_9e1d3f8cbae1f5 306-317
+  s_bc36baa8c3f452::t_3edc6796978159 1-140,146-207,210-305,318-445
+experiments/worker-tail-attribution/offset-before-10.json
+  s_bc36baa8c3f452::t_ea67213e0b61b4 1
+experiments/worker-tail-attribution/budget-compare-a.json
+  s_bc36baa8c3f452::t_ea67213e0b61b4 1
+sdk/platform/renderer/skia-composition.test.ts
+  s_bc36baa8c3f452::t_4049b2d9736c22 99,110-113,129-132,139-140,166-168
+  s_bc36baa8c3f452::t_d68f94efc00e5b 98,175-196
+  s_bc36baa8c3f452::t_7e0f383afb0c0d 197
+experiments/worker-tail-attribution/main-traced-3.json
+  s_bc36baa8c3f452::t_ea67213e0b61b4 1
+experiments/worker-tail-attribution/offset-fixed-3.json
+  s_bc36baa8c3f452::t_ea67213e0b61b4 1
+shell/app-table.ts
+  s_bc36baa8c3f452::t_3edc6796978159 121-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f3a95b727a20dc550a26ffc2d5a1880e8c5806b",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

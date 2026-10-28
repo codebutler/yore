@@ -571,22 +571,33 @@ test("disposing a shadow mid-hold releases its picture exactly once", async () =
 test("two worker shadows hold their own window pictures independently", async () => {
   const first = harness();
   const second = harness();
-  const tileA = new Box().onClick(() => {});
-  const tileB = new Box().onClick(() => {});
-  first.remote.child(tileA);
-  second.remote.child(tileB);
-  await Promise.all([first.settle(), second.settle()]);
-  const firstId = windowFrameNode(first.real).id;
-  const secondId = windowFrameNode(second.real).id;
-  first.emit(press(first.shadowOf(tileA.id).id));
-  second.emit(press(second.shadowOf(tileB.id).id));
-  expect(windowPresentationHeld(firstId)).toBe(true);
-  expect(windowPresentationHeld(secondId)).toBe(true);
-  first.shadow.dispose();
-  expect(windowPresentationHeld(firstId)).toBe(false);
-  expect(windowPresentationHeld(secondId)).toBe(true);
-  first.dispose();
-  second.dispose();
+  try {
+    const tileA = new Box().onClick(() => {});
+    const tileB = new Box().onClick(() => {});
+    first.remote.child(tileA);
+    second.remote.child(tileB);
+    await Promise.all([first.settle(), second.settle()]);
+    const firstId = windowFrameNode(first.real).id;
+    const secondId = windowFrameNode(second.real).id;
+    // The production lease is 12 ms. Freeze time only after both channel
+    // round-trips have settled so a busy CI runner cannot expire the first
+    // window's hold between the two synchronous presses.
+    jest.useFakeTimers();
+    first.emit(press(first.shadowOf(tileA.id).id));
+    second.emit(press(second.shadowOf(tileB.id).id));
+    expect(windowPresentationHeld(firstId)).toBe(true);
+    expect(windowPresentationHeld(secondId)).toBe(true);
+    first.shadow.dispose();
+    expect(windowPresentationHeld(firstId)).toBe(false);
+    expect(windowPresentationHeld(secondId)).toBe(true);
+    jest.advanceTimersByTime(APP_WORKER_PRESENTATION_HOLD_MS);
+    expect(windowPresentationHeld(firstId)).toBe(false);
+    expect(windowPresentationHeld(secondId)).toBe(false);
+  } finally {
+    first.dispose();
+    second.dispose();
+    jest.useRealTimers();
+  }
 });
 
 test("window-key presentation hold ends on its worker ack", async () => {

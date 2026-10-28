@@ -140,7 +140,10 @@ test("a patch arriving after the first composition still uses frame-end damage",
       typography: { family: "ui" as const, size: 14 },
     },
   };
-  const box = new Box().w(80).h(60).background(Color.rgb(255, 0, 0));
+  const box = new Box()
+    .w(80)
+    .h(60)
+    .background(Color.rgb(255, 0, 0));
   const mounted = box.mount(renderer, target);
   const tree = renderer.tree(box.id);
   const release = holdWindowPresentation(box.id, performance.now() + 100);

@@ -72,7 +72,6 @@ import type {
 } from "./types.ts";
 import type { DesktopPointerSample, DesktopWheelSample } from "../desktop-input-routing.ts";
 import type { UiEnvironmentServices } from "../ui-environment.ts";
-import { readLocalStorage } from "../storage.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
@@ -4744,7 +4743,13 @@ export class SkiaWidgetRenderer
     // A worker patch can arrive while other roots are observed. Drain it
     // before the first composition so that window paints once, within the
     // same shared frame budget used by the frame-end fallback below.
-    if (readLocalStorage("yore.skia.midFrameDrain") !== "0") {
+    let midFrameDrain = true;
+    try {
+      midFrameDrain = storageHost().local.get("yore.skia.midFrameDrain") !== "0";
+    } catch {
+      // A headless renderer has no desktop storage; use the shipped path.
+    }
+    if (midFrameDrain) {
       for (const tree of trees) {
         if (!current(tree) || !tree.visible) continue;
         const estimate = this.#framePatchCosts.get(tree.scene.rootId) ?? 2;

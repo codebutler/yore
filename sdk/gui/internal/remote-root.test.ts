@@ -420,17 +420,26 @@ test("a complete frame-end patch releases only its own pending input round", asy
   const tile = new Box().onClick(() => {});
   h.remote.child(tile);
   await h.settle();
-  h.emit(press(h.shadowOf(tile.id).id));
-  h.shadow.flushPendingEvents();
-  const round = h.lastMainSeq();
-  const frame = windowFrameNode(h.real).id;
-  expect(windowPresentationHeld(frame)).toBe(true);
-  expect(h.shadow.workerPatchPresented(round - 1)).toBe(false);
-  expect(windowPresentationHeld(frame)).toBe(true);
-  expect(h.shadow.workerPatchPresented(round)).toBe(true);
-  expect(windowPresentationHeld(frame)).toBe(false);
+  // Keep the lease clock fixed while asserting the round ordering. Host load
+  // must not turn this into an accidental deadline-expiry test.
+  const now = performance.now;
+  const instant = now.call(performance);
+  performance.now = () => instant;
+  try {
+    h.emit(press(h.shadowOf(tile.id).id));
+    h.shadow.flushPendingEvents();
+    const round = h.lastMainSeq();
+    const frame = windowFrameNode(h.real).id;
+    expect(windowPresentationHeld(frame)).toBe(true);
+    expect(h.shadow.workerPatchPresented(round - 1)).toBe(false);
+    expect(windowPresentationHeld(frame)).toBe(true);
+    expect(h.shadow.workerPatchPresented(round)).toBe(true);
+    expect(windowPresentationHeld(frame)).toBe(false);
+  } finally {
+    performance.now = now;
+  }
   await h.settle();
-  expect(windowPresentationHeld(frame)).toBe(false);
+  expect(windowPresentationHeld(windowFrameNode(h.real).id)).toBe(false);
   h.dispose();
 });
 

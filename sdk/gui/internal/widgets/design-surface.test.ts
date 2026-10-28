@@ -717,6 +717,48 @@ describe("flow containers", () => {
     s.mounted.dispose();
   });
 
+  test("a Box content is the flow box; replacing the content moves the children", () => {
+    const items = signal<readonly DesignItem[]>([{ ...row }, { ...a }, { ...b }]);
+    const surface = makeDesignSurface();
+    const box = new Box().bordered();
+    surface
+      .bindSurfaceSize(signal({ width: 200, height: 150 }))
+      .onItemNeeded((item) =>
+        surface.itemContent(item.id, item.id === "row" ? box : new Button(item.id)),
+      )
+      .bindDesignItems(items);
+    const mounted = surface.mount(new RecordingRenderer(), "test");
+    const rowWrapper = surface.childNodes[1].childNodes[0];
+    // The Box itself lays the children out (its border insets them), as a
+    // running form's Box does: there is no flow box over it.
+    expect(rowWrapper.childNodes).toEqual([box]);
+    expect(box.childNodes.length).toBe(2);
+    const [wa, wb] = box.childNodes;
+    expect(box.state.layout.mode).toBe("row");
+    expect(box.state.layout.position).toBe("relative");
+    expect(wa.state.layout.position).toBe("relative");
+    // Another Box takes the children over.
+    const next = new Box();
+    surface.itemContent("row", next);
+    expect(box.lifecycle).toBe("disposed");
+    expect(rowWrapper.childNodes).toEqual([next]);
+    expect(next.childNodes).toEqual([wa, wb]);
+    expect(wa.lifecycle).not.toBe("disposed");
+    // A content that is not a Box gets a flow box laid over it.
+    const face = new Button("row");
+    surface.itemContent("row", face);
+    expect(rowWrapper.childNodes.length).toBe(2);
+    expect(rowWrapper.childNodes[0]).toBe(face);
+    expect(face.state.layout.position).toBe("absolute");
+    expect(rowWrapper.childNodes[1].childNodes).toEqual([wa, wb]);
+    // And back to a Box: the children leave the flow box for it.
+    const last = new Box();
+    surface.itemContent("row", last);
+    expect(rowWrapper.childNodes).toEqual([last]);
+    expect(last.childNodes).toEqual([wa, wb]);
+    mounted.dispose();
+  });
+
   test("dragging a handle reports it; double-clicking one asks to Hug its axes", () => {
     const s = flowSetup();
     s.selection.set(["a"]);

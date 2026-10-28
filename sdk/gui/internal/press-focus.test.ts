@@ -305,3 +305,65 @@ test("releaseInputRouteFocus clears only a focus the root holds", () => {
   expect(renderer.focusRequests.map((request) => request.id)).toEqual([null]);
   mounted.dispose();
 });
+
+// A window that gave up its focus gets it back when it leads again (its
+// titlebar or taskbar button reactivates it), as a window system returns the
+// keys to the control that last had them.
+function releasedField() {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const other = new Input();
+  const root = new Box().child(field).child(other);
+  const mounted = root.mount(renderer, "window");
+  mounted.selectInputLead(true);
+  renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: true });
+  mounted.selectInputLead(false);
+  widgetKernel(root).releaseInputRouteFocus();
+  renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: false });
+  renderer.focusRequests.length = 0;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  return { renderer, field, other, root, mounted, settle };
+}
+
+test("a window that leads again restores the focus it released", async () => {
+  const { renderer, field, mounted, settle } = releasedField();
+  mounted.selectInputLead(true);
+  expect(renderer.focusRequests).toEqual([]);
+  await settle();
+  expect(renderer.focusRequests.map((request) => request.id)).toEqual([field.id]);
+  mounted.dispose();
+});
+
+test("a released widget that is disabled or gone is not restored", async () => {
+  const disabled = releasedField();
+  disabled.field.enabled(false);
+  disabled.mounted.selectInputLead(true);
+  await disabled.settle();
+  expect(disabled.renderer.focusRequests).toEqual([]);
+  disabled.mounted.dispose();
+
+  const gone = releasedField();
+  gone.root.remove(gone.field);
+  gone.mounted.selectInputLead(true);
+  await gone.settle();
+  expect(gone.renderer.focusRequests).toEqual([]);
+  gone.mounted.dispose();
+});
+
+test("a press that focuses another widget in the window wins over the restore", async () => {
+  const { renderer, other, mounted, settle } = releasedField();
+  mounted.selectInputLead(true);
+  renderer.mounts[0].inputs.observeFocus({ id: other.id, focused: true });
+  await settle();
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+test("losing the lead again before the restore cancels it", async () => {
+  const { renderer, mounted, settle } = releasedField();
+  mounted.selectInputLead(true);
+  mounted.selectInputLead(false);
+  await settle();
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});

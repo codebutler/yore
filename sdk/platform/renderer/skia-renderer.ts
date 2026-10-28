@@ -139,6 +139,7 @@ import { layoutThreadDebug } from "./skia-layout-thread-debug.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
 import { hitDebugEnabled, noteHitReuse, noteHitWalk } from "./skia-hit-debug.ts";
+import { noteScrollMetrics, scrollMetricsDebugEnabled } from "./skia-scroll-metrics-debug.ts";
 import {
   noteWindowPicture,
   forgetWindowPicture,
@@ -3419,10 +3420,25 @@ export class SkiaTree {
     let offsets = "";
     for (const [scroller, offset] of this.scrollOffsets)
       offsets += `${scroller}:${offset.left},${offset.top};`;
-    const key = `${this.#layoutRevision}/${this.scene.revision}/${offsets}`;
+    // A threaded layout can complete a paint-only update without moving any
+    // scroll extent. A click often does that several times. The old flush
+    // revision made each scrollbar measurement walk the whole window again.
+    // Hit revision covers geometry, hidden state and overflow; structure
+    // revision covers newly attached/removed descendants while layout settles.
+    const layoutKey =
+      this.layout instanceof ThreadedSceneLayout
+        ? `hit:${this.layout.hitRevision}/${this.scene.structureRevision}`
+        : `flush:${this.#layoutRevision}/${this.scene.revision}`;
+    const key = `${layoutKey}/${offsets}`;
     const cached = this.#scrollMetrics.get(id);
-    if (cached?.key === key) return cached.metrics;
+    const debug = scrollMetricsDebugEnabled();
+    if (cached?.key === key) {
+      if (debug) noteScrollMetrics(true);
+      return cached.metrics;
+    }
+    const started = debug ? performance.now() : 0;
     const metrics = Object.freeze(this.#measureScroll(id));
+    if (debug) noteScrollMetrics(false, performance.now() - started, cached?.key, key);
     if (this.#scrollMetrics.size > 256) this.#scrollMetrics.clear();
     this.#scrollMetrics.set(id, { key, metrics });
     return metrics;

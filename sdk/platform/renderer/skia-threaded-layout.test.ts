@@ -158,6 +158,42 @@ test("a scroll in a threaded window tells visibility observers, though no layout
   }
 }, 60_000);
 
+test("paint-only threaded updates reuse scroll metrics until hit geometry changes", async () => {
+  const scroller = new Box().w(100).h(100).scroll().flexCol();
+  const child = new Box().w(100).h(150).flexNone();
+  scroller.child(child);
+  const { tree, mounted, text, surface } = mountWindow(scroller);
+  try {
+    await firstLayout(tree);
+    const before = tree.scrollMetrics(scroller.id);
+    child.background(Color.rgb(40, 50, 60));
+    mounted.flush();
+    tree.flush();
+    expect(tree.scrollMetrics(scroller.id)).toBe(before);
+    const layout = tree.layout as ThreadedSceneLayout;
+    for (let i = 0; i < 400 && !layout.current; i++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(tree.scrollMetrics(scroller.id)).toBe(before);
+
+    child.h(210);
+    mounted.flush();
+    tree.flush();
+    for (
+      let i = 0;
+      i < 400 && tree.scrollMetrics(scroller.id).scrollHeight === before.scrollHeight;
+      i++
+    )
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    const after = tree.scrollMetrics(scroller.id);
+    expect(after.scrollHeight).toBeGreaterThan(before.scrollHeight);
+    expect(after).not.toBe(before);
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);
+
 test("painting newly attached scroll children waits for the layout worker", async () => {
   const scroller = new Box().w(100).h(100).scroll().flexCol();
   const first = new Box().w(100).h(150).flexNone();

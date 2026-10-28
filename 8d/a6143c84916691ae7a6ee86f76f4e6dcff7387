@@ -1,0 +1,22 @@
+sdk/gui/internal/input-routing-scope.ts
+  s_d2399aa3be0b91::t_cefaa6923b74b8 12,297,306,514-519
+  s_d2399aa3be0b91::t_4382250265d27f 520-522
+sdk/platform/tab-routing-debug.ts
+  s_d2399aa3be0b91::t_b317d2e1e1a011 39-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8da6143c84916691ae7a6ee86f76f4e6dcff7387",
+  "prompts": {},
+  "sessions": {
+    "s_d2399aa3be0b91": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1b75f5f-0e51-40e5-9213-b4d832ecb196",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

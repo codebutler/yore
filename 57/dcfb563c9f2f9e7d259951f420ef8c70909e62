@@ -1,0 +1,39 @@
+scripts/bench-midframe-isolate-cdp.mjs
+  s_bc36baa8c3f452::t_e0028915931c18 12-15
+  s_bc36baa8c3f452::t_66c91c9e7c9f78 66-92
+  s_bc36baa8c3f452::t_10030d571b5544 1-11,16-65,93-122
+sdk/platform/renderer/skia-renderer.ts
+  s_bc36baa8c3f452::t_fe4b5d9983adc4 4642-4658
+docs/experiments/worker-tail-immediate-relay.md
+  s_bc36baa8c3f452::t_1302a828e4465e 128-173
+  s_bc36baa8c3f452::t_d5f3184515592f 3-7,10-11
+  s_bc36baa8c3f452::t_219f7d810a51f3 8-9
+scripts/bench-glyphs-mailbox-interleaved.js
+  s_bc36baa8c3f452::t_0ad1cb1182a302 49
+  s_bc36baa8c3f452::t_e991e006ba25d2 142-143,178,223
+scripts/bench-glyphs-real-paired-setup.js
+  s_bc36baa8c3f452::t_738b435d70cfa1 127-132
+  s_bc36baa8c3f452::t_f13b66d4e57fa7 1-37,46-110,113-126,133-167,169-172,174-179,182-195
+  s_bc36baa8c3f452::t_e0028915931c18 38-45,111-112,168,173,180-181,196
+scripts/bench-glyphs-real-paired-cdp.mjs
+  s_bc36baa8c3f452::t_6e4a83c6cfea66 1-7,11-15,20-83,85,88-116
+  s_bc36baa8c3f452::t_a73f0a0d131b50 84
+  s_bc36baa8c3f452::t_e0028915931c18 8-10,16-19
+  s_bc36baa8c3f452::t_6492c786e3e2e7 86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57dcfb563c9f2f9e7d259951f420ef8c70909e62",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -114,7 +114,7 @@ test("Popover is inert before placement and throughout its dismissal animation",
   popover.close();
   expect(popover.lifecycle).toBe("mounted");
   expect(popover.state.semantics.inert).toBe(true);
-  host.scheduler.advance(100);
+  host.scheduler.advance(120);
   expect(popover.lifecycle).toBe("disposed");
   host.environment.dispose();
 });

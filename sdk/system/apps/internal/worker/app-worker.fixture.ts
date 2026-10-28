@@ -6,6 +6,7 @@ import { appWindows, isAppWindowVisible, killApp, listRunningProcesses } from ".
 import { on as busOn } from "../../../bus.ts";
 import { Box } from "../../../../gui/internal/widgets/box.ts";
 import { SplitView } from "../../../../gui/internal/widgets/split-view.ts";
+import { Command } from "../../../../gui/commands.ts";
 
 export function create(context: AppFactoryContext) {
   let lateKill = false;
@@ -62,6 +63,16 @@ export function create(context: AppFactoryContext) {
     armLateKill: () => {
       lateKill = true;
     },
+    installThrowingCommand: () => {
+      context.windows.windows()[0]?.addCommand(
+        new Command("fixture.throw", "Throw").onRun(() => {
+          throw new Error("fixture handler failed");
+        }),
+      );
+    },
+    removeThrowingCommand: () => {
+      context.windows.windows()[0]?.removeCommand("fixture.throw");
+    },
     /** A handler that awaits longer than the budget: never flagged. */
     slow: (ms: number) => new Promise<string>((resolve) => setTimeout(() => resolve("done"), ms)),
     /** A timer that spins after its request was acknowledged: flagged. */
@@ -71,6 +82,12 @@ export function create(context: AppFactoryContext) {
           /* spin */
         }
       }, 5);
+      return "scheduled";
+    },
+    crash: () => {
+      setTimeout(() => {
+        throw new Error("fixture worker death");
+      }, 0);
       return "scheduled";
     },
     /** The synchronous reads about the app's own windows keep their types. */

@@ -6,7 +6,6 @@
 // sandbox's in a test run.
 
 import type { Window } from "./widgets/window.ts";
-import type { Menu } from "./menu-tree.ts";
 import type { ProgramContext } from "../../std/program-context.ts";
 import { onAbort } from "../../std/internal/abort.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
@@ -31,8 +30,6 @@ export interface WindowShowRequest {
   /** What the close box does instead of closing the window
    *  (`Window.onCloseRequest`). */
   readonly closeRequest?: (() => void) | null;
-  /** Its titlebar menu (`Window.menu`), set before it was shown; null: none. */
-  readonly menu?: Menu | null;
 }
 
 // ── The windows a lifetime keeps open ────────────────────────────────────

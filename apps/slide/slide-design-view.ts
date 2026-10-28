@@ -16,6 +16,7 @@ import {
   type SlideLayer,
   type SlidePaintTool,
   type SlideTextEdit,
+  type EditOperation,
   type ReadSignal,
   type Widget,
   Color,
@@ -152,6 +153,14 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
     },
     onStackResize: (fn: (change: ArtboardResize) => void) => {
       stackResized = fn;
+    },
+    /** The standard editing commands (Undo, Redo) this surface performs while
+     *  it has the focus, and what runs when one is chosen. */
+    answerEditCommands: (
+      operations: ReadSignal<readonly EditOperation[]>,
+      run: (operation: EditOperation) => void,
+    ) => {
+      root.bindEditOperations(operations).onEditCommand(run);
     },
   };
 }

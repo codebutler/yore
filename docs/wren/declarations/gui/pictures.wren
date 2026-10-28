@@ -201,7 +201,7 @@ class Image is Widget {
   source as String or Null
 
   // Sets the picture's address (null: none).
-  source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Shows a picture file (a `/Home/…` path; null: none), read through the
   // files of the host it is shown on.
@@ -209,7 +209,7 @@ class Image is Widget {
 
   // Shows a picture file (a `/Home/…` path; null: none), read through the
   // files of the host it is shown on.
-  file=(value as String)
+  file=(value as String or Null)
 
   // Loads the picture only once it is near the view (or, given false, at
   // once).
@@ -304,13 +304,13 @@ class Shape is Widget {
   fillColor as Color or Null
 
   // Fills the inside with a colour (null: the inside stays transparent).
-  fillColor=(value as Color)
+  fillColor=(value as Color or Null)
 
   // Sets the outline's colour (null: no outline).
   strokeColor as Color or Null
 
   // Sets the outline's colour (null: no outline).
-  strokeColor=(value as Color)
+  strokeColor=(value as Color or Null)
 
   // Sets the outline's width, in pixels (at least 1).
   strokeWidth as Num

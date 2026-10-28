@@ -200,6 +200,21 @@ export function holdKey(
   return windowKey(sample) && (controlListens || formListens);
 }
 
+/** A live command chord is replayable through the window after KeyDown, even
+ *  when the key is normally native to a control or is a navigation key. */
+export function holdForCommandKey(
+  sample: KeySample,
+  control: ControlKeyDefault | null,
+  controlListens: boolean,
+  formListens: boolean,
+  commandChord: boolean,
+): boolean {
+  return (
+    holdKey(sample, control, controlListens, formListens) ||
+    (sample.kind === "down" && !sample.composing && (controlListens || formListens) && commandChord)
+  );
+}
+
 /** An access key, Enter (Default) or Escape (Cancel) may activate a control
  *  only when the control itself and every container around it is visible and
  *  enabled. `reachable` is that ancestor check (a hidden or disabled Frame

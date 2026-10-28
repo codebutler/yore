@@ -1,5 +1,5 @@
 // retro-window.ts — the driver for Retro (the multi-system console emulator).
-// The toolkit view (view.ts) builds the toolbar and statusbar chrome and hands
+// The toolkit view (view.ts) declares the commands, the toolbar slot and the statusbar and hands
 // this file the retained stage Box. It owns the game gallery and, per ROM, a
 // Canvas running a console session (sdk/lib/retro.ts: the libretro core in its
 // own worker), which it drives through the session's commands. A core cannot
@@ -55,7 +55,7 @@ export interface RetroDriver {
 }
 
 export function createRetroDriver(view: RetroView): RetroDriver {
-  const { stageHost: container, parentWindow, buttons } = view;
+  const { stageHost: container, parentWindow, commands } = view;
   // Bad-ROM / missing-file alerts are about what THIS window was asked to
   // open, so they open as sheets on it.
   const stage = new Box().relative().fill();
@@ -319,21 +319,21 @@ export function createRetroDriver(view: RetroView): RetroDriver {
 
   const updateButtons = (): void => {
     const running = !!game?.started;
-    for (const button of [buttons.pause, buttons.reset, buttons.save, buttons.load, buttons.mute])
-      button.enabled(running);
-    buttons.games.enabled(!!game);
-    const pauseLabel = game?.paused ? "Resume" : "Pause";
-    buttons.pause
-      .iconName(game?.paused ? "play" : "pause")
-      .tooltip(pauseLabel)
-      .ariaLabel(pauseLabel);
-    const muteLabel = game?.muted ? "Unmute" : "Mute";
-    buttons.mute
-      .iconName(game?.muted ? "volume-x" : "volume-2")
-      .tooltip(muteLabel)
-      .ariaLabel(muteLabel);
+    for (const command of [
+      commands.pause,
+      commands.reset,
+      commands.save,
+      commands.load,
+      commands.mute,
+    ])
+      command.enabled(running);
+    commands.games.enabled(!!game);
+    commands.pause.label(game?.paused ? "Resume" : "Pause").icon(game?.paused ? "play" : "pause");
+    commands.mute
+      .label(game?.muted ? "Unmute" : "Mute")
+      .icon(game?.muted ? "volume-x" : "volume-2");
   };
-  buttons.games.onClick(() => {
+  commands.games.onRun(() => {
     clearScreen();
     game = null;
     gallery.display("flex");
@@ -341,8 +341,8 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     updateButtons();
     void refreshGallery();
   });
-  buttons.open.onClick(() => void openRomPicker());
-  buttons.pause.onClick(() => {
+  commands.open.onRun(() => void openRomPicker());
+  commands.pause.onRun(() => {
     if (!game) return;
     game.paused = !game.paused;
     if (game.paused) session?.pause();
@@ -350,7 +350,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     refreshStatus();
     updateButtons();
   });
-  buttons.reset.onClick(() => {
+  commands.reset.onRun(() => {
     if (!game) return;
     if (game.paused) session?.resume();
     game.paused = false;
@@ -358,16 +358,16 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     refreshStatus();
     updateButtons();
   });
-  buttons.save.onClick(() => session?.saveState(1));
-  buttons.load.onClick(() => session?.loadState(1));
-  buttons.mute.onClick(() => {
+  commands.save.onRun(() => session?.saveState(1));
+  commands.load.onRun(() => session?.loadState(1));
+  commands.mute.onRun(() => {
     if (!game) return;
     game.muted = !game.muted;
     session?.setMuted(game.muted);
     refreshStatus();
     updateButtons();
   });
-  buttons.about.onClick(
+  commands.about.onRun(
     () =>
       void alertDialog(
         "Retro — multi-system console emulator.\n\n" +

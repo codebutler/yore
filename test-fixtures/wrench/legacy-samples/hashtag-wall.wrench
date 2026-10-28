@@ -55,7 +55,7 @@ forms:
           Click: postButtonClick
         props:
           text: "&Post"
-          default: true
+          defaultButton: true
       - id: c_status
         type: Text
         name: status
@@ -66,7 +66,7 @@ forms:
         tabIndex: 3
         props:
           text: ""
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "system/nostr" for Nostr, NostrNote

@@ -46,7 +46,7 @@ forms:
           Click: playButtonClick
         props:
           text: "&Play"
-          default: true
+          defaultButton: true
       - id: c_slower
         type: Button
         name: slowerButton
@@ -81,7 +81,7 @@ forms:
         tabIndex: 4
         props:
           text: ""
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for Button, Text, PressSample

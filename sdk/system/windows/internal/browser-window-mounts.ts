@@ -10,7 +10,7 @@ import { isMobile } from "../../environment/internal/mobile.ts";
 import { maximizeWindow, playRevealEffect } from "../../windows.ts";
 import { bindWindowGestures } from "./index.ts";
 import { installDocumentWindow } from "../../documents.ts";
-import type { Menu, Window as SemanticWindow } from "../../../gui/toolkit.ts";
+import type { Window as SemanticWindow } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { viewport } from "../../../platform/viewport.ts";
@@ -100,16 +100,9 @@ export function createDesktopWindowMounts(
   const mounts = createSemanticWindowMounts(composition, dependencies.windowSystem, (error) =>
     console.error("Late window mount cleanup failed", error),
   );
-  // A titlebar menu the window was given before its frame could show one.
-  const withTitleMenu = (win: SemanticWindow): SemanticWindow => {
-    const menu = win.getMenu();
-    if (menu && !titleMenus.has(win)) setTitleMenu(win, menu);
-    return win;
-  };
   return Object.freeze({
-    mountWindow: (manifest, scope) => mounts.mountWindow(manifest, scope).then(withTitleMenu),
-    mountExistingWindow: (win, manifest, scope) =>
-      mounts.mountWindow(manifest, scope, win).then(withTitleMenu),
+    mountWindow: (manifest, scope) => mounts.mountWindow(manifest, scope),
+    mountExistingWindow: (win, manifest, scope) => mounts.mountWindow(manifest, scope, win),
     getInstanceWindow: mounts.get,
     getSingletonWindow: (app) => mounts.get(app),
     clearInstanceCache: mounts.clear,
@@ -189,17 +182,4 @@ async function completeBrowserNormalWindow(
 
 export function setWindowIcon(win: SemanticWindow | null | undefined, imageUrl?: string | null) {
   if (win) frameSystem(win).setIconImage(imageUrl);
-}
-
-// A window's titlebar menu (`Window.menu`): the document machinery's title
-// click, one installation per window.
-const titleMenus = new WeakMap<SemanticWindow, () => void>();
-export function setTitleMenu(win: SemanticWindow, menu: Menu | null): void {
-  titleMenus.get(win)?.();
-  titleMenus.delete(win);
-  if (!menu) return;
-  void import("../../documents.ts").then(({ installAuxiliaryTitleMenu }) => {
-    if (win.getMenu() !== menu) return;
-    titleMenus.set(win, installAuxiliaryTitleMenu(win, menu));
-  });
 }

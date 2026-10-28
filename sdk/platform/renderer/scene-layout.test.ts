@@ -88,6 +88,23 @@ test("inline children of a plain block share a line", () => {
   }
 });
 
+test("empty text does not make its inline children separate blocks", () => {
+  const first = new Text("Add ").style("inline");
+  const marked = new Text("Form").style("inline").weight("bold");
+  const label = new Text().style("inline").text("").w(200).children([first, marked]);
+  const scene = new RetainedScene(label.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const firstRect = layout.get(first.id).rect;
+    const markedRect = layout.get(marked.id).rect;
+    expect(markedRect.left).toBeGreaterThan(firstRect.left);
+    expect(markedRect.top).toBe(firstRect.top);
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("an inline run in a block hugs its content and follows the block's text alignment", () => {
   // Amp's now-playing marquee measures its strip against the clipped box: a
   // strip stretched to the box would never overflow, so it never scrolled.
@@ -1434,6 +1451,160 @@ test("a flush that only moves boxes settles in one pass", () => {
     layout.flush(scene, scrolled);
     expect(layout.lastFlushPasses).toBe(2);
     expect(layout.get(rows[5]!.id).rect.width).toBe((300 - 16) / 2);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("a menu's rows hug their growing labels through the stretched column of a fit-content surface", () => {
+  // The menu engine's level: a fixed surface, a column with a 120px minimum,
+  // rows stretched across it, each an icon and a `grow()` label. A browser
+  // sizes the column to its widest label; Skia measured every label at its
+  // zero basis and wrapped "Tile Window Left" onto three lines.
+  const wrapping: SceneLayoutEnvironment = {
+    ...environment,
+    measureText: (text, style, width) => {
+      const natural = (text.length * Number(style.size)) / 2;
+      const lines =
+        width !== undefined && width < natural ? Math.ceil(natural / Math.max(1, width)) : 1;
+      return { width: Math.min(width ?? Infinity, natural), height: Number(style.size) * lines };
+    },
+  };
+  const menuRow = (label: Text, icon: boolean) => {
+    const row = new Box().flexRow().gap(8).padX(10).padY(6);
+    if (icon) row.child(new Icon("close"));
+    return row.child(label);
+  };
+  const long = new Text("Tile Window Left").style("inline").grow();
+  const short = new Text("Close").style("inline").grow();
+  const column = new Box()
+    .flexCol()
+    .minW(120)
+    .children([menuRow(long, true), menuRow(short, false)]);
+  // A surface is the root of its own scene, as a menu level is.
+  const surface = new Box().fixed().left(10).top(10).child(column);
+  const scene = new RetainedScene(surface.snapshot());
+  const layout = new SceneLayout();
+  // The same rows in a column of a set width still wrap: it does not hug.
+  const narrowLabel = new Text("Tile Window Left").style("inline").grow();
+  const narrow = new Box()
+    .fixed()
+    .left(10)
+    .top(10)
+    .w(100)
+    .child(new Box().flexCol().child(menuRow(narrowLabel, true)));
+  const narrowScene = new RetainedScene(narrow.snapshot());
+  const narrowLayout = new SceneLayout();
+  try {
+    layout.flush(scene, wrapping);
+    narrowLayout.flush(narrowScene, wrapping);
+    const label = layout.get(long.id).rect;
+    // Sixteen characters at 10px, on one line.
+    expect(label.width).toBe(160);
+    expect(label.height).toBe(20);
+    // Padding 10 + icon + gap 8 + label + padding 10.
+    expect(layout.get(surface.id).rect.width).toBe(
+      label.right - layout.get(surface.id).rect.left + 10,
+    );
+    // A shorter row's label grows to the same right edge.
+    expect(layout.get(short.id).rect.right).toBe(label.right);
+    expect(narrowLayout.get(narrowLabel.id).rect.height).toBeGreaterThan(20);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+    narrowLayout.dispose();
+    narrowScene.dispose();
+  }
+});
+
+test("two growing items in a row that only hugs through its containers split it equally", () => {
+  // A fit-content surface widened by a 400px sibling: the row is stretched
+  // to 400 and its two zero-basis items share it, as in CSS — not sized by
+  // the sum of their contents.
+  const short = new Text("A").style("inline").grow();
+  const long = new Text("A much longer label").style("inline").grow();
+  const row = new Box().flexRow().children([short, long]);
+  const surface = new Box()
+    .fixed()
+    .left(0)
+    .top(0)
+    .child(new Box().flexCol().children([row, new Box().w(400).h(10)]));
+  const scene = new RetainedScene(surface.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(row.id).rect.width).toBe(400);
+    expect(layout.get(short.id).rect.width).toBe(200);
+    expect(layout.get(long.id).rect.width).toBe(200);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+// The placement memo compares a node's own inputs, its parent's and its
+// grandparent's layout; `hugsThrough` (a grow-zero-basis item whose row hugs
+// through its containers, and which is the row's only grower) also reads the
+// row's other children and every ancestor above, so a reused placement
+// re-checks it. These two passes change exactly one such input each.
+test("a sibling that starts growing turns a hugging label back to the equal split", () => {
+  const short = new Text("A").style("inline").grow();
+  const long = new Text("A much longer label").style("inline");
+  const row = new Box().flexRow().children([short, long]);
+  const surface = new Box()
+    .fixed()
+    .left(0)
+    .top(0)
+    .child(new Box().flexCol().children([row, new Box().w(400).h(10)]));
+  const scene = new RetainedScene(surface.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    // The only grower hugs through the stretched column: it keeps its
+    // content basis and takes the row's slack, beside the sibling's content.
+    expect(layout.get(long.id).rect.width).toBe(190);
+    expect(layout.get(short.id).rect.width).toBe(210);
+    scene.apply([{ type: "layout", id: long.id, changes: { grow: 1, basis: px(0) } }]);
+    layout.flush(scene, environment);
+    // Two growers: zero bases split the row equally.
+    expect(layout.get(short.id).rect.width).toBe(200);
+    expect(layout.get(long.id).rect.width).toBe(200);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("a great-grandparent that stops having a width lets a growing label hug through it", () => {
+  const wrapping: SceneLayoutEnvironment = {
+    ...environment,
+    measureText: (text, style, width) => {
+      const natural = (text.length * Number(style.size)) / 2;
+      const lines =
+        width !== undefined && width < natural ? Math.ceil(natural / Math.max(1, width)) : 1;
+      return { width: Math.min(width ?? Infinity, natural), height: Number(style.size) * lines };
+    },
+  };
+  const label = new Text("Tile Window Left").style("inline").grow();
+  const row = new Box().flexRow().child(label);
+  const column = new Box().flexCol().child(row);
+  // The label's parent is the row, its grandparent the column: the box that
+  // decides whether they hug is one further out.
+  const outer = new Box().w(100).child(column);
+  const surface = new Box().fixed().left(0).top(0).child(outer);
+  const scene = new RetainedScene(surface.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, wrapping);
+    // A box of 100px does not hug: the zero basis wraps the label to it.
+    expect(layout.get(label.id).rect.width).toBe(100);
+    expect(layout.get(label.id).rect.height).toBeGreaterThan(20);
+    scene.apply([{ type: "layout", id: outer.id, changes: { width: undefined } }]);
+    layout.flush(scene, wrapping);
+    // Fit-content now: the label hugs through the column, one line.
+    expect(layout.get(label.id).rect.width).toBe(160);
+    expect(layout.get(label.id).rect.height).toBe(20);
   } finally {
     layout.dispose();
     scene.dispose();

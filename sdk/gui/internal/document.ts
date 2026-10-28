@@ -241,7 +241,7 @@ export class WindowDocument {
     return this.#host.shareState();
   }
 
-  /** Whether it is shared in a YoreLink session (the title menu's YoreLink…, or `share`). */
+  /** Whether it is shared in a YoreLink session (the title palette's YoreLink…, or `share`). */
   get sharing(): boolean {
     return this.#host.shareState().sharing;
   }
@@ -253,7 +253,7 @@ export class WindowDocument {
 
   /**
    * Shares it: hosts a YoreLink session and shows the invite, as the title
-   * menu's YoreLink… does.
+   * palette's YoreLink… does.
    *
    * Everyone who opens the invite gets a window of the document form showing
    * it, and every `set` reaches them all. Only a document app whose Project

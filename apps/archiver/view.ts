@@ -1,4 +1,4 @@
-// Archiver's window — a one-row toolbar (the shared path bar over the
+// Archiver's window — the window's toolbar slot (the shared path bar over the
 // archive's folders, Filer's view switch, Extract and View), the entries in
 // Filer's icon, list or column view, status bar,
 // and the preview overlay — built on the retained sdk/gui toolkit. All state comes
@@ -6,7 +6,8 @@
 
 import {
   Box,
-  Toolbar,
+  Command,
+  ToolbarItem,
   DataTable,
   StatusBar,
   Icon,
@@ -50,10 +51,6 @@ export interface ArchiverViewHandle {
   dispose(): void;
 }
 
-function toolButton(icon: string, label: string, onClick: () => void): Button {
-  return new Button().look("tool").icon(icon).tooltip(label).ariaLabel(label).onClick(onClick);
-}
-
 // In-archive folders as the path bar's slash paths ("/docs/img").
 function archivePath(crumbs: readonly string[]): string {
   return "/" + crumbs.join("/");
@@ -67,10 +64,10 @@ export function buildArchiverView(window: Window, store: ArchiverStore): Archive
 }
 
 function archiverView(window: Window, store: ArchiverStore): { root: Window } {
-  // ── Toolbar ──────────────────────────────────────────────────────
+  // ── Commands and the toolbar slot ────────────────────────────────
   // One row, like Filer's: the shared path bar (Back/Forward/Up and the
-  // in-archive breadcrumb) and the archive's own tools. Opening another
-  // archive is the titlebar menu's Open….
+  // in-archive breadcrumb), the view switch, and the archive's own tools.
+  // Opening another archive is the document command Open… (doc.open).
   const folders: PathBarFolders = {
     isFolder: async (path) => store.isFolder(archiveCrumbs(path)),
     list: async (path) => {
@@ -101,13 +98,40 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .grow()
     .minW(0);
 
-  const extractBtn = toolButton("download", "Extract", () => void store.doExtract());
-  const viewBtn = toolButton("eye", "View", () => {
-    const sel = store.selected.get();
-    if (sel && sel.kind === "file") void store.openView(sel.entry);
-  });
-  extractBtn.bindEnabled(computed(() => store.canExtract.get()));
-  viewBtn.bindEnabled(computed(() => store.canView.get()));
+  const commands = [
+    new Command("archiver.extract", "Extract")
+      .icon("download")
+      .group("Archive")
+      .bindEnabled(store.canExtract)
+      .onRun(() => void store.doExtract()),
+    new Command("archiver.view", "View")
+      .icon("eye")
+      .group("Archive")
+      .bindEnabled(store.canView)
+      .onRun(() => {
+        const sel = store.selected.get();
+        if (sel && sel.kind === "file") void store.openView(sel.entry);
+      }),
+    new Command("archiver.back", "Back")
+      .icon("arrow-left")
+      .group("Navigate")
+      .bindEnabled(store.canGoBack)
+      .onRun(() => store.goBack()),
+    new Command("archiver.forward", "Forward")
+      .icon("arrow-right")
+      .group("Navigate")
+      .bindEnabled(store.canGoForward)
+      .onRun(() => store.goForward()),
+    new Command("archiver.up", "Up")
+      .icon("arrow-up")
+      .group("Navigate")
+      .bindEnabled(store.canGoUp)
+      .onRun(() => store.goUp()),
+  ];
+  for (const command of commands) window.addCommand(command);
+  // No title list: Archiver has no commands beyond its toolbar's and the
+  // document's.
+  window.titleCommands([]);
 
   // ── Entries: Filer's three views ─────────────────────────────────
   // The glyph for a row. Files resolve through the store, which serves the
@@ -154,12 +178,15 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .bindValue(store.viewMode)
     .onChange((value) => store.setViewMode(value));
 
-  const toolbar = new Toolbar()
-    .items("stretch")
-    .child(pathBar)
-    .child(viewToggle)
-    .child(extractBtn)
-    .child(viewBtn);
+  // The path bar and the view switch are toolbar items; the path bar fills
+  // the row, as the old toolbar's did.
+  window.addToolbarItem(new ToolbarItem("archiver.path", "Path").icon("folder").content(pathBar));
+  window.addToolbarItem(
+    new ToolbarItem("archiver.mode", "View As").icon("grid-2x2").content(viewToggle),
+  );
+  window.toolbar(["archiver.path", "archiver.mode", "archiver.extract", "archiver.view"], {
+    id: "main",
+  });
 
   function listBody(): Widget {
     // Rebuilt when the listing, the selection or a decoded icon changes (the
@@ -516,7 +543,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   preview.bindVisible(computed(() => store.preview.get().kind !== "none"));
 
   const root = window;
-  root.fill().minH(0).relative().child(toolbar).child(listArea).child(status).child(preview);
+  root.fill().minH(0).relative().child(listArea).child(status).child(preview);
 
   return { root };
 }

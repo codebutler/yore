@@ -18,7 +18,6 @@ import type {
 import type { Window } from "../sdk/gui/toolkit.ts";
 import { list, readURL } from "../sdk/system/files.ts";
 import { mountBuiltWindow } from "../sdk/system/windows/mount.ts";
-import { setTitleMenu } from "../sdk/system/windows/internal/browser-window-mounts.ts";
 import { hasDesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-binding.ts";
 import { pdfEngine, type PdfEngine } from "../sdk/platform/pdf.ts";
 import { DESKTOP_ENGINES, DESKTOP_WEB_CONTENT } from "./engines.ts";
@@ -33,7 +32,7 @@ function requireDesktop(): void {
  *  their owner's program (or the program that made them), mounted by the
  *  desktop's window mounts. */
 const desktopWindows: WindowHost = {
-  present(win, { owner, program, title, bodySize, position, sheet, center, closeRequest, menu }) {
+  present(win, { owner, program, title, bodySize, position, sheet, center, closeRequest }) {
     requireDesktop();
     // Settles once it is mounted, or has failed to be: until then the window
     // is opening on the desktop (window-presenter.ts).
@@ -48,7 +47,6 @@ const desktopWindows: WindowHost = {
         ...(sheet && owner ? { sheet: owner } : {}),
         ...(center ? { center: true } : {}),
         ...(closeRequest ? { onClose: () => closeRequest() } : {}),
-        ...(menu ? { titleMenu: true } : {}),
       },
       win,
     ).then(
@@ -57,16 +55,10 @@ const desktopWindows: WindowHost = {
         // have changed while it was being mounted).
         win.title(win.getTitle());
         if (position) win.setGeometry(position);
-        const current = win.getMenu();
-        if (current) setTitleMenu(win, current);
       },
       (error: unknown) =>
         console.warn("[mountWindow] a window built in code failed to show:", error),
     );
-  },
-  titleMenu(win, menu) {
-    requireDesktop();
-    setTitleMenu(win, menu);
   },
 };
 

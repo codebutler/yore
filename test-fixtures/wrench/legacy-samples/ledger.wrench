@@ -57,7 +57,7 @@ forms:
         props:
           text: ""
           widthSizing: fill
-    menus: []
+    commands: []
     code: |
       import "gui/document" for DocumentChange
       import "gui/form" for Form, FormLoadEvent

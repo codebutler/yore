@@ -1,5 +1,5 @@
 import type { ExternalDropFile, GlyphSpec } from "./types.ts";
-import type { FileDragRefusal, FileDragSnapshot } from "./file-transfer-contract.ts";
+import type { FileDragRefusal, FileDragSnapshot, FileDropPoint } from "./file-transfer-contract.ts";
 
 export interface DesktopArea {
   readonly left: number;
@@ -33,7 +33,8 @@ export interface DesktopIconModel {
   readonly onOpen: () => void;
   readonly onContextMenu: (point: { readonly x: number; readonly y: number }) => void;
   readonly onReposition?: (position: DesktopIconPosition) => void;
-  readonly onDrop?: (paths: readonly string[]) => void | Promise<void>;
+  /** Files dropped on the icon, and where (the keys held included). */
+  readonly onDrop?: (paths: readonly string[], point: FileDropPoint) => void | Promise<void>;
   readonly onExternalDrop?: (files: readonly ExternalDropFile[]) => void | Promise<void>;
   readonly onGlyphUpgrade?: (apply: (spec: GlyphSpec) => void) => void;
 }
@@ -43,10 +44,7 @@ export interface DesktopIconSurfaceOptions {
   readonly clampPosition: (position: DesktopIconPosition, area: DesktopArea) => DesktopIconPosition;
   readonly snapPosition?: (position: DesktopIconPosition, area: DesktopArea) => DesktopIconPosition;
   readonly slotSize?: { readonly width: number; readonly height: number };
-  readonly onDesktopDrop?: (
-    paths: readonly string[],
-    point: { readonly x: number; readonly y: number },
-  ) => void | Promise<void>;
+  readonly onDesktopDrop?: (paths: readonly string[], point: FileDropPoint) => void | Promise<void>;
   readonly onExternalDrop?: (
     files: readonly ExternalDropFile[],
     point: { readonly x: number; readonly y: number },

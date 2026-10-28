@@ -96,7 +96,7 @@ gpu(
       expect(all().some((node) => node.name === "Start menu")).toBe(true);
       const inPage = flatten(page!);
       // Its toolbar's controls, by role and name.
-      for (const name of ["Bold", "Italic", "Underline", "Align left", "Close"])
+      for (const name of ["Bold", "Italic", "Underline", "Align Left", "Close"])
         expect(inPage.find((node) => node.role === "AXButton" && node.name === name)).toBeDefined();
       const editor = inPage.find((node) => node.role === "AXTextArea");
       expect(editor).toBeDefined();

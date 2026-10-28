@@ -19,7 +19,6 @@ import {
   type WindowShowRequest,
 } from "./host-services.ts";
 import type { Window } from "./widgets/window.ts";
-import type { Menu } from "./menu-tree.ts";
 
 /** A screenless environment, its host services not yet attached. Roots it
  *  mounts go on `renderer`; `links` keeps every href a widget opened. */
@@ -118,8 +117,6 @@ export function createSandboxEnvironment(options: SandboxEnvironmentOptions = {}
   answeringMeasures(made.renderer);
   /** Every window shown, in order. */
   const windows: SandboxWindow[] = [];
-  /** Each shown window's titlebar menu, as last set. */
-  const menus = new Map<Window, Menu | null>();
   attachHostServices(environment, {
     windows: {
       present(window, request) {
@@ -132,10 +129,9 @@ export function createSandboxEnvironment(options: SandboxEnvironmentOptions = {}
         windows.push(shown);
         options.onWindow?.(shown);
       },
-      titleMenu: (window, menu) => void menus.set(window, menu),
     },
     widgetState: options.widgetState ?? memoryWidgetState(),
     ...(options.files ? { files: options.files } : {}),
   });
-  return { ...made, windows, menus };
+  return { ...made, windows };
 }

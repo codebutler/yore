@@ -39,7 +39,6 @@ record WindowFrameOptions {
   aspectBody as String or Null
   document as Bool or Null
   documentIcon as String or Null
-  titleMenu as Bool or Null
   paper as Bool or Null
   mobile as Bool or Null
   minimized as Bool or Null

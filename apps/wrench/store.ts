@@ -146,23 +146,30 @@ import {
   type DataTableSpec,
   type DesignFlag,
   type FormDoc,
-  type MenuItemSpec,
+  type CommandSpec,
+  type FormToolbarSpec,
   type OutlineEntry,
+  type PopupSpec,
   type ProjectNames,
 } from "../../sdk/wren/runtime/form-model.ts";
 import {
-  addMenuItem,
-  deleteMenuItems,
-  findMenu,
-  menuById,
-  moveMenuItem,
-  namedMenus,
-  setMenuProp as setMenuPropIn,
-  stepMenuItem,
+  addCommand,
+  addPopup as addPopupIn,
+  commandById,
+  deleteCommands,
+  deletePopup as deletePopupIn,
+  findCommand,
+  moveCommand,
+  popupById,
+  renamePopup as renamePopupIn,
+  setCommandProp,
+  setPopupItems as setPopupItemsIn,
+  setToolbar as setToolbarIn,
+  stepCommand,
   stepTarget,
-  type MenuPropKey,
-  type MenuStep,
-} from "../../sdk/wren/runtime/menu-model.ts";
+  type CommandPropKey,
+  type CommandStep,
+} from "../../sdk/wren/runtime/command-model.ts";
 import { SIZING_KEY, axisMode, modesOf, type Axis } from "../../sdk/wren/runtime/layout.ts";
 import {
   CODE_ACTIONS_CHORD,
@@ -170,8 +177,6 @@ import {
   GO_TO_FILE_SYMBOL_CHORD,
   GO_TO_SYMBOL_CHORD,
   SAVE_CHORD,
-  codeKeyCommand,
-  type CodeKeyCommand,
 } from "../../sdk/wren/language/keys.ts";
 import {
   applyPropertyEdit,
@@ -315,13 +320,13 @@ export interface WrenchStoreOptions {
    *  form-model (the scripting system's per-app classes: Text, Mail…). */
   readonly reservedNames?: ReadonlySet<string>;
   /** The project's other form and module class names (a project is one
-   *  Wren module, so those are project-wide; controls and menu items belong
-   *  to their form). Read at edit time. */
+   *  Wren module, so those are project-wide; controls, commands and popups
+   *  belong to their form). Read at edit time. */
   readonly projectNames?: () => ProjectNames;
   /** Record classes in this project, for a Store component's Of picker. */
   readonly recordNames?: () => readonly string[];
   /** The project's rename engine (refactor.ts): the (Name) row, the
-   *  Outline's F2 and a menu item's Name go through it, so every code
+   *  Outline's F2 and a command's or popup's Name go through it, so every code
    *  reference follows — the form's, other forms' and modules'. Read at
    *  edit time; null (or absent) renames the object here. The engine returns
    *  a refusal, or null when done. */
@@ -348,7 +353,27 @@ export interface ModelRename {
   readonly retype?: { readonly from: string; readonly to: string };
 }
 
-/** Every Events-row and menu Handler assignment of `from` repointed to `to`. */
+/** The words besides command names a toolbar arrangement may hold. */
+const TOOLBAR_RULES: readonly string[] = ["separator", "space", "flexible-space"];
+
+/** Throws a readable reason when a name in a toolbar, title list or popup is
+ *  neither one of `rules` nor a command of the form. A name the list already
+ *  holds (`had`) is kept even when no command has it — a hand-edited file may
+ *  name one — so the list can still be edited; only a new unknown name is
+ *  refused. */
+function requireCommandNames(
+  doc: FormDoc,
+  names: readonly string[],
+  rules: readonly string[],
+  had: readonly string[],
+) {
+  const known = new Set(doc.commands.map((c) => c.name));
+  for (const name of names)
+    if (!rules.includes(name) && !known.has(name) && !had.includes(name))
+      throw new Error(`There is no command named "${name}" on this form.`);
+}
+
+/** Every Events-row and command Handler assignment of `from` repointed to `to`. */
 export function repointHandlers(doc: FormDoc, from: string, to: string): FormDoc {
   let changed = false;
   const repoint = (handlers: Readonly<Record<string, string>>) => {
@@ -365,12 +390,12 @@ export function repointHandlers(doc: FormDoc, from: string, to: string): FormDoc
   const controls = doc.controls.map((c) =>
     wires(c.handlers) ? { ...c, handlers: repoint(c.handlers) } : c,
   );
-  const menus = doc.menus.map((m) => {
+  const commands = doc.commands.map((m) => {
     if (m.handler !== from) return m;
     changed = true;
     return { ...m, handler: to };
   });
-  return changed ? { ...doc, form, controls, menus } : doc;
+  return changed ? { ...doc, form, controls, commands } : doc;
 }
 
 export interface WrenchStore {
@@ -541,12 +566,12 @@ export interface WrenchStore {
   // ── Code (F4) ────────────────────────────────────────────────────────
   readonly code: ReadSignal<string>;
   /** Objects code can handle events of: `Form`, then every control, then
-   *  every named menu item — each with its wiring. */
+   *  every command — each with its wiring. */
   readonly eventObjects: ReadSignal<readonly EventObject[]>;
   /** A user edit in the code editor (not a model undo step). */
   setCode(code: string): void;
-  /** The method `object`'s `event` runs (the form, a control or a menu
-   *  item, by name): written when it is not yet, and wired first — to a new
+  /** The method `object`'s `event` runs (the form, a control or a
+   *  command, by name): written when it is not yet, and wired first — to a new
    *  method named after the object and the event — when nothing is (one
    *  step). The caret for its body, or null while the document is
    *  read-only. */
@@ -587,26 +612,57 @@ export interface WrenchStore {
    *  from before the switch. */
   useSharedHistory(history: SharedHistory | null): void;
 
-  // ── Menus (F6; each edit one named History step) ─────────────────────
-  /** The form's titlebar menu, top-level items first. */
-  readonly menus: ReadSignal<readonly MenuItemSpec[]>;
-  /** Add an item (or a separator) at `index` among `parent`'s children
-   *  (null = the top level). Returns the new item's id, or null when the
-   *  form is read-only. */
-  addMenu(parent: string | null, index: number, separator?: boolean): string | null;
-  /** Delete items with their submenus. */
-  deleteMenus(ids: readonly string[]): boolean;
-  /** Move an item (and its submenu) to `index` among `parent`'s children. */
-  moveMenu(id: string, parent: string | null, index: number): boolean;
+  // ── Commands (each edit one named History step) ──────────────────────
+  /** The form's commands, top-level first (a command's submenu follows it). */
+  readonly commands: ReadSignal<readonly CommandSpec[]>;
+  /** Add a command at `index` among `parent`'s children (null = the top
+   *  level), filed under `group` when one is given — all one step. Returns
+   *  the new command's id, or null when the form is read-only. */
+  addCommand(parent: string | null, index: number, group?: string): string | null;
+  /** Delete commands with their submenus; the toolbar, title list and popups
+   *  forget them in the same step. */
+  deleteCommands(ids: readonly string[]): boolean;
+  /** Move a command (and its submenu) to `index` among `parent`'s children,
+   *  filed under `group` when one is given — all one step, so one Undo
+   *  restores both the place and the group. */
+  moveCommand(id: string, parent: string | null, index: number, group?: string): boolean;
   /** Move Up / Move Down / Indent / Outdent. */
-  stepMenu(id: string, step: MenuStep): boolean;
-  canStepMenu(id: string, step: MenuStep): boolean;
-  /** Set one property of an item; the message to show when it is refused. */
-  setMenuProp(id: string, key: MenuPropKey, value: string | boolean | null): string | null;
-  /** The method the item's Click runs: its Handler, written when it is not
+  stepCommand(id: string, step: CommandStep): boolean;
+  canStepCommand(id: string, step: CommandStep): boolean;
+  /** Set one property of a command; the message to show when it is refused. */
+  setCommandProp(id: string, key: CommandPropKey, value: string | boolean | null): string | null;
+  /** The method the command's Run runs: its Handler, written when it is not
    *  yet — and wired first to a new method when it has none (one step). The
    *  caret for its body. */
-  ensureMenuHandler(id: string): Caret | null;
+  ensureCommandHandler(id: string): Caret | null;
+  /** The command names the form's title palette lists, in order (`"separator"`
+   *  entries too). */
+  readonly titleCommands: ReadSignal<readonly string[]>;
+  /** Replace the title list (one "Title List" step); false when unchanged or
+   *  the form is read-only or running. Throws a readable reason when a name
+   *  is neither `"separator"` nor one of the form's commands. */
+  setTitleCommands(names: readonly string[]): boolean;
+  /** The form's toolbar: its default arrangement and label style. */
+  readonly toolbar: ReadSignal<FormToolbarSpec>;
+  /** Replace the toolbar (one "Toolbar" step); false when unchanged or the
+   *  form is read-only or running. Throws a readable reason when the labels
+   *  are not a label style, or an entry is neither a toolbar rule
+   *  (`"separator"`, `"space"`, `"flexible-space"`) nor one of the form's
+   *  commands. */
+  setToolbar(spec: FormToolbarSpec): boolean;
+  /** The form's popup menus. */
+  readonly popups: ReadSignal<readonly PopupSpec[]>;
+  /** Add an empty popup (one step); its id, or null when the form is
+   *  read-only. */
+  addPopup(): string | null;
+  /** Replace a popup's items (one "Edit Popup" step); false when unchanged.
+   *  Throws a readable reason when an item is neither `"separator"` nor one
+   *  of the form's commands. */
+  setPopupItems(id: string, items: readonly string[]): boolean;
+  /** Rename a popup; the rename engine carries every code reference along.
+   *  The message to show when refused, or null. */
+  renamePopup(id: string, name: string): string | null;
+  deletePopup(id: string): boolean;
 
   /** Fires after every mutation with the new document. `info` says what kind:
    *  a Properties preview (not a step, not yet committed), or a document
@@ -649,80 +705,14 @@ export interface WrenchKey {
   readonly inLocalControl?: boolean;
 }
 
+/** The keys the designer answers itself, not through a command: the arrow
+ *  nudges, Escape back to the pointer, and type-to-edit. Every other key of
+ *  Wrench's is a window command's (`WRENCH_SHORTCUTS`). */
 export type WrenchKeyCommand =
-  | { type: "run" }
-  | { type: "restart" }
-  | { type: "view-code" }
-  | { type: "show-bindings" }
-  | { type: "view-object" }
-  | { type: "delete" }
-  | { type: "select-all" }
   | { type: "pointer" }
-  | { type: "undo" }
-  | { type: "redo" }
-  | { type: "copy" }
-  | { type: "cut" }
-  | { type: "paste" }
-  | { type: "duplicate" }
-  | { type: "bring-front" }
-  /** ⌘/Ctrl+\: split the tab in front into a new group to its right. */
-  | { type: "split-right" }
-  /** ⌘/Ctrl+;: Run ▸ Run Tests. */
-  | { type: "run-tests" }
-  | { type: "send-back" }
-  | { type: "print" }
-  | { type: "go-to-definition" }
-  | { type: "find-references" }
-  | { type: "rename-symbol" }
-  | { type: "next-problem" }
-  | { type: "previous-problem" }
-  /** ⌘/Ctrl+Shift+P: the toolbar's search, opened on its commands. */
-  | { type: "command-palette" }
-  | { type: CodeKeyCommand }
-  | { type: DebugCommand }
   | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
   | { type: "type"; text: string };
-
-/** The debugger's commands (F18), from VB6's own keys. */
-export type DebugCommand =
-  | "debug-break"
-  | "debug-step-into"
-  | "debug-step-over"
-  | "debug-step-out"
-  | "debug-run-to-cursor"
-  | "debug-set-next"
-  | "debug-toggle-breakpoint"
-  | "debug-clear-breakpoints"
-  | "debug-quick-watch";
-
-/** VB6's debugging keys: F8 Step Into, Shift+F8 Step Over, Ctrl+Shift+F8
- *  Step Out, Ctrl+F8 Run To Cursor, F9 Toggle Breakpoint, Ctrl+Shift+F9
- *  Clear All Breakpoints, Ctrl+F9 Set Next Statement, Shift+F9 Quick Watch,
- *  Ctrl+Break Break. They work from anywhere, the code editor included.
- *  VS / VS Code's steps work too — F10 Step Over, F11 Step Into, Shift+F11
- *  Step Out — but only as extras: F11 is the browser's full-screen key and
- *  F10/F11 are macOS system keys, so they may never arrive, and the menus
- *  and tooltips name the F8 keys. */
-function debugKey(event: WrenchKey): DebugCommand | null {
-  if (event.alt || event.meta) return null;
-  const { ctrl, shift } = event;
-  // Ctrl+Break arrives as "Cancel" (Chromium) or "Pause".
-  if (ctrl && (event.key === "Cancel" || event.key === "Pause")) return "debug-break";
-  if (event.key === "F8") {
-    if (ctrl && shift) return "debug-step-out";
-    if (ctrl) return "debug-run-to-cursor";
-    return shift ? "debug-step-over" : "debug-step-into";
-  }
-  if (!ctrl && event.key === "F10" && !shift) return "debug-step-over";
-  if (!ctrl && event.key === "F11") return shift ? "debug-step-out" : "debug-step-into";
-  if (event.key === "F9") {
-    if (ctrl && shift) return "debug-clear-breakpoints";
-    if (ctrl) return "debug-set-next";
-    return shift ? "debug-quick-watch" : "debug-toggle-breakpoint";
-  }
-  return null;
-}
 
 const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
   ArrowLeft: { dx: -1, dy: 0 },
@@ -731,12 +721,17 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
   ArrowDown: { dx: 0, dy: 1 },
 };
 
-/** The key that runs each command, in the toolkit keymap's chord syntax
- *  (`formatShortcut` turns it into "Shift+F5"). Tooltips and menu rows read
- *  their hints from here; `wrenchKeyCommand` is what binds the keys, and a
- *  test holds the two to each other. Where a command has two keys (F8 and
- *  F11) this names the one the menus teach. */
-export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"], string>>> = {
+/** The key that runs each of Wrench's commands (`wrench.<name>`, or every
+ *  Wren editor's `code.<name>`), in the toolkit keymap's chord syntax
+ *  (`formatShortcut` turns it into "Shift+F5"). The commands take their
+ *  chords from here, and tooltips their hints. VB6's keys where it had them:
+ *  F5 Start, F7 / Shift+F7 View Code / Object, F8 Step Into, Shift+F8 Step
+ *  Over, Ctrl+Shift+F8 Step Out, Ctrl+F8 Run To Cursor, F9 Toggle
+ *  Breakpoint, Ctrl+Shift+F9 Clear All Breakpoints, Ctrl+F9 Set Next
+ *  Statement, Shift+F9 Quick Watch, Ctrl+Break Break, Ctrl+J / Ctrl+K Bring
+ *  to Front / Send to Back. A second key a command also takes is in
+ *  `WRENCH_ALSO`. */
+export const WRENCH_SHORTCUTS: Readonly<Record<string, string>> = {
   run: "f5",
   restart: "shift+f5",
   "view-code": "f7",
@@ -751,7 +746,6 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   "format-document": FORMAT_DOCUMENT_CHORD,
   "go-to-symbol": GO_TO_SYMBOL_CHORD,
   "go-to-file-symbol": GO_TO_FILE_SYMBOL_CHORD,
-  "command-palette": "mod+shift+p",
   save: SAVE_CHORD,
   "debug-break": "ctrl+pause",
   "debug-step-into": "f8",
@@ -770,9 +764,21 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   delete: "delete",
 };
 
-/** The desktop's standard editing commands, which Wrench binds as every app
- *  does — their hints are the platform's (Redo is ⇧⌘Z on a Mac, Ctrl+Y
- *  elsewhere; the mapper takes both). */
+/** The second keys some commands also take; menus and tooltips teach the
+ *  first. VS / VS Code's steps beside VB6's (F11 is the browser's
+ *  full-screen key and F10/F11 macOS system keys, so they may never
+ *  arrive); Ctrl+Break arrives as "Cancel" in Chromium; a Mac's Delete key
+ *  is Backspace (⌫), and the other keyboard's Delete works too. */
+const WRENCH_ALSO: Readonly<Record<string, readonly string[]>> = {
+  "debug-step-into": ["f11"],
+  "debug-step-over": ["f10"],
+  "debug-step-out": ["shift+f11"],
+  "debug-break": ["ctrl+cancel"],
+};
+
+/** The desktop's standard editing commands, whose hints are the platform's
+ *  (Redo is ⇧⌘Z on a Mac, Ctrl+Y elsewhere). The window's `edit.*` commands
+ *  run them; Print… is Wrench's own command on the standard key. */
 const STANDARD_COMMANDS: readonly StandardCommand[] = [
   "undo",
   "redo",
@@ -791,11 +797,20 @@ export function wrenchShortcut(
 ): string | null {
   if ((STANDARD_COMMANDS as readonly string[]).includes(command))
     return standardChord(command as StandardCommand, on);
-  // A Mac keyboard's Delete key is Backspace (⌫); the mapper takes both.
+  // A Mac keyboard's Delete key is Backspace (⌫).
   if (command === "delete" && on === "mac") return "backspace";
-  return Object.hasOwn(WRENCH_SHORTCUTS, command)
-    ? (WRENCH_SHORTCUTS[command as WrenchKeyCommand["type"]] ?? null)
-    : null;
+  return Object.hasOwn(WRENCH_SHORTCUTS, command) ? WRENCH_SHORTCUTS[command]! : null;
+}
+
+/** Every chord a command runs on, the one its hint shows first. */
+export function wrenchChords(command: string, on: ShortcutPlatform = shortcutPlatform()): string[] {
+  const first = wrenchShortcut(command, on);
+  if (first === null) return [];
+  const rest =
+    command === "delete"
+      ? [first === "delete" ? "backspace" : "delete"]
+      : (WRENCH_ALSO[command] ?? []);
+  return [first, ...rest];
 }
 
 /** Every command with a key hint (the round-trip test walks these). */
@@ -803,76 +818,17 @@ export function wrenchShortcutCommands(): readonly string[] {
   return [...STANDARD_COMMANDS, ...Object.keys(WRENCH_SHORTCUTS)];
 }
 
-/** Typing always wins: nothing here fires while a text field has the input —
- *  that is what keeps Delete, ⌘A and undo from reaching the designer while a
- *  property field is being edited. A control that owns only some keys (the
- *  Properties grid's row navigation) still passes the project's undo and redo
- *  through, as the toolkit keymap passes every chord; the rest wait. */
+/** The designer's own keys (`WrenchKeyCommand`), or null. Typing always
+ *  wins: nothing here fires while a text field or a control that uses the
+ *  keys itself has them. */
 export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
-  // Every Wren editor's keys (wren/language/keys.ts): Ctrl+. code actions,
-  // Shift+Alt+F Format Document, Ctrl+T / Ctrl+Shift+O Go to Symbol, Ctrl+S
-  // save. From anywhere; the window decides which need a Code tab.
-  const code = codeKeyCommand(event);
-  if (code) return { type: code };
-  // Alt+F8 / Alt+Shift+F8: the next / previous problem (VS Code's F8 pair
-  // is VB6's Step Into / Step Over here). From anywhere, like the F-keys.
-  if (event.alt && !event.ctrl && !event.meta && event.key === "F8")
-    return { type: event.shift ? "previous-problem" : "next-problem" };
-  // VB6's function keys work from anywhere, the code editor included:
-  // F5 Start, Shift+F5 Restart, F7 View Code, Shift+F7 View Object.
-  if (!event.ctrl && !event.meta && !event.alt) {
-    if (event.key === "F5") return { type: event.shift ? "restart" : "run" };
-    if (event.key === "F7") return { type: event.shift ? "view-object" : "view-code" };
-    // F12 Go to Definition and Shift+F12 Find All References (VS / VS
-    // Code; VB6 had Shift+F2).
-    if (event.key === "F12") return { type: event.shift ? "find-references" : "go-to-definition" };
-    // F2 renames the symbol at the caret (VS Code's key) — the window only
-    // takes it in a Code tab, so the Outline's and Explorer's F2 stay theirs.
-    if (event.key === "F2" && !event.shift) return { type: "rename-symbol" };
-  }
-  // Ctrl+Alt+B: View ▸ Show Bindings (F16 § 8.1, decision 6).
-  if (event.ctrl && event.alt && !event.meta && !event.shift && event.key.toLowerCase() === "b")
-    return { type: "show-bindings" };
-  const debug = debugKey(event);
-  if (debug) return { type: debug };
-  // ⌘/Ctrl+Shift+P: the command palette (every code editor's key), from
-  // anywhere.
-  if ((event.ctrl || event.meta) && !event.alt && event.shift && event.key.toLowerCase() === "p")
-    return { type: "command-palette" };
-  // Print… (Ctrl/⌘+P) from anywhere too: the browser's own print of the
-  // whole desktop is never what the user means in Wrench.
-  if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key.toLowerCase() === "p")
-    return { type: "print" };
-  // ⌘/Ctrl+\ splits the document in front (VS Code's key), from anywhere —
-  // a Code tab included.
-  if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key === "\\")
-    return { type: "split-right" };
-  // ⌘/Ctrl+; runs the project's tests, from anywhere — a test file's Code
-  // tab included.
-  if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key === ";")
-    return { type: "run-tests" };
-  if (event.inText || event.alt) return null;
+  if (event.inText || event.alt || event.inLocalControl) return null;
   const mod = event.ctrl || event.meta;
-  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  if (mod && key === "z") return { type: event.shift ? "redo" : "undo" };
-  if (mod && key === "y") return { type: "redo" };
-  if (event.inLocalControl) return null;
-  if (mod && key === "a" && !event.shift) return { type: "select-all" };
-  if (mod && !event.shift) {
-    if (key === "c") return { type: "copy" };
-    if (key === "x") return { type: "cut" };
-    if (key === "v") return { type: "paste" };
-    if (key === "d") return { type: "duplicate" };
-    // VB6's own chords: Ctrl+J Bring to Front, Ctrl+K Send to Back.
-    if (key === "j") return { type: "bring-front" };
-    if (key === "k") return { type: "send-back" };
-  }
   const arrow = ARROWS[event.key];
   // Arrows: grid step; Ctrl/⌘ 1 px; Shift resizes (VB6's designer keys).
   if (arrow) return { type: "nudge", ...arrow, ctrl: mod, shift: event.shift };
   if (mod) return null;
-  if (key === "Delete" || key === "Backspace") return { type: "delete" };
-  if (key === "Escape") return { type: "pointer" };
+  if (event.key === "Escape") return { type: "pointer" };
   if (event.key.length === 1 && event.key !== " ") return { type: "type", text: event.key };
   return null;
 }
@@ -930,7 +886,7 @@ export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
   return code === next.code ? next : { ...next, code };
 }
 
-/** Wire `event` of `object` (the form, or a control or menu item by name)
+/** Wire `event` of `object` (the form, or a control or command by name)
  *  to `method`. */
 export function wireEvent(
   types: ControlRegistry,
@@ -942,8 +898,8 @@ export function wireEvent(
   if (object === FORM_OBJECT) return setFormHandler(doc, event, method);
   const control = doc.controls.find((c) => c.name === object);
   if (control) return setHandler(types, doc, [control.id], event, method);
-  const item = namedMenus(doc.menus).find((m) => m.name === object);
-  if (item) return setMenuPropIn(doc, item.id, "handler", method);
+  const item = doc.commands.find((m) => m.name === object);
+  if (item) return setCommandProp(doc, item.id, "handler", method);
   const tray = doc.tray?.find((t) => t.name === object);
   return tray ? setTrayHandler(doc, tray.id, event, method) : doc;
 }
@@ -1013,7 +969,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const snapOn = options.snap ?? (() => true);
   const reservedNames = options.reservedNames;
   /** The project's other form and module names: what renaming the form
-   *  checks against (controls and menu items check only their form). */
+   *  checks against (controls, commands and popups check only their form). */
   const elsewhere = (): ProjectNames => options.projectNames?.() ?? new Map();
   const doc = signal<FormDoc>(initial);
   const selection = signal<string[]>([]);
@@ -1163,15 +1119,16 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     return `${ids.length} controls`;
   }
 
-  /** Record a menu edit as one named step; false when nothing changed. */
-  function recordMenu(next: FormDoc, label: string): boolean {
+  /** Record a command, toolbar or popup edit as one named step; false when
+   *  nothing changed. */
+  function recordCommands(next: FormDoc, label: string): boolean {
     if (next === doc.get() || running.get() || readOnly.get()) return false;
     record(next, label);
     return true;
   }
-  const menuName = (id: string) => {
-    const item = menuById(doc.get(), id);
-    return !item ? "" : item.separator ? "separator" : item.name;
+  const commandName = (id: string) => {
+    const item = commandById(doc.get(), id);
+    return item ? item.name : "";
   };
 
   const selected = computed(() => {
@@ -1825,7 +1782,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       selection.set([]);
       return true;
     },
-    canPaste: () => (clipboard.get()?.controls.length ?? 0) > 0,
+    // A reactive read: a Paste command re-checks when the clipboard changes.
+    canPaste: () => {
+      clipboard.changed.get();
+      return (clipboard.get()?.controls.length ?? 0) > 0;
+    },
     paste() {
       const payload = clipboard.get();
       if (!payload) return false;
@@ -1923,7 +1884,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         if (objectId !== undefined && name !== undefined) {
           if (objectId === "") next = renameForm(next, name, reservedNames, elsewhere());
           else if (controlIn(next, objectId)) next = renameControl(next, objectId, name);
-          else if (menuById(next, objectId)) next = setMenuPropIn(next, objectId, "name", name);
+          else if (commandById(next, objectId)) next = setCommandProp(next, objectId, "name", name);
+          else if (popupById(next, objectId)) next = renamePopupIn(next, objectId, name);
           else if (trayItemById(next, objectId)) next = renameTrayItem(next, objectId, name);
         }
         if (method) next = repointHandlers(next, method.from, method.to);
@@ -2197,62 +2159,71 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       publish(next, {});
     },
 
-    menus: computed(() => doc.get().menus),
-    addMenu(parent, index, separator = false) {
+    commands: computed(() => doc.get().commands),
+    addCommand(parent, index, group) {
       if (running.get()) return null;
-      const added = addMenuItem(doc.get(), {
-        parent,
-        index,
-        separator,
-      });
-      const label = separator ? "Add separator" : `Add menu item ${added.item.name}`;
-      return recordMenu(added.doc, label) ? added.item.id : null;
+      const added = addCommand(doc.get(), { parent, index });
+      const filed = group ? setCommandProp(added.doc, added.item.id, "group", group) : added.doc;
+      return recordCommands(filed, `Add Command ${added.item.name}`) ? added.item.id : null;
     },
-    deleteMenus(ids) {
-      const names = ids.map(menuName).filter(Boolean);
-      return recordMenu(
-        deleteMenuItems(doc.get(), ids),
-        names.length === 1 ? `Delete ${names[0]}` : `Delete ${names.length} menu items`,
+    deleteCommands(ids) {
+      const names = ids.map(commandName).filter(Boolean);
+      return recordCommands(
+        deleteCommands(doc.get(), ids),
+        names.length === 1 ? `Delete ${names[0]}` : `Delete ${names.length} commands`,
       );
     },
-    moveMenu(id, parent, index) {
-      return recordMenu(moveMenuItem(doc.get(), id, parent, index), `Move ${menuName(id)}`);
+    moveCommand(id, parent, index, group) {
+      const filed = group === undefined ? doc.get() : setCommandProp(doc.get(), id, "group", group);
+      const moved = moveCommand(filed, id, parent, index);
+      // Named by what changed: a drop that only files it in a group is that.
+      const name = commandName(id);
+      const label = moved !== filed ? `Move ${name}` : `${name} Group → ${group ?? ""}`;
+      return recordCommands(moved, label);
     },
-    stepMenu(id, step) {
+    stepCommand(id, step) {
       const verb = { up: "Move up", down: "Move down", indent: "Indent", outdent: "Outdent" }[step];
-      return recordMenu(stepMenuItem(doc.get(), id, step), `${verb} ${menuName(id)}`);
+      return recordCommands(stepCommand(doc.get(), id, step), `${verb} ${commandName(id)}`);
     },
-    canStepMenu: (id, step) => stepTarget(doc.get(), id, step) !== null,
-    setMenuProp(id, key, value) {
+    canStepCommand: (id, step) => stepTarget(doc.get(), id, step) !== null,
+    setCommandProp(id, key, value) {
       if (running.get()) return "The program is running. End it to edit the form.";
       if (readOnly.get()) return "This copy is read only until the host is back.";
-      const item = menuById(doc.get(), id);
+      const item = commandById(doc.get(), id);
       if (!item) return null;
       const engine = options.rename?.();
-      if (engine && key === "name" && !item.separator && item.name !== value)
-        return engine(id, String(value));
+      if (engine && key === "name" && item.name !== value) return engine(id, String(value));
       let next: FormDoc;
       try {
-        next = setMenuPropIn(doc.get(), id, key, value);
+        next = setCommandProp(doc.get(), id, key, value);
       } catch (err) {
         return (err as Error).message;
       }
-      // A Text edit that carries the item's suggested name along is a rename
-      // too: the text lands as its own step, then the engine renames the
-      // item and every reference to it.
-      const followed = menuById(next, id)?.name;
+      // A Text edit that carries the command's suggested name along is a
+      // rename too: the text lands as its own step, then the engine renames
+      // the command and every reference to it.
+      const followed = commandById(next, id)?.name;
       if (engine && key !== "name" && followed !== undefined && followed !== item.name) {
+        // Record the text on the old document. `next` already renamed the
+        // toolbar, title list and popups, so restoring only the command name
+        // there would leave those references dangling on refusal or Undo.
+        const previous = doc.get();
         const kept: FormDoc = {
-          ...next,
-          menus: next.menus.map((m) => (m.id === id ? { ...m, name: item.name } : m)),
+          ...previous,
+          commands: previous.commands.map((m) =>
+            m.id === id ? { ...m, text: commandById(next, id)!.text } : m,
+          ),
         };
-        recordMenu(kept, `${item.name} ${key[0]!.toUpperCase()}${key.slice(1)} → ${String(value)}`);
+        recordCommands(
+          kept,
+          `${item.name} ${key[0]!.toUpperCase()}${key.slice(1)} → ${String(value)}`,
+        );
         return engine(id, followed);
       }
       // As stored (a shortcut normalized), not as typed.
-      const stored = menuById(next, id)?.[key] ?? value;
+      const stored = commandById(next, id)?.[key] ?? value;
       const shown = stored === "" || stored === null ? "(none)" : String(stored);
-      recordMenu(
+      recordCommands(
         next,
         key === "name"
           ? `Rename ${item.name} → ${shown}`
@@ -2260,23 +2231,70 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       );
       return null;
     },
-    ensureMenuHandler(id) {
+    ensureCommandHandler(id) {
       // A peer with no verified host may not write a handler stub.
       if (readOnly.get()) return null;
       const d = doc.get();
-      const item = findMenu(d.menus, id)?.item;
-      if (!item || item.separator || !item.name) return null;
+      const item = findCommand(d.commands, id)?.item;
+      if (!item || !item.name) return null;
       if (item.handler) {
-        const edit = writeHandler(d, item.handler, "MenuClickEvent");
+        const edit = writeHandler(d, item.handler, "CommandRunEvent");
         if (edit.source !== d.code) commit(withCode(d, edit.source));
         return edit.caret;
       }
       if (running.get()) return null;
-      const name = freeMethodName(d, suggestedHandlerName(item.name, "Click"));
-      const edit = writeHandler(d, name, "MenuClickEvent");
-      const wired = setMenuPropIn(d, id, "handler", name);
-      record(withCode(wired, edit.source), `${item.name} Click → ${name}`);
+      const name = freeMethodName(d, suggestedHandlerName(item.name, "Run"));
+      const edit = writeHandler(d, name, "CommandRunEvent");
+      const wired = setCommandProp(d, id, "handler", name);
+      record(withCode(wired, edit.source), `${item.name} Run → ${name}`);
       return edit.caret;
+    },
+    titleCommands: computed(() => doc.get().titleCommands),
+    setTitleCommands(names) {
+      const current = doc.get();
+      requireCommandNames(current, names, ["separator"], current.titleCommands);
+      const same =
+        current.titleCommands.length === names.length &&
+        current.titleCommands.every((n, i) => n === names[i]);
+      if (same) return false;
+      return recordCommands({ ...current, titleCommands: names.slice() }, "Title List");
+    },
+    toolbar: computed(() => doc.get().toolbar),
+    setToolbar(spec) {
+      requireCommandNames(doc.get(), spec.entries, TOOLBAR_RULES, doc.get().toolbar.entries);
+      return recordCommands(setToolbarIn(doc.get(), spec), "Toolbar");
+    },
+    popups: computed(() => doc.get().popups),
+    addPopup() {
+      if (running.get()) return null;
+      const added = addPopupIn(doc.get());
+      return recordCommands(added.doc, `Add Popup ${added.popup.name}`) ? added.popup.id : null;
+    },
+    setPopupItems(id, items) {
+      const popup = popupById(doc.get(), id);
+      if (!popup) return false;
+      requireCommandNames(doc.get(), items, ["separator"], popup.items);
+      return recordCommands(setPopupItemsIn(doc.get(), id, items), `Edit Popup ${popup.name}`);
+    },
+    renamePopup(id, name) {
+      if (running.get()) return "The program is running. End it to edit the form.";
+      if (readOnly.get()) return "This copy is read only until the host is back.";
+      const popup = popupById(doc.get(), id);
+      if (!popup || popup.name === name) return null;
+      const engine = options.rename?.();
+      if (engine) return engine(id, name);
+      let next: FormDoc;
+      try {
+        next = renamePopupIn(doc.get(), id, name);
+      } catch (err) {
+        return (err as Error).message;
+      }
+      recordCommands(next, `Rename ${popup.name} → ${name}`);
+      return null;
+    },
+    deletePopup(id) {
+      const popup = popupById(doc.get(), id);
+      return popup ? recordCommands(deletePopupIn(doc.get(), id), `Delete ${popup.name}`) : false;
     },
     snapshot: () => doc.get(),
     serialize: () => serializeForm(doc.get()),

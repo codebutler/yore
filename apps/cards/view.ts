@@ -1,5 +1,5 @@
 // Cards view — Windows 1.0 Cardfile-style rolodex, built on the sdk/gui
-// toolkit. Toolbar (prev/next/jump-to-letter/add/delete) + a fixed-width
+// toolkit. Toolbar slot (prev/next/jump-to-letter/add/delete) + a fixed-width
 // left card list (ListView) + a right "paper card" editor (title + Buzz/
 // Mail pubkey links + notes + action buttons). The model lives in store.ts;
 // this file only builds widgets and wires signals to it.
@@ -9,8 +9,8 @@ import {
   Button,
   Input,
   TextArea,
-  Toolbar,
-  Icon,
+  Command,
+  ToolbarItem,
   SplitView,
   signal,
   computed,
@@ -100,25 +100,31 @@ function cardsView(cx: ViewCx): {
     const next = navigateId(activeId.get(), dir);
     if (next) activeId.set(next);
   }
-  cx.action("nav-prev", () => navigate(-1));
-  cx.action("nav-next", () => navigate(1));
-  cx.action("add-card", () => {
-    const card = addCard(activeId.get());
-    activeId.set(card.id);
-    titleInput.focus();
-  });
-  cx.action("delete-card", () => {
-    const id = activeId.get();
-    if (!id) return;
-    const next = deleteCard(id);
-    if (next) activeId.set(next);
-  });
-  cx.bindKeys({
-    pageup: "nav-prev",
-    pagedown: "nav-next",
-    "[": "nav-prev",
-    "]": "nav-next",
-  });
+  const cards = [
+    new Command("cards.previous", "Previous Card")
+      .icon("chevron-left")
+      .group("Cards")
+      .shortcut("pageup", "[")
+      .onRun(() => navigate(-1)),
+    new Command("cards.next", "Next Card")
+      .icon("chevron-right")
+      .group("Cards")
+      .shortcut("pagedown", "]")
+      .onRun(() => navigate(1)),
+    new Command("cards.add", "Add Card").group("Cards").onRun(() => {
+      const card = addCard(activeId.get());
+      activeId.set(card.id);
+      titleInput.focus();
+    }),
+    new Command("cards.delete", "Delete Card").group("Cards").onRun(() => {
+      const id = activeId.get();
+      if (!id) return;
+      const next = deleteCard(id);
+      if (next) activeId.set(next);
+    }),
+  ];
+  for (const command of cards) cx.window.addCommand(command);
+  cx.window.titleCommands([]);
 
   // ── toolbar ──
   const jumpInput = new Input({ bare: true })
@@ -142,39 +148,11 @@ function cardsView(cx: ViewCx): {
       return;
     }
   });
-  const toolbar = new Toolbar()
-    .gap(6)
-    .p(6)
-    .child(
-      new Button()
-        .look("tool")
-        .tooltip("Previous card")
-        .child(new Icon("chevron-left"))
-        .onClick(() => {
-          cx.dispatch("nav-prev");
-        }),
-    )
-    .child(
-      new Button()
-        .look("tool")
-        .tooltip("Next card")
-        .child(new Icon("chevron-right"))
-        .onClick(() => {
-          cx.dispatch("nav-next");
-        }),
-    )
-    .child(jumpInput)
-    .child(new Box().grow())
-    .child(
-      new Button("Add Card").look("tool").onClick(() => {
-        cx.dispatch("add-card");
-      }),
-    )
-    .child(
-      new Button("Delete Card").look("tool").onClick(() => {
-        cx.dispatch("delete-card");
-      }),
-    );
+  cx.window.addToolbarItem(new ToolbarItem("cards.jump", "Jump to Letter").content(jumpInput));
+  cx.window.toolbar(
+    ["cards.previous", "cards.next", "cards.jump", "flexible-space", "cards.add", "cards.delete"],
+    { id: "main" },
+  );
 
   // ── list pane ── (width/divider come from the SplitView below)
   const listPane = new Box()
@@ -444,7 +422,7 @@ function cardsView(cx: ViewCx): {
   });
 
   const win = cx.window;
-  win.fill().background(bgWindow()).foreground(fg()).child(toolbar).child(split);
+  win.fill().background(bgWindow()).foreground(fg()).child(split);
 
   // Reflect the active card into the editor fields whenever the store
   // changes. `changedCard` gates the title/notes writeback: within the SAME

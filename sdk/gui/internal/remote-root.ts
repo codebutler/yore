@@ -9,8 +9,9 @@
 //
 // One RemoteRoot per window. The frame node (and its titlebar) is attached
 // too, so `windowFrameState` answers for it, but only the content subtree —
-// the semantic Window and everything inside it — is mirrored to main; a patch
-// for a frame-only node is dropped.
+// the semantic Window and everything inside it — is mirrored to main. Toolbar
+// item content is a second admitted subtree in the frame; other frame chrome
+// stays on main.
 
 import type { UiHostServices } from "./host-services.ts";
 import type {
@@ -32,12 +33,16 @@ import type {
   WindowFrameProjectionState,
 } from "../../platform/renderer/window-frame-contract.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
+import { effect, root, type Dispose as SignalDispose } from "../../std/signal.ts";
 import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
 import type { Dispose, PatchArea, WidgetRoot, WindowKeyInfo } from "../widget-kernel.ts";
 import { attachRemoteRoot, WidgetNode } from "../widget-kernel.ts";
 import type { MountedWindowStateTransition } from "./mounted-window-state.ts";
+import type { TextEditState } from "./text-editing.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
-import type { Window } from "./widgets/window.ts";
+import { windowSystem, type Window, type WorkerToolbarState } from "./widgets/window.ts";
+import { menuHasOpenHandler, menuOpening, watchMenu, type Menu } from "./menu-tree.ts";
+import type { Command } from "../commands.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
 import {
   APP_WORKER_DEBUG,
@@ -50,7 +55,44 @@ import {
   type WindowRef,
   type WorkerMessage,
   type WorkerPatch,
+  type MirroredCommand,
+  type MirroredMenu,
+  type WindowChromeMirror,
 } from "./app-worker-protocol.ts";
+
+function menuMirror(menu: Menu, tokenFor: (menu: Menu) => number): MirroredMenu {
+  return {
+    token: tokenFor(menu),
+    text: menu.getText(),
+    icon: menu.getIcon(),
+    enabled: menu.isEnabled(),
+    checked: menu.isChecked(),
+    indicator: menu.getIndicator(),
+    hint: menu.getShortcutHint(),
+    separator: menu.isSeparator(),
+    header: menu.isHeader(),
+    visible: menu.isVisible(),
+    inPalette: menu.isInCommandPalette(),
+    opens: menuHasOpenHandler(menu),
+    children: menu.items().map((child) => menuMirror(child, tokenFor)),
+  };
+}
+
+function commandMirror(command: Command, tokenFor: (menu: Menu) => number): MirroredCommand {
+  return {
+    id: command.id,
+    label: command.getLabel(),
+    icon: command.getIcon(),
+    group: command.getGroup(),
+    tooltip: command.getTooltip(),
+    chords: command.getShortcuts(),
+    enabled: command.isEnabled(),
+    checked: command.isChecked(),
+    indicator: command.getIndicator(),
+    children: command.getChildren().map((child) => commandMirror(child, tokenFor)),
+    menu: command.getSubmenu() ? menuMirror(command.getSubmenu()!, tokenFor) : null,
+  };
+}
 
 const REMOTE_FRAME_COMMANDS: ReadonlySet<WindowFrameCommand["type"]> = new Set([
   "set-title",
@@ -119,6 +161,14 @@ export class RemoteRoot implements WidgetRoot {
   #content: Window;
   #frame: WidgetNode;
   #frameOnly = new Set<WidgetId>();
+  #toolbarRoots = new Set<WidgetId>();
+  #chromeStop: SignalDispose | null = null;
+  #chromeIntentStop: Dispose | null = null;
+  #chromeScheduled = false;
+  #menuStops: SignalDispose[] = [];
+  #nextMenuToken = 0;
+  #menuTokens = new WeakMap<Menu, number>();
+  #menusByToken = new Map<number, Menu>();
   #mirror: FrameMirror;
   #controlRevision = 0;
   #childrenSources = new Map<WidgetId, WidgetNode>();
@@ -167,6 +217,7 @@ export class RemoteRoot implements WidgetRoot {
   /** Attach the frame tree; the first flush carries the content snapshot. */
   attach(): void {
     if (this.#detach) throw new Error("remote root is already attached");
+    windowSystem(this.#content).enableWorkerToolbar();
     // The mount: main holds the real Window already, so its content is what
     // crosses, as a children patch of the content root. Queued before the
     // attach, whose host-service hooks may queue patches for those nodes:
@@ -198,11 +249,133 @@ export class RemoteRoot implements WidgetRoot {
       changes: { ...widgetKernel(this.#content).state.interactions },
     });
     this.#detach = attachRemoteRoot(this.#frame, this);
+    this.#chromeStop = root((dispose) => {
+      effect(() => {
+        this.#content
+          .commands()
+          .forEach((command) => commandMirror(command, (menu) => this.#tokenForMenu(menu)));
+        this.#content.getTitleCommands();
+        windowSystem(this.#content).toolbarDeclaration();
+        windowSystem(this.#content).toolbarVisible();
+        for (const item of this.#content.toolbarItems()) {
+          item.getLabel();
+          item.getIcon();
+          item.getContent();
+        }
+        windowSystem(this.#content).syncWorkerToolbarContent();
+        this.#scheduleChrome();
+      });
+      return dispose;
+    });
+    this.#chromeIntentStop = windowSystem(this.#content).bindWorkerChromeIntent((intent) => {
+      this.#sendChrome();
+      this.#post({ kind: "window-intent", window: this.window, intent });
+    });
+  }
+
+  applyToolbarState(state: WorkerToolbarState): void {
+    windowSystem(this.#content).applyWorkerToolbarState(state);
+  }
+
+  #scheduleChrome(): void {
+    if (this.#chromeScheduled || this.#stopped) return;
+    this.#chromeScheduled = true;
+    queueMicrotask(() => {
+      this.#chromeScheduled = false;
+      this.#sendChrome();
+    });
+  }
+
+  #tokenForMenu(menu: Menu): number {
+    let token = this.#menuTokens.get(menu);
+    if (token === undefined) this.#menuTokens.set(menu, (token = ++this.#nextMenuToken));
+    this.#menusByToken.set(token, menu);
+    return token;
+  }
+
+  #sendChrome(): void {
+    if (this.#stopped) return;
+    this.#menusByToken.clear();
+    for (const stop of this.#menuStops.splice(0)) stop();
+    const menus = new Set<Menu>();
+    const visitMenu = (menu: Menu): void => {
+      if (menus.has(menu)) return;
+      menus.add(menu);
+      for (const child of menu.items()) visitMenu(child);
+    };
+    const visitCommand = (command: Command): void => {
+      const menu = command.getSubmenu();
+      if (menu) visitMenu(menu);
+      for (const child of command.getChildren()) visitCommand(child);
+    };
+    const commands = this.#content.commands();
+    for (const command of commands) visitCommand(command);
+    for (const menu of menus) this.#menuStops.push(watchMenu(menu, () => this.#scheduleChrome()));
+    const toolbar = windowSystem(this.#content).toolbarDeclaration();
+    this.#toolbarRoots.clear();
+    const items = this.#content.toolbarItems().map((item) => {
+      const content = item.getContent();
+      if (content) this.#toolbarRoots.add(content.id);
+      const generations: Array<readonly [WidgetId, number]> = [];
+      const collect = (node: WidgetNode): void => {
+        generations.push([node.id, node._attachmentGeneration]);
+        for (const child of node.childNodes) collect(child);
+      };
+      if (content) collect(content);
+      return {
+        id: item.id,
+        label: item.getLabel(),
+        icon: item.getIcon(),
+        content: content ? widgetKernel(content).snapshot() : null,
+        generations,
+      };
+    });
+    const mirror: WindowChromeMirror = {
+      commands: commands.map((command) =>
+        commandMirror(command, (menu) => this.#tokenForMenu(menu)),
+      ),
+      titleCommands: this.#content.getTitleCommands(),
+      toolbar,
+      toolbarVisible: windowSystem(this.#content).toolbarVisible(),
+      items,
+    };
+    this.#post({
+      kind: "window-chrome",
+      window: this.window,
+      mirror,
+      controlRevision: this.#controlRevision,
+    });
+  }
+
+  runCommand(path: readonly string[]): boolean {
+    let command = this.#content.command(path[0] ?? "");
+    for (const id of path.slice(1))
+      command = command?.getChildren().find((child) => child.id === id) ?? null;
+    if (!command) {
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "stale command run", path.join("/"));
+      return false;
+    }
+    return command.run();
+  }
+
+  menuEvent(kind: "menu-open" | "menu-pick", token: number): boolean {
+    const menu = this.#menusByToken.get(token);
+    if (!menu) {
+      flagLog(APP_WORKER_DEBUG, "apps-worker", "stale menu event", token);
+      return false;
+    }
+    if (kind === "menu-open") menuOpening(menu);
+    else menu.click();
+    this.#scheduleChrome();
+    return true;
   }
 
   dispose(): void {
     if (this.#stopped) return;
     this.#stopped = true;
+    this.#chromeStop?.();
+    this.#chromeIntentStop?.();
+    for (const stop of this.#menuStops.splice(0)) stop();
     this.#coalesced.clear();
     this.#ordered = [];
     this.#childrenSources.clear();
@@ -271,7 +444,11 @@ export class RemoteRoot implements WidgetRoot {
     if (!target || target.lifecycle !== "mounted") return { type: "ignored" };
     for (let current: WidgetNode | null = target; current; current = current.parent) {
       path.push(current);
-      if (current === (this.#content as unknown as WidgetNode)) break;
+      if (
+        current === (this.#content as unknown as WidgetNode) ||
+        this.#toolbarRoots.has(current.id)
+      )
+        break;
     }
     // The route is root first; the path target first.
     if (path.length !== route.length) return { type: "ignored" };
@@ -315,6 +492,16 @@ export class RemoteRoot implements WidgetRoot {
     return this.#nodesById.get(id) ?? null;
   }
 
+  #isFrameOnly(id: WidgetId): boolean {
+    const node = this.#find(id);
+    if (!node) return this.#frameOnly.has(id);
+    for (let current: WidgetNode | null = node; current; current = current.parent) {
+      if (current === this.#content || this.#toolbarRoots.has(current.id)) return false;
+      if (current === this.#frame) return true;
+    }
+    return false;
+  }
+
   // The same id index MountedRoot keeps (#2000), maintained by the kernel's
   // setRoot/dispose through these three methods.
   readonly #nodesById = new Map<WidgetId, WidgetNode>();
@@ -336,7 +523,11 @@ export class RemoteRoot implements WidgetRoot {
   // ── WidgetRoot ──────────────────────────────────────────────────────
 
   queueChildren(parent: WidgetNode): void {
-    if (this.#stopped || this.#frameOnly.has(parent.id)) return;
+    if (this.#stopped) return;
+    if (this.#isFrameOnly(parent.id)) {
+      if (this.#toolbarRoots.size) this.#scheduleChrome();
+      return;
+    }
     this.#childrenSources.set(parent.id, parent);
     this.#coalesced.set(`${parent.id}:children`, {
       type: "children",
@@ -347,7 +538,7 @@ export class RemoteRoot implements WidgetRoot {
   }
 
   queue(patch: RenderPatch): void {
-    if (this.#stopped || this.#frameOnly.has(patch.id)) return;
+    if (this.#stopped || this.#isFrameOnly(patch.id)) return;
     if (patch.type === "dispose") {
       this.#knownGenerations.delete(patch.id);
       this.#snapshotStates.delete(patch.id);
@@ -537,7 +728,7 @@ export class RemoteRoot implements WidgetRoot {
       this.#post({ kind: "frame", window: this.window, command: frame as RemoteFrameCommand });
       return { type: "none" };
     }
-    if (this.#frameOnly.has(command.id)) return { type: "none" };
+    if (this.#isFrameOnly(command.id)) return { type: "none" };
     if (command.type === "measure" || command.type === "measure-layout") {
       // A synchronous renderer read cannot answer from an unknown or stale
       // mirror: a first drag, window move, or scroll needs the live rect.
@@ -551,6 +742,22 @@ export class RemoteRoot implements WidgetRoot {
     }
     this.#post({ kind: "command", window: this.window, command });
     return { type: "none" };
+  }
+
+  textUserEdit(id: WidgetId): void {
+    this.flush();
+    if (!this.#stopped && !this.#frameOnly.has(id))
+      this.#post({ kind: "command", window: this.window, command: { type: "text-user-edit", id } });
+  }
+
+  textProgramValue(id: WidgetId, value: string): void {
+    this.flush();
+    if (!this.#stopped && !this.#frameOnly.has(id))
+      this.#post({
+        kind: "command",
+        window: this.window,
+        command: { type: "text-program-value", id, value },
+      });
   }
 
   whenReady(_id: WidgetId): Promise<void> {
@@ -572,6 +779,10 @@ export class RemoteRoot implements WidgetRoot {
   selectInputLead(): void {}
 
   pressAccessKey(): boolean {
+    return false;
+  }
+
+  pressWindowAction(): boolean {
     return false;
   }
 
@@ -647,5 +858,11 @@ export class RemoteRoot implements WidgetRoot {
       revision,
       current: () => this.#mirror.revision === revision,
     };
+  }
+
+  /** The renderer's editing sessions are main's: a worker program's text
+   *  widgets answer the Edit commands the way natively edited fields do. */
+  textEditState(): TextEditState | null {
+    return null;
   }
 }

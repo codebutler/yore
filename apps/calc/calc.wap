@@ -552,7 +552,7 @@ forms:
         mobile:
           font: default 28px bold
           padY: 0
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "gui/toolkit" for Button, KeySample, PressSample

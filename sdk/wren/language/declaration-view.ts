@@ -48,6 +48,8 @@ export interface DeclarationViewOpts {
   /** Where Find All References lists (as in a Code tab); absent: not offered. */
   readonly showReferences?: CodeLanguageOpts["showReferences"];
   readonly rename?: CodeLanguageOpts["rename"];
+  /** Whether it takes its window's Code commands now (its tab is in front). */
+  readonly active?: CodeLanguageOpts["active"];
 }
 
 /** A class with no user source (a core, desktop, app or object-model class)
@@ -74,6 +76,7 @@ export function buildDeclarationView(
     openHelp: opts.openHelp,
     ...(opts.showReferences ? { showReferences: opts.showReferences } : {}),
     ...(opts.rename ? { rename: opts.rename } : {}),
+    ...(opts.active ? { active: opts.active } : {}),
   });
   const help = decl.help;
   const band = new Notice()

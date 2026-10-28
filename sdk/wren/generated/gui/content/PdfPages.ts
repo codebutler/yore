@@ -68,7 +68,10 @@ export const PdfPages = defineClass("PdfPages", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no document (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     password: method(
       { value: t.string },

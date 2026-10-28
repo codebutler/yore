@@ -4,13 +4,16 @@ import type { RunPause } from "../../sdk/wren/runtime/runtime.ts";
 import type { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
-import { Box, type ToolPalette, Window, Button } from "../../sdk/gui/toolkit.ts";
+import { Box, type ToolPalette, Window, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
+import { allCommandsList, searchRows } from "../../sdk/gui/internal/palette-model.ts";
 import type { CodeHistory } from "./code-view.ts";
 import { formAppProject } from "../../sdk/wren/runtime/project-model.ts";
 import { codeTabId, createProjectStore } from "./project-store.ts";
 import type { BoundPreview } from "../../sdk/wren/runtime/design-preview.ts";
 import { buildWrenchView } from "./view.ts";
+import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
+import { WRENCH_SHORTCUTS, wrenchChords } from "./store.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { createTestsModel, rowId } from "./tests-model.ts";
@@ -42,7 +45,7 @@ function texts(root: WidgetNode): string[] {
 }
 
 /** Hidden itself or under a hidden ancestor below `root` (a toolbar's
- *  overflow holder, a debug button that only shows while running). */
+ *  overflow holder). */
 function hiddenIn(node: WidgetNode, root: WidgetNode): boolean {
   for (let n: WidgetNode | null = node; n && n !== root; n = n.parent)
     if (n.state.layout.hidden) return true;
@@ -87,6 +90,10 @@ function setup(
   const project = createProjectStore(formAppProject());
   const store = project.storeOf("f_1")!;
   const tests = createTestsModel();
+  const sharing = signal(false);
+  // An app window's standard Edit commands (the window system adds them).
+  const stopEdit = addEditCommands(window);
+  window.own(stopEdit);
   const view = buildWrenchView(window, project, {
     onRejected: (message) => calls.push(`rejected:${message}`),
     promptHandlerName: async () => null,
@@ -126,6 +133,10 @@ function setup(
     historyPanel: () => new Box(),
     onWindowHistory: (history) => installed.push(history),
     onShareStatusClick: () => calls.push("share-status"),
+    onShare: () => calls.push("share"),
+    sharing,
+    onPrintSetup: () => calls.push("print-setup"),
+    onHelp: () => calls.push("help"),
     breakpoints: createBreakpointStore(),
     pause,
     debug: {
@@ -180,7 +191,9 @@ function setup(
     key: string,
     mods: Partial<{ meta: boolean; inText: boolean; shift: boolean }> = {},
   ) {
-    return renderer.mounts[0]!.inputs.key({
+    // Handled: something took the key (a command, the designer), not merely
+    // that the focused widget heard it.
+    const result = renderer.mounts[0]!.inputs.key({
       kind: "down",
       key,
       code: key,
@@ -196,9 +209,15 @@ function setup(
       preventDefault() {},
       consume() {},
     });
+    return { ...result, handled: result.response?.type !== "ignored" };
   }
   const wrappers = () => view.surface()!.childNodes[1]!.childNodes;
+  /** The renderer reports this widget focused (a press on the designer
+   *  focuses it; the window's Edit commands follow the focus). */
+  const focus = (id: number) => renderer.mounts[0]!.inputs.observeFocus({ id, focused: true });
+  focus(view.surface()!.id);
   return {
+    focus,
     renderer,
     project,
     store,
@@ -216,6 +235,27 @@ function setup(
   };
 }
 
+function enterText(renderer: RecordingRenderer, id: string): void {
+  renderer.emit({
+    type: "key",
+    id,
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    repeat: false,
+    composing: false,
+    inText: true,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+}
+
+function commitText(renderer: RecordingRenderer, id: string, value: string): void {
+  renderer.emit({ type: "focus", id, focused: true });
+  renderer.emit({ type: "input", id, value });
+  enterText(renderer, id);
+  renderer.emit({ type: "focus", id, focused: false });
+}
+
 test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the design tab, and the status readout", () => {
   const s = setup();
   expect(s.renderer.mounts).toHaveLength(1);
@@ -223,14 +263,25 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   // No menubar. The main toolbar holds only project-wide commands: Start,
   // End, Project Preferences and Make App, then search at the end.
   // Panels▾ ends the status bar, as in every dock app.
-  const main = descendants(s.view.root).find(
-    (n) => n.state.semantics.role === "toolbar" && n.state.semantics.label === "Standard",
-  )!;
+  // It is the window's toolbar slot, outside the content.
+  const main = slotToolbar(s);
+  expect(descendants(s.view.root)).not.toContain(main);
   const shown = (bar: WidgetNode) =>
     descendants(bar)
       .filter((n) => n.kind === "button" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label ?? n.state.content.text);
-  expect(shown(main)).toEqual(["Start", "End", "Project Preferences", "Make App"]);
+  // The debugger's buttons stay, dimmed, outside a run.
+  expect(shown(main)).toEqual([
+    "Start",
+    "End",
+    "Project Preferences",
+    "Break",
+    "Step Into",
+    "Step Over",
+    "Step Out",
+    "Apply Code Changes",
+    "Make App…",
+  ]);
   expect(main.childNodes.slice(0, 4).map((node) => node.state.semantics.label)).toEqual([
     "Start",
     "End",
@@ -238,10 +289,11 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Project Preferences",
   ]);
   // The search field is the toolbar's last child: pinned past the Spacer.
-  const field = main.childNodes.find((n) =>
-    descendants(n).some((d) => d.state.semantics.label === "Search  (> for commands)"),
-  );
-  expect(field).toBeDefined();
+  const field = main.childNodes.at(-1)!;
+  expect(
+    descendants(field).some((d) => d.state.semantics.label === "Search  (> for commands)"),
+  ).toBe(true);
+  expect(main.childNodes.at(-2)).toBeInstanceOf(Spacer);
   const status = descendants(s.view.root).find((n) => n instanceof StatusBar)!;
   const statusButtons = descendants(status).filter((n) => n.kind === "button");
   expect(statusButtons.at(-1)?.state.semantics.label).toBe("Panels");
@@ -411,6 +463,56 @@ test("move, resize, and the form's Artboard handle commit one change each and ke
   s.view.dispose();
 });
 
+test("Delete from a panel that does not handle it leaves the designer's selection alone", () => {
+  const s = setup();
+  s.store.armCreate("Text");
+  s.pointer("down", 20, 20);
+  s.pointer("up", 20, 20);
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  expect(s.store.selected.get()).toHaveLength(1);
+  // The Project Explorer with its Forms folder picked: Delete and Backspace
+  // are not its keys there, so they reach the window, whose Delete is the
+  // designer's only while the designer (or nothing) has the focus.
+  const explorer = descendants(s.view.root).find(
+    (node) => node.kind === "tree" && node.state.semantics.label === "Project Explorer",
+  )!;
+  const pickForms = () =>
+    s.renderer.emit({
+      type: "press",
+      id: explorer.childNodes.find((row) => row.state.semantics.label === "Forms")!.id,
+      button: 0,
+      clientX: 5,
+      clientY: 5,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  for (const key of ["Delete", "Backspace"]) {
+    pickForms();
+    s.focus(explorer.id);
+    expect(s.view.root.command("wrench.delete")!.isEnabled()).toBe(false);
+    s.key(key);
+    expect({ key, controls: s.store.doc.get().controls.length }).toEqual({ key, controls: 1 });
+  }
+  expect(s.calls.filter((call) => call.startsWith("remove:"))).toEqual([]);
+  // The Outline lists the same selection: its right-click Delete stays on,
+  // and its own Delete key deletes once.
+  const name = s.store.doc.get().controls[0]!.name;
+  const outline = descendants(s.view.root).find(
+    (node) =>
+      node.kind === "tree" && node.childNodes.some((row) => row.state.semantics.label === name),
+  )!;
+  expect(outline).toBeDefined();
+  s.focus(outline.id);
+  expect(s.view.root.command("wrench.delete")!.isEnabled()).toBe(true);
+  expect(s.view.root.command("wrench.duplicate")!.isEnabled()).toBe(true);
+  // Back on the designer, Delete deletes.
+  s.focus(s.view.surface()!.id);
+  expect(s.key("Delete").handled).toBe(true);
+  expect(s.store.doc.get().controls).toHaveLength(0);
+  s.view.dispose();
+});
+
 test("keymap: Delete removes the selection, mod+A selects all, Escape returns to the pointer, typing wins", () => {
   const s = setup();
   s.store.armCreate("Text");
@@ -443,8 +545,9 @@ test("dispose empties the window and leaves the frame mounted", () => {
 
 // ── F2: Properties panel, grid edits → history, type-to-edit, key gating ──
 
-import { Input, Select, StatusBar, TextArea } from "../../sdk/gui/toolkit.ts";
+import { Input, Select, Spacer, StatusBar, TextArea } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { windowFrameNode } from "../../sdk/gui/internal/window-frame/frame-node.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
   const row = descendants(s.view.grid).find(
@@ -510,13 +613,15 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   const caption = gridEditor(s, "Text")!;
+  s.renderer.emit({ type: "focus", id: caption.id, focused: true });
   s.renderer.emit({ type: "input", id: caption.id, value: "G" });
   s.renderer.emit({ type: "input", id: caption.id, value: "Go" });
   // The retained Button under the design surface follows the preview.
   const button = descendants(s.wrappers()[0]!).find((n) => n.kind === "button");
   expect(button?.state.content.text).toBe("Go");
   expect(s.store.history.canUndo()).toBe(true); // the create
-  s.renderer.emit({ type: "change", id: caption.id, value: "Go", checked: null });
+  enterText(s.renderer, caption.id);
+  s.renderer.emit({ type: "focus", id: caption.id, focused: false });
   expect(s.store.doc.get().controls[0]?.props.text).toBe("Go");
   s.store.history.undo();
   expect(s.store.doc.get().controls[0]?.props.text).toBe("button1");
@@ -528,16 +633,16 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.store.history.redo();
   s.store.selection.set([s.store.doc.get().controls[0]!.id]);
   const name = gridEditor(s, "(Name)")!;
-  s.renderer.emit({ type: "change", id: name.id, value: "bad name", checked: null });
+  commitText(s.renderer, name.id, "bad name");
   expect(s.store.doc.get().controls[0]?.name).toBe("button1");
   expect((name as Input).getValue()).toBe("button1");
   expect(s.calls).toEqual([
-    "rejected:Control and menu item names start with a lowercase letter and use only letters, digits, and underscores (not ending in one).",
+    "rejected:Control and command names start with a lowercase letter and use only letters, digits, and underscores (not ending in one).",
   ]);
   s.view.dispose();
 });
 
-test("type-to-edit lands the typed key in Caption; keys in a field never reach the designer", () => {
+test("type-to-edit starts Caption; further input commits without reaching the designer", () => {
   const s = setup();
   s.store.armCreate("Button");
   s.pointer("down", 40, 60);
@@ -546,21 +651,38 @@ test("type-to-edit lands the typed key in Caption; keys in a field never reach t
   expect(s.store.propertyKey.get()).toBe("text");
   expect((gridEditor(s, "Text") as Input).getValue()).toBe("G");
   expect(s.store.doc.get().controls[0]?.props.text).toBe("G"); // previewed
-  // With focus in a text field nothing reaches the designer.
+  // With focus in a text field nothing reaches the designer: the field
+  // keeps its editing keys (⌘A, ⌘Z) and plain keys.
+  s.focus(gridEditor(s, "Text")!.id);
   expect(s.key("Delete", { inText: true }).handled).toBe(false);
   expect(s.key("a", { meta: true, inText: true }).handled).toBe(false);
   expect(s.key("z", { meta: true, inText: true }).handled).toBe(false);
   expect(s.store.doc.get().controls).toHaveLength(1);
-  // Undo/redo chords from the designer.
-  s.renderer.emit({ type: "change", id: gridEditor(s, "Text")!.id, value: "G", checked: null });
+  // Continue the edit (the field's focus came after its typed "G" here, so
+  // the commit is a further edit), then use the designer's undo chord.
+  const caption = gridEditor(s, "Text")!;
+  s.renderer.emit({ type: "focus", id: caption.id, focused: true });
+  s.renderer.emit({ type: "input", id: caption.id, value: "Go" });
+  enterText(s.renderer, caption.id);
+  s.renderer.emit({ type: "focus", id: caption.id, focused: false });
+  s.focus(s.view.surface()!.id);
   expect(s.key("z", { meta: true }).handled).toBe(true);
   expect(s.store.doc.get().controls[0]?.props.text).toBe("button1");
   s.view.dispose();
 });
 
+/** The window's frame: the content and the toolbar slot above it. */
+const frameOf = (s: ReturnType<typeof setup>): WidgetNode => windowFrameNode(s.view.root);
+/** The Toolbar the window's toolbar slot shows (the frame's WindowToolbar
+ *  child; there is no public accessor for it). */
+function slotToolbar(s: ReturnType<typeof setup>): WidgetNode {
+  const slot = frameOf(s).childNodes.find((n) => n.constructor.name === "WindowToolbar")!;
+  return descendants(slot).find((n) => n.state.semantics.role === "toolbar")!;
+}
+
 function pressOf(s: ReturnType<typeof setup>) {
   const button = (label: string) =>
-    descendants(s.view.root).find((n) => n.kind === "button" && n.state.semantics.label === label)!;
+    descendants(frameOf(s)).find((n) => n.kind === "button" && n.state.semantics.label === label)!;
   const press = (label: string) =>
     s.renderer.emit({
       type: "press",
@@ -588,9 +710,10 @@ test("Panels▾ lists every panel, checked while it is open", () => {
   const rows = () => rowsOf(s.view.dock.viewMenuItems());
   const properties = () => rows().find((row) => row.getText() === "Properties")!;
   expect(labels(rows())).toEqual(
-    expect.arrayContaining(["Project", "Toolbox", "Outline", "Properties", "Menu Editor"]),
+    expect.arrayContaining(["Project", "Toolbox", "Outline", "Properties", "Commands"]),
   );
-  expect(properties().getIndicator()).toBe("check");
+  // The row is the panel's View command's: a check mark while it is open.
+  expect(s.view.dock.isPanelVisible("properties")).toBe(true);
   expect(properties().isChecked()).toBe(true);
   properties().click();
   expect(s.view.dock.isPanelVisible("properties")).toBe(false);
@@ -617,9 +740,9 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
   press("Lock Controls");
   expect(button("Lock Controls").state.semantics.pressed).toBe(true);
   press("Lock Controls");
-  // The Edit rows (right-click and the document menu) carry their keys.
-  const edit = s.view.editMenuItems();
-  expect(labels(edit)).toEqual([
+  // The designer's right-click rows carry their keys.
+  const menu = s.view.designerMenuItems();
+  expect(labels(menu)).toEqual([
     "Cut",
     "Copy",
     "Paste",
@@ -627,17 +750,11 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
     "Delete",
     "Select All",
     "—",
+    "Wrap in Horizontal Box",
+    "Wrap in Vertical Box",
+    "—",
     "Order",
-  ]);
-  expect([edit[1]!.getShortcutHint(), edit[1]!.isEnabled()]).toEqual(["Ctrl+C", true]);
-  edit[1]!.click();
-  s.view.editMenuItems()[2]!.click();
-  expect(s.store.doc.get().controls).toHaveLength(4);
-  s.store.selection.set([ids[0]!]);
-  expect(s.key("ArrowRight").handled).toBe(true);
-  expect(s.store.doc.get().controls[0]!.x).toBe(160);
-  expect(s.key("ArrowRight", { inText: true }).handled).toBe(false);
-  expect(labels(s.view.formatMenuItems())).toEqual([
+    "State Looks",
     "Align",
     "Make Same Size",
     "Horizontal Spacing",
@@ -645,8 +762,32 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
     "Center in Form",
     "—",
     "Lock Controls",
+    "—",
+    "Tab Order",
+    "View Code",
+    "Make UserControl…",
+    "Properties",
   ]);
-  expect(labels(s.view.viewMenuItems()).slice(0, 3)).toEqual(["Code", "Object", "Tab Order"]);
+  expect([menu[1]!.getShortcutHint(), menu[1]!.isEnabled()]).toEqual(["Ctrl+C", true]);
+  menu[1]!.click();
+  s.view.designerMenuItems()[2]!.click();
+  expect(s.store.doc.get().controls).toHaveLength(4);
+  s.store.selection.set([ids[0]!]);
+  expect(s.key("ArrowRight").handled).toBe(true);
+  expect(s.store.doc.get().controls[0]!.x).toBe(160);
+  expect(s.key("ArrowRight", { inText: true }).handled).toBe(false);
+  // Format ▸ Align is a command whose rows are its children.
+  const align = s.view.root.command("wrench.format-align")!;
+  expect(align.getChildren().map((c) => c.getLabel())[0]).toBe("Lefts");
+  // Format ▸ State Looks: a toggle command per state for the selection.
+  const hover = s.view.root.command("wrench.state-look-hover")!;
+  expect([hover.getLabel(), hover.getGroup(), hover.isChecked()]).toEqual([
+    "Hover",
+    "Format ▸ State Looks",
+    false,
+  ]);
+  hover.run();
+  expect(hover.isChecked()).toBe(true);
   s.view.dispose();
 });
 
@@ -760,21 +901,32 @@ test("document undo follows the Code tab instead of the form history", () => {
   s.view.dispose();
 });
 
-test("Start and End lead the toolbar; the debugger shows only while running", () => {
+test("Start and End lead the toolbar; the debugger is dimmed outside a run", () => {
   const s = setup();
   const { button, press } = pressOf(s);
   expect(button("Start").state.content.tooltip).toBe("Start (F5)");
   expect(button("Start").state.control.enabled).not.toBe(false);
   expect(button("End").state.control.enabled).toBe(false);
-  for (const label of ["Break", "Step Into", "Step Over", "Step Out", "Apply Code Changes"])
-    expect(button(label).state.layout.hidden).toBe(true);
+  // Shown, and greyed out as the palette shows them: Break, Step Out and
+  // Apply Code Changes do nothing in design. (Step Into and Step Over start
+  // the program stopped at its first line, so they stay enabled.)
+  for (const label of ["Break", "Step Out", "Apply Code Changes"]) {
+    expect(button(label).state.layout.hidden).not.toBe(true);
+    expect(button(label).state.control.enabled).toBe(false);
+  }
+  expect(s.view.root.command("wrench.debug-break")!.isEnabled()).toBe(false);
+  for (const label of ["Step Into", "Step Over"])
+    expect(button(label).state.control.enabled).not.toBe(false);
+  // F5 runs once: the command, not also a key handler.
   s.key("F5");
-  expect(s.calls).toContain("run");
+  expect(s.calls.filter((call) => call === "run")).toEqual(["run"]);
   s.runState.set("running");
   expect(button("Start").state.control.enabled).toBe(false);
   expect(button("End").state.control.enabled).not.toBe(false);
-  for (const label of ["Break", "Step Into", "Step Over", "Step Out"])
-    expect(button(label).state.layout.hidden).toBe(false);
+  expect(button("Break").state.control.enabled).not.toBe(false);
+  expect(s.view.root.command("wrench.debug-break")!.isEnabled()).toBe(true);
+  for (const label of ["Step Into", "Step Over", "Step Out"])
+    expect(button(label).state.control.enabled).toBe(false);
   expect(button("Step Into").state.content.tooltip).toBe("Step Into (F8)");
   expect(button("Step Out").state.content.tooltip).toBe("Step Out (Ctrl+Shift+F8)");
   // End is one plain click; Restart is the titlebar menu's and Shift+F5.
@@ -803,7 +955,7 @@ test("End is enabled while a test is being debugged, and ends it", () => {
 
 test("the toolbar target picker follows project edits and directs Start and Step Into", () => {
   const s = setup();
-  const picker = descendants(s.view.root).find(
+  const picker = descendants(frameOf(s)).find(
     (node): node is Select => node instanceof Select && node.state.semantics.label === "Run target",
   )!;
   expect(picker.getEntries()).toEqual([
@@ -847,12 +999,17 @@ test("the toolbar target picker follows project edits and directs Start and Step
   s.key("F5");
   expect(s.calls).toHaveLength(callsBefore);
   expect(picker.state.semantics.disabled).toBe(true);
-  for (const label of ["Start", "Make App"])
+  for (const label of ["Start", "Make App…", "Step Into", "Step Over"])
     expect(
-      descendants(s.view.root).find(
+      descendants(frameOf(s)).find(
         (node) => node.kind === "button" && node.state.semantics.label === label,
       )?.state.control.enabled,
     ).toBe(false);
+  // F8 with nothing to run does nothing, and its commands say so.
+  s.key("F8");
+  expect(s.calls).toHaveLength(callsBefore);
+  for (const id of ["wrench.debug-step-into", "wrench.debug-step-over"])
+    expect(s.view.root.command(id)!.isEnabled()).toBe(false);
   s.view.dispose();
 });
 
@@ -871,7 +1028,7 @@ test("Project Preferences opens a document tab and clears the form inspector", a
 test("the run state reads Running, then where the program paused", () => {
   const s = setup();
   const state = () =>
-    descendants(s.view.root).find(
+    descendants(frameOf(s)).find(
       (n) =>
         n instanceof Button &&
         n.state.content.text !== undefined &&
@@ -897,7 +1054,7 @@ test("the run state reads Running, then where the program paused", () => {
 test("the Project Add menu creates units; Make App stays in the main toolbar", () => {
   const s = setup();
   const { button, press } = pressOf(s);
-  press("Make App");
+  press("Make App…");
   expect(s.calls).toContain("make-app");
   const add = button("Add") as Button;
   expect(add.state.semantics.hasPopup).toBe("menu");
@@ -926,7 +1083,7 @@ test("the Project Add menu creates units; Make App stays in the main toolbar", (
     expect(s.project.activeTab.get()).toBe("resource:Help.md");
     s.runState.set("running");
     expect(button("Add").state.control.enabled).toBe(false);
-    expect(button("Make App").state.control.enabled).toBe(false);
+    expect(button("Make App…").state.control.enabled).toBe(false);
     s.view.dispose();
   });
 });
@@ -949,30 +1106,33 @@ test("F8 in design starts stopped at the first line; in break mode it steps in",
     frames: [],
     globals: [],
   });
-  expect(button("Start").state.content.tooltip).toBe("Continue (F5)");
+  // Start is Continue in break mode: its label and tooltip follow.
+  expect(button("Continue").state.content.tooltip).toBe("Continue (F5)");
   expect(button("Step Into").state.control.enabled).not.toBe(false);
   s.key("F8");
   expect(s.calls).toContain("resume:stepInto");
   s.view.dispose();
 });
 
-test("Apply Code Changes shows only for an unapplied code edit while running", () => {
+test("Apply Code Changes is enabled only for an unapplied code edit while running", () => {
   const s = setup();
   const { button, press } = pressOf(s);
-  expect(button("Apply Code Changes").state.layout.hidden).toBe(true);
+  const enabled = () => button("Apply Code Changes").state.control.enabled !== false;
+  expect(enabled()).toBe(false);
   s.project.running.set(true);
   s.runState.set("running");
   const applied = () => new Map([["f_1", s.store.code.get()]]);
   s.appliedCode.set(applied());
-  expect(button("Apply Code Changes").state.layout.hidden).toBe(true);
+  expect(enabled()).toBe(false);
   // Code stays editable while running; the form does not.
   s.store.setCode(`${s.store.code.get()}\n// edited`);
   expect(s.store.code.get()).toEndWith("// edited");
-  expect(button("Apply Code Changes").state.layout.hidden).toBe(false);
+  expect(enabled()).toBe(true);
+  expect(s.view.root.command("wrench.apply-code")!.isEnabled()).toBe(true);
   press("Apply Code Changes");
   expect(s.calls).toContain("apply");
   s.appliedCode.set(applied());
-  expect(button("Apply Code Changes").state.layout.hidden).toBe(true);
+  expect(enabled()).toBe(false);
   s.view.dispose();
 });
 
@@ -1080,7 +1240,7 @@ test("a tab's title follows a rename after the tab list has changed", () => {
 test("Bindings panel follows the active form and edits to its bindings", () => {
   const s = setup();
   s.view.dock.show("bindings").activatePanel("bindings");
-  expect(labels(s.view.viewMenuItems())).toContain("Bindings");
+  expect(labels(rowsOf(s.view.dock.viewMenuItems()))).toContain("Bindings");
   expect(texts(s.view.root)).toContain("Form1 · No bindings.");
   s.store.armCreate("Text");
   s.pointer("down", 20, 30);
@@ -1195,6 +1355,423 @@ test("a test row's output: its own lines as printed, the program's marked", () =
     { kind: "info", text: "program: clicked" },
   ]);
   expect(testRowName(row)).toBe("T");
+});
+
+test("every former titlebar row is a command", () => {
+  const s = setup();
+  const ids = s.view.root.commands().map((c) => c.id);
+  for (const id of [
+    "wrench.run",
+    "wrench.end",
+    "wrench.restart",
+    "wrench.run-tests",
+    "wrench.run-tests-in-file",
+    "wrench.add-form",
+    "wrench.add-module",
+    "wrench.add-test",
+    "wrench.commands-editor",
+    "wrench.form-toolbar",
+    "wrench.project-preferences",
+    "wrench.make-app",
+    "wrench.options",
+    "wrench.print",
+    "wrench.print-setup",
+    "wrench.share",
+    "wrench.help",
+    // What the Edit, Code, Debug, Format and View submenus held.
+    "edit.cut",
+    "edit.copy",
+    "edit.paste",
+    "edit.select-all",
+    "wrench.duplicate",
+    "wrench.delete",
+    "wrench.bring-front",
+    "wrench.send-back",
+    "wrench.go-to-definition",
+    "wrench.find-references",
+    "wrench.rename-symbol",
+    "wrench.next-problem",
+    "wrench.previous-problem",
+    "wrench.problems",
+    "code.code-actions",
+    "code.format-document",
+    "code.format-selection",
+    "code.go-to-file-symbol",
+    "code.go-to-symbol",
+    "wrench.find",
+    "wrench.bookmarks",
+    "wrench.debug-break",
+    "wrench.debug-step-into",
+    "wrench.debug-step-over",
+    "wrench.debug-step-out",
+    "wrench.debug-run-to-cursor",
+    "wrench.debug-set-next",
+    "wrench.debug-toggle-breakpoint",
+    "wrench.debug-clear-breakpoints",
+    "wrench.debug-quick-watch",
+    "wrench.apply-code",
+    "wrench.format-align",
+    "wrench.format-size",
+    "wrench.format-hspace",
+    "wrench.format-vspace",
+    "wrench.format-center",
+    "wrench.format-lock",
+    "wrench.view-code",
+    "wrench.view-object",
+    "wrench.tab-order",
+    "wrench.show-bindings",
+    "wrench.split-right",
+    "wrench.panels",
+  ])
+    expect([id, ids.includes(id)]).toEqual([id, true]);
+  // Each wrench command is filed under one of Wrench's groups (but the
+  // title list's group submenus, which have none).
+  const groups = new Set(
+    s.view.root
+      .commands()
+      .filter((c) => c.id.startsWith("wrench.") && !c.id.startsWith("wrench.menu-"))
+      .map((c) => c.getGroup().split(" ▸ ")[0]),
+  );
+  expect([...groups].sort()).toEqual([
+    "Code",
+    "Debug",
+    "Edit",
+    "Format",
+    "Help",
+    "Project",
+    "Run",
+    "View",
+  ]);
+  // The labels follow state: Start is Continue in break mode, YoreLink…
+  // Stop YoreLink while sharing.
+  expect(s.view.root.command("wrench.run")!.getLabel()).toBe("Start");
+  s.view.root.command("wrench.share")!.run();
+  expect(s.calls).toContain("share");
+  s.view.dispose();
+});
+
+test("Form Toolbar… is there once the form has commands, and a running program greys it", () => {
+  const s = setup();
+  const command = s.view.root.command("wrench.form-toolbar")!;
+  expect(command.getLabel()).toBe("Form Toolbar…");
+  expect(command.isEnabled()).toBe(s.store.commands.get().length > 0);
+  s.store.addCommand(null, 0);
+  expect(command.isEnabled()).toBe(true);
+  s.runState.set("running");
+  expect(command.isEnabled()).toBe(false);
+  s.runState.set("idle");
+  s.view.dispose();
+});
+
+test("the title list matches", () => {
+  const s = setup();
+  expect(s.view.root.getTitleCommands()).toEqual([
+    "wrench.run",
+    "wrench.end",
+    "wrench.restart",
+    "separator",
+    "wrench.run-tests",
+    "wrench.run-tests-in-file",
+    "separator",
+    "wrench.add-form",
+    "wrench.add-module",
+    "wrench.add-test",
+    "wrench.commands-editor",
+    "wrench.form-toolbar",
+    "wrench.project-preferences",
+    "wrench.make-app",
+    "separator",
+    "wrench.menu-edit",
+    "wrench.menu-code",
+    "wrench.menu-debug",
+    "wrench.menu-format",
+    "wrench.menu-view",
+    "separator",
+    "wrench.options",
+    "wrench.print",
+    "wrench.print-setup",
+    "wrench.share",
+    "wrench.help",
+  ]);
+  s.view.dispose();
+});
+
+test("Edit ▸, Code ▸, Debug ▸, Format ▸ and View ▸ list their group's commands, found once", () => {
+  const s = setup();
+  const rows = (id: string) => {
+    const submenu = s.view.root.command(id)!.getSubmenu() as Menu;
+    menuOpening(submenu);
+    return submenu.items();
+  };
+  const texts = (items: readonly Menu[]) =>
+    items.filter((row) => !row.isSeparator()).map((row) => row.getText());
+  const edit = texts(rows("wrench.menu-edit"));
+  for (const label of ["Undo", "Copy", "Duplicate", "Delete"]) expect(edit).toContain(label);
+  expect(texts(rows("wrench.menu-debug"))).toContain("Step Into");
+  expect(texts(rows("wrench.menu-view"))).toContain("Panels");
+  // A sub-group is its own submenu: Format ▸ Order ▸ Bring to Front.
+  const format = rows("wrench.menu-format");
+  const order = format.find((row) => row.getText() === "Order")!;
+  menuOpening(order);
+  expect(texts(order.items())).toEqual(["Bring to Front", "Send to Back"]);
+  expect(texts(format)).toContain("Lock Controls");
+  // The menus are rows over the commands: a search finds Duplicate once.
+  const hits = searchRows("duplicate", "everything", s.view.root).map((hit) => hit.label);
+  expect(hits.filter((label) => label.endsWith("Duplicate"))).toEqual(["Duplicate"]);
+  // They have no group, so All Commands does not list Edit ▸ among the
+  // Edit commands (or Debug ▸ among Debug's): each group's rows are its
+  // commands, once.
+  const menus = ["Edit", "Code", "Debug", "Format", "View"].map(
+    (name) => s.view.root.command(`wrench.menu-${name.toLowerCase()}`)!,
+  );
+  for (const menu of menus) expect(menu.getGroup()).toBe("");
+  const sections = new Map<string, string[]>();
+  let header = "";
+  for (const row of allCommandsList(s.view.root).rows) {
+    if (row.kind === "header") sections.set((header = row.text), []);
+    else if (row.kind === "command") sections.get(header)!.push(row.command.id);
+  }
+  for (const name of ["Edit", "Code", "Debug", "Format", "View"]) {
+    const ids = sections.get(name) ?? [];
+    expect(ids.some((id) => id.startsWith("wrench.menu-"))).toBe(false);
+    expect(new Set(ids).size).toBe(ids.length);
+  }
+  expect(sections.get("Debug")).toContain("wrench.debug-step-into");
+  s.view.dispose();
+});
+
+test("the main toolbar is the window slot: its default, items and search last", () => {
+  const s = setup();
+  expect(s.view.root.toolbarEntries()).toEqual([
+    "wrench.run",
+    "wrench.end",
+    "wrench.run-target",
+    "wrench.project-preferences",
+    "wrench.run-state",
+    "separator",
+    "wrench.debug-break",
+    "wrench.debug-step-into",
+    "wrench.debug-step-over",
+    "wrench.debug-step-out",
+    "wrench.apply-code",
+    "separator",
+    "wrench.make-app",
+    "flexible-space",
+    "wrench.search",
+  ]);
+  expect(s.view.root.toolbarEntries().at(-1)).toBe("wrench.search");
+  expect(s.view.root.toolbarItems().map((item) => item.id)).toEqual([
+    "wrench.run-target",
+    "wrench.run-state",
+    "wrench.search",
+  ]);
+  // Break is on the toolbar, dimmed until a program runs.
+  expect(s.view.root.toolbarEntries()).toContain("wrench.debug-break");
+  expect(s.view.root.command("wrench.debug-break")!.isEnabled()).toBe(false);
+  // Start's tooltip follows break mode.
+  const { button } = pressOf(s);
+  expect(button("Start").state.content.tooltip).toBe("Start (F5)");
+  s.runState.set("running");
+  s.pause.set({ reason: "pause", unit: "f_1", line: 2, frames: [], globals: [] });
+  expect(button("Continue").state.content.tooltip).toBe("Continue (F5)");
+  s.view.dispose();
+});
+
+const codeEditors = (s: ReturnType<typeof setup>) =>
+  descendants(s.view.root).filter((n) => n.kind === "code-editor");
+
+test("F5 runs wrench.run once", () => {
+  const s = setup();
+  expect(s.view.root.command("wrench.run")!.getShortcuts()).toEqual(["f5"]);
+  expect(s.key("F5").handled).toBe(true);
+  expect(s.calls.filter((c) => c === "run")).toEqual(["run"]);
+  // From a Code tab's editor too: F5 is no typing key.
+  const before = new Set(codeEditors(s));
+  s.key("F7");
+  const code = codeEditors(s).find((n) => !before.has(n))!;
+  expect(code).toBeDefined();
+  s.focus(code.id);
+  expect(s.key("F5", { inText: true }).handled).toBe(true);
+  expect(s.calls.filter((c) => c === "run")).toEqual(["run", "run"]);
+  s.view.dispose();
+});
+
+test("code.* act on the Code tab in front, never a hidden one", () => {
+  const s = setup();
+  const format = () => s.view.root.command("code.format-document")!;
+  const before = new Set(codeEditors(s));
+  s.key("F7");
+  const code = codeEditors(s).find((n) => !before.has(n))!;
+  s.focus(code.id);
+  expect(format().isEnabled()).toBe(true);
+  // Back to the designer: the Code tab is hidden, and its commands rest.
+  s.focus(s.view.surface()!.id);
+  s.key("F7", { shift: true });
+  expect(format().isEnabled()).toBe(false);
+  expect(s.view.root.command("code.code-actions")!.isEnabled()).toBe(false);
+  s.view.dispose();
+});
+
+test("the designer's ⌘D, ⌘J and ⌘K stay with a focused text or code field", () => {
+  const s = setup();
+  s.store.armCreate("Button");
+  s.pointer("down", 20, 30);
+  s.pointer("up", 20, 30);
+  expect(s.store.selected.get()).toHaveLength(1);
+  const duplicate = () => s.view.root.command("wrench.duplicate")!;
+  expect(duplicate().isEnabled()).toBe(true);
+  // The Immediate prompt has the focus: ⌘D is its own.
+  s.view.dock.show("immediate");
+  s.focus(codeEditors(s)[0]!.id);
+  expect(duplicate().isEnabled()).toBe(false);
+  expect(s.view.root.command("wrench.bring-front")!.isEnabled()).toBe(false);
+  expect(s.key("d", { meta: true, inText: true }).handled).toBe(false);
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  // Back on the designer it duplicates.
+  s.focus(s.view.surface()!.id);
+  expect(s.key("d", { meta: true }).handled).toBe(true);
+  expect(s.store.doc.get().controls).toHaveLength(2);
+  // Delete needs a selection.
+  s.store.selection.set([]);
+  expect(s.view.root.command("wrench.delete")!.isEnabled()).toBe(false);
+  // Find… shows its key.
+  expect(s.view.root.command("wrench.find")!.shortcutHint()).toBe("Ctrl+F");
+  s.view.dispose();
+});
+
+test("every key in Wrench's table belongs to one window command", () => {
+  const s = setup();
+  for (const name of Object.keys(WRENCH_SHORTCUTS)) {
+    const owners = s.view.root
+      .commands()
+      .filter((c) => c.id === `wrench.${name}` || c.id === `code.${name}`);
+    expect([name, owners.length]).toEqual([name, 1]);
+    for (const chord of wrenchChords(name))
+      expect([name, owners[0]!.getShortcuts()]).toEqual([name, expect.arrayContaining([chord])]);
+  }
+  // No two commands share a chord.
+  const seen = new Map<string, string>();
+  for (const command of s.view.root.commands())
+    for (const chord of command.getShortcuts()) {
+      expect([chord, seen.get(chord)]).toEqual([chord, undefined]);
+      seen.set(chord, command.id);
+    }
+  s.view.dispose();
+});
+
+test("Delete removes a selected tray component, and unbinds a tray cord's label", async () => {
+  const s = setup();
+  // Cords are placed from measured boxes: every measurement answers one.
+  const rect = { left: 0, top: 0, right: 200, bottom: 100, width: 200, height: 100 };
+  const command = s.renderer.command.bind(s.renderer);
+  s.renderer.command = (tree, request) =>
+    request.type === "measure" ? { type: "rect", rect } : command(tree, request);
+  const del = () => s.view.root.command("wrench.delete")!;
+  s.store.selection.set([]);
+  expect(del().isEnabled()).toBe(false);
+  // A tray component, selected on its own.
+  const a = s.store.addTrayItem("Signal")!;
+  expect(s.store.selectedTray.get()).toBe(a);
+  expect(del().isEnabled()).toBe(true);
+  expect(s.key("Delete").handled).toBe(true);
+  expect(s.store.doc.get().tray ?? []).toHaveLength(0);
+  // A binding label whose target is a tray component: Delete unbinds it.
+  const source = s.store.addTrayItem("Signal", "a")!;
+  const target = s.store.addTrayItem("Computed", "b")!;
+  expect(s.store.setFormulaText(target, "formula", "a.value + 1", "Formula")).toBeNull();
+  s.store.selectObject(target);
+  // The cords layer places its labels on a timer.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const label = descendants(s.view.root).find(
+    (n) => n instanceof Text && n.getText() === "b ← a.value + 1",
+  ) as Text | undefined;
+  expect(label).toBeDefined();
+  s.renderer.emit({
+    type: "press",
+    id: label!.id,
+    button: 0,
+    clientX: 1,
+    clientY: 1,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(del().isEnabled()).toBe(true);
+  expect(s.key("Delete").handled).toBe(true);
+  // Unbound: both components stay; b's formula is gone.
+  const tray = s.store.doc.get().tray ?? [];
+  expect(tray.map((t) => t.id).sort()).toEqual([source, target].sort());
+  expect(tray.find((t) => t.id === target)?.formula ?? "").toBe("");
+  s.view.dispose();
+});
+
+test("the explorer's right-click rows for Add and Project Preferences are the commands' own", () => {
+  const s = setup();
+  const win = s.view.root;
+  const rows = s.view.explorerMenuItems("f_1");
+  expect(labels(rows)).toEqual([
+    "View Code",
+    "View Object",
+    "—",
+    "Add Form",
+    "Add Module",
+    "Add Test",
+    "Add UserControl",
+    "Add Record",
+    "—",
+    "Rename",
+    "Remove Form1",
+    "—",
+    "Project Preferences",
+  ]);
+  const byId = [
+    ["wrench.add-form", 3],
+    ["wrench.add-module", 4],
+    ["wrench.add-test", 5],
+    ["wrench.project-preferences", 12],
+  ] as const;
+  for (const [id, index] of byId) {
+    const command = win.command(id)!;
+    expect(rows[index]!.getText()).toBe(command.getLabel());
+    expect(rows[index]!.getIcon()).toBe(command.getIcon());
+    expect(rows[index]!.isEnabled()).toBe(command.isEnabled());
+  }
+  // A running program greys the commands, and so their rows.
+  s.runState.set("running");
+  for (const [id, index] of byId) {
+    expect(win.command(id)!.isEnabled()).toBe(false);
+    expect(rows[index]!.isEnabled()).toBe(false);
+  }
+  s.runState.set("idle");
+  // Choosing a row runs its command once.
+  const before = s.project.modules.get().length;
+  rows[4]!.click();
+  expect(s.project.modules.get().length).toBe(before + 1);
+  s.view.dispose();
+});
+
+test("the designer draws a form's toolbar strip, but not a wallpaper's", () => {
+  const s = setup();
+  const id = s.store.addCommand(null, 0)!;
+  s.store.setCommandProp(id, "text", "Frobnicate");
+  s.store.setCommandProp(id, "icon", "zap");
+  const name = s.store.commands.get().find((c) => c.id === id)!.name;
+  s.store.setToolbar({ entries: [name], labels: "icons" });
+  const strip = () =>
+    descendants(frameOf(s)).filter(
+      (node) => node.kind === "button" && node.state.semantics.label === "Frobnicate",
+    );
+  expect(strip()).toHaveLength(1);
+  s.project.setInfo({
+    app: {
+      ...s.project.project.get().project.app,
+      entries: [
+        { id: "wall", label: "Wall", kind: "wallpaper", category: "wallpaper", startup: "f_1" },
+      ],
+    },
+  });
+  expect(strip()).toHaveLength(0);
+  s.view.dispose();
 });
 
 // ── The designer paints bound rows' live values (the headless preview) ───────

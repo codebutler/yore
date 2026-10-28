@@ -8,11 +8,12 @@ import type {
 } from "../../widget-kernel.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetEventResponse, WidgetRenderer } from "../../../platform/renderer/types.ts";
-import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import {
   buildApplicationWindow,
   applySheetLayout,
   applyWindowGroupPresentation,
+  windowCanCollapse,
 } from "../window-frame/application-window.ts";
 import type { WindowFrameNode } from "../window-frame/frame-node.ts";
 import { WindowFramePolicyController } from "../window-frame/policy-controller.ts";
@@ -42,11 +43,48 @@ import type {
 import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import { WindowTitleBar } from "../window-frame/title-bar.ts";
+import { WindowTitle } from "../window-frame/title.ts";
+import { titleChevronShown, WindowTitleChevron } from "../window-frame/title-chevron.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
+import { WindowTitleIcon } from "../window-frame/title-icon.ts";
+import type { FileDragSource } from "../../../platform/renderer/file-transfer-contract.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
 import { openMenu } from "../menu-engine.ts";
-import { menuForShortcut, type Menu } from "../menu-tree.ts";
+import type { Menu } from "../menu-tree.ts";
+import type { Bounds } from "../floating-layer.ts";
+import { curatedList, type PaletteList } from "../palette-model.ts";
+import {
+  openCommandPalette as openPaletteOverlay,
+  type CommandPalette,
+} from "./command-palette.ts";
+import type { PaletteSearch } from "../palette-search.ts";
+import { quickOpenWidth } from "./quick-open.ts";
+import type { Command } from "../../commands.ts";
+import type {
+  ToolbarEntry,
+  ToolbarItem,
+  ToolbarLabels,
+  WindowToolbarOptions,
+} from "../../toolbar-item.ts";
+import {
+  NOTHING_SAVED,
+  TOOLBAR_SPACERS,
+  arrangementKey,
+  parseSavedToolbar,
+  resolveArrangement,
+  serializeSavedToolbar,
+  type SavedToolbar,
+} from "../toolbar-arrangement.ts";
+import {
+  readPersistentValue,
+  writePersistentValue,
+} from "../../../platform/renderer/persistent-storage.ts";
+import { WindowToolbar } from "./window-toolbar.ts";
+import { Box } from "./box.ts";
+import { chordMatches, parseChord, shortcutPlatform, type ChordSample } from "../../shortcuts.ts";
+import { inputRoutingScopeFor } from "../input-routing-scope.ts";
+import { claimsEditingKeys, isEditingChord } from "../edit-operations.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
@@ -65,6 +103,59 @@ export interface PageSetup {
   readonly orientation?: "portrait" | "landscape";
   /** The page margin: the browser's normal one, narrow, or none. */
   readonly margin?: "normal" | "narrow" | "none";
+}
+
+/** How long `paletteList()` waits for the palette-opening listeners. */
+const PALETTE_OPENING_WAIT_MS = 1000;
+
+/** Disposes the content of toolbar items that left their window. */
+function disposeToolbarItems(items: readonly ToolbarItem[]): void {
+  for (const item of items) {
+    const content = untrack(() => item.getContent());
+    if (content && content.lifecycle !== "disposed") content.dispose();
+  }
+}
+
+/** What a window puts back when a content generation ends. */
+interface GenerationMark {
+  readonly handler: WindowKeyHandler | null;
+  readonly commands: readonly Command[];
+  readonly commandKeys: boolean;
+  readonly searches: readonly PaletteSearch[];
+  readonly toolbarItems: readonly ToolbarItem[];
+  readonly toolbarVisible: boolean;
+}
+
+/** How `Window.openCommandPalette` opens the palette. */
+export interface CommandPaletteOpenOptions {
+  /** The field's text on open; a search's prefix opens on that search.
+   *  When a search takes the plain query (its prefix is empty), "" opens on
+   *  that search and no query on the commands, with `>` typed. */
+  readonly query?: string;
+  /** Where it hangs: under the title ("title"), or from the top of the
+   *  window's content ("center", the default). */
+  readonly anchor?: "title" | "center";
+}
+
+export type WorkerChromeIntent =
+  | { readonly type: "open-palette"; readonly options: CommandPaletteOpenOptions }
+  | { readonly type: "toolbar-entries"; readonly entries: readonly ToolbarEntry[] | null }
+  | { readonly type: "toolbar-labels"; readonly labels: ToolbarLabels | null }
+  | { readonly type: "toolbar-hidden"; readonly hidden: boolean | null };
+
+export interface WorkerToolbarState {
+  readonly entries: readonly ToolbarEntry[];
+  readonly labels: ToolbarLabels;
+  readonly hidden: boolean;
+}
+
+/** What `WindowSystem.openCommandPalette` takes: the public options, or a
+ *  box to hang under (the title pill the frame reported a press on). */
+export interface WindowCommandPaletteRequest {
+  /** The field's text on open. */
+  readonly query?: string;
+  /** The box the palette hangs under, centred; null: the window's content top. */
+  readonly anchor?: Bounds | null;
 }
 
 /** A key pressed while the window is active (`Window.onKey`). */
@@ -149,6 +240,18 @@ export interface DeferredWindowReveal {
 }
 
 /**
+ * What a document window's title icon stands for: its file, the way a macOS
+ * proxy icon does. The window system installs it (`setTitleIconProxy`).
+ */
+export interface WindowTitleIconProxy {
+  /** The file drag a press on the icon starts: the same payload a Filer
+   *  tile's drag carries. */
+  readonly drag: FileDragSource;
+  /** Opens the icon's menu at a point (a right-click or ⌘-click on it). */
+  readonly menu: (point: { readonly x: number; readonly y: number }) => void;
+}
+
+/**
  * The window system's half of a Window: its identity in the desktop's
  * policy (group, instance key, document), its frame state and the frame
  * commands no program needs. sdk/system, shell and the toolkit reach it
@@ -199,6 +302,109 @@ export interface WindowSystem {
   onFrameEvent(event: WindowFrameEventSink): Dispose;
   /** Hears right-clicks on the frame until the returned disposer runs. */
   onFrameContextMenu(handler: (sample: WindowContextSample) => void): Dispose;
+  /**
+   * Hears a right-click on the titlebar that no `Window.onContextMenu`
+   * handler took (none called `preventDefault()`), until the returned
+   * disposer runs: where the window system opens the frame menu.
+   */
+  onFrameMenu(handler: (point: { readonly x: number; readonly y: number }) => void): Dispose;
+  /**
+   * Hears a right-click on the window's toolbar strip until the returned
+   * disposer runs: where the window system opens the toolbar's menu (Hide
+   * Toolbar, Customize Toolbar…).
+   */
+  onToolbarMenu(handler: (point: { readonly x: number; readonly y: number }) => void): Dispose;
+  /**
+   * What the app declared its toolbar as: its default arrangement and labels
+   * style, as a reactive read; null while the window has no toolbar.
+   */
+  toolbarDefaults(): {
+    readonly entries: readonly ToolbarEntry[];
+    readonly labels: ToolbarLabels;
+  } | null;
+  toolbarDeclaration(): {
+    readonly id: string;
+    readonly defaults: readonly ToolbarEntry[];
+    readonly labels: ToolbarLabels;
+  } | null;
+  toolbarVisible(): boolean;
+  enableWorkerToolbar(): void;
+  syncWorkerToolbarContent(): void;
+  syncMirroredToolbarContent(): void;
+  bindWorkerChromeIntent(handler: (intent: WorkerChromeIntent) => void): Dispose;
+  applyWorkerToolbarState(state: WorkerToolbarState): void;
+  applyWorkerToolbar(
+    declaration: {
+      readonly id: string;
+      readonly defaults: readonly ToolbarEntry[];
+      readonly labels: ToolbarLabels;
+    } | null,
+    visible: boolean,
+  ): void;
+  removeWorkerToolbarItem(id: string): void;
+  /** Whether the window can roll up to its titlebar (it has a collapse button). */
+  canCollapse(): boolean;
+  /**
+   * Says whether the window is tiled to a region of the desktop (snapped
+   * left, a quarter…). A tiled window, like a maximized one, keeps its frame
+   * when its toolbar comes or goes: the content takes the difference.
+   */
+  setTiled(tiled: boolean): Window;
+  /** Opens the window's Command Palette, hung under `anchor` when one is
+   *  given (the title pill's box). An open palette closes first. */
+  openCommandPalette(request?: WindowCommandPaletteRequest): Window;
+  /** Closes the window's Command Palette (or cancels one still opening);
+   *  false when there was neither. */
+  closeCommandPalette(): boolean;
+  /** The window's open Command Palette, or null. */
+  commandPalette(): CommandPalette | null;
+  /**
+   * Adds a command that belongs to the window system (Window, Edit, Toolbar
+   * and document commands): unlike `Window.addCommand`, no content
+   * generation takes it away, so a view rebuilt in place (the dev loop's hot
+   * rebuild) keeps it even when it was added while that view was live.
+   * Throws on a duplicate id, as `addCommand` does.
+   */
+  addCommand(command: Command): Window;
+  /**
+   * Runs the command a key press names, as the window's own keys would, for
+   * a host that held the press back and lets it go later (a program's key
+   * handler that did not prevent it): the window's focused widget keeps its
+   * editing keys, a disabled command leaves the key alone. True when a
+   * command ran.
+   */
+  runCommandKeys(sample: ChordSample): boolean;
+  /** Hears the Command Palette about to open, before it reads the window's
+   *  commands: state that is read live (a policy's predicate, a history's
+   *  counts) is brought up to date here; what a handler returns is awaited
+   *  only by `paletteList()`. Returns the disposer. */
+  onPaletteOpening(handler: () => void | Promise<void>): Dispose;
+  /**
+   * Keeps a press on the title from doing anything while `blocked` answers
+   * true (a modal the window system does not know of, like a Wren program's
+   * own modal form, holds the window), until the returned disposer runs.
+   */
+  blockTitlePress(blocked: () => boolean): Dispose;
+  /**
+   * Makes the title icon (a document window's) a proxy for its file until
+   * the returned disposer runs: a press on it that becomes a drag starts
+   * `proxy.drag`, and a right-click or ⌘-click (Ctrl-click off a Mac) on it
+   * opens `proxy.menu` instead of the Window menu. A plain click on it stays
+   * a title click. A window without a title icon ignores it.
+   */
+  setTitleIconProxy(proxy: WindowTitleIconProxy): Dispose;
+  /**
+   * Says the title icon's file changed, so the bytes prepared for a drag of
+   * it out of the desktop are old: they are prepared again, once no press or
+   * drag of the icon is under way.
+   */
+  refreshTitleIconExport(): void;
+  /** The curated list the window's Command Palette opens on (what the
+   *  title shows with nothing typed). */
+  paletteList(): Promise<PaletteList>;
+  /** `frameState()` as a reactive read (null while the frame is not mounted):
+   *  an effect that calls it runs again when the state changes. */
+  watchFrameState(): Readonly<WindowFrameProjectionState> | null;
   /** Sets the window's identity in the desktop's policy: its app and instance. */
   configure(identity: WindowFrameIdentity): Window;
   /** Apply parent-attached sheet chrome before mounting a prebuilt window. */
@@ -324,6 +530,92 @@ export class Window extends WindowBody {
         beginTitleEdit: (edit) => w.beginTitleEdit(edit),
         onFrameEvent: (event) => w.onFrameEvent(event),
         onFrameContextMenu: (handler) => w.#frameContextMenu(handler),
+        onFrameMenu: (handler) => w.#onFrameMenu(handler),
+        onToolbarMenu: (handler) => {
+          w.#toolbarMenuHandlers.add(handler);
+          return () => void w.#toolbarMenuHandlers.delete(handler);
+        },
+        toolbarDefaults: () => {
+          const decl = w.#toolbarDecl.get();
+          return decl ? { entries: decl.defaults, labels: decl.labels } : null;
+        },
+        toolbarDeclaration: () => w.#toolbarDecl.get(),
+        toolbarVisible: () => w.#toolbarVisible.get(),
+        enableWorkerToolbar: () => {
+          if (w.#workerToolbarHolder) return;
+          w.#workerToolbarHolder = new Box().hidden(true);
+          w.#frame.append(w.#workerToolbarHolder);
+          w.#syncWorkerToolbarContent();
+        },
+        syncWorkerToolbarContent: () => w.#syncWorkerToolbarContent(),
+        syncMirroredToolbarContent: () => w.#syncMirroredToolbarContent(),
+        bindWorkerChromeIntent: (handler) => {
+          w.#workerChromeIntent = handler;
+          return () => {
+            if (w.#workerChromeIntent === handler) w.#workerChromeIntent = null;
+          };
+        },
+        applyWorkerToolbarState: (state) => {
+          w.#workerToolbarState = state;
+        },
+        applyWorkerToolbar: (declaration, visible) => {
+          if (!w.#mirroredToolbarHolder) {
+            w.#mirroredToolbarHolder = new Box().hidden(true);
+            w.#frame.append(w.#mirroredToolbarHolder);
+          }
+          w.#toolbarDecl.set(declaration);
+          w.#toolbarVisible.set(visible);
+          if (declaration) {
+            w.#loadToolbarSaved();
+            w.#ensureToolbarSlot();
+          }
+        },
+        removeWorkerToolbarItem: (id) => {
+          const items = w.#toolbarItems.get();
+          const leaving = items.filter((item) => item.id === id);
+          w.#toolbarItems.set(items.filter((item) => item.id !== id));
+          disposeToolbarItems(leaving);
+        },
+        canCollapse: () => windowCanCollapse(w.#frameOptions),
+        setTiled: (tiled) => {
+          w.#tiled = tiled;
+          return w;
+        },
+        openCommandPalette: (request = {}) => w.#openPalette(request),
+        closeCommandPalette: () => w.#closePalette(),
+        commandPalette: () => w.#palette,
+        addCommand: (command) => {
+          w.addCommand(command);
+          w.#systemCommands.add(command);
+          return w;
+        },
+        runCommandKeys: (sample) => w.#runFocusedCommandKeys(sample),
+        onPaletteOpening: (handler) => {
+          w.#paletteOpening.add(handler);
+          return () => void w.#paletteOpening.delete(handler);
+        },
+        blockTitlePress: (blocked) => {
+          w.#titleBlocks.add(blocked);
+          return () => void w.#titleBlocks.delete(blocked);
+        },
+        setTitleIconProxy: (proxy) => w.#setTitleIconProxy(proxy),
+        refreshTitleIconExport: () => w.#refreshTitleIconExport(),
+        paletteList: async () => {
+          // A listener that never settles holds the list back only so long.
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([
+            w.#notifyPaletteOpening(),
+            new Promise<void>((resolve) => (timer = setTimeout(resolve, PALETTE_OPENING_WAIT_MS))),
+          ]);
+          clearTimeout(timer);
+          return curatedList(w);
+        },
+        watchFrameState: () => {
+          w.#frameStateTick.get();
+          return w.#frame.lifecycle === "mounted" && w.#frame._root !== null
+            ? w.frameState()
+            : null;
+        },
         configure: (identity) => w.configure(identity),
         setIconImage: (imageUrl) => w.setIconImage(imageUrl),
         frameState: () => w.frameState(),
@@ -411,6 +703,172 @@ export class Window extends WindowBody {
       command: (command) => this.#frame.sendCommand(command),
     });
     widgetKernel(this.#frame).onWindowFrameEvent(({ event }) => this.#policy.emit(event));
+    this.#wireTitle();
+    // Its toolbar items' content goes with it, placed on the toolbar or not.
+    this.own(() => disposeToolbarItems(untrack(() => this.#toolbarItems.get())));
+  }
+
+  // A pressable title (every app window's) opens the Command Palette, hung
+  // under it, on the first press of a click — with no delay — and closes it
+  // when it is open. A double-click's second press closes it and rolls a
+  // plain window up (a document window renames in place: its handler hears
+  // the same press after this one). The chevron after it shows on hover, on
+  // the active window and on touch. A document's title icon is a proxy for
+  // its file (#wireTitleIcon).
+  #wireTitle(): void {
+    let title: WindowTitle | null = null;
+    let chevron: WindowTitleChevron | null = null;
+    let icon: WindowTitleIcon | null = null;
+    const nodes: WidgetNode[] = [...this.#frame.childNodes];
+    for (const node of nodes) {
+      if (node instanceof WindowTitle) title = node;
+      else if (node instanceof WindowTitleChevron) chevron = node;
+      else if (node instanceof WindowTitleIcon) icon = node;
+      nodes.push(...node.childNodes);
+    }
+    if (!title || !chevron) return;
+    const pill = title;
+    const arrow = chevron;
+    this.#titlePill = pill;
+    if (icon) this.#wireTitleIcon(icon);
+    const pillBounds = (event: { readonly bounds: Rect }): Rect => {
+      try {
+        return pill.measure();
+      } catch {
+        return event.bounds;
+      }
+    };
+    widgetKernel(pill).onPressEvent((event) => {
+      if (this.lifecycle !== "mounted") return;
+      // A modal holds the window: its title does nothing, rename included.
+      if (this.#titleBlocked()) return { type: "consume" };
+      if (event.clickCount > 1) {
+        this.#closePalette();
+        // A plain window's title rolls it up like the rest of its titlebar;
+        // a document window's renames (its own handler, after this one).
+        if (!this.#frameOptions.document && windowCanCollapse(this.#frameOptions))
+          this.#policy.emit({ type: "intent", intent: { type: "collapse" } });
+      } else if (!this.#closePalette())
+        // A press on the icon inside reports the icon's box; the palette
+        // still hangs under the whole title.
+        this.#openPalette({ anchor: event.id === pill.id ? event.bounds : pillBounds(event) });
+      return;
+    });
+    const hovered = signal(false);
+    pill.onHoverChange((on) => hovered.set(on));
+    const shown = computed(() => {
+      // Touch is the host's to say, readable once mounted (a frame-state
+      // publication follows the mount).
+      this.#frameStateTick.get();
+      return titleChevronShown({
+        hovered: hovered.get(),
+        active: this.#active.get(),
+        touch: this.environment?.services.pointer?.coarse?.() ?? false,
+      });
+    });
+    // Painted only when it changes, not on every frame-state publication.
+    this.own(
+      effect(() => {
+        const on = shown.get();
+        untrack(() => arrow.shown(on));
+      }),
+    );
+  }
+
+  // A document window's title icon stands in for its file. Its own press
+  // handler takes only a ⌘-click (Ctrl-click off a Mac) for the path menu;
+  // a plain press bubbles on to the title (the palette, a double-click's
+  // rename). A press that becomes a drag is the renderer's file drag of the
+  // proxy's source — the icon blocks the window drag — and a right-click on
+  // it reaches #listenForContext flagged `titleIcon`.
+  #wireTitleIcon(icon: WindowTitleIcon): void {
+    this.#titleIcon = icon;
+    widgetKernel(icon).onPressEvent((event) => {
+      const proxy = this.#titleIconProxy;
+      if (this.lifecycle !== "mounted" || !proxy) return;
+      // ⌘-click; Ctrl-click off a Mac. On a Mac a Ctrl-click is the context
+      // click, which opens the menu on its own (#listenForContext): its
+      // press, should one be reported, is neither the menu nor a title click.
+      const mac = shortcutPlatform() === "mac";
+      if (mac && event.modifiers.ctrl && !event.modifiers.meta) return { type: "consume" };
+      if (!event.modifiers.meta && !(event.modifiers.ctrl && !mac)) return;
+      if (this.#titleBlocked()) return { type: "consume" };
+      this.#closePalette();
+      proxy.menu({ x: event.bounds.left, y: event.bounds.bottom });
+      return { type: "consume" };
+    });
+    // Whether a press or a drag of the icon is under way: its file drag's
+    // source is not swapped then (#refreshTitleIconExport).
+    widgetKernel(icon).onPointerEvent((event) => {
+      if (event.phase === "down") this.#titleIconHeld = true;
+      else if (event.phase === "up" || event.phase === "cancel") {
+        this.#titleIconHeld = false;
+        this.#settleTitleIconExport();
+      }
+    });
+  }
+
+  #titleIcon: WindowTitleIcon | null = null;
+  #titleIconProxy: WindowTitleIconProxy | null = null;
+  #titleIconHeld = false;
+  #titleIconDragging = false;
+  #titleIconStale = false;
+
+  #setTitleIconProxy(proxy: WindowTitleIconProxy): Dispose {
+    const icon = this.#titleIcon;
+    if (!icon) return () => {};
+    this.#titleIconProxy = proxy;
+    this.#titleIconStale = false;
+    this.#applyTitleIconDrag(icon, proxy);
+    this.#listenForContext();
+    return () => {
+      if (this.#titleIconProxy !== proxy) return;
+      this.#titleIconProxy = null;
+      if (icon.lifecycle !== "disposed") widgetKernel(icon).fileDragSource(null);
+      this.#releaseContextListener();
+    };
+  }
+
+  // A fresh source object every time: the renderer drops the bytes it
+  // prepared for the old one.
+  #applyTitleIconDrag(icon: WindowTitleIcon, proxy: WindowTitleIconProxy): void {
+    widgetKernel(icon).fileDragSource({
+      ...proxy.drag,
+      // A drag of the file is no press on the title: an open palette goes.
+      onStart: (paths) => {
+        this.#titleIconDragging = true;
+        this.#closePalette();
+        proxy.drag.onStart?.(paths);
+      },
+      onEnd: () => {
+        this.#titleIconDragging = false;
+        proxy.drag.onEnd?.();
+        this.#settleTitleIconExport();
+      },
+    });
+  }
+
+  // The file changed: what was prepared for a drag out of the desktop is
+  // old. A press or drag under way keeps its source (swapping it would lose
+  // the export that drag carries); the swap waits for it to end.
+  #refreshTitleIconExport(): void {
+    if (!this.#titleIconProxy) return;
+    this.#titleIconStale = true;
+    this.#settleTitleIconExport();
+  }
+
+  #settleTitleIconExport(): void {
+    const icon = this.#titleIcon;
+    const proxy = this.#titleIconProxy;
+    if (!this.#titleIconStale || !icon || !proxy) return;
+    if (this.#titleIconHeld || this.#titleIconDragging || icon.lifecycle === "disposed") return;
+    this.#titleIconStale = false;
+    this.#applyTitleIconDrag(icon, proxy);
+  }
+
+  #titleBlocked(): boolean {
+    for (const blocked of this.#titleBlocks) if (blocked()) return true;
+    return false;
   }
 
   /** The renderer mounts the frame; the Window itself is its content child. */
@@ -434,6 +892,7 @@ export class Window extends WindowBody {
 
   /** Disposing a window disposes its frame, which cascades back into content. */
   override dispose(): void {
+    this.#closePalette();
     if (this.#frame.lifecycle !== "disposed" && !this.#disposingFrame) {
       this.#disposingFrame = true;
       this.#frame.dispose();
@@ -559,46 +1018,658 @@ export class Window extends WindowBody {
     return this;
   }
 
-  #menu: Menu | null = null;
-  #menuKeys = false;
+  readonly #commands = signal<readonly Command[]>([]);
+  /** Commands the window system added (`windowSystem(win).addCommand`): no
+   *  content generation takes them away. */
+  readonly #systemCommands = new WeakSet<Command>();
+  readonly #titleCommands = signal<readonly string[]>([]);
+  #commandKeys = false;
 
   /**
-   * Gives the window a titlebar menu: its title opens `menu`'s items, and
-   * their shortcuts pick them while the window has the focus; null takes
-   * it away. Set it before the window is shown — the title's chevron is
-   * built with the frame (a window mounted with `titleMenu: true` has one).
-   * The menu is live: bind its items' state, or fill it from `onOpen`.
+   * Adds a command to the window: its key chords run it (again on every
+   * repeat of a held key) while the window has the focus, and the title
+   * palette and menus can list it. A plain key yields to a text field or a
+   * control that uses the key itself, like a slider's arrows. When two
+   * commands share a chord, the first enabled one added wins. Throws when
+   * the window already has a command with the same id. Commands added while
+   * a view is built leave with that view's content generation (the window
+   * system's own commands stay).
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Menu, Window
-   * var file = Menu.new()
-   * file.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })
-   * var win = Window.new().title("Notes").menu(file)
-   * System.print(win.getMenu().items().count) //> 1
+   * import "gui/commands" for Command
+   * import "gui/toolkit" for Window
+   * var win = Window.new().title("Notes")
+   * win.addCommand(Command.new("save", "Save").shortcut("mod+s").onRun {|e| System.print("saved") })
+   * System.print(win.command("save").getLabel()) //> Save
    * ```
    */
-  menu(menu: Menu | null): this {
-    this.#menu = menu;
-    if (menu && !this.#menuKeys) {
-      this.#menuKeys = true;
-      this.onKeyStroke((sample) => {
-        if (sample.kind !== "down" || sample.repeat || !this.#menu) return;
-        const item = menuForShortcut(this.#menu, sample);
-        if (!item) return;
-        item.click();
-        return { type: "consume" };
-      });
+  addCommand(command: Command): this {
+    if (untrack(() => this.#commands.get()).some((c) => c.id === command.id)) {
+      throw new Error(`duplicate command id: ${command.id}`);
     }
-    // The titlebar is the window system's: the host of the environment the
-    // window is shown in (a window no host put up has none to tell).
-    if (this.#frame.lifecycle === "mounted") this.hostServices?.windows?.titleMenu?.(this, menu);
+    this.#commands.set([...untrack(() => this.#commands.get()), command]);
+    this.#listenForCommandKeys();
     return this;
   }
 
-  /** The window's titlebar menu, or null. */
-  getMenu(): Menu | null {
-    return this.#menu;
+  /** Runs the window's commands from its keys, once. */
+  #listenForCommandKeys(): void {
+    if (!this.#commandKeys) {
+      this.#commandKeys = true;
+      // A held key repeats its command, as it did through Window.onKey.
+      // With nothing inside focused, the content hears a key as its own
+      // stroke (rootKey) and the commands run from it too, as they do from a
+      // focused widget's bubbling key: before the app's `onKey`.
+      this.onKeyEvent((event) => {
+        if (event.kind !== "down") return;
+        return this.#runCommandKeys(
+          {
+            key: event.key,
+            code: event.code,
+            ctrl: event.modifiers.ctrl,
+            meta: event.modifiers.meta,
+            alt: event.modifiers.alt,
+            shift: event.modifiers.shift,
+            inText: event.inText ?? false,
+            inLocalControl: event.inLocalControl ?? false,
+          },
+          event.id,
+        );
+      });
+      // A key the content did not hear (no focus owner and no root stroke)
+      // reaches the frame's key handler, which runs the commands then.
+      this.#frame.setKeyHandler(this.#frameKeys(this.#keyHandler));
+    }
+  }
+
+  /** Runs the command a key press names, if one is enabled; `focusId` is the
+   *  focused widget the press came from (null: nothing in the window). */
+  #runCommandKeys(sample: ChordSample, focusId: WidgetId | null): WidgetEventResponse | undefined {
+    // A focused text field or editor answers its editing keys (⌘C, ⌘Z…)
+    // itself: no command takes them from it, the Edit commands included.
+    if (focusId !== null && isEditingChord(sample) && this.#editingKeysClaimed(focusId)) return;
+    // A chord that names the Shift a press has beats one that leaves it
+    // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
+    // never Undo's ⌘Z, even while there is nothing to redo.
+    let exactMatch = false;
+    for (const exact of [true, false]) {
+      if (!exact && exactMatch) break;
+      for (const command of untrack(() => this.#commands.get())) {
+        for (const chord of command.getShortcuts()) {
+          const parsed = parseChord(chord);
+          if (exact !== (parsed.shift === sample.shift)) continue;
+          if (!chordMatches(parsed, sample)) continue;
+          exactMatch ||= exact;
+          // A disabled command leaves its key for whoever is next.
+          if (!command.run()) continue;
+          return { type: "consume" };
+        }
+      }
+    }
+    return;
+  }
+
+  /** Runs a command's key as if it came from the window's focused widget
+   *  (or from nothing inside it). */
+  #runFocusedCommandKeys(sample: ChordSample): boolean {
+    const environment = widgetKernel(this).environment;
+    const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
+    const focusId = owner && Object.is(owner.root, this._root) ? owner.id : null;
+    return this.#runCommandKeys(sample, focusId)?.type === "consume";
+  }
+
+  /** The frame's key handler: the app's (`onKey`), then — when nothing in
+   *  the window has the focus — the commands. Only the fallback path reaches
+   *  this first: normally the content hears the key as a root stroke and a
+   *  command on the chord runs before `onKey` (and consumes the key). */
+  #frameKeys(handler: WindowKeyHandler | null): WindowKeyHandler | null {
+    if (!this.#commandKeys) return handler;
+    return (info) => {
+      const response = handler?.(info);
+      if (response) return response;
+      const environment = widgetKernel(this).environment;
+      const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
+      // (A focus route and a widget root are one object for a mounted root.)
+      if (owner && Object.is(owner.root, this._root)) return;
+      return this.#runCommandKeys(
+        {
+          key: info.key,
+          ...(info.code !== undefined ? { code: info.code } : {}),
+          ctrl: info.ctrl,
+          meta: info.meta,
+          alt: info.alt,
+          shift: info.shift,
+          inText: info.inText,
+          inLocalControl: info.inLocalControl ?? false,
+        },
+        null,
+      );
+    };
+  }
+
+  /** Whether the widget with this id inside the window, or one around it,
+   *  answers the editing keys itself (`claimEditingKeys`). */
+  #editingKeysClaimed(id: WidgetId): boolean {
+    const find = (node: WidgetNode): WidgetNode | null => {
+      if (node.id === id) return node;
+      for (const child of node.childNodes) {
+        const found = find(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    for (let node = find(this); node && node !== this; node = node.parent)
+      if (claimsEditingKeys(node)) return true;
+    return false;
+  }
+
+  /** Takes the command with this id off the window, and its keys with it. */
+  removeCommand(id: string): this {
+    this.#commands.set(untrack(() => this.#commands.get()).filter((c) => c.id !== id));
+    return this;
+  }
+
+  /** The window's commands in the order they were added. */
+  commands(): readonly Command[] {
+    return this.#commands.get();
+  }
+
+  /** The command with this id, or null. */
+  command(id: string): Command | null {
+    return this.#commands.get().find((c) => c.id === id) ?? null;
+  }
+
+  /**
+   * Sets the commands the title palette lists, in order: command ids, and
+   * "separator" for a rule between groups. An id the window has no command
+   * for is skipped when the palette is drawn.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * var win = Window.new().titleCommands(["save", "separator", "print"])
+   * System.print(win.getTitleCommands().count) //> 3
+   * ```
+   */
+  titleCommands(entries: readonly string[]): this {
+    this.#titleCommands.set(entries.slice());
+    return this;
+  }
+
+  /** The command ids and separators the title palette lists. */
+  getTitleCommands(): readonly string[] {
+    return this.#titleCommands.get();
+  }
+
+  // ── The toolbar slot ────────────────────────────────────────────────────
+  // One optional toolbar per window, drawn by the frame between the titlebar
+  // and the content while it has a command or an item to show and the user
+  // has not hidden it. The app declares a default arrangement; the user's
+  // arrangement, labels style and hidden flag are saved per app and toolbar
+  // id (`yore-toolbar.<app>.<id>`), null meaning the app's default.
+
+  readonly #toolbarDecl = signal<{
+    readonly id: string;
+    readonly defaults: readonly ToolbarEntry[];
+    readonly labels: ToolbarLabels;
+  } | null>(null);
+  readonly #toolbarItems = signal<readonly ToolbarItem[]>([]);
+  #workerToolbarHolder: Box | null = null;
+  #mirroredToolbarHolder: Box | null = null;
+  #workerChromeIntent: ((intent: WorkerChromeIntent) => void) | null = null;
+  #workerToolbarState: WorkerToolbarState | null = null;
+  readonly #toolbarSaved = signal<SavedToolbar>(NOTHING_SAVED);
+  /** The key #toolbarSaved was read from (null: not read yet). */
+  #toolbarSavedKey: string | null = null;
+  #toolbarSlot: WindowToolbar | null = null;
+  readonly #toolbarMenuHandlers = new Set<(point: { x: number; y: number }) => void>();
+  /** Set while the user's own choice (an arrangement, labels or the hidden
+   *  flag) is being applied. */
+  #toolbarUserChange = false;
+  /** Whether the frame's size came from an exact content size
+   *  (`setBodySize`, a `contentWidth` mount) that no frame size has
+   *  replaced since. */
+  #exactBody = false;
+
+  /**
+   * Gives the window a toolbar: `defaults` is the app's arrangement — command
+   * ids, toolbar item ids, "separator", "space" and "flexible-space" — and
+   * `options.id` names the toolbar, so the user's own arrangement of it is
+   * saved for the app. An id the window has no command or item for is left
+   * out until it has one. The toolbar is drawn only while it shows a command
+   * or an item and the user has not hidden it.
+   *
+   * @example
+   * ```wren
+   * import "gui/commands" for Command
+   * import "gui/toolkit" for Window
+   * var win = Window.new().title("Notes")
+   * win.addCommand(Command.new("bold", "Bold").icon("format-bold"))
+   * win.toolbar(["bold", "separator", "italic"], {"id": "main"})
+   * System.print(win.toolbarEntries()) //> [bold, separator]
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Command } from "../../sdk/gui/commands.ts";
+   * window.addCommand(new Command("bold", "Bold").icon("format-bold"));
+   * window.toolbar(["bold", "separator", "italic"], { id: "main", labels: "icons" });
+   * ```
+   */
+  toolbar(defaults: readonly ToolbarEntry[], options: WindowToolbarOptions): this {
+    this.#toolbarDecl.set({
+      id: options.id,
+      defaults: defaults.slice(),
+      labels: options.labels ?? "icons",
+    });
+    this.#workerToolbarState = null;
+    this.#loadToolbarSaved();
+    if (!this.#workerToolbarHolder) this.#ensureToolbarSlot();
+    return this;
+  }
+
+  /** Offers a widget for the toolbar under the item's id, for the
+   *  arrangement to name. An item with the same id is replaced. Items added
+   *  while a view is built leave with that view's content generation. */
+  addToolbarItem(item: ToolbarItem): this {
+    const all = untrack(() => this.#toolbarItems.get());
+    const replaced = all.filter((i) => i.id === item.id && i !== item);
+    this.#toolbarItems.set([...all.filter((i) => i.id !== item.id), item]);
+    this.#syncWorkerToolbarContent();
+    disposeToolbarItems(replaced);
+    return this;
+  }
+
+  #syncWorkerToolbarContent(): void {
+    const holder = this.#workerToolbarHolder;
+    if (!holder) return;
+    for (const item of this.#toolbarItems.get()) {
+      const content = item.getContent();
+      if (content && content.lifecycle !== "disposed" && content.parent !== holder)
+        holder.append(content);
+    }
+  }
+
+  #syncMirroredToolbarContent(): void {
+    const holder = this.#mirroredToolbarHolder;
+    if (!holder) return;
+    for (const item of this.#toolbarItems.get()) {
+      const content = item.getContent();
+      if (content && content.lifecycle !== "disposed" && !content.parent) holder.append(content);
+    }
+  }
+
+  /** The toolbar items the window offers, in the order they were added. */
+  toolbarItems(): readonly ToolbarItem[] {
+    return this.#toolbarItems.get();
+  }
+
+  /** What the toolbar shows, in order: the user's arrangement or the app's
+   *  default, less any id the window has no command or item for. Empty when
+   *  the window has no toolbar. */
+  toolbarEntries(): readonly ToolbarEntry[] {
+    if (this.#workerToolbarState) return this.#workerToolbarState.entries;
+    const decl = this.#toolbarDecl.get();
+    if (!decl) return [];
+    const known = new Set<ToolbarEntry>();
+    for (const command of this.#commands.get()) known.add(command.id);
+    for (const item of this.#toolbarItems.get()) known.add(item.id);
+    return resolveArrangement(decl.defaults, this.#toolbarSaved.get().entries, known);
+  }
+
+  /** Sets the user's arrangement of the toolbar and saves it (null: back to
+   *  the app's default). */
+  setToolbarEntries(entries: readonly ToolbarEntry[] | null): this {
+    if (this.#workerChromeIntent) {
+      this.#workerChromeIntent({
+        type: "toolbar-entries",
+        entries: entries ? entries.slice() : null,
+      });
+      return this;
+    }
+    return this.#saveToolbar({ entries: entries ? entries.slice() : null });
+  }
+
+  /** How the toolbar's command buttons look: "icons" or "icons-and-text". */
+  toolbarLabels(): ToolbarLabels {
+    if (this.#workerToolbarState) return this.#workerToolbarState.labels;
+    return this.#toolbarSaved.get().labels ?? this.#toolbarDecl.get()?.labels ?? "icons";
+  }
+
+  /** Sets how the toolbar's command buttons look and saves it (null: back
+   *  to the app's default). */
+  setToolbarLabels(labels: ToolbarLabels | null): this {
+    if (this.#workerChromeIntent) {
+      this.#workerChromeIntent({ type: "toolbar-labels", labels });
+      return this;
+    }
+    return this.#saveToolbar({ labels });
+  }
+
+  /** Whether the user has hidden the toolbar. */
+  toolbarHidden(): boolean {
+    if (this.#workerToolbarState) return this.#workerToolbarState.hidden;
+    return this.#toolbarSaved.get().hidden ?? false;
+  }
+
+  /** Hides (true) or shows (false) the toolbar and saves it (null: back to
+   *  shown). */
+  setToolbarHidden(hidden: boolean | null): this {
+    if (this.#workerChromeIntent) {
+      this.#workerChromeIntent({ type: "toolbar-hidden", hidden });
+      return this;
+    }
+    return this.#saveToolbar({ hidden });
+  }
+
+  /** Whether the app shows the toolbar (`toolbarVisible`), apart from the
+   *  user's own Hide Toolbar. */
+  readonly #toolbarVisible = signal(true);
+
+  /**
+   * Shows (true, the default) or hides (false) the toolbar for the app's
+   * own reasons — a full-window mode, say — without touching the user's Hide
+   * Toolbar choice. Its commands keep their keys while it is hidden.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * // Playing a slideshow: the strip goes, its keys stay.
+   * var win = Window.new().title("Slides").toolbarVisible(false)
+   * ```
+   */
+  toolbarVisible(visible: boolean): this {
+    this.#toolbarVisible.set(visible);
+    return this;
+  }
+
+  /** `toolbarVisible()` that follows a signal: the toolbar shows while it
+   *  reads true. */
+  bindToolbarVisible(visible: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.toolbarVisible(visible.get())));
+  }
+
+  #toolbarKey(): string | null {
+    const decl = untrack(() => this.#toolbarDecl.get());
+    return decl ? arrangementKey(this.#app, decl.id) : null;
+  }
+
+  /** Reads the saved arrangement when the key it lives under has changed
+   *  (the toolbar was declared, or the window learned its app). */
+  #loadToolbarSaved(): void {
+    const key = this.#toolbarKey();
+    if (key === this.#toolbarSavedKey) return;
+    this.#toolbarSavedKey = key;
+    this.#toolbarSaved.set(key ? parseSavedToolbar(readPersistentValue(key)) : NOTHING_SAVED);
+  }
+
+  #saveToolbar(change: Partial<SavedToolbar>): this {
+    this.#loadToolbarSaved();
+    const next = { ...untrack(() => this.#toolbarSaved.get()), ...change };
+    // The strip follows at once (effects run on set), as the user's change.
+    this.#toolbarUserChange = true;
+    try {
+      this.#toolbarSaved.set(next);
+    } finally {
+      this.#toolbarUserChange = false;
+    }
+    const key = this.#toolbarSavedKey;
+    if (key) writePersistentValue(key, serializeSavedToolbar(next));
+    return this;
+  }
+
+  /** Whether the window wants its strip: the toolbar shows a command or an
+   *  item, neither the app nor the user has hidden it, and the window has
+   *  commands. */
+  #toolbarWanted(): boolean {
+    if (!this.#toolbarVisible.get() || this.toolbarHidden()) return false;
+    if (this.#commands.get().length === 0) return false;
+    return this.toolbarEntries().some((entry) => !TOOLBAR_SPACERS.has(entry));
+  }
+
+  /** Whether the window is rolled up to its titlebar. */
+  #toolbarRolledUp(): boolean {
+    this.#frameStateTick.get();
+    return this.#frame.lifecycle === "mounted" && (this.frameState().collapsed ?? false);
+  }
+
+  /** Makes the slot the first time the window gets a toolbar, and keeps it
+   *  in the frame while #toolbarWanted says. The slot and its effect belong
+   *  to the window, not to the view that declared the toolbar. */
+  #ensureToolbarSlot(): void {
+    if (this.#workerToolbarHolder) return;
+    if (this.#toolbarSlot) return;
+    const slot = new WindowToolbar({
+      entries: () => this.toolbarEntries(),
+      labels: () => this.toolbarLabels(),
+      command: (id) => this.command(id),
+      item: (id) => this.#toolbarItems.get().find((item) => item.id === id) ?? null,
+      retain: (content) => {
+        if (this.#mirroredToolbarHolder) this.#mirroredToolbarHolder.append(content);
+        else content.parent?.remove(content);
+      },
+      menu: (x, y) => {
+        for (const handler of Array.from(this.#toolbarMenuHandlers)) handler({ x, y });
+      },
+    });
+    this.#toolbarSlot = slot;
+    const stop = root((dispose) => {
+      effect(() => {
+        const wanted = this.#toolbarWanted();
+        const rolledUp = this.#toolbarRolledUp();
+        untrack(() => this.#placeToolbarSlot(slot, wanted, rolledUp));
+      });
+      return dispose;
+    });
+    this.own(() => {
+      stop();
+      if (slot.lifecycle !== "disposed") slot.dispose();
+    });
+  }
+
+  /**
+   * Puts the slot between the titlebar and the content, or takes it out.
+   * On a placed window whose height the window system set (not maximized,
+   * not sized to its content by the frame), the frame grows or shrinks by
+   * the strip so the content keeps its size, as a body sized with
+   * `contentWidth`/`setBodySize` before the view declared its toolbar must.
+   *
+   * It does that when the user shows or hides the strip (or changes what
+   * it holds), and when the frame was sized from its content. A strip that
+   * arrives with the view on a frame restored from its saved geometry (or
+   * sized by the app's frame width and height) comes out of the content
+   * instead: that frame already is the size the user left it at, strip
+   * included, so a saved height never grows from one launch to the next.
+   *
+   * Rolling the window up only hides the strip: the frame keeps its room
+   * for it, so rolling down again changes nothing. (A strip that comes or
+   * goes while the window is rolled up cannot be measured, so the content
+   * takes the difference then.)
+   */
+  #placeToolbarSlot(slot: WindowToolbar, wanted: boolean, rolledUp: boolean): void {
+    const frame = this.#frame;
+    if (slot.isHidden() !== rolledUp) slot.hidden(rolledUp);
+    if (wanted === (slot.parent === frame)) return;
+    const keepContent = !rolledUp && (this.#toolbarUserChange || this.#exactBody);
+    const before = keepContent ? this.#bodyHeightForToolbar() : null;
+    if (wanted) frame.insert(slot, frame.childNodes.indexOf(this));
+    else frame.remove(slot);
+    if (before === null) return;
+    try {
+      const delta = before - this.measureLayout().height;
+      if (Math.abs(delta) >= 0.5)
+        this.#setFrameGeometry({ height: Math.round(this.frame().height + delta) });
+    } catch {
+      // A renderer that cannot measure keeps the frame as it is.
+    }
+  }
+
+  /** The content's height when the frame should keep it across the strip
+   *  coming or going, or null when the frame keeps its own size. */
+  #bodyHeightForToolbar(): number | null {
+    if (this.#frame.lifecycle !== "mounted" || this.#frame._root === null) return null;
+    try {
+      const state = this.frameState();
+      // Maximized, tiled or rolled up, the frame's size is the desktop's
+      // (or the titlebar's): it stays, and the content takes the difference.
+      if (state.maximized || this.#tiled || state.collapsed || this.#frameOptions.mobile)
+        return null;
+      if (typeof this.authoredGeometry().height !== "number") return null;
+      // No box to measure (a DOM window held display:none while minimized):
+      // the content takes the difference.
+      const height = this.measureLayout().height;
+      return height > 0 ? height : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Whether the window is tiled to a region of the desktop (`setTiled`). */
+  #tiled = false;
+  #paletteSearches: readonly PaletteSearch[] = [];
+  #titlePill: WindowTitle | null = null;
+  readonly #titleBlocks = new Set<() => boolean>();
+  #palette: CommandPalette | null = null;
+
+  /**
+   * Adds a search to the window's Command Palette: a query that starts with
+   * its prefix searches its items instead of the commands, and a pick
+   * reports the item's id. A search whose prefix is empty takes every plain
+   * query, and the commands are typed after `>`. Searches added while a view
+   * is built leave with that view's content generation.
+   *
+   * @example
+   * ```wren
+   * import "gui/palette" for PaletteSearch
+   * import "gui/toolkit" for Window
+   * var notes = PaletteSearch.new("@", "Go to a note").items([{"id": "a", "label": "Apples"}])
+   * var win = Window.new().title("Notes").addPaletteSearch(notes)
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { PaletteSearch, Window } from "../../sdk/gui/toolkit.ts";
+   * const notes = new PaletteSearch("@", "Go to a note").onPick(({ id }) => console.log(id));
+   * new Window().title("Notes").addPaletteSearch(notes);
+   * ```
+   */
+  addPaletteSearch(search: PaletteSearch): this {
+    if (this.#workerChromeIntent)
+      throw new Error("app worker addPaletteSearch bridge is unavailable");
+    this.#paletteSearches = [...this.#paletteSearches, search];
+    return this;
+  }
+
+  /**
+   * Opens the window's Command Palette: its commands, the curated ones
+   * first, searchable as you type. It hangs under the title ("title") or
+   * from the top of the window's content ("center", the default); a query
+   * opens it with that text typed. The window must be showing.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * var win = Window.new().title("Notes")
+   * if (false) win.openCommandPalette({"anchor": "title"})
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Window } from "../../sdk/gui/toolkit.ts";
+   * const win = new Window().title("Notes");
+   * if (win.isShowing()) win.openCommandPalette({ query: "save" });
+   * ```
+   */
+  openCommandPalette(options: CommandPaletteOpenOptions = {}): this {
+    if (this.#workerChromeIntent) {
+      if (!this.isShowing()) throw new Error("Cannot open a hidden window's command palette");
+      this.#workerChromeIntent({ type: "open-palette", options });
+      return this;
+    }
+    const anchor = options.anchor === "title" ? this.#titleBounds() : null;
+    return this.#openPalette({
+      ...(options.query !== undefined ? { query: options.query } : {}),
+      anchor,
+    });
+  }
+
+  /** The title pill's box, or null when the frame shows none. */
+  #titleBounds(): Bounds | null {
+    const nodes: WidgetNode[] = [...this.#frame.childNodes];
+    for (const node of nodes) {
+      if (node.kind === "window-title") {
+        const box = node.measure();
+        return box.right > box.left ? box : null;
+      }
+      nodes.push(...node.childNodes);
+    }
+    return null;
+  }
+
+  readonly #paletteOpening = new Set<() => void | Promise<void>>();
+
+  /** Tells the palette-opening listeners, each on its own: one that throws
+   *  or rejects is reported and the others (and the palette) carry on. The
+   *  promise settles when every listener has, never with an error. */
+  #notifyPaletteOpening(): Promise<void> {
+    const settled = Array.from(this.#paletteOpening, (handler) => {
+      try {
+        return Promise.resolve(handler()).catch((error: unknown) =>
+          console.warn("[command-palette] an opening listener failed:", error),
+        );
+      } catch (error) {
+        console.warn("[command-palette] an opening listener failed:", error);
+        return Promise.resolve();
+      }
+    });
+    return Promise.all(settled).then(() => {});
+  }
+
+  #openPalette(request: WindowCommandPaletteRequest): this {
+    this.#closePalette();
+    void this.#notifyPaletteOpening();
+    const environment = this.requireEnvironment();
+    if (this.#frame.lifecycle !== "mounted") return this;
+    const content = this.measure();
+    const anchor = request.anchor ?? null;
+    const palette = openPaletteOverlay(
+      {
+        window: this,
+        at: anchor
+          ? { center: (anchor.left + anchor.right) / 2, top: anchor.bottom + 2 }
+          : { center: (content.left + content.right) / 2, top: content.top + 4 },
+        width: quickOpenWidth(content),
+        searches: this.#paletteSearches,
+        ...(request.query !== undefined ? { query: request.query } : {}),
+        // A press on the title toggles it: the title's handler closes it.
+        ...(this.#titlePill ? { trigger: this.#titlePill } : {}),
+      },
+      environment,
+    );
+    this.#palette = palette;
+    // A window that goes away (closed, hidden, minimized, off its desktop)
+    // takes its palette with it: nothing may run on a window nobody sees.
+    const stopWatch = root((dispose) => {
+      effect(() => {
+        if (this.#suspended.get()) untrack(() => this.#closePalette());
+      });
+      return dispose;
+    });
+    palette.onDismiss(() => {
+      stopWatch();
+      if (this.#palette === palette) this.#palette = null;
+    });
+    return this;
+  }
+
+  /** Closes the palette; false when none was open. */
+  #closePalette(): boolean {
+    const palette = this.#palette;
+    this.#palette = null;
+    if (!palette) return false;
+    palette.close();
+    return true;
   }
 
   protected override printDefaults(): PrintOptions {
@@ -667,7 +1738,6 @@ export class Window extends WindowBody {
       sheet: how.sheet,
       center: how.center && !this.#pendingPosition,
       closeRequest: this.#closeRequest,
-      menu: this.#menu,
     });
     // Not mounted yet: it is opening in the environment it joins, and what is
     // inside it belongs there meanwhile — until it mounts, closes, or its
@@ -945,8 +2015,9 @@ export class Window extends WindowBody {
   #keyHandler: WindowKeyHandler | null = null;
 
   /**
-   * Hears every key pressed while the window is active, before its content
-   * does; `consume()` takes the key. null removes the handler. A view's
+   * Hears every key pressed while the window is active that its content and
+   * the window's commands did not take (a command's chord runs first, focused
+   * or not); `consume()` takes the key. null removes the handler. A view's
    * `cx.bindKeys` keymap is usually what you want; this is the raw hook.
    *
    * @example
@@ -987,7 +2058,7 @@ export class Window extends WindowBody {
 
   #setKeyHandler(handler: WindowKeyHandler | null): this {
     this.#keyHandler = handler;
-    this.#frame.setKeyHandler(handler);
+    this.#frame.setKeyHandler(this.#frameKeys(handler));
     return this;
   }
 
@@ -998,12 +2069,45 @@ export class Window extends WindowBody {
    * untouched, so a new generation can be built into the same live window
    * (the dev-loop hot rebuild in sdk/system/windows/toolkit-app.ts). */
   override _contentGenerationMark(): unknown {
-    return this.#keyHandler;
+    const mark: GenerationMark = {
+      handler: this.#keyHandler,
+      commands: untrack(() => this.#commands.get()),
+      commandKeys: this.#commandKeys,
+      searches: this.#paletteSearches,
+      toolbarItems: untrack(() => this.#toolbarItems.get()),
+      toolbarVisible: untrack(() => this.#toolbarVisible.get()),
+    };
+    return mark;
   }
 
   override _contentGenerationDisposed(mark: unknown): void {
-    const handler = mark as WindowKeyHandler | null;
-    if (handler !== this.#keyHandler) this.#setKeyHandler(handler);
+    const { handler, commands, commandKeys, searches, toolbarItems, toolbarVisible } =
+      mark as GenerationMark;
+    // A view that hid the toolbar (a full-window mode) leaves it as it found it.
+    this.#toolbarVisible.set(toolbarVisible);
+    // The palette lists the view's commands and searches: it goes with them.
+    this.#closePalette();
+    this.#paletteSearches = searches;
+    // Commands a view added while it was built go with it — not the window
+    // system's, which it may add at any time (a document's commands as its
+    // state settles, Move to Desktop when the desktops start). The kernel
+    // has already dropped the key handler a view's first command installed.
+    const kept = untrack(() => this.#commands.get()).filter(
+      (c) => commands.includes(c) || this.#systemCommands.has(c),
+    );
+    if (kept.length !== untrack(() => this.#commands.get()).length) this.#commands.set(kept);
+    if (!commandKeys) this.#commandKeys = false;
+    // The frame's handler too (it runs the commands only while they have keys).
+    this.#setKeyHandler(handler);
+    // A system command added during the generation keeps its keys.
+    if (kept.length) this.#listenForCommandKeys();
+    // So do the toolbar items it offered (the toolbar's arrangement stays).
+    const items = untrack(() => this.#toolbarItems.get());
+    const leaving = items.filter((item) => !toolbarItems.includes(item));
+    if (leaving.length) {
+      this.#toolbarItems.set(items.filter((item) => toolbarItems.includes(item)));
+      disposeToolbarItems(leaving);
+    }
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
@@ -1123,6 +2227,8 @@ export class Window extends WindowBody {
 
   private configure(identity: WindowFrameIdentity): this {
     this.#app = identity.app;
+    // The toolbar's saved arrangement is the app's: read it now the app is known.
+    this.#loadToolbarSaved();
     this.#instanceKey = identity.instanceKey ?? null;
     if (identity.startClosed) this.applyFrameState({ closed: true, visible: false });
     this.#command({ type: "configure", identity });
@@ -1288,7 +2394,72 @@ export class Window extends WindowBody {
 
   /** The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away. */
   onContextMenu(handler: (sample: WindowContextSample) => void): this {
-    return this.own(this.#frameContextMenu(handler));
+    this.#contextHandlers.add(handler);
+    this.#listenForContext();
+    return this.own(() => {
+      this.#contextHandlers.delete(handler);
+      this.#releaseContextListener();
+    });
+  }
+
+  // The program's frame right-click handlers and the window system's frame
+  // menu share ONE renderer listener, so the program's handlers always answer
+  // first: the frame menu is offered only on the titlebar, and only when none
+  // of them called `preventDefault()`. The order is the same on every renderer.
+  readonly #contextHandlers = new Set<(sample: WindowContextSample) => void>();
+  readonly #frameMenuHandlers = new Set<(point: { x: number; y: number }) => void>();
+  #contextListener: Dispose | null = null;
+
+  #onFrameMenu(handler: (point: { x: number; y: number }) => void): Dispose {
+    this.#frameMenuHandlers.add(handler);
+    this.#listenForContext();
+    return () => {
+      this.#frameMenuHandlers.delete(handler);
+      this.#releaseContextListener();
+    };
+  }
+
+  #listenForContext(): void {
+    if (this.#contextListener) return;
+    const result = this.#command({
+      type: "on-context-menu",
+      handler: (sample) => {
+        let response: WidgetEventResponse | undefined;
+        for (const handler of Array.from(this.#contextHandlers)) {
+          if (!this.#contextHandlers.has(handler)) continue;
+          handler({
+            x: sample.x,
+            y: sample.y,
+            preventDefault: () => {
+              response = { type: "prevent-default" };
+            },
+          });
+        }
+        if (response || !sample.titlebar) return response;
+        // On a document's title icon: its file's path menu, not the Window
+        // menu (nothing while a modal holds the window).
+        const proxy = this.#titleIconProxy;
+        if (sample.titleIcon && proxy) {
+          if (!this.#titleBlocked()) {
+            this.#closePalette();
+            proxy.menu({ x: sample.x, y: sample.y });
+          }
+          return { type: "prevent-default" };
+        }
+        if (this.#frameMenuHandlers.size === 0) return response;
+        for (const handler of Array.from(this.#frameMenuHandlers))
+          handler({ x: sample.x, y: sample.y });
+        return { type: "prevent-default" };
+      },
+    });
+    this.#contextListener = result.type === "dispose" ? result.dispose : null;
+  }
+
+  #releaseContextListener(): void {
+    if (this.#contextHandlers.size || this.#frameMenuHandlers.size || this.#titleIconProxy) return;
+    const release = this.#contextListener;
+    this.#contextListener = null;
+    release?.();
   }
 
   #frameContextMenu(handler: (sample: WindowContextSample) => void): Dispose {
@@ -1331,6 +2502,8 @@ export class Window extends WindowBody {
    * ```
    */
   setGeometry(geometry: WindowGeometry): this {
+    // A frame size replaces an exact content size (#placeToolbarSlot).
+    if (geometry.width !== undefined || geometry.height !== undefined) this.#exactBody = false;
     return this.#setFrameGeometry(geometry);
   }
 
@@ -1349,6 +2522,7 @@ export class Window extends WindowBody {
    */
   setBodySize(width: number, height: number): this {
     validateWindowFrameBodySize(width, height);
+    this.#exactBody = true;
     // Before it is shown the size waits for the frame (show() carries it).
     // (Its frame, not its content: content can leave a mounted frame.)
     if (this.#frame.lifecycle === "detached") this.#pendingBodySize = { width, height };

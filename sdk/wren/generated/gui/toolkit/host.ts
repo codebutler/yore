@@ -23,8 +23,12 @@ import { Font as T_Font } from "../../../../std/font.ts";
 import type { AxisSizing as S_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
+import { wrapCommand } from "../commands/host.ts";
 import { wrapDocument } from "../document/host.ts";
+import { wrapPaletteSearch } from "../palette/host.ts";
+import { wrapQuickOpen } from "../palette/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
+import { wrapToolbarItem } from "../toolbar-item/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
 export const membersFrame = (o: M.Frame): ClassImpl<typeof D.Frame> => {
@@ -127,6 +131,19 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       focusStop: (_a, _c) => {
         o.focusStop();
+      },
+      keepFocusOnPress: (_a, _c) => {
+        o.keepFocusOnPress();
+      },
+      takeFocusOnPress: (_a, _c) => {
+        o.takeFocusOnPress();
+      },
+      editOperations: (a, _c) => {
+        o.editOperations([...a.operations]);
+      },
+      getEditOperations: (_a, _c) => {
+        const r = o.getEditOperations();
+        return [...r];
       },
       ariaLabel: (a, _c) => {
         o.ariaLabel(a.value);
@@ -950,6 +967,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({ e: { href: p0 } });
         });
       },
+      EditCommand: (fire) => {
+        o.onEditCommand((p0) => {
+          fire({ e: { operation: p0 } });
+        });
+      },
       ItemReorder: (fire) => {
         o.onItemReorder((p0) => {
           fire({ e: { item: p0.item, target: p0.target, after: p0.after } });
@@ -1126,6 +1148,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               repeat: p0.repeat,
               composing: p0.composing,
               inText: p0.inText,
+              inLocalControl: p0.inLocalControl,
               shift: p0.shift,
               ctrl: p0.ctrl,
               alt: p0.alt,
@@ -1146,6 +1169,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               repeat: p0.repeat,
               composing: p0.composing,
               inText: p0.inText,
+              inLocalControl: p0.inLocalControl,
               shift: p0.shift,
               ctrl: p0.ctrl,
               alt: p0.alt,
@@ -1166,6 +1190,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               repeat: p0.repeat,
               composing: p0.composing,
               inText: p0.inText,
+              inLocalControl: p0.inLocalControl,
               shift: p0.shift,
               ctrl: p0.ctrl,
               alt: p0.alt,
@@ -1432,6 +1457,14 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
       iconName: (a, _c) => {
         o.iconName(a.name);
       },
+      defaultButton: (a, _c) => {
+        o.defaultButton(a.on);
+      },
+      isDefaultButton: (_a, _c) => o.isDefaultButton(),
+      cancelButton: (a, _c) => {
+        o.cancelButton(a.on);
+      },
+      isCancelButton: (_a, _c) => o.isCancelButton(),
       getIconName: (_a, _c) => o.getIconName(),
       iconSize: (a, _c) => {
         o.iconSize(a.px);
@@ -1449,8 +1482,8 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
         const r = o.getMenu();
         return r == null ? null : wrapMenu.wrap(r);
       },
-      dropdown: (_a, _c) => {
-        o.dropdown();
+      dropdown: (a, _c) => {
+        o.dropdown(opt(a.on));
       },
       noMenuCaret: (_a, _c) => {
         o.noMenuCaret();
@@ -1590,6 +1623,7 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
               keyCode: p0.keyCode,
               location: p0.location,
               inText: p0.inText,
+              inLocalControl: nul(p0.inLocalControl),
               repeat: p0.repeat,
               composing: p0.composing,
               modifiers: p0.modifiers,
@@ -1733,6 +1767,7 @@ export const membersSearchField = (o: M.SearchField): ClassImpl<typeof D.SearchF
               keyCode: p0.keyCode,
               location: p0.location,
               inText: p0.inText,
+              inLocalControl: nul(p0.inLocalControl),
               repeat: p0.repeat,
               composing: p0.composing,
               modifiers: p0.modifiers,
@@ -1947,12 +1982,60 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       popupMenu: (a, _c) => {
         o.popupMenu(wrapMenu.unwrap(a.menu), opt(a.x), opt(a.y));
       },
-      menu: (a, _c) => {
-        o.menu(a.menu == null ? null : wrapMenu.unwrap(a.menu));
+      addCommand: (a, _c) => {
+        o.addCommand(wrapCommand.unwrap(a.command));
       },
-      getMenu: (_a, _c) => {
-        const r = o.getMenu();
-        return r == null ? null : wrapMenu.wrap(r);
+      removeCommand: (a, _c) => {
+        o.removeCommand(a.id);
+      },
+      commands: (_a, _c) => {
+        const r = o.commands();
+        return r.map((x) => wrapCommand.wrap(x));
+      },
+      command: (a, _c) => {
+        const r = o.command(a.id);
+        return r == null ? null : wrapCommand.wrap(r);
+      },
+      titleCommands: (a, _c) => {
+        o.titleCommands([...a.entries]);
+      },
+      getTitleCommands: (_a, _c) => {
+        const r = o.getTitleCommands();
+        return [...r];
+      },
+      toolbar: (a, _c) => {
+        o.toolbar([...a.defaults], ((r) => ({ ...compact(r) }))(a.options));
+      },
+      addToolbarItem: (a, _c) => {
+        o.addToolbarItem(wrapToolbarItem.unwrap(a.item));
+      },
+      toolbarItems: (_a, _c) => {
+        const r = o.toolbarItems();
+        return r.map((x) => wrapToolbarItem.wrap(x));
+      },
+      toolbarEntries: (_a, _c) => {
+        const r = o.toolbarEntries();
+        return [...r];
+      },
+      setToolbarEntries: (a, _c) => {
+        o.setToolbarEntries(nul(a.entries));
+      },
+      toolbarLabels: (_a, _c) => o.toolbarLabels(),
+      setToolbarLabels: (a, _c) => {
+        o.setToolbarLabels(nul(a.labels));
+      },
+      toolbarHidden: (_a, _c) => o.toolbarHidden(),
+      setToolbarHidden: (a, _c) => {
+        o.setToolbarHidden(nul(a.hidden));
+      },
+      toolbarVisible: (a, _c) => {
+        o.toolbarVisible(a.visible);
+      },
+      addPaletteSearch: (a, _c) => {
+        o.addPaletteSearch(wrapPaletteSearch.unwrap(a.search));
+      },
+      openCommandPalette: (a, _c) => {
+        o.openCommandPalette(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
       show: (_a, c) => {
         o.show(c.window, c.signal, c.drawing ?? undefined, c.app, c.environment);
@@ -2170,13 +2253,6 @@ export const membersMenu = (o: M.Menu): ClassImpl<typeof D.Menu> => {
         o.inCommandPalette(a.on);
       },
       isInCommandPalette: (_a, _c) => o.isInCommandPalette(),
-      shortcut: (a, _c) => {
-        o.shortcut(nul(a.value));
-      },
-      getShortcut: (_a, _c) => {
-        const r = o.getShortcut();
-        return nul(r);
-      },
       shortcutHint: (a, _c) => {
         o.shortcutHint(nul(a.hint));
       },
@@ -2330,22 +2406,6 @@ export const membersListbox = (o: M.Listbox): ClassImpl<typeof D.Listbox> => {
   };
 };
 export const wrapListbox = handleClass(D.Listbox, M.Listbox, membersListbox);
-export const membersQuickOpen = (o: M.QuickOpen): ClassImpl<typeof D.QuickOpen> => {
-  const base = membersPopover(o);
-  return {
-    props: { ...base.props },
-    methods: { ...base.methods },
-    events: {
-      ...base.events,
-      Pick: (fire) => {
-        o.onPick((p0) => {
-          fire({ e: { id: p0.id } });
-        });
-      },
-    },
-  };
-};
-export const wrapQuickOpen = handleClass(D.QuickOpen, M.QuickOpen, membersQuickOpen);
 export const membersPopover = (o: M.Popover): ClassImpl<typeof D.Popover> => {
   const base = membersWidget(o);
   return {
@@ -2651,7 +2711,6 @@ export const bindings: readonly ServiceBinding[] = [
       wrapInput.wrap(new M.Input(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts))),
   }),
   constructorsOf(D.Listbox, {}),
-  constructorsOf(D.QuickOpen, {}),
   constructorsOf(D.Popover, {
     new: (a, _c) =>
       wrapPopover.wrap(

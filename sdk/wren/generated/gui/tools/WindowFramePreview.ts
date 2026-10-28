@@ -27,7 +27,24 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
             minimize: t.optional(t.bool),
             maximize: t.optional(t.bool),
             collapse: t.optional(t.bool),
-            titleMenu: t.optional(t.bool),
+            toolbar: t.optional(
+              t.record(
+                {
+                  entries: t.list(
+                    t.record(
+                      {
+                        label: t.string,
+                        icon: t.optional(t.string),
+                        kind: t.enum(["command", "separator", "space", "flexible-space"]),
+                      },
+                      "WindowFrameToolbarEntry",
+                    ),
+                  ),
+                  labels: t.enum(["icons", "icons-and-text"]),
+                },
+                "WindowFrameToolbar",
+              ),
+            ),
             document: t.optional(t.bool),
             documentIcon: t.optional(t.string),
           },
@@ -51,7 +68,24 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
               minimize: t.optional(t.bool),
               maximize: t.optional(t.bool),
               collapse: t.optional(t.bool),
-              titleMenu: t.optional(t.bool),
+              toolbar: t.optional(
+                t.record(
+                  {
+                    entries: t.list(
+                      t.record(
+                        {
+                          label: t.string,
+                          icon: t.optional(t.string),
+                          kind: t.enum(["command", "separator", "space", "flexible-space"]),
+                        },
+                        "WindowFrameToolbarEntry",
+                      ),
+                    ),
+                    labels: t.enum(["icons", "icons-and-text"]),
+                  },
+                  "WindowFrameToolbar",
+                ),
+              ),
               document: t.optional(t.bool),
               documentIcon: t.optional(t.string),
             },
@@ -61,7 +95,7 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
       },
       t.void,
       "Follows a signal with the chrome to draw (`look`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.look(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "look", signal) {|v| this.look(v) }\nreturn this', fluent: true },
     ),
     clientSize: method(
       { size: t.record({ width: t.num, height: t.num }, "WindowFrameClientSize") },
@@ -73,7 +107,10 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
       { signal: t.follows(t.record({ width: t.num, height: t.num }, "WindowFrameClientSize")) },
       t.void,
       "Follows a signal with the client box's size (`clientSize`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.clientSize(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "clientSize", signal) {|v| this.clientSize(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     getInsets: method(
       {},
@@ -90,9 +127,9 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
       { e: t.value(PressSample) },
       "A press on the titlebar (its buttons included — they do not act).",
     ),
-    TitlePress: event(
+    ToolbarPress: event(
       { e: t.value(PressSample) },
-      "A press on the title itself while the look has a `titleMenu` — where a real window opens its titlebar menu. The sample's bounds are the title's, so a designer can anchor its own picture of that menu under it. `onTitlebarPress` still hears the same press.",
+      "A press on the toolbar strip (its buttons included — they do not act): where a designer opens its toolbar's customizer.",
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

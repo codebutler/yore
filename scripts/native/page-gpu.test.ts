@@ -99,7 +99,7 @@ gpu(
       let bold: { left: number; top: number; width: number; height: number } | null = null;
       for (const tree of trees())
         tree.scene.walk((node) => {
-          if (!bold && node.state.content.tooltip === "Bold") bold = tree.rect(node.id);
+          if (!bold && node.state.content.tooltip?.startsWith("Bold")) bold = tree.rect(node.id);
         });
       expect(bold).not.toBeNull();
       const { left, top, width, height } = bold!;

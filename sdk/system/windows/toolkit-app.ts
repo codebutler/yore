@@ -25,6 +25,8 @@ import type {
   DocumentTearOffRequest,
 } from "../../gui/document-layout.ts";
 import type { DockFloatHost } from "../../gui/internal/dock-float-host.ts";
+import { setToolbarCustomizeHost } from "../../gui/internal/toolbar-customize-host.ts";
+import { toolbarCustomizeHost } from "./internal/toolbar-customize-sheet.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { effect, untrack, type ReadSignal } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
@@ -300,9 +302,6 @@ export interface ToolkitAdHocWindowOpts {
   onClose?: (win: Window) => void | Promise<void>;
   isolated?: boolean;
   document?: DocumentCfg | null;
-  /** Title click opens a menu that is not the document menu. Paints the
-   *  disclosure chevron. Pair with `installAuxiliaryTitleMenu`. */
-  titleMenu?: boolean;
   singleton?: boolean;
   instanceKey?: string | number | null;
   rememberGeom?: boolean;
@@ -555,3 +554,5 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
   }
   return (request) => void open(request);
 }
+
+setToolbarCustomizeHost(toolbarCustomizeHost);

@@ -1824,11 +1824,9 @@ when compositing the cached window, damages the old and new extents for
 hover/focus/press and changed scene/layout IDs, and indexes painted extents
 spatially so each clipped region visits only nearby children. The threaded
 layout sends a changed-node set; full replacements and scroll fall back to a
-full record. An eight-region and half-window-area limit also falls back to a
+full record. A region-count and half-window-area limit also falls back to a
 full record. This keeps filtering and other large changes bounded in work.
-The picture snapshot is prepared in a microtask before the next input task,
-avoiding a timer that had often left the first subsequent patch without an
-extent snapshot.
+The picture snapshot is prepared in a deferred task off the recording frame.
 
 #2054's shared icon atlas landed while this candidate was being measured.
 An atlas update changed mask pixels outside a partial repaint: with the
@@ -1866,3 +1864,111 @@ message scheduling, but is not a new budget run. Further work should measure
 how often an arrived patch misses the current presentation frame and whether
 the relay batch or frame scheduling can be shortened without weakening the
 12 ms presentation deadline or the main-owned typing/scroll/hover path.
+
+## 19. Passive cold-click trace and small damage batches (#2046)
+
+The earlier diagnostic's first ~50 paired clicks showed 84–93 ms median
+patch-flush→main-receipt waits. That probe called `measureLayout()` for each
+target. The exact read forced a full 5,493-node layout recovery on roughly
+half its clicks, so its cold wait is not a normal Glyphs interaction. A new
+probe uses fixed positions in the visible first row and only observes the
+selected semantic value, app-worker stamps, window-budget frames, the frame
+clock, and the main task timeline. It does not request layout. The first
+synthetic click activates the window without changing selection and is
+excluded from each cold latency percentile.
+The temporary main-window alias and passive probe are preserved at
+[`921d52bee`](https://github.com/codebutler/pc/commit/921d52bee) on
+`experiment/glyphs-passive-cold-probe`.
+
+On current main, the first 50 worker clicks had flush→receipt **1.56 / 2.81
+ms** (p50 / p95, 49 valid), with no 84–93 ms wait. The main task timeline
+instead showed 31–41 ms Skia frame tasks, including 28–36 ms window-paint
+slices; the frame clock had gaps around 50 ms. Worker handler→flush was
+1.33 / 1.84 ms. The renderer's damage log identified the cold trigger:
+several small icon-mask completions invalidate 6–12 separate tile rects;
+the clicked tile adds another. The old eight-region cap rejected the batch
+even when its combined area was under 10,000 px² against a 192,192 px²
+half-window limit, recording the entire 640×540 window instead. Increasing
+the cap to 24 first kept those masks on the partial repaint path, but it
+could make a small window traverse its root 24 times when a full record was
+cheaper. The final change greedily merges the pair of regions with the
+smallest added bounding-box area until at most four remain. The existing
+half-window area check still takes the full-record path when coalescing
+covers too much of a changed scene. In a trace of the candidate, a partial
+repaint's paint body was about 0.5–1.8 ms; full records owned the slow frame
+slices. A
+high-priority picture-snapshot task was tried separately and discarded after
+it did not lower cold paint p95.
+
+Chrome 156, Apple M1 Pro, ANGLE Metal, dpr 1, visible 1280×577 Skia
+desktop. The old and candidate cold runs used separate fresh browser
+sessions, so their comparison is directional; one-minute host load stayed
+below 10 in both. The paired rows use 100 adjacent ABBA worker/main pairs
+after a 50-pair warmup, with a main-thread Glyphs control in the same
+session. Values are milliseconds, p50 / p95. `click→present` ends at the
+first completed Skia frame containing the changed window picture.
+
+| Measure | Main, 1m load 7.65–8.15 | 24 separate regions, load 8.58–8.85 | Four coalesced regions, load 6.85–7.18 |
+| --- | ---: | ---: | ---: |
+| First 50: flush→receipt | 1.56 / 2.81 | 1.20 / 1.86 | 2.25 / 8.72 |
+| First 50: window paint | 4.99 / 34.07 | 4.84 / 8.00 | 5.41 / 7.38 |
+| First 50: click→present | 33.48 / 64.96 | 32.86 / 40.21 | 33.31 / 45.92 |
+| First 50: paint slices over 20 ms | 13 / 49 | 1 / 49 | 1 / 49 |
+| Warm 100 pairs: added semantic update | +4.50 / +6.25 | +5.09 / +7.17 | — |
+| Warm 100 pairs: added click→present | +8.35 / +10.81 | +9.79 / +13.10 | — |
+
+The warm paired rows are separate runs at different loads (baseline 6.06–8.22,
+candidate 8.27–9.03), so they do not establish a steady-state change. The
+coalesced candidate has no new paired budget run; a normal one-tile click
+does not reach its four-region coalescing threshold. The measured warm rows
+miss the ≤1.5 / ≤4 ms added click→present budget. Glyphs stays worker
+opt-in; the change removes a reproducible cold full-record trigger.
+
+### Browser region-cost comparison
+
+An instrumented Skia renderer exposed explicit partial invalidation and
+full-record requests for the same unchanged window picture. On ANGLE Metal,
+eight interleaved repetitions per arm were measured at each count, using
+separate visible tiles in a 35-node 320×260 window and the 5,493-node
+640×540 Glyphs window. The table gives median milliseconds for **root paint
+only**; it is a diagnostic cost comparison, not a click-latency percentile.
+One-minute host load was 6.52 before and 5.80 after the run. The phase
+recorder, small-window fixture, A/B script and raw samples are preserved at
+[`158170f9a`](https://github.com/codebutler/pc/commit/158170f9a) on
+`experiment/skia-frame-phase-2046`.
+
+| Window | Separate rects | Full record | 24 separate traversals | Coalesced to 8 | Coalesced to 4 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Small | 4 | 0.63 | 0.45 | 0.43 | 0.43 |
+| Small | 8 | 0.63 | 0.60 | 0.62 | 0.52 |
+| Small | 12 | 0.63 | 0.78 | 0.62 | 0.54 |
+| Small | 16 | 1.06 | 2.00 | 1.25 | 0.89 |
+| Small | 23 | 1.46 | 3.00 | 1.76 | 1.38 |
+| Glyphs | 4 | 27.64 | 0.59 | 0.63 | 0.63 |
+| Glyphs | 8 | 24.16 | 0.60 | 0.63 | 0.60 |
+| Glyphs | 12 | 24.82 | 0.72 | 0.71 | 0.74 |
+| Glyphs | 16 | 26.09 | 0.99 | 1.11 | 1.11 |
+| Glyphs | 23 | 25.93 | 1.17 | 1.13 | 1.01 |
+
+Four regions removes the small-window slowdown at 12–23 scattered tiles
+without giving up Glyphs' large full-record saving. Coalescing expands the
+painted area but retains pixel correctness because each union covers every
+original extent; the batched plain and shadowed-mask tests compare against
+a full paint.
+
+### Frame phases
+
+One 37.82 ms fresh-window frame on current main spent 30.22 ms recording
+Glyphs' full picture and 4.88 ms observing it. Four unchanged roots replayed
+cached pictures in about 1 ms total. Shared composition was 1.46 ms,
+including 1.35 ms in `surface.flush()`. Another 34.33 ms frame spent 27.35
+ms directly painting Glyphs. The other roots were re-composited, not
+re-rasterized. With bounded damage, a representative settled frame took
+6.65 ms: 1.19 ms Glyphs partial paint, 3.97 ms pointer presentation, and
+0.69 ms shared work (0.64 ms surface flush). Over the last 30 clicks of a
+50-click run, pointer-presentation p50 / p95 was 4.04 / 4.67 ms, versus
+0.94 / 1.18 ms Glyphs paint. The hit debug counted 199 point walks over 50
+clicks (808,706 nodes visited, 291.38 ms total). The next bounded candidate
+is to reuse a prepared pointer path across scene patches that do not change
+hit-relevant state, with explicit invalidation for geometry, visibility,
+pointer events, order, scroll, and disposal.

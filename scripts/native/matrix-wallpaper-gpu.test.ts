@@ -13,6 +13,7 @@ if (import.meta.main && process.argv[2] === "child") {
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
+  storage.local.set("yore.yorenet.autoConnect", "0");
   storage.dispose();
   const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Matrix" });
   try {
@@ -54,9 +55,6 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.equal(desktop.renderer.native.resources, 0);
   }
   console.log("MATRIX_CLOSED");
-  // Native network presence may retain background relay timers after the
-  // desktop has disposed; this child owns only this one acceptance journey.
-  process.exit(0);
 } else {
   test.skipIf(!library || process.env.YORE_SKIA_GPU_TESTS !== "1")(
     "native Matrix wallpaper paints stroke glyphs and retires with its session",

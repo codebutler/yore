@@ -50,6 +50,13 @@ import type {
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
 import { deliverWorkerInput } from "./app-worker-input.ts";
+import {
+  attachFramePatchMailbox,
+  encodeFrameMessage,
+  encodeFramePatchBundle,
+  publishFramePatch,
+  type FramePatchMailbox,
+} from "./frame-patch-mailbox.ts";
 
 const scope = self as unknown as {
   postMessage(message: WorkerMessage, transfer?: ArrayBuffer[]): void;
@@ -62,14 +69,81 @@ let seq = 0;
 let debug = false;
 let traceEnabled = false;
 let currentTrace: Omit<InputRoundTrace, "flushAt"> | null = null;
+let currentInputRound: number | null = null;
+let framePatchMailbox: FramePatchMailbox | null = null;
+let frameMailboxDebug = false;
+let currentFastWindow: WindowRef | null = null;
+let currentFastMessages: Array<{
+  seq: number;
+  kind: WorkerMessage["kind"];
+  bytes: Uint8Array;
+}> | null = null;
+const FAST_MESSAGE_KINDS = new Set<WorkerMessage["kind"]>([
+  "patches",
+  "frame",
+  "frame-state",
+  "keymap",
+  "window-chrome",
+  "window-intent",
+  "command",
+]);
 const post = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]): number => {
-  const next = ++seq;
+  const next = seq + 1;
   const full =
-    message.kind === "patches" && currentTrace
-      ? { ...message, seq: next, trace: { ...currentTrace, flushAt: wallMs() } }
+    message.kind === "patches"
+      ? {
+          ...message,
+          seq: next,
+          ...(currentTrace ? { trace: { ...currentTrace, flushAt: wallMs() } } : {}),
+          ...(currentInputRound !== null ? { inputRound: currentInputRound } : {}),
+        }
       : { ...message, seq: next };
+  const fastSource =
+    currentInputRound !== null &&
+    framePatchMailbox &&
+    currentFastMessages !== null &&
+    FAST_MESSAGE_KINDS.has(full.kind) &&
+    "window" in full &&
+    full.window === currentFastWindow
+      ? full.kind === "patches"
+        ? {
+            ...full,
+            batch: full.batch.map((patch) =>
+              patch.type === "dispose-many" ? { ...patch, ids: patch.ids.slice() } : patch,
+            ),
+          }
+        : full
+      : null;
   scope.postMessage(full as WorkerMessage, transfer);
+  seq = next;
+  if (currentInputRound !== null && framePatchMailbox && currentFastMessages !== null) {
+    // The normal port gets the patch first. Only transferred disposal arrays
+    // needed a copy before the post detached their buffers.
+    const encoded = fastSource ? encodeFrameMessage(fastSource as WorkerMessage) : null;
+    if (encoded) currentFastMessages.push({ seq: next, kind: full.kind, bytes: encoded });
+    else currentFastMessages = null; // a nonvisual or unsafe message intervened
+  }
   return next;
+};
+const publishCompletedInputRound = (round: number, windowRef: WindowRef): void => {
+  const messages = currentFastMessages;
+  currentFastMessages = null;
+  currentFastWindow = null;
+  if (!messages?.some((message) => message.kind === "patches") || !framePatchMailbox) return;
+  const encoded = encodeFramePatchBundle(messages.map((message) => message.bytes));
+  if (!encoded) return;
+  const first = messages[0]!.seq;
+  const last = messages.at(-1)!.seq;
+  const published = publishFramePatch(framePatchMailbox, first, last, round, windowRef, encoded);
+  if (frameMailboxDebug)
+    console.log(
+      "[apps-mailbox] worker bundle",
+      round,
+      first,
+      last,
+      messages.map((m) => m.kind),
+      published,
+    );
 };
 const dbg = (...values: unknown[]): void => {
   if (debug) console.log("[apps-worker]", wallMs().toFixed(1), ...values);
@@ -134,7 +208,6 @@ function remoteWindowContext(appId: string): AppWindowContext {
           utility: manifest.utility,
           compact: manifest.compact,
           minimized: manifest.minimized,
-          titleMenu: manifest.titleMenu,
         },
       });
       const root = new RemoteRoot(win, {
@@ -362,6 +435,9 @@ async function handleRpc(method: string, args: readonly unknown[]): Promise<unkn
 }
 
 async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Promise<void> {
+  frameMailboxDebug = message.environment.storage.some(
+    ([key, value]) => key === "yore.apps.frameMailboxDebug" && value === "1",
+  );
   debug = message.environment.storage.some(
     ([key, value]) => key === APP_WORKER_DEBUG && value === "1",
   );
@@ -391,6 +467,9 @@ function handleMessage(message: MainMessage): void {
       void handleInit(message).catch((error: unknown) => {
         post({ kind: "reply", to: message.seq, error: String((error as Error)?.stack ?? error) });
       });
+      return;
+    case "frame-mailbox":
+      framePatchMailbox = attachFramePatchMailbox(message.buffer);
       return;
     case "rpc": {
       const started = wallMs();
@@ -432,6 +511,10 @@ function handleMessage(message: MainMessage): void {
         traceEnabled && message.trace
           ? { round: message.seq, ...message.trace, workerAt: started }
           : null;
+      currentInputRound = message.seq;
+      currentFastWindow = message.window;
+      currentFastMessages = [];
+      let flushStarted = wallMs();
       try {
         if (remote)
           for (const { event, route } of message.events)
@@ -439,28 +522,82 @@ function handleMessage(message: MainMessage): void {
               () => remote.root.deliverEvent(event, route),
               (error) => console.warn("[apps-worker] input handler aborted", error),
             );
+        flushStarted = wallMs();
         remote?.root.flush();
       } finally {
         currentTrace = null;
+        currentInputRound = null;
       }
-      post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
+      publishCompletedInputRound(message.seq, message.window);
+      post({
+        kind: "ack",
+        handled: message.seq,
+        ran: [started, wallMs()],
+        response,
+        flushMs: wallMs() - flushStarted,
+      });
       return;
     }
     case "window-key": {
       const remote = windows.get(message.window);
       const started = wallMs();
       let response: WidgetEventResponse = { type: "ignored" };
-      if (remote)
-        response = deliverWorkerInput(
-          () => remote.root.deliverWindowKey(message.sample),
-          (error) => console.warn("[apps-worker] window key handler aborted", error),
-        );
+      currentInputRound = message.seq;
+      currentFastWindow = message.window;
+      currentFastMessages = [];
+      let flushStarted = wallMs();
+      try {
+        if (remote)
+          response = deliverWorkerInput(
+            () => remote.root.deliverWindowKey(message.sample),
+            (error) => console.warn("[apps-worker] window key handler aborted", error),
+          );
+        flushStarted = wallMs();
+        remote?.root.flush();
+      } finally {
+        currentInputRound = null;
+      }
+      publishCompletedInputRound(message.seq, message.window);
+      post({
+        kind: "ack",
+        handled: message.seq,
+        ran: [started, wallMs()],
+        response,
+        flushMs: wallMs() - flushStarted,
+      });
+      return;
+    }
+    case "run-command": {
+      const remote = windows.get(message.window);
+      const started = wallMs();
+      const response = deliverWorkerInput(
+        () => (remote?.root.runCommand(message.path) ? { type: "consume" } : { type: "ignored" }),
+        (error) => console.warn("[apps-worker] command handler aborted", error),
+      );
+      remote?.root.flush();
+      post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
+      return;
+    }
+    case "menu-open":
+    case "menu-pick": {
+      const remote = windows.get(message.window);
+      const started = wallMs();
+      const response = deliverWorkerInput(
+        () =>
+          remote?.root.menuEvent(message.kind, message.token)
+            ? { type: "consume" }
+            : { type: "ignored" },
+        (error) => console.warn("[apps-worker] menu handler aborted", error),
+      );
       remote?.root.flush();
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
       return;
     }
     case "control":
       windows.get(message.window)?.root.applyControl(message.changes, message.revision);
+      return;
+    case "toolbar-state":
+      windows.get(message.window)?.root.applyToolbarState(message.state);
       return;
     case "frame-state":
       windows.get(message.window)?.root.applyFrameMirror(message.mirror);

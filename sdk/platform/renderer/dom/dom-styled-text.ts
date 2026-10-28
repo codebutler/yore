@@ -52,7 +52,10 @@ function paintRun(node: HTMLElement, format: TextRangeFormat, icon: string | und
   for (const [property, value] of rangeCss(format)) node.style.setProperty(property, value);
   // Bold in a face with no bold cut is faux bold, as in a widget's text.
   if (format.weight === "bold") {
-    node.style.setProperty("text-shadow", FAUX_BOLD_SHADOW);
+    node.style.setProperty(
+      "text-shadow",
+      `${FAUX_BOLD_SHADOW}, var(--yore-authored-text-shadow, 0 0 0 transparent)`,
+    );
     node.style.setProperty("font-synthesis-weight", FAUX_BOLD_SYNTHESIS);
   }
 }

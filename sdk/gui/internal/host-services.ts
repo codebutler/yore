@@ -16,7 +16,6 @@ import { flagLog } from "../../platform/perf-debug.ts";
 import type { PdfEngine } from "../../platform/pdf.ts";
 import type { ExternalDropFile } from "../../platform/renderer/file-transfer-contract.ts";
 import type { Window } from "./widgets/window.ts";
-import type { Menu } from "./menu-tree.ts";
 import type { WindowShowRequest } from "./window-presenter.ts";
 import type { DockFloatHost } from "./dock-float-host.ts";
 import type { FileEntry } from "./file-rows.ts";
@@ -31,9 +30,6 @@ export interface WindowHost {
    *  answers with a promise that settles once it has, or has failed to: the
    *  window is "opening" (window-presenter.ts) until then. */
   present(win: Window, request: WindowShowRequest): void | Promise<unknown>;
-  /** Make `menu` the shown window's titlebar menu (its title opens it);
-   *  null takes it away. The titlebar is the window system's. */
-  titleMenu?(win: Window, menu: Menu | null): void;
 }
 
 /** The files a FileList, FolderList or `Image.file` reads. Either call may

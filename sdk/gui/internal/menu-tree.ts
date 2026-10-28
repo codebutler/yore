@@ -7,21 +7,20 @@
 //
 // An item sits in at most one submenu: adding it elsewhere moves it. The
 // menu engine (../menu.ts) draws it; `menuRows` turns a tree into the
-// engine's rows, `menuOpening`/`watchMenu` are the engine's open and
-// change hooks, and `menuForShortcut` finds the item a key stroke clicks —
-// plumbing for the window system and embedders, not program API.
+// engine's rows, and `menuOpening`/`watchMenu` are the engine's open and
+// change hooks — plumbing for the window system and embedders, not program
+// API.
 
 import type { Color } from "../../std/color.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { effect, type ReadSignal } from "../../std/signal.ts";
 import type { MenuItem, MenuSource } from "./menu-engine.ts";
-import { parseShortcut, strokeShortcut, type ShortcutStroke } from "./menu-shortcut.ts";
 
 let rowsOf: (menu: Menu) => MenuItem[];
-let shortcutIn: (menu: Menu, pressed: string) => Menu | null;
 let openingOf: (menu: Menu) => void;
 let watchOf: (menu: Menu, fn: () => void) => () => void;
 let paletteOf: (menu: Menu) => boolean;
+let opensOf: (menu: Menu) => boolean;
 
 /** How a checkable item shows its state: a check mark, or a radio dot (one
  *  of a set of choices). */
@@ -29,24 +28,22 @@ export type MenuIndicator = "check" | "radio";
 
 /**
  * A menu item — and, through its items, a menu: text, a check mark, a
- * shortcut, a submenu. Click handlers run when the user picks it (or presses
- * its shortcut). Build one in code and pop it up with a window's
- * `popupMenu(menu)`.
+ * key hint, a submenu. Click handlers run when the user picks it. Build one
+ * in code and pop it up with a window's `popupMenu(menu)`.
  *
  * @example
  * ```wren
  * import "gui/toolkit" for Menu
  * var edit = Menu.new("Edit")
- * var copy = Menu.new("Copy").shortcut("Ctrl+C").onClick {|e| System.print("copied") }
+ * var copy = Menu.new("Copy").shortcutHint("Ctrl+C").onClick {|e| System.print("copied") }
  * edit.add(copy).add(Menu.new().separator()).add(Menu.new("Select All"))
  * System.print(edit.items().count) //> 3
- * System.print(copy.shortcut) //> Ctrl+C
+ * System.print(copy.shortcutHint) //> Ctrl+C
  * ```
  */
 export class Menu {
   static {
     rowsOf = (menu) => menu.#rows();
-    shortcutIn = (menu, pressed) => menu.#shortcutItem(pressed);
     openingOf = (menu) => {
       for (const fn of menu.#opens.slice()) fn();
     };
@@ -55,12 +52,12 @@ export class Menu {
       return () => void menu.#watchers.delete(fn);
     };
     paletteOf = (menu) => menu.#palette;
+    opensOf = (menu) => menu.#opens.length > 0;
   }
   #text: string;
   #checked = false;
   #enabled = true;
   #visible = true;
-  #shortcut: string | null = null;
   #hint: string | null = null;
   #tag: JsonValue = null;
   #separator = false;
@@ -151,7 +148,7 @@ export class Menu {
     return this.#indicator;
   }
 
-  /** Lets the item be picked, or greys it out (its shortcut does nothing). */
+  /** Lets the item be picked, or greys it out. */
   enabled(value: boolean): this {
     this.#own("enabled");
     this.#enabled = value;
@@ -276,33 +273,9 @@ export class Menu {
     return this.#palette;
   }
 
-  /**
-   * Sets the key that picks the item while its window has the focus: "Ctrl+S",
-   * "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl
-   * or Alt (the window's text boxes need the rest).
-   *
-   * @example
-   * ```wren
-   * import "gui/toolkit" for Menu
-   * System.print(Menu.new("Save").shortcut("ctrl+s").shortcut) //> Ctrl+S
-   * ```
-   */
-  shortcut(value: string | null): this {
-    this.#own("shortcut");
-    const text = value === null ? "" : value.trim();
-    this.#shortcut = text ? parseShortcut(text) : null;
-    this.#changed();
-    return this;
-  }
-
-  /** The item's shortcut ("Ctrl+S"), or null. */
-  getShortcut(): string | null {
-    return this.#shortcut;
-  }
-
   /** Shows a key that runs the same command, as display text ("⇧⌘Z",
    *  "Ctrl+Shift+F8") — a hint only: the key is bound where the command is
-   *  (a window's keymap), not by the item. `shortcut()` binds one. */
+   *  (a window's keymap), not by the item. */
   shortcutHint(hint: string | null): this {
     this.#own("shortcutHint");
     this.#hint = hint || null;
@@ -414,7 +387,7 @@ export class Menu {
     return this;
   }
 
-  /** The item was picked, or its shortcut pressed. */
+  /** The item was picked. */
   onClick(handler: () => void): this {
     this.#clicks.push(handler);
     return this;
@@ -541,7 +514,7 @@ export class Menu {
           ...look,
           ...(item.#checked ? { current: true } : {}),
           ...(item.#indicator ? { indicator: item.#indicator } : {}),
-          ...(item.#shortcut || item.#hint ? { shortcut: item.#shortcut ?? item.#hint! } : {}),
+          ...(item.#hint ? { shortcut: item.#hint } : {}),
           ...(item.#keepOpen ? { keepOpen: true } : {}),
           // An item nothing listens to runs nothing (a palette leaves it out).
           ...(item.#clicks.length ? { action: () => item.#invoke() } : {}),
@@ -549,18 +522,6 @@ export class Menu {
     }
     while (out.length && out[out.length - 1]!.separator) out.pop();
     return out;
-  }
-
-  // The item under this one whose shortcut is `pressed` and that can be
-  // picked — it and every submenu on the way enabled and visible.
-  #shortcutItem(pressed: string): Menu | null {
-    for (const item of this.#items) {
-      if (!item.#visible || !item.#enabled || item.#separator) continue;
-      if (item.#shortcut === pressed) return item;
-      const inner = item.#shortcutItem(pressed);
-      if (inner) return inner;
-    }
-    return null;
   }
 }
 
@@ -586,10 +547,9 @@ export function menuInPalette(menu: Menu): boolean {
   return paletteOf(menu);
 }
 
-/** The item under `menu` a key stroke picks, or null. */
-export function menuForShortcut(menu: Menu, stroke: ShortcutStroke): Menu | null {
-  const pressed = strokeShortcut(stroke);
-  return pressed ? shortcutIn(menu, pressed) : null;
+/** Whether opening this menu calls program code. */
+export function menuHasOpenHandler(menu: Menu): boolean {
+  return opensOf(menu);
 }
 
 /** The rows any menu source gives as it opens (a tree's Open handlers run

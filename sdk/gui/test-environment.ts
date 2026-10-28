@@ -13,7 +13,6 @@ import {
   type WindowShowRequest,
 } from "./internal/host-services.ts";
 import type { Window } from "./internal/widgets/window.ts";
-import type { Menu } from "./internal/menu-tree.ts";
 import type { FileEntry } from "./internal/file-rows.ts";
 import type { EngineSessionFactory, WebContentSessionFactory } from "./internal/engine-sessions.ts";
 import type { PdfEngine } from "../platform/pdf.ts";
@@ -22,13 +21,10 @@ import type { PdfEngine } from "../platform/pdf.ts";
 export function recordingWindowHost() {
   /** Every window presented, in order, with what it asked for. */
   const presented: { window: Window; request: WindowShowRequest }[] = [];
-  /** Each presented window's titlebar menu, as last set. */
-  const menus = new Map<Window, Menu | null>();
   const host: WindowHost = {
     present: (window, request) => void presented.push({ window, request }),
-    titleMenu: (window, menu) => void menus.set(window, menu),
   };
-  return { host, presented, menus };
+  return { host, presented };
 }
 
 export interface TestSessionHostOptions {

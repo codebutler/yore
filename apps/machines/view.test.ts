@@ -48,8 +48,19 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
   });
   expect(renderer.mounts).toHaveLength(1);
 
-  const toolbar = descendants(view.root).find((node) => node.state.semantics.role === "toolbar");
-  expect(toolbar?.childNodes.map((node) => node.state.semantics.label)).toEqual([
+  // The toolbar is the window's slot: six commands, icon over label.
+  const win = view.root;
+  const ids = [
+    "machines.new",
+    "machines.settings",
+    "machines.start",
+    "machines.power-off",
+    "machines.remove",
+    "machines.images",
+  ];
+  expect(win.toolbarEntries()).toEqual(ids);
+  expect(win.toolbarLabels()).toBe("icons-and-text");
+  expect(ids.map((id) => win.command(id)?.getLabel())).toEqual([
     "New",
     "Settings",
     "Start",
@@ -57,10 +68,7 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
     "Remove",
     "Images",
   ]);
-  expect(toolbar?.childNodes[0].childNodes[0].state).toMatchObject({
-    layout: { width: { unit: "px", value: 22 }, height: { unit: "px", value: 22 } },
-    content: { icon: "plus" },
-  });
+  expect(win.command("machines.new")?.getIcon()).toBe("plus");
 
   const vm: VmRow = {
     id: "proof-vm",

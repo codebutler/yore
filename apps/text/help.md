@@ -12,9 +12,9 @@ A plain-text editor — no formatting, just the characters you type.
 - Make a new document from the desktop **New** menu, or by launching Text
   from the Start menu.
 - New documents start as drafts. They keep themselves around across reloads;
-  rename a draft (or pick Save from the title menu) to file it away in your
+  rename a draft (or pick Save from the title palette) to file it away in your
   Documents folder.
-- The title menu (click the filename in the title bar) holds Save, rename,
+- The title palette (click the filename in the title bar) holds Save, rename,
   recent files, and other document actions.
 
 ## Keyboard

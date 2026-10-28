@@ -1,10 +1,22 @@
 // Retained TextControl widget infrastructure (#950).
 
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
-import { effect, type ReadSignal } from "../../../std/signal.ts";
-import { Widget } from "./widget.ts";
+import { effect, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { Widget, type EditOperation } from "./widget.ts";
+import {
+  clipboardAvailable,
+  claimEditingKeys,
+  performSessionEdit,
+  textEditsChanged,
+  watchTextEdits,
+  readEditClipboard,
+  sessionEditOperations,
+  writeEditClipboard,
+} from "../edit-operations.ts";
 
 type TextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
+
+const composingKey = (event: TextKeyEvent): boolean => event.composing || event.keyCode === 229;
 
 /** A key stroke in a text field: the key, its code, and the modifier keys held. */
 export type TextControlKeySample = TextKeyEvent & {
@@ -64,11 +76,105 @@ export class TextControl extends Widget {
       // synchronously read getValue() from their input callback (Butler,
       // dialogs, formula bars), so update before notifying observers.
       this.control({ value: event.value });
+      textEditsChanged(this);
       for (const handler of this.#inputHandlers) handler(event.value);
     });
-    this.onChangeEvent((event) => {
-      this.control({ value: event.value });
-    });
+    this.#offerEditCommands();
+  }
+
+  /** The standard Edit commands (Undo, Copy…) act on the field: it declares
+   *  what it can do now and performs them through its own editing. The
+   *  editing keys (⌘C, ⌘Z…) stay with the field, which answers them itself. */
+  #offerEditCommands(): void {
+    claimEditingKeys(this);
+    this.deriveEditOperations(() => this.#editOperationsNow());
+    this.onEditCommand((operation) => this.#performEdit(operation));
+  }
+
+  #editOperationsNow(): EditOperation[] {
+    // Runs again after an edit, and when the text or read-only state changes.
+    watchTextEdits(this);
+    const readOnly = this.isReadOnly();
+    const session = this.textEditState();
+    if (session) return sessionEditOperations(session, readOnly);
+    // The renderer edits the field natively (a DOM input). It reports no
+    // selection changes, so Cut and Copy are offered while the field holds
+    // text and act on its selection when they run; there is no toolkit
+    // history, so Undo and Redo stay the field's own keys.
+    const text = this.getValue() !== "";
+    const clipboard = clipboardAvailable();
+    const operations: EditOperation[] = [];
+    if (!readOnly && text && clipboard) operations.push("cut");
+    if (text && clipboard) operations.push("copy");
+    if (!readOnly && clipboard) operations.push("paste");
+    operations.push("select-all");
+    return operations;
+  }
+
+  #performEdit(operation: EditOperation): void {
+    if (this.lifecycle !== "mounted") return;
+    if (untrack(() => this.textEditState())) {
+      performSessionEdit(
+        {
+          state: () => (this.lifecycle === "mounted" ? this.textEditState() : null),
+          apply: (input) => void this.applyEditing({ input }),
+        },
+        operation,
+      );
+      return;
+    }
+    // A natively edited field: through its value and selection (none when
+    // it does not have the focus: Copy and Cut then do nothing, and Paste
+    // goes at the end).
+    const selection = this.textSelection();
+    const value = this.getValue();
+    const start = Math.min(selection?.start ?? value.length, value.length);
+    const end = Math.min(selection?.end ?? value.length, value.length);
+    /** Replaces the field's selection as it is now (the clipboard is read
+     *  asynchronously; the text or selection may have moved meanwhile). */
+    const replace = (text: string) => {
+      if (this.lifecycle !== "mounted" || this.isReadOnly()) return;
+      const now = this.getValue();
+      const current = this.textSelection();
+      const from = Math.min(current?.start ?? now.length, now.length);
+      const to = Math.min(current?.end ?? now.length, now.length);
+      this.editValue(now.slice(0, from) + text + now.slice(to), from + text.length);
+    };
+    switch (operation) {
+      case "select-all":
+        this.setSelectionRange(0, value.length);
+        return;
+      case "copy":
+        if (end > start) void writeEditClipboard(value.slice(start, end)).catch(clipboardFailed);
+        return;
+      case "cut":
+        if (end > start)
+          void writeEditClipboard(value.slice(start, end))
+            .then((written) => {
+              // Only while the field still holds what was copied, selected.
+              const current = this.textSelection();
+              if (
+                written &&
+                this.getValue() === value &&
+                current?.start === start &&
+                current.end === end
+              )
+                replace("");
+            })
+            .catch(clipboardFailed);
+        return;
+      case "paste":
+        void readEditClipboard()
+          .then((text) => {
+            if (text !== null) replace(text);
+          })
+          .catch(clipboardFailed);
+        return;
+      case "undo":
+      case "redo":
+        // Not offered (`#editOperationsNow`): the native field keeps its own history.
+        return;
+    }
   }
 
   /**
@@ -77,7 +183,10 @@ export class TextControl extends Widget {
    * @wren-design
    */
   value(value: string): this {
-    return this.control({ value });
+    if (value !== this.getValue()) this._root?.textProgramValue(this.id, value);
+    this.control({ value });
+    textEditsChanged(this);
+    return this;
   }
 
   /** Sets the text in the field (the same as value). */
@@ -140,7 +249,9 @@ export class TextControl extends Widget {
    * @wren-design
    */
   readOnly(value = true): this {
-    return this.control({ readOnly: value });
+    this.control({ readOnly: value });
+    textEditsChanged(this);
+    return this;
   }
 
   /** Whether the text is read-only. */
@@ -189,9 +300,16 @@ export class TextControl extends Widget {
     return this.setTextSelection({ start, end });
   }
 
-  /** Replaces the characters from start up to end with value, as an edit the user can undo. */
+  /**
+   * Sets the text to value and selects from start up to end, as the user's
+   * input (onInput hears it). A field the renderer edits natively (the
+   * DOM's) does not keep it in its own undo history.
+   */
   editValue(value: string, start: number, end = start): this {
-    this.value(value).setSelectionRange(start, end);
+    this.control({ value });
+    textEditsChanged(this);
+    this.setSelectionRange(start, end);
+    this._root?.textUserEdit(this.id);
     for (const handler of this.#inputHandlers) handler(value);
     return this;
   }
@@ -199,7 +317,7 @@ export class TextControl extends Widget {
   /** The user pressed Enter: the text. */
   onEnter(handler: (value: string) => void): this {
     return this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.key !== "Enter" || event.composing) return;
+      if (event.kind !== "down" || event.key !== "Enter" || composingKey(event)) return;
       handler(this.state.control.value ?? "");
       return { type: "consume" };
     });
@@ -208,7 +326,7 @@ export class TextControl extends Widget {
   /** The user pressed Escape. */
   onEscape(handler: () => void): this {
     return this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.key !== "Escape" || event.composing) return;
+      if (event.kind !== "down" || event.key !== "Escape" || composingKey(event)) return;
       handler();
       return { type: "consume" };
     });
@@ -235,12 +353,10 @@ export class TextControl extends Widget {
     });
   }
 
-  /** Commit a native editing gesture (`change`), distinct from live input. */
+  /** A changed user value commits on Enter in Input, or on focus loss in Input or TextArea. */
   onCommit(handler: (value: string) => void): this {
-    return this.onChangeEvent((event) => {
-      this.control({ value: event.value });
-      handler(event.value);
-    });
+    this.interactions({ textCommit: true });
+    return this.onChangeEvent((event) => handler(event.value));
   }
 
   /** The field lost the focus: its text. */
@@ -284,4 +400,8 @@ export class TextControl extends Widget {
     });
     return this;
   }
+}
+
+function clipboardFailed(error: unknown): void {
+  console.error("[edit-commands] the clipboard failed", error);
 }

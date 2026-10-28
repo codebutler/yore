@@ -1,8 +1,8 @@
 import { MeshView } from "../../sdk/gui/mesh.ts";
 // Wrench IDE body — the toolkit tree for ONE project window: a main toolbar
 // (Run, Project Preferences, Make App and a search field that is
-// also the command palette; no menubar — the window's titlebar document menu
-// is Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
+// also the command palette; no menubar — the title palette holds every
+// command), a DockLayout with the Toolbox and Outline (left), the
 // Project Explorer and Properties (right) and the
 // Output / Immediate / Watches / Locals / Call Stack group (bottom) around a
 // DocumentLayout well: a `Form1 [Design]` tab per open form (a DesignSurface
@@ -13,7 +13,7 @@ import { MeshView } from "../../sdk/gui/mesh.ts";
 // code pane is bound to its own form or module. While a Run is live the
 // designers are read-only and say so. Format and edit commands come from one
 // table (format.ts) whether they are reached from a toolbar, the designer's
-// right-click menu, or the document menu.
+// right-click menu, or the title palette.
 // The debugger (F18): breakpoints in every Code tab, Break / Step / Run To
 // Cursor / Set Next Statement / Quick Watch as toolbar buttons, keys and
 // document-menu rows, and the Locals and Call Stack panels, all acting on
@@ -47,6 +47,7 @@ import {
   StatusBar,
   Toolbar,
   ToolPalette,
+  ToolbarItem,
   ToolbarSeparator,
   Tree,
   closePanel,
@@ -77,6 +78,8 @@ import {
   type Popover,
   type PropertyFormulaRequest,
   type Window,
+  type EditOperation,
+  Command,
   openPopover,
   Menu,
   Style,
@@ -85,8 +88,6 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { recordView } from "./record-view.ts";
 import { storeEditorView } from "./store-editor.ts";
-import { commandItems } from "../../sdk/gui/commands.ts";
-import { windowCommands } from "../../sdk/system/command-palette.ts";
 import { onCleanup, root as reactiveRoot } from "../../sdk/std/signal.ts";
 import { DocumentLayout, type DocumentLayoutTab } from "../../sdk/gui/document-layout.ts";
 import type { ControlPacks, LibraryWatch } from "./library-watch.ts";
@@ -102,6 +103,7 @@ import {
 import { createWrenchRefactor } from "./refactor.ts";
 import { liveMenu, openContextMenu, openMenu } from "../../sdk/gui/menu.ts";
 import { formatShortcut, mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { standardChord } from "../../sdk/gui/shortcuts.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
 import { colorOf } from "../../sdk/wren/runtime/controls/appearance.ts";
@@ -111,7 +113,6 @@ import {
   controlShape,
   type AnyControlInstance,
 } from "../../sdk/wren/runtime/controls/registry.ts";
-import { pointLabels } from "../../sdk/wren/runtime/label-targets.ts";
 import {
   FORM_MIN,
   GRID,
@@ -155,6 +156,7 @@ import { editDataTable, tableForRecord } from "./data-table-editor.ts";
 import { DOCK_PANELS_KEY, editDockLayout, panelIdsOf } from "./dock-layout-editor.ts";
 import { DataTable } from "../../sdk/gui/lists.ts";
 import {
+  wrenchChords,
   wrenchKeyCommand,
   wrenchShortcut,
   mobilePreviewItems,
@@ -186,7 +188,7 @@ import {
 } from "./code-view.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
 import type { TypingLevel } from "../../sdk/wren/language/types.ts";
-import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
+import { symbolSearch, wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
 import {
   buildDeclarationView,
   declarationCaret,
@@ -199,7 +201,6 @@ import type {
   HelpRef,
   LangGlobal,
 } from "../../sdk/wren/language/types.ts";
-import { symbolPalette } from "../../sdk/wren/language/editor.ts";
 import {
   controlRef,
   libraryUnitId,
@@ -222,6 +223,7 @@ import {
 import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
 import { createLivePreview, samePreview, type LivePreviewOptions } from "./live-preview.ts";
 import { editorWindowTearOff } from "../../sdk/system/windows/toolkit-app.ts";
+import { customizeToolbar } from "../../sdk/system/windows/toolbar.ts";
 import type { RunOutput, RunPause, RunState, WatchValue } from "../../sdk/wren/runtime/runtime.ts";
 import type {
   WrenDebugAction,
@@ -237,8 +239,9 @@ import {
   type BreakpointStore,
 } from "./debug-model.ts";
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
-import { buildMenuEditor } from "./menu-editor.ts";
-import { menuTree, type MenuNode } from "../../sdk/wren/runtime/menu-model.ts";
+import { buildCommandsEditor } from "./commands-editor.ts";
+import { formToolbarModel, previewToolbar } from "./form-toolbar.ts";
+import { commandTree, type CommandNode } from "../../sdk/wren/runtime/command-model.ts";
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
 import { stateLooksOf, tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
@@ -380,6 +383,14 @@ export interface WrenchViewOpts {
   onWindowHistory: (history: CodeHistory) => void;
   /** The YoreLink chip in the status bar was clicked. */
   onShareStatusClick: () => void;
+  /** YoreLink…: start sharing the project, or stop (Stop YoreLink). */
+  onShare: () => void;
+  /** Whether the project is being shared now (the YoreLink command's label). */
+  sharing: ReadSignal<boolean>;
+  /** Print Setup… (the dialog lives in index.ts). */
+  onPrintSetup: () => void;
+  /** Wrench Help. */
+  onHelp: () => void;
   /** The project window's breakpoints, per form or module (session state). */
   breakpoints: BreakpointStore;
   /** Break mode's stop, or null while running or in design. */
@@ -439,17 +450,13 @@ export interface WrenchViewHandle {
   clearShareStatus(): void;
   /** A line above the designer (a peer's "Connecting to host…"); null hides it. */
   setBanner(text: string | null): void;
-  /** The Format submenu — shared by the designer's right-click menu and the
-   *  titlebar document menu. */
-  formatMenuItems(): Menu[];
-  /** The document menu's Edit: the designer's clipboard rows and Order. */
-  editMenuItems(): Menu[];
-  /** The document menu's Code: the Code tab in front's commands. */
-  codeMenuItems(): Menu[];
-  /** The document menu's View: Code/Object/Tab Order, then the panels. */
-  viewMenuItems(): Menu[];
-  /** The Debug submenu of the titlebar document menu. */
-  debugMenuItems(): Menu[];
+  /** The designer's right-click menu rows (Edit, Wrap, Order, Format,
+   *  Tab Order…), made fresh from the window's commands. */
+  designerMenuItems(): Menu[];
+  /** The Project explorer's right-click rows for the row `id` (a unit, a
+   *  library or a resource); Add and Project Preferences are the window's
+   *  commands' own rows. */
+  explorerMenuItems(id: string): Menu[];
   /** The stack frame Locals, the Immediate window and Watches look at. */
   selectedFrame(): number;
   dispose(): void;
@@ -462,7 +469,7 @@ export interface WrenchViewHandle {
  *  Output and Immediate. */
 const WRENCH_DEFAULT_LAYOUT = [
   "history",
-  "menus",
+  "commands",
   "references",
   "bindings",
   "problems",
@@ -500,7 +507,7 @@ const WRENCH_DEFAULT_LAYOUT = [
         ),
         dockSplit(
           "y",
-          [dockTabs(["explorer"]), dockTabs(["properties", "history", "menus"])],
+          [dockTabs(["explorer"]), dockTabs(["properties", "history", "commands"])],
           [1, 2],
         ),
       ],
@@ -521,8 +528,10 @@ const QUICK_WATCH_UNIT = "*quickwatch";
 
 /** The Outline's root row: the form. Control ids are `c_…`; this cannot be one. */
 const OUTLINE_FORM = "*form";
-/** The Outline's "Menu" branch (the form's titlebar menu), after the controls. */
-const OUTLINE_MENUS = "*menus";
+/** The Outline's "Commands" branch (the form's commands), after the controls. */
+const OUTLINE_COMMANDS = "*commands";
+/** The Outline's "Popup Menus" branch, after the commands. */
+const OUTLINE_POPUPS = "*popups";
 
 const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
 const RUN_MODE_LABELS = {
@@ -531,23 +540,6 @@ const RUN_MODE_LABELS = {
   wallpaper: "Wallpaper",
   saver: "Screensaver",
 } as const;
-
-/** The designer's picture of a form's titlebar menu: every item as the run
- *  will show it (checks, shortcuts, submenus), plus the ones the run hides
- *  or greys — marked, and still clickable, because a pick here opens the
- *  item's handler rather than running it. */
-function designMenuRows(nodes: readonly MenuNode[], open: (id: string) => void): Menu[] {
-  return nodes.map(({ item, children }): Menu => {
-    if (item.separator) return new Menu().separator();
-    const notes = [item.visible ? "" : "hidden", item.enabled ? "" : "disabled"].filter(Boolean);
-    const label = notes.length ? `${item.text}  (${notes.join(", ")})` : item.text;
-    if (children.length) return new Menu(label).replaceItems(designMenuRows(children, open));
-    return new Menu(label)
-      .checked(!!item.checked)
-      .shortcutHint(item.shortcut || null)
-      .onClick(() => open(item.id));
-  });
-}
 
 function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** The control types the project can use (F15): the Toolbox, the
@@ -622,8 +614,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     store.pointerTool();
   });
   // Focus decides which undo a command drives: in the Code tab, the code
-  // editor's own history; in the designer, the model's. The document menu
-  // reads the same object (wired in index.ts); it must not call the model
+  // editor's own history; in the designer, the model's. The window's Undo
+  // and Redo read the same object (wired in index.ts); it must not call the model
   // history directly or a Code-tab Undo rewinds a hidden design change.
   const codeActive = () => parseTabId(project.activeTab.get() ?? "")?.kind === "code";
   let history!: ReadSignal<CodeHistory>;
@@ -662,9 +654,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("print", () => opts.onPrint());
   // In break mode Start is Continue (VB6's F5).
   const paused = computed(() => opts.pause.get() !== null);
-  // A program runs, or a test is stopped under Debug Test: the debugger's
-  // toolbar buttons show.
-  const debugging = computed(() => running.get() || paused.get());
   const hasRunTargets = computed(() => project.project.get().project.app.entries.length > 0);
   const runTarget = signal("");
   const runTargetEntries = computed(() => [
@@ -923,55 +912,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.window.onActiveChange((active) => {
     if (!active) altHeld.set(false);
   });
-  // Slice 5: code actions (Ctrl+.), formatting (Shift+Alt+F; Format on
-  // Save formats every open Code tab before Ctrl+S saves), Go to Symbol
-  // (Ctrl+T from anywhere, Ctrl+Shift+O in a Code tab).
-  cx.action("code-actions", () => void codeCaret()?.view.showCodeActions());
-  cx.action("format-document", () => void codeCaret()?.view.formatDocument());
-  cx.action("format-selection", () => void codeCaret()?.view.formatSelection());
-  cx.action("go-to-file-symbol", () => void codeCaret()?.view.goToSymbol("file"));
-  cx.action("go-to-symbol", () => {
-    const view = codeCaret()?.view;
-    if (view) {
-      view.goToSymbol("project");
-      return;
-    }
-    void openSearch("");
-  });
-  // ⌘/Ctrl+Shift+P: the same search, opened on its commands.
-  cx.action("command-palette", () => void openSearch(">"));
-  // The toolbar's search: the project's symbols (Ctrl+T's list), and after
-  // a `>` every command the window offers — its titlebar menu's rows and
-  // the labeled actions below (sdk/system/command-palette.ts). Commands are read
-  // on each open, so their enablement and key hints are current.
-  let palette: Popover | null = null;
-  let paletteRequest = 0;
-  /** What was typed into the toolbar's field while the commands load: the
-   *  field keeps taking keys until the palette opens with all of them. */
+  // Slice 5's code actions (Ctrl+.), formatting (Shift+Alt+F; Format on
+  // Save formats every open Code tab before Ctrl+S saves) and Go to Symbol
+  // are every Wren editor's `code.*` window commands
+  // (sdk/wren/language/editor.ts), run on the Code tab in front. Ctrl+T and
+  // the toolbar's search open the Command Palette on the project's symbols
+  // (symbolSearch, below), the commands behind `>`; ⌘/Ctrl+Shift+P opens it
+  // on the commands.
+  /** What was typed into the toolbar's field before the palette opened. */
   let typedAhead = "";
-  async function openSearch(query: string): Promise<void> {
-    const request = ++paletteRequest;
-    palette?.close();
-    const commands = await windowCommands(window, cx);
-    if (request !== paletteRequest) return;
+  function openSearch(query: string): void {
     query = typedAhead || query;
     typedAhead = "";
     searchText.set("");
-    const handle: Popover = symbolPalette({
-      symbols: language.workspaceSymbols(),
-      scope: "project",
-      anchor: window.measure(),
-      environment: environmentOf(window),
-      unitLabel: unitName,
-      goTo: (definition) => showDefinition(definition, activeUnit() ?? ""),
-      placeholder: "Go to a symbol, or type > for commands",
-      modes: [{ prefix: ">", items: commandItems(commands), empty: "No matching commands" }],
-      query,
-      onClose: () => {
-        if (palette === handle) palette = null;
-      },
-    });
-    palette = handle;
+    window.openCommandPalette({ query });
   }
 
   // ── Toolbar buttons and menu rows over the actions above; their key
@@ -980,16 +934,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const chord = wrenchShortcut(command);
     return chord ? formatShortcut(chord) : null;
   };
-  // Ctrl+S (after Format on Save). The document menu has no Save row once
-  // the project has a file, so the label lists it in the command palette.
-  cx.action(
-    "save",
-    () => {
-      for (const view of codeViews.values()) view.formatForSave();
-      opts.onSave();
-    },
-    { label: "Save Now", icon: "save", shortcut: keyHint("save") },
-  );
+  // Ctrl+S (after Format on Save): the wrench.save command.
+  cx.action("save", () => {
+    for (const view of codeViews.values()) view.formatForSave();
+    opts.onSave();
+  });
   const commandButton = (icon: string, tip: string, command?: string) =>
     new Button()
       .look("tool")
@@ -998,19 +947,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .ariaLabel(tip)
       .shortcut(command ? keyHint(command) : null)
       .onClick(() => void (command && cx.dispatch(command)));
-  const menuRow = (
-    label: string,
-    command: string,
-    opts: { icon?: string; disabled?: boolean; current?: boolean } = {},
-  ): Menu => {
-    const item = new Menu(label)
-      .icon(opts.icon ?? null)
-      .shortcutHint(keyHint(command))
-      .enabled(!(opts.disabled ?? false))
-      .onClick(() => void cx.dispatch(command));
-    return opts.current === undefined ? item : item.indicator("check").checked(opts.current);
-  };
-
   // ── Debugger (F18) ──────────────────────────────────────────────────────
   const selectedFrame = signal(0);
   /** The Code tab in front: its file and caret line (full-module). */
@@ -1094,84 +1030,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       });
     opts.onWatchesChanged();
   }
-  function debugMenuItems(): Menu[] {
-    const stopped = paused.get();
-    const inCode = codeCaret() !== null;
-    const row = (label: string, action: string, disabled: boolean, icon?: string) =>
-      menuRow(label, action, { disabled, ...(icon ? { icon } : {}) });
-    return [
-      row(stopped ? "Continue" : "Start", "run", running.get() && !stopped, "play"),
-      row("Break", "debug-break", !running.get() || stopped, "pause"),
-      new Menu().separator(),
-      row("Step Into", "debug-step-into", running.get() && !stopped, "arrow-bar-down"),
-      row("Step Over", "debug-step-over", running.get() && !stopped, "forward"),
-      row("Step Out", "debug-step-out", !stopped, "arrow-bar-up"),
-      row("Run To Cursor", "debug-run-to-cursor", !running.get() || !inCode),
-      row("Set Next Statement", "debug-set-next", !stopped || !inCode),
-      new Menu().separator(),
-      row("Toggle Breakpoint", "debug-toggle-breakpoint", !inCode, "circle"),
-      row(
-        "Clear All Breakpoints",
-        "debug-clear-breakpoints",
-        opts.breakpoints.lines.get().size === 0,
-      ),
-      row("Quick Watch…", "debug-quick-watch", !stopped, "search"),
-      new Menu().separator(),
-      row("Apply Code Changes", "apply-code", !codePending.get(), "zap"),
-    ];
-  }
-  /** The Code tab's commands (the document menu's Code), for the file in
-   *  front; disabled rows when a designer is. */
-  function codeMenuItems(): Menu[] {
-    const view = codeCaret()?.view;
-    if (!view)
-      return [
-        new Menu("Open a Code tab for its commands")
-          .shortcutHint(keyHint("view-code"))
-          .enabled(false),
-        menuRow("Go to Symbol in Project…", "go-to-symbol", { icon: "search" }),
-      ];
-    return [
-      menuRow("View Object", "view-object", { icon: "window-frame" }),
-      menuRow("Go to Definition", "go-to-definition", { icon: "arrow-right" }),
-      menuRow("Find All References", "find-references", { icon: "bulletlist" }),
-      menuRow("Rename Symbol…", "rename-symbol", { icon: "pencil" }),
-      new Menu().separator(),
-      menuRow("Next Problem", "next-problem", { icon: "arrow-down" }),
-      menuRow("Previous Problem", "previous-problem", { icon: "arrow-up" }),
-      menuRow("Problems", "problems", { icon: "warning-diamond" }),
-      new Menu().separator(),
-      menuRow("Quick Fix / Refactor…", "code-actions", { icon: "lightbulb" }),
-      menuRow("Format Document", "format-document", { icon: "text-align-left" }),
-      menuRow("Format Selection", "format-selection", { icon: "text-align-left" }),
-      menuRow("Go to Symbol in File…", "go-to-file-symbol", { icon: "search" }),
-      menuRow("Go to Symbol in Project…", "go-to-symbol", { icon: "search" }),
-      new Menu().separator(),
-      ...view.menuItems(),
-    ];
-  }
-  /** The document menu's View: which window the unit shows, then panels. */
-  const viewMenuItems = (): Menu[] => [
-    menuRow("Code", "view-code", { icon: "script" }),
-    menuRow("Object", "view-object", { icon: "window-frame" }),
-    menuRow("Tab Order", "tab-order", {
-      icon: "numbered-list",
-      current: tabOrderMode.get(),
-      disabled: running.get() || codeActive(),
-    }),
-    menuRow("Show Bindings", "show-bindings", { icon: "link", current: showBindings.get() }),
-    menuRow("Split Right", "split-right", {
-      // A group's only tab cannot be split off it.
-      disabled:
-        (frontLayout()
-          .groups()
-          .find((group) => group.tabs.includes(project.activeTab.get() ?? ""))?.tabs.length ?? 0) <
-        2,
-    }),
-    new Menu().separator(),
-    ...dock.viewMenuItems(),
-  ];
-
   for (const command of FORMAT_COMMANDS)
     cx.action(`format-${command.id}`, () => void store.format(command.id));
 
@@ -1687,15 +1545,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // `ids` in stack order and its `index` among the rest, which is exactly
   // `placeInStack`. Rename, reorder and the per-row lock/eye all go through
   // store methods that are one undo step each.
-  const menuNode = ({ item, children }: MenuNode): TreeNode => ({
+  const commandNode = ({ item, children }: CommandNode): TreeNode => ({
     id: item.id,
-    label: item.separator ? "────" : item.name,
-    renamable: !item.separator,
-    muted: !item.visible,
-    // Menu rows are the Menu Editor's to arrange, not the Outline's.
+    label: item.name,
+    renamable: true,
+    // Command rows are the Commands editor's to arrange, not the Outline's.
     fixed: true,
     holds: false,
-    ...(children.length ? { children: children.map(menuNode) } : {}),
+    ...(children.length ? { children: children.map(commandNode) } : {}),
   });
   const controlNode = (entry: OutlineEntry): TreeNode => {
     const c = entry.control;
@@ -1738,25 +1595,49 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       ],
       children: [
         ...store.outline.get().map(controlNode),
-        // The titlebar menu under the form, as the Menu Editor shows it.
-        ...(store.menus.get().length
+        // The commands and popup menus under the form, as the Commands editor
+        // shows them.
+        ...(store.commands.get().length
           ? [
               {
-                id: OUTLINE_MENUS,
-                label: "Menu",
+                id: OUTLINE_COMMANDS,
+                label: "Commands",
                 icon: "menu",
                 renamable: false,
                 fixed: true,
                 holds: false,
-                children: menuTree(store.menus.get()).map(menuNode),
+                children: commandTree(store.commands.get()).map(commandNode),
+              },
+            ]
+          : []),
+        ...(store.popups.get().length
+          ? [
+              {
+                id: OUTLINE_POPUPS,
+                label: "Popup Menus",
+                icon: "list-box",
+                renamable: false,
+                fixed: true,
+                holds: false,
+                children: store.popups.get().map(
+                  (p): TreeNode => ({
+                    id: p.id,
+                    label: p.name,
+                    renamable: true,
+                    fixed: true,
+                    holds: false,
+                  }),
+                ),
               },
             ]
           : []),
       ],
     },
   ]);
-  /** Menu ids in the Outline (they rename by name; no drag, no toggles). */
-  const outlineMenuIds = computed(() => new Set(store.menus.get().map((m) => m.id)));
+  /** Command ids in the Outline (they rename by name; no drag, no toggles). */
+  const outlineCommandIds = computed(() => new Set(store.commands.get().map((m) => m.id)));
+  /** Popup ids in the Outline (they rename by name too). */
+  const outlinePopupIds = computed(() => new Set(store.popups.get().map((p) => p.id)));
   const outlineContainers = computed(
     () =>
       new Set(
@@ -1784,9 +1665,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       store.selectOutline(values.map(storeId), storeId(focus)),
     )
     .onRename((id, name) => {
-      const message = outlineMenuIds.get().has(id)
-        ? store.setMenuProp(id, "name", name)
-        : store.renameObject(id === OUTLINE_FORM ? "" : id, name);
+      const message = outlineCommandIds.get().has(id)
+        ? store.setCommandProp(id, "name", name)
+        : outlinePopupIds.get().has(id)
+          ? store.renamePopup(id, name)
+          : store.renameObject(id === OUTLINE_FORM ? "" : id, name);
       if (message) opts.onRejected(message);
     })
     .onRowToggle((id, toggle, on) => {
@@ -1813,21 +1696,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     })
     .onContext((detail) => {
       if (detail.kind === "root") return;
-      // The menu rows: their handler, or the Menu Editor.
-      if (detail.id === OUTLINE_MENUS || outlineMenuIds.get().has(detail.id)) {
-        const item = store.menus.get().find((m) => m.id === detail.id);
+      // The command and popup rows: a command's handler, or the Commands editor.
+      if (
+        detail.id === OUTLINE_COMMANDS ||
+        detail.id === OUTLINE_POPUPS ||
+        outlineCommandIds.get().has(detail.id) ||
+        outlinePopupIds.get().has(detail.id)
+      ) {
+        const item = store.commands.get().find((m) => m.id === detail.id);
         openContextMenu(
           detail.x,
           detail.y,
           new Menu().replaceItems([
-            ...(item && !item.separator
+            ...(item
               ? [
                   new Menu("View Code")
                     .icon("script")
-                    .onClick(() => showMenuHandler(project.activeForm.get(), item.id)),
+                    .onClick(() => showCommandHandler(project.activeForm.get(), item.id)),
                 ]
               : []),
-            new Menu("Menu Editor").icon("menu").onClick(() => dock.show("menus")),
+            command("commands-editor").menuItem(),
           ]),
           environment(),
         );
@@ -1852,9 +1740,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const selection = store.selectionOrder.get();
       const open = [
         OUTLINE_FORM,
-        OUTLINE_MENUS,
+        OUTLINE_COMMANDS,
+        OUTLINE_POPUPS,
         ...outlineContainers.get(),
-        ...store.menus.get().map((m) => m.id),
+        ...store.commands.get().map((m) => m.id),
       ].filter((id) => !collapsed.has(id));
       untrack(() =>
         outlineTree
@@ -1874,6 +1763,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Popups ride the window's own environment (the owner the menu belongs to).
   const environment = () => environmentOf(window);
   const designers = new Map<string, DesignSurface<WrenchDesignItem>>();
+  /** A design surface has the focus; anything in the window has it. */
+  const designerFocused = signal(false);
+  const contentFocused = signal(false);
+  window.onFocusChange((focused) => contentFocused.set(focused));
+  /** The Outline has the focus: it shows the designer's selection, so the
+   *  selection's commands (its right-click Delete, Duplicate) act there too. */
+  const outlineFocused = signal(false);
+  outlineTree.onFocusChange((focused) => outlineFocused.set(focused));
   // A preview error goes to the Output console like a UserControl preview's,
   // but without raising the panel (a half-typed project errors at every other
   // keystroke). Shared by every designer of this view: one line per distinct
@@ -1984,9 +1881,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const items = form.items.get();
       return mobilePreview.get() ? mobilePreviewItems(items, visibleDoc.get()) : items;
     });
-    // Every control built so far, by id: a Label's access key underlines
-    // once it is pointed at the control after it in Tab order.
-    const built = new Map<string, AnyControlInstance>();
     /** A control's widget shows the picker's state while the control is
      *  selected (a design item's own scope ends the effect with the item). */
     const showPreviewState = (id: string, instance: AnyControlInstance) => {
@@ -2123,7 +2017,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // The surface's wrapper carries the item's size (Fixed, or Hug to
         // its content); the control fills it — Fill in a Hugging box Hugs.
         instance.widget.widthSizing("fill").heightSizing("fill");
-        built.set(item.id, instance);
         // Its slots (a SplitView's panes, a TabbedPane's pages — one per tab,
         // so again whenever its Tabs change) hold the controls placed in
         // them; a Toolbar lays its controls out itself, in its own widget.
@@ -2237,21 +2130,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const timer = setTimeout(() => form.layoutChanged(), 30);
       onCleanup(() => clearTimeout(timer));
     });
-    effect(() => {
-      form.items.get();
-      const doc = form.doc.get();
-      queueMicrotask(() => {
-        const ids = new Set(doc.controls.map((c) => c.id));
-        for (const id of built.keys()) if (!ids.has(id)) built.delete(id);
-        pointLabels(
-          types.get(),
-          doc.controls.flatMap((spec) => {
-            const instance = built.get(spec.id);
-            return instance ? [{ spec, instance }] : [];
-          }),
-        );
-      });
-    });
     // ── Tab Order view: every control wears its place in the Tab order; clicking
     // controls in turn numbers them from 0 (each click is one undo step, and
     // VB6's renumbering keeps the rest in order). The overlay takes the
@@ -2322,9 +2200,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // MinButton / MaxButton — as the WinForms designer draws it. Width/Height
     // stay the client area; the frame is drawn around it. A press on its
     // titlebar selects the form.
-    // A form with menu items shows the titlebar menu's chevron; pressing the
-    // title opens a picture of that menu, and picking an item opens its
-    // Click handler (as double-clicking a control does).
+    // The title is drawn as a real window of this look draws it (its palette
+    // chevron included), and the form's toolbar is drawn in its slot, from the
+    // form's default arrangement (a wallpaper's never shows, so it is not). A press on the strip opens the Customize
+    // sheet over the form's model, as Form Toolbar… does.
     if (!isSurface)
       stage
         .windowFrame()
@@ -2338,9 +2217,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   (entry) => entry.startup === formId && entry.category === "wallpaper",
                 )
               : info.app.kind === "wallpaper" && info.startup === formId;
+            // A wallpaper runs on the desktop with no frame and no toolbar
+            // strip (its commands sit on an unshown host): draw neither.
             return {
-              ...formFrameLook(doc.form, doc.menus.length > 0),
-              ...(wallpaper ? { border: "none" as const, titleMenu: false } : {}),
+              ...formFrameLook(doc.form),
+              ...(wallpaper ? { border: "none" as const } : { toolbar: previewToolbar(doc) }),
               ...(documentConfig?.form === formId
                 ? {
                     document: true,
@@ -2353,18 +2234,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindClientSize(formSize)
         .bindColorScheme(designScheme)
         .onTitlebarPress(() => form.selectObject(""))
-        .onTitlePress((sample) =>
-          openMenu(
-            {
-              x: sample.left,
-              y: sample.bottom,
-              menu: new Menu().replaceItems(
-                designMenuRows(menuTree(form.doc.get().menus), (id) => showMenuHandler(formId, id)),
-              ),
-            },
-            environment(),
-          ),
-        );
+        .onToolbarPress(() => customizeFormToolbar(form));
 
     // The framed form on Brush's sunken client area, a grid cell in from its
     // top-left so the frame never touches the bevel. The right/bottom/corner
@@ -2419,6 +2289,28 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const event = control ? types.get().type(control.type).events[0] : undefined;
       if (control && event) showHandler(formId, control.name, event.name);
     });
+    // The window's Edit commands (edit.cut … edit.redo, their standard keys)
+    // reach the designer while it has the focus: its own clipboard and
+    // selection, and the window's history (the active form's).
+    const historyTick = signal(0);
+    surface.own(
+      form.history.subscribe(() => historyTick.set(untrack(() => historyTick.get()) + 1)),
+    );
+    surface
+      .bindEditOperations(
+        computed(() => {
+          historyTick.get();
+          const operations: EditOperation[] = [];
+          if (form.history.canUndo()) operations.push("undo");
+          if (form.history.canRedo()) operations.push("redo");
+          if (form.selected.get().length) operations.push("cut", "copy");
+          if (form.canPaste()) operations.push("paste");
+          operations.push("select-all");
+          return operations;
+        }),
+      )
+      .onEditCommand((operation) => void cx.dispatch(operation));
+    surface.onFocusChange((focused) => designerFocused.set(focused));
     // Read-only while the program runs (or a peer has no host).
     stage.bindInert(locked);
     designers.set(formId, surface);
@@ -3797,7 +3689,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   // ── Find All References and Rename Symbol ──────────────────────────────
   // Every rename in the project — F2 in a Code tab, the (Name) row, the
-  // Outline's and Explorer's F2, a menu item's Name — goes through one engine
+  // Outline's and Explorer's F2, a command's or popup's Name — goes through one engine
   // (refactor.ts). Its pieces land in each file's own history, linked, so
   // one undo from any tab restores all of them (the window history below).
   const linked = createLinkedSteps({
@@ -3970,6 +3862,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const view = buildDeclarationView(decl, {
       language,
       window,
+      active: {
+        get: () => {
+          const tab = parseTabId(project.activeTab.get() ?? "");
+          return tab?.kind === "decl" && tab.unit === className;
+        },
+      },
       goTo: (definition) => showDefinition(definition, decl.unit),
       openHelp: opts.onHelpClass,
       showReferences,
@@ -4011,6 +3909,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       typing,
       language,
       window,
+      // The window's code.* commands act on this tab only while it is in
+      // front. (Read through the tab signal: views are built during setup.)
+      active: {
+        get: () => {
+          const tab = parseTabId(project.activeTab.get() ?? "");
+          return tab?.kind === "code" && tab.unit === unit;
+        },
+      },
       onShow: () => project.openCode(unit),
       pickText: opts.pickText,
       unit,
@@ -4052,10 +3958,27 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function showHandler(formId: string, object: string, event: string): void {
     openCode(formId)?.showHandler(object, event);
   }
-  /** A menu item's Click handler (its Handler method — wired to a new one
-   *  when it has none), written when missing, shown in its form's Code tab. */
-  function showMenuHandler(formId: string, id: string): void {
-    const caret = project.storeOf(formId)?.ensureMenuHandler(id);
+  /** The Customize Toolbar sheet over a form's toolbar: the form's commands to
+   *  place, the form's arrangement, and `setToolbar` for each edit (one
+   *  History step). One sheet at a time. */
+  let toolbarSheet: Promise<void> | null = null;
+  function customizeFormToolbar(target: WrenchStore): void {
+    if (locked.get()) {
+      opts.onRejected("The program is running. End it to edit the form.");
+      return;
+    }
+    if (toolbarSheet) return;
+    const model = formToolbarModel(target, opts.onRejected);
+    toolbarSheet = customizeToolbar(window, model).finally(() => {
+      model.dispose();
+      toolbarSheet = null;
+    });
+  }
+
+  /** A command's Run handler (its Handler method — wired to a new one when it
+   *  has none), written when missing, shown in its form's Code tab. */
+  function showCommandHandler(formId: string, id: string): void {
+    const caret = project.storeOf(formId)?.ensureCommandHandler(id);
     if (caret) openCode(formId)?.reveal(caret);
   }
   const activeTabInfo = computed(() => parseTabId(project.activeTab.get() ?? ""));
@@ -4064,6 +3987,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const tab = activeTabInfo.get();
     return tab?.kind === "resource" || tab?.kind === "preferences" ? null : (tab?.unit ?? null);
   };
+  // The project's symbols: the Command Palette's plain search (Ctrl+T, the
+  // toolbar's field), the commands typed after `>`.
+  symbolSearch({
+    window,
+    symbols: () => language.workspaceSymbols(),
+    unitLabel: (unit) => unitName(unit),
+    goTo: (definition) => showDefinition(definition, activeUnit() ?? ""),
+  });
 
   // In front of a Code tab or a declaration tab the Outline lists that
   // file's classes and members instead (sdk/wren/code-outline-view.ts): a
@@ -4117,7 +4048,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     ]);
   // The window's history: the Code tab in front has its editor's (named
   // typing steps, or the session's per-peer undo); otherwise the active
-  // form's model history. The document menu, the History panel and the
+  // form's model history. Undo and Redo, the History panel and the
   // toolbar all read this one object — never the model's directly, or a
   // Code-tab Undo would rewind a hidden design change.
   history = computed<CodeHistory>(() => {
@@ -4885,18 +4816,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             new Menu().separator(),
           ]
         : []),
-      new Menu("Add Form")
-        .icon("window-frame")
-        .enabled(!running.get())
-        .onClick(() => cx.dispatch("add-form")),
-      new Menu("Add Module")
-        .icon("file-text")
-        .enabled(!running.get())
-        .onClick(() => cx.dispatch("add-module")),
-      new Menu("Add Test")
-        .icon("check-double")
-        .enabled(!running.get())
-        .onClick(() => cx.dispatch("add-test")),
+      command("add-form").menuItem(),
+      command("add-module").menuItem(),
+      command("add-test").menuItem(),
       new Menu("Add UserControl")
         .icon("package")
         .enabled(!running.get())
@@ -4919,10 +4841,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           ]
         : []),
       new Menu().separator(),
-      new Menu("Project Preferences")
-        .icon("settings-cog")
-        .enabled(!running.get())
-        .onClick(() => project.openPreferences()),
+      command("project-preferences").menuItem(),
     ];
   }
   const explorerTool = (icon: string, tip: string, run: () => void) =>
@@ -5002,8 +4921,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const localsPanel = buildLocalsPanel(debugPanelOpts);
   const callStackPanel = buildCallStackPanel(debugPanelOpts);
 
-  const menuEditor = buildMenuEditor(store, {
-    viewCode: (id) => showMenuHandler(project.activeForm.get(), id),
+  const commandsEditor = buildCommandsEditor(store, {
+    viewCode: (id) => showCommandHandler(project.activeForm.get(), id),
     onRejected: (message) => opts.onRejected(message),
     environment,
     locked,
@@ -5136,11 +5055,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       minWidth: 200,
     })
     .panel({
-      id: "menus",
-      title: "Menu Editor",
+      id: "commands",
+      title: "Commands",
       icon: "menu",
       minWidth: 200,
-      content: menuEditor,
+      content: commandsEditor.root,
     })
     // Built when first shown: it follows the document's versions.
     .onPanelNeeded((id) => {
@@ -5151,12 +5070,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .minW(0)
     .minH(0);
 
-  // ── The main toolbar: only what applies to the whole project, whatever
-  // tab is in front — Run (Start, End and what the program is doing),
-  // Project Preferences, the debugger while a program runs, Make App and search
-  // on the right. Panels▾ ends the status bar, as in every dock app.
-  // Undo/Redo/History, Print, Options and Help live in the titlebar
-  // document menu (and their keys); each tab carries its own commands. ─────
+  // ── The main toolbar (the window's toolbar slot): only what applies to
+  // the whole project, whatever tab is in front — Run (Start, End and what
+  // the program is doing), Project Preferences, the debugger (enabled while
+  // a program runs), Make App and search on the right. Panels▾ ends the
+  // status bar, as in every dock app. Undo/Redo/History, Print, Options and
+  // Help are the title list's (and their keys); each tab carries its own
+  // commands. ─────
   // What the program is doing: nothing in design, "Running", or where it
   // stopped — a click there shows that line.
   const runStateText = computed(() => {
@@ -5184,8 +5104,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (pause?.unit) showCodeAt(pause.unit, pause.line);
     });
   // The search field is a trigger: a click, Enter or the first typed key
-  // opens the palette, whose own field takes the typing from there. Keys
-  // typed before it opens (the commands load first) go with it.
+  // opens the palette, whose own field takes the typing from there.
   const searchText = signal("");
   const search = new SearchField({ placeholder: "Search  (> for commands)" })
     .bindValue(searchText)
@@ -5197,28 +5116,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .background(inputColor())
     .border(fg(0.25))
     .tooltip(
-      `Go to a symbol (${keyHint("go-to-symbol") ?? ""}), or > for commands (${keyHint("command-palette") ?? ""})`,
+      `Go to a symbol (${keyHint("go-to-symbol") ?? ""}), or > for commands (${formatShortcut("mod+shift+p")})`,
     )
-    .onClick(() => void openSearch(searchText.get()));
+    .onClick(() => openSearch(searchText.get()));
   search.onInput((value) => {
     typedAhead = value;
     if (!value) return;
-    void openSearch(value);
+    openSearch(value);
   });
-  search.onEnter(() => void openSearch(searchText.get()));
-  const toolbar = new Toolbar()
-    .flexNone()
-    .ariaLabel("Standard")
-    .children([
-      // Start is Continue in break mode (VB6's F5).
-      commandButton("play", "Start", "run")
-        .bindTooltip(computed(() => (paused.get() ? "Continue" : "Start")))
-        .bindEnabled(computed(() => paused.get() || (hasRunTargets.get() && !running.get()))),
-      // End is one click; Restart lives in the titlebar menu and Shift+F5.
-      // End also ends a test under Debug Test (stopped or not).
-      commandButton("stop", "End", "end").bindEnabled(
-        computed(() => running.get() || opts.tests.debugging.get()),
-      ),
+  search.onEnter(() => openSearch(searchText.get()));
+  // The run target for Start (F5), and the main toolbar's items beside its
+  // commands; the arrangement is declared with the commands below.
+  window.addToolbarItem(
+    new ToolbarItem("wrench.run-target", "Run Target").icon("target").content(
       new Select()
         .bindEntries(runTargetEntries)
         .bindValue(runTarget)
@@ -5228,38 +5138,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .tooltip("Run target for Start (F5)")
         .w(150)
         .flexNone(),
-      new Button()
-        .look("tool")
-        .icon("settings-cog")
-        .tooltip("Project Preferences")
-        .ariaLabel("Project Preferences")
-        .onClick(() => project.openPreferences()),
-      runState,
-      // The debugger's buttons exist only while a program runs, or a test is
-      // stopped under Debug Test.
-      new ToolbarSeparator().bindVisible(debugging),
-      commandButton("pause", "Break", "debug-break")
-        .bindVisible(debugging)
-        .bindEnabled(computed(() => !paused.get())),
-      commandButton("arrow-bar-down", "Step Into", "debug-step-into")
-        .bindVisible(debugging)
-        .bindEnabled(computed(() => paused.get())),
-      commandButton("forward", "Step Over", "debug-step-over")
-        .bindVisible(debugging)
-        .bindEnabled(computed(() => paused.get())),
-      commandButton("arrow-bar-up", "Step Out", "debug-step-out")
-        .bindVisible(debugging)
-        .bindEnabled(computed(() => paused.get())),
-      commandButton("zap", "Apply Code Changes", "apply-code").bindVisible(codePending),
-      new ToolbarSeparator(),
-      commandButton("archive", "Make App", "make-app").bindEnabled(
-        computed(() => hasRunTargets.get() && !(running.get() || opts.isPeer)),
-      ),
-      new Spacer(),
-      search,
-    ]);
+    ),
+  );
+  window.addToolbarItem(
+    new ToolbarItem("wrench.run-state", "Run State").icon("info-box").content(runState),
+  );
+  // Pinned trailing: after the arrangement's flexible space it keeps its
+  // place at the end, shrinking towards minW before buttons overflow.
+  window.addToolbarItem(new ToolbarItem("wrench.search", "Search").icon("search").content(search));
 
-  // ── Menus: the Format submenu (right-click + document menu), the Order
+  // ── Menus: the Format submenu (right-click + title palette), the Order
   // and Edit rows, and the designer's right-click menu. Built on open, so
   // enablement is current. ──────────────────────────────────────────────────
   function formatRows(group: FormatGroup, long = false): Menu[] {
@@ -5270,83 +5158,454 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .onClick(() => void cx.dispatch(`format-${command.id}`)),
     );
   }
-  const lockRow = (): Menu =>
-    new Menu(FORMAT_GROUP_LABELS.lock)
-      .icon("lock")
-      .indicator("check")
-      .checked(!!store.doc.get().form.locked)
-      .onClick(() => void cx.dispatch("format-lock"));
-  function formatMenuItems(): Menu[] {
-    return [
-      ...FORMAT_GROUPS.map((group) =>
-        liveMenu(FORMAT_GROUP_LABELS[group], () => formatRows(group)),
-      ),
-      new Menu().separator(),
-      lockRow(),
-    ];
-  }
-  /** Hover / Pressed / Selected / Focused looks for the selected controls:
-   *  checked while every one has the look; a click adds or removes it for all. */
   function stateLookRows(): Menu[] {
-    const blocked =
-      store.selected.get().length === 0 || store.running.get() || store.readOnly.get();
-    return STATE_NAMES.map((state) => {
-      const has = store.hasStateLook(state);
-      return new Menu(STATE_LABELS[state])
-        .indicator("check")
-        .checked(has)
-        .enabled(!blocked)
-        .onClick(() => {
-          const message = store.setStateLook(state, !has);
-          if (message) opts.onRejected(message);
-        });
-    });
+    return STATE_NAMES.map((state) => command(`state-look-${state}`).menuItem());
   }
   function orderMenuItems(): Menu[] {
-    const none = store.selected.get().length === 0;
-    return [
-      menuRow("Bring to Front", "bring-front", { icon: "wrench-bring-front", disabled: none }),
-      menuRow("Send to Back", "send-back", { icon: "wrench-send-back", disabled: none }),
-    ];
+    return [command("bring-front").menuItem(), command("send-back").menuItem()];
   }
-  /** The designer's clipboard and selection commands (right-click, and the
-   *  document menu's Edit). */
-  function editMenuItems(): Menu[] {
-    const none = store.selected.get().length === 0;
-    return [
-      menuRow("Cut", "cut", { icon: "cut", disabled: none }),
-      menuRow("Copy", "copy", { icon: "copy", disabled: none }),
-      menuRow("Paste", "paste", { icon: "clipboard", disabled: !store.canPaste() }),
-      menuRow("Duplicate", "duplicate", { icon: "section-copy", disabled: none }),
-      menuRow("Delete", "delete", { icon: "delete", disabled: none }),
-      menuRow("Select All", "select-all"),
-    ];
-  }
-  function designerMenuItems(): Menu[] {
-    const cannotWrap =
+
+  // ── Commands: every titlebar, menu and palette row of Wrench's, declared
+  // once (`wrench.<action>`), each running its action above. Their keys come
+  // from the one table (store.ts WRENCH_SHORTCUTS). Edit's Cut, Copy, Paste,
+  // Select All, Undo and Redo are the window's `edit.*` commands, which the
+  // design surface answers (editOperations); Code's Quick Fix, formatting and
+  // Go to Symbol are every Wren editor's `code.*`.
+  /** A command or a declaration tab is in front: its keys (F12, F2…) apply,
+   *  the designer's (Delete, ⌘D…) do not. */
+  const textActive = computed(
+    () => activeTabInfo.get()?.kind === "code" || activeTabInfo.get()?.kind === "decl",
+  );
+  const designActive = computed(() => !textActive.get() && project.hasForms.get());
+  /** The designer's own modifier keys (⌘D, ⌘J, ⌘K) are its while it — or
+   *  nothing in the window — has the focus: a focused text or code field
+   *  (Properties, the Immediate prompt) keeps them. */
+  const designerKeys = computed(
+    () => designActive.get() && (designerFocused.get() || !contentFocused.get()),
+  );
+  /** The selected controls' commands (Delete, Duplicate): the designer's, and
+   *  the Outline's, which lists the same selection (its own Delete key is
+   *  its `onKeys`, so a press there runs once). Any other panel's focus —
+   *  an Explorer folder row, the Watches list — leaves them alone. */
+  const selectionKeys = computed(
+    () => designerKeys.get() || (designActive.get() && outlineFocused.get()),
+  );
+  const selectedAny = computed(() => store.selected.get().length > 0);
+  const testsBusy = computed(() => {
+    const phase = opts.tests.phase.get();
+    return phase === "waiting" || phase === "running";
+  });
+  /** The test file in front, when the active tab is one's Code tab. */
+  const activeTestUnit = computed(() => {
+    const tab = activeTabInfo.get();
+    return tab?.kind === "code" && testById(project.project.get(), tab.unit) ? tab.unit : null;
+  });
+  const commands = new Map<string, Command>();
+  const command = (name: string): Command => commands.get(name)!;
+  const declare = (
+    name: string,
+    label: string,
+    group: string,
+    spec: {
+      readonly icon?: string;
+      readonly enabled?: ReadSignal<boolean>;
+      readonly checked?: ReadSignal<boolean>;
+      readonly run?: () => void;
+      /** Kept off the window (a child of a submenu command). */
+      readonly child?: boolean;
+    } = {},
+  ): Command => {
+    const made = new Command(`wrench.${name}`, label)
+      .group(group)
+      .icon(spec.icon ?? null)
+      .onRun(spec.run ?? (() => void cx.dispatch(name)));
+    const [first, ...more] = wrenchChords(name);
+    if (first) made.shortcut(first, ...more);
+    if (spec.enabled) made.bindEnabled(spec.enabled);
+    if (spec.checked) made.bindChecked(spec.checked);
+    commands.set(name, made);
+    if (!spec.child) window.addCommand(made);
+    return made;
+  };
+  const designerUnlocked = computed(() => designActive.get() && !locked.get());
+  const cannotWrap = computed(
+    () =>
       locked.get() ||
       !store.selected.get().length ||
-      store.selected.get().some((control) => isLocked(store.doc.get(), control));
+      store.selected.get().some((control) => isLocked(store.doc.get(), control)),
+  );
+
+  // Run (VB6's Run menu). In break mode Start is Continue (F5).
+  declare("run", "Start", "Run", {
+    icon: "play",
+    enabled: computed(() => paused.get() || (hasRunTargets.get() && !running.get())),
+  });
+  effect(() => void command("run").label(paused.get() ? "Continue" : "Start"));
+  declare("end", "End", "Run", {
+    icon: "stop",
+    enabled: computed(() => running.get() || opts.tests.debugging.get()),
+  });
+  declare("restart", "Restart", "Run", { icon: "reload", enabled: running });
+  declare("run-tests", "Run Tests", "Run", {
+    icon: "checkbox-on",
+    enabled: computed(() => !testsBusy.get()),
+  });
+  declare("run-tests-in-file", "Run Tests in File", "Run", {
+    enabled: computed(() => activeTestUnit.get() !== null && !testsBusy.get()),
+    run: () => {
+      const unit = untrack(() => activeTestUnit.get());
+      if (unit) opts.onRunTests({ file: unit });
+    },
+  });
+
+  // Project (VB6's Project menu, and the File menu's Print rows).
+  const designable = computed(() => !running.get());
+  declare("add-form", "Add Form", "Project", { icon: "window-frame", enabled: designable });
+  declare("add-module", "Add Module", "Project", { icon: "file-text", enabled: designable });
+  declare("add-test", "Add Test", "Project", { icon: "check-double", enabled: designable });
+  // The form's commands, title list, toolbar and popups (F6): the Commands panel.
+  declare("commands-editor", "Commands", "Project", {
+    icon: "menu",
+    run: () => void dock.show("commands").activatePanel("commands"),
+  });
+  // The toolbar a form's window opens with, arranged in the same Customize
+  // sheet a window opens for its own: also a press on the form's toolbar strip.
+  declare("form-toolbar", "Form Toolbar…", "Project", {
+    icon: "tool-case",
+    enabled: computed(
+      () =>
+        designable.get() &&
+        !locked.get() &&
+        project.hasForms.get() &&
+        store.commands.get().length > 0,
+    ),
+    run: () => customizeFormToolbar(store),
+  });
+  declare("project-preferences", "Project Preferences", "Project", {
+    icon: "settings-cog",
+    enabled: designable,
+    run: () => project.openPreferences(),
+  });
+  declare("make-app", "Make App…", "Project", {
+    icon: "archive",
+    enabled: computed(() => hasRunTargets.get() && !(running.get() || opts.isPeer)),
+  });
+  // The document commands have no Save once the project has a file.
+  declare("save", "Save Now", "Project", { icon: "save" });
+  declare("print", "Print…", "Project", { icon: "printer" });
+  declare("print-setup", "Print Setup…", "Project", { run: () => opts.onPrintSetup() });
+  declare("share", "YoreLink…", "Project", { icon: "handshake", run: () => opts.onShare() });
+  effect(() => void command("share").label(opts.sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+
+  // Edit: the designer's own rows beside the window's edit.* commands.
+  declare("duplicate", "Duplicate", "Edit", {
+    icon: "section-copy",
+    enabled: computed(() => selectionKeys.get() && selectedAny.get()),
+  });
+  // Delete removes what deleteSelection acts on: the selected controls or
+  // tray component — or unbinds a selected cord label, whose target is
+  // always selected with it. Like Duplicate it acts only while the designer
+  // or the Outline (or nothing) has the focus: a plain Delete from a panel
+  // that does not use it (an Explorer folder row, the Watches list) must not
+  // delete the controls selected in the designer.
+  declare("delete", "Delete", "Edit", {
+    icon: "delete",
+    enabled: computed(
+      () => selectionKeys.get() && (selectedAny.get() || store.selectedTray.get() !== null),
+    ),
+  });
+  declare("wrap-horizontal", "Wrap in Horizontal Box", "Edit", {
+    enabled: computed(() => designActive.get() && !cannotWrap.get()),
+  });
+  declare("wrap-vertical", "Wrap in Vertical Box", "Edit", {
+    enabled: computed(() => designActive.get() && !cannotWrap.get()),
+  });
+  declare("make-usercontrol", "Make UserControl…", "Edit", {
+    icon: "package",
+    enabled: computed(() => designActive.get() && !running.get() && selectedAny.get()),
+  });
+
+  // Format (VB6's Format menu): Order, then a submenu per group, then Lock.
+  declare("bring-front", "Bring to Front", "Format ▸ Order", {
+    icon: "wrench-bring-front",
+    enabled: computed(() => designerKeys.get() && selectedAny.get()),
+  });
+  declare("send-back", "Send to Back", "Format ▸ Order", {
+    icon: "wrench-send-back",
+    enabled: computed(() => designerKeys.get() && selectedAny.get()),
+  });
+  // Hover / Pressed / Selected / Focused looks for the selected controls:
+  // checked while every one has the look; running one adds or removes it
+  // for all.
+  const stateLooksOpen = computed(
+    () =>
+      designActive.get() &&
+      store.selected.get().length > 0 &&
+      !store.running.get() &&
+      !store.readOnly.get(),
+  );
+  for (const state of STATE_NAMES)
+    declare(`state-look-${state}`, STATE_LABELS[state], "Format ▸ State Looks", {
+      enabled: stateLooksOpen,
+      checked: computed(() => store.hasStateLook(state)),
+      run: () => {
+        const message = store.setStateLook(state, !untrack(() => store.hasStateLook(state)));
+        if (message) opts.onRejected(message);
+      },
+    });
+  for (const group of FORMAT_GROUPS)
+    declare(`format-${group}`, FORMAT_GROUP_LABELS[group], "Format", {
+      enabled: designerUnlocked,
+    }).submenu(
+      FORMAT_COMMANDS.filter((c) => c.group === group).map((c) =>
+        declare(`format-${c.id}`, c.label, "Format", {
+          icon: c.icon,
+          child: true,
+          enabled: computed(() => designActive.get() && store.formatEnabled(c.id)),
+        }),
+      ),
+    );
+  declare("format-lock", FORMAT_GROUP_LABELS.lock, "Format", {
+    icon: "lock",
+    enabled: designActive,
+    checked: computed(() => !!store.doc.get().form.locked),
+  });
+
+  // Code: the Code tab in front's (with code.* beside them).
+  const codeInFront = computed(() => activeTabInfo.get()?.kind === "code");
+  declare("go-to-definition", "Go to Definition", "Code", {
+    icon: "arrow-right",
+    enabled: textActive,
+  });
+  declare("find-references", "Find All References", "Code", {
+    icon: "bulletlist",
+    enabled: textActive,
+  });
+  declare("rename-symbol", "Rename Symbol…", "Code", { icon: "pencil", enabled: textActive });
+  declare("next-problem", "Next Problem", "Code", { icon: "arrow-down" });
+  declare("previous-problem", "Previous Problem", "Code", { icon: "arrow-up" });
+  declare("problems", "Problems", "Code", { icon: "warning-diamond" });
+  // The editor's own commands, on the Code tab in front.
+  const inCodeView = (run: (view: CodeView) => void) => () => {
+    const view = codeCaret()?.view;
+    if (!view) return;
+    run(view);
+    view.editor.focus();
+  };
+  declare("find", "Find…", "Code", {
+    icon: "search",
+    enabled: codeInFront,
+    run: inCodeView((view) => view.editor.openSearch()),
+  }).shortcut(standardChord("find"));
+  declare("collapse-all", "Collapse All", "Code", {
+    icon: "minus-box",
+    enabled: codeInFront,
+    run: inCodeView((view) => view.editor.foldAll()),
+  });
+  declare("expand-all", "Expand All", "Code", {
+    icon: "plus-box",
+    enabled: codeInFront,
+    run: inCodeView((view) => view.editor.unfoldAll()),
+  });
+  const codeWritable = computed(() => codeInFront.get() && !locked.get());
+  declare("add-procedure", "Add Procedure…", "Code", {
+    icon: "plus",
+    enabled: codeWritable,
+    run: () => codeCaret()?.view.addProcedure(),
+  });
+  declare("insert-file", "Insert File…", "Code", {
+    icon: "file-text",
+    enabled: codeWritable,
+    run: () => codeCaret()?.view.insertFile(),
+  });
+  declare("bookmarks", "Bookmarks", "Code", { icon: "bookmark", enabled: codeInFront }).submenu(
+    liveMenu("", () => codeCaret()?.view.bookmarkItems() ?? []),
+  );
+
+  // Debug (VB6's Debug menu, F18). Start / Continue is Run's.
+  // In break mode they step; in design they start the program stopped at its
+  // first line, which needs something to run.
+  const stepping = computed(() => paused.get() || (hasRunTargets.get() && !running.get()));
+  declare("debug-break", "Break", "Debug", {
+    icon: "pause",
+    enabled: computed(() => running.get() && !paused.get()),
+  });
+  declare("debug-step-into", "Step Into", "Debug", { icon: "arrow-bar-down", enabled: stepping });
+  declare("debug-step-over", "Step Over", "Debug", { icon: "forward", enabled: stepping });
+  declare("debug-step-out", "Step Out", "Debug", { icon: "arrow-bar-up", enabled: paused });
+  declare("debug-run-to-cursor", "Run To Cursor", "Debug", {
+    enabled: computed(() => running.get() && codeInFront.get()),
+  });
+  declare("debug-set-next", "Set Next Statement", "Debug", {
+    enabled: computed(() => paused.get() && codeInFront.get()),
+  });
+  declare("debug-toggle-breakpoint", "Toggle Breakpoint", "Debug", {
+    icon: "circle",
+    enabled: codeInFront,
+  });
+  declare("debug-clear-breakpoints", "Clear All Breakpoints", "Debug", {
+    enabled: computed(() => opts.breakpoints.lines.get().size > 0),
+  });
+  declare("debug-quick-watch", "Quick Watch…", "Debug", { icon: "search", enabled: paused });
+  declare("apply-code", "Apply Code Changes", "Debug", { icon: "zap", enabled: codePending });
+
+  // View: which window the unit shows, the designer's views, then panels.
+  declare("view-code", "View Code", "View", { icon: "script" });
+  declare("view-object", "View Object", "View", {
+    icon: "window-frame",
+    enabled: project.hasForms,
+  });
+  declare("tab-order", "Tab Order", "View", {
+    icon: "numbered-list",
+    enabled: computed(() => !running.get() && !textActive.get()),
+    checked: tabOrderMode,
+  });
+  declare("show-bindings", "Show Bindings", "View", { icon: "link", checked: showBindings });
+  declare("split-right", "Split Right", "View", {
+    // A group's only tab cannot be split off it.
+    enabled: computed(
+      () =>
+        (frontLayout()
+          .groups()
+          .find((group) => group.tabs.includes(project.activeTab.get() ?? ""))?.tabs.length ?? 0) >=
+        2,
+    ),
+  });
+  declare("panels", "Panels", "View", { icon: "window-frame" }).submenu(
+    liveMenu("", () => dock.viewMenuItems()),
+  );
+  declare("options", "Options…", "View", { icon: "gear" });
+  declare("help", "Wrench Help", "Help", { icon: "book", run: () => opts.onHelp() });
+
+  // Edit ▸, Code ▸, Debug ▸, Format ▸ and View ▸: the old titlebar menu's
+  // submenus, each a live menu of the commands in its group (a sub-group,
+  // "Format ▸ Order", its own submenu). They are rows over the commands, not
+  // commands of their own, so a search finds each command once.
+  const groupMenu = (name: string): Menu =>
+    liveMenu("", () => {
+      const rows: Menu[] = [];
+      const nested = new Map<string, Command[]>();
+      for (const c of window.commands()) {
+        if (c.id.startsWith("wrench.menu-") || c.getLabel() === "") continue;
+        const [head, sub] = c.getGroup().split(" ▸ ");
+        if (head !== name) continue;
+        if (!sub) {
+          rows.push(c.menuItem());
+          continue;
+        }
+        const members = nested.get(sub);
+        if (members) {
+          members.push(c);
+          continue;
+        }
+        const list = [c];
+        nested.set(sub, list);
+        rows.push(liveMenu(sub, () => list.map((member) => member.menuItem())));
+      }
+      return rows;
+    });
+  // No group of their own: under their group in All Commands they would
+  // repeat it, and the title list is where they belong.
+  for (const name of ["Edit", "Code", "Debug", "Format", "View"])
+    window.addCommand(
+      new Command(`wrench.menu-${name.toLowerCase()}`, name).submenu(groupMenu(name)),
+    );
+
+  // The palette's curated list: what the titlebar menu showed at its top,
+  // then its Edit, Code, Debug, Format and View submenus.
+  window.titleCommands([
+    "wrench.run",
+    "wrench.end",
+    "wrench.restart",
+    "separator",
+    "wrench.run-tests",
+    "wrench.run-tests-in-file",
+    "separator",
+    "wrench.add-form",
+    "wrench.add-module",
+    "wrench.add-test",
+    "wrench.commands-editor",
+    "wrench.form-toolbar",
+    "wrench.project-preferences",
+    "wrench.make-app",
+    "separator",
+    "wrench.menu-edit",
+    "wrench.menu-code",
+    "wrench.menu-debug",
+    "wrench.menu-format",
+    "wrench.menu-view",
+    "separator",
+    "wrench.options",
+    "wrench.print",
+    "wrench.print-setup",
+    "wrench.share",
+    "wrench.help",
+  ]);
+  // The main toolbar's default: the old Standard toolbar, in order. The
+  // debugger's buttons stay (dimmed) outside a run instead of coming and
+  // going.
+  window.toolbar(
+    [
+      "wrench.run",
+      "wrench.end",
+      "wrench.run-target",
+      "wrench.project-preferences",
+      "wrench.run-state",
+      "separator",
+      "wrench.debug-break",
+      "wrench.debug-step-into",
+      "wrench.debug-step-over",
+      "wrench.debug-step-out",
+      "wrench.apply-code",
+      "separator",
+      "wrench.make-app",
+      "flexible-space",
+      "wrench.search",
+    ],
+    { id: "main" },
+  );
+
+  /** The designer's clipboard rows, on the form it is right-clicked on: its
+   *  own commands (not on the window), so they act on the designer whatever
+   *  had the focus. */
+  const designerEdit = (operation: EditOperation, label: string, icon: string) =>
+    new Command(`wrench.designer-${operation}`, label)
+      .icon(icon)
+      .shortcut(wrenchShortcut(operation))
+      .onRun(() => void cx.dispatch(operation));
+  const designerCut = designerEdit("cut", "Cut", "cut").bindEnabled(selectedAny);
+  const designerCopy = designerEdit("copy", "Copy", "copy").bindEnabled(selectedAny);
+  const designerPaste = designerEdit("paste", "Paste", "clipboard").bindEnabled(
+    computed(() => store.canPaste()),
+  );
+  const designerSelectAll = designerEdit("select-all", "Select All", "square-dashed-cursor");
+  function formatMenuItems(): Menu[] {
     return [
-      ...editMenuItems(),
+      ...FORMAT_GROUPS.map((group) => command(`format-${group}`).menuItem()),
       new Menu().separator(),
-      menuRow("Wrap in Horizontal Box", "wrap-horizontal", { disabled: cannotWrap }),
-      menuRow("Wrap in Vertical Box", "wrap-vertical", { disabled: cannotWrap }),
+      command("format-lock").menuItem(),
+    ];
+  }
+  /** The designer's right-click menu: VB6's designer menu over the commands. */
+  function designerMenuItems(): Menu[] {
+    return [
+      designerCut.menuItem(),
+      designerCopy.menuItem(),
+      designerPaste.menuItem(),
+      command("duplicate").menuItem(),
+      command("delete").menuItem(),
+      designerSelectAll.menuItem(),
+      new Menu().separator(),
+      command("wrap-horizontal").menuItem(),
+      command("wrap-vertical").menuItem(),
       new Menu().separator(),
       liveMenu("Order", orderMenuItems).icon("wrench-bring-front"),
       liveMenu("State Looks", stateLookRows),
       ...formatMenuItems(),
       new Menu().separator(),
-      menuRow("Tab Order", "tab-order", {
-        icon: "numbered-list",
-        current: tabOrderMode.get(),
-        disabled: running.get(),
-      }),
-      menuRow("View Code", "view-code", { icon: "script" }),
-      menuRow("Make UserControl…", "make-usercontrol", {
-        icon: "package",
-        disabled: running.get() || !store.selection.get().length,
-      }),
+      command("tab-order").menuItem(),
+      command("view-code").menuItem(),
+      command("make-usercontrol").menuItem(),
       new Menu("Properties").icon("settings-cog").onClick(() => {
         dock.show("properties").activatePanel("properties");
       }),
@@ -5358,52 +5617,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Wrench's keys — the main window's, and every editor window's too.
   function onWindowKey(event: WindowKeySample): void {
     const command = wrenchKeyCommand(event);
-    if (!command) return;
-    // The designer's keys belong to the designer; in the Code tab only the
-    // IDE-wide ones (Run, views, undo) apply.
-    const global = [
-      "run",
-      "restart",
-      "view-code",
-      "view-object",
-      "show-bindings",
-      "undo",
-      "redo",
-      "print",
-      "go-to-definition",
-      "find-references",
-      "rename-symbol",
-      "next-problem",
-      "previous-problem",
-      "code-actions",
-      "format-document",
-      "go-to-file-symbol",
-      "go-to-symbol",
-      "command-palette",
-      "save",
-      "split-right",
-      "run-tests",
-    ];
-    // Ctrl+., Shift+Alt+F and Ctrl+Shift+O act on the Code tab in front.
-    if (
-      (command.type === "code-actions" ||
-        command.type === "format-document" ||
-        command.type === "go-to-file-symbol") &&
-      !codeActive()
-    )
-      return;
-    // F12, Shift+F12 and F2 mean something only in the code or a
-    // declaration (F2 elsewhere is the Outline's and the Project Explorer's
-    // rename).
-    const textActive = codeActive() || activeTabInfo.get()?.kind === "decl";
-    if (
-      (command.type === "go-to-definition" ||
-        command.type === "find-references" ||
-        command.type === "rename-symbol") &&
-      !textActive
-    )
-      return;
-    if (textActive && !global.includes(command.type) && !command.type.startsWith("debug-")) return;
+    // The designer's own keys; every other key is a command's.
+    if (!command || !designActive.get()) return;
     if (command.type === "type") {
       if (!store.selected.get().length && store.selectedObject.get() !== "") return;
       const key = store.typeToEditKey();
@@ -5484,7 +5699,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindText(computed(() => bannerText.get() ?? ""))
     .bindHidden(computed(() => bannerText.get() === null));
   window.flexCol().fill().background(bgWindow()).foreground(fg());
-  const root = window.children([toolbar, banner, dock, statusbar]);
+  const root = window.children([banner, dock, statusbar]);
   // Reopen the tabs, splits and editor windows the project had last time;
   // the panels then follow the main window again. The grid reads what it
   // stored where it is shown, so this waits until it is in the window.
@@ -5500,14 +5715,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     surface: () => designers.get(project.activeForm.get()) ?? null,
     tabs,
     grid,
-    formatMenuItems,
-    editMenuItems: () => [
-      ...editMenuItems(),
-      new Menu().separator(),
-      liveMenu("Order", orderMenuItems).icon("wrench-bring-front"),
-    ],
-    codeMenuItems,
-    viewMenuItems,
+    designerMenuItems,
+    explorerMenuItems,
     output(entry: RunOutput) {
       output.appendEntries({
         kind: entry.kind,
@@ -5542,7 +5751,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       // Print…'s pages are composed for paper only and never show.
       window.printContent(job, options);
     },
-    debugMenuItems,
     selectedFrame: () => selectedFrame.get(),
     watchExpressions: () => watches.get(),
     setWatchValues(values: readonly WatchValue[]) {

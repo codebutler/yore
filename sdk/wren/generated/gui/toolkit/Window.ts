@@ -3,9 +3,12 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Command } from "../commands/Command.ts";
 import { Document } from "../document/Document.ts";
 import { Menu } from "./Menu.ts";
 import { PageSetup } from "./PageSetup.ts";
+import { PaletteSearch } from "../palette/PaletteSearch.ts";
+import { ToolbarItem } from "../toolbar-item/ToolbarItem.ts";
 import { Widget } from "./Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 import { WindowActiveChangeEvent } from "./WindowActiveChangeEvent.ts";
@@ -66,7 +69,6 @@ export const Window = defineClass("Window", {
                   aspectBody: t.optional(t.string),
                   document: t.optional(t.bool),
                   documentIcon: t.optional(t.string),
-                  titleMenu: t.optional(t.bool),
                   paper: t.optional(t.bool),
                   mobile: t.optional(t.bool),
                   minimized: t.optional(t.bool),
@@ -104,12 +106,12 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().pageSetup({"orientation": "landscape"})\nSystem.print(win.getPageSetup().orientation) //> landscape\n```',
       },
     ),
-    menu: prop(
-      t.optional(t.handle(Menu)),
-      "Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.",
+    titleCommands: prop(
+      t.list(t.string),
+      'Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.',
       {
-        wren: { get: "return this.getMenu()", set: "this.menu(value)" },
-        docs: '```wren\nimport "gui/toolkit" for Menu, Window\nvar file = Menu.new()\nfile.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })\nvar win = Window.new().title("Notes").menu(file)\nSystem.print(win.getMenu().items().count) //> 1\n```',
+        wren: { get: "return this.getTitleCommands()", set: "this.titleCommands(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().titleCommands(["save", "separator", "print"])\nSystem.print(win.getTitleCommands().count) //> 3\n```',
       },
     ),
     document: prop(
@@ -182,17 +184,144 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Menu, Window\nvar edit = Menu.new().add(Menu.new("Cut")).add(Menu.new("Paste"))\nvar win = Window.new()\nif (false) win.popupMenu(edit, 10, 20)\n```',
       },
     ),
-    menu: method(
-      { menu: t.optional(t.handle(Menu)) },
+    addCommand: method(
+      { command: t.handle(Command) },
       t.void,
-      "Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.",
+      "Adds a command to the window: its key chords run it (again on every repeat of a held key) while the window has the focus, and the title palette and menus can list it. A plain key yields to a text field or a control that uses the key itself, like a slider's arrows. When two commands share a chord, the first enabled one added wins. Throws when the window already has a command with the same id. Commands added while a view is built leave with that view's content generation (the window system's own commands stay).",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/commands" for Command\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nwin.addCommand(Command.new("save", "Save").shortcut("mod+s").onRun {|e| System.print("saved") })\nSystem.print(win.command("save").getLabel()) //> Save\n```',
+      },
+    ),
+    removeCommand: method(
+      { id: t.string },
+      t.void,
+      "Takes the command with this id off the window, and its keys with it.",
+      { fluent: true },
+    ),
+    commands: method(
+      {},
+      t.list(t.handle(Command)),
+      "The window's commands in the order they were added.",
+    ),
+    command: method(
+      { id: t.string },
+      t.optional(t.handle(Command)),
+      "The command with this id, or null.",
+    ),
+    titleCommands: method(
+      { entries: t.list(t.string) },
+      t.void,
+      'Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.',
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for Menu, Window\nvar file = Menu.new()\nfile.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })\nvar win = Window.new().title("Notes").menu(file)\nSystem.print(win.getMenu().items().count) //> 1\n```',
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().titleCommands(["save", "separator", "print"])\nSystem.print(win.getTitleCommands().count) //> 3\n```',
       },
     ),
-    getMenu: method({}, t.optional(t.handle(Menu)), "The window's titlebar menu, or null."),
+    getTitleCommands: method(
+      {},
+      t.list(t.string),
+      "The command ids and separators the title palette lists.",
+    ),
+    toolbar: method(
+      {
+        defaults: t.list(t.string),
+        options: t.record(
+          { id: t.string, labels: t.optional(t.enum(["icons", "icons-and-text"])) },
+          "WindowToolbarOptions",
+        ),
+      },
+      t.void,
+      'Gives the window a toolbar: `defaults` is the app\'s arrangement — command ids, toolbar item ids, "separator", "space" and "flexible-space" — and `options.id` names the toolbar, so the user\'s own arrangement of it is saved for the app. An id the window has no command or item for is left out until it has one. The toolbar is drawn only while it shows a command or an item and the user has not hidden it.',
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/commands" for Command\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nwin.addCommand(Command.new("bold", "Bold").icon("format-bold"))\nwin.toolbar(["bold", "separator", "italic"], {"id": "main"})\nSystem.print(win.toolbarEntries()) //> [bold, separator]\n```',
+      },
+    ),
+    addToolbarItem: method(
+      { item: t.handle(ToolbarItem) },
+      t.void,
+      "Offers a widget for the toolbar under the item's id, for the arrangement to name. An item with the same id is replaced. Items added while a view is built leave with that view's content generation.",
+      { fluent: true },
+    ),
+    toolbarItems: method(
+      {},
+      t.list(t.handle(ToolbarItem)),
+      "The toolbar items the window offers, in the order they were added.",
+    ),
+    toolbarEntries: method(
+      {},
+      t.list(t.string),
+      "What the toolbar shows, in order: the user's arrangement or the app's default, less any id the window has no command or item for. Empty when the window has no toolbar.",
+    ),
+    setToolbarEntries: method(
+      { entries: t.optional(t.list(t.string)) },
+      t.void,
+      "Sets the user's arrangement of the toolbar and saves it (null: back to the app's default).",
+      { fluent: true },
+    ),
+    toolbarLabels: method(
+      {},
+      t.enum(["icons", "icons-and-text"]),
+      'How the toolbar\'s command buttons look: "icons" or "icons-and-text".',
+    ),
+    setToolbarLabels: method(
+      { labels: t.optional(t.enum(["icons", "icons-and-text"])) },
+      t.void,
+      "Sets how the toolbar's command buttons look and saves it (null: back to the app's default).",
+      { fluent: true },
+    ),
+    toolbarHidden: method({}, t.bool, "Whether the user has hidden the toolbar."),
+    setToolbarHidden: method(
+      { hidden: t.optional(t.bool) },
+      t.void,
+      "Hides (true) or shows (false) the toolbar and saves it (null: back to shown).",
+      { fluent: true },
+    ),
+    toolbarVisible: method(
+      { visible: t.bool },
+      t.void,
+      "Shows (true, the default) or hides (false) the toolbar for the app's own reasons — a full-window mode, say — without touching the user's Hide Toolbar choice. Its commands keep their keys while it is hidden.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\n// Playing a slideshow: the strip goes, its keys stay.\nvar win = Window.new().title("Slides").toolbarVisible(false)\n```',
+      },
+    ),
+    bindToolbarVisible: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "`toolbarVisible()` that follows a signal: the toolbar shows while it reads true.",
+      {
+        wren: 'Signal.bind_(this, "toolbarVisible", signal) {|v| this.toolbarVisible(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
+    addPaletteSearch: method(
+      { search: t.handle(PaletteSearch) },
+      t.void,
+      "Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. A search whose prefix is empty takes every plain query, and the commands are typed after `>`. Searches added while a view is built leave with that view's content generation.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/palette" for PaletteSearch\nimport "gui/toolkit" for Window\nvar notes = PaletteSearch.new("@", "Go to a note").items([{"id": "a", "label": "Apples"}])\nvar win = Window.new().title("Notes").addPaletteSearch(notes)\n```',
+      },
+    ),
+    openCommandPalette: method(
+      {
+        options: t.optional(
+          t.record(
+            { query: t.optional(t.string), anchor: t.optional(t.enum(["title", "center"])) },
+            "CommandPaletteOpenOptions",
+          ),
+        ),
+      },
+      t.void,
+      'Opens the window\'s Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window\'s content ("center", the default); a query opens it with that text typed. The window must be showing.',
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nif (false) win.openCommandPalette({"anchor": "title"})\n```',
+      },
+    ),
     show: method(
       {},
       t.void,
@@ -432,7 +561,7 @@ export const Window = defineClass("Window", {
     ),
     Key: event(
       { e: t.value(WindowKeySample) },
-      "Hears every key pressed while the window is active, before its content does; `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.",
+      "Hears every key pressed while the window is active that its content and the window's commands did not take (a command's chord runs first, focused or not); `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.",
     ),
     GeometryChange: event(
       { e: t.value(WindowFrameRect) },
@@ -443,4 +572,5 @@ export const Window = defineClass("Window", {
       "The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away.",
     ),
   },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

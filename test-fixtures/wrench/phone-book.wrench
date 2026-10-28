@@ -44,7 +44,7 @@ forms:
           Click: addButtonClick
         props:
           text: "&Add"
-          default: true
+          defaultButton: true
       - id: c_search
         type: Input
         name: searchText
@@ -76,7 +76,7 @@ forms:
         tabIndex: 5
         props:
           text: ""
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts

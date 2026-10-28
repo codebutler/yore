@@ -26,7 +26,6 @@ export function installSpiedDesktop() {
         environment.mount(window);
         window.setVisibility(true);
       },
-      titleMenu: () => void calls.windows.push("titleMenu"),
     },
     widgetState: {
       read: (key) => (calls.widgetState.push(`read ${key}`), null),

@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
+import { bindClipboardHost } from "../../../platform/clipboard.ts";
 import { RichTextEditor } from "./rich-text-editor.ts";
+import { runEditOperation } from "./widget.ts";
 
 test("RichTextEditor retains only its closed capability profile", () => {
   const editor = new RichTextEditor("word-processor");
@@ -296,4 +298,242 @@ test("editability can be configured before the editor is mounted", () => {
   expect(editor.state.control.readOnly).toBe(true);
   editor.setEditable(true);
   expect(editor.state.control.readOnly).toBe(false);
+});
+
+// The Paste command (a menu row, the palette) asks the program's paste policy
+// (`onPaste`) the same question the paste key does, with the clipboard's text.
+async function pasteCommand(
+  clipboardText: string | null,
+  policy: Parameters<RichTextEditor["onPaste"]>[0] | null,
+  clipboardHtml?: string,
+) {
+  const unbind = bindClipboardHost({
+    readText: async () => clipboardText,
+    ...(clipboardHtml === undefined
+      ? {}
+      : {
+          readRich: async () =>
+            clipboardText === null ? null : { text: clipboardText, html: clipboardHtml },
+        }),
+    writeText: async () => true,
+    readImage: async () => null,
+    writeImage: async () => false,
+  });
+  try {
+    const renderer = new RecordingRenderer();
+    const editor = new RichTextEditor("word-processor");
+    if (policy) editor.onPaste(policy);
+    editor.mount(renderer, "page");
+    // The edit selection the renderer last reported, then the live one.
+    renderer.emit({
+      type: "rich-text-selection",
+      id: editor.id,
+      selection: { from: 2, to: 4, direction: "forward" },
+    } as never);
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+    });
+    for (let i = 0; i < 2; i++) {
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "string", value: "stable" },
+      });
+    }
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+    });
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string-task", value: Promise.resolve("receipt") },
+    });
+    runEditOperation(editor, "paste");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return renderer.commands.flatMap((command) =>
+      command.type === "rich-text" && command.action.type === "paste-text"
+        ? [command.action.text]
+        : [],
+    );
+  } finally {
+    unbind();
+  }
+}
+
+// Page's menu Paste dropped the formatting a menu Copy had just written: the
+// command read the clipboard's text only, where the paste key reads text/html
+// too. It now hands the renderer both, and the renderer pastes the html.
+async function richPasteActions(
+  text: string,
+  html: string,
+  policy: Parameters<RichTextEditor["onPaste"]>[0] | null = null,
+) {
+  const unbind = bindClipboardHost({
+    readText: async () => text,
+    readRich: async () => ({ text, html }),
+    writeText: async () => true,
+    readImage: async () => null,
+    writeImage: async () => false,
+  });
+  try {
+    const renderer = new RecordingRenderer();
+    const editor = new RichTextEditor("word-processor");
+    if (policy) editor.onPaste(policy);
+    editor.mount(renderer, "page");
+    renderer.emit({
+      type: "rich-text-selection",
+      id: editor.id,
+      selection: { from: 2, to: 4, direction: "forward" },
+    } as never);
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+    });
+    for (let i = 0; i < 2; i++) {
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "string", value: "stable" },
+      });
+    }
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+    });
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string-task", value: Promise.resolve("receipt") },
+    });
+    runEditOperation(editor, "paste");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return renderer.commands.flatMap((command) =>
+      command.type === "rich-text" && command.action.type === "paste-text" ? [command.action] : [],
+    );
+  } finally {
+    unbind();
+  }
+}
+
+test("Paste as a command pastes the clipboard's rich form, as the paste key does", async () => {
+  const seen: unknown[] = [];
+  expect(await richPasteActions("beta", "<b>beta</b>", (sample) => void seen.push(sample))).toEqual(
+    [{ type: "paste-text", range: { from: 2, to: 4 }, text: "beta", html: "<b>beta</b>" }],
+  );
+  // The program's paste policy sees the rich form too.
+  expect(seen).toEqual([{ text: "beta", html: "<b>beta</b>", shift: false, command: true }]);
+  // A policy that answers with text pastes text: the html is dropped.
+  expect(await richPasteActions("beta", "<b>beta</b>", () => ({ insertText: "BETA" }))).toEqual([
+    { type: "paste-text", range: { from: 2, to: 4 }, text: "BETA", html: "" },
+  ]);
+  // One that answers with html pastes that html.
+  expect(await richPasteActions("beta", "<b>beta</b>", () => ({ insertHtml: "<i>b</i>" }))).toEqual(
+    [{ type: "paste-text", range: { from: 2, to: 4 }, text: "beta", html: "<i>b</i>" }],
+  );
+});
+
+test("Paste as a command pastes the clipboard text when the program has no policy", async () => {
+  expect(await pasteCommand("hello", null)).toEqual(["hello"]);
+});
+
+test("Paste as a command asks the paste policy, which can replace or refuse the text", async () => {
+  const seen: unknown[] = [];
+  expect(
+    await pasteCommand("link", (sample) => {
+      seen.push(sample);
+      return { insertText: "yore://converted" };
+    }),
+  ).toEqual(["yore://converted"]);
+  expect(seen).toEqual([{ text: "link", html: "", shift: false, command: true }]);
+  expect(await pasteCommand("x", () => "cancel")).toEqual([]);
+  // An empty clipboard still reaches the policy, which can explain itself.
+  const empty: unknown[] = [];
+  expect(await pasteCommand(null, (sample) => void empty.push(sample.text))).toEqual([]);
+  expect(empty).toEqual([""]);
+});
+
+// Cut and Paste run as commands (a context-menu row, the palette). Paste
+// reports the edit as input, so the program records and saves it as it does
+// the keys' edits (its row was never saved). Copy and Cut take the renderer's
+// own clipboard path, as the keys do.
+async function editCommand(operation: "copy" | "cut" | "paste") {
+  const written: string[] = [];
+  const unbind = bindClipboardHost({
+    readText: async () => "pasted",
+    writeText: async (text) => {
+      written.push(text);
+      return true;
+    },
+    readImage: async () => null,
+    writeImage: async () => false,
+  });
+  try {
+    const renderer = new RecordingRenderer();
+    const editor = new RichTextEditor("word-processor");
+    const inputs: unknown[] = [];
+    editor.onInput((sample) => inputs.push(sample));
+    editor.mount(renderer, "page");
+    renderer.emit({
+      type: "rich-text-selection",
+      id: editor.id,
+      selection: { from: 2, to: 4, direction: "forward" },
+    } as never);
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+    });
+    if (operation === "paste") {
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "string", value: "stable" },
+      });
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "string", value: "stable" },
+      });
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "selection", value: { from: 2, to: 4, direction: "forward" } },
+      });
+      renderer.commandResults.push({
+        type: "rich-text",
+        result: { type: "string-task", value: Promise.resolve("receipt") },
+      });
+    }
+    runEditOperation(editor, operation);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const actions = renderer.commands.flatMap((command) =>
+      command.type === "rich-text" ? [command.action] : [],
+    );
+    return { written, inputs, actions };
+  } finally {
+    unbind();
+  }
+}
+
+// Page's menu and palette Cut and Copy wrote `selectedText()` as plain text,
+// where the keys (and the renderer's format("copy")) write text/plain AND
+// text/html. The widget cannot see the clipboard formats (the renderer owns
+// them, and builds the html from the formatted selection), so the guard is the
+// route: the command asks the renderer to copy or cut, and writes nothing of
+// its own.
+test("Copy as a command takes the renderer's rich clipboard path, not a plain write", async () => {
+  const { written, inputs, actions } = await editCommand("copy");
+  expect(actions).toContainEqual({ type: "format", command: "copy" });
+  expect(actions.some((action) => action.type === "read-selected-text")).toBe(false);
+  expect(written).toEqual([]);
+  expect(inputs).toEqual([]);
+});
+
+test("Cut as a command takes the renderer's rich clipboard path, which removes the selection", async () => {
+  const { written, inputs, actions } = await editCommand("cut");
+  expect(actions).toContainEqual({ type: "format", command: "cut" });
+  expect(actions.some((action) => action.type === "read-selected-text")).toBe(false);
+  // The renderer deletes the range and reports `deleteByCut` itself.
+  expect(actions.some((action) => action.type.startsWith("replace-range"))).toBe(false);
+  expect(written).toEqual([]);
+  expect(inputs).toEqual([]);
+});
+
+test("Paste as a command reports the pasted text as input", async () => {
+  const { inputs } = await editCommand("paste");
+  expect(inputs).toEqual([{ inputType: "insertFromPaste", data: "pasted", composing: false }]);
 });

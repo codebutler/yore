@@ -31,8 +31,9 @@ import {
   Input,
   TextArea,
   StatusBar,
-  Toolbar,
   Badge,
+  Command,
+  ToolbarItem,
   Sidebar,
   SplitView,
   type SidebarGroup,
@@ -51,7 +52,6 @@ import {
   Segmented,
   SearchField,
   Spacer,
-  ToolbarSeparator,
   Throbber,
   Progress,
   DockLayout,
@@ -542,27 +542,40 @@ function beaconView(
     refresh();
   }
 
-  cx.action("refresh", () => {
-    void refreshAll();
-    void refreshRssFeeds();
-  });
-  cx.action("compose", () => openComposer());
-  cx.action("follow", () => void promptFollow());
-  cx.action("mark-all-read", () => void markFeedRead(selectedFeed.get()));
-  cx.action("share-feed", () => void shareMyFeed());
+  // ---- commands -------------------------------------------------------
+  const commands = [
+    new Command("beacon.refresh", "Refresh")
+      .icon("reload")
+      .group("Feed")
+      .tooltip("Refresh — catch up from online feeds")
+      .onRun(() => {
+        void refreshAll();
+        void refreshRssFeeds();
+      }),
+    new Command("beacon.compose", "New Post")
+      .icon("edit")
+      .group("Feed")
+      .tooltip("New post to your feed")
+      .onRun(() => openComposer()),
+    new Command("beacon.follow", "Follow…")
+      .icon("plus")
+      .group("Feed")
+      .tooltip("Follow a feed by pubkey, link, or RSS URL")
+      .onRun(() => void promptFollow()),
+    new Command("beacon.mark-all-read", "Mark All Read")
+      .icon("check")
+      .group("Feed")
+      .onRun(() => void markFeedRead(selectedFeed.get())),
+    new Command("beacon.share-feed", "Copy Feed Link")
+      .icon("link")
+      .group("Share")
+      .onRun(() => void shareMyFeed()),
+  ];
+  for (const command of commands) cx.window.addCommand(command);
+  cx.window.titleCommands(["beacon.share-feed"]);
 
   // ---- toolbar --------------------------------------------------------
-  // Borderless tool buttons for Beacon's own commands, search pinned at the
-  // trailing edge (after the last Spacer), as in Wrench.
-  const tbBtn = (icon: string, tip: string, action: string) =>
-    new Button()
-      .look("tool")
-      .icon(icon)
-      .tooltip(tip)
-      .ariaLabel(tip)
-      .onClick(() => {
-        cx.dispatch(action);
-      });
+  // Search sits at the trailing edge of the toolbar, after a flexible space.
   const searchField = new SearchField({ placeholder: "Search posts…" })
     .bindValue(searchQuery)
     .onInput((v) => searchQuery.set(v))
@@ -573,16 +586,23 @@ function beaconView(
     .background(inputColor())
     .border(fg(0.25))
     .spellcheck(false);
-  const toolbar = new Toolbar()
-    .ariaLabel("Beacon")
-    .child(tbBtn("reload", "Refresh — catch up from online feeds", "refresh"))
-    .child(tbBtn("edit", "New post to your feed", "compose"))
-    .child(tbBtn("plus", "Follow a feed by pubkey, link, or RSS URL", "follow"))
-    .child(new ToolbarSeparator())
-    .child(tbBtn("check", "Mark all read", "mark-all-read"))
-    .child(tbBtn("link", "Copy a link to your feed", "share-feed"))
-    .child(new Spacer())
-    .child(searchField);
+  // The search field is a toolbar item beside the commands.
+  cx.window.addToolbarItem(
+    new ToolbarItem("beacon.search", "Search").icon("search").content(searchField),
+  );
+  cx.window.toolbar(
+    [
+      "beacon.refresh",
+      "beacon.compose",
+      "beacon.follow",
+      "separator",
+      "beacon.mark-all-read",
+      "beacon.share-feed",
+      "flexible-space",
+      "beacon.search",
+    ],
+    { id: "main" },
+  );
 
   // ---- sidebar --------------------------------------------------------
   // Per-item context menu: mark read / unsubscribe (subscriptions only).
@@ -1086,7 +1106,7 @@ function beaconView(
     .child(dock.panelsButton());
 
   const root = cx.window;
-  root.fill().minH(0).child(toolbar.flexNone()).child(dock).child(status);
+  root.fill().minH(0).child(dock).child(status);
 
   let cleaned = false;
   function cleanup(): void {

@@ -107,7 +107,10 @@ export const Slider = defineClass("Slider", {
       { signal: t.follows(t.num) },
       t.void,
       "Follows a signal with the slider's value.",
-      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     linkValue: method(
       { cell: t.cell(t.num) },

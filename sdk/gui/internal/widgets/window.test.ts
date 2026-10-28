@@ -13,7 +13,6 @@ import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Input } from "./input.ts";
 import { Window, windowSystem } from "./window.ts";
-import { Menu } from "../menu-tree.ts";
 import { windowsKeptOpen } from "../window-presenter.ts";
 
 /** The frame realized around a Window's content — what these tests assert on. */
@@ -135,15 +134,15 @@ test("Window composes exact titlebar, body, and resize semantics", () => {
   expect(title?.children.map((child) => child.kind)).toEqual([
     "icon",
     "window-title-label",
-    "text",
+    "icon",
   ]);
   expect(title?.children[1]).toMatchObject({
     kind: "window-title-label",
     state: { content: { windowTitleLabel: "Notes" } },
   });
   expect(title?.children[2]).toMatchObject({
-    kind: "text",
-    state: { content: { text: "▾" } },
+    kind: "icon",
+    state: { content: { icon: "chevron-down" } },
   });
 });
 
@@ -1048,17 +1047,6 @@ test("show() with neither an environment nor a hosted owner throws: no window ho
   expect(() => new Window().show(null, undefined, undefined, undefined, bare.environment)).toThrow(
     "no window host",
   );
-});
-
-test("menu() on a shown window goes to its host's titlebar", () => {
-  const host = recordingEnvironment();
-  const win = new Window({ frame: { name: "menu" } });
-  host.environment.mount(win);
-  const menu = new Menu();
-  win.menu(menu);
-  expect(host.windows.menus.get(win)).toBe(menu);
-  win.menu(null);
-  expect(host.windows.menus.get(win)).toBeNull();
 });
 
 test("a show with no window host keeps nothing alive", () => {

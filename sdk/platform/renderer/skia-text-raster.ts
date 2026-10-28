@@ -15,6 +15,7 @@ import {
   type ParagraphSelection,
   type StyledParagraph,
   type StyledParagraphPaint,
+  type ParagraphTypography,
 } from "./skia-paragraph.ts";
 import type { NativeFontAssets } from "../font-assets.ts";
 import type { TypographyState } from "./types.ts";
@@ -27,7 +28,7 @@ export const TEXT_RASTER_NATIVE_UNIT_LIMIT = 2_097_152;
 export interface RasterParagraphInput {
   readonly text: string;
   readonly editing?: boolean | "rich";
-  readonly style: TypographyState;
+  readonly style: ParagraphTypography;
   readonly width: number;
   readonly color: readonly number[];
   readonly colors: Readonly<Record<string, readonly number[]>>;

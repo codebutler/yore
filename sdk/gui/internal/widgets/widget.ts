@@ -24,7 +24,7 @@ import type {
   WidgetKind,
   SemanticsState,
 } from "../../../platform/renderer/types.ts";
-import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { effect, signal, untrack, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
 import { FONT_FAMILIES } from "../../../std/font/families.ts";
@@ -176,6 +176,9 @@ export interface KeyStrokeSample {
   readonly composing: boolean;
   /** Whether the focus is in a text field. */
   readonly inText: boolean;
+  /** Whether the focus is in a control that uses this key itself (a list's
+   *  arrows, a tree's Delete): a plain-key shortcut leaves it alone. */
+  readonly inLocalControl: boolean;
   /** Whether Shift was held. */
   readonly shift: boolean;
   /** Whether Control was held. */
@@ -509,6 +512,17 @@ const CONTAINING_RECIPES: ReadonlySet<PaintRecipe> = new Set([
 
 let setDesign: (widget: Widget, value: boolean) => void;
 let readDesign: (widget: Widget) => boolean;
+let runEdit: (widget: Widget, operation: EditOperation) => void;
+
+/** A standard editing operation: what the system's Edit commands (Undo,
+ *  Redo, Cut, Copy, Paste, Select All) ask the focused widget to do. */
+export type EditOperation = "undo" | "redo" | "cut" | "copy" | "paste" | "select-all";
+
+/** Internal (the Edit commands): runs `operation` on `widget`, which
+ *  declared it (`editOperations`). Programs never call it. */
+export function runEditOperation(widget: Widget, operation: EditOperation): void {
+  runEdit(widget, operation);
+}
 
 /** Internal (the designer): presents `widget` on an inert design surface,
  *  or takes it off one. Programs never call it. */
@@ -533,8 +547,17 @@ export class Widget extends WidgetNode {
       widget.designModeChanged(value);
     };
     readDesign = (widget) => widget.#designMode;
+    runEdit = (widget, operation) => {
+      for (const handler of widget.#editHandlers.slice()) handler(operation);
+    };
   }
   #designMode = false;
+  /** The editing operations it declared: a list, or (a text widget's own)
+   *  a derivation read only when an Edit command asks. */
+  #editOperations: Signal<
+    { readonly list: readonly EditOperation[] } | { readonly source: () => EditOperation[] }
+  > | null = null;
+  readonly #editHandlers: Array<(operation: EditOperation) => void> = [];
   /** The whitespace mode `nowrap(true)` replaced with pre, for `nowrap(false)`. */
   #whitespaceBeforeNowrap: { pre: boolean | undefined; preWrap: boolean } | null = null;
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
@@ -743,6 +766,126 @@ export class Widget extends WidgetNode {
    *  so the widget, not its internals, is the stop. */
   focusStop(): this {
     return this.control({ focusStop: true });
+  }
+
+  /** Leaves the focus where it is when the widget is pressed: a toolbar
+   *  button that acts on the focused editor does not take the focus from it.
+   *  Tab still reaches it. */
+  keepFocusOnPress(): this {
+    return this.control({ pressFocus: "keep" });
+  }
+
+  /**
+   * Makes the widget a focus stop that takes the focus when pressed (a
+   * primary press on it or on anything inside it that has no focus of its
+   * own). For a leaf editing surface drawn on a canvas, which nothing native
+   * focuses: once it has the focus, the Edit commands it declares with
+   * `editOperations` and its keys reach it. A container that only answers
+   * Edit commands for what is focused inside it does not call this.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * // A drawing: pressing it focuses it, so ⌘A reaches it.
+   * var drawing = Box.new().takeFocusOnPress().editOperations(["select-all"])
+   * System.print(drawing.getEditOperations()[0]) //> select-all
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { VectorCanvas } from "../../sdk/gui/toolkit.ts";
+   * // A drawing: pressing it focuses it, so ⌘A reaches it.
+   * const drawing = new VectorCanvas().takeFocusOnPress().editOperations(["select-all"]);
+   * drawing.onEditCommand((operation) => console.log(operation));
+   * ```
+   */
+  takeFocusOnPress(): this {
+    this.control({ focusStop: true, pressFocus: "take" });
+    if (widgetKernel(this).state.semantics.focusable === undefined)
+      this.semantics({ focusable: true });
+    return this;
+  }
+
+  /**
+   * Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select
+   * All) this widget performs now. Every app window has those commands: each
+   * goes to the focused widget, or the nearest widget around it, that
+   * declares it, and runs its `onEditCommand` handlers; with none it is
+   * greyed out. Text fields and editors declare their own. Declaring them
+   * only routes the commands; it does not make the widget focusable. A leaf
+   * surface with no native focus (a drawing) also calls `takeFocusOnPress`.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * // A drawing surface: a plain Box takes no focus, so it opts in to
+   * // being focused by a press; editOperations alone only routes.
+   * var canvas = Box.new().takeFocusOnPress().editOperations(["copy", "select-all"])
+   * canvas.onEditCommand {|e| System.print(e.operation) }
+   * System.print(canvas.getEditOperations().count) //> 2
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Box } from "../../sdk/gui/toolkit.ts";
+   * // A panel answers Select All for whatever inside it has the focus; it
+   * // routes the command and does not become a Tab stop itself.
+   * const panel = new Box().editOperations(["select-all"]);
+   * panel.onEditCommand((operation) => console.log(operation));
+   * ```
+   */
+  editOperations(operations: readonly EditOperation[]): this {
+    const current = this.#editOperations;
+    if (!current) {
+      this.#editOperations = signal({ list: operations.slice() });
+      return this;
+    }
+    const before = untrack(() => current.get());
+    if (
+      !("list" in before) ||
+      before.list.length !== operations.length ||
+      before.list.some((operation, index) => operation !== operations[index])
+    )
+      current.set({ list: operations.slice() });
+    return this;
+  }
+
+  /** The standard editing commands this widget performs now (a reactive read). */
+  getEditOperations(): EditOperation[] {
+    this.#editOperations ??= signal({ list: [] });
+    const declared = this.#editOperations.get();
+    return "list" in declared ? declared.list.slice() : declared.source().slice();
+  }
+
+  /** Names the keys (`KeyboardEvent.key` values) this widget's key handler
+   *  acts on itself while it, or something inside it, has the focus. A
+   *  widget with a key handler otherwise claims every key, and a plain-key
+   *  command (Viewer's `+`) then steps aside for it; naming its keys lets the
+   *  others through. An empty list claims none. */
+  protected localKeys(keys: readonly string[]): this {
+    widgetKernel(this).interactions({ localKeys: keys });
+    return this;
+  }
+
+  /** Derives the editing operations from the widget's own state (a text
+   *  widget's selection and history): `source` runs only when an Edit
+   *  command asks, inside its reactive read, so the signals it reads keep
+   *  the answer current. `editOperations` replaces it with a fixed list. */
+  protected deriveEditOperations(source: () => EditOperation[]): this {
+    if (this.#editOperations) this.#editOperations.set({ source });
+    else this.#editOperations = signal({ source });
+    return this;
+  }
+
+  /** Follows a signal with the standard editing commands this widget performs. */
+  bindEditOperations(value: ReadSignal<readonly EditOperation[]>): this {
+    return this.own(effect(() => this.editOperations(value.get())));
+  }
+
+  /** A standard editing command (Undo, Copy…) went to this widget: the operation to perform. */
+  onEditCommand(handler: (operation: EditOperation) => void): this {
+    this.#editHandlers.push(handler);
+    return this;
   }
 
   /** Follows a signal with the widget's tooltip. */
@@ -2943,6 +3086,7 @@ export class Widget extends WidgetNode {
         repeat: event.repeat,
         composing: event.composing,
         inText: event.inText ?? false,
+        inLocalControl: event.inLocalControl ?? false,
         shift: event.modifiers.shift,
         ctrl: event.modifiers.ctrl,
         alt: event.modifiers.alt,
@@ -3233,10 +3377,15 @@ export class Widget extends WidgetNode {
   }
 
   static #showReorderDrop(active: ReorderActive, drop: ReorderDrop | undefined): void {
+    // A foreign drag past the last item appends (target null): the line
+    // goes after the strip's last item, so the end is visibly a place too.
+    const item = drop?.item ?? (drop ? drop.host.#reorderItems().at(-1) : undefined);
+    const after = drop?.item ? drop.after : true;
     if (
       active.visual &&
-      drop?.item === active.visual.item &&
-      drop.after === active.visual.after &&
+      drop &&
+      item === active.visual.item &&
+      after === active.visual.after &&
       (drop.host.#reorderOptions?.axis ?? "x") === active.visual.axis
     ) {
       active.drop = drop;
@@ -3244,8 +3393,7 @@ export class Widget extends WidgetNode {
     }
     Widget.#clearReorderDrop(active);
     active.drop = drop;
-    if (!drop?.item) return;
-    const item = drop.item;
+    if (!drop || !item) return;
     const axis = drop.host.#reorderOptions?.axis ?? "x";
     const restore: ReorderBorders = {
       borderTop: item.state.paint.borderTop,
@@ -3256,14 +3404,14 @@ export class Widget extends WidgetNode {
     const edge = { width: 2, color: colorPaint(accentColor(0.95)), pattern: "solid" as const };
     item.paint(
       axis === "y"
-        ? drop.after
+        ? after
           ? { borderBottom: edge }
           : { borderTop: edge }
-        : drop.after
+        : after
           ? { borderRight: edge }
           : { borderLeft: edge },
     );
-    active.visual = { item, axis, after: drop.after, restore };
+    active.visual = { item, axis, after, restore };
   }
 
   static #clearReorderDrop(active: ReorderActive): void {

@@ -59,7 +59,6 @@ import {
   type FlowProps,
 } from "./layout.ts";
 import { applyFlow, flowHost, gridSpan, placedHost } from "./flow-host.ts";
-import { pointLabels } from "./label-targets.ts";
 
 export interface RunControl {
   /** The control as it was when Run began (or as code made it with new());
@@ -102,8 +101,18 @@ export interface RunView {
   /** Put the content in a window (a show), or in another host: a made
    *  visual's full-desktop layer (G5), which the form fills. `seeThrough`:
    *  a form with no BackColor of its own lets what is behind it show (a
-   *  wallpaper's desktop) instead of the window colour. */
-  attach(window: Window | Widget, options?: { readonly seeThrough?: boolean }): void;
+   *  wallpaper's desktop) instead of the window colour. `hostKeys`: the
+   *  host hands the view its key strokes itself (`windowKey`), from a
+   *  listener it registered first — a run window's, so the form hears a key
+   *  before the window's command chords do. */
+  attach(
+    window: Window | Widget,
+    options?: { readonly seeThrough?: boolean; readonly hostKeys?: boolean },
+  ): void;
+  /** A key stroke in the window it is attached to, for the onWindowKey
+   *  handlers (a host that registered its own listener: `hostKeys`). True
+   *  when one consumed it. */
+  windowKey(sample: KeyStrokeSample): boolean;
   /** Take the content out of its window, keeping it alive (a hide). */
   detach(): void;
   setRect(id: string, rect: Rect): void;
@@ -118,8 +127,7 @@ export interface RunView {
   setEnabled(id: string, enabled: boolean): void;
   /** The container a control sits in (null = the form). */
   parentOf(id: string): string | null;
-  /** Whether every container around the control is visible and enabled. */
-  reachable(id: string): boolean;
+
   /** `this.add(b)` / `group1.add(b)`: place a control code made (or took off
    *  a form) on this form, in `parent` (null = the form), at its rect, on
    *  top of its siblings. */
@@ -421,8 +429,6 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   // Every host exists before any goes into its container's (a flowing Box's
   // flow box, for their controls).
   for (const [host, id] of placed) frameOf(id).child(host);
-  // Each Label's access key focuses the control after it in Tab order.
-  pointLabels(types, controls.values());
   /** A container (null = the form) is now `now` big: its anchored controls
    *  follow. Their own containers then report their new size in turn. */
   function reanchor(container: string | null, now: Size): void {
@@ -534,10 +540,11 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     form,
     attach(next, options) {
       window = next;
-      next.onKeyStroke((sample) => {
-        if (window !== next) return;
-        for (const fn of keys) if (fn(sample)) return { type: "consume" };
-      });
+      if (!options?.hostKeys)
+        next.onKeyStroke((sample) => {
+          if (window !== next) return;
+          for (const fn of keys) if (fn(sample)) return { type: "consume" };
+        });
       next
         .flexCol()
         .fill()
@@ -615,13 +622,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     parentOf(id) {
       return parents.get(id) ?? null;
     },
-    reachable(id) {
-      for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) {
-        const c = controls.get(up);
-        if (!c || !c.instance.widget.isVisible() || !c.instance.widget.isEnabled()) return false;
-      }
-      return true;
-    },
+
     addControl(control, parent, slot) {
       const { spec } = control;
       if (slot !== undefined) slotGiven.set(spec.id, slot);
@@ -684,6 +685,11 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     },
     onWindowKey(fn) {
       keys.push(fn);
+    },
+    windowKey(sample) {
+      if (!window) return false;
+      for (const fn of keys) if (fn(sample)) return true;
+      return false;
     },
     dispose() {
       window?.remove(content);

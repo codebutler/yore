@@ -173,9 +173,14 @@ export interface CodeView {
   /** Apply a rename's edits to this file as one step named `label` (the
    *  caret, bookmarks and breakpoints follow the text). */
   applyEdits(edits: readonly CodeEditorTextEdit[], label: string): void;
-  /** The editor's own commands — Find, folding, procedures, bookmarks — as
-   *  menu rows (the document menu's Code). */
-  menuItems(): Menu[];
+  /** Whether its code takes no edits now (a Run, a peer with no host). */
+  readOnly(): boolean;
+  /** Add Procedure…: the sheet that writes a new procedure. */
+  addProcedure(): void;
+  /** Insert File…: a text file's contents at the caret. */
+  insertFile(): void;
+  /** The Bookmarks rows (Toggle, Next, Previous, Clear All), made fresh. */
+  bookmarkItems(): Menu[];
   /** Quick fixes and refactorings at the caret (Ctrl+.). */
   showCodeActions(): void;
   /** Format this file, or the selected lines; one step each. */
@@ -221,6 +226,9 @@ export interface CodeViewOpts {
   readonly formatOnSave: ReadSignal<boolean>;
   /** The project's type checking level (Code ▸ Type Checking). */
   readonly typing: { get(): TypingLevel; set(level: TypingLevel): void };
+  /** Whether this editor takes the window's Code commands now (its tab is
+   *  in front). */
+  readonly active?: { get(): boolean };
 }
 
 export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
@@ -391,36 +399,6 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         .ariaLabel("Bookmarks")
         .menu(liveMenu("", bookmarkRows)),
     ]);
-  /** A menu row that runs an editor command and hands the editor back the
-   *  keyboard. */
-  const editRow = (c: { label: string; icon: string; run(): void }, disabled = false): Menu =>
-    new Menu(c.label)
-      .icon(c.icon)
-      .enabled(!disabled)
-      .onClick(() => {
-        c.run();
-        editor.focus();
-      });
-  function menuItems(): Menu[] {
-    return [
-      editRow({ label: "Find…", icon: "search", run: () => editor.openSearch() }).shortcutHint(
-        standardShortcut("find"),
-      ),
-      ...foldCommands(editor).map((c) => editRow(c)),
-      new Menu().separator(),
-      editRow(
-        { label: "Add Procedure…", icon: "plus", run: () => void openAddProcedure() },
-        readOnly.get(),
-      ),
-      editRow(
-        { label: "Insert File…", icon: "file-text", run: () => void insertFromFile() },
-        readOnly.get(),
-      ),
-      new Menu().separator(),
-      liveMenu("Bookmarks", bookmarkRows).icon("bookmark"),
-    ];
-  }
-
   // ── Text ⇄ store ────────────────────────────────────────────────────────
   function show(text: string): void {
     // A shared text drives the editor itself: a whole-document setValue
@@ -480,6 +458,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   // break mode the debugger's value wins and the docs are the fallback.
   const language = wireCodeLanguage(editor, {
     typing: opts.typing,
+    ...(opts.active ? { active: opts.active } : {}),
     service: opts.language,
     unit: opts.unit,
     window: opts.window,
@@ -631,7 +610,10 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     goToProblem: (forward) => language.goToProblem(forward),
     refreshDiagnostics: () => language.refreshDiagnostics(),
     applyEdits,
-    menuItems,
+    readOnly: () => readOnly.get(),
+    addProcedure: () => void openAddProcedure(),
+    insertFile: () => void insertFromFile(),
+    bookmarkItems: bookmarkRows,
     showCodeActions: () => language.showCodeActions(),
     formatDocument: () => language.formatDocument(),
     formatSelection: () => language.formatSelection(),

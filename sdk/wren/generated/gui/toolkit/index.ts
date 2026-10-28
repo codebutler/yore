@@ -32,7 +32,6 @@ import { Menu } from "./Menu.ts";
 import { Text } from "./Text.ts";
 import { Input } from "./Input.ts";
 import { Listbox } from "./Listbox.ts";
-import { QuickOpen } from "./QuickOpen.ts";
 import { Popover } from "./Popover.ts";
 import { SplitView } from "./SplitView.ts";
 import { Length } from "./Length.ts";
@@ -63,9 +62,9 @@ import { WindowFrameRect } from "./WindowFrameRect.ts";
 import { WindowContextSample } from "./WindowContextSample.ts";
 import { ListboxRowSample } from "./ListboxRowSample.ts";
 import { ListboxDismissRequest } from "./ListboxDismissRequest.ts";
-import { QuickOpenPick } from "./QuickOpenPick.ts";
 import { TextSelection } from "./TextSelection.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
+import { WidgetEditCommandEvent } from "./WidgetEditCommandEvent.ts";
 import { WidgetPointerEvent } from "./WidgetPointerEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
 import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
@@ -125,7 +124,6 @@ export {
   Text,
   Input,
   Listbox,
-  QuickOpen,
   Popover,
   SplitView,
   Length,
@@ -156,9 +154,9 @@ export {
   WindowContextSample,
   ListboxRowSample,
   ListboxDismissRequest,
-  QuickOpenPick,
   TextSelection,
   WidgetLinkEvent,
+  WidgetEditCommandEvent,
   WidgetPointerEvent,
   WidgetFocusEvent,
   WidgetBlurEvent,
@@ -189,7 +187,7 @@ export {
   PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, Frame, Radio, Widget, Surface, Overlay, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, QuickOpen, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, SelectEntry, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, Frame, Radio, Widget, Surface, Overlay, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, SelectEntry, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, TextSelection, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -224,7 +222,6 @@ export const MODULE = {
     Text,
     Input,
     Listbox,
-    QuickOpen,
     Popover,
     SplitView,
     Length,
@@ -255,9 +252,9 @@ export const MODULE = {
     WindowContextSample,
     ListboxRowSample,
     ListboxDismissRequest,
-    QuickOpenPick,
     TextSelection,
     WidgetLinkEvent,
+    WidgetEditCommandEvent,
     WidgetPointerEvent,
     WidgetFocusEvent,
     WidgetBlurEvent,

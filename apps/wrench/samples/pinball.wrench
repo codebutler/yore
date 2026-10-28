@@ -59,7 +59,7 @@ forms:
         tabIndex: 2
         props:
           text: SCORE 0    BALL 1 / 3
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent

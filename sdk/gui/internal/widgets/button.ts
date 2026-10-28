@@ -136,6 +136,9 @@ export class Button extends Widget {
   #rows: (() => MenuItem[]) | null = null;
   #handle: MenuHandle | null = null;
   #open = false;
+  /** The right padding the button had before `dropdown()` reserved the
+   *  caret's room (undefined while the trailing caret is off). */
+  #padBeforeDropdown: { value: number | undefined } | undefined;
   #request = 0;
 
   /** Makes a button with a caption. */
@@ -285,7 +288,9 @@ export class Button extends Widget {
     }
   }
 
-  /** The borderless icon face of a tool button that shows a glyph. */
+  /** The borderless icon face of a tool button that shows a glyph. Pressed
+   *  in (a toggle that is on: Bold, Align Left), the recipe's held wash
+   *  paints over its clear fill. */
   #toolIconFace(): void {
     this.p(0)
       .border(transparentColor())
@@ -340,6 +345,49 @@ export class Button extends Widget {
     if (this.#look === "tool") this.#record(() => this.#toolIconFace());
     this.#syncChildren();
     return this;
+  }
+
+  /**
+   * Makes the button its window's default button: Enter presses it when
+   * nothing else took the key (a button or a multi-line field with the
+   * focus keeps its own Enter). One per window; the first one wins.
+   *
+   * @wren-design label=Default exclusive=form
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Button
+   * var ok = Button.new("OK").defaultButton(true)
+   * System.print(ok.defaultButton) //> true
+   * ```
+   */
+  defaultButton(on: boolean): this {
+    return this.#windowAction("default", on);
+  }
+
+  /** Whether Enter presses the button (`defaultButton`). */
+  isDefaultButton(): boolean {
+    return this.state.control.windowAction === "default";
+  }
+
+  /**
+   * Makes the button its window's cancel button: Escape presses it when
+   * nothing else took the key. One per window; the first one wins.
+   *
+   * @wren-design label=Cancel exclusive=form
+   */
+  cancelButton(on: boolean): this {
+    return this.#windowAction("cancel", on);
+  }
+
+  /** Whether Escape presses the button (`cancelButton`). */
+  isCancelButton(): boolean {
+    return this.state.control.windowAction === "cancel";
+  }
+
+  #windowAction(action: "default" | "cancel", on: boolean): this {
+    const current = this.state.control.windowAction;
+    if (on) return this.control({ windowAction: action });
+    return current === action ? this.control({ windowAction: undefined }) : this;
   }
 
   /** The glyph it shows ("" for none). */
@@ -427,9 +475,17 @@ export class Button extends Widget {
    *  configuration): the renderer draws a caret after the label, in right
    *  padding this reserves. Pair with `.menu(…)`. An icon-only menu button
    *  needs no call (its corner caret is automatic), and a menubar item
-   *  (File, Help) stays without one. */
-  dropdown(): this {
-    return this.paint({ menuCaret: "trailing" }).padR(MENU_CARET_TRAILING.padRight);
+   *  (File, Help) stays without one. `dropdown(false)` takes it back off,
+   *  restoring the right padding the button had before. */
+  dropdown(on = true): this {
+    if (on) {
+      this.#padBeforeDropdown ??= { value: this.state.layout.paddingRight };
+      return this.paint({ menuCaret: "trailing" }).padR(MENU_CARET_TRAILING.padRight);
+    }
+    const before = this.#padBeforeDropdown;
+    this.#padBeforeDropdown = undefined;
+    this.paint({ menuCaret: undefined });
+    return before ? this.layout({ paddingRight: before.value }) : this;
   }
 
   /** An icon menu button whose glyph already says "menu" (a ⋯) draws no

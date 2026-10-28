@@ -238,7 +238,8 @@ describe("createWrenchStore", () => {
 
 // ── F2: history, property edits, the Properties window signals, keys ──
 
-import { wrenchKeyCommand, wrenchShortcut, wrenchShortcutCommands } from "./store.ts";
+import { wrenchChords, wrenchKeyCommand, wrenchShortcut, wrenchShortcutCommands } from "./store.ts";
+import { formatShortcut, parseChord } from "../../sdk/gui/shortcuts.ts";
 
 describe("history", () => {
   test("one undo step per gesture kind; undo/redo restore through the edit funnel", () => {
@@ -525,88 +526,11 @@ describe("edit and format commands", () => {
 
 describe("wrenchKeyCommand", () => {
   const base = { ctrl: false, meta: false, alt: false, shift: false, inText: false };
-  test("VB6 function keys work even while typing", () => {
-    expect(wrenchKeyCommand({ ...base, key: "F5", inText: true })).toEqual({ type: "run" });
-    expect(wrenchKeyCommand({ ...base, key: "F5", shift: true })).toEqual({ type: "restart" });
-    expect(wrenchKeyCommand({ ...base, key: "F7" })).toEqual({ type: "view-code" });
-    expect(wrenchKeyCommand({ ...base, key: "F7", shift: true })).toEqual({ type: "view-object" });
-    expect(wrenchKeyCommand({ ...base, key: "F5", ctrl: true })).toBeNull();
-  });
-
-  test("Ctrl/⌘+; runs the tests", () => {
-    expect(wrenchKeyCommand({ ...base, key: ";", ctrl: true })).toEqual({ type: "run-tests" });
-    expect(wrenchKeyCommand({ ...base, key: ";", meta: true })).toEqual({ type: "run-tests" });
-    // Like ⌘/Ctrl+\, it works from a Code tab (a test file is where you are).
-    expect(wrenchKeyCommand({ ...base, key: ";", ctrl: true, inText: true })).toEqual({
-      type: "run-tests",
-    });
-  });
-
-  test("VB6's debugging keys work even while typing", () => {
-    const key = (k: string, mods: Partial<typeof base> = {}) =>
-      wrenchKeyCommand({ ...base, inText: true, key: k, ...mods })?.type;
-    expect(key("F8")).toBe("debug-step-into");
-    expect(key("F8", { shift: true })).toBe("debug-step-over");
-    expect(key("F8", { ctrl: true, shift: true })).toBe("debug-step-out");
-    expect(key("F8", { ctrl: true })).toBe("debug-run-to-cursor");
-    expect(key("F9")).toBe("debug-toggle-breakpoint");
-    expect(key("F9", { shift: true })).toBe("debug-quick-watch");
-    expect(key("F9", { ctrl: true })).toBe("debug-set-next");
-    expect(key("F9", { ctrl: true, shift: true })).toBe("debug-clear-breakpoints");
-    expect(key("Cancel", { ctrl: true })).toBe("debug-break");
-    expect(key("Pause", { ctrl: true })).toBe("debug-break");
-    // Alt+F8 is not a step: it goes to the next problem (Alt+Shift+F8 back).
-    expect(key("F8", { alt: true })).toBe("next-problem");
-    expect(key("F8", { alt: true, shift: true })).toBe("previous-problem");
-    expect(key("F8", { alt: true, ctrl: true })).toBeUndefined();
-    // VS / VS Code's steps, as extras beside VB's.
-    expect(key("F10")).toBe("debug-step-over");
-    expect(key("F11")).toBe("debug-step-into");
-    expect(key("F11", { shift: true })).toBe("debug-step-out");
-    expect(key("F10", { inText: true })).toBe("debug-step-over");
-    expect(key("F11", { ctrl: true })).toBeUndefined();
-    expect(key("F12")).toBe("go-to-definition");
-    expect(key("F12", { inText: true })).toBe("go-to-definition");
-    expect(key("F12", { shift: true })).toBe("find-references");
-    expect(key("F2", { inText: true })).toBe("rename-symbol");
-    expect(key("F2", { shift: true })).toBeUndefined();
-  });
-
-  test("Ctrl/⌘+P is Print…, even while typing", () => {
-    expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, inText: true })).toEqual({
-      type: "print",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "P", meta: true })).toEqual({ type: "print" });
-    // Shift makes it the command palette (every code editor's key).
-    expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, shift: true })).toEqual({
-      type: "command-palette",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "P", meta: true, shift: true, inText: true })).toEqual({
-      type: "command-palette",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "p" })).toEqual({ type: "type", text: "p" });
-  });
-
-  test("designer keys, undo/redo chords, and type-to-edit", () => {
-    expect(wrenchKeyCommand({ ...base, key: "Delete" })).toEqual({ type: "delete" });
-    expect(wrenchKeyCommand({ ...base, key: "Backspace" })).toEqual({ type: "delete" });
+  test("the designer's own keys: nudges, Escape and type-to-edit", () => {
     expect(wrenchKeyCommand({ ...base, key: "Escape" })).toEqual({ type: "pointer" });
-    expect(wrenchKeyCommand({ ...base, key: "a", meta: true })).toEqual({ type: "select-all" });
-    expect(wrenchKeyCommand({ ...base, key: "z", ctrl: true })).toEqual({ type: "undo" });
-    expect(wrenchKeyCommand({ ...base, key: "Z", meta: true, shift: true })).toEqual({
-      type: "redo",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "y", ctrl: true })).toEqual({ type: "redo" });
     expect(wrenchKeyCommand({ ...base, key: "G" })).toEqual({ type: "type", text: "G" });
     expect(wrenchKeyCommand({ ...base, key: "1" })).toEqual({ type: "type", text: "1" });
-  });
-  test("clipboard, z-order and arrow nudges", () => {
-    expect(wrenchKeyCommand({ ...base, key: "c", meta: true })).toEqual({ type: "copy" });
-    expect(wrenchKeyCommand({ ...base, key: "x", ctrl: true })).toEqual({ type: "cut" });
-    expect(wrenchKeyCommand({ ...base, key: "v", ctrl: true })).toEqual({ type: "paste" });
-    expect(wrenchKeyCommand({ ...base, key: "d", meta: true })).toEqual({ type: "duplicate" });
-    expect(wrenchKeyCommand({ ...base, key: "j", ctrl: true })).toEqual({ type: "bring-front" });
-    expect(wrenchKeyCommand({ ...base, key: "k", ctrl: true })).toEqual({ type: "send-back" });
+    expect(wrenchKeyCommand({ ...base, key: "p" })).toEqual({ type: "type", text: "p" });
     expect(wrenchKeyCommand({ ...base, key: "ArrowLeft" })).toEqual({
       type: "nudge",
       dx: -1,
@@ -621,30 +545,20 @@ describe("wrenchKeyCommand", () => {
       ctrl: true,
       shift: true,
     });
-    // Never while a property field or a local control has the keys.
-    expect(wrenchKeyCommand({ ...base, key: "ArrowLeft", inText: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "ArrowUp", inLocalControl: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "c", meta: true, inText: true })).toBeNull();
   });
-  test("a local control that owns only some keys still passes undo and redo", () => {
-    expect(wrenchKeyCommand({ ...base, key: "z", ctrl: true, inLocalControl: true })).toEqual({
-      type: "undo",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "y", meta: true, inLocalControl: true })).toEqual({
-      type: "redo",
-    });
+  test("every other key is a command's, not the mapper's", () => {
+    for (const key of ["F5", "F8", "F12", "Delete", "Backspace"])
+      expect(wrenchKeyCommand({ ...base, key })).toBeNull();
+    for (const key of ["c", "z", "d", "j", "p", ";"])
+      expect(wrenchKeyCommand({ ...base, key, ctrl: true })).toBeNull();
   });
   test("typing wins: nothing fires from a text field or a local control", () => {
-    expect(wrenchKeyCommand({ ...base, key: "Delete", inText: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inText: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "z", meta: true, inText: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "ArrowLeft", inText: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "ArrowUp", inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", inText: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "Delete", inLocalControl: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inLocalControl: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "Escape", inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "F10", ctrl: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "q", meta: true })).toBeNull();
   });
 });
 
@@ -962,59 +876,188 @@ describe("named history steps", () => {
     expect(store.doc.get().controls).toHaveLength(1);
   });
 
-  test("menu edits are named History steps; undo and redo them", () => {
+  test("command edits are named History steps; undo and redo them", () => {
     const store = createWrenchStore(blankForm());
-    const file = store.addMenu(null, 0)!;
-    store.setMenuProp(file, "text", "File");
-    const open = store.addMenu(file, 0)!;
-    store.setMenuProp(open, "text", "Open");
-    store.setMenuProp(open, "shortcut", "ctrl+o");
-    store.setMenuProp(open, "checked", true);
-    const sep = store.addMenu(file, 1, true)!;
-    store.stepMenu(sep, "up");
-    store.deleteMenus([sep]);
+    const file = store.addCommand(null, 0)!;
+    store.setCommandProp(file, "text", "File");
+    const open = store.addCommand(file, 0)!;
+    store.setCommandProp(open, "text", "Open");
+    store.setCommandProp(open, "shortcut", "ctrl+o");
+    store.setCommandProp(open, "checked", true);
+    const save = store.addCommand(file, 1)!;
+    store.stepCommand(save, "up");
+    store.deleteCommands([save]);
     expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
-      "Add menu item newItem",
-      "newItem Text → File",
-      "Add menu item fileNewItem",
-      "fileNewItem Text → Open",
+      "Add Command newCommand",
+      "newCommand Text → File",
+      "Add Command fileNewCommand",
+      "fileNewCommand Text → Open",
       "fileOpen Shortcut → Ctrl+O",
       "fileOpen Checked → true",
-      "Add separator",
-      "Move up separator",
-      "Delete separator",
+      "Add Command fileNewCommand",
+      "Move up fileNewCommand",
+      "Delete fileNewCommand",
     ]);
-    expect(store.doc.get().menus.map((m) => m.name)).toEqual(["file", "fileOpen"]);
+    expect(store.doc.get().commands.map((m) => m.name)).toEqual(["file", "fileOpen"]);
     store.history.undo(); // the delete
-    expect(store.doc.get().menus.map((m) => m.separator)).toEqual([false, true, false]);
+    expect(store.doc.get().commands.map((m) => m.id)).toEqual([file, save, open]);
     store.history.undo(); // the move up
-    expect(store.doc.get().menus.map((m) => m.separator)).toEqual([false, false, true]);
+    expect(store.doc.get().commands.map((m) => m.id)).toEqual([file, open, save]);
     store.history.redo();
     store.history.redo();
-    expect(store.doc.get().menus).toHaveLength(2);
+    expect(store.doc.get().commands).toHaveLength(2);
     // A refused value is a message, not a step.
-    expect(store.setMenuProp(open, "shortcut", "Q")).toMatch(/Ctrl or Alt/);
+    expect(store.setCommandProp(open, "shortcut", "Q")).toMatch(/Ctrl or Alt/);
     expect(store.history.timeline().steps).toHaveLength(9);
   });
 
-  test("a menu item's handler is wired, not named; a control can't take its name", () => {
+  test("a command's handler is wired, not named; a control can't take its name", () => {
     const store = createWrenchStore(blankForm());
-    const id = store.addMenu(null, 0)!;
-    store.setMenuProp(id, "name", "item");
-    // View Code wires the item's Click to a new method and writes it, typed.
-    expect(store.ensureMenuHandler(id)).not.toBeNull();
-    expect(store.doc.get().menus[0]!.handler).toBe("itemClick");
-    expect(store.doc.get().code).toContain("  itemClick(e as MenuClickEvent) {");
-    // Renaming the item leaves the method alone.
-    store.setMenuProp(id, "name", "quit");
-    expect(store.doc.get().menus[0]!.handler).toBe("itemClick");
+    const id = store.addCommand(null, 0)!;
+    store.setCommandProp(id, "name", "item");
+    // View Code wires the command's Run to a new method and writes it, typed.
+    expect(store.ensureCommandHandler(id)).not.toBeNull();
+    expect(store.doc.get().commands[0]!.handler).toBe("itemRun");
+    expect(store.doc.get().code).toContain("  itemRun(e as CommandRunEvent) {");
+    expect(store.doc.get().code).toContain('import "gui/commands" for CommandRunEvent');
+    // Renaming the command leaves the method alone.
+    store.setCommandProp(id, "name", "quit");
+    expect(store.doc.get().commands[0]!.handler).toBe("itemRun");
     expect(store.doc.get().code).not.toContain("quit");
     store.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     const button = store.doc.get().controls[0]!.id;
-    expect(store.renameObject(button, "quit")).toMatch(/menu item/);
+    expect(store.renameObject(button, "quit")).toMatch(/command/);
     // Found the next time, not written again.
-    expect(store.ensureMenuHandler(id)).not.toBeNull();
-    expect(store.doc.get().code.match(/itemClick/g)).toHaveLength(1);
+    expect(store.ensureCommandHandler(id)).not.toBeNull();
+    expect(store.doc.get().code.match(/itemRun/g)).toHaveLength(1);
+  });
+
+  test("Events for a command: ensureHandler(name, Run) wires and writes the same stub", () => {
+    const store = createWrenchStore(blankForm());
+    const id = store.addCommand(null, 0)!;
+    store.setCommandProp(id, "name", "save");
+    expect(store.eventObjects.get().find((o) => o.name === "save")).toMatchObject({
+      events: ["Run"],
+      samples: { Run: "CommandRunEvent" },
+    });
+    expect(store.ensureHandler("save", "Run")).not.toBeNull();
+    expect(store.doc.get().commands[0]!.handler).toBe("saveRun");
+    expect(store.doc.get().code).toContain("saveRun(e as CommandRunEvent)");
+  });
+
+  test("deleting a command drops it from the toolbar, title list and popups in one step", () => {
+    const store = createWrenchStore(blankForm());
+    const a = store.addCommand(null, 0)!;
+    store.setCommandProp(a, "name", "open");
+    const b = store.addCommand(null, 1)!;
+    store.setCommandProp(b, "name", "save");
+    const popup = store.addPopup()!;
+    store.setPopupItems(popup, ["open", "separator", "save"]);
+    expect(store.setToolbar({ entries: ["open", "save"], labels: "icons" })).toBe(true);
+    expect(store.setTitleCommands(["save", "separator", "open"])).toBe(true);
+    const before = store.history.timeline().steps.length;
+    expect(store.deleteCommands([a])).toBe(true);
+    expect(store.history.timeline().steps).toHaveLength(before + 1);
+    expect(store.toolbar.get().entries).toEqual(["save"]);
+    expect(store.titleCommands.get()).toEqual(["save", "separator"]);
+    expect(store.popups.get()[0]!.items).toEqual(["separator", "save"]);
+    store.history.undo();
+    expect(store.toolbar.get().entries).toEqual(["open", "save"]);
+    expect(store.popups.get()[0]!.items).toEqual(["open", "separator", "save"]);
+  });
+
+  test("renaming a command or popup follows into the toolbar, title list and popups", () => {
+    const store = createWrenchStore(blankForm());
+    const a = store.addCommand(null, 0)!;
+    store.setCommandProp(a, "name", "open");
+    const popup = store.addPopup()!;
+    store.setPopupItems(popup, ["open"]);
+    store.setToolbar({ entries: ["open"], labels: "icons" });
+    store.setTitleCommands(["open"]);
+    expect(store.setCommandProp(a, "name", "openFile")).toBeNull();
+    expect(store.toolbar.get().entries).toEqual(["openFile"]);
+    expect(store.titleCommands.get()).toEqual(["openFile"]);
+    expect(store.popups.get()[0]!.items).toEqual(["openFile"]);
+    expect(store.renamePopup(popup, "context")).toBeNull();
+    expect(store.popups.get()[0]!.name).toBe("context");
+    // A control cannot take a popup's name, nor a popup a command's.
+    expect(store.renamePopup(popup, "openFile")).toMatch(/command/);
+    expect(store.history.timeline().steps.at(-1)!.label).toBe("Rename popup → context");
+  });
+
+  test("a refused text-led rename keeps command references intact", () => {
+    const store = createWrenchStore(blankForm(), {
+      rename: () => () => "Rename refused",
+    });
+    const id = store.addCommand(null, 0)!;
+    const name = store.commands.get()[0]!.name;
+    const popup = store.addPopup()!;
+    store.setPopupItems(popup, [name]);
+    store.setToolbar({ entries: [name], labels: "icons" });
+    store.setTitleCommands([name]);
+    expect(store.setCommandProp(id, "text", "Open")).toBe("Rename refused");
+    expect(store.commands.get()[0]).toMatchObject({ name, text: "Open" });
+    expect(store.toolbar.get().entries).toEqual([name]);
+    expect(store.titleCommands.get()).toEqual([name]);
+    expect(store.popups.get()[0]!.items).toEqual([name]);
+    store.history.undo();
+    expect(store.commands.get()[0]!.name).toBe(name);
+    expect(store.toolbar.get().entries).toEqual([name]);
+    store.setCommandProp(id, "text", null);
+    expect(store.commands.get()[0]!.text).toBe("");
+    expect(store.toolbar.get().entries).toEqual([name]);
+  });
+
+  test("a toolbar, title list or popup naming no command is refused with a reason", () => {
+    const store = createWrenchStore(blankForm());
+    const a = store.addCommand(null, 0)!;
+    store.setCommandProp(a, "name", "go");
+    const popup = store.addPopup()!;
+    const base = store.history.timeline().steps.length;
+    expect(() => store.setTitleCommands(["go", "gone"])).toThrow(/no command named "gone"/);
+    expect(() => store.setToolbar({ entries: ["nope"], labels: "icons" })).toThrow(/"nope"/);
+    expect(() => store.setPopupItems(popup, ["separator", "nope"])).toThrow(/"nope"/);
+    // A toolbar's rules are not commands; a bad label style is its own reason.
+    expect(
+      store.setToolbar({
+        entries: ["go", "space", "flexible-space", "separator"],
+        labels: "icons",
+      }),
+    ).toBe(true);
+    expect(() => store.setToolbar({ entries: [], labels: "text" as unknown as "icons" })).toThrow(
+      /Toolbar labels/,
+    );
+    expect(store.history.timeline().steps).toHaveLength(base + 1);
+    expect(store.titleCommands.get()).toEqual([]);
+  });
+
+  test("toolbar, title list and popup edits are single named steps; unchanged is no step", () => {
+    const store = createWrenchStore(blankForm());
+    const a = store.addCommand(null, 0)!;
+    store.setCommandProp(a, "name", "go");
+    const base = store.history.timeline().steps.length;
+    expect(store.setToolbar({ entries: ["go"], labels: "icons-and-text" })).toBe(true);
+    expect(store.setToolbar({ entries: ["go"], labels: "icons-and-text" })).toBe(false);
+    expect(store.setTitleCommands(["go"])).toBe(true);
+    expect(store.setTitleCommands(["go"])).toBe(false);
+    const popup = store.addPopup()!;
+    expect(store.setPopupItems(popup, ["go"])).toBe(true);
+    expect(store.setPopupItems(popup, ["go"])).toBe(false);
+    expect(store.deletePopup(popup)).toBe(true);
+    expect(
+      store.history
+        .timeline()
+        .steps.slice(base)
+        .map((s) => s.label),
+    ).toEqual(["Toolbar", "Title List", "Add Popup popup", "Edit Popup popup", "Delete popup"]);
+    expect(store.popups.get()).toEqual([]);
+    store.history.undo();
+    expect(store.popups.get()).toHaveLength(1);
+    // A read-only copy edits none of it.
+    store.readOnly.set(true);
+    expect(store.setToolbar({ entries: [], labels: "icons" })).toBe(false);
+    expect(store.setTitleCommands([])).toBe(false);
+    expect(store.addPopup()).toBeNull();
   });
 });
 
@@ -1070,32 +1113,26 @@ describe("shared handlers in the designer (F11)", () => {
 });
 
 describe("WRENCH_SHORTCUTS", () => {
-  // The hints the toolbars and menus show are the keys the mapper binds, on
-  // either keyboard (mod is Ctrl or ⌘; the mapper takes both).
-  const KEY: Readonly<Record<string, string>> = {
-    pause: "Pause",
-    delete: "Delete",
-    backspace: "Backspace",
-  };
+  // The window's commands take these (view.test.ts holds each to its
+  // command); here, that every one is a chord the keymap parses.
   for (const on of ["other", "mac"] as const)
-    test(`every hinted key runs its command (${on})`, () => {
-      for (const command of wrenchShortcutCommands()) {
-        const chord = wrenchShortcut(command, on)!;
-        const parts = chord.split("+");
-        const name = parts.at(-1)!;
-        const key = KEY[name] ?? (/^f\d+$/.test(name) ? name.toUpperCase() : name);
-        const mod = parts.includes("mod");
-        const event = {
-          key,
-          ctrl: parts.includes("ctrl") || (mod && on === "other"),
-          meta: mod && on === "mac",
-          alt: parts.includes("alt"),
-          shift: parts.includes("shift"),
-          inText: false,
-        };
-        expect([command, wrenchKeyCommand(event)?.type]).toEqual([command, command]);
-      }
+    test(`every hinted key is a keymap chord (${on})`, () => {
+      for (const command of wrenchShortcutCommands())
+        for (const chord of wrenchChords(command, on)) {
+          const parsed = parseChord(chord);
+          expect([command, parsed.key.length > 0]).toEqual([command, true]);
+          expect(formatShortcut(chord, on).length).toBeGreaterThan(0);
+        }
     });
+  test("a command's second keys follow the one its hint teaches", () => {
+    expect(wrenchChords("debug-step-into", "other")).toEqual(["f8", "f11"]);
+    expect(wrenchChords("debug-step-over", "other")).toEqual(["shift+f8", "f10"]);
+    expect(wrenchChords("debug-break", "other")).toEqual(["ctrl+pause", "ctrl+cancel"]);
+    expect(wrenchChords("delete", "other")).toEqual(["delete", "backspace"]);
+    expect(wrenchChords("delete", "mac")).toEqual(["backspace", "delete"]);
+    expect(wrenchChords("run", "other")).toEqual(["f5"]);
+    expect(wrenchChords("nothing", "other")).toEqual([]);
+  });
   test("Redo is ⇧⌘Z on a Mac, Ctrl+Y elsewhere", () => {
     expect(wrenchShortcut("redo", "mac")).toBe("mod+shift+z");
     expect(wrenchShortcut("redo", "other")).toBe("mod+y");

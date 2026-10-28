@@ -541,3 +541,15 @@ test("a palette that never locks has no lock border; bindLocked keeps following"
   expect(pencil.state.semantics.selected).toBe(true);
   expect(brush.state.semantics.selected).toBe(false);
 });
+
+test("a cell claims only the keys it handles, so a tool's letter and Delete reach commands", () => {
+  const { cells } = setup();
+  for (const cell of cells) {
+    expect(cell.state.interactions.keyboard).toBe(true);
+    const keys = cell.state.interactions.localKeys ?? [];
+    for (const handled of ["ArrowLeft", "ArrowDown", "Home", "End", "Enter", " "])
+      expect(keys).toContain(handled);
+    for (const other of ["o", "p", "Delete", "Backspace", "]", "g"])
+      expect(keys).not.toContain(other);
+  }
+});

@@ -546,8 +546,8 @@ applied by the service.
   converts). Scribe and Slide apply their one unit; Wrench's engine
   (`apps/wrench/refactor.ts`) applies every file plus the designer's half
   and is the ONLY rename path in a project — (Name), the Outline's and
-  Explorer's F2 and a menu item's Name (Text edits that carry the name
-  along included) go through it via `ProjectStore.setRenameEngine`.
+  Explorer's F2 and a command's or popup's Name (Text edits that carry
+  the name along included) go through it via `ProjectStore.setRenameEngine`.
 - **One undo across files:** `sdk/lib/history/linked.ts` links the step each
   history got; `wrap(h)` moves the group from the window's Undo/History
   panel, and every member is subscribed, so a code editor's own ⌘Z (which
@@ -864,7 +864,8 @@ program ends. TypeScript keeps the property object itself (`.get()`,
 compiles only what it imports: `gui/toolkit` is the core (Widget, Window,
 Style, Menu and the Common, Text, Layout, Values and Pictures groups), and
 the Toolbox's Bars, Status and Lists groups are `gui/bars`, `gui/status`
-and `gui/lists`. A group is a public file (`sdk/gui/lists.ts`) that
+and `gui/lists`; the Command Palette's searches (`PaletteSearch`,
+`QuickOpen`) are `gui/palette`, and commands are `gui/commands`. A group is a public file (`sdk/gui/lists.ts`) that
 re-exports its widgets; `toolkit.ts` re-exports it (`export *`), so
 TypeScript imports are unchanged, and the generator gives a class re-exported
 from another public module to that module. A handle or value whose module
@@ -882,7 +883,11 @@ core, run in the VM and named after `sdk/std/signal.ts` export for export
 none per widget: a TypeScript `bind<Stem>(value: ReadSignal<T>)` becomes a
 VM `bind<Stem>(signal)` calling the fluent setter its body calls with
 `value.get()` (or its negation) — a bind whose body writes a slot directly
-fails generation, so write it through its setter; a class with a fluent
+fails generation, so write it through its setter. A Wren bind REPLACES the
+object's earlier bind of that property (`Signal.bind_`, keyed per object and
+property, released with the scope that made it), where TypeScript's
+`Widget.bind*` stacks a second effect (only `Command.bindEnabled`/
+`bindChecked` replace there); a class with a fluent
 `children(list)` gets `each(signal) {|item| … }` (keyed by identity,
 `replaceChildren` on the host, a removed row disposed); and a
 reader-backed property that an event of its class reports (`Slider.value`
@@ -955,7 +960,8 @@ is the runner's handle on the suites it registered.
 
 **Descriptors below the generator.** The DSL the generated files use lives
 in `sdk/wren/bindings/`. Nothing authors descriptors by hand any more:
-Wrench's controls, forms and menus are the generated toolkit classes, and
+Wrench's controls, forms, commands and popups are the generated toolkit
+classes, and
 Help documents them in the API Reference (there is no Wrench Object Model
 section).
 
@@ -994,7 +1000,7 @@ Wren members emitted verbatim into its class (constructors a class builds
 itself, operators, helpers). Bodies rely on the storage emit-wren.ts
 documents: a class's `_id`, a value's `toMap_`/`setMap_(m)`.
 
-**Embedder-owned classes** (Wrench's controls, forms, menu items):
+**Embedder-owned classes** (Wrench's controls and forms):
 `listeners: "vm"` keeps the on<Event> blocks in the VM (the fragment's
 `on_(event, fn)`; the embedder runs them in its own order), `idGetter: false`
 lets the fragment's `id_` run a preamble before every host member (a control

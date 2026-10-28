@@ -63,7 +63,7 @@ import { RetainedScene } from "./retained-scene.ts";
 import type { LaidOutScene } from "./scene-layout.ts";
 import type { SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
-import type { ParagraphSelection } from "./skia-paragraph.ts";
+import { SkiaTextShadowError, type ParagraphSelection } from "./skia-paragraph.ts";
 import type { TextRange } from "./text-selection.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
@@ -174,6 +174,17 @@ export class SkiaPainter {
    *  degradation sink. */
   vectorTextFailed: (id: WidgetId, error: unknown) => void = (id, error) =>
     console.warn(`[skia] VectorCanvas ${id} left out a text it could not lay out`, error);
+  textShadowFailed: (id: WidgetId, error: SkiaTextShadowError) => void = (id, error) =>
+    console.error(`[skia-text-shadow] Widget ${id} refused textShadow`, error);
+
+  #paintTextShadow(id: WidgetId, draw: () => void): void {
+    try {
+      draw();
+    } catch (error) {
+      if (!(error instanceof SkiaTextShadowError)) throw error;
+      this.textShadowFailed(id, error);
+    }
+  }
   editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
   terminal: (id: WidgetId) => SkiaTerminal | null = () => null;
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
@@ -1338,16 +1349,14 @@ export class SkiaPainter {
             this.drawMask(id, canvas, rect, foreground);
           }
           if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);
-          if (node.kind === "vector-canvas" && node.state.content.vectorCanvas)
+          const vectorScene = node.state.content.vectorCanvas;
+          if (node.kind === "vector-canvas" && vectorScene)
             // The scene sits at the box's top-left, at its own size, cut at
             // the box's edge.
-            this.vector.paint(
-              canvas,
-              node.state.content.vectorCanvas,
-              content.left,
-              content.top,
-              content,
-              (error) => this.vectorTextFailed(id, error),
+            this.#paintTextShadow(id, () =>
+              this.vector.paint(canvas, vectorScene, content.left, content.top, content, (error) =>
+                this.vectorTextFailed(id, error),
+              ),
             );
           if (node.kind === "icon" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
@@ -1616,6 +1625,10 @@ export class SkiaPainter {
               // and underline from live form controls (Buzz's away note and
               // formatted IM composer).
               ...(field && style.typography ? style.typography : {}),
+              resolvedTextShadow:
+                field && style.typography?.textShadow
+                  ? this.#color(style.typography.textShadow.color, foreground)
+                  : undefined,
               family:
                 node.kind === "code-editor"
                   ? "code"
@@ -1665,109 +1678,119 @@ export class SkiaPainter {
                   ? fieldLeading.value
                   : size * 1.4;
             const lineTop = content.top + (content.height - line) / 2;
-            editor.draw(
-              canvas,
-              node.kind === "text-field"
-                ? { ...content, top: lineTop, bottom: lineTop + line, height: line }
-                : content,
-              this.kit.Color(...foreground.rgb, foreground.opacity),
-              this.#color({ token: "accent", opacity: 0.3 }, foreground),
-              this.editorFocused(id),
+            this.#paintTextShadow(id, () =>
+              editor.draw(
+                canvas,
+                node.kind === "text-field"
+                  ? { ...content, top: lineTop, bottom: lineTop + line, height: line }
+                  : content,
+                this.kit.Color(...foreground.rgb, foreground.opacity),
+                this.#color({ token: "accent", opacity: 0.3 }, foreground),
+                this.editorFocused(id),
+              ),
             );
           }
           this.terminal(id)?.draw(canvas, content);
           const richText = this.richText(id);
           if (richText) {
             richText.sync(content);
-            richText.draw(
-              canvas,
-              this.kit.Color(...foreground.rgb, foreground.opacity),
-              this.richTextFocused(id),
+            this.#paintTextShadow(id, () =>
+              richText.draw(
+                canvas,
+                this.kit.Color(...foreground.rgb, foreground.opacity),
+                this.richTextFocused(id),
+              ),
             );
           }
-          if (item.inlineParagraph) {
+          const inlineParagraph = item.inlineParagraph;
+          if (inlineParagraph) {
             canvas.save();
             try {
               canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
               paint.setColor(this.kit.Color(...foreground.rgb, foreground.opacity));
-              this.text.draw(
-                canvas,
-                item.inlineParagraph.text,
-                {
-                  ...style.typography!,
-                  resolvedTextShadow: style.typography?.textShadow
-                    ? this.#color(style.typography.textShadow.color, foreground)
-                    : undefined,
-                },
-                content.left,
-                content.top,
-                content.width,
-                paint,
-                item.inlineParagraph.styled,
-                {
-                  color: (value) => this.#color(value, foreground),
-                  icon: (name, rect, color) => {
-                    const [r, g, b, a] = color as Float32Array;
-                    this.#icons.draw(
-                      canvas,
-                      name,
-                      { ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height },
-                      { rgb: [r * 255, g * 255, b * 255], opacity: a },
-                    );
+              this.#paintTextShadow(id, () =>
+                this.text.draw(
+                  canvas,
+                  inlineParagraph.text,
+                  {
+                    ...style.typography!,
+                    resolvedTextShadow: style.typography?.textShadow
+                      ? this.#color(style.typography.textShadow.color, foreground)
+                      : undefined,
                   },
-                },
-                null,
-                this.#selectionFill(id, foreground),
-                this.textPaintScope(id),
+                  content.left,
+                  content.top,
+                  content.width,
+                  paint,
+                  inlineParagraph.styled,
+                  {
+                    color: (value) => this.#color(value, foreground),
+                    icon: (name, rect, color) => {
+                      const [r, g, b, a] = color as Float32Array;
+                      this.#icons.draw(
+                        canvas,
+                        name,
+                        { ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height },
+                        { rgb: [r * 255, g * 255, b * 255], opacity: a },
+                      );
+                    },
+                  },
+                  null,
+                  this.#selectionFill(id, foreground),
+                  this.textPaintScope(id),
+                ),
               );
             } finally {
               canvas.restore();
             }
           }
-          if (item.text !== null && !editor && !item.inlineTextPainted) {
+          const textValue = item.text;
+          if (textValue !== null && !editor && !item.inlineTextPainted) {
             const textRect = item.textRect ?? content;
             const textClipRect = item.textClipRect ?? textRect;
             canvas.save();
             try {
               canvas.clipRect(this.#rect(textClipRect), this.kit.ClipOp.Intersect, false);
               paint.setColor(this.kit.Color(...foreground.rgb, foreground.opacity));
-              this.text.draw(
-                canvas,
-                item.text,
-                {
-                  ...style.typography!,
-                  resolvedTextShadow: style.typography?.textShadow
-                    ? this.#color(style.typography.textShadow.color, foreground)
-                    : undefined,
-                },
-                textRect.left,
-                textRect.top,
-                textRect.width,
-                paint,
-                item.styledText
-                  ? { state: item.styledText, hoverLink: this.hoveredLink(item.id) }
-                  : null,
-                item.styledText
-                  ? {
-                      color: (value) => this.#color(value, foreground),
-                      icon: (name, rect, color) => {
-                        const [r, g, b, a] = color as Float32Array;
-                        this.#icons.draw(
-                          canvas,
-                          name,
-                          {
-                            ...rect,
-                            right: rect.left + rect.width,
-                            bottom: rect.top + rect.height,
-                          },
-                          { rgb: [r * 255, g * 255, b * 255], opacity: a },
-                        );
-                      },
-                    }
-                  : null,
-                item.textWrap ?? null,
-                this.#selectionFill(id, foreground),
-                this.textPaintScope(id),
+              this.#paintTextShadow(id, () =>
+                this.text.draw(
+                  canvas,
+                  textValue,
+                  {
+                    ...style.typography!,
+                    resolvedTextShadow: style.typography?.textShadow
+                      ? this.#color(style.typography.textShadow.color, foreground)
+                      : undefined,
+                  },
+                  textRect.left,
+                  textRect.top,
+                  textRect.width,
+                  paint,
+                  item.styledText
+                    ? { state: item.styledText, hoverLink: this.hoveredLink(item.id) }
+                    : null,
+                  item.styledText
+                    ? {
+                        color: (value) => this.#color(value, foreground),
+                        icon: (name, rect, color) => {
+                          const [r, g, b, a] = color as Float32Array;
+                          this.#icons.draw(
+                            canvas,
+                            name,
+                            {
+                              ...rect,
+                              right: rect.left + rect.width,
+                              bottom: rect.top + rect.height,
+                            },
+                            { rgb: [r * 255, g * 255, b * 255], opacity: a },
+                          );
+                        },
+                      }
+                    : null,
+                  item.textWrap ?? null,
+                  this.#selectionFill(id, foreground),
+                  this.textPaintScope(id),
+                ),
               );
             } finally {
               canvas.restore();

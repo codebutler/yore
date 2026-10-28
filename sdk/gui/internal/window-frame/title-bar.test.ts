@@ -38,7 +38,7 @@ test("titlebar collapse double-click excludes controls and document titles seman
   const maximize = new WinButton("max", 11);
   const documentLabel = new WindowTitleLabel("Document");
   const documentIcon = new WindowTitleIcon("file-text");
-  const document = new WindowTitle().documentTitle().child(documentIcon).child(documentLabel);
+  const document = new WindowTitle().pressable().child(documentIcon).child(documentLabel);
   let collapses = 0;
   bar
     .child(close)

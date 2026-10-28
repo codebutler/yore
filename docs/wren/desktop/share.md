@@ -10,8 +10,8 @@ lists, maps and texts are the session's own, so a
 `store.share(share, "items")`: everyone in the session holds the same
 records, and undo stays each person's own changes. In Wrench a Share is a
 component in a form's tray — it hosts when the form loads, or joins when
-its Invite row holds an invite — and the running form's titlebar menu has
-Share…, which shows the invite.
+its Invite row holds an invite — and the running form's title palette has
+Share…, a command that shows the invite.
 
 ```wren
 import "lib/share" for Share

@@ -115,6 +115,7 @@ import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
 import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
 import { keyContextFromPath } from "../../browser-key-input.ts";
+import { localKeysAttribute } from "../../local-keys.ts";
 import { isDesktopBackgroundTarget } from "./chrome-hit.ts";
 import { wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
@@ -1710,6 +1711,8 @@ function applyContent(
   if ("documentTitle" in changes && kind === "window-title") {
     setAttribute(element, "data-document-title", changes.documentTitle ? "" : undefined);
   }
+  if ("windowTitleIcon" in changes)
+    setAttribute(element, "data-window-title-icon", changes.windowTitleIcon ? "" : undefined);
   if ("windowTitleLabel" in changes && kind === "window-title-label") {
     setLeadingText(element, changes.windowTitleLabel ?? "");
   }
@@ -2045,13 +2048,14 @@ function applyInteractions(
       requestAnimationFrame(emit);
     } else tree.resizeObserver.unobserve(attachment.element);
   }
-  if ("keyboard" in changes)
+  if ("keyboard" in changes || "localKeys" in changes) {
     // Window-wide observers (menus, modifier tracking) do not make every
     // descendant a local keyboard control. Only the controls themselves do.
-    attachment.element.toggleAttribute(
-      "data-yore-local-keys",
-      attachment.kind !== "window-body" && (changes.keyboard ?? false),
-    );
+    const keys =
+      attachment.kind === "window-body" ? null : localKeysAttribute(attachment.interactions);
+    if (keys === null) attachment.element.removeAttribute("data-yore-local-keys");
+    else attachment.element.setAttribute("data-yore-local-keys", keys);
+  }
   if ("dragBlock" in changes)
     attachment.element.toggleAttribute(DRAG_BLOCK_ATTRIBUTE, changes.dragBlock === true);
   if ("fileDragSource" in changes) {
@@ -3177,7 +3181,10 @@ function richTextCommand(
     case "paste-text":
       return {
         type: "rich-text",
-        result: { type: "string-task", value: surface.pasteText(action.text, action.range) },
+        result: {
+          type: "string-task",
+          value: surface.pasteText(action.text, action.range, action.html),
+        },
       };
     case "read-selected-embed": {
       const embed = surface.selectedEmbed();
@@ -3304,6 +3311,42 @@ function eventAttachment(tree: DomTree, event: Event): Attachment | null {
     if (id !== undefined) return tree.attachments.get(id) ?? null;
   }
   return null;
+}
+
+/** Controls whose native peer takes the focus when pressed. */
+const PRESS_FOCUS_CONTROLS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
+  "button",
+  "checkbox",
+  "radio",
+  "slider",
+  "text-field",
+  "text-area",
+]);
+
+/** Whether a press keeps the focus where it is, given the widgets on its
+ *  path from the innermost out: the nearest control on it decides (what sits
+ *  inside the control, its glyph or its label, defers to it), by declaring
+ *  `pressFocus: "keep"`. */
+export function pathKeepsFocus(
+  path: readonly { readonly kind: WidgetKind; readonly controlState: ControlState }[],
+): boolean {
+  for (const widget of path) {
+    if (widget.controlState.pressFocus === "keep") return true;
+    if (widget.controlState.pressFocus !== undefined) return false;
+    if (PRESS_FOCUS_CONTROLS.has(widget.kind)) return false;
+  }
+  return false;
+}
+
+function pressKeepsFocus(tree: DomTree, event: Event): boolean {
+  const path: Attachment[] = [];
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
+    const attachment = id === undefined ? undefined : tree.attachments.get(id);
+    if (attachment) path.push(attachment);
+  }
+  return pathKeepsFocus(path);
 }
 
 function clickAttachment(tree: DomTree, event: Event): Attachment | null {
@@ -3486,22 +3529,18 @@ function installEventRouting(
   };
   listen(tree, root, "pointerdown", recordPress, true);
   listen(tree, root, "pointerup", recordPress, true);
-  // A control that keeps the focus when pressed (ControlState.pressFocus, a
-  // toolbar button): the browser focuses a native button on mousedown, and
-  // only cancelling the mousedown stops it. The click still follows.
+  // A control that keeps the focus on press (`pressFocus: "keep"`: a toolbar
+  // button acting on the focused editor) must not take it, and a native
+  // button focuses itself on mousedown — so that default is prevented. Not on
+  // pointerdown: cancelling it also cancels the compatibility mouse events
+  // and a native drag. The nearest control on the path decides, so a field
+  // inside such a control still takes the focus.
   listen(
     tree,
     root,
     "mousedown",
-    (event) => {
-      for (let at = pathAttachment(tree, event); at; ) {
-        const press = at.controlState.pressFocus;
-        if (press !== undefined) {
-          if (press === "keep") event.preventDefault();
-          return;
-        }
-        at = at.parent === null ? null : (tree.attachments.get(at.parent) ?? null);
-      }
+    (nativeEvent) => {
+      if (pressKeepsFocus(tree, nativeEvent)) nativeEvent.preventDefault();
     },
     true,
   );
@@ -3798,7 +3837,7 @@ function installEventRouting(
       id: target.id,
       paths,
       itemId,
-      point: { x: event.clientX, y: event.clientY },
+      point: { x: event.clientX, y: event.clientY, modifiers: { alt: event.altKey } },
       external,
     });
     if (
@@ -3847,7 +3886,7 @@ function installEventRouting(
         tree.events({
           type: "file-drop",
           id: target.id,
-          point: { x: event.clientX, y: event.clientY },
+          point: { x: event.clientX, y: event.clientY, modifiers: { alt: event.altKey } },
           drop: { type: "internal", paths, itemId },
         }),
       );
@@ -3982,6 +4021,8 @@ function installEventRouting(
       settleNativeSlider(tree, target, pending.operation, "change", event);
       return;
     }
+    // Text editing commits from the toolkit's shared Enter/focus policy.
+    if (target.kind === "text-field" || target.kind === "text-area") return;
     respond(event, tree.events({ type: "change", id: target.id, value, checked }));
   });
   const key =
@@ -5852,7 +5893,9 @@ export function domRemoteDesktopKey(sample: DesktopKeySample): boolean {
           node instanceof HTMLInputElement ||
           node instanceof HTMLTextAreaElement ||
           node.hasAttribute("contenteditable"),
-        inMultilineText: node instanceof HTMLTextAreaElement,
+        inMultilineText:
+          node instanceof HTMLTextAreaElement ||
+          (node instanceof HTMLElement && node.isContentEditable),
         preventDefault() {},
         stopPropagation() {},
         consume() {},

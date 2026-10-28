@@ -31,7 +31,7 @@ forms:
         props:
           heightSizing: fill
           widthSizing: fill
-    menus: []
+    commands: []
     code: |
       // MeshView is the same TypeScript control available to other apps.
       // It owns worker rendering and drag-to-orbit; this project owns the pot.

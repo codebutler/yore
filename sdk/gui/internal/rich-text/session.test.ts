@@ -806,3 +806,35 @@ test("a pasted table splits the paragraph at the caret instead of landing inside
     `<ul><li>It${table}em</li></ul>`,
   );
 });
+
+// A Paste command (menu row, palette) names the range it read; the paste key
+// pastes at the selection. Both are the session's `paste`, so foreign HTML is
+// said in the document's vocabulary and blocks split the same way. The
+// command used to `replace` the range with the raw HTML, which skipped both.
+test("a Paste command with a range pastes exactly as the paste key does", () => {
+  const foreign =
+    '<article class="post"><p class="lede" style="font-size:18px;letter-spacing:.02em">A <mark>marked</mark> <ins>new</ins> word</p><dl><dt>Term</dt><dd>Def</dd></dl></article>';
+  const paste = (range: { from: number; to: number } | undefined, at: number, to = at) => {
+    const owner = new RichEditingSession("<p>Start here.</p>", options);
+    apply(owner, { type: "select", selection: { anchor: at, focus: to } });
+    return apply(owner, {
+      type: "paste",
+      content: { type: "html", html: foreign },
+      ...(range ? { range } : {}),
+    });
+  };
+  for (const [from, to] of [
+    [5, 5],
+    [0, 5],
+  ] as const) {
+    const key = paste(undefined, from, to);
+    const command = paste({ from, to }, from, to);
+    expect(command.document.current.html).toBe(key.document.current.html);
+    expect(command.state.selection).toEqual(key.state.selection);
+    // The vocabulary step ran: no foreign tags or classes are left.
+    expect(command.document.current.html).not.toMatch(/<(article|mark|ins|dl)\b|class=/);
+  }
+  // A range other than the selection lands there.
+  const elsewhere = paste({ from: 0, to: 5 }, 11, 11);
+  expect(elsewhere.document.current.html).toBe(paste(undefined, 0, 5).document.current.html);
+});

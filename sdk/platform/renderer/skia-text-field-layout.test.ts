@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Input } from "../../gui/internal/widgets/input.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
 import { TextArea } from "../../gui/internal/widgets/text-area.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { autoLength, type Widget } from "../../gui/internal/widgets/widget.ts";
@@ -20,6 +21,8 @@ import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { textFieldLineStyle } from "./scene-layout.ts";
 import { themePalette } from "../theme-palette.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
+import { Color } from "../../std/color.ts";
+import type { SkiaDegradation } from "./skia-capability-admission.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -32,10 +35,10 @@ const uiFont = new Uint8Array(
 const WIDTH = 320;
 const HEIGHT = 200;
 
-function fixture(children: Widget[]) {
+function fixture(children: Widget[], degradations: SkiaDegradation[] = []) {
   const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
-  const renderer = new SkiaWidgetRenderer();
+  const renderer = new SkiaWidgetRenderer("direct", undefined, (value) => degradations.push(value));
   const root = new Window({
     frame: { name: "fields", noTitlebar: true, width: WIDTH, height: HEIGHT },
   });
@@ -91,6 +94,26 @@ function fixture(children: Widget[]) {
         image.delete();
       }
     },
+    redIn(widget: Widget): number {
+      renderer.draw(tree);
+      const rect = tree.layout.get(widget.id).contentRect;
+      const image = surface.makeImageSnapshot();
+      try {
+        const pixels = image.readPixels(Math.round(rect.left), Math.round(rect.top), {
+          width: Math.max(1, Math.round(rect.width)),
+          height: Math.max(1, Math.round(rect.height)),
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!;
+        let red = 0;
+        for (let i = 0; i < pixels.length; i += 4)
+          if (pixels[i]! > pixels[i + 1]! + 60 && pixels[i]! > pixels[i + 2]! + 60) red++;
+        return red;
+      } finally {
+        image.delete();
+      }
+    },
     dispose() {
       mounted.dispose();
       text.dispose();
@@ -109,6 +132,32 @@ test("a bare field is one line of its type tall, and draws its value", () => {
     expect(host.tree.rect(field.id).height).toBe(24);
     expect(host.tree.layout.get(field.id).contentRect.height).toBe(14);
     expect(host.inkIn(field)).toBeGreaterThan(20);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a field inherits a text shadow for both placeholder and value", () => {
+  const hint = new Input().placeholder("Name");
+  const value = new Input().value("Ada");
+  const host = fixture([new Box().textShadow(Color.red, 1, 1, 0).child(hint).child(value)]);
+  try {
+    expect(host.redIn(hint)).toBeGreaterThan(0);
+    expect(host.redIn(value)).toBeGreaterThan(0);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("an invalid textShadow reports once and leaves the rest of the window drawn", () => {
+  const degradations: SkiaDegradation[] = [];
+  const bad = new Input().placeholder("Name").textShadow(Color.red, NaN, 1, 0);
+  const good = new Text("Still here").style("inline");
+  const host = fixture([bad, good], degradations);
+  try {
+    expect(host.inkIn(bad)).toBe(0);
+    expect(host.inkIn(good)).toBeGreaterThan(0);
+    expect(degradations).toMatchObject([{ missing: "text-shadow", widget: { id: bad.id } }]);
   } finally {
     host.dispose();
   }

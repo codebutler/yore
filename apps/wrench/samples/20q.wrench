@@ -77,7 +77,7 @@ forms:
           Click: startClick
         props:
           text: "&Start"
-          default: true
+          defaultButton: true
       - id: c_yes
         type: Button
         name: yesButton
@@ -126,7 +126,7 @@ forms:
           Click: againClick
         props:
           text: "&Play Again"
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for Button, PressSample

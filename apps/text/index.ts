@@ -64,6 +64,7 @@ import {
   setWindowRevert,
 } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
@@ -77,6 +78,7 @@ import {
   LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS,
   statusCounts,
   WORD_WRAP_KEY,
+  isReadingAloud,
 } from "./text-model.ts";
 
 // Opaque yore-window handle this DOM-free file touches (checked under
@@ -143,12 +145,11 @@ export function create() {
       console.debug("[text/lifecycle]", event, details);
   };
   // Word Wrap: one setting for every Text window, persisted.
-  let wordWrap = storage.getBool(WORD_WRAP_KEY, false);
+  // Every window's editor follows the signal.
+  const wordWrap = signal(storage.getBool(WORD_WRAP_KEY, false));
   function setWordWrap(on: boolean): void {
-    wordWrap = on;
     storage.setBool(WORD_WRAP_KEY, on);
-    for (const win of liveTexts())
-      getWindowInstance(win, textWindowInstanceKey)?.editor.lineWrap(on);
+    wordWrap.set(on);
   }
 
   const textDocumentCfg: DocumentCfg = {
@@ -165,7 +166,7 @@ export function create() {
       await textRetirement([
         async () => {
           if (
-            entry === speakingEntry ||
+            entry === speakingSignal.get() ||
             liveTexts().every((other) => other === win || other.isClosed())
           )
             await retireVoice();
@@ -185,44 +186,34 @@ export function create() {
         return pdfFromText(text);
       },
     },
-    extraMenuItems: (win: WinHandle): Menu[] => {
-      const entry = getWindowInstance(win, textWindowInstanceKey);
-      return [
-        new Menu().separator(),
-        new Menu("Word Wrap")
-          .indicator("check")
-          .checked(wordWrap)
-          .onClick(() => void setWordWrap(!wordWrap)),
-        new Menu().separator(),
-        new Menu(speakingEntry === entry ? "Stop Speaking" : "Speak").onClick(() => {
-          if (speakingEntry === entry) stopSpeaking();
-          else if (entry) void speakDocument(entry);
-        }),
-        new Menu("Voice").replaceItems(
-          voiceGroups().flatMap(({ group, voices }) => [
-            new Menu(group).header(),
-            ...voices.map((e) =>
-              new Menu(e.short)
-                .indicator("radio")
-                .trailingIcon(e.id === DEFAULT_VOICE ? "star-solid" : null)
-                .checked(e.id === preferredVoice())
-                .onClick(() => void setPreferredVoice(e.id)),
-            ),
-          ]),
-        ),
-        new Menu().separator(),
-        new Menu(entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {
-          if (entry) void onShareClick(entry);
-        }),
-      ];
-    },
   };
 
   // ── Speak (sdk/system/speech/internal system service) ─────────────────────────────────────
   let voice: Voice | null = null;
   let voiceRetirement: Promise<void> | null = null;
-  let speakingEntry: TextEntry | null = null;
+  // The entry being read aloud: a signal, so each window's Speak command follows it.
+  const speakingSignal = signal<TextEntry | null>(null);
   let speakToken = 0;
+
+  // The Voice ▸ submenu: its rows are made each time it opens, so the radio
+  // marks and the default star follow the system's preferred voice.
+  function voiceMenu(): Menu {
+    const menu = new Menu();
+    return menu.onOpen(() =>
+      menu.replaceItems(
+        voiceGroups().flatMap(({ group, voices }) => [
+          new Menu(group).header(),
+          ...voices.map((e) =>
+            new Menu(e.short)
+              .indicator("radio")
+              .trailingIcon(e.id === DEFAULT_VOICE ? "star-solid" : null)
+              .checked(e.id === preferredVoice())
+              .onClick(() => void setPreferredVoice(e.id)),
+          ),
+        ]),
+      ),
+    );
+  }
 
   async function speakDocument(entry: TextEntry): Promise<void> {
     await voiceRetirement;
@@ -235,20 +226,20 @@ export function create() {
     voice.rate = preferredRate();
     voice.unlock();
     const token = ++speakToken;
-    speakingEntry = entry;
+    speakingSignal.set(entry);
     try {
       for (const chunk of chunks) {
         if (token !== speakToken) return;
         await voice.speak(chunk);
       }
     } finally {
-      if (token === speakToken) speakingEntry = null;
+      if (token === speakToken) speakingSignal.set(null);
     }
   }
 
   function stopSpeaking(): void {
     speakToken++;
-    speakingEntry = null;
+    speakingSignal.set(null);
     voice?.stop();
   }
 
@@ -258,7 +249,7 @@ export function create() {
     const previous = voiceRetirement;
     voice = null;
     speakToken++;
-    speakingEntry = null;
+    speakingSignal.set(null);
     voiceRetirement = textRetirement([
       () => owned.stop(),
       async () => {
@@ -282,7 +273,7 @@ export function create() {
       const entry = entryOf(win);
       if (!entry || win?.app() !== "text") return;
       lifecycleTrace("window-closed", { id: entry.id, path: entry.path });
-      if (entry === speakingEntry) stopSpeaking();
+      if (entry === speakingSignal.get()) stopSpeaking();
       entry.unfollow?.();
       clearTimers(entry);
       // Sharing retires in the awaited document/peer close policy before this
@@ -366,16 +357,18 @@ export function create() {
         isolated: true,
       },
       (window) =>
+        // The editor starts with the file's text: setting it after mount
+        // would make the load an undoable step (Undo emptied the document).
         buildTextView(
           window,
-          viewOpts(() => entryRef),
+          viewOpts(() => entryRef, initial),
         ),
     );
     const mountedWin = win;
 
     // First mount only (cache hits skip straight through — the registry is set).
     if (!getWindowInstance(mountedWin, textWindowInstanceKey)) {
-      view.editor.setValue(initial);
+      if (view.editor.getValue() !== initial) view.editor.setValue(initial);
       const entry: TextEntry = {
         win: mountedWin,
         view,
@@ -407,12 +400,25 @@ export function create() {
 
   // The view callbacks resolve the entry lazily off the (later-assigned) win, so
   // they no-op cleanly until the entry exists and fire against the live one.
-  function viewOpts(getEntry: () => TextEntry | undefined): TextViewOpts {
+  function viewOpts(getEntry: () => TextEntry | undefined, initialDoc = ""): TextViewOpts {
     return {
-      initialDoc: "",
+      initialDoc,
       language: null,
       readOnly: false,
-      wrap: wordWrap,
+      wordWrap,
+      voiceMenu: voiceMenu(),
+      speaking: () => isReadingAloud(speakingSignal, getEntry),
+      onWordWrapToggle: () => setWordWrap(!wordWrap.get()),
+      onSpeakToggle: () => {
+        const e = getEntry();
+        if (!e) return;
+        if (speakingSignal.get() === e) stopSpeaking();
+        else void speakDocument(e);
+      },
+      onShare: () => {
+        const e = getEntry();
+        if (e) void onShareClick(e);
+      },
       onChange: (document) => {
         const e = getEntry();
         if (!e) return;
@@ -690,6 +696,7 @@ export function create() {
   // disconnected states.
   function onShareStatus(entry: TextEntry, s: ShareStatusPayload): void {
     const { role, state, memberCount, hostName, hostDocName } = s;
+    entry.view.setSharing(share.isSharing(entry));
     entry.view.setShareStatus({ role, state, memberCount, hostName });
     entry.shareInfo?.update(s);
     // The file's history records who took part in this editing session.
@@ -720,6 +727,7 @@ export function create() {
   function onShareStopped(entry: TextEntry): void {
     entry.shareInfo?.close();
     entry.shareInfo = null;
+    entry.view.setSharing(false);
     entry.view.clearShareStatus();
     applyWritability(entry); // restore editable state + correct banner
   }
@@ -733,6 +741,7 @@ export function create() {
       onStatus: (s: unknown) => onShareStatus(entry, s as ShareStatusPayload),
       onStop: () => onShareStopped(entry),
     });
+    entry.view.setSharing(share.isSharing(entry));
     if (link) {
       const info = makeShareInfo({
         app: "text",
@@ -773,6 +782,7 @@ export function create() {
         buildTextView(window, {
           ...viewOpts(() => entryRef),
           readOnly: true,
+          onShare: undefined,
         }),
     );
     if (!view) return;

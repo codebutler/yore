@@ -12,9 +12,12 @@ import { startPageJourney } from "./page-journey.ts";
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 
 if (import.meta.main && process.argv[2] === "child") {
-  const j = await startPageJourney(library!, "arkanoid-obstacle", { profile: process.argv[3]! });
+  const j = await startPageJourney(library!, "arkanoid-obstacle", {
+    profile: process.argv[3]!,
+    disableNetworkAutoConnect: true,
+  });
   try {
-    const { appWindows, openApp } = await import("../../sdk/system/apps.ts");
+    const { appWindows, openApp, currentVisualId } = await import("../../sdk/system/apps.ts");
     const { windowSystem } = await import("../../sdk/gui/internal/window-system.ts");
     const { skiaDesktopBackgroundAt } =
       await import("../../sdk/platform/renderer/skia-desktop-queries.ts");
@@ -23,7 +26,24 @@ if (import.meta.main && process.argv[2] === "child") {
     const calc = appWindows("calc")[0]!;
     calc.setGeometry({ left: 370, top: 400, width: 300, height: 130 });
     await openApp("arkanoid");
-    await Bun.sleep(500);
+    await j.until("Arkanoid wallpaper canvas", () => {
+      if (currentVisualId() !== "arkanoid") return false;
+      for (const root of j.desktop.renderer.host.inputRoots.snapshot().roots) {
+        const tree = j.desktop.renderer.host.renderer.tree(root.rootId);
+        let mounted = false;
+        tree.scene.walk((node) => {
+          if (node.state.content.canvasSurface?.profile !== "worker") return;
+          const rect = tree.visualRect(node.id);
+          if (rect.width > 0 && rect.height > 0) mounted = true;
+        });
+        if (mounted) return true;
+      }
+      return false;
+    });
+    assert.ok(
+      j.desktop.renderer.screenshot().byteLength > 0,
+      "Arkanoid's first frame did not draw",
+    );
     const before = calc.rect();
     assert.equal(skiaDesktopBackgroundAt(j.desktop.renderer.host, 512, 200), true);
     const click = (x: number, y: number) => {
@@ -31,7 +51,7 @@ if (import.meta.main && process.argv[2] === "child") {
       j.mouse(0x401, x, y);
       j.mouse(0x402, x, y);
     };
-    click(512, 200); // also centres the paddle below Calculator
+    click(512, 200); // centres the paddle below Calculator
     await j.until("script permission for Calc", () => !!j.find((c) => c.text === "Once"), 20_000);
     const once = j.find((c) => c.text === "Once")!;
     let id = once.id;
@@ -63,9 +83,6 @@ if (import.meta.main && process.argv[2] === "child") {
   } finally {
     await j.dispose();
   }
-  // The YoreNet relay belongs to the surrounding process, beyond this one
-  // desktop journey; keep this optional GPU child isolated from the test VM.
-  process.exit(0);
 } else {
   test.skipIf(!library || process.env.YORE_SKIA_GPU_TESTS !== "1")(
     "native Arkanoid launches from a pass-through wallpaper and punches a window obstacle",

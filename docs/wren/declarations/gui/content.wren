@@ -921,7 +921,7 @@ class MediaPlayer is Widget {
   source as String or Null
 
   // Plays from this address (null: nothing loaded).
-  source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+  source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Playback volume, from silent (0) to full (1).
   volume as Num
@@ -1919,6 +1919,10 @@ class RichTextEditorKeysEvent(of T as RichTextEditor) {
 
   // Whether the focus is in a text field.
   inText as Bool or Null
+
+  // Whether the focus is in a control that uses the key itself (a slider's
+  // arrows).
+  inLocalControl as Bool or Null
 
   // Whether the key is repeating because it is held down.
   repeat as Bool

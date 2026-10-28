@@ -17,6 +17,7 @@ import {
   ShareStatus,
   signal,
   computed,
+  effect,
   accentColor as accent,
   foregroundColor as fg,
   buttonColor as bgButton,
@@ -28,6 +29,7 @@ import {
   Style,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { PALETTE } from "./palette.ts";
 import { TOOLS, SIZES, toolLabel } from "./brush-model.ts";
@@ -38,6 +40,12 @@ export interface BrushViewOpts {
   /** A palette swatch was pressed. `secondary` = right button → sets bg. */
   onColorPick: (hex: string, secondary: boolean) => void;
   onSwapColors: () => void;
+  /** Clear Canvas: fill the board with the background colour (one undo step). */
+  onClear: () => void;
+  /** Start or stop YoreLink sharing. */
+  onShare: () => void;
+  /** A joining peer's window cannot start a share of its own. */
+  canShare: boolean;
   onShareStatusClick: () => void;
 }
 
@@ -50,6 +58,10 @@ export interface BrushViewHandle {
   setBg(hex: string): void;
   setStatus(text: string): void;
   setCoords(text: string): void;
+  /** Keep the YoreLink command's label in step with whether the board is shared. */
+  setSharing(on: boolean): void;
+  /** A read-only window (a peer without a verified host) cannot draw or clear. */
+  setReadOnly(on: boolean): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
 }
@@ -61,6 +73,45 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   const bgColor = signal(hexColor("#ffffff"));
   const statusText = signal(toolLabel("pencil"));
   const coordsText = signal("");
+  const sharing = signal(false);
+  const readOnly = signal(false);
+  const { window } = cx;
+
+  // ── Commands ────────────────────────────────────────────────────────────
+  // One per tool (a plain letter, so it never fires while typing), Clear
+  // Canvas and YoreLink. The ToolPalette below stays the picker; it and the
+  // commands drive the same tool, so the palette follows a chord and the
+  // chord's toggle follows a palette click.
+  const toolCommands = TOOLS.map((tool) =>
+    new Command(`brush.tool-${tool.id}`, tool.label)
+      .icon(tool.icon)
+      .group("Tools")
+      .shortcut(tool.shortcut.toLowerCase())
+      .bindChecked(computed(() => activeTool.get() === tool.id))
+      .onRun(() => opts.onToolPick(tool.id)),
+  );
+  const clearCommand = new Command("brush.clear", "Clear Canvas")
+    .icon("trash")
+    .group("Image")
+    .shortcut("delete", "backspace")
+    .bindEnabled(computed(() => !readOnly.get()))
+    .onRun(() => opts.onClear());
+  // A joining peer's window has no YoreLink command: it leaves by closing.
+  const shareCommand = opts.canShare
+    ? new Command("brush.share", "YoreLink…")
+        .icon("handshake")
+        .group("Share")
+        .onRun(() => opts.onShare())
+    : null;
+  if (shareCommand)
+    effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  for (const command of [...toolCommands, clearCommand, ...(shareCommand ? [shareCommand] : [])])
+    window.addCommand(command);
+  // The one row the titlebar menu appended.
+  window.titleCommands(shareCommand ? ["brush.share"] : []);
+  // A fresh Brush draws no toolbar strip: its commands are in the title
+  // palette. Show Toolbar or Customize Toolbar… adds one.
+  window.toolbar([], { id: "main" });
 
   // ── Toolbox: the shared tool palette, size pips in its options slot ────
   const sizePips = new Box()
@@ -189,6 +240,8 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     setBg: (hex) => bgColor.set(hexColor(hex)),
     setStatus: (text) => statusText.set(text),
     setCoords: (text) => coordsText.set(text),
+    setSharing: (on) => sharing.set(on),
+    setReadOnly: (on) => readOnly.set(on),
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };

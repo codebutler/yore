@@ -1,8 +1,11 @@
 import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
+import { holdWindowPresentation, ownFrameEndPatchDrain } from "../window-work.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -11,6 +14,298 @@ const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+// Pixel tests need to exercise the permitted frame-end drain even when the
+// test host is busy. The production budget is covered separately.
+function withinFrameBudget(run: () => void) {
+  const now = performance.now;
+  const instant = now.call(performance);
+  performance.now = () => instant;
+  try {
+    run();
+  } finally {
+    performance.now = now;
+  }
+}
+
+test("a completed held-window patch is repainted before the same surface presents", () => {
+  const surface = kit.MakeSurface(260, 180)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      metrics: {
+        viewportWidth: 260,
+        viewportHeight: 180,
+        containingWidth: 260,
+        containingHeight: 180,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui" as const, size: 14 },
+    },
+  };
+  const box = new Box()
+    .w(80)
+    .h(60)
+    .background(Color.rgb(255, 0, 0));
+  const win = new Window({ frame: { name: "Patch", width: 120, height: 100 } }).child(box);
+  const mounted = win.mount(renderer, target);
+  const frameId = windowSystem(win).frameId();
+  const tree = renderer.tree(frameId);
+  tree.visible = true;
+  const pixel = () => {
+    const shot = surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        shot.readPixels(5, 30, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      );
+    } finally {
+      shot.delete();
+    }
+  };
+  try {
+    tree.flush();
+    renderer.drawSurface(target, [tree]);
+    expect(pixel()[0]).toBeGreaterThan(240);
+    expect(pixel()[2]).toBeLessThan(40);
+    const release = holdWindowPresentation(frameId, performance.now() + 100);
+    let calls = 0;
+    const stop = ownFrameEndPatchDrain(frameId, () => {
+      if (++calls === 1) return false; // worker publishes during first composition
+      box.background(Color.rgb(0, 0, 255));
+      win.flush();
+      release();
+      return true;
+    });
+    try {
+      withinFrameBudget(() => renderer.drawSurface(target, [tree]));
+      expect(calls).toBe(2);
+      expect(pixel()[0]).toBeLessThan(40);
+      expect(pixel()[2]).toBeGreaterThan(240);
+    } finally {
+      stop();
+      release();
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+for (const scale of [1, 2])
+  test(`offset mailbox damage matches a full composition at DPR ${scale}`, () => {
+    const surface = kit.MakeSurface(400 * scale, 160 * scale)!;
+    const text = new SkiaText(kit, {});
+    const renderer = new SkiaWidgetRenderer();
+    const target = {
+      kit,
+      surface,
+      text,
+      scale,
+      palette: themePalette("light"),
+      environment: {
+        metrics: {
+          viewportWidth: 400,
+          viewportHeight: 160,
+          containingWidth: 400,
+          containingHeight: 160,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+        },
+        typography: { family: "ui" as const, size: 14 },
+      },
+    };
+    const lower = new Box()
+      .w(100)
+      .h(80)
+      .background(Color.rgb(255, 0, 0));
+    const upper = new Box()
+      .w(80)
+      .h(60)
+      .background(Color.rgb(0, 0, 255));
+    // Both roots are offset from the desktop origin. rect(rootId) includes that
+    // offset, while the retained picture's damage rectangles are root-local.
+    const lowerMount = lower.mount(renderer, { ...target, left: 150, top: 30 });
+    const upperMount = upper.mount(renderer, { ...target, left: 200, top: 45 });
+    const trees = [renderer.tree(lower.id), renderer.tree(upper.id)];
+    const pixels = () => {
+      const shot = surface.makeImageSnapshot();
+      try {
+        return Array.from(
+          shot.readPixels(0, 0, {
+            width: 400 * scale,
+            height: 160 * scale,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!,
+        );
+      } finally {
+        shot.delete();
+      }
+    };
+    try {
+      renderer.drawSurface(target, trees);
+      let drains = 0;
+      const release = holdWindowPresentation(lower.id, performance.now() + 100);
+      const stop = ownFrameEndPatchDrain(lower.id, () => {
+        drains++;
+        if (drains === 1) return false;
+        lower.background(Color.rgb(0, 255, 0));
+        lower.flush();
+        release();
+        return true;
+      });
+      try {
+        withinFrameBudget(() => renderer.drawSurface(target, trees));
+        expect(drains).toBe(2);
+        const clipped = pixels();
+        const changedPixel = (40 * scale * (400 * scale) + 160 * scale) * 4;
+        expect(clipped[changedPixel]).toBeLessThan(40);
+        expect(clipped[changedPixel + 1]).toBeGreaterThan(240);
+        renderer.drawSurface(target, trees);
+        expect(clipped).toEqual(pixels());
+      } finally {
+        stop();
+        release();
+      }
+      const fallbackRelease = holdWindowPresentation(lower.id, performance.now() + 100);
+      let fallbackDrains = 0;
+      const stopFallback = ownFrameEndPatchDrain(lower.id, () => {
+        if (++fallbackDrains === 1) return false;
+        lower.background(Color.rgb(0, 0, 255));
+        lower.flush();
+        trees[0]!.invalidate(); // force the full-window fallback damage region
+        fallbackRelease();
+        return true;
+      });
+      try {
+        withinFrameBudget(() => renderer.drawSurface(target, trees));
+        expect(fallbackDrains).toBe(2);
+        const fallback = pixels();
+        const changedPixel = (40 * scale * (400 * scale) + 160 * scale) * 4;
+        expect(fallback[changedPixel]).toBeLessThan(40);
+        expect(fallback[changedPixel + 2]).toBeGreaterThan(240);
+        renderer.drawSurface(target, trees);
+        expect(fallback).toEqual(pixels());
+      } finally {
+        stopFallback();
+        fallbackRelease();
+      }
+    } finally {
+      upperMount.dispose();
+      lowerMount.dispose();
+      text.dispose();
+      surface.dispose();
+    }
+  });
+
+for (const scale of [1, 2])
+  for (const change of ["move", "shrink"] as const)
+    test(`a drained window ${change} clears its old pixels at DPR ${scale}`, () => {
+      const width = 400 * scale;
+      const height = 200 * scale;
+      const surface = kit.MakeSurface(width, height)!;
+      const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+      const renderer = new SkiaWidgetRenderer();
+      const target = {
+        kit,
+        surface,
+        text,
+        scale,
+        palette: themePalette("light"),
+        environment: {
+          metrics: {
+            viewportWidth: 400,
+            viewportHeight: 200,
+            containingWidth: 400,
+            containingHeight: 200,
+            fontSize: 14,
+            characterWidth: 7,
+            safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+          },
+          typography: { family: "ui" as const, size: 14 },
+        },
+      };
+      const win = new Window({
+        frame: { name: "Moving", width: 160, height: 120, minWidth: 80, minHeight: 70 },
+      }).child(new Box().grow().background(Color.rgb(255, 0, 0)));
+      const mounted = win.mount(renderer, { ...target, left: 150, top: 30 });
+      const frameId = windowSystem(win).frameId();
+      const tree = renderer.tree(frameId);
+      tree.visible = true;
+      const pixels = () => {
+        const shot = surface.makeImageSnapshot();
+        try {
+          return Array.from(
+            shot.readPixels(0, 0, {
+              width,
+              height,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            })!,
+          );
+        } finally {
+          shot.delete();
+        }
+      };
+      try {
+        tree.flush();
+        renderer.drawSurface(target, [tree]);
+        const before = pixels();
+        const initialRect = tree.layout.get(frameId).rect;
+        const initialWidth = initialRect.right - initialRect.left;
+        const release = holdWindowPresentation(frameId, performance.now() + 100);
+        let drains = 0;
+        const stop = ownFrameEndPatchDrain(frameId, () => {
+          if (++drains === 1) return false;
+          if (change === "move") win.setGeometry({ left: 210, top: 55 });
+          else win.setGeometry({ width: 100, height: 80 });
+          release();
+          return true;
+        });
+        try {
+          withinFrameBudget(() => renderer.drawSurface(target, [tree]));
+          expect(drains).toBe(2);
+          if (change === "move") {
+            expect(tree.left).toBe(210);
+            expect(tree.top).toBe(55);
+          } else {
+            const rect = tree.layout.get(frameId).rect;
+            expect(rect.right - rect.left).toBeLessThan(initialWidth);
+          }
+          const patched = pixels();
+          expect(patched).not.toEqual(before);
+          renderer.drawSurface(target, [tree]);
+          expect(patched).toEqual(pixels());
+        } finally {
+          stop();
+          release();
+        }
+      } finally {
+        mounted.dispose();
+        text.dispose();
+        surface.dispose();
+      }
+    });
 
 test("surface composition preserves lower roots and follows explicit stacking and visibility", () => {
   const surface = kit.MakeSurface(12, 8)!;

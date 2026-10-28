@@ -98,13 +98,19 @@ export const TextControl = defineClass("TextControl", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal with the text in the field.",
-      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     bindReadOnly: method(
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the text is read-only.",
-      { wren: "Signal.bind_(this, signal) {|v| this.readOnly(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "readOnly", signal) {|v| this.readOnly(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     getSelection: method(
       {},
@@ -120,7 +126,7 @@ export const TextControl = defineClass("TextControl", {
     editValue: method(
       { value: t.string, start: t.num, end: t.optional(t.num) },
       t.void,
-      "Replaces the characters from start up to end with value, as an edit the user can undo.",
+      "Sets the text to value and selects from start up to end, as the user's input (onInput hears it). A field the renderer edits natively (the DOM's) does not keep it in its own undo history.",
       { fluent: true },
     ),
     clearValue: method({}, t.void, "Empties the field.", { fluent: true }),
@@ -154,7 +160,7 @@ export const TextControl = defineClass("TextControl", {
     ),
     Commit: event(
       { e: t.value(TextControlCommitEvent) },
-      "Commit a native editing gesture (`change`), distinct from live input.",
+      "A changed user value commits on Enter in Input, or on focus loss in Input or TextArea.",
     ),
     BlurValue: event(
       { e: t.value(TextControlBlurValueEvent) },

@@ -1,9 +1,9 @@
 // Renderer-neutral document identity, draft, dirty-state, and close policy.
-// Browser title menus, file pickers, dialogs, recents, rename controls, and
-// export presentation remain in document-window.ts.
+// The document commands, file pickers, dialogs, recents, rename controls,
+// and export presentation remain in sdk/system/documents.ts.
 
 import type { Dispose } from "../../gui/widget-kernel.ts";
-import type { Menu, Window } from "../../gui/toolkit.ts";
+import type { Window } from "../../gui/toolkit.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
 import { authorizeDocumentClose } from "./internal/document-close-lifecycle.ts";
 import { followById } from "../files/follow.ts";
@@ -54,9 +54,6 @@ export interface DocumentCfg {
   help?: () => void;
   beforeClose?: (win: DocWin) => void | Promise<void>;
   exporter?: ExporterCfg;
-  /** The app's own items after the built-in ones, made fresh as the menu
-   *  opens (a Card ▸ submenu, Print…). */
-  extraMenuItems?: (win: DocWin) => Menu[];
 }
 
 /** One thing a new document can start from. */

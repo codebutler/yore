@@ -217,6 +217,9 @@ export const FILTERS: readonly {
   { id: "crt", label: "CRT", pixelated: false, paint: crt },
 ];
 
+/** The filter a fresh Cam starts on. */
+export const DEFAULT_FILTER_ID = "ascii";
+
 const KEEP_PERSON = new Paint().blendMode("destinationIn");
 const CHROMA_GREEN = new Paint().color(Color.hex("#00b140")).blendMode("destinationOver");
 

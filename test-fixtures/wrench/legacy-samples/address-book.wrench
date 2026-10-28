@@ -160,81 +160,80 @@ forms:
         of: Contact
         props:
           persist: /Home/Documents/Contacts.json
-    menus:
-      - id: mn_file
+    commands:
+      - id: m_file
         name: file
         text: File
-      - id: mn_new
-        parent: mn_file
+      - id: m_new
+        parent: m_file
         name: fileNew
         text: New
-        handler: fileNewClick
-      - id: mn_open
-        parent: mn_file
+        handler: fileNewRun
+      - id: m_open
+        parent: m_file
         name: fileOpen
         text: "Import Contacts…"
         shortcut: Ctrl+O
-        handler: fileOpenClick
-      - id: mn_save
-        parent: mn_file
+        handler: fileOpenRun
+      - id: m_save
+        parent: m_file
         name: fileSave
         text: "Export Contacts…"
         shortcut: Ctrl+S
-        handler: fileSaveClick
-      - id: mn_sep1
-        parent: mn_file
-        separator: true
-      - id: mn_recent
-        parent: mn_file
+        handler: fileSaveRun
+      - id: m_recent
+        parent: m_file
         name: fileRecent
         text: Recent
         enabled: false
-      - id: mn_sep2
-        parent: mn_file
-        separator: true
-      - id: mn_exit
-        parent: mn_file
+      - id: m_exit
+        parent: m_file
         name: fileExit
         text: Exit
-        handler: fileExitClick
-      - id: mn_view
+        handler: fileExitRun
+      - id: m_printContact
+        parent: m_file
+        name: printContact
+        text: Print Contact
+        handler: printContactRun
+      - id: m_printDirectory
+        parent: m_file
+        name: printDirectory
+        text: Print Directory
+        handler: printDirectoryRun
+      - id: m_view
         name: view
         text: View
-      - id: mn_words
-        parent: mn_view
+      - id: m_words
+        parent: m_view
         name: viewWordCount
         text: Status Bar
+        toggle: true
         checked: true
-        handler: viewWordCountClick
-      - id: mn_edit
-        name: edit
-        text: Edit
-        visible: false
-      - id: mn_upper
-        parent: mn_edit
+        handler: viewWordCountRun
+      - id: m_upper
         name: editUpper
         text: UPPERCASE
         handler: convert
         tag: upper
-      - id: mn_lower
-        parent: mn_edit
+      - id: m_lower
         name: editLower
         text: lowercase
         handler: convert
         tag: lower
-      - id: mn_printContact
-        parent: mn_file
-        name: printContact
-        text: Print Contact
-        handler: printContactClick
-      - id: mn_printDirectory
-        parent: mn_file
-        name: printDirectory
-        text: Print Directory
-        handler: printDirectoryClick
+    titleCommands:
+      - file
+      - view
+    popups:
+      - id: p_edit
+        name: editPopup
+        items:
+          - editUpper
+          - editLower
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for Button, PressSample, Menu, MenuClickEvent, MouseSample, WidgetResizeEvent
+      import "gui/commands" for CommandRunEvent
+      import "gui/toolkit" for Button, PressSample, Menu, MouseSample, WidgetResizeEvent
       import "system/dialog" for Dialog
       import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
 
@@ -245,10 +244,12 @@ forms:
 
         formLoad(e as FormLoadEvent) {
           _path = Contacts.file
+          _recent = Menu.new()
+          fileRecent.submenu(_recent)
         }
         formResize(e as WidgetResizeEvent) { sizeLabel.text = "%(this.width) × %(this.height)" }
         addClick(e as PressSample(of Button)) { add_() }
-        fileNewClick(e as MenuClickEvent) { add_() }
+        fileNewRun(e as CommandRunEvent) { add_() }
         add_() {
           var data = Forms.Card.showDialog({"contact": Contact.new("").data, "title": "Add Contact"})
           if (data == null) return
@@ -271,14 +272,14 @@ forms:
           var contact = rolodex.selection.value
           if (contact != null && Dialog.confirm("Delete %(contact.name.value)?")) rolodex.remove(contact)
         }
-        printContactClick(e as MenuClickEvent) {
+        printContactRun(e as CommandRunEvent) {
           var contact = rolodex.selection.value
           if (contact != null) Contacts.printDirectory([contact.data])
         }
-        printDirectoryClick(e as MenuClickEvent) {
+        printDirectoryRun(e as CommandRunEvent) {
           Contacts.printDirectory(rolodex.items.value.map {|c as Contact| c.data }.toList)
         }
-        fileOpenClick(e as MenuClickEvent) {
+        fileOpenRun(e as CommandRunEvent) {
           var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Import Contacts"})
           if (path != null) import_(path)
         }
@@ -290,7 +291,7 @@ forms:
           }
           remember_(path)
         }
-        fileSaveClick(e as MenuClickEvent) {
+        fileSaveRun(e as CommandRunEvent) {
           var path = Dialog.saveFile({"folder": "/Home/Documents", "name": "Contacts.json", "title": "Export Contacts"})
           if (path == null) return
           Contacts.write(path, rolodex.items.value.map {|c as Contact| c.data }.toList)
@@ -298,26 +299,26 @@ forms:
         }
         remember_(path as String) {
           _path = path
-          for (item in fileRecent.items()) {
-            if (item.tag == path) fileRecent.remove(item)
+          for (item in _recent.items()) {
+            if (item.tag == path) _recent.remove(item)
           }
-          fileRecent.add(Menu.new(path).tag(path).onClick {|e as MenuClickEvent| import_(path) }, 0)
+          _recent.add(Menu.new(path).tag(path).onClick {|e| import_(path) }, 0)
           fileRecent.enabled = true
         }
-        fileExitClick(e as MenuClickEvent) { this.close() }
-        viewWordCountClick(e as MenuClickEvent) {
+        fileExitRun(e as CommandRunEvent) { this.close() }
+        viewWordCountRun(e as CommandRunEvent) {
           viewWordCount.checked = !viewWordCount.checked
           statusBar.visible = viewWordCount.checked
         }
         formMouseUp(e as MouseSample) {
-          if (e.button == "right") this.popupMenu(edit)
+          if (e.button == "right") this.popupMenu(editPopup)
         }
-        convert(e as MenuClickEvent) {
+        convert(e as CommandRunEvent) {
           var contact = rolodex.selection.value
           if (contact == null) return
-          var from = e.source.tag == "upper" ? 97 : 65
+          var from = e.command.tag == "upper" ? 97 : 65
           var to = from + 25
-          var by = e.source.tag == "upper" ? -32 : 32
+          var by = e.command.tag == "upper" ? -32 : 32
           contact.notes.set(contact.notes.value.codePoints.map {|c as Num| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join())
         }
       }
@@ -402,7 +403,7 @@ forms:
           Click: okButtonClick
         props:
           text: OK
-          default: true
+          defaultButton: true
       - id: card_c_cancel
         type: Button
         name: cancelButton
@@ -415,7 +416,7 @@ forms:
           Click: cancelButtonClick
         props:
           text: Cancel
-          cancel: true
+          cancelButton: true
       - id: c_notesText
         type: TextArea
         name: notesText
@@ -426,7 +427,7 @@ forms:
         tabIndex: 8
         props:
           placeholder: Notes
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog
@@ -437,6 +438,9 @@ forms:
         // edited contact back (close() alone is Cancel: null).
         formLoad(e as FormLoadEvent) {
           var arg = e.arg
+          nameLabel.labelFor(nameText)
+          phoneLabel.labelFor(phoneText)
+          emailLabel.labelFor(emailText)
           this.title = arg["title"]
           nameText.value = arg["contact"]["name"]
           phoneText.value = arg["contact"]["phone"]

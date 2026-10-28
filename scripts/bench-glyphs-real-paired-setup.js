@@ -157,6 +157,12 @@
         await new Promise((resolve) => setTimeout(resolve, 8));
       const frame = presented();
       const row = frame?.windows.find((item) => item.id === click.control.frameId);
+      const eligibleFrames = frames.filter(
+        (entry) =>
+          click.inputAt !== null &&
+          entry.at >= click.inputAt &&
+          entry.windows.some((item) => item.id === click.control.frameId),
+      );
       const sample = {
         mode: click.mode,
         index: click.index,
@@ -171,6 +177,7 @@
         frameTotalMs: frame?.totalMs ?? null,
         frameWindowMs: row?.ms ?? null,
         otherWindowMs: frame && row ? frame.totalMs - row.ms - frame.desktopMs : null,
+        budgetFramesToPresent: frame ? eligibleFrames.indexOf(frame) + 1 : null,
         ringWins:
           (globalThis.yoreAppWorkers?.handles.get(`glyphs-mailbox-${click.mode}`)?.stats
             .frameMailboxWins ?? 0) - click.ringStart,

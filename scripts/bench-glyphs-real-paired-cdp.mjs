@@ -97,6 +97,8 @@ const byMode = Object.fromEntries(
       frameTotalMs: metrics(samples.map((triplet) => triplet[mode].frameTotalMs)),
       frameWindowMs: metrics(samples.map((triplet) => triplet[mode].frameWindowMs)),
       otherWindowMs: metrics(samples.map((triplet) => triplet[mode].otherWindowMs)),
+      firstEligibleFrame: samples.filter((triplet) => triplet[mode].budgetFramesToPresent === 1)
+        .length,
       ringWins: samples.reduce((sum, triplet) => sum + triplet[mode].ringWins, 0),
       midFrameWins: samples.reduce((sum, triplet) => sum + triplet[mode].midFrameWins, 0),
       longTasks: samples.reduce((sum, triplet) => sum + triplet[mode].longTasks, 0),

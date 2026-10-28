@@ -49,6 +49,10 @@ export function create(context: AppFactoryContext) {
         }),
       );
     },
+    reservedShortcutHint: () => {
+      const command = new Command("fixture.new", "New").shortcut("mod+n");
+      return { chords: command.getShortcuts(), hint: command.shortcutHint() };
+    },
     removeThrowingCommand: () => {
       context.windows.windows()[0]?.removeCommand("fixture.throw");
     },

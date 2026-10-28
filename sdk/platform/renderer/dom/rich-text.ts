@@ -11,6 +11,7 @@ import {
 } from "../rich-text-drag.ts";
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
+import { admitRichContextMenu } from "./rich-context-menu-admission.ts";
 import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
 import { SelectionFanout } from "./selection-fanout.ts";
 import { richContextMenuTarget } from "../rich-context-target.ts";
@@ -2182,10 +2183,7 @@ export class RichTextSurface {
       // A mounted receiver can precede the shared worker's first presented
       // document. Its selection is not readable yet; an early right-click
       // must not crash the desktop while that document opens.
-      if (this.sharedOwned && !this.sharedOwner?.presented) {
-        e.preventDefault();
-        return;
-      }
+      if (!admitRichContextMenu(this.sharedOwned, !!this.sharedOwner?.presented, e)) return;
       const target = e.target instanceof Element ? e.target : null;
       const embedEl = this.embedSelector ? target?.closest(this.embedSelector) : null;
       // A keyboard-invoked menu reports (0, 0) or the focus point; only a

@@ -336,7 +336,7 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
     initializeShell: () => environment.mobile,
     coarsePointer: () => environment.touch,
   });
-  setShortcutPlatform(environment.shortcutPlatform);
+  setShortcutPlatform(environment.shortcutPlatform, environment.browserTab);
   const vfs = context.vfs as unknown as Record<string, unknown>;
   bindFileSystem(
     new Proxy({} as FileSystemHost, {

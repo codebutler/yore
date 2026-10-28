@@ -40,6 +40,10 @@ export const browserSystemInfo: SystemInfoHost = {
   },
 };
 
-export function isStandaloneBrowserDisplay(): boolean {
-  return window.matchMedia?.("(display-mode: standalone)").matches ?? false;
+export function isBrowserTabDisplay(
+  matches: (query: string) => boolean = (query) => window.matchMedia?.(query).matches ?? false,
+): boolean {
+  return !["standalone", "minimal-ui", "window-controls-overlay", "fullscreen"].some((mode) =>
+    matches(`(display-mode: ${mode})`),
+  );
 }

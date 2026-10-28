@@ -176,12 +176,12 @@ export class Command {
 
   /** Every chord that runs the command. */
   getShortcuts(): string[] {
-    return availableShortcuts(this.#chords.get());
+    return this.#chords.get().slice();
   }
 
   /** The first chord as display text ("Ctrl+P", "⌘P" on a Mac), or null. */
   shortcutHint(): string | null {
-    const chord = this.getShortcut();
+    const chord = availableShortcuts(this.#chords.get())[0] ?? null;
     return chord === null ? null : formatShortcut(chord);
   }
 

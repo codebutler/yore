@@ -333,13 +333,13 @@ export async function createBrowserSkiaDesktop(
       );
       const entry = { fill, refuse, written };
       pendingRich = entry;
-      // An editor with nothing selected never writes: the promised blobs are
-      // refused, so the write fails and the clipboard keeps what it had.
+      // A missing editor response is still bounded. An empty selection calls
+      // emptyRichSelection below and refuses this write immediately.
       setTimeout(() => {
         if (pendingRich !== entry) return;
         pendingRich = null;
         refuse(new Error("No rich content arrived for this copy"));
-      }, 1000);
+      }, 5000);
     };
     // The pointer's last place, so a frame can re-read the cursor under it:
     // content (a guest program's cursor) may change it with no motion.
@@ -425,6 +425,12 @@ export async function createBrowserSkiaDesktop(
                 return false;
               },
             );
+        },
+        emptyRichSelection() {
+          const pending = pendingRich;
+          if (!pending) return;
+          pendingRich = null;
+          pending.refuse(new Error("The rich copy selection is empty"));
         },
         textInput: () => syncEditing(),
       },

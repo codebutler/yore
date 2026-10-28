@@ -104,7 +104,7 @@ test("a Slide text box waits for its first rich presentation before taking focus
   class DeferredRenderer extends RecordingRenderer {
     override command(...args: Parameters<RecordingRenderer["command"]>) {
       const command = args[1];
-      if (command.type === "rich-text" && command.action.type === "load-html") {
+      if (command.type === "rich-text" && command.action.type === "checkpoint-html") {
         this.commands.push(command);
         return {
           type: "rich-text" as const,
@@ -137,8 +137,11 @@ test("a Slide text box waits for its first rich presentation before taking focus
       bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
       modifiers: { shift: false, ctrl: false, alt: false, meta: false },
     });
+  expect(
+    all(view).find((node) => node.kind === "rich-text-editor")?.state.content.richTextHtml,
+  ).toBe("<p>Hi</p>");
   expect(renderer.commands.filter((command) => command.type === "rich-text")).toMatchObject([
-    { action: { type: "load-html", html: "<p>Hi</p>" } },
+    { action: { type: "checkpoint-html" } },
   ]);
   pressBold();
   const formats = () =>

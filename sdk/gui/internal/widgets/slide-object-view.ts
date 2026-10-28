@@ -215,8 +215,8 @@ export class SlideObjectView extends Widget {
   #begin(): void {
     const object = this.#object;
     if (object.kind !== "text") return;
-    // Given before it is on screen, the text loads with the editor.
-    const editor = new RichTextEditor("text-box").fill();
+    // Seed before mounting, so the editor's first presentation has its text.
+    const editor = new RichTextEditor("text-box").fill().setHtml(richStretchesHtml(this.#runs));
     if (this.#textContextMenu)
       editor.onContextMenu((request) => {
         // The design surface may take focus on the preceding right press.
@@ -278,21 +278,18 @@ export class SlideObjectView extends Widget {
       this.flush();
       if (this.#editor !== editor || editor.lifecycle !== "mounted") return;
       // The renderer opens its shared owner asynchronously. A mounted text
-      // receiver can appear before that first document is presented; reading
-      // or formatting it then throws. Admit the object's text and wait for
-      // its presentation before offering focus and format actions.
-      void Promise.resolve()
-        .then(() => editor.loadHtml(richStretchesHtml(this.#runs)))
-        .then(
-          () => {
-            if (this.#editor !== editor || editor.lifecycle !== "mounted") return;
-            this.#editorReady = true;
-            editor.focus();
-          },
-          (error: unknown) => {
-            if (this.#editor === editor) console.warn("[slide] text edit could not open:", error);
-          },
-        );
+      // receiver can precede its first presentation, so focus and formatting
+      // wait for the editor's generic presentation barrier.
+      void editor.whenPresented().then(
+        () => {
+          if (this.#editor !== editor || editor.lifecycle !== "mounted") return;
+          this.#editorReady = true;
+          editor.focus();
+        },
+        (error: unknown) => {
+          if (this.#editor === editor) console.warn("[slide] text edit could not open:", error);
+        },
+      );
     });
   }
 

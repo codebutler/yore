@@ -22,6 +22,10 @@ export function shortcutPlatform(): ShortcutPlatform {
   return platform;
 }
 
+export function shortcutsInBrowserTab(): boolean {
+  return browserTab;
+}
+
 /** A normal Chromium tab reserves these window/tab chords before page keydown.
  * Keep the original for installed apps, native hosts, and fullscreen keyboard
  * lock, while offering a usable chord and hint in a browser tab. */
@@ -30,7 +34,13 @@ export function availableShortcuts(chords: readonly string[]): string[] {
   const result: string[] = [];
   for (const chord of chords) {
     const parsed = parseChord(chord);
-    if (parsed.mod && !parsed.ctrl && !parsed.meta && !parsed.alt && /^[ntw]$/.test(parsed.key)) {
+    if (
+      parsed.mod &&
+      !parsed.ctrl &&
+      !parsed.meta &&
+      !parsed.alt &&
+      (parsed.key === "n" || parsed.key === "t" || (parsed.key === "w" && platform !== "mac"))
+    ) {
       const alternate = `mod+alt+${parsed.shift ? "shift+" : ""}${parsed.key}`;
       if (!result.includes(alternate)) result.push(alternate);
     }

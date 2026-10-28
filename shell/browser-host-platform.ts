@@ -11,13 +11,13 @@ import {
   replacePageUrl,
 } from "../sdk/platform/lifecycle.ts";
 import { isApplePlatform } from "../sdk/platform/system-info.ts";
-import { isStandaloneBrowserDisplay } from "../sdk/platform/browser-system-info.ts";
+import { isBrowserTabDisplay } from "../sdk/platform/browser-system-info.ts";
 import { fromExternalLink } from "../sdk/system/urls.ts";
 import type { DesktopHostPlatform } from "./desktop-runtime.ts";
 
 export const browserHostPlatform: Omit<DesktopHostPlatform, "desktop"> = {
   isApple: isApplePlatform(),
-  browserTab: !isStandaloneBrowserDisplay(),
+  browserTab: isBrowserTabDisplay(),
   portableLinkBase: pageHref(),
   faults: { onFault: onBrowserFault, onUnhandled: onUnhandledError, restart: reloadPage },
   // A page opened from an invite web link (…#link=<internal URL>) routes the

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Color } from "../../std/color.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { CodeEditor } from "../../gui/internal/widgets/code-editor.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
 import { bindTestStorage } from "../storage-test-fixture.ts";
@@ -42,9 +43,9 @@ afterAll(() => {
   for (const undo of release) undo();
 });
 
-function mountWindow(content: Box = new Box().w(100).h(40)) {
+function mountWindow(content: Box | CodeEditor = new Box().w(100).h(40)) {
   const surface = kit.MakeSurface(640, 480)!;
-  const text = new SkiaText(kit, { ui: face, mono: face });
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({ frame: { name: "Threaded", width: 480, height: 300 } }).child(content);
   const mounted = root.mount(renderer, {
@@ -187,6 +188,37 @@ test("paint-only threaded updates reuse scroll metrics until hit geometry change
     const after = tree.scrollMetrics(scroller.id);
     expect(after.scrollHeight).toBeGreaterThan(before.scrollHeight);
     expect(after).not.toBe(before);
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);
+
+test("a threaded editor updates its cached scroll range after two document growths", async () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i}`).join("\n");
+  const editor = new CodeEditor().doc(lines(30)).grow();
+  const { renderer, tree, mounted, text, surface, root } = mountWindow(editor);
+  try {
+    await firstLayout(tree);
+    root.reveal(false);
+    renderer.draw(tree);
+    for (const count of [60, 90]) {
+      const previous = tree.documentScroller(editor.id)?.scrollExtent?.height ?? 0;
+      editor.doc(lines(count));
+      mounted.flush();
+      for (
+        let i = 0;
+        i < 400 && (tree.documentScroller(editor.id)?.scrollExtent?.height ?? 0) <= previous;
+        i++
+      ) {
+        renderer.draw(tree);
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      const extent = tree.documentScroller(editor.id)?.scrollExtent;
+      expect(extent?.height).toBeGreaterThan(previous);
+      expect(tree.scrollMetrics(editor.id).scrollHeight).toBe(extent!.height);
+    }
   } finally {
     mounted.unmount();
     text.dispose();

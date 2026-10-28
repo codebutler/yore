@@ -3402,9 +3402,9 @@ export class SkiaTree {
     });
   }
 
-  /** Each scroll container's metrics, while nothing they read changed: the
-   *  shown layout, the scene and every scroll offset. Measuring walks the
-   *  container's whole subtree; the painter asks every frame (#2026). */
+  /** Each scroll container's metrics, while nothing they read changed: hit
+   *  geometry, scene structure, scroll offsets, or a capability's own document
+   *  extent. Measuring ordinary containers walks their whole subtree. */
   readonly #scrollMetrics = new Map<WidgetId, { key: string; metrics: ScrollerBox }>();
 
   #paintScrollMetrics(id: WidgetId): ScrollerBox {
@@ -3429,7 +3429,11 @@ export class SkiaTree {
       this.layout instanceof ThreadedSceneLayout
         ? `hit:${this.layout.hitRevision}/${this.scene.structureRevision}`
         : `flush:${this.#layoutRevision}/${this.scene.revision}`;
-    const key = `${layoutKey}/${offsets}`;
+    // CodeEditor supplies its own document extent after painting. Other
+    // capabilities may do the same through documentScroller; use the numeric
+    // size rather than object identity so even an in-place update is visible.
+    const document = this.documentScroller(id)?.scrollExtent;
+    const key = `${layoutKey}/${offsets}/${document?.width ?? ""}:${document?.height ?? ""}`;
     const cached = this.#scrollMetrics.get(id);
     const debug = scrollMetricsDebugEnabled();
     if (cached?.key === key) {

@@ -261,3 +261,15 @@ test("a surface mounted with no UI environment never reaches the engine, and rep
   await settle();
   expect(opened).toHaveLength(1);
 });
+
+test("a document opened while detached, then mounted on a root with no host, reports a load error", async () => {
+  const opened = engine(fakeDocument(["a"]));
+  const errors: PdfLoadError[] = [];
+  const pdf = new PdfPages().onLoadError((error) => errors.push(error));
+  pdf.open(new Uint8Array([1]));
+  pdf.mount(new RecordingRenderer(), "bare");
+  await settle();
+  await settle();
+  expect(opened).toHaveLength(0);
+  expect(errors).toEqual([{ reason: "invalid", message: "A PDF needs a desktop to open in." }]);
+});

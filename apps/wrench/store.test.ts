@@ -1229,6 +1229,11 @@ describe("grid Row Sizes in the designer", () => {
       store.editProperty({ key: "mobile:gridRowSizes", value: "2", phase: "commit" }),
     ).toBeNull();
     expect(store.doc.get().controls[0]!.mobile?.gridRowSizes).toBe("2");
+    // The mobile override is normalized as the desktop value is.
+    expect(
+      store.editProperty({ key: "mobile:gridRowSizes", value: " 2   1 ", phase: "commit" }),
+    ).toBeNull();
+    expect(store.doc.get().controls[0]!.mobile?.gridRowSizes).toBe("2 1");
   });
 
   test("the mobile preview shows the mobile document's flow", () => {

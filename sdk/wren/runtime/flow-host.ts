@@ -6,23 +6,13 @@
 import { Box, type Widget } from "../../gui/toolkit.ts";
 import type { PropValue } from "./controls/types.ts";
 import { hostSizing, placedSizing, type ControlModes, type FlowProps } from "./layout.ts";
-import { frTracksOrNone } from "../../gui/internal/grid-tracks.ts";
+import { applyFlowLayout } from "../../gui/internal/flow-layout.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
-/** Put `flow` onto a box (a new layer, or one already on screen). */
+/** Put `flow` onto a box (a new layer, or one already on screen): the
+ *  designer's rule (`applyFlowLayout`), so design and run agree. */
 export function applyFlow<W extends Widget>(layer: W, flow: FlowProps): W {
-  const flowed =
-    flow.direction === "grid"
-      ? layer.gridCols(flow.columns)
-      : flow.direction === "row"
-        ? layer.flexRow()
-        : layer.flexCol();
-  return flowed
-    .gridRows(flow.direction === "grid" && flow.rowSizes ? frTracksOrNone(flow.rowSizes) : [])
-    .items(flow.align)
-    .justify(flow.justify)
-    .gap(flow.gap)
-    .p(flow.padding);
+  return applyFlowLayout(layer, flow);
 }
 
 /** The box a flowing Box's controls flow in (the control's `content`).

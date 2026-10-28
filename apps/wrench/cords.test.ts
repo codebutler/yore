@@ -7,11 +7,14 @@ import { parseProject } from "../../sdk/wren/runtime/project-model.ts";
 import {
   anchorsOf,
   catenary,
+  cordTooltip,
   cordsFor,
   labelPoint,
   polylineLength,
   restLength,
   segmentsFor,
+  staleCords,
+  type CordSpec,
 } from "./cords.ts";
 
 const SAMPLES = new URL("../../test-fixtures/wrench/", import.meta.url);
@@ -106,4 +109,35 @@ test("labelPoint is half way along the cord", () => {
   ]);
   expect(mid).toEqual({ x: 10, y: 0 });
   expect(labelPoint([])).toEqual({ x: 0, y: 0 });
+});
+
+describe("staleCords: a row the design preview could not read", () => {
+  const cord = (id: string, target: string, key: string): CordSpec => ({
+    id,
+    target: { kind: "control", id: target },
+    key,
+    label: "Text ← left",
+    formula: "left.text",
+    twoWay: false,
+    source: { kind: "control", id: "c_left" },
+    sourceName: "left",
+    unit: `${id}:formula`,
+  });
+  test("marks the cords whose control row failed, with the error", () => {
+    const cords = [cord("a", "c_1", "text"), cord("b", "c_1", "visible"), cord("c", "c_2", "text")];
+    const stale = staleCords(cords, new Map([["c_1", { text: "status.Text: kaboom" }]]));
+    expect([...stale]).toEqual([["a", "status.Text: kaboom"]]);
+    expect(staleCords(cords, new Map()).size).toBe(0);
+  });
+  test("the label's tooltip names the error and says the value is the last one", () => {
+    expect(cordTooltip("Text ← left", { cycle: false, failed: false, stale: "x: boom" })).toBe(
+      "Text ← left — the design preview could not read it (x: boom); the canvas shows its last value",
+    );
+    expect(cordTooltip("Text ← left", { cycle: false, failed: true, stale: "x" })).toBe(
+      "Text ← left — failed in the last run",
+    );
+    expect(cordTooltip("Text ← left", { cycle: false, failed: false, stale: null })).toBe(
+      "Text ← left",
+    );
+  });
 });

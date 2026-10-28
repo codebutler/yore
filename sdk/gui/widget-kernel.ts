@@ -320,6 +320,24 @@ function setRoot(node: WidgetNode, root: WidgetRoot | null, pending?: WidgetNode
   for (const child of node.childNodes) setRoot(child, root, pending);
 }
 
+/** A subtree joined a root with no host services: each waiting
+ *  `whenHostServices` hook's `absent` report runs, once. The hooks stay, so
+ *  a later move onto a hosted root still resolves them. */
+function reportHostAbsent(node: WidgetNode): void {
+  const reports = node._absentHooks;
+  node._absentHooks = null;
+  if (reports && node.lifecycle !== "disposed")
+    for (const report of reports) {
+      flagLog(HOST_DEBUG, "gui-host", "no host services", node.kind, node.id);
+      try {
+        untrack(report);
+      } catch (error) {
+        console.error("[gui-host] a whenHostServices absent report threw", error);
+      }
+    }
+  for (const child of node.childNodes) reportHostAbsent(child);
+}
+
 function collectEnvironmentHooks(node: WidgetNode, pending: WidgetNode[]): void {
   if (node._environmentHooks) pending.push(node);
   for (const child of node.childNodes) collectEnvironmentHooks(child, pending);
@@ -333,6 +351,7 @@ function runEnvironmentHooks(pending: readonly WidgetNode[], services: UiHostSer
   for (const node of pending) {
     const hooks = node._environmentHooks;
     node._environmentHooks = null;
+    node._absentHooks = null;
     if (!hooks || node.lifecycle === "disposed") continue;
     for (const hook of hooks) runEnvironmentHook(node, hook, services);
     ran = true;
@@ -721,7 +740,7 @@ export class WidgetNode {
           get hostServices() {
             return node.hostServices;
           },
-          whenHostServices: (fn) => node.whenHostServices(fn),
+          whenHostServices: (fn, absent) => node.whenHostServices(fn, absent),
           snapshot: () => node.snapshot(),
           layout: (changes) => node.layout(changes),
           sizing: (value) => node.sizing(value),
@@ -761,6 +780,8 @@ export class WidgetNode {
   _attachmentGeneration = 0;
   /** `whenHostServices` hooks waiting for this node's first host. */
   _environmentHooks: Array<(services: UiHostServices) => void> | null = null;
+  /** The `absent` reports of those hooks, for a root that has no host. */
+  _absentHooks: Array<() => void> | null = null;
   #cleanups: Dispose[] = [];
   #generations: ContentGeneration[] = [];
   #mountedActions: Array<() => void> = [];
@@ -836,15 +857,27 @@ export class WidgetNode {
    * are not for this hook: resolve `this.hostServices` when they happen, and
    * skip them when there is none.
    *
-   * A widget under a root with no host never runs it; a disposed one drops
+   * A widget under a root with no host never runs it, and calls `absent`
+   * (once per root it joins without one) so it can report the service
+   * unavailable as it would on a host that lacks it; a disposed one drops
    * it. A hook that throws is logged (`console.error`, and `[gui-host]`
    * under `localStorage["yore.gui.hostDebug"]="1"`) and the rest still run.
    */
-  protected whenHostServices(fn: (services: UiHostServices) => void): void {
+  protected whenHostServices(fn: (services: UiHostServices) => void, absent?: () => void): void {
     if (this.lifecycle === "disposed") return;
     const services = this.hostServices;
-    if (services) runEnvironmentHook(this, fn, services);
-    else (this._environmentHooks ??= []).push(fn);
+    if (services) {
+      runEnvironmentHook(this, fn, services);
+      return;
+    }
+    (this._environmentHooks ??= []).push(fn);
+    if (!absent) return;
+    // Already on a root that has no host: report it now (rule 3: an unbound
+    // host seam says so, it never waits silently or reaches for another).
+    if (this._root) {
+      flagLog(HOST_DEBUG, "gui-host", "no host services", this.kind, this.id);
+      untrack(absent);
+    } else (this._absentHooks ??= []).push(absent);
   }
 
   /** Where the widget is in its life: "detached" (not shown yet), "mounted" (on screen) or "disposed". */
@@ -944,7 +977,7 @@ export class WidgetNode {
     if (!parent) return { container: "block" };
     const { mode, align } = parent.state.layout;
     return {
-      container: mode === "row" || mode === "column" ? mode : "block",
+      container: mode === "row" || mode === "column" || mode === "grid" ? mode : "block",
       ...(align !== undefined ? { align } : {}),
       ...(parent.#sizing ? { containerSizing: parent.#sizing } : {}),
     };
@@ -1599,6 +1632,7 @@ export class WidgetNode {
       const services = newRoot.hostServices;
       const pending: WidgetNode[] | undefined = services ? [] : undefined;
       setRoot(child, newRoot, pending);
+      if (!services) reportHostAbsent(child);
       if (pending?.length) {
         // The patch that introduces the subtree goes first, even inside a
         // replaceChildren batch: a hook's state changes queue patches for
@@ -2170,6 +2204,7 @@ export class WidgetNode {
     const late: WidgetNode[] | undefined = environment ? [] : undefined;
     setRoot(this, root, late);
     if (late?.length) runEnvironmentHooks(late, environment!.hostServices);
+    else if (!environment) reportHostAbsent(this);
     try {
       root.finishMount();
       setLifecycle(this, "mounted");
@@ -2203,6 +2238,7 @@ export class WidgetNode {
     this.#cancelMountedActions = null;
     this.#mountedActions = [];
     this._environmentHooks = null;
+    this._absentHooks = null;
     this.#handlers.clear();
     for (const retired of this.#generations.splice(0)) retired.active = false;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
@@ -6155,6 +6191,7 @@ export function attachRemoteRoot(node: WidgetNode, root: WidgetRoot): Dispose {
   setRoot(node, root, pending);
   // Before the root's first flush, so restored state crosses with the mount.
   if (pending?.length) runEnvironmentHooks(pending, services!);
+  else if (!services) reportHostAbsent(node);
   setLifecycle(node, "mounted");
   return () => {
     if (node._root !== root) return;

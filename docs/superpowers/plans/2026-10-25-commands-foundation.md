@@ -470,11 +470,15 @@ absent).
 ### Task 8: Customize Toolbar and the Toolbar commands
 
 **Files:**
-- Create: `sdk/gui/internal/widgets/toolbar-customizer.ts` and
-  `sdk/gui/internal/toolbar-customize-host.ts` (`setToolbarCustomizeHost`,
-  following the pattern in `dock-float-host.ts`).
-- Modify: `sdk/system/windows/toolkit-app.ts`. Install the host and open the
-  sheet with `customDialog({ parent: window, … })`.
+- Create: `sdk/gui/internal/widgets/toolbar-customizer.ts`. The sheet is
+  opened through the window's UI environment: its `windows` host service's
+  `customizeToolbar(win)` (`sdk/gui/internal/host-services.ts`). (This task
+  first shipped a page-global `setToolbarCustomizeHost`; #2096 moved it onto
+  the environment's host services and deleted the global.)
+- Modify: the desktop's `windows` host service (`shell/desktop-host-services.ts`)
+  delegates to `sdk/system/windows/internal/toolbar-customize-sheet.ts`'s
+  `customizeToolbar(owner)`, which opens the sheet with
+  `customDialog({ parent: window, … })`.
 - Modify: `window-toolbar.ts`. Its right-click menu has Hide Toolbar and
   Customize Toolbar….
 - Test: `sdk/gui/internal/widgets/toolbar-customizer.test.ts`.

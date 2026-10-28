@@ -4700,12 +4700,27 @@ export class SkiaWidgetRenderer
       });
       return false;
     };
+    const budget = windowBudget();
     // If the worker finished before observation, use its patch in the one
     // ordinary composition. The end-of-frame read below catches later posts.
-    for (const tree of trees)
-      if (current(tree) && tree.visible) drainHeldWindowPatch(tree.scene.rootId);
+    for (const tree of trees) {
+      if (!current(tree) || !tree.visible || !windowPresentationHeld(tree.scene.rootId)) continue;
+      const root = tree.scene.rootId;
+      const started = performance.now();
+      const charge = budget.begin(root, "paint");
+      let drained = false;
+      try {
+        drained = drainHeldWindowPatch(root);
+      } finally {
+        budget.end(charge);
+      }
+      if (drained)
+        this.#framePatchCosts.set(
+          root,
+          Math.max(performance.now() - started, this.#framePatchCosts.get(root) ?? 0),
+        );
+    }
     for (const tree of trees) if (!current(tree)) return changed(tree, "frame-start patch");
-    const budget = windowBudget();
     try {
       for (const tree of trees) {
         // A prior root's observation may synchronously retire a later member.
@@ -4743,23 +4758,31 @@ export class SkiaWidgetRenderer
     // A worker patch can arrive while other roots are observed. Drain it
     // before the first composition so that window paints once, within the
     // same shared frame budget used by the frame-end fallback below.
-    let midFrameDrain = true;
-    try {
-      midFrameDrain = storageHost().local.get("yore.skia.midFrameDrain") !== "0";
-    } catch {
-      // A headless renderer has no desktop storage; use the shipped path.
-    }
-    if (midFrameDrain) {
-      for (const tree of trees) {
-        if (!current(tree) || !tree.visible) continue;
-        const estimate = this.#framePatchCosts.get(tree.scene.rootId) ?? 2;
-        if (performance.now() - frameStarted + estimate + this.#surfaceFlushCost > 16.7) continue;
-        if (!drainHeldWindowPatch(tree.scene.rootId)) continue;
-        if (!current(tree)) return changed(tree, "mid-frame patch");
+    for (const tree of trees) {
+      if (!current(tree) || !tree.visible) continue;
+      const root = tree.scene.rootId;
+      const estimate = this.#framePatchCosts.get(root) ?? 2;
+      if (performance.now() - frameStarted + estimate + this.#surfaceFlushCost > 16.7) continue;
+      const started = performance.now();
+      const charge = budget.begin(root, "paint");
+      let drained = false;
+      try {
+        drained = drainHeldWindowPatch(root, "mid-frame");
+        if (!drained) continue;
+        for (const observed of trees)
+          if (!current(observed)) return changed(observed, "mid-frame patch");
         tree.flush();
         this.#preparePointerPresentation(tree);
-        if (!current(tree)) return changed(tree, "mid-frame observation");
-        frameDebug("mid-frame patch composed", { root: tree.scene.rootId });
+        for (const observed of trees)
+          if (!current(observed)) return changed(observed, "mid-frame observation");
+        frameDebug("mid-frame patch composed", { root });
+      } finally {
+        budget.end(charge);
+        if (drained)
+          this.#framePatchCosts.set(
+            root,
+            Math.max(performance.now() - started, this.#framePatchCosts.get(root) ?? 0),
+          );
       }
     }
     const { kit, surface, scale, palette } = target;

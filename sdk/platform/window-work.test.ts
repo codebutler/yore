@@ -48,6 +48,28 @@ test("frame-end patch drains are scoped to an active hold and their owner", () =
   another();
 });
 
+test("mid-frame draining is elected once per window without disabling frame-end fallback", () => {
+  const early = 1006 as WidgetId;
+  const late = 1007 as WidgetId;
+  let earlyCalls = 0;
+  let lateCalls = 0;
+  const stopEarly = ownFrameEndPatchDrain(early, () => !!++earlyCalls, { midFrame: true });
+  const stopLate = ownFrameEndPatchDrain(late, () => !!++lateCalls);
+  const releaseEarly = holdWindowPresentation(early, performance.now() + 100);
+  const releaseLate = holdWindowPresentation(late, performance.now() + 100);
+  try {
+    expect(drainHeldWindowPatch(early, "mid-frame")).toBe(true);
+    expect(drainHeldWindowPatch(late, "mid-frame")).toBe(false);
+    expect(lateCalls).toBe(0);
+    expect(drainHeldWindowPatch(late)).toBe(true);
+  } finally {
+    releaseEarly();
+    releaseLate();
+    stopEarly();
+    stopLate();
+  }
+});
+
 test("an expired lease is ignored at paint time even before its timer runs", () => {
   const id = 1003 as WidgetId;
   let resumed = 0;

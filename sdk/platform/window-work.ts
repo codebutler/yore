@@ -4,7 +4,7 @@ import type { WidgetId } from "./renderer/types.ts";
 const deferred = new Map<WidgetId, { value: boolean }>();
 const presentationHolds = new Map<WidgetId, Map<object, number>>();
 const presentationResumed = new Map<WidgetId, Set<() => void>>();
-const frameEndPatchDrains = new Map<WidgetId, () => boolean>();
+const frameEndPatchDrains = new Map<WidgetId, { drain: () => boolean; midFrame: boolean }>();
 const framePatchCapable = new Set<WidgetId>();
 /** A mounted Skia root can accept a worker patch during composition. */
 export function setFramePatchDrainCapable(id: WidgetId, capable: boolean): void {
@@ -67,14 +67,25 @@ export function onWindowPresentationResumed(id: WidgetId, notify: () => void): (
 
 /** The worker owner can supply one synchronous, ordered patch read for a
  * held window. Renderers call it before presenting, never while hit testing. */
-export function ownFrameEndPatchDrain(id: WidgetId, drain: () => boolean): () => void {
+export function ownFrameEndPatchDrain(
+  id: WidgetId,
+  drain: () => boolean,
+  options: { readonly midFrame?: boolean } = {},
+): () => void {
   if (frameEndPatchDrains.has(id)) throw new Error("Window patch drain already has an owner");
-  frameEndPatchDrains.set(id, drain);
+  const owner = { drain, midFrame: options.midFrame === true };
+  frameEndPatchDrains.set(id, owner);
   return () => {
-    if (frameEndPatchDrains.get(id) === drain) frameEndPatchDrains.delete(id);
+    if (frameEndPatchDrains.get(id) === owner) frameEndPatchDrains.delete(id);
   };
 }
 
-export function drainHeldWindowPatch(id: WidgetId): boolean {
-  return windowPresentationHeld(id) && (frameEndPatchDrains.get(id)?.() ?? false);
+export function drainHeldWindowPatch(id: WidgetId, phase: "any" | "mid-frame" = "any"): boolean {
+  const owner = frameEndPatchDrains.get(id);
+  return (
+    windowPresentationHeld(id) &&
+    !!owner &&
+    (phase !== "mid-frame" || owner.midFrame) &&
+    owner.drain()
+  );
 }

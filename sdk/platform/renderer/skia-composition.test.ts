@@ -5,7 +5,11 @@ import { readFileSync } from "node:fs";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
-import { holdWindowPresentation, ownFrameEndPatchDrain } from "../window-work.ts";
+import {
+  drainHeldWindowPatch,
+  holdWindowPresentation,
+  ownFrameEndPatchDrain,
+} from "../window-work.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -19,12 +23,12 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
 
 // Pixel tests need to exercise the permitted frame-end drain even when the
 // test host is busy. The production budget is covered separately.
-function withinFrameBudget(run: () => void) {
+function withinFrameBudget<T>(run: () => T): T {
   const now = performance.now;
   const instant = now.call(performance);
   performance.now = () => instant;
   try {
-    run();
+    return run();
   } finally {
     performance.now = now;
   }
@@ -91,13 +95,17 @@ test("a completed held-window patch is repainted before the same surface present
       lateDamageReads++;
       return originalDamage();
     };
-    const stop = ownFrameEndPatchDrain(frameId, () => {
-      if (++calls === 1) return false; // worker publishes during first composition
-      box.background(Color.rgb(0, 0, 255));
-      win.flush();
-      release();
-      return true;
-    });
+    const stop = ownFrameEndPatchDrain(
+      frameId,
+      () => {
+        if (++calls === 1) return false; // worker publishes during first composition
+        box.background(Color.rgb(0, 0, 255));
+        win.flush();
+        release();
+        return true;
+      },
+      { midFrame: true },
+    );
     try {
       withinFrameBudget(() => renderer.drawSurface(target, [tree]));
       expect(calls).toBe(2);
@@ -155,7 +163,7 @@ test("a patch arriving after the first composition still uses frame-end damage",
     return originalDamage();
   };
   const stop = ownFrameEndPatchDrain(box.id, () => {
-    if (++calls < 3) return false;
+    if (++calls < 2) return false;
     box.background(Color.rgb(0, 0, 255));
     box.flush();
     release();
@@ -164,9 +172,147 @@ test("a patch arriving after the first composition still uses frame-end damage",
   try {
     tree.flush();
     withinFrameBudget(() => renderer.drawSurface(target, [tree]));
-    expect(calls).toBe(3);
+    expect(calls).toBe(2);
     expect(damageReads).toBeGreaterThan(0);
   } finally {
+    stop();
+    release();
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("a mid-frame drain that retires another root skips the whole composition", () => {
+  const surface = kit.MakeSurface(120, 100)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      metrics: {
+        viewportWidth: 120,
+        viewportHeight: 100,
+        containingWidth: 120,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui" as const, size: 14 },
+    },
+  };
+  const lower = new Box()
+    .w(80)
+    .h(60)
+    .background(Color.rgb(255, 0, 0));
+  const upper = new Box()
+    .w(80)
+    .h(60)
+    .background(Color.rgb(0, 0, 255));
+  const lowerMount = lower.mount(renderer, target);
+  const upperMount = upper.mount(renderer, target);
+  const trees = [renderer.tree(lower.id), renderer.tree(upper.id)];
+  const pixel = () => {
+    const shot = surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        shot.readPixels(5, 5, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      );
+    } finally {
+      shot.delete();
+    }
+  };
+  try {
+    renderer.drawSurface(target, trees);
+    const before = pixel();
+    const release = holdWindowPresentation(lower.id, performance.now() + 100);
+    let calls = 0;
+    const stop = ownFrameEndPatchDrain(
+      lower.id,
+      () => {
+        if (++calls === 1) return false;
+        upperMount.dispose();
+        lower.background(Color.rgb(0, 255, 0));
+        lower.flush();
+        return true;
+      },
+      { midFrame: true },
+    );
+    try {
+      expect(withinFrameBudget(() => renderer.drawSurface(target, trees))).toBe(false);
+      expect(calls).toBe(2);
+      expect(pixel()).toEqual(before);
+    } finally {
+      stop();
+      release();
+    }
+  } finally {
+    lowerMount.dispose();
+    upperMount.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("an over-budget mid-frame patch stays available to the fallback drain", () => {
+  const surface = kit.MakeSurface(120, 100)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      metrics: {
+        viewportWidth: 120,
+        viewportHeight: 100,
+        containingWidth: 120,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui" as const, size: 14 },
+    },
+  };
+  const box = new Box()
+    .w(80)
+    .h(60)
+    .background(Color.rgb(255, 0, 0));
+  const mounted = box.mount(renderer, target);
+  const tree = renderer.tree(box.id);
+  const release = holdWindowPresentation(box.id, performance.now() + 100);
+  let calls = 0;
+  const stop = ownFrameEndPatchDrain(box.id, () => ++calls > 1, { midFrame: true });
+  const actualNow = performance.now;
+  let offset = 0;
+  const observe = renderer.observeProgressMotion.bind(renderer);
+  renderer.observeProgressMotion = (root, reduced) => {
+    offset = 20;
+    observe(root, reduced);
+  };
+  performance.now = () => actualNow.call(performance) + offset;
+  try {
+    expect(renderer.drawSurface(target, [tree])).toBe(true);
+    expect(calls).toBe(1); // frame-start read; the mid-frame budget refuses it
+    expect(drainHeldWindowPatch(box.id)).toBe(true); // the fallback still owns it
+    expect(calls).toBe(2);
+  } finally {
+    performance.now = actualNow;
+    renderer.observeProgressMotion = observe;
     stop();
     release();
     mounted.dispose();

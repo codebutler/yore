@@ -256,7 +256,9 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const ownFrameDrain = (ref: WindowRef, win: Window): void => {
     if (!canDrainHeldWindowPatch(windowFrameNode(win).id) || !enableFrameMailbox()) return;
     frameDrainOwners.get(ref)?.();
-    const release = ownFrameEndPatchDrain(windowFrameNode(win).id, () => drainFramePatch(ref));
+    const release = ownFrameEndPatchDrain(windowFrameNode(win).id, () => drainFramePatch(ref), {
+      midFrame: readLocalStorage("yore.skia.midFrameDrain") !== "0",
+    });
     frameDrainOwners.set(ref, release);
     win.own(() => {
       release();
@@ -497,7 +499,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
             ref,
             post: postWithRoster,
             trace: traceEnabled,
-            immediateInput: readLocalStorage("yore.apps.immediateWorkerInput") !== "0",
+            immediateInput: readLocalStorage("yore.apps.immediateWorkerInput") === "1",
             beforeRelay: (tree) => {
               if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
               lastRelayed = tree;
@@ -903,7 +905,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         ref,
         post: postWithRoster,
         trace: traceEnabled,
-        immediateInput: readLocalStorage("yore.apps.immediateWorkerInput") !== "0",
+        immediateInput: readLocalStorage("yore.apps.immediateWorkerInput") === "1",
         beforeRelay: (tree) => {
           if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
           lastRelayed = tree;

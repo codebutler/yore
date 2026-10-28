@@ -1,0 +1,19 @@
+sdk/wren/runtime/repeater.test.ts
+  s_4459f9ff158ce7::t_905554c65e590b 62-63,72-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c85bc845dbc300b59ff8684c216d3a1f76217f80",
+  "prompts": {},
+  "sessions": {
+    "s_4459f9ff158ce7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1823f-3719-7f23-80cb-fccbac52ee37",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

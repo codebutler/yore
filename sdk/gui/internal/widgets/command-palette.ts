@@ -268,7 +268,12 @@ export class CommandPalette extends Popover {
    *  right (`1`), the one under it from the left (`-1`). The frame clips it. */
   #slide(from: 1 | -1): void {
     if (this.#list.lifecycle !== "mounted") return;
-    this.#list.enter({ translateX: px(from * SLIDE_PX), opacity: 0 }, SLIDE_MS);
+    // Rest first: a second slide inside one frame would otherwise take the
+    // last one's opening pose (faded, aside) for where it rests.
+    this.#list
+      .opacity(1)
+      .translate(0, 0)
+      .enter({ translateX: px(from * SLIDE_PX), opacity: 0 }, SLIDE_MS);
   }
 
   #open(environment: UiEnvironment): this {

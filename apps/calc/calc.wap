@@ -132,6 +132,7 @@ forms:
           text: C
           tag: C
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -153,6 +154,7 @@ forms:
           text: "±"
           tag: "±"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -174,6 +176,7 @@ forms:
           text: "%"
           tag: "%"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -198,6 +201,7 @@ forms:
           tag: /
           group: keys
           background: accent@0.07
+          focusOnPress: false
           font: default 18px bold
           heightSizing: fill
           padX: 0
@@ -224,6 +228,7 @@ forms:
           text: "7"
           tag: "7"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -245,6 +250,7 @@ forms:
           text: "8"
           tag: "8"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -266,6 +272,7 @@ forms:
           text: "9"
           tag: "9"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -290,6 +297,7 @@ forms:
           tag: "*"
           group: keys
           background: accent@0.07
+          focusOnPress: false
           font: default 18px bold
           heightSizing: fill
           padX: 0
@@ -316,6 +324,7 @@ forms:
           text: "4"
           tag: "4"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -337,6 +346,7 @@ forms:
           text: "5"
           tag: "5"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -358,6 +368,7 @@ forms:
           text: "6"
           tag: "6"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -382,6 +393,7 @@ forms:
           tag: "-"
           group: keys
           background: accent@0.07
+          focusOnPress: false
           font: default 18px bold
           heightSizing: fill
           padX: 0
@@ -408,6 +420,7 @@ forms:
           text: "1"
           tag: "1"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -429,6 +442,7 @@ forms:
           text: "2"
           tag: "2"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -450,6 +464,7 @@ forms:
           text: "3"
           tag: "3"
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -474,6 +489,7 @@ forms:
           tag: "+"
           group: keys
           background: accent@0.07
+          focusOnPress: false
           font: default 18px bold
           heightSizing: fill
           padX: 0
@@ -501,6 +517,7 @@ forms:
           tag: "0"
           group: keys
           colSpan: 2
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -522,6 +539,7 @@ forms:
           text: "."
           tag: "."
           group: keys
+          focusOnPress: false
           font: default 18px
           heightSizing: fill
           padX: 0
@@ -544,6 +562,7 @@ forms:
           tag: "="
           group: keys
           background: accent@0.18
+          focusOnPress: false
           font: default 18px bold
           heightSizing: fill
           padX: 0

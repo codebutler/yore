@@ -497,6 +497,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
             ref,
             post: postWithRoster,
             trace: traceEnabled,
+            immediateInput: readLocalStorage("yore.apps.immediateWorkerInput") !== "0",
             beforeRelay: (tree) => {
               if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
               lastRelayed = tree;
@@ -902,6 +903,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         ref,
         post: postWithRoster,
         trace: traceEnabled,
+        immediateInput: readLocalStorage("yore.apps.immediateWorkerInput") !== "0",
         beforeRelay: (tree) => {
           if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
           lastRelayed = tree;

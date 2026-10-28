@@ -73,6 +73,8 @@ export interface ShadowTreeOptions {
   /** Preserve one input order across every window owned by a worker. */
   readonly beforeRelay?: (tree: ShadowTree) => void;
   readonly trace?: boolean;
+  /** Send worker-owned interactive input before the relay callback returns. */
+  readonly immediateInput?: boolean;
 }
 
 /** The kinds whose accepted state main's controllers own (§ 4.5). */
@@ -202,6 +204,7 @@ export class ShadowTree {
   #eventsScheduled = false;
   #inputFlushScheduled = false;
   #pendingRelayAt: number | null = null;
+  readonly #immediateInput: boolean;
   /** Keep the last complete window picture until the worker's input round
    * finishes, but never longer than one short frame budget. */
   #presentationHold: Dispose | null = null;
@@ -231,6 +234,7 @@ export class ShadowTree {
     this.#post = options.post;
     this.#beforeRelay = options.beforeRelay;
     this.#trace = options.trace === true;
+    this.#immediateInput = options.immediateInput === true;
     this.#relay("change");
     this.#relay("input");
     this.#installWindowKey();
@@ -775,7 +779,7 @@ export class ShadowTree {
         }),
       };
     this.#pendingEvents.push({ event: relayed, route });
-    if (interactive && !this.#inputFlushScheduled) {
+    if (interactive && !this.#immediateInput && !this.#inputFlushScheduled) {
       // Interactive callbacks are few and need the worker message before a
       // browser frame. Visibility observers still use the task boundary to
       // coalesce thousands of callbacks from one notification task.
@@ -790,6 +794,9 @@ export class ShadowTree {
       afterTask(() => this.#postEvents());
     }
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main relay", event.type, workerId);
+    // Send worker-owned interactive input without another microtask hop.
+    // #postEvents preserves the order of earlier pending events.
+    if (interactive && this.#immediateInput) this.#postEvents();
     // Async with default (§ 5.1): main's own policy decides the default.
     return undefined;
   }

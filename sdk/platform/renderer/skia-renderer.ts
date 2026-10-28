@@ -72,6 +72,7 @@ import type {
 } from "./types.ts";
 import type { DesktopPointerSample, DesktopWheelSample } from "../desktop-input-routing.ts";
 import type { UiEnvironmentServices } from "../ui-environment.ts";
+import { readLocalStorage } from "../storage.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
@@ -4639,6 +4640,22 @@ export class SkiaWidgetRenderer
       this.#observing = null;
     }
     for (const tree of trees) if (!current(tree)) return changed(tree, "after observation");
+    // A worker patch can arrive while other roots are observed. Drain it
+    // before the first composition so that window paints once, within the
+    // same shared frame budget used by the frame-end fallback below.
+    if (readLocalStorage("yore.skia.midFrameDrain") !== "0") {
+      for (const tree of trees) {
+        if (!current(tree) || !tree.visible) continue;
+        const estimate = this.#framePatchCosts.get(tree.scene.rootId) ?? 2;
+        if (performance.now() - frameStarted + estimate + this.#surfaceFlushCost > 16.7) continue;
+        if (!drainHeldWindowPatch(tree.scene.rootId)) continue;
+        if (!current(tree)) return changed(tree, "mid-frame patch");
+        tree.flush();
+        this.#preparePointerPresentation(tree);
+        if (!current(tree)) return changed(tree, "mid-frame observation");
+        frameDebug("mid-frame patch composed", { root: tree.scene.rootId });
+      }
+    }
     const { kit, surface, scale, palette } = target;
     // Composing the roots onto the one surface — clearing it, window effects,
     // the GPU flush — belongs to no window: it is the desktop's shared work.

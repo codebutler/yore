@@ -85,6 +85,12 @@ test("a completed held-window patch is repainted before the same surface present
     expect(pixel()[2]).toBeLessThan(40);
     const release = holdWindowPresentation(frameId, performance.now() + 100);
     let calls = 0;
+    let lateDamageReads = 0;
+    const originalDamage = tree.framePatchDamage.bind(tree);
+    tree.framePatchDamage = () => {
+      lateDamageReads++;
+      return originalDamage();
+    };
     const stop = ownFrameEndPatchDrain(frameId, () => {
       if (++calls === 1) return false; // worker publishes during first composition
       box.background(Color.rgb(0, 0, 255));
@@ -95,6 +101,9 @@ test("a completed held-window patch is repainted before the same surface present
     try {
       withinFrameBudget(() => renderer.drawSurface(target, [tree]));
       expect(calls).toBe(2);
+      // The second read is after observation and before composition; no
+      // clipped frame-end repaint was needed.
+      expect(lateDamageReads).toBe(0);
       expect(pixel()[0]).toBeLessThan(40);
       expect(pixel()[2]).toBeGreaterThan(240);
     } finally {
@@ -102,6 +111,61 @@ test("a completed held-window patch is repainted before the same surface present
       release();
     }
   } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("a patch arriving after the first composition still uses frame-end damage", () => {
+  const surface = kit.MakeSurface(120, 100)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      metrics: {
+        viewportWidth: 120,
+        viewportHeight: 100,
+        containingWidth: 120,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui" as const, size: 14 },
+    },
+  };
+  const box = new Box().w(80).h(60).background(Color.rgb(255, 0, 0));
+  const mounted = box.mount(renderer, target);
+  const tree = renderer.tree(box.id);
+  const release = holdWindowPresentation(box.id, performance.now() + 100);
+  let calls = 0;
+  let damageReads = 0;
+  const originalDamage = tree.framePatchDamage.bind(tree);
+  tree.framePatchDamage = () => {
+    damageReads++;
+    return originalDamage();
+  };
+  const stop = ownFrameEndPatchDrain(box.id, () => {
+    if (++calls < 3) return false;
+    box.background(Color.rgb(0, 0, 255));
+    box.flush();
+    release();
+    return true;
+  });
+  try {
+    tree.flush();
+    withinFrameBudget(() => renderer.drawSurface(target, [tree]));
+    expect(calls).toBe(3);
+    expect(damageReads).toBeGreaterThan(0);
+  } finally {
+    stop();
+    release();
     mounted.dispose();
     text.dispose();
     surface.dispose();

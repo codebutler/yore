@@ -1,0 +1,47 @@
+sdk/gui/internal/input-routing-scope.test.ts
+  s_f3f0911d7736e9::t_9e554e34230848 69-93
+apps/amp/amp-window.ts
+  s_f3f0911d7736e9::t_9e554e34230848 577,589
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_f3f0911d7736e9::t_9e554e34230848 564
+sdk/gui/widget-kernel.ts
+  s_f3f0911d7736e9::t_9e554e34230848 650-651,737,1840,1842,4270-4274,4276
+docs/wren/SIGNATURES.md
+  s_f3f0911d7736e9::t_9e554e34230848 3898
+sdk/gui/internal/widget-kernel-access.ts
+  s_f3f0911d7736e9::t_9e554e34230848 66
+sdk/gui/internal/input-routing-scope.ts
+  s_f3f0911d7736e9::t_9e554e34230848 95,135-136,142,161,163,244-248,256-257,259,272,293-297,469-475,492
+sdk/system/windows/internal/desktop-window-system.ts
+  s_f3f0911d7736e9::t_9e554e34230848 90,789,1038,1042-1043,1047-1053,1059
+sdk/system/windows/internal/activation.test.ts
+  s_f3f0911d7736e9::t_9e554e34230848 274,297-298
+docs/wren/declarations/gui/toolkit.wren
+  s_f3f0911d7736e9::t_9e554e34230848 3283-3286
+apps/amp/index.ts
+  s_f3f0911d7736e9::t_9e554e34230848 173-190,192,194,883-886
+sdk/gui/internal/widgets/window.ts
+  s_f3f0911d7736e9::t_9e554e34230848 294,527,2018-2021,2115-2116
+apps/amp/amp-window.test.ts
+  s_f3f0911d7736e9::t_9e554e34230848 14,913,915,917,925,927,936-937,965,985,993-995
+sdk/gui/internal/remote-root.ts
+  s_f3f0911d7736e9::t_9e554e34230848 781-784
+apps/amp/help.md
+  s_f3f0911d7736e9::t_9e554e34230848 51-52,56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4dd0df134b8ccedaa415e8b1ed6c5fe1a16f94df",
+  "prompts": {},
+  "sessions": {
+    "s_f3f0911d7736e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18069-6f6a-7020-bb90-321eb598fa5f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

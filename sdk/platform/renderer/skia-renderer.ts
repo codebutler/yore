@@ -4713,7 +4713,9 @@ export class SkiaWidgetRenderer
             background.setBlendMode(kit.BlendMode.Src);
             for (const changedTree of drained) {
               const bounded = damage.get(changedTree);
-              const localRegions = bounded ?? [changedTree.rect(changedTree.scene.rootId)];
+              const localRegions = bounded ?? [
+                changedTree.layout.get(changedTree.scene.rootId).rect,
+              ];
               for (const rect of localRegions) {
                 const margin = bounded ? 4 : 40;
                 const region = {
@@ -4738,13 +4740,14 @@ export class SkiaWidgetRenderer
                   for (const tree of trees) {
                     if (!tree.visible) continue;
                     const bounds = tree.rect(tree.scene.rootId);
-                    const left = tree.left + bounds.left - 40;
-                    const top = tree.top + bounds.top - 40;
+                    // tree.rect() already includes the tree's desktop offset.
+                    const left = bounds.left - 40;
+                    const top = bounds.top - 40;
                     if (
                       left < region.right &&
                       top < region.bottom &&
-                      tree.left + bounds.right + 40 > region.left &&
-                      tree.top + bounds.bottom + 40 > region.top
+                      bounds.right + 40 > region.left &&
+                      bounds.bottom + 40 > region.top
                     )
                       paint(tree, canvas);
                   }

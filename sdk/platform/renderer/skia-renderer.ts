@@ -4442,6 +4442,9 @@ export class SkiaWidgetRenderer
     effects?: SkiaWindowEffects,
   ): boolean {
     const frameStarted = performance.now();
+    const drainTrace = (globalThis as typeof globalThis & { __workerDrainTrace?: unknown[] })
+      .__workerDrainTrace;
+    const forceDrain = globalThis.localStorage?.getItem("yore.apps.frameBudgetOverride") === "1";
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
     installPictureDebug();
@@ -4464,7 +4467,18 @@ export class SkiaWidgetRenderer
     // If the worker finished before observation, use its patch in the one
     // ordinary composition. The end-of-frame read below catches later posts.
     for (const tree of trees)
-      if (current(tree) && tree.visible) drainHeldWindowPatch(tree.scene.rootId);
+      if (current(tree) && tree.visible) {
+        const held = drainTrace ? windowPresentationHeld(tree.scene.rootId) : false;
+        const drained = drainHeldWindowPatch(tree.scene.rootId);
+        if (held)
+          drainTrace?.push({
+            at: performance.now(),
+            phase: "start",
+            treeId: tree.scene.rootId,
+            frameStarted,
+            drained,
+          });
+      }
     for (const tree of trees) if (!current(tree)) return changed(tree, "frame-start patch");
     const budget = windowBudget();
     try {
@@ -4553,8 +4567,41 @@ export class SkiaWidgetRenderer
           const estimate =
             this.#framePatchCosts.get(tree.scene.rootId) ??
             (regional ? Math.max(2, firstComposeMs * 0.4) : firstComposeMs + 3);
-          if (performance.now() - frameStarted + estimate + this.#surfaceFlushCost > 16.7) continue;
-          if (drainHeldWindowPatch(tree.scene.rootId)) drained.push(tree);
+          const at = performance.now();
+          const overBudget = at - frameStarted + estimate + this.#surfaceFlushCost > 16.7;
+          const skipped = overBudget && !forceDrain;
+          const held = drainTrace ? windowPresentationHeld(tree.scene.rootId) : false;
+          if (skipped) {
+            if (held)
+              drainTrace?.push({
+                at,
+                phase: "end",
+                treeId: tree.scene.rootId,
+                frameStarted,
+                firstComposeMs,
+                estimate,
+                surfaceFlushCost: this.#surfaceFlushCost,
+                overBudget,
+                skipped,
+                drained: false,
+              });
+            continue;
+          }
+          const won = drainHeldWindowPatch(tree.scene.rootId);
+          if (won) drained.push(tree);
+          if (held)
+            drainTrace?.push({
+              at,
+              phase: "end",
+              treeId: tree.scene.rootId,
+              frameStarted,
+              firstComposeMs,
+              estimate,
+              surfaceFlushCost: this.#surfaceFlushCost,
+              overBudget,
+              skipped,
+              drained: won,
+            });
         }
       if (drained.length) {
         const patchStarted = performance.now();
@@ -4567,6 +4614,12 @@ export class SkiaWidgetRenderer
           if (!current(tree)) return changed(tree, "frame-end observation");
           const regions = tree.framePatchDamage();
           damage.set(tree, regions);
+          drainTrace?.push({
+            at: performance.now(),
+            phase: "damage",
+            treeId: tree.scene.rootId,
+            regions: regions?.length ?? -1,
+          });
         }
         if (regional) {
           const background = new kit.Paint();
@@ -4575,7 +4628,9 @@ export class SkiaWidgetRenderer
             background.setBlendMode(kit.BlendMode.Src);
             for (const changedTree of drained) {
               const bounded = damage.get(changedTree);
-              const localRegions = bounded ?? [changedTree.rect(changedTree.scene.rootId)];
+              const localRegions = bounded ?? [
+                changedTree.layout.get(changedTree.scene.rootId).rect,
+              ];
               for (const rect of localRegions) {
                 const margin = bounded ? 4 : 40;
                 const region = {
@@ -4600,13 +4655,14 @@ export class SkiaWidgetRenderer
                   for (const tree of trees) {
                     if (!tree.visible) continue;
                     const bounds = tree.rect(tree.scene.rootId);
-                    const left = tree.left + bounds.left - 40;
-                    const top = tree.top + bounds.top - 40;
+                    // tree.rect() already includes the tree's desktop offset.
+                    const left = bounds.left - 40;
+                    const top = bounds.top - 40;
                     if (
                       left < region.right &&
                       top < region.bottom &&
-                      tree.left + bounds.right + 40 > region.left &&
-                      tree.top + bounds.bottom + 40 > region.top
+                      bounds.right + 40 > region.left &&
+                      bounds.bottom + 40 > region.top
                     )
                       paint(tree, canvas);
                   }

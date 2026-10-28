@@ -95,8 +95,8 @@ test("a completed held-window patch is repainted before the same surface present
   }
 });
 
-test("a clipped mailbox repaint matches a full composition with an overlapping root", () => {
-  const surface = kit.MakeSurface(180, 100)!;
+test("offset mailbox damage and full fallback match a full composition with an overlapping root", () => {
+  const surface = kit.MakeSurface(400, 160)!;
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const target = {
@@ -107,10 +107,10 @@ test("a clipped mailbox repaint matches a full composition with an overlapping r
     palette: themePalette("light"),
     environment: {
       metrics: {
-        viewportWidth: 180,
-        viewportHeight: 100,
-        containingWidth: 180,
-        containingHeight: 100,
+        viewportWidth: 400,
+        viewportHeight: 160,
+        containingWidth: 400,
+        containingHeight: 160,
         fontSize: 14,
         characterWidth: 7,
         safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
@@ -126,16 +126,18 @@ test("a clipped mailbox repaint matches a full composition with an overlapping r
     .w(80)
     .h(60)
     .background(Color.rgb(0, 0, 255));
-  const lowerMount = lower.mount(renderer, target);
-  const upperMount = upper.mount(renderer, { ...target, left: 60, top: 20 });
+  // Both roots are offset from the desktop origin. rect(rootId) includes that
+  // offset, while the retained picture's damage rectangles are root-local.
+  const lowerMount = lower.mount(renderer, { ...target, left: 150, top: 30 });
+  const upperMount = upper.mount(renderer, { ...target, left: 200, top: 45 });
   const trees = [renderer.tree(lower.id), renderer.tree(upper.id)];
   const pixels = () => {
     const shot = surface.makeImageSnapshot();
     try {
       return Array.from(
         shot.readPixels(0, 0, {
-          width: 180,
-          height: 100,
+          width: 400,
+          height: 160,
           colorType: kit.ColorType.RGBA_8888,
           alphaType: kit.AlphaType.Unpremul,
           colorSpace: kit.ColorSpace.SRGB,
@@ -161,11 +163,37 @@ test("a clipped mailbox repaint matches a full composition with an overlapping r
       renderer.drawSurface(target, trees);
       expect(drains).toBe(2);
       const clipped = pixels();
+      const changedPixel = (40 * 400 + 160) * 4;
+      expect(clipped[changedPixel]).toBeLessThan(40);
+      expect(clipped[changedPixel + 1]).toBeGreaterThan(240);
       renderer.drawSurface(target, trees);
       expect(clipped).toEqual(pixels());
     } finally {
       stop();
       release();
+    }
+    const fallbackRelease = holdWindowPresentation(lower.id, performance.now() + 100);
+    let fallbackDrains = 0;
+    const stopFallback = ownFrameEndPatchDrain(lower.id, () => {
+      if (++fallbackDrains === 1) return false;
+      lower.background(Color.rgb(0, 0, 255));
+      lower.flush();
+      trees[0]!.invalidate(); // force the full-window fallback damage region
+      fallbackRelease();
+      return true;
+    });
+    try {
+      renderer.drawSurface(target, trees);
+      expect(fallbackDrains).toBe(2);
+      const fallback = pixels();
+      const changedPixel = (40 * 400 + 160) * 4;
+      expect(fallback[changedPixel]).toBeLessThan(40);
+      expect(fallback[changedPixel + 2]).toBeGreaterThan(240);
+      renderer.drawSurface(target, trees);
+      expect(fallback).toEqual(pixels());
+    } finally {
+      stopFallback();
+      fallbackRelease();
     }
   } finally {
     upperMount.dispose();

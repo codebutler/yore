@@ -1,0 +1,41 @@
+sdk/gui/internal/widgets/widget.ts
+  s_b728a7805eb190::t_6829f276c4a253 771-802
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_b728a7805eb190::t_c04879fe79802c 127-147
+docs/wren/SIGNATURES.md
+  s_b728a7805eb190::t_fed80c1d38eba4 3013-3014,3089-3090
+docs/wren/declarations/gui/toolkit.wren
+  s_b728a7805eb190::t_d2d82e80f010d8 497-510,806-814
+sdk/gui/commands.ts
+  s_b728a7805eb190::t_ff2e5f10e3b30d 371
+sdk/gui/internal/press-focus.test.ts
+  s_b728a7805eb190::t_6aac2a450f0782 1,30,50-51,53,55-110,244
+sdk/gui/internal/widgets/button.ts
+  s_b728a7805eb190::t_8e1580951fe6f0 109
+sdk/gui/internal/widgets/slide-object-view.ts
+  s_b728a7805eb190::t_d2c56dd4cf99f1 224
+sdk/gui/internal/widgets/toolbar.ts
+  s_b728a7805eb190::t_194e14a624e0e0 110,135
+sdk/wren/generated/designer/Button.ts
+  s_b728a7805eb190::t_fc78091a41e780 132-141
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_b728a7805eb190::t_ae8d1b38287670 60-67,319-320,322-332
+sdk/wren/generated/gui/toolkit/host.ts
+  s_b728a7805eb190::t_4b674ba5f722f9 135-136,138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d86aeb83a88edf46a371b2e4633c2a79c6d86ea",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

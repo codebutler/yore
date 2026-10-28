@@ -1,7 +1,10 @@
-// Page body view — the toolkit window for ONE page window: the read-only
-// banner, two format toolbars (block/font/size selects + format icon buttons +
-// the color swatch), the editor host, and the yore-statusbar (word/char/
-// reading-time counts, path, collab chip). The editing surface itself —
+// Page body view — the toolkit window for ONE page window: the window's
+// commands (Format, Insert, Edit, File, Share) with their title list, the
+// toolbar slot (block/font/size selects + format commands + the color swatch,
+// all offered to Customize Toolbar…), a second row of paragraph/list/insert
+// buttons in the content, the read-only banner, the editor host, and the
+// yore-statusbar (word/char/reading-time counts, path, collab chip). The
+// editing surface itself —
 // formatting, selection, sanitize, paste, links, embeds, find highlighting —
 // is a retained `RichTextEditor`; its native implementation is created and
 // owned by the renderer. The color swatch is the retained color input.
@@ -15,6 +18,7 @@ import {
   Color,
   ColorPicker,
   Toolbar,
+  ToolbarItem,
   ToolbarSeparator,
   Spacer,
   Select,
@@ -27,34 +31,40 @@ import {
   type RichTextFormatCommand,
   type ShareStatusInfo,
   type Widget,
-  Style,
   Text,
-  Button,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed } from "../../sdk/std/signal.ts";
+import { Command } from "../../sdk/gui/commands.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
-// execCommand buttons: [command, glyph, tooltip]. Split into the two toolbar
-// rows exactly as the classic template had them.
-const FORMAT_CMDS: Array<[RichTextFormatCommand, string, string]> = [
-  ["bold", "bold-solid", "Bold"],
-  ["italic", "italics-solid", "Italic"],
-  ["underline", "underline-solid", "Underline"],
-  ["strikeThrough", "strike-solid", "Strikethrough"],
-  ["subscript", "chevron-down", "Subscript"],
-  ["superscript", "chevron-up", "Superscript"],
+// execCommand commands: [format command, command id, label, glyph, chord].
+// The editor's active-state query drives each toggle's checked state. Bold,
+// Italic and Underline carry their chords (the retained editor has no key
+// binding of its own for them, so the window's command is the one that runs).
+type FormatSpec = [RichTextFormatCommand, string, string, string, string | null];
+const FORMAT_CMDS: FormatSpec[] = [
+  ["bold", "page.bold", "Bold", "bold-solid", "mod+b"],
+  ["italic", "page.italic", "Italic", "italics-solid", "mod+i"],
+  ["underline", "page.underline", "Underline", "underline-solid", "mod+u"],
+  ["strikeThrough", "page.strike", "Strikethrough", "strike-solid", null],
+  ["subscript", "page.subscript", "Subscript", "chevron-down", null],
+  ["superscript", "page.superscript", "Superscript", "chevron-up", null],
 ];
-const PARA_CMDS: Array<[RichTextFormatCommand, string, string]> = [
-  ["justifyLeft", "text-align-left", "Align left"],
-  ["justifyCenter", "text-align-center", "Align center"],
-  ["justifyRight", "text-align-right", "Align right"],
+const PARA_CMDS: FormatSpec[] = [
+  ["justifyLeft", "page.align-left", "Align Left", "text-align-left", null],
+  ["justifyCenter", "page.align-center", "Align Center", "text-align-center", null],
+  ["justifyRight", "page.align-right", "Align Right", "text-align-right", null],
 ];
-const LIST_CMDS: Array<[RichTextFormatCommand, string, string]> = [
-  ["insertUnorderedList", "bulletlist", "Bulleted list"],
-  ["insertOrderedList", "numbered-list", "Numbered list"],
-  ["outdent", "outdent", "Decrease indent"],
-  ["indent", "indent", "Increase indent"],
+const LIST_CMDS: FormatSpec[] = [
+  ["insertUnorderedList", "page.bullet-list", "Bulleted List", "bulletlist", null],
+  ["insertOrderedList", "page.numbered-list", "Numbered List", "numbered-list", null],
+];
+// Indent changes the paragraph but is not a state the caret is "in": a plain
+// command, never a toggle.
+const INDENT_CMDS: FormatSpec[] = [
+  ["outdent", "page.outdent", "Decrease Indent", "outdent", null],
+  ["indent", "page.indent", "Increase Indent", "indent", null],
 ];
 
 const BLOCK_OPTS = [
@@ -99,6 +109,12 @@ export interface PageViewOpts {
   onFancyText: () => void;
   onClipart: () => void;
   onFind: () => void;
+  onReplace: () => void;
+  onPrint: () => void;
+  /** Starts or stops sharing the document. */
+  onShare: () => void;
+  /** Whether this window may start a share (a joining peer's cannot). */
+  canShare: boolean;
   onColor: (color: Color) => void;
   /** Fires as the picker opens, so the driver can save the editor selection
    *  that focus moving into the popover would otherwise collapse. */
@@ -124,12 +140,17 @@ export interface PageViewHandle {
   mountFloat(popover: Widget): void;
   /** Reflect the caret's active execCommand states (bold/italic/…). */
   setActiveCmds(active: ReadonlySet<string>): void;
+  /** Whether the document is being shared (the YoreLink command's label). */
+  setSharing(on: boolean): void;
+  /** Whether the document may be edited. The one place editability is set: it
+   *  makes the editor read-only and disables the commands that change the page
+   *  (Bold, Insert Link…), so every menu and button that shows them follows. */
+  setEditable(on: boolean): void;
   /** Reflect the caret's current block style in the block Select. */
   setBlockStyle(value: string): void;
   setStatus(status: PageStatus): void;
-  /** null hides the read-only banner; a string shows it. (A read-only file's
-   *  editor is set non-editable by the driver, so execCommand from the
-   *  toolbar no-ops — the banner is the cue, no per-control disable needed.) */
+  /** null hides the read-only banner; a string shows it. (The banner is the
+   *  cue; the commands that change the page are disabled by `setEditable`.) */
   setBanner(text: string | null): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
@@ -140,21 +161,82 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
   const activeCmds = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
 
-  // A format/command icon button whose active state tracks queryCommandState.
-  // mousedown→preventDefault keeps the editor's selection alive when the button
-  // is clicked (otherwise the click collapses it before execCommand runs).
-  const cmdButton = ([cmd, glyph, tip]: [RichTextFormatCommand, string, string]) =>
-    new Button()
-      .look("tool")
-      .icon(glyph)
-      .tooltip(tip)
-      .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
-      .bindSelected(computed(() => activeCmds.get().has(cmd)))
-      .selectedStyle(new Style().background(accent(0.22)))
-      .onClick(() => opts.onCmd(cmd));
+  const sharing = signal(false);
+  const editable = signal(true);
 
-  const plainButton = (glyph: string, tip: string, fn: () => void) =>
-    new Button().look("tool").icon(glyph).tooltip(tip).onClick(fn);
+  // ── Commands ────────────────────────────────────────────────────────────
+  // Every former toolbar button and titlebar row is a command: the palette
+  // lists them, the toolbar slot and row 2 show them as buttons. A format
+  // command is a toggle checked from the caret's active execCommand states.
+  const formatCommand = ([cmd, id, label, glyph, chord]: FormatSpec, toggle: boolean) => {
+    const command = new Command(id, label)
+      .icon(glyph)
+      .group("Format")
+      .bindEnabled(editable)
+      .onRun(() => opts.onCmd(cmd));
+    if (toggle) command.bindChecked(computed(() => activeCmds.get().has(cmd)));
+    if (chord) command.shortcut(chord);
+    return command;
+  };
+  const formatCommands = [
+    ...FORMAT_CMDS.map((spec) => formatCommand(spec, true)),
+    ...PARA_CMDS.map((spec) => formatCommand(spec, true)),
+    ...LIST_CMDS.map((spec) => formatCommand(spec, true)),
+    ...INDENT_CMDS.map((spec) => formatCommand(spec, false)),
+  ];
+  const linkCommand = new Command("page.link", "Insert Link…")
+    .icon("link")
+    .group("Insert")
+    .bindEnabled(editable)
+    .onRun(() => opts.onLink());
+  const fancyTextCommand = new Command("page.fancy-text", "Insert FancyText…")
+    .icon("sparkles")
+    .group("Insert")
+    .bindEnabled(editable)
+    .onRun(() => opts.onFancyText());
+  const clipartCommand = new Command("page.clipart", "Insert Clipart…")
+    .icon("image")
+    .group("Insert")
+    .bindEnabled(editable)
+    .onRun(() => opts.onClipart());
+  const findCommand = new Command("page.find", "Find…")
+    .icon("search")
+    .group("Edit")
+    .shortcut("mod+f")
+    .onRun(() => opts.onFind());
+  const replaceCommand = new Command("page.replace", "Replace…")
+    .group("Edit")
+    .shortcut("mod+h")
+    .onRun(() => opts.onReplace());
+  const printCommand = new Command("page.print", "Print…")
+    .icon("printer")
+    .group("File")
+    .shortcut("mod+p")
+    .onRun(() => opts.onPrint());
+  // A joining peer's window has no YoreLink command: it leaves by closing.
+  const shareCommand = opts.canShare
+    ? new Command("page.share", "YoreLink…")
+        .icon("handshake")
+        .group("Share")
+        .onRun(() => opts.onShare())
+    : null;
+  if (shareCommand)
+    effect(() => void shareCommand.label(sharing.get() ? "Stop YoreLink" : "YoreLink…"));
+  for (const command of [
+    ...formatCommands,
+    linkCommand,
+    fancyTextCommand,
+    clipartCommand,
+    findCommand,
+    replaceCommand,
+    printCommand,
+    ...(shareCommand ? [shareCommand] : []),
+  ])
+    cx.window.addCommand(command);
+  // The rows the titlebar menu appended, in the order it showed them.
+  cx.window.titleCommands(
+    shareCommand ? ["page.print", "separator", "page.share"] : ["page.print"],
+  );
 
   const blockSel = new Select(BLOCK_OPTS).value("P").onChange((v) => opts.onBlockStyle(v));
   const fontSel = new Select(FONT_OPTS)
@@ -176,30 +258,47 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
       if (change.phase === "commit") opts.onColor(change.value);
     });
 
-  const toolbar1 = new Toolbar()
-    .flexWrap("wrap")
-    .child(blockSel)
-    .child(fontSel)
-    .child(sizeSel)
-    .child(new ToolbarSeparator())
-    .children(FORMAT_CMDS.map(cmdButton))
-    .child(new ToolbarSeparator())
-    .child(colorInput);
+  // The slot: the selects and the swatch are toolbar items (widgets, not
+  // commands); the rest of the first row is the Format commands.
+  const win = cx.window;
+  win
+    .addToolbarItem(new ToolbarItem("page.block-style", "Block Style").content(blockSel))
+    .addToolbarItem(new ToolbarItem("page.font", "Font").content(fontSel))
+    .addToolbarItem(new ToolbarItem("page.font-size", "Font Size").content(sizeSel))
+    .addToolbarItem(new ToolbarItem("page.color", "Color").content(colorInput));
+  win.toolbar(
+    [
+      "page.block-style",
+      "page.font",
+      "page.font-size",
+      "separator",
+      "page.bold",
+      "page.italic",
+      "page.underline",
+      "page.strike",
+      "page.subscript",
+      "page.superscript",
+      "separator",
+      "page.color",
+    ],
+    { id: "main" },
+  );
 
+  // Row 2 stays in the content: paragraph, lists and indent, insert, find.
+  // Undo/Redo, History and Print are not buttons (gui-apps.md's toolbar rule):
+  // they live in the title palette and on their keys.
+  const button = (id: string) => win.command(id)!.toolButton();
   const toolbar2 = new Toolbar()
     .flexWrap("wrap")
-    .children(PARA_CMDS.map(cmdButton))
+    .children(PARA_CMDS.map(([, id]) => button(id)))
     .child(new ToolbarSeparator())
-    .children(LIST_CMDS.map(cmdButton))
+    .children([...LIST_CMDS, ...INDENT_CMDS].map(([, id]) => button(id)))
     .child(new ToolbarSeparator())
-    .child(plainButton("link", "Insert / edit link", () => opts.onLink()))
-    .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
-    .child(plainButton("image", "Insert Clipart", () => opts.onClipart()))
-    // Undo/Redo, History and Print are not toolbar buttons (gui-apps.md's
-    // toolbar rule): they live in the titlebar document menu and on
-    // Ctrl/⌘+Z / Ctrl/⌘+Y / Ctrl/⌘+P.
+    .child(button("page.link"))
+    .child(button("page.fancy-text"))
+    .child(button("page.clipart"))
     .child(new Spacer())
-    .child(plainButton("search", "Find & replace (Ctrl/⌘+F)", () => opts.onFind()));
+    .child(button("page.find"));
 
   const banner = new Text()
     .statusRegion()
@@ -241,7 +340,7 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .fill()
     .background(bgWindow())
     .foreground(fg())
-    .children([toolbar1, toolbar2, banner, editorHost, statusbar]);
+    .children([toolbar2, banner, editorHost, statusbar]);
 
   return {
     root,
@@ -250,6 +349,11 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     mountFind: (panel) => findSlot.child(panel),
     mountFloat: (popover) => floatLayer.child(popover),
     setActiveCmds: (active) => activeCmds.set(active),
+    setSharing: (on) => sharing.set(on),
+    setEditable: (on) => {
+      editor.setEditable(on);
+      editable.set(on);
+    },
     setBlockStyle: (value) => blockSel.value(value),
     setStatus: (status) => {
       statusWords.text(status.words + (status.words === 1 ? " word" : " words"));

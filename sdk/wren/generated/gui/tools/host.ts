@@ -304,7 +304,20 @@ export const membersWindowFramePreview = (
     methods: {
       ...base.methods,
       look: (a, _c) => {
-        o.look(((r) => ({ ...compact(r) }))(a.look));
+        o.look(
+          ((r) => ({
+            ...compact(r),
+            toolbar:
+              r?.toolbar == null
+                ? undefined
+                : ((r) => ({
+                    ...compact(r),
+                    entries: r.entries.map((x) =>
+                      ((r) => ({ ...compact(r), icon: r?.icon == null ? null : r.icon }))(x),
+                    ),
+                  }))(r.toolbar),
+          }))(a.look),
+        );
       },
       clientSize: (a, _c) => {
         o.clientSize(compact(a.size));
@@ -350,8 +363,8 @@ export const membersWindowFramePreview = (
           });
         });
       },
-      TitlePress: (fire) => {
-        o.onTitlePress((p0) => {
+      ToolbarPress: (fire) => {
+        o.onToolbarPress((p0) => {
           fire({
             e: {
               type: p0.type,
@@ -946,9 +959,36 @@ function out_WindowFrameInsets(v: unknown): unknown {
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Tools, {
-    windowFrameFlags: (a, _c) => M.windowFrameFlags(((r) => ({ ...compact(r) }))(a.look)),
+    windowFrameFlags: (a, _c) =>
+      M.windowFrameFlags(
+        ((r) => ({
+          ...compact(r),
+          toolbar:
+            r?.toolbar == null
+              ? undefined
+              : ((r) => ({
+                  ...compact(r),
+                  entries: r.entries.map((x) =>
+                    ((r) => ({ ...compact(r), icon: r?.icon == null ? null : r.icon }))(x),
+                  ),
+                }))(r.toolbar),
+        }))(a.look),
+      ),
     windowFrameInsets: (a, _c) => {
-      const r = M.windowFrameInsets(((r) => ({ ...compact(r) }))(a.look));
+      const r = M.windowFrameInsets(
+        ((r) => ({
+          ...compact(r),
+          toolbar:
+            r?.toolbar == null
+              ? undefined
+              : ((r) => ({
+                  ...compact(r),
+                  entries: r.entries.map((x) =>
+                    ((r) => ({ ...compact(r), icon: r?.icon == null ? null : r.icon }))(x),
+                  ),
+                }))(r.toolbar),
+        }))(a.look),
+      );
       return (r == null ? r : out_WindowFrameInsets(r)) as never;
     },
     closePanel: (a, _c) => {

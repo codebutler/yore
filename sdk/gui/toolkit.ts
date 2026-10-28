@@ -45,10 +45,18 @@ export type { Signal, ReadSignal } from "../std/signal.ts";
 // The Bars, Status, Lists and Content groups, and the authoring tools, are
 // Wren modules of their own.
 export * from "./bars.ts";
+export { Command, type CommandRunEvent, type ToolButtonLook } from "./commands.ts";
+export {
+  ToolbarItem,
+  type ToolbarEntry,
+  type ToolbarLabels,
+  type WindowToolbarOptions,
+} from "./toolbar-item.ts";
 export * from "./status.ts";
 export * from "./lists.ts";
 export * from "./content.ts";
 export * from "./tools.ts";
+export * from "./palette.ts";
 export * from "./pictures.ts";
 export * from "./mesh.ts";
 export * from "./vector.ts";
@@ -60,7 +68,7 @@ export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { Frame, type FrameLook } from "./internal/widgets/frame.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { each } from "./each.ts";
-export { Widget } from "./internal/widgets/widget.ts";
+export { Widget, type EditOperation } from "./internal/widgets/widget.ts";
 export { Sizing, effectiveMode } from "./sizing.ts";
 export type { AxisSizing, AxisBounds, SizingMode, WidgetSizing } from "./sizing.ts";
 export { Surface, type SurfaceOptions } from "./internal/widgets/surface.ts";
@@ -105,6 +113,7 @@ export { TableRow } from "./internal/widgets/table-row.ts";
 export { TextArea } from "./internal/widgets/text-area.ts";
 export {
   Window,
+  type CommandPaletteOpenOptions,
   type PageSetup,
   type WindowContextSample,
   type WindowGeometry,
@@ -149,14 +158,7 @@ export {
   type ListboxOptions,
   type ListboxRowSample,
 } from "./internal/widgets/listbox.ts";
-export {
-  QuickOpen,
-  openQuickOpen,
-  type QuickOpenPick,
-  type QuickOpenItem,
-  type QuickOpenMode,
-  type QuickOpenOptions,
-} from "./internal/widgets/quick-open.ts";
+export { openQuickOpen } from "./internal/widgets/quick-open.ts";
 export { fuzzyFilter, fuzzyMatch, type FuzzyMatch } from "../std/fuzzy.ts";
 export { Popover, openPopover, type PopoverOptions } from "./internal/widgets/popover.ts";
 export {

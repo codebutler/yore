@@ -1,8 +1,10 @@
-// Page's Print… on the native Skia desktop: the titlebar menu's row prints
-// the document through the host's print seam (`SkiaTarget.printDocument`),
-// which hands a PDF of its pages to the macOS print panel. With no one to
-// answer a panel, the harness saves the job to a file instead
-// (`printDestination`); the job is the same NSPrintOperation the panel runs.
+// Page's Print… on the native Skia desktop: the title palette's Print… row
+// (a click on the document title opens the palette, whose curated list
+// carries `page.print`) prints the document through the host's print seam
+// (`SkiaTarget.printDocument`), which hands a PDF of its pages to the macOS
+// print panel. With no one to answer a panel, the harness saves the job to a
+// file instead (`printDestination`); the job is the same NSPrintOperation the
+// panel runs.
 import { expect, test } from "bun:test";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -49,7 +51,7 @@ gpu(
       const title = find((content) => content.windowTitleLabel !== undefined);
       if (!title?.rect) throw new Error("No document title");
       await click(title.rect);
-      await until("the document menu", () => !!find((content) => content.text === "Print…"));
+      await until("the title palette", () => !!find((content) => content.text === "Print…"));
       await capture(shots, "page-print-menu");
       const row = find((content) => content.text === "Print…");
       if (!row?.rect) throw new Error("No Print… row");

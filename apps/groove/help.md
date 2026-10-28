@@ -6,7 +6,7 @@ chords, and long arrangements. It opens every MIDI currently shipped with Amp.
 ## Open a song
 
 Choose **Library…** to browse `/Home/Music`, or choose **Open With → Groove**
-on a MIDI file. Each song gets its own window. **New** in the title menu
+on a MIDI file. Each song gets its own window. **New** in the title palette
 creates a piano and drum document; an existing Groove beat is carried into
 the drum track of new documents.
 
@@ -50,8 +50,8 @@ the piano roll edits notes.
 ## Save and export
 
 Edits save automatically to the open file. A draft can be named and moved
-into Documents with **Save…** in its title menu. Closing an edited draft
-asks before discarding it. The title menu also provides Undo, Redo, History,
+into Documents with **Save…** in its title palette. Closing an edited draft
+asks before discarding it. The title palette also provides Undo, Redo, History,
 Revert, and **Export to MIDI…** for a standard `.mid` copy that Amp and other
 MIDI software can play.
 

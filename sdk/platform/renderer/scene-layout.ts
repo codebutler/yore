@@ -842,7 +842,10 @@ export class SceneLayout implements LaidOutScene {
             placed.deps.frameBody === frameBodies.has(id) &&
             Object.is(placed.deps.imageWidth, imageSize?.width) &&
             Object.is(placed.deps.imageHeight, imageSize?.height) &&
-            sameChildState(scene, node.children, placed.deps)
+            sameChildState(scene, node.children, placed.deps) &&
+            (placed.deps.hugsThrough === undefined ||
+              (node.parent !== null &&
+                placed.deps.hugsThrough === this.#hugsThrough(scene, styles, id, node.parent)))
           ) {
             if (placed.inlineContext) inlineContexts.add(id);
             if (placed.hidden) hiddenSubtree.add(id);
@@ -868,6 +871,8 @@ export class SceneLayout implements LaidOutScene {
             return;
           }
           this.#styled++;
+          // Set when the content-basis rule below hugs through containers.
+          let hugsThrough: boolean | undefined;
           const placedDeps: PlacedStyleDeps | null = remembers
             ? {
                 layout: resolved.layout,
@@ -1183,15 +1188,23 @@ export class SceneLayout implements LaidOutScene {
           // label) and no free space beyond the content, the result is CSS's.
           // Two or more growing items differ: CSS sizes the row so each gets
           // its share of the largest content, not the sum of their contents.
+          // So a row that only hugs through its containers (a menu row,
+          // stretched across a column as wide as its widest row) does this
+          // for its only growing item; with two, the row's width comes from
+          // elsewhere and the zero bases split it equally, as in CSS.
+          // Hugging through containers reads past the grandparent and the
+          // row's other children, which the remembered placement does not
+          // compare: its answer is kept as an input of its own (`hugsThrough`).
           if (
             node.parent !== null &&
             parentStyle?.layout.mode === "row" &&
             (resolved.layout.grow ?? 0) > 0 &&
             resolved.layout.basis?.unit === "px" &&
-            resolved.layout.basis.value === 0 &&
-            this.#hugsWidth(scene, styles, node.parent)
+            resolved.layout.basis.value === 0
           ) {
-            resolved.layout = { ...resolved.layout, basis: { unit: "auto" } };
+            let hugs = this.#hugsWidth(scene, styles, node.parent, false);
+            if (!hugs) hugs = hugsThrough = this.#hugsThrough(scene, styles, id, node.parent);
+            if (hugs) resolved.layout = { ...resolved.layout, basis: { unit: "auto" } };
           }
           let intrinsicMinimum: number | undefined;
           if (
@@ -1401,7 +1414,7 @@ export class SceneLayout implements LaidOutScene {
             }
             styles.set(id, kept);
             this.#placedStyles.set(id, {
-              deps: placedDeps,
+              deps: hugsThrough === undefined ? placedDeps : { ...placedDeps, hugsThrough },
               item: kept,
               inlineContext: inlineContexts.has(id),
               hidden: hiddenSubtree.has(id),
@@ -2188,26 +2201,53 @@ export class SceneLayout implements LaidOutScene {
     return geometry.height;
   }
 
-  /** Whether a box's width is its content's (fit-content), as an auto-width
-   * item that does not grow in a row, or is not stretched in a column. */
+  /** Whether a box's width is its content's (fit-content): an auto-width
+   * item that does not grow in a row, or is not stretched in a column, or
+   * one that grows, stretches or fills a block inside a box whose width is
+   * its content's. A menu's row is stretched across its column, and the
+   * column is as wide as its widest row's content, so the row hugs too
+   * (Skia wrapped every menu label that was wider than the 120px minimum).
+   * Without `throughContainers`, only a box that hugs by itself counts. */
   #hugsWidth(
     scene: RetainedScene,
     styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
     id: WidgetId,
+    throughContainers: boolean,
   ): boolean {
     const layout = styles.get(id)?.layout;
     if (!layout || (layout.width !== undefined && layout.width.unit !== "auto")) return false;
     if (layout.position === "absolute" || layout.position === "fixed")
       return layout.left === undefined || layout.right === undefined;
     const parent = scene.get(id).parent;
-    const outer = parent === null ? undefined : styles.get(parent)?.layout;
-    if (outer?.mode === "row") return (layout.grow ?? 0) <= 0;
+    if (parent === null) return false;
+    const outer = styles.get(parent)?.layout;
+    const outward = () => throughContainers && this.#hugsWidth(scene, styles, parent, true);
+    if (outer?.mode === "row") return (layout.grow ?? 0) <= 0 || outward();
     if (outer?.mode === "column") {
       const align =
         layout.alignSelf && layout.alignSelf !== "auto" ? layout.alignSelf : outer.align;
-      return (align ?? "stretch") !== "stretch";
+      return (align ?? "stretch") !== "stretch" || outward();
     }
+    if (outer && (outer.mode === undefined || outer.mode === "block")) return outward();
     return false;
+  }
+
+  /** Whether `row` hugs its content through its containers and `id` is
+   *  its only growing child (the content-basis rule's second case). */
+  #hugsThrough(
+    scene: RetainedScene,
+    styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
+    id: WidgetId,
+    row: WidgetId,
+  ): boolean {
+    return this.#onlyGrower(scene, id, row) && this.#hugsWidth(scene, styles, row, true);
+  }
+
+  /** Whether `id` is the only child of `row` that grows. */
+  #onlyGrower(scene: RetainedScene, id: WidgetId, row: WidgetId): boolean {
+    return scene
+      .get(row)
+      .children.every((child) => child === id || (scene.get(child).state.layout.grow ?? 0) <= 0);
   }
 
   /**
@@ -2625,6 +2665,10 @@ interface PlacedStyleDeps {
   readonly parentPaint: unknown;
   /** `#hugsWidth` reads the grandparent's layout. */
   readonly grandparentLayout: unknown;
+  /** What the content-basis rule found hugging through containers, which
+   *  reads further ancestors and the row's other children; absent when it
+   *  did not look that far. Checked again before the placement is reused. */
+  readonly hugsThrough?: boolean;
   readonly withinInline: boolean;
   readonly parentInline: boolean;
   readonly parentHidden: boolean;

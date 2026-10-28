@@ -305,7 +305,7 @@ forms:
           Click: localClick
         props:
           text: Local Game
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "net/yorelink" for YoreLink, Session, SharedMap, SharedMapChange, SessionMembersChangeEvent, SessionStatus, SessionMember

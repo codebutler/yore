@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { toolLabel, toolStepLabel, pathLabel, TOOLS, SIZES, TOOL_KEYS } from "./brush-model.ts";
+import { toolLabel, toolStepLabel, pathLabel, TOOLS, SIZES } from "./brush-model.ts";
 
 test("toolLabel maps known tools and falls back", () => {
   expect(toolLabel("pencil")).toBe("Pencil");
@@ -16,10 +16,10 @@ test("pathLabel strips folder + extension", () => {
 
 test("catalogs are internally consistent", () => {
   expect(TOOLS).toHaveLength(8);
-  // Every single-key shortcut points at a real tool.
-  for (const id of Object.values(TOOL_KEYS)) {
-    expect(TOOLS.some((t) => t.id === id)).toBe(true);
-  }
+  // Every tool has its own single-letter shortcut.
+  const keys = TOOLS.map((t) => t.shortcut.toLowerCase());
+  expect(new Set(keys).size).toBe(TOOLS.length);
+  for (const key of keys) expect(key).toMatch(/^[a-z]$/);
   // Sizes ascend.
   const sizes = SIZES.map((s) => s.size);
   expect(sizes).toEqual([...sizes].sort((a, b) => a - b));

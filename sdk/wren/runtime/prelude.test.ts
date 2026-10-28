@@ -8,6 +8,7 @@ import {
   closeFormSource,
   eventObjects,
   eventSource,
+  formObjects,
   eventTuple,
   preludeSource,
   formBasesSource,
@@ -16,6 +17,8 @@ import {
   type ObjectRef,
 } from "./prelude.ts";
 import { addControl, setCode } from "./form-model.ts";
+import { addCommand, addPopup } from "./command-model.ts";
+import { blankForm } from "./form-model.ts";
 import {
   addForm,
   blankProject,
@@ -141,7 +144,7 @@ describe("prelude source", () => {
     const objects = eventObjects(BUILTIN_CONTROLS, {
       form: { handlers: { Load: "loaded" } },
       controls: [{ ...CONTROLS[0]!, handlers: { Click: "go" } }, ...CONTROLS.slice(1)],
-      menus: [],
+      commands: [],
     });
     expect(objects[0]!.own).toBe(true);
     expect(objects[0]!.events.slice(0, 2)).toEqual(["Load", "Unload"]);
@@ -154,6 +157,33 @@ describe("prelude source", () => {
     expect(objects[2]!.wired).toEqual({});
     expect(objects[2]!.events).toContain("Input");
     expect(objects[2]!.events).not.toContain("Change");
+  });
+});
+
+describe("commands and popups on a form", () => {
+  const form = () => {
+    const { doc } = addCommand(blankForm(), { parent: null, index: 0, id: "k_1", text: "Save" });
+    return addPopup(
+      { ...doc, commands: doc.commands.map((c) => ({ ...c, handler: "saveRun" })) },
+      { id: "p_1", name: "context" },
+    ).doc;
+  };
+
+  test("a command's only event is Run, typed CommandRunEvent; a popup has none", () => {
+    const doc = form();
+    const objects = eventObjects(BUILTIN_CONTROLS, doc);
+    const save = objects.find((o) => o.name === "save")!;
+    expect(save.events).toEqual(["Run"]);
+    expect(save.wired).toEqual({ Run: "saveRun" });
+    expect(save.samples).toEqual({ Run: "CommandRunEvent" });
+    expect(objects.some((o) => o.name === "context")).toBe(false);
+  });
+
+  test("each is a getter of its form: the commands, then the popups", () => {
+    expect(formObjects(form())).toEqual([
+      { id: "k_1", name: "save" },
+      { id: "p_1", name: "context" },
+    ]);
   });
 });
 

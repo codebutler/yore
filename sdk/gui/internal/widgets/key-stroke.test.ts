@@ -48,6 +48,7 @@ test("onKeyStroke and onFocusChange report a descendant's keys and focus as valu
     repeat: false,
     composing: false,
     inText: false,
+    inLocalControl: false,
     shift: true,
     ctrl: false,
     alt: true,

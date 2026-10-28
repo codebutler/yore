@@ -18,7 +18,7 @@ forms:
       width: 320
       height: 140
     controls: []
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form
       class Try is Form {}

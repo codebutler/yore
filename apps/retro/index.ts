@@ -1,7 +1,8 @@
 // Retro — multi-system console emulator (NES / SNES / GB / GBA / Genesis / SMS /
 // Game Gear) on the sdk/gui toolkit. DOM-free lifecycle (the no-DOM gate):
-// windowing goes through toolkitApp, the menubar (File / Emulation / Help) +
-// statusbar are widgets (view.ts), and the game stage — the launch view, the
+// windowing goes through toolkitApp, the commands (Games, Open ROM…, Pause, …
+// and About in the title list), the toolbar slot and the statusbar are
+// declared in view.ts, and the game stage — the launch view, the
 // retained EmulatorJS frame (whose player document is renderer-owned), and the postMessage
 // bridge — is composed in retro-window.ts. The emulation engine is vendored
 // EmulatorJS.

@@ -141,6 +141,73 @@ System.print(runs)
   ).toBe("Ada Lovelace\nGrace Hopper\necho 0\necho 20\n2\n");
 });
 
+test("binding a property again replaces the earlier binding, per object and property", async () => {
+  expect(
+    await run(`
+class Thing {
+  construct new(id) { _id = id }
+  id_ { _id }
+}
+var one = Thing.new("one")
+var two = Thing.new("two")
+var first = Signal.new(1)
+var second = Signal.new(2)
+var log = []
+Signal.bind_(one, "enabled", first) {|v| log.add("one.enabled=%(v)") }
+Signal.bind_(one, "checked", first) {|v| log.add("one.checked=%(v)") }
+Signal.bind_(two, "enabled", first) {|v| log.add("two.enabled=%(v)") }
+Signal.bind_(one, "enabled", second) {|v| log.add("one.enabled=%(v)") }
+log.clear()
+// The replaced source no longer reaches one.enabled; the others still follow it.
+first.set(10)
+System.print(log)
+log.clear()
+second.set(20)
+System.print(log)
+`),
+  ).toBe("[one.checked=10, two.enabled=10]\n[one.enabled=20]\n");
+});
+
+test("a bind is released with the scope that made it", async () => {
+  expect(
+    await run(`
+class Thing {
+  construct new(id) { _id = id }
+  id_ { _id }
+}
+var source = Signal.new(1)
+var log = []
+var thing = Thing.new("t")
+var dispose = Signal.root {|stop|
+  Signal.bind_(thing, "enabled", source) {|v| log.add(v) }
+  return stop
+}
+System.print(Signal.bindCount_)
+source.set(2)
+dispose.call()
+System.print(Signal.bindCount_)
+source.set(3)
+System.print(log)
+// A bind that a later bind replaced is not removed by the older scope ending.
+var older = Signal.root {|stop|
+  Signal.bind_(thing, "enabled", source) {|v| log.add("older %(v)") }
+  return stop
+}
+var newer = Signal.root {|stop|
+  Signal.bind_(thing, "enabled", source) {|v| log.add("newer %(v)") }
+  return stop
+}
+older.call()
+System.print(Signal.bindCount_)
+log.clear()
+source.set(4)
+System.print(log)
+newer.call()
+System.print(Signal.bindCount_)
+`),
+  ).toBe("1\n0\n[1, 2]\n1\n[newer 4]\n0\n");
+});
+
 test("a formula may not change a cell; a formula that reaches itself is a CycleError", async () => {
   vm = await createTestVM({ stdlib: true });
   await vm.interpret(`import "std/signal" for Signal

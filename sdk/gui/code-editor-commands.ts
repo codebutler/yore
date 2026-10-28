@@ -2,10 +2,15 @@
 // All or Next Bookmark is called, its glyph, and what it does to a
 // `CodeEditor`. Wrench's Code tab and Scribe put them on a toolbar and in a
 // right-click menu, each in its own button face; the definitions live here so
-// the two cannot drift. Pure data over the toolkit widget — no DOM.
+// the two cannot drift. Find…, Find Next and Find Previous are window
+// commands (`registerFindCommands`). Pure data over the toolkit widget — no
+// DOM.
 
-import type { CodeEditor } from "./toolkit.ts";
-import { Menu } from "./internal/menu-tree.ts";
+import { computed, root, signal, untrack, type Signal } from "../std/signal.ts";
+import { Command } from "./commands.ts";
+import type { CodeEditor, Window } from "./toolkit.ts";
+import type { Menu } from "./internal/menu-tree.ts";
+import { trackFocusOrder, windowCommandSet } from "./internal/window-targets.ts";
 
 export interface CodeEditorCommand {
   readonly icon: string;
@@ -31,15 +36,55 @@ export function bookmarkCommands(editor: CodeEditor): CodeEditorCommand[] {
   ];
 }
 
-/** Find… / Find Next / Find Previous items for a titlebar menu, made
- *  fresh. The editor binds the same keys itself while it has focus. */
-export function findMenuItems(editor: () => CodeEditor | undefined): Menu[] {
-  return [
-    new Menu("Find…")
-      .icon("search")
-      .shortcutHint("Ctrl+F")
-      .onClick(() => void editor()?.openSearch()),
-    new Menu("Find Next").shortcutHint("F3").onClick(() => void editor()?.findNext()),
-    new Menu("Find Previous").shortcutHint("Shift+F3").onClick(() => void editor()?.findPrevious()),
-  ];
+/** A window's find commands and the editors they act on. */
+interface WindowFind {
+  /** The registered editors, the one that last had the focus first. */
+  readonly editors: Signal<readonly CodeEditor[]>;
+  readonly commands: readonly Command[];
+}
+
+const windowFinds = new WeakMap<Window, WindowFind>();
+
+/**
+ * Gives `window` the find commands — Find… (⌘/Ctrl+F), Find Next (F3) and
+ * Find Previous (Shift+F3), in group "Edit" — acting on `editor`. A window
+ * with several editors gets one set, acting on the editor that last had the
+ * focus. Call it while the view is built; a hot rebuild calls it again.
+ */
+export function registerFindCommands(window: Window, editor: CodeEditor): void {
+  const find = windowCommandSet(windowFinds, window, () => {
+    const editors = signal<readonly CodeEditor[]>([]);
+    const current = (): CodeEditor | undefined => untrack(() => editors.get())[0];
+    // They outlive a view's generation (the next one adds them back), so the
+    // window owns their bindings.
+    const commands = root((dispose) => {
+      window.own(dispose);
+      const any = computed(() => editors.get().length > 0);
+      const command = (id: string, label: string, chord: string, run: (e: CodeEditor) => void) =>
+        new Command(id, label)
+          .group("Edit")
+          .shortcut(chord)
+          .bindEnabled(any)
+          .onRun(() => {
+            const target = current();
+            if (target) run(target);
+          });
+      return [
+        command("find.find", "Find…", "mod+f", (e) => void e.openSearch()).icon("search"),
+        command("find.next", "Find Next", "F3", (e) => void e.findNext()),
+        command("find.previous", "Find Previous", "shift+F3", (e) => void e.findPrevious()),
+      ];
+    });
+    return { editors, commands };
+  });
+  trackFocusOrder(find.editors, editor, editor);
+}
+
+/** The find commands' menu rows (Find…, Find Next, Find Previous), made
+ *  fresh; empty when the window has no find commands (`registerFindCommands`). */
+export function findMenuItems(window: Window): Menu[] {
+  return ["find.find", "find.next", "find.previous"].flatMap((id) => {
+    const command = window.command(id);
+    return command ? [command.menuItem()] : [];
+  });
 }

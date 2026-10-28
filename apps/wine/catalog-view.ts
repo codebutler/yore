@@ -3,8 +3,6 @@
 
 import {
   Box,
-  Toolbar,
-  Spacer,
   IconGrid,
   Image,
   Menu,
@@ -14,9 +12,10 @@ import {
   Progress,
   windowColor as bgWindow,
   Text,
-  Button,
+  ToolbarItem,
   foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { liveMenu } from "../../sdk/gui/menu.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -80,57 +79,48 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     () => filtered.get().find((r) => r.demo.id === selectedId.get()) ?? null,
   );
 
-  const openBtn = new Button()
-    .look("tool")
+  // Open, Run and Remove are the catalog's own commands. Run and Remove name
+  // the selected program, so their labels follow the selection.
+  const openCommand = new Command("wine.open", "Open Windows Program…")
     .icon("folder")
-    .iconSize(18)
-    .w(28)
-    .h(28)
-    .tooltip("Open Windows program…")
-    .ariaLabel("Open Windows program…")
-    .onClick(opts.onOpen);
-  const runBtn = new Button()
-    .look("tool")
+    .group("Program")
+    .shortcut("mod+o")
+    .onRun(() => opts.onOpen());
+  const runCommand = new Command("wine.run", "Run Program")
     .icon("play")
-    .iconSize(18)
-    .w(28)
-    .h(28)
+    .group("Program")
     .bindEnabled(computed(() => selectedRow.get() !== null))
-    .onClick(() => {
+    .onRun(() => {
       const r = selectedRow.get();
       if (r) opts.onRun(r.demo);
     });
-  const removeBtn = new Button()
-    .look("tool")
+  const removeCommand = new Command("wine.remove", "Remove Program")
     .icon("trash")
-    .iconSize(18)
-    .w(28)
-    .h(28)
+    .group("Program")
     .bindEnabled(computed(() => selectedRow.get()?.installed === true))
-    .onClick(() => {
+    .onRun(() => {
       const r = selectedRow.get();
       if (r?.installed) opts.onRemove(r.demo);
     });
   effect(() => {
     const row = selectedRow.get();
-    runBtn.tooltip(row ? `Run ${row.demo.label}` : "Run program").ariaLabel("Run program");
-    removeBtn
-      .tooltip(row ? `Remove ${row.demo.label} (move to Trash)` : "Remove program")
-      .ariaLabel("Remove program");
+    runCommand.label(row ? `Run ${row.demo.label}` : "Run Program");
+    removeCommand
+      .label(row ? `Remove ${row.demo.label}` : "Remove Program")
+      .tooltip(row ? `Remove ${row.demo.label} (move to Trash)` : "Remove program");
   });
 
   const categories = [
     { value: "", label: "All categories" },
     ...opts.groups.map((g) => ({ value: g, label: g })),
   ];
-  const categoryBtn = new Button()
-    .look("tool")
+  // The category filter is a submenu of radio rows; the command reads as
+  // checked while a category (not "All categories") is chosen.
+  const categoryCommand = new Command("wine.category", "Category")
     .icon("filter")
-    .iconSize(18)
-    .w(28)
-    .h(28)
-    .noMenuCaret()
-    .menu(
+    .group("View")
+    .bindChecked(computed(() => group.get() !== ""))
+    .submenu(
       liveMenu("", () =>
         categories.map((category) =>
           new Menu(category.label)
@@ -139,13 +129,15 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
             .onClick(() => group.set(category.value)),
         ),
       ),
-    )
-    .bindPressed(computed(() => group.get() !== ""));
+    );
   effect(() => {
     const label =
       categories.find((category) => category.value === group.get())?.label ?? "All categories";
-    categoryBtn.tooltip(`Category: ${label}`).ariaLabel(`Category: ${label}`);
+    categoryCommand.tooltip(`Category: ${label}`);
   });
+  for (const command of [openCommand, runCommand, removeCommand, categoryCommand])
+    window.addCommand(command);
+  window.titleCommands([]);
 
   const search = new SearchField({ placeholder: "Search programs…" })
     .bindValue(query)
@@ -166,15 +158,20 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     .bindValue(viewMode)
     .onChange((value) => viewMode.set(value));
 
-  const toolbar = new Toolbar()
-    .items("stretch")
-    .child(openBtn)
-    .child(runBtn)
-    .child(removeBtn)
-    .child(new Spacer())
-    .child(categoryBtn)
-    .child(search)
-    .child(viewToggle);
+  window.addToolbarItem(new ToolbarItem("wine.search", "Search").icon("search").content(search));
+  window.addToolbarItem(new ToolbarItem("wine.view", "View").icon("grid-2x2").content(viewToggle));
+  window.toolbar(
+    [
+      "wine.open",
+      "wine.run",
+      "wine.remove",
+      "flexible-space",
+      "wine.category",
+      "wine.search",
+      "wine.view",
+    ],
+    { id: "main" },
+  );
 
   const byId = new Map<string, DemoRow>();
   const table = new DataTable()
@@ -280,7 +277,6 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     .fill()
     .minH(0)
     .background(bgWindow())
-    .child(toolbar)
     .child(activity)
     .child(new Box().flexCol().grow().minH(0).child(table).child(grid));
 

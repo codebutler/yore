@@ -1,5 +1,5 @@
 // Disk Usage view — Baobab-style analyzer window on the sdk/gui toolkit:
-// a toolbar (scan-root select + rescan), a SplitView with the folder
+// a toolbar slot (scan-root select + the Rescan command), a SplitView with the folder
 // tree-table on the left and the sunburst Canvas on the right, and a
 // statusbar narrating scans/hover. All data logic lives in store.ts /
 // usage-model.ts; this file only wires widgets to signals.
@@ -8,8 +8,6 @@ import {
   Box,
   Icon,
   Select,
-  Spacer,
-  Toolbar,
   SplitView,
   DataTable,
   StatusBar,
@@ -19,8 +17,9 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   Text,
-  Button,
+  ToolbarItem,
 } from "../../sdk/gui/toolkit.ts";
+import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -102,8 +101,6 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     hoverText.set(null);
     void scan(scanRoot.get());
   }
-  cx.action("rescan", rescan);
-  cx.bindKeys({ "mod+r": "rescan", f5: "rescan" });
 
   function toggleExpand(path: string): void {
     const next = new Set(expanded.get());
@@ -129,13 +126,14 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       scanRoot.set(v);
       rescan();
     });
-  const rescanBtn = new Button()
-    .look("tool")
-    .child(new Icon("reload"))
-    .tooltip("Rescan (Ctrl/⌘+R)")
-    .ariaLabel("Rescan")
-    .bindEnabled(computed(() => !scanning.get()))
-    .onClick(cx.listener(() => cx.dispatch("rescan")));
+  // Keep both chords claimed during a scan; starting another scan supersedes it.
+  const rescanCommand = new Command("usage.rescan", "Rescan")
+    .icon("reload")
+    .group("Scan")
+    .shortcut("mod+r", "f5")
+    .onRun(rescan);
+  cx.window.addCommand(rescanCommand);
+  cx.window.titleCommands([]);
   const totalLabel = new Text()
     .size(14)
     .foreground(fg(0.6))
@@ -146,11 +144,11 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         return root ? `${formatBytes(root.size)} · ${root.items} items` : "";
       }),
     );
-  const toolbar = new Toolbar()
-    .child(rootSelect)
-    .child(rescanBtn)
-    .child(new Spacer())
-    .child(totalLabel);
+  cx.window.addToolbarItem(new ToolbarItem("usage.root", "Scan Root").content(rootSelect));
+  cx.window.addToolbarItem(new ToolbarItem("usage.total", "Total").content(totalLabel));
+  cx.window.toolbar(["usage.root", "usage.rescan", "flexible-space", "usage.total"], {
+    id: "main",
+  });
 
   // ── folder tree-table ──
   function nameCell(row: UsageRow): Box {
@@ -364,7 +362,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
   );
 
   const win = cx.window;
-  win.fill().background(bgWindow()).foreground(fg()).child(toolbar).child(split).child(status);
+  win.fill().background(bgWindow()).foreground(fg()).child(split).child(status);
 
   return { root: win, rescan };
 }

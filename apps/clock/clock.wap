@@ -990,7 +990,7 @@ forms:
         mobile:
           height: 30
           width: 49
-    menus: []
+    commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/toolkit" for Button, KeySample, PressSample, Text

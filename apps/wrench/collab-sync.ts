@@ -149,7 +149,7 @@ export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOpt
     const before = synced;
     apply(read, !local);
     if (!local && before) {
-      const fixed = repairMerge(before, synced!, role === "host");
+      const fixed = repairMerge(before, synced!, role === "host", ydoc);
       if (fixed !== synced) {
         writeProject(ydoc, synced, fixed, ORIGIN_REPAIR);
         apply(fixed, false);

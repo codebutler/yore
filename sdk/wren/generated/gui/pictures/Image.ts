@@ -80,13 +80,16 @@ export const Image = defineClass("Image", {
       { signal: t.follows(t.enum(["contain", "cover", "fill"])) },
       t.void,
       "Follows a signal with how the picture fills the widget.",
-      { wren: "Signal.bind_(this, signal) {|v| this.fit(v) }\nreturn this", fluent: true },
+      { wren: 'Signal.bind_(this, "fit", signal) {|v| this.fit(v) }\nreturn this', fluent: true },
     ),
     bindSource: method(
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal with the picture's address.",
-      { wren: "Signal.bind_(this, signal) {|v| this.source(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "source", signal) {|v| this.source(v) }\nreturn this',
+        fluent: true,
+      },
     ),
   },
   events: {

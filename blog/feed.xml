@@ -51,6 +51,27 @@
     <content type="text/markdown" src="2026-10-27-the-shadow-that-copied-every-tile.md"/>
   </entry>
   <entry>
+    <title>Every title opens the palette</title>
+    <id>2026-10-27-every-title-opens-the-palette</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-27-every-title-opens-the-palette.md"/>
+    <published>2026-10-27T16:05:00Z</published>
+    <updated>2026-10-27T16:05:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="commands"/>
+    <category term="command-palette"/>
+    <category term="toolbar"/>
+    <category term="toolkit"/>
+    <category term="wren"/>
+    <category term="wrench"/>
+    <category term="keyboard"/>
+    <category term="focus"/>
+    <category term="subagents"/>
+    <summary>Yore&#39;s titlebar drop-downs were meant for document windows and grew into junk drawers. They are gone: every action is now a Command declared once, every window&#39;s title opens a searchable palette, and every top-level toolbar is a customizable slot. Native apps and Wrench-made apps alike, in four stacked plans and a long tail of focus bugs.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2066" title="Pull request"/>
+    <link rel="related" href="75792fb9-191e-4da7-ae6d-ec57bf890eb7" title="Session"/>
+    <content type="text/markdown" src="2026-10-27-every-title-opens-the-palette.md"/>
+  </entry>
+  <entry>
     <title>The pointer walk before the paint</title>
     <id>2026-10-27-the-pointer-walk-before-the-paint</id>
     <link rel="alternate" type="text/markdown" href="2026-10-27-the-pointer-walk-before-the-paint.md"/>

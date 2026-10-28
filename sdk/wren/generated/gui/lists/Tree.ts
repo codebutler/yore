@@ -41,7 +41,10 @@ export const Tree = defineClass("Tree", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the note shown while it has no items (see `empty`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     nodes: method(
       {
@@ -119,7 +122,10 @@ export const Tree = defineClass("Tree", {
       { signal: t.follows(t.list(t.string)) },
       t.void,
       "Shows a signal's ids as the selection (see `values`).",
-      { wren: "Signal.bind_(this, signal) {|v| this.values(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "values", signal) {|v| this.values(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     dnd: method({}, t.void, "Lets rows be dragged INTO a branch (reported by `onMove`).", {
       fluent: true,

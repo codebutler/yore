@@ -1,0 +1,172 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
+import { buildSurfView, type SurfView } from "./view.ts";
+
+function build(renderer = new RecordingRenderer(), calls: string[] = []): SurfView {
+  const window = new Window({ frame: { name: "surf-commands", noResize: true } });
+  const mounted = window.mount(renderer, "surf-commands");
+  window.own(() => mounted.unmount());
+  let seq = 0;
+  return buildSurfView(window, {
+    mintId: () => `surf-${++seq}`,
+    newWindow: () => void calls.push("new-window"),
+    adopt: () => {},
+    windowHost: () => {},
+    onEmpty: () => {},
+  });
+}
+
+function press(
+  renderer: RecordingRenderer,
+  id: number,
+  key: string,
+  mods: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; alt: boolean }> = {},
+  inText = false,
+) {
+  return renderer.emit({
+    type: "key",
+    id,
+    kind: "down",
+    inText,
+    inLocalControl: false,
+    key,
+    code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
+    modifiers: { shift: false, ctrl: false, meta: false, alt: false, ...mods },
+    repeat: false,
+    composing: false,
+  });
+}
+
+const IDS = [
+  "surf.back",
+  "surf.forward",
+  "surf.reload",
+  "surf.go",
+  "surf.new-tab",
+  "surf.close-tab",
+  "surf.new-window",
+  "surf.next-tab",
+  "surf.previous-tab",
+  "surf.console",
+];
+
+test("Surf declares its commands, a title list and the old toolbar as the default slot", () => {
+  const win = build().root;
+  const ids = win.commands().map((c) => c.id);
+  for (const id of IDS) expect(ids).toContain(id);
+  expect(win.getTitleCommands()).toEqual([
+    "surf.new-tab",
+    "surf.new-window",
+    "surf.close-tab",
+    "separator",
+    "surf.next-tab",
+    "surf.previous-tab",
+    "separator",
+    "surf.console",
+  ]);
+  expect(win.toolbarEntries()).toEqual([
+    "surf.back",
+    "surf.forward",
+    "surf.reload",
+    "surf.address",
+    "surf.go",
+    "surf.activity",
+  ]);
+  expect(win.toolbarItems().map((i) => i.id)).toEqual(["surf.address", "surf.activity"]);
+  // Each item has a glyph of its own in Customize Toolbar's well.
+  expect(win.toolbarItems().map((i) => i.getIcon())).toEqual(["link", "globe"]);
+  // The throbber sits in the slot like any item: no tinted, ruled tile.
+  const { paint } = win.toolbarItems()[1].getContent()!.state;
+  expect([paint.background, paint.borderLeft, paint.borderBottom]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+test("labels, icons, groups and chords", () => {
+  const win = build().root;
+  const spec: Array<[string, string, string | null, string, string[]]> = [
+    ["surf.back", "Back", "arrow-left", "Navigate", ["mod+["]],
+    ["surf.forward", "Forward", "arrow-right", "Navigate", ["mod+]"]],
+    ["surf.reload", "Reload", "reload", "Navigate", ["mod+r"]],
+    ["surf.go", "Go", "enter-key", "Navigate", []],
+    ["surf.new-tab", "New Tab", null, "Tabs", ["mod+t"]],
+    ["surf.close-tab", "Close Tab", null, "Tabs", ["mod+w"]],
+    ["surf.new-window", "New Window", null, "Tabs", ["mod+n"]],
+    ["surf.next-tab", "Next Tab", null, "Tabs", ["ctrl+tab"]],
+    ["surf.previous-tab", "Previous Tab", null, "Tabs", ["ctrl+shift+tab"]],
+    ["surf.console", "Console", "terminal", "View", ["mod+shift+j"]],
+  ];
+  for (const [id, label, icon, group, chords] of spec) {
+    const command = win.command(id)!;
+    expect([
+      command.getLabel(),
+      command.getIcon(),
+      command.getGroup(),
+      command.getShortcuts(),
+    ]).toEqual([label, icon, group, chords]);
+  }
+});
+
+test("Back and Forward are disabled without history, and Close Tab without a tab", async () => {
+  const view = build();
+  const win = view.root;
+  expect(win.command("surf.back")!.isEnabled()).toBe(false);
+  expect(win.command("surf.forward")!.isEnabled()).toBe(false);
+  expect(win.command("surf.close-tab")!.isEnabled()).toBe(false);
+  await view.openTab();
+  expect(win.command("surf.close-tab")!.isEnabled()).toBe(true);
+});
+
+test("mod+t opens one tab, and plain t typed in the address field opens none", () => {
+  const renderer = new RecordingRenderer();
+  const view = build(renderer);
+  const id = view.root.id;
+  press(renderer, id, "t", { ctrl: true });
+  expect(view.tabCount()).toBe(1);
+  // Typing a letter in the URL field is the field's own.
+  press(renderer, id, "t", {}, true);
+  expect(view.tabCount()).toBe(1);
+  // A chord with a modifier fires even inside a text field.
+  press(renderer, id, "t", { ctrl: true }, true);
+  expect(view.tabCount()).toBe(2);
+});
+
+test("mod+n opens a window once, mod+w closes the front tab once", () => {
+  const renderer = new RecordingRenderer();
+  const calls: string[] = [];
+  const view = build(renderer, calls);
+  press(renderer, view.root.id, "n", { ctrl: true });
+  expect(calls).toEqual(["new-window"]);
+  press(renderer, view.root.id, "t", { ctrl: true });
+  press(renderer, view.root.id, "t", { ctrl: true });
+  expect(view.tabCount()).toBe(2);
+  press(renderer, view.root.id, "w", { ctrl: true });
+  expect(view.tabCount()).toBe(1);
+});
+
+test("Alt+Arrow is left to the address field, so the caret still moves by word", () => {
+  // No command claims an Alt+Arrow chord: Alt chords reach the window even
+  // from a text field, so one would take the field's word-by-word caret keys.
+  const win = build().root;
+  const altArrows = win
+    .commands()
+    .flatMap((command) => command.getShortcuts())
+    .filter((chord) => /alt\+arrow/i.test(chord));
+  expect(altArrows).toEqual([]);
+  // Back and Forward are ⌘[ and ⌘] instead.
+  expect(win.command("surf.back")!.getShortcuts()).toEqual(["mod+["]);
+  expect(win.command("surf.forward")!.getShortcuts()).toEqual(["mod+]"]);
+});
+
+test("the titlebar menu is gone from the app and the view", () => {
+  const index = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+  expect(index).not.toContain("titleMenu");
+  expect(index).not.toContain("installAuxiliaryTitleMenu");
+  const view = readFileSync(new URL("./view.ts", import.meta.url), "utf8");
+  expect(view).not.toContain("titleMenu");
+  expect(view).not.toContain("cx.bindKeys");
+});

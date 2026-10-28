@@ -27,7 +27,10 @@ export const WebView = defineClass("WebView", {
       { signal: t.follows(t.string) },
       t.void,
       "Follows a signal with the address.",
-      { wren: "Signal.bind_(this, signal) {|v| this.source(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "source", signal) {|v| this.source(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     document: method(
       {

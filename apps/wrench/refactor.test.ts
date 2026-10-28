@@ -1,5 +1,5 @@
 // Wrench's rename engine over a real project store: the designer's renames
-// (the (Name) row, a menu item, a module) and a Code tab's F2 go through one
+// (the (Name) row, a command, a module) and a Code tab's F2 go through one
 // engine, every reference follows, and ONE undo restores all of it — solo and
 // between two peers of a YoreLink session.
 
@@ -105,7 +105,7 @@ describe("the designer's renames go through the engine", () => {
     );
   });
 
-  test("the Properties (Name) row and a menu item's Name take the same path", () => {
+  test("the Properties (Name) row and a command's Name take the same path", () => {
     const { project, codeOf } = workspace(addressBook);
     const card = project.storeOf("f_card")!;
     card.selection.set(["c_name"]);
@@ -113,20 +113,74 @@ describe("the designer's renames go through the engine", () => {
     expect(codeOf("f_card")).toContain('fullName.value = arg["contact"]["name"]');
     expect(codeOf("f_card")).not.toContain("nameText");
 
-    // A menu item used by code: its uses follow its Name; its handler is a
+    // A command used by code: its uses follow its Name; its handler is a
     // method whose name stays.
-    const id = card.addMenu(null, 0)!;
-    const item = card.doc.get().menus.find((m) => m.id === id)!.name;
+    const id = card.addCommand(null, 0)!;
+    const item = card.doc.get().commands.find((m) => m.id === id)!.name;
     card.setCode(
       codeOf("f_card").replace(
         "cancelButtonClick(e as PressSample(of Button)) { close() }",
         `cancelButtonClick(e as PressSample(of Button)) { close() }\n  picked(e) { ${item}.checked = true }`,
       ),
     );
-    expect(card.setMenuProp(id, "handler", "picked")).toBeNull();
-    expect(card.setMenuProp(id, "name", "fileOpen")).toBeNull();
+    expect(card.setCommandProp(id, "handler", "picked")).toBeNull();
+    expect(card.setCommandProp(id, "name", "fileOpen")).toBeNull();
     expect(codeOf("f_card")).toContain("picked(e) { fileOpen.checked = true }");
-    expect(card.doc.get().menus.find((m) => m.id === id)!.handler).toBe("picked");
+    expect(card.doc.get().commands.find((m) => m.id === id)!.handler).toBe("picked");
+  });
+
+  test("a command or popup named in code is refused a reserved toolbar word; nothing changes", () => {
+    const { project, codeOf, service } = workspace(addressBook);
+    const card = project.storeOf("f_card")!;
+    const id = card.addCommand(null, 0)!;
+    const item = card.doc.get().commands.find((m) => m.id === id)!.name;
+    const popup = card.addPopup()!;
+    const menu = card.doc.get().popups.find((p) => p.id === popup)!.name;
+    card.setCode(
+      codeOf("f_card").replace(
+        "cancelButtonClick(e as PressSample(of Button)) { close() }",
+        `cancelButtonClick(e as PressSample(of Button)) { close() }\n  picked(e) { ${item}.checked = true }\n  menuOpen(e) { ${menu}.items() }`,
+      ),
+    );
+    const code = codeOf("f_card");
+    const reason = (name: string) =>
+      `${name} is a word toolbars and title lists use for rules and gaps.`;
+    for (const word of ["space", "separator"]) {
+      // The (Name) row / Outline F2 path…
+      expect(card.setCommandProp(id, "name", word)).toBe(reason(word));
+      expect(card.renamePopup(popup, word)).toBe(reason(word));
+      // …and a Code tab's F2 on a use: the plan is refused before any edit.
+      const at = code.indexOf(`${item}.checked`);
+      const line = code.slice(0, at).split("\n").length;
+      const col = at - code.lastIndexOf("\n", at - 1);
+      const plan = service.rename("f_card", { line, col }, word);
+      expect(plan.ok ? null : plan.error).toBe(reason(word));
+      expect(codeOf("f_card")).toBe(code);
+      expect(card.doc.get().commands.find((m) => m.id === id)!.name).toBe(item);
+      expect(card.doc.get().popups.find((p) => p.id === popup)!.name).toBe(menu);
+    }
+    // A control may still be called `space`: toolbars name commands only.
+    expect(card.renameObject("c_name", "space")).toBeNull();
+  });
+
+  test("a popup's name goes through the engine: code follows, the popup's items stay", () => {
+    const { project, codeOf } = workspace(addressBook);
+    const card = project.storeOf("f_card")!;
+    const popup = card.addPopup()!;
+    const name = card.doc.get().popups.find((p) => p.id === popup)!.name;
+    card.setCode(
+      codeOf("f_card").replace(
+        "cancelButtonClick(e as PressSample(of Button)) { close() }",
+        `cancelButtonClick(e as PressSample(of Button)) { close() }\n  menuOpen(e) { ${name}.items() }`,
+      ),
+    );
+    expect(card.renamePopup(popup, "contextMenu")).toBeNull();
+    expect(codeOf("f_card")).toContain("menuOpen(e) { contextMenu.items() }");
+    expect(card.doc.get().popups.find((p) => p.id === popup)!.name).toBe("contextMenu");
+    // The same rules as any object: a taken name is refused.
+    expect(card.renamePopup(popup, "okButton")).toBe(
+      "There is already a control named okButton on Card.",
+    );
   });
 
   test("renaming a form renames Forms.X everywhere; a module, its uses in the forms", () => {

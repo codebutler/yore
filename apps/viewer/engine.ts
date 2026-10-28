@@ -38,6 +38,8 @@ export interface ViewerEngine {
   goToPage(idx: number): void;
   goPrev(): void;
   goNext(): void;
+  goFirst(): void;
+  goLast(): void;
   commitPageInput(raw: string): void;
   onZoomChange(val: string): void;
   onOutlineSelect(id: string): void;
@@ -262,57 +264,6 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
     setTimeout(() => view.focusSearch(), 0);
   }
 
-  window.onKey((e) => {
-    if (e.inText) return;
-    if ((e.meta || e.ctrl) && (e.key === "f" || e.key === "F")) {
-      openFind();
-      e.consume();
-      return;
-    }
-    if (e.alt) return;
-    if (e.meta || e.ctrl) {
-      if (e.key === "+" || e.key === "=") {
-        zoomIn();
-        e.consume();
-        return;
-      }
-      if (e.key === "-") {
-        zoomOut();
-        e.consume();
-        return;
-      }
-      return;
-    }
-    switch (e.key) {
-      case "+":
-      case "=":
-        zoomIn();
-        e.consume();
-        return;
-      case "-":
-        zoomOut();
-        e.consume();
-        return;
-      case "ArrowRight":
-      case "PageDown":
-        goToPage(currentPage + 1);
-        e.consume();
-        return;
-      case "ArrowLeft":
-      case "PageUp":
-        goToPage(currentPage - 1);
-        e.consume();
-        return;
-      case "Home":
-        goToPage(0);
-        e.consume();
-        return;
-      case "End":
-        goToPage(numPages - 1);
-        e.consume();
-        return;
-    }
-  });
   syncZoom();
 
   return {
@@ -323,6 +274,8 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
     goToPage,
     goPrev: () => goToPage(currentPage - 1),
     goNext: () => goToPage(currentPage + 1),
+    goFirst: () => goToPage(0),
+    goLast: () => goToPage(numPages - 1),
     commitPageInput,
     onZoomChange,
     onOutlineSelect,

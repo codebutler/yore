@@ -9,7 +9,7 @@
 // - block style throughout: a mapping is `key: value` lines, a list is `- `
 //   items, an empty one `{}` / `[]`; two-space indent;
 // - keys in the order the record builders put them (form-model's
-//   formRecord / controlRecord / menuRecord, project-model's
+//   formRecord / controlRecord / commandRecord / popupRecord, project-model's
 //   serializeProject: a fixed structural order, then alphabetical);
 // - a multi-line string (form and module code, a multi-line Text or list)
 //   is a `|` block literal, so its lines are the file's lines — no escaping;

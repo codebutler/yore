@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { bindPdfEngine, type PdfDocument, type PdfDocumentId } from "../../sdk/platform/pdf.ts";
 import { PdfPages } from "../../sdk/gui/toolkit.ts";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { PdfThumbnails } from "./thumbnails.ts";
 
 let release: (() => void) | null = null;
@@ -38,6 +39,42 @@ test("Viewer rebuilds its lazy page strip when the document changes", async () =
   expect(first.lifecycle).toBe("disposed");
   pdf.close();
   expect(thumbs.childNodes).toHaveLength(0);
+  thumbs.dispose();
+  pdf.dispose();
+});
+
+test("Enter on a thumbnail turns to its page, and the strip claims only Enter and Space", async () => {
+  const document: PdfDocument = {
+    id: 1 as PdfDocumentId,
+    pageSizes: [1, 2, 3].map(() => ({ width: 612, height: 792 })),
+    outline: async () => [],
+    pageText: async () => "",
+    close() {},
+  };
+  release = bindPdfEngine({ open: async () => document });
+  const pdf = new PdfPages();
+  const thumbs = new PdfThumbnails(pdf);
+  const renderer = new RecordingRenderer();
+  const mounted = thumbs.mount(renderer, "thumbs");
+  pdf.open(new Uint8Array([1]));
+  await settle();
+  // Every other plain key (Zoom's `+`) reaches the window's commands.
+  expect(thumbs.state.interactions.localKeys).toEqual(["Enter", " "]);
+  for (const item of thumbs.childNodes) expect(item.state.interactions.keyboard).toBeUndefined();
+  const response = renderer.emit({
+    type: "key",
+    id: thumbs.childNodes[2]!.id,
+    kind: "down",
+    inText: false,
+    key: "Enter",
+    code: "Enter",
+    modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+    repeat: false,
+    composing: false,
+  });
+  expect(response).toMatchObject({ type: "consume" });
+  expect(pdf.getPage()).toBe(2);
+  mounted.dispose();
   thumbs.dispose();
   pdf.dispose();
 });

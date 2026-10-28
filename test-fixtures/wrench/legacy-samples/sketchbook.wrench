@@ -226,7 +226,7 @@ forms:
         tabIndex: 13
         props:
           text: ""
-    menus: []
+    commands: []
     code: |
       import "gui/document" for DocumentChange
       import "gui/form" for Form, FormLoadEvent

@@ -244,7 +244,7 @@ selected control — or on the form itself when nothing is selected.
   access key. Text your code sets is formatted by the code:
   `label1.text = StyledText.markdown("Hello, **%(name)**!")` (with
   `import "gui/styled-text" for StyledText`), as the Hello sample does.
-- A control's (or menu item's) name starts with a lowercase letter and uses
+- A control's (or command's) name starts with a lowercase letter and uses
   letters, digits and underscores. It belongs to its form: it must be unique
   on that form, and can't be one of the form's own members (`text`, `show`)
   or a method your code declares on the form. Another form may use the same
@@ -263,13 +263,13 @@ selected control — or on the form itself when nothing is selected.
 ## Undo
 
 Every change — placing, moving, resizing, deleting, or setting a property —
-is one step. Use **Undo**/**Redo** in the title menu, or `Ctrl/⌘-Z` and
+is one step. Use **Undo**/**Redo** in the title palette, or `Ctrl/⌘-Z` and
 `Ctrl-Y` / `⌘-Shift-Z`. Keys you type into a property field
 stay in that field: `Delete`, `Ctrl/⌘-A` and undo never reach the form while
-you are editing text. **Revert to ▸** in the title menu goes back to an
+you are editing text. **Revert to ▸** in the title palette goes back to an
 earlier saved version, as one undoable step.
 
-**History** in the title menu opens the
+**History** in the title palette opens the
 History panel next to Properties. Every step has a name — "Add button1",
 "Move 3 controls", "Caption → OK", "Rename button1 → OK", "Align Lefts" —
 and clicking one jumps there; saved versions are listed above them. The
@@ -283,7 +283,7 @@ and undoing it in any one of them undoes all of them.
 The Design tab's toolbar groups these behind **Order▾**, **Align▾**, **Make
 Same Size▾**, **Spacing▾** and **Center in Form▾** (a button with a small
 arrow opens a menu), with **Lock Controls** beside them; the right-click menu
-and **Format** in the title menu have them too. They arrange the selection. Alignment and Make Same Size follow the
+and **Format** in the title palette have them too. They arrange the selection. Alignment and Make Same Size follow the
 **first** control you selected.
 
 - **Align** lefts, centers, rights, tops, middles or bottoms, or snap the
@@ -299,7 +299,7 @@ and **Format** in the title menu have them too. They arrange the selection. Alig
 
 ## Options
 
-**Options…** (in the title menu) sets the grid size,
+**Options…** (in the title palette) sets the grid size,
 whether its dots are shown, whether controls snap to it, and whether the New
 Project dialog opens at startup; **Reset Layout** puts the panels back.
 Options apply to every Wrench window.
@@ -363,27 +363,31 @@ enter a glyph name such as `play`, `plus`, or `delete` in the Button's **Icon**
 property. Set **Text** to empty for an icon-only button and give it a
 **Tooltip**. The icon is stored with the form, so no Load handler is needed.
 
-Wrench has no menu bar: the title menu (click the window's title) holds every
-command — New…, Undo/Redo/History, Start/End/Restart, Add Form/Module, Make
-App…, **Edit**, **Code**, **Debug**, **Format** and **View** submenus,
-Options…, Print…, YoreLink and **Wrench Help** — with each command's key.
-Hover a toolbar button for its name and key; a button with a small arrow in
-its corner opens a menu.
+Wrench has no menu bar: the command palette (click the window's title, or
+press ⌘/Ctrl+Shift+P) holds every command — New…, Undo/Redo/History,
+Start/End/Restart, Add Form/Module, Make App…, **Edit**, **Code**, **Debug**,
+**Format** and **View** submenus, Options…, Print…, YoreLink and **Wrench
+Help** — with each command's key. Hover a toolbar button for its name and
+key; a button with a small arrow in its corner opens a menu.
+
+A form you design can have a toolbar of its own, made of its commands
+instead of controls: see **Commands and the toolbar** below.
 
 - **The main toolbar** has only what applies to the whole project:
   **Start** (F5; **Continue** in break mode), **End** (Restart,
-  Shift+F5, is in the titlebar menu) and **Project Preferences**. Beside them a
+  Shift+F5, is in the title palette) and **Project Preferences**. Beside them a
   small line says what the program is doing: nothing in design,
   **Running**, or **Paused at Form1:12** — click that to go to the line.
-  While a program runs, the debugger's **Break**, **Step Into** (F8),
-  **Step Over** (Shift+F8) and **Step Out** (Ctrl+Shift+F8) follow, and
-  **Apply Code Changes** while code edits have not reached the running
-  program yet. **Make App** follows; the Project panel's **Add** menu holds
+  The debugger's **Break**, **Step Into** (F8), **Step Over** (Shift+F8)
+  and **Step Out** (Ctrl+Shift+F8) follow, dimmed when they do nothing
+  (Step Into and Step Over in design start the program stopped at its
+  first line), then **Apply Code Changes**, available while code edits
+  have not reached the running program yet. **Make App** follows; the Project panel's **Add** menu holds
   Form, Module, UserControl, Record and Resource.
 - **The search field** at the right end of the main toolbar goes anywhere:
   click it or start typing to search the project's symbols (the same list
   as `Ctrl+T`). Type **`>`** first to search every command instead — the
-  title menu's, its submenus' and a few that are only keys, each with its
+  palette's, its submenus' and a few that are only keys, each with its
   key — and `Enter` runs the one you picked. **⌘/Ctrl+Shift+P** opens it
   straight on the commands.
 - **A Design tab** has its own toolbar: **Tab Order**, **Show Bindings**, **View Code** (F7),
@@ -398,6 +402,7 @@ its corner opens a menu.
   Find is Ctrl/⌘+F (or the right-click menu).
 - A toolbar too narrow for its buttons moves the last ones into a **»**
   menu. On the main toolbar the search field shrinks first and stays put.
+  Right-click the main toolbar to hide it or customize what it holds.
 
 ## Code
 
@@ -443,8 +448,8 @@ called anything.
   reports — a KeySample, a MouseSample, a PressSample for a Click, a
   **WidgetResizeEvent** for Resize; its **Load** is a **FormLoadEvent**,
   whose `e.arg` is what showDialog(arg) was given. Every event's
-  **`e.source`** is the object it happened to — the control, the form, the
-  menu item — so one handler can serve several. The form hears every key
+  **`e.source`** is the object it happened to — the control or the form (a
+  command's event has **`e.command`** instead) — so one handler can serve several. The form hears every key
   pressed in its window (its **KeyDown**), whichever control has the focus.
 - **`e.preventDefault()`** stops what the event would do next: in a KeyDown,
   the key's own effect (an Input does not get the character, a Button does
@@ -574,7 +579,7 @@ called anything.
   click the count for the **Problems** panel, which lists every file's —
   click a row to show it, `Enter` or a double-click to go there.
   `Alt+F8` goes to the next problem in the file and `Alt+Shift+F8` to the
-  previous (the title menu's **Code** submenu has both, and **Problems**).
+  previous (the palette's **Code** submenu has both, and **Problems**).
 - **Quick fixes**: a lightbulb in the gutter marks a problem Wrench can fix.
   Click it, press `Ctrl+.` (`⌘.` on a Mac), or right-click and choose
   **Quick Fix / Refactor…**; each fix is one undo step. Wrench can change a
@@ -607,7 +612,7 @@ called anything.
   name (the letters in order: `nti` finds `nameTextInput`) and `Enter`
   goes there — a control is selected in its form's designer. **Go to Symbol
   in File** (`Ctrl+Shift+O`) lists this file's. The browser keeps `Ctrl+T`
-  for a new tab unless Yore runs as an installed app; the title menu's
+  for a new tab unless Yore runs as an installed app; the palette's
   **Code** submenu has both, and the toolbar's search field is the same
   list.
 - Controls are objects named after them: `input1.value`,
@@ -798,7 +803,7 @@ values in bold.
   panel's buttons are **View Code**, **View Object**, **Add** and **Remove**,
   and its right-click menu adds **Rename** (F2),
   **Set as Startup** and **Project Preferences**. Add Form, Add Module and
-  Project Preferences are in the title menu too.
+  Project Preferences are in the title palette too.
 - Each form has a **Design** tab and a **Code** tab, and each module a Code
   tab. Close any tab; the Project panel opens it again. F7 shows the code of
   what is in front, Shift+F7 the active form's designer. The Toolbox,
@@ -807,7 +812,7 @@ values in bold.
 - **Renaming** a form renames its class line; renaming a module renames its
   class (`class Module1` becomes `class Store`). A project is compiled as one
   piece of Wren, so every form and module name is used once in the whole
-  project. Controls and menu items belong to their form: two forms can each
+  project. Controls and commands belong to their form: two forms can each
   have a `button1`.
 - **Removing** a form or module asks first, and can't be undone. Removing
   the last form leaves a project of modules only, which starts at
@@ -932,7 +937,7 @@ Click to `addButtonClick`, Card's Load to `formLoad`, and so on.
   }
   ```
 
-- A name no control, menu item or member of the form answers (a typo, or a
+- A name no control, command or member of the form answers (a typo, or a
   control renamed since) is marked with a warning as you type; it fails when
   the line runs.
 - A module's classes (`class Contacts`, with `static` methods) are shared by
@@ -1143,81 +1148,160 @@ Wrench.run({})
 - The first time a program tells Wrench anything, the desktop asks whether
   scripts may control Wrench.
 
-## Menus
+## Commands and the toolbar
 
-A form's menu is its **titlebar menu**, like every pc app's: there is no
-menubar inside the form. Build it in the **Menu Editor** panel (its toolbar
-button, or **Menu Editor** in the title's menu):
+A form has no menubar and no titlebar menu. Its actions are **commands**
+(the toolkit's [Command](help://ref:gui/commands:Command)), each shown
+wherever the form puts it:
 
-- **Add Item** puts a new item after the selected one; **Add Separator** a
-  line. **Indent** moves an item into the submenu of the item above it,
-  **Outdent** back out; **Move Up**/**Move Down** reorder. You can also drag
-  rows, and press F2 to retype an item's text.
-- The grid below sets the selected item's **Text**, **(Name)**, **Checked**,
-  **Enabled**, **Visible**, **Shortcut** (`Ctrl+S`, `Ctrl+Shift+Z`, `Alt+X`,
-  `F5` — Ctrl means ⌘ on a Mac), **Handler** and **Tag**.
-- A new item's name follows its text — "Open" under File is `fileOpen` —
-  until you rename it.
+- **the title list**: click the window's title (or press ⌘/Ctrl+Shift+P)
+  for the command palette; the form's *title list* is the short list of
+  its own rows at the top, ahead of the system's Toolbar and Window
+  commands. Typing searches every command of the form, in submenus too.
+- **the toolbar slot**: the strip under the titlebar, drawn only while it
+  holds a command. It is the same strip every Yore app has, so the user can
+  right-click it to hide it, show labels, or **Customize Toolbar…**.
+- **popup menus** you design and pop up in code.
+- **keys**: a command with a **Shortcut** runs from its key while the
+  form's window is active.
+
+Build them in the **Commands** panel (**Commands** in the title palette, or
+**Panels▾**). It is one tree with four sections:
+
+- **Commands**, filed under their **Group** headings (the palette uses the
+  same headings). **Add Command** puts a new one after the selected one in
+  its group; **Add Submenu Command** makes a command whose children are its
+  submenu. **Indent** moves a command into the submenu of the one above it,
+  **Outdent** back out; **Move Up**/**Move Down** reorder, and you can drag
+  rows (onto a group heading to change its Group, onto a command to put it
+  in its submenu) or press F2 to retype a command's text. A submenu holds
+  no separators.
+- **Title List**, **Toolbar** and **Popup Menus**: ordered lists of
+  *references* to commands. Drag a command onto a list (or use its
+  right-click menu: **Add to Title List / Toolbar / Popup**) to add it, drag
+  a reference within the list to reorder, drag it out onto the Commands to
+  remove it. **Add Separator** puts a rule in the selected list. The
+  Toolbar's row sets whether its buttons show **icons** or **icons and
+  text**; a toolbar can also hold **space** and **flexible space** (use
+  **Form Toolbar…** below). **Add Popup** and **Delete Popup** make and
+  remove designed popup menus; each is named like a control.
+- The grid below sets the selected command's **Text**, **(Name)**,
+  **Icon** (a glyph name), **Group**, **Shortcut** (`Ctrl+S`,
+  `Ctrl+Shift+Z`, `F5`, `Alt+Up` — Ctrl means ⌘ on a Mac; the grid warns
+  when another command has the key or it is a system key such as Ctrl+Z),
+  **Toggle**, **Checked**, **Enabled**, **Handler** and **Tag**.
+- A new command's name follows its text — "Open" under File is `fileOpen` —
+  until you rename it. Names follow the control rules: lowerCamel, unique
+  on the form, and not one every form already has (`add`, `key`, `display`
+  …: the editor says which).
 
 Every change is one step in **History**, so Undo takes it back. The Outline
-lists the menu under the form's controls.
+lists the commands and popups under the form's controls.
 
-An item's **Handler** is the method choosing it runs; empty, choosing it
-runs nothing. **View Code** on an item with no Handler wires it to a new
-method named for the item (`fileOpenClick`) and writes it.
+A command's **Handler** is the method running it calls; empty, running it
+does nothing. **View Code** on a command with no Handler wires it to a new
+method named for the command (`fileOpenRun`) and writes it.
 
-The designed form shows a ▾ beside its title when it has a menu. Click the
-title to see the menu; click an item to open its handler in the code.
+The designed form shows its toolbar strip under its title bar, exactly as
+the running window will. Click the strip, or choose **Form Toolbar…** in
+the title palette, to open the **Customize Toolbar** sheet over the form's
+commands: it sets the arrangement a fresh profile gets, one step in
+History. A user's own changes to the running window's toolbar are kept per
+form and never touch the project.
 
-### Menus in code
+### Commands in code
 
-Each item is a [Menu](help://ref:gui/toolkit:Menu) (the toolkit's), named
-like a control: `viewWordCount` in the form's code. Its handler gets a
-**MenuClickEvent**. With `viewWordCount`'s Handler set to
-`viewWordCountClick`:
+Each command is a [Command](help://ref:gui/commands:Command), named like a
+control: `viewWordCount` in the form's code. Its handler gets a
+**CommandRunEvent**, whose `command` is the command that ran. With
+`viewWordCount`'s Handler set to `viewWordCountRun`:
 
 ```wren
-import "gui/toolkit" for MenuClickEvent
+import "gui/commands" for CommandRunEvent
 
-viewWordCountClick(e as MenuClickEvent) {
+viewWordCountRun(e as CommandRunEvent) {
   viewWordCount.checked = !viewWordCount.checked
   count.visible = viewWordCount.checked
 }
 ```
 
-Give several items the same **Handler** and one method serves them all:
-`e.source` is the item picked, and `e.source.tag` tells them apart. An item
-can also take a block, which runs after its handler:
+A **Toggle** command shows its check mark but does not flip itself: the
+handler sets `checked`, as above.
+
+Give several commands the same **Handler** and one method serves them all:
+`e.command` is the one that ran, and `e.command.tag` tells them apart. A
+command can also take a block, which runs after its handler:
 
 ```wren
-fileExit.onClick {|e| this.close() }
+fileExit.onRun {|e| this.close() }
 ```
 
-Code can set `text`, `checked`, `enabled`, `visible`, `shortcut` and `tag`;
-the menu shows the change the next time it opens. `Menu.new(text)` makes an
-item in code (`import "gui/toolkit" for Menu`; `.onClick {|e| … }` gives it
-its block), and `add(item)`, `add(item, index)`, `remove(item)`, `clear()`
-and `items()` edit an item's submenu — a File ▸ Recent list, say.
+Code can set `label`, `icon`, `group`, `tooltip`, `checked`, `enabled` and
+`tag`, and call `shortcut("Ctrl+P")`; the toolbar button, the palette and
+the keys show the change at once, so a toolbar button is disabled by
+`export.enabled = false`. `run()` runs a command as its button does.
 
-`this.popupMenu(menu)` pops a menu's items up at the mouse;
-`this.popupMenu(menu, x, y)` puts it at a point in the form. Any menu
-works: a hidden top-level item makes a handy right-click menu. Wired to
-the form's MouseUp:
+`Command.new(id, label)` makes a command in code, and a window takes it
+with `addCommand`. A designed form already has its title list and toolbar
+(its commands' ids are their names); a window made in code gives them with
+`titleCommands` and `toolbar` (`"separator"` is a rule, `options.id` names
+the toolbar so the user's own arrangement is saved):
+
+```wren
+import "gui/commands" for Command
+import "gui/form" for Form
+
+var win = Form.new({"frame": {"name": "notes"}}).title("Notes")
+var share = Command.new("notes.share", "Share…").icon("handshake")
+  .group("Share").onRun {|e| invite() }
+win.addCommand(share)
+win.titleCommands(["notes.share"])
+win.toolbar(["notes.share"], {"id": "notes"})
+win.show()
+```
+
+A command can have a submenu of other commands (`submenu([a, b])`) or of a
+[Menu](help://ref:gui/toolkit:Menu): rows made in code, such as a File ▸
+Recent list that grows as files open. `Menu.new(text)` makes a row
+(`import "gui/toolkit" for Menu`; `.onClick {|e| … }` gives it its block),
+and `add(row)`, `add(row, index)`, `remove(row)`, `clear()` and `items()`
+edit a menu:
+
+```wren
+import "gui/form" for FormLoadEvent
+import "gui/toolkit" for Menu
+
+formLoad(e as FormLoadEvent) {
+  _recent = Menu.new()
+  fileRecent.submenu(_recent)
+}
+
+remember_(path) {
+  _recent.add(Menu.new(path).onClick {|e| open(path) }, 0)
+  fileRecent.enabled = true
+}
+```
+
+`this.popupMenu(menu)` pops a menu up at the mouse;
+`this.popupMenu(menu, x, y)` puts it at a point in the form. A designed
+popup is a variable named like a control. Wired to the form's MouseUp:
 
 ```wren
 import "gui/toolkit" for MouseSample
 
 formMouseUp(e as MouseSample) {
-  if (e.button == "right") this.popupMenu(edit)
+  if (e.button == "right") this.popupMenu(editPopup)
 }
 ```
 
-A shortcut clicks its item while the form has the focus, if the item and
-the menus it is in are enabled and visible. The browser keeps a few keys for
-itself (Ctrl+N, Ctrl+T, Ctrl+W).
+A shortcut runs its command while the form's window is the active one, if
+the command is enabled, and a focused text field keeps the editing keys
+(Ctrl+C, Ctrl+Z…). A wallpaper form's shortcuts run only while the desktop
+itself has the focus. The browser keeps a few keys for itself (Ctrl+N,
+Ctrl+T, Ctrl+W).
 
-The **Resizable Notes** sample has a File menu with shortcuts and a Recent
-list made in code, a checked View item, and an Edit menu that pops up on a
+The **Address Book** sample has a File submenu with shortcuts and a Recent
+list made in code, a checked View command, and a popup that opens on a
 right-click.
 
 ## Run
@@ -1345,7 +1429,7 @@ right-click.
 
 ## Testing
 
-A project can carry its own tests. **Add Test** in the titlebar menu adds a
+A project can carry its own tests. **Add Test** in the title palette adds a
 test file — listed under **Tests** in the Project Explorer, with a Code tab
 like a module's — that starts with one passing test:
 
@@ -1837,7 +1921,7 @@ A snapshot test compares a picture with one the project keeps:
 
 ### Running tests
 
-- **Run Tests** in the titlebar menu (`Ctrl/⌘-;`) runs every test file;
+- **Run Tests** in the title palette (`Ctrl/⌘-;`) runs every test file;
   **Run Tests in File** runs the one whose Code tab is in front.
 - A test file's Code tab has a **▶** in the gutter beside each suite,
   section and test, coloured by its last result. Click it for **Run** or
@@ -2078,7 +2162,7 @@ Selected to it and bind detail fields to `store.selection.value.name`),
 `where` and `sortBy` queries, `find`. `add`, `insert`, `remove`, `move`,
 `clear` and a cell written inside a record are each one step of the
 running form's **History** (Undo, Redo and the History panel are in the
-run window's titlebar menu; `transact(label) { … }` makes several one).
+run window's title palette; `transact(label) { … }` makes several one).
 **Persist** names a file: the Store reads it as it loads, saves after
 each change, and reloads when another program writes it.
 
@@ -2088,7 +2172,7 @@ A **Share** component is a YoreLink session the form hosts when it loads
 (**Session** names it) or joins when its **Invite** row holds an invite.
 A Store whose **Share** row names it mirrors its records through the
 session: everyone holds the same records, a tick here lands there, and
-undo takes back only your own changes. The running form's titlebar menu
+undo takes back only your own changes. The running form's title palette
 has **Share…**, the YoreLink sheet with the invite (Copy link) and who is
 here; formulas follow the Share's cells — `share.state.value`,
 `share.memberCount`, `share.canEdit.value`. The user is asked once whether
@@ -2192,7 +2276,7 @@ note to drag around the form, and a list of dropped files.
 
 ## Printing
 
-- **Print…** (Ctrl/⌘+P, or the title menu)
+- **Print…** (Ctrl/⌘+P, or the title palette)
   prints, for the **Range** **Current Module** (the form in front, or the
   module whose code is in front) or the whole **Project** (every form, then
   every module's code), any of **Form Image** (the form in its window frame, as the
@@ -2200,7 +2284,7 @@ note to drag around the form, and a list of dropped files.
   code, as typed, in a monospace font that wraps at the page edge) and
   **Form As Text** (every control's position and the properties you
   changed). Each part starts on a new page; all of it is one print job.
-- **Print Setup…** in the title menu picks the page: **Portrait** or
+- **Print Setup…** in the title palette picks the page: **Portrait** or
   **Landscape**, and **Normal**, **Narrow** or no margins. It applies to
   everything Wrench prints, in every window. Paper size is chosen in the
   browser's print dialog.
@@ -2257,7 +2341,7 @@ your own classes and methods.
 
 Every class is in Help too, in the API Reference: each control is a
 toolkit class ([gui/toolkit](help://ref:gui/toolkit)) with its properties,
-methods and events, a menu is a [Menu](help://ref:gui/toolkit:Menu), and a
+methods and events, a command is a [Command](help://ref:gui/commands:Command), a menu is a [Menu](help://ref:gui/toolkit:Menu), and a
 form is a [Form](help://ref:gui/form:Form). The events' values (`e` in a
 handler) are there too: a click's [PressSample](help://ref:gui/toolkit:PressSample),
 a key's [KeySample](help://ref:gui/toolkit:KeySample). New to
@@ -2320,7 +2404,7 @@ class Form1 is Form {
 
 ## Make App
 
-**Make App…** (the toolbar's box button, or the title menu) turns the project into an app of
+**Make App…** (the toolbar's box button, or the title palette) turns the project into an app of
 its own: it launches from the Start menu straight into its startup form, with
 no Wrench window, no debugger and its own taskbar button, and quits when its
 last form closes.
@@ -2451,7 +2535,7 @@ class Verbs {
 **Project Preferences ▸ Document** makes the project a document app: its
 **Document form** is one file's window. The app opens a copy of that form
 for each file, and the desktop does the rest, as it does for Text or Page:
-drafts, **Save…** and rename from the title menu, recent files, the edited
+drafts, **Save…** and rename from the title palette, recent files, the edited
 mark and the "Delete this draft?" prompt.
 
 - The form reads its file as `this.document`. `document.value` is the
@@ -2467,22 +2551,22 @@ mark and the "Delete this draft?" prompt.
   its own window; opening one that is already open brings its window forward.
 - **Folder name** names `Library/<name>/Drafts`, where new files wait,
   and `Documents/<name>`, where Save… keeps them.
-- The form's own menus appear in the document's title menu.
+- The form's own title list appears in the document's title palette.
 - Closing a document window runs the form's close handlers as usual.
   Closing an untouched draft deletes it; closing an edited draft asks first.
 - **Undo and History are the document's.** Every `document.set(value,
   label)` is one step named `label`; sets with the same label in quick
-  succession ("Typing") are one step. The title menu's Undo, Redo and
+  succession ("Typing") are one step. The title palette's Undo, Redo and
   History, and Ctrl+Z outside a text box, put an earlier value back, which
   the form hears through `onChange` (local false). **Revert to** brings back
   a saved version the same way, as a step Undo can take back.
 - **Export** in Project Preferences ▸ Document lists the formats the title
-  menu's Export offers. A class `Exports` answers each: `static html(value)`
+  palette's Export offers. A class `Exports` answers each: `static html(value)`
   returns the file's text. A text document is its own plain text, Markdown
   and PDF; a PDF lays out `Exports.pdf`'s text, else `Exports.txt`'s.
   A format nothing answers is a problem in the Problems panel.
 - **YoreLink** in Project Preferences ▸ Document lets people share a
-  document live: **YoreLink…** in its title menu (or `document.share()`)
+  document live: **YoreLink…** in its title palette (or `document.share()`)
   hosts a session and shows the invite, a `<scheme>:join?…` link in the
   app's own **URL scheme** (Manifest, which sharing needs). Whoever opens
   it in the made app gets a window of the document form showing the same
@@ -2520,7 +2604,7 @@ class Exports {
 
 The desktop's document dialog is Wrench's New Project dialog. It opens on
 **New** when you launch Wrench with no drafts to bring back (or while
-projects are already open), and from **New…** in the title menu; **Open…**
+projects are already open), and from **New…** in the title palette; **Open…**
 opens it on **Recent** (or **Existing** when there are none). Its tabs:
 
 - **New** — **Blank Project**: no forms or modules; **Form App**: one empty
@@ -2557,7 +2641,7 @@ those paths are left alone.
 
 - **Address Book** combines searchable contacts, notes, validation, undo and
   persistence. Its resizable SplitView, Toolbar and StatusBar surround linked
-  detail fields and a modal editor. The title menu imports/exports JSON and
+  detail fields and a modal editor. The title palette imports/exports JSON and
   prints the contact form or a multipage directory. Opening it installs
   **Contacts Library** in `Library/Wrench/Libraries` when absent.
 - **Tasks (Form)** uses records, a Store and a Repeater for tasks and daily
@@ -2610,8 +2694,8 @@ those paths are left alone.
 
 - **Panels▾** at the right end of the status bar lists every panel — Toolbox, Outline, Project,
   Properties, Output, Immediate, Watches, Locals, Call Stack, References,
-  Problems, History and the Menu Editor — with a check by each one that is open; choose
-  one to show or hide it (**View** in the title menu has the same list).
+  Problems, History and Commands — with a check by each one that is open; choose
+  one to show or hide it (**View** in the title palette has the same list).
   Locals and Call Stack open by themselves the first time the program stops,
   and References the first time you Find All References. Drag a panel's
   header to dock it elsewhere. **Reset Layout** (at the bottom of Panels▾)
@@ -2621,22 +2705,22 @@ those paths are left alone.
 ## Files
 
 - Make a new project from the desktop **New** menu, the **New Project**
-  dialog (**New…** in the title menu, or launching Wrench from
+  dialog (**New…** in the title palette, or launching Wrench from
   the Start menu).
 - New projects start as drafts and keep themselves around across reloads;
-  rename a draft (or pick Save from the title menu) to file it under
+  rename a draft (or pick Save from the title palette) to file it under
   `Documents/Wrench`.
-- The title menu (click the filename in the title bar) is Wrench's only
-  menu: New…, Open, Save, rename, recent files, Revert, Debug, Format, View,
+- The title palette (click the filename in the title bar) is Wrench's only
+  command list: New…, Open, Save, rename, recent files, Revert, Debug, Format, View,
   Options, Print… and Print Setup…. Edits save automatically.
 
 ## Working together (YoreLink)
 
-Pick **YoreLink…** in the title menu to share the project. Wrench copies
+Pick **YoreLink…** in the title palette to share the project. Wrench copies
 it into a shared session and shows the invite in a small sheet: **Copy
 link** puts a `wrench:join?…` link on the clipboard for whoever you want
 to work with, and the **YoreLink** chip in the status bar opens the sheet
-again (it lists who is here). **Stop YoreLink** in the title menu, **Stop
+again (it lists who is here). **Stop YoreLink** in the title palette, **Stop
 collab** in the sheet, or closing the window ends the session.
 
 Opening an invite gives the other person a Wrench window of their own with

@@ -212,12 +212,16 @@ export class SlideObjectView extends Widget {
     const editor = new RichTextEditor("text-box").fill().setHtml(richStretchesHtml(this.#runs));
     this.#editor = editor;
     this.#editorReady = false;
+    // The format buttons leave the focus in the editor: pressing Bold must
+    // not take it away, or the window's Cut and Copy (which act on the
+    // focused editor) go dim until the text is clicked again.
     const formatButton = (command: "bold" | "italic" | "underline", glyph: string, label: string) =>
       new Button()
         .look("tool")
         .icon(glyph)
         .tooltip(label)
         .ariaLabel(label)
+        .keepFocusOnPress()
         .onClick(() => {
           if (this.#editor === editor && this.#editorReady) editor.format(command);
         });

@@ -5,6 +5,7 @@ import type { StyledDocument } from "../../styled-document.ts";
 import { fromRichTextBlocks, toRichTextBlocks } from "../document-blocks.ts";
 import type {
   RichTextDocumentSnapshot,
+  RichTextInputSample,
   RichTextTreeNode,
 } from "../../../platform/renderer/rich-text-contract.ts";
 import type {
@@ -26,7 +27,15 @@ import type {
   RichTextSelection,
   ThemeColor,
 } from "../../../platform/renderer/types.ts";
-import { Widget, type RightClickSample } from "./widget.ts";
+import { Widget, type EditOperation, type RightClickSample } from "./widget.ts";
+import { signal, untrack } from "../../../std/signal.ts";
+import {
+  clipboardAvailable,
+  claimEditingKeys,
+  readEditClipboardRich,
+  textEditsChanged,
+  watchTextEdits,
+} from "../edit-operations.ts";
 
 /** A key the rich-text editor reports to its `onKeys` handler (a key-down,
  *  with the widget's value-event fields). */
@@ -97,6 +106,129 @@ export class RichTextEditor extends Widget {
       if (result.type !== "boolean") throw new Error("renderer returned no rich-text Tab answer");
       return result.value ? { type: "consume" } : undefined;
     });
+    this.#offerEditCommands();
+  }
+
+  /** The selection the renderer last reported. */
+  readonly #editSelection = signal<RichTextSelection | null>(null);
+
+  /** The standard Edit commands (Undo, Copy…) act on the page through its
+   *  own operations; its editing keys (⌘C, ⌘Z…) stay with it. */
+  #offerEditCommands(): void {
+    claimEditingKeys(this);
+    this.onRichTextSelectionEvent((event) => this.#editSelection.set(event.selection));
+    this.onRichTextInputEvent(() => textEditsChanged(this));
+    this.deriveEditOperations(() => this.#editOperationsNow());
+    this.onEditCommand((operation) => void this.#performEdit(operation));
+  }
+
+  #editOperationsNow(): EditOperation[] {
+    watchTextEdits(this);
+    const selection = this.#editSelection.get();
+    if (this.lifecycle !== "mounted") return [];
+    const editable = this.#editable;
+    const selected = selection !== null && selection.to > selection.from;
+    const clipboard = clipboardAvailable();
+    // A browser-owned history (the DOM's legacy editor) reads as null: its
+    // Undo and Redo stay its own keys. This can run inside a focus change,
+    // so a renderer that cannot answer means no history, not a failed change.
+    let history: ReturnType<RichTextEditor["history"]> = null;
+    try {
+      history = untrack(() => this.history());
+    } catch (error) {
+      console.warn("[edit-commands] the rich-text editor's history could not be read", error);
+    }
+    const operations: EditOperation[] = [];
+    if (editable && history && history.undo.length) operations.push("undo");
+    if (editable && history && history.redo.length) operations.push("redo");
+    if (editable && selected && clipboard) operations.push("cut");
+    if (selected && clipboard) operations.push("copy");
+    if (editable && selection && clipboard) operations.push("paste");
+    operations.push("select-all");
+    return operations;
+  }
+
+  async #performEdit(operation: EditOperation): Promise<void> {
+    if (this.lifecycle !== "mounted") return;
+    const selection = this.selection() ?? untrack(() => this.#editSelection.get());
+    const before = operation === "paste" ? this.plainText() : null;
+    const selectionStillCurrent = () => {
+      if (this.lifecycle !== "mounted" || !this.#editable || this.plainText() !== before)
+        return false;
+      const current = this.selection();
+      return current?.from === selection?.from && current?.to === selection?.to;
+    };
+    try {
+      switch (operation) {
+        case "undo":
+        case "redo":
+          await this.historyAction(operation);
+          break;
+        case "select-all":
+          this.select({ from: 0, to: this.length() });
+          break;
+        // Copy and Cut go through the renderer's own clipboard path, the one
+        // the keys take: it writes the rich clipboard (text/plain and
+        // text/html, theme colours resolved) and, for Cut, removes the
+        // selection and reports `deleteByCut` as input. A plain
+        // `selectedText()` write would lose the formatting.
+        case "copy":
+          if (selection && selection.to > selection.from) this.format("copy");
+          break;
+        case "cut":
+          if (selection && selection.to > selection.from && this.#editable) this.format("cut");
+          break;
+        case "paste": {
+          if (!selection || !this.#editable) break;
+          // The rich form too, so a Paste command keeps the formatting a
+          // Copy command (or the copy key) put there, as the paste key does.
+          const clipboard = await readEditClipboardRich();
+          if (!selectionStillCurrent()) break;
+          // The same verdict the paste key gets (an empty clipboard still
+          // asks, so the program can explain itself).
+          const verdict = this.#pasteHandler?.({
+            text: clipboard?.text ?? "",
+            html: clipboard?.html ?? "",
+            shift: false,
+            command: true,
+          });
+          if (verdict === "cancel") break;
+          let text = clipboard?.text ?? "";
+          let html = clipboard?.html ?? "";
+          if (typeof verdict === "object") {
+            if ("insertText" in verdict) {
+              text = verdict.insertText;
+              html = "";
+            } else html = verdict.insertHtml;
+          } else if (!clipboard) break;
+          const result = this.#result({
+            type: "paste-text",
+            range: { from: selection.from, to: selection.to },
+            text,
+            html,
+          });
+          if (result.type !== "string-task")
+            throw new Error("renderer returned no rich paste receipt");
+          await result.value;
+          this.#reportCommandInput({ inputType: "insertFromPaste", data: text, composing: false });
+          break;
+        }
+      }
+    } catch (error) {
+      console.error(`[edit-commands] ${operation} failed on the rich-text editor`, error);
+    }
+    textEditsChanged(this);
+  }
+
+  /** The program's input handlers (`onInput`). */
+  readonly #inputHandlers: ((sample: RichTextInputSample) => void)[] = [];
+
+  /** A Cut or Paste the editor ran as a command changed the text: tell the
+   *  program as the keys' edits do, so it records and saves it. The renderer
+   *  reports no input for a command's write (`pasteText`, `replaceRanges`). */
+  #reportCommandInput(sample: RichTextInputSample): void {
+    if (this.lifecycle !== "mounted") return;
+    for (const handler of this.#inputHandlers) handler(sample);
   }
 
   #result(action: RichTextAction): RichTextResult {
@@ -432,9 +564,14 @@ export class RichTextEditor extends Widget {
 
   #editable = true;
 
+  /** The program's paste policy (`onPaste`): the Paste command asks it too, so
+   *  a menu row, the palette and the paste key share one rule. */
+  #pasteHandler: ((sample: RichTextPasteSample) => RichTextPasteVerdict | void) | null = null;
+
   /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
     this.#editable = editable;
+    textEditsChanged(this);
     this.control({ readOnly: !editable });
     if (this.lifecycle !== "mounted") return this;
     return this.#write({ type: "set-editable", editable });
@@ -473,6 +610,7 @@ export class RichTextEditor extends Widget {
   onInput(
     handler: (sample: Extract<WidgetEvent, { type: "rich-text-input" }>["sample"]) => void,
   ): this {
+    this.#inputHandlers.push(handler);
     return this.onRichTextInputEvent((event) => handler(event.sample));
   }
 
@@ -482,6 +620,7 @@ export class RichTextEditor extends Widget {
   }
 
   onPaste(handler: (sample: RichTextPasteSample) => RichTextPasteVerdict | void): this {
+    this.#pasteHandler = handler;
     return this.onRichTextPasteEvent((event) => ({
       type: "rich-text-paste",
       verdict: handler(event.sample) ?? "default",

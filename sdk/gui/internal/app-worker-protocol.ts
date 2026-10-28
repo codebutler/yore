@@ -10,9 +10,9 @@
 // lifecycle and service calls around them are the app-worker runtime's
 // (sdk/system/apps/internal/worker/).
 //
-// Values only: every payload here is structured-cloneable. A command that
-// would carry a callable (a frame context handler, a drag clamp) never
-// crosses; the worker drops it and says so in the debug log.
+// Values only: every payload here is structured-cloneable. Frame renderer
+// commands that carry callables (a context handler, a drag clamp) do not
+// cross; the window's user commands cross as values and run in the worker.
 
 import type {
   ControlState,
@@ -31,6 +31,59 @@ import type {
   WindowFrameRect,
 } from "../../platform/renderer/window-frame-contract.ts";
 import type { WindowKeyInfo } from "../widget-kernel.ts";
+import type { CommandIndicator } from "../commands.ts";
+import type { ToolbarLabels } from "../toolbar-item.ts";
+import type { WorkerChromeIntent, WorkerToolbarState } from "./widgets/window.ts";
+
+export interface MirroredMenu {
+  readonly token: number;
+  readonly text: string;
+  readonly icon: string | null;
+  readonly enabled: boolean;
+  readonly checked: boolean;
+  readonly indicator: "check" | "radio" | null;
+  readonly hint: string | null;
+  readonly separator: boolean;
+  readonly header: boolean;
+  readonly visible: boolean;
+  readonly inPalette: boolean;
+  readonly opens: boolean;
+  readonly children: readonly MirroredMenu[];
+}
+
+export interface MirroredCommand {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: string | null;
+  readonly group: string;
+  readonly tooltip: string;
+  readonly chords: readonly string[];
+  readonly enabled: boolean;
+  readonly checked: boolean | null;
+  readonly indicator: CommandIndicator;
+  readonly children: readonly MirroredCommand[];
+  readonly menu: MirroredMenu | null;
+}
+
+export interface MirroredToolbarItem {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: string | null;
+  readonly content: RenderSnapshot | null;
+  readonly generations: readonly (readonly [WidgetId, number])[];
+}
+
+export interface WindowChromeMirror {
+  readonly commands: readonly MirroredCommand[];
+  readonly titleCommands: readonly string[];
+  readonly toolbar: {
+    readonly id: string;
+    readonly defaults: readonly string[];
+    readonly labels: ToolbarLabels;
+  } | null;
+  readonly toolbarVisible: boolean;
+  readonly items: readonly MirroredToolbarItem[];
+}
 
 /** Main's handle for one of the app's windows; the worker never holds the Window. */
 export type WindowRef = number;
@@ -108,7 +161,8 @@ export interface FrameMirror {
 /** Worker → main toolkit operation; renderer commands remain renderer-only. */
 export type RemoteWidgetCommand =
   | RenderCommand
-  | { readonly type: "text-user-edit"; readonly id: WidgetId };
+  | { readonly type: "text-user-edit"; readonly id: WidgetId }
+  | { readonly type: "text-program-value"; readonly id: WidgetId; readonly value: string };
 
 export type WorkerMessage =
   /** One `flush()` batch for one window's tree, in flush order. */
@@ -153,6 +207,19 @@ export type WorkerMessage =
       readonly kind: "keymap";
       readonly window: WindowRef;
       readonly chords: readonly string[];
+    }
+  | {
+      readonly seq: number;
+      readonly kind: "window-chrome";
+      readonly window: WindowRef;
+      readonly mirror: WindowChromeMirror;
+      readonly controlRevision: number;
+    }
+  | {
+      readonly seq: number;
+      readonly kind: "window-intent";
+      readonly window: WindowRef;
+      readonly intent: WorkerChromeIntent;
     }
   /** An answer to a main → worker `rpc`. */
   | {
@@ -230,6 +297,24 @@ export type MainMessage =
       readonly kind: "window-key";
       readonly window: WindowRef;
       readonly sample: WindowKeyInfo;
+    }
+  | {
+      readonly seq: number;
+      readonly kind: "toolbar-state";
+      readonly window: WindowRef;
+      readonly state: WorkerToolbarState;
+    }
+  | {
+      readonly seq: number;
+      readonly kind: "run-command";
+      readonly window: WindowRef;
+      readonly path: readonly string[];
+    }
+  | {
+      readonly seq: number;
+      readonly kind: "menu-open" | "menu-pick";
+      readonly window: WindowRef;
+      readonly token: number;
     }
   /** Accepted control state, from main's controllers, before any event it
    *  caused (§ 4.5). */

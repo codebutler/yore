@@ -70,6 +70,16 @@ export class PdfThumbnails extends Widget {
       // "nearest" leaves it alone when the thumbnail already shows.
       this.#revealActive();
     });
+    // Enter or Space on a focused thumbnail turns to its page. The strip
+    // names those two as its keys, so every other plain key (Zoom's `+`)
+    // still reaches the window's commands.
+    this.onKeyEvent((event) => {
+      if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
+      const page = this.#thumbs.findIndex((thumb) => thumb.item.id === event.id);
+      if (page < 0) return;
+      this.#pages.page(page);
+      return { type: "consume" };
+    }).localKeys(["Enter", " "]);
     this.own(effect(() => this.#rebuild(pages.pageSizes())));
     this.own(effect(() => this.#setActive(pages.getPage())));
   }
@@ -117,11 +127,6 @@ export class PdfThumbnails extends Widget {
         .child(label)
         .onClick(() => {
           this.#pages.page(page);
-        })
-        .onKeyStroke((key) => {
-          if (key.kind !== "down" || (key.key !== "Enter" && key.key !== " ")) return;
-          this.#pages.page(page);
-          return { type: "consume" };
         })
         .role("button")
         .tabIndex(0);

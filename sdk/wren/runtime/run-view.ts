@@ -101,8 +101,18 @@ export interface RunView {
   /** Put the content in a window (a show), or in another host: a made
    *  visual's full-desktop layer (G5), which the form fills. `seeThrough`:
    *  a form with no BackColor of its own lets what is behind it show (a
-   *  wallpaper's desktop) instead of the window colour. */
-  attach(window: Window | Widget, options?: { readonly seeThrough?: boolean }): void;
+   *  wallpaper's desktop) instead of the window colour. `hostKeys`: the
+   *  host hands the view its key strokes itself (`windowKey`), from a
+   *  listener it registered first — a run window's, so the form hears a key
+   *  before the window's command chords do. */
+  attach(
+    window: Window | Widget,
+    options?: { readonly seeThrough?: boolean; readonly hostKeys?: boolean },
+  ): void;
+  /** A key stroke in the window it is attached to, for the onWindowKey
+   *  handlers (a host that registered its own listener: `hostKeys`). True
+   *  when one consumed it. */
+  windowKey(sample: KeyStrokeSample): boolean;
   /** Take the content out of its window, keeping it alive (a hide). */
   detach(): void;
   setRect(id: string, rect: Rect): void;
@@ -530,10 +540,11 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     form,
     attach(next, options) {
       window = next;
-      next.onKeyStroke((sample) => {
-        if (window !== next) return;
-        for (const fn of keys) if (fn(sample)) return { type: "consume" };
-      });
+      if (!options?.hostKeys)
+        next.onKeyStroke((sample) => {
+          if (window !== next) return;
+          for (const fn of keys) if (fn(sample)) return { type: "consume" };
+        });
       next
         .flexCol()
         .fill()
@@ -674,6 +685,11 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     },
     onWindowKey(fn) {
       keys.push(fn);
+    },
+    windowKey(sample) {
+      if (!window) return false;
+      for (const fn of keys) if (fn(sample)) return true;
+      return false;
     },
     dispose() {
       window?.remove(content);

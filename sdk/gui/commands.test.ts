@@ -1,55 +1,309 @@
-import { expect, test } from "bun:test";
-import { commandItems, menuCommands, mergeCommands, type Command } from "./commands.ts";
-import { Menu } from "./internal/menu-tree.ts";
+import { describe, expect, test } from "bun:test";
+import { Command } from "./commands.ts";
+import { Box } from "./internal/widgets/box.ts";
+import { RecordingRenderer } from "./widget-kernel.ts";
+import { Menu, sourceRows } from "./internal/menu-tree.ts";
+import { signal } from "../std/signal.ts";
+import { formatShortcut } from "./shortcuts.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
+import { MENU_CARET_TRAILING } from "../platform/renderer/widget-defaults.ts";
 
-test("a menu's runnable rows become commands, submenus walked with their path", async () => {
-  const log: string[] = [];
-  const view = new Menu("View");
-  view.onOpen(() => view.replaceItems([new Menu("Locals").onClick(() => void log.push("locals"))]));
-  const menu = new Menu().replaceItems([
-    new Menu("New…").onClick(() => void log.push("new")),
-    new Menu().separator(),
-    new Menu("Recent").header(),
-    new Menu("Undo")
-      .shortcutHint("Ctrl+Z")
-      .enabled(false)
-      .onClick(() => void log.push("undo")),
-    new Menu("Debug").replaceItems([
-      new Menu("Step Into")
-        .shortcutHint("F8")
-        .icon("arrow-bar-down")
-        .onClick(() => void log.push("step")),
-      view,
-    ]),
-    new Menu("No action"),
-    new Menu("Recents").inCommandPalette(false).replaceItems([new Menu("a.txt").onClick(() => {})]),
-  ]);
-  const commands = await menuCommands(menu);
-  expect(commands.map((c) => [c.label, c.path, c.shortcut ?? null])).toEqual([
-    ["New…", "", null],
-    ["Step Into", "Debug", "F8"],
-    ["Locals", "Debug ▸ View", null],
-  ]);
-  commands[2]!.run();
-  expect(log).toEqual(["locals"]);
-});
+describe("Command", () => {
+  test("runs only while enabled", () => {
+    const log: string[] = [];
+    const command = new Command("go", "Go");
+    expect(command.run()).toBe(false); // no handler
+    command.onRun((e) => void log.push(e.command.id));
+    expect(command.run()).toBe(true);
+    command.enabled(false);
+    expect(command.isEnabled()).toBe(false);
+    expect(command.run()).toBe(false);
+    command.enabled(true);
+    expect(command.run()).toBe(true);
+    expect(log).toEqual(["go", "go"]);
+  });
 
-test("a command both sources carry is listed once, the first source's copy", () => {
-  const run = () => {};
-  const menu: Command[] = [{ label: "Save…", path: "", run }];
-  const actions: Command[] = [
-    { label: "save", path: "", shortcut: "Ctrl+S", run },
-    { label: "Format Document", path: "", run },
-  ];
-  expect(mergeCommands(menu, actions).map((c) => c.label)).toEqual(["Save…", "Format Document"]);
-});
+  test("keeps a tag the handler can read from the event", () => {
+    const seen: unknown[] = [];
+    const command = new Command("go", "Go");
+    expect(command.getTag()).toBeNull();
+    command.tag({ row: 3 }).onRun((e) => void seen.push(e.command.getTag()));
+    command.run();
+    expect(seen).toEqual([{ row: 3 }]);
+  });
 
-test("palette rows carry the path as detail and the key hint; a pick runs it", () => {
-  const log: string[] = [];
-  const [row] = commandItems([
-    { label: "Start", path: "Debug", shortcut: "F5", icon: "play", run: () => log.push("start") },
-  ]);
-  expect(row).toMatchObject({ label: "Start", detail: "Debug", shortcut: "F5", icon: "play" });
-  row!.run();
-  expect(log).toEqual(["start"]);
+  test("binding enabled or checked again replaces the earlier binding", () => {
+    const first = signal(true);
+    const second = signal(false);
+    const command = new Command("go", "Go").bindEnabled(first).bindChecked(first);
+    expect(command.isEnabled()).toBe(true);
+    command.bindEnabled(second).bindChecked(second);
+    expect(command.isEnabled()).toBe(false);
+    expect(command.isChecked()).toBe(false);
+    // The first signal no longer reaches the command.
+    first.set(true);
+    first.set(false);
+    first.set(true);
+    expect(command.isEnabled()).toBe(false);
+    expect(command.isChecked()).toBe(false);
+    second.set(true);
+    expect(command.isEnabled()).toBe(true);
+    expect(command.isChecked()).toBe(true);
+  });
+
+  test("tooltip and hint derive from label and first chord", () => {
+    const command = new Command("go", "Go");
+    expect(command.getTooltip()).toBe("Go");
+    expect(command.shortcutHint()).toBeNull();
+    expect(command.getShortcut()).toBeNull();
+    command.shortcut("mod+p", "f1");
+    expect(command.getShortcut()).toBe("mod+p");
+    expect(command.getShortcuts()).toEqual(["mod+p", "f1"]);
+    expect(command.shortcutHint()).toBe(formatShortcut("mod+p"));
+    command.tooltip("Go somewhere");
+    expect(command.getTooltip()).toBe("Go somewhere");
+    command.tooltip(null);
+    expect(command.getTooltip()).toBe("Go");
+    command.shortcut(null);
+    expect(command.getShortcuts()).toEqual([]);
+    expect(command.getGroup()).toBe("");
+    expect(new Command("x").getLabel()).toBe("");
+  });
+
+  test("menuItem follows label, enabled and checked", async () => {
+    const log: string[] = [];
+    const command = new Command("go", "Go").icon("play").shortcut("mod+p");
+    command.onRun(() => void log.push("ran"));
+    const root = new Menu().add(command.menuItem());
+    const row = async () => (await sourceRows(root))[0]!;
+    expect(await row()).toMatchObject({
+      label: "Go",
+      iconName: "play",
+      shortcut: formatShortcut("mod+p"),
+    });
+    command.label("Go Now");
+    command.enabled(false);
+    expect(await row()).toMatchObject({ label: "Go Now", disabled: true });
+    command.enabled(true);
+    command.checked(true);
+    expect((await row()).current).toBe(true);
+    command.checked(null);
+    expect((await row()).current).toBeFalsy();
+    (await row()).action?.();
+    expect(log).toEqual(["ran"]);
+  });
+
+  test("menuItem({ label }) keeps its own text while the rest follows the command", async () => {
+    const log: string[] = [];
+    const command = new Command("page.link", "Insert Link…").icon("link");
+    command.onRun(() => void log.push("ran"));
+    const root = new Menu().add(command.menuItem({ label: "Edit Link…" }));
+    const row = async () => (await sourceRows(root))[0]!;
+    expect(await row()).toMatchObject({ label: "Edit Link…", iconName: "link" });
+    // A change to the command (editability flipping, a relabel) no longer
+    // resets the row's wording to the command's label.
+    command.enabled(false);
+    expect(await row()).toMatchObject({ label: "Edit Link…", disabled: true });
+    command.label("Insert Hyperlink…");
+    command.enabled(true);
+    expect(await row()).toMatchObject({ label: "Edit Link…" });
+    expect((await row()).disabled).toBeFalsy();
+    (await row()).action?.();
+    expect(log).toEqual(["ran"]);
+  });
+
+  test("a radio command's menu row draws a radio dot on or off", async () => {
+    const strict = new Command("strict", "Strict").indicator("radio").checked(true);
+    const wrap = new Command("wrap", "Word Wrap").checked(true);
+    expect(strict.getIndicator()).toBe("radio");
+    expect(wrap.getIndicator()).toBe("check");
+    const root = new Menu().add(strict.menuItem()).add(wrap.menuItem());
+    const rows = async () => await sourceRows(root);
+    expect((await rows())[0]).toMatchObject({ indicator: "radio", current: true });
+    // A check command keeps its plain check mark: no indicator, current while on.
+    expect((await rows())[1]!.indicator).toBeUndefined();
+    expect((await rows())[1]!.current).toBe(true);
+    strict.checked(false);
+    expect((await rows())[0]).toMatchObject({ indicator: "radio" });
+    expect((await rows())[0]!.current).toBeFalsy();
+  });
+
+  test("bindEnabled is reactive", () => {
+    const on = signal(false);
+    const command = new Command("go", "Go").bindEnabled(on);
+    expect(command.isEnabled()).toBe(false);
+    on.set(true);
+    expect(command.isEnabled()).toBe(true);
+    const checked = signal<boolean | null>(null);
+    command.bindChecked(checked);
+    expect(command.isChecked()).toBeNull();
+    checked.set(true);
+    expect(command.isChecked()).toBe(true);
+  });
+
+  test("toolButton follows the command", () => {
+    const log: string[] = [];
+    const command = new Command("go", "Go").shortcut("mod+p");
+    command.onRun(() => void log.push("ran"));
+    const button = command.toolButton();
+    expect(button.getLook()).toBe("tool");
+    expect(button.getText()).toBe("Go");
+    expect(button.getTooltip()).toBe("Go (" + formatShortcut("mod+p") + ")");
+    command.icon("play");
+    expect(button.getIconName()).toBe("play");
+    expect(button.getText()).toBe("");
+    expect(button.isPressed()).toBe(false);
+    command.checked(true);
+    expect(button.isPressed()).toBe(true);
+    command.enabled(false);
+    expect(button.isEnabled()).toBe(false);
+    command.enabled(true);
+    command.tooltip("Go there");
+    expect(button.getTooltip()).toBe("Go there (" + formatShortcut("mod+p") + ")");
+    command.shortcut(null);
+    expect(button.getTooltip()).toBe("Go there");
+  });
+
+  test("a text toolButton with a submenu is a labeled picker, an icon one keeps the corner caret", () => {
+    const kids = [new Command("a", "A"), new Command("b", "B")];
+    const command = new Command("pick", "Filter").submenu(kids);
+    const button = command.toolButton();
+    const state = () => widgetKernel(button).state;
+    expect(state().paint.menuCaret).toBe("trailing");
+    expect(state().layout.paddingRight).toBe(MENU_CARET_TRAILING.padRight);
+    command.icon("filter");
+    expect(state().paint.menuCaret).toBeUndefined();
+    expect(state().layout.paddingRight).toBeUndefined();
+    command.icon(null);
+    expect(state().paint.menuCaret).toBe("trailing");
+    // No submenu, no caret.
+    expect(
+      widgetKernel(new Command("go", "Go").toolButton()).state.paint.menuCaret,
+    ).toBeUndefined();
+    // An icon command with a submenu never gets the trailing caret.
+    expect(
+      widgetKernel(new Command("m", "M").icon("filter").submenu(kids).toolButton()).state.paint
+        .menuCaret,
+    ).toBeUndefined();
+  });
+
+  test("a toolButton keeps the focus where it is when pressed", () => {
+    const button = new Command("copy", "Copy").toolButton();
+    expect(widgetKernel(button).state.control.pressFocus).toBe("keep");
+  });
+
+  test("an iconLabel toolButton shows its glyph over its label", () => {
+    const command = new Command("save", "Save").icon("save").shortcut("mod+s");
+    const button = command.toolButton("iconLabel");
+    expect(button.getLook()).toBe("iconLabel");
+    expect(button.getIconName()).toBe("save");
+    expect(button.getText()).toBe("Save");
+    expect(button.getTooltip()).toBe("Save (" + formatShortcut("mod+s") + ")");
+    command.label("Save All");
+    expect(button.getText()).toBe("Save All");
+    expect(button.getTooltip()).toBe("Save All (" + formatShortcut("mod+s") + ")");
+    command.icon(null);
+    expect(button.getIconName()).toBe("");
+    expect(button.getText()).toBe("Save All");
+  });
+
+  test("a Menu submenu is read when asked", async () => {
+    const recents = new Menu("Recents");
+    let opened = 0;
+    recents.onOpen(() => {
+      opened++;
+      recents.replaceItems([new Menu("a.txt")]);
+    });
+    const command = new Command("recent", "Recent").submenu(recents);
+    expect(command.getSubmenu()).toBe(recents);
+    expect(opened).toBe(0); // not read until asked
+    const rows = await sourceRows(new Menu().add(command.menuItem()));
+    expect(opened).toBe(0); // the row exists; the submenu is not filled yet
+    const inner = await sourceRows(rows[0]!.items!);
+    expect(opened).toBe(1);
+    expect(inner.map((r) => r.label)).toEqual(["a.txt"]);
+    // opened again, it is filled again (the items are lent, then returned)
+    const again = await sourceRows(rows[0]!.items!);
+    expect(opened).toBe(2);
+    expect(again.map((r) => r.label)).toEqual(["a.txt"]);
+
+    const kids = [new Command("a", "A"), new Command("b", "B")];
+    const parent = new Command("p", "P").submenu(kids);
+    expect(parent.getChildren()).toEqual(kids);
+    expect(parent.getSubmenu()).toBeNull();
+    expect(command.getChildren()).toEqual([]);
+    const parentRows = await sourceRows(new Menu().add(parent.menuItem()));
+    expect((await sourceRows(parentRows[0]!.items!)).map((r) => r.label)).toEqual(["A", "B"]);
+    expect(
+      parent
+        .toolButton()
+        .getMenu()
+        ?.items()
+        .map((m) => m.getText()),
+    ).toEqual(["A", "B"]);
+  });
+
+  test("a disabled command's menuItem click is a no-op", async () => {
+    const log: string[] = [];
+    const command = new Command("go", "Go").enabled(false);
+    command.onRun(() => void log.push("ran"));
+    const [row] = await sourceRows(new Menu().add(command.menuItem()));
+    row!.action?.();
+    expect(log).toEqual([]);
+  });
+
+  test("clicking toolButton runs the command", () => {
+    const log: string[] = [];
+    const command = new Command("go", "&Go");
+    command.onRun(() => void log.push("ran"));
+    const button = command.toolButton();
+    const r = new RecordingRenderer({
+      keyboardDelivery: "direct",
+      tabExecutor: "shared",
+      buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+      checkExecutor: {
+        checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+        radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
+      },
+      sliderExecutor: { pointer: "shared", key: "shared" },
+      editingExecutor: "shared",
+      scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
+    });
+    const mounted = new Box().child(button).mount(r, "commands");
+    // A real key press through the kernel: Alt+G is the caption's access key.
+    r.mounts[0]!.inputs.key({
+      kind: "down",
+      key: "g",
+      code: "KeyG",
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: true,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(log).toEqual(["ran"]);
+    mounted.dispose();
+  });
+
+  test("a released menu row is not kept alive by the command", async () => {
+    const command = new Command("go", "Go");
+    const make = () => new WeakRef(command.menuItem());
+    const refs = Array.from({ length: 100 }, make);
+    for (let i = 0; i < 5; i++) {
+      Bun.gc(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    // Conservative stack scanning may pin a few (it pinned 3 under load);
+    // before the fix all of them lived.
+    expect(refs.filter((ref) => ref.deref() !== undefined).length).toBeLessThanOrEqual(10);
+    // the command still works and later changes do not touch released rows
+    command.label("Go again");
+    expect(command.getLabel()).toBe("Go again");
+  });
 });

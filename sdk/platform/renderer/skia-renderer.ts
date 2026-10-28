@@ -2,6 +2,7 @@ import { SkiaVideos, type SkiaVideoProvider } from "./skia-video.ts";
 import type { TextMeasureScope } from "./skia-deferred-measure.ts";
 import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
+import { interactionKeyIsLocal } from "../local-keys.ts";
 import type { TypographyState } from "./types.ts";
 import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
 import { replayPicture, type FontSpec } from "../drawing/surfaces.ts";
@@ -196,7 +197,8 @@ import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
 import { nextPointerPress } from "./pointer-press.ts";
 
-/** Keep a changed tile and distant status text in separate damage regions. */
+/** Keep nearby changes together without repainting a whole window for many
+ * scattered small invalidations. Each region is a separate root traversal. */
 function addBoundedDamage(regions: Rect[], next: Rect, maxArea: number): boolean {
   let merged = next;
   for (let i = 0; i < regions.length; ) {
@@ -215,10 +217,36 @@ function addBoundedDamage(regions: Rect[], next: Rect, maxArea: number): boolean
     i = 0;
   }
   regions.push(merged);
-  return (
-    regions.length <= 8 &&
-    regions.reduce((area, region) => area + region.width * region.height, 0) <= maxArea
-  );
+  // A small window can record its whole picture faster than walking it a
+  // dozen times. On ANGLE Metal four coalesced regions had lower median paint
+  // cost than a full record in both a 35-node window and Glyphs (design §19).
+  if (regions.length > 4) {
+    let bestI = 0;
+    let bestJ = 1;
+    let best = unionRects(regions[0]!, regions[1]!);
+    let bestAdded =
+      best.width * best.height -
+      regions[0]!.width * regions[0]!.height -
+      regions[1]!.width * regions[1]!.height;
+    for (let i = 0; i < regions.length; i++)
+      for (let j = i + 1; j < regions.length; j++) {
+        const union = unionRects(regions[i]!, regions[j]!);
+        const added =
+          union.width * union.height -
+          regions[i]!.width * regions[i]!.height -
+          regions[j]!.width * regions[j]!.height;
+        if (added < bestAdded) {
+          bestI = i;
+          bestJ = j;
+          best = union;
+          bestAdded = added;
+        }
+      }
+    regions.splice(bestJ, 1);
+    regions.splice(bestI, 1);
+    return addBoundedDamage(regions, best, maxArea);
+  }
+  return regions.reduce((area, region) => area + region.width * region.height, 0) <= maxArea;
 }
 
 /** Theme colours as they print (ink on paper). */
@@ -303,8 +331,9 @@ export interface SkiaTarget {
     writeClipboard(text: string): boolean;
     /** The clipboard's HTML, where the host clipboard carries more than text. */
     readClipboardHtml?(): string | null;
-    /** Offer plain text and HTML together. */
-    writeClipboardRich?(text: string, html: string): boolean;
+    /** Offer plain text and HTML together. A host whose clipboard confirms
+     *  writes later answers with a promise of whether it took them. */
+    writeClipboardRich?(text: string, html: string): boolean | Promise<boolean>;
     textInput(rect: Rect | null, active?: boolean): void;
   };
   /** Presentation hosts print a widget by snapshotting their canvas. Headless
@@ -6869,7 +6898,7 @@ export class SkiaWidgetRenderer
 
   #finishFileDrag(
     drag: SkiaFileDrag,
-    drop?: { owner: SkiaFileDragOwner; x: number; y: number },
+    drop?: { owner: SkiaFileDragOwner; x: number; y: number; alt: boolean },
     skipSource = false,
   ): void {
     if (this.#fileDrag !== drag) return;
@@ -6901,7 +6930,7 @@ export class SkiaWidgetRenderer
         drop.owner.tree.events({
           type: "file-drop",
           id: drop.owner.id,
-          point: { x: drop.x, y: drop.y },
+          point: { x: drop.x, y: drop.y, modifiers: { alt: drop.alt } },
           drop: { type: "internal", paths: drag.paths, itemId: drag.itemId },
         }),
       );
@@ -7084,7 +7113,7 @@ export class SkiaWidgetRenderer
         paths: drag.paths,
         itemId: drag.itemId,
         external: false,
-        point: { x: sample.x, y: sample.y },
+        point: { x: sample.x, y: sample.y, modifiers: { alt: sample.modifiers?.alt === true } },
       });
       if (!owns()) return true;
       // Kernel rejects a callback-replaced target synchronously, before its
@@ -7100,7 +7129,9 @@ export class SkiaWidgetRenderer
     if (sample.type === "up" && ((sample.button ?? 0) === 0 || sample.buttons === 0))
       this.#finishFileDrag(
         drag,
-        accepted && next ? { owner: next, x: sample.x, y: sample.y } : undefined,
+        accepted && next
+          ? { owner: next, x: sample.x, y: sample.y, alt: sample.modifiers?.alt === true }
+          : undefined,
       );
     return true;
   }
@@ -8209,6 +8240,25 @@ export class SkiaWidgetRenderer
       );
       const contextNodes = contextPath.map((candidate) => attachedSceneNode(tree, candidate));
       const listeners = [...tree.contextMenuListeners];
+      // Where on the frame the right-click landed, as the DOM frame reports
+      // it: the titlebar itself (its title included, not a caption button),
+      // a document's title icon on it, or the Maximize button.
+      let titlebar = false;
+      let onTitleIcon = false;
+      let frameControl: WidgetId | null = null;
+      for (const candidate of contextPath) {
+        const node = tree.scene.get(candidate);
+        if (node.kind in frameIntents) {
+          frameControl = candidate;
+          break;
+        }
+        if (node.state.content.windowTitleIcon) onTitleIcon = true;
+        if (node.kind === "window-titlebar") {
+          titlebar = true;
+          break;
+        }
+      }
+      const titleIcon = titlebar && onTitleIcon;
       const currentContext = () =>
         this.#current(tree) &&
         tree.pointerPresentation === observation &&
@@ -8243,7 +8293,7 @@ export class SkiaWidgetRenderer
       for (const listener of listeners) {
         if (!currentContext()) break;
         if (!tree.contextMenuListeners.has(listener)) continue;
-        const answer = listener.handler({ x: sample.x, y: sample.y });
+        const answer = listener.handler({ x: sample.x, y: sample.y, titlebar, titleIcon });
         // A listener removed or a gesture superseded while it ran answers nothing.
         if (
           answer &&
@@ -8252,6 +8302,34 @@ export class SkiaWidgetRenderer
           tree.contextMenuListeners.has(listener)
         )
           response = strongerRoutingResponse(response ?? { type: "ignored" }, answer);
+      }
+      // The Maximize button's right-click asks for the tile menu; what it
+      // shows is window policy's.
+      if (
+        frameControl !== null &&
+        tree.scene.get(frameControl).kind === "window-maximize" &&
+        currentContext()
+      ) {
+        const button = tree.visualRect(frameControl);
+        tree.events({
+          type: "window-frame",
+          id: tree.scene.rootId,
+          event: {
+            type: "intent",
+            intent: {
+              type: "snap-menu",
+              anchor: {
+                left: button.left,
+                top: button.top,
+                width: button.right - button.left,
+                height: button.bottom - button.top,
+              },
+            },
+          },
+        });
+        response = strongerRoutingResponse(response ?? { type: "ignored" }, {
+          type: "prevent-default",
+        });
       }
     }
     if (
@@ -8433,6 +8511,11 @@ export class SkiaWidgetRenderer
         return { tree, id: tree.focus, port: tree.richText(tree.focus) };
     }
     return null;
+  }
+
+  /** Whether a rich editor owns the clipboard chord currently being delivered. */
+  hasFocusedRichText(): boolean {
+    return this.#focusedRichText() !== null;
   }
 
   #focusedTerminal() {
@@ -8781,7 +8864,7 @@ export class SkiaWidgetRenderer
       inText: false,
       inLocalControl:
         tree.focus !== null && tree.scene.has(tree.focus)
-          ? tree.scene.get(tree.focus).state.interactions.keyboard === true
+          ? interactionKeyIsLocal(tree.scene.get(tree.focus).state.interactions, sample.key)
           : false,
       preventDefault: () => {},
       consume: () => {},

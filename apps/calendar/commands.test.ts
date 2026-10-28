@@ -1,0 +1,87 @@
+import { expect, test } from "bun:test";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { Box, Window } from "../../sdk/gui/toolkit.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { buildCalendarView } from "./view.ts";
+
+function recordingWindow(): Window {
+  const root = new Window({
+    frame: { name: "calendar-commands", noTitlebar: true, noResize: true },
+  });
+  const mounted = root.mount(new RecordingRenderer(), "calendar-commands");
+  root.own(() => mounted.unmount());
+  windowSystem(root).reveal(false);
+  return root;
+}
+
+function build(calls: string[]) {
+  return buildCalendarView(recordingWindow(), {
+    miniMonth: new Box(),
+    onSelectView: (name) => calls.push(`view:${name}`),
+    onToday: () => calls.push("today"),
+    onNewEvent: () => calls.push("new"),
+    onFilterChange: () => {},
+  });
+}
+
+test("Calendar declares its commands, an empty title list and the old toolbar as default", () => {
+  const view = build([]);
+  const win = view.root;
+  const spec: Array<[string, string, string | null, string]> = [
+    ["calendar.today", "Jump to Today", "calendar-2", "t"],
+    ["calendar.new-event", "New Event…", "plus", "mod+n"],
+    ["calendar.view-month", "Month View", null, "1"],
+    ["calendar.view-week", "Week View", null, "2"],
+    ["calendar.view-day", "Day View", null, "3"],
+    ["calendar.view-agenda", "Agenda View", null, "4"],
+  ];
+  for (const [id, label, icon, chord] of spec) {
+    const command = win.command(id)!;
+    expect([command.getLabel(), command.getIcon(), command.getShortcuts()]).toEqual([
+      label,
+      icon,
+      [chord],
+    ]);
+  }
+  expect(win.getTitleCommands()).toEqual([]);
+  expect(win.toolbarEntries()).toEqual([
+    "calendar.view",
+    "flexible-space",
+    "calendar.title",
+    "flexible-space",
+    "calendar.today",
+    "calendar.new-event",
+  ]);
+  expect(win.toolbarItems().map((i) => i.id)).toEqual(["calendar.view", "calendar.title"]);
+  view.dispose();
+});
+
+test("the commands drive the app and the view toggles follow the active view", () => {
+  const calls: string[] = [];
+  const view = build(calls);
+  const win = view.root;
+  win.command("calendar.today")!.run();
+  win.command("calendar.new-event")!.run();
+  win.command("calendar.view-week")!.run();
+  expect(calls).toEqual(["today", "new", "view:week"]);
+  expect(win.command("calendar.view-day")!.getIndicator()).toBe("radio");
+  const checked = () =>
+    ["month", "week", "day", "agenda"].map(
+      (n) => win.command(`calendar.view-${n}`)!.isChecked() === true,
+    );
+  expect(checked()).toEqual([false, true, false, false]);
+  view.setActiveView("agenda");
+  expect(checked()).toEqual([false, false, false, true]);
+  view.dispose();
+});
+
+test("no two commands share a chord", () => {
+  const view = build([]);
+  const seen = new Map<string, string>();
+  for (const command of view.root.commands())
+    for (const chord of command.getShortcuts()) {
+      expect([chord, seen.get(chord)]).toEqual([chord, undefined]);
+      seen.set(chord, command.id);
+    }
+  view.dispose();
+});

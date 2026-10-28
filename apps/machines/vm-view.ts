@@ -1,16 +1,9 @@
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
-// vm-view.ts — the per-running-VM window: a bare icon toolbar (pause/reset/
-// power off), the guest screen host, and a status bar. The guest's actual
+// vm-view.ts — the per-running-VM window: an icon toolbar slot (pause/reset/
+// power off, the Debug Console toggle), the guest screen host, and a status bar. The guest's actual
 // display is a retained Canvas or TerminalSurface that the backend composes
 // into the host Box. Native realization and drawing stay private to the
 // renderer.
-//
-// The toolbar buttons are ICON-ONLY, direct children of `<yore-toolbar>` with no
-// app-specific class (the classic `.vm-toolbar` rule carries no declarations
-// beyond the adopted yore-toolbar/base.css window) — so `Button`'s defaults plus
-// the adopted `yore-toolbar > button` sheet already reproduce the classic face;
-// only `minW(0)`/`padX(10)`/the hover-active tint need restating (see the
-// manager view.ts comment for the same base-sheet derivation).
 //
 // The status bar mirrors VirtualBox: the status text sits on the LEFT and a
 // right-aligned cluster of small device indicators (hard disk, CD/DVD,
@@ -26,13 +19,12 @@ import { mountView } from "../../sdk/gui/view.ts";
 import {
   Menu,
   Box,
-  Button,
+  Command,
   Icon,
   Input,
   Spacer,
   SplitView,
   StatusBar,
-  Toolbar,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
@@ -113,17 +105,6 @@ export interface VmViewOpts {
   onMonitorCommand: (cmd: string) => void;
 }
 
-function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
-  return new Button()
-    .minW(0)
-    .padX(10)
-    .hover(new Style().background(accent(0.12)))
-    .active(new Style().background(accent(0.2)))
-    .tooltip(tip)
-    .child(new Icon(icon))
-    .onClick(onClick);
-}
-
 // Glyph + default tooltip per device kind. v86/qemu emit hdd/cdrom/network/audio;
 // usb/floppy stay mapped so a future backend reporting them still renders.
 const DEVICE_GLYPH: Record<MachineDeviceKind, string> = {
@@ -195,21 +176,42 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     );
   }
 
-  // The Debug Console button appears when the backend exposes a monitor
-  // (QEMU always does); it flips the console panel open/closed.
-  const debugBtn = vmToolBtn("terminal", "Debug Console", () => monitorOpen.set(!monitorOpen.get()))
-    .bindVisible(hasMonitor)
-    .bindSelected(monitorOpen)
-    .selectedStyle(new Style().background(accent(0.2)));
-
-  const toolbar = new Toolbar();
-  toolbar.children([
-    vmToolBtn("pause", "Pause", opts.onPause),
-    vmToolBtn("reload", "Reset", opts.onReset),
-    vmToolBtn("power", "Power Off", opts.onPowerOff),
-    new Spacer(),
-    debugBtn,
-  ]);
+  // The Debug Console toggle is enabled when the backend exposes a monitor
+  // (QEMU always does); it flips the console panel open/closed. None of the
+  // VM window's commands has a chord: the focused guest screen keeps every key.
+  const vmCommands: Array<[string, string, string, string, () => void]> = [
+    ["machines.vm-pause", "Pause", "pause", "Pause", () => opts.onPause()],
+    ["machines.vm-reset", "Reset", "reload", "Reset", () => opts.onReset()],
+    ["machines.vm-power-off", "Power Off", "power", "Power Off", () => opts.onPowerOff()],
+  ];
+  for (const [id, label, icon, tip, run] of vmCommands)
+    window.addCommand(
+      new Command(id, label)
+        .icon(icon)
+        .group("Machines")
+        .tooltip(tip)
+        .onRun(() => run()),
+    );
+  window.addCommand(
+    new Command("machines.vm-debug-console", "Debug Console")
+      .icon("terminal")
+      .group("Machines")
+      .tooltip("Debug Console")
+      .bindEnabled(hasMonitor)
+      .bindChecked(monitorOpen)
+      .onRun(() => monitorOpen.set(!monitorOpen.get())),
+  );
+  window.titleCommands([]);
+  window.toolbar(
+    [
+      "machines.vm-pause",
+      "machines.vm-reset",
+      "machines.vm-power-off",
+      "flexible-space",
+      "machines.vm-debug-console",
+    ],
+    { id: "vm" },
+  );
 
   // The guest screen (backends/screen.ts's centered letterbox wrapper) is
   // absolute-positioned, so this host stays `relative` and clipped.
@@ -303,7 +305,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     persistKey: "machines.debug-console-h",
   })
     // The height persists; whether the drawer is OPEN does not. The Debug
-    // Console button is gated on `hasMonitor`, which only QEMU sets, so a
+    // Console command is enabled by `hasMonitor`, which only QEMU sets, so a
     // restored open drawer on a v86 VM would be an empty console with no
     // control to close it. Per-backend state, not a user rail preference.
     .bindShowB(monitorOpen);
@@ -387,7 +389,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   const status = new StatusBar().child(statusLabel).child(new Spacer()).child(deviceCluster);
 
   const root = window;
-  root.fill().minH(0).children([toolbar, stage, status]);
+  root.fill().minH(0).children([stage, status]);
 
   return {
     root,

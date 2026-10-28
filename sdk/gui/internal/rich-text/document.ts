@@ -581,8 +581,16 @@ export function pasteRichDocument(
   state: RichDocumentState,
   content: Parameters<typeof replaceRichDocument>[1]["content"],
   options: RichDocumentOptions,
+  at?: { readonly from: number; readonly to: number },
 ): RichDocumentState {
-  const { anchor, focus } = state.current.selection;
+  const selected = state.current.selection;
+  const from = at?.from ?? Math.min(selected.anchor, selected.focus);
+  const to = at?.to ?? Math.max(selected.anchor, selected.focus);
+  // The caret's tree point places a collapsed paste exactly; it belongs to
+  // the selection, so only a paste at the selection uses it.
+  const atSelection =
+    from === Math.min(selected.anchor, selected.focus) &&
+    to === Math.max(selected.anchor, selected.focus);
   // Foreign HTML is said in the document's own vocabulary before it lands.
   const vocabulary = options.policy.vocabulary;
   if (content.type === "html" && vocabulary)
@@ -595,8 +603,8 @@ export function pasteRichDocument(
     {
       baseRevision: state.revision,
       label: "Paste",
-      range: { from: Math.min(anchor, focus), to: Math.max(anchor, focus) },
-      ...(anchor === focus && state.current.treeSelection
+      range: { from, to },
+      ...(from === to && atSelection && state.current.treeSelection
         ? { caret: state.current.treeSelection.focus }
         : {}),
       content,

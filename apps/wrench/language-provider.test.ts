@@ -23,6 +23,10 @@ import {
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
 import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
+import { PaletteSearch, Window } from "../../sdk/gui/toolkit.ts";
+import { paletteSearchNeeded, paletteSearchPicked } from "../../sdk/gui/internal/palette-search.ts";
+import { symbolSearch } from "../../sdk/wren/language/editor.ts";
+import type { Definition } from "../../sdk/wren/language/types.ts";
 
 const ROOT = join(import.meta.dir, "../..");
 let library: WrenLibrary;
@@ -990,4 +994,31 @@ Testie.test("Form") {|it| it.should("exist") { Expect.value(Form1).toBeDefined()
     .map((d) => d.code);
   expect(codes).not.toContain("not-imported");
   expect(codes).not.toContain("missing-import");
+});
+
+test("symbol search is a palette search", async () => {
+  const project = await sample("address-book.wrench");
+  const svc = serviceFor(project);
+  const window = new Window();
+  const went: Definition[] = [];
+  const search = symbolSearch({
+    window,
+    symbols: () => svc.workspaceSymbols(),
+    unitLabel: (unit) => `<${unit}>`,
+    goTo: (definition) => void went.push(definition),
+  });
+  expect(search).toBeInstanceOf(PaletteSearch);
+  expect(search.getPrefix()).toBe("");
+  expect(search.getPlaceholder()).toBe("Go to a symbol, or type > for commands");
+  // The window's Go to Symbol in Project opens it.
+  expect(window.command("code.go-to-symbol")?.isEnabled()).toBe(true);
+  // Its rows are the project's symbols, asked for as the search comes into use.
+  expect(search.getItems()).toEqual([]);
+  paletteSearchNeeded(search);
+  const items = search.getItems();
+  expect(items.length).toBe(svc.workspaceSymbols().length);
+  const book = items.findIndex((item) => item.label === "Book");
+  expect(items[book]!.icon).toBe("window-frame");
+  paletteSearchPicked(search, items[book]!.id);
+  expect(went).toEqual([svc.workspaceSymbols()[book]!.definition]);
 });

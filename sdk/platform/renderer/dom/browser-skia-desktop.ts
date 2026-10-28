@@ -295,6 +295,52 @@ export async function createBrowserSkiaDesktop(
     let live: SkiaDesktopEnvironment | null = null;
     let clipboardChord = false;
     let pendingCopy: string | null = null;
+    // A rich editor's ⌘C/⌘X: its content is ready only after the editor's
+    // ordered input (an await or two), long after the browser's copy event.
+    // The event starts the OS write inside the gesture with promised blobs
+    // (as the DOM rich editor does), and the editor's rich write fills them.
+    let pendingRich: {
+      readonly fill: (content: { text: string; html: string }) => void;
+      readonly refuse: (error: Error) => void;
+      readonly written: Promise<boolean>;
+    } | null = null;
+    const startRichWrite = (clipboard: Clipboard) => {
+      pendingRich?.refuse(new Error("A newer copy replaced this one"));
+      let fill!: (content: { text: string; html: string }) => void;
+      let refuse!: (error: Error) => void;
+      const content = new Promise<{ text: string; html: string }>((yes, no) => {
+        fill = yes;
+        refuse = no;
+      });
+      const blob = (type: "text" | "html", mime: string) =>
+        content.then((value) => new Blob([value[type]], { type: mime }));
+      const plain = blob("text", "text/plain");
+      const html = blob("html", "text/html");
+      void plain.catch(() => {});
+      void html.catch(() => {});
+      let write: Promise<void>;
+      try {
+        write = clipboard.write([new ClipboardItem({ "text/plain": plain, "text/html": html })]);
+      } catch (error) {
+        write = Promise.reject(error);
+      }
+      const written = write.then(
+        () => true,
+        (error: unknown) => {
+          console.warn("[skia-desktop] clipboard write failed", error);
+          return false;
+        },
+      );
+      const entry = { fill, refuse, written };
+      pendingRich = entry;
+      // An editor with nothing selected never writes: the promised blobs are
+      // refused, so the write fails and the clipboard keeps what it had.
+      setTimeout(() => {
+        if (pendingRich !== entry) return;
+        pendingRich = null;
+        refuse(new Error("No rich content arrived for this copy"));
+      }, 5000);
+    };
     // The pointer's last place, so a frame can re-read the cursor under it:
     // content (a guest program's cursor) may change it with no motion.
     let pointerAt: { x: number; y: number } | null = null;
@@ -349,6 +395,36 @@ export async function createBrowserSkiaDesktop(
             console.warn("[skia-desktop] clipboard write failed", error);
           });
           return false;
+        },
+        // A rich editor's Copy and Cut offer text and HTML, and the answer is
+        // the write's promise: a Cut deletes once the browser has taken the
+        // content, never when it refused it. For ⌘C/⌘X the browser's copy
+        // event already started the write (`startRichWrite`); this fills it.
+        // A menu row's write starts here.
+        writeClipboardRich(text, html) {
+          const pending = pendingRich;
+          if (pending) {
+            pendingRich = null;
+            pending.fill({ text, html });
+            return pending.written;
+          }
+          const clipboard = view.navigator.clipboard;
+          if (!clipboard?.write || typeof ClipboardItem === "undefined")
+            return this.writeClipboard(text);
+          return clipboard
+            .write([
+              new ClipboardItem({
+                "text/plain": new Blob([text], { type: "text/plain" }),
+                "text/html": new Blob([html], { type: "text/html" }),
+              }),
+            ])
+            .then(
+              () => true,
+              (error: unknown) => {
+                console.warn("[skia-desktop] clipboard write failed", error);
+                return false;
+              },
+            );
         },
         textInput: () => syncEditing(),
       },
@@ -604,15 +680,17 @@ export async function createBrowserSkiaDesktop(
         // cut/copy event. Start the OS write in this gesture and provide the
         // selected text after the editor's ordered input catches up.
         const clipboard = view.navigator.clipboard;
-        if (clipboard?.write && typeof ClipboardItem !== "undefined")
-          host.renderer.deferFocusedEditorClipboard(
-            event.type === "cut" ? "cut" : "copy",
-            (text) => {
-              const data = text.then((value) => new Blob([value], { type: "text/plain" }));
-              void data.catch(() => {});
-              return clipboard.write([new ClipboardItem({ "text/plain": data })]);
-            },
-          );
+        if (!clipboard?.write || typeof ClipboardItem === "undefined") return;
+        const deferred = host.renderer.deferFocusedEditorClipboard(
+          event.type === "cut" ? "cut" : "copy",
+          (text) => {
+            const data = text.then((value) => new Blob([value], { type: "text/plain" }));
+            void data.catch(() => {});
+            return clipboard.write([new ClipboardItem({ "text/plain": data })]);
+          },
+        );
+        // Not a plain editor: a rich one, whose write arrives later.
+        if (!deferred && host.renderer.hasFocusedRichText()) startRichWrite(clipboard);
       };
       listen(field, "copy", clipboardOut);
       listen(field, "cut", clipboardOut);

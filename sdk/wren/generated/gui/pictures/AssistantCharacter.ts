@@ -29,7 +29,10 @@ export const AssistantCharacter = defineClass("AssistantCharacter", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal of whether it is asleep.",
-      { wren: "Signal.bind_(this, signal) {|v| this.asleep(v) }\nreturn this", fluent: true },
+      {
+        wren: 'Signal.bind_(this, "asleep", signal) {|v| this.asleep(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     gesture: method(
       {

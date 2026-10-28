@@ -1,0 +1,30 @@
+blog/2026-10-28-command-palette-app-first.md
+  s_8dfcefa3464b96::t_29b4363b577597 56
+.claude/rules/gui-apps.md
+  s_8dfcefa3464b96::t_29b4363b577597 231-233
+sdk/gui/internal/widgets/window-commands.test.ts
+  s_8dfcefa3464b96::t_7367358da05491 73-92
+sdk/gui/shortcuts.ts
+  s_8dfcefa3464b96::t_29b4363b577597 43-45
+  s_8dfcefa3464b96::t_eafefd1524b279 37
+sdk/system/windows/internal/window-commands.test.ts
+  s_8dfcefa3464b96::t_7367358da05491 19-23,27,117-143
+  s_8dfcefa3464b96::t_a4e3ca2da2921b 18
+  s_8dfcefa3464b96::t_39ea720465dfbd 144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a5e36836b695cbfac8868e32b793f450dc3d0f5a",
+  "prompts": {},
+  "sessions": {
+    "s_8dfcefa3464b96": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1823f-2187-7dd3-ba8c-6e269e674c4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

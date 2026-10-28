@@ -411,6 +411,112 @@ test("closing a modal or sheet gives focus back to the widget that held it", asy
   }
 });
 
+test("a closing modal or sheet gives the keys and focus back as it starts to leave", async () => {
+  // Typing straight after Cancel or Escape must reach the window underneath,
+  // not wait for the departure animation (which runs for a while under
+  // software GL). Both hosts: one hides before its animation, one after.
+  for (const hideFirst of [true, false]) {
+    let finish!: () => void;
+    const host = fixture(() => ({
+      backdrop() {},
+      appear() {},
+      async dismiss(hide) {
+        const receipt = hideFirst ? hide() : null;
+        await new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+        const late = hideFirst ? receipt : hide();
+        return !!late?.current() && !late.visible;
+      },
+      dispose() {},
+    }));
+    try {
+      const field = new Input();
+      const parent = await host.mounts.mountWindow(
+        { app: "probe", title: "Parent", width: 300, height: 200, body: new Box().child(field) },
+        null,
+      );
+      const frameId = frameSystem(parent).frameId();
+      const inputs = host.renderer.mounts.find((mount) => mount.root.id === frameId)!.inputs;
+      inputs.observeFocus({ id: field.id, focused: true });
+      for (const manifest of [{ modal: true }, { sheet: parent }]) {
+        const transient = await host.mounts.mountWindow(
+          { app: "dialog", title: "Ask", width: 180, height: 100, body: new Box(), ...manifest },
+          null,
+        );
+        inputs.observeFocus({ id: field.id, focused: false });
+        expect(host.system.inputWindow(parent)).toBe(transient);
+        const before = host.renderer.focusRequests.length;
+        const closing = closeWindowPresentation(transient);
+        await Promise.resolve();
+        // Still animating out, and already the parent's keys and focus.
+        expect(transient.lifecycle).toBe("mounted");
+        expect(host.system.inputWindow(parent)).toBe(parent);
+        expect(host.renderer.focusRequests.slice(before).map((request) => request.id)).toContain(
+          field.id,
+        );
+        inputs.observeFocus({ id: field.id, focused: true });
+        finish();
+        await closing;
+        expect(transient.lifecycle).toBe("disposed");
+        expect(host.system.inputWindow(parent)).toBe(parent);
+      }
+    } finally {
+      host.dispose();
+    }
+  }
+});
+
+test("a superseded dismissal gives the sheet back the keys and its focus", async () => {
+  let refuse = true;
+  const host = fixture(() => ({
+    backdrop() {},
+    appear() {},
+    dismiss(hide) {
+      if (refuse) return false;
+      const receipt = hide();
+      return !!receipt?.current() && !receipt.visible;
+    },
+    dispose() {},
+  }));
+  try {
+    const field = new Input();
+    const parent = await host.mounts.mountWindow(
+      { app: "probe", title: "Parent", width: 300, height: 200, body: new Box().child(field) },
+      null,
+    );
+    const answer = new Input();
+    const sheet = await host.mounts.mountWindow(
+      {
+        app: "dialog",
+        title: "Ask",
+        width: 180,
+        height: 100,
+        body: new Box().child(answer),
+        sheet: parent,
+      },
+      null,
+    );
+    const sheetInputs = host.renderer.mounts.find(
+      (mount) => mount.root.id === frameSystem(sheet).frameId(),
+    )!.inputs;
+    sheetInputs.observeFocus({ id: answer.id, focused: true });
+    const before = host.renderer.focusRequests.length;
+    await expect(closeWindowPresentation(sheet)).rejects.toThrow("superseded");
+    expect(sheet.lifecycle).toBe("mounted");
+    expect(host.system.inputWindow(parent)).toBe(sheet);
+    expect(host.renderer.focusRequests.slice(before).map((request) => request.id)).toContain(
+      answer.id,
+    );
+    refuse = false;
+    await closeWindowPresentation(sheet);
+    expect(sheet.lifecycle).toBe("disposed");
+    expect(host.system.inputWindow(parent)).toBe(parent);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("a sheet that does not fit moves its parent, which slides back when the sheet closes", async () => {
   const stopViewport = withViewport(1024, 720);
   const host = fixture();

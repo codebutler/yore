@@ -3,7 +3,7 @@
 // TypeScript imports them from toolkit.ts, which re-exports this file.
 
 /**
- * Toolbars, their buttons and the bars and strips around a window's content: `Toolbar`, `StatusBar`, `Segmented`, `NavGroup`… — the Toolbox's Bars group.
+ * Toolbars, their buttons and the bars and strips around a window's content: `Toolbar`, `StatusBar`, `Segmented`… — the Toolbox's Bars group.
  *
  * They are widgets like any other (`gui/toolkit`'s `Widget` is their base);
  * this module only groups them.
@@ -24,11 +24,6 @@
  * @wren-service
  */
 export { StatusToggle } from "./internal/widgets/status-toggle.ts";
-export {
-  NavGroup,
-  type NavGroupButton,
-  type NavGroupOptions,
-} from "./internal/widgets/nav-group.ts";
 export { ToolbarSeparator } from "./internal/widgets/toolbar-separator.ts";
 export {
   Segmented,

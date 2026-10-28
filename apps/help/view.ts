@@ -292,7 +292,7 @@ function helpView(
   }
 
   // ── Commands and the toolbar slot ───────────────────────────────────
-  // Back, Forward and Home replace the NavGroup. Alt+arrow is not used: Alt
+  // Back, Forward and Home are toolbar commands. Alt+arrow is not used: Alt
   // chords pass through text fields, and the Index and Search fields are
   // SearchFields, where Alt+Left/Right move by word on macOS. Same choice as
   // Surf and Filer.

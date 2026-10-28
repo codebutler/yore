@@ -1,0 +1,19 @@
+blog/2026-10-28-the-patch-after-the-hold.md
+  s_ead696f1f7c97e::t_372db0c1217f6a 17,19-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a069b44e6a306a846712ac0e907a95c396bbcf2",
+  "prompts": {},
+  "sessions": {
+    "s_ead696f1f7c97e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1809b-9fa7-76c0-b711-971cc2238a4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

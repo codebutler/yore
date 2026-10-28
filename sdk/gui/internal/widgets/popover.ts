@@ -3,17 +3,15 @@
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { desktopWorkArea } from "../../../platform/desktop-area.ts";
 import {
+  SLIDE_MS,
   Z_BANDS,
   computePlacement,
+  slideFrom,
   type Bounds,
   type Placement,
   type ZBand,
 } from "../floating-layer.ts";
 import { Widget, px } from "./widget.ts";
-
-/** How far a popover slides as it opens and closes, and for how long. */
-const SLIDE_PX = 8;
-const SLIDE_MS = 120;
 
 /** What a popover shows and where it hangs. */
 export interface PopoverOptions {
@@ -183,20 +181,17 @@ export class Popover extends Widget {
     const left = placed.left + (boundary?.left ?? 0);
     const top = placed.top + (boundary?.top ?? 0);
     this.left(left).top(top).inert(false);
-    // The side it opened on, after any flip: below its anchor it drops down,
-    // above it rises, beside it slides out sideways; centred, it only fades.
+    // Toward its anchor, on the side it landed (after any flip); centred, it
+    // only fades.
     this.#from =
       this.#options.placement === "center"
         ? { x: 0, y: 0 }
-        : top >= anchor.bottom - 1
-          ? { x: 0, y: -SLIDE_PX }
-          : top + size.height <= anchor.top + 1
-            ? { x: 0, y: SLIDE_PX }
-            : left >= anchor.right - 1
-              ? { x: -SLIDE_PX, y: 0 }
-              : left + size.width <= anchor.left + 1
-                ? { x: SLIDE_PX, y: 0 }
-                : { x: 0, y: 0 };
+        : slideFrom(anchor, {
+            left,
+            top,
+            right: left + size.width,
+            bottom: top + size.height,
+          });
     // Only the first placement shows it: a later one (a resize, a moving
     // anchor) must not cut short the slide in flight.
     if (!animate) return;

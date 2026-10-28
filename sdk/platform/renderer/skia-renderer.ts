@@ -136,9 +136,19 @@ import {
   type LayoutThreadMode,
 } from "./threaded-scene-layout.ts";
 import { layoutThreadDebug } from "./skia-layout-thread-debug.ts";
+import {
+  layoutPhaseDebugEnabled,
+  legacyVisibilityWalk,
+  noteLayoutPhase,
+} from "./skia-layout-phase-debug.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
 import { hitDebugEnabled, noteHitReuse, noteHitWalk } from "./skia-hit-debug.ts";
+import {
+  legacyScrollMetricsKey,
+  noteScrollMetrics,
+  scrollMetricsDebugEnabled,
+} from "./skia-scroll-metrics-debug.ts";
 import {
   noteWindowPicture,
   forgetWindowPicture,
@@ -3253,7 +3263,10 @@ export class SkiaTree {
   }
 
   #layOut(environment: SceneLayoutEnvironment, expandedOnly: boolean): void {
+    const timed = layoutPhaseDebugEnabled();
+    const started = timed ? performance.now() : 0;
     this.layout.flush(this.scene, environment);
+    if (timed) noteLayoutPhase(this.scene.rootId, "engine", performance.now() - started);
     if (!this.scene.has(this.scene.rootId) || !this.layout.has(this.scene.rootId)) {
       // No root, or a threaded window whose first layout has not landed.
       this.expandedFrame = null;
@@ -3300,8 +3313,13 @@ export class SkiaTree {
       geometry: this.layout.geometryRevision,
       scene: this.scene.revision,
     };
+    const timed = layoutPhaseDebugEnabled();
+    const sizesAt = timed ? performance.now() : 0;
     this.#observeSizes();
+    if (timed) noteLayoutPhase(this.scene.rootId, "sizes", performance.now() - sizesAt);
+    const visibilityAt = timed ? performance.now() : 0;
     this.#observeVisibility();
+    if (timed) noteLayoutPhase(this.scene.rootId, "visibility", performance.now() - visibilityAt);
   }
 
   /** Last padding-box size reported to each widget watching its size. */
@@ -3341,6 +3359,13 @@ export class SkiaTree {
 
   /** Whether each widget watching its visibility was last reported in view. */
   readonly #observedVisible = new Map<WidgetId, boolean>();
+  readonly #visibilityWatchRoots = new Map<WidgetId, WidgetId>();
+  #visibilitySnapshot: {
+    readonly layout: ThreadedSceneLayout;
+    scene: number;
+    readonly offsets: string;
+    readonly roots: ReadonlyMap<WidgetId, string>;
+  } | null = null;
 
   /** The renderer's IntersectionObserver: a widget with visibility interest
    *  (`Widget.observeVisibility`) hears whether its box meets its root's
@@ -3349,8 +3374,40 @@ export class SkiaTree {
    *  before this Skia never reported one, so they never loaded. Delivered
    *  after the flush, like resizes. */
   #observeVisibility(): void {
+    const layout = this.layout;
+    const offsets = JSON.stringify([...this.scrollOffsets]);
+    const previous = this.#visibilitySnapshot;
+    const rootVersion = (root: WidgetId) =>
+      `${layout instanceof ThreadedSceneLayout ? layout.scrollRevisionFor(root) : ""}/${this.scene.structureRevisionFor(root)}`;
+    const sceneChanges =
+      previous?.layout === layout ? this.scene.changesSince(previous.scene) : null;
+    let candidates: WidgetId[] | null = null;
+    if (
+      layout instanceof ThreadedSceneLayout &&
+      !legacyVisibilityWalk() &&
+      previous?.layout === layout &&
+      previous.offsets === offsets &&
+      sceneChanges !== null &&
+      [...previous.roots].every(([root, version]) => rootVersion(root) === version)
+    ) {
+      candidates = [];
+      for (const id of sceneChanges) {
+        const watch = this.scene.has(id) ? this.scene.get(id).state.interactions.visibility : null;
+        const oldRoot = this.#visibilityWatchRoots.get(id);
+        if (oldRoot === undefined && !watch) continue;
+        if (
+          (oldRoot !== undefined && (!this.scene.has(id) || watch?.root !== oldRoot)) ||
+          (watch && (!previous.roots.has(watch.root) || !attachedSceneNode(this, id)))
+        ) {
+          candidates = null;
+          break;
+        }
+        candidates.push(id);
+      }
+    }
     const changed: Array<{ id: WidgetId; visible: boolean }> = [];
     const seen = new Set<WidgetId>();
+    const roots = candidates ? null : new Map<WidgetId, string>();
     const viewports = new Map<WidgetId, Rect | null>();
     const viewport = (root: WidgetId): Rect | null => {
       if (!viewports.has(root)) {
@@ -3364,10 +3421,18 @@ export class SkiaTree {
       }
       return viewports.get(root)!;
     };
-    this.scene.walk((node) => {
+    const observe = (node: SceneNode) => {
       const watch = node.state.interactions.visibility;
-      if (!watch) return;
+      if (!watch) {
+        if (candidates) {
+          this.#observedVisible.delete(node.id);
+          this.#visibilityWatchRoots.delete(node.id);
+        }
+        return;
+      }
       seen.add(node.id);
+      this.#visibilityWatchRoots.set(node.id, watch.root);
+      roots?.set(watch.root, rootVersion(watch.root));
       if (!this.layout.has(node.id)) return;
       let visible = false;
       const area = viewport(watch.root);
@@ -3390,9 +3455,24 @@ export class SkiaTree {
       if (this.#observedVisible.get(node.id) === visible) return;
       this.#observedVisible.set(node.id, visible);
       changed.push({ id: node.id, visible });
-    });
-    for (const id of this.#observedVisible.keys())
-      if (!seen.has(id)) this.#observedVisible.delete(id);
+    };
+    if (candidates) for (const id of candidates) observe(this.scene.get(id));
+    else this.scene.walk(observe);
+    if (!candidates) {
+      for (const id of this.#observedVisible.keys())
+        if (!seen.has(id)) this.#observedVisible.delete(id);
+      for (const id of this.#visibilityWatchRoots.keys())
+        if (!seen.has(id)) this.#visibilityWatchRoots.delete(id);
+    }
+    this.#visibilitySnapshot =
+      layout instanceof ThreadedSceneLayout
+        ? {
+            layout,
+            scene: this.scene.revision,
+            offsets,
+            roots: roots ?? previous!.roots,
+          }
+        : null;
     if (!changed.length) return;
     queueMicrotask(() => {
       for (const { id, visible } of changed)
@@ -3401,9 +3481,9 @@ export class SkiaTree {
     });
   }
 
-  /** Each scroll container's metrics, while nothing they read changed: the
-   *  shown layout, the scene and every scroll offset. Measuring walks the
-   *  container's whole subtree; the painter asks every frame (#2026). */
+  /** Each scroll container's metrics, while nothing they read changed: hit
+   *  geometry, scene structure, scroll offsets, or a capability's own document
+   *  extent. Measuring ordinary containers walks their whole subtree. */
   readonly #scrollMetrics = new Map<WidgetId, { key: string; metrics: ScrollerBox }>();
 
   #paintScrollMetrics(id: WidgetId): ScrollerBox {
@@ -3419,10 +3499,31 @@ export class SkiaTree {
     let offsets = "";
     for (const [scroller, offset] of this.scrollOffsets)
       offsets += `${scroller}:${offset.left},${offset.top};`;
-    const key = `${this.#layoutRevision}/${this.scene.revision}/${offsets}`;
+    // A threaded layout can complete a paint-only update without moving any
+    // scroll extent. A click often does that several times. The old flush
+    // revision made each scrollbar measurement walk the whole window again.
+    // Subtree layout revision covers geometry and overflow; subtree structure
+    // revision covers attached/removed descendants while layout settles.
+    const layoutKey =
+      this.layout instanceof ThreadedSceneLayout
+        ? legacyScrollMetricsKey()
+          ? `legacy:${this.layout.hitRevision}/${this.scene.structureRevision}`
+          : `subtree:${this.layout.scrollRevisionFor(id)}/${this.scene.structureRevisionFor(id)}`
+        : `flush:${this.#layoutRevision}/${this.scene.revision}`;
+    // CodeEditor supplies its own document extent after painting. Other
+    // capabilities may do the same through documentScroller; use the numeric
+    // size rather than object identity so even an in-place update is visible.
+    const document = this.documentScroller(id)?.scrollExtent;
+    const key = `${layoutKey}/${offsets}/${document?.width ?? ""}:${document?.height ?? ""}`;
     const cached = this.#scrollMetrics.get(id);
-    if (cached?.key === key) return cached.metrics;
+    const debug = scrollMetricsDebugEnabled();
+    if (cached?.key === key) {
+      if (debug) noteScrollMetrics(true);
+      return cached.metrics;
+    }
+    const started = debug ? performance.now() : 0;
     const metrics = Object.freeze(this.#measureScroll(id));
+    if (debug) noteScrollMetrics(false, performance.now() - started, cached?.key, key);
     if (this.#scrollMetrics.size > 256) this.#scrollMetrics.clear();
     this.#scrollMetrics.set(id, { key, metrics });
     return metrics;

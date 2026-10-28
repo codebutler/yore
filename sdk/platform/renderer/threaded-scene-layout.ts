@@ -146,6 +146,9 @@ export class ThreadedSceneLayout implements LaidOutScene {
   #passes = 0;
   #geometryRevision = 0;
   #hitRevision = 0;
+  #scrollEpoch = 0;
+  #scrollRevision = 0;
+  readonly #subtreeScrollRevisions = new Map<WidgetId, number>();
   #lastDelta: ReadonlySet<WidgetId> | null = null;
   #fullDamageRevision = 0;
   #motionActive = false;
@@ -216,6 +219,17 @@ export class ThreadedSceneLayout implements LaidOutScene {
   /** Advances when a shown delta can change point-hit eligibility or bounds. */
   get hitRevision(): number {
     return this.#hitRevision;
+  }
+  /** Geometry/overflow changes within a subtree that can change its scroll range. */
+  scrollRevisionFor(id: WidgetId): string {
+    return `${this.#scrollEpoch}:${this.#subtreeScrollRevisions.get(id) ?? 0}`;
+  }
+
+  #markScrollChange(id: WidgetId, revision: number): void {
+    for (let at: WidgetId | null = this.#scene.has(id) ? id : null; at !== null; ) {
+      this.#subtreeScrollRevisions.set(at, revision);
+      at = this.#scene.get(at).parent;
+    }
   }
   /** IDs changed by the last shown layout; null means a full replacement. */
   get lastDelta(): ReadonlySet<WidgetId> | null {
@@ -460,8 +474,10 @@ export class ThreadedSceneLayout implements LaidOutScene {
         this.#store = new Map();
         this.#viewports = new Map();
         this.#placed.clear();
+        this.#subtreeScrollRevisions.clear();
         this.stats.full++;
         this.#fullDamageRevision++;
+        this.#scrollEpoch++;
       }
       let moved =
         message.full ||
@@ -469,23 +485,29 @@ export class ThreadedSceneLayout implements LaidOutScene {
         message.viewports.length > 0 ||
         message.removedViewports.length > 0;
       let hitChanged = moved;
+      const scrollChanged: WidgetId[] = [...message.removed];
       for (const id of message.removed) {
         this.#store.delete(id);
         this.#placed.delete(id);
+        if (!this.#scene.has(id)) this.#subtreeScrollRevisions.delete(id);
       }
       for (const node of message.changed) {
         const before = this.#store.get(node.id);
-        if (!before) moved = hitChanged = true;
-        else if (!moved) {
-          const geometryChanged = geometryDiffers(before, node);
-          moved ||= geometryChanged;
-          if (!hitChanged) hitChanged = hitDiffers(before, node, geometryChanged);
-        }
+        const geometryChanged = before ? geometryDiffers(before, node) : true;
+        if (!before || scrollMetricDiffers(before, node, geometryChanged))
+          scrollChanged.push(node.id);
+        moved ||= geometryChanged;
+        if (!hitChanged) hitChanged = before ? hitDiffers(before, node, geometryChanged) : true;
         this.#store.set(node.id, node);
         this.#placed.delete(node.id);
       }
       if (moved) this.#geometryRevision++;
       if (hitChanged) this.#hitRevision++;
+      if (scrollChanged.length) {
+        const revision = ++this.#scrollRevision;
+        for (const id of scrollChanged) this.#markScrollChange(id, revision);
+      }
+      if (message.viewports.length || message.removedViewports.length) this.#scrollEpoch++;
       for (const id of message.removedViewports) this.#viewports.delete(id);
       for (const [id, rect] of message.viewports) this.#viewports.set(id, rect);
       this.#generation = message.seq;
@@ -570,8 +592,10 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#store = store;
     this.#viewports = viewports;
     this.#placed.clear();
+    this.#subtreeScrollRevisions.clear();
     this.#geometryRevision++;
     this.#hitRevision++;
+    this.#scrollEpoch++;
   }
 
   /** Verify mode: lay the same inputs out here and count nodes that differ. */
@@ -610,6 +634,22 @@ function geometryDiffers(a: LaidOutNode, b: LaidOutNode): boolean {
     !plainEqual(a.transform, b.transform) ||
     !plainEqual(a.scrollbarGutter, b.scrollbarGutter) ||
     a.layout.hidden !== b.layout.hidden
+  );
+}
+
+/** Only the laid-out values read by SkiaTree's scroll extent walk. */
+function scrollMetricDiffers(
+  a: LaidOutNode,
+  b: LaidOutNode,
+  geometryChanged = geometryDiffers(a, b),
+): boolean {
+  return (
+    geometryChanged ||
+    a.layout.overflowX !== b.layout.overflowX ||
+    a.layout.overflowY !== b.layout.overflowY ||
+    a.layout.paddingRight !== b.layout.paddingRight ||
+    a.layout.paddingBottom !== b.layout.paddingBottom ||
+    !plainEqual(a.layout.padding, b.layout.padding)
   );
 }
 

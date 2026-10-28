@@ -85,6 +85,7 @@ export class RetainedScene {
   #disposed = false;
   #revision = 0;
   #structureRevision = 0;
+  readonly #subtreeStructureRevisions = new Map<WidgetId, number>();
   /** What each changing batch touched, by the revision it made (#2014). */
   readonly #log: { readonly revision: number; readonly ids: readonly WidgetId[] }[] = [];
   #logged = 0;
@@ -112,6 +113,18 @@ export class RetainedScene {
    *  (children, release, dispose): what a layout's box tree mirrors. */
   get structureRevision(): number {
     return this.#structureRevision;
+  }
+
+  /** Structure changes within this node's subtree, excluding siblings. */
+  structureRevisionFor(id: WidgetId): number {
+    return this.#subtreeStructureRevisions.get(id) ?? 0;
+  }
+
+  #markStructure(id: WidgetId): void {
+    for (let at: WidgetId | null = id; at !== null; ) {
+      this.#subtreeStructureRevisions.set(at, this.#structureRevision);
+      at = this.#nodes.get(at)?.parent ?? null;
+    }
   }
 
   /**
@@ -183,6 +196,7 @@ export class RetainedScene {
 
   #detach(node: MutableNode): void {
     if (node.parent !== null) {
+      this.#markStructure(node.parent);
       this.#touched?.add(node.parent).add(node.id);
       const parent = this.#nodes.get(node.parent);
       if (parent) parent.children = parent.children.filter((id) => id !== node.id);
@@ -233,6 +247,7 @@ export class RetainedScene {
     this.#detach(node);
     for (const child of node.children) this.#forget(child);
     this.#nodes.delete(id);
+    this.#subtreeStructureRevisions.delete(id);
   }
 
   /** Hear every batch this scene applies, after it applied it (or as far as
@@ -260,17 +275,19 @@ export class RetainedScene {
     try {
       for (const patch of patches) {
         if (patch.type === "dispose") {
+          this.#structureRevision++;
+          this.#markStructure(patch.id);
           this.#forget(patch.id);
           changed = true;
-          this.#structureRevision++;
           continue;
         }
         const node = this.#nodes.get(patch.id);
         if (!node) throw new Error(`Patch targets unknown scene node ${patch.id}`);
         if (patch.type === "release") {
+          this.#structureRevision++;
+          this.#markStructure(patch.id);
           this.#detach(node);
           changed = true;
-          this.#structureRevision++;
           continue;
         }
         if (patch.type === "children") {
@@ -283,6 +300,7 @@ export class RetainedScene {
           this.#validate(patch.children, ancestors);
           changed = true;
           this.#structureRevision++;
+          this.#markStructure(node.id);
           const previousChildren = node.children;
           // Detach first, without destroying nodes: later patches in this same
           // batch may move one to a different owner.

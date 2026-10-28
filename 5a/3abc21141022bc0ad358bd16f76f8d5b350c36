@@ -1,0 +1,28 @@
+docs/experiments/worker-tail-immediate-relay.md
+  s_bc36baa8c3f452::t_557fedfdea9ff6 89-118
+scripts/bench-real-input-stages-cdp.mjs
+  s_bc36baa8c3f452::t_de7470655e06dd 1-12,17-63,65-66,70
+  s_bc36baa8c3f452::t_008fc98023b29c 13-16,64,67-69
+scripts/bench-real-input-stages-setup.js
+  s_bc36baa8c3f452::t_008fc98023b29c 6-7,36,40,91-95
+  s_bc36baa8c3f452::t_dc1d33230aae41 1-5,8-31,33-35,37-39,41-90
+  s_bc36baa8c3f452::t_31eb3c2b18cbc2 32
+scripts/bench-glyphs-mailbox-interleaved.js
+  s_bc36baa8c3f452::t_2e544d39219db5 100,103,180-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a3abc21141022bc0ad358bd16f76f8d5b350c36",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

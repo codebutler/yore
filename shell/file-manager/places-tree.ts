@@ -149,6 +149,21 @@ export function createTreeStore(opts: {
   let currentRoots: TreeNodeData[] = [rootNode];
   let destroyed = false;
 
+  // Loads, reveals, expands and rebuilds run ONE AT A TIME. They all mutate
+  // the same node map, and a rebuild throws it away and refills it with fresh
+  // node objects: interleaved, a reveal's listing of "/Home" landed on a node
+  // the rebuild had already replaced, "/Home" was marked loaded and expanded,
+  // and the tree showed Home open with nothing under it (the file picker
+  // opening on /Home/Documents/Wrench, and Filer, both reveal while the boot
+  // rebuild is still listing). In order, every step sees the nodes the step
+  // before it left.
+  let queue: Promise<unknown> = Promise.resolve();
+  function serialized<T>(run: () => Promise<T>): Promise<T> {
+    const next = queue.then(run);
+    queue = next.catch(() => {});
+    return next;
+  }
+
   function isPromotedFromRoot(childPath: string): boolean {
     return promotedPaths().some((p) => p === childPath || p.startsWith(childPath + "/"));
   }
@@ -394,7 +409,7 @@ export function createTreeStore(opts: {
     if (reloadTimer || destroyed) return;
     reloadTimer = setTimeout(() => {
       reloadTimer = null;
-      rebuild();
+      void serialized(rebuild);
     }, 120);
   }
 
@@ -430,15 +445,15 @@ export function createTreeStore(opts: {
   }
 
   // Initial population — build PC + promoted roots, expand PC.
-  void rebuild();
+  void serialized(rebuild);
 
   return {
     roots: () => currentRoots,
     expanded: () => expanded,
-    ensureLoaded,
-    toggle,
-    reveal,
-    setCurrentPath,
+    ensureLoaded: (path) => serialized(() => ensureLoaded(path)),
+    toggle: (path, expand) => serialized(() => toggle(path, expand)),
+    reveal: (path) => serialized(() => reveal(path)),
+    setCurrentPath: (path) => serialized(() => setCurrentPath(path)),
     activate,
     openNodeMenu,
     destroy,

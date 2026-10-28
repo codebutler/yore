@@ -9,8 +9,8 @@
 // releasing press makes is part of the drag (swallowsClick). A dashed outline follows the pointer: accent over a target, dim
 // elsewhere. Files dragged in from Filer or the desktop drop on a widget
 // whose filter takes files (the renderer's file-drop target): Drop only.
-// Files from outside Yore land the same way once the desktop has imported
-// them (external-file-host.ts).
+// Files from outside Yore land the same way once the host has imported
+// them (its `externalFiles`, host-services.ts).
 //
 // Nothing here waits for a handler: acceptance is allowDrop + dropFilter, so
 // a script's handler (a worker VM's) may run after the step that raised it.
@@ -35,7 +35,7 @@ import {
   type DropFilter,
 } from "./drag-rules.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
-import { externalFileHost } from "./external-file-host.ts";
+import type { UiHostServices } from "./host-services.ts";
 
 /** `localStorage["yore.gui.dragDebug"]="1"` traces every drag: the press
  *  that arms it, each pointer report it follows, the targets it gathered,
@@ -130,9 +130,22 @@ const targets = new WeakMap<Widget, DropFilter>();
 export function setDropTarget(widget: Widget, filter: DropFilter | null): void {
   if (filter === null) targets.delete(widget);
   else targets.set(widget, filter);
-  // Files from outside Yore are taken only where a desktop can import them;
-  // elsewhere the drop shows it is refused.
-  const outside = externalFileHost();
+  const kernel = widgetKernel(widget);
+  const services = kernel.hostServices;
+  applyFileDrop(widget, services);
+  // Not on a host yet: whether it takes files from outside is the host's
+  // (its `externalFiles`), so ask again once it joins one.
+  if (!services && filter !== null)
+    kernel.whenHostServices((joined) => applyFileDrop(widget, joined));
+}
+
+/** The widget's file-drop target, as its filter and its host say: files
+ *  from outside are taken only where the host can import them (its
+ *  `externalFiles`); elsewhere the drop shows it is refused. */
+function applyFileDrop(widget: Widget, services: UiHostServices | null): void {
+  const filter = targets.get(widget) ?? null;
+  const outside = services?.externalFiles ?? null;
+  dbg("file drop", who(widget), filter, outside ? "externalFiles present" : "externalFiles absent");
   widgetKernel(widget).fileDropTarget(
     filter !== null && takes(filter, "files")
       ? {
@@ -141,11 +154,15 @@ export function setDropTarget(widget: Widget, filter: DropFilter | null): void {
           ...(outside
             ? {
                 onExternalDrop: async (files, point) => {
-                  const paths = await outside.import(files);
+                  // The host it is on when the files land.
+                  const host = widgetKernel(widget).hostServices?.externalFiles;
+                  if (!host) return;
+                  const paths = await host.import(files);
                   dbg("outside files", who(widget), paths);
                   if (paths.length && targets.has(widget)) dropFiles(widget, paths, point);
                 },
-                onExternalDropError: (error) => outside.reportError(error),
+                onExternalDropError: (error) =>
+                  widgetKernel(widget).hostServices?.externalFiles?.reportError(error),
               }
             : {}),
         }

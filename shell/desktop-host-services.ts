@@ -1,6 +1,7 @@
 // The desktop's host services (sdk/gui/internal/host-services.ts): what its
-// UI environment gives widgets — windows, floating dock panels, files,
-// engine and PDF sessions, and a place to keep their state. The desktop's
+// UI environment gives widgets — windows, floating dock panels, files (and
+// files dropped from outside), engine and PDF sessions, and a place to keep
+// their state. The desktop's
 // engines are its own (shell/engines.ts). Every other member looks up what
 // the host has bound when it is CALLED, never when the set is attached: the
 // file system (sdk/system/files.ts), the PDF engine (shell/bootstrap-pdf.ts,
@@ -105,6 +106,16 @@ export function desktopHostServices(): UiHostServices {
       fileUrl: async (path) => (await readURL(path)) ?? null,
       listFolder: async (path) =>
         (await list(path)).map((entry) => ({ name: entry.name ?? "", type: entry.type })),
+    },
+    // Files dropped from outside on a widget: imported to the Desktop by the
+    // desktop's import session (loaded with the first drop).
+    externalFiles: {
+      import: async (files) =>
+        (await import("./file-manager/external-drop.ts")).importOutsideDrop(files),
+      reportError: (error) =>
+        void import("./file-manager/external-drop.ts").then((drops) =>
+          drops.reportOutsideDropError(error),
+        ),
     },
     sessions: {
       engine: (kind) => DESKTOP_ENGINES.get(kind) ?? null,

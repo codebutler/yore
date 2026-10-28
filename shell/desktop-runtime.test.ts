@@ -233,6 +233,7 @@ test("the desktop attaches its host services to an environment that has none", a
     built.dispose();
     expect(Object.keys(services).sort()).toEqual([
       "dockFloat",
+      "externalFiles",
       "files",
       "sessions",
       "widgetState",

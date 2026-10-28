@@ -14,6 +14,7 @@
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
 import type { PdfEngine } from "../../platform/pdf.ts";
+import type { ExternalDropFile } from "../../platform/renderer/file-transfer-contract.ts";
 import type { Window } from "./widgets/window.ts";
 import type { Menu } from "./menu-tree.ts";
 import type { WindowShowRequest } from "./window-presenter.ts";
@@ -44,6 +45,19 @@ export interface FileHost {
   listFolder(path: string): Promise<readonly FileEntry[]>;
 }
 
+/** What the host does with files dropped from outside it (the host OS's
+ *  drag, a Finder drop on the native desktop) on a widget that takes file
+ *  drops: `sdk/gui` cannot write files, so the desktop brings them into the
+ *  VFS and the widget hears their paths, as for Filer's. Absent (a test
+ *  run, a preview): such files are refused. */
+export interface ExternalFileHost {
+  /** Bring the files into the VFS and return their paths (empty when the
+   *  import failed, which the host has already reported). */
+  import(files: readonly ExternalDropFile[]): Promise<readonly string[]>;
+  /** The host could not read the dropped files at all. */
+  reportError(error: unknown): void;
+}
+
 /** The engines that run inside widgets. Null: this host has none of that kind. */
 export interface SessionHost {
   /** The session factory for an EngineSurface of identity `kind`. */
@@ -68,6 +82,7 @@ export interface UiHostServices {
   readonly windows?: WindowHost;
   readonly dockFloat?: DockFloatHost;
   readonly files?: FileHost;
+  readonly externalFiles?: ExternalFileHost;
   readonly sessions?: SessionHost;
   readonly widgetState?: WidgetStateStore;
 }

@@ -29,6 +29,7 @@ import type {
 } from "../../platform/renderer/types.ts";
 import type { WindowFrameRect } from "../../platform/renderer/window-frame-contract.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
+import { readLocalStorage } from "../../platform/storage.ts";
 import {
   WidgetNode,
   detachForDisposal,
@@ -815,13 +816,15 @@ export class ShadowTree {
 
   #beginPresentationHold(): void {
     if (this.#presentationHold || this.#presentationTimedOut) return;
-    const expiresAt = performance.now() + APP_WORKER_PRESENTATION_HOLD_MS;
+    const experimentalHold = Number(readLocalStorage("yore.apps.workerHoldMs"));
+    const holdMs = experimentalHold > 0 ? experimentalHold : APP_WORKER_PRESENTATION_HOLD_MS;
+    const expiresAt = performance.now() + holdMs;
     this.#presentationHold = holdWindowPresentation(windowFrameNode(this.window).id, expiresAt);
     this.#presentationTimer = setTimeout(() => {
       this.#presentationTimedOut = true;
       flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold timed out", this.ref);
       this.#releasePresentationHold();
-    }, APP_WORKER_PRESENTATION_HOLD_MS);
+    }, holdMs);
     flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold started", this.ref);
   }
 

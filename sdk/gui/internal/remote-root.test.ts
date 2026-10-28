@@ -72,7 +72,7 @@ function shape(snapshot: RenderSnapshot): unknown {
   };
 }
 
-function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
+function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true, immediateInput = false): Harness {
   const log: string[] = [];
   const batches: WorkerPatch[][] = [];
   const intents: WorkerChromeIntent[] = [];
@@ -94,6 +94,7 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
       channel.port1.postMessage({ ...message, seq });
       return seq;
     },
+    immediateInput,
   });
   const remote = new Window({ frame });
   const root = new RemoteRoot(remote, {
@@ -1285,37 +1286,38 @@ test("a worker SplitView reads its fixed pane before the first drag and keyboard
   h.dispose();
 });
 
-test("a widget key reaches the worker before the same window's key hook", async () => {
-  const h = harness({ name: "key-order" });
-  const order: string[] = [];
-  const child = new Box();
-  widgetKernel(child).onKeyEvent((event) => void order.push(`widget:${event.key}`));
-  h.remote.onKey((event) => void order.push(`window:${event.key}`));
-  h.remote.child(child);
-  await h.settle();
-  h.emit({
-    type: "key",
-    id: h.shadowOf(child.id).id,
-    kind: "down",
-    key: "x",
-    code: "KeyX",
-    repeat: false,
-    composing: false,
-    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+for (const immediateInput of [false, true])
+  test(`a widget key precedes the window hook with immediate input ${immediateInput}`, async () => {
+    const h = harness({ name: "key-order" }, true, immediateInput);
+    const order: string[] = [];
+    const child = new Box();
+    widgetKernel(child).onKeyEvent((event) => void order.push(`widget:${event.key}`));
+    h.remote.onKey((event) => void order.push(`window:${event.key}`));
+    h.remote.child(child);
+    await h.settle();
+    h.emit({
+      type: "key",
+      id: h.shadowOf(child.id).id,
+      kind: "down",
+      key: "x",
+      code: "KeyX",
+      repeat: false,
+      composing: false,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    windowFrameNode(h.real)._windowKeyHandler()?.({
+      key: "x",
+      code: "KeyX",
+      ctrl: false,
+      meta: false,
+      alt: false,
+      shift: false,
+      inText: false,
+    });
+    await h.settle();
+    expect(order).toEqual(["widget:x", "window:x"]);
+    h.dispose();
   });
-  windowFrameNode(h.real)._windowKeyHandler()?.({
-    key: "x",
-    code: "KeyX",
-    ctrl: false,
-    meta: false,
-    alt: false,
-    shift: false,
-    inText: false,
-  });
-  await h.settle();
-  expect(order).toEqual(["widget:x", "window:x"]);
-  h.dispose();
-});
 
 test("events dispatched in one task travel as one message and one flush", async () => {
   const h = harness();
@@ -1338,6 +1340,25 @@ test("events dispatched in one task travel as one message and one flush", async 
   expect(since.filter((line) => line === "worker<-events")).toHaveLength(1);
   expect(since.filter((line) => line === "main<-patches")).toHaveLength(1);
   h.dispose();
+});
+
+test("an immediate worker press posts before its dispatch returns", async () => {
+  const h = harness(CALC_FRAME_OPTIONS, true, true);
+  try {
+    const tile = new Box().onClick(() => {});
+    h.remote.child(tile);
+    await h.settle();
+    const id = h.shadowOf(tile.id).id;
+    const before = h.lastMainSeq();
+    h.emit(press(id));
+    expect(h.lastMainSeq()).toBe(before + 1);
+    h.emit(press(id));
+    expect(h.lastMainSeq()).toBe(before + 2);
+    await h.settle();
+    expect(h.log.filter((line) => line === "worker<-events")).toHaveLength(2);
+  } finally {
+    h.dispose();
+  }
 });
 
 test("visibility notifications still batch at the task boundary", async () => {

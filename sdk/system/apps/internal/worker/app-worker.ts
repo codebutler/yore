@@ -36,6 +36,7 @@ import {
 } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
 import type { Dispose } from "../../../../gui/widget-kernel.ts";
+import type { WidgetEvent } from "../../../../platform/renderer/types.ts";
 import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
 import { bindAppRuntime } from "../../../apps.ts";
 import { markBusUnavailable } from "../../../bus.ts";
@@ -68,6 +69,7 @@ let seq = 0;
 let debug = false;
 let traceEnabled = false;
 let currentTrace: Omit<InputRoundTrace, "flushAt"> | null = null;
+let previousWorkerTask: InputRoundTrace["workerPreviousTask"];
 let currentInputRound: number | null = null;
 let framePatchMailbox: FramePatchMailbox | null = null;
 let frameMailboxDebug = false;
@@ -488,23 +490,42 @@ function handleMessage(message: MainMessage): void {
     case "events": {
       const remote = windows.get(message.window);
       const started = wallMs();
+      const eventRuns: Array<{ type: WidgetEvent["type"]; start: number; end: number }> = [];
       let response: WidgetEventResponse = { type: "ignored" };
       currentTrace =
         traceEnabled && message.trace
-          ? { round: message.seq, ...message.trace, workerAt: started }
+          ? {
+              round: message.seq,
+              ...message.trace,
+              workerAt: started,
+              workerPreviousTask: previousWorkerTask,
+            }
           : null;
       currentInputRound = message.seq;
       currentFastWindow = message.window;
       currentFastMessages = [];
       let flushStarted = wallMs();
+      let ackTrace: Extract<WorkerMessage, { kind: "ack" }>["trace"];
       try {
         if (remote)
-          for (const { event, route } of message.events)
+          for (const { event, route } of message.events) {
+            const eventStarted = traceEnabled ? wallMs() : 0;
             response = deliverWorkerInput(
               () => remote.root.deliverEvent(event, route),
               (error) => console.warn("[apps-worker] input handler aborted", error),
             );
+            if (traceEnabled)
+              eventRuns.push({ type: event.type, start: eventStarted, end: wallMs() });
+          }
         flushStarted = wallMs();
+        ackTrace = traceEnabled
+          ? { eventRuns, handlerDoneAt: flushStarted, flushStartedAt: flushStarted }
+          : undefined;
+        if (currentTrace)
+          currentTrace = {
+            ...currentTrace,
+            ...ackTrace,
+          };
         remote?.root.flush();
       } finally {
         currentTrace = null;
@@ -517,6 +538,7 @@ function handleMessage(message: MainMessage): void {
         ran: [started, wallMs()],
         response,
         flushMs: wallMs() - flushStarted,
+        ...(ackTrace ? { trace: ackTrace } : {}),
       });
       return;
     }
@@ -618,6 +640,8 @@ scope.onmessage = ({ data }) => {
     handleMessage(data);
   } catch (error) {
     post({ kind: "fault", message: String((error as Error)?.stack ?? error) });
+  } finally {
+    if (traceEnabled) previousWorkerTask = { kind: data.kind, seq: data.seq, endedAt: wallMs() };
   }
 };
 scope.onerror = (event) => {

@@ -94,7 +94,16 @@ export interface InputRoundTrace {
   readonly round: number;
   readonly relayAt: number;
   readonly postedAt: number;
+  /** Debug-only: the relayed events that shared this input round. */
+  readonly relayedEvents?: readonly {
+    type: WidgetEvent["type"];
+    at: number;
+  }[];
   readonly workerAt: number;
+  readonly workerPreviousTask?: { kind: string; seq: number; endedAt: number };
+  readonly eventRuns?: readonly { type: WidgetEvent["type"]; start: number; end: number }[];
+  readonly handlerDoneAt?: number;
+  readonly flushStartedAt?: number;
   readonly flushAt: number;
 }
 
@@ -248,6 +257,8 @@ export type WorkerMessage =
       readonly ran: readonly [number, number];
       /** Worker time in root.flush plus optional mailbox publication. */
       readonly flushMs?: number;
+      /** Debug-only handler timing, including patches posted inside the handler. */
+      readonly trace?: Pick<InputRoundTrace, "eventRuns" | "handlerDoneAt" | "flushStartedAt">;
       readonly response?: WidgetEventResponse;
     }
   /** The answer to a `ping`, sent from the message handler itself. */
@@ -294,7 +305,7 @@ export type MainMessage =
       readonly kind: "events";
       readonly window: WindowRef;
       readonly events: readonly RelayedEvent[];
-      readonly trace?: Pick<InputRoundTrace, "relayAt" | "postedAt">;
+      readonly trace?: Pick<InputRoundTrace, "relayAt" | "postedAt" | "relayedEvents">;
     }
   /** A key the window led, as the Window's own `onKey` hears it. */
   | {

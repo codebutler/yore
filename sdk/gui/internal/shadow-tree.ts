@@ -73,6 +73,8 @@ export interface ShadowTreeOptions {
   /** Preserve one input order across every window owned by a worker. */
   readonly beforeRelay?: (tree: ShadowTree) => void;
   readonly trace?: boolean;
+  /** Experimental: send an interactive round before leaving the relay callback. */
+  readonly immediateInput?: boolean;
 }
 
 /** The kinds whose accepted state main's controllers own (§ 4.5). */
@@ -202,6 +204,7 @@ export class ShadowTree {
   #eventsScheduled = false;
   #inputFlushScheduled = false;
   #pendingRelayAt: number | null = null;
+  #pendingEventTrace: Array<{ type: WidgetEvent["type"]; at: number }> = [];
   /** Keep the last complete window picture until the worker's input round
    * finishes, but never longer than one short frame budget. */
   #presentationHold: Dispose | null = null;
@@ -213,6 +216,7 @@ export class ShadowTree {
   #contentId: WidgetId | null = null;
   #disposed = false;
   readonly #cleanups: Dispose[] = [];
+  readonly #immediateInput: boolean;
   /** Statistics for the instrument (§ 8.4): `patchMs` is the kernel's
    *  state application, `flushMs` the renderer's `apply` behind it. */
   readonly stats = {
@@ -231,6 +235,7 @@ export class ShadowTree {
     this.#post = options.post;
     this.#beforeRelay = options.beforeRelay;
     this.#trace = options.trace === true;
+    this.#immediateInput = options.immediateInput === true;
     this.#relay("change");
     this.#relay("input");
     this.#installWindowKey();
@@ -247,6 +252,7 @@ export class ShadowTree {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#pendingEvents = [];
+    this.#pendingEventTrace = [];
     this.#releasePresentationHold();
     this.#latestInputRound = 0;
     this.#acknowledgedInputRound = 0;
@@ -775,7 +781,8 @@ export class ShadowTree {
         }),
       };
     this.#pendingEvents.push({ event: relayed, route });
-    if (interactive && !this.#inputFlushScheduled) {
+    if (this.#trace) this.#pendingEventTrace.push({ type: event.type, at: wallMs() });
+    if (interactive && !this.#immediateInput && !this.#inputFlushScheduled) {
       // Interactive callbacks are few and need the worker message before a
       // browser frame. Visibility observers still use the task boundary to
       // coalesce thousands of callbacks from one notification task.
@@ -790,6 +797,7 @@ export class ShadowTree {
       afterTask(() => this.#postEvents());
     }
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main relay", event.type, workerId);
+    if (interactive && this.#immediateInput) this.#postEvents();
     // Async with default (§ 5.1): main's own policy decides the default.
     return undefined;
   }
@@ -802,11 +810,13 @@ export class ShadowTree {
     if (this.#disposed || !this.#pendingEvents.length) return;
     const events = this.#pendingEvents;
     this.#pendingEvents = [];
+    const relayedEvents = this.#pendingEventTrace;
+    this.#pendingEventTrace = [];
     const input = this.#unpostedInput;
     this.#unpostedInput = false;
     const trace =
       input && this.#trace
-        ? { relayAt: this.#pendingRelayAt ?? wallMs(), postedAt: wallMs() }
+        ? { relayAt: this.#pendingRelayAt ?? wallMs(), postedAt: wallMs(), relayedEvents }
         : undefined;
     this.#pendingRelayAt = null;
     const seq = this.#post({ kind: "events", window: this.ref, events, trace });

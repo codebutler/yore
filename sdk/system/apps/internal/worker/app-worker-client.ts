@@ -120,7 +120,12 @@ export interface AppWorkerStats {
   readonly workerFlushes: number[];
   /** Flag-gated cross-thread input phases, on one wall clock. */
   readonly inputTraces: Array<
-    InputRoundTrace & { receivedAt: number; applyStart: number; applyEnd: number }
+    InputRoundTrace & {
+      receivedAt: number;
+      applyStart: number;
+      applyEnd: number;
+      mainApply?: { patches: number; patchMs: number; flushMs: number };
+    }
   >;
   worstApplyMs: number;
   /** Totals over the app's windows: main `apply` time, split into the
@@ -497,6 +502,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
             ref,
             post: postWithRoster,
             trace: traceEnabled,
+            immediateInput: readLocalStorage("yore.apps.immediateWorkerInput") === "1",
             beforeRelay: (tree) => {
               if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
               lastRelayed = tree;
@@ -614,12 +620,24 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         if (!shadow) return;
         const receivedAt = wallMs();
         sample(stats.queueWaits, receivedAt - message.sent);
+        const patchMsBefore = traceEnabled ? shadow.stats.patchMs : 0;
+        const flushMsBefore = traceEnabled ? shadow.stats.flushMs : 0;
         const applyStart = wallMs();
         shadow.apply(message.batch, message.controlRevision, message.seq);
         const applyEnd = wallMs();
         sample(stats.hops, applyEnd - message.sent);
         if (traceEnabled && message.trace) {
-          stats.inputTraces.push({ ...message.trace, receivedAt, applyStart, applyEnd });
+          stats.inputTraces.push({
+            ...message.trace,
+            receivedAt,
+            applyStart,
+            applyEnd,
+            mainApply: {
+              patches: message.batch.length,
+              patchMs: shadow.stats.patchMs - patchMsBefore,
+              flushMs: shadow.stats.flushMs - flushMsBefore,
+            },
+          });
           if (stats.inputTraces.length > SAMPLE_HISTORY) stats.inputTraces.shift();
         }
         if (shadow.stats.worstApplyMs > stats.worstApplyMs)
@@ -715,6 +733,12 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         return;
       case "ack": {
         if (message.flushMs !== undefined) sample(stats.workerFlushes, message.flushMs);
+        if (traceEnabled && message.trace) {
+          let index = stats.inputTraces.length - 1;
+          while (index >= 0 && stats.inputTraces[index]?.round !== message.handled) index--;
+          if (index >= 0)
+            stats.inputTraces[index] = { ...stats.inputTraces[index]!, ...message.trace };
+        }
         const sent = sentEvents.get(message.handled);
         if (sent !== undefined) {
           sentEvents.delete(message.handled);
@@ -902,6 +926,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         ref,
         post: postWithRoster,
         trace: traceEnabled,
+        immediateInput: readLocalStorage("yore.apps.immediateWorkerInput") === "1",
         beforeRelay: (tree) => {
           if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
           lastRelayed = tree;

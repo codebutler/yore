@@ -25,8 +25,6 @@ import type {
   DocumentTearOffRequest,
 } from "../../gui/document-layout.ts";
 import type { DockFloatHost } from "../../gui/internal/dock-float-host.ts";
-import { setToolbarCustomizeHost } from "../../gui/internal/toolbar-customize-host.ts";
-import { toolbarCustomizeHost } from "./internal/toolbar-customize-sheet.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { effect, untrack, type ReadSignal } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
@@ -554,5 +552,3 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
   }
   return (request) => void open(request);
 }
-
-setToolbarCustomizeHost(toolbarCustomizeHost);

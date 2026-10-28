@@ -1,12 +1,12 @@
 // toolbar-customize-sheet.ts — the Customize Toolbar sheet: a dialog on the
 // window around a ToolbarCustomizer, its Done button the dialog's only one.
-// toolkit-app.ts installs `toolbarCustomizeHost` as the desktop's host.
+// The desktop's window host opens it (`customizeToolbar`,
+// shell/desktop-host-services.ts).
 
 import type {
   ToolbarCustomizer,
   ToolbarCustomizerModel,
 } from "../../../gui/internal/widgets/toolbar-customizer.ts";
-import type { ToolbarCustomizeHost } from "../../../gui/internal/toolbar-customize-host.ts";
 import { Window } from "../../../gui/toolkit.ts";
 import type { Dispose } from "../../../std/signal.ts";
 import { pushHandler } from "../../keyboard.ts";
@@ -123,11 +123,10 @@ export function openToolbarCustomizeSheet(
   return opening;
 }
 
-/** The desktop's Customize Toolbar host. */
-export const toolbarCustomizeHost: ToolbarCustomizeHost = {
-  async open(owner) {
-    await (
-      await openToolbarCustomizeSheet(owner)
-    )?.closed;
-  },
-};
+/** Opens the sheet on `owner` and settles when it closes: the desktop window
+ *  host's `customizeToolbar`. */
+export async function customizeToolbar(owner: Window): Promise<void> {
+  await (
+    await openToolbarCustomizeSheet(owner)
+  )?.closed;
+}

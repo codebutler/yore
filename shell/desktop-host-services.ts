@@ -60,6 +60,13 @@ const desktopWindows: WindowHost = {
         console.warn("[mountWindow] a window built in code failed to show:", error),
     );
   },
+  // The Customize Toolbar sheet (loaded with the first one opened).
+  async customizeToolbar(win) {
+    requireDesktop();
+    await (
+      await import("../sdk/system/windows/internal/toolbar-customize-sheet.ts")
+    ).customizeToolbar(win);
+  },
 };
 
 /** The desktop's float host (D2): sdk/system/windows/toolkit-app.ts's

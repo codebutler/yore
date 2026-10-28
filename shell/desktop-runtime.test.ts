@@ -275,11 +275,13 @@ test("the desktop attaches its host services to an environment that has none", a
   expect(services.widgetState!.read("yore-splitter.mail")).toBeNull();
   expect(() => services.widgetState!.write("yore-splitter.mail", "1")).not.toThrow();
   // Windows go on the desktop the runtime composes; with the runtime gone
-  // there is none, and presenting says so.
+  // there is none, and presenting (or customizing a toolbar) says so.
   const win = new Window();
   expect(() =>
     services.windows!.present(win, { owner: null, title: "x", bodySize: null, position: null }),
   ).toThrow("there is no desktop");
+  // Nor can it open a Customize Toolbar sheet.
+  await expect(services.windows!.customizeToolbar!(win)).rejects.toThrow("there is no desktop");
   // Nor can a panel float.
   expect(services.dockFloat!.available()).toBe(false);
   await expect(

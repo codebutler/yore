@@ -5,7 +5,7 @@
 // Text choice, and Reset.
 //
 // One implementation serves both forms. `new ToolbarCustomizer(window)` is the
-// window's own sheet (the window system opens it, see toolbar-customize-host.ts);
+// window's own sheet (its window host's `customizeToolbar` opens it);
 // `new ToolbarCustomizer(model)` is the same widget over a model the caller
 // keeps — Wrench's designer arranges a form's toolbar this way. The widget
 // never changes anything itself: every edit is reported to `model.onChange`

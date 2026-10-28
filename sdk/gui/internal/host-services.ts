@@ -30,6 +30,10 @@ export interface WindowHost {
    *  answers with a promise that settles once it has, or has failed to: the
    *  window is "opening" (window-presenter.ts) until then. */
   present(win: Window, request: WindowShowRequest): void | Promise<unknown>;
+  /** Open the Customize Toolbar sheet on a shown window (its
+   *  `toolbar.customize` command); settles when the sheet closes. Absent: the
+   *  host has no such sheet, and the command says so. */
+  customizeToolbar?(win: Window): Promise<void>;
 }
 
 /** The files a FileList, FolderList or `Image.file` reads. Either call may

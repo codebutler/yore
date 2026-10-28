@@ -190,12 +190,13 @@ saved layouts. `Image.file` read real files.
 
 Every one of those went through a toolkit widget, not a service, and the
 sandbox was a list of member names to refuse. The cause was structural: the
-toolkit reached five page-wide singletons directly (`setWindowPresenter`,
-`setDockFloatHost`, a file source, the engine and web-content session
-registries), plus a sixth, `setToolbarCustomizeHost`, that had landed on
-`main` the same week. Whatever program mounted a widget, the widget found
-the desktop's. A list of names to deny can only cover the members someone
-thought of.
+toolkit reached five page-wide singletons directly: the window presenter
+(`setWindowPresenter`), the dock float host (`setDockFloatHost`), the file
+source, the engine and web-content session registries, and the external-file
+host. `setToolbarCustomizeHost`, which had landed on `main` the same week,
+followed the same pattern and was converted with them. Whatever program
+mounted a widget, the widget found the desktop's. A list of names to deny
+can only cover the members someone thought of.
 
 #2096 moved those services onto the widget's UI environment. Each
 environment carries one closed, typed set (`windows`, `dockFloat`, `files`,

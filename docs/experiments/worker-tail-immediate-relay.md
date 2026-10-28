@@ -1,5 +1,14 @@
 # Worker input tail: immediate relay experiment
 
+**Correction:** the original paired tables below used a requested main-window
+x position of 1300, while the desktop clamped that 640 px window to x=1280 on
+a 1920 px viewport. The harness clicked at the requested position, so some
+main-control clicks missed their intended tile. Those paired percentiles are
+invalid for a budget decision. The harness now reads the actual frame position
+and rejects any click without a semantic update; corrected results appear
+below. The stage timings within each worker arm remain useful
+as diagnostics.
+
 Part of #2046. Branch `experiment/worker-tail-immediate` keeps the prototype and
 the passive, interleaved Glyphs harness. The `control` worker uses the shipped
 microtask relay; `candidate` posts the interactive press before the relay
@@ -116,3 +125,49 @@ Every sampled event was `isTrusted`. Skia pointerdown routing itself took
 6.79/7.78 ms before release; the two CDP commands and that down processing
 explain most of the elapsed down→handler interval. Neither renderer held the
 release for an animation frame before app code.
+
+## Corrected production-diff experiment
+
+On a fresh branch from main, the candidate combined immediate interactive
+relay with one more sequenced-mailbox drain after root observation and before
+the first Skia composition. A worker patch ready at that point can paint once
+instead of repainting its region after composition. The same 16.7 ms frame
+estimate guards the drain; the existing frame-end fallback remains. The
+control used the shipped relay and disabled the new drain. Temporary aliases
+were used only to measure that production code; every click came from raw
+trusted CDP input. The harness used each window's **actual** frame after
+desktop clamping and rejected any missing semantic update. Each row is 50
+warmup plus 100 measured balanced triplets, ANGLE Metal, DPR 1, 1920×700,
+one-minute host load below 10 at the start and end. There were no measured
+main long tasks. Times are milliseconds, p50 / p95.
+
+| Windows / run | Shipped added click→present vs main | Candidate added click→present vs main | Shipped total frame | Candidate total frame | Shipped other windows | Candidate other windows |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3, load 6.42→9.79 | +1.81 / +8.45 | +1.63 / +8.09 | 13.11 / 20.71 | 12.70 / 19.59 | 3.72 / 4.87 | 3.51 / 4.34 |
+| 3 repeat, load 5.30→4.23 | +2.37 / +5.98 | +2.02 / +6.89 | 10.53 / 19.82 | 10.78 / 18.28 | 2.49 / 4.70 | 2.46 / 3.69 |
+| 10, load 7.87→7.04 | +2.47 / +6.32 | −0.16 / +5.18 | 15.55 / 17.68 | 13.36 / 16.01 | 5.62 / 6.42 | 3.77 / 5.25 |
+| 10 repeat, load 7.04→5.30 | +2.30 / +6.80 | −0.05 / +5.54 | 15.02 / 20.36 | 12.63 / 14.42 | 5.38 / 6.19 | 3.55 / 4.21 |
+
+The 10-window p95 improves by roughly 1.1–1.3 ms in both runs and the
+other-window frame cost falls, but the 3-window p95 changes sign on repeat.
+The candidate also misses the ≤4 ms added p95 budget in every corrected run.
+A direct 100-pair same-window on/off test, with another window activated
+between clicks, found a 2.14 ms median click→present saving from the
+mid-frame drain, while the paired p95 was **1.60 ms worse**; 71/100 on
+clicks used that drain. Thus the renderer step is useful for median/shared
+frame cost but has no repeatable standalone p95 gain. It should stay an
+experiment under the PR-only-on-repeatable-p95-win rule.
+
+The activation microtask hypothesis also changes with real input. A
+diagnostic wrapper recorded 210 raw-CDP clicks; 175 had two root-flush
+microtasks of at least 1 ms **between pointerdown and pointerup**, totalling
+4.65 ms median / 5.40 ms p95. No such long root flush ran after release in
+that sample. The earlier synthetic probe put down and up in one task, so its
+activation microtasks sat ahead of the relay at the same checkpoint. With
+real input they finish while the mouse button is held and do not explain a
+release→worker tail. This trace changes scheduling overhead and is used for
+ordering/attribution, not a latency budget comparison.
+
+The corrected per-click vectors and microtask timeline are compressed in
+`docs/experiments/data/worker-tail-immediate/`. They supersede the earlier
+budget tables in this file.

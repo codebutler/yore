@@ -46,7 +46,7 @@
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     controls[mode] = {
       id,
-      left,
+      left: win.frame().left,
       top: win.frame().top,
       win,
       grid,
@@ -139,6 +139,8 @@
         ["candidate", "control", "main"],
       ];
       const mode = order[Math.floor(i / 3) % order.length][i % 3];
+      globalThis.__midFramePatchDrain =
+        globalThis.__midFrameCompare === true && mode === "candidate";
       const budgetOverride = globalThis.__glyphsBudgetCompare
         ? Math.floor(Math.floor(i / 3) / 6) % 2 === 1
         : localStorage.getItem("yore.apps.frameBudgetOverride") === "1";
@@ -173,6 +175,7 @@
       const ringWinStart =
         globalThis.yoreAppWorkers.handles.get(`glyphs-mailbox-${mode}`)?.stats.frameMailboxWins ??
         0;
+      const midFrameStart = globalThis.__midFramePatchDrainCount ?? 0;
       let holdReleasedAt = null;
       const stopHold = onWindowPresentationResumed(control.frameId, () => {
         holdReleasedAt = performance.now();
@@ -217,6 +220,7 @@
         ringWins:
           (globalThis.yoreAppWorkers.handles.get(`glyphs-mailbox-${mode}`)?.stats
             .frameMailboxWins ?? 0) - ringWinStart,
+        midFrameWins: (globalThis.__midFramePatchDrainCount ?? 0) - midFrameStart,
         inputAt,
         changedAt,
         frameId: control.frameId,

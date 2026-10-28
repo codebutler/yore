@@ -4639,6 +4639,23 @@ export class SkiaWidgetRenderer
       this.#observing = null;
     }
     for (const tree of trees) if (!current(tree)) return changed(tree, "after observation");
+    // Experiment: a worker patch may arrive while other roots are observed.
+    // Consume it before the first composition, so the changed window paints
+    // once rather than requiring a clipped second pass at frame end.
+    if ((globalThis as { __midFramePatchDrain?: boolean }).__midFramePatchDrain === true) {
+      for (const tree of trees) {
+        if (!current(tree) || !tree.visible) continue;
+        const estimate = this.#framePatchCosts.get(tree.scene.rootId) ?? 2;
+        if (performance.now() - frameStarted + estimate + this.#surfaceFlushCost > 16.7) continue;
+        if (!drainHeldWindowPatch(tree.scene.rootId)) continue;
+        if (!current(tree)) return changed(tree, "mid-frame patch");
+        tree.flush();
+        this.#preparePointerPresentation(tree);
+        if (!current(tree)) return changed(tree, "mid-frame observation");
+        const scope = globalThis as { __midFramePatchDrainCount?: number };
+        scope.__midFramePatchDrainCount = (scope.__midFramePatchDrainCount ?? 0) + 1;
+      }
+    }
     const { kit, surface, scale, palette } = target;
     // Composing the roots onto the one surface — clearing it, window effects,
     // the GPU flush — belongs to no window: it is the desktop's shared work.

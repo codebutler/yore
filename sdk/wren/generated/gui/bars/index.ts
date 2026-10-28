@@ -3,45 +3,33 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { StatusToggle } from "./StatusToggle.ts";
-import { NavGroup } from "./NavGroup.ts";
 import { ToolbarSeparator } from "./ToolbarSeparator.ts";
 import { Segmented } from "./Segmented.ts";
 import { Toolbar } from "./Toolbar.ts";
 import { StatusBar } from "./StatusBar.ts";
 import { StatusToggleToggleEvent } from "./StatusToggleToggleEvent.ts";
-import { NavGroupBackEvent } from "./NavGroupBackEvent.ts";
-import { NavGroupForwardEvent } from "./NavGroupForwardEvent.ts";
-import { NavGroupHomeEvent } from "./NavGroupHomeEvent.ts";
 import { SegmentedChangeEvent } from "./SegmentedChangeEvent.ts";
 export {
   StatusToggle,
-  NavGroup,
   ToolbarSeparator,
   Segmented,
   Toolbar,
   StatusBar,
   StatusToggleToggleEvent,
-  NavGroupBackEvent,
-  NavGroupForwardEvent,
-  NavGroupHomeEvent,
   SegmentedChangeEvent,
 };
 
-/** `import "gui/bars" for StatusToggle, NavGroup, ToolbarSeparator, Segmented, Toolbar, StatusBar, StatusToggleToggleEvent, NavGroupBackEvent, NavGroupForwardEvent, NavGroupHomeEvent, SegmentedChangeEvent` */
+/** `import "gui/bars" for StatusToggle, ToolbarSeparator, Segmented, Toolbar, StatusBar, StatusToggleToggleEvent, SegmentedChangeEvent` */
 export const MODULE = {
   path: "gui/bars",
   file: "sdk/gui/bars.ts",
   descriptors: [
     StatusToggle,
-    NavGroup,
     ToolbarSeparator,
     Segmented,
     Toolbar,
     StatusBar,
     StatusToggleToggleEvent,
-    NavGroupBackEvent,
-    NavGroupForwardEvent,
-    NavGroupHomeEvent,
     SegmentedChangeEvent,
   ] as readonly AnyDesc[],
 } as const;

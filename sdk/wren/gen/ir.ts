@@ -35,7 +35,7 @@ export type TypeIR = {
       readonly k: "record";
       readonly fields: readonly FieldIR[];
       /** Its TypeScript name (an interface or type alias): the record's
-       *  name in Wren's notation (T9, `record NavGroupOptions { … }`). */
+       *  name in Wren's notation (T9, `record MessageBoxOptions { … }`). */
       readonly name?: string;
       /** A named union of object types a member takes (`PropertySpec`): the
        *  variants' fields merged; the adapter hands TypeScript the union

@@ -47,7 +47,7 @@ export interface WrenType<V = unknown> extends TypeSpec {
    *  `source` is its `T`. The wire is `type`'s, the parameter's bound. */
   readonly param?: string;
   /** A record's name (T9): its TypeScript interface's, which Wren's
-   *  notation writes it by (`record NavGroupOptions { … }`). */
+   *  notation writes it by (`record MessageBoxOptions { … }`). */
   readonly recordName?: string;
   /** What a value that follows changes gives (`t.follows`): a std/signal
    *  Signal or Computed of it, or a block returning it. Type information

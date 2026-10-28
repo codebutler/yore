@@ -1471,16 +1471,9 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   tree changes — is private (`sdk/gui/internal/menu-engine.ts`), built on this Surface/
   Popover primitive; `Select`'s dropdown rides it — do NOT hand-roll a
   body-mounted floater or reach into `sdk/gui/internal/widgets/surface.ts` for menu shape from
-  a toolkit widget. `NavGroup` (the back/forward(/home) toolbar cluster — a
-  tool-look `Button` pair/triple with `enabled`-signal-bound disabled state and
-  configurable icon face; `variant: "icon"` for an all-icon-mode toolbar, the
-  default bordered face otherwise; issue #438's P2 item. No first-party app
-  uses it any more: Surf, Omnia and Help now declare Back/Forward/Home as
-  `Command`s in the window's toolbar slot (commands Plan 2/3), which is the
-  pattern for an app window. It stays a public Wren and designer control;
-  whether it has a future is a follow-up decision. Mail/calendar's folder rail
-  is a DIFFERENT shape already served by `Sidebar`, not this widget — don't
-  reach for NavGroup there). **Window:**
+  a toolkit widget. Browsing apps such as Surf, Omnia and Help declare
+  Back/Forward/Home as `Command`s in the window's toolbar slot. Mail and
+  calendar folder rails use `Sidebar`. **Window:**
   `Window` is the semantic application-window root. Its titlebar, controls,
   body, resize affordance, and typed frame commands/events are retained state;
   the DOM renderer privately realizes the native frame. Apps receive and

@@ -1,0 +1,78 @@
+sdk/platform/renderer/dom/rich-text.ts
+  s_cd0b88d5326f31::t_071974c642b94d 2182-2188
+sdk/gui/commands.test.ts
+  s_cd0b88d5326f31::t_d2d3d4d96ab189 7,73-90
+  s_cf72862adaf28c::t_68c046725a6faa 91-92
+sdk/gui/internal/widgets/slide-object-view.ts
+  s_cd0b88d5326f31::t_9164bfc4ffe827 287-294
+  s_cd0b88d5326f31::t_461cdd59ad5fde 20,100,203-208
+  s_cd0b88d5326f31::t_9aa4c1dd89c8ad 220-227
+  s_cd0b88d5326f31::t_64a79233215f77 219,280-283
+  s_cd0b88d5326f31::t_9425953969e7a7 284-286,295
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_cd0b88d5326f31::t_c58b028f9fc8e2 342
+shell/desktop-runtime.ts
+  s_cd0b88d5326f31::t_b476de9d1aa47b 52-53,125
+sdk/platform/browser-system-info.ts
+  s_cd0b88d5326f31::t_395378f081e477 42-45
+shell/browser-host-platform.ts
+  s_cd0b88d5326f31::t_395378f081e477 14,20
+apps/slide/slide-window.ts
+  s_cd0b88d5326f31::t_08cc1e8779702d 28,771-774
+  s_cd0b88d5326f31::t_b496b1cd90f7ef 775-777
+sdk/gui/commands.ts
+  s_cd0b88d5326f31::t_b476de9d1aa47b 36,174,179
+sdk/gui/shortcuts.ts
+  s_cd0b88d5326f31::t_b476de9d1aa47b 13,16,18,25-32,34-39
+  s_cd0b88d5326f31::t_9164bfc4ffe827 33
+  s_cd0b88d5326f31::t_57ef5e49e1fb64 40-41
+sdk/net/remote-desktop-surface.test.ts
+  s_cd0b88d5326f31::t_f6f1728a606982 9,89
+  s_cd0b88d5326f31::t_15a892d62519f1 3,78-88,90-106,110-140,142-148
+  s_cd0b88d5326f31::t_e1cf6c1c5a8df2 107-109
+  s_cd0b88d5326f31::t_1aeaea68c895a7 141
+  s_cd0b88d5326f31::t_ebc5445070bb2e 149-151
+  s_cd0b88d5326f31::t_ae9f5377d99440 152
+apps/slide/context-menu.ts
+  s_cd0b88d5326f31::t_08cc1e8779702d 17-27,29,36-44
+sdk/gui/internal/widgets/slide-content.test.ts
+  s_cd0b88d5326f31::t_42a86277a0b0ea 101-108,113,120-126,140-142,149-150,153-155
+  s_cd0b88d5326f31::t_7f45b40207ba1d 114,119
+  s_cd0b88d5326f31::t_9164bfc4ffe827 109-112
+  s_cd0b88d5326f31::t_9d5b19e0b96033 115-118
+  s_cd0b88d5326f31::t_c5b0eab8839664 127-139,143,151
+  s_cd0b88d5326f31::t_da8a83cf47c659 144-148,152
+apps/slide/context-menu.test.ts
+  s_cd0b88d5326f31::t_5623d4c810236a 5,75-77,87-92
+  s_cd0b88d5326f31::t_9164bfc4ffe827 78-86
+  s_cd0b88d5326f31::t_56e2001de716db 93-99
+.claude/rules/gui-apps.md
+  s_cd0b88d5326f31::t_d2d3d4d96ab189 218-226
+apps/slide/slide-design-view.ts
+  s_cd0b88d5326f31::t_339dd3c203b4db 19,60,85,157-158
+  s_cd0b88d5326f31::t_d7bef127086f5a 159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cbfa4610e9998780d310705f33addf2d42575106",
+  "prompts": {},
+  "sessions": {
+    "s_cd0b88d5326f31": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18044-59fe-7473-8039-92ae7d359f7a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_cf72862adaf28c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18044-1c72-79a2-af85-6ebaec0532a2",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -208,6 +208,41 @@ test("paint-only deltas keep hit revision while hit style changes advance it", a
   }
 }, 60_000);
 
+test("scroll revision ignores sibling and hit-only changes, then tracks child geometry", async () => {
+  const { scene, list, rows, target } = sampleScene();
+  const { layout, next } = threaded(scene);
+  try {
+    let landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    const before = layout.scrollRevisionFor(list.id);
+
+    scene.apply([{ type: "paint", id: target.id, changes: { pointerEvents: "none" } }]);
+    landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    expect(layout.scrollRevisionFor(list.id)).toBe(before);
+
+    scene.apply([
+      { type: "layout", id: target.id, changes: { height: { unit: "px", value: 40 } } },
+    ]);
+    landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    expect(layout.scrollRevisionFor(list.id)).toBe(before);
+
+    scene.apply([
+      { type: "layout", id: rows[0]!.id, changes: { height: { unit: "px", value: 50 } } },
+    ]);
+    landed = next();
+    layout.flush(scene, environment());
+    await landed;
+    expect(layout.scrollRevisionFor(list.id)).not.toBe(before);
+  } finally {
+    layout.dispose();
+  }
+}, 60_000);
+
 test("a scroll while a layout is in flight is placed on read and needs no request", async () => {
   const { scene, list, target } = sampleScene();
   const { layout, next } = threaded(scene);

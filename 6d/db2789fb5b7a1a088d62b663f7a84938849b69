@@ -1,0 +1,46 @@
+apps/glyphs/probe-main.ts
+  s_bc36baa8c3f452::t_9d6fb58c69cc56 1-36
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_bc36baa8c3f452::t_15b5f7820873a4 737-738
+  s_bc36baa8c3f452::t_c82b4c375c1b92 123-128,505,623-624,630-640,736,739-741,929
+scripts/bench-glyphs-mailbox-interleaved.js
+  s_bc36baa8c3f452::t_9d6fb58c69cc56 1-24,27-452
+  s_bc36baa8c3f452::t_c0df94c68111f1 25-26
+sdk/gui/internal/shadow-tree.ts
+  s_bc36baa8c3f452::t_9d6fb58c69cc56 76-77,207,219,238,255,784-785,800,813-814,819
+sdk/system/apps/internal/worker/app-worker.ts
+  s_bc36baa8c3f452::t_9d6fb58c69cc56 39,72,493,497-502,508,511-512,517-519,521-528,541,643-644
+shell/app-table.ts
+  s_bc36baa8c3f452::t_9d6fb58c69cc56 121-141
+sdk/gui/internal/app-worker-protocol.ts
+  s_bc36baa8c3f452::t_9057fe0abf0327 97-101,103-106,260-261,308
+docs/experiments/worker-tail-immediate-relay.md
+  s_bc36baa8c3f452::t_f29788600abc4f 1-58,62-88
+  s_bc36baa8c3f452::t_1b0f75ba6bab80 59-61
+apps/glyphs/probe-mailbox-candidate.ts
+  s_bc36baa8c3f452::t_9d6fb58c69cc56 1-36
+sdk/gui/internal/remote-root.test.ts
+  s_bc36baa8c3f452::t_9d6fb58c69cc56 1363
+  s_bc36baa8c3f452::t_9057fe0abf0327 1291-1319
+  s_bc36baa8c3f452::t_98a7ef25441cbf 75,97,1345-1361
+  s_bc36baa8c3f452::t_48c55fd0d5a77b 1289-1290
+  s_bc36baa8c3f452::t_f7117d720e4b84 1362
+apps/glyphs/probe-mailbox-control.ts
+  s_bc36baa8c3f452::t_9d6fb58c69cc56 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6ddb2789fb5b7a1a088d62b663f7a84938849b69",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

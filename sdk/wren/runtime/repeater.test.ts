@@ -59,6 +59,8 @@ describe("the generated base class", () => {
         selected: null,
         rows: [
           {
+            id: "c_done",
+            key: "checked",
             control: "doneBox",
             setter: "checked",
             label: "list.doneBox.Checked",
@@ -67,6 +69,8 @@ describe("the generated base class", () => {
             default: false,
           },
           {
+            id: "c_done",
+            key: "text",
             control: "doneBox",
             setter: "text",
             label: "list.doneBox.Text",

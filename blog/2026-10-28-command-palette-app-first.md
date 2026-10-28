@@ -53,7 +53,7 @@ Making them work took three generic fixes:
 
 1. **Submenu children never ran by their keys.** The window's keymap walked only its top-level commands. Tile ▸ Left has a chord but sits under Tile, so pressing its chord did nothing. `#runCommandKeys` now walks the whole command tree. A key shown on any row now runs that row.
 2. **The desktop switcher ignored Shift.** Its handler checked Ctrl, Alt and not-Meta. That meant ⌃⌥⇧← would have switched desktops instead of tiling the window. It now steps aside when Shift is held.
-3. **On a Mac, ⌃⌥W types "∑".** `chordMatches` falls back to the physical key for a Mac ⌥ chord, but it skipped that fallback whenever Ctrl was held, to avoid AltGr on Windows. A Mac has no AltGr, so the fallback now also applies to ⌃⌥ on a Mac. A side effect: Wrench's ⌃⌥B (Show Bindings) now works on a Mac, which it never did.
+3. **On a Mac, ⌃⌥⇧W types "„".** `chordMatches` falls back to the physical key for a Mac ⌥ chord, but it skipped that fallback whenever Ctrl was held, to avoid AltGr on Windows. A Mac has no AltGr, so the fallback now also applies to ⌃⌥ on a Mac. A side effect: Wrench's ⌃⌥B (Show Bindings) now works on a Mac, which it never did.
 
 The merge with browser-tab shortcuts moved Close to ⌃⌥⇧W. In a non-Mac browser tab, Ctrl+Alt+W is the usable alternate for an app's Ctrl+W (such as Surf's Close Tab); keeping it for Close Window would give one chord two meanings. Ctrl+Alt+N/T, the browser-tab alternates for New Window and New Tab, do not overlap the Window command keys.
 

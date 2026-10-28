@@ -70,6 +70,26 @@ test("a submenu child's chord runs it", () => {
   mounted.dispose();
 });
 
+test("a submenu child's browser-tab alternate runs once and matches its hint", () => {
+  setShortcutPlatform("other", true);
+  const { renderer, button, win, mounted } = setup();
+  try {
+    const ran: string[] = [];
+    const newTab = new Command("tab.new", "New Tab")
+      .shortcut("mod+t")
+      .onRun(() => void ran.push("new tab"));
+    win.addCommand(new Command("tabs", "Tabs").submenu([newTab]));
+    expect(newTab.shortcutHint()).toBe("Ctrl+Alt+T");
+    expect(press(renderer, button.id, "t", { ctrl: true, alt: true })).toMatchObject({
+      type: "consume",
+    });
+    expect(ran).toEqual(["new tab"]);
+  } finally {
+    mounted.dispose();
+    setShortcutPlatform("other");
+  }
+});
+
 test("browser-tab Close Tab and Close Window have separate keys", () => {
   setShortcutPlatform("other", true);
   const { renderer, button, win, mounted } = setup();

@@ -34,12 +34,15 @@ export function availableShortcuts(chords: readonly string[]): string[] {
   const result: string[] = [];
   for (const chord of chords) {
     const parsed = parseChord(chord);
+    // Ctrl+Alt+Shift+W belongs to Close Window on non-Mac browser tabs.
     if (
       parsed.mod &&
       !parsed.ctrl &&
       !parsed.meta &&
       !parsed.alt &&
-      (parsed.key === "n" || parsed.key === "t" || (parsed.key === "w" && platform !== "mac"))
+      (parsed.key === "n" ||
+        parsed.key === "t" ||
+        (parsed.key === "w" && !parsed.shift && platform !== "mac"))
     ) {
       const alternate = `mod+alt+${parsed.shift ? "shift+" : ""}${parsed.key}`;
       if (!result.includes(alternate)) result.push(alternate);

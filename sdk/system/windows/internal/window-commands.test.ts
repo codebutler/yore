@@ -16,8 +16,15 @@ import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { Command } from "../../../gui/commands.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import {
+  availableShortcuts,
+  setShortcutPlatform,
+  shortcutPlatform,
+  shortcutsInBrowserTab,
+} from "../../../gui/shortcuts.ts";
+import {
   addWindowCommands,
   TILE_REGIONS,
+  WINDOW_COMMAND_CHORDS,
   windowFrameMenu,
   windowSnapMenu,
   windowToolbarMenu,
@@ -106,6 +113,34 @@ const EDIT_IDS = [
   "edit.paste",
   "edit.select-all",
 ];
+
+test("Window keys do not overlap browser-tab command alternates", () => {
+  const beforePlatform = shortcutPlatform();
+  const beforeBrowserTab = shortcutsInBrowserTab();
+  const windowChords = Object.values(WINDOW_COMMAND_CHORDS);
+  try {
+    for (const platform of ["mac", "other"] as const) {
+      setShortcutPlatform(platform, true);
+      for (const chord of [
+        "mod+n",
+        "mod+t",
+        "mod+w",
+        "mod+shift+n",
+        "mod+shift+t",
+        "mod+shift+w",
+      ]) {
+        for (const alternate of availableShortcuts([chord]).filter((value) => value !== chord)) {
+          const resolved = alternate.replace(/^mod\+/, platform === "mac" ? "meta+" : "ctrl+");
+          expect(windowChords).not.toContain(resolved);
+        }
+      }
+      // Close Window reserves the would-be non-Mac alternate of mod+shift+w.
+      expect(availableShortcuts(["mod+shift+w"])).toEqual(["mod+shift+w"]);
+    }
+  } finally {
+    setShortcutPlatform(beforePlatform, beforeBrowserTab);
+  }
+});
 
 test("every mounted window has the Window commands", async () => {
   const host = fixture(true);

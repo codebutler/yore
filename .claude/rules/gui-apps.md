@@ -228,6 +228,9 @@ correctly leaves to typing. The title palette remains available in every case.
 The Window chord family uses Ctrl+Alt+Shift+W for Close, leaving non-Mac
 Ctrl+Alt+W to an app's `mod+w` browser-tab alternate. No Window command uses
 Ctrl+Alt+N or Ctrl+Alt+T, so those alternates remain unambiguous.
+On non-Mac browser tabs, Ctrl+Alt+Shift+W would also be the alternate for
+`mod+shift+w`; it belongs to Close Window, so `availableShortcuts` does not
+offer that alternate and apps must not bind `mod+shift+w`.
 ⌘/Ctrl+R reaches the page: a command handling it must consume keydown to
 prevent reload. Avoid bare Alt+letter as above.
 

@@ -6,7 +6,8 @@
 // - with nothing typed, the window's curated list;
 // - a submenu, All Commands or a command's Menu submenu as a list pushed on top, with
 //   a back row; → or Enter opens one, ← or Backspace on an empty field goes
-//   back (a no-op at the root), Escape closes;
+//   back (a no-op at the root), Escape closes. A pushed list slides in from
+//   the right, the one under it from the left;
 // - typing searches every command at the root, and only the list on top once
 //   one is pushed; a query that starts with a search's prefix searches that
 //   search's items instead (`Window.addPaletteSearch`). A search whose prefix
@@ -42,7 +43,7 @@ import {
 } from "../palette-model.ts";
 import { paletteSearchNeeded, paletteSearchPicked, type PaletteSearch } from "../palette-search.ts";
 import { Box } from "./box.ts";
-import { Input } from "./input.ts";
+import type { Input } from "./input.ts";
 import type { ListView, ListViewItem } from "./list-view.ts";
 import type { ListViewRow } from "./list-view-row.ts";
 import { Popover } from "./popover.ts";
@@ -50,12 +51,13 @@ import {
   QUICK_OPEN_MAX_ROWS,
   fillQuickOpenRow,
   quickOpenFrame,
+  quickOpenInput,
   quickOpenList,
   quickOpenListItem,
   type QuickOpenItem,
 } from "./quick-open.ts";
 import { Text } from "./text.ts";
-import { foregroundColor, type Widget } from "./widget.ts";
+import { foregroundColor, px, type Widget } from "./widget.ts";
 
 /** Where a palette hangs: centred on `center`, its top at `top`. */
 export interface CommandPalettePlacement {
@@ -104,6 +106,9 @@ const PLACEHOLDER = "Search commands";
 const COMMANDS_PREFIX = ">";
 const EMPTY = "No matching commands";
 const FLAT = { checked: false, disabled: false, opens: false } as const;
+/** How far a list slides in when one is pushed or popped, and for how long. */
+const SLIDE_PX = 32;
+const SLIDE_MS = 140;
 
 let makePalette: (options: CommandPaletteOptions, environment: UiEnvironment) => CommandPalette;
 
@@ -163,12 +168,7 @@ export class CommandPalette extends Popover {
       this.#query.set(query);
       this.#chooseFirst();
 
-      this.#input = new Input()
-        .placeholder(PLACEHOLDER)
-        .ariaLabel(PLACEHOLDER)
-        .autocomplete("off")
-        .spellcheck(false)
-        .wFull()
+      this.#input = quickOpenInput(PLACEHOLDER)
         .value(query)
         .onInput((value) => {
           this.#query.set(value);
@@ -235,6 +235,7 @@ export class CommandPalette extends Popover {
     if (this.#closed) return this;
     this.#request++;
     this.#stack.set([...this.#stack.get(), list]);
+    this.#slide(1);
     return this.type(this.#rootText());
   }
 
@@ -244,6 +245,7 @@ export class CommandPalette extends Popover {
     if (stack.length <= 1) return this;
     this.#request++;
     this.#stack.set(stack.slice(0, -1));
+    this.#slide(-1);
     return this.type(this.#rootText());
   }
 
@@ -260,6 +262,13 @@ export class CommandPalette extends Popover {
     if (this.#closed) return this;
     this.#shown.get()[index]?.pick?.();
     return this;
+  }
+
+  /** Slides the list in from the side it comes from: a pushed list from the
+   *  right (`1`), the one under it from the left (`-1`). The frame clips it. */
+  #slide(from: 1 | -1): void {
+    if (this.#list.lifecycle !== "mounted") return;
+    this.#list.enter({ translateX: px(from * SLIDE_PX), opacity: 0 }, SLIDE_MS);
   }
 
   #open(environment: UiEnvironment): this {

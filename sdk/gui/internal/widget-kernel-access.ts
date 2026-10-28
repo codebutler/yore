@@ -65,6 +65,7 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   updateControlFromRenderer(changes: Partial<ControlState>): void;
   beginContentGeneration(): Dispose;
   setInputRouteLead(selected: boolean): N;
+  releaseInputRouteFocus(): N;
   whenReady(): Promise<void>;
   mount<TTarget, TTree>(
     renderer: WidgetRenderer<TTarget, TTree>,

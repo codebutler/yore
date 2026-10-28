@@ -667,6 +667,10 @@ export interface WidgetRoot {
   /** A programmatic text value supersedes the draft's restore point. */
   textProgramValue(id: WidgetId, value: string): void;
   selectInputLead(selected: boolean): void;
+  /** Give up the keyboard focus a widget of this root holds: its window is
+   *  no longer where the keys go. The root gives it back when it next leads
+   *  (`selectInputLead(true)`) and nothing else in it took the focus. */
+  releaseInputFocus(): void;
   pressAccessKey(key: string): boolean;
   pressWindowAction(action: "default" | "cancel"): boolean;
   /** True when cancellation can run a focus or editor callback. */
@@ -753,6 +757,7 @@ export class WidgetNode {
           updateControlFromRenderer: (changes) => node.updateControlFromRenderer(changes),
           beginContentGeneration: () => node.beginContentGeneration(),
           setInputRouteLead: (selected) => node.setInputRouteLead(selected),
+          releaseInputRouteFocus: () => node.releaseInputRouteFocus(),
           whenReady: () => node.whenReady(),
           mount: (renderer, target, environment, options) =>
             node.mount(renderer, target, environment, options),
@@ -2141,6 +2146,14 @@ export class WidgetNode {
     return this.mount(renderer, target, environment, options);
   }
 
+  /** @internal Host window policy: the window stopped being where keys go,
+   * so a focus held inside it is released (a press on a control that keeps
+   * the focus, or on a titlebar, moves no native focus by itself). */
+  protected releaseInputRouteFocus(): this {
+    this._root?.releaseInputFocus();
+    return this;
+  }
+
   /** @internal The UI environment's route to `setInputRouteLead`. */
   _selectInputLead(selected: boolean): void {
     this.setInputRouteLead(selected);
@@ -2555,6 +2568,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #scheduleTicket = 0;
   #flushing = false;
   #cancelScheduled: Dispose | null = null;
+  /** The widget whose focus this root gave up when another window took the
+   *  keys (`releaseInputFocus`), restored when the root leads again. */
+  #releasedFocus: WidgetId | null = null;
+  #cancelLeadRestore: (() => void) | null = null;
   #coalesced = new Map<string, RenderPatch>();
   #ordered: RenderPatch[] = [];
   // Release patches retain their order, but a later dispose for the same node
@@ -4305,6 +4322,42 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   selectInputLead(selected: boolean): void {
     if (!this.#inputScope || this.#stopped) return;
     this.#inputScope.selectLead(this, selected);
+    this.#cancelLeadRestore?.();
+    this.#cancelLeadRestore = null;
+    if (selected && this.#releasedFocus !== null) this.#scheduleLeadRestore();
+  }
+
+  releaseInputFocus(): void {
+    if (!this.#inputScope || this.#stopped) return;
+    // Only a focus this root holds: a null request clears the scope's focus
+    // whoever owns it.
+    const current = this.#inputScope.focus.current();
+    if (current?.root !== this) return;
+    this.#releasedFocus = current.id;
+    this.#requestFocus(null, false);
+  }
+
+  /** The window leads again (its titlebar, its taskbar button, a press in
+   *  it): the widget it gave up the focus from gets it back, as a window
+   *  system returns the keys to a window's last focused control. Deferred
+   *  past the activating input, so a press that focuses something in the
+   *  window itself wins and nothing is focused twice. */
+  #scheduleLeadRestore(): void {
+    const run = () => {
+      this.#cancelLeadRestore = null;
+      const id = this.#releasedFocus;
+      this.#releasedFocus = null;
+      if (id === null || this.#stopped || !this.#inputScope) return;
+      if (this.#inputScope.focus.current()?.root === this) return;
+      if (!this.focusEligible(id)) return;
+      this.#requestFocus(id, false, true);
+    };
+    if (this.environment)
+      this.#cancelLeadRestore = this.environment.services.scheduler.delay(0, run);
+    else {
+      const timer = setTimeout(run, 0);
+      this.#cancelLeadRestore = () => clearTimeout(timer);
+    }
   }
 
   cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): boolean {
@@ -6027,6 +6080,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     }
     attempt(() => this.prepareRetirement());
     this.#stopped = true;
+    this.#cancelLeadRestore?.();
+    this.#cancelLeadRestore = null;
+    this.#releasedFocus = null;
     this.#drags.clear();
     attempt(() => this.#inputScope?.removeOutsidePressRoute(this));
     attempt(() => this.#inputScope?.remove(this));
@@ -6313,6 +6369,13 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     RecordingTree<TTarget>,
     Map<WidgetId, { issued: number; accepted: WindowFrameProjectionInput | null }>
   >();
+  readonly #richTextHtml = new Map<WidgetId, string>();
+
+  #recordRichText(snapshot: RenderSnapshot): void {
+    if (snapshot.kind === "rich-text-editor")
+      this.#richTextHtml.set(snapshot.id, snapshot.state.content.richTextHtml ?? "");
+    for (const child of snapshot.children) this.#recordRichText(child);
+  }
 
   mount(
     root: RenderSnapshot,
@@ -6321,17 +6384,43 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     inputs: WidgetHostInputSink,
   ): RecordingTree<TTarget> {
     const tree = { root, target, events, inputs };
+    this.#recordRichText(root);
     this.mounts.push(tree);
     return tree;
   }
 
   apply(_tree: RecordingTree<TTarget>, patches: readonly RenderPatch[]): void {
     this.batches.push([...patches]);
+    for (const patch of patches) {
+      if (patch.type === "children") {
+        for (const child of patch.children) this.#recordRichText(child);
+      } else if (patch.type === "content" && patch.changes.richTextHtml !== undefined) {
+        this.#richTextHtml.set(patch.id, patch.changes.richTextHtml);
+      } else if (patch.type === "dispose") {
+        this.#richTextHtml.delete(patch.id);
+      }
+    }
   }
 
   command(_tree: RecordingTree<TTarget>, command: RenderCommand): RenderResult {
     this.commands.push(command);
-    return this.commandResults.shift() ?? { type: "none" };
+    const queued = this.commandResults.shift();
+    if (queued) return queued;
+    if (command.type === "rich-text") {
+      const { id, action } = command;
+      if (action.type === "set-html") this.#richTextHtml.set(id, action.html);
+      if (action.type === "read-html")
+        return {
+          type: "rich-text",
+          result: { type: "string", value: this.#richTextHtml.get(id) ?? "" },
+        };
+      if (action.type === "checkpoint-html")
+        return {
+          type: "rich-text",
+          result: { type: "string-task", value: Promise.resolve(this.#richTextHtml.get(id) ?? "") },
+        };
+    }
+    return { type: "none" };
   }
 
   keyDefault(

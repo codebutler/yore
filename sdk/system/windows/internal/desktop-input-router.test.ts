@@ -232,6 +232,7 @@ function fakeWindow(frameId: WidgetId, app: string) {
       return window;
     },
     selectInputLead: () => window,
+    releaseInputFocus: () => window,
   } as unknown as Window;
   return { window, hooks };
 }

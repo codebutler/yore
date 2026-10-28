@@ -108,6 +108,21 @@ test("Calc's looks: bold operators, 18px keys (28px on mobile), the display's pa
   expect([display.mobile?.padX, display.mobile?.padY]).toEqual([20, 18]);
 });
 
+// A calculator's keys are clicked, then typed at: a click must not move the
+// focus onto the key, or the next typed digit shows a focus ring on it. Tab
+// still reaches each key (they keep their tab indexes).
+test("Calc's keys do not take the focus on press, and stay Tab stops", async () => {
+  const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
+  const doc = parseProject(source).forms[0]!.doc;
+  const keys = doc.controls.filter((c) => c.type === "Button");
+  expect(keys).toHaveLength(19);
+  for (const key of keys) {
+    expect(key.props.focusOnPress).toBe(false);
+    expect(typeof key.tabIndex).toBe("number");
+  }
+  expect(serializeProject(parseProject(source))).toBe(source);
+});
+
 test("Calc's form has no Load handler: its display and operator keys are bound rows", async () => {
   const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
   const doc = parseProject(source).forms[0]!.doc;

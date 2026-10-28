@@ -25,7 +25,7 @@ import {
 } from "../../../../platform/window-work.ts";
 import { storageHost } from "../../../../platform/storage-host.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
-import { shortcutPlatform } from "../../../../gui/shortcuts.ts";
+import { shortcutPlatform, shortcutsInBrowserTab } from "../../../../gui/shortcuts.ts";
 import {
   APP_WORKER_DEBUG,
   APP_WORKER_TRACE_DEBUG,
@@ -822,6 +822,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       mobile: isMobile(),
       touch: isTouch(),
       shortcutPlatform: shortcutPlatform(),
+      browserTab: shortcutsInBrowserTab(),
       siteRoot: SITE_ROOT,
       storage: (() => {
         try {

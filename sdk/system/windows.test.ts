@@ -106,6 +106,7 @@ function semanticWindow(options: DoubleOptions = {}): {
       return { state, revision: accepted, current: () => accepted === revision };
     },
     selectInputLead: () => {},
+    releaseInputFocus: () => {},
     setGeometry: (geometry: { zIndex?: number | null }) => {
       if (geometry.zIndex != null) zIndex = geometry.zIndex;
       return semantic;

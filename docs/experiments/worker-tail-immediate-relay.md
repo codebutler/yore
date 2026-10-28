@@ -171,3 +171,17 @@ ordering/attribution, not a latency budget comparison.
 The corrected per-click vectors and microtask timeline are compressed in
 `docs/experiments/data/worker-tail-immediate/`. They supersede the earlier
 budget tables in this file.
+
+## Post-#2095 checks for PR #2097
+
+The candidate shipped for review in [PR #2097](https://github.com/codebutler/pc/pull/2097).
+On its head after merging #2095, the same trusted-input harness found an
+additional 3-window tail in both worker arms: absolute click→present p95 was
+38.04 ms shipped / 37.37 ms candidate in one 100-triplet run, and 37.77 /
+37.78 ms in a fresh-session repeat. The main control was 20.82 / 20.81 ms.
+The paired added p95 varied by almost 2 ms with no worker-code change. In one
+10-window run, worker absolute p95 was 22.22 / 21.88 ms shipped / candidate,
+and other-window frame p95 fell 6.39→4.83 ms. One-minute host load at the
+start/end was below 10. These diagnostic checks are separate from the four
+production-diff runs above; their raw vectors are
+`pr-2097-main-{3,3-repeat,10}.json.gz` beside the other data.

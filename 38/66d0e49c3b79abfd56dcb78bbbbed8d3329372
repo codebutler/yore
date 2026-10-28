@@ -1,0 +1,21 @@
+scripts/bench-glyphs-real-paired-cdp.mjs
+  s_bc36baa8c3f452::t_ff58ca856ff9ed 100-101
+scripts/bench-glyphs-real-paired-setup.js
+  s_bc36baa8c3f452::t_ff58ca856ff9ed 160-165,180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3866d0e49c3b79abfd56dcb78bbbbed8d3329372",
+  "prompts": {},
+  "sessions": {
+    "s_bc36baa8c3f452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17b71-c40a-72c3-9472-aef5fd2301ca",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

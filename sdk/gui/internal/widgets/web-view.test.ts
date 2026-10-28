@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { recordingEnvironment } from "../../test-environment.ts";
+import { recordingEnvironment, testSessionHost } from "../../test-environment.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { WebView } from "./web-view.ts";
 import type { RenderCommand, RenderResult } from "../../../platform/renderer/types.ts";
-import {
-  provideWebContentSession,
-  type WebContentEvents,
-  type WebContentPage,
+import type {
+  WebContentEvents,
+  WebContentPage,
+  WebContentSessionFactory,
 } from "../engine-sessions.ts";
 import { Canvas } from "./canvas.ts";
 import { admitSkiaSnapshots } from "../../../platform/renderer/skia-capability-admission.ts";
@@ -128,7 +128,7 @@ test("without web content of its own, a WebView shows its page with the register
   const starts: { canvas: Canvas; page: WebContentPage }[] = [];
   const calls: unknown[] = [];
   let events: WebContentEvents | null = null;
-  const stop = provideWebContentSession({
+  const webContent: WebContentSessionFactory = {
     label: "Test",
     async start(canvas, page, reported) {
       starts.push({ canvas, page });
@@ -140,8 +140,8 @@ test("without web content of its own, a WebView shows its page with the register
         dispose: async () => void calls.push(["dispose"]),
       };
     },
-  });
-  try {
+  };
+  {
     const renderer = new EngineWebRenderer();
     const seen: unknown[] = [];
     const view = new WebView()
@@ -150,7 +150,9 @@ test("without web content of its own, a WebView shows its page with the register
       .onForm((verb, fields, action) => seen.push([verb, fields, action]))
       .onLoad(() => seen.push(["load"]))
       .onMessage((message) => seen.push(["message", message]));
-    const host = recordingEnvironment();
+    const host = recordingEnvironment(320, true, {
+      host: { sessions: testSessionHost({ webContent }) },
+    });
     view.mount(renderer, "preview", host.environment);
     host.scheduler.flush();
     // Skia admits it: the page is drawn on a Canvas inside the view.
@@ -208,33 +210,30 @@ test("without web content of its own, a WebView shows its page with the register
     view.dispose();
     await settle();
     expect(calls.at(-1)).toEqual(["dispose"]);
-  } finally {
-    stop();
   }
 });
 
 test("a renderer with web content of its own never starts the engine", async () => {
   let started = 0;
-  const stop = provideWebContentSession({
+  const webContent: WebContentSessionFactory = {
     label: "Test",
     async start() {
       started++;
       throw new Error("unexpected");
     },
+  };
+  const host = recordingEnvironment(320, true, {
+    host: { sessions: testSessionHost({ webContent }) },
   });
-  try {
-    const view = new WebView().document("<p>Native</p>");
-    view.mount(new NativeWebRenderer(), "native");
-    await settle();
-    expect(started).toBe(0);
-  } finally {
-    stop();
-  }
+  const view = new WebView().document("<p>Native</p>");
+  view.mount(new NativeWebRenderer(), "native", host.environment);
+  await settle();
+  expect(started).toBe(0);
 });
 
-test("with no engine registered, the view says so instead of drawing nothing", async () => {
+test("where its host offers no web engine, the view says so instead of drawing nothing", async () => {
   const view = new WebView().document("<p>Nowhere</p>");
-  const host = recordingEnvironment();
+  const host = recordingEnvironment(320, true, { host: { sessions: testSessionHost() } });
   view.mount(new EngineWebRenderer(), "none", host.environment);
   host.scheduler.flush();
   const error = console.error;
@@ -248,21 +247,23 @@ test("with no engine registered, the view says so instead of drawing nothing", a
 });
 
 test("a view mounted with no UI environment never starts the engine, and says so", async () => {
-  let started = 0;
-  const stop = provideWebContentSession({
-    label: "Test",
-    async start() {
-      started++;
-      throw new Error("unexpected");
-    },
-  });
+  const view = new WebView().document("<p>Headless</p>");
+  view.mount(new EngineWebRenderer(), "recording");
+  await settle();
+  expect(JSON.stringify(view.snapshot())).toContain("This view needs a desktop to show a page.");
+});
+
+test("a view with no session host says so too", async () => {
+  const view = new WebView().document("<p>Sandboxed</p>");
+  const host = recordingEnvironment();
+  view.mount(new EngineWebRenderer(), "sandbox", host.environment);
+  host.scheduler.flush();
+  const error = console.error;
+  console.error = () => {};
   try {
-    const view = new WebView().document("<p>Headless</p>");
-    view.mount(new EngineWebRenderer(), "recording");
     await settle();
-    expect(started).toBe(0);
-    expect(JSON.stringify(view.snapshot())).toContain("This view needs a desktop to show a page.");
   } finally {
-    stop();
+    console.error = error;
   }
+  expect(JSON.stringify(view.snapshot())).toContain("This desktop has no web engine.");
 });

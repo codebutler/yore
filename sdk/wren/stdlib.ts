@@ -26,7 +26,7 @@ import { readLocalStorage } from "../platform/storage.ts";
 import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
 import { makeProgram } from "../system/program/internal/program.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
-import type { VMHosts, VMProgram } from "./types.ts";
+import type { RefuseUnfaked, VMHosts, VMProgram } from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import { bindingRuntimeSource, debugDump, emitWrenModule, PLUMBING } from "./bindings/emit-wren.ts";
 import { GENERATED_MODULES } from "./generated/index.ts";
@@ -118,25 +118,64 @@ type VmRefLike = {
   drawing?: DrawingThread | null;
 };
 
-/** `VMHosts.refuseUnfaked`'s rule, deny by default and by tier, never by
- *  service name: under it a generated binding that no `hosts.bindings` entry
- *  replaces is refused unless its Wren module is under `std/` (pure: time,
- *  timers, number formats; no effect outside the calling program) or it is
- *  in `ALLOWED_UNFAKED`. Everything else acts on the desktop or the network
- *  (`system/`, `net/`) or opens things on it: windows, popovers, printing,
- *  shares (`gui/`), and markdown/archive (`lib/`) are refused too, harmless
- *  as the last two are. A module answered in the VM's own thread
- *  (`@wren-thread vm`: gui/drawing, std/color, std/font) has no host binding
- *  and so is not affected. A new module is refused with no list to update.
+/** `VMHosts.refuseUnfaked`'s rule, by tier, never by service name. A
+ *  generated binding that no `hosts.bindings` entry replaces is refused
+ *  unless it is exempt:
+ *
+ *  - `"all"` (the design-time preview): deny by default. Exempt are the
+ *    Wren modules under `std/` (pure: time, timers, number formats; no
+ *    effect outside the calling program) and `ALLOWED_UNFAKED`. Everything
+ *    else acts on the desktop or the network (`system/`, `net/`) or opens
+ *    things on it: windows, popovers, printing, shares (`gui/`), and
+ *    markdown/archive (`lib/`) are refused too, harmless as the last two
+ *    are. A new module is refused with no list to update.
+ *  - `"desktop"` (a test run): only the services that reach the desktop or
+ *    the network are refused, by module path: `system/` and `net/`. `std/`,
+ *    `gui/` and `lib/` stay, because a program under test builds its UI and
+ *    drawing in code, and those reach the desktop only through the UI
+ *    environment they act in: a run has its own (testing/sandbox.ts), which
+ *    shows its windows on recording renderers and has no float host and no
+ *    sessions. `Program` (`DESKTOP_OWN`) is the caller's own handle, bar
+ *    the members refused by name (`DESKTOP_OWN_REFUSED`).
+ *
+ *  A module answered in the VM's own thread (`@wren-thread vm`: gui/drawing,
+ *  std/color, std/font) has no host binding and so is not affected.
  *
  *  Handle classes need no rule of their own: an instance of a refused
  *  module's class can only come from one of its (refused) constructors or
  *  service functions, or be the embedder's own object (a form's controls,
  *  unmounted in a preview), so their members run only on those. */
-function refusedUnfaked(desc: { readonly module: string; readonly name: string }): boolean {
+function refusedUnfaked(
+  desc: { readonly module: string; readonly name: string },
+  mode: RefuseUnfaked,
+): boolean {
   if (desc.module.startsWith("std/")) return false;
+  if (mode === "desktop") {
+    if (DESKTOP_OWN.has(`${desc.module}:${desc.name}`)) return false;
+    return desc.module.startsWith("system/") || desc.module.startsWith("net/");
+  }
   return !ALLOWED_UNFAKED.has(`${desc.module}:${desc.name}`);
 }
+
+/** `"desktop"`'s exemptions from the `system/` and `net/` refusal, each
+ *  `<module>:<Class>`: bindings whose members act on the calling program's
+ *  OWN handle (the `Program` the embedder supplied), not on the desktop.
+ *  `Program.title`/`path`/`app`/`end`/`openFile`/`resource` and its
+ *  `onOpen`/`onUrl`/`onLaunch` listeners go through that handle; the one
+ *  member that installs a disc package is refused by name below. */
+const DESKTOP_OWN: ReadonlySet<string> = new Set(["system/program:Program"]);
+
+/** `"desktop"`'s members of a `DESKTOP_OWN` class refused one by one
+ *  (`<module>.<Class>.<member>`, the host wire): the ones that act on the
+ *  desktop after all. `Program.disc` installs a disc package (downloads it,
+ *  mounts it).
+ *
+ *  No `gui/` member is here: a run's widgets reach windows, floating
+ *  surfaces, files and widget state through the UI environment they are
+ *  shown in, which is the run's own (sdk/wren/runtime/testing/sandbox.ts) —
+ *  `Caller.environment` included, so `Surface.open`, the popovers, quick
+ *  open, `FileList`, `Image.file` and the colour recents all act on it. */
+export const DESKTOP_OWN_REFUSED: ReadonlySet<string> = new Set(["system/program.Program.disc"]);
 
 /** The refuse rule's exceptions: `<module>:<Class>` of generated bindings the
  *  form boot provably needs, each justified. */
@@ -172,8 +211,11 @@ const PURE_HELPERS: ReadonlySet<string> = new Set([
   "Sharing.isReserved",
 ]);
 
-const REFUSAL = "is not available in a design preview";
-const NO_STAND_IN = "has no stand-in in a design preview";
+/** What a refusal says, per sandbox: the design preview or a test run. */
+const CONTEXT: Record<RefuseUnfaked, string> = {
+  all: "a design preview",
+  desktop: "a test run",
+};
 const IMPL_GROUPS = new Set(["props", "statics", "methods", "staticProps", "constructors"]);
 
 /** `refuseUnfaked` for a binding that replaces a generated one. A fake that
@@ -185,6 +227,7 @@ const IMPL_GROUPS = new Set(["props", "statics", "methods", "staticProps", "cons
 function refuseSharedMembers(
   own: ServiceBinding,
   generated: readonly ServiceBinding[],
+  mode: RefuseUnfaked,
 ): ServiceBinding {
   const desc = own.desc;
   if (desc.module.startsWith("std/")) return own;
@@ -205,7 +248,7 @@ function refuseSharedMembers(
         out[key] =
           value === other && !PURE_HELPERS.has(`${desc.name}.${member}`)
             ? () => {
-                throw new Error(`${desc.name}.${member} ${REFUSAL}`);
+                throw new Error(`${desc.name}.${member} is not available in ${CONTEXT[mode]}`);
               }
             : value;
       } else if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -232,28 +275,39 @@ export async function stdlibBindings(
   const vmRef = opts.vmRef;
   const { GENERATED_BINDINGS } = await import("./generated/host.ts");
   const given = opts.hosts?.bindings ?? [];
-  const own = opts.hosts?.refuseUnfaked
-    ? given.map((b) => refuseSharedMembers(b, GENERATED_BINDINGS))
-    : given;
+  const mode = opts.hosts?.refuseUnfaked ?? null;
+  const own = mode ? given.map((b) => refuseSharedMembers(b, GENERATED_BINDINGS, mode)) : given;
   const replaced = new Set(own.map((b) => b.desc));
   const defaults: readonly ServiceBinding[] = GENERATED_BINDINGS.filter(
     (b) => !replaced.has(b.desc),
   );
-  const refused = opts.hosts?.refuseUnfaked
-    ? new Set<object>(defaults.filter((b) => refusedUnfaked(b.desc)).map((b) => b.desc))
+  const context = mode ? CONTEXT[mode] : "";
+  const refused = mode
+    ? new Set<object>(defaults.filter((b) => refusedUnfaked(b.desc, mode)).map((b) => b.desc))
     : null;
   // A fake that leaves a host member out would answer it with nothing (the
   // VM reads that as "Invalid JSON"): say it has no stand-in instead.
-  const faked = opts.hosts?.refuseUnfaked
+  const faked = mode
     ? new Set<object>(own.filter((b) => !b.desc.module.startsWith("std/")).map((b) => b.desc))
     : null;
   const bindings = bindHost([...defaults, ...own], {
     ...(refused
       ? {
-          refuse: (desc: object) => (refused.has(desc) ? REFUSAL : null),
+          refuse: (desc: object) => (refused.has(desc) ? `is not available in ${context}` : null),
         }
       : {}),
-    ...(faked ? { refuseOmitted: (desc: object) => (faked.has(desc) ? NO_STAND_IN : null) } : {}),
+    ...(mode === "desktop"
+      ? {
+          refuseMember: (wire: string) =>
+            DESKTOP_OWN_REFUSED.has(wire) ? `is not available in ${context}` : null,
+        }
+      : {}),
+    ...(faked
+      ? {
+          refuseOmitted: (desc: object) =>
+            faked.has(desc) ? `has no stand-in in ${context}` : null,
+        }
+      : {}),
     ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
     ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),

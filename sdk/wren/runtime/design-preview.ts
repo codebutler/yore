@@ -180,7 +180,7 @@ export async function previewBoundValues(
       onVmReady: startDeadline,
       onBindingFailed: (_form, label) => void (failedBinding ??= label),
       stopBeforeLoad: true,
-      refuseUnfaked: true,
+      refuseUnfaked: "all",
     });
     const doc = project.forms.find((f) => f.doc.form.name === formName)?.doc;
     const values = new Map<string, Record<string, PropValue>>();

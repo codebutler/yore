@@ -1,12 +1,14 @@
-// The seam a window built in code goes through to reach the desktop.
-// `Window.show()` lives in sdk/gui, which cannot mount a window (the window
-// system is sdk/system's); the system installs the presenter at load
-// (sdk/system/windows/mount.ts), the way a DockLayout's float host is
-// supplied by the shell. One per desktop, like the window system itself.
+// What a window built in code asks for when it is shown, and the windows a
+// lifetime keeps open. `Window.show()` lives in sdk/gui, which cannot mount a
+// window (the window system is sdk/system's): it hands the request to the
+// window host of the environment it is shown in (`WindowHost`,
+// sdk/gui/internal/host-services.ts) — the desktop's on the desktop, a
+// sandbox's in a test run.
 
 import type { Window } from "./widgets/window.ts";
 import type { ProgramContext } from "../../std/program-context.ts";
 import { onAbort } from "../../std/internal/abort.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
 
 /** What a window asks for when it is shown the first time. */
 export interface WindowShowRequest {
@@ -28,29 +30,6 @@ export interface WindowShowRequest {
   /** What the close box does instead of closing the window
    *  (`Window.onCloseRequest`). */
   readonly closeRequest?: (() => void) | null;
-}
-
-export interface WindowPresenter {
-  /** Put `win` on the desktop (asynchronously) and show it. */
-  present(win: Window, request: WindowShowRequest): void;
-}
-
-let presenter: WindowPresenter | null = null;
-
-/** Install the desktop's presenter (the window system does, once). */
-export function setWindowPresenter(value: WindowPresenter): () => void {
-  presenter = value;
-  let active = true;
-  return () => {
-    if (!active) return;
-    active = false;
-    if (presenter === value) presenter = null;
-  };
-}
-
-/** The desktop's presenter, or null where there is no desktop (a test). */
-export function windowPresenter(): WindowPresenter | null {
-  return presenter;
 }
 
 // ── The windows a lifetime keeps open ────────────────────────────────────
@@ -94,4 +73,34 @@ export function onKeptWindowClosed(signal: AbortSignal, fn: () => void): () => v
   const entry = keptBy(signal);
   entry.listeners.add(fn);
   return () => void entry.listeners.delete(fn);
+}
+
+// ── The windows opening in an environment ────────────────────────────────
+// A window handed to an environment's window host is that environment's from
+// then on, though the host may mount it later (the desktop's does, after it
+// has prepared the frame). Until it is mounted, what is inside it belongs to
+// no environment yet; the environment it is opening in is the one it will
+// join. A DocumentLayout hands a tab's live pane only to a layout in its own
+// environment — one mounted there, or inside a window opening there.
+
+const opening = new WeakMap<UiEnvironment, Set<Window>>();
+
+/** `win` was handed to `environment`'s window host and is not mounted yet.
+ *  The window takes itself off (`windowSettled`) when it mounts, closes, or
+ *  its host's answer settles without mounting it. */
+export function markWindowOpening(environment: UiEnvironment, win: Window): void {
+  let set = opening.get(environment);
+  if (!set) opening.set(environment, (set = new Set()));
+  set.add(win);
+}
+
+/** `win` is no longer opening in `environment`. */
+export function windowSettled(environment: UiEnvironment, win: Window): void {
+  opening.get(environment)?.delete(win);
+}
+
+/** The windows handed to `environment`'s window host that have not mounted,
+ *  closed or failed yet. */
+export function windowsOpeningIn(environment: UiEnvironment): readonly Window[] {
+  return [...(opening.get(environment) ?? [])];
 }

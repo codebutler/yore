@@ -15,6 +15,7 @@ import type {
   WindowChromeMirror,
 } from "./app-worker-protocol.ts";
 import { RemoteRoot } from "./remote-root.ts";
+import { memoryWidgetState, type UiHostServices } from "./host-services.ts";
 import { ShadowTree } from "./shadow-tree.ts";
 import { createSyncRectRead, waitForSyncRectRead } from "./app-worker-sync-read.ts";
 import { onWindowPresentationResumed, windowPresentationHeld } from "../../platform/window-work.ts";
@@ -72,7 +73,12 @@ function shape(snapshot: RenderSnapshot): unknown {
   };
 }
 
-function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
+function harness(
+  frame = CALC_FRAME_OPTIONS,
+  ackEvents = true,
+  hostServices?: UiHostServices,
+  remote: Window = new Window({ frame }),
+): Harness {
   const log: string[] = [];
   const batches: WorkerPatch[][] = [];
   const intents: WorkerChromeIntent[] = [];
@@ -95,9 +101,9 @@ function harness(frame = CALC_FRAME_OPTIONS, ackEvents = true): Harness {
       return seq;
     },
   });
-  const remote = new Window({ frame });
   const root = new RemoteRoot(remote, {
     window: 1,
+    ...(hostServices ? { hostServices } : {}),
     mirror: shadow.frameMirror(),
     measure: (command) => {
       const sync = createSyncRectRead();
@@ -1358,5 +1364,49 @@ test("visibility notifications still batch at the task boundary", async () => {
   await h.settle();
   expect(visible).toBe(3);
   expect(h.log.slice(before).filter((line) => line === "worker<-events")).toHaveLength(1);
+  h.dispose();
+});
+
+test("a worker root runs its widgets' host-service hooks with its own services, before they cross", async () => {
+  const services: UiHostServices = { widgetState: memoryWidgetState() };
+  const remote = new Window({ frame: { name: "hooks" } });
+  const early = new Text("early");
+  widgetKernel(early).whenHostServices((given) => {
+    expect(given).toBe(services);
+    early.text("restored");
+  });
+  remote.child(early);
+  const h = harness({ name: "hooks" }, true, services, remote);
+  await h.settle();
+  // Restored before the first flush: the shadow never saw "early".
+  expect(h.shadowOf(early.id).state.content.text).toBe("restored");
+  // And it crossed in order: the content's children patch introduces
+  // "early" before any patch that targets it.
+  const first = h.batches[0]!.map((patch) => `${patch.type}:${patch.id}`);
+  const introduced = first.indexOf(`children:${remote.id}`);
+  expect(introduced).toBeGreaterThanOrEqual(0);
+  const targets = first.flatMap((entry, at) => (entry.endsWith(`:${early.id}`) ? [at] : []));
+  expect(targets.every((at) => at > introduced)).toBe(true);
+  expect(widgetKernel(early).hostServices).toBe(services);
+  // A widget inserted later runs its hook on insert.
+  const late = new Text("late");
+  let seen: unknown = null;
+  widgetKernel(late).whenHostServices((given) => (seen = given));
+  h.remote.child(late);
+  expect(seen).toBe(services);
+  await h.settle();
+  h.dispose();
+});
+
+test("a worker root with no host services never runs the hooks", async () => {
+  const remote = new Window({ frame: { name: "bare" } });
+  const text = new Text("x");
+  let runs = 0;
+  widgetKernel(text).whenHostServices(() => runs++);
+  remote.child(text);
+  const h = harness({ name: "bare" }, true, undefined, remote);
+  await h.settle();
+  expect(runs).toBe(0);
+  expect(widgetKernel(text).hostServices).toBeNull();
   h.dispose();
 });

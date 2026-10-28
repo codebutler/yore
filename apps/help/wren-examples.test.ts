@@ -42,7 +42,6 @@ import { Clipboard } from "../../sdk/wren/generated/system/clipboard/Clipboard.t
 import { Dialog } from "../../sdk/wren/generated/system/dialog/Dialog.ts";
 import { ProgressDialog } from "../../sdk/wren/generated/system/dialog/ProgressDialog.ts";
 import { CustomDialog } from "../../sdk/wren/generated/system/dialog/CustomDialog.ts";
-import { setWindowPresenter } from "../../sdk/gui/internal/window-presenter.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { Identity } from "../../sdk/wren/generated/system/identity/Identity.ts";
@@ -163,14 +162,12 @@ beforeAll(() => {
   releaseStorage = bindTestStorage(new Map());
 });
 
-let releasePresenter: (() => void) | null = null;
 let releaseDesktopUi: (() => void) | null = null;
 let desktopUiHost: ReturnType<typeof recordingEnvironment> | null = null;
 
 afterAll(() => {
   setTestingHost(null);
   releaseStorage?.();
-  releasePresenter?.();
   releaseDesktopUi?.();
   desktopUiHost?.environment.dispose();
 });
@@ -187,11 +184,9 @@ function fakeDesktop() {
     snapshot: () => Promise.reject(new Error("no project in the examples")),
   };
   setTestingHost(() => exampleContext);
-  // A window an example builds and shows goes nowhere: there is no desktop.
-  releasePresenter?.();
-  releasePresenter = setWindowPresenter({ present: () => {} });
   // A floating surface an example opens (a listbox) mounts into a recording
-  // UI environment: the one desktop environment, installed once.
+  // UI environment: the one desktop environment, installed once. A window an
+  // example builds and shows goes to its recorded window host, and no further.
   if (!desktopUiHost) {
     desktopUiHost = recordingEnvironment();
     releaseDesktopUi = installDesktopEnvironment(desktopUiHost.environment);

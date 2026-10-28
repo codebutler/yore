@@ -383,7 +383,9 @@ class FileList is Widget {
   // The selected file's name, or null.
   getValue() as String or Null
 
-  // Reads the folder again (files added or removed since show up).
+  // Reads the folder again (files added or removed since show up). A list not
+  // on a host yet reads it when it joins one; a host with no files lists
+  // nothing.
   reload() as FileList
 
   // The user picked a file: its name (null when the pick cleared it).

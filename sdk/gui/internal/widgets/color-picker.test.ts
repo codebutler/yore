@@ -1,6 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { recordingEnvironment } from "../../test-environment.ts";
-import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+import {
+  recordingEnvironment as bareEnvironment,
+  recordingWindowHost,
+} from "../../test-environment.ts";
+import { memoryWidgetState } from "../host-services.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 import { Color } from "../../../std/color.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 import { ColorPicker } from "./color-picker.ts";
@@ -35,15 +39,35 @@ const seen = (change: ColorChange): Seen => ({
   phase: change.phase,
 });
 
-/** A throwaway in-memory store so recents never leak between tests. */
-let releaseStorage = () => {};
+/** A throwaway in-memory store so recents never leak between tests: every
+ *  environment a test makes keeps its widget state there. */
+let store = new Map<string, string>();
 
 function memoryStore(seed: Record<string, string> = {}) {
-  const map = new Map(Object.entries(seed));
-  releaseStorage();
-  releaseStorage = bindTestStorage(map);
-  return map;
+  store = new Map(Object.entries(seed));
+  return store;
 }
+
+function recordingEnvironment(width?: number, reducedMotion?: boolean) {
+  return bareEnvironment(width, reducedMotion, {
+    host: { windows: recordingWindowHost().host, widgetState: memoryWidgetState(store) },
+  });
+}
+
+/** Every piece of text under `node`, in tree order. */
+function walkText(node: WidgetNode): string[] {
+  const out: string[] = [];
+  const visit = (n: WidgetNode) => {
+    const text = n.state.content.text;
+    if (typeof text === "string") out.push(text);
+    n.childNodes.forEach(visit);
+  };
+  visit(node);
+  return out;
+}
+
+/** The recents another environment over the same store offers. */
+const recents = () => recentColors(recordingEnvironment().environment);
 
 function panel(value = "#112233") {
   memoryStore();
@@ -55,7 +79,9 @@ function panel(value = "#112233") {
   return { widget, changes, environment };
 }
 
-afterEach(() => releaseStorage());
+afterEach(() => {
+  store = new Map();
+});
 
 const text = (color: Color) => color.toString();
 
@@ -118,7 +144,7 @@ test("a theme swatch commits its token, never the hex it paints today", () => {
   // Only a format that cannot hold the token resolves it — to the live palette.
   expect(resolveColorHex(widget.currentValue(), environment)).toMatch(/^#[0-9a-f]{6}$/);
   // Theme colours are never recents: the Theme row already offers them.
-  expect(recentColors()).toEqual([]);
+  expect(recents()).toEqual([]);
 });
 
 test("theme selection and graphical opacity commit as one colour", () => {
@@ -129,7 +155,7 @@ test("theme selection and graphical opacity commit as one colour", () => {
   expect(changes.at(-1)).toEqual({ value: "accent@0.8", phase: "preview" });
   widget.activateFocus();
   expect(changes.at(-1)).toEqual({ value: "accent@0.8", phase: "commit" });
-  expect(recentColors()).toEqual([]);
+  expect(recents()).toEqual([]);
 });
 
 test("a palette swatch and light/dark split keep the chosen opacity", () => {
@@ -207,9 +233,7 @@ test("splitting edits one half at a time and commits the pair", () => {
     phase: "commit",
   });
   expect(widget.currentValue().isAdaptive).toBe(true);
-  expect(recentColors().map(text)).toEqual([
-    `${COLOR_PICKER_PALETTE[0]}/${COLOR_PICKER_PALETTE[1]}`,
-  ]);
+  expect(recents().map(text)).toEqual([`${COLOR_PICKER_PALETTE[0]}/${COLOR_PICKER_PALETTE[1]}`]);
 });
 
 test("an adaptive colour opens split; unsplitting keeps the active half", () => {
@@ -236,7 +260,7 @@ test("splitting a theme colour seeds both halves from what it paints now", () =>
 });
 
 test("commit settles once and records a recent; cancel restores the opening value", () => {
-  const store = memoryStore();
+  const values = memoryStore();
   const { environment } = recordingEnvironment();
   const committed: Seen[] = [];
   const first = new ColorPickerPanel({
@@ -249,7 +273,7 @@ test("commit settles once and records a recent; cancel restores the opening valu
   first.moveFocus("right");
   first.activateFocus();
   expect(committed.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[1], phase: "commit" });
-  expect(store.get("yore-color-picker.recents")).toBe(COLOR_PICKER_PALETTE[1]);
+  expect([...values]).toEqual([["yore-color-picker.recents", COLOR_PICKER_PALETTE[1]]]);
 
   // A settled panel reports nothing further — no double commit, no late cancel.
   const after = committed.length;
@@ -258,7 +282,7 @@ test("commit settles once and records a recent; cancel restores the opening valu
   expect(committed).toHaveLength(after);
 
   // A fresh panel offers that colour under Recent.
-  expect(recentColors().map(text)).toEqual([COLOR_PICKER_PALETTE[1]]);
+  expect(recents().map(text)).toEqual([COLOR_PICKER_PALETTE[1]]);
 
   const cancelled: Seen[] = [];
   const second = new ColorPickerPanel({ value: Color.hex("#abcdef"), environment }).onChange(
@@ -565,4 +589,27 @@ test("fixed RGB pickers resolve theme swatches and cannot create adaptive pairs"
   expect(widget.currentValue().toString()).toBe(expected);
   expect(widget.currentValue().isTheme).toBe(false);
   expect(widget.currentValue().isAdaptive).toBe(false);
+});
+
+test("recents are kept where the panel is: none without a store, and nothing thrown", () => {
+  const bare = bareEnvironment(320, true, { host: null });
+  const panel = new ColorPickerPanel({
+    value: Color.hex("#000000"),
+    environment: bare.environment,
+  });
+  panel.moveFocus("right");
+  expect(() => panel.activateFocus()).not.toThrow();
+  expect(recentColors(bare.environment)).toEqual([]);
+  expect(store.size).toBe(0);
+  bare.environment.dispose();
+});
+
+test("a panel built with no environment offers the recents of the one it is shown in", () => {
+  memoryStore({ "yore-color-picker.recents": "#123456" });
+  const { environment, renderer } = recordingEnvironment();
+  const panel = new ColorPickerPanel({ value: Color.hex("#000000") });
+  const captions = () => walkText(panel).filter((label) => label === "Recent");
+  expect(captions()).toEqual([]);
+  panel.mount(renderer, "root", environment);
+  expect(captions()).toEqual(["Recent"]);
 });

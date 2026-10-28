@@ -30,6 +30,8 @@ import {
   type WindowBudgetKind,
 } from "../platform/window-budget.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
+import type { UiHostServices } from "./internal/host-services.ts";
+import { untrack } from "../std/signal.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import { keyDbg, tabDbg } from "../platform/tab-routing-debug.ts";
 import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract.ts";
@@ -185,6 +187,7 @@ export type {
 // Shared with the Tree's selection trace (sdk/gui/internal/widgets/tree.ts).
 const SELECT_DEBUG = "yore.tree.selectDebug";
 const PATCH_DEBUG = "yore.gui.patchDebug";
+const HOST_DEBUG = "yore.gui.hostDebug";
 // Reload after enabling: localStorage["yore.kernel.disposeDebug"] = "1".
 const DISPOSE_DEBUG = readPersistentValue("yore.kernel.disposeDebug") === "1";
 const DETACH_FOR_DISPOSAL = Symbol("widget.detachForDisposal");
@@ -299,7 +302,9 @@ function emptyState(): WidgetState {
   };
 }
 
-function setRoot(node: WidgetNode, root: WidgetRoot | null): void {
+/** `pending` collects the nodes whose `whenHostServices` hooks are waiting,
+ *  while the subtree joins a root that has host services. */
+function setRoot(node: WidgetNode, root: WidgetRoot | null, pending?: WidgetNode[]): void {
   if (node._root !== root) invalidateTooltip(node);
   if (node._root !== root) node._root?.unindexNode(node);
   // A disposal callback can rescue a descendant from a subtree just removed
@@ -311,8 +316,73 @@ function setRoot(node: WidgetNode, root: WidgetRoot | null): void {
   // `_hosted` so leftover work after disconnect can no-op; a later headless
   // remount sets it false again.
   if (root) node._hosted = !!root.environment;
-  for (const child of node.childNodes) setRoot(child, root);
+  if (pending && node._environmentHooks) pending.push(node);
+  for (const child of node.childNodes) setRoot(child, root, pending);
 }
+
+function collectEnvironmentHooks(node: WidgetNode, pending: WidgetNode[]): void {
+  if (node._environmentHooks) pending.push(node);
+  for (const child of node.childNodes) collectEnvironmentHooks(child, pending);
+}
+
+/** Run the `whenHostServices` hooks of `pending`, each once. Returns whether
+ *  any ran. Hooks run after the walk that found them, so one may change the
+ *  tree; the caller collects again for hooks registered meanwhile. */
+function runEnvironmentHooks(pending: readonly WidgetNode[], services: UiHostServices): boolean {
+  let ran = false;
+  for (const node of pending) {
+    const hooks = node._environmentHooks;
+    node._environmentHooks = null;
+    if (!hooks || node.lifecycle === "disposed") continue;
+    for (const hook of hooks) runEnvironmentHook(node, hook, services);
+    ran = true;
+  }
+  return ran;
+}
+
+/** One hook. A hook that throws is reported and skipped: the others still
+ *  run, and the mount or insert it runs inside still completes. Untracked:
+ *  an insert may run inside a caller's effect, which must not come to
+ *  depend on what a hook reads. */
+function runEnvironmentHook(
+  node: WidgetNode,
+  hook: (services: UiHostServices) => void,
+  services: UiHostServices,
+): void {
+  flagLog(HOST_DEBUG, "gui-host", "whenHostServices", node.kind, node.id, Object.keys(services));
+  try {
+    untrack(() => hook(services));
+  } catch (error) {
+    flagLog(HOST_DEBUG, "gui-host", "whenHostServices threw", node.kind, node.id, error);
+    console.error("[gui-host] a whenHostServices hook threw", error);
+  }
+}
+
+/** Before a root mount's first snapshot: run every hook waiting in the
+ *  subtree, including any a hook registers, so the state they set is drawn
+ *  from the start. */
+function drainEnvironmentHooks(node: WidgetNode, services: UiHostServices): boolean {
+  // The subtree is not attached yet; while its hooks run, a use-time read
+  // inside one (`hostServices`) answers the services it is joining.
+  const outer = draining;
+  draining = { node, services };
+  try {
+    let ran = false;
+    for (let pass = 0; ; pass++) {
+      const pending: WidgetNode[] = [];
+      collectEnvironmentHooks(node, pending);
+      if (!pending.length) return ran;
+      if (pass >= 100) throw new Error("whenHostServices hooks kept registering hooks");
+      if (runEnvironmentHooks(pending, services)) ran = true;
+    }
+  } finally {
+    draining = outer;
+  }
+}
+
+/** The root-mount subtree whose hooks are running, and the services it is
+ *  joining (`drainEnvironmentHooks`). */
+let draining: { readonly node: WidgetNode; readonly services: UiHostServices } | null = null;
 
 function setDetachedRoot(node: WidgetNode, root: WidgetRoot | null): void {
   invalidateTooltip(node);
@@ -554,6 +624,10 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
  */
 export interface WidgetRoot {
   readonly environment?: UiEnvironment | undefined;
+  /** What the root's host supplies (windows, files, widget state…): an
+   *  environment root's are its environment's; a worker's `RemoteRoot` is
+   *  given its own. Undefined: a root with no host (a bare renderer mount). */
+  readonly hostServices?: UiHostServices | undefined;
   /** Record `node` in the root's id index (#2000): lookups never walk the tree. */
   indexNode(node: WidgetNode): void;
   /** Drop `node` from the id index if it is the indexed node for its id. */
@@ -640,6 +714,10 @@ export class WidgetNode {
             return node.environment;
           },
           requireEnvironment: () => node.requireEnvironment(),
+          get hostServices() {
+            return node.hostServices;
+          },
+          whenHostServices: (fn) => node.whenHostServices(fn),
           snapshot: () => node.snapshot(),
           layout: (changes) => node.layout(changes),
           sizing: (value) => node.sizing(value),
@@ -676,6 +754,8 @@ export class WidgetNode {
   _hosted = false;
   _lifecycle: WidgetLifecycle = "detached";
   _attachmentGeneration = 0;
+  /** `whenHostServices` hooks waiting for this node's first host. */
+  _environmentHooks: Array<(services: UiHostServices) => void> | null = null;
   #cleanups: Dispose[] = [];
   #generations: ContentGeneration[] = [];
   #mountedActions: Array<() => void> = [];
@@ -721,6 +801,45 @@ export class WidgetNode {
     const environment = this.environment;
     if (!environment) throw new Error("widget has no owning UI environment");
     return environment;
+  }
+
+  /** The services of the root this widget is in now (its environment's, or
+   *  a worker root's own); null while detached or under a root with no host.
+   *  Resolve it when a use-time action happens (writing state, floating a
+   *  panel); never keep it. */
+  protected get hostServices(): UiHostServices | null {
+    if (this._root) return this._root.hostServices ?? null;
+    // Inside a root mount's hooks, before the subtree is attached.
+    const subtree = draining;
+    return subtree?.node.contains(this) ? subtree.services : null;
+  }
+
+  /**
+   * A one-shot initial resolve: run `fn` once, with the host services of the
+   * first root this widget joins that has them — now if it is in one, else
+   * when it is mounted as a root in an environment, inserted into a tree that
+   * has a host, or attached under a worker's `RemoteRoot`. It runs before the
+   * widget's state is first drawn there, so what it sets (a restored width)
+   * shows from the first frame. It never runs again, even if the widget
+   * moves to another root.
+   *
+   * On a root mount it runs before the widget is attached; `this.hostServices`
+   * already answers the services it is joining there, so a use-time read
+   * the hook triggers (an effect it sets off) sees them too.
+   *
+   * Use-time actions (floating a panel, presenting a window, writing state)
+   * are not for this hook: resolve `this.hostServices` when they happen, and
+   * skip them when there is none.
+   *
+   * A widget under a root with no host never runs it; a disposed one drops
+   * it. A hook that throws is logged (`console.error`, and `[gui-host]`
+   * under `localStorage["yore.gui.hostDebug"]="1"`) and the rest still run.
+   */
+  protected whenHostServices(fn: (services: UiHostServices) => void): void {
+    if (this.lifecycle === "disposed") return;
+    const services = this.hostServices;
+    if (services) runEnvironmentHook(this, fn, services);
+    else (this._environmentHooks ??= []).push(fn);
   }
 
   /** Where the widget is in its life: "detached" (not shown yet), "mounted" (on screen) or "disposed". */
@@ -1472,7 +1591,18 @@ export class WidgetNode {
       if (oldRoot && oldRoot !== newRoot) {
         oldRoot.queue({ type: "release", id: child.id, preserve: true });
       }
-      setRoot(child, newRoot);
+      const services = newRoot.hostServices;
+      const pending: WidgetNode[] | undefined = services ? [] : undefined;
+      setRoot(child, newRoot, pending);
+      if (pending?.length) {
+        // The patch that introduces the subtree goes first, even inside a
+        // replaceChildren batch: a hook's state changes queue patches for
+        // these nodes, and a retained scene (Skia's) refuses a patch for a
+        // node it has not been given yet. The children snapshots are taken
+        // at flush, so the hooks' state is in the subtree's first frame.
+        newRoot.queueChildren(this);
+        runEnvironmentHooks(pending, services!);
+      }
       setLifecycle(child, this.lifecycle === "mounted" ? "mounted" : "detached");
     } else {
       setDetachedRoot(child, oldRoot);
@@ -2009,13 +2139,24 @@ export class WidgetNode {
     if (environment?.disposed) throw new Error("UI environment is disposed");
     if (this.parent) throw new Error("only an unparented widget can be mounted as a root");
     if (this._root) throw new Error("widget is already attached to a renderer");
-    const snapshot = this.snapshot();
+    let snapshot = this.snapshot();
     renderer[RENDERER_SNAPSHOT_ADMISSION]?.({ type: "initial-snapshot", target, root: snapshot });
+    // After admission (a refused mount keeps its hooks for a retry) and
+    // before the snapshot the renderer starts from.
+    if (environment && drainEnvironmentHooks(this, environment.hostServices)) {
+      assertAlive(this);
+      if (this.parent) throw new Error("only an unparented widget can be mounted as a root");
+      snapshot = this.snapshot();
+      renderer[RENDERER_SNAPSHOT_ADMISSION]?.({ type: "initial-snapshot", target, root: snapshot });
+    }
     const detachedRoot = this._detachedRoot;
     const root = new MountedRoot(renderer, target, this, environment, options);
     root.start(snapshot);
     if (detachedRoot) detachedRoot.queue({ type: "release", id: this.id, preserve: true });
-    setRoot(this, root);
+    // Normally empty: a hook registered while the renderer started.
+    const late: WidgetNode[] | undefined = environment ? [] : undefined;
+    setRoot(this, root, late);
+    if (late?.length) runEnvironmentHooks(late, environment!.hostServices);
     try {
       root.finishMount();
       setLifecycle(this, "mounted");
@@ -2048,6 +2189,7 @@ export class WidgetNode {
     this.#cancelMountedActions?.();
     this.#cancelMountedActions = null;
     this.#mountedActions = [];
+    this._environmentHooks = null;
     this.#handlers.clear();
     for (const retired of this.#generations.splice(0)) retired.active = false;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
@@ -2341,6 +2483,9 @@ const carriedEditing = new WeakMap<WidgetNode, TextEditingCarry>();
 
 class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePressRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
+  get hostServices(): UiHostServices | undefined {
+    return this.environment?.hostServices;
+  }
   readonly #nodesById = new Map<WidgetId, WidgetNode>();
   readonly #checkNodes = new Map<WidgetId, WidgetNode>();
   #orderedCheckNodes: WidgetNode[] = [];
@@ -3640,6 +3785,14 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
    *  effect that runs after the rows were re-parented). */
   queueChildren(parent: WidgetNode): void {
     if (this.#stopped) return;
+    // Already queued for this parent in this generation: flush reads its
+    // live list, so another copy only costs (a copy per hook-bearing child
+    // inserted in one batch was quadratic).
+    if (
+      this.#coalesced.has(`${parent.id}:children`) &&
+      this.#childrenSources.get(parent.id) === parent
+    )
+      return;
     this.#childrenSources.set(parent.id, parent);
     // Deep snapshots are taken when the patch is read, not here: a live
     // parent's are taken again at flush anyway, and snapshotting every
@@ -5941,7 +6094,11 @@ export function attachRemoteRoot(node: WidgetNode, root: WidgetRoot): Dispose {
   assertAlive(node);
   if (node.parent) throw new Error("only an unparented widget can be attached as a root");
   if (node._root) throw new Error("widget is already attached to a renderer");
-  setRoot(node, root);
+  const services = root.hostServices;
+  const pending: WidgetNode[] | undefined = services ? [] : undefined;
+  setRoot(node, root, pending);
+  // Before the root's first flush, so restored state crosses with the mount.
+  if (pending?.length) runEnvironmentHooks(pending, services!);
   setLifecycle(node, "mounted");
   return () => {
     if (node._root !== root) return;

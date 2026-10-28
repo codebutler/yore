@@ -1,10 +1,7 @@
 // Retained SplitView widget (#950).
 
 import type { Color } from "../../../std/color.ts";
-import {
-  readPersistentValue,
-  writePersistentValue,
-} from "../../../platform/renderer/persistent-storage.ts";
+import { widgetStateIn, type WidgetStateStore } from "../host-services.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { createSplitDivider, type SplitDivider, type SplitDividerKey } from "../split-divider.ts";
 import { Box } from "./box.ts";
@@ -93,6 +90,9 @@ export class SplitView extends Widget {
   #cancelRatio = 0.5;
   #currentPx: number | null = null;
   #currentRatio = 0.5;
+  /** `position()` was called before the split was shown: the caller's
+   *  place wins over a stored one. */
+  #positioned = false;
 
   /**
    * Makes a split of two panes (empty boxes when none are given).
@@ -134,10 +134,13 @@ export class SplitView extends Widget {
 
     if (this.#mode === "ratio") {
       widgetKernel(paneA).layout({ grow: 1, shrink: 1, basis: px(0) });
-      this.#applyRatio(this.#storedRatio());
+      this.#applyRatio(this.#storedRatio(null));
     } else {
-      this.#applyPx(this.#storedPx());
+      this.#applyPx(this.#storedPx(null));
     }
+    // What the split remembers lives where it is shown: restored before its
+    // first frame there.
+    this.whenHostServices((services) => this.#restore(widgetStateIn(services, "SplitView")));
     this.children([paneA, this.divider, paneB]);
     this.own(
       effect(() => {
@@ -155,7 +158,7 @@ export class SplitView extends Widget {
         const showB = this.#shownB.get();
         if (this.#mode !== "ratio" || showB === wasB) return;
         wasB = showB;
-        if (showB) this.#applyRatio(this.#storedRatio());
+        if (showB) this.#applyRatio(this.#storedRatio(this.#store()));
         else this.#clearRatio();
       }),
     );
@@ -203,6 +206,7 @@ export class SplitView extends Widget {
    * @wren-default 160
    */
   position(value: number): this {
+    if (this.lifecycle === "detached") this.#positioned = true;
     if (this.#mode === "px") this.#applyPx(value);
     else this.#applyRatio(value);
     return this;
@@ -217,21 +221,51 @@ export class SplitView extends Widget {
    * Whether a pane was shown when the split was last used (`persistShown`),
    * or null when nothing is remembered — the app then keeps its own default.
    * `legacyKey` is an older storage key to read once when the split's own is
-   * empty (same "1"/"0" text).
+   * empty (same "1"/"0" text). What is remembered belongs to where the split
+   * is shown, so it is null until the split is; with `persistShown` the
+   * split shows the remembered panes itself when it is.
    */
   storedShown(pane: "a" | "b", legacyKey?: string): boolean | null {
+    return this.#readShown(this.#store(), pane, legacyKey);
+  }
+
+  #readShown(store: WidgetStateStore | null, pane: "a" | "b", legacyKey?: string): boolean | null {
     const key = this.#opts.persistKey;
-    if (!key) return null;
+    if (!key || !store) return null;
     const raw =
-      readPersistentValue(`yore-splitter.${key}.show${pane.toUpperCase()}`) ??
-      (legacyKey === undefined ? null : readPersistentValue(legacyKey));
+      store.read(`yore-splitter.${key}.show${pane.toUpperCase()}`) ??
+      (legacyKey === undefined ? null : store.read(legacyKey));
     return raw === null ? null : raw !== "0";
+  }
+
+  /** The store where the split is shown now; null while it is not. */
+  #store(): WidgetStateStore | null {
+    return widgetStateIn(this.hostServices, "SplitView");
+  }
+
+  /** Show what `store` remembers: the divider's place (unless the caller
+   *  placed it) and, with `persistShown`, which panes show. */
+  #restore(store: WidgetStateStore | null): void {
+    if (!store || !this.#opts.persistKey) return;
+    if (!this.#positioned) {
+      if (this.#mode === "px") {
+        const stored = this.#readPx(store);
+        if (stored !== null) this.#applyPx(stored);
+      } else if (this.#shownB.get()) {
+        this.#applyRatio(this.#storedRatio(store));
+      }
+    }
+    if (!this.#opts.persistShown) return;
+    const a = this.#readShown(store, "a");
+    const b = this.#readShown(store, "b");
+    if (a !== null) this.#shownA.set(a);
+    if (b !== null) this.#shownB.set(b);
   }
 
   #persistShown(slot: "showA" | "showB", on: boolean): void {
     const key = this.#opts.persistKey;
     if (!key || !this.#opts.persistShown) return;
-    writePersistentValue(`yore-splitter.${key}.${slot}`, on ? "1" : "0");
+    this.#store()?.write(`yore-splitter.${key}.${slot}`, on ? "1" : "0");
   }
 
   #fixedPane(): Widget {
@@ -246,12 +280,17 @@ export class SplitView extends Widget {
     return Math.min(this.#opts.max ?? 1, Math.max(this.#opts.min ?? 0, value));
   }
 
-  #storedPx(): number | null {
-    const raw = this.#opts.persistKey
-      ? readPersistentValue(`yore-splitter.${this.#opts.persistKey}`)
-      : null;
+  /** The stored place of a px split, clamped; null when none is stored. */
+  #readPx(store: WidgetStateStore | null): number | null {
+    const raw =
+      store && this.#opts.persistKey ? store.read(`yore-splitter.${this.#opts.persistKey}`) : null;
     const stored = raw === null ? Number.NaN : Number.parseFloat(raw);
-    if (Number.isFinite(stored)) return this.#clampPx(stored);
+    return Number.isFinite(stored) ? this.#clampPx(stored) : null;
+  }
+
+  #storedPx(store: WidgetStateStore | null): number | null {
+    const stored = this.#readPx(store);
+    if (stored !== null) return stored;
     const fallback =
       this.#opts.defaultPx ??
       (this.#opts.slotPx === undefined ? undefined : this.#opts.slotPx - this.#dividerPx());
@@ -262,8 +301,8 @@ export class SplitView extends Widget {
     return Math.max(1, this.#opts.dividerPx ?? 1);
   }
 
-  #storedRatio(): number {
-    const raw = this.#opts.persistKey ? readPersistentValue(this.#opts.persistKey) : null;
+  #storedRatio(store: WidgetStateStore | null): number {
+    const raw = store && this.#opts.persistKey ? store.read(this.#opts.persistKey) : null;
     const stored = raw === null ? Number.NaN : Number.parseFloat(raw);
     return this.#clampRatio(Number.isFinite(stored) ? stored : (this.#opts.defaultRatio ?? 0.5));
   }
@@ -308,12 +347,12 @@ export class SplitView extends Widget {
 
   #persistCurrent(): void {
     const key = this.#opts.persistKey;
-    if (!key) return;
+    const store = key ? this.#store() : null;
+    if (!key || !store) return;
     if (this.#mode === "px") {
-      if (this.#currentPx !== null)
-        writePersistentValue(`yore-splitter.${key}`, String(this.#currentPx));
+      if (this.#currentPx !== null) store.write(`yore-splitter.${key}`, String(this.#currentPx));
     } else {
-      writePersistentValue(key, this.#currentRatio.toFixed(4));
+      store.write(key, this.#currentRatio.toFixed(4));
     }
   }
 

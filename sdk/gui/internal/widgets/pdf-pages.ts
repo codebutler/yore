@@ -1,5 +1,6 @@
 // PdfPages: a PDF document's pages, built from toolkit widgets. The host's
-// PDF engine (sdk/platform/pdf.ts) opens the document and answers its page
+// PDF engine (sdk/platform/pdf.ts, offered by the `sessions` host service of
+// the environment the view is mounted in) opens the document and answers its page
 // sizes, table of contents and text; this widget lays the pages out, works out
 // fits and the page in view, draws only the pages near the view, runs Find
 // over the page text and marks what it found. Each page is a PdfPageView, the
@@ -11,10 +12,11 @@ import { Color } from "../../../std/color.ts";
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import {
   PdfOpenError,
-  pdfEngine,
   type PdfDocument,
+  type PdfEngine,
   type PdfOutlineEntry,
 } from "../../../platform/pdf.ts";
+import type { UiHostServices } from "../host-services.ts";
 import type { PdfTextRange } from "../../../platform/renderer/pdf-page-contract.ts";
 import {
   clampScale,
@@ -169,6 +171,9 @@ export class PdfPages extends Widget {
   #scrollTop = 0;
   #resizeTimer: ReturnType<typeof setTimeout> | undefined;
   #loadSeq = 0;
+  /** Bytes opened before the view had a host: opened when it joins one. */
+  #pendingOpen: Uint8Array | null = null;
+  #hooked = false;
   #searchSeq = 0;
   /** The answer a password request waits for. */
   #password: { readonly seq: number; answer(password: string | null): void } | null = null;
@@ -224,24 +229,48 @@ export class PdfPages extends Widget {
     });
   }
 
-  /** Opens a document: a `.pdf` file's bytes. */
+  /** Opens a document: a `.pdf` file's bytes. A view not on a host yet (an
+   *  app opens a file while it builds its window) opens it when it joins one. */
   open(bytes: Uint8Array): this {
-    // The host's engine (a worker, the rasterizer) belongs to a desktop: a
-    // surface mounted with no UI environment (a design-time preview's
-    // recording mount) must not reach it. One not mounted at all yet may open
-    // (an app opens a file while it builds its window).
-    if (this.lifecycle === "mounted" && !this.environment) {
-      const failure: PdfLoadError = {
-        reason: "invalid",
-        message: "A PDF needs a desktop to open in.",
-      };
-      for (const handler of this.#loadErrorHandlers) handler(failure);
+    // The engine (a worker, the rasterizer) is the host's: a view mounted on
+    // none (a design-time preview's recording mount) never reaches one.
+    const services = this.hostServices;
+    if (!services && this.lifecycle === "mounted") {
+      this.#loadFailed("A PDF needs a desktop to open in.");
       return this;
     }
-    const engine = pdfEngine();
     const seq = ++this.#loadSeq;
     this.#teardown();
     this.#open.set(true);
+    if (services) this.#openWith(services, bytes, seq);
+    else {
+      this.#pendingOpen = bytes;
+      if (!this.#hooked) {
+        this.#hooked = true;
+        this.whenHostServices((joined) => {
+          this.#hooked = false;
+          const pending = this.#pendingOpen;
+          this.#pendingOpen = null;
+          if (pending) this.#openWith(joined, pending, this.#loadSeq);
+        });
+      }
+    }
+    return this;
+  }
+
+  #loadFailed(message: string): void {
+    const failure: PdfLoadError = { reason: "invalid", message };
+    for (const handler of this.#loadErrorHandlers) handler(failure);
+  }
+
+  #openWith(services: UiHostServices, bytes: Uint8Array, seq: number): void {
+    // The Skia realization rasterizes through the host-bound pdfEngine(): the
+    // environment's engine must be that same one (skia-pdf-pages.ts).
+    const engine: PdfEngine | null = services.sessions?.pdf() ?? null;
+    if (!engine) {
+      this.#loadFailed("This desktop has no PDF engine.");
+      return;
+    }
     engine
       .open(bytes, {
         password: (retry) =>
@@ -267,12 +296,12 @@ export class PdfPages extends Widget {
           for (const handler of this.#loadErrorHandlers) handler(failure);
         },
       );
-    return this;
   }
 
   /** Closes the document. */
   close(): this {
     this.#loadSeq++;
+    this.#pendingOpen = null;
     this.#teardown();
     this.#open.set(false);
     return this;

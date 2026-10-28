@@ -4344,11 +4344,13 @@ set of rules.
   and `e.x`/`e.y` in the widget's box (`sdk/gui/internal/drag-drop.ts` →
   `fileDropTarget`), fed by Filer's and the desktop's file drags in both
   renderers. **Files from outside Yore** (the browser's OS drag, a Finder
-  drop on the native desktop) now reach any such widget too: the desktop
-  installs an importer (`sdk/gui/internal/external-file-host.ts`, installed
-  by `shell/file-manager/external-drop.ts` `beginExternalDropImports`) that
+  drop on the native desktop) now reach any such widget too: the desktop's
+  UI environment has an importer (its `externalFiles` host service,
+  `sdk/gui/internal/host-services.ts`, over
+  `shell/file-manager/external-drop.ts`'s `importOutsideDrop`) that
   copies them into `/Home/Desktop` and the widget hears an ordinary Drop of
-  their paths; with no desktop (a test) such drops are refused.
+  their paths; where the environment has none (a test run, a sandbox) such
+  drops are refused.
 - **Where it lands:** `RichTextEditor.offsetAt(x, y)` (closed
   `read-offset-at`; DOM `offsetAtPoint` from the host rect, Skia
   `SkiaRichText.offsetAt` from the editor's `visualRect` in its tree's

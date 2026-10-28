@@ -1,8 +1,9 @@
-// Engines that run on an ordinary Canvas. The composition root registers a
-// session factory per engine identity; an EngineSurface of that identity then
-// composes a Canvas and starts the session in it, so the engine draws on every
-// renderer and host through the shared worker-canvas path. An identity with no
-// session cannot load: the surface reports it.
+// Engines that run on an ordinary Canvas. A host offers a session factory per
+// engine identity through its `sessions` service (host-services.ts); an
+// EngineSurface of that identity then composes a Canvas and starts the session
+// in it, so the engine draws on every renderer and host through the shared
+// worker-canvas path. An identity its host does not offer cannot load: the
+// surface reports it.
 import type { EngineSurfaceLoad } from "../../platform/renderer/engine-surface-contract.ts";
 import type {
   EngineSurfaceLocation,
@@ -73,23 +74,6 @@ export interface EngineSessionFactory {
   ): Promise<EngineSession>;
 }
 
-const factories = new Map<string, EngineSessionFactory>();
-
-/** Register `kind`'s session factory (the shell does, once per engine). */
-export function provideEngineSession(kind: string, factory: EngineSessionFactory): () => void {
-  if (!kind) throw new Error("engine session: identity required");
-  if (factories.has(kind)) throw new Error(`engine session: ${kind} is already registered`);
-  factories.set(kind, factory);
-  return () => {
-    if (factories.get(kind) === factory) factories.delete(kind);
-  };
-}
-
-/** The session factory for `kind`, when the engine runs on a Canvas. */
-export function engineSessionFactory(kind: string): EngineSessionFactory | undefined {
-  return factories.get(kind);
-}
-
 /** What a web-content session shows: an address, or an HTML document given
  *  as text, each under the WebView's sandbox (absent: not sandboxed). */
 export type WebContentPage =
@@ -126,7 +110,7 @@ export interface WebContentSession {
 }
 
 /** Starts the web engine a WebView uses where its renderer has none of its own
- *  (Skia): the desktop registers one, drawing on a Canvas. */
+ *  (Skia): the desktop offers one, drawing on a Canvas. */
 export interface WebContentSessionFactory {
   /** The engine's name for people ("Gecko"). */
   readonly label: string;
@@ -137,20 +121,4 @@ export interface WebContentSessionFactory {
     signal: AbortSignal,
     stage: EngineSessionStage,
   ): Promise<WebContentSession>;
-}
-
-let webContent: WebContentSessionFactory | null = null;
-
-/** Register the web-content engine (the shell does, once). */
-export function provideWebContentSession(factory: WebContentSessionFactory): () => void {
-  if (webContent) throw new Error("web content: an engine is already registered");
-  webContent = factory;
-  return () => {
-    if (webContent === factory) webContent = null;
-  };
-}
-
-/** The registered web-content engine, if any. */
-export function webContentSessionFactory(): WebContentSessionFactory | null {
-  return webContent;
 }

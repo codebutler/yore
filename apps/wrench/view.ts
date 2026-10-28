@@ -4329,10 +4329,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         ).bindVisible(noForms),
       ),
   );
-  // Reopen the tabs, splits and editor windows the project had last time;
-  // the panels then follow the main window again.
-  if (project.restoreTabs(tabs.restoredTabs()).length)
-    void tabs.restore().then(() => project.focusWindow(MAIN_WINDOW));
   // Only a press among the main window's documents brings it to the front.
   // The docked panels serve whichever window is in front, so pressing
   // Properties to edit an editor window's form must leave that window there.
@@ -5704,6 +5700,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindHidden(computed(() => bannerText.get() === null));
   window.flexCol().fill().background(bgWindow()).foreground(fg());
   const root = window.children([banner, dock, statusbar]);
+  // Reopen the tabs, splits and editor windows the project had last time;
+  // the panels then follow the main window again. The grid reads what it
+  // stored where it is shown, so this waits until it is in the window.
+  if (project.restoreTabs(tabs.restoredTabs()).length)
+    void tabs.restore().then(() => project.focusWindow(MAIN_WINDOW));
   function showCodeAt(unit: string, line: number): void {
     openCode(unit)?.reveal({ line, col: 1 });
   }

@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { Box, type Window } from "../../../gui/toolkit.ts";
-import { recordingWindowEnvironment as recordingEnvironment } from "../../../gui/test-environment.ts";
+import {
+  recordingWindowEnvironment as recordingEnvironment,
+  recordingWindowHost,
+} from "../../../gui/test-environment.ts";
+import { memoryWidgetState, type WindowHost } from "../../../gui/internal/host-services.ts";
 import { signal } from "../../../std/signal.ts";
 import {
   createSemanticWindowMounts,
@@ -10,10 +14,6 @@ import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { Command } from "../../../gui/commands.ts";
-import {
-  setToolbarCustomizeHost,
-  type ToolbarCustomizeHost,
-} from "../../../gui/internal/toolbar-customize-host.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import {
   addWindowCommands,
@@ -25,8 +25,17 @@ import {
 } from "./window-commands.ts";
 import type { DesktopInfo } from "../../desktops.ts";
 
-function fixture(transients = false) {
-  const host = recordingEnvironment();
+/** `customizeToolbar`: the window host's Customize Toolbar sheet (none: the
+ *  host has none). */
+function fixture(transients = false, customizeToolbar?: WindowHost["customizeToolbar"]) {
+  const host = customizeToolbar
+    ? recordingEnvironment(320, 240, {
+        host: {
+          windows: { ...recordingWindowHost().host, customizeToolbar },
+          widgetState: memoryWidgetState(),
+        },
+      })
+    : recordingEnvironment();
   const system = new DesktopWindowSystem(host.scheduler, {
     windowsChanged: () => {},
     windowOpened: () => {},
@@ -393,12 +402,8 @@ test("no Toolbar commands without a declared toolbar, in the palette or the titl
 
 test("the Toolbar commands come with a declared toolbar, and toggle the strip", async () => {
   const release = bindTestStorage(new Map());
-  const host = fixture(true);
   const opened: unknown[] = [];
-  const customizeHost: ToolbarCustomizeHost = {
-    open: async (win) => void opened.push(win),
-  };
-  setToolbarCustomizeHost(customizeHost);
+  const host = fixture(true, async (win) => void opened.push(win));
   try {
     const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
     // Only the frame's commands: no toolbar to show or customize.
@@ -450,16 +455,15 @@ test("the Toolbar commands come with a declared toolbar, and toggle the strip", 
         .map((row) => row.getText()),
     ).toEqual(["Hide Toolbar", "Customize Toolbar…"]);
   } finally {
-    setToolbarCustomizeHost(null);
     host.dispose();
     release();
   }
 });
 
-test("a failed sheet warns, and so does a missing Customize Toolbar host", async () => {
+test("a failed sheet warns, and so does a window host with no Customize Toolbar", async () => {
   const release = bindTestStorage(new Map());
-  const host = fixture(true);
-  setToolbarCustomizeHost({ open: () => Promise.reject(new Error("no sheet")) });
+  const host = fixture(true, () => Promise.reject(new Error("no sheet")));
+  const bare = fixture(true);
   const warnings: unknown[][] = [];
   const warn = console.warn;
   console.warn = (...args: unknown[]) => void warnings.push(args);
@@ -472,15 +476,18 @@ test("a failed sheet warns, and so does a missing Customize Toolbar host", async
     expect(warnings).toHaveLength(1);
     expect(String(warnings[0][0])).toContain("Customize Toolbar");
 
-    // With no host installed, Customize Toolbar… says so rather than doing nothing.
-    setToolbarCustomizeHost(null);
-    win.command("toolbar.customize")!.run();
+    // A window whose host has no sheet: Customize Toolbar… says so rather
+    // than doing nothing.
+    const plain = await bare.mounts.mountWindow({ app: "probe", title: "Plain" }, null);
+    plain.addCommand(new Command("bold", "Bold"));
+    plain.toolbar(["bold"], { id: "main" });
+    plain.command("toolbar.customize")!.run();
     expect(warnings).toHaveLength(2);
-    expect(String(warnings[1][0])).toContain("no Customize Toolbar host");
+    expect(String(warnings[1][0])).toContain("has no Customize Toolbar");
   } finally {
     console.warn = warn;
-    setToolbarCustomizeHost(null);
     host.dispose();
+    bare.dispose();
     release();
   }
 });

@@ -41,6 +41,7 @@ import { createTestSharing, type TestSharing } from "../test-sharing.ts";
 import type { FakeSet } from "../../../system/testing/internal/host.ts";
 import { provideNetFakes, type NetFakeSet } from "../../../net/testing/internal/host.ts";
 import { fakePubkey } from "../test-delivery.ts";
+import { createStandIns } from "./stand-ins.ts";
 
 /** A document Printer.print sent: its pages and the options it gave. */
 export interface PrintedDocument {
@@ -126,6 +127,9 @@ export interface FakeFilesApi {
   /** Put a file there (its type is its extension); no watch hears it. */
   write(path: string, text: string): void;
   exists(path: string): boolean;
+  /** What is at `path`: "folder", a file's type (its extension, or what
+   *  `Files.write` gave), or null when nothing is. */
+  type(path: string): string | null;
   /** The paths directly inside `folder`, sorted. */
   list(folder: string): readonly string[];
   /** Another program wrote `path`: every Files.watch over its folder hears a write. */
@@ -250,6 +254,11 @@ export interface FakeOptions {
   readonly strictDialogs?: boolean;
   /** An unstubbed URL fails the test (default true; false: a 404). */
   readonly strictHttp?: boolean;
+  /** Stand in for the page's own preferences, tray, notifications, desktop
+   *  geometry and network settings (stand-ins.ts), so a sandboxed run
+   *  (`refuseUnfaked: "desktop"`) finds an empty, private version of each
+   *  instead of the desktop's. Off: those services are the real ones. */
+  readonly standIns?: boolean;
 }
 
 /** The fakes behind YoreNet's rooms, Mail, Nostr, Chat, YoreLink, Packages
@@ -562,6 +571,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       fileTypes.set(path, typeOfPath(path));
     },
     exists: (path) => files.has(path) || fileTypes.has(path),
+    type: (path) => fileTypes.get(path) ?? (files.has(path) ? typeOfPath(path) : null),
     list: (folder) => [...fileTypes.keys()].filter((p) => folderOf(p) === folder).sort(),
     async notify(path) {
       const folder = folderOf(path) || "/";
@@ -576,6 +586,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const tones: Record<string, unknown>[] = [];
   const audio = { now: 0, played: (): readonly Record<string, unknown>[] => tones };
   const printed: PrintedDocument[] = [];
+
+  const standIns = createStandIns(opts.standIns === true);
 
   const bindings: ServiceBinding[] = [
     // The Files members samples use, typed against the descriptor.
@@ -696,6 +708,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
       verify: () => false,
     }),
+    ...standIns.bindings,
     stub(Http, {
       fetch: ({ url }) => httpResponse(url),
       upload: ({ url }) => httpResponse(url),
@@ -928,6 +941,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       tones.length = 0;
       audio.now = 0;
       printed.length = 0;
+      standIns.reset();
       terminalArgs = [];
       terminalOutput = "";
       terminalHost = null;

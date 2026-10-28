@@ -260,8 +260,9 @@ class Toolkit {
   // selects a browser adapter.)
   static prefersReducedMotion() as Bool
 
-  // The most recently committed custom colours, newest first. Theme colours
-  // are never recents — the Theme row already offers every one.
+  // The most recently committed custom colours, newest first, as the colour
+  // pickers of this UI environment keep them. Theme colours are never recents
+  // — the Theme row already offers every one.
   static recentColors() as List(of Color)
 
   // The hex a colour paints right now, in the environment's current accent
@@ -3117,7 +3118,10 @@ class Window is Widget {
   // the program `owner` belongs to (a script's own window, supplied for it);
   // after that it comes back where it was. Given a lifetime (a script's,
   // supplied for it), the window closes when the lifetime ends. Its canvases
-  // paint in that program's drawing thread (supplied for it).
+  // paint in that program's drawing thread (supplied for it). It is put up by
+  // the window host of `environment` (the program's, supplied for it), else
+  // of the environment `owner` is shown in; with neither there is no window
+  // host, and showing it throws.
   show() as Window
 
   // Whether the window is showing on the desktop. Read in a computed or an
@@ -3827,13 +3831,17 @@ class SplitView is Widget {
   // Whether a pane was shown when the split was last used (`persistShown`),
   // or null when nothing is remembered — the app then keeps its own default.
   // `legacyKey` is an older storage key to read once when the split's own is
-  // empty (same "1"/"0" text).
+  // empty (same "1"/"0" text). What is remembered belongs to where the split
+  // is shown, so it is null until the split is; with `persistShown` the split
+  // shows the remembered panes itself when it is.
   storedShown(pane as "a" or "b") as Bool or Null
 
   // Whether a pane was shown when the split was last used (`persistShown`),
   // or null when nothing is remembered — the app then keeps its own default.
   // `legacyKey` is an older storage key to read once when the split's own is
-  // empty (same "1"/"0" text).
+  // empty (same "1"/"0" text). What is remembered belongs to where the split
+  // is shown, so it is null until the split is; with `persistShown` the split
+  // shows the remembered panes itself when it is.
   storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null
 }
 

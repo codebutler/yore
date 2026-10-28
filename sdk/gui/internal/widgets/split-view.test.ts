@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { RecordingRenderer } from "../../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
-import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
+import { memoryWidgetState } from "../host-services.ts";
 import { signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { SplitView } from "./split-view.ts";
@@ -51,16 +51,23 @@ function rect(width: number, height = 300): { type: "rect"; rect: Rect } {
   return { type: "rect", rect: { left: 0, top: 0, right: width, bottom: height, width, height } };
 }
 
-let releaseStorage = () => {};
+const hosts: Array<ReturnType<typeof recordingEnvironment>> = [];
 
-function store() {
-  const values = new Map<string, string>();
-  releaseStorage();
-  releaseStorage = bindTestStorage(values);
-  return values;
+/** An environment whose widget state is `values` (shared between hosts when
+ *  passed), and a mount into it. */
+function store(values = new Map<string, string>()) {
+  const host = recordingEnvironment(320, true, {
+    host: { widgetState: memoryWidgetState(values) },
+  });
+  hosts.push(host);
+  const renderer = host.renderer;
+  const mount = (widget: SplitView) => widget.mount(renderer, "root", host.environment);
+  return { values, renderer, mount, environment: host.environment };
 }
 
-afterEach(() => releaseStorage());
+afterEach(() => {
+  for (const host of hosts.splice(0)) host.environment.dispose();
+});
 
 test("the divider is a focusable vertical separator between two panes", () => {
   const split = new SplitView(new Box(), new Box(), { defaultPx: 200, min: 150, max: 420 });
@@ -104,17 +111,18 @@ test("slotPx sizes the fixed pane to the slot minus this split's own divider", (
   expect(
     new SplitView(new Box(), new Box(), { slotPx: 210, defaultPx: 168 }).paneA.state.layout.width,
   ).toEqual({ unit: "px", value: 168 });
-  // A stored width still wins over either default.
-  const values = store();
+  // A stored width still wins over either default, once the split is
+  // mounted where it was stored.
+  const { values, mount } = store();
   values.set("yore-splitter.t.slot", "300");
-  expect(
-    new SplitView(new Box(), new Box(), { slotPx: 210, persistKey: "t.slot" }).paneA.state.layout
-      .width,
-  ).toEqual({ unit: "px", value: 300 });
+  const stored = new SplitView(new Box(), new Box(), { slotPx: 210, persistKey: "t.slot" });
+  expect(stored.paneA.state.layout.width).toEqual({ unit: "px", value: 209 });
+  mount(stored);
+  expect(stored.paneA.state.layout.width).toEqual({ unit: "px", value: 300 });
 });
 
 test("dragging a fixedPane:b divider resizes pane B, clamps, and persists on release", () => {
-  const values = store();
+  const { values, renderer, mount } = store();
   const split = new SplitView(new Box(), new Box(), {
     fixedPane: "b",
     defaultPx: 200,
@@ -122,8 +130,7 @@ test("dragging a fixedPane:b divider resizes pane B, clamps, and persists on rel
     max: 420,
     persistKey: "t.rail",
   });
-  const renderer = new RecordingRenderer();
-  split.mount(renderer, "root");
+  mount(split);
 
   renderer.commandResults.push(rect(200));
   expect(renderer.emit(drag(split.divider.id, "start", 0))).toEqual({ type: "prevent-default" });
@@ -137,10 +144,9 @@ test("dragging a fixedPane:b divider resizes pane B, clamps, and persists on rel
 });
 
 test("a cancelled drag restores the size captured at press and does not persist", () => {
-  const values = store();
+  const { values, renderer, mount } = store();
   const split = new SplitView(new Box(), new Box(), { defaultPx: 200, persistKey: "t.c" });
-  const renderer = new RecordingRenderer();
-  split.mount(renderer, "root");
+  mount(split);
   renderer.commandResults.push(rect(200));
   renderer.emit(drag(split.divider.id, "start", 0));
   renderer.commandResults.push(rect(200));
@@ -152,15 +158,14 @@ test("a cancelled drag restores the size captured at press and does not persist"
 });
 
 test("arrow, shift-arrow, Home and End step a px split and persist", () => {
-  const values = store();
+  const { values, renderer, mount } = store();
   const split = new SplitView(new Box(), new Box(), {
     defaultPx: 200,
     min: 150,
     max: 420,
     persistKey: "t.k",
   });
-  const renderer = new RecordingRenderer();
-  split.mount(renderer, "root");
+  mount(split);
   const press = (name: string, shift = false, measured = 200) => {
     renderer.commandResults.push(rect(measured));
     return renderer.emit(key(split.divider.id, name, shift));
@@ -178,7 +183,7 @@ test("arrow, shift-arrow, Home and End step a px split and persist", () => {
 });
 
 test("a collapsible pane's visibility persists alongside its width", () => {
-  const values = store();
+  const values = new Map<string, string>();
   const split = () =>
     new SplitView(new Box(), new Box(), {
       defaultPx: 200,
@@ -187,32 +192,38 @@ test("a collapsible pane's visibility persists alongside its width", () => {
     });
 
   // Nothing stored: the app keeps its own default, which is written through.
+  const first = store(values);
   const fresh = split();
+  expect(fresh.storedShown("a")).toBeNull();
+  first.mount(fresh);
   expect(fresh.storedShown("a")).toBeNull();
   fresh.bindShowA(signal(false));
   expect(fresh.paneA.state.layout.hidden).toBe(true);
   expect(values.get("yore-splitter.t.rail.showA")).toBe("0");
 
-  // A stored state is what the app starts its own signal from.
+  // Mounted where a state is stored, the split shows it from its first frame.
   values.set("yore-splitter.t.rail.showA", "1");
+  const second = store(values);
   const restored = split();
-  const source = signal(restored.storedShown("a") ?? false);
-  restored.bindShowA(source);
-  expect(source.get()).toBe(true);
+  restored.showA(false);
+  second.mount(restored);
+  expect(restored.storedShown("a")).toBe(true);
   expect(restored.isShowA()).toBe(true);
   expect(restored.paneA.state.layout.hidden).toBe(false);
   expect(restored.divider.state.layout.hidden).toBe(false);
+  expect(second.renderer.mounts[0].root.children[0].state.layout.hidden).toBe(false);
 
   // A later toggle writes through.
-  source.set(false);
+  restored.showA(false);
   expect(values.get("yore-splitter.t.rail.showA")).toBe("0");
   expect(restored.divider.state.layout.hidden).toBe(true);
 });
 
 test("a pre-widget storage key is read when the widget's own key is empty", () => {
-  const values = store();
+  const { values, mount } = store();
   values.set("yore.spin.treeShown", "0");
   const split = new SplitView(new Box(), new Box(), { persistKey: "t.legacy", persistShown: true });
+  mount(split);
   expect(split.storedShown("a", "yore.spin.treeShown")).toBe(false);
   split.showA(false);
   expect(values.get("yore-splitter.t.legacy.showA")).toBe("0");
@@ -220,18 +231,94 @@ test("a pre-widget storage key is read when the widget's own key is empty", () =
   // Once the widget owns a value, the legacy key no longer speaks.
   values.set("yore.spin.treeShown", "1");
   const second = new SplitView(new Box(), new Box(), { persistKey: "t.legacy" });
+  store(values).mount(second);
   expect(second.storedShown("a", "yore.spin.treeShown")).toBe(false);
 });
 
 test("visibility is not persisted without persistShown and a persistKey", () => {
-  const values = store();
-  new SplitView(new Box(), new Box()).showA(false);
-  new SplitView(new Box(), new Box(), { persistKey: "t.quiet" }).showA(false);
+  const { values, mount } = store();
+  const plain = new SplitView(new Box(), new Box());
+  const quiet = new SplitView(new Box(), new Box(), { persistKey: "t.quiet" });
+  mount(plain);
+  store(values).mount(quiet);
+  plain.showA(false);
+  quiet.showA(false);
   expect(values.size).toBe(0);
 });
 
+test("a split keeps its state in the environment it is shown in", () => {
+  const values = new Map<string, string>();
+  const options = { defaultPx: 200, persistKey: "t.env", persistShown: true } as const;
+  // Written in one environment…
+  const first = store(values);
+  const a = new SplitView(new Box(), new Box(), options);
+  first.mount(a);
+  first.renderer.commandResults.push(rect(200));
+  first.renderer.emit(key(a.divider.id, "ArrowRight"));
+  a.showB(false);
+  expect([...values]).toEqual([
+    ["yore-splitter.t.env", "208"],
+    ["yore-splitter.t.env.showB", "0"],
+  ]);
+  // …read back by a new split in another environment over the same store.
+  const b = new SplitView(new Box(), new Box(), options);
+  expect(b.paneA.state.layout.width).toEqual({ unit: "px", value: 200 });
+  store(values).mount(b);
+  expect(b.paneA.state.layout.width).toEqual({ unit: "px", value: 208 });
+  expect(b.isShowB()).toBe(false);
+});
+
+test("a split detached, or in an environment with no store, keeps nothing and does not throw", () => {
+  const detached = new SplitView(new Box(), new Box(), {
+    defaultPx: 200,
+    persistKey: "t.none",
+    persistShown: true,
+  });
+  detached.showA(false);
+  expect(detached.storedShown("a")).toBeNull();
+  const bare = recordingEnvironment(320, true, { host: null });
+  hosts.push(bare);
+  const split = new SplitView(new Box(), new Box(), {
+    defaultPx: 200,
+    persistKey: "t.none",
+    persistShown: true,
+  });
+  split.mount(bare.renderer, "root", bare.environment);
+  bare.renderer.commandResults.push(rect(200));
+  expect(() => bare.renderer.emit(key(split.divider.id, "ArrowRight"))).not.toThrow();
+  split.showA(false);
+  expect(split.paneA.state.layout.width).toEqual({ unit: "px", value: 208 });
+  expect(split.storedShown("a")).toBeNull();
+});
+
+test("a split moved to another tree writes to the store it is in now", () => {
+  const firstValues = new Map<string, string>();
+  const secondValues = new Map<string, string>();
+  const first = store(firstValues);
+  const second = store(secondValues);
+  const a = new Box();
+  const b = new Box();
+  a.mount(first.renderer, "a", first.environment);
+  b.mount(second.renderer, "b", second.environment);
+  const split = new SplitView(new Box(), new Box(), { persistKey: "t.move", persistShown: true });
+  a.child(split);
+  b.child(split);
+  split.showA(false);
+  expect(firstValues.size).toBe(0);
+  expect(secondValues.get("yore-splitter.t.move.showA")).toBe("0");
+});
+
+test("an explicit position before mount wins over the stored width", () => {
+  const { values, mount } = store();
+  values.set("yore-splitter.t.pos", "300");
+  const split = new SplitView(new Box(), new Box(), { defaultPx: 200, persistKey: "t.pos" });
+  split.position(250);
+  mount(split);
+  expect(split.paneA.state.layout.width).toEqual({ unit: "px", value: 250 });
+});
+
 test("a y-axis ratio split drags by height and keeps its raw persistence key", () => {
-  const values = store();
+  const { values, renderer, mount } = store();
   const split = new SplitView(new Box(), new Box(), {
     mode: "ratio",
     axis: "y",
@@ -242,8 +329,7 @@ test("a y-axis ratio split drags by height and keeps its raw persistence key", (
   });
   expect(split.divider.state.semantics.orientation).toBe("horizontal");
   expect(split.divider.state.paint.cursor).toBe("row-resize");
-  const renderer = new RecordingRenderer();
-  split.mount(renderer, "root");
+  mount(split);
 
   renderer.commandResults.push(rect(400, 150));
   renderer.emit(drag(split.divider.id, "start", 0));
@@ -251,4 +337,50 @@ test("a y-axis ratio split drags by height and keeps its raw persistence key", (
   renderer.emit(drag(split.divider.id, "end", 500, 30));
   expect(split.paneA.state.layout.basis).toEqual({ unit: "percent", value: 60 });
   expect(values.get("t.ratio")).toBe("0.6000");
+});
+
+test("a ratio split restores its stored share when mounted, and when pane B comes back", () => {
+  const { values, mount } = store();
+  values.set("t.share", "0.3000");
+  const split = new SplitView(new Box(), new Box(), {
+    mode: "ratio",
+    defaultRatio: 0.5,
+    persistKey: "t.share",
+  });
+  expect(split.paneA.state.layout.basis).toEqual({ unit: "percent", value: 50 });
+  mount(split);
+  expect(split.paneA.state.layout.basis).toEqual({ unit: "percent", value: 30 });
+  split.showB(false);
+  values.set("t.share", "0.4000");
+  split.showB(true);
+  expect(split.paneA.state.layout.basis).toEqual({ unit: "percent", value: 40 });
+});
+
+test("a ratio split's restored panes take the stored share, mounted as a root or inserted", () => {
+  const values = new Map<string, string>([
+    ["t.both", "0.3000"],
+    ["yore-splitter.t.both.showB", "1"],
+  ]);
+  const make = () => {
+    const split = new SplitView(new Box(), new Box(), {
+      mode: "ratio",
+      defaultRatio: 0.5,
+      persistKey: "t.both",
+      persistShown: true,
+    });
+    split.showB(false);
+    return split;
+  };
+  const asRoot = make();
+  store(values).mount(asRoot);
+  expect(asRoot.isShowB()).toBe(true);
+  expect(asRoot.paneA.state.layout.basis).toEqual({ unit: "percent", value: 30 });
+
+  const host = store(values);
+  const parent = new Box();
+  parent.mount(host.renderer, "parent", host.environment);
+  const inserted = make();
+  parent.child(inserted);
+  expect(inserted.isShowB()).toBe(true);
+  expect(inserted.paneA.state.layout.basis).toEqual({ unit: "percent", value: 30 });
 });

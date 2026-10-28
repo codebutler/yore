@@ -5,6 +5,11 @@
 // `pdf-page-highlight` report), and are the page's text for the renderer's
 // shared selection (text-selection.ts), which a drag selects and copies.
 // The painter draws the boxes `overlay` returns over the page.
+//
+// It reads the host-bound `pdfEngine()`, while PdfPages opens documents with
+// its environment's (`sessions.pdf()`, host-services.ts): the two must be the
+// same engine, since a document id one opened means nothing to another. The
+// desktop's `sessions.pdf()` is `pdfEngine()` (shell/desktop-host-services.ts).
 
 import { pdfEngine, type PdfTextRun } from "../pdf.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";

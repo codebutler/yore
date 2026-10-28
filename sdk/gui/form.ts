@@ -26,6 +26,7 @@
 import type { JsonValue } from "../std/json-value.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import type { ProgramContext } from "../std/program-context.ts";
+import type { UiEnvironment } from "../platform/ui-environment.ts";
 import { Window, type WindowOptions } from "./internal/widgets/window.ts";
 
 /** A window that loads once, shows (or shows as a dialog) and closes. */
@@ -74,22 +75,43 @@ export class Form extends Window {
     signal?: AbortSignal,
     drawing?: DrawingThread,
     program?: ProgramContext,
+    environment?: UiEnvironment,
   ): this {
     this.load();
-    return this.present(owner, { sheet: false, center: true }, signal, drawing, program);
+    return this.present(
+      owner,
+      { sheet: false, center: true },
+      signal,
+      drawing,
+      program,
+      environment,
+    );
   }
 
   /**
    * Loads the form with `arg`, shows it as a dialog on the program's window
    * and waits: the answer is what `close(result)` passed — null when the
-   * user closed it.
+   * user closed it. Like `show`, it goes to the window host of
+   * `environment` (the program's, supplied for it), else of its owner's.
    */
-  showDialog(arg: JsonValue = null, owner: Window | null = null): Promise<JsonValue> {
+  showDialog(
+    arg: JsonValue = null,
+    owner: Window | null = null,
+    environment?: UiEnvironment,
+  ): Promise<JsonValue> {
     if (this.#loaded) throw new Error("the form is already loaded: close() it first");
     const answer = new Promise<JsonValue>((resolve) => (this.#answer = resolve));
     this.load(arg);
     // A dialog closed by its own Load never shows.
-    if (this.#loaded) this.present(owner, { sheet: owner !== null, center: true });
+    if (this.#loaded)
+      this.present(
+        owner,
+        { sheet: owner !== null, center: true },
+        undefined,
+        undefined,
+        undefined,
+        environment,
+      );
     return answer;
   }
 

@@ -144,7 +144,7 @@ export const DocumentLayout = defineClass("DocumentLayout", {
     restoredTabs: method(
       {},
       t.list(t.string),
-      "Every tab the stored arrangement holds (this window's, then its editor windows'); empty when nothing is stored. The app reopens the ones that still exist, then calls `restore()`.",
+      "Every tab the stored arrangement holds (this window's, then its editor windows'); empty when nothing is stored. What is stored is read where the layout is shown, so ask once it is in its window. The app reopens the ones that still exist, then calls `restore()`.",
     ),
     restore: method(
       {},

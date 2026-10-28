@@ -80,12 +80,14 @@ class Form is Window {
 
   // Loads the form with `arg`, shows it as a dialog on the program's window
   // and waits: the answer is what `close(result)` passed — null when the user
-  // closed it.
+  // closed it. Like `show`, it goes to the window host of `environment` (the
+  // program's, supplied for it), else of its owner's.
   showDialog() as Any
 
   // Loads the form with `arg`, shows it as a dialog on the program's window
   // and waits: the answer is what `close(result)` passed — null when the user
-  // closed it.
+  // closed it. Like `show`, it goes to the window host of `environment` (the
+  // program's, supplied for it), else of its owner's.
   showDialog(arg as Any) as Any
 
   // Hides the form. It stays loaded: its controls keep their values.

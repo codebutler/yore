@@ -17,7 +17,7 @@ export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
         o.load(opt(a.arg));
       },
       isLoaded: (_a, _c) => o.isLoaded(),
-      showDialog: async (a, c) => await o.showDialog(opt(a.arg), c.window),
+      showDialog: async (a, c) => await o.showDialog(opt(a.arg), c.window, c.environment),
       hide: (_a, _c) => {
         o.hide();
       },

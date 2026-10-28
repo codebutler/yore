@@ -159,6 +159,66 @@ test("a scroll in a threaded window tells visibility observers, though no layout
   }
 }, 60_000);
 
+test("visibility observers survive unrelated structural updates before a threaded scroll", async () => {
+  const seen: string[] = [];
+  const scroller = new Box().w(100).h(100).scroll().flexCol();
+  for (let i = 0; i < 10; i++)
+    scroller.child(
+      new Box()
+        .w(100)
+        .h(50)
+        .flexNone()
+        .observeVisibility(
+          scroller,
+          0,
+          () => seen.push(`show ${i}`),
+          () => seen.push(`hide ${i}`),
+        ),
+    );
+  const footer = new Box().w(100).h(20);
+  const content = new Box().flexCol().children([scroller, footer]);
+  const { tree, mounted, text, surface } = mountWindow(content);
+  try {
+    await firstLayout(tree);
+    await Promise.resolve();
+    seen.length = 0;
+    for (let i = 0; i < 3; i++) {
+      footer.replaceChildren([new Box().w(10 + i).h(10)]);
+      mounted.flush();
+      tree.flush();
+      await Promise.resolve();
+    }
+    expect(seen).toEqual([]);
+    tree.scrollOffsets.set(scroller.id, { left: 0, top: 200 });
+    tree.flush();
+    await Promise.resolve();
+    expect(seen).toContain("hide 0");
+    expect(seen).toContain("show 5");
+
+    const footerSeen: string[] = [];
+    const footerWatch = new Box()
+      .w(10)
+      .h(10)
+      .observeVisibility(
+        footer,
+        0,
+        () => footerSeen.push("show"),
+        () => footerSeen.push("hide"),
+      );
+    footer.replaceChildren([footerWatch]);
+    mounted.flush();
+    tree.flush();
+    for (let i = 0; i < 400 && !tree.layout.has(footerWatch.id); i++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    await Promise.resolve();
+    expect(footerSeen).toContain("show");
+  } finally {
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);
+
 test("paint-only threaded updates reuse scroll metrics until hit geometry changes", async () => {
   const scroller = new Box().w(100).h(100).scroll().flexCol();
   const child = new Box().w(100).h(150).flexNone();

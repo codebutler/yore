@@ -6,6 +6,7 @@ let enabled: boolean | undefined;
 let hits = 0;
 let misses = 0;
 let measureMs = 0;
+let legacy = false;
 const recentMisses: Array<{ from: string | null; to: string }> = [];
 
 export function scrollMetricsDebugEnabled(): boolean {
@@ -21,6 +22,9 @@ export function scrollMetricsDebugEnabled(): boolean {
         hits = misses = measureMs = 0;
         recentMisses.length = 0;
       },
+      legacy: (enabled: boolean) => {
+        legacy = enabled;
+      },
       dump: () => {
         const result = { hits, misses, measureMs: Math.round(measureMs * 100) / 100, recentMisses };
         console.info("[skia-scroll-metrics]", result);
@@ -28,6 +32,11 @@ export function scrollMetricsDebugEnabled(): boolean {
       },
     };
   return enabled;
+}
+
+/** Diagnostic A/B: restore the conservative threaded cache key. */
+export function legacyScrollMetricsKey(): boolean {
+  return scrollMetricsDebugEnabled() && legacy;
 }
 
 export function noteScrollMetrics(hit: boolean, elapsedMs = 0, from?: string, to?: string): void {

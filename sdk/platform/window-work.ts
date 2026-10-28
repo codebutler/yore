@@ -17,7 +17,10 @@ export function canDrainHeldWindowPatch(id: WidgetId): boolean {
 export function windowWorkDeferred(id: WidgetId): boolean {
   return deferred.get(id)?.value ?? false;
 }
-export function ownWindowWork(id: WidgetId): { set(value: boolean): void; dispose(): void } {
+export function ownWindowWork(id: WidgetId): {
+  set(value: boolean): void;
+  dispose(): void;
+} {
   if (deferred.has(id)) throw new Error("Window work already has an owner");
   const record = { value: false };
   deferred.set(id, record);
@@ -66,7 +69,7 @@ export function onWindowPresentationResumed(id: WidgetId, notify: () => void): (
 }
 
 /** The worker owner can supply one synchronous, ordered patch read for a
- * held window. Renderers call it before presenting, never while hit testing. */
+ * window. Renderers call it before presenting, never while hit testing. */
 export function ownFrameEndPatchDrain(id: WidgetId, drain: () => boolean): () => void {
   if (frameEndPatchDrains.has(id)) throw new Error("Window patch drain already has an owner");
   frameEndPatchDrains.set(id, drain);
@@ -75,6 +78,9 @@ export function ownFrameEndPatchDrain(id: WidgetId, drain: () => boolean): () =>
   };
 }
 
-export function drainHeldWindowPatch(id: WidgetId): boolean {
-  return windowPresentationHeld(id) && (frameEndPatchDrains.get(id)?.() ?? false);
+export function drainWindowFramePatch(id: WidgetId): boolean {
+  // The presentation hold can expire before a completed patch is drawn. The
+  // owner checks mailbox order and window identity; an expired hold must not
+  // hide a patch that is already ready for this frame.
+  return frameEndPatchDrains.get(id)?.() ?? false;
 }

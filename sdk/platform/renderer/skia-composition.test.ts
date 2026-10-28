@@ -30,7 +30,7 @@ function withinFrameBudget(run: () => void) {
   }
 }
 
-test("a completed held-window patch is repainted before the same surface presents", () => {
+function assertPatchPaint(expired: boolean) {
   const surface = kit.MakeSurface(260, 180)!;
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
@@ -83,7 +83,7 @@ test("a completed held-window patch is repainted before the same surface present
     renderer.drawSurface(target, [tree]);
     expect(pixel()[0]).toBeGreaterThan(240);
     expect(pixel()[2]).toBeLessThan(40);
-    const release = holdWindowPresentation(frameId, performance.now() + 100);
+    const release = holdWindowPresentation(frameId, performance.now() + (expired ? -1 : 100));
     let calls = 0;
     const stop = ownFrameEndPatchDrain(frameId, () => {
       if (++calls === 1) return false; // worker publishes during first composition
@@ -106,8 +106,15 @@ test("a completed held-window patch is repainted before the same surface present
     text.dispose();
     surface.dispose();
   }
+}
+
+test("a completed held-window patch is repainted before the same surface presents", () => {
+  assertPatchPaint(false);
 });
 
+test("a completed expired-hold patch is repainted before the same surface presents", () => {
+  assertPatchPaint(true);
+});
 for (const scale of [1, 2])
   test(`offset mailbox damage matches a full composition at DPR ${scale}`, () => {
     const surface = kit.MakeSurface(400 * scale, 160 * scale)!;

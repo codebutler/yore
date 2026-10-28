@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { WidgetId } from "./renderer/types.ts";
 import {
-  drainHeldWindowPatch,
+  drainWindowFramePatch,
   holdWindowPresentation,
   onWindowPresentationResumed,
   ownFrameEndPatchDrain,
@@ -28,7 +28,7 @@ test("presentation holds are per window and resume only after the last lease", (
   stop();
 });
 
-test("frame-end patch drains are scoped to an active hold and their owner", () => {
+test("frame patch drains remain available after the hold expires, until their owner leaves", () => {
   const first = 1004 as WidgetId;
   const second = 1005 as WidgetId;
   let calls = 0;
@@ -37,14 +37,18 @@ test("frame-end patch drains are scoped to an active hold and their owner", () =
     return true;
   });
   const release = holdWindowPresentation(first, performance.now() + 100);
-  expect(drainHeldWindowPatch(first)).toBe(true);
-  expect(drainHeldWindowPatch(second)).toBe(false);
+  expect(drainWindowFramePatch(first)).toBe(true);
+  expect(drainWindowFramePatch(second)).toBe(false);
   release();
-  expect(drainHeldWindowPatch(first)).toBe(false);
+  expect(drainWindowFramePatch(first)).toBe(true);
+  const expired = holdWindowPresentation(first, performance.now() - 1);
+  expect(windowPresentationHeld(first)).toBe(false);
+  expect(drainWindowFramePatch(first)).toBe(true);
+  expired();
   stop();
   const another = holdWindowPresentation(first, performance.now() + 100);
-  expect(drainHeldWindowPatch(first)).toBe(false);
-  expect(calls).toBe(1);
+  expect(drainWindowFramePatch(first)).toBe(false);
+  expect(calls).toBe(3);
   another();
 });
 

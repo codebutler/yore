@@ -22,6 +22,7 @@ import { createModuleWorker, terminateWorker } from "../../../../platform/make-w
 import {
   canDrainHeldWindowPatch,
   ownFrameEndPatchDrain,
+  windowPresentationHeld,
 } from "../../../../platform/window-work.ts";
 import { storageHost } from "../../../../platform/storage-host.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
@@ -779,9 +780,24 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
         }),
       );
     const bundle = takeWindowFramePatch(mailbox, expected, ref);
-    if (!bundle) return false;
+    if (!bundle) {
+      if (mailboxDebug)
+        console.log("[apps-mailbox] frame drain deferred", app, ref, ready, expected);
+      return false;
+    }
+    const held = mailboxDebug && windowPresentationHeld(windowFrameNode(shadow.window).id);
     for (const message of bundle.messages) if (!deliver(message)) return false;
-    if (!shadow.workerPatchPresented(bundle.round)) return false;
+    const releasedHold = shadow.workerPatchPresented(bundle.round);
+    if (mailboxDebug)
+      console.log("[apps-mailbox] frame drain applied", {
+        app,
+        ref,
+        seq: ready.seq,
+        lastSeq: ready.lastSeq,
+        round: bundle.round,
+        held,
+        releasedHold,
+      });
     stats.frameMailboxWins++;
     return true;
   };

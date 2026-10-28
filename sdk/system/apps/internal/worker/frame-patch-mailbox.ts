@@ -186,7 +186,7 @@ export function takeFramePatch(
   return null;
 }
 
-/** A renderer may only consume the next bundle for its own held window. */
+/** A renderer may only consume the next bundle for its own window. */
 export function takeWindowFramePatch(
   mailbox: FramePatchMailbox,
   expectedSeq: number,

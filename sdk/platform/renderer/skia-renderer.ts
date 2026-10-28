@@ -160,7 +160,7 @@ import {
 } from "./skia-picture-debug.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
 import {
-  drainHeldWindowPatch,
+  drainWindowFramePatch,
   setFramePatchDrainCapable,
   onWindowPresentationResumed,
   windowPresentationHeld,
@@ -4707,7 +4707,7 @@ export class SkiaWidgetRenderer
     // If the worker finished before observation, use its patch in the one
     // ordinary composition. The end-of-frame read below catches later posts.
     for (const tree of trees)
-      if (current(tree) && tree.visible) drainHeldWindowPatch(tree.scene.rootId);
+      if (current(tree) && tree.visible) drainWindowFramePatch(tree.scene.rootId);
     for (const tree of trees) if (!current(tree)) return changed(tree, "frame-start patch");
     const budget = windowBudget();
     try {
@@ -4821,7 +4821,7 @@ export class SkiaWidgetRenderer
             authoredWidth: layout.width,
             authoredHeight: layout.height,
           });
-          if (drainHeldWindowPatch(tree.scene.rootId)) drained.push(tree);
+          if (drainWindowFramePatch(tree.scene.rootId)) drained.push(tree);
         }
       if (drained.length) {
         const patchStarted = performance.now();

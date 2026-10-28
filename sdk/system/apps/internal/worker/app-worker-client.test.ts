@@ -10,7 +10,7 @@ import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import {
   ownFrameEndPatchDrain,
-  drainHeldWindowPatch,
+  drainWindowFramePatch,
   holdWindowPresentation,
   setFramePatchDrainCapable,
 } from "../../../../platform/window-work.ts";
@@ -461,7 +461,7 @@ test("mailbox drain ownership ends on close, worker death, and HMR retirement", 
         const release = ownFrameEndPatchDrain(id, () => false);
         release();
         const held = holdWindowPresentation(id, performance.now() + 100);
-        expect(drainHeldWindowPatch(id)).toBe(false);
+        expect(drainWindowFramePatch(id)).toBe(false);
         held();
       } finally {
         await handle.terminate();

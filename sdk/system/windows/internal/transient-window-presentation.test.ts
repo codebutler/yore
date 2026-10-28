@@ -432,14 +432,22 @@ test("a closing modal or sheet gives the keys and focus back as it starts to lea
     }));
     try {
       const field = new Input();
+      const other = new Input();
       const parent = await host.mounts.mountWindow(
-        { app: "probe", title: "Parent", width: 300, height: 200, body: new Box().child(field) },
+        {
+          app: "probe",
+          title: "Parent",
+          width: 300,
+          height: 200,
+          body: new Box().child(field).child(other),
+        },
         null,
       );
       const frameId = frameSystem(parent).frameId();
       const inputs = host.renderer.mounts.find((mount) => mount.root.id === frameId)!.inputs;
-      inputs.observeFocus({ id: field.id, focused: true });
       for (const manifest of [{ modal: true }, { sheet: parent }]) {
+        inputs.observeFocus({ id: other.id, focused: false });
+        inputs.observeFocus({ id: field.id, focused: true });
         const transient = await host.mounts.mountWindow(
           { app: "dialog", title: "Ask", width: 180, height: 100, body: new Box(), ...manifest },
           null,
@@ -456,9 +464,15 @@ test("a closing modal or sheet gives the keys and focus back as it starts to lea
           field.id,
         );
         inputs.observeFocus({ id: field.id, focused: true });
+        // A click on another field during the animation is not undone when
+        // the departure ends: the focus is not moved a second time.
+        inputs.observeFocus({ id: field.id, focused: false });
+        inputs.observeFocus({ id: other.id, focused: true });
+        const settled = host.renderer.focusRequests.length;
         finish();
         await closing;
         expect(transient.lifecycle).toBe("disposed");
+        expect(host.renderer.focusRequests.slice(settled)).toEqual([]);
         expect(host.system.inputWindow(parent)).toBe(parent);
       }
     } finally {

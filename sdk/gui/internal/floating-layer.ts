@@ -44,6 +44,28 @@ export const Z_BANDS: Readonly<Record<ZBand, number>> = Object.freeze({
 
 export const EDGE_MARGIN = 8;
 
+/** How far a floating layer (a popover, a menu) slides out of its anchor as
+ *  it opens and back as it closes, and for how long. */
+export const SLIDE_PX = 8;
+export const SLIDE_MS = 120;
+
+/** Where a floating layer placed at `placed` slides in from: toward the
+ *  anchor it opened out of. Below it, from above (it drops down); above it,
+ *  from below (it rises); beside it, from that side; overlapping it (a
+ *  centred dialog), nowhere — it only fades. Read from where it landed, so a
+ *  flipped layer slides the way it went. A point anchor is a zero-size box. */
+export function slideFrom(
+  anchor: Bounds,
+  placed: Bounds,
+  distance = SLIDE_PX,
+): { readonly x: number; readonly y: number } {
+  if (placed.top >= anchor.bottom - 1) return { x: 0, y: -distance };
+  if (placed.bottom <= anchor.top + 1) return { x: 0, y: distance };
+  if (placed.left >= anchor.right - 1) return { x: -distance, y: 0 };
+  if (placed.right <= anchor.left + 1) return { x: distance, y: 0 };
+  return { x: 0, y: 0 };
+}
+
 /** A box on the screen by its edges, in desktop pixels: where a menu or
  *  popover hangs from, where the caret is.
  *  @wren-name ScreenBounds */

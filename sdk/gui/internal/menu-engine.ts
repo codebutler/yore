@@ -26,7 +26,7 @@ import { Color } from "../../std/color.ts";
 import { Box } from "./widgets/box.ts";
 import { Icon } from "./widgets/icon.ts";
 import { Text } from "./widgets/text.ts";
-import { accentColor, em, foregroundColor, type Widget } from "./widgets/widget.ts";
+import { accentColor, em, foregroundColor, px, type Widget } from "./widgets/widget.ts";
 import type { WidgetId } from "../../platform/renderer/types.ts";
 import { MenuIndicator } from "./widgets/menu-indicator.ts";
 import { captionContent, captionText, parseMnemonic } from "./mnemonic.ts";
@@ -39,7 +39,9 @@ import { Menu, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
 import { MenuSurface } from "./widgets/menu-surface.ts";
 import {
   EDGE_MARGIN,
+  SLIDE_MS,
   computePlacement,
+  slideFrom,
   type Bounds,
   type Placement,
   type ZBand,
@@ -590,6 +592,8 @@ interface LevelCtrl {
   child?: { item: MenuItem; ctrl: LevelCtrl };
   keyboard?: MenuKeyboard;
   closed?: boolean;
+  /** Where it slid in from, and slides back to as it closes. */
+  from?: { readonly x: number; readonly y: number };
 }
 
 async function resolveItems(src: MenuSource): Promise<MenuItem[]> {
@@ -606,7 +610,10 @@ function teardownLevel(ctrl: LevelCtrl): void {
   ctrl.closed = true;
   ctrl.keyboard?.dispose();
   ctrl.parentRow?.setOpen(false);
-  void ctrl.surface.exit({ opacity: 0, scale: 0.94 }, 120).then(() => ctrl.surface.close());
+  const from = ctrl.from ?? { x: 0, y: 0 };
+  void ctrl.surface
+    .exit({ opacity: 0, translateX: px(from.x), translateY: px(from.y) }, SLIDE_MS)
+    .then(() => ctrl.surface.close());
   menuContext(ctrl.environment).safeZone.end();
 }
 
@@ -752,12 +759,15 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   const { safeZone } = menuContext(ctrl.environment);
   const vp: Viewport = ctrl.environment.services.geometry.read();
   // offsetWidth/Height are layout-based (transform-free) — the menu starts
-  // at scale(0.94) so getBoundingClientRect would report the pre-animation
-  // size and clamp against the wrong edge.
+  // slid aside, so getBoundingClientRect would report the pre-animation
+  // place and clamp against the wrong edge.
   const { width: menuW, height: menuH } = ctrl.surface.layoutSize();
+  // What it opened out of: the parent menu, the point, or the box.
+  let anchor: Bounds | null = null;
 
   if (opts.attachTo) {
     const parentRect = opts.attachTo.parentCtrl.surface.measureLayout();
+    anchor = parentRect;
     const rowRect = opts.attachTo.parentRow.measureLayout();
     const { left, top, side } = placeFlyoutMenu(parentRect, rowRect, menuW, menuH, vp);
     ctrl.surface.position(left, top);
@@ -777,19 +787,16 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
     }
   } else if (opts.root?.mode === "point") {
     const gap = opts.root.cursorGap ?? 0;
-    const { left, top, maxHeight } = placeRootMenu(
-      opts.root.x!,
-      opts.root.y! - gap,
-      menuW,
-      menuH,
-      vp,
-    );
+    const y = opts.root.y! - gap;
+    anchor = { left: opts.root.x!, right: opts.root.x!, top: y, bottom: y };
+    const { left, top, maxHeight } = placeRootMenu(opts.root.x!, y, menuW, menuH, vp);
     ctrl.surface.position(left, top);
     if (maxHeight != null) {
       ctrl.surface.maxH(maxHeight).scrollY();
     }
   } else if (opts.root?.mode === "rect") {
     const bounds = opts.root.bounds!;
+    anchor = bounds;
     const { left, top } = computePlacement(
       bounds,
       menuW,
@@ -804,22 +811,29 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   // Final clamp — pulls the box back to at least EDGE_MARGIN from every
   // viewport edge (re-reads post-clamp size since max-height may have
   // shrunk it).
-  {
-    const { width: finalW, height: finalH } = ctrl.surface.layoutSize();
-    const { left: curLeft, top: curTop } = ctrl.surface.currentPosition();
-    const { left, top } = clampToViewport(curLeft, curTop, finalW, finalH, vp);
-    ctrl.surface.position(left, top);
-  }
+  const { width: finalW, height: finalH } = ctrl.surface.layoutSize();
+  const { left: curLeft, top: curTop } = ctrl.surface.currentPosition();
+  const placed = clampToViewport(curLeft, curTop, finalW, finalH, vp);
+  ctrl.surface.position(placed.left, placed.top);
 
   ctrl.surface.visibility("visible");
-  // Match the classic js/menu.js open feel: scale(0.94)+fade → resting,
-  // ~100ms — same call `openPopover`/`openListbox` make. Plain `Widget.enter()`
-  // is safe here now that css/yore-menu.css (PR3 deleted it) no longer declares
-  // `.yore-context-menu { opacity: 0 }` as a legacy un-important default for
-  // `enter()`'s "remove the inline from-properties" reveal to fall through to
-  // — this host's resting opacity/transform now come from nothing but the
-  // browser default (1 / none), exactly what `enter()` assumes.
-  ctrl.surface.enter({ opacity: 0, scale: 0.94 }, 100);
+  // It slides out of what it opened from (a dropdown down from its button,
+  // a submenu sideways out of its parent, a context menu down from the
+  // pointer) and back the same way as it closes, as a popover does.
+  // `enter()` rests on the browser default (opacity 1, no transform): no
+  // stylesheet sets either on the menu host.
+  ctrl.from = anchor
+    ? slideFrom(anchor, {
+        left: placed.left,
+        top: placed.top,
+        right: placed.left + finalW,
+        bottom: placed.top + finalH,
+      })
+    : { x: 0, y: 0 };
+  ctrl.surface.enter(
+    { opacity: 0, translateX: px(ctrl.from.x), translateY: px(ctrl.from.y) },
+    SLIDE_MS,
+  );
 
   // The renderer routes outside presses to every open surface. Keep clicks
   // within any menu level from dismissing the stack; anything else closes it.

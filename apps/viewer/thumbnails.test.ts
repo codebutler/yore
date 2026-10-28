@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import type { PdfDocument, PdfDocumentId } from "../../sdk/platform/pdf.ts";
 import { recordingEnvironment, testSessionHost } from "../../sdk/gui/test-environment.ts";
 import { PdfPages } from "../../sdk/gui/toolkit.ts";
-import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { PdfThumbnails } from "./thumbnails.ts";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -50,11 +49,14 @@ test("Enter on a thumbnail turns to its page, and the strip claims only Enter an
     pageText: async () => "",
     close() {},
   };
-  release = bindPdfEngine({ open: async () => document });
+  const host = recordingEnvironment(320, true, {
+    host: { sessions: testSessionHost({ pdf: { open: async () => document } }) },
+  });
   const pdf = new PdfPages();
+  pdf.mount(host.renderer, "pdf", host.environment);
   const thumbs = new PdfThumbnails(pdf);
-  const renderer = new RecordingRenderer();
-  const mounted = thumbs.mount(renderer, "thumbs");
+  const renderer = host.renderer;
+  const mounted = thumbs.mount(renderer, "thumbs", host.environment);
   pdf.open(new Uint8Array([1]));
   await settle();
   // Every other plain key (Zoom's `+`) reaches the window's commands.
@@ -76,4 +78,5 @@ test("Enter on a thumbnail turns to its page, and the strip claims only Enter an
   mounted.dispose();
   thumbs.dispose();
   pdf.dispose();
+  host.environment.dispose();
 });

@@ -1,0 +1,55 @@
+apps/wrench/cords.test.ts
+  s_b728a7805eb190::t_110400c45415fd 10,16-17,113-143
+apps/wrench/cords.ts
+  s_b728a7805eb190::t_0faccc83aff18c 39-67
+apps/wrench/live-preview.test.ts
+  s_b728a7805eb190::t_9589efa75d8c00 9,48,54-57,66,87-114,390-404
+apps/wrench/live-preview.ts
+  s_b728a7805eb190::t_948222763f1efd 13-16,24,33-35,44-46,146-155,196-231
+apps/wrench/view.test.ts
+  s_b728a7805eb190::t_4368f535ebc748 1813-1833
+apps/wrench/view.ts
+  s_b728a7805eb190::t_8e94141796c310 228,230,268,271,291-293,1151-1152,1173-1181,1816-1821,1842-1845,2356,2428,2524-2525,2599,2620,2671,2709,2720-2724,2731-2736
+docs/wren/declarations/gui/tools.wren
+  s_d2399aa3be0b91::t_dca8b94dd04ad1 77
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_b728a7805eb190::t_581dcc59c70bc5 985-1015
+sdk/gui/internal/widgets/property-grid.ts
+  s_b728a7805eb190::t_64abfa5386bddf 326-329,1240-1241,1252-1260
+sdk/wren/generated/gui/tools/PropertyGrid.ts
+  s_d2399aa3be0b91::t_0f14e3ca51d480 295-300,314-319
+sdk/wren/runtime/binds.test.ts
+  s_b728a7805eb190::t_022469a40919e0 79-80,89-90
+sdk/wren/runtime/design-preview.test.ts
+  s_b728a7805eb190::t_65411fd3c115d8 148-149,153-170
+sdk/wren/runtime/design-preview.ts
+  s_b728a7805eb190::t_3f0269c7b87748 29,49-52,168-169,187-192,198-205,209,224-225
+sdk/wren/runtime/prelude.ts
+  s_b728a7805eb190::t_7a775bb390d271 109-111,171-172,614-617,626-629,651-657,926-930
+sdk/wren/runtime/testing/program-host.ts
+  s_b728a7805eb190::t_02363e838756d7 428-431,1441-1442
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "67cba1392c801672caa8fb4ab5defd67f54629cb",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d2399aa3be0b91": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1b75f5f-0e51-40e5-9213-b4d832ecb196",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

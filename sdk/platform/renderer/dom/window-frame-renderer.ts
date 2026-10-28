@@ -76,9 +76,7 @@ export function dragBlockedBelow(path: readonly EventTarget[], owner: EventTarge
 
 export { WINDOW_DRAG_START_DISTANCE, windowDragStarted } from "../window-frame-math.ts";
 
-/** Titlebar pointerdown preventDefault() keeps the body field focused, but it
- * also suppresses the browser click. A press that never crossed the drag
- * threshold has to synthesize that click on pointerup so document menus open. */
+/** Only an un-dragged title release may reach the title click. */
 export function shouldDispatchDocumentTitleClick(input: {
   readonly pending: boolean;
   readonly dragging: boolean;
@@ -483,6 +481,8 @@ export class DomWindowFrameAttachment {
   private dragClamp: WindowFramePositionClamp | null = null;
   private snapSource: (() => boolean) | null = null;
   private lastTitleClick: { timeStamp: number } | null = null;
+  private suppressNativeTitleClick = false;
+  private titleCaptureCleanup: (() => void) | null = null;
   private readonly iconFocus = new PressFocusKeeper();
   private pendingDrag: {
     pointerId: number;
@@ -490,12 +490,14 @@ export class DomWindowFrameAttachment {
     y: number;
     frame: WindowFrameRect;
     title: HTMLElement | null;
+    capture: HTMLElement;
   } | null = null;
   private drag: {
     pointerId: number;
     x: number;
     y: number;
     frame: WindowFrameRect;
+    capture: HTMLElement;
   } | null = null;
   private resize: { pointerId: number; x: number; y: number; frame: WindowFrameRect } | null = null;
   private collapseDispose: (() => void) | null = null;
@@ -996,6 +998,27 @@ export class DomWindowFrameAttachment {
    *  rebinds — `bindChildren` disposes part listeners, and a lost pointerup
    *  used to leave pendingDrag armed so the next hover moved the window. */
   private bindDragTracking(): void {
+    // A title captures its own press to keep its hover-sized hit box through
+    // release. An off-title release or drag must discard the captured native click.
+    this.listen(
+      this.element,
+      "pointerdown",
+      () => {
+        this.suppressNativeTitleClick = false;
+      },
+      true,
+    );
+    this.listen(
+      this.element,
+      "click",
+      (event) => {
+        if (!this.suppressNativeTitleClick || !event.isTrusted) return;
+        this.suppressNativeTitleClick = false;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },
+      true,
+    );
     this.listen(this.element, "pointermove", (event) => {
       const pointer = event as PointerEvent;
       if (
@@ -1018,6 +1041,7 @@ export class DomWindowFrameAttachment {
           x: pending.x,
           y: pending.y,
           frame: pending.frame,
+          capture: pending.capture,
         };
         this.element.classList.add("dragging");
         syncFrameTransition(this.element);
@@ -1065,27 +1089,43 @@ export class DomWindowFrameAttachment {
       if (pointer.button !== 0) return;
       // A titlebar drag moves the window without becoming the focused
       // control. Preventing the pointer's focus default preserves the
-      // active field/button, but it also suppresses the browser click —
-      // finishPointerDrag synthesizes one when the press never dragged.
+      // active field/button. A title captures its own press so its native
+      // click survives; other titlebar presses use the frame's drag path.
       event.preventDefault();
+      const title = documentTitleFromDragTarget(target);
+      const capture = title ?? this.element;
+      this.titleCaptureCleanup?.();
+      this.titleCaptureCleanup = null;
+      if (title) {
+        // A title replaced during the press may lose capture after leaving
+        // the frame tree; hear that loss on the old element itself.
+        const lost = (event: PointerEvent) =>
+          this.finishPointerDrag(event, { snap: Boolean(this.drag) });
+        title.addEventListener("lostpointercapture", lost);
+        this.titleCaptureCleanup = () => title.removeEventListener("lostpointercapture", lost);
+      }
       this.pendingDrag = {
         pointerId: pointer.pointerId,
         x: pointer.clientX,
         y: pointer.clientY,
         frame: layoutFrameOf(this.element),
-        title: documentTitleFromDragTarget(target),
+        title,
+        capture,
       };
       // Capture immediately so a release off the frame still ends the
       // gesture. Waiting for the move threshold left pendingDrag armed.
-      this.element.setPointerCapture?.(pointer.pointerId);
+      capture.setPointerCapture?.(pointer.pointerId);
     });
   }
 
   private finishPointerDrag(pointer: PointerEvent, options: { snap: boolean }): void {
     const pending = this.pendingDrag;
+    const capture = pending?.capture ?? this.drag?.capture ?? this.element;
     const wasPending = pending?.pointerId === pointer.pointerId;
     const dragging = this.drag?.pointerId === pointer.pointerId;
     if (!wasPending && !dragging) return;
+    this.titleCaptureCleanup?.();
+    this.titleCaptureCleanup = null;
     const title = shouldDispatchDocumentTitleClick({
       pending: wasPending,
       dragging,
@@ -1117,27 +1157,25 @@ export class DomWindowFrameAttachment {
       this.eventSink({ type: "drag-end", gesture: { frame } });
       this.eventSink({ type: "geometry-settled", frame });
     }
-    if (this.element.hasPointerCapture?.(pointer.pointerId))
-      this.element.releasePointerCapture(pointer.pointerId);
-    if (title?.isConnected && documentTitleContainsPoint(title.getBoundingClientRect(), pointer)) {
-      const detail = documentTitleClickDetail(this.lastTitleClick, pointer.timeStamp);
-      this.lastTitleClick = { timeStamp: pointer.timeStamp };
-      const init: MouseEventInit = {
-        bubbles: true,
-        cancelable: true,
-        view: title.ownerDocument.defaultView,
-        detail,
-      };
-      title.dispatchEvent(new MouseEvent("click", init));
-      if (detail > 1) {
+    if (capture.hasPointerCapture?.(pointer.pointerId))
+      capture.releasePointerCapture(pointer.pointerId);
+    const insideTitle =
+      !!title?.isConnected && documentTitleContainsPoint(title.getBoundingClientRect(), pointer);
+    if (capture !== this.element) {
+      // The native click on the captured title follows this pointerup. Keep
+      // it for a release inside the pill, and discard it after a drag or an
+      // off-title release. A document label still needs its own double-click.
+      this.suppressNativeTitleClick = !insideTitle;
+      if (insideTitle && documentTitleClickDetail(this.lastTitleClick, pointer.timeStamp) > 1) {
         const label = this.titleLabel?.isConnected
           ? this.titleLabel
-          : title.querySelector<HTMLElement>(".yore-title-label");
-        (label ?? title).dispatchEvent(new MouseEvent("dblclick", init));
+          : title?.querySelector<HTMLElement>(".yore-title-label");
+        label?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
       }
-    } else {
-      this.lastTitleClick = null;
+      this.lastTitleClick = insideTitle ? { timeStamp: pointer.timeStamp } : null;
+      return;
     }
+    this.lastTitleClick = null;
   }
 
   private bindResize(handle: HTMLElement): void {
@@ -1430,9 +1468,10 @@ export class DomWindowFrameAttachment {
     target: HTMLElement,
     type: T,
     listener: (event: HTMLElementEventMap[T]) => void,
+    capture = false,
   ): void {
-    target.addEventListener(type, listener as EventListener);
-    this.listeners.push(() => target.removeEventListener(type, listener as EventListener));
+    target.addEventListener(type, listener as EventListener, capture);
+    this.listeners.push(() => target.removeEventListener(type, listener as EventListener, capture));
   }
 
   command(command: WindowFrameCommand): WindowFrameCommandResult {
@@ -1861,6 +1900,8 @@ export class DomWindowFrameAttachment {
     this.cancelMotion();
     this.pendingDrag = null;
     this.drag = null;
+    this.titleCaptureCleanup?.();
+    this.titleCaptureCleanup = null;
     document.documentElement.classList.remove("yore-window-dragging");
     this.collapseGeneration++;
     this.collapseDispose?.();

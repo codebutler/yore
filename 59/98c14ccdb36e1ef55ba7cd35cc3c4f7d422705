@@ -1,0 +1,33 @@
+shell/desktop-host-services.ts
+  s_b728a7805eb190::t_9de059551d481a 37-39
+sdk/gui/internal/host-services.ts
+  s_b728a7805eb190::t_d3756d5c0951c7 29-32
+sdk/gui/internal/widgets/document-layout.test.ts
+  s_b728a7805eb190::t_e0d458deaaf0bd 828,830,832,835-838,840-841,845,851
+  s_b728a7805eb190::t_25c09cb8533b07 417-418,827,829,831,833-834,839,842-844,846-850
+  s_b728a7805eb190::t_3b23506beef728 852-853
+sdk/gui/internal/window-presenter.test.ts
+  s_b728a7805eb190::t_83a07f4d944539 49,53
+  s_b728a7805eb190::t_9f930ce9a7753f 35-48,50-52,54-79
+sdk/gui/internal/widgets/window.ts
+  s_b728a7805eb190::t_d3756d5c0951c7 53,661,672-675,679-684
+  s_b728a7805eb190::t_83a07f4d944539 676-678
+sdk/gui/internal/window-presenter.ts
+  s_b728a7805eb190::t_d3756d5c0951c7 91-93,100-106,108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5998c14ccdb36e1ef55ba7cd35cc3c4f7d422705",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

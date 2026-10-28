@@ -4,6 +4,8 @@ import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
 import { Input } from "./input.ts";
 import { DataTable, type DataTableRow } from "./data-table.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
+import { memoryWidgetState } from "../host-services.ts";
 
 const NAME = [{ id: "name", header: "Name" }] as const;
 const named = (names: readonly string[], selected: ReadonlySet<string> = new Set()) =>
@@ -684,4 +686,42 @@ test("Disposing a windowed table disposes every cell widget it owns, realized or
   mounted.dispose();
   table.dispose();
   expect(cleaned).toBe(401);
+});
+
+test("DataTable keeps its columns in the environment it is shown in", () => {
+  const values = new Map<string, string>();
+  const host = () =>
+    recordingEnvironment(320, true, { host: { widgetState: memoryWidgetState(values) } });
+  const make = () =>
+    new DataTable()
+      .columns([
+        { id: "name", header: "Name", width: 120 },
+        { id: "size", header: "Size", width: 60 },
+      ])
+      .data([
+        { id: "z", cells: ["Zulu", "1"] },
+        { id: "a", cells: ["Alpha", "2"] },
+      ])
+      .persist("t.files");
+  const first = host();
+  const table = make();
+  table.mount(first.renderer, "root", first.environment);
+  values.set("yore-table.t.files", JSON.stringify({ sorting: [{ id: "name", desc: false }] }));
+  const second = host();
+  const restored = make();
+  second.environment.mount(restored);
+  const rowTexts = (t: DataTable) => {
+    const out: string[] = [];
+    const visit = (n: WidgetNode) => {
+      const text = n.state.content.text;
+      if (text === "Alpha" || text === "Zulu") out.push(text);
+      n.childNodes.forEach(visit);
+    };
+    visit(t);
+    return out;
+  };
+  expect(rowTexts(restored)).toEqual(["Alpha", "Zulu"]);
+  expect(rowTexts(table)).toEqual(["Zulu", "Alpha"]);
+  first.environment.dispose();
+  second.environment.dispose();
 });

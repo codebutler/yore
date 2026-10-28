@@ -13,6 +13,7 @@
 // item content is a second admitted subtree in the frame; other frame chrome
 // stays on main.
 
+import type { UiHostServices } from "./host-services.ts";
 import type {
   RenderCommand,
   RenderPatch,
@@ -125,6 +126,10 @@ export interface RemoteRootOptions {
   readonly measure: (
     command: Extract<RenderCommand, { type: "measure" | "measure-layout" }>,
   ) => RenderResult;
+  /** What the worker's host supplies its widgets (widget state over the
+   *  worker's mirrored storage); a remote root has no UI environment to
+   *  carry them. Absent: none. */
+  readonly hostServices?: UiHostServices;
 }
 
 const stopsPropagation = (response: WidgetEventResponse): boolean =>
@@ -148,6 +153,7 @@ function stronger(
 
 export class RemoteRoot implements WidgetRoot {
   readonly environment = undefined;
+  readonly hostServices: UiHostServices | undefined;
   readonly renderer = Object.freeze({});
   readonly window: WindowRef;
   readonly #post: RemotePost;
@@ -187,6 +193,7 @@ export class RemoteRoot implements WidgetRoot {
     this.#post = options.post;
     this.#measure = options.measure;
     this.#mirror = options.mirror;
+    this.hostServices = options.hostServices;
     this.#content = content;
     this.#frame = windowFrameNode(content);
     const markFrameOnly = (node: WidgetNode): void => {
@@ -211,9 +218,10 @@ export class RemoteRoot implements WidgetRoot {
   attach(): void {
     if (this.#detach) throw new Error("remote root is already attached");
     windowSystem(this.#content).enableWorkerToolbar();
-    this.#detach = attachRemoteRoot(this.#frame, this);
     // The mount: main holds the real Window already, so its content is what
-    // crosses, as a children patch of the content root.
+    // crosses, as a children patch of the content root. Queued before the
+    // attach, whose host-service hooks may queue patches for those nodes:
+    // the patch that introduces them must cross first.
     this.queueChildren(this.#content as unknown as WidgetNode);
     this.queue({
       type: "layout",
@@ -240,6 +248,7 @@ export class RemoteRoot implements WidgetRoot {
       id: this.#content.id,
       changes: { ...widgetKernel(this.#content).state.interactions },
     });
+    this.#detach = attachRemoteRoot(this.#frame, this);
     this.#chromeStop = root((dispose) => {
       effect(() => {
         this.#content

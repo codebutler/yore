@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { Image } from "./image.ts";
+import { recordingEnvironment, testFileHost } from "../../test-environment.ts";
 
 test("Image retains source, alternative text, and fit policy", () => {
   const image = new Image("img/clipart/cat.svg", "Cat").fit("contain");
@@ -18,4 +19,55 @@ test("Image binds fit policy without exposing a native image", () => {
 
   fit.set("cover");
   expect(image.snapshot().state.content.imageFit).toBe("cover");
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("Image.file shows the URL its host's files give, once it has a host", async () => {
+  const host = recordingEnvironment(320, true, {
+    host: { files: testFileHost({}, { "/Home/cat.png": "blob:cat", "/Home/dog.png": "blob:dog" }) },
+  });
+  try {
+    const image = new Image().file("/Home/dog.png").file("/Home/cat.png");
+    await settle();
+    expect(image.getSource()).toBeNull(); // detached: nothing to read yet
+    expect(image.getFile()).toBe("/Home/cat.png");
+    image.mount(host.renderer, "root", host.environment);
+    await settle();
+    expect(image.getSource()).toBe("blob:cat");
+    image.file("/Home/dog.png");
+    await settle();
+    expect(image.getSource()).toBe("blob:dog");
+    image.file("/Home/missing.png");
+    await settle();
+    expect(image.getSource()).toBeNull();
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("Image.file shows nothing where the host has no files, or cannot read one", async () => {
+  const none = recordingEnvironment(320, true, { host: {} });
+  const failing = recordingEnvironment(320, true, {
+    host: {
+      files: {
+        fileUrl: () => Promise.reject(new Error("gone")),
+        listFolder: async () => [],
+      },
+    },
+  });
+  try {
+    const a = new Image("img/x.svg");
+    a.mount(none.renderer, "a", none.environment);
+    a.file("/Home/cat.png");
+    const b = new Image("img/x.svg");
+    b.mount(failing.renderer, "b", failing.environment);
+    b.file("/Home/cat.png");
+    await settle();
+    expect(a.getSource()).toBeNull();
+    expect(b.getSource()).toBeNull();
+  } finally {
+    none.environment.dispose();
+    failing.environment.dispose();
+  }
 });

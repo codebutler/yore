@@ -14,31 +14,6 @@ A small icon toggle for a status bar — show or hide a sidebar, mute. A click f
 - `static new(_)` (Wren) — `new(look as StatusToggleLook)`. Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given).
 - `onToggle(_)` → `gui/bars.StatusToggle.onToggle` — `onToggle(fn as Fn(StatusToggleToggleEvent))`. Runs when a click flips the toggle, with its new state.
 
-## NavGroup (class is Widget, import "gui/bars")
-
-The back/forward (and home) cluster of a browsing toolbar. Its buttons report `onBack`, `onForward` and `onHome`; `backEnabled` and `forwardEnabled` grey them out when there is nowhere to go.
-
-- `static new()` (Wren) — `new()`. Makes the cluster.
-- `static new(_)` (Wren) — `new(opts as NavGroupOptions)`. Makes the cluster.
-- `backBtn` → `gui/bars.NavGroup.backBtn` — `backBtn as Button (read-only)`. The Back button.
-- `forwardBtn` → `gui/bars.NavGroup.forwardBtn` — `forwardBtn as Button (read-only)`. The Forward button.
-- `homeBtn` → `gui/bars.NavGroup.homeBtn` — `homeBtn as Button or Null (read-only)`. The Home button, or null.
-- `backEnabled` (Wren) — `backEnabled as Bool`. Enables or greys out Back.
-- `backEnabled=(_)` (Wren) — `backEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Enables or greys out Back.
-- `forwardEnabled` (Wren) — `forwardEnabled as Bool`. Enables or greys out Forward.
-- `forwardEnabled=(_)` (Wren) — `forwardEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Enables or greys out Forward.
-- `backEnabled()` → `gui/bars.NavGroup.backEnabled` — `backEnabled()`. Enables or greys out Back.
-- `backEnabled(_)` → `gui/bars.NavGroup.backEnabled` — `backEnabled(on as Bool)`. Enables or greys out Back.
-- `isBackEnabled()` → `gui/bars.NavGroup.isBackEnabled` — `isBackEnabled() as Bool`. Whether Back is enabled.
-- `bindBackEnabled(_)` (Wren) — `bindBackEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `backEnabled()` that follows a signal.
-- `forwardEnabled()` → `gui/bars.NavGroup.forwardEnabled` — `forwardEnabled()`. Enables or greys out Forward.
-- `forwardEnabled(_)` → `gui/bars.NavGroup.forwardEnabled` — `forwardEnabled(on as Bool)`. Enables or greys out Forward.
-- `isForwardEnabled()` → `gui/bars.NavGroup.isForwardEnabled` — `isForwardEnabled() as Bool`. Whether Forward is enabled.
-- `bindForwardEnabled(_)` (Wren) — `bindForwardEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `forwardEnabled()` that follows a signal.
-- `onBack(_)` → `gui/bars.NavGroup.onBack` — `onBack(fn as Fn(NavGroupBackEvent))`. Runs when Back is pressed.
-- `onForward(_)` → `gui/bars.NavGroup.onForward` — `onForward(fn as Fn(NavGroupForwardEvent))`. Runs when Forward is pressed.
-- `onHome(_)` → `gui/bars.NavGroup.onHome` — `onHome(fn as Fn(NavGroupHomeEvent))`. Runs when Home is pressed (a cluster made with a Home button).
-
 ## ToolbarSeparator (class is Widget, import "gui/bars")
 
 A thin vertical rule between groups of toolbar buttons. In an overflowed toolbar it becomes a menu separator.
@@ -90,24 +65,6 @@ The strip along the bottom of a window: status text, counts, small toggles. Ever
 What a StatusToggle's Toggle event carries.
 
 - `on` — `on as Bool`. Runs when a click flips the toggle, with its new state.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## NavGroupBackEvent (value, import "gui/bars")
-
-What a NavGroup's Back event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## NavGroupForwardEvent (value, import "gui/bars")
-
-What a NavGroup's Forward event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## NavGroupHomeEvent (value, import "gui/bars")
-
-What a NavGroup's Home event carries.
-
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## SegmentedChangeEvent (value, import "gui/bars")
@@ -458,7 +415,7 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 - `zoom=(_)` (Wren) — `zoom=(value as Num)`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
 - `page` (Wren) — `page as Num`. Scrolls smoothly to a page (0 is the first).
 - `page=(_)` (Wren) — `page=(value as Num)`. Scrolls smoothly to a page (0 is the first).
-- `open(_)` → `gui/content.PdfPages.open` — `open(bytes as Bytes)`. Opens a document: a `.pdf` file's bytes.
+- `open(_)` → `gui/content.PdfPages.open` — `open(bytes as Bytes)`. Opens a document: a `.pdf` file's bytes. A view not on a host yet (an app opens a file while it builds its window) opens it when it joins one.
 - `close()` → `gui/content.PdfPages.close` — `close()`. Closes the document.
 - `hasDocument()` → `gui/content.PdfPages.hasDocument` — `hasDocument() as Bool`. Whether a document is open (from `open` until `close`).
 - `empty(_)` → `gui/content.PdfPages.empty` — `empty(text as String)`. The note shown while it has no document ("" shows none).
@@ -1596,8 +1553,8 @@ A window that loads once, shows (or shows as a dialog) and closes: build its con
 - `load()` → `gui/form.Form.load` — `load()`. Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).
 - `load(_)` → `gui/form.Form.load` — `load(arg as Any)`. Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).
 - `isLoaded()` → `gui/form.Form.isLoaded` — `isLoaded() as Bool`. Whether the form is loaded (its Load has run and it is not closed).
-- `showDialog()` → `gui/form.Form.showDialog` — `showDialog() as Any`. Loads the form with `arg`, shows it as a dialog on the program's window and waits: the answer is what `close(result)` passed — null when the user closed it.
-- `showDialog(_)` → `gui/form.Form.showDialog` — `showDialog(arg as Any) as Any`. Loads the form with `arg`, shows it as a dialog on the program's window and waits: the answer is what `close(result)` passed — null when the user closed it.
+- `showDialog()` → `gui/form.Form.showDialog` — `showDialog() as Any`. Loads the form with `arg`, shows it as a dialog on the program's window and waits: the answer is what `close(result)` passed — null when the user closed it. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.
+- `showDialog(_)` → `gui/form.Form.showDialog` — `showDialog(arg as Any) as Any`. Loads the form with `arg`, shows it as a dialog on the program's window and waits: the answer is what `close(result)` passed — null when the user closed it. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.
 - `hide()` → `gui/form.Form.hide` — `hide()`. Hides the form. It stays loaded: its controls keep their values.
 - `close()` → `gui/form.Form.close` — `close()`. Closes the form: its Unload handlers run, then its window goes. A dialog's showDialog answers `result` (null when none is given).
 - `close(_)` → `gui/form.Form.close` — `close(result as Any)`. Closes the form: its Unload handlers run, then its window goes. A dialog's showDialog answers `result` (null when none is given).
@@ -1710,7 +1667,7 @@ The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists t
 - `value()` → `gui/lists.FileList.value` — `value()`. Selects the file with that name (null: none; a name not listed selects none).
 - `value(_)` → `gui/lists.FileList.value` — `value(name as String)`. Selects the file with that name (null: none; a name not listed selects none).
 - `getValue()` → `gui/lists.FileList.getValue` — `getValue() as String or Null`. The selected file's name, or null.
-- `reload()` → `gui/lists.FileList.reload` — `reload()`. Reads the folder again (files added or removed since show up).
+- `reload()` → `gui/lists.FileList.reload` — `reload()`. Reads the folder again (files added or removed since show up). A list not on a host yet reads it when it joins one; a host with no files lists nothing.
 - `onChange(_)` → `gui/lists.FileList.onChange` — `onChange(fn as Fn(FileListChangeEvent))`. The user picked a file: its name (null when the pick cleared it).
 - `onItemDoubleClick(_)` → `gui/lists.FileList.onItemDoubleClick` — `onItemDoubleClick(fn as Fn(FileListItemDoubleClickEvent))`. The user double-clicked a file: its name.
 - `onLoad(_)` → `gui/lists.FileList.onLoad` — `onLoad(fn as Fn(FileListLoadEvent))`. The folder was read: the names of the files now listed.
@@ -2448,8 +2405,8 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a
 - `static new(_,_)` (Wren) — `new(source as String, alt as String)`. Makes an image from an address, with the text that describes it.
 - `source` (Wren) — `source as String or Null`. Sets the picture's address (null: none).
 - `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Sets the picture's address (null: none).
-- `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none).
-- `file=(_)` (Wren) — `file=(value as String or Null)`. Shows a picture file (a `/Home/…` path; null: none).
+- `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
+- `file=(_)` (Wren) — `file=(value as String or Null)`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
 - `lazy` (Wren) — `lazy as Bool`. Loads the picture only once it is near the view (or, given false, at once).
 - `lazy=(_)` (Wren) — `lazy=(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
 - `fit` (Wren) — `fit as "contain" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
@@ -2457,8 +2414,8 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a
 - `source()` → `gui/pictures.Image.source` — `source()`. Sets the picture's address (null: none).
 - `source(_)` → `gui/pictures.Image.source` — `source(value as String)`. Sets the picture's address (null: none).
 - `getSource()` → `gui/pictures.Image.getSource` — `getSource() as String or Null`. The picture's address (null: none).
-- `file()` → `gui/pictures.Image.file` — `file()`. Shows a picture file (a `/Home/…` path; null: none).
-- `file(_)` → `gui/pictures.Image.file` — `file(path as String)`. Shows a picture file (a `/Home/…` path; null: none).
+- `file()` → `gui/pictures.Image.file` — `file()`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
+- `file(_)` → `gui/pictures.Image.file` — `file(path as String)`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
 - `getFile()` → `gui/pictures.Image.getFile` — `getFile() as String or Null`. The picture file shown, or null.
 - `lazy()` → `gui/pictures.Image.lazy` — `lazy()`. Loads the picture only once it is near the view (or, given false, at once).
 - `lazy(_)` → `gui/pictures.Image.lazy` — `lazy(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
@@ -2973,7 +2930,7 @@ A widget an app offers for its window's toolbar beside its commands: a search fi
 The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
 
 - `static prefersReducedMotion()` → `gui/toolkit.Toolkit.prefersReducedMotion` — `prefersReducedMotion() as Bool`. Whether the user asked for less motion: animate nothing that only decorates. (It reads the selected host's preference; GUI code never selects a browser adapter.)
-- `static recentColors()` → `gui/toolkit.Toolkit.recentColors` — `recentColors() as List(of Color)`. The most recently committed custom colours, newest first. Theme colours are never recents — the Theme row already offers every one.
+- `static recentColors()` → `gui/toolkit.Toolkit.recentColors` — `recentColors() as List(of Color)`. The most recently committed custom colours, newest first, as the colour pickers of this UI environment keep them. Theme colours are never recents — the Theme row already offers every one.
 - `static resolveColorHex(_)` → `gui/toolkit.Toolkit.resolveColorHex` — `resolveColorHex(color as Color) as String`. The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.
 - `static openListbox(_)` → `gui/toolkit.Toolkit.openListbox` — `openListbox(options as ListboxOptions) as Listbox`. Opens a listbox on the desktop's floating layer, above its anchor by default, at most 60% of the screen tall.
 - `static openQuickOpen(_)` → `gui/toolkit.Toolkit.openQuickOpen` — `openQuickOpen(options as QuickOpenOptions) as QuickOpen`. Opens a quick-open palette on the desktop's floating layer.
@@ -3853,7 +3810,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `addPaletteSearch(_)` → `gui/toolkit.Window.addPaletteSearch` — `addPaletteSearch(search as PaletteSearch)`. Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. A search whose prefix is empty takes every plain query, and the commands are typed after `>`. Searches added while a view is built leave with that view's content generation.
 - `openCommandPalette()` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette()`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
 - `openCommandPalette(_)` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette(options as CommandPaletteOpenOptions)`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
-- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
+- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it). It is put up by the window host of `environment` (the program's, supplied for it), else of the environment `owner` is shown in; with neither there is no window host, and showing it throws.
 - `isShowing()` → `gui/toolkit.Window.isShowing` — `isShowing() as Bool`. Whether the window is showing on the desktop. Read in a computed or an effect, it is followed: the computed runs again when the window shows or hides.
 - `isSuspended()` → `gui/toolkit.Window.isSuspended` — `isSuspended() as Bool`. Whether nobody can see the window: minimized, on another virtual desktop, hidden, or not shown yet. The toolkit's version of xdg-toplevel's `suspended` state, for work the DISPLAY does not already pace — a simulation tick, a poll, a self-paced render worker. A display-paced worker surface needs nothing here: its frame callbacks simply stop (`Canvas.onWorkerFrameDue`). Followed like `isShowing`.
 - `name()` → `gui/toolkit.Window.name` — `name() as String`. The window's name: unique among the program's windows, and what it is found by.
@@ -4073,8 +4030,8 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `bindShowB(_)` (Wren) — `bindShowB(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `showB()` that follows a signal.
 - `position(_)` → `gui/toolkit.SplitView.position` — `position(value as Num)`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
 - `getPosition()` → `gui/toolkit.SplitView.getPosition` — `getPosition() as Num or Null`. Where the divider is (see `position`); null until it is placed or dragged.
-- `storedShown(_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b") as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
-- `storedShown(_,_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
+- `storedShown(_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b") as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text). What is remembered belongs to where the split is shown, so it is null until the split is; with `persistShown` the split shows the remembered panes itself when it is.
+- `storedShown(_,_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text). What is remembered belongs to where the split is shown, so it is null until the split is; with `persistShown` the split shows the remembered panes itself when it is.
 
 ## Length (value, import "gui/toolkit")
 
@@ -5038,7 +4995,7 @@ Document tabs in a grid of groups that split side by side or stacked, as in an e
 - `value()` → `gui/tools.DocumentLayout.value` — `value() as DocumentLayoutValue`. Where every tab sits now: the groups and the focused one.
 - `groups()` → `gui/tools.DocumentLayout.groups` — `groups() as List(of DocumentLayoutGroup)`. The groups, depth-first, as menus and commands name them. Read inside a computed or effect, it follows the arrangement.
 - `focusedTabs()` → `gui/tools.DocumentLayout.focusedTabs` — `focusedTabs() as List(of String)`. The focused group's tabs, in strip order (Ctrl+Tab cycles these).
-- `restoredTabs()` → `gui/tools.DocumentLayout.restoredTabs` — `restoredTabs() as List(of String)`. Every tab the stored arrangement holds (this window's, then its editor windows'); empty when nothing is stored. The app reopens the ones that still exist, then calls `restore()`.
+- `restoredTabs()` → `gui/tools.DocumentLayout.restoredTabs` — `restoredTabs() as List(of String)`. Every tab the stored arrangement holds (this window's, then its editor windows'); empty when nothing is stored. What is stored is read where the layout is shown, so ask once it is in its window. The app reopens the ones that still exist, then calls `restore()`.
 - `restore()` → `gui/tools.DocumentLayout.restore` — `restore()`. Place the reopened tabs as stored, and reopen the stored editor windows once mounted (an `onTearOff` request each). Resolves when every one of their tabs has left this layout for its window, or after ten seconds; a tab no window took by then lands in this grid.
 - `arrange(_)` → `gui/tools.DocumentLayout.arrange` — `arrange(value as DocumentLayoutValue)`. Place this layout's tabs as `value` arranges them (a restored window).
 - `placeNext(_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.

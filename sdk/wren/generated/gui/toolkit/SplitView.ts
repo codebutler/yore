@@ -99,7 +99,7 @@ export const SplitView = defineClass("SplitView", {
     storedShown: method(
       { pane: t.enum(["a", "b"]), legacyKey: t.optional(t.string) },
       t.optional(t.bool),
-      'Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split\'s own is empty (same "1"/"0" text).',
+      'Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split\'s own is empty (same "1"/"0" text). What is remembered belongs to where the split is shown, so it is null until the split is; with `persistShown` the split shows the remembered panes itself when it is.',
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

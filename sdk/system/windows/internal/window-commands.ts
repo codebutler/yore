@@ -13,7 +13,8 @@ import { Command } from "../../../gui/commands.ts";
 import { Menu, type Window } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { COMMAND_PALETTE_ID } from "../../../gui/internal/palette-model.ts";
-import { toolbarCustomizeHost } from "../../../gui/internal/toolbar-customize-host.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { hostServicesOf } from "../../../gui/internal/host-services.ts";
 import { TOOLBAR_SPACERS } from "../../../gui/internal/toolbar-arrangement.ts";
 import type { DesktopInfo } from "../../desktops.ts";
 
@@ -215,15 +216,18 @@ export function addToolbarCommands(win: Window): Dispose {
       .group(TOOLBAR_COMMAND_GROUP)
       .onRun(() => {
         win.setToolbarHidden(null);
-        const host = toolbarCustomizeHost();
-        if (!host) {
+        // The sheet is the window host's: that of the environment the window
+        // is shown in.
+        const environment = widgetKernel(win).environment;
+        const windows = environment ? hostServicesOf(environment).windows : undefined;
+        if (!windows?.customizeToolbar) {
           console.warn(
-            "[toolbar] Customize Toolbar has no sheet: no Customize Toolbar host is installed (setToolbarCustomizeHost)",
+            "[toolbar] Customize Toolbar has no sheet: the window's host has no Customize Toolbar (WindowHost.customizeToolbar)",
           );
           return;
         }
-        host
-          .open(win)
+        windows
+          .customizeToolbar(win)
           .catch((error) => console.warn("[toolbar] the Customize Toolbar sheet failed", error));
       });
     // Its label follows the window's toolbar; its own root, since the watch

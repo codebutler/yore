@@ -859,10 +859,11 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   Do not invent a mode to have one: Burst has none (its symbol-edit state
   wants the same panels). **Floating tool windows (D2)** are one call,
   `dock.floating()` (Burst's view). `sdk/gui` cannot mount a window, so the
-  window system installs the desktop's float host at load
-  (`sdk/system/windows/toolkit-app.ts`'s `floatDockPanel`, through
-  `sdk/gui/internal/dock-float-host.ts`, as it installs the window presenter).
-  Then a panel dragged out
+  float host is a host service of the environment the layout is mounted in
+  (`dockFloat`, `sdk/gui/internal/host-services.ts`): the desktop's mounts
+  `sdk/system/windows/toolkit-app.ts`'s `floatDockPanel`
+  (`shell/desktop-host-services.ts`), and Float is offered only while the
+  host says it can (`available()`); a sandbox has none. Then a panel dragged out
   past the layout's edge, or floated from its header's right-click menu (Float /
   Auto Hide / Close), moves into a utility tool window
   with the SAME live content re-parented in (the DOM renderer adopts the live
@@ -1040,8 +1041,11 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   raises `onTearOff({ owner, tab, rect, restore? })`: the program opens a
   window whose layout has the same key and moves the tab's record into it
   (list it there, then drop it here), and the live pane follows by the same
-  claim as a drop — even to a layout whose window has not shown yet, which
-  waits for the pane while a mounted layout of its key holds it. Without the handler
+  claim as a drop — even to a layout whose window is shown but not mounted
+  yet (the desktop mounts it asynchronously): show the window, then drop the
+  record. A pane only ever moves inside one UI environment: a layout in
+  another (a test run's sandbox) or not shown anywhere never takes it, and
+  a keyed layout builds its panes once it is mounted. Without the handler
   there is no tear-off. TypeScript apps answer with
   `editorWindowTearOff(spec)` (`sdk/system/windows/toolkit-app.ts`) or their
   own window; a Wren program opens a `Window` of its own the same way, so
@@ -1342,10 +1346,11 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `reload`/`back`/`forward`/`park`/`unpark` and value events; the program
   supplies no engine plumbing — DOOM's arguments and WADs ride `load`'s `doom`
   policy, and Gecko's disc, sockets and prompts are desktop services the shell
-  installs (`shell/engines.ts` registers each engine's session through
-  `sdk/gui/internal/engine-sessions.ts`; Gecko's are `sdk/lib/gecko/
-  controller.ts`). Every engine draws on an ordinary Canvas, so it runs on
-  every renderer — Surf's Gecko mode, Doom, ClassiCube, Tux Racer). The
+  supplies (the surface asks its environment's `sessions` host service —
+  `sdk/gui/internal/host-services.ts` — for its engine; the desktop's are
+  `shell/engines.ts`, Gecko's services `sdk/lib/gecko/controller.ts`).
+  Every engine draws on an ordinary Canvas, so it runs on every renderer —
+  Surf's Gecko mode, Doom, ClassiCube, Tux Racer). The
   engine widgets are Wren's `gui/engines` module.
   **Unification-pass primitives (audit #420):** `ListDetail` (a `SplitView`-based master/detail
   frame — list pane + detail pane, replaces internals' `detailSplit` and
@@ -1479,16 +1484,9 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   tree changes — is private (`sdk/gui/internal/menu-engine.ts`), built on this Surface/
   Popover primitive; `Select`'s dropdown rides it — do NOT hand-roll a
   body-mounted floater or reach into `sdk/gui/internal/widgets/surface.ts` for menu shape from
-  a toolkit widget. `NavGroup` (the back/forward(/home) toolbar cluster — a
-  tool-look `Button` pair/triple with `enabled`-signal-bound disabled state and
-  configurable icon face; `variant: "icon"` for an all-icon-mode toolbar, the
-  default bordered face otherwise; issue #438's P2 item. No first-party app
-  uses it any more: Surf, Omnia and Help now declare Back/Forward/Home as
-  `Command`s in the window's toolbar slot (commands Plan 2/3), which is the
-  pattern for an app window. It stays a public Wren and designer control;
-  whether it has a future is a follow-up decision. Mail/calendar's folder rail
-  is a DIFFERENT shape already served by `Sidebar`, not this widget — don't
-  reach for NavGroup there). **Window:**
+  a toolkit widget. Browsing apps such as Surf, Omnia and Help declare
+  Back/Forward/Home as `Command`s in the window's toolbar slot. Mail and
+  calendar folder rails use `Sidebar`. **Window:**
   `Window` is the semantic application-window root. Its titlebar, controls,
   body, resize affordance, and typed frame commands/events are retained state;
   the DOM renderer privately realizes the native frame. Apps receive and

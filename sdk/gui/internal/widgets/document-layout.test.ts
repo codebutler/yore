@@ -413,6 +413,9 @@ test("a group's tabs never pan or select text under a drag", () => {
 import { recordingEnvironment } from "../../test-environment.ts";
 import { installWindowStack } from "../../../platform/window-stack.ts";
 import { Window } from "./window.ts";
+import { createSandboxEnvironment } from "../sandbox-environment.ts";
+import { attachHostServices } from "../host-services.ts";
+import { windowsOpeningIn } from "../window-presenter.ts";
 import type { DocumentAdoptRequest, DocumentTearOffRequest } from "./document-layout.ts";
 
 interface Side {
@@ -726,10 +729,13 @@ test("a layout not mounted yet (a window still opening) takes the live pane when
     built.push(id);
     fresh.paneContent(id, new Box());
   });
-  expect(built).toEqual([]); // it waits for the pane another layout holds
+  expect(built).toEqual([]); // not mounted: it builds nothing yet
+  // Shown in the same environment, whose host mounts it later (the
+  // recording host keeps the request; the desktop's mounts asynchronously).
+  const win = new Window({ frame: { name: "C" } }).child(fresh);
+  win.show(null, undefined, undefined, undefined, t.env.environment);
   t.a.list.set([doc("y")]);
   expect(fresh.paneFor("x")).toBe(paneX);
-  const win = new Window({ frame: { name: "C" } }).child(fresh);
   t.env.environment.mount(win);
   t.env.scheduler.flush();
   await Promise.resolve();
@@ -739,7 +745,113 @@ test("a layout not mounted yet (a window still opening) takes the live pane when
   t.dispose();
 });
 
-test("an unmounted layout builds a tab no other layout holds right away", () => {
+test("a layout listing a tab another holds claims its live pane when it mounts", async () => {
+  const t = twoWindows();
+  const paneX = t.a.panes.get("x")!;
+  const fresh = new DocumentLayout<Doc>({ key: "k" }).bindTabs(signal([doc("x")]));
+  t.env.environment.mount(new Window({ frame: { name: "C" } }).child(fresh));
+  t.env.scheduler.flush();
+  // The holder released it to the claim.
+  expect(fresh.paneFor("x")).toBe(paneX);
+  t.dispose();
+});
+
+// The hand-over never crosses UI environments (the Tests-panel sandbox
+// review): a layout in another environment, or one not shown anywhere, never
+// receives a pane, and a pane is never handed into another environment.
+function sandboxLayout(ids: string[]) {
+  const list = signal<readonly Doc[]>(ids.map(doc));
+  const built: string[] = [];
+  const layout: DocumentLayout<Doc> = new DocumentLayout<Doc>({ key: "k" }).bindTabs(list);
+  layout.onPaneNeeded((id) => {
+    built.push(id);
+    layout.paneContent(id, new Box());
+  });
+  return { layout, list, built };
+}
+
+test("a layout not shown anywhere never takes a pane another layout lets go", async () => {
+  const t = twoWindows();
+  const paneX = t.a.panes.get("x")!;
+  const trap = sandboxLayout(["x"]);
+  t.a.list.set([doc("y")]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(trap.layout.paneFor("x")).not.toBe(paneX);
+  // Nobody took it: the holder disposed it.
+  expect(paneX.lifecycle).toBe("disposed");
+  expect(paneX.parent).toBeNull();
+  trap.layout.dispose();
+  t.dispose();
+});
+
+test("a layout in another environment never takes this one's pane", async () => {
+  const t = twoWindows();
+  const paneX = t.a.panes.get("x")!;
+  const sandbox = createSandboxEnvironment();
+  const other = sandboxLayout(["x"]);
+  new Window().child(other.layout).show(null, undefined, undefined, undefined, sandbox.environment);
+  sandbox.scheduler.flush();
+  t.a.list.set([doc("y")]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(other.layout.paneFor("x")).not.toBe(paneX);
+  expect(paneX.lifecycle).toBe("disposed");
+  expect(paneX.parent).toBeNull();
+  sandbox.environment.dispose();
+  t.dispose();
+});
+
+test("a pane is never handed into another environment's opening window", async () => {
+  const t = twoWindows();
+  // A sandbox layout holds x.
+  const sandbox = createSandboxEnvironment();
+  const holder = sandboxLayout(["x"]);
+  new Window()
+    .child(holder.layout)
+    .show(null, undefined, undefined, undefined, sandbox.environment);
+  sandbox.scheduler.flush();
+  const paneX = holder.layout.paneFor("x")!;
+  // The desktop opens a window (not mounted yet) whose layout lists x.
+  const fresh = sandboxLayout(["x"]);
+  new Window().child(fresh.layout).show(null, undefined, undefined, undefined, t.env.environment);
+  holder.list.set([]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(fresh.layout.paneFor("x")).not.toBe(paneX);
+  expect(paneX.lifecycle).toBe("disposed");
+  sandbox.environment.dispose();
+  t.dispose();
+});
+
+test("a released pane is never given to a layout whose window failed to mount", async () => {
+  // An environment whose window host never mounts what it is shown: its
+  // answer settles (the desktop logs the failure) with nothing mounted.
+  const host = recordingEnvironment(320, true, { host: null });
+  let settle!: () => void;
+  attachHostServices(host.environment, {
+    windows: { present: () => new Promise<void>((resolve) => (settle = resolve)) },
+  });
+  const holder = sandboxLayout(["x"]);
+  host.environment.mount(new Window().child(holder.layout));
+  host.scheduler.flush();
+  const paneX = holder.layout.paneFor("x")!;
+  const fresh = sandboxLayout(["x"]);
+  new Window().child(fresh.layout).show(null, undefined, undefined, undefined, host.environment);
+  expect(windowsOpeningIn(host.environment)).toHaveLength(1);
+  settle();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(windowsOpeningIn(host.environment)).toEqual([]);
+  holder.list.set([]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(fresh.layout.paneFor("x")).not.toBe(paneX);
+  expect(paneX.lifecycle).toBe("disposed");
+  host.environment.dispose();
+});
+
+test("an unmounted layout builds a tab no other layout holds once it is mounted", () => {
   const t = twoWindows();
   const built: string[] = [];
   const fresh: DocumentLayout<Doc> = new DocumentLayout<Doc>({ key: "k" }).bindTabs(
@@ -749,6 +861,9 @@ test("an unmounted layout builds a tab no other layout holds right away", () => 
     built.push(id);
     fresh.paneContent(id, new Box());
   });
+  expect(built).toEqual([]);
+  t.env.environment.mount(new Window({ frame: { name: "C" } }).child(fresh));
+  t.env.scheduler.flush();
   expect(built).toEqual(["new"]);
   t.dispose();
 });

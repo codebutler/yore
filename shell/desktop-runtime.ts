@@ -3,7 +3,8 @@ import { shellViewport } from "../sdk/platform/viewport.ts";
 import { installWindowStack } from "../sdk/platform/window-stack.ts";
 import { frontmostAt, stackedWindow } from "../sdk/system/windows/internal/window-stack-query.ts";
 import { bindWindowMounts } from "../sdk/system/windows/mount.ts";
-import { setWindowPresenter } from "../sdk/gui/internal/window-presenter.ts";
+import { attachHostServices } from "../sdk/gui/internal/host-services.ts";
+import { desktopHostServices } from "./desktop-host-services.ts";
 import { bindAppRuntime } from "../sdk/system/apps.ts";
 // The desktop entry point chooses its renderer before launching any UI.
 // Library imports cannot install or replace the desktop's environment.
@@ -78,6 +79,9 @@ export const PLAIN_DESKTOP_PRESENTATION: DesktopPresentation = Object.freeze({
 });
 
 export interface DesktopRuntimeOptions {
+  /** The desktop's UI environment. The runtime attaches the desktop's host
+   *  services to it (shell/desktop-host-services.ts) unless the host already
+   *  attached its own. */
   readonly environment: UiEnvironment;
   readonly vfs: AppVfs;
   readonly scrollY?: () => number;
@@ -91,6 +95,11 @@ export interface DesktopRuntimeOptions {
  * This owner releases its bindings after applications finish shutting down;
  * it does not dispose host-owned storage or the rendering environment. */
 export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
+  // Before anything mounts into the environment (a late attach throws). A
+  // host that attached its own services (a test's sandbox) keeps them; the
+  // set outlives a failed construction, so a retry finds it attached.
+  if (!options.environment.hasHostServices)
+    attachHostServices(options.environment, desktopHostServices());
   const cleanup: Array<() => void | Promise<void>> = [];
   // Runtime/window owners are unshifted ahead of these process-wide services.
   // Finish already accepted imports while the host's VFS binding is still live.
@@ -223,38 +232,6 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     cleanup.splice(1, 0, unbindAppRuntime);
     const unbindMounts = bindWindowMounts(windowMounts);
     cleanup.splice(2, 0, unbindMounts);
-    const unsetPresenter = setWindowPresenter({
-      present(win, { owner, program, title, bodySize, position, sheet, center, closeRequest }) {
-        const app = owner?.app() ?? program?.app ?? "system";
-        void windowMounts
-          .mountExistingWindow(
-            win,
-            {
-              app,
-              title: win.name(),
-              label: title,
-              ...(bodySize
-                ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
-                : { width: 600, height: 420 }),
-              ...(sheet && owner ? { sheet: owner } : {}),
-              ...(center ? { center: true } : {}),
-              ...(closeRequest ? { onClose: () => closeRequest() } : {}),
-            },
-            runtime.captureProcessScope(app),
-          )
-          .then(
-            () => {
-              // Its frame was made before it knew its title (and the title
-              // may have changed while it was being mounted).
-              win.title(win.getTitle());
-              if (position) win.setGeometry(position);
-            },
-            (error: unknown) =>
-              console.warn("[mountWindow] a window built in code failed to show:", error),
-          );
-      },
-    });
-    cleanup.splice(2, 0, unsetPresenter);
     cleanup.splice(2, 0, registerDesktopAppProviders());
 
     const shellStops: Array<() => void | Promise<void>> = [];

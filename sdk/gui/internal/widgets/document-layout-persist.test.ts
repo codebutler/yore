@@ -1,8 +1,12 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
-import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { installDesktopArea } from "../../../platform/desktop-area.ts";
-import { recordingWindowEnvironment } from "../../test-environment.ts";
+import {
+  recordingEnvironment,
+  recordingWindowEnvironment,
+  recordingWindowHost,
+} from "../../test-environment.ts";
+import { memoryWidgetState } from "../host-services.ts";
 import {
   activateTab,
   documentLayout,
@@ -32,12 +36,9 @@ function shape(node: DocTree): unknown {
 
 const STORE = "yore-doc-layout.p";
 let values: Map<string, string>;
-let releaseStorage = () => {};
 beforeEach(() => {
   values = new Map();
-  releaseStorage = bindTestStorage(values);
 });
-afterEach(() => releaseStorage());
 
 const stored = () => parseStoredLayout(values.get(STORE));
 const store = (value: StoredDocumentLayout) => values.set(STORE, serializeStoredLayout(value));
@@ -45,8 +46,11 @@ const settle = async () => {
   for (let i = 0; i < 4; i++) await Promise.resolve();
 };
 
+/** Every environment a test makes keeps its widget state in `values`. */
 function harness() {
-  const env = recordingWindowEnvironment(1600, 1000);
+  const env = recordingWindowEnvironment(1600, 1000, {
+    host: { windows: recordingWindowHost().host, widgetState: memoryWidgetState(values) },
+  });
   const opened: DocumentTearOffRequest[] = [];
   const mount = (
     name: string,
@@ -293,4 +297,29 @@ test("a restore that never mounts settles when the layout is disposed, building 
   ]);
   expect(outcome).toBe("resolved");
   expect(built.length).toBe(before);
+});
+
+test("what is stored is read where the layout is shown: nothing before that", async () => {
+  store({ version: 1, main: documentLayout(["x", "y"]), windows: [] });
+  const layout = new DocumentLayout<Doc>({ key: "k", persistKey: "p" }).bindTabs(
+    signal<readonly Doc[]>([doc("x"), doc("y")]),
+  );
+  layout.onPaneNeeded((id) => layout.paneContent(id, new Box()));
+  expect(layout.restoredTabs()).toEqual([]);
+  const h = harness();
+  h.env.environment.mount(new Window({ frame: { name: "A" } }).child(layout));
+  expect(layout.restoredTabs()).toEqual(["x", "y"]);
+});
+
+test("a layout with no store keeps nothing and does not throw", async () => {
+  const bare = recordingEnvironment(1600, true, { host: null });
+  const list = signal<readonly Doc[]>([doc("x"), doc("y")]);
+  const layout = new DocumentLayout<Doc>({ key: "k", persistKey: "p" }).bindTabs(list);
+  layout.onPaneNeeded((id) => layout.paneContent(id, new Box()));
+  bare.environment.mount(new Window({ frame: { name: "A" } }).child(layout));
+  expect(layout.restoredTabs()).toEqual([]);
+  layout.splitTab("y", "right");
+  await settle();
+  expect(values.size).toBe(0);
+  bare.environment.dispose();
 });

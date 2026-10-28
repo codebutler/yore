@@ -61,9 +61,12 @@ export const FileList = defineClass("FileList", {
       { fluent: true, nowait: true },
     ),
     getValue: method({}, t.optional(t.string), "The selected file's name, or null."),
-    reload: method({}, t.void, "Reads the folder again (files added or removed since show up).", {
-      fluent: true,
-    }),
+    reload: method(
+      {},
+      t.void,
+      "Reads the folder again (files added or removed since show up). A list not on a host yet reads it when it joins one; a host with no files lists nothing.",
+      { fluent: true },
+    ),
   },
   events: {
     Change: event(

@@ -1,6 +1,6 @@
 // FileList / FolderList rows — pure, bun-tested: path arithmetic, pattern
 // matching, and the rows each list shows. The folders themselves come
-// through the FileSource seam (file-source.ts).
+// through the files of the list's host (host-services.ts, `FileHost`).
 
 /** A VFS listing entry, as far as these lists care. */
 export interface FileEntry {

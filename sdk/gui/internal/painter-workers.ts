@@ -1,7 +1,6 @@
 // Who starts a painter worker (`Canvas.painterWorker(url)`). sdk/gui cannot
 // start a worker itself, so the shell installs the spawner at boot
-// (sdk/platform/drawing/painter-worker-host.ts), the way the window system
-// installs the window presenter.
+// (sdk/platform/drawing/painter-worker-host.ts).
 
 import type { PainterWorkerHost } from "../../platform/drawing/thread.ts";
 

@@ -16,6 +16,11 @@ export function desktopWindowSystem(): DesktopWindowSystem {
   return selected;
 }
 
+/** Whether the desktop's window system is up (bound and not disposed). */
+export function hasDesktopWindowSystem(): boolean {
+  return !!selected && !selected.disposed;
+}
+
 /** Accepted modal and sheet lifetimes, independent of either renderer's chrome. */
 export function hasOpenTransientWindow(): boolean {
   if (!selected || selected.disposed) return false;

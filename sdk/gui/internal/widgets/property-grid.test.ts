@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
-import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
+import { memoryWidgetState } from "../host-services.ts";
 import { Box } from "./box.ts";
 import { ColorPicker } from "./color-picker.ts";
 import { Input } from "./input.ts";
@@ -727,30 +727,47 @@ test("values that differ from their defaults are bold; without defaults nothing 
 
 test("the column divider drags the name width on every row and persists it", () => {
   const store = new Map<string, string>();
-  const releaseStorage = bindTestStorage(store);
-  try {
-    const renderer = new RecordingRenderer();
-    const grid = new PropertyGrid({ persistKey: "test.grid" }).sections([fillSection()]);
-    const mounted = grid.mount(renderer, "root");
-    expect(grid.nameWidth()).toBe(110);
-    const handle = walk(row(grid, "Angle")!).find((n) => n.state.interactions.drag)!;
-    drag(renderer, handle.id, "start", 0);
-    drag(renderer, handle.id, "move", 30);
-    expect(grid.nameWidth()).toBe(140);
-    expect(row(grid, "Type")!.childNodes[0]!.state.layout.width).toEqual({
-      unit: "px",
-      value: 140,
-    });
-    drag(renderer, handle.id, "end", 30);
-    expect(store.get("yore-splitter.test.grid.columns")).toBe("140");
-    mounted.dispose();
+  const host = () =>
+    recordingEnvironment(320, true, { host: { widgetState: memoryWidgetState(store) } });
+  const first = host();
+  const renderer = first.renderer;
+  const grid = new PropertyGrid({ persistKey: "test.grid" }).sections([fillSection()]);
+  const mounted = grid.mount(renderer, "root", first.environment);
+  expect(grid.nameWidth()).toBe(110);
+  const handle = walk(row(grid, "Angle")!).find((n) => n.state.interactions.drag)!;
+  drag(renderer, handle.id, "start", 0);
+  drag(renderer, handle.id, "move", 30);
+  expect(grid.nameWidth()).toBe(140);
+  expect(row(grid, "Type")!.childNodes[0]!.state.layout.width).toEqual({
+    unit: "px",
+    value: 140,
+  });
+  drag(renderer, handle.id, "end", 30);
+  expect([...store]).toEqual([["yore-splitter.test.grid.columns", "140"]]);
+  mounted.dispose();
 
-    // A second grid under the same key starts at the stored width.
-    expect(new PropertyGrid({ persistKey: "test.grid" }).nameWidth()).toBe(140);
-    expect(new PropertyGrid().setNameWidth(5).nameWidth()).toBe(40);
-  } finally {
-    releaseStorage();
-  }
+  // A second grid under the same key starts at the stored width where it is
+  // shown (an environment sharing the store), and not before.
+  const second = new PropertyGrid({ persistKey: "test.grid" });
+  expect(second.nameWidth()).toBe(110);
+  const again = host();
+  second.mount(again.renderer, "root", again.environment);
+  expect(second.nameWidth()).toBe(140);
+  expect(new PropertyGrid().setNameWidth(5).nameWidth()).toBe(40);
+  first.environment.dispose();
+  again.environment.dispose();
+});
+
+test("a grid with no store keeps its width to itself and does not throw", () => {
+  const bare = recordingEnvironment(320, true, { host: null });
+  const grid = new PropertyGrid({ persistKey: "test.bare" }).sections([fillSection()]);
+  grid.mount(bare.renderer, "root", bare.environment);
+  const handle = walk(row(grid, "Angle")!).find((n) => n.state.interactions.drag)!;
+  drag(bare.renderer, handle.id, "start", 0);
+  drag(bare.renderer, handle.id, "move", 30);
+  expect(() => drag(bare.renderer, handle.id, "end", 30)).not.toThrow();
+  expect(grid.nameWidth()).toBe(140);
+  bare.environment.dispose();
 });
 
 test("the description pane follows the selection and hides without descriptions", () => {

@@ -70,6 +70,11 @@ export interface BindContext {
    *  binding LEAVES OUT (a partial stub) throws `<Class>.<member> <reason>`
    *  instead of answering nothing (which the VM reports as bad JSON). */
   readonly refuseOmitted?: (desc: ServiceBinding["desc"]) => string | null;
+  /** Fail closed for single host members: for a member's wire name
+   *  (`<module>.<Class>.<member>`) this answers with a reason, and the member
+   *  throws `<Class>.<member> <reason>` instead of running, in a binding that
+   *  is otherwise bound. Null/absent: it runs. */
+  readonly refuseMember?: (wire: string) => string | null;
   /** The program these bindings serve, when the per-call caller does not
    *  name one. Default: a nameless program whose end() disposes the
    *  bindings. */
@@ -570,6 +575,14 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   /** Set while one binding is bound whose omitted host members are refused. */
   let omitting: { readonly cls: string; readonly reason: string } | null = null;
 
+  /** `BindContext.refuseMember` for one wire (`<module>.<Class>.<member>`). */
+  function memberRefusal(wire: string): { readonly cls: string; readonly reason: string } | null {
+    const reason = ctx.refuseMember?.(wire) ?? null;
+    if (reason === null) return null;
+    const [cls = wire] = wire.split(".").slice(-2);
+    return { cls, reason };
+  }
+
   function register(
     wire: string,
     params: Params,
@@ -578,7 +591,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   ): void {
     if (methods[wire] || binMethods[wire])
       throw new Error(`wren bindings: two bindings claim host method ${wire}.`);
-    const refused = refusing;
+    const refused = refusing ?? memberRefusal(wire);
     const body = refused
       ? () => {
           throw new Error(

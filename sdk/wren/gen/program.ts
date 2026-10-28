@@ -2529,7 +2529,7 @@ export function readProgram(
       problems.push(
         `class ${name}: the name is reserved by the type notation (sdk/wren/typing/model.ts RESERVED_TYPE_NAMES); rename the class with @wren-name.`,
       );
-  // A record's name is global in the notation (`opts as NavGroupOptions`,
+  // A record's name is global in the notation (`opts as MessageBoxOptions`,
   // no import): one name is one shape, and never a class's or a reserved
   // type's.
   // A value class's interface taken as an argument is its record (its

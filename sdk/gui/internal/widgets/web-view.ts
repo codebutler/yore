@@ -12,11 +12,7 @@ import { Box } from "./box.ts";
 import { Canvas } from "./canvas.ts";
 import { EmptyState } from "./empty-state.ts";
 import { Window } from "./window.ts";
-import {
-  webContentSessionFactory,
-  type WebContentPage,
-  type WebContentSession,
-} from "../engine-sessions.ts";
+import type { WebContentPage, WebContentSession } from "../engine-sessions.ts";
 
 /** A message as JSON, or undefined when it carries binary data or `undefined`. */
 function jsonMessage(message: WebViewMessage): JsonValue | undefined {
@@ -145,16 +141,17 @@ export class WebView extends Widget {
       this.#engine.session?.show(page);
       return;
     }
-    // Only a view in a UI environment starts the desktop's engine; a headless
-    // mount (a design-time preview) must not reach the page-global factory.
-    // A later mount into an environment shows the page (afterMount).
-    if (!this.environment) {
+    // Only a view on a host starts its host's web engine; a headless mount (a
+    // design-time preview) has none. A later mount on a host shows the page
+    // (afterMount).
+    const services = this.hostServices;
+    if (!services) {
       this.#showOverlay("This view needs a desktop to show a page.");
       return;
     }
-    const factory = webContentSessionFactory();
+    const factory = services.sessions?.webContent() ?? null;
     if (!factory) {
-      console.error("[web-view] no web engine is registered for this renderer");
+      console.error("[web-view] this host offers no web engine for this renderer");
       this.#showOverlay("This desktop has no web engine.");
       return;
     }

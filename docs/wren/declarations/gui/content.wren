@@ -1061,7 +1061,8 @@ class PdfPages is Widget {
   // Scrolls smoothly to a page (0 is the first).
   page=(value as Num)
 
-  // Opens a document: a `.pdf` file's bytes.
+  // Opens a document: a `.pdf` file's bytes. A view not on a host yet (an app
+  // opens a file while it builds its window) opens it when it joins one.
   open(bytes as Bytes) as PdfPages
 
   // Closes the document.

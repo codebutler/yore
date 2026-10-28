@@ -333,6 +333,9 @@ export type VMProgram = {
   readonly path?: () => string;
 };
 
+/** How far `VMHosts.refuseUnfaked` fails closed (stdlib.ts has the rules). */
+export type RefuseUnfaked = "all" | "desktop";
+
 export type VMHosts = {
   readonly bindings: readonly ServiceBinding[];
   readonly callbacks?: BindContext["callbacks"];
@@ -344,12 +347,15 @@ export type VMHosts = {
    *  signal that ends what the call starts (a Wrench run's dispatching
    *  form). What it leaves out defaults: no window, the VM's lifetime. */
   readonly caller?: BindContext["caller"];
-  /** Fail closed (stdlib.ts `refusedUnfaked`): every generated binding that
-   *  no `bindings` entry replaces answers each member with an error instead
-   *  of reaching the real service, window or printer, except `std/` and a
-   *  short allowlist of what a form's boot needs. A sandbox (the design-time
-   *  preview) sets it so only what its fakes cover runs. */
-  readonly refuseUnfaked?: boolean;
+  /** Fail closed (stdlib.ts `refusedUnfaked`): a generated binding that no
+   *  `bindings` entry replaces answers each member with an error instead of
+   *  reaching the real service, window or printer, and so does a member a
+   *  replacing fake still shares with the real implementation (bar a vetted
+   *  pure helper). `"all"` (the design-time preview) refuses everything but
+   *  `std/`; `"desktop"` (a test run) refuses `system/` and `net/` (its `gui/`
+   *  widgets act on the run's own UI environment, given as the caller's).
+   *  Absent: no sandbox. */
+  readonly refuseUnfaked?: RefuseUnfaked;
   /** The VM's host bindings, once made: an embedder that hands the VM
    *  objects it did not ask for (Wrench's controls) interns them here. */
   readonly onBindings?: (bindings: HostBindings) => void;

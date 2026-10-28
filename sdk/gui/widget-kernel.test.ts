@@ -19,6 +19,8 @@ import {
 import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
+import { effect, signal } from "../std/signal.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { bindStorageHost } from "../platform/storage-host.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { CodeEditor } from "./internal/widgets/code-editor.ts";
@@ -3879,5 +3881,329 @@ describe("content generations", () => {
     root.append(new WidgetNode("box"));
     root.dispose();
     expect(() => dispose()).not.toThrow();
+  });
+});
+
+describe("whenHostServices", () => {
+  test("runs at once for a widget already mounted in an environment", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const seen: unknown[] = [];
+    widgetKernel(root).whenHostServices((env) => seen.push(env));
+    expect(seen).toEqual([environment.hostServices]);
+    environment.dispose();
+  });
+
+  test("a root mount runs it before the first snapshot, with the environment's services", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    const child = new WidgetNode("box");
+    root.append(child);
+    const seen: unknown[] = [];
+    child.whenHostServices((env) => {
+      seen.push(env);
+      child.semantics({ label: "restored" });
+    });
+    expect(seen).toEqual([]);
+    root.mount(renderer, "root", environment);
+    expect(seen).toEqual([environment.hostServices]);
+    // The state the hook set is in the renderer's first picture, not a later patch.
+    expect(renderer.mounts[0].root.children[0].state.semantics.label).toBe("restored");
+    environment.dispose();
+  });
+
+  test("a widget inserted into a mounted tree runs it before its subtree is drawn", () => {
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const outer = new WidgetNode("box");
+    const inner = new WidgetNode("box");
+    outer.append(inner);
+    let runs = 0;
+    inner.whenHostServices((env) => {
+      runs++;
+      expect(env).toBe(environment.hostServices);
+      inner.semantics({ label: "restored" });
+    });
+    root.append(outer);
+    expect(runs).toBe(1);
+    scheduler.flush();
+    const children = renderer.batches
+      .flat()
+      .find((patch) => patch.type === "children" && patch.id === root.id);
+    expect(
+      children?.type === "children" ? children.children[0].children[0].state.semantics.label : null,
+    ).toBe("restored");
+    environment.dispose();
+  });
+
+  test("never runs for a tree mounted without an environment", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const child = new WidgetNode("box");
+    root.append(child);
+    let runs = 0;
+    child.whenHostServices(() => runs++);
+    root.mount(renderer, "root");
+    root.append(new WidgetNode("box"));
+    expect(runs).toBe(0);
+  });
+
+  test("runs once, even when the widget moves to another environment", () => {
+    const first = recordingEnvironment();
+    const second = recordingEnvironment();
+    const a = new WidgetNode("column");
+    const b = new WidgetNode("column");
+    a.mount(first.renderer, "a", first.environment);
+    b.mount(second.renderer, "b", second.environment);
+    const child = new WidgetNode("box");
+    const seen: unknown[] = [];
+    child.whenHostServices((env) => seen.push(env));
+    a.append(child);
+    b.append(child);
+    expect(seen).toEqual([first.environment.hostServices]);
+    first.environment.dispose();
+    second.environment.dispose();
+  });
+
+  test("a disposed widget never runs it", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    const child = new WidgetNode("box");
+    let runs = 0;
+    child.whenHostServices(() => runs++);
+    child.dispose();
+    root.append(new WidgetNode("box"));
+    root.mount(renderer, "root", environment);
+    expect(runs).toBe(0);
+    environment.dispose();
+  });
+
+  test("a refused root mount keeps its hooks for the retry", () => {
+    const rejectedHost = recordingEnvironment();
+    const acceptedHost = recordingEnvironment();
+    const editor = new WidgetNode("code-editor");
+    const seen: unknown[] = [];
+    editor.whenHostServices((env) => seen.push(env));
+    expect(() =>
+      editor.mount(new DomainAdmissionRecordingRenderer(), "rejected", rejectedHost.environment),
+    ).toThrow(SkiaCapabilityAdmissionError);
+    expect(seen).toEqual([]);
+    editor.mount(new RecordingRenderer(), "accepted", acceptedHost.environment);
+    expect(seen).toEqual([acceptedHost.environment.hostServices]);
+    rejectedHost.environment.dispose();
+    acceptedHost.environment.dispose();
+  });
+
+  test("during a root mount's hooks, the joining subtree's hostServices answer them", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    const child = new WidgetNode("box");
+    root.append(child);
+    const stranger = new WidgetNode("box");
+    let during: unknown[] = [];
+    let given: unknown = null;
+    child.whenHostServices((services) => {
+      given = services;
+      during = [
+        widgetKernel(root).hostServices,
+        widgetKernel(child).hostServices,
+        widgetKernel(stranger).hostServices,
+      ];
+    });
+    root.mount(renderer, "root", environment);
+    expect(given).toBe(environment.hostServices);
+    expect(during).toEqual([environment.hostServices, environment.hostServices, null]);
+    expect(root.environment).toBe(environment);
+    // Only while the hooks run.
+    expect(widgetKernel(stranger).hostServices).toBeNull();
+    environment.dispose();
+  });
+
+  test("an environment with no host services attached runs it with none", () => {
+    const { environment, renderer } = recordingEnvironment(320, true, { host: null });
+    const root = new WidgetNode("column");
+    const seen: unknown[] = [];
+    root.whenHostServices((services) => seen.push(services));
+    root.mount(renderer, "root", environment);
+    expect(seen).toEqual([{}]);
+    environment.dispose();
+  });
+
+  test("hostServices follows the root the widget is in now", () => {
+    const first = recordingEnvironment();
+    const second = recordingEnvironment();
+    const a = new WidgetNode("column");
+    const b = new WidgetNode("column");
+    a.mount(first.renderer, "a", first.environment);
+    b.mount(second.renderer, "b", second.environment);
+    const child = new WidgetNode("box");
+    expect(widgetKernel(child).hostServices).toBeNull();
+    a.append(child);
+    expect(widgetKernel(child).hostServices).toBe(first.environment.hostServices);
+    b.append(child);
+    expect(widgetKernel(child).hostServices).toBe(second.environment.hostServices);
+    b.remove(child);
+    expect(widgetKernel(child).hostServices).toBeNull();
+    first.environment.dispose();
+    second.environment.dispose();
+  });
+
+  test("a throwing hook is reported; the others run and the insert completes", () => {
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const first = new WidgetNode("box");
+    const second = new WidgetNode("box");
+    first.append(second);
+    const seen: string[] = [];
+    first.whenHostServices(() => {
+      seen.push("first");
+      throw new Error("boom");
+    });
+    first.whenHostServices(() => seen.push("first again"));
+    second.whenHostServices(() => seen.push("second"));
+    const errors: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args);
+    try {
+      root.append(first);
+    } finally {
+      console.error = original;
+    }
+    expect(seen).toEqual(["first", "first again", "second"]);
+    expect(errors.length).toBe(1);
+    expect(String(errors[0][0])).toContain("[gui-host]");
+    expect(first.parent).toBe(root);
+    expect(first.lifecycle).toBe("mounted");
+    expect(second.lifecycle).toBe("mounted");
+    scheduler.flush();
+    const children = renderer.batches
+      .flat()
+      .find((patch) => patch.type === "children" && patch.id === root.id);
+    expect(children?.type === "children" ? children.children.map((c) => c.id) : []).toEqual([
+      first.id,
+    ]);
+    environment.dispose();
+  });
+
+  test("a hook run inside a caller's effect does not subscribe that effect", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const read = signal(0);
+    let builds = 0;
+    const stop = effect(() => {
+      builds++;
+      const child = new WidgetNode("box");
+      child.whenHostServices(() => void read.get());
+      root.append(child);
+    });
+    read.set(1);
+    expect(builds).toBe(1);
+    stop();
+    environment.dispose();
+  });
+
+  /** Replay a recording as a retained scene does (Skia's RetainedScene):
+   *  every patch must target a node the scene already holds, or one an
+   *  earlier children patch in the same batch introduced. */
+  function unknownTargets(renderer: RecordingRenderer): string[] {
+    const known = new Set<number>();
+    const add = (snapshot: RenderSnapshot) => {
+      known.add(snapshot.id);
+      snapshot.children.forEach(add);
+    };
+    for (const mount of renderer.mounts) add(mount.root);
+    const unknown: string[] = [];
+    for (const batch of renderer.batches)
+      for (const patch of batch) {
+        if (patch.type === "dispose") continue;
+        if (!known.has(patch.id)) unknown.push(`${patch.type}:${patch.id}`);
+        if (patch.type === "children") patch.children.forEach(add);
+      }
+    return unknown;
+  }
+
+  test("state a hook sets on an inserted subtree never reaches the scene before the subtree", () => {
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    // One insert, and the batched replaceChildren path.
+    for (const place of [
+      (node: WidgetNode) => root.append(node),
+      (node: WidgetNode) => root.replaceChildren([...root.childNodes, node]),
+    ]) {
+      const outer = new WidgetNode("box");
+      const inner = new WidgetNode("box");
+      outer.append(inner);
+      inner.whenHostServices(() => {
+        inner.layout({ grow: 1 });
+        outer.semantics({ label: "restored" });
+      });
+      place(outer);
+      scheduler.flush();
+      expect(inner.state.layout.grow).toBe(1);
+    }
+    expect(unknownTargets(renderer)).toEqual([]);
+    environment.dispose();
+  });
+
+  test("a hook that inserts more of the subtree keeps every patch after what introduces it", () => {
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const outer = new WidgetNode("box");
+    outer.whenHostServices(() => {
+      const late = new WidgetNode("box");
+      const leaf = new WidgetNode("box");
+      late.append(leaf);
+      leaf.whenHostServices(() => leaf.layout({ grow: 2 }));
+      outer.append(late);
+      late.layout({ grow: 1 });
+    });
+    root.append(outer);
+    scheduler.flush();
+    expect(unknownTargets(renderer)).toEqual([]);
+    environment.dispose();
+  });
+
+  test("a batch of hook-bearing children queues their parent's list once, not per child", () => {
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const children = Array.from({ length: 1000 }, () => {
+      const child = new WidgetNode("box");
+      child.whenHostServices(() => void child.layout({ grow: 1 }));
+      return child;
+    });
+    // Count copies of the parent's child list (a copy per child is quadratic).
+    let copies = 0;
+    const list = root.childNodes as WidgetNode[] & { slice: WidgetNode[]["slice"] };
+    const slice = list.slice;
+    list.slice = function (this: WidgetNode[], ...args: Parameters<typeof slice>) {
+      copies++;
+      return slice.apply(this, args);
+    };
+    root.replaceChildren(children);
+    expect(copies).toBeLessThan(5);
+    scheduler.flush();
+    expect(unknownTargets(renderer)).toEqual([]);
+    expect(children[999]!.state.layout.grow).toBe(1);
+    environment.dispose();
+  });
+
+  test("a hook a hook registers during a root mount still runs", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    const seen: string[] = [];
+    root.whenHostServices(() => {
+      seen.push("outer");
+      root.whenHostServices(() => seen.push("inner"));
+    });
+    root.mount(renderer, "root", environment);
+    expect(seen).toEqual(["outer", "inner"]);
+    environment.dispose();
   });
 });

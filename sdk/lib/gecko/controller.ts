@@ -1,6 +1,6 @@
 // The desktop's Gecko services: the disc, the virtual network, prompts and the
-// context menu a Gecko EngineSurface needs. The shell installs them for every
-// surface at boot (shell/engines.ts); no program supplies
+// context menu a Gecko EngineSurface needs. The desktop's Gecko engine
+// (shell/engines.ts) makes them for each surface it starts; no program supplies
 // them. Only light modules load with the shell: the disc, the network stack
 // and the prompt chrome are imported the first time a surface asks for them.
 

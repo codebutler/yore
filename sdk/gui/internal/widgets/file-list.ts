@@ -1,10 +1,11 @@
 // FileList — the files in a folder that match a pattern, as a list the user
-// picks from. It reads the folder through the FileSource seam, lazily and
-// again on `reload()`; the selection is the list's own and follows the user.
+// picks from. It reads the folder through the files of the host it is shown
+// in (its environment's host services), once it is on one and again on
+// `reload()`; the selection is the list's own and follows the user.
 
 import { signal } from "../../../std/signal.ts";
 import { fileRows, normalizePath } from "../file-rows.ts";
-import { listFolder } from "../file-source.ts";
+import type { FileHost } from "../host-services.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
 import { Widget, foregroundColor } from "./widget.ts";
 
@@ -40,6 +41,7 @@ export class FileList extends Widget {
   #value: string | null = null;
   #generation = 0;
   #loaded = false;
+  #hooked = false;
   #change: ((value: string | null) => void)[] = [];
   #doubleClick: ((value: string) => void)[] = [];
   #load: ((files: string[]) => void)[] = [];
@@ -117,12 +119,28 @@ export class FileList extends Widget {
     return this;
   }
 
-  /** Reads the folder again (files added or removed since show up). */
+  /** Reads the folder again (files added or removed since show up). A list
+   *  not on a host yet reads it when it joins one; a host with no files
+   *  lists nothing. */
   reload(): this {
     const at = ++this.#generation;
+    const services = this.hostServices;
+    if (services) this.#read(services.files, at);
+    else if (!this.#hooked) {
+      this.#hooked = true;
+      this.whenHostServices((joined) => {
+        this.#hooked = false;
+        this.#read(joined.files, this.#generation);
+      });
+    }
+    return this;
+  }
+
+  #read(files: FileHost | undefined, at: number): void {
     const folder = this.#folder;
     const pattern = this.#pattern;
-    void listFolder(folder).then((entries) => {
+    const listed = files ? files.listFolder(folder).catch(() => []) : Promise.resolve([]);
+    void listed.then((entries) => {
       if (at !== this.#generation || this.lifecycle === "disposed") return;
       this.#files = fileRows(entries, pattern);
       this.#loaded = true;
@@ -130,7 +148,6 @@ export class FileList extends Widget {
       this.#show(this.#value);
       for (const fn of this.#load) fn([...this.#files]);
     });
-    return this;
   }
 
   /**

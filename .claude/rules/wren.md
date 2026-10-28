@@ -896,10 +896,12 @@ subscribes to that event and runs again. A block the host fires while the
 script is parked in a host call (`dialog.result()`) no longer waits: the
 call answers early with the due blocks, Wren runs them and waits again
 (`Callbacks_.resume_`, `__wren.resume` in `dispatch.ts`). `Window.new()`
-builds a window in code; `show()` hands it to the presenter the window
-system installs (`sdk/gui/internal/window-presenter.ts` →
-`sdk/system/windows/mount.ts`), as a window of the calling program (its
-`Caller` window's app: Scribe passes its own window).
+builds a window in code; `show()` hands it to the window host of the
+caller's environment (`Caller.environment`; the desktop's is
+`shell/desktop-host-services.ts` → `sdk/system/windows/mount.ts`), as a
+window of the calling program (its `Caller` window's app: Scribe passes its
+own window). With no environment and no shown owner there is no window host,
+and `show()` throws.
 
 **Not generated: `sdk/wren/gen/not-generated.ts`.** G1 generated every
 toolkit widget's whole public API. What the bindings still leave out of a

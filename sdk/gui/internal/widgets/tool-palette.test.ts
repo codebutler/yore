@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
+import { memoryWidgetState } from "../host-services.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { effect, signal } from "../../../std/signal.ts";
 import type { WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
@@ -337,14 +338,17 @@ test("without onLock a double-click is just two picks", () => {
 
 // ── Views (a dock-panel palette) ──────────────────────────────────────────
 
-afterEach(() => releaseStorage());
+/** The widget state the palettes a test mounts keep their view in. */
+let values = new Map<string, string>();
+const hosts: Array<ReturnType<typeof recordingEnvironment>> = [];
 
-let releaseStorage = () => {};
+afterEach(() => {
+  values = new Map();
+  for (const host of hosts.splice(0)) host.environment.dispose();
+});
 
 function memoryStore(initial: Record<string, string> = {}) {
-  const values = new Map(Object.entries(initial));
-  releaseStorage();
-  releaseStorage = bindTestStorage(values);
+  values = new Map(Object.entries(initial));
   return values;
 }
 
@@ -358,12 +362,16 @@ function setupViews() {
     ])
     .value("t0")
     .onPick((tool) => palette.value(tool));
-  const renderer = new RecordingRenderer();
-  palette.mount(renderer, "root");
+  const host = recordingEnvironment(320, true, {
+    host: { widgetState: memoryWidgetState(values) },
+  });
+  hosts.push(host);
+  const renderer = host.renderer;
+  palette.mount(renderer, "root", host.environment);
   // [first grid, rule → second grid] — no toggle row: the view is chosen from
   // the dock panel's ⋯ menu.
-  const host = palette.childNodes[0];
-  const grids = [host.childNodes[0], host.childNodes[1].childNodes[0]];
+  const body = palette.childNodes[0];
+  const grids = [body.childNodes[0], body.childNodes[1].childNodes[0]];
   const cells = grids.flatMap((grid) => [...grid.childNodes]);
   const focused = () =>
     renderer.commands.filter((command) => command.type === "focus").map((command) => command.id);
@@ -466,6 +474,21 @@ test("list view shows full-width rows with names; Up/Down step one row", () => {
   expect(cells[2].state.semantics.pressed).toBe(true);
   expect(cells[0].state.layout.width).toEqual({ unit: "px", value: 32 });
   expect(values.get("yore-tool-palette.test.tools.view")).toBe("icons");
+});
+
+test("a palette with no store shows the initial view and keeps no choice", () => {
+  const bare = recordingEnvironment(320, true, { host: null });
+  hosts.push(bare);
+  const palette = new ToolPalette({ views: { persistKey: "test.tools", initial: "list" } }).groups([
+    { items: [{ id: "a", icon: "pencil", label: "A" }] },
+  ]);
+  palette.mount(bare.renderer, "root", bare.environment);
+  const item = palette
+    .viewMenu()
+    .items()
+    .find((i) => i.getText() === "Icons")!;
+  expect(() => item.click()).not.toThrow();
+  expect(values.size).toBe(0);
 });
 
 test("the stored view wins over the initial one; junk falls back", () => {

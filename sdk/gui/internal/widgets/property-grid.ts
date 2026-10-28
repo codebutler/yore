@@ -49,10 +49,7 @@
 
 import { Style } from "../style.ts";
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
-import {
-  readPersistentValue,
-  writePersistentValue,
-} from "../../../platform/renderer/persistent-storage.ts";
+import { widgetStateIn } from "../host-services.ts";
 import {
   computed,
   effect,
@@ -454,10 +451,17 @@ export class PropertyGrid extends Widget {
   constructor(opts: PropertyGridOptions = {}) {
     super("box");
     this.#persistKey = opts.persistKey;
-    const stored = this.#persistKey
-      ? Number.parseFloat(readPersistentValue(`yore-splitter.${this.#persistKey}.columns`) ?? "")
-      : Number.NaN;
-    this.#nameWidth = signal(Number.isFinite(stored) ? Math.max(NAME_MIN, stored) : NAME_WIDTH);
+    this.#nameWidth = signal(NAME_WIDTH);
+    // The stored width belongs to where the grid is shown.
+    const persistKey = this.#persistKey;
+    if (persistKey)
+      this.whenHostServices((services) => {
+        const raw = widgetStateIn(services, "PropertyGrid")?.read(
+          `yore-splitter.${persistKey}.columns`,
+        );
+        const stored = Number.parseFloat(raw ?? "");
+        if (Number.isFinite(stored)) this.#nameWidth.set(Math.max(NAME_MIN, stored));
+      });
 
     this.#rows = new Box().flexCol().relative().minW(0).background(inputColor()).noSelect();
     this.#body = widgetKernel(
@@ -1041,7 +1045,7 @@ export class PropertyGrid extends Widget {
 
   #persistNameWidth(): void {
     if (!this.#persistKey) return;
-    writePersistentValue(
+    widgetStateIn(this.hostServices, "PropertyGrid")?.write(
       `yore-splitter.${this.#persistKey}.columns`,
       String(this.#nameWidth.get()),
     );

@@ -1,0 +1,31 @@
+sdk/platform/renderer/skia-scroll-metrics-debug.ts
+  s_2058236f399f34::t_d8d657994febfb 1-8,10-21,23-24,26-32,34-37,42-43
+  s_2058236f399f34::t_2924849deb4071 9,22,25,38-41
+  s_2058236f399f34::t_b469579b4e3524 33
+sdk/platform/renderer/skia-renderer.ts
+  s_2058236f399f34::t_287b328adfda15 3430-3431
+  s_2058236f399f34::t_f379d86459ebcf 3423-3428,3432
+  s_2058236f399f34::t_a839bbf7c8a220 3441
+  s_2058236f399f34::t_0d309e5a6e2989 142,3429,3434-3439
+blog/2026-10-28-scrollbars-measured-the-whole-grid.md
+  s_2058236f399f34::t_99c08640a0931d 1-20
+sdk/platform/renderer/skia-threaded-layout.test.ts
+  s_2058236f399f34::t_a51c9696f9fc7e 161-180,186-196
+  s_2058236f399f34::t_b469579b4e3524 181-185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "408e60427ff1a9fc9e8ad8349a2b9e8b8781bc9f",
+  "prompts": {},
+  "sessions": {
+    "s_2058236f399f34": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17ff9-7425-7c90-8a95-5a366ebbd4a7",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

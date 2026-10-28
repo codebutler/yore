@@ -1,0 +1,41 @@
+sdk/gui/internal/widgets/window-title-palette.test.ts
+  s_3f4a22c3ced207::t_6f1590f6f17cdf 70,115,124,126
+sdk/gui/internal/widgets/window-frame-preview.ts
+  s_3f4a22c3ced207::t_a0ba7940e1f401 317-318
+sdk/gui/internal/window-frame/title-chevron.test.ts
+  s_3f4a22c3ced207::t_6f1590f6f17cdf 14,16-18,21-23
+sdk/gui/internal/widgets/window.ts
+  s_3f4a22c3ced207::t_a0ba7940e1f401 725-726
+sdk/gui/internal/window-frame/title-chevron.ts
+  s_3f4a22c3ced207::t_a0ba7940e1f401 11-12,15,24,27
+sdk/gui/internal/widgets/window-frame-preview.test.ts
+  s_3f4a22c3ced207::t_6f1590f6f17cdf 358,369
+  s_3f4a22c3ced207::t_97acc90fa8327e 10
+sdk/gui/internal/window-frame/title.test.ts
+  s_3f4a22c3ced207::t_fa54b4c738d88f 10
+  s_3f4a22c3ced207::t_01a46d5f857050 5-6,14
+sdk/gui/internal/window-frame/application-window.ts
+  s_3f4a22c3ced207::t_a0ba7940e1f401 205,245-246
+  s_3f4a22c3ced207::t_25537837de679f 230-231
+  s_3f4a22c3ced207::t_fa54b4c738d88f 232
+.claude/rules/gui-apps.md
+  s_3f4a22c3ced207::t_a0ba7940e1f401 242
+sdk/gui/internal/window-frame/title.ts
+  s_3f4a22c3ced207::t_7fd2b9d39f03f8 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47c62a7225bcff8031edf8bdfcab107ec40cd322",
+  "prompts": {},
+  "sessions": {
+    "s_3f4a22c3ced207": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18241-1271-7a02-9f33-1db52147a68d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

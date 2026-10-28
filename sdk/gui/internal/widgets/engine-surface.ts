@@ -78,6 +78,8 @@ export class EngineSurface extends Widget {
   #pendingLoad: EngineSurfaceLoad | null = null;
   /** What the session was started with, for a reload after it failed. */
   #lastLoad: EngineSurfaceLoad | null = null;
+  /** A load asked for before the surface was mounted (the latest). */
+  #detachedLoad: EngineSurfaceLoad | null = null;
   /** Whether it has loaded anything. */
   readonly #loaded = signal(false);
   /** "Not running" until the first `load`. */
@@ -237,7 +239,22 @@ export class EngineSurface extends Widget {
    * ```
    */
   load(options: EngineSurfaceLoad): this {
-    if (this.lifecycle !== "mounted") return this;
+    if (this.lifecycle !== "mounted") {
+      // Loaded before it is shown: the latest request runs once it is
+      // mounted — a session on a host, or the "needs a desktop" report on a
+      // root that has none.
+      if (this.lifecycle === "detached") {
+        const first = this.#detachedLoad === null;
+        this.#detachedLoad = options;
+        if (first)
+          this.afterMount(() => {
+            const pending = this.#detachedLoad;
+            this.#detachedLoad = null;
+            if (pending) this.load(pending);
+          });
+      }
+      return this;
+    }
     this.#loaded.set(true);
     if (this.#session) {
       this.#session.load?.(options);

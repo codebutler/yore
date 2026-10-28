@@ -325,6 +325,23 @@ test("a surface mounted with no UI environment never starts a session, and says 
   }
 });
 
+test("a surface loaded while detached, then mounted on a root with no host, says so", async () => {
+  const engine = fakeEngine("test-detached");
+  try {
+    const statuses: string[] = [];
+    const surface = new EngineSurface("test-detached").onStatus((message) =>
+      statuses.push(message),
+    );
+    surface.load({ url: "test://x" });
+    surface.mount(new MeasuringRenderer(), "bare");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(engine.starts).toHaveLength(0);
+    expect(statuses).toEqual(["Error: an engine needs a desktop to run in"]);
+  } finally {
+    engine.stop();
+  }
+});
+
 test("a surface whose host offers no sessions, or not its engine, starts nothing and says so", () => {
   const engine = fakeEngine("test-elsewhere");
   try {

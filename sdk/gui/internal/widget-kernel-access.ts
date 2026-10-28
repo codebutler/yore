@@ -48,8 +48,9 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   /** The host services of the root the widget is in now; null while detached. */
   readonly hostServices: UiHostServices | null;
   /** Run `fn` once with the host services of the first root the widget joins
-   *  that has them (now, if it is in one). */
-  whenHostServices(fn: (services: UiHostServices) => void): void;
+   *  that has them (now, if it is in one); `absent` runs when it joins a root
+   *  that has none. */
+  whenHostServices(fn: (services: UiHostServices) => void, absent?: () => void): void;
   snapshot(): RenderSnapshot;
   layout(changes: Partial<LayoutState>): N;
   sizing(value: WidgetSizing): N;

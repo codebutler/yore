@@ -3,19 +3,6 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
-record NavGroupButton {
-  tooltip as String
-  icon as String or Null
-}
-
-record NavGroupOptions {
-  back as NavGroupButton or Null
-  forward as NavGroupButton or Null
-  home as NavGroupButton or Null
-  variant as "bordered" or "icon" or Null
-  gap as Num or Null
-}
-
 record SegmentedOption {
   value as String
   label as String
@@ -51,71 +38,6 @@ class StatusToggle is Button {
 
   // Runs when a click flips the toggle, with its new state.
   onToggle(fn as Fn(StatusToggleToggleEvent))
-}
-
-// The back/forward (and home) cluster of a browsing toolbar. Its buttons
-// report `onBack`, `onForward` and `onHome`; `backEnabled` and
-// `forwardEnabled` grey them out when there is nowhere to go.
-class NavGroup is Widget {
-  // Makes the cluster.
-  construct new()
-
-  // Makes the cluster.
-  construct new(opts as NavGroupOptions)
-
-  // The Back button.
-  backBtn as Button // read-only
-
-  // The Forward button.
-  forwardBtn as Button // read-only
-
-  // The Home button, or null.
-  homeBtn as Button or Null // read-only
-
-  // Enables or greys out Back.
-  backEnabled as Bool
-
-  // Enables or greys out Back.
-  backEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
-
-  // Enables or greys out Forward.
-  forwardEnabled as Bool
-
-  // Enables or greys out Forward.
-  forwardEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
-
-  // Enables or greys out Back.
-  backEnabled() as NavGroup
-
-  // Enables or greys out Back.
-  backEnabled(on as Bool) as NavGroup
-
-  // Whether Back is enabled.
-  isBackEnabled() as Bool
-
-  // `backEnabled()` that follows a signal.
-  bindBackEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as NavGroup
-
-  // Enables or greys out Forward.
-  forwardEnabled() as NavGroup
-
-  // Enables or greys out Forward.
-  forwardEnabled(on as Bool) as NavGroup
-
-  // Whether Forward is enabled.
-  isForwardEnabled() as Bool
-
-  // `forwardEnabled()` that follows a signal.
-  bindForwardEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as NavGroup
-
-  // Runs when Back is pressed.
-  onBack(fn as Fn(NavGroupBackEvent))
-
-  // Runs when Forward is pressed.
-  onForward(fn as Fn(NavGroupForwardEvent))
-
-  // Runs when Home is pressed (a cluster made with a Home button).
-  onHome(fn as Fn(NavGroupHomeEvent))
 }
 
 // A thin vertical rule between groups of toolbar buttons. In an overflowed
@@ -236,24 +158,6 @@ class StatusToggleToggleEvent(of T as StatusToggle) {
   // Runs when a click flips the toggle, with its new state.
   on as Bool
 
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a NavGroup's Back event carries.
-class NavGroupBackEvent(of T as NavGroup) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a NavGroup's Forward event carries.
-class NavGroupForwardEvent(of T as NavGroup) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a NavGroup's Home event carries.
-class NavGroupHomeEvent(of T as NavGroup) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

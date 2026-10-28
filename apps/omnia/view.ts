@@ -464,8 +464,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     void openEntry(pick);
   }
 
-  // Back, Forward and Home are commands (they replace the NavGroup and the
-  // Alt+arrow handler). The chords are mod+[ / mod+] / mod+shift+h, not
+  // Back, Forward and Home are commands. The chords are mod+[ / mod+] / mod+shift+h, not
   // Alt+←/→/Home: Alt chords pass through text fields, and the search box
   // is an Input where Alt+←/→ move by word on macOS. Same choice as Help,
   // Surf and Filer. Home has no bare-Home chord: Home moves the caret.

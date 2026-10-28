@@ -14,31 +14,6 @@ A small icon toggle for a status bar — show or hide a sidebar, mute. A click f
 - `static new(_)` (Wren) — `new(look as StatusToggleLook)`. Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given).
 - `onToggle(_)` → `gui/bars.StatusToggle.onToggle` — `onToggle(fn as Fn(StatusToggleToggleEvent))`. Runs when a click flips the toggle, with its new state.
 
-## NavGroup (class is Widget, import "gui/bars")
-
-The back/forward (and home) cluster of a browsing toolbar. Its buttons report `onBack`, `onForward` and `onHome`; `backEnabled` and `forwardEnabled` grey them out when there is nowhere to go.
-
-- `static new()` (Wren) — `new()`. Makes the cluster.
-- `static new(_)` (Wren) — `new(opts as NavGroupOptions)`. Makes the cluster.
-- `backBtn` → `gui/bars.NavGroup.backBtn` — `backBtn as Button (read-only)`. The Back button.
-- `forwardBtn` → `gui/bars.NavGroup.forwardBtn` — `forwardBtn as Button (read-only)`. The Forward button.
-- `homeBtn` → `gui/bars.NavGroup.homeBtn` — `homeBtn as Button or Null (read-only)`. The Home button, or null.
-- `backEnabled` (Wren) — `backEnabled as Bool`. Enables or greys out Back.
-- `backEnabled=(_)` (Wren) — `backEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Enables or greys out Back.
-- `forwardEnabled` (Wren) — `forwardEnabled as Bool`. Enables or greys out Forward.
-- `forwardEnabled=(_)` (Wren) — `forwardEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Enables or greys out Forward.
-- `backEnabled()` → `gui/bars.NavGroup.backEnabled` — `backEnabled()`. Enables or greys out Back.
-- `backEnabled(_)` → `gui/bars.NavGroup.backEnabled` — `backEnabled(on as Bool)`. Enables or greys out Back.
-- `isBackEnabled()` → `gui/bars.NavGroup.isBackEnabled` — `isBackEnabled() as Bool`. Whether Back is enabled.
-- `bindBackEnabled(_)` (Wren) — `bindBackEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `backEnabled()` that follows a signal.
-- `forwardEnabled()` → `gui/bars.NavGroup.forwardEnabled` — `forwardEnabled()`. Enables or greys out Forward.
-- `forwardEnabled(_)` → `gui/bars.NavGroup.forwardEnabled` — `forwardEnabled(on as Bool)`. Enables or greys out Forward.
-- `isForwardEnabled()` → `gui/bars.NavGroup.isForwardEnabled` — `isForwardEnabled() as Bool`. Whether Forward is enabled.
-- `bindForwardEnabled(_)` (Wren) — `bindForwardEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `forwardEnabled()` that follows a signal.
-- `onBack(_)` → `gui/bars.NavGroup.onBack` — `onBack(fn as Fn(NavGroupBackEvent))`. Runs when Back is pressed.
-- `onForward(_)` → `gui/bars.NavGroup.onForward` — `onForward(fn as Fn(NavGroupForwardEvent))`. Runs when Forward is pressed.
-- `onHome(_)` → `gui/bars.NavGroup.onHome` — `onHome(fn as Fn(NavGroupHomeEvent))`. Runs when Home is pressed (a cluster made with a Home button).
-
 ## ToolbarSeparator (class is Widget, import "gui/bars")
 
 A thin vertical rule between groups of toolbar buttons. In an overflowed toolbar it becomes a menu separator.
@@ -90,24 +65,6 @@ The strip along the bottom of a window: status text, counts, small toggles. Ever
 What a StatusToggle's Toggle event carries.
 
 - `on` — `on as Bool`. Runs when a click flips the toggle, with its new state.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## NavGroupBackEvent (value, import "gui/bars")
-
-What a NavGroup's Back event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## NavGroupForwardEvent (value, import "gui/bars")
-
-What a NavGroup's Forward event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## NavGroupHomeEvent (value, import "gui/bars")
-
-What a NavGroup's Home event carries.
-
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## SegmentedChangeEvent (value, import "gui/bars")

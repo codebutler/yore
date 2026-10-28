@@ -33,6 +33,8 @@ These pieces live in `quick-open.ts`, so Go to Symbol in every Wren editor gets 
 
 Pushing a submenu used to swap the rows in place. Now `push()` and `back()` call `Widget.enter()` on the list with `translateX: ±32px, opacity: 0` over 140 ms. A pushed list comes in from the right, and going back brings the parent in from the left. The frame clips, so the list never slides past its border. Sampling the computed transform each frame in the browser showed `-32 → -20 → -15 → … → none`.
 
+The palette itself now opens the same way, along with every other popover. `Popover` used to fade in while scaling up from 94%. Now it slides 8px out of its anchor while fading in: down when it hangs below the anchor, up when it opens above, sideways when it opens beside. It goes back the same way when it closes. The side comes from where the popover actually landed after flipping, not from the placement it asked for. The first try snapped open. The popover's own resize handler re-placed it and reset the pose before the slide's first frame ran. Only the first placement sets the pose now.
+
 The advisor's review found one catch. `enter()` reads the widget's *current* paint as its resting pose. If a second slide starts before the first one's frame fires, it takes "faded and 32px aside" as its resting pose and leaves the list invisible. Resetting to `opacity(1).translate(0, 0)` before each `enter` closes that gap.
 
 ## Keys that did not exist

@@ -1,0 +1,37 @@
+.claude/rules/gui-apps.md
+  s_b728a7805eb190::t_9d7723b32452a3 286-289
+sdk/gui/internal/press-focus.test.ts
+  s_b728a7805eb190::t_7d49bddfc77ef5 292-307
+sdk/gui/internal/remote-root.ts
+  s_b728a7805eb190::t_7087d0f5c05f09 781-782
+sdk/gui/internal/widget-kernel-access.ts
+  s_b728a7805eb190::t_827e81236b64e9 67
+sdk/gui/internal/widgets/window.ts
+  s_b728a7805eb190::t_a5120fe5db64a5 295-297,531,2123-2128
+sdk/gui/widget-kernel.ts
+  s_b728a7805eb190::t_71d532930deb8a 651-653,740,2114-2121,4286-4293
+sdk/system/windows.test.ts
+  s_b728a7805eb190::t_353cbedcbf84e6 109
+sdk/system/windows/internal/activation.test.ts
+  s_b728a7805eb190::t_05e6a2f689cabd 53,94-97,108,280-309
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_b728a7805eb190::t_82ec6c78ce6653 235
+sdk/system/windows/internal/desktop-window-system.ts
+  s_b728a7805eb190::t_b5057163dcad7a 1047-1061
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2ad3edce220e039306e366793e2746a1b6e9c5b4",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

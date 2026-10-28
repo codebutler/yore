@@ -7,7 +7,7 @@ import {
   FRAME_EDGE,
   FRAME_INACTIVE_OPACITY,
 } from "../../../platform/renderer/frame-defaults.ts";
-import { buildApplicationWindow as buildFrame } from "../window-frame/application-window.ts";
+import { buildApplicationWindow } from "../window-frame/application-window.ts";
 import { WindowTitleChevron } from "../window-frame/title-chevron.ts";
 import { Box } from "./box.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
@@ -54,21 +54,6 @@ function shape(snapshot: RenderSnapshot): unknown {
     content,
     children: snapshot.children.map(shape),
   };
-}
-
-// The real chrome as an active window shows it: its chevron shown (the
-// Window drives it; a preview is a picture of an active window by default).
-function buildApplicationWindow(
-  ...args: Parameters<typeof buildFrame>
-): ReturnType<typeof buildFrame> {
-  const frame = buildFrame(...args);
-  const pending: WidgetNode[] = [frame];
-  while (pending.length) {
-    const node = pending.pop()!;
-    if (node instanceof WindowTitleChevron) node.shown(true);
-    pending.push(...node.childNodes);
-  }
-  return frame;
 }
 
 test("the preview is a picture: no window frame, window body or frame content", () => {
@@ -370,7 +355,7 @@ function chevronsOf(node: WidgetNode): WindowTitleChevron[] {
   ];
 }
 
-test("every window's title shows the palette chevron, as a real window of the look does", () => {
+test("every window's title keeps the palette chevron hidden at rest", () => {
   const looks: WindowFrameLook[] = [
     { title: "A" },
     { title: "B", border: "fixed" },
@@ -381,7 +366,7 @@ test("every window's title shows the palette chevron, as a real window of the lo
   for (const look of looks) {
     const chevrons = chevronsOf(setup(look).frame);
     expect(chevrons).toHaveLength(1);
-    expect(chevrons[0].snapshot().state.paint.visibility).toBe("visible");
+    expect(chevrons[0].snapshot().state.paint.visibility).toBe("hidden");
   }
   const quiet = chevronsOf(setup({ title: "Quiet", active: false }).frame);
   expect(quiet[0].snapshot().state.paint.visibility).toBe("hidden");

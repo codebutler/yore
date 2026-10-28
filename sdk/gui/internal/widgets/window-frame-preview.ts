@@ -314,9 +314,8 @@ export class WindowFramePreview extends Widget {
         if (CONTROL_KINDS.has(part.kind)) part.noPointer();
         if (look.active === false && part.kind === "window-title")
           widgetKernel(part).paint(FRAME_INACTIVE_PAINT);
-        // The chevron shows on an active window (nothing hovers a picture):
-        // every window's title opens its palette.
-        if (part instanceof WindowTitleChevron) part.shown(look.active !== false);
+        // The preview is a picture at rest; only touch or hover reveals it.
+        if (part instanceof WindowTitleChevron) part.shown(false);
       }
       if (look.active === false) widgetKernel(titlebar).paint(FRAME_INACTIVE_PAINT);
       titlebar.onClick((sample) => this.#onTitlebarPress?.(sample));

@@ -4,17 +4,15 @@ import { Icon } from "../widgets/icon.ts";
 export interface TitleChevronInput {
   /** The pointer is over the title. */
   readonly hovered: boolean;
-  /** The window is the one the user is working in. */
-  readonly active: boolean;
   /** The pointing device cannot hover (touch), so nothing else would show it. */
   readonly touch: boolean;
 }
 
-/** The chevron shows while the pointer is over the title, on the active
- *  window, and always on touch. Pressing the title opens the Command Palette
+/** The chevron shows while the pointer is over the title, and always on touch.
+ *  Pressing the title opens the Command Palette
  *  whether or not it shows. */
 export function titleChevronShown(input: TitleChevronInput): boolean {
-  return input.hovered || input.active || input.touch;
+  return input.hovered || input.touch;
 }
 
 /** The disclosure glyph after a title that opens the Command Palette: the
@@ -23,11 +21,10 @@ export function titleChevronShown(input: TitleChevronInput): boolean {
 export class WindowTitleChevron extends Icon {
   constructor() {
     super("chevron-down");
-    this.w(12).h(12).shown(false);
+    this.w(12).h(12).absolute().right(-14).noPointer().shown(false);
   }
 
-  /** Shows the chevron or hides it; a hidden chevron keeps its space, so the
-   *  title does not move as it comes and goes. */
+  /** Shows the chevron or hides it without occupying title layout space. */
   shown(on: boolean): this {
     return this.visibility(on ? "visible" : "hidden");
   }

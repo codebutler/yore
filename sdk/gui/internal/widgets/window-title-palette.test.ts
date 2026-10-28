@@ -67,7 +67,7 @@ function fixture(options: { coarse?: boolean; frame?: Record<string, unknown> } 
       bounds: titleBox,
       modifiers,
     });
-  // The chevron is the title's last part; hidden keeps its space.
+  // The chevron is the title's last part, outside its layout.
   const chevronShown = () =>
     widgetKernel(title).snapshot().children.at(-1)!.state.paint.visibility !== "hidden";
   // The pointer going down on the title: an open palette hears it as outside
@@ -112,7 +112,7 @@ test("pressing any window's title opens the palette anchored under it", () => {
   }
 });
 
-test("the chevron shows on hover and on the active window, always on touch", () => {
+test("the chevron shows on hover, including an inactive window, and always on touch", () => {
   const mouse = fixture({ coarse: false });
   try {
     // Not active, not hovered: hidden.
@@ -121,9 +121,9 @@ test("the chevron shows on hover and on the active window, always on touch", () 
     expect(mouse.chevronShown()).toBe(true);
     mouse.hover("leave");
     expect(mouse.chevronShown()).toBe(false);
-    // The window system made it the active window.
+    // Activation alone must not reveal it.
     windowSystem(mouse.win).applyFrameState({ visible: true, active: true });
-    expect(mouse.chevronShown()).toBe(true);
+    expect(mouse.chevronShown()).toBe(false);
     windowSystem(mouse.win).applyFrameState({ active: false });
     expect(mouse.chevronShown()).toBe(false);
   } finally {

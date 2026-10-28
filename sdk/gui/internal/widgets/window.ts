@@ -722,8 +722,8 @@ export class Window extends WindowBody {
   // under it, on the first press of a click — with no delay — and closes it
   // when it is open. A double-click's second press closes it and rolls a
   // plain window up (a document window renames in place: its handler hears
-  // the same press after this one). The chevron after it shows on hover, on
-  // the active window and on touch. A document's title icon is a proxy for
+  // the same press after this one). The chevron after it shows on hover and
+  // on touch. A document's title icon is a proxy for
   // its file (#wireTitleIcon).
   #wireTitle(): void {
     let title: WindowTitle | null = null;
@@ -772,7 +772,6 @@ export class Window extends WindowBody {
       this.#frameStateTick.get();
       return titleChevronShown({
         hovered: hovered.get(),
-        active: this.#active.get(),
         touch: this.environment?.services.pointer?.coarse?.() ?? false,
       });
     });

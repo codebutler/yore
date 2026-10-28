@@ -11,16 +11,16 @@ test("the title chevron is the chevron-down icon, not a text character", () => {
   });
 });
 
-test("the chevron shows on hover and on the active window, always on touch", () => {
+test("the chevron shows on hover, always on touch, without moving the title", () => {
   const cases = [
-    [{ hovered: false, active: false, touch: false }, false],
-    [{ hovered: true, active: false, touch: false }, true],
-    [{ hovered: false, active: true, touch: false }, true],
-    [{ hovered: false, active: false, touch: true }, true],
+    [{ hovered: false, touch: false }, false],
+    [{ hovered: true, touch: false }, true],
+    [{ hovered: false, touch: true }, true],
   ] as const;
   for (const [state, shown] of cases) expect(titleChevronShown(state)).toBe(shown);
-  // Hidden keeps its space, so the title does not move as it comes and goes.
-  expect(new WindowTitleChevron().shown(false).snapshot().state.paint.visibility).toBe("hidden");
+  const hidden = new WindowTitleChevron().shown(false).snapshot();
+  expect(hidden.state.paint.visibility).toBe("hidden");
+  expect(hidden.state.layout.position).toBe("absolute");
   expect(new WindowTitleChevron().shown(true).snapshot().state.paint.visibility).toBe("visible");
 });
 

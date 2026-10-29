@@ -278,15 +278,9 @@ function buildForm(
           .wrap(),
       ),
   );
-  showTitleRow.setHidden(
-    !attendeeCopy && (calendar.getValue() !== "mine" || (!seed.attendees?.length && !seed.meeting)),
-  );
+  showTitleRow.setHidden(!attendeeCopy);
   calendar.onChange(() => {
     meetingRow.setHidden(attendeeCopy ? !seed.meeting : calendar.getValue() !== "mine");
-    showTitleRow.setHidden(
-      !attendeeCopy && (calendar.getValue() !== "mine" || !seed.attendees?.length),
-    );
-    meetIn?.enabled(calendar.getValue() === "mine" && !!seed.attendees?.length);
   });
   meetIn?.onChange((value) => {
     meetingButton?.setHidden(value !== "buzz-room");
@@ -528,6 +522,12 @@ export function createEditorDriver(
   };
   updateMeetingLabel();
 
+  const updateShowTitleRow = () => {
+    form.showTitleRow.setHidden(
+      !opts.attendeeCopy && (form.calendar.getValue() !== "mine" || selectedAttendees.size === 0),
+    );
+  };
+
   const renderChips = () => {
     const chips: Widget[] = [];
     for (const [pubkey, name] of selectedAttendees) {
@@ -574,16 +574,12 @@ export function createEditorDriver(
     }
     form.attendeeChips.replaceChildren(chips);
     form.meetIn?.enabled(selectedAttendees.size > 0 && form.calendar.getValue() === "mine");
-    if (form.meetIn && !selectedAttendees.size && !seed.meeting) {
+    if (form.meetIn && !selectedAttendees.size) {
       form.meetIn.value("none");
       form.meetingButton?.setHidden(true);
       form.meetingPresence?.setHidden(true);
     }
-    form.showTitleRow.setHidden(
-      !opts.attendeeCopy &&
-        (form.calendar.getValue() !== "mine" ||
-          (selectedAttendees.size === 0 && form.meetIn?.getValue() !== "buzz-room")),
-    );
+    updateShowTitleRow();
     for (const fn of attendeeListeners) fn();
   };
 
@@ -591,12 +587,14 @@ export function createEditorDriver(
   form.meetingPresence?.text("Room members are private");
 
   form.calendar.onChange(() => {
-    if (form.calendar.getValue() === "mine") return;
-    selectedAttendees.clear();
-    newlyInvited.clear();
-    form.attendeeList.setHidden(true);
+    if (form.calendar.getValue() !== "mine") {
+      selectedAttendees.clear();
+      newlyInvited.clear();
+      form.attendeeList.setHidden(true);
+    }
     renderChips();
   });
+  form.meetIn?.onChange(updateShowTitleRow);
 
   renderChips();
   const stopBuddies = buddies.on(() => {
@@ -768,7 +766,10 @@ function collect(
     overrides: recur ? seed.overrides || {} : {},
     attendees,
     showTitleToBuddies: shared ? undefined : form.showTitleToBuddies.isChecked(),
-    meeting: shared || form.meetIn?.getValue() === "none" ? null : seed.meeting || "buzz-room",
+    meeting:
+      shared || !attendees.length || form.meetIn?.getValue() === "none"
+        ? null
+        : seed.meeting || "buzz-room",
     organizer: shared ? "" : seed.organizer || "",
     organizerName: shared ? "" : seed.organizerName || "",
   };

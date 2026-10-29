@@ -101,7 +101,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       music: shareActivity && music?.title ? String(music.title) : "",
       game: shareActivity && game?.label ? String(game.label) : "",
       meeting: meetingText(meeting?.until || 0, meeting?.label, now()),
-      shareMeetings: store.shareMeetings(),
+      meetingShared: store.shareMeetings() && store.selfStatus.get() !== "invisible",
     };
   });
 
@@ -195,14 +195,14 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .foreground(fg(0.7))
       .cursor("pointer")
       .bindVisible(computed(() => !!sharing.get().meeting))
-      .bindOpacity(computed(() => (sharing.get().shareMeetings ? 1 : 0.5)))
+      .bindOpacity(computed(() => (sharing.get().meetingShared ? 1 : 0.5)))
       .child(new Icon("calendar-2").size(10).foreground(accent(0.7)))
       .child(
         new Text()
           .style("inline")
           .bindText(
             computed(
-              () => sharing.get().meeting + (sharing.get().shareMeetings ? "" : " (not shared)"),
+              () => sharing.get().meeting + (sharing.get().meetingShared ? "" : " (not shared)"),
             ),
           ),
       )

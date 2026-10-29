@@ -21,6 +21,7 @@ import { startOfDay, addDays } from "./util/date.ts";
 import { now } from "../../sdk/std/time.ts";
 import { setCalendarAwareness, setMeeting, clearMeeting } from "../../sdk/system/awareness.ts";
 import { notify, type Notification } from "../../sdk/system/notify.ts";
+import { publicIdentity } from "../../sdk/system/identity.ts";
 import { nextReminder, reminderTiming } from "./meeting.ts";
 import { traceCalendar } from "./debug.ts";
 import { currentMeeting, nextMeetingBoundary } from "./busy.ts";

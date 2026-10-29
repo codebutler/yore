@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { signal } from "../../sdk/std/signal.ts";
+import { now } from "../../sdk/std/time.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -35,11 +36,12 @@ function press(id: WidgetNode["id"], clickCount = 1): WidgetEvent {
 test("Buzz buddy list retains roster groups, actions, state, and lifecycle", async () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
+  const selfStatus = signal("available");
   const store = {
     rosterVersion: signal(0),
     buddiesVersion: signal(0),
     identityVersion: signal(0),
-    selfStatus: signal("available"),
+    selfStatus,
     me: () => ({ pubkey: "self-key", screenName: "Gordon", profile: "" }),
     shareActivity: () => false,
     shareMeetings: () => true,
@@ -68,7 +70,11 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
       calls.push(`${name}:${args.join(":")}`);
   const view = buildBuddyListView(recordingWindow(renderer), {
     store,
-    readActivity: () => ({ music: null, game: null, meeting: null }),
+    readActivity: () => ({
+      music: null,
+      game: null,
+      meeting: { until: now() + 30 * 60_000, label: null },
+    }),
     cb: {
       onSignOff: call("signoff"),
       onOpenPrefs: call("prefs"),
@@ -98,6 +104,9 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
   expect(
     nodes.some((node) => String(node.state.content.text).startsWith("In a meeting until")),
   ).toBe(true);
+  selfStatus.set("invisible");
+  expect(nodes.some((node) => String(node.state.content.text).includes("(not shared)"))).toBe(true);
+  selfStatus.set("available");
   expect(nodes.some((node) => node.state.content.text === "Black Mesa")).toBe(true);
   expect(nodes.some((node) => node.state.content.text === "20%")).toBe(true);
   expect(

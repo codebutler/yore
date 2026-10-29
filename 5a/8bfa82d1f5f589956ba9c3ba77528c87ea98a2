@@ -1,0 +1,44 @@
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_1972baa8776b71::t_6e54feeadd2c12 14
+  s_1972baa8776b71::t_83591de5ffe5a6 13,472-541
+  s_c877655000cb63::t_c9d83b0bc51dc6 542-545
+sdk/system/windows.test.ts
+  s_1972baa8776b71::t_9ca723e7dad102 161-181
+  s_1972baa8776b71::t_03dffa8834590e 182-193
+blog/2026-10-29-the-sheet-won-the-tie.md
+  s_1972baa8776b71::t_15d1810cf06f99 1-26
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_1972baa8776b71::t_0e4268801c9cb6 27,361
+  s_1972baa8776b71::t_5b7f02111fd5c1 371
+  s_1972baa8776b71::t_b87f9377e43b9d 350-352,360,362-370,372-375
+sdk/system/windows/internal/desktop-window-system.ts
+  s_1972baa8776b71::t_0e4268801c9cb6 4,16
+  s_1972baa8776b71::t_b87f9377e43b9d 18-19,375-380
+  s_1972baa8776b71::t_2b7626e58b0589 381-387
+  s_1972baa8776b71::t_8175bd9fe932a6 1059-1067
+  s_1972baa8776b71::t_eeae23f30c5c56 15,17,374,388
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a8bfa82d1f5f589956ba9c3ba77528c87ea98a2",
+  "prompts": {},
+  "sessions": {
+    "s_1972baa8776b71": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187a2-92ce-76e0-9b0e-f09ef9027d84",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c877655000cb63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1878f-86e1-7741-9132-06bbe678f691",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

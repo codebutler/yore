@@ -642,6 +642,8 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
  * reads from a mirror, and owns no input state (#1973).
  */
 export interface WidgetRoot {
+  /** The node mounted as this root, when the root owns a local renderer mount. */
+  readonly node?: WidgetNode;
   readonly environment?: UiEnvironment | undefined;
   /** What the root's host supplies (windows, files, widget state…): an
    *  environment root's are its environment's; a worker's `RemoteRoot` is
@@ -1577,6 +1579,10 @@ export class WidgetNode {
   insert(child: WidgetNode, index: number): this {
     if (!live(this) || !live(child)) return this;
     if (child === this || child.contains(this)) throw new Error("widget cycle");
+    // A child being disposed is temporarily parentless while it still carries
+    // its old root. Only the root node itself owns a mount that cannot move.
+    if (child.parent === null && child._root?.node === child)
+      throw new Error("a mounted root cannot be moved into another tree; dispose its mount first");
 
     const oldParent = child.parent;
     const oldRoot = child._root ?? child._detachedRoot;

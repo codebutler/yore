@@ -2,8 +2,8 @@
 // duplex for the Terminal `remote` provider.
 
 import { ensureOnline } from "../../yorenet.ts";
-import { loadOrCreate, signBytes } from "../../identity/internal/keys.ts";
-import { bytesToHex } from "../../../std/hex.ts";
+import { loadOrCreate } from "../../identity/internal/keys.ts";
+import { signSystem } from "../../identity/internal/system-signature.ts";
 import { getTrystero } from "../../yorenet/internal/fabric.ts";
 import {
   start as startLobby,
@@ -14,7 +14,7 @@ import {
 } from "./lobby.ts";
 import { clientLive, onDecide } from "./p2p-wire.ts";
 import { dbg, describeKey, PUBKEY_RE } from "./debug.ts";
-import { PROTOCOL_VERSION, offerTranscript, type DecidePayload } from "./protocol.ts";
+import { PROTOCOL_VERSION, OFFER_TAG, offerFields, type DecidePayload } from "./protocol.ts";
 import type { ShellSession } from "./types.ts";
 
 const pending = new Map<
@@ -107,8 +107,8 @@ export async function openRemoteSession(opts: {
       screenName: id.screenName,
     };
     const self = getTrystero().selfId;
-    void signBytes(id.nostrPrivKey, offerTranscript(offer, self, peerId))
-      .then((sig) => actions.sendOffer({ ...offer, cols, rows, sig: bytesToHex(sig) }, peerId))
+    void signSystem(id.nostrPubkey, OFFER_TAG, offerFields(offer, self, peerId))
+      .then((sig) => actions.sendOffer({ ...offer, cols, rows, sig }, peerId))
       .catch((error: unknown) => {
         clearTimeout(timer);
         pending.delete(offerId);

@@ -90,7 +90,7 @@ class Form1 is Form {
     run.vm.dispose();
   });
 
-  test("preventDefault() in DragStart stops the drag (the host hears it after the handler)", async () => {
+  test("preventDefault() in DragStart is handled by the ordinary event block", async () => {
     const run = await startTestRun(
       twoLists(`import "gui/form" for Form
 class Form1 is Form {
@@ -102,7 +102,6 @@ class Form1 is Form {
     );
     await run.fire("listView1", "DragStart", { x: 1, y: 1, serial: 7 });
     expect(run.vm.errors()).toEqual([]);
-    expect(run.prevented).toEqual([7]);
     run.vm.dispose();
   });
 

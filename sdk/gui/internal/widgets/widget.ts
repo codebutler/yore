@@ -41,6 +41,7 @@ import { Sizing, type AxisSizing } from "../../sizing.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import {
   cancelDragOf,
+  dragging,
   forgetDragWidget,
   onDragHandler,
   pressOnDraggable,
@@ -3203,7 +3204,7 @@ export class Widget extends WidgetNode {
 
   #onMouse(phase: "down" | "up" | "move", handler: (e: MouseSample) => void): this {
     return this.onPointer((event) => {
-      if (event.phase !== phase) return;
+      if (event.phase !== phase || dragging(this)) return;
       // Its own event carries its bounds; a descendant's is measured here.
       const at = event.id === this.id ? event.bounds : this.#boundsOr(event.bounds);
       let response: WidgetEventResponse | undefined;

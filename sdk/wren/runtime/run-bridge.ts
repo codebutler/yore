@@ -3,7 +3,6 @@
 // that do not need them: turning one interpret's error records into what
 // Output and the editor show, and the key and mouse events' data.
 
-import type { MouseButtonName, MouseEventData } from "./prelude.ts";
 import {
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
@@ -86,7 +85,21 @@ export function errorReports(
 
 // ── Events (key, mouse) ────────────────────────────────────────────────────
 
+export type MouseButtonName = "left" | "right" | "middle";
 const BUTTON_NAMES: readonly MouseButtonName[] = ["left", "right", "middle"];
+
+export interface MouseEventData {
+  readonly type: "MouseDown" | "MouseUp" | "MouseMove";
+  readonly button: MouseButtonName | null;
+  readonly buttons: readonly MouseButtonName[];
+  readonly x: number;
+  readonly y: number;
+  readonly ctrl: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
+  readonly serial?: number;
+}
 
 /** The DOM's `button` (0 left, 1 middle, 2 right) as a name. */
 export function buttonName(button: number): MouseButtonName | null {

@@ -682,7 +682,7 @@ describe("Drag and Drop", () => {
     // Nothing picked: DragStart stops the drag.
     sample.type("basket", "selectedIndex", null);
     await sample.fire("basket", "DragStart", { x: 5, y: 5, serial: 3 });
-    expect(sample.prevented).toEqual([3]);
+    expect(sample.get("basket", "dragData")).toBe(null);
     // The note, dropped on the form at 300,250 and then on the Basket at 10,10.
     await sample.fire("Form", "Drop", from("sticker"));
     expect([sample.get("sticker", "left"), sample.get("sticker", "top")]).toEqual([245, 235]);

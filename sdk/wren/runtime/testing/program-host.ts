@@ -47,7 +47,6 @@ import {
 import { decodeDocument, encodeDocument } from "../document-runtime.ts";
 import type { PrintOptions } from "../../../gui/toolkit.ts";
 import { Form } from "../../../gui/form.ts";
-import { deferKeyDefault, type KeyDeferral } from "../../../gui/internal/key-hold.ts";
 import { type AnyControlInstance, type PropValue } from "../controls/registry.ts";
 import { libraryControlsOf, projectControls, runControls } from "../controls/project-controls.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
@@ -58,7 +57,6 @@ import {
   placedSurface,
   slotControl,
   tagValue,
-  userControlEventClass,
   type UserControlUnit,
 } from "../controls/user-control.ts";
 import { findClass, outline } from "../code-model.ts";
@@ -78,17 +76,12 @@ import {
   verbMethods,
   verbsSource,
   formObjects,
-  eventSource,
   storeHistorySource,
-  eventTuple,
   preludeForms,
   preludeSource,
   runnableUserControlCode,
   startSource,
-  FORM_EVENTS,
   type BootForm,
-  type EventData,
-  type EventRoute,
   type ObjectRef,
 } from "../prelude.ts";
 import {
@@ -110,7 +103,6 @@ import {
   flowOfControl,
   outlineTree,
   slotOf,
-  type CommandSpec,
   stateLooksOf,
   type ControlSpec,
   type FormDoc,
@@ -141,7 +133,6 @@ import { designTypeOf } from "../controls/widget-control.ts";
 import {
   appendTitleCommands,
   buildFormCommands,
-  commandMethod,
   formTray,
   type FormCommands,
   type FormTray,
@@ -149,12 +140,12 @@ import {
 import type { HistoryTimeline } from "../../../gui/internal/history-timeline.ts";
 import type { Menu } from "../../../gui/internal/menu-tree.ts";
 import { wrapCommand } from "../../generated/gui/commands/host.ts";
-import type { Command } from "../../../gui/commands.ts";
 import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
 import { endSandbox, runSandbox } from "./sandbox.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { answeringMeasures } from "../../../gui/internal/sandbox-environment.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
+import { windowSystem } from "../../../gui/internal/window-system.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
 import type { RefuseUnfaked } from "../../types.ts";
 import type { RichTextEmbedClick } from "../../../platform/renderer/rich-text-contract.ts";
@@ -289,7 +280,6 @@ export interface TestRun {
    *  the id of one code made. The startup form's Load has already run. */
   fire(object: string, event: string, data?: object, form?: string): Promise<number>;
   /** The serials whose Event had preventDefault() called (held keys). */
-  readonly prevented: number[];
   /** The windows code built with `Window.new()` and showed, in order, each
    *  mounted on a RecordingRenderer as the desktop would mount it. */
   readonly windows: readonly { readonly window: Window; readonly request: WindowShowRequest }[];
@@ -653,6 +643,8 @@ export async function startProgramHost(
    *  the copy's own ids, form-copies.ts). */
   function buildForm(f: { readonly id: string; readonly doc: FormDoc }, mount = true): void {
     const root = new Box().relative().w(f.doc.form.width).h(f.doc.form.height);
+    if (!f.doc.form.userControl)
+      root.onKeyStroke((sample) => windowSystem(hostForm(f.id)).deliverKey(sample));
     formRoots.set(f.id, root);
     // A Repeater's template controls are built per row (repeaterRows).
     const doc = withoutTemplates(f.doc);
@@ -761,7 +753,6 @@ export async function startProgramHost(
       buildControls(formId, row, host);
       const refs: Record<string, ObjectRef> = {};
       for (const c of row.controls) {
-        wireControl(all.get(c.id)!);
         if (c.name) refs[c.name] = widgetRef(all.get(c.id)!);
       }
       state.rows.set(key, { key, host, controls: row.controls });
@@ -844,7 +835,6 @@ export async function startProgramHost(
     forms.set(id, copy);
     handlers.set(id, handlers.get(docId)!);
     buildForm(copy);
-    for (const c of copy.doc.controls) wireControl(all.get(c.id)!);
     return id;
   }
   // Every instance method of each form's class (runtime.ts's handlerTable).
@@ -863,19 +853,12 @@ export async function startProgramHost(
     throw e;
   }
   let madeSerial = 0;
-  function routeOf(formId: string, controlId: string | null, event: string): EventRoute | null {
-    const table = handlers.get(formId)!;
-    const wired =
-      controlId === null ? forms.get(formId)!.doc.form.handlers : all.get(controlId)!.spec.handlers;
-    const method = wired?.[event];
-    if (method === undefined || !table.has(method)) return null;
-    return { method, arity: table.get(method) ?? 0 };
-  }
   let bindings: HostBindings | null = null;
   /** The prelude's dispatcher block (WrenchHost_.listen_). */
   let dispatcher: number | null = null;
   /** Each waiting dialog's settle, by form id. */
   const dialogWaits = new Map<string, (value: string) => void>();
+  let modalInsert = 0;
   function widgetRef(c: TestControl): ObjectRef {
     return bindings!.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
   }
@@ -917,9 +900,7 @@ export async function startProgramHost(
     if (made) return made;
     // A UserControl (a part) has no window of its own.
     const win = hostOfPart.has(formId) ? null : hostForm(formId);
-    made = buildFormCommands(forms.get(formId)!.doc, win, {
-      run: (command, spec) => runCommand(formId, command, spec),
-    });
+    made = buildFormCommands(forms.get(formId)!.doc, win);
     formCommands.set(formId, made);
     if (win) appendTitleCommands(win, trayOf(formId).install(win));
     return made;
@@ -949,29 +930,6 @@ export async function startProgramHost(
     trays.set(formId, tray);
     return tray;
   };
-  /** runtime.ts's runCommand: the command's handler, as its Run event —
-   *  refused, as there, while another form's dialog waits (its window is
-   *  inert under the modal one: runtime.ts's activeModalBlocks). */
-  function runCommand(formId: string, command: Command, spec: CommandSpec): void {
-    const waiting = [...dialogWaits.keys()].at(-1);
-    if (waiting !== undefined && waiting !== formId) return;
-    const method = commandMethod(spec, handlers.get(formId)!);
-    if (!method) return;
-    currentForm = formId;
-    const ref = wrapCommand.wrap(command);
-    const [fields] = bindings!.eventWire(ref, "Run", { e: { command: ref } });
-    const route: EventRoute = { method, arity: handlers.get(formId)!.get(method) ?? 0 };
-    runs.push(
-      vm.interpret(
-        eventSource(formId, route, {
-          type: "Run",
-          sample_: "CommandRunEvent",
-          fields_: fields ?? null,
-        } as EventData),
-        { library: true },
-      ),
-    );
-  }
   const popups: [string, Menu, number | null, number | null][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
@@ -985,7 +943,6 @@ export async function startProgramHost(
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
   const printed = fakes.printer.pages();
-  const prevented: number[] = [];
   /** The form whose code runs now (runtime.ts's `current`): a timer made
    *  now belongs to it. */
   const startFormId: string | null = opts.startup
@@ -994,6 +951,15 @@ export async function startProgramHost(
       ? null
       : p.project.startup;
   let currentForm: string | null = startFormId;
+  type Wiring = { fid: string; object: string; event: string; method: string };
+  let pendingWiring: Wiring | null = null;
+  const wirings = new Map<number, Wiring>();
+  const formLives = new Map<string, AbortController>();
+  const formLife = (fid: string): AbortSignal => {
+    let life = formLives.get(fid);
+    if (!life) formLives.set(fid, (life = new AbortController()));
+    return life.signal;
+  };
   // ── An attached terminal (`attachTerminal`) ──────────────────────────────
   const attached = !!opts.attachTerminal && startFormId === null;
   /** Main.run() is still running (an attached terminal program only). */
@@ -1186,6 +1152,7 @@ export async function startProgramHost(
     const host = new PrintedForm(formId)
       .title(f.doc.form.text)
       .setBodySize(f.doc.form.width, f.doc.form.height);
+    host.formSurface(formRoots.get(formId)!);
     if (docSpec && formId === docSpec.form) attachDocument(host, documentFor());
     formHosts.set(formId, host);
     return host;
@@ -1326,6 +1293,10 @@ export async function startProgramHost(
         currentForm = typeof id === "string" ? id : null;
         return "null";
       },
+      "wrench.wiring": json((fid: string, object: string, event: string, method: string) => {
+        pendingWiring = { fid, object, event, method };
+        return null;
+      }),
       "wrench.terminalArgs": json(() =>
         attached ? fakes.terminal.args() : (opts.terminal?.args ?? []),
       ),
@@ -1381,34 +1352,6 @@ export async function startProgramHost(
         const kind = types.type(c.spec.type).props.find((p) => p.key === e.prop)?.kind ?? "";
         return tagValue(kind, c.instance.get(e.prop));
       }),
-      "wrench.raise": json((fid: string, event: string, fields: Record<string, unknown>) => {
-        const part = forms.get(fid)!;
-        const declared = (part.doc.form.raises ?? []).find((e) => e.name === event);
-        if (!declared)
-          throw new Error(
-            `${part.doc.form.name} does not raise ${event}: add it to its Raises list.`,
-          );
-        for (const key of Object.keys(fields))
-          if (!declared.params.some((p) => p.name === key))
-            throw new Error(`${part.doc.form.name}'s ${event} carries no ${key}.`);
-        const placed = hostOfPart.get(fid)!;
-        const rt = routeOf(placed.hostId, placed.controlId, event);
-        if (!rt) return null;
-        // Queued, as the runtime's fire queues it: never inside this call.
-        runs.push(
-          Promise.resolve().then(() =>
-            vm.interpret(
-              eventSource(placed.hostId, rt, {
-                type: event,
-                sample_: userControlEventClass(part.doc.form.name, event),
-                fields_: { ...fields, source: { part_: fid } },
-              } as EventData),
-              { library: true },
-            ),
-          ),
-        );
-        return null;
-      }),
       "wrench.verbResult": json((serial: number, value: unknown) => {
         verbAnswers.set(serial, value);
         return null;
@@ -1426,7 +1369,6 @@ export async function startProgramHost(
                 ? formRoots.get(formId)!
                 : ((slot ? container.slot?.(slot) : null) ?? container.widget);
             into.child(widget.absolute());
-            wireControl(c);
           }
           return null;
         },
@@ -1435,10 +1377,6 @@ export async function startProgramHost(
       "wrench.group": json((id: string, name: string | null) =>
         controlsOn(id, name).map((c) => bindings!.ref(widgetOf(c))),
       ),
-      "wrench.prevent": json((serial: number) => {
-        prevented.push(serial);
-        return null;
-      }),
       // A bound row's formula failed (F16 § 8.1): the run turns it into the
       // amber cord; here it is told to `onBindingFailed` (a preview names the
       // binding in its error). Unanswered, it surfaced as the VM's first error
@@ -1479,8 +1417,6 @@ export async function startProgramHost(
           }
           case "parts":
             return partsOf(id);
-          case "route":
-            return routeOf(id, null, String(arg))?.method ?? null;
           case "show":
             visible.add(id);
             return null;
@@ -1490,6 +1426,8 @@ export async function startProgramHost(
           case "unload":
             loaded.delete(id);
             visible.delete(id);
+            formLives.get(id)?.abort();
+            formLives.delete(id);
             // A dialog's parked wait settles when it unloads (runtime.ts's
             // finishModal) — even from inside one of its own entries.
             dialogWaits.get(id)?.("null");
@@ -1523,7 +1461,10 @@ export async function startProgramHost(
         dialogWaits.set(id, settle);
         return bindings!.park(finished, (run) => {
           if (!loaded.has(id)) return settle("null");
-          while (typeof pending[0] === "function") (pending.shift() as () => void)();
+          while (typeof pending[0] === "function") {
+            modalInsert = 0;
+            (pending.shift() as () => void)();
+          }
           const next = pending.shift() as ModalEvent | undefined;
           if (next && dispatcher !== null) run(dispatcher, JSON.stringify([next]));
           else settle("null");
@@ -1545,7 +1486,22 @@ export async function startProgramHost(
       caller: () => ({ program, environment: sandbox }),
       callbacks: {
         fire: (id, json) => {
-          const fid = blockForm ?? currentForm;
+          const wiring = wirings.get(id);
+          const fid = wiring?.fid ?? blockForm ?? currentForm;
+          if (wiring?.event === "Run") {
+            const waiting = [...dialogWaits.keys()].at(-1);
+            if (waiting !== undefined && waiting !== fid) return;
+          }
+          if (dialogWaits.size > 0) {
+            pending.splice(modalInsert++, 0, [
+              fid ?? [...dialogWaits.keys()].at(-1)!,
+              "block",
+              "fire",
+              id,
+              json,
+            ]);
+            return;
+          }
           // Queued even while Main.run() runs (behind it, as on the
           // desktop); a settle that would wait for it fails (`notNow`).
           const blockRun = engine.interpret(
@@ -1555,7 +1511,23 @@ export async function startProgramHost(
           runs.push(blockRun);
         },
         // Queued like a block: while Main.run() runs it is freed once it ends.
-        release: (id) => void engine.interpret(`Callbacks_.release(${id})`, { library: true }),
+        release: (id) => {
+          wirings.delete(id);
+          void engine.interpret(`Callbacks_.release(${id})`, { library: true });
+        },
+        adopt: (id) => {
+          const wiring = pendingWiring;
+          pendingWiring = null;
+          if (!wiring) return;
+          wirings.set(id, wiring);
+          const owner = hostOfPart.get(wiring.fid)?.hostId ?? wiring.fid;
+          return {
+            program,
+            environment: sandbox,
+            window: hostForm(owner),
+            signal: formLife(wiring.fid),
+          };
+        },
       },
     },
   }).catch((e: unknown) => {
@@ -1642,98 +1614,18 @@ export async function startProgramHost(
   if (signal?.aborted) onAbort();
   const contains = (root: WidgetNode, id: number): boolean =>
     root.id === id || root.childNodes.some((c) => contains(c, id));
-  let nextSerial: number | undefined;
-  const keyAnswer = (serial: number, held?: KeyDeferral | null): number => {
-    let settled = false;
-    return bindings!.answerToken({
-      get settled() {
-        return settled;
-      },
-      answer(verdict) {
-        if (settled) return;
-        settled = true;
-        held?.answer(verdict);
-        if (verdict === "prevent") prevented.push(serial);
-      },
-    });
-  };
-  let nextPress: number | undefined;
-  const wired = new WeakSet<TestControl>();
-  function route(c: TestControl, event: string, args: Record<string, unknown>): void {
-    if (c.formId === null) return;
-    const formId = c.formId;
-    const rt = routeOf(formId, c.spec.id, event);
-    if (!rt) return;
-    const sample = types.type(c.spec.type).sampleOf(event);
-    const [fields] = bindings!.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
-    const keyed =
-      event === "KeyDown" && nextSerial !== undefined
-        ? {
-            ...(fields as object),
-            __answer: keyAnswer(nextSerial, deferKeyDefault({ origin: "widget" })),
-          }
-        : fields;
-    const extra =
-      event === "Click" || event === "DoubleClick"
-        ? nextPress === undefined
-          ? {}
-          : { press: nextPress }
-        : (event === "KeyDown" || event === "MouseDown") && nextSerial !== undefined
-          ? { serial: nextSerial }
-          : {};
-    currentForm = formId;
-    // A Repeater row's event carries its row (F16 § 6.4).
-    const row = rowOfControl.get(c.spec.id);
-    const row_ = row
-      ? {
-          row_: {
-            repeater: row.state.designed,
-            key: row.key,
-            index: row.state.order.indexOf(row.key),
-          },
-        }
-      : {};
-    runs.push(
-      vm.interpret(
-        eventSource(formId, rt, {
-          type: event,
-          sample_: sample ?? "Event",
-          fields_: keyed ?? null,
-          ...extra,
-          ...row_,
-        } as EventData),
-        { library: true },
-      ),
-    );
-  }
-  function wireControl(c: TestControl): void {
-    if (wired.has(c)) return;
-    wired.add(c);
-    const kind = types.type(c.spec.type);
-    const w = c.instance.widget;
-    for (const { name } of kind.events) {
-      if (!kind.sampleOf(name)) continue;
-      const hear = (e: unknown) => route(c, name, { e });
-      if (name === "KeyDown") w.onKeyDown(hear);
-      else if (name === "KeyUp") w.onKeyUp(hear);
-      else if (name === "MouseDown") w.onMouseDown(hear);
-      else if (name === "MouseUp") w.onMouseUp(hear);
-      else if (name === "MouseMove") w.onMouseMove(hear);
-      else if (name === "Focus") w.onFocus(() => hear({}));
-      else if (name === "Blur") w.onBlur(() => hear({}));
-      else c.instance.on(name, (args) => route(c, name, args));
-    }
-  }
-  for (const c of all.values()) wireControl(c);
-
   const BUTTONS: Record<string, number> = { left: 0, middle: 1, right: 2 };
   const BOUNDS = { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 };
   /** Send what the user would do into a control's widget; false when the
    *  event has no input (a Change the test raises directly). */
-  function synthesize(c: TestControl, event: string, data: Record<string, unknown>): boolean {
-    const tree = c.formId === null ? undefined : trees.get(c.formId);
+  function synthesize(
+    w: Widget,
+    formId: string,
+    event: string,
+    data: Record<string, unknown>,
+  ): boolean {
+    const tree = trees.get(formId);
     if (!tree) return false;
-    const w = c.instance.widget;
     const modifiers = {
       shift: data.shift === true,
       ctrl: data.ctrl === true,
@@ -1881,7 +1773,7 @@ export async function startProgramHost(
     size: Partial<DrawingSurfaceSize> = {},
   ): Promise<PaintedFrame> {
     const [c, name] = canvasControl(nameOrId);
-    if (!routeOf(c.formId!, c.spec.id, "Paint")) throw new Error(`${name} has no Paint handler`);
+    if (!hasWiring(c.formId!, c.spec.id, "Paint")) throw new Error(`${name} has no Paint handler`);
     let rec = recorded.get(c.spec.id);
     if (!rec) recorded.set(c.spec.id, (rec = recorder()));
     const canvas = c.instance.widget as Canvas;
@@ -1890,7 +1782,9 @@ export async function startProgramHost(
     const height = size.height ?? fixed?.height ?? (canvas.getHeight() || c.spec.height || 0);
     const density = size.density ?? 1;
     const frame = ++rec.frame;
-    route(c, "Paint", { e: { painter: makePainter(rec.id, frame, width, height, density) } });
+    bindings!.deliverEvent(widgetOf(c.spec.id), "Paint", {
+      e: { painter: makePainter(rec.id, frame, width, height, density) },
+    });
     const rc = await settled();
     // Ended either way: a painter the handler kept draws no more.
     const commands = await rec.end(frame);
@@ -1948,7 +1842,7 @@ export async function startProgramHost(
     const frames = new Map<Placed, PaintedFrame>();
     for (const at of placed) {
       const w = at.c.instance.widget;
-      if (w instanceof Canvas && routeOf(formId, at.c.spec.id, "Paint"))
+      if (w instanceof Canvas && hasWiring(formId, at.c.spec.id, "Paint"))
         frames.set(at, await paintFrame(at.c.spec.id));
     }
     const rc = await settled();
@@ -2165,37 +2059,83 @@ export async function startProgramHost(
         ? p.forms[0]!.id
         : all.get(idOf(object))!.formId!;
   const senderOf = (object: string) => (object === "Form" ? null : idOf(object));
-  /** What an event carries as the Wren side makes its value: a control's is
-   *  its widget's sample, the form's its window's (the test's fields as
-   *  given, `source` the control or form — what the bindings add — plus
-   *  `serial`/`press`). */
-  const eventData = (
-    sender: string | null,
+  const hasWiring = (formId: string, controlId: string, event: string): boolean =>
+    !!all.get(controlId)?.spec.handlers?.[event] &&
+    handlers.get(formId)?.has(all.get(controlId)!.spec.handlers![event]!) === true;
+  /** Real renderer input when one exists, or the generated event hook's
+   *  host arguments for a value event without a renderer input. */
+  const dispatchEvent = (
+    object: string,
     event: string,
-    data: object,
-    formId: string,
-  ): EventData => {
-    const sample =
-      sender === null
-        ? (FORM_EVENTS.find((e) => e.name === event)?.sample ?? null)
-        : types.type(all.get(sender)!.spec.type).sampleOf(event);
-    if (!sample) return { ...data, type: event } as EventData;
-    const { serial, press, ...fields } = data as { serial?: number; press?: number };
-    const source =
-      sender === null
-        ? bindings!.ref(wrapForm.wrap(hostForm(formId)))
-        : widgetRef(all.get(sender)!);
-    return {
-      type: event,
-      sample_: sample,
-      fields_: {
-        ...fields,
-        source,
-        ...(event === "KeyDown" && serial !== undefined ? { __answer: keyAnswer(serial) } : {}),
-      },
-      ...(serial !== undefined ? { serial } : {}),
-      ...(press !== undefined ? { press } : {}),
-    };
+    data: Record<string, unknown>,
+    form?: string,
+  ): void => {
+    const formId = target(object, form);
+    const sender = senderOf(object);
+    const control = sender === null ? undefined : all.get(sender);
+    const sample = { ...data };
+    for (const key of ["dragSource", "target"])
+      if (sample[key] && typeof sample[key] === "object")
+        sample[key] = bindings!.resolve(sample[key]) ?? sample[key];
+    touch(control);
+    if (
+      control &&
+      control.formId &&
+      synthesize(control.instance.widget, control.formId, event, data)
+    )
+      return;
+    if (sender === null) {
+      const surface = formRoots.get(formId)!;
+      const tree = trees.get(formId);
+      if (event === "KeyDown" || event === "KeyUp") {
+        windowSystem(hostForm(formId)).deliverKey({
+          kind: event === "KeyDown" ? "down" : "up",
+          key: String(data.key ?? ""),
+          code: String(data.code ?? ""),
+          keyCode: Number(data.keyCode ?? 0),
+          location: Number(data.location ?? 0),
+          repeat: data.repeat === true,
+          composing: data.composing === true,
+          inText: data.inText === true,
+          inLocalControl: data.inLocalControl === true,
+          shift: data.shift === true,
+          ctrl: data.ctrl === true,
+          alt: data.alt === true,
+          meta: data.meta === true,
+        });
+        return;
+      }
+      if (tree && (event === "Click" || event === "DoubleClick")) {
+        synthesize(surface, formId, "MouseDown", data);
+        synthesize(surface, formId, event, data);
+        return;
+      }
+      if (tree && ["MouseDown", "MouseUp", "MouseMove"].includes(event)) {
+        synthesize(surface, formId, event, data);
+        return;
+      }
+      bindings!.deliverEvent(wrapForm.wrap(hostForm(formId)), event, { e: sample });
+      return;
+    }
+    if (control) {
+      if (event === "Change" && control.spec.type === "Select")
+        sample.value = (control.instance.widget as Widget & { getValue(): string }).getValue();
+      if (event === "Change" && control.spec.type === "ListView")
+        sample.id = (
+          control.instance.widget as Widget & { getValue(): string | number | null }
+        ).getValue();
+      if (event === "ItemDoubleClick" && control.spec.type === "ListView")
+        sample.id = (
+          control.instance.widget as Widget & { getValue(): string | number | null }
+        ).getValue();
+      if (event === "VectorPointer") {
+        sample.pointerId ??= 1;
+        sample.pointerType ??= "mouse";
+        sample.pressure ??= 0.5;
+        sample.modifiers ??= { shift: false, ctrl: false, alt: false, meta: false };
+      }
+      bindings!.deliverEvent(widgetOf(sender), event, { e: sample });
+    }
   };
   /** The control a driver last touched, by name (a code-made one's id). */
   let focused: string | null = null;
@@ -2308,14 +2248,13 @@ export async function startProgramHost(
     async frame(nameOrId, elapsed, size) {
       const [c, name] = canvasControl(nameOrId);
       clockMs += elapsed * 1000;
-      if (!routeOf(c.formId!, c.spec.id, "Update"))
+      if (!hasWiring(c.formId!, c.spec.id, "Update"))
         throw new Error(`${name} has no Update handler`);
-      route(c, "Update", { e: { elapsed, now: clockMs } });
+      bindings!.deliverEvent(widgetOf(c.spec.id), "Update", { e: { elapsed, now: clockMs } });
       const rc = await settled();
       if (rc !== 0) throw new Error(`${name}'s Update failed: ${errorText()}`);
       return (await paintFrame(nameOrId, size)).commands;
     },
-    prevented,
     windows,
     environment: sandbox,
     async emit(event) {
@@ -2397,31 +2336,13 @@ export async function startProgramHost(
       })),
     tick: (id) => fakes.timers.tick(id),
     async fire(object, event, data = {}, form) {
-      const formId = target(object, form);
-      currentForm = formId;
-      const sender = senderOf(object);
-      const control = sender === null ? undefined : all.get(sender);
-      touch(control);
-      if (control) {
-        const given = data as Record<string, unknown>;
-        nextSerial = typeof given.serial === "number" ? given.serial : undefined;
-        nextPress = typeof given.press === "number" ? given.press : undefined;
-        const sent = synthesize(control, event, given);
-        nextSerial = nextPress = undefined;
-        if (sent) return settled();
-      }
-      const route = routeOf(formId, sender, event);
-      if (!route) return 0;
-      return vm.interpret(eventSource(formId, route, eventData(sender, event, data, formId)), {
-        library: true,
-      });
+      currentForm = target(object, form);
+      dispatchEvent(object, event, data as Record<string, unknown>, form);
+      return settled();
     },
     controls: (form, group) => controlsOn(formOf(form), group ?? null),
     modal(object, event, data = {}, form) {
-      const formId = target(object, form);
-      const route = routeOf(formId, senderOf(object), event);
-      if (route)
-        pending.push(eventTuple(formId, route, eventData(senderOf(object), event, data, formId)));
+      pending.push(() => dispatchEvent(object, event, data as Record<string, unknown>, form));
     },
     modalClose(form) {
       pending.push([formOf(form), "close"]);

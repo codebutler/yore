@@ -62,7 +62,9 @@ export interface BindContext {
     /** A block just crossed to the host (the embedder may note who owns
      *  it: the Wrench form whose code handed it over). The bindings record
      *  `caller` then themselves: the block's host calls are that caller's. */
-    adopt?(id: number): void;
+    /** An embedder may provide the caller of this subscription explicitly
+     *  when it belongs to a nested object with a different lifetime. */
+    adopt?(id: number): Partial<Caller> | void;
   };
   /** Who is calling, for each host call: the window a dialog sheets onto,
    *  the signal that ends what the call starts. Default: no window, and a
@@ -128,6 +130,9 @@ export interface HostBindings {
    *  list — so an embedder that routes the event itself (Wrench's form
    *  handlers) hands Wren exactly what an `on<Event>` block gets. */
   eventWire(instance: object, event: string, args: Record<string, unknown>): unknown[];
+  /** Test harnesses: deliver host arguments to an instance's subscribed
+   *  event blocks, as its generated hook would. */
+  deliverEvent(instance: object, event: string, args: Record<string, unknown>): void;
   /** The host instance a wire ref names (one the VM sent back: a control
    *  code made with `Button.new()` and hands to `this.add`), or undefined. */
   resolve(ref: unknown): Instance<ClassDesc> | undefined;
@@ -250,9 +255,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const running: number[] = [];
 
   function adopt(id: number): void {
-    ctx.callbacks?.adopt?.(id);
+    const explicit = ctx.callbacks?.adopt?.(id);
     const top = running.at(-1);
-    const owner = (top !== undefined ? owners.get(top) : undefined) ?? ctx.caller?.();
+    const owner = explicit || (top !== undefined ? owners.get(top) : undefined) || ctx.caller?.();
     if (owner) owners.set(id, owner);
     if (readPersistentValue("yore.wren.callerDebug") === "1")
       flagLog(
@@ -1133,6 +1138,19 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const e = cls ? allEvents(cls).get(event) : undefined;
       if (!cls || !e) throw new Error(`wren bindings: ${cls?.name ?? "?"} has no ${event} event.`);
       return blockArgs(e.args, withSource(e, args, instance), `${cls.name}.${event}`);
+    },
+    deliverEvent(instance, event, args) {
+      const ref = intern(instance);
+      const entry = live.get(ref.__ref[1]);
+      const e = entry ? allEvents(entry.cls).get(event) : undefined;
+      if (!entry || !e)
+        throw new Error(`wren bindings: ${entry?.cls.name ?? "?"} has no ${event} event.`);
+      const list = blockArgs(e.args, withSource(e, args, instance), `${entry.cls.name}.${event}`);
+      const merge = mergeOf(e.coalesce, args);
+      for (const id of entry.subs.get(event) ?? []) {
+        const [wire, token] = heldBlockArgs(e, list);
+        fireCallback(id, wire, merge, token);
+      }
     },
     dispose() {
       if (disposed) return;

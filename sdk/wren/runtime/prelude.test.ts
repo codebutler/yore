@@ -7,14 +7,12 @@ import {
   bootSource,
   closeFormSource,
   eventObjects,
-  eventSource,
   formObjects,
-  eventTuple,
+  formBaseSource,
   preludeSource,
   formBasesSource,
   startSource,
   type BootHandler,
-  type ObjectRef,
 } from "./prelude.ts";
 import { addControl, setCode } from "./form-model.ts";
 import { addCommand, addPopup } from "./command-model.ts";
@@ -56,10 +54,19 @@ function project(code: string): ProjectDoc {
   return p;
 }
 
-/** A widget's handle ref, as the bindings send one. */
-const BUTTON: ObjectRef = { __ref: ["Button", "h_1"] };
-
 describe("prelude source", () => {
+  test("a designed Click is subscribed as an ordinary block before Load", () => {
+    const source = formBaseSource({
+      id: "f_1",
+      name: "Form1",
+      handlers: [{ method: "button1Click", arity: 0 }],
+      objects: [{ id: "c_btn", name: "button1" }],
+      controls: [
+        { id: "c_btn", name: "button1", type: "Button", handlers: { Click: "button1Click" } },
+      ],
+    });
+    expect(source).toContain('WrenchHost_.wire_(this, "button1", "Click", "button1Click"');
+  });
   test("controls are toolkit widgets: each form's base class has a getter per control", () => {
     // The base classes compile with the project's text (formBasesSource,
     // projectSource), after the prelude's own classes.
@@ -95,7 +102,7 @@ describe("prelude source", () => {
     expect(src).toContain('class Forms {\n  static Form1 { WrenchForms_.byId_("f_1") }\n');
   });
 
-  test("boot declares a run subclass per form for its default copy; one event is one run_ call", () => {
+  test("boot declares a run subclass per form for its default copy", () => {
     const boot = boot1().split("\n");
     expect(boot[0]).toBe("class Form1__Run_ is Form1 {");
     expect(boot[1]).toBe("  construct new() {}");
@@ -109,32 +116,6 @@ describe("prelude source", () => {
       'import "gui/form" for Form\n\nclass Form1 is Form {\n  construct new(path) {}\n}\n';
     expect(runnableFormCode(code, "Form1")).toBe(code.replace("is Form {", "is Form1__Form_ {"));
     expect(runnableFormCode("class Form1 is Object {}", "Form1")).toBeNull();
-    const click = { method: "button1_Click", arity: 0 };
-    expect(eventSource("f_1", click, { type: "Click" })).toBe(
-      'WrenchHost_.run_("f_1", "button1_Click", 0, {"type": "Click"})',
-    );
-    expect(eventTuple("f_1", click, { type: "Click" })).toEqual([
-      "f_1",
-      "event",
-      "button1_Click",
-      0,
-      { type: "Click" },
-    ]);
-    // F17: a drop is its widget's DropSample, built from its fields.
-    const list: ObjectRef = { __ref: ["ListView", "h_2"] };
-    expect(
-      eventSource(
-        "f_1",
-        { method: "listView1_Drop", arity: 1 },
-        {
-          type: "Drop",
-          sample_: "DropSample",
-          fields_: { x: 3, y: 4, dragSource: BUTTON, data: null, paths: ["/a"], source: list },
-        },
-      ),
-    ).toBe(
-      'WrenchHost_.run_("f_1", "listView1_Drop", 1, {"type": "Drop", "sample_": "DropSample", "fields_": {"x": 3, "y": 4, "dragSource": {"__ref": ["Button", "h_1"]}, "data": null, "paths": ["/a"], "source": {"__ref": ["ListView", "h_2"]}}})',
-    );
     expect(startSource({ form: "f_2" })).toBe('WrenchForms_.byId_("f_2").show()');
     expect(startSource("main")).toBe("Main.run()");
     expect(closeFormSource("f_2")).toBe('WrenchForms_.byId_("f_2").close()');
@@ -307,7 +288,7 @@ class Form1 is Form {
     expect(run.vm.output()).toBe("yes\n");
     const frames = run.vm.errors().filter((e) => e.type === 2);
     // The form's code follows its generated base class in the one text.
-    const line = projectSource(p).prefixLines + 8;
+    const line = projectSource(p).prefixLines + 9;
     expect(frames[0]).toEqual({ type: 2, module: "main", line, message: "Form_Click()" });
     run.vm.dispose();
   });
@@ -371,11 +352,6 @@ class Form1 is Form {
     expect(await run.fire("text1", "Click")).toBe(0);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("[down, Enter, true, true]\nlabel\n");
-    // A `%` or a quote in a key reaches Wren as written.
-    const key = { method: "input1_KeyDown", arity: 1, sender: BUTTON };
-    expect(eventSource("f_1", key, { type: "KeyDown", key: 'a"%' } as never)).toContain(
-      '"key": "a\\"\\%"',
-    );
     run.vm.dispose();
   });
 

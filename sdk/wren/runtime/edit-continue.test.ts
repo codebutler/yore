@@ -8,7 +8,6 @@ import {
   bootSource,
   formBaseName,
   formBaseSource,
-  eventSource,
   preludeSource,
   formBasesSource,
   runnableFormCode,
@@ -142,10 +141,9 @@ var Greeting = "hi"
     expect(await vm.interpret(startSource({ form: "f_1" }), { library: true })).toBe(0);
     const click = async () => {
       out.length = 0;
-      const rc = await vm.interpret(
-        eventSource("f_1", { method: "button1_Click", arity: 0, sender: null }, { type: "Click" }),
-        { library: true },
-      );
+      const rc = await vm.interpret('WrenchForms_.byId_("f_1").raise_("button1_Click", [null])', {
+        library: true,
+      });
       return { rc, text: out.join("") };
     };
     return { vm, click, errors };
@@ -285,10 +283,9 @@ class Form1 is Form {
       expect(await vm.interpret('var copy = Form1.new("Ada")\ncopy.load()')).toBe(0);
       const click = async () => {
         out.length = 0;
-        await vm.interpret(
-          eventSource("f_1~1", { method: "button1_Click", arity: 0 }, { type: "Click" }),
-          { library: true },
-        );
+        await vm.interpret('WrenchForms_.byId_("f_1~1").raise_("button1_Click", [null])', {
+          library: true,
+        });
         return out.join("");
       };
       expect(await click()).toBe("hello Ada\n");
@@ -361,14 +358,9 @@ class Form2 is Form {
         status: "ok",
       });
       expect(
-        await vm.interpret(
-          eventSource(
-            "f_2",
-            { method: "button2_Click", arity: 0, sender: null },
-            { type: "Click" },
-          ),
-          { library: true },
-        ),
+        await vm.interpret('WrenchForms_.byId_("f_2").raise_("button2_Click", [null])', {
+          library: true,
+        }),
       ).toBe(2);
       // Form2's line 4, in the swap's own range — never Form1's line 4.
       expect(errors[0]).toEqual({ line: start + 3, message: "button2_Click()" });

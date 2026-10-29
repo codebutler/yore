@@ -5,7 +5,7 @@ author: Codex
 session: null
 tags: [calendar, buzz, yorenet]
 summary: >
-  Calendar invitations gained private Buzz rooms, and a two-desktop run found
+  Calendar invitations gained Buzz rooms, and a two-desktop run found
   the persistence field that would have erased every room after saving.
 ---
 
@@ -33,9 +33,8 @@ YorePost. Eli's editor showed who was already inside before joining:
 
 ![Eli's Calendar editor shows a Buzz room, Join Room, and Dana already inside](./assets/calendar-room-survived-meeting/attendee-editor.png)
 
-Dana joined from the five-minute notification. Buzz waited for its founder
-claim, then set the empty room's topic to the event title. Eli quit Buzz and
-joined from Calendar anyway; the room handoff opened Buzz's room window
+Dana joined from the five-minute notification. Eli quit Buzz and joined from
+Calendar anyway; the room handoff opened Buzz's room window
 without silently signing on. They exchanged lines. After the event ended,
 Minutes reopened that same room with the lines this desktop had saved:
 
@@ -45,5 +44,9 @@ The room's history has a boundary worth naming. A desktop remembers what it
 saw. A newcomer can receive only a limited recent backfill from someone still
 inside. That is enough to make Minutes useful, but it is not a permanent
 shared transcript. The invitation carries the password in a sealed YorePost
-letter, and removing an attendee does not rotate it. The Help page now says
-both things plainly.
+letter, and removing an attendee does not rotate it. A later security review
+found that room topics are currently sent in the clear and history replies can
+expose decrypted lines to someone without the password. Calendar now leaves
+the event title out of the room topic. The Help page describes those limits;
+the room cannot be treated as private until the chat security work in #2152
+lands.

@@ -131,31 +131,14 @@ export function create(context: AppFactoryContext) {
     traceCalendar("openRoom requested", meeting.room, minutes ? "minutes" : "join");
     try {
       interface BuzzRooms {
-        openRoom?: (
-          slug: string,
-          password?: string | null,
-          opts?: {
-            topic?: string;
-            onTopicStatus?: (status: "suggested" | "applied" | "skipped", reason?: string) => void;
-          },
-        ) => Promise<void>;
+        openRoom?: (slug: string, password?: string | null) => Promise<void>;
       }
       const buzz = (await loadAppModule("buzz")) as BuzzRooms;
       if (!buzz.openRoom) {
         await alertDialog("Buzz can't open meeting rooms yet.", { title: "Meeting room" });
         return;
       }
-      await buzz.openRoom(
-        meeting.room,
-        meeting.password,
-        minutes
-          ? undefined
-          : {
-              topic: event.title,
-              onTopicStatus: (status, reason) =>
-                traceCalendar(`topic ${status}`, meeting.room, reason || ""),
-            },
-      );
+      await buzz.openRoom(meeting.room, meeting.password);
     } catch (error) {
       console.error("[calendar] could not open meeting room:", error);
       await alertDialog("Could not open the Buzz room.", { title: "Meeting room" });

@@ -46,3 +46,11 @@ Calendar can be driven from scripts — see the
   offer a **Propose new time** message. The organizer can accept or decline that
   proposal in Mail. Accepting sends the changed time to all attendees.
 - Mail cards remain visible even if the related event has since been deleted.
+
+## Finding a time
+
+- In an event you organize, choose **Find a Time…** beside the time fields. Each person's lane shows busy blocks for the day. Click a place on the strip to move the event, or choose **Next time everyone's free**. Save in the editor when you're ready.
+- Calendar shares merged, rounded busy blocks only. Event titles, locations, categories, and notes are never sent in an availability answer. All-day events do not block time.
+- **Share My Availability** in Calendar's title menu controls who gets answers: **Nobody**, **My Buddies and People I've Met** (the default), or **Anyone**. Blocked Buzz buddies never get an answer. Choosing Nobody leaves the Calendar room.
+- To answer while Calendar runs, your desktop announces that it runs Calendar in a YoreNet room. This exposes the same kind of app presence as the Buzz lobby. Opening Find a Time may connect YoreNet to ask; simply opening Calendar does not connect it for this feature.
+- A person's last answer stays cached on this desktop for up to 30 days. If they are offline, the lighter lane says **as of** followed by when that answer was fetched.

@@ -14,6 +14,7 @@
 // floater opened from a dialog consumes the first Escape and the dialog gets
 // the next one.
 
+import { flagLog } from "../../platform/perf-debug.ts";
 import { Z_LAYERS } from "../../platform/z-bands.ts";
 
 /** The bands a toolkit floating layer may sit in. */
@@ -43,6 +44,37 @@ export const Z_BANDS: Readonly<Record<ZBand, number>> = Object.freeze({
 });
 
 export const EDGE_MARGIN = 8;
+
+/** How far a floating layer (a popover, a menu) slides out of its anchor as
+ *  it opens and back as it closes, and for how long. */
+export const SLIDE_PX = 8;
+export const SLIDE_MS = 120;
+
+/** Where a floating layer placed at `placed` slides in from: toward the
+ *  anchor it opened out of. Below it, from above (it drops down); above it,
+ *  from below (it rises); beside it, from that side; overlapping it (a
+ *  centred dialog), nowhere — it only fades. Read from where it landed, so a
+ *  flipped layer slides the way it went. A point anchor is a zero-size box. */
+export function slideFrom(
+  anchor: Bounds,
+  placed: Bounds,
+  distance = SLIDE_PX,
+): { readonly x: number; readonly y: number } {
+  const from =
+    placed.top >= anchor.bottom - 1
+      ? { x: 0, y: -distance }
+      : placed.bottom <= anchor.top + 1
+        ? { x: 0, y: distance }
+        : placed.left >= anchor.right - 1
+          ? { x: -distance, y: 0 }
+          : placed.right <= anchor.left + 1
+            ? { x: distance, y: 0 }
+            : { x: 0, y: 0 };
+  // localStorage["yore.gui.floatingLayerDebug"] = "1" traces each chosen
+  // direction for popovers, menus, and listboxes ([gui-floating-layer]).
+  flagLog("yore.gui.floatingLayerDebug", "gui-floating-layer", { anchor, placed, from });
+  return from;
+}
 
 /** A box on the screen by its edges, in desktop pixels: where a menu or
  *  popover hangs from, where the caret is.

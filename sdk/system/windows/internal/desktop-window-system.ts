@@ -1,6 +1,7 @@
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { UiScheduler } from "../../../platform/ui-environment.ts";
+import { readPersistentValue } from "../../../platform/renderer/persistent-storage.ts";
 import type { WindowClosedSettlement } from "./window-close-events.ts";
 import {
   getWindowCloseAction,
@@ -10,6 +11,11 @@ import {
 } from "./window-policy-state.ts";
 import { WINDOW_Z } from "./window-system-constants.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+
+function stackDebug(message: string, data: () => object): void {
+  if (readPersistentValue("yore.window.stackDebug") === "1")
+    console.debug("[window-stack]", message, JSON.stringify(data()));
+}
 
 export interface DesktopWindowSystemCallbacks {
   readonly windowsChanged: () => void;
@@ -365,6 +371,21 @@ export class DesktopWindowSystem {
         activated.push({ item, transition });
       }
     }
+    stackDebug("raise", () => ({
+      target: win.label(),
+      group: windowSystem(win).group(),
+      order: [...raiseUnder, ...ordered, ...raiseOver].map((item) => ({
+        label: item.label(),
+        zIndex: windowSystem(item).authoredGeometry().zIndex,
+      })),
+      transients: this.#transients
+        .filter((item) => item.current())
+        .map((item) => ({
+          label: item.win.label(),
+          parent: item.parent?.label() ?? null,
+          zIndex: windowSystem(item.win).authoredGeometry().zIndex,
+        })),
+    }));
     if (
       !windowTransition?.current() ||
       !ownsOperation() ||
@@ -1034,6 +1055,15 @@ export class DesktopWindowSystem {
       if (this.#nextAlwaysOnTopZ >= WINDOW_Z.modal)
         this.#nextAlwaysOnTopZ = WINDOW_Z.alwaysOnTop + 1;
       return this.#nextAlwaysOnTopZ;
+    }
+    // Attached sheets occupy slots above their owners. A later ordinary
+    // window must clear those slots too: DOM nests the sheet in its owner's
+    // stacking context, while Skia composes both as independent roots.
+    for (const sheet of this.#transients) {
+      if (!sheet.parent || !sheet.current()) continue;
+      const sheetZ = windowSystem(sheet.win).authoredGeometry().zIndex;
+      if (sheetZ != null && sheetZ < WINDOW_Z.alwaysOnTop)
+        this.#nextWindowZ = Math.max(this.#nextWindowZ, sheetZ);
     }
     this.#nextWindowZ++;
     if (this.#nextWindowZ >= WINDOW_Z.alwaysOnTop) this.#nextWindowZ = WINDOW_Z.windowBase;

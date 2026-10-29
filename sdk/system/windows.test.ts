@@ -158,6 +158,39 @@ test("minimize preserves an unsaved window without entering close policy", () =>
   });
 });
 
+test("raising another window clears an attached sheet's shared stacking slot", () => {
+  const { window: parent } = semanticWindow();
+  const { window: other } = semanticWindow();
+  windowSystem.bringToFront(parent);
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
+    expect(z(parent)).toBeLessThan(z(sheet));
+
+    windowSystem.bringToFront(other);
+    expect(z(other)).toBeGreaterThan(z(sheet));
+
+    windowSystem.bringToFront(parent);
+    expect(z(parent)).toBeGreaterThan(z(other));
+    expect(z(sheet)).toBeGreaterThan(z(parent));
+  } finally {
+    release();
+  }
+});
+
+test("raising an ordinary window leaves a screen modal in its higher band", () => {
+  const { window: other } = semanticWindow();
+  const { window: modal } = semanticWindow();
+  const release = windowSystem.presentTransient(modal, null);
+  try {
+    windowSystem.bringToFront(other);
+    expect(other.authoredGeometry().zIndex ?? 0).toBeLessThan(modal.authoredGeometry().zIndex ?? 0);
+  } finally {
+    release();
+  }
+});
+
 test("showSingleWindow does not reopen a window closed by its phase-one observer", () => {
   let closedByObserver = false;
   let win!: Window;

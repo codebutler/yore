@@ -1,0 +1,49 @@
+sdk/wren/runtime/run-forms.test.ts
+  s_b4bc045ead80c2::t_2cce7de967ab0f 59
+  s_b4bc045ead80c2::t_a310afe0e567a0 39-58,60-70
+sdk/wren/stdlib.ts
+  s_b4bc045ead80c2::t_df9f873d4b2b5d 119-120,337
+sdk/wren/debug-engine.ts
+  s_b4bc045ead80c2::t_df9f873d4b2b5d 130,246
+sdk/wren/bindings/dispatch.ts
+  s_b4bc045ead80c2::t_0e8842a1c3b14a 224-225,998-999,1003,1032
+  s_b4bc045ead80c2::t_98c59ba9167bab 228-234,756-762
+  s_b4bc045ead80c2::t_6de80d64993b55 33,132-133,227,755,988-991,996-997,1000,1033
+sdk/wren/vm-worker.ts
+  s_b4bc045ead80c2::t_df9f873d4b2b5d 4,223
+sdk/wren/bindings/caller.test.ts
+  s_b4bc045ead80c2::t_722d3d0a947e2c 372
+  s_b4bc045ead80c2::t_98c59ba9167bab 275-279,324-326
+  s_b4bc045ead80c2::t_3a2d0cd09de5c3 1-255,390-440
+  s_b4bc045ead80c2::t_026f93a5f37891 256,295-323,327-371,373-389
+  s_b4bc045ead80c2::t_73b347247cc0ab 288-289
+  s_b4bc045ead80c2::t_3154a45cbeb6b3 257-274,280-287,290-294
+sdk/wren/test-vm.ts
+  s_b4bc045ead80c2::t_3a2d0cd09de5c3 10,38-39,105
+docs/superpowers/specs/2026-10-26-wrench-events-as-blocks-design.md
+  s_b4bc045ead80c2::t_33a8d36661d8eb 92-93
+sdk/wren/main.ts
+  s_b4bc045ead80c2::t_df9f873d4b2b5d 222,283,374
+blog/2026-10-29-mouse-moves-merge-in-the-bindings.md
+  s_b4bc045ead80c2::t_6bd53459ae802f 194-195
+  s_b4bc045ead80c2::t_33a8d36661d8eb 189-190
+sdk/wren/index.ts
+  s_b4bc045ead80c2::t_df9f873d4b2b5d 115,117
+  s_b4bc045ead80c2::t_5889a604e0dbfb 317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b98c544b39710c0d6bf318a89fb1d15d295b7992",
+  "prompts": {},
+  "sessions": {
+    "s_b4bc045ead80c2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187bc-0f7c-7d20-975c-f566d0e3a840",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+sdk/wren/worker-client.ts
+  s_b4bc045ead80c2::t_c310476d9c1faa 72,88-91,141,224-226
+sdk/wren/bindings/dispatch.ts
+  s_b4bc045ead80c2::t_aa1e89e30030da 103-106,207-210,212-217,219,504,513,728,932,967-975,1007-1008
+  s_b4bc045ead80c2::t_b76ebd75824f13 211
+blog/2026-10-29-the-block-remembers-its-caller.md
+  s_b4bc045ead80c2::t_9e200e364aef62 60-64
+  s_b4bc045ead80c2::t_662e53a60e8ba5 1-59,65-72
+sdk/wren/bindings/emit-wren.ts
+  s_b4bc045ead80c2::t_1554cc6cfc6c84 54,85,216-219,221-223
+sdk/wren/test-vm.ts
+  s_b4bc045ead80c2::t_ce7c75337fbf29 10,38-39,105
+sdk/wren/bindings/caller.test.ts
+  s_b4bc045ead80c2::t_df16a4c3c0ab1c 54-56,59-60,95-96,147-150,206-208,249-250,299-300
+  s_b4bc045ead80c2::t_0e69846fab61d2 155-164,166-184,191-205,210-236,239-248,252-255
+  s_b4bc045ead80c2::t_d18e1ef73ec803 237-238
+  s_b4bc045ead80c2::t_c540eada222945 285-286,289-290
+  s_b4bc045ead80c2::t_d90824c2af4a3d 287-288
+  s_b4bc045ead80c2::t_01ec47f28535cc 52
+  s_b4bc045ead80c2::t_53ccd78a669291 43
+  s_b4bc045ead80c2::t_2d623db3712e48 1,4-12,14-31,33-38,47-51,146,151-154,306
+  s_b4bc045ead80c2::t_b328a4f2d19dd3 2,39,42,44-46,53,57-58,62-81,83-94,97-108,110-121,123-145
+  s_b4bc045ead80c2::t_ee97c0b028f94f 40-41
+  s_b4bc045ead80c2::t_b416179b0258e1 165,185-190
+  s_b4bc045ead80c2::t_d57e7b97df890e 3,109
+  s_b4bc045ead80c2::t_8746754b72b656 61,209,251,301
+  s_b4bc045ead80c2::t_bd205afe69c32c 13,32,82,122,256-284,291-298,302-305
+sdk/wren/index.ts
+  s_b4bc045ead80c2::t_d4ef8d22b0f9b7 330-335
+  s_b4bc045ead80c2::t_b76ebd75824f13 397
+  s_b4bc045ead80c2::t_d1bd6e808e4e89 6,201-206,305,348,364,425
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f4514e9d4188762ad105f408a67a49bc034be60",
+  "prompts": {},
+  "sessions": {
+    "s_b4bc045ead80c2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187bc-0f7c-7d20-975c-f566d0e3a840",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

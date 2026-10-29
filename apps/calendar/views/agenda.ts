@@ -104,6 +104,7 @@ function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .padY(3)
     .size(13)
     .cursor("pointer")
+    .noDrag()
     .rounded(2)
     .hover(new Style().background(accent(0.08)))
     .children(children)

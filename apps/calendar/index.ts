@@ -414,7 +414,7 @@ export function create(context: AppFactoryContext) {
     if (!versions?.length) return;
     let dialog: ReturnType<typeof customDialog>;
     let resolved = false;
-    const body = new Box().flexCol().gap(8).minW(360);
+    const body = new Box().flexCol().gap(10).minW(420);
     const displayed = new Set<string>();
     for (const version of versions) {
       const contents = serializeEvent(version.event);
@@ -422,23 +422,29 @@ export function create(context: AppFactoryContext) {
       displayed.add(contents);
       const name = parseConflictName(version.path.split("/").pop() || "");
       const when = new Date(version.event.updatedAt ?? version.event.createdAt ?? 0);
-      const summary = [
-        version.event.title || "(untitled)",
-        new Date(version.event.dtStart).toLocaleString(),
-        version.event.location || "",
-        version.event.notes?.split("\n")[0] || "",
-        `Saved ${when.toLocaleString()}`,
-        name ? "Saved version" : "Original file",
-      ]
-        .filter(Boolean)
-        .join(" · ");
+      const details = new Box()
+        .flexCol()
+        .gap(2)
+        .w(280)
+        .flexNone()
+        .children([
+          new Text(version.event.title || "(untitled)").weight(700),
+          new Text(new Date(version.event.dtStart).toLocaleString()).size(12),
+          ...(version.event.location ? [new Text(version.event.location).size(12)] : []),
+          ...(version.event.notes?.split("\n")[0]
+            ? [new Text(version.event.notes.split("\n")[0]).size(12)]
+            : []),
+          new Text(`Saved ${when.toLocaleString()} · ${name ? "Saved version" : "Original file"}`)
+            .size(11)
+            .preWrap(),
+        ]);
       body.child(
         new Box()
           .flexRow()
-          .items("center")
+          .items("start")
           .gap(8)
           .children([
-            new Text(summary).grow(),
+            details,
             new Button("Keep This One").onClick(() => {
               void resolveConflict(event.id, version.path).then(() => {
                 resolved = true;
@@ -449,7 +455,7 @@ export function create(context: AppFactoryContext) {
       );
     }
     dialog = customDialog({
-      parent: win,
+      owner: win,
       title: "Choose event version",
       body,
       okLabel: "Close",

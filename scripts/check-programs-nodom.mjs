@@ -6,6 +6,7 @@
 
 import { spawnSync } from "node:child_process";
 import { compilerFailure } from "./compiler-result.mjs";
+import { NESTED_COMPILER_SIGNAL_EXIT_CODE } from "./typecheck-retry.mjs";
 
 const result = spawnSync(
   "bun",
@@ -17,7 +18,7 @@ const output = `${result.stdout || ""}${result.stderr || ""}`;
 const failure = compilerFailure(result);
 if (failure) {
   console.error(failure);
-  process.exit(1);
+  process.exit(result.signal ? NESTED_COMPILER_SIGNAL_EXIT_CODE : 1);
 }
 
 const programErrors = output

@@ -921,7 +921,11 @@ parameter, typed `Window` (the semantic `sdk/gui` window) or `AbortSignal`
 never crosses: the binding supplies the calling program's window and its
 lifetime (`Caller`, `BindContext.caller` in `sdk/wren/bindings/`). So
 `every(ms, fn, { signal })` stops when the script ends, and a dialog is
-owned by the program's window, without the script passing either.
+owned by the program's window, without the script passing either. A block runs as the caller that handed it over:
+the bindings record `BindContext.caller` when a block crosses to the host,
+and `Callbacks_.fire` posts `__wren.block` as the block starts and ends, so
+its host calls get that caller (getters read when they run: a Wrench form's
+window). A block whose recorded signal has aborted is not fired.
 
 **Errors.** Throw to abort the calling fiber; the message is what the script
 sees. An error with a string `.code` reads `CODE: message`.

@@ -52,6 +52,11 @@ import { FLUSH } from "../host-source.ts";
  *  (`Callbacks_.resume_`, dispatch.ts). */
 export const RESUME = "__wren.resume";
 
+/** The one-way post Callbacks_.fire makes as a block starts (its id) and
+ *  ends (minus its id): the host answers the block's own host calls as the
+ *  caller that handed the block over (dispatch.ts). */
+export const BLOCK = "__wren.block";
+
 /** Most params a `t.fn` block may declare (Callbacks_.fire's arity arms). */
 export const MAX_FN_PARAMS = 8;
 
@@ -207,11 +212,19 @@ class Callbacks_ {
     }
     return r
   }
+  // A block runs between two posts that tell the host it is running, so
+  // its host calls are its own caller's (the form that handed it over).
   static fire(id, json) {
     var fn = __fns == null ? null : __fns[id]
     if (fn == null) return
     var a = JSON_.parse(json)
     if (__decode[id] != null) a = __decode[id].call(a)
+    Host.post("${BLOCK}", "%(id)")
+    var r = run_(fn, a)
+    Host.post("${BLOCK}", "%(-id)")
+    return r
+  }
+  static run_(fn, a) {
 ${arms.join("\n")}
   }
 }

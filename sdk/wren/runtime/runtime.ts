@@ -2329,10 +2329,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       : {}),
     ...(readResource ? { resource: readResource } : {}),
   });
+  /** Who is calling: the form whose code runs now. The bindings keep this
+   *  for each block handed over and answer the block's own host calls with
+   *  it, so its window is read when they run (a hidden form shown again has
+   *  a new one), and the block ends with the form. */
   function caller(): Omit<Caller, "environment"> {
+    const f = current;
     return {
-      window: dialogParent(),
-      signal: current ? formLifetime(current.id) : runLifetime.signal,
+      get window() {
+        return f?.win ?? dialogParent();
+      },
+      signal: f ? formLifetime(f.id) : runLifetime.signal,
       program,
     };
   }
@@ -2378,8 +2385,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return enqueue(async () => {
       blocks.delete(queued);
       if (state !== "running") return;
-      // A tick for a form that unloaded meanwhile does not run; letting a
-      // block go still does (its closure would otherwise stay in the VM).
+      // A tick for a form that unloaded while it waited here does not run
+      // (one fired after the unload never reaches us: its recorded caller's
+      // signal has aborted, dispatch.ts); letting a block go still does
+      // (its closure would otherwise stay in the VM).
       if (op === "fire" && f && !f.view) return;
       current = f;
       runningHandler = f ? `${f.form.name}'s timer` : "a timer";
@@ -2404,6 +2413,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return JSON.stringify(value ?? null);
     };
   const methods: Record<string, (arg: string) => unknown> = {
+    // Wren's nested Form Load enters a different form while the outer form's
+    // handler is still running. Keep the page-side caller in step before a
+    // block handed to a host service (for example Timers.every) is adopted.
+    "wrench.current": (json: string) => {
+      const id: unknown = JSON.parse(json);
+      current = typeof id === "string" ? (forms.get(id) ?? null) : null;
+      return "null";
+    },
     "wrench.terminalArgs": json(() => info.terminal?.args ?? []),
     "wrench.terminalReadLine": json(() => info.terminal?.readLine() ?? null),
     "wrench.terminalWrite": json((text: string) => {

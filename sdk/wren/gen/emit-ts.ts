@@ -296,7 +296,8 @@ const nullableSample = (e: EventIR): boolean =>
 function eventCode(e: EventIR, refs: Refs): string {
   refs.used.add(e.sample);
   const sample = `t.value(${e.sample === refs.self ? "self" : e.sample})`;
-  return `event({ e: ${nullableSample(e) ? `t.optional(${sample})` : sample} }, ${str(e.description)}${docsOpt(e.docs)})`;
+  const extra = e.coalesce ? [`coalesce: ${JSON.stringify(e.coalesce)}`] : [];
+  return `event({ e: ${nullableSample(e) ? `t.optional(${sample})` : sample} }, ${str(e.description)}${docsOpt(e.docs, extra)})`;
 }
 
 function members<T extends { name: string }>(list: readonly T[], code: (x: T) => string): string {

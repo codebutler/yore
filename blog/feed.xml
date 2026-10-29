@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-28T03:35:37Z</updated>
+  <updated>2026-10-29T09:13:40Z</updated>
+  <entry>
+    <title>Three hundred mouse moves, two block runs</title>
+    <id>2026-10-29-mouse-moves-merge-in-the-bindings</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-29-mouse-moves-merge-in-the-bindings.md"/>
+    <published>2026-10-29T09:13:40Z</published>
+    <updated>2026-10-29T09:13:40Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wren"/>
+    <category term="wrench"/>
+    <category term="bindings"/>
+    <category term="events"/>
+    <category term="toolkit"/>
+    <summary>The first step of taking Wrench&#39;s private event queue apart: coalescing a flood of MouseMove, Resize and DragOver events moves out of the Wrench runtime and into the Wren bindings, where every Wren program gets it.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2115" title="Pull request"/>
+    <link rel="related" href="paseo://agent/63b595e9-3c50-476f-9681-6ce86ec3ce6f" title="Session"/>
+    <content type="text/markdown" src="2026-10-29-mouse-moves-merge-in-the-bindings.md"/>
+  </entry>
   <entry>
     <title>The palette that led with Minimize</title>
     <id>2026-10-28-command-palette-app-first</id>

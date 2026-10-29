@@ -151,6 +151,22 @@ describe("tags", () => {
     expect(errors[0]).toContain("@wren-tray does not apply to a member (only: class)");
   });
 
+  test("@wren-coalesce: every call, a field's value, per a field, or both", () => {
+    const read = (text: string) => readTags([tag("wren-coalesce", text)], "member", "sdk/x.ts: f");
+    expect(read("").tags.coalesce).toEqual({});
+    expect(read("state=over").tags.coalesce).toEqual({ when: { field: "state", equals: "over" } });
+    expect(read("per=id").tags.coalesce).toEqual({ per: "id" });
+    expect(read("phase=move per=id").tags.coalesce).toEqual({
+      when: { field: "phase", equals: "move" },
+      per: "id",
+    });
+    for (const bad of ["over", "state=over phase=move", "per=a per=b", 'state="over"'])
+      expect(read(bad).errors[0]).toContain("@wren-coalesce takes nothing");
+    expect(readTags([tag("wren-coalesce")], "class", "sdk/x.ts: C").errors[0]).toContain(
+      "does not apply to a class",
+    );
+  });
+
   test("@wren-category names a control's Toolbox group, on a class only", () => {
     const { tags, errors } = readTags([tag("wren-category", "Data")], "class", "sdk/x.ts: Grid");
     expect(errors).toEqual([]);
@@ -580,6 +596,32 @@ export class Label extends Base {
       optional: true,
       param: "T",
     });
+  });
+
+  test("@wren-coalesce reaches the event; on anything but an event hook it fails", () => {
+    const tagged = {
+      ...files,
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+        "  /** The value changed. */",
+        "  /**\n   * The value changed.\n   *\n   * @wren-coalesce\n   */",
+      ),
+    };
+    const ir = readProgram(fixture(tagged), ["sdk/ui.ts"]);
+    const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;
+    expect(base.events.map((e) => [e.name, e.coalesce])).toEqual([
+      ["Click", undefined],
+      ["Input", {}],
+    ]);
+    const misplaced = {
+      ...files,
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+        "  /** Sets the text. */",
+        "  /**\n   * Sets the text.\n   *\n   * @wren-coalesce\n   */",
+      ),
+    };
+    expect(problems(misplaced)).toEqual([
+      expect.stringContaining("@wren-coalesce is for an on<Stem>(handler) event hook"),
+    ]);
   });
 
   test("a member on the not-generated list is left out; a stale entry is an error", () => {

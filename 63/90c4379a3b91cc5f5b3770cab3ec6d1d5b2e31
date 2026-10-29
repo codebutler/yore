@@ -1,0 +1,38 @@
+sdk/system/windows/internal/desktop-window-system.ts
+  s_1972baa8776b71::t_3be74548d97c88 4,16-21,296-314,319,321-322,1083-1085,1092
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_1972baa8776b71::t_3be74548d97c88 27,361-367
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_1972baa8776b71::t_4abd6134d60b7a 1044,1047
+  s_1972baa8776b71::t_bcf8dd6fd5cbec 1023-1032,1036-1043,1045-1046,1048-1054
+  s_1972baa8776b71::t_4da3f6a8bab17e 1033-1035
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_1972baa8776b71::t_30a730d1e944c4 526,534-535
+sdk/system/windows.test.ts
+  s_1972baa8776b71::t_5d1a8c735ea2e3 194-225
+sdk/system/windows/internal/desktop-input-router.ts
+  s_1972baa8776b71::t_3bcef9d03be5b5 197
+  s_1972baa8776b71::t_d9621b69fc26ae 200-205,445,449,451,639,646,671
+  s_1972baa8776b71::t_146c8e2e5e1543 198,217,221,434,446-448
+shell/bootstrap-ui.ts
+  s_1972baa8776b71::t_f3395e2e8d4bbc 60,63
+  s_1972baa8776b71::t_3bcef9d03be5b5 58-59,61-62,64
+blog/2026-10-29-the-sheet-won-the-tie.md
+  s_1972baa8776b71::t_d0afc70302e746 6,17-19,23-25,29,31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6390c4379a3b91cc5f5b3770cab3ec6d1d5b2e31",
+  "prompts": {},
+  "sessions": {
+    "s_1972baa8776b71": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187a2-92ce-76e0-9b0e-f09ef9027d84",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

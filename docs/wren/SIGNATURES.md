@@ -6976,8 +6976,8 @@ Who this desktop's user is: the public key that signs what they send, their scre
 - `static current()` → `system/identity.Identity.current` — `current() as IdentityCard or Null`. This user's public key, screen name and profile if the desktop has loaded them, or null.
 - `static setScreenName(_)` → `system/identity.Identity.setScreenName` — `setScreenName(name as String)`. Changes the user's screen name: what Buzz, Mail and the log-on panel show.
 - `static setProfile(_)` → `system/identity.Identity.setProfile` — `setProfile(text as String)`. Changes the user's profile text (Buzz's Get Info shows it).
-- `static sign(_)` → `system/identity.Identity.sign` — `sign(message as Bytes) as String`. Signs `message` as the user: the BIP-340 Schnorr signature by the user's key, as 128 hex digits.
-- `static verify(_,_,_)` → `system/identity.Identity.verify` — `verify(pubkey as String, message as Bytes, signature as String) as Bool`. Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message`.
+- `static sign(_)` → `system/identity.Identity.sign` — `sign(message as Bytes) as String`. Signs `message` as the user, returning a 128-digit hex BIP-340 Schnorr signature.
+- `static verify(_,_,_)` → `system/identity.Identity.verify` — `verify(pubkey as String, message as Bytes, signature as String) as Bool`. Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message` in this caller's context.
 
 ## IdentityCard (value, import "system/identity")
 

@@ -36,17 +36,17 @@ export const Identity = defineService("Identity", {
     sign: method(
       { message: t.bytes },
       t.string,
-      "Signs `message` as the user: the BIP-340 Schnorr signature by the user's key, as 128 hex digits.",
+      "Signs `message` as the user, returning a 128-digit hex BIP-340 Schnorr signature.",
       {
-        docs: 'Anyone with the user\'s public key can check it with `verify`. The key\nitself never leaves the desktop. The first time a program signs, the user\nis asked whether it may (Always, Once or Never; Security settings keeps\nthe answer, by the program\'s name and folder; one with no file yet is\nasked each run). A refusal is a\n`PERMISSION_DENIED` error, and so is a program with no name at all.\n\n```wren\nimport "system/identity" for Identity\nvar me = Identity.me()\nvar sig = Identity.sign("hello")\nSystem.print(sig.count) //> 128\nSystem.print(Identity.verify(me.pubkey, "hello", sig)) //> true\n```',
+        docs: 'A program signs `utf8("yore-program:") + message`; its signature verifies\nthrough a program\'s `verify`, but cannot sign a desktop or Nostr credential.\nDesktop TypeScript calls with no program sign the original message bytes.\nAnyone with the user\'s public key can check the signature with `verify` in\nthe matching context. The key itself never leaves the desktop. The first\ntime a program signs, the user is asked whether it may (Always, Once or\nNever; Security settings keeps the answer by the program\'s name and\nfolder; one with no file yet is asked each run). A refusal is a\n`PERMISSION_DENIED` error, as is a program with no name at all.\n\n```wren\nimport "system/identity" for Identity\nvar me = Identity.me()\nvar sig = Identity.sign("hello")\nSystem.print(sig.count) //> 128\nSystem.print(Identity.verify(me.pubkey, "hello", sig)) //> true\nSystem.print(Identity.verify(me.pubkey, "other", sig)) //> false\n```',
       },
     ),
     verify: method(
       { pubkey: t.string, message: t.bytes, signature: t.string },
       t.bool,
-      "Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message`.",
+      "Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message` in this caller's context.",
       {
-        docs: 'A malformed key or signature is simply not a match.\n\n```wren\nimport "system/identity" for Identity\nSystem.print(Identity.verify("00" * 32, "hello", "00" * 64)) //> false\n```',
+        docs: 'A program checks signatures over `utf8("yore-program:") + message`.\nDesktop TypeScript with no program checks the original message bytes.\nA malformed key or signature is simply not a match.\n\n```wren\nimport "system/identity" for Identity\nSystem.print(Identity.verify("00" * 32, "hello", "00" * 64)) //> false\n```',
       },
     ),
   },

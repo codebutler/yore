@@ -66,21 +66,19 @@ Keep track of events and reminders, in month, week, day, or agenda views.
   that event a Buzz room and includes its password in each YorePost invite.
   Invitees see **Meet in: Buzz room** in Mail, without the password displayed.
 - **Join Room** opens the room in Buzz before or during the meeting. The
-  five-minute notice also has **Join**. If someone inside is broadcasting Buzz
-  presence, Calendar shows their name. While they are inside, the room's
-  random name is visible through presence; the password is not.
-- YorePost seals the invitation, and live room lines are encrypted with its
-  password. The room name is visible through Buzz presence, and someone who
-  knows it can connect without the password. Room membership and history
-  replies are not fully protected yet; history may expose lines to someone
-  without the password. Treat the room as a convenience, not a private space.
+  five-minute notice also has **Join**. Member names appear in Buzz after you
+  join; private room names are not announced in public presence.
+- YorePost seals the invitation. Live room lines, topic, member presence and
+  history replies are protected by the room password. Someone who learns the
+  room name can still connect to the transport, but cannot read or author those
+  records without the password. Anyone with the password can read the room.
 - Removing an attendee or marking them declined does not rotate the password
   they already received. To replace the key for newly broadcast lines, remove
   that person, turn **Meet in** to **None** and save, then choose **Buzz room**
   and save again. This mints a new password; everyone who should continue must
   leave the old room and rejoin with the updated invitation. The old password
   cannot decrypt new live lines, but rotation does not erase earlier messages,
-  prevent connecting to the room name, or fix the history exposure.
+  prevent connecting to the room name or erase older messages.
 - After the event ends, **Minutes** opens the same room. Each desktop keeps
   the messages it saw; when joining later, it can receive at most 100 lines
   from the last 24 hours from people currently inside. The complete history

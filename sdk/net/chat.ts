@@ -13,7 +13,7 @@
  * Every line is signed with the user's key and every peer checks it. A
  * room remembers what was said (a newcomer is sent the last day's lines);
  * its founder and ops set the topic and kick. A room with a password is
- * private: its lines are encrypted with it. The first time a program joins
+ * private: its lines, founder, topic and kicks are protected by it. The first time a program joins
  * a room, the user is asked whether it may chat as them. Buzz shows the
  * same rooms.
  *
@@ -43,13 +43,14 @@ import {
   localEcho,
   onRoomEvent,
   roomMembers,
+  roomHistory,
+  roomIsPrivate,
   roomMeta,
   roomTopic,
   sendChatMessage,
   setTopic,
   type RoomEventData,
 } from "./chat/internal/rooms.ts";
-import { messagesFor } from "./chat/internal/storage.ts";
 import { CURATED_ROOMS } from "./chat/internal/curated-rooms.ts";
 import { slugifyRoomName as slugify } from "./chat/internal/room-name.ts";
 import type { MessageStyle } from "./chat/message.ts";
@@ -213,9 +214,9 @@ export class ChatRoom {
     return roomMeta(this.#slug)?.founderPubkey ?? null;
   }
 
-  /** Whether this is a private room (its lines are encrypted with a password). */
+  /** Whether this is a private room (its room actions are encrypted with a password). */
   get isPrivate(): boolean {
-    return roomMeta(this.#slug)?.isPrivate === true;
+    return roomIsPrivate(this.#slug);
   }
 
   /** Who is in the room now (not counting this desktop's user). */
@@ -233,12 +234,13 @@ export class ChatRoom {
 
   /**
    * The lines said in the room that this desktop remembers, oldest first (at most `limit`).
+   * Returns [] after this desktop leaves the room.
    *
    * @wren-int limit
    */
   async history(limit = 200): Promise<ChatLine[]> {
     const me = currentIdentity()?.pubkey;
-    const stored = await messagesFor("room:" + this.#slug, { limit });
+    const stored = await roomHistory(this.#slug, limit);
     return stored.map((m) =>
       line(
         {

@@ -105,6 +105,17 @@ const pubkeyIndex = new Map<string, string>();
 let myStatus = "available";
 let myAwayMsg = "";
 let myRooms: string[] = [];
+const privateRooms = new Set<string>();
+export function markPrivateRoom(slug: string, isPrivate: boolean): void {
+  if (isPrivate) privateRooms.add(slug);
+  else privateRooms.delete(slug);
+  const wasPublished = myRooms.includes(slug);
+  myRooms = myRooms.filter((room) => !privateRooms.has(room));
+  if (wasPublished && isPrivate) void broadcastPresence();
+}
+export function publishedRoomListForTests(): string[] {
+  return [...myRooms];
+}
 let myNowPlaying = "";
 let myPlayingGame = "";
 let unsubActivity: (() => void) | null = null;
@@ -317,7 +328,7 @@ export function noteActivity(): void {
 
 /** Tells everyone which chat rooms this user is in. */
 export function setRoomList(rooms: string[]): void {
-  myRooms = [...rooms];
+  myRooms = rooms.filter((room) => !privateRooms.has(room));
   broadcastPresence();
 }
 
@@ -574,6 +585,7 @@ export function resetPresenceForTests(): void {
   myStatus = "available";
   myAwayMsg = "";
   myRooms = [];
+  privateRooms.clear();
   myNowPlaying = "";
   myPlayingGame = "";
   autoAwayPriorStatus = null;

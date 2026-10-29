@@ -22,6 +22,7 @@ import {
 } from "../../sdk/system/files.ts";
 import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
 import type { CalEvent } from "./views/common.ts";
+import { shouldAdvanceSequence, stampInvitationSequence } from "./invite-protocol.ts";
 
 const ROOT = "/Home/Library/Calendar";
 const ROOT_ICON = appFolderIcon("px-calendar-2");
@@ -33,6 +34,7 @@ export interface Attendee {
   pubkey: string;
   name?: string;
   rsvp?: string;
+  invitedSequence?: number;
 }
 
 // A persisted calendar event. CalEvent (views/common.ts) is the loose
@@ -46,6 +48,8 @@ export interface Attendee {
 export interface CalendarEventRecord extends CalEvent {
   id: string;
   notes?: string;
+  privateNote?: string;
+  sequence?: number;
   organizer?: string;
   organizerName?: string;
   attendees?: Attendee[];
@@ -155,8 +159,11 @@ export async function createEvent(
   const event: CalendarEventRecord = {
     ...partial,
     id,
+    sequence: partial.sequence ?? 0,
     createdAt: partial.createdAt || Date.now(),
   };
+  if (event.attendees)
+    event.attendees = stampInvitationSequence([], event.attendees, event.sequence ?? 0);
   const name = sanitizeName(event.title);
   const path = await uniquePath(`${ROOT}/${name}`);
   const entry = await vfsWrite(path, recordFor(event));
@@ -172,6 +179,21 @@ export async function updateEvent(
   const slot = cache.get(id);
   if (!slot) throw new Error("Unknown event: " + id);
   const next: CalendarEventRecord = { ...slot.event, ...partial, id };
+  // Only organizer-owned, attendee-visible changes advance the wire revision.
+  // Incoming updates supply their own sequence; RSVP/private notes do not.
+  if (
+    partial.sequence === undefined &&
+    slot.event.attendees?.length &&
+    shouldAdvanceSequence(slot.event, next)
+  ) {
+    next.sequence = (slot.event.sequence ?? 0) + 1;
+  }
+  if (next.attendees)
+    next.attendees = stampInvitationSequence(
+      slot.event.attendees,
+      next.attendees,
+      next.sequence ?? 0,
+    );
   await writeById(slot.inodeId, recordFor(next));
   slot.event = next;
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "update", id, event: next });

@@ -17,6 +17,8 @@ import { mountView } from "../../sdk/gui/view.ts";
 export interface CalendarEditorViewOpts {
   form: Widget;
   isNew: boolean;
+  attendeeCopy?: boolean;
+  onRsvp?: (status: "accepted" | "declined") => void;
   onSave: () => void;
   onCancel: () => void;
   onDelete: () => void;
@@ -36,17 +38,26 @@ function calendarEditorView(
 
   const deleteBtn = new Button("Delete")
     .foreground(danger())
-    .enabled(!opts.isNew)
+    .enabled(!opts.isNew && !opts.attendeeCopy)
     .onClick(() => opts.onDelete());
   const cancelBtn = new Button("Cancel").onClick(() => opts.onCancel());
   const saveBtn = new Button("Save").onClick(() => opts.onSave());
+  const rsvp = opts.attendeeCopy
+    ? new Box()
+        .flexRow()
+        .gap(4)
+        .children([
+          new Button("Accept").onClick(() => opts.onRsvp?.("accepted")),
+          new Button("Decline").onClick(() => opts.onRsvp?.("declined")),
+        ])
+    : new Box();
   const actions = new Box()
     .flexRow()
     .items("center")
     .gap(4)
     .p(8)
     .borderTop(accent(0.3))
-    .children([deleteBtn, new Spacer(), cancelBtn, saveBtn]);
+    .children([deleteBtn, rsvp, new Spacer(), cancelBtn, saveBtn]);
 
   // Escape closes the editor without saving (matches the classic key handler).
   window.onKey((k) => {

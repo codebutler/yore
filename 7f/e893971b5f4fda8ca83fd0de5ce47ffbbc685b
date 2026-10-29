@@ -1,0 +1,37 @@
+sdk/wren/generated/system/identity/Identity.ts
+  s_17cd5ae8154457::t_48d65cd1a8d01b 41
+  s_17cd5ae8154457::t_2f65df41150036 39,47,49
+docs/wren/declarations/system/identity.wren
+  s_17cd5ae8154457::t_2f65df41150036 23-24,28
+sdk/system/identity.test.ts
+  s_17cd5ae8154457::t_6db77c05a0e420 1-14,16-33,37,41-49,53,55-66,68-71,73-76,78-82
+  s_17cd5ae8154457::t_f0d1dca2130aac 15,38-40,54,67,72,77
+  s_17cd5ae8154457::t_48d65cd1a8d01b 34-36
+  s_17cd5ae8154457::t_771f4571becb72 50-52
+docs/wren/SIGNATURES.md
+  s_17cd5ae8154457::t_2f65df41150036 6979-6980
+sdk/wren/generated/system/identity/host.ts
+  s_17cd5ae8154457::t_2f65df41150036 24-25
+sdk/system/identity.ts
+  s_17cd5ae8154457::t_48d65cd1a8d01b 49-50
+  s_17cd5ae8154457::t_7b103d45a3b2f3 45-48,51-57,147,155,180
+  s_17cd5ae8154457::t_43be72f94ef994 134-138
+  s_17cd5ae8154457::t_727b48b69091a0 36-44,120,128,130-133,162,164-165,178
+  s_17cd5ae8154457::t_771f4571becb72 156-158,182-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7fe893971b5f4fda8ca83fd0de5ce47ffbbc685b",
+  "prompts": {},
+  "sessions": {
+    "s_17cd5ae8154457": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a188ac-087a-7061-9da0-22a6e07b0a00",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

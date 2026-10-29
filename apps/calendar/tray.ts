@@ -20,6 +20,12 @@ import { expandEvents } from "./recurrence.ts";
 import { startOfDay, addDays } from "./util/date.ts";
 import { now } from "../../sdk/std/time.ts";
 import { setCalendarAwareness } from "../../sdk/system/awareness.ts";
+import { notify, type Notification } from "../../sdk/system/notify.ts";
+import { buddies } from "../../sdk/system/presence.ts";
+import { publicIdentity } from "../../sdk/system/identity.ts";
+import { insideText, nextReminder, peopleInside, reminderTiming } from "./meeting.ts";
+import { traceCalendar } from "./debug.ts";
+import type { CalendarEventRecord } from "./store.ts";
 
 export interface CalendarTray {
   /** Put the icon in the tray and start counting (once per instance). */
@@ -28,12 +34,69 @@ export interface CalendarTray {
   dispose(): void;
 }
 
-export function createCalendarTray({ onClick }: { onClick: () => void }): CalendarTray {
+export function createCalendarTray({
+  onClick,
+  openRoom,
+}: {
+  onClick: () => void;
+  openRoom: (event: CalendarEventRecord) => void;
+}): CalendarTray {
   let installed = false;
   let offChange: (() => void) | null = null;
   let dailyTimer: ReturnType<typeof setTimeout> | null = null;
+  let meetingTimer: ReturnType<typeof setTimeout> | null = null;
+  let reminder: Notification | null = null;
+  const fired = new Set<string>();
+
+  function armMeetingReminder() {
+    if (meetingTimer) clearTimeout(meetingTimer);
+    meetingTimer = null;
+    const at = now();
+    const instances = expandEvents(getAllSync(), {
+      start: at - 60 * 60_000,
+      end: at + 24 * 60 * 60_000,
+    }) as CalendarEventRecord[];
+    const next = nextReminder(instances, at, fired);
+    if (!next) {
+      traceCalendar("reminder skipped", "none due");
+      return;
+    }
+    traceCalendar("reminder armed", next.key, next.at);
+    meetingTimer = setTimeout(
+      () => {
+        meetingTimer = null;
+        if (!installed) return;
+        fired.add(next.key);
+        traceCalendar("reminder fired", next.key, next.at);
+        void publicIdentity()
+          .then((me) => {
+            if (!installed) return;
+            const meeting = next.instance.meeting;
+            if (!meeting) return;
+            const timing = reminderTiming(next.instance, now());
+            if (!timing) return;
+            const names = peopleInside(buddies.get(), meeting.room, me.pubkey);
+            reminder?.dismiss();
+            const notice = notify(
+              `${next.instance.title || "(untitled event)"} ${timing}. ${insideText(names)}.`,
+              { title: "Calendar", timeout: 0, actions: ["Join", "Later"] },
+              (label) => {
+                if (reminder === notice) reminder = null;
+                if (label === "Join") openRoom(next.instance);
+              },
+            );
+            reminder = notice;
+          })
+          .catch((error: unknown) => console.error("[calendar] meeting reminder failed:", error));
+        armMeetingReminder();
+      },
+      Math.max(0, next.at - now()),
+    );
+  }
 
   function refresh() {
+    if (meetingTimer) clearTimeout(meetingTimer);
+    meetingTimer = null;
     loadAll()
       .then(() => {
         if (!installed) return;
@@ -44,6 +107,7 @@ export function createCalendarTray({ onClick }: { onClick: () => void }): Calend
           label:
             count > 0 ? `Calendar — ${count} event${count === 1 ? "" : "s"} today` : "Calendar",
         });
+        armMeetingReminder();
       })
       .catch((e) => console.error("[calendar] tray refresh:", e));
   }
@@ -79,6 +143,10 @@ export function createCalendarTray({ onClick }: { onClick: () => void }): Calend
       offChange = null;
       if (dailyTimer) clearTimeout(dailyTimer);
       dailyTimer = null;
+      if (meetingTimer) clearTimeout(meetingTimer);
+      meetingTimer = null;
+      reminder?.dismiss();
+      reminder = null;
       removeTray("calendar");
     },
   };

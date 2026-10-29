@@ -182,8 +182,15 @@ export class ChatRoom {
     else signal?.addEventListener("abort", () => void this.leave(), { once: true });
   }
 
-  #on(fn: (event: string, data: RoomEventData) => void): void {
-    this.#unsubs.push(onRoomEvent(this.#slug, fn));
+  #on(fn: (event: string, data: RoomEventData) => void): () => void {
+    const off = onRoomEvent(this.#slug, fn);
+    this.#unsubs.push(off);
+    return () => {
+      const index = this.#unsubs.indexOf(off);
+      if (index < 0) return;
+      this.#unsubs.splice(index, 1);
+      off();
+    };
   }
 
   /** The room's name (a slug: lowercase, dashes). */
@@ -309,8 +316,8 @@ export class ChatRoom {
   }
 
   /** Who is in the room, or who runs it (founder, ops), changed. */
-  onMembersChange(handler: () => void): void {
-    this.#on((event) => {
+  onMembersChange(handler: () => void): () => void {
+    return this.#on((event) => {
       if (event === "members" || event === "meta" || event === "kick") handler();
     });
   }

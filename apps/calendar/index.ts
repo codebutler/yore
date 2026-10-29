@@ -9,7 +9,7 @@ import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
-import { toggleAppVisibility } from "../../sdk/system/apps.ts";
+import { loadAppModule, toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import { Box, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
@@ -27,6 +27,7 @@ import {
   updateEvent,
   deleteEvent,
   getEvent,
+  newId,
   listCalendars,
   moveEventToCalendar,
   resolveConflict,
@@ -56,6 +57,8 @@ import { parseConflictName } from "./conflicts.ts";
 import { calendarMenu, newCalendar, shareCalendar } from "./calendar-actions.ts";
 import { sharedContentChanged } from "./invite-protocol.ts";
 import { createCalendarTray } from "./tray.ts";
+import { meetingPhase, newPassword, roomNameFor, type BuzzMeeting } from "./meeting.ts";
+import { traceCalendar } from "./debug.ts";
 import { startOfMonth, startOfDay } from "./util/date.ts";
 import { headerFor, filterByCategories, parseWhen, type ViewName } from "./calendar-model.ts";
 import { buildCalendarView, type CalendarViewHandle } from "./view.ts";
@@ -68,27 +71,24 @@ import { createFreeBusy } from "./free-busy.ts";
 import { buildFindTimeView } from "./find-a-time-view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
-// Mail-renderer registration — module-level so it survives across Calendar
-// launches (Calendar registering its invite-card renderer with Mail is a
-// once-per-page-load setup, not torn down when the window closes).
-let mailIntegrationInstalled = false;
-async function installMailIntegration(): Promise<void> {
-  if (mailIntegrationInstalled) return;
-  mailIntegrationInstalled = true;
-  try {
-    const { registerPreviewRenderer } = await import("../../sdk/system/mail/previews.ts");
-    registerPreviewRenderer(INVITE_KIND, renderInviteCard);
-    registerPreviewRenderer(SHARE_KIND, renderShareCard);
-    for (const kind of [UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND])
-      registerPreviewRenderer(kind, (envelope) => renderCalendarNotice(kind, envelope));
-  } catch (e) {
-    console.warn("[calendar] could not register Mail preview renderer:", e);
+// Mail can load these renderers before Calendar's window ever opens. Keep
+// registration separate from the inbox listener, which belongs to the launch.
+let mailPreviewsInstall: Promise<void> | null = null;
+function registerMailPreviews(): Promise<void> {
+  if (!mailPreviewsInstall) {
+    mailPreviewsInstall = import("../../sdk/system/mail/previews.ts")
+      .then(({ registerPreviewRenderer }) => {
+        registerPreviewRenderer(INVITE_KIND, renderInviteCard);
+        registerPreviewRenderer(SHARE_KIND, renderShareCard);
+        for (const kind of [UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND])
+          registerPreviewRenderer(kind, (envelope) => renderCalendarNotice(kind, envelope));
+      })
+      .catch((error: unknown) => {
+        mailPreviewsInstall = null;
+        throw error;
+      });
   }
-  try {
-    installInviteListener();
-  } catch (e) {
-    console.warn("[calendar] RSVP listener install failed:", e);
-  }
+  return mailPreviewsInstall;
 }
 
 export function create(context: AppFactoryContext) {
@@ -114,7 +114,33 @@ export function create(context: AppFactoryContext) {
   const syncingPaths = new Set<string>();
   let storeWired = false;
   let editorCounter = 0;
-  const tray = createCalendarTray({ onClick: () => toggleAppVisibility("calendar") });
+  const tray = createCalendarTray({
+    onClick: () => toggleAppVisibility("calendar"),
+    openRoom: (event) => void openMeetingRoom(event),
+  });
+
+  async function openMeetingRoom(
+    event: Pick<CalendarEventRecord, "meeting" | "title" | "dtStart" | "dtEnd">,
+  ): Promise<void> {
+    const meeting = event.meeting;
+    if (!meeting) return;
+    const minutes = meetingPhase(event, now()) === "over";
+    traceCalendar("openRoom requested", meeting.room, minutes ? "minutes" : "join");
+    try {
+      interface BuzzRooms {
+        openRoom?: (slug: string, password?: string | null) => Promise<void>;
+      }
+      const buzz = (await loadAppModule("buzz")) as BuzzRooms;
+      if (!buzz.openRoom) {
+        await alertDialog("Buzz can't open meeting rooms yet.", { title: "Meeting room" });
+        return;
+      }
+      await buzz.openRoom(meeting.room, meeting.password);
+    } catch (error) {
+      console.error("[calendar] could not open meeting room:", error);
+      await alertDialog("Could not open the Buzz room.", { title: "Meeting room" });
+    }
+  }
   // Shared-folder events must never enter free/busy or the correspondent audience.
   const ownEvents = () => getOwnEventsSync();
   const freeBusy = createFreeBusy({ getEvents: ownEvents });
@@ -190,7 +216,14 @@ export function create(context: AppFactoryContext) {
     });
     watchVfs();
     freeBusy.start();
-    void installMailIntegration();
+    void registerMailPreviews().catch(() =>
+      console.warn("[calendar] could not register Mail preview renderers"),
+    );
+    try {
+      installInviteListener();
+    } catch {
+      console.warn("[calendar] RSVP listener install failed");
+    }
   }
 
   async function show(): Promise<void> {
@@ -282,6 +315,15 @@ export function create(context: AppFactoryContext) {
     const editorDriver = createEditorDriver(seed, {
       attendeeCopy,
       calendars: listCalendars(),
+      me: identity.pubkey,
+      onOpenRoom: () =>
+        void openMeetingRoom({
+          meeting: parent?.meeting || null,
+          title: parent?.title || "",
+          dtStart: event?.dtStart ?? parent?.dtStart ?? 0,
+          dtEnd: event?.dtEnd ?? parent?.dtEnd ?? 0,
+        }),
+      roomTime: event || parent || undefined,
       onFindTime: () =>
         void openFindTime().catch((error: unknown) =>
           console.error("[calendar] Find a Time failed:", error),
@@ -434,6 +476,20 @@ export function create(context: AppFactoryContext) {
             const current = latest.attendees?.find((a) => a.pubkey === attendee.pubkey);
             return current ? { ...attendee, rsvp: current.rsvp } : attendee;
           });
+        }
+        if (data.meeting === "buzz-room") {
+          const id = latest?.id || newId();
+          data.id = id;
+          if (latest?.meeting) data.meeting = latest.meeting;
+          else {
+            const bytes = new Uint8Array(16);
+            crypto.getRandomValues(bytes);
+            data.meeting = {
+              kind: "buzz-room",
+              room: roomNameFor(id),
+              password: newPassword(bytes),
+            } satisfies BuzzMeeting;
+          }
         }
         const saved = latest
           ? await updateEvent(latest.id, data as Partial<CalendarEventRecord>)
@@ -648,7 +704,7 @@ export function create(context: AppFactoryContext) {
     return result !== "cancelled";
   }
 
-  return { show, hide, isVisible, onQuit, addEvent, eventsBetween, openUrl };
+  return { show, hide, isVisible, onQuit, addEvent, eventsBetween, openUrl, registerMailPreviews };
 }
 
 // The seed handed to the editor for a brand-new (unsaved) event — same

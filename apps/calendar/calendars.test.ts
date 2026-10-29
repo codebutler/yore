@@ -32,6 +32,12 @@ test("event bytes remain stable across parse and save, without derived fields", 
   ).toBe(body);
 });
 
+test("meeting credentials survive event file persistence", () => {
+  const meeting = { kind: "buzz-room", room: "cal-123456789abc", password: "ab".repeat(16) };
+  const bytes = serializeEvent({ id: "one", dtStart: 1, dtEnd: 2, meeting });
+  expect(eventFromText(bytes)?.meeting).toEqual(meeting);
+});
+
 test("calendar metadata keeps theme colors", () => {
   expect(parseCalendarInfo('{"v":1,"id":"family","name":"Family","color":"share"}')?.color).toBe(
     "share",

@@ -21,8 +21,30 @@ const event = {
   sequence: 2,
 };
 const payload = buildEventPayload(event);
+const meeting = { kind: "buzz-room" as const, room: "cal-123456789abc", password: "ab".repeat(16) };
 
 describe("calendar mail protocol", () => {
+  test("meeting room survives the invite and update parser", () => {
+    const withMeeting = buildEventPayload({ ...event, meeting });
+    expect(parseCalendarMessage("calendar-invite", withMeeting)).toEqual({
+      kind: "calendar-invite",
+      payload: withMeeting,
+    });
+    expect(parseCalendarMessage("calendar-update", withMeeting)?.payload).toMatchObject({
+      meeting,
+    });
+    expect(
+      parseCalendarMessage("calendar-invite", {
+        ...withMeeting,
+        meeting: { ...meeting, password: "bad" },
+      }),
+    ).toBeNull();
+    expect(
+      parseCalendarMessage("calendar-invite", { ...withMeeting, meeting: undefined }),
+    ).not.toBeNull();
+    expect(shouldAdvanceSequence(event, { ...event, meeting })).toBe(true);
+    expect(shouldAdvanceSequence({ ...event, meeting }, { ...event, meeting: null })).toBe(true);
+  });
   test("old and duplicate updates cannot roll a held copy back", () => {
     expect(compareSequence(1, 2)).toBe(-1);
     expect(

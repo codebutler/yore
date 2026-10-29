@@ -135,7 +135,7 @@ export const Mail = defineService("Mail", {
         whenText: t.string,
       },
       t.string,
-      'A forward\'s body: a "Forwarded message" header (from, date, subject), then the letter.',
+      'A forward\'s body: a "Forwarded message" header, then ordinary letter text if present.',
     ),
     forwardSubject: method(
       { subject: t.optional(t.string) },
@@ -208,7 +208,7 @@ export const Mail = defineService("Mail", {
         whenText: t.string,
       },
       t.string,
-      'A reply\'s body: a blank line, "On <whenText>, <sender> wrote:", then the letter quoted with "> ".',
+      "A reply's body: attribution and quoted text for an ordinary letter; custom-kind payloads are omitted.",
     ),
     replySubject: method(
       { subject: t.optional(t.string) },

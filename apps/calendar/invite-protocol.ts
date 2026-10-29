@@ -1,5 +1,6 @@
 // Pure YorePost calendar wire protocol. Keep this module headless: Mail, VFS,
 // identity, and UI are deliberately outside the protocol boundary.
+import { parseMeeting, type BuzzMeeting } from "./meeting.ts";
 export const INVITE_KIND = "calendar-invite";
 export const UPDATE_KIND = "calendar-update";
 export const CANCEL_KIND = "calendar-cancel";
@@ -19,6 +20,7 @@ export interface EventPayload {
   recur?: unknown;
   exdates?: number[];
   overrides?: Record<string, unknown>;
+  meeting?: BuzzMeeting | null;
   organizer?: { pubkey: string; name?: string };
   change?: "time" | "location" | "title" | "recurrence" | "details";
 }
@@ -56,6 +58,7 @@ interface EventSource {
   recur?: unknown;
   exdates?: number[];
   overrides?: Record<string, unknown>;
+  meeting?: BuzzMeeting | null;
   organizer?: string;
   organizerName?: string;
   attendees?: { pubkey: string }[];
@@ -71,6 +74,7 @@ const sharedKeys = [
   "overrides",
   "notes",
   "category",
+  "meeting",
 ] as const;
 export function sharedContentChanged(previous: EventSource, next: EventSource): boolean {
   return sharedKeys.some((key) => JSON.stringify(previous[key]) !== JSON.stringify(next[key]));
@@ -107,6 +111,7 @@ export function buildEventPayload(event: EventSource): EventPayload {
     recur: event.recur || null,
     exdates: event.exdates || [],
     overrides: event.overrides || {},
+    meeting: event.meeting || null,
     organizer: { pubkey: event.organizer || "", name: event.organizerName || "" },
   };
 }
@@ -182,6 +187,8 @@ export function parseCalendarMessage(kind: string, raw: unknown): CalendarMessag
       return null;
     if (raw.overrides !== undefined && !overrides(raw.overrides)) return null;
     if (raw.recur !== undefined && !recurrence(raw.recur)) return null;
+    if (raw.meeting !== undefined && raw.meeting !== null && !parseMeeting(raw.meeting))
+      return null;
     if (
       raw.change !== undefined &&
       !["time", "location", "title", "recurrence", "details"].includes(String(raw.change))
@@ -206,6 +213,7 @@ export function parseCalendarMessage(kind: string, raw: unknown): CalendarMessag
         recur: raw.recur,
         exdates: raw.exdates as number[] | undefined,
         overrides: raw.overrides as Record<string, unknown> | undefined,
+        meeting: raw.meeting ? parseMeeting(raw.meeting) : null,
         organizer: raw.organizer
           ? {
               pubkey: (raw.organizer as { pubkey: string }).pubkey,

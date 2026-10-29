@@ -74,6 +74,14 @@ verified on both renderers.
 
 1. **Coalescing in the bindings.** Declare `coalesce` on MouseMove, Paint,
    Resize and DragOver. Wrench's `COALESCE` set and coalescing map go away.
+   *Done:* `@wren-coalesce` on `onMouseMove`, `onResize per=id`,
+   `onDragOver state=over` and `onOwnScroll`; Paint never reached `fire`
+   (a Canvas paints in the program's thread), so it needed no rule.
+   `fireCallback` merges in a parked call's lists and holds a backlog
+   behind a queued interpret. Wrench's `COALESCE` set is gone (its keys come
+   from the descriptors), but its coalescing map stays until step 4, since
+   wired handlers do not ride `fireCallback` yet. A timer's tick still
+   "waits once" through Wrench's `deliverBlock`; that moves with step 6.
 2. **Caller tracking in the bindings.** A block's caller is recorded at
    adopt and restored at fire. Delete `current`/`blockOwners` routing from
    `caller()`.

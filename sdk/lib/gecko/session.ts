@@ -108,6 +108,7 @@ function engineEnv(): Record<string, string> {
   if (flag("yore.gecko.chromeDebug")) env.GECKO_SELECT_DEBUG = "1";
   if (flag("yore.gecko.saveDebug")) env.GECKO_SAVE_DEBUG = "1";
   if (flag("yore.gecko.lifecycleDebug")) env.GECKO_LIFECYCLE_DEBUG = "1";
+  if (flag("yore.gecko.threadDebug")) env.GECKO_THREAD_DEBUG = "1";
   env.GECKO_CONTENT_CONSOLE = "1";
   // The fork's JS→Wasm JIT is experimental and can kill the engine thread
   // on script-heavy pages. The portable baseline is the stable default;

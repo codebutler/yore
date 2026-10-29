@@ -108,7 +108,11 @@ function stackSummary(stack: string): string {
   return `frames=${frames.length} cycle=${cycle || "unknown"} repeated=${repeats}\n${head.join("\n")}${tail.length ? `\n...\n${tail.join("\n")}` : ""}`;
 }
 
-export function installGeckoThreadDebug(enabled: boolean, detailed: boolean): void {
+export function installGeckoThreadDebug(
+  enabled: boolean,
+  detailed: boolean,
+  diagnostics?: () => Record<string, number | null> | null,
+): void {
   if (enabled && detailed) {
     // The engine gives pthreads its own source Blob. Insert the prelude into
     // that Blob so self.location and Emscripten's script URL stay intact.
@@ -175,6 +179,14 @@ export function installGeckoThreadDebug(enabled: boolean, detailed: boolean): vo
       const stop = (detail: string) => {
         if (fatal) return;
         fatal = true;
+        if (enabled) {
+          try {
+            const state = diagnostics?.();
+            if (state) log(`[gecko-thread] fatal-state ${JSON.stringify(state)}`);
+          } catch {
+            /* diagnostic reads must not mask a thread death */
+          }
+        }
         self.postMessage({ type: "fatal", text: detail });
       };
       this.addEventListener("message", (event: MessageEvent<ThreadReport>) => {

@@ -1,9 +1,11 @@
 import { signBytes, verifyBytes } from "../../identity/internal/keys.ts";
+import { SYSTEM_SIGNING_PREFIX } from "../../identity/internal/signing-domain.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 
 const MAX_AGE_MS = 60_000;
 const PUBKEY = /^[0-9a-f]{64}$/;
 const SIGNATURE = /^[0-9a-f]{128}$/;
+const MAX_SCREEN_NAME_LENGTH = 128;
 const enc = new TextEncoder();
 
 interface HelloFields {
@@ -21,15 +23,16 @@ export interface SignedHello extends HelloFields {
 
 export function helloTranscript(fields: HelloFields): Uint8Array {
   return enc.encode(
-    JSON.stringify([
-      "yore-mail-presence-v1",
-      fields.v,
-      fields.pubkey,
-      fields.peerId,
-      fields.roomId,
-      fields.issuedAt,
-      fields.screenName,
-    ]),
+    SYSTEM_SIGNING_PREFIX +
+      JSON.stringify([
+        "yore-mail-presence-v1",
+        fields.v,
+        fields.pubkey,
+        fields.peerId,
+        fields.roomId,
+        fields.issuedAt,
+        fields.screenName,
+      ]),
   );
 }
 
@@ -45,7 +48,7 @@ export async function signHello(
     peerId,
     roomId,
     issuedAt,
-    screenName: identity.screenName || "",
+    screenName: (identity.screenName || "").trim().slice(0, MAX_SCREEN_NAME_LENGTH),
   };
   return {
     ...fields,
@@ -68,6 +71,7 @@ export async function acceptHello(
   roomId: string,
   seen: Map<string, number>,
   now = Date.now(),
+  warnedClockSkew?: Set<string>,
 ): Promise<SignedHello | null> {
   const reject = (reason: string): null => {
     traceReject(reason, senderPeerId);
@@ -84,14 +88,20 @@ export async function acceptHello(
     typeof p.issuedAt !== "number" ||
     !Number.isSafeInteger(p.issuedAt) ||
     typeof p.screenName !== "string" ||
-    p.screenName.length > 128 ||
+    p.screenName.length > MAX_SCREEN_NAME_LENGTH ||
     typeof p.sig !== "string" ||
     !SIGNATURE.test(p.sig)
   )
     return reject("malformed or unsigned");
   if (p.peerId !== senderPeerId) return reject("peer id mismatch");
   if (p.roomId !== roomId) return reject("room mismatch");
-  if (Math.abs(now - p.issuedAt) > MAX_AGE_MS) return reject("stale timestamp");
+  if (Math.abs(now - p.issuedAt) > MAX_AGE_MS) {
+    if (warnedClockSkew && !warnedClockSkew.has(senderPeerId)) {
+      warnedClockSkew.add(senderPeerId);
+      console.warn("[mail-net] presence clock skew exceeds one minute for peer", senderPeerId);
+    }
+    return reject("stale timestamp");
+  }
   if ((seen.get(senderPeerId) ?? -Infinity) >= p.issuedAt) return reject("replayed timestamp");
   const hello = p as SignedHello;
   if (!(await verifyBytes(hello.pubkey, helloTranscript(hello), hexToBytes(hello.sig))))

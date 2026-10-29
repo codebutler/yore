@@ -1,5 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { generateKeypair, signBytes } from "../../identity/internal/keys.ts";
+import { sign } from "../../identity.ts";
+import type { Program } from "../../program/internal/program.ts";
 import { bytesToHex } from "../../../std/hex.ts";
 import { acceptHello, helloTranscript, signHello } from "./presence.ts";
 
@@ -61,4 +63,49 @@ test("the local identity signs the wire hello accepted by the receiver", async (
     now,
   );
   expect(await acceptHello(signed, "peer-a", roomId, new Map(), now)).toEqual(signed);
+});
+
+test("a program cannot sign a system presence transcript", async () => {
+  const alice = generateKeypair();
+  const fields = {
+    v: 1 as const,
+    pubkey: alice.nostrPubkey,
+    peerId: "peer-a",
+    roomId,
+    issuedAt: now,
+    screenName: "Alice",
+  };
+  await expect(sign(helloTranscript(fields), { program: {} as Program })).rejects.toMatchObject({
+    code: "PERMISSION_DENIED",
+  });
+});
+
+test("a long screen name is clamped before the hello is signed", async () => {
+  const alice = generateKeypair();
+  const signed = await signHello(
+    {
+      signingPubkey: alice.nostrPubkey,
+      signingPrivateKey: alice.nostrPrivKey,
+      screenName: "A".repeat(200),
+    },
+    "peer-a",
+    roomId,
+    now,
+  );
+  expect(signed.screenName).toHaveLength(128);
+  expect(await acceptHello(signed, "peer-a", roomId, new Map(), now)).toEqual(signed);
+});
+
+test("clock skew warns only once for a peer", async () => {
+  const alice = generateKeypair();
+  const stale = await hello(alice, "peer-a", now - 61_000);
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const warned = new Set<string>();
+    await acceptHello(stale, "peer-a", roomId, new Map(), now, warned);
+    await acceptHello(stale, "peer-a", roomId, new Map(), now, warned);
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    warn.mockRestore();
+  }
 });

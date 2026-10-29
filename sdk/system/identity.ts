@@ -30,7 +30,8 @@ import {
   verifyBytes,
 } from "./identity/internal/keys.ts";
 import type { Program } from "./program/internal/program.ts";
-import { checkProgramMay } from "./scripting/internal/permissions.ts";
+import { checkProgramMay, PermissionError } from "./scripting/internal/permissions.ts";
+import { isSystemSigningMessage } from "./identity/internal/signing-domain.ts";
 
 /** The public half of the identity: what a script may read.
  *  @wren-name IdentityCard */
@@ -121,6 +122,8 @@ export interface SignOptions {
  * ```
  */
 export async function sign(message: Uint8Array, options: SignOptions = {}): Promise<string> {
+  if (options.program && isSystemSigningMessage(message))
+    throw new PermissionError("a program may not sign a system credential");
   const id = await loadOrCreate();
   await checkProgramMay(options.program, "sign");
   return bytesToHex(await signBytes(id.nostrPrivKey, message));

@@ -63,6 +63,7 @@ interface KnownPeerRec {
 interface PendingAck {
   timer: ReturnType<typeof setTimeout>;
   outboxId: string;
+  target: MailTarget;
 }
 
 let room: MailRoom | null = null;
@@ -95,6 +96,7 @@ export async function start() {
   const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID) as unknown as MailRoom;
   room = joinedRoom;
   const seenHellos = new Map<string, number>(); // scoped to this room join
+  const warnedClockSkew = new Set<string>();
 
   const [sendMail, recvMail] = joinedRoom.makeAction<SignedMailEnvelope>("mail");
   const [sendAck, recvAck] = joinedRoom.makeAction<MailAck>("ack");
@@ -111,7 +113,7 @@ export async function start() {
     action: "presence",
     build: () => signHello(currentIdentity(), String(trystero.selfId), ROOM_ID),
     recv: (payload, peerId) => {
-      void handlePresence(payload, peerId, joinedRoom, seenHellos).catch((e) =>
+      void handlePresence(payload, peerId, joinedRoom, seenHellos, warnedClockSkew).catch((e) =>
         console.error("[mail] recv presence:", e),
       );
     },
@@ -152,8 +154,9 @@ async function handlePresence(
   peerId: string,
   joinedRoom: MailRoom,
   seenHellos: Map<string, number>,
+  warnedClockSkew: Set<string>,
 ) {
-  const p = await acceptHello(payload, peerId, ROOM_ID, seenHellos);
+  const p = await acceptHello(payload, peerId, ROOM_ID, seenHellos, Date.now(), warnedClockSkew);
   if (!p || room !== joinedRoom) return;
   const pubkey = p.pubkey;
   const now = Date.now();
@@ -171,9 +174,23 @@ async function handlePresence(
 function handlePeerLeave(peerId: string) {
   const rec = roster.get(peerId);
   if (!rec) return;
-  if (pubkeyIndex.get(rec.pubkey) === peerId) pubkeyIndex.delete(rec.pubkey);
   roster.delete(peerId);
+  let fallback: RosterRec | undefined;
+  if (pubkeyIndex.get(rec.pubkey) === peerId) {
+    fallback = [...roster.values()].find((entry) => entry.pubkey === rec.pubkey);
+    if (fallback) pubkeyIndex.set(rec.pubkey, fallback.peerId);
+    else pubkeyIndex.delete(rec.pubkey);
+  }
+  for (const [msgId, pending] of pendingAcks) {
+    if (pending.target !== peerId) continue;
+    clearTimeout(pending.timer);
+    pendingAcks.delete(msgId);
+  }
   notifyRoster();
+  if (fallback)
+    void retryOutboxFor(fallback.peerId).catch((e) =>
+      console.error("[mail] retry after peer leave:", e),
+    );
 }
 
 async function handleMail(payload: unknown, peerId: string) {
@@ -259,7 +276,7 @@ async function attemptDelivery(outboxId: string, envelope: SignedMailEnvelope) {
   const timer = setTimeout(() => {
     pendingAcks.delete(envelope.msgId);
   }, ACK_TIMEOUT_MS);
-  pendingAcks.set(envelope.msgId, { timer, outboxId });
+  pendingAcks.set(envelope.msgId, { timer, outboxId, target });
 }
 
 async function retryOutboxFor(peerId: string) {

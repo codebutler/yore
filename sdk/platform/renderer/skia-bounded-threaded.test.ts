@@ -311,13 +311,28 @@ test("a stationary pointer skips distant changes and finds content moved underne
     expect(distantPaintHits.spatialReused).toBeGreaterThan(0);
     expect(host.tree.presentationPath[0]).toBe(near.id);
 
+    // The first draw may leave the old picture stale while threaded layout
+    // catches up. Draw the current scene, then wait for its deferred extent
+    // snapshot before using that picture as a spatial-reuse baseline.
+    for (
+      let i = 0;
+      i < 200 &&
+      !host.tree.hitUnchangedOutsideChanges(host.tree.scene.revision, host.tree.hitRevision, x, y);
+      i++
+    )
+      await host.draw();
+    expect(
+      host.tree.hitUnchangedOutsideChanges(host.tree.scene.revision, host.tree.hitRevision, x, y),
+    ).toBe(true);
+
     hits.reset();
     const beforeDistantChild = host.tree.hitRevision;
     const beforeDistantScene = host.tree.scene.revision;
     far.child(new Box().w(10).h(10)).flush();
     host.tree.flush();
-    for (let i = 0; i < 200 && host.tree.hitRevision === beforeDistantChild; i++)
-      await Bun.sleep(5);
+    const layout = host.tree.layout as ThreadedSceneLayout;
+    for (let i = 0; i < 200 && !layout.current; i++) await Bun.sleep(5);
+    expect(layout.current).toBe(true);
     expect(host.tree.hitRevision).toBeGreaterThan(beforeDistantChild);
     expect(host.tree.hitUnchangedOutsideChanges(beforeDistantScene, beforeDistantChild, x, y)).toBe(
       true,
@@ -328,7 +343,8 @@ test("a stationary pointer skips distant changes and finds content moved underne
     const beforeMove = host.tree.hitRevision;
     far.left(-5).flush();
     host.tree.flush();
-    for (let i = 0; i < 200 && host.tree.hitRevision === beforeMove; i++) await Bun.sleep(5);
+    for (let i = 0; i < 200 && !layout.current; i++) await Bun.sleep(5);
+    expect(layout.current).toBe(true);
     expect(host.tree.hitRevision).toBeGreaterThan(beforeMove);
     await host.draw();
     expect(host.tree.presentationPath[0]).toBe(far.id);

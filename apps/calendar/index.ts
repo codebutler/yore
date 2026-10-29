@@ -12,6 +12,7 @@ import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
 import { now } from "../../sdk/std/time.ts";
+import { publicIdentity } from "../../sdk/system/identity.ts";
 
 import {
   loadAll,
@@ -23,9 +24,24 @@ import {
   deleteEvent,
   getEvent,
   type CalendarEventRecord,
+  type Attendee,
 } from "./store.ts";
-import { installRsvpListener, INVITE_KIND, sendInvite } from "./invites.ts";
-import { renderInviteCard } from "./invite-card.ts";
+import {
+  installInviteListener,
+  INVITE_KIND,
+  UPDATE_KIND,
+  CANCEL_KIND,
+  COUNTER_KIND,
+  RSVP_KIND,
+  sendInvite,
+  sendUpdate,
+  sendCancel,
+  sendCancelTo,
+  sendCounter,
+  respondToHeldEvent,
+} from "./invites.ts";
+import { renderInviteCard, renderCalendarNotice } from "./invite-card.ts";
+import { sharedContentChanged } from "./invite-protocol.ts";
 import { createCalendarTray } from "./tray.ts";
 import { startOfMonth, startOfDay } from "./util/date.ts";
 import { headerFor, filterByCategories, parseWhen, type ViewName } from "./calendar-model.ts";
@@ -47,11 +63,13 @@ async function installMailIntegration(): Promise<void> {
   try {
     const { registerPreviewRenderer } = await import("../../sdk/system/mail/previews.ts");
     registerPreviewRenderer(INVITE_KIND, renderInviteCard);
+    for (const kind of [UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND])
+      registerPreviewRenderer(kind, (envelope) => renderCalendarNotice(kind, envelope));
   } catch (e) {
     console.warn("[calendar] could not register Mail preview renderer:", e);
   }
   try {
-    installRsvpListener();
+    installInviteListener();
   } catch (e) {
     console.warn("[calendar] RSVP listener install failed:", e);
   }
@@ -127,8 +145,8 @@ export function create(context: AppFactoryContext) {
   async function show(): Promise<void> {
     await app.show();
     tray.ensure();
-    wireStoreOnce();
     await loadAll();
+    wireStoreOnce();
     renderCurrentView();
   }
 
@@ -177,7 +195,9 @@ export function create(context: AppFactoryContext) {
     const seed: CalendarEventRecord | NewEventSeed = parent || newEventSeed(defaultDate);
     const isRecurring = !!seed.recur;
     const instanceOriginalStart = event?.originalStart;
-    const editorDriver = createEditorDriver(seed);
+    const identity = await publicIdentity();
+    const attendeeCopy = !!parent?.organizer && parent.organizer !== identity.pubkey;
+    const editorDriver = createEditorDriver(seed, { attendeeCopy });
 
     const winTitle = "calendar-editor:" + ++editorCounter + ":" + (seed.id || "new");
     const { win, value: editorView } = await mountToolkitWindow(
@@ -198,31 +218,72 @@ export function create(context: AppFactoryContext) {
         buildCalendarEditorView(window, {
           form: editorDriver.root,
           isNew,
+          attendeeCopy,
           onSave: () => void doSave(),
           onCancel: () => closeWindow(win),
           onDelete: () => void doDelete(),
+          onRsvp: (status) => {
+            if (!parent) return;
+            void respondToHeldEvent(parent, status)
+              .then(() => closeWindow(win))
+              .catch((error: unknown) => console.error("[calendar] RSVP failed:", error));
+          },
         }),
     );
-    if (editorView) onWindowClose(win, () => editorView.dispose());
+    onWindowClose(win, () => {
+      editorDriver.dispose();
+      editorView?.dispose();
+    });
     showWindowGroup(win);
-    setTimeout(() => editorDriver.focusTitle(), 50);
+    if (!attendeeCopy) setTimeout(() => editorDriver.focusTitle(), 50);
 
     async function doSave(): Promise<void> {
       try {
         const data = editorDriver.collect();
-        // Condition on `parent` (not `isNew`) so TS narrows it non-null in
-        // the update branch — the two are equivalent by construction above
-        // (parent is null exactly when there was no `event` to seed from).
-        const saved = parent
-          ? await updateEvent(parent.id, data as Partial<CalendarEventRecord>)
+        if (attendeeCopy && parent) {
+          const proposed = editorDriver.proposedTime();
+          if (proposed) {
+            const confirmed = await confirmDialog("Propose a new time to the organizer?", {
+              parent: win,
+              title: "Propose new time",
+              okLabel: "Propose",
+              cancelLabel: "Cancel",
+            });
+            if (!confirmed) return;
+            await sendCounter(parent, proposed.dtStart, proposed.dtEnd);
+          }
+          await updateEvent(parent.id, { privateNote: editorDriver.privateNote() });
+          closeWindow(win);
+          return;
+        }
+        // A reply can arrive while the editor is open. Keep the latest RSVP
+        // when the organizer saves an otherwise older form snapshot.
+        const latest = parent ? getEvent(parent.id) || parent : null;
+        if (latest) {
+          data.attendees = (data.attendees as Attendee[]).map((attendee) => {
+            const current = latest.attendees?.find((a) => a.pubkey === attendee.pubkey);
+            return current ? { ...attendee, rsvp: current.rsvp } : attendee;
+          });
+        }
+        const saved = latest
+          ? await updateEvent(latest.id, data as Partial<CalendarEventRecord>)
           : await createEvent(
               data as Partial<CalendarEventRecord> & Pick<CalendarEventRecord, "dtStart" | "dtEnd">,
             );
         const inviteList = editorDriver.getInvites();
-        if (inviteList.length > 0) {
-          sendInvite(saved, inviteList).catch((e: unknown) =>
-            console.error("[calendar] sendInvite failed:", e),
+        if (inviteList.length > 0) await sendInvite(saved, inviteList);
+        if (latest) {
+          const remaining = new Set((saved.attendees || []).map((a) => a.pubkey));
+          const removed = (latest.attendees || []).filter(
+            (a) => !remaining.has(a.pubkey) && a.rsvp !== "declined",
           );
+          if (removed.length) await sendCancelTo(latest, removed, saved.sequence ?? 0);
+          if (sharedContentChanged(latest, saved))
+            await sendUpdate(
+              saved,
+              inviteList.map((a) => a.pubkey),
+              latest,
+            );
         }
         closeWindow(win);
       } catch (err) {
@@ -247,6 +308,7 @@ export function create(context: AppFactoryContext) {
   ): Promise<void> {
     // Deleting an event is a question about THIS calendar window — a sheet.
     try {
+      parent = getEvent(parent.id) || parent;
       if (isRecurring && instanceOriginalStart != null) {
         const choice = await confirmDialog(
           "Delete only this occurrence? OK deletes this one; Cancel will then ask about the entire series.",
@@ -260,13 +322,17 @@ export function create(context: AppFactoryContext) {
             cancelLabel: "Cancel",
           });
           if (!all) return;
+          await sendCancel(parent);
           await deleteEvent(parent.id);
         } else {
           const nextEx = Array.isArray(parent.exdates) ? [...parent.exdates] : [];
           if (!nextEx.includes(instanceOriginalStart)) nextEx.push(instanceOriginalStart);
-          await updateEvent(parent.id, { exdates: nextEx });
+          const updated = await updateEvent(parent.id, { exdates: nextEx });
+          if ((updated.sequence ?? 0) > (parent.sequence ?? 0))
+            await sendUpdate(updated, [], parent);
         }
       } else {
+        await sendCancel(parent);
         await deleteEvent(parent.id);
       }
       closeWindow(win);

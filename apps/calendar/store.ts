@@ -339,7 +339,9 @@ export async function deleteEvent(id: string): Promise<void> {
 }
 
 export async function moveEventToCalendar(id: string, calendarId: string): Promise<void> {
-  const slot = collapseById(cache.get(id) || []).shown;
+  const slots = cache.get(id) || [];
+  if (slots.length > 1) throw new Error("Choose a conflict version before moving this event");
+  const slot = collapseById(slots).shown;
   if (!slot) throw new Error(`Unknown event: ${id}`);
   if (slot.calendarId === calendarId) return;
   const folder = folderFor(calendarId);

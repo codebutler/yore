@@ -10,7 +10,7 @@ import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/tool
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { toggleAppVisibility } from "../../sdk/system/apps.ts";
-import { confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import { Box, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
@@ -330,6 +330,13 @@ export function create(context: AppFactoryContext) {
         const latest = parent ? getEvent(parent.id) || parent : null;
         const destination = String(data.calendarId || "mine");
         if (latest && destination !== (latest.calendarId || "mine")) {
+          if (latest.conflict) {
+            await alertDialog("Choose an event version before moving it to another calendar.", {
+              parent: win,
+              title: "Resolve changes first",
+            });
+            return;
+          }
           if (latest.attendees?.length) return;
           if (latest.calendarId !== "mine") {
             const source =

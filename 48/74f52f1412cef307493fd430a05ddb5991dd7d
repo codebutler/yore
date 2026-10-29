@@ -1,0 +1,19 @@
+sdk/system/identity.ts
+  s_17cd5ae8154457::t_acbfa45ac0d607 25,49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4874f52f1412cef307493fd430a05ddb5991dd7d",
+  "prompts": {},
+  "sessions": {
+    "s_17cd5ae8154457": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a188ac-087a-7061-9da0-22a6e07b0a00",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

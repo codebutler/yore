@@ -523,16 +523,16 @@ test("Skia roots follow the shared parent, sheet, and other-window activation or
   try {
     policy.register(parent);
     policy.register(other);
-    policy.bringToFront(parent);
+    policy.bringToFront(other);
     policy.register(sheet);
     const release = policy.presentTransient(sheet, parent);
     try {
       const frontToBack = () => current.host.inputRoots.snapshot().roots.map((root) => root.rootId);
-      expect(frontToBack()).toEqual([sheetRoot.id, parentRoot.id, otherRoot.id]);
-      policy.bringToFront(other);
       expect(frontToBack()).toEqual([otherRoot.id, sheetRoot.id, parentRoot.id]);
       policy.bringToFront(parent);
       expect(frontToBack()).toEqual([sheetRoot.id, parentRoot.id, otherRoot.id]);
+      policy.bringToFront(other);
+      expect(frontToBack()).toEqual([otherRoot.id, sheetRoot.id, parentRoot.id]);
     } finally {
       release();
     }

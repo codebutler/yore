@@ -1020,6 +1020,38 @@ test("opening a modal cancels a held shell pointer and blocked windows never cli
   }
 });
 
+test("an exposed sheet-parent title press raises its stack while body input stays shielded", () => {
+  const host = fixture();
+  const parent = host.add(1, "parent", rect(0, 0, 100, 100));
+  const other = host.add(2, "other", rect(110, 0, 100, 100));
+  const sheet = host.add(3, "sheet", rect(20, 20, 60, 25));
+  const dim = host.roots.add(4 as WidgetId, rect(0, 20, 100, 80), "surface");
+  const release = host.system.presentTransient(sheet.window, parent.window);
+  try {
+    host.system.bringToFront(other.window);
+    expect(host.system.acceptsWindowInput(parent.window)).toBe(false);
+    expect(host.router.pointer({ type: "down", x: 5, y: 5, button: 0, buttons: 1 }, admitted)).toBe(
+      true,
+    );
+    expect(parent.root.pointers.map((sample) => sample.type)).toEqual(["down"]);
+    expect(parent.window.authoredGeometry().zIndex ?? 0).toBeGreaterThan(
+      other.window.authoredGeometry().zIndex ?? 0,
+    );
+    expect(sheet.window.authoredGeometry().zIndex ?? 0).toBeGreaterThan(
+      parent.window.authoredGeometry().zIndex ?? 0,
+    );
+
+    host.router.pointer({ type: "up", x: 5, y: 5, button: 0, buttons: 0 }, admitted);
+    host.router.pointer({ type: "down", x: 5, y: 50, button: 0, buttons: 1 }, admitted);
+    expect(dim.pointers).toHaveLength(1);
+    expect(parent.root.pointers).toHaveLength(2);
+    expect(host.router.wheel({ x: 5, y: 5, deltaX: 0, deltaY: 1 }, admitted)).toBe(false);
+  } finally {
+    release();
+    host.dispose();
+  }
+});
+
 test("native-control targets share activation, desktop deactivation and modal admission", () => {
   const scheduler = new ManualUiScheduler();
   const system = new DesktopWindowSystem(scheduler, {

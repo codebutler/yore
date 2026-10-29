@@ -24,7 +24,7 @@ import type { TypographyState } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
 import { windowBudget } from "../window-budget.ts";
-import { readPersistentValue } from "./persistent-storage.ts";
+import { storageHost } from "../storage-host.ts";
 
 export type SkiaDesktopResource<T> =
   | { readonly ownership: "supplied"; readonly value: T }
@@ -358,7 +358,13 @@ export async function createSkiaDesktopEnvironment(
               right.scene.get(right.scene.rootId).state.layout.zIndex ??
               0) || leftRecord.order - rightRecord.order,
       );
-    if (readPersistentValue("yore.window.stackDebug") === "1") {
+    let traceEnabled = false;
+    try {
+      traceEnabled = storageHost().local.get("yore.window.stackDebug") === "1";
+    } catch {
+      // The renderer can be mounted in a host before storage is bound.
+    }
+    if (traceEnabled) {
       const trace = ordered.map(([tree, record]) => ({
         rootId: tree.scene.rootId,
         authoredZIndex: tree.authoredZIndex,

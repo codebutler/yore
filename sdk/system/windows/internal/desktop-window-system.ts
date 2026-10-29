@@ -1,7 +1,7 @@
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { UiScheduler } from "../../../platform/ui-environment.ts";
-import { readPersistentValue } from "../../../platform/renderer/persistent-storage.ts";
+import { storageHost } from "../../../platform/storage-host.ts";
 import type { WindowClosedSettlement } from "./window-close-events.ts";
 import {
   getWindowCloseAction,
@@ -13,8 +13,12 @@ import { WINDOW_Z } from "./window-system-constants.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 function stackDebug(message: string, data: () => object): void {
-  if (readPersistentValue("yore.window.stackDebug") === "1")
-    console.debug("[window-stack]", message, JSON.stringify(data()));
+  try {
+    if (storageHost().local.get("yore.window.stackDebug") === "1")
+      console.debug("[window-stack]", message, JSON.stringify(data()));
+  } catch {
+    // Tests and early boot can raise windows before a storage host is bound.
+  }
 }
 
 export interface DesktopWindowSystemCallbacks {
@@ -289,13 +293,33 @@ export class DesktopWindowSystem {
     return this.inputWindow(win) === win;
   }
 
+  /** A sheet owns keys and body input, but its owner's exposed frame may
+   * still be pressed to raise and move the whole owned stack. */
+  acceptsWindowPointer(win: Window): boolean {
+    const admitted = this.inputWindow(win);
+    return admitted === win || this.#isSheetAncestor(win, admitted);
+  }
+
+  #isSheetAncestor(ancestor: Window, descendant: Window): boolean {
+    const seen = new Set<Window>();
+    for (let current = descendant; !seen.has(current); ) {
+      seen.add(current);
+      const sheet = this.#transients.find((item) => item.win === current && item.current());
+      if (!sheet?.parent) return false;
+      if (sheet.parent === ancestor) return true;
+      current = sheet.parent;
+    }
+    return false;
+  }
+
   bringToFront(win: Window): ReturnType<Window["applyFrameState"]> | null {
     const admitted = this.inputWindow(win);
     const transient = this.#transients.find((item) => item.win === admitted);
     if (transient) {
-      if (transient.parent) this.#raiseWindow(transient.parent);
+      const raised = transient.parent ? this.#raiseWindow(transient.parent) : null;
       this.#syncInputLead(admitted, () => this.#isRegistered(admitted));
-      return admitted === win ? windowSystem(win).captureFrameTransition() : null;
+      if (admitted === win) return windowSystem(win).captureFrameTransition();
+      return this.#isSheetAncestor(win, admitted) ? raised : null;
     }
     return this.#raiseWindow(win);
   }
@@ -1056,16 +1080,16 @@ export class DesktopWindowSystem {
         this.#nextAlwaysOnTopZ = WINDOW_Z.alwaysOnTop + 1;
       return this.#nextAlwaysOnTopZ;
     }
-    // Attached sheets occupy slots above their owners. A later ordinary
-    // window must clear those slots too: DOM nests the sheet in its owner's
-    // stacking context, while Skia composes both as independent roots.
+    // An ordinary window reserves the next two slots for an attached backdrop
+    // and sheet. It also clears any live sheets above older owners, including
+    // nested sheets, before taking the next ordinary slot.
     for (const sheet of this.#transients) {
       if (!sheet.parent || !sheet.current()) continue;
       const sheetZ = windowSystem(sheet.win).authoredGeometry().zIndex;
       if (sheetZ != null && sheetZ < WINDOW_Z.alwaysOnTop)
         this.#nextWindowZ = Math.max(this.#nextWindowZ, sheetZ);
     }
-    this.#nextWindowZ++;
+    this.#nextWindowZ += 3;
     if (this.#nextWindowZ >= WINDOW_Z.alwaysOnTop) this.#nextWindowZ = WINDOW_Z.windowBase;
     return this.#nextWindowZ;
   }

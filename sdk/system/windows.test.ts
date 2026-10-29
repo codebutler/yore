@@ -191,6 +191,38 @@ test("raising an ordinary window leaves a screen modal in its higher band", () =
   }
 });
 
+test("opening a sheet on a background window keeps it below the foreground window", () => {
+  const { window: parent } = semanticWindow();
+  const { window: foreground } = semanticWindow();
+  windowSystem.bringToFront(foreground);
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
+    expect(z(parent)).toBeLessThan(z(sheet));
+    expect(z(sheet)).toBeLessThan(z(foreground));
+  } finally {
+    release();
+  }
+});
+
+test("pressing a sheet parent's frame can raise parent and sheet while the sheet owns input", () => {
+  const { window: parent } = semanticWindow();
+  const { window: other } = semanticWindow();
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    windowSystem.bringToFront(other);
+    expect(windowSystem.acceptsWindowInput(parent)).toBe(false);
+    expect(windowSystem.bringToFront(parent)?.current()).toBe(true);
+    const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
+    expect(z(other)).toBeLessThan(z(parent));
+    expect(z(parent)).toBeLessThan(z(sheet));
+  } finally {
+    release();
+  }
+});
+
 test("showSingleWindow does not reopen a window closed by its phase-one observer", () => {
   let closedByObserver = false;
   let win!: Window;

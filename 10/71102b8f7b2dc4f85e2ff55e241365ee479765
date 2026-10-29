@@ -1,0 +1,31 @@
+sdk/system/sync/internal/scan-safety.fixture.mjs
+  s_5c4ac5ec718dff::t_11da12a91c0947 41-46,131-134
+sdk/system/sync/internal/engine.ts
+  s_5c4ac5ec718dff::t_51831a050427fd 634
+  s_5c4ac5ec718dff::t_752da0bc9a61cd 158-164,246,258,291,448
+blog/2026-10-29-the-folder-remembered-yesterday.md
+  s_5c4ac5ec718dff::t_ef0cbb0ebce34e 21-22
+sdk/system/sync/internal/engine-resume.test.ts
+  s_5c4ac5ec718dff::t_4b9276b400f92f 33-48
+sdk/system/sync/internal/engine-resume.fixture.mjs
+  s_5c4ac5ec718dff::t_35981428c594db 132-135
+  s_5c4ac5ec718dff::t_24315dbd03f973 244-319
+  s_5c4ac5ec718dff::t_4d1cd0a32c0390 219,226
+  s_5c4ac5ec718dff::t_31bfec954ba7e8 44-52,84,87,102-103,106-110,131,136,138,144-150,169-172,193-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1071102b8f7b2dc4f85e2ff55e241365ee479765",
+  "prompts": {},
+  "sessions": {
+    "s_5c4ac5ec718dff": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18892-b652-70b0-8548-7797a184879b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

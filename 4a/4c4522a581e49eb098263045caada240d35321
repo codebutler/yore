@@ -1,0 +1,31 @@
+apps/buzz/buddy-list-view.test.ts
+  s_ef0b2c62725edf::t_2cb7d4c4ce3142 3,39,44,73-77,107-109
+apps/calendar/calendar-editor-window.test.ts
+  s_ef0b2c62725edf::t_a1c7f08292894d 7-8,77-90,96-98,111-114
+  s_ef0b2c62725edf::t_822822fe353edb 4,99-101,108-110,118
+  s_ef0b2c62725edf::t_809089b9addfee 91-95,102-107,115-117
+  s_ef0b2c62725edf::t_2b5b2c796a96e5 119-121
+apps/calendar/tray.ts
+  s_ef0b2c62725edf::t_bdd2f28a3950d6 24
+apps/buzz/buddy-list-view.ts
+  s_ef0b2c62725edf::t_c08d85e5592ec4 104,198,205
+apps/calendar/calendar-editor-window.ts
+  s_ef0b2c62725edf::t_0e63b53ea7c34d 281,525-526,528-530,577,582,590-594,597,769-772
+  s_ef0b2c62725edf::t_809089b9addfee 527
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a4c4522a581e49eb098263045caada240d35321",
+  "prompts": {},
+  "sessions": {
+    "s_ef0b2c62725edf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a189dd-ff39-7df1-8a3d-5ad10c0ee00a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

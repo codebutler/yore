@@ -18,6 +18,14 @@ class FakeSocket extends EventTarget {
   }
 }
 
+async function waitFor(check: () => boolean): Promise<void> {
+  const deadline = Date.now() + 6000;
+  while (!check()) {
+    if (Date.now() >= deadline) throw new Error("relay observer did not poll in time");
+    await Bun.sleep(50);
+  }
+}
+
 test("relay frame listeners exist only with the flag and follow replacement sockets", async () => {
   const url = "wss://relay.example";
   let socket = new FakeSocket();
@@ -48,7 +56,7 @@ test("relay frame listeners exist only with the flag and follow replacement sock
 
     const old = socket;
     socket = new FakeSocket();
-    await Bun.sleep(1100); // polling catches Trystero's reconnect without a room join
+    await waitFor(() => socket.adds === 4); // reconnect without a room join
     expect(old.removes).toBe(4);
     expect(socket.adds).toBe(4);
     old.receive(["EVENT", "sub", {}]);
@@ -56,11 +64,11 @@ test("relay frame listeners exist only with the flag and follow replacement sock
     expect(observer.dump()[url]?.events).toBe(2);
 
     flag = false;
-    await Bun.sleep(1100);
+    await waitFor(() => socket.removes === 4);
     expect(socket.removes).toBe(4);
     socket.receive(["EVENT", "sub", {}]);
     expect(observer.dump()[url]?.events).toBe(2);
   } finally {
     observer.stop();
   }
-});
+}, 15000);

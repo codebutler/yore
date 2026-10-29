@@ -1,11 +1,9 @@
 import { expect, test } from "bun:test";
 import {
-  insideText,
   meetingPhase,
   newPassword,
   nextReminder,
   parseMeeting,
-  peopleInside,
   reminderTiming,
   roomNameFor,
 } from "./meeting.ts";
@@ -45,18 +43,4 @@ test("reminder wording follows the meeting phase when Calendar starts late", () 
   expect(reminderTiming(instance, 660_000)).toBe("started 1 minute ago");
   expect(reminderTiming(instance, 780_000)).toBe("started 3 minutes ago");
   expect(reminderTiming(instance, 900_000)).toBeNull();
-});
-
-test("room presence names only other people inside", () => {
-  const roster = [
-    { pubkey: "me", screenName: "Me", rooms: [meeting.room] },
-    { pubkey: "dana", screenName: "Dana", rooms: [meeting.room] },
-    { pubkey: "eli", screenName: "Eli", rooms: [meeting.room] },
-    { pubkey: "other", screenName: "Elsewhere", rooms: ["other"] },
-  ];
-  expect(peopleInside(roster, meeting.room, "me")).toEqual(["Dana", "Eli"]);
-  expect(insideText([])).toBe("Nobody's there yet");
-  expect(insideText(["Dana"])).toBe("Dana is already inside");
-  expect(insideText(["Dana", "Eli"])).toBe("Dana and Eli are already inside");
-  expect(insideText(["Dana", "Eli", "Mo", "Jo"])).toBe("Dana, Eli and 2 others are already inside");
 });

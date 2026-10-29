@@ -3,6 +3,9 @@
 import {
   Box,
   Button,
+  Badge,
+  ListView,
+  dangerColor as danger,
   Checkbox,
   Icon,
   Input,
@@ -29,6 +32,7 @@ import {
   WEEKDAY_SHORT,
 } from "./util/date.ts";
 import { CATEGORIES } from "./categories.ts";
+import { buddies } from "../../sdk/system/presence.ts";
 
 interface RecurRule {
   freq: string;
@@ -49,6 +53,7 @@ interface EventSeed {
   title?: string;
   location?: string;
   notes?: string;
+  privateNote?: string;
   category?: string;
   allDay?: boolean;
   dtStart: number;
@@ -77,6 +82,7 @@ interface FormWidgets {
   categorySwatch: Box;
   location: Input;
   notes: TextArea;
+  privateNote: TextArea;
   freq: Select;
   intervalWrap: Box;
   interval: Input;
@@ -89,7 +95,9 @@ interface FormWidgets {
   until: Input;
   count: Input;
   attendeeChips: Box;
-  attendeeList: Box;
+  attendeeList: ListView<string>;
+  pickerPeople: Map<string, { screenName: string }>;
+  pickerWired: boolean;
   attendeePicker: Box;
 }
 
@@ -99,6 +107,8 @@ export interface EditorDriver {
   /** Newly-added (unsaved) attendees to send invites to on Save. */
   getInvites(): Array<{ pubkey: string; name: string }>;
   focusTitle(): void;
+  privateNote(): string;
+  proposedTime(): { dtStart: number; dtEnd: number } | null;
 }
 
 function formRow(label: string, control: Widget | Widget[], align: "center" | "start" = "center") {
@@ -108,7 +118,7 @@ function formRow(label: string, control: Widget | Widget[], align: "center" | "s
   return row;
 }
 
-function buildForm(): FormWidgets {
+function buildForm(attendeeCopy: boolean, seed: EventSeed): FormWidgets {
   const root = new Box()
     .flexCol()
     .gap(8)
@@ -159,8 +169,8 @@ function buildForm(): FormWidgets {
   const location = editorInput(new Input().maxLen(200)).grow().minW(0);
 
   const attendeeChips = new Box().flexRow().flexWrap("wrap").gap(4);
-  const attendeeList = new Box()
-    .flexCol()
+  const attendeeList = new ListView<string>()
+    .empty("No known people yet. Open Buzz or send Mail first.")
     .mT(4)
     .border(accent(0.3))
     .background(bgWindow())
@@ -285,6 +295,18 @@ function buildForm(): FormWidgets {
     .minH(60)
     .resizable("vertical");
 
+  const privateNote = new TextArea().rows(4).wFull().minH(50).resizable("vertical");
+  if (attendeeCopy)
+    root.child(
+      new Text(`Organized by ${seed.organizerName || "(unknown)"}`)
+        .size(14)
+        .weight(700)
+        .foreground(accent())
+        .padY(4),
+    );
+  const notesRow = formRow("Notes", notes, "start");
+  if (attendeeCopy) notes.h(64).resizable("none");
+  else notesRow.grow().minH(0);
   root.children([
     formRow("Title", title),
     formRow("When", when),
@@ -295,8 +317,26 @@ function buildForm(): FormWidgets {
     formRow("Repeats", repeats),
     rowByday,
     rowRend,
-    formRow("Notes", notes, "start").grow().minH(0),
+    notesRow,
   ]);
+  if (attendeeCopy) {
+    root.child(formRow("Private note", privateNote, "start"));
+    for (const control of [
+      title,
+      location,
+      notes,
+      category,
+      allDay,
+      freq,
+      interval,
+      until,
+      count,
+      ...bydayBoxes,
+    ])
+      control.enabled(false);
+    attendeePicker.setHidden(true);
+    // Time fields stay available solely for a counterproposal; Save confirms it.
+  }
 
   return {
     root,
@@ -310,6 +350,7 @@ function buildForm(): FormWidgets {
     categorySwatch,
     location,
     notes,
+    privateNote,
     freq,
     intervalWrap,
     interval,
@@ -323,13 +364,18 @@ function buildForm(): FormWidgets {
     count,
     attendeeChips,
     attendeeList,
+    pickerPeople: new Map(),
+    pickerWired: false,
     attendeePicker,
   };
 }
 
-export function createEditorDriver(seedVal: unknown): EditorDriver {
+export function createEditorDriver(
+  seedVal: unknown,
+  opts: { attendeeCopy?: boolean } = {},
+): EditorDriver {
   const seed = seedVal as EventSeed;
-  const form = buildForm();
+  const form = buildForm(!!opts.attendeeCopy, seed);
 
   const selectedAttendees = new Map<string, string>();
   for (const attendee of seed.attendees ?? []) {
@@ -364,8 +410,17 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
           selectedAttendees.delete(pubkey);
           newlyInvited.delete(pubkey);
           renderChips();
-          void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
+          if (!opts.attendeeCopy)
+            void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
         });
+      const previous = seed.attendees?.find((a) => a.pubkey === pubkey);
+      const rsvp = previous?.rsvp || "pending";
+      const statusIcon = new Icon(
+        rsvp === "accepted" ? "check" : rsvp === "declined" ? "close" : "clock",
+      )
+        .size(12)
+        .tooltip(`RSVP: ${rsvp}`)
+        .foreground(rsvp === "declined" ? danger() : accent());
       chips.push(
         new Box()
           .inlineFlex()
@@ -378,14 +433,19 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
           .size(12)
           .background(accent(0.18))
           .border(accent(0.3))
-          .children([new Text(name || `${pubkey.slice(0, 12)}…`).style("inline"), remove]),
+          .children([
+            statusIcon,
+            new Text(name || `${pubkey.slice(0, 12)}…`).style("inline"),
+            ...(opts.attendeeCopy ? [] : [remove]),
+          ]),
       );
     }
     form.attendeeChips.replaceChildren(chips);
   };
 
   renderChips();
-  void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
+  if (!opts.attendeeCopy)
+    void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
 
   return {
     root: form.root,
@@ -396,6 +456,13 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
         name: selectedAttendees.get(pubkey) || "",
       })),
     focusTitle: () => form.title.focus(),
+    privateNote: () => form.privateNote.getValue(),
+    proposedTime: () => {
+      const data = collect(form, seed, selectedAttendees);
+      return data.dtStart !== seed.dtStart || data.dtEnd !== seed.dtEnd
+        ? { dtStart: data.dtStart as number, dtEnd: data.dtEnd as number }
+        : null;
+    },
   };
 }
 
@@ -403,6 +470,7 @@ function populate(form: FormWidgets, event: EventSeed): void {
   form.title.value(event.title || "");
   form.location.value(event.location || "");
   form.notes.value(event.notes || "");
+  form.privateNote.value(event.privateNote || "");
   form.category.value(event.category || "personal");
   form.allDay.checked(!!event.allDay);
 
@@ -470,50 +538,56 @@ async function populateAttendeePicker(
   newlyInvited: Set<string>,
   onChange: () => void,
 ): Promise<void> {
-  let peers: Array<{ pubkey: string; screenName?: string; lastSeen?: number }> = [];
+  const people = new Map<
+    string,
+    { pubkey: string; screenName: string; online: boolean; lastSeen: number }
+  >();
   try {
-    const { peers: mailPeers } = await import("../../sdk/system/mail.ts");
-    peers = mailPeers().sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+    const { peers } = await import("../../sdk/system/mail.ts");
+    for (const peer of peers()) people.set(peer.pubkey, { ...peer, online: false });
   } catch (error) {
     console.warn("[calendar] could not load peer roster:", error);
   }
-
-  if (peers.length === 0) {
-    form.attendeeList
-      .replaceChildren([])
-      .child(
-        new Text("No known peers yet. Open Buzz or send Mail first.")
-          .style("inline")
-          .padX(8)
-          .padY(6)
-          .size(12)
-          .foreground(fg(0.6)),
-      );
-    return;
-  }
-
-  const rows = peers
-    .filter((peer) => !selected.has(peer.pubkey))
-    .map((peer) => {
-      const display = peer.screenName || "(unnamed)";
-      return new Button(`${display}  ·  ${peer.pubkey.slice(0, 12)}…`)
-        .look("ghost")
-        .wFull()
-        .align("left")
-        .padX(8)
-        .padY(4)
-        .size(13)
-        .borderBottom(accent(0.15))
-        .hover(new Style().background(accent(0.1)))
-        .onClick(() => {
-          selected.set(peer.pubkey, peer.screenName || "");
-          newlyInvited.add(peer.pubkey);
-          form.attendeeList.setHidden(true);
-          onChange();
-          void populateAttendeePicker(form, selected, newlyInvited, onChange);
-        });
+  for (const buddy of buddies.get()) {
+    people.set(buddy.pubkey, {
+      pubkey: buddy.pubkey,
+      screenName: buddy.screenName || people.get(buddy.pubkey)?.screenName || "",
+      online: buddy.status !== "offline",
+      lastSeen: buddy.ts,
     });
-  form.attendeeList.replaceChildren(rows);
+  }
+  const available = [...people.values()]
+    .filter((person) => !selected.has(person.pubkey))
+    .sort(
+      (a, b) =>
+        Number(b.online) - Number(a.online) ||
+        b.lastSeen - a.lastSeen ||
+        a.pubkey.localeCompare(b.pubkey),
+    );
+  const byKey = new Map(available.map((person) => [person.pubkey, person]));
+  form.pickerPeople = byKey;
+  form.attendeeList
+    .onRowNeeded(({ key, row }) => {
+      const person = byKey.get(key);
+      if (!person) return;
+      row.leading(new Badge().dot(7).background(person.online ? accent() : fg(0.3)));
+      row.child(new Text(person.screenName || "(unnamed)").grow());
+      row.trailing(new Text(person.pubkey.slice(0, 12) + "…").size(11).foreground(fg(0.5)));
+    })
+    .rows(
+      available.map((person) => ({ id: person.pubkey, label: person.screenName || person.pubkey })),
+    );
+  if (!form.pickerWired)
+    form.attendeeList.onChange((pubkey) => {
+      const person = form.pickerPeople.get(pubkey);
+      if (!person) return;
+      selected.set(pubkey, person.screenName);
+      newlyInvited.add(pubkey);
+      form.attendeeList.setHidden(true);
+      onChange();
+      void populateAttendeePicker(form, selected, newlyInvited, onChange);
+    });
+  form.pickerWired = true;
 }
 
 function collect(

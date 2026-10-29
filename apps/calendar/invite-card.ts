@@ -19,30 +19,28 @@ import {
   Box,
   Button,
   rgbColor as rgb,
+  accentColor,
   fr,
   px,
   type Widget,
   Style,
   Text,
 } from "../../sdk/gui/toolkit.ts";
-import { publicIdentity } from "../../sdk/system/identity.ts";
+import { publicIdentity, currentIdentity } from "../../sdk/system/identity.ts";
 import { respondToInvite } from "./invites.ts";
 import { categoryColor, categoryFor } from "./categories.ts";
 import { formatDateLong, formatTimeRange } from "./util/date.ts";
 
-// The slice of the invite payload this card reads (mirrors invites.js's
-// `invitePayload()` — the calendar-invite envelope's JSON `body`).
-interface InvitePayload {
-  eventId: string;
-  title?: string;
-  location?: string;
-  notes?: string;
-  category?: string;
-  allDay?: boolean;
-  dtStart: string | number;
-  dtEnd: string | number;
-  organizer?: { pubkey?: string; name?: string };
-}
+import {
+  parseCalendarMessage,
+  INVITE_KIND,
+  UPDATE_KIND,
+  CANCEL_KIND,
+  COUNTER_KIND,
+  RSVP_KIND,
+  type EventPayload,
+} from "./invite-protocol.ts";
+import { acceptCounter } from "./invites.ts";
 
 // The slice of a mail envelope this renderer reads (the full protocol shape
 // lives in sdk/system/mail/internal/protocol.js).
@@ -70,21 +68,20 @@ function appendRow(card: Box, label: string, value: Widget): void {
 export function renderInviteCard(envUnknown: unknown): Widget {
   const env = envUnknown as EnvelopeSlice | null | undefined;
 
-  let payload: InvitePayload | null = null;
+  let message = null;
   try {
-    payload = JSON.parse(env?.body || "{}");
+    message = parseCalendarMessage(INVITE_KIND, JSON.parse(env?.body || "{}"));
   } catch {
-    /* falls through to error state below */
+    /* malformed */
   }
-
-  if (!payload || !payload.eventId) {
+  if (!message || message.kind !== INVITE_KIND) {
     const err = new Text()
       .text("(Could not parse invite payload.)")
       .foreground(rgb(201, 58, 58))
       .italic();
     return new Box().child(err);
   }
-  const invite = payload;
+  const invite: EventPayload = message.payload;
 
   const colorHex = categoryColor(invite.category || "");
   const colorValue = Number.parseInt(colorHex.slice(1), 16);
@@ -215,5 +212,63 @@ export function renderInviteCard(envUnknown: unknown): Widget {
 
   card.child(new Box().flexRow().gap(6).mT(4).children([acceptBtn, declineBtn]));
 
+  return new Box().padY(8).child(card);
+}
+
+// Mail cards remain visible even when the local event has already gone away.
+export function renderCalendarNotice(kind: string, envUnknown: unknown): Widget {
+  const env = envUnknown as EnvelopeSlice | null | undefined;
+  let message = null;
+  try {
+    message = parseCalendarMessage(kind, JSON.parse(env?.body || "{}"));
+  } catch {
+    /* malformed */
+  }
+  if (!message) return new Text("(Could not parse calendar message.)");
+  const card = new Box()
+    .borderLeft(accentColor(0.7), 3)
+    .background(accentColor(0.06))
+    .padX(12)
+    .padY(8)
+    .flexCol()
+    .gap(5);
+  const sender = env?.fromName || "A participant";
+  const subject = (env as EnvelopeSlice & { subject?: string })?.subject || "";
+  const title =
+    message.kind === UPDATE_KIND
+      ? message.payload.title || "(untitled event)"
+      : subject.replace(/^(Cancelled|New time proposed|RE):\s*/, "") || "this event";
+  let description = "Calendar message";
+  if (message.kind === UPDATE_KIND)
+    description = `${sender} updated ${title} to ${formatDateLong(new Date(message.payload.dtStart))} ${formatTimeRange(new Date(message.payload.dtStart), new Date(message.payload.dtEnd), !!message.payload.allDay)}`;
+  else if (message.kind === CANCEL_KIND)
+    description = `${sender} cancelled ${title}. It was removed from your calendar if you had accepted it.`;
+  else if (message.kind === COUNTER_KIND)
+    description = `${sender} proposed ${formatDateLong(new Date(message.payload.dtStart))} ${formatTimeRange(new Date(message.payload.dtStart), new Date(message.payload.dtEnd), false)} for ${title}.`;
+  else if (message.kind === RSVP_KIND)
+    description = `${sender} ${message.payload.status} ${title}. If this event was deleted, no calendar entry was changed.`;
+  card.child(new Text(description).size(14));
+  if (
+    message.kind === COUNTER_KIND &&
+    env?.from === message.payload.proposer.pubkey &&
+    currentIdentity()?.pubkey !== env.from
+  ) {
+    const status = new Text().size(12);
+    const accept = new Button("Accept new time").onClick(() => {
+      accept.enabled(false);
+      void acceptCounter(message.payload)
+        .then(() => status.text("Time changed; attendees notified."))
+        .catch((error: unknown) => {
+          status.text(String(error));
+          accept.enabled(true);
+        });
+    });
+    const decline = new Button("Decline").onClick(() => {
+      accept.enabled(false);
+      decline.enabled(false);
+      status.text("Proposal declined.");
+    });
+    card.children([new Box().flexRow().gap(6).children([accept, decline]), status]);
+  }
   return new Box().padY(8).child(card);
 }
